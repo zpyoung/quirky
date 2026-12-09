@@ -5,6 +5,17 @@ import NotificationsScreen from './notification-settings-screen'
 import VoiceSettingsScreen from './voice-settings-screen'
 import type { VoiceSettingsOperations } from './voice-settings-operations'
 
+// the voice code imports the native audio module, which needs Expo's runtime globals
+vi.mock('@quirky/expo-two-way-audio', () => ({
+  addExpoTwoWayAudioEventListener: () => ({ remove: () => {} }),
+  hasNativeSpeech: () => false,
+  speechAvailability: () => Promise.resolve({ status: 'unsupported', locale: null }),
+  speechDownload: () => Promise.resolve(false),
+  speechStart: () => Promise.resolve({ started: false, reason: 'unsupported' }),
+  speechFinish: () => Promise.resolve(''),
+  speechCancel: () => {},
+  speechFeed: () => {}
+}))
 vi.mock('react-native', () => ({
   View: 'View',
   Text: 'Text',

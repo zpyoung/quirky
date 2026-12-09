@@ -313,25 +313,16 @@ describe('CLI and worker thread entry guard', () => {
     expect(() => runEntryWriteBundle(plugin, bundle)).not.toThrow()
   })
 
-  it('rejects an Electron require reachable from a worker entry', () => {
+  it.each([
+    ['stt-worker', 'plain-Node process'],
+    ['port-scan-command-worker-entry', 'worker thread']
+  ])('names the runtime for %s so the failure is actionable', (name, runtime) => {
     const plugin = createPlainNodeEntryGuardPlugin()
     const bundle: Rollup.OutputBundle = {
-      'port-scan-command-worker-entry.js': entryChunk(
-        'port-scan-command-worker-entry',
-        'require("electron")'
-      )
+      [`${name}.js`]: entryChunk(name, 'require("electron")')
     }
 
-    expect(() => runEntryWriteBundle(plugin, bundle)).toThrow('requires electron')
-  })
-
-  it('names the worker-thread runtime so the failure is actionable', () => {
-    const plugin = createPlainNodeEntryGuardPlugin()
-    const bundle: Rollup.OutputBundle = {
-      'stt-worker.js': entryChunk('stt-worker', 'require("electron")')
-    }
-
-    expect(() => runEntryWriteBundle(plugin, bundle)).toThrow('runs as a worker thread')
+    expect(() => runEntryWriteBundle(plugin, bundle)).toThrow(`runs as a ${runtime}`)
   })
 
   // The real risk is transitive: a worker entry importing a shared chunk that

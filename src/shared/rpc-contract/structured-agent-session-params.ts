@@ -376,6 +376,7 @@ export const ModelCatalogParams = z.strictObject({
   // Answer only from what the host has saved; never start a listing. Sent only to a host advertising
   // the saved-only capability: an older one refuses the unknown key.
   savedOnly: z.boolean().optional(),
+  launchPicker: z.literal(true).optional(),
   refresh: z.literal(true).optional()
 })
 

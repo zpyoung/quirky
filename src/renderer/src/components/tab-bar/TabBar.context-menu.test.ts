@@ -159,6 +159,10 @@ vi.mock('./QuickLaunchButton', () => ({
   useTabAgentMenuLaunch: () => () => undefined
 }))
 
+vi.mock('./NewAgentLaunchMenu', () => ({
+  NewAgentLaunchMenu: () => null
+}))
+
 vi.mock('./shell-icons', () => ({
   ShellIcon: function ShellIcon() {
     return null

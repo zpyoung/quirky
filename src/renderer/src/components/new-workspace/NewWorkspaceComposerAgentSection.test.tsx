@@ -30,9 +30,9 @@ describe('NewWorkspaceComposerAgentSection agent picker', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: /^Codex/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Blank Terminal', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Blank Terminal' }))
     expect(onQuickAgentChange).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Done', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
 
     expect(onQuickAgentChange).toHaveBeenCalledWith(null)
   })

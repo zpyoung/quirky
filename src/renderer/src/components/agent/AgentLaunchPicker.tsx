@@ -71,6 +71,7 @@ type AgentLaunchPickerProps = {
   /** The parent menu already owns the popover. */
   embedded?: boolean
   disabled?: boolean
+  optionsDisabled?: boolean
   disabledReason?: string
   triggerClassName?: string
   triggerIcon?: ReactNode
@@ -107,6 +108,7 @@ export default function AgentLaunchPicker({
   fixedAgent = false,
   embedded = false,
   disabled = false,
+  optionsDisabled = false,
   disabledReason,
   triggerClassName,
   triggerIcon,
@@ -121,6 +123,9 @@ export default function AgentLaunchPicker({
   const [draft, setDraft] = useState(value)
   const [query, setQuery] = useState('')
   const [more, setMore] = useState(false)
+  if (open && disabled && !embedded) {
+    setOpen(false)
+  }
   const [notice, setNotice] = useState<EffortChangeNotice | null>(null)
   const [savingDefault, setSavingDefault] = useState(false)
   const workspaceTarget = useAgentDetectionTargetForWorktree(worktreeId ?? null)
@@ -145,7 +150,7 @@ export default function AgentLaunchPicker({
   const chat = active.agent === 'chat'
   const openAccounts = useAppStore((s) => s.openSettingsTarget)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const usingOldHost = host.optionsDisabled || host.needsServerUpdate
+  const usingOldHost = optionsDisabled || host.optionsDisabled || host.needsServerUpdate
   const unavailable = (id: TuiAgent): string | undefined => {
     if (!isTuiAgentEnabled(id, host.settings?.disabledTuiAgents)) {
       return 'Disabled'
