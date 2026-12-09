@@ -1,3 +1,4 @@
+import { enqueueLocalImageLoad } from './local-image-load-queue'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { resolveImageAbsolutePath } from './markdown-preview-links'
 import type { RuntimeFileOperationArgs } from '@/runtime/runtime-file-client-types'
@@ -220,22 +221,25 @@ export function loadLocalImageAbsolutePath(
 
   const readGeneration = getLocalImageCacheGeneration()
   const readLeaseVersion = getLocalImageCacheKeyVersion(cacheKey)
-  const loadPromise = readLocalImagePreview(absolutePath, connectionId, runtimeContext, access)
-    .then((result) => {
-      if (
-        !result.isBinary ||
-        !result.content ||
-        getLocalImageCacheGeneration() !== readGeneration
-      ) {
-        return null
-      }
-      const { url, byteLength } = base64ToBlobUrl(result.content, result.mimeType ?? 'image/png')
-      if (getLocalImageCacheGeneration() !== readGeneration) {
-        URL.revokeObjectURL(url)
-        return null
-      }
-      return cacheLocalImageBlob(cacheKey, url, byteLength, readLeaseVersion) ? url : null
-    })
+  const loadPromise = enqueueLocalImageLoad(
+    () =>
+      readLocalImagePreview(absolutePath, connectionId, runtimeContext, access).then((result) => {
+        if (
+          !result.isBinary ||
+          !result.content ||
+          getLocalImageCacheGeneration() !== readGeneration
+        ) {
+          return null
+        }
+        const { url, byteLength } = base64ToBlobUrl(result.content, result.mimeType ?? 'image/png')
+        if (getLocalImageCacheGeneration() !== readGeneration) {
+          URL.revokeObjectURL(url)
+          return null
+        }
+        return cacheLocalImageBlob(cacheKey, url, byteLength, readLeaseVersion) ? url : null
+      }),
+    () => getLocalImageCacheGeneration() !== readGeneration
+  )
     .catch(() => null)
     .finally(() => {
       if (inFlightBlobUrlLoads.get(cacheKey) === loadPromise) {

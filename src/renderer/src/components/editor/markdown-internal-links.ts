@@ -97,6 +97,10 @@ function extractHashLineCol(hash: string): { line?: number; column?: number } {
   }
 }
 
+function hasEmptyBasename(path: string): boolean {
+  return path === '' || path.endsWith('/') || path.endsWith('\\') || /^[A-Za-z]:$/.test(path)
+}
+
 function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL | null {
   try {
     if (isWindowsAbsolutePathLike(rawHref)) {
@@ -149,6 +153,12 @@ export function resolveMarkdownLinkTarget(
   const hashParsed = extractHashLineCol(resolved.hash)
   let line = hashParsed.line
   let column = hashParsed.column
+
+  // A trailing :line with no file name before it is not a file link, even beside a #L anchor.
+  const trailingLine = extractTrailingLineCol(rawAbsolutePath)
+  if (trailingLine.line !== undefined && hasEmptyBasename(trailingLine.path)) {
+    return null
+  }
 
   let pathForClassification = rawAbsolutePath
   if (line === undefined) {
