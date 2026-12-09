@@ -32,7 +32,10 @@ export class BrowserGuestDevToolsDock {
     }
     const existing = this.docks.get(guest.id)
     if (existing) {
-      existing.view.webContents?.focus()
+      // Only within an already-focused window; a background request must not take the desktop's focus.
+      if (existing.window.isFocused()) {
+        existing.view.webContents?.focus()
+      }
       return true
     }
     const host = guest.hostWebContents
