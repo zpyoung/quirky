@@ -6071,10 +6071,8 @@
           "oneWorkspace": "1つのワークスペース",
           "manyWorkspaces": "{{count}} 個のワークスペース",
           "hostHasWorkspacesDefault": "このコンピュータから {{value0}} とその認証情報を削除します。{{value1}} は Quirky に残ります — リモートファイルは変更されません。",
-          "alsoDeleteRemote": "また、{{value1}} のこれらの {{value0}} も削除",
           "alsoForgetLocal": "また、Quirky からこれらの {{value0}} も削除",
           "advanced": "詳細設定",
-          "alsoDeleteRemoteHint": "リモートの Git ワークツリーとそのブランチを完全に削除します。この操作は取り消せません。",
           "alsoForgetLocalHint": "Quirky からのみ削除します。リモートのファイル、ワークツリー、ブランチはそのまま残ります。",
           "wslHostEndsTerminals": "Quirky から {{value0}} を削除し、開いているターミナルを終了して、そのディストリビューション内の Quirky サーバーを停止します。ディストリビューション内のファイルは変更されません。"
         },
@@ -6234,14 +6232,11 @@
           "pairingHelpShareComputer": "もう一方のコンピューターで「設定 → リモート Quirky サーバー → このコンピューターを共有」から作成します。"
         },
         "ForgetSshWorkspaceDialog": {
-          "reconnectFailed": "再接続に失敗しました",
-          "forgetBody": "このワークスペースを Quirky からのみ削除します。ファイル、Git ワークツリー、{{host}}のブランチはそのまま残ります。",
-          "title": "「{{name}}」を削除しますか？",
-          "disconnectedBody": "このワークスペースの SSH ホストが接続されていません。再接続してリモートでも削除するか、Quirky からのみ削除してください。",
+          "removeTitle": "「{{name}}」を Quirky から削除しますか？",
+          "savedHostBody": "このワークスペースのプロジェクトは {{host}} 上の Quirky サーバーで提供されていないため、Quirky はそこで削除できません。Quirky から削除できます。{{host}} 上のファイル、Git ワークツリー、ブランチはそのまま残ります。",
           "ghostBody": "{{host}} は保存済みの SSH ホストではなくなったため、このワークスペースは稼働中のホストに接続されていません。Quirky から削除することのみ可能です。リモート上のファイルとブランチはそのまま残ります。",
           "cancel": "キャンセル",
-          "forget": "Quirky から削除",
-          "reconnectAndDelete": "再接続して削除"
+          "forget": "Quirky から削除"
         },
         "MarkdownImageLightbox": {
           "image": "画像",

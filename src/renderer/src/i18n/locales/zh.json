@@ -6071,10 +6071,8 @@
           "oneWorkspace": "1 个工作区",
           "manyWorkspaces": "{{count}} 个工作区",
           "hostHasWorkspacesDefault": "从此计算机移除 {{value0}} 及其凭据。其 {{value1}} 保留在 Quirky 中 — 远程文件不会被删除。",
-          "alsoDeleteRemote": "同时在 {{value1}} 上删除这些 {{value0}}",
           "alsoForgetLocal": "同时从 Quirky 中移除这些 {{value0}}",
           "advanced": "高级",
-          "alsoDeleteRemoteHint": "永久删除远程 Git worktree 及其分支。此操作不可撤销。",
           "alsoForgetLocalHint": "仅从 Quirky 中清除。远程文件、worktree 和分支不受影响。",
           "wslHostEndsTerminals": "从 Quirky 中移除 {{value0}}，结束其打开的终端，并停止该发行版中的 Quirky 服务器。发行版中的文件不受影响。"
         },
@@ -6234,14 +6232,11 @@
           "pairingHelpShareComputer": "在另一台电脑上通过“设置 → 远程 Quirky 服务器 → 共享此电脑”创建。"
         },
         "ForgetSshWorkspaceDialog": {
-          "reconnectFailed": "重新连接失败",
-          "forgetBody": "仅从 Quirky 中移除此工作区。文件、Git 工作树和 {{host}} 上的分支保持不变。",
-          "title": "从 Quirky 中移除“{{name}}”？",
-          "disconnectedBody": "此工作区的 SSH 主机未连接。重新连接以同时在远程删除，或仅从 Quirky 中移除。",
+          "removeTitle": "从 Quirky 中移除“{{name}}”？",
+          "savedHostBody": "此工作区的项目未由 {{host}} 上的 Quirky 服务器提供，因此 Quirky 无法在那里删除它。你可以将其从 Quirky 中移除；{{host}} 上的文件、Git 工作树和分支保持不变。",
           "ghostBody": "{{host}} 不再是已保存的 SSH 主机，因此此工作区不再连接到活跃主机。只能从 Quirky 中移除 — 远程文件和分支保持不变。",
           "cancel": "取消",
-          "forget": "从 Quirky 中移除",
-          "reconnectAndDelete": "重新连接并删除"
+          "forget": "从 Quirky 中移除"
         },
         "MarkdownImageLightbox": {
           "image": "Image",

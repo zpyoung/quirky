@@ -6350,10 +6350,8 @@
           "oneWorkspace": "1 workspace",
           "manyWorkspaces": "{{count}} workspaces",
           "hostHasWorkspacesDefault": "Removes {{value0}} and its credentials from this computer. Its {{value1}} stay in Quirky — remote files are not touched.",
-          "alsoDeleteRemote": "Also delete these {{value0}} on {{value1}}",
           "alsoForgetLocal": "Also remove these {{value0}} from Quirky",
           "advanced": "Advanced",
-          "alsoDeleteRemoteHint": "Permanently deletes the remote Git worktrees and their branches. Cannot be undone.",
           "alsoForgetLocalHint": "Clears them from Quirky only. Remote files, worktrees, and branches are left untouched.",
           "wslHostEndsTerminals": "Removes {{value0}} from Quirky, ends its open terminals and stops Quirky’s server in that distro. Files in the distro are untouched."
         },
@@ -6558,14 +6556,11 @@
           "pairingHelpShareComputer": "Create this under Settings → Remote Quirky Servers → Share this computer on the other computer."
         },
         "ForgetSshWorkspaceDialog": {
-          "reconnectFailed": "Reconnection failed",
-          "forgetBody": "Removes this workspace from Quirky only. Files, the Git worktree, and branches on {{host}} are left untouched.",
-          "title": "Delete “{{name}}”?",
-          "disconnectedBody": "The SSH host for this workspace is not connected. Reconnect to delete it on the remote too, or remove it from Quirky only.",
+          "removeTitle": "Remove “{{name}}” from Quirky?",
+          "savedHostBody": "This workspace’s project isn’t served by Quirky’s server on {{host}}, so Quirky can’t delete it there. You can remove it from Quirky; files, the Git worktree, and branches on {{host}} are left untouched.",
           "ghostBody": "{{host}} is no longer a saved SSH host, so this workspace is no longer connected to a live host. It can only be removed from Quirky — files and branches on the remote are left untouched.",
           "cancel": "Cancel",
-          "forget": "Remove from Quirky",
-          "reconnectAndDelete": "Reconnect & Delete"
+          "forget": "Remove from Quirky"
         },
         "MarkdownImageLightbox": {
           "image": "Image",

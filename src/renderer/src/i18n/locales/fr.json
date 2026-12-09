@@ -6108,10 +6108,8 @@
           "oneWorkspace": "1 espace de travail",
           "manyWorkspaces": "{{count}} espaces de travail",
           "hostHasWorkspacesDefault": "Retire {{value0}} et ses identifiants de cet ordinateur. Ses {{value1}} restent dans Quirky — les fichiers distants ne sont pas touchés.",
-          "alsoDeleteRemote": "Supprimer aussi ces {{value0}} sur {{value1}}",
           "alsoForgetLocal": "Retirer aussi ces {{value0}} d'Quirky",
           "advanced": "Avancé",
-          "alsoDeleteRemoteHint": "Supprime définitivement les worktrees Git distants et leurs branches. Irréversible.",
           "alsoForgetLocalHint": "Les retire uniquement d'Quirky. Les fichiers, worktrees et branches distants restent intacts.",
           "wslHostEndsTerminals": "Retire {{value0}} d'Quirky, ferme ses terminaux ouverts et arrête le serveur d'Quirky dans cette distro. Les fichiers de la distro restent intacts."
         },
@@ -6316,14 +6314,11 @@
           "pairingHelpShareComputer": "Créez-le dans Réglages → Serveurs Quirky distants → Partager cet ordinateur sur l’autre ordinateur."
         },
         "ForgetSshWorkspaceDialog": {
-          "reconnectFailed": "Échec de la reconnexion",
-          "forgetBody": "Retire uniquement cet espace de travail d'Quirky. Les fichiers, le worktree Git et les branches sur {{host}} restent intacts.",
-          "title": "Supprimer « {{name}} » ?",
-          "disconnectedBody": "L'hôte SSH de cet espace de travail n'est pas connecté. Reconnectez-le pour le supprimer aussi à distance, ou retirez-le seulement d'Quirky.",
+          "removeTitle": "Retirer « {{name}} » de Quirky ?",
+          "savedHostBody": "Le projet de cet espace de travail n’est pas servi par le serveur Quirky sur {{host}} ; Quirky ne peut donc pas le supprimer là-bas. Vous pouvez le retirer de Quirky ; les fichiers, le worktree Git et les branches sur {{host}} restent intacts.",
           "ghostBody": "{{host}} n'est plus un hôte SSH enregistré ; cet espace de travail n'est donc plus connecté à un hôte actif. Il ne peut être que retiré d'Quirky — les fichiers et branches distants restent intacts.",
           "cancel": "Annuler",
-          "forget": "Retirer d'Quirky",
-          "reconnectAndDelete": "Reconnecter et supprimer"
+          "forget": "Retirer d'Quirky"
         },
         "MarkdownImageLightbox": {
           "image": "Image",

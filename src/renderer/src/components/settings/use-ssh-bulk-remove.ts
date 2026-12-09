@@ -79,8 +79,7 @@ export function useSshBulkRemove(args: {
         resolveSshHostRemoval({
           targetId: target.id,
           repos: state.repos,
-          worktrees,
-          sshConnectionStates: state.sshConnectionStates
+          worktrees
         }).workspaceCount > 0
       if (refusesManagedSshHostRemoval(target, hasWorkspaces)) {
         return 'managed-server'

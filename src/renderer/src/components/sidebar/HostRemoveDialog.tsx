@@ -54,7 +54,6 @@ export function HostRemoveDialog({
 
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
 
   // Resolve which workspaces live on the target so the dialog can offer to
   // delete/forget them alongside the host.
@@ -65,14 +64,12 @@ export function HostRemoveDialog({
     return resolveSshHostRemoval({
       targetId: target.targetId,
       repos,
-      worktrees: getAllWorktreesFromState({ worktreesByRepo }),
-      sshConnectionStates
+      worktrees: getAllWorktreesFromState({ worktreesByRepo })
     })
-  }, [target, repos, worktreesByRepo, sshConnectionStates])
+  }, [target, repos, worktreesByRepo])
 
   const workspaceCount = sshResolution?.workspaceCount ?? 0
   const hasWorkspaces = workspaceCount > 0
-  const isConnected = sshResolution?.isConnected ?? false
 
   // Why: runtime-environment removal needs active-environment switching and
   // error context owned by the Quirky servers settings pane, so we deep-link
@@ -99,14 +96,7 @@ export function HostRemoveDialog({
       const result = await removeSshHostAndWorkspaces({
         targetId: target.targetId,
         clearWorkspaces:
-          deleteWorkspaces && sshResolution
-            ? // Connected → real remote removal; offline/ghost → local forget.
-              () =>
-                clearSshHostWorkspaces(
-                  sshResolution,
-                  isConnected ? 'delete-remote' : 'forget-local'
-                )
-            : null,
+          deleteWorkspaces && sshResolution ? () => clearSshHostWorkspaces(sshResolution) : null,
         isCancelled: isStale,
         api: window.api.ssh
       })
@@ -177,19 +167,11 @@ export function HostRemoveDialog({
             'This removes the saved SSH host and its credentials from this computer. Remote files are not deleted.'
           )
 
-  // The destructive opt-in wording depends on whether we delete remote files or
-  // only forget Quirky's records (offline/ghost host).
-  const deleteOptionLabel = isConnected
-    ? translate(
-        'auto.components.sidebar.HostRemoveDialog.alsoDeleteRemote',
-        'Also delete these {{value0}} on {{value1}}',
-        { value0: workspaceCountLabel, value1: label }
-      )
-    : translate(
-        'auto.components.sidebar.HostRemoveDialog.alsoForgetLocal',
-        'Also remove these {{value0}} from Quirky',
-        { value0: workspaceCountLabel }
-      )
+  const deleteOptionLabel = translate(
+    'auto.components.sidebar.HostRemoveDialog.alsoForgetLocal',
+    'Also remove these {{value0}} from Quirky',
+    { value0: workspaceCountLabel }
+  )
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -246,15 +228,10 @@ export function HostRemoveDialog({
                   <span className="min-w-0 flex-1 text-xs leading-snug">
                     <span className="font-medium text-foreground">{deleteOptionLabel}</span>
                     <span className="mt-0.5 block text-muted-foreground">
-                      {isConnected
-                        ? translate(
-                            'auto.components.sidebar.HostRemoveDialog.alsoDeleteRemoteHint',
-                            'Permanently deletes the remote Git worktrees and their branches. Cannot be undone.'
-                          )
-                        : translate(
-                            'auto.components.sidebar.HostRemoveDialog.alsoForgetLocalHint',
-                            'Clears them from Quirky only. Remote files, worktrees, and branches are left untouched.'
-                          )}
+                      {translate(
+                        'auto.components.sidebar.HostRemoveDialog.alsoForgetLocalHint',
+                        'Clears them from Quirky only. Remote files, worktrees, and branches are left untouched.'
+                      )}
                     </span>
                   </span>
                 </div>
