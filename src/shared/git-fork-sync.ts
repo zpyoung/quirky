@@ -45,15 +45,10 @@ type ForkSyncMatchOptions = {
 type ForkRemote = GitRemoteKeyParts & { url: string }
 
 // Hosts known to be another forge; a self-hosted or Enterprise host is treated as GitHub-family.
-const NON_GITHUB_FORGE_HOSTS = ['gitlab.com', 'bitbucket.org', 'dev.azure.com', 'codeberg.org']
+const NON_GITHUB_FORGE_HOSTS = ['gitlab.com']
 
 function isNonGitHubForgeHost(host: string): boolean {
-  const hostname = foldWwwHostAlias(host).replace(/:\d+$/, '')
-  return (
-    NON_GITHUB_FORGE_HOSTS.includes(hostname) ||
-    hostname.endsWith('.dev.azure.com') ||
-    hostname.endsWith('.visualstudio.com')
-  )
+  return NON_GITHUB_FORGE_HOSTS.includes(foldWwwHostAlias(host).replace(/:\d+$/, ''))
 }
 
 const DEFAULT_ORIGIN_REMOTE = 'origin'
