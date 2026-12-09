@@ -7,6 +7,7 @@ import { checkRunMailbox } from './check-run'
 import { checkWorkerMailbox } from './check-worker'
 import { checkDirectMailbox } from './check-direct'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
+import { handsOverBatch } from './mailbox-message-receipt'
 import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration-rpc-contract'
 import { hasRunBindingKey } from '../../../../orchestration/orchestration-caller-identity'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -81,7 +82,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
         })
         return consumingCheck &&
           !acknowledgeOnly &&
-          !typeFilter &&
+          (!typeFilter || handsOverBatch(result)) &&
           !(result && typeof result === 'object' && 'dispatchId' in result)
           ? withRunCheckNext(runtime, result)
           : result

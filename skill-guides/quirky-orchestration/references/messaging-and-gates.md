@@ -71,3 +71,16 @@ Pass `json_array` using the quoting rules of the active shell; do not copy POSIX
 single-quote syntax into PowerShell or `cmd.exe`.
 
 Do not create a gate merely to answer a worker's `ask`.
+
+## Worker permission prompts
+
+If a worker reports a permission prompt, pass it to the user. A coordinator
+can answer only when the user enabled coordinator approvals and explicitly
+authorized that exact decision. Copy the Dispatch and prompt IDs from the
+report and record the reason:
+
+```text
+QUIRKY orchestration approval-answer --dispatch <dispatch_id> --prompt <prompt_id> --decision <allow|deny> --reason "<reason>"
+```
+
+If Quirky refuses the answer, have the user handle the prompt in the app.

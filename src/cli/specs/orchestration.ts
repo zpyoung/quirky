@@ -241,6 +241,26 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['orchestration', 'approval-answer'],
+    hidden: true,
+    summary: 'Answer an exact permission prompt from an owned worker',
+    usage:
+      'quirky orchestration approval-answer --dispatch <dispatch_id> --prompt <prompt_id> --decision <allow|deny> --reason <text> [--from <handle>] [--retry-request <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'dispatch',
+      'prompt',
+      'decision',
+      'reason',
+      'from',
+      'retry-request'
+    ],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'Requires user opt-in and the attested coordinator of the Dispatch. Use the prompt ID from its worker report.'
+    ]
+  },
+  {
     path: ['orchestration', 'coordinator-start'],
     aliases: [['orchestration', 'run']],
     summary: 'Retired: load the current orchestration skill',

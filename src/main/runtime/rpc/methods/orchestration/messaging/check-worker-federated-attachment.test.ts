@@ -10,6 +10,7 @@ import {
   encodeFederatedControlMessage,
   importFederatedControlMessage
 } from '../../../../orchestration/federation-control-message'
+import { resolveBareOrchestrationRecipient } from './recipient-routing'
 
 const DISPATCH_ID = 'ctx_federated_worker_1'
 const WORKER_HANDLE = 'term_federated_worker'
@@ -94,6 +95,25 @@ describe('orchestration.check on a federated attachment across a restart', () =>
     })
     store.markRemoteAttachmentReady(dispatchId)
   }
+
+  it('refuses bare mail to a worker attached to another Run home, even after its pane disappears', () => {
+    const { runtime } = launch(':memory:')
+    const store = db!
+    attach(store, DISPATCH_ID, 'run_coordinator')
+    expect(
+      resolveBareOrchestrationRecipient({ runtime, db: store, handle: WORKER_HANDLE })
+    ).toMatchObject({
+      ok: false,
+      code: 'capability_unsupported'
+    })
+    vi.mocked(runtime.getLiveTerminalPaneKey).mockReturnValue(null)
+    expect(
+      resolveBareOrchestrationRecipient({ runtime, db: store, handle: WORKER_HANDLE })
+    ).toMatchObject({
+      ok: false,
+      code: 'capability_unsupported'
+    })
+  })
 
   it('takes an older host’s outstanding instruction once after the app restarts', async () => {
     directory = mkdtempSync(join(tmpdir(), 'quirky-federated-check-'))

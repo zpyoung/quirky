@@ -35,6 +35,7 @@ type OrchestrationSendResult =
       message: { id: string; run_id?: string }
       lifecycle?: LifecycleSendResult
       interrupt?: 'stop requested' | 'stopped current turn' | 'stop unavailable'
+      followUpDispatchId?: string
       next?: string
       warnings?: SendRecipientWarning[]
     }
@@ -156,8 +157,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
         const interrupt = flags.has('interrupt')
           ? `\nInterrupt: ${value.interrupt ?? 'not confirmed by the connected runtime'}`
           : ''
+        const followUp = value.followUpDispatchId
+          ? `\nFollow-up Dispatch: ${value.followUpDispatchId}`
+          : ''
         return withWarnings(
-          `Sent ${value.message.id}${interrupt}${value.next ? `\n${value.next}` : ''}`
+          `Sent ${value.message.id}${followUp}${interrupt}${value.next ? `\n${value.next}` : ''}`
         )
       }
       if ('relay' in value) {

@@ -221,11 +221,21 @@ describe('orchestration RPC methods', () => {
       expect(timedOut).toMatchObject({ timedOut: true, cancelled: false, count: 0 })
     })
 
-    it('lets a forgotten Run wait coexist with a new one that receives the same Delivery', async () => {
+    it('hands the same whole FIFO batch to concurrent filtered waits', async () => {
       setup()
+      const earlier = db.insertMessage({
+        from: 'worker',
+        to: `run:${activeRunId}`,
+        subject: 'earlier status'
+      })
       const waitSpy = vi.spyOn(runtime, 'waitForMessage')
       const waitForRun = () =>
-        call('orchestration.check', { terminal: 'term_coord', wait: true, timeoutMs: 5000 })
+        call('orchestration.check', {
+          terminal: 'term_coord',
+          wait: true,
+          types: 'question',
+          timeoutMs: 1000
+        })
 
       const forgotten = waitForRun()
       const recovery = waitForRun()
@@ -233,14 +243,20 @@ describe('orchestration RPC methods', () => {
       await call('orchestration.send', {
         from: 'term_coord',
         to: `run:${activeRunId}`,
-        subject: 'first'
+        subject: 'decision needed',
+        type: 'question'
       })
 
-      const [stale, fresh] = (await Promise.all([forgotten, recovery])).map((result) =>
-        result && typeof result === 'object' && 'deliveryId' in result ? result.deliveryId : null
-      )
-      expect(fresh).toMatch(/^delivery_/)
-      expect(stale).toBe(fresh)
+      const [first, other] = await Promise.all([forgotten, recovery])
+      expect(first).toMatchObject({
+        deliveryAcknowledged: true,
+        messages: [{ id: earlier.id }, { subject: 'decision needed' }]
+      })
+      expect(other).toMatchObject({
+        deliveryAcknowledged: true,
+        messages: [{ id: earlier.id }, { subject: 'decision needed' }]
+      })
+      expect(db.getUnreadRunMailbox(activeRunId!)).toEqual([])
     })
 
     it('rejects stale Delivery acknowledgment without consuming queued mail', async () => {

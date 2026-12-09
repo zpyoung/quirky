@@ -44,11 +44,11 @@ export function assertLifecycleCallerIsNotAnotherParty(
     : callerDispatchId
       ? 'a Dispatch worker'
       : undefined
-  if (party) {
+  if (party || args.checkingMail) {
     throw new OrchestrationError(
       'consumer_fenced',
       args.checkingMail
-        ? `This terminal is ${party} and cannot consume mail as ${args.from}; run check from the mailbox owner's terminal. No effects were applied.`
+        ? `This terminal cannot consume mail as ${args.from}; run check from the mailbox owner's terminal. No effects were applied.`
         : `This terminal is ${party} and cannot report as ${args.from}; run the command from the worker's own terminal. No effects were applied.`,
       { effectsApplied: false }
     )

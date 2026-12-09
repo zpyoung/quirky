@@ -6,6 +6,7 @@ import { resolveOrchestrationParty } from '../../../../orchestration/orchestrati
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 import { CURRENT_CONTRACT_VERSION } from '../../../../orchestration/db/contract-constants'
 import { readAgentSessionRecordStore } from '../../../../orchestration/structured-session-lineage'
+import { potentiallyLiveRemoteAttachmentSql } from '../../../../orchestration/db/federation/remote-attachment-liveness'
 import {
   readSessionRecipient,
   refuseUndeliverableSessionRecipient,
@@ -192,7 +193,16 @@ export function resolveBareOrchestrationRecipient(params: {
     party.terminalHandle === null
       ? undefined
       : (runtime.getLiveTerminalPaneKey(party.terminalHandle) ?? undefined)
-  if (paneKey && db.findActiveRemoteAttachmentForPane(paneKey)) {
+  const attachedElsewhere = paneKey
+    ? db.findActiveRemoteAttachmentForPane(paneKey)
+    : party.terminalHandle &&
+      db.db
+        .prepare(
+          `SELECT 1 FROM remote_dispatch_attachments
+         WHERE terminal_handle = ? AND ${potentiallyLiveRemoteAttachmentSql()} LIMIT 1`
+        )
+        .get(party.terminalHandle)
+  if (attachedElsewhere) {
     return refused(params.handle, {
       code: 'capability_unsupported',
       message: `${handle} is working a Dispatch for another Quirky runtime. Send mail through that Dispatch's Run home.`

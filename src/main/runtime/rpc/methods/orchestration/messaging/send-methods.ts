@@ -198,10 +198,22 @@ export const ORCHESTRATION_SEND_METHODS = [
           sendWarnings.push(recipient.warning)
         }
       }
+      let followUpDispatchId: string | undefined
       const withSendWarnings = <T extends object>(
         receipt: T
-      ): T & { warnings?: SendRecipientWarning[] } =>
-        sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
+      ): T & { warnings?: SendRecipientWarning[]; followUpDispatchId?: string } =>
+        sendWarnings.length || followUpDispatchId
+          ? {
+              ...receipt,
+              ...(sendWarnings.length ? { warnings: sendWarnings } : {}),
+              ...(followUpDispatchId
+                ? {
+                    followUpDispatchId,
+                    ...(params.interrupt ? { interrupt: 'stop unavailable' } : {})
+                  }
+                : {})
+            }
+          : receipt
 
       if (!isGroupAddress(to)) {
         let addressedDispatchId = to.startsWith('dispatch:')
@@ -242,6 +254,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             params.type !== 'status' &&
             !isDispatchMutationMessageType(params.type)
           ) {
+            revalidateLegacyCoordinator?.()
             const reopened = await reopenSettledWorker({
               runtime,
               dispatchId: addressedDispatchId,
@@ -250,6 +263,7 @@ export const ORCHESTRATION_SEND_METHODS = [
               devMode: params.devMode
             })
             if (reopened) {
+              followUpDispatchId = reopened.dispatchId
               addressedDispatchId = reopened.dispatchId
               to = `dispatch:${addressedDispatchId}`
             }
@@ -293,7 +307,8 @@ export const ORCHESTRATION_SEND_METHODS = [
           from,
           to,
           dispatchId: routing.dispatchId,
-          interruptDispatchId: params.interrupt ? addressedDispatchId : undefined,
+          interruptDispatchId:
+            params.interrupt && !followUpDispatchId ? addressedDispatchId : undefined,
           passiveStatus: !!statusDispatch && dispatchReportMailbox(db, statusDispatch) === to,
           messageRunId,
           senderPaneKey,

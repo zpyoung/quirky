@@ -104,19 +104,16 @@ describe('orchestration mailbox routing races', () => {
       launchToken: SECOND_LAUNCH_TOKEN
     })
     const second = await checkBoundMailbox(harness.runtime, {
-      ack: first.deliveryId!,
       terminal: SECOND_TERMINAL_HANDLE,
       paneKey: SECOND_PANE_KEY,
       launchToken: SECOND_LAUNCH_TOKEN
     })
     const third = await checkBoundMailbox(harness.runtime, {
-      ack: second.deliveryId!,
       terminal: SECOND_TERMINAL_HANDLE,
       paneKey: SECOND_PANE_KEY,
       launchToken: SECOND_LAUNCH_TOKEN
     })
     const fourth = await checkBoundMailbox(harness.runtime, {
-      ack: third.deliveryId!,
       terminal: SECOND_TERMINAL_HANDLE,
       paneKey: SECOND_PANE_KEY,
       launchToken: SECOND_LAUNCH_TOKEN
