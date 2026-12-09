@@ -87,7 +87,7 @@ describe('isDnrRegexSupported syntax', () => {
 
 it('rejects an excessively long or deeply nested pattern without recursing past the parser limit', () => {
   expect(verdict('a'.repeat(4097))).toBe('memoryLimitExceeded')
-  expect(verdict('('.repeat(129) + 'a' + ')'.repeat(129))).toBe('syntaxError')
+  expect(verdict(`${'('.repeat(129)}a${')'.repeat(129)}`)).toBe('syntaxError')
 })
 
 describe('2KB program limit estimate', () => {

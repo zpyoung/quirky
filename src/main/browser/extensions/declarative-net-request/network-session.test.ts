@@ -41,23 +41,22 @@ async function fixture({ permission = 'declarativeNetRequest', includeOutOfTree 
   )
   await writeFile(
     join(path, 'rules.json'),
-    '\uFEFF' +
-      JSON.stringify([
-        { id: 1, action: { type: 'block' }, condition: { urlFilter: '||ads.test^' } },
-        {
-          id: 2,
-          action: {
-            type: 'modifyHeaders',
-            requestHeaders: [{ header: 'x-fixture', operation: 'set', value: 'admitted' }]
-          },
-          condition: { urlFilter: '||allowed.test^' }
+    `\uFEFF${JSON.stringify([
+      { id: 1, action: { type: 'block' }, condition: { urlFilter: '||ads.test^' } },
+      {
+        id: 2,
+        action: {
+          type: 'modifyHeaders',
+          requestHeaders: [{ header: 'x-fixture', operation: 'set', value: 'admitted' }]
         },
-        {
-          id: 3,
-          action: { type: 'block' },
-          condition: { urlFilter: '||chromewebstore.google.com^' }
-        }
-      ])
+        condition: { urlFilter: '||allowed.test^' }
+      },
+      {
+        id: 3,
+        action: { type: 'block' },
+        condition: { urlFilter: '||chromewebstore.google.com^' }
+      }
+    ])}`
   )
   const rules = [{ id: 'rules', path: 'rules.json', enabled: true }]
   if (includeOutOfTree) {
