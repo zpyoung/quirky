@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { reverifyLocalBrowserWebRtcPolicies } from '../../browser/local-browser-webrtc-policy'
 import { retryRemoteRuntimeSharedControlConnectionsNow } from './runtime-environment-request-connections'
 import { retrySshConnectionsAfterNetworkReturn } from '../ssh/ssh-host-sleep-reconnect'
 
@@ -8,7 +9,7 @@ export function registerRuntimeEnvironmentRecoveryHandler(): void {
   ipcMain.removeHandler(RETRY_CONNECTIONS_NOW_CHANNEL)
   ipcMain.handle(RETRY_CONNECTIONS_NOW_CHANNEL, () => {
     retryRemoteRuntimeSharedControlConnectionsNow()
-    // Why: the window's `online` event is main's only network-return signal; SSH needs it too.
+    reverifyLocalBrowserWebRtcPolicies()
     retrySshConnectionsAfterNetworkReturn()
   })
 }

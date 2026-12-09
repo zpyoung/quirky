@@ -10,6 +10,7 @@ import { restoreBrowserSessionCookies } from './browser-session-cookie-persisten
 import { listenForBrowserPasskeyRequests } from './browser-passkey-requests'
 import { listenForBrowserPrintDialogs } from './browser-print-dialog'
 import { listenForBrowserGuestPageVisibility } from './browser-guest-page-visibility'
+import { ensureLocalBrowserWebRtcGuard } from './local-browser-webrtc-policy'
 
 let initialized = false
 
@@ -44,6 +45,9 @@ export function initializeBrowserSessionsForApp(
   // call, otherwise Chromium opens the stale live cookie DB before import.
   browserSessionRegistry.applyPendingCookieImport()
   browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
+  ensureLocalBrowserWebRtcGuard((candidate) =>
+    browserSessionRegistry.isLocalProfileSession(candidate)
+  )
   listenForBrowserPasskeyRequests()
   listenForBrowserPrintDialogs()
   listenForBrowserGuestPageVisibility()

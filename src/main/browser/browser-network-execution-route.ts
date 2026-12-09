@@ -11,6 +11,7 @@ import {
 
 export type BrowserNetworkExecutionRoute = {
   key: string
+  forwardingBlocked?: boolean
   connect: (target: BrowserNetworkTunnelOpen) => BrowserNetworkTunnelSocket
   whenInvalidated?: Promise<void>
   isValid: () => boolean

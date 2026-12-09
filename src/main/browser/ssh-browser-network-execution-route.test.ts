@@ -1,7 +1,8 @@
 import { EventEmitter, once } from 'node:events'
 import type { ChildProcess } from 'node:child_process'
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
-import { PassThrough } from 'node:stream'
+import { Duplex, PassThrough } from 'node:stream'
+import type { ClientChannel } from 'ssh2'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SshConnection } from '../ssh/connection/ssh-connection'
 import type { SshProviderEpoch } from '../../shared/ssh-types'
@@ -9,6 +10,12 @@ import { resolveSshBrowserNetworkExecutionRoute } from './ssh-browser-network-ex
 import { setNetworkProxySettingsSource } from './browser-network-proxy-settings-source'
 import type { BrowserNetworkTunnelSocket } from './browser-network-tunnel-stream-state'
 import { RemoteBrowserSocksServer } from './remote-browser-socks-server'
+import { BrowserNetworkTunnelSession } from './browser-network-tunnel-session'
+import {
+  BrowserNetworkTunnelStreamFrameDecoder,
+  BrowserNetworkTunnelStreamFrameWriter
+} from '../../shared/browser-network-tunnel-stream-framing'
+import { SSH_BROWSER_NETWORK_RELAY_FLOW_CONTROL } from './ssh-browser-network-relay-protocol'
 
 const executionHost = {
   kind: 'ssh' as const,
@@ -40,6 +47,41 @@ function fakeConnection(client: unknown): SshConnection {
 
 const servers: ReturnType<typeof createServer>[] = []
 const noHostProxy = async (): Promise<Record<string, string>> => ({})
+const probeHost = '0.0.0.0'
+const refused = Object.assign(new Error('open failed'), { reason: 1 })
+const connectFailed = Object.assign(new Error('connection refused'), { reason: 2 })
+
+function makeRelayChannel(dial: (host: string, port: number) => Socket): ClientChannel {
+  const stdin = new PassThrough()
+  const stdout = new PassThrough()
+  const channel = Duplex.from({ readable: stdout, writable: stdin })
+  const writer = new BrowserNetworkTunnelStreamFrameWriter(
+    (bytes, callback) => stdout.write(bytes, callback),
+    (error) => channel.destroy(error)
+  )
+  const session = new BrowserNetworkTunnelSession({
+    tunnelGeneration: 1,
+    flowControl: SSH_BROWSER_NETWORK_RELAY_FLOW_CONTROL,
+    sendBinary: (frame) => writer.send(frame),
+    connect: (target) => dial(target.host, target.port)
+  })
+  const decoder = new BrowserNetworkTunnelStreamFrameDecoder(
+    (frame) => session.handleBinary(frame),
+    (error) => channel.destroy(error)
+  )
+  stdin.on('data', (bytes: Buffer) => decoder.feed(bytes))
+  // SAFETY: the test channel models the streams and lifecycle used by the relay tunnel.
+  return Object.assign(channel, {
+    stdin,
+    stderr: new PassThrough(),
+    close: () => {
+      session.close()
+      writer.close()
+      decoder.close()
+      channel.destroy()
+    }
+  }) as unknown as ClientChannel
+}
 
 afterEach(async () => {
   await Promise.all(
@@ -74,8 +116,8 @@ describe('SSH browser network execution route', () => {
         _sourcePort: number,
         _host: string,
         _port: number,
-        callback: (error: Error | undefined, channel: PassThrough) => void
-      ) => callback(undefined, channel)
+        callback: (error: Error | undefined, channel?: PassThrough) => void
+      ) => (_host === probeHost ? callback(connectFailed) : callback(undefined, channel))
     )
     const connection = fakeConnection({ forwardOut })
     let current = true
@@ -118,8 +160,16 @@ describe('SSH browser network execution route', () => {
   })
 
   it('does not adopt a replacement ssh2 client under the captured authority', async () => {
-    const firstForwardOut = vi.fn()
-    const secondForwardOut = vi.fn()
+    const firstForwardOut = vi.fn(
+      (
+        _sourceHost: string,
+        _sourcePort: number,
+        _host: string,
+        _port: number,
+        callback: (error: Error) => void
+      ) => callback(connectFailed)
+    )
+    const secondForwardOut = vi.fn<typeof firstForwardOut>()
     let client = { forwardOut: firstForwardOut }
     const connection = {
       getState: () => ({
@@ -141,6 +191,7 @@ describe('SSH browser network execution route', () => {
       }
     )
 
+    firstForwardOut.mockClear()
     client = { forwardOut: secondForwardOut }
     const socket = route.connect({ host: 'must-not-open.internal', port: 443 })
     socket.on('error', () => {})
@@ -216,7 +267,7 @@ describe('SSH browser network execution route', () => {
   })
 
   it('fails a stale system SSH socket loudly instead of closing it silently', async () => {
-    const listener = createServer()
+    const listener = createServer((socket) => socket.end())
     servers.push(listener)
     await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve))
     const connection = fakeConnection(null)
@@ -312,6 +363,7 @@ describe('SSH browser network execution route through the host proxy (#35217)', 
   // Stands in for the host: only loopback and the sandbox proxy are reachable from it.
   async function startHostNetwork(): Promise<{
     dial: (host: string, port: number) => Promise<Socket>
+    openSocket: (host: string, port: number) => Socket
     proxyRequests: string[]
   }> {
     const echoPort = await listen(
@@ -331,22 +383,24 @@ describe('SSH browser network execution route through the host proxy (#35217)', 
         })
       })
     )
-    const dial = (host: string, port: number): Promise<Socket> =>
-      new Promise((resolve, reject) => {
-        const local =
-          host === sandboxProxy.host && port === sandboxProxy.port
-            ? proxyPort
-            : host === 'localhost' || host === 'intranet.test'
-              ? echoPort
-              : null
-        if (local === null) {
-          reject(new Error('Connection refused'))
-          return
-        }
-        const socket = connect(local, '127.0.0.1', () => resolve(socket))
-        socket.once('error', reject)
-      })
-    return { dial, proxyRequests }
+    const openSocket = (host: string, port: number): Socket => {
+      const local =
+        host === sandboxProxy.host && port === sandboxProxy.port
+          ? proxyPort
+          : host === 'localhost' || host === 'intranet.test'
+            ? echoPort
+            : null
+      if (local === null) {
+        throw new Error('Connection refused')
+      }
+      return connect({ port: local, host: '127.0.0.1', allowHalfOpen: true })
+    }
+    const dial = async (host: string, port: number): Promise<Socket> => {
+      const socket = openSocket(host, port)
+      await once(socket, 'connect')
+      return socket
+    }
+    return { dial, openSocket, proxyRequests }
   }
 
   function roundTrip(socket: BrowserNetworkTunnelSocket, payload: string): Promise<string> {
@@ -359,6 +413,122 @@ describe('SSH browser network execution route through the host proxy (#35217)', 
       })
     })
   }
+
+  it('uses one SSH exec relay when forwarding is limited to loopback and still honors the host proxy', async () => {
+    const network = await startHostNetwork()
+    const forwardOut = vi.fn(
+      (
+        _sourceHost: string,
+        _sourcePort: number,
+        _host: string,
+        _port: number,
+        callback: (error: Error) => void
+      ) => callback(refused)
+    )
+    const connection = fakeConnection({ forwardOut })
+    const launchHostRelay = vi.fn(async () => makeRelayChannel(network.openSocket))
+    const route = await resolveSshBrowserNetworkExecutionRoute(
+      { executionHost, runtimeId: 'runtime-a', runtimeRevision: 1 },
+      {
+        connectionManager: { getConnection: () => connection },
+        isCurrentAuthority: () => true,
+        registerAuthorityAbort: () => () => {},
+        readHostProxyEnvironment: hostProxyEnvironment,
+        launchHostRelay
+      }
+    )
+    try {
+      await expect(
+        Promise.all([
+          roundTrip(route.connect({ host: 'example.com', port: 443 }), 'remote'),
+          roundTrip(route.connect({ host: 'intranet.test', port: 80 }), 'lan')
+        ])
+      ).resolves.toEqual(['echo:remote', 'echo:lan'])
+      expect(network.proxyRequests).toEqual(['example.com:443'])
+      expect(launchHostRelay).toHaveBeenCalledOnce()
+      expect(forwardOut.mock.calls.map(([, , host]) => host)).toEqual([probeHost])
+    } finally {
+      await route.close()
+    }
+  })
+
+  it('switches from OpenSSH dynamic forwarding to the exec relay on an administrative denial', async () => {
+    const network = await startHostNetwork()
+    const stderr = new PassThrough()
+    const process = Object.assign(new EventEmitter(), { stderr, exitCode: null, signalCode: null })
+    let log = ''
+    const forward = new RemoteBrowserSocksServer({
+      open: async (target) => {
+        log = `channel 1: open failed: administratively prohibited: ${target.host}`
+        stderr.write(log)
+        throw refused
+      }
+    })
+    const connection = fakeConnection(null)
+    const { port } = await forward.listen()
+    try {
+      const route = await resolveSshBrowserNetworkExecutionRoute(
+        { executionHost, runtimeId: 'runtime-a', runtimeRevision: 1 },
+        {
+          connectionManager: { getConnection: () => connection },
+          isCurrentAuthority: () => true,
+          registerAuthorityAbort: () => () => {},
+          readHostProxyEnvironment: noHostProxy,
+          launchHostRelay: async () => makeRelayChannel(network.openSocket),
+          startDynamicForward: async () => ({
+            localPort: port,
+            // SAFETY: this fake owns the stdout-free process events observed by the route.
+            process: process as unknown as ChildProcess,
+            stderrTail: () => log,
+            dispose: () => {},
+            close: () => forward.close()
+          })
+        }
+      )
+      try {
+        await expect(
+          roundTrip(route.connect({ host: 'intranet.test', port: 80 }), 'system')
+        ).resolves.toBe('echo:system')
+      } finally {
+        await route.close()
+      }
+    } finally {
+      await forward.close()
+      stderr.destroy()
+    }
+  })
+
+  it('reports a proven denial if the SSH exec relay cannot start', async () => {
+    const connection = fakeConnection({
+      forwardOut: (
+        _sourceHost: string,
+        _sourcePort: number,
+        _host: string,
+        _port: number,
+        callback: (error: Error) => void
+      ) => callback(refused)
+    })
+    const route = await resolveSshBrowserNetworkExecutionRoute(
+      { executionHost, runtimeId: 'runtime-a', runtimeRevision: 1 },
+      {
+        connectionManager: { getConnection: () => connection },
+        isCurrentAuthority: () => true,
+        registerAuthorityAbort: () => () => {},
+        readHostProxyEnvironment: noHostProxy,
+        launchHostRelay: async () => {
+          throw new Error('remote Node unavailable')
+        }
+      }
+    )
+    try {
+      expect(route.forwardingBlocked).toBe(true)
+      await expect(
+        roundTrip(route.connect({ host: 'example.com', port: 443 }), 'blocked')
+      ).rejects.toBe(refused)
+    } finally {
+      await route.close()
+    }
+  })
 
   it('reaches external sites over ssh2 through the host proxy and keeps local names direct', async () => {
     const network = await startHostNetwork()
@@ -400,6 +570,7 @@ describe('SSH browser network execution route through the host proxy (#35217)', 
     )
     expect(network.proxyRequests).toEqual(['example.com:443'])
     expect(forwardOut.mock.calls.map(([, , host, port]) => `${host}:${port}`)).toEqual([
+      '0.0.0.0:9',
       'proxy.sandbox.internal:3128',
       'localhost:8765',
       'intranet.test:80'
