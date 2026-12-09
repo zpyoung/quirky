@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslation } from 'react-i18next'
+import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { CodexHistoryDiskUsage as HistoryUsage } from '../../../../shared/codex-history-disk-usage'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
@@ -10,7 +11,7 @@ export function CodexHistoryDiskUsage({
 }: {
   target: RuntimeClientTarget
 }): React.JSX.Element | null {
-  const t = useTranslate()
+  useTranslation()
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const [usage, setUsage] = useState<HistoryUsage | null>(null)
   useEffect(() => {
@@ -43,10 +44,14 @@ export function CodexHistoryDiskUsage({
   return (
     <p className="text-xs text-muted-foreground" role="status">
       {usage.complete
-        ? t('auto.components.settings.CodexHistoryDiskUsage.size', 'Codex history: {{size}}', {
-            size
-          })
-        : t(
+        ? translate(
+            'auto.components.settings.CodexHistoryDiskUsage.size',
+            'Codex history: {{size}}',
+            {
+              size
+            }
+          )
+        : translate(
             'auto.components.settings.CodexHistoryDiskUsage.lowerBound',
             'Codex history: at least {{size}}',
             { size }
