@@ -30,7 +30,7 @@ export function ArtifactsPageEmpty({
   onReset: () => void
 }): React.JSX.Element {
   return (
-    <div className="flex min-h-0 flex-col items-center gap-2 overflow-auto p-8 text-center">
+    <div className="scrollbar-sleek flex min-h-0 flex-col items-center gap-2 overflow-auto p-8 text-center">
       <h2 className="font-semibold">
         {filtered
           ? translate('auto.components.artifacts.noMatches', 'No matching artifacts')
@@ -49,6 +49,30 @@ export function ArtifactsPageEmpty({
           ? translate('auto.components.artifacts.resetSearch', 'Clear search and filters')
           : translate('auto.components.artifacts.openFolder', 'Open artifacts folder')}
       </Button>
+    </div>
+  )
+}
+
+export function ArtifactTrashAnnouncement({
+  count,
+  version
+}: {
+  count: number
+  version: number
+}): React.JSX.Element {
+  return (
+    <div className="sr-only" role="status">
+      {count > 0 && (
+        <span key={version}>
+          {count === 1
+            ? translate('auto.components.artifacts.deletedOne', 'Moved 1 artifact to Trash.')
+            : translate(
+                'auto.components.artifacts.deletedMany',
+                'Moved {{count}} artifacts to Trash.',
+                { count }
+              )}
+        </span>
+      )}
     </div>
   )
 }

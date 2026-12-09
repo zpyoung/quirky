@@ -15,6 +15,7 @@ const DATE_TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', time
 
 export function ArtifactListTable({
   artifacts,
+  now,
   sort,
   onSort,
   checked,
@@ -23,6 +24,7 @@ export function ArtifactListTable({
   onReveal
 }: {
   artifacts: readonly LocalArtifact[]
+  now: number
   sort: ArtifactSort
   onSort: (field: ArtifactSortField) => void
   checked: ReadonlySet<string>
@@ -57,7 +59,6 @@ export function ArtifactListTable({
       className: 'hidden text-right @xl/artifacts:table-cell'
     }
   ] satisfies readonly { field: ArtifactSortField; label: string; className: string }[]
-  const now = Date.now()
   return (
     <div className="scrollbar-sleek min-h-0 flex-1 overflow-auto">
       <table className="w-full table-auto border-separate border-spacing-0 text-sm">

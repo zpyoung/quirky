@@ -59,6 +59,7 @@ async function statEntry(path: string): Promise<Stats | undefined> {
     if (!hasCode(error, 'ENOENT') && !hasCode(error, 'ENOTDIR')) {
       throw error
     }
+    return undefined
   }
 }
 
@@ -118,7 +119,7 @@ async function readManifest(path: string) {
     const expiresAt =
       'expiresAt' in value && typeof value.expiresAt === 'string'
         ? Date.parse(value.expiresAt)
-        : NaN
+        : Number.NaN
     return {
       name: value.file,
       type,

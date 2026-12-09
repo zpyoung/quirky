@@ -17,7 +17,11 @@ import type { LocalArtifact } from '../../../../shared/local-artifacts'
 import { ArtifactListFilterMenu } from './ArtifactListFilterMenu'
 import { ArtifactListTable } from './ArtifactListTable'
 import { ArtifactTrashDialog } from './ArtifactTrashDialog'
-import { ArtifactsPageEmpty, ArtifactsPageSkeleton } from './ArtifactsPageStates'
+import {
+  ArtifactTrashAnnouncement,
+  ArtifactsPageEmpty,
+  ArtifactsPageSkeleton
+} from './ArtifactsPageStates'
 import { useLocalArtifactTrash } from './use-local-artifact-trash'
 import {
   artifactSelectionKey,
@@ -52,6 +56,7 @@ export default function ArtifactsPage(): React.JSX.Element {
   const [list, setList] = useState<ListState>({ loading: true, artifacts: null, error: null })
   const [loadVersion, setLoadVersion] = useState(0)
   const [filter, setFilter] = useState<ArtifactListFilter>(EMPTY_ARTIFACT_FILTER)
+  const [now, setNow] = useState(Date.now)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState(DEFAULT_ARTIFACT_SORT)
   const [selection, setSelection] = useState<{
@@ -97,6 +102,7 @@ export default function ArtifactsPage(): React.JSX.Element {
           if (retry.current && document.activeElement === retry.current) {
             refresh.current?.focus({ preventScroll: true })
           }
+          setNow(Date.now())
           setList({ loading: false, artifacts: result.artifacts, error: null })
         } else {
           setList((state) => ({ ...state, loading: false, error: result.status }))
@@ -117,8 +123,8 @@ export default function ArtifactsPage(): React.JSX.Element {
   const artifacts = list.artifacts ?? EMPTY_ARTIFACTS
   const sorted = useMemo(() => sortArtifacts(artifacts, sort, locale), [artifacts, sort, locale])
   const matches = useMemo(
-    () => filterArtifacts(sorted, filter, query, Date.now(), locale),
-    [sorted, filter, query, locale]
+    () => filterArtifacts(sorted, filter, query, now, locale),
+    [sorted, filter, query, now, locale]
   )
   const typeCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -264,7 +270,10 @@ export default function ArtifactsPage(): React.JSX.Element {
         <ArtifactListFilterMenu
           filter={filter}
           typeCounts={typeCounts}
-          onChange={setFilter}
+          onChange={(next) => {
+            setFilter(next)
+            setNow(Date.now())
+          }}
           trigger={filters}
         />
         {selectionCount > 0 && (
@@ -320,19 +329,7 @@ export default function ArtifactsPage(): React.JSX.Element {
       <div className="sr-only" role="status">
         {selectionCount > 0 && !deleting ? selectionLabel : ''}
       </div>
-      <div className="sr-only" role="status">
-        {deleted.count > 0 && (
-          <span key={deleted.version}>
-            {deleted.count === 1
-              ? translate('auto.components.artifacts.deletedOne', 'Moved 1 artifact to Trash.')
-              : translate(
-                  'auto.components.artifacts.deletedMany',
-                  'Moved {{count}} artifacts to Trash.',
-                  { count: deleted.count }
-                )}
-          </span>
-        )}
-      </div>
+      <ArtifactTrashAnnouncement count={deleted.count} version={deleted.version} />
       {list.error && (
         <div
           role="alert"
@@ -372,6 +369,7 @@ export default function ArtifactsPage(): React.JSX.Element {
       ) : matches.length > 0 ? (
         <ArtifactListTable
           artifacts={matches}
+          now={now}
           sort={sort}
           onSort={(field) => setSort((previous) => nextArtifactSort(previous, field))}
           checked={selectedIds}
