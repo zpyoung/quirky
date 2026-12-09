@@ -38,7 +38,7 @@ final class SnapshotRenderingTests: XCTestCase {
 
         XCTAssertEqual(
             SnapshotRenderHeuristics.line(index: 4, node: node),
-            "4 button Stop, Secondary Actions: name:move next  target:0x0  selector:(null)"
+            "4 button Stop, Secondary Actions: move next"
         )
     }
 

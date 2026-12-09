@@ -3,6 +3,7 @@
  * that may skip part of the scope check.
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15.
  */
+import type { ZodType } from 'zod'
 import { ORCHESTRATION_ASK_MAX_TIMEOUT_MS } from '../../../shared/orchestration-ask-timeout'
 import { isDurableMutation } from '../../../shared/orchestration-rpc-contract'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
@@ -101,7 +102,9 @@ export function isExactLegacyRelayCliReplay(
   ) {
     return false
   }
-  const parsed = getCompiledSchema(method.params).safeParse(call.params)
+  // widened so tsc doesn't build a union of every method's params schema
+  const paramsSchema: ZodType = method.params
+  const parsed = getCompiledSchema(paramsSchema).safeParse(call.params)
   if (!parsed.success) {
     return false
   }
