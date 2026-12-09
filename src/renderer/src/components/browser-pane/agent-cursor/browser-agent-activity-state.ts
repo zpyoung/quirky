@@ -1,6 +1,10 @@
 // Display-only mirror of main's agent activity; main decides which pages agents drive.
 import { useSyncExternalStore } from 'react'
-import type { BrowserAgentCursorEvent } from '../../../../../shared/browser-agent-activity-contract'
+import type {
+  BrowserAgentCursorEvent,
+  BrowserAgentPointerPoint
+} from '../../../../../shared/browser-agent-activity-contract'
+import type { DesktopBrowserBridgeController } from '../../../../../shared/desktop-browser-bridge-host-control-contract'
 
 /** A mounted page draws the cursor and glow; `show` says whether it will report the arrival. */
 type BrowserAgentCursorSink = {
@@ -12,6 +16,7 @@ type BrowserAgentCursorSink = {
 type BrowserAgentActivityMark = { pageId: string; revision: number }
 
 const activePageIds = new Set<string>()
+const controllerByPageId = new Map<string, DesktopBrowserBridgeController>()
 const lastActivityByWorktree = new Map<string, BrowserAgentActivityMark>()
 const lastCursorByPage = new Map<string, BrowserAgentCursorEvent>()
 const sinksByPage = new Map<string, BrowserAgentCursorSink>()
@@ -34,8 +39,20 @@ function subscribe(listener: () => void): () => void {
 export function setBrowserAgentPageActive(
   browserPageId: string,
   active: boolean,
-  worktreeId: string | null
+  worktreeId: string | null,
+  controller?: DesktopBrowserBridgeController
 ): void {
+  const existingController = controllerByPageId.get(browserPageId)
+  if (active && controller) {
+    if (
+      existingController?.targetId !== controller.targetId ||
+      existingController.hostLabel !== controller.hostLabel
+    ) {
+      controllerByPageId.set(browserPageId, controller)
+    }
+  } else if (existingController) {
+    controllerByPageId.delete(browserPageId)
+  }
   if (active) {
     revision += 1
     activePageIds.add(browserPageId)
@@ -48,6 +65,56 @@ export function setBrowserAgentPageActive(
   }
   sinksByPage.get(browserPageId)?.setActive(active)
   notify()
+}
+
+export function mirrorBrowserAgentPageActive(
+  browserPageId: string,
+  active: boolean,
+  worktreeId: string
+): void {
+  if (activePageIds.has(browserPageId) !== active) {
+    setBrowserAgentPageActive(browserPageId, active, worktreeId)
+  }
+}
+
+export function createStreamedBrowserAgentCursor(
+  getPageId: () => string
+): (point: BrowserAgentPointerPoint | null) => void {
+  let sequence = 0
+  return (point) => {
+    const browserPageId = getPageId()
+    if (!point) {
+      lastCursorByPage.delete(browserPageId)
+      sinksByPage.get(browserPageId)?.setActive(false)
+      return
+    }
+    if (
+      !Number.isFinite(point.x) ||
+      !Number.isFinite(point.y) ||
+      !Number.isFinite(point.viewportWidth) ||
+      !Number.isFinite(point.viewportHeight) ||
+      point.viewportWidth <= 0 ||
+      point.viewportHeight <= 0
+    ) {
+      return
+    }
+    showBrowserAgentCursor({ ...point, browserPageId, sequence: ++sequence, awaitsArrival: false })
+  }
+}
+
+export function useBrowserAgentController(
+  pageIds: readonly (string | null | undefined)[]
+): DesktopBrowserBridgeController | null {
+  const read = (): DesktopBrowserBridgeController | null => {
+    for (const id of pageIds) {
+      const controller = id ? controllerByPageId.get(id) : undefined
+      if (controller) {
+        return controller
+      }
+    }
+    return null
+  }
+  return useSyncExternalStore(subscribe, read, read)
 }
 
 /** Answers whether a mounted, visible page took the cursor; false means nobody will see it. */

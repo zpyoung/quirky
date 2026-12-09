@@ -3,6 +3,7 @@ import type {
   BrowserAgentCursorEvent,
   BrowserAgentViewportEvent
 } from '../../shared/browser-agent-activity-contract'
+import type { DesktopBrowserBridgeController } from '../../shared/desktop-browser-bridge-host-control-contract'
 
 /** window.api.browser members through which main shows an agent driving a page. */
 export type BrowserAgentPresenceApi = {
@@ -18,4 +19,6 @@ export type BrowserAgentPresenceApi = {
   agentCursorArrived: (sequence: number) => void
   /** The pane sizes its page box to an agent's viewport, as a preset does. */
   onAgentViewportApplied?: (callback: (data: BrowserAgentViewportEvent) => void) => () => void
+  listStoppedRemoteHosts?: () => Promise<DesktopBrowserBridgeController[]>
+  setRemoteHostStopped?: (targetId: string, stopped: boolean) => Promise<void>
 }

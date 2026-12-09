@@ -74,4 +74,21 @@ describe('which managed hosts may attach the desktop browser bridge', () => {
 
     expect(candidates.map((candidate) => candidate.targetId)).toEqual(['absent', 'on', 'recipe'])
   })
+
+  it('never attaches a stopped direct or recipe host even when otherwise allowed', () => {
+    targets.push(
+      host('direct', { allowRemoteCliControl: true, desktopBrowserControlStopped: true }),
+      host('recipe-stopped', {
+        owner: { type: 'on-demand-runtime', runtimeId: 'env-recipe-stopped' },
+        desktopBrowserControlStopped: true
+      }),
+      host('other', { allowRemoteCliControl: true })
+    )
+
+    expect(
+      listDesktopBrowserBridgeCandidates('/user-data', connected).map(
+        (candidate) => candidate.targetId
+      )
+    ).toEqual(['other'])
+  })
 })

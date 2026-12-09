@@ -43,6 +43,7 @@ import { getRuntimeEnvironmentStatus } from './runtime-environments/runtime-envi
 import { isRuntimeEnvironmentManuallyDisconnected } from './runtime-environments/runtime-environment-connectivity-handlers'
 import { setDesktopBrowserBridgeControl } from './desktop-browser-bridge-reconcile'
 import { markRemoteCliDrivenWorkspace } from '../browser/desktop-browser-bridge/remote-cli-driven-workspaces'
+import { registerDesktopBrowserBridgeHostControlIpc } from './desktop-browser-bridge-host-control'
 import { persistedStore } from './ssh/ssh-ipc-context'
 import { localSshBrowserTargetIdForSession } from '../browser/local-ssh-browser-partitions'
 
@@ -51,6 +52,7 @@ const BRIDGE_CLIENT_ID = randomUUID()
 
 let manager: DesktopBrowserBridgeManager | null = null
 let stopWatchingRoutingSettings: (() => void) | null = null
+let unregisterHostControl: (() => void) | null = null
 
 function log(message: string): void {
   console.info(`[desktop-browser-bridge] ${message}`)
@@ -62,7 +64,7 @@ export function listDesktopBrowserBridgeCandidates(
 ): DesktopBrowserBridgeCandidate[] {
   const candidates: DesktopBrowserBridgeCandidate[] = []
   for (const target of getSshTargetRegistryStore()?.getQuirkydRuntimeClaims().listTargets() ?? []) {
-    if (!isRemoteCliControlAllowed(target)) {
+    if (target.desktopBrowserControlStopped === true || !isRemoteCliControlAllowed(target)) {
       continue
     }
     if (connections?.getState(target.id)?.status !== 'connected') {
@@ -158,6 +160,7 @@ export function installDesktopBrowserBridge(options: {
         request,
         {
           environmentId: candidate.environmentId,
+          targetId: candidate.targetId,
           hostLabel: candidate.hostLabel,
           resolveWorkspace: (scope) =>
             rendererResolveRemoteCliWorkspace(getMainWindow, {
@@ -205,6 +208,7 @@ export function installDesktopBrowserBridge(options: {
         hostRevoked,
         host
       ),
+    onHostDetached: (targetId) => browserManager.endAgentCommandsFromHost(targetId),
     log
   })
   // Why: turning routing off for a host must detach it (and cancel its waiting commands) at once.
@@ -223,6 +227,10 @@ export function installDesktopBrowserBridge(options: {
     reconcile: () => manager?.reconcile(),
     resetEnvironment: (environmentId) => manager?.resetEnvironment(environmentId)
   })
+  unregisterHostControl = registerDesktopBrowserBridgeHostControlIpc(
+    getMainWindow,
+    () => persistedStore
+  )
   manager.reconcile()
 }
 
@@ -236,6 +244,8 @@ function isSshTargetBrowsingRouted(targetId: string): boolean {
 }
 
 export function disposeDesktopBrowserBridge(): void {
+  unregisterHostControl?.()
+  unregisterHostControl = null
   stopWatchingRoutingSettings?.()
   stopWatchingRoutingSettings = null
   setDesktopBrowserBridgeControl(null)

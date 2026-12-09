@@ -10,7 +10,8 @@ import {
   PanelLeftClose,
   PanelRightClose,
   Volume2,
-  VolumeX
+  VolumeX,
+  Square
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -43,7 +44,15 @@ import { TAB_CONTEXT_MENU_CONTENT_CLASS } from './tab-context-menu-sizing'
 import { cn } from '@/lib/utils'
 import { BrowserFavicon } from '@/components/browser-favicon'
 import { AgentCursorGlyph } from '../browser-pane/agent-cursor/agent-cursor-glyph'
-import { useBrowserAgentDrivesAnyPage } from '../browser-pane/agent-cursor/browser-agent-activity-state'
+import {
+  useBrowserAgentController,
+  useBrowserAgentDrivesAnyPage
+} from '../browser-pane/agent-cursor/browser-agent-activity-state'
+import {
+  remoteHostBrowserControlLabel,
+  remoteHostBrowserControlStopLabel,
+  setRemoteHostBrowserControlStopped
+} from '../browser-pane/remote-host-browser-control'
 import { CopyTabIdMenuItem } from './CopyTabIdMenuItem'
 import { CloseSplitPaneMenuItem } from './CloseSplitPaneMenuItem'
 import { useAppStore } from '@/store'
@@ -144,8 +153,12 @@ export default function BrowserTab({
   const toggleAudioMutedLabel = audioMuted
     ? translate('components.tab.bar.BrowserTab.unmuteTab', 'Unmute Tab')
     : translate('components.tab.bar.BrowserTab.muteTab', 'Mute Tab')
-  const agentDriving = useBrowserAgentDrivesAnyPage(tab.pageIds ?? [tab.activePageId])
-  const agentDrivingLabel = translate('browserTab.agentDriving', 'An agent is using this page')
+  const pageIds = tab.pageIds ?? [tab.activePageId]
+  const agentDriving = useBrowserAgentDrivesAnyPage(pageIds)
+  const controller = useBrowserAgentController(pageIds)
+  const agentDrivingLabel = controller
+    ? remoteHostBrowserControlLabel(controller.hostLabel)
+    : translate('browserTab.agentDriving', 'An agent is using this page')
 
   useEffect(() => {
     const closeMenu = (): void => setMenuOpen(false)
@@ -307,6 +320,17 @@ export default function BrowserTab({
           sideOffset={0}
           align="start"
         >
+          {controller && window.api?.browser?.setRemoteHostStopped ? (
+            <>
+              <DropdownMenuItem
+                onSelect={() => void setRemoteHostBrowserControlStopped(controller, true)}
+              >
+                <Square className="size-3.5" />
+                {remoteHostBrowserControlStopLabel()}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <TabWorkspaceLayoutMenuSection
             unifiedTabId={dragData.unifiedTabId}
             groupId={dragData.groupId}

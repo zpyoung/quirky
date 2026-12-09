@@ -21732,6 +21732,19 @@
     }
   },
   "browserTab": {
-    "agentDriving": "An agent is using this page"
+    "agentDriving": "An agent is using this page",
+    "controlledByHost": "Controlled by {{host}}"
+  },
+  "remoteHostBrowserControl": {
+    "loadFailed": "Couldn’t load stopped SSH hosts.",
+    "reenable": "Re-enable browser control",
+    "saveFailed": "Couldn’t save the browser control change for {{host}}.",
+    "scope": "This SSH host can use desktop browser tabs in its own workspaces.",
+    "settings": "Browser settings",
+    "started": "{{host}} started controlling a browser tab",
+    "stop": "Stop controlling",
+    "stopped": "Stopped browser control for {{host}}",
+    "stoppedDescription": "Re-enable browser control in Browser settings.",
+    "stoppedHosts": "SSH hosts with browser control stopped"
   }
 }

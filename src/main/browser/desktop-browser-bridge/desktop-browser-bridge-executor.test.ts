@@ -7,6 +7,7 @@ import {
   boundRemoteCliBrowserWork,
   captureRemoteCliBrowserRevocation,
   resolveRemoteCliBrowserScopeSelector,
+  remoteCliBrowserScopeController,
   runInRemoteCliBrowserScope
 } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import {
@@ -59,9 +60,15 @@ function request(overrides: Partial<DesktopBrowserBridgeRequest>): DesktopBrowse
 function deps(overrides: Partial<DesktopBrowserBridgeExecutorDeps> = {}) {
   const audit: DesktopBrowserBridgeAuditEntry[] = []
   const driven: string[] = []
-  const dispatched: { method: string; params: Record<string, unknown>; scopeProbe: unknown }[] = []
+  const dispatched: {
+    method: string
+    params: Record<string, unknown>
+    scopeProbe: unknown
+    controller: unknown
+  }[] = []
   const value: DesktopBrowserBridgeExecutorDeps = {
     environmentId: 'env-host',
+    targetId: 'ssh-host',
     hostLabel: 'sandbox',
     resolveWorkspace: rendererScope,
     worktreeIdForPage: (page) => MOUNTED_PAGE_OWNERS[page] ?? null,
@@ -73,7 +80,7 @@ function deps(overrides: Partial<DesktopBrowserBridgeExecutorDeps> = {}) {
       const scopeProbe = await resolveRemoteCliBrowserScopeSelector(`id:${LOCAL_WORKSPACE}`)?.catch(
         (error: Error) => error.message
       )
-      dispatched.push({ method, params, scopeProbe })
+      dispatched.push({ method, params, scopeProbe, controller: remoteCliBrowserScopeController() })
       return { id: 'x', ok: true, result: { done: true }, _meta: { runtimeId: 'desktop' } }
     },
     audit: (entry) => audit.push(entry),
@@ -100,7 +107,8 @@ describe('executeDesktopBrowserBridgeRequest', () => {
       {
         method: 'browser.goto',
         params: { url: 'https://example.com/path?token=secret', worktree: `id:${HOST_WORKSPACE}` },
-        scopeProbe: 'An SSH host can only reach browser tabs in its own workspaces.'
+        scopeProbe: 'An SSH host can only reach browser tabs in its own workspaces.',
+        controller: { targetId: 'ssh-host', hostLabel: 'sandbox' }
       }
     ])
     // The audit names the origin only: query strings can carry credentials.

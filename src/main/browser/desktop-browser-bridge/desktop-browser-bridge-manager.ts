@@ -32,6 +32,7 @@ export type DesktopBrowserBridgeManagerDeps = {
     host: DesktopBrowserBridgeHostChannel
   ): Promise<DesktopBrowserBridgeOutcome>
   log(message: string): void
+  onHostDetached?(targetId: string): void
   setTimer?(run: () => void, delayMs: number): ReturnType<typeof setTimeout>
   clearTimer?(timer: ReturnType<typeof setTimeout>): void
 }
@@ -139,6 +140,7 @@ export class DesktopBrowserBridgeManager {
           return
         }
         entry.connection = null
+        this.deps.onHostDetached?.(entry.candidate.targetId)
         this.retryAfterFailure(environmentId, entry, error)
       }
     })
@@ -191,6 +193,7 @@ export class DesktopBrowserBridgeManager {
     entry.connection = null
     if (connection) {
       connection.close()
+      this.deps.onHostDetached?.(entry.candidate.targetId)
       this.deps.log(`detached: host=${entry.candidate.hostLabel} env=${environmentId} (${reason})`)
     }
   }

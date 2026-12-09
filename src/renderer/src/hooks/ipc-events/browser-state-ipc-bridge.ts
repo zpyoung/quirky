@@ -24,6 +24,7 @@ import {
   setBrowserAgentPageActive,
   showBrowserAgentCursor
 } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+import { noticeRemoteHostBrowserControl } from '@/components/browser-pane/remote-host-browser-control'
 
 /**
  * A client-hosted page is a local Electron webview on this desktop that happens to belong to a
@@ -170,9 +171,12 @@ export function registerBrowserStateIpcBridge(
   // Why: the bootstrap lease is fixed at creation; an agent's page in a hidden worktree must keep drawing while it drives it.
   const agentActivityPaintHolds = createMainOwnedPaintHolds()
   const unsubscribeAgentActivity = window.api.browser.onAgentActivity?.(
-    ({ browserPageId, worktreeId, active }) => {
-      setBrowserAgentPageActive(browserPageId, active, worktreeId)
+    ({ browserPageId, worktreeId, active, controller }) => {
+      setBrowserAgentPageActive(browserPageId, active, worktreeId, controller)
       agentActivityPaintHolds.set(browserPageId, active)
+      if (active && controller) {
+        noticeRemoteHostBrowserControl(controller)
+      }
     }
   )
   if (unsubscribeAgentActivity) {

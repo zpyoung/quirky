@@ -26,7 +26,15 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     pageIdForGuest: (guestWebContentsId) =>
       this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId),
     rendererForPage: (browserPageId) => this.resolveRendererForBrowserTab(browserPageId),
-    worktreeForPage: (browserPageId) => this.worktreeIdByTabId.get(browserPageId) ?? null
+    worktreeForPage: (browserPageId) => this.worktreeIdByTabId.get(browserPageId) ?? null,
+    onPageActiveChanged: (browserPageId) => {
+      const guestId =
+        this.webContentsIdByTabId.get(browserPageId) ?? browserPopupPageWebContentsId(browserPageId)
+      const worktreeId = this.worktreeIdByTabId.get(browserPageId)
+      if (guestId !== null && worktreeId && this.isListedAsServerPage(guestId)) {
+        this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
+      }
+    }
   })
 
   protected readonly pageEvents = new BrowserPageEvents()
@@ -109,6 +117,17 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
   /** The page shows "An agent is using this page": a command is queued or one settled within the idle window. */
   isAgentUsingPage(browserPageId: string): boolean {
     return this.agentActivity.isActive(browserPageId)
+  }
+
+  endAgentCommandsFromHost(targetId: string): void {
+    this.agentActivity.endForController(targetId)
+  }
+
+  watchAgentCursor(
+    browserPageId: string,
+    listener: Parameters<BrowserAgentActivity['watchCursor']>[1]
+  ): () => void {
+    return this.agentActivity.watchCursor(browserPageId, listener)
   }
 
   // Show the agent's pointer landing before the input it precedes reaches the page.

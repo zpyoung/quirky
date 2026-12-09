@@ -6,9 +6,12 @@ import {
   BROWSER_AGENT_CURSOR_ARRIVED_CHANNEL,
   BROWSER_AGENT_CURSOR_CHANNEL,
   type BrowserAgentActivityEvent,
-  type BrowserAgentCursorEvent
+  type BrowserAgentCursorEvent,
+  type BrowserAgentPointerPoint
 } from '../../shared/browser-agent-activity-contract'
 import { getActiveRpcCaller } from '../runtime/rpc/rpc-active-caller'
+import { remoteCliBrowserScopeController } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import type { DesktopBrowserBridgeController } from '../../shared/desktop-browser-bridge-host-control-contract'
 
 function isWindowWatchable(window: BrowserWindow | null): boolean {
   return !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized()
@@ -32,6 +35,8 @@ type PageActivity = {
   /** An agent command is running now; only its pointer input shows the cursor. */
   executing: boolean
   idleTimer: ReturnType<typeof setTimeout> | null
+  controller?: DesktopBrowserBridgeController
+  commandsByHost?: Map<string, number>
 }
 
 /** One page-targeted command, held from when it is queued until it settles. */
@@ -53,6 +58,7 @@ type BrowserAgentActivityDeps = {
   pageIdForGuest: (guestWebContentsId: number) => string | null
   rendererForPage: (browserPageId: string) => WebContents | null
   worktreeForPage: (browserPageId: string) => string | null
+  onPageActiveChanged?: (browserPageId: string) => void
 }
 
 const NOT_AN_AGENT: AgentCommandLease = {
@@ -65,6 +71,10 @@ const NOT_AN_AGENT: AgentCommandLease = {
 export class BrowserAgentActivity {
   private readonly pages = new Map<string, PageActivity>()
   private readonly pendingArrivals = new Map<number, PendingArrival>()
+  private readonly cursorWatchers = new Map<
+    string,
+    Set<(point: BrowserAgentPointerPoint | null) => void>
+  >()
   private sequence = 0
   private listening = false
 
@@ -79,6 +89,11 @@ export class BrowserAgentActivity {
     if (!page) {
       page = { commands: 0, executing: false, idleTimer: null }
       this.pages.set(browserPageId, page)
+      this.deps.onPageActiveChanged?.(browserPageId)
+    }
+    const controller = remoteCliBrowserScopeController()
+    if (!page.executing) {
+      page.controller = controller
     }
     // Every command republishes, so a reloaded or newly attached window catches up.
     this.publish(browserPageId, true)
@@ -87,6 +102,11 @@ export class BrowserAgentActivity {
       page.idleTimer = null
     }
     page.commands += 1
+    const targetId = controller?.targetId
+    if (targetId) {
+      const commandsByHost = (page.commandsByHost ??= new Map())
+      commandsByHost.set(targetId, (commandsByHost.get(targetId) ?? 0) + 1)
+    }
     const owned = page
     let ended = false
     const end = (): void => {
@@ -95,6 +115,14 @@ export class BrowserAgentActivity {
       }
       ended = true
       owned.commands -= 1
+      if (targetId && owned.commandsByHost) {
+        const remaining = (owned.commandsByHost.get(targetId) ?? 1) - 1
+        if (remaining === 0) {
+          owned.commandsByHost.delete(targetId)
+        } else {
+          owned.commandsByHost.set(targetId, remaining)
+        }
+      }
       if (owned.commands === 0) {
         this.restartIdleWindow(browserPageId, owned)
       }
@@ -103,6 +131,10 @@ export class BrowserAgentActivity {
       agent: true,
       run: async (execute) => {
         owned.executing = true
+        if (this.pages.get(browserPageId) === owned && owned.controller !== controller) {
+          owned.controller = controller
+          this.publish(browserPageId, true)
+        }
         try {
           return await execute()
         } finally {
@@ -122,10 +154,16 @@ export class BrowserAgentActivity {
     if (!this.pages.has(fromPageId) || (existing && existing.commands > 0)) {
       return
     }
-    const page = existing ?? { commands: 0, executing: false, idleTimer: null }
+    const page = existing ?? {
+      commands: 0,
+      executing: false,
+      idleTimer: null,
+      controller: this.pages.get(fromPageId)?.controller
+    }
     this.restartIdleWindow(toPageId, page)
     if (!existing) {
       this.pages.set(toPageId, page)
+      this.deps.onPageActiveChanged?.(toPageId)
       this.publish(toPageId, true)
     }
   }
@@ -145,6 +183,38 @@ export class BrowserAgentActivity {
     return this.pages.get(browserPageId)?.executing === true
   }
 
+  endForController(targetId: string): void {
+    for (const [pageId, page] of this.pages) {
+      if (page.controller?.targetId !== targetId) {
+        continue
+      }
+      if (page.commands === (page.commandsByHost?.get(targetId) ?? 0)) {
+        this.end(pageId)
+      } else {
+        page.controller = undefined
+        this.publish(pageId, true)
+      }
+    }
+  }
+
+  watchCursor(
+    browserPageId: string,
+    listener: (point: BrowserAgentPointerPoint | null) => void
+  ): () => void {
+    let watchers = this.cursorWatchers.get(browserPageId)
+    if (!watchers) {
+      watchers = new Set()
+      this.cursorWatchers.set(browserPageId, watchers)
+    }
+    watchers.add(listener)
+    return () => {
+      watchers.delete(listener)
+      if (!watchers.size) {
+        this.cursorWatchers.delete(browserPageId)
+      }
+    }
+  }
+
   end(browserPageId: string): void {
     const page = this.pages.get(browserPageId)
     if (!page) {
@@ -160,6 +230,13 @@ export class BrowserAgentActivity {
       }
     }
     this.publish(browserPageId, false)
+    this.deps.onPageActiveChanged?.(browserPageId)
+    const watchers = this.cursorWatchers.get(browserPageId)
+    if (watchers) {
+      for (const watcher of watchers) {
+        watcher(null)
+      }
+    }
   }
 
   /** Moves the page's agent cursor to an input's point; resolves once it has visibly landed. */
@@ -173,12 +250,23 @@ export class BrowserAgentActivity {
     if (!browserPageId || !this.isExecuting(browserPageId)) {
       return
     }
-    const renderer = this.deps.rendererForPage(browserPageId)
-    if (!renderer || renderer.isDestroyed()) {
+    const candidate = this.deps.rendererForPage(browserPageId)
+    const renderer = candidate && !candidate.isDestroyed() ? candidate : null
+    const watchers = this.cursorWatchers.get(browserPageId)
+    if (!renderer && !watchers?.size) {
       return
     }
     const viewport = await readPageViewport(guest)
-    if (!viewport || renderer.isDestroyed()) {
+    if (!viewport || !this.isExecuting(browserPageId)) {
+      return
+    }
+    const point = { x, y, viewportWidth: viewport.width, viewportHeight: viewport.height, press }
+    if (watchers) {
+      for (const watcher of watchers) {
+        watcher(point)
+      }
+    }
+    if (!renderer || renderer.isDestroyed()) {
       return
     }
     // Drag steps and the press after a move follow without waiting; only a fresh move is shown first.
@@ -188,11 +276,7 @@ export class BrowserAgentActivity {
     const event: BrowserAgentCursorEvent = {
       browserPageId,
       sequence,
-      x,
-      y,
-      viewportWidth: viewport.width,
-      viewportHeight: viewport.height,
-      press,
+      ...point,
       awaitsArrival
     }
     if (!awaitsArrival) {
@@ -237,10 +321,12 @@ export class BrowserAgentActivity {
   private publish(browserPageId: string, active: boolean): void {
     const renderer = this.deps.rendererForPage(browserPageId)
     if (renderer && !renderer.isDestroyed()) {
+      const controller = this.pages.get(browserPageId)?.controller
       const event: BrowserAgentActivityEvent = {
         browserPageId,
         worktreeId: this.deps.worktreeForPage(browserPageId),
-        active
+        active,
+        ...(controller ? { controller } : {})
       }
       renderer.send(BROWSER_AGENT_ACTIVITY_CHANNEL, event)
     }

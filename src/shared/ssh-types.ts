@@ -77,6 +77,8 @@ export type SshTarget = {
    *  workspaces (desktop browser bridge) and its relay-era terminals' orchestration commands.
    *  On unless explicitly `false`; read it through `isRemoteCliControlAllowed`. */
   allowRemoteCliControl?: boolean
+  /** Main-owned veto for controlling this desktop's browser, independent of SSH access. */
+  desktopBrowserControlStopped?: true
   /** Retired: written by earlier builds and ignored now. Kept so a downgrade still finds its stamp. */
   allowRemoteCliControlConsent?: 'desktop-browser-bridge'
   /** Set to true after a successful connection that triggered a credential
@@ -127,6 +129,7 @@ export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
   | 'generation'
+  | 'desktopBrowserControlStopped'
   | 'quirkydProvisioning'
   | 'quirkydFence'
   | 'managedServerUnavailable'

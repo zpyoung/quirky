@@ -12,6 +12,7 @@ import {
   isDesktopBrowserBridgeMethod,
   type DesktopBrowserBridgeRequest
 } from '../../../shared/desktop-browser-bridge-protocol'
+import type { DesktopBrowserBridgeController } from '../../../shared/desktop-browser-bridge-host-control-contract'
 import type { RpcResponse } from '../../runtime/rpc/core'
 import { runInRemoteCliBrowserScope } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { parseCdpKeyEvent } from '../cdp-keyboard-us-layout'
@@ -34,9 +35,8 @@ export type DesktopBrowserBridgeAuditEntry = {
   code?: string
 }
 
-export type DesktopBrowserBridgeExecutorDeps = {
+export type DesktopBrowserBridgeExecutorDeps = DesktopBrowserBridgeController & {
   environmentId: string
-  hostLabel: string
   /**
    * The workspace this desktop shows as owned by the environment's own machine for the named page
    * and/or workspace, or null. A page that has not mounted yet is known only to the renderer.
@@ -104,7 +104,8 @@ export async function executeDesktopBrowserBridgeRequest(
       signal,
       (webContentsId) =>
         deps.isHostBrowsingRouted() && deps.isGuestRoutedThroughHost(webContentsId),
-      hostRevoked
+      hostRevoked,
+      { targetId: deps.targetId, hostLabel: deps.hostLabel }
     )
     if (!response.ok) {
       deps.audit({ ...audit, outcome: 'failed', code: response.error.code })

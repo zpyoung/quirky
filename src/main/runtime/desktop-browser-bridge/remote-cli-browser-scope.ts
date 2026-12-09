@@ -11,9 +11,11 @@ import {
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE
 } from '../../../shared/desktop-browser-bridge-protocol'
+import type { DesktopBrowserBridgeController } from '../../../shared/desktop-browser-bridge-host-control-contract'
 
 type RemoteCliBrowserScope = {
   workspaceId: string
+  controller?: DesktopBrowserBridgeController
   revoked?: AbortSignal
   /** The host's attachment ending; unlike `revoked`, one command's cancel or deadline never fires it. */
   hostRevoked?: AbortSignal
@@ -29,14 +31,16 @@ export function runInRemoteCliBrowserScope<T>(
   run: () => Promise<T>,
   revoked?: AbortSignal,
   admitGuest?: (webContentsId: number) => boolean,
-  hostRevoked?: AbortSignal
+  hostRevoked?: AbortSignal,
+  controller?: DesktopBrowserBridgeController
 ): Promise<T> {
   return scope.run(
     {
       workspaceId,
       ...(revoked ? { revoked } : {}),
       ...(admitGuest ? { admitGuest } : {}),
-      ...(hostRevoked ? { hostRevoked } : {})
+      ...(hostRevoked ? { hostRevoked } : {}),
+      ...(controller ? { controller } : {})
     },
     run
   )
@@ -104,6 +108,10 @@ export function remoteCliBrowserDownloadRoute(): BrowserClientDownloadRoute | un
 /** The workspace an SSH host's command is scoped to, if this call came through the bridge. */
 export function remoteCliBrowserScopeWorkspaceId(): string | undefined {
   return scope.getStore()?.workspaceId
+}
+
+export function remoteCliBrowserScopeController(): DesktopBrowserBridgeController | undefined {
+  return scope.getStore()?.controller
 }
 
 /** Runs `work` in no host's scope, so long-lived resources it creates never inherit one. */
