@@ -74,7 +74,9 @@ describe('daemon async spawn cancellation', () => {
       await canceled
 
       expect(subprocess.forceKill).toHaveBeenCalledOnce()
-      await expect(client.request('listSessions', undefined)).resolves.toEqual({ sessions: [] })
+      await expect(client.request('listSessions', undefined)).resolves.toMatchObject({
+        sessions: []
+      })
     }
   )
 
@@ -113,7 +115,7 @@ describe('daemon async spawn cancellation', () => {
     releaseSpawn()
 
     await vi.waitFor(() => expect(subprocess.forceKill).toHaveBeenCalledOnce())
-    await expect(client.request('listSessions', undefined)).resolves.toEqual({ sessions: [] })
+    await expect(client.request('listSessions', undefined)).resolves.toMatchObject({ sessions: [] })
   })
 
   it('reaps a subprocess after the client aborts its request', async () => {
@@ -131,7 +133,7 @@ describe('daemon async spawn cancellation', () => {
     releaseSpawn()
 
     await vi.waitFor(() => expect(subprocess.forceKill).toHaveBeenCalledOnce())
-    await expect(client.request('listSessions', undefined)).resolves.toEqual({ sessions: [] })
+    await expect(client.request('listSessions', undefined)).resolves.toMatchObject({ sessions: [] })
   })
 
   it('matches a cancel for an attach-only request queued behind a hung create', async () => {

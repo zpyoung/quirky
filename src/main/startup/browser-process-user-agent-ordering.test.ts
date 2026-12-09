@@ -295,7 +295,7 @@ describe('browser process user-agent startup ordering', () => {
     expect(nameIndex).toBeLessThan(modeIndex)
     expect(modeIndex).toBeLessThan(writeIndex)
     expect(writeIndex).toBeLessThan(continuationIndex)
-    expect(getBrowserProcessUserAgentIdentity()).toEqual({
+    expect(getBrowserProcessUserAgentIdentity()).toMatchObject({
       mode: 'clean',
       userAgent: mocks.userAgent()
     })

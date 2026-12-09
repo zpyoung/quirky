@@ -14,7 +14,10 @@ import {
 import type { DescendantTreeVerdict } from '../pty-descendant-exit-verification'
 import { isMissingProviderExecutable } from './provider-executable-missing'
 import { supervisedProviderSpawnFailure } from './provider-spawn-failure-report'
-import { guardSupervisedProviderGroup } from './provider-group-orphan-guard'
+import {
+  guardSupervisedProviderGroup,
+  type ProviderGroupGuardDeps
+} from './provider-group-orphan-guard'
 import {
   acceptProviderRootExit,
   closeProviderProcess,
@@ -37,6 +40,7 @@ type ManagedProviderProcessOptions = {
   /** Defaults to the root-only policy; only a provider with its own reaper overrides it. */
   policy?: (supervised: boolean) => ProviderProcessClosePolicy
   spawnImpl?: PipedProcessSpawner
+  groupGuard?: Pick<ProviderGroupGuardDeps, 'onReported' | 'onProven' | 'onSwept'>
   platform?: NodeJS.Platform
   inheritedEnv?: NodeJS.ProcessEnv
   /** Defaults to "the root is gone". */
@@ -99,7 +103,11 @@ export function spawnManagedProviderProcess(
     detached: spec.detached,
     stdio: ['pipe', 'pipe', 'pipe', ...spec.groupReportStdio]
   })
-  guardSupervisedProviderGroup(child, { site: options.site, supervised: spec.supervised })
+  guardSupervisedProviderGroup(child, {
+    site: options.site,
+    supervised: spec.supervised,
+    ...options.groupGuard
+  })
   const listeners = new Set<(exit: ProviderProcessExit) => void>()
   let observed: ProviderProcessExit | null = null
   let spawnFailed = false

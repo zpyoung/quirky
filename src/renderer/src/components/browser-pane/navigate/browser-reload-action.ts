@@ -1,4 +1,5 @@
 import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../host-guest/browser-page-guest-recovery'
+import { browserGuestHasNothingToReload } from '../../../../../shared/browser-guest-reloadability'
 
 /** Where the reload request came from: the toolbar button, or an explicit menu entry. */
 export type BrowserReloadTrigger = 'button' | 'reload' | 'hard-reload'
@@ -34,7 +35,11 @@ export function resolveBrowserReloadIntent(
   return trigger === 'hard-reload' ? 'hard-reload' : 'reload'
 }
 
-export type BrowserPageWebviewReloadResult = 'reloaded' | 'guest-missing' | 'not-ready'
+export type BrowserPageWebviewReloadResult =
+  | 'reloaded'
+  | 'guest-missing'
+  | 'not-ready'
+  | 'nothing-to-reload'
 
 /**
  * Why: reload on a guestless webview throws uncaught ("The WebView must be attached to the
@@ -51,6 +56,14 @@ export function reloadBrowserPageWebview(
     return 'guest-missing'
   }
   try {
+    // A restored page stopped before its first commit holds only the initial empty entry.
+    if (
+      typeof webview.getURL === 'function' &&
+      typeof webview.isLoading === 'function' &&
+      browserGuestHasNothingToReload({ url: webview.getURL(), loading: webview.isLoading() })
+    ) {
+      return 'nothing-to-reload'
+    }
     if (ignoreCache) {
       webview.reloadIgnoringCache()
     } else {
