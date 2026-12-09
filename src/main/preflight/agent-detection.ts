@@ -230,7 +230,7 @@ export async function isGlabAuthenticated(probe: CommandRuntime): Promise<boolea
 }
 
 function hasUnavailableProviderCli(status: PreflightStatus): boolean {
-  return !status.gh.installed || !status.glab.installed
+  return !status.gh.installed || status.glab?.installed === false
 }
 
 export async function runPreflightCheck(
