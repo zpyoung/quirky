@@ -4,6 +4,7 @@ import {
   type GitHubRemoteIdentityProbeOptions,
   type LocalGitExecOptions
 } from './gh-utils'
+import { shouldProbeGitRemote } from '../git/remote-name-listing'
 import { resolveOriginWithStandIn } from '../git/origin-stand-in-remote'
 import {
   getEnterpriseGitHubRepoSlug,
@@ -53,6 +54,13 @@ export async function getGitHubApiRepositoryForRemote(
   localGitOptions: LocalGitExecOptions = {},
   probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubApiRepository | null> {
+  // Why: skip remotes the listing says are absent; origin stays unconditional so its absence is definitive.
+  if (
+    remoteName !== 'origin' &&
+    !(await shouldProbeGitRemote(repoPath, remoteName, connectionId, localGitOptions))
+  ) {
+    return null
+  }
   // Why: generic PR resolution prefers upstream, but this API represents the
   // caller-selected remote exactly (#7331).
   const requireVerifiedSshProbe = probeOptions.requireVerifiedSshProbe === true
