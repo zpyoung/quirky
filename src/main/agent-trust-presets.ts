@@ -202,11 +202,11 @@ function canonicalize(p: string): string {
 }
 
 function cursorWorkspaceSlug(absPath: string): string {
-  const stripped = absPath.replace(/^[\\/]+/, '')
-  // Why: Windows absolute paths include characters such as ":" that cannot
-  // be used in the ~/.cursor/projects/<slug> directory name.
-  const slug = stripped.replace(/[\\/:*?"<>|]+/g, '-')
-  return slug
+  // Mirrors cursor-agent's project-directory name; any mismatch leaves the trust menu up.
+  return absPath
+    .replace(/[^a-zA-Z0-9]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
 }
 
 /** Kimi Code keeps one exact-folder trust record per cwd. */
