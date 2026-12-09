@@ -25,9 +25,7 @@ export function shouldShowWorktree(args: {
     return true
   }
   if (
-    isExplicitlyImportedExternalWorktreePath(args.worktree.path, {
-      importedExternalWorktreePaths: args.importedExternalWorktreePaths
-    })
+    isExplicitlyImportedExternalWorktreePath(args.worktree.path, args.importedExternalWorktreePaths)
   ) {
     return true
   }

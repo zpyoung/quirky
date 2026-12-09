@@ -142,11 +142,19 @@ export function getNewExternalWorktreeInboxWorktrees(
   )
 }
 
+const importedPathsBySnapshot = new WeakMap<readonly string[], ReadonlySet<string>>()
+
 export function isExplicitlyImportedExternalWorktreePath(
   worktreePath: string,
-  repo: { importedExternalWorktreePaths?: readonly string[] }
+  paths: readonly string[] | undefined
 ): boolean {
-  return (repo.importedExternalWorktreePaths ?? []).some((path) =>
-    areExternalWorktreeInboxPathsEqual(path, worktreePath)
-  )
+  if (!paths?.length) {
+    return false
+  }
+  let imported = importedPathsBySnapshot.get(paths)
+  if (!imported) {
+    imported = new Set(paths.map(normalizeExternalWorktreeInboxPath))
+    importedPathsBySnapshot.set(paths, imported)
+  }
+  return imported.has(normalizeExternalWorktreeInboxPath(worktreePath))
 }
