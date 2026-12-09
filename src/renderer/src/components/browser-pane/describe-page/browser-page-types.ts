@@ -1,5 +1,9 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
-import type { BrowserGrabPayload } from '../../../../../shared/browser-grab-types'
+import type {
+  BrowserAnnotationIntent,
+  BrowserGrabPayload,
+  BrowserPageAnnotation
+} from '../../../../../shared/browser-grab-types'
 import type { BrowserContextMenuRequestedEvent } from '../../../../../shared/browser-guest-events'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
 import type { GrabModeHook } from '../annotate/useGrabMode'
@@ -76,4 +80,27 @@ export type BrowserPageFailLoadEvent = {
   errorDescription?: string
   validatedURL?: string
   isMainFrame?: boolean
+}
+export type BrowserPageAnnotationTrayProps = {
+  browserAnnotations: BrowserPageAnnotation[]
+  currentUrl?: string
+  annotationTraySendOpen: boolean
+  handleAnnotationTraySendOpenChange: (open: boolean) => void
+  worktreeId: string
+  activeGroupId: string | undefined
+  browserAnnotationsPrompt: string
+  includePageDetails: boolean
+  handleIncludePageDetailsChange: (include: boolean) => void
+  handleBrowserAnnotationsSentToAgent: () => void
+  handleBrowserAnnotationsHandedOff: (delivered: Promise<unknown>) => void
+  handleCopyBrowserAnnotations: () => void
+  browserAnnotationsCopied: boolean
+  handleClearBrowserAnnotations: () => void
+  handleDeleteBrowserAnnotation: (annotationId: string) => void
+  handleUpdateBrowserAnnotation: (
+    annotationId: string,
+    comment: string,
+    intent: BrowserAnnotationIntent,
+    imagePaths: string[]
+  ) => void
 }
