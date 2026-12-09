@@ -132,7 +132,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         settings,
         launchHost: selectedRepoAgentLaunchFact,
         shell: selectedRepoStartupShell,
-        isRemote: selectedRepoIsRemote
+        isRemote: selectedRepoIsRemote,
+        launchOverrides: options?.requestedSurface === 'chat' ? undefined : options?.launchOverrides
       })
 
       const startupPolicySettlement = await settleComposerSubmit(
@@ -174,6 +175,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
       const agentLaunchRoute = agent
         ? resolveAgentSessionLaunchRoute(useAppStore.getState(), {
             agent,
+            ...(options?.requestedSurface ? { requestedSurface: options.requestedSurface } : {}),
             workspace: {
               kind: selectedRepoIsGit ? 'git-worktree' : 'folder',
               repoId,
@@ -210,6 +212,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         pushTarget: submitPushTarget,
         agent,
         agentLaunchRoute,
+        requestedSurface: options?.requestedSurface,
+        launchOverrides: options?.launchOverrides,
         linkedLinearIssue,
         linkedLinearIssueWorkspaceId,
         linkedLinearIssueOrganizationUrlKey,

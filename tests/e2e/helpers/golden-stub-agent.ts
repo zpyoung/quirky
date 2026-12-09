@@ -54,9 +54,12 @@ export async function launchGoldenStubAgentFromNewTab(
   menuItemName: RegExp = /^Codex(?:\s|$)/i
 ): Promise<void> {
   await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-  const launchOption = page.getByRole('menuitem', { name: menuItemName }).first()
+  await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
+  const picker = page.locator('[data-agent-launch-picker]')
+  const launchOption = picker.getByRole('button', { name: menuItemName }).first()
   await expect(launchOption).toBeVisible({ timeout: 15_000 })
   await launchOption.click({ force: true })
+  await picker.getByRole('button', { name: 'Done', exact: true }).click()
   await focusActiveTerminalInput(page)
   await waitForTerminalOutput(page, GOLDEN_STUB_READY_MARKER, 20_000)
 }

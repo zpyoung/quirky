@@ -169,8 +169,8 @@ async function createWorkspaceThroughComposer(page: Page, workspaceName: string)
     timeout: 10_000
   })
 
-  const agentCombobox = dialog.locator('[data-agent-combobox-root="true"][role="combobox"]').first()
-  await expect(agentCombobox).toContainText(/Codex/i, { timeout: 10_000 })
+  const agentPicker = dialog.locator('[data-agent-launch-picker-trigger]').first()
+  await expect(agentPicker).toContainText(/Codex/i, { timeout: 10_000 })
 
   const nameInput = dialog.getByPlaceholder(/Type a name/i)
   await nameInput.fill(workspaceName)

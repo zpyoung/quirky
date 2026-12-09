@@ -26,7 +26,10 @@ import {
 
 import { TerminalQuickCommandsUpdate } from '../../../../shared/rpc-contract/terminal-quick-command-params'
 import { AgentLaunchSettingsMutation } from '../../../../shared/rpc-contract/agent-launch-settings-params'
-import { projectTerminalQuickCommandsForClient } from './terminal-quick-command-long-prompt-capability'
+import {
+  preserveQuickCommandLaunchOptions,
+  projectTerminalQuickCommandsForClient
+} from './terminal-quick-command-long-prompt-capability'
 
 function uiForCaller(
   state: PersistedUIState,
@@ -122,7 +125,13 @@ export const CLIENT_UI_METHODS = [
     params: TerminalQuickCommandsUpdate,
     handler: (params, ctx) => ({
       terminalQuickCommands: projectTerminalQuickCommandsForClient(
-        ctx.runtime.updateClientTerminalQuickCommands(params.mutation),
+        ctx.runtime.updateClientTerminalQuickCommands(
+          preserveQuickCommandLaunchOptions(
+            () => ctx.runtime.getClientTerminalQuickCommands(),
+            params.mutation,
+            ctx
+          )
+        ),
         ctx
       )
     })

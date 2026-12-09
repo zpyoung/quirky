@@ -1,4 +1,8 @@
-import { useId, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { useId, type Dispatch, type SetStateAction } from 'react'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import { useAppStore } from '@/store'
+import { terminalQuickCommandHostSupportsLaunchOptions } from '@/lib/terminal-quick-command-host-prompt-limit'
+import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
 import type { TerminalQuickCommand } from '../../../../shared/terminal-quick-command-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import {
@@ -21,10 +25,12 @@ import { AgentIcon } from '@/lib/agent-catalog'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { getTerminalQuickCommandAgentOptions } from './terminal-quick-command-agent-options'
-import type { TerminalQuickCommandDialogDraftMemory } from './terminal-quick-command-dialog-draft'
 import { TerminalQuickCommandAppendEnterSwitch } from './TerminalQuickCommandAppendEnterSwitch'
 
 const QUICK_COMMAND_AGENT_OPTIONS = getTerminalQuickCommandAgentOptions()
+const ELIGIBLE_AGENTS = QUICK_COMMAND_AGENT_OPTIONS.filter((entry) =>
+  supportsTerminalAgentQuickCommand(entry.id)
+)
 // Why: long pastes are the common way to hit the cap, so the count appears before Save disables.
 const BODY_LENGTH_COUNTER_THRESHOLD = 0.8
 
@@ -34,7 +40,8 @@ type TerminalQuickCommandContentSectionProps = {
   isAgentAction: boolean
   selectedAgent: TuiAgent
   bodySize: TerminalQuickCommandBodySize
-  draftMemoryRef: MutableRefObject<TerminalQuickCommandDialogDraftMemory>
+  hostId: ExecutionHostId
+  worktreeId?: string
   setDraft: Dispatch<SetStateAction<TerminalQuickCommand>>
   toggleAppendEnter: () => void
 }
@@ -72,10 +79,28 @@ export function TerminalQuickCommandContentSection({
   isAgentAction,
   selectedAgent,
   bodySize,
-  draftMemoryRef,
+  hostId,
+  worktreeId,
   setDraft,
   toggleAppendEnter
 }: TerminalQuickCommandContentSectionProps): React.JSX.Element {
+  const supportsLaunchOptions = useAppStore((state) =>
+    terminalQuickCommandHostSupportsLaunchOptions(state, hostId)
+  )
+  const disabledAgents = useAppStore((state) => state.settings?.disabledTuiAgents)
+  const host = parseExecutionHostId(hostId)
+  const hostLabel = useAppStore((state) =>
+    host?.kind === 'runtime'
+      ? state.runtimeEnvironments?.find((entry) => entry.id === host.environmentId)?.name
+      : undefined
+  )
+  const target =
+    host?.kind === 'runtime'
+      ? { kind: 'runtime' as const, environmentId: host.environmentId, worktreeId }
+      : host?.kind === 'ssh'
+        ? { kind: 'ssh' as const, connectionId: host.targetId }
+        : { kind: 'local' as const, worktreeId }
+  const agentFieldId = useId()
   const bodyTooLong = bodySize.used > bodySize.max
   const showBodyLength = bodySize.used >= bodySize.max * BODY_LENGTH_COUNTER_THRESHOLD
   const lengthId = useId()
@@ -115,64 +140,109 @@ export function TerminalQuickCommandContentSection({
                 : '-translate-y-1 opacity-0 delay-0'
             )}
           >
-            <Label>
+            <Label htmlFor={agentFieldId}>
               {translate(
                 'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.0adba8fa0c',
                 'Agent'
               )}
             </Label>
-            <Select
-              value={selectedAgent}
-              disabled={disabled || !isAgentAction}
-              onValueChange={(agent) => {
-                const nextAgent = agent as TuiAgent
-                draftMemoryRef.current = {
-                  ...draftMemoryRef.current,
-                  agent: nextAgent
+            {supportsLaunchOptions ? (
+              <AgentLaunchPicker
+                id={agentFieldId}
+                agents={
+                  disabledAgents?.length
+                    ? ELIGIBLE_AGENTS.filter(
+                        (entry) => !disabledAgents.includes(entry.id) || entry.id === selectedAgent
+                      )
+                    : ELIGIBLE_AGENTS
                 }
-                setDraft((current) =>
-                  isTerminalAgentQuickCommand(current) ? { ...current, agent: nextAgent } : current
-                )
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue
-                  placeholder={translate(
-                    'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.346d409ab2',
-                    'Choose agent'
-                  )}
-                />
-              </SelectTrigger>
-              <SelectContent
-                position="popper"
-                side="bottom"
-                align="start"
-                sideOffset={4}
-                className="max-h-[min(20rem,var(--radix-select-content-available-height))] w-[--radix-select-trigger-width]"
-              >
-                {QUICK_COMMAND_AGENT_OPTIONS.map((entry) => {
-                  const supported = supportsTerminalAgentQuickCommand(entry.id)
-                  return (
-                    <SelectItem key={entry.id} value={entry.id} disabled={disabled || !supported}>
-                      <span className="flex min-w-0 items-center gap-2">
-                        <AgentIcon agent={entry.id} size={16} />
-                        <span className="flex min-w-0 flex-col">
-                          <span className="truncate">{entry.label}</span>
-                          {!supported ? (
-                            <span className="truncate text-xs text-muted-foreground">
-                              {translate(
-                                'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.026cfb232a',
-                                'Does not support prompt commands'
-                              )}
+                target={target}
+                value={{
+                  agent: selectedAgent,
+                  overrides: isTerminalAgentQuickCommand(draft) ? draft.launchOverrides : undefined
+                }}
+                onValueChange={({ agent, overrides }) => {
+                  if (supportsTerminalAgentQuickCommand(agent)) {
+                    setDraft((current) =>
+                      isTerminalAgentQuickCommand(current)
+                        ? { ...current, agent, launchOverrides: overrides }
+                        : current
+                    )
+                  }
+                }}
+                disabled={disabled || !isAgentAction}
+                triggerClassName="h-9 w-full min-w-0"
+              />
+            ) : (
+              <>
+                <Select
+                  value={selectedAgent}
+                  disabled={disabled || !isAgentAction}
+                  onValueChange={(agent) => {
+                    if (supportsTerminalAgentQuickCommand(agent)) {
+                      setDraft((current) =>
+                        isTerminalAgentQuickCommand(current)
+                          ? { ...current, agent, launchOverrides: undefined }
+                          : current
+                      )
+                    }
+                  }}
+                >
+                  <SelectTrigger id={agentFieldId}>
+                    <SelectValue
+                      placeholder={translate(
+                        'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.346d409ab2',
+                        'Choose agent'
+                      )}
+                    />
+                  </SelectTrigger>
+                  <SelectContent
+                    position="popper"
+                    side="bottom"
+                    align="start"
+                    sideOffset={4}
+                    className="max-h-[min(20rem,var(--radix-select-content-available-height))] w-[--radix-select-trigger-width]"
+                  >
+                    {QUICK_COMMAND_AGENT_OPTIONS.map((entry) => {
+                      const supported = supportsTerminalAgentQuickCommand(entry.id)
+                      return (
+                        <SelectItem
+                          key={entry.id}
+                          value={entry.id}
+                          disabled={disabled || !supported}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <AgentIcon agent={entry.id} size={16} />
+                            <span className="flex min-w-0 flex-col">
+                              <span className="truncate">{entry.label}</span>
+                              {!supported ? (
+                                <span className="truncate text-xs text-muted-foreground">
+                                  {translate(
+                                    'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.026cfb232a',
+                                    'Does not support prompt commands'
+                                  )}
+                                </span>
+                              ) : null}
                             </span>
-                          ) : null}
-                        </span>
-                      </span>
-                    </SelectItem>
-                  )
-                })}
-              </SelectContent>
-            </Select>
+                          </span>
+                        </SelectItem>
+                      )
+                    })}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {translate(
+                    'components.terminalQuickCommands.launchOptionsHostUpdate',
+                    'Update Quirky on {{host}} to pick models and effort here.',
+                    {
+                      host:
+                        hostLabel ??
+                        translate('components.terminalQuickCommands.thisHost', 'this host')
+                    }
+                  )}
+                </p>
+              </>
+            )}
           </div>
         </div>
       </div>

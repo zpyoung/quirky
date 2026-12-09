@@ -53,18 +53,38 @@ function tokenizeOverrideArgs(value: string | undefined, shell: AgentStartupShel
   return tokenized.ok ? tokenized.tokens : []
 }
 
-/** Convert an explicit model selection into the session-option launch shape. */
+/** Resolve the current host defaults without changing the saved selection. */
+export function inheritAgentLaunchOptions(
+  selection: AgentLaunchOptionSelection | null | undefined,
+  defaults: AgentLaunchOptionSelection | undefined
+): AgentLaunchOptionSelection | undefined {
+  if (!defaults) {
+    return selection ?? undefined
+  }
+  if (!selection) {
+    return defaults
+  }
+  return {
+    model: selection.model ?? defaults.model,
+    optionValues: {
+      ...(!selection.model || selection.model === defaults.model ? defaults.optionValues : {}),
+      ...selection.optionValues
+    }
+  }
+}
+
+/** Convert saved options, including permission with no explicit model, to the launch shape. */
 export function agentLaunchOverridesToSessionOptionValues(
   overrides: AgentLaunchOverrides | null | undefined
 ): Record<string, SessionOptionValue> | undefined {
   const model = overrides?.model?.trim()
-  if (!model) {
-    return undefined
+  const optionValues = normalizedOptionValues(overrides?.optionValues)
+  if (model) {
+    return { ...optionValues, model }
   }
-  return {
-    ...normalizedOptionValues(overrides?.optionValues),
-    model
-  }
+  return typeof optionValues?.permissionMode === 'string'
+    ? { permissionMode: optionValues.permissionMode }
+    : undefined
 }
 
 /** Resolve structured launch values and append raw arguments with raw-args-win semantics. */

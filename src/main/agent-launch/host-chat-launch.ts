@@ -42,7 +42,7 @@ export async function launchHostChat(
     sessionOptions?: Readonly<Record<string, unknown>>
     role: string
   }
-): Promise<{ tabId: string | null }> {
+): Promise<{ tabId: string | null; messageId: string | null }> {
   const { agent, role } = args
   if (!isTuiAgent(agent)) {
     throw new Error(`Unsupported ${role} agent: ${agent}`)
@@ -64,19 +64,28 @@ export async function launchHostChat(
     surface: 'chat'
   }
   const context: RpcContext = { runtime }
+  const surfaces = agentLaunchSurfaceFactory(context, undefined, undefined, false, undefined, {
+    early: null,
+    presentation: 'background'
+  })
   const result = await executeAgentLaunch({
     runtime,
     intent,
-    surfaces: agentLaunchSurfaceFactory(context, undefined, undefined, false, undefined, {
-      early: null,
-      presentation: 'background'
-    }),
+    surfaces: {
+      ...surfaces,
+      createTerminalAgent: () => {
+        throw new Error(`The ${role} needs a native chat, but ${agent} can't start one here.`)
+      }
+    },
     workspaces: agentLaunchWorkspaceFactory(context, agent)
   })
   if (result.outcome.kind !== 'structured') {
     throw new Error(`The ${role} needs a chat session, but the agent launched as a terminal.`)
   }
-  return { tabId: result.outcome.tabId ?? null }
+  return {
+    tabId: result.outcome.tabId ?? null,
+    messageId: result.prompt?.outcome === 'journaled' ? result.prompt.messageId : null
+  }
 }
 
 /** Continues a dead chat's provider conversation as a new chat in `workspaceKey`, on the host's own behalf. */

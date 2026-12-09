@@ -22,16 +22,16 @@ vi.mock('@/lib/agent-catalog', () => ({
   getAgentCatalog: () => [{ id: 'codex', label: 'Codex' }],
   getAgentLabel: () => 'Codex'
 }))
-vi.mock('@/components/agent/AgentCombobox', () => ({
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({
   default: ({
     value,
     allowBlankTerminal
   }: {
-    value: string | null
+    value: { agent: string | null }
     allowBlankTerminal?: boolean
   }) =>
     React.createElement('div', {
-      'data-agent': value ?? '',
+      'data-agent': value.agent ?? '',
       'data-allow-blank': String(allowBlankTerminal === true)
     })
 }))

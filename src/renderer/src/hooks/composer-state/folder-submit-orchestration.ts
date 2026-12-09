@@ -27,6 +27,7 @@ type FolderSubmitOrchestrationInput = Pick<
 
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import type { QuickSubmitOptions } from './quick-creation-request'
 import { settleComposerSubmit } from '@/lib/composer-submit-cancellation'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import { submitFolderWorkspaceCreate } from '@/components/sidebar/folder-workspace-composer-submit'
@@ -68,7 +69,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
   const { canResolveFolderSmartGitHubSubmit } = decisions
 
   const submitFolderTarget = useCallback(
-    async (requestedAgent: TuiAgent | null): Promise<void> => {
+    async (requestedAgent: TuiAgent | null, options?: QuickSubmitOptions): Promise<void> => {
       if (!selectedProjectGroup?.parentPath || folderCreateDisabled) {
         return
       }
@@ -106,6 +107,12 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
           linkedTaskSourceContext: taskSourceContext,
           note,
           quickAgent: agent,
+          requestedSurface: options?.requestedSurface,
+          launchOverrides: options?.launchOverrides,
+          launchDefault:
+            agent && !folderTargetRuntimeEnvironmentId
+              ? settings?.agentLaunchDefaults?.[agent]
+              : undefined,
           autoRenameBranchFromWork: settings?.autoRenameBranchFromWork,
           agentCmdOverrides: settings?.agentCmdOverrides,
           agentArgs: agent

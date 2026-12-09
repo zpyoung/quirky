@@ -39,10 +39,14 @@ export function buildHeadlessAutomationWorktreeCreateArgs({
     setupDecision: automation.setupDecision ?? 'skip',
     activate: false,
     createdWithAgent: automation.agentId,
-    startupAgent: automation.agentId,
-    startupLaunchOverrides: automation.launchOverrides ?? undefined,
-    startupPrompt: automation.prompt,
-    ...(automation.extraAgentArgs ? { startupExtraAgentArgs: automation.extraAgentArgs } : {}),
+    ...(automation.launchSurface === 'chat'
+      ? {}
+      : {
+          startupAgent: automation.agentId,
+          startupLaunchOverrides: automation.launchOverrides ?? undefined,
+          startupPrompt: automation.prompt,
+          ...(automation.extraAgentArgs ? { startupExtraAgentArgs: automation.extraAgentArgs } : {})
+        }),
     automationProvenance: buildAutomationWorkspaceProvenance(automation, run, repo, createdAt)
   }
 }

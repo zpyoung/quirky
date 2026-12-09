@@ -10,7 +10,11 @@ import { resolveLocalWindowsAgentStartupShell } from './windows-terminal-shell'
 export type AgentStartupSettings = Partial<
   Pick<
     GlobalSettings,
-    'agentCmdOverrides' | 'agentDefaultArgs' | 'agentDefaultEnv' | 'terminalWindowsShell'
+    | 'agentCmdOverrides'
+    | 'agentDefaultArgs'
+    | 'agentDefaultEnv'
+    | 'terminalWindowsShell'
+    | 'agentLaunchDefaults'
   >
 >
 
@@ -24,6 +28,7 @@ export type AgentStartupPlanInputs = {
   shell: AgentStartupShell | undefined
   isRemote: boolean
   sessionOptions?: Record<string, SessionOptionValue>
+  includeSessionOptionCatalogDefaults?: false
   sessionOptionsOverrideAgentArgs: boolean
 }
 
@@ -51,7 +56,14 @@ export function resolveAgentStartupPlanInputs(args: {
   shell: AgentStartupShell | undefined
   sessionOptions?: Record<string, SessionOptionValue> | undefined
 }): AgentStartupPlanInputs {
-  const { agent, settings, platform, isRemote, sessionOptions } = args
+  const { agent, settings, platform, isRemote, sessionOptions: explicit } = args
+  const configured = isRemote ? undefined : settings.agentLaunchDefaults?.[agent]
+  const model = configured?.model
+  const useConfigured =
+    model !== undefined && (explicit?.model === undefined || explicit.model === model)
+  const sessionOptions: Record<string, SessionOptionValue> | undefined = useConfigured
+    ? { ...configured?.optionValues, model, ...explicit }
+    : explicit
   // A per-launch override wins over the Settings default; `null` is "no arguments", so this
   // tests for absence rather than falsiness.
   let agentArgs =
@@ -86,8 +98,9 @@ export function resolveAgentStartupPlanInputs(args: {
     shell,
     isRemote,
     ...(sessionOptions ? { sessionOptions } : {}),
+    ...(useConfigured ? { includeSessionOptionCatalogDefaults: false as const } : {}),
     // Why: session options are an explicit per-launch pick, so they outrank configured args —
     // without this the two spellings of the same flag both reach argv and the last one wins.
-    sessionOptionsOverrideAgentArgs: Boolean(sessionOptions)
+    sessionOptionsOverrideAgentArgs: typeof explicit?.model === 'string'
   }
 }

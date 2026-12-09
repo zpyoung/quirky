@@ -1,6 +1,11 @@
 import type { Automation, AutomationRun } from '../../../../shared/automations-types'
 
-export type AutomationRunViewAvailability = 'terminal' | 'workspace' | 'snapshot' | 'metadata'
+export type AutomationRunViewAvailability =
+  | 'chat'
+  | 'terminal'
+  | 'workspace'
+  | 'snapshot'
+  | 'metadata'
 
 export type AutomationRunViewState = {
   availability: AutomationRunViewAvailability
@@ -60,6 +65,14 @@ export function getAutomationRunViewState({
   /** The workspace's paired server holds the terminal; only it can say whether it still lives. */
   terminalOnPairedServer?: boolean
 }): AutomationRunViewState {
+  if (run.workspaceId && workspaceExists && run.chatSessionId && run.sessionKind === 'chat') {
+    return {
+      availability: 'chat',
+      actionLabel: 'View chat',
+      statusLabel: 'Chat is available in the workspace.',
+      canOpen: true
+    }
+  }
   const hasTerminalIdentity = Boolean(run.terminalPaneKey && run.terminalPtyId)
   if (run.workspaceId && workspaceExists && terminalTargetExists) {
     return {

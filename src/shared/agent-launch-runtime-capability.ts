@@ -1,3 +1,5 @@
+import { AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY } from './agent-launch-picker-defaults'
+
 // Split out of protocol-version.ts, which spreads the list below into RUNTIME_CAPABILITIES in this
 // order. Import these names from here: the mobile recording loader cannot follow `export *`.
 
@@ -60,6 +62,7 @@ export const AGENT_LAUNCH_UNSTARTED_TAB_CLIENT_CAPABILITY = 'agent.launch.unstar
 export const AGENT_LAUNCH_TAB_CLOSED_CLIENT_CAPABILITY = 'agent.launch.tab-closed.v1' as const
 
 export const AGENT_LAUNCH_SETTINGS_CAPABILITY = 'settings.agent-launch.v1' as const
+export { AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY } from './agent-launch-picker-defaults'
 
 // Host accepts scoped terminal permission mutations, including Auto.
 export const AGENT_LAUNCH_AUTO_PERMISSIONS_CAPABILITY =
@@ -75,6 +78,7 @@ export const AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY = 'agent.launch.surface.v1'
 
 export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_SETTINGS_CAPABILITY,
+  AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_AUTO_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_NATIVE_CHAT_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
