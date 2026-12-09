@@ -550,15 +550,18 @@ describe('the Phase C budget', () => {
   )
 
   it('fails the build when the derived ceiling passes what the phone will accept', async () => {
-    // With 42 images, the 26th route is the first to take the derived ceiling past the shell limit.
+    // With 42 images, the 25th route is the first to take the derived ceiling past the shell limit.
     expect(await readMobileWebBundleMaxAssets()).toBe(MOBILE_WEB_BUNDLE_MAX_ASSETS)
-    expect(assertAssetCeilingFitsShell(17, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(166)
-    expect(assertAssetCeilingFitsShell(25, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(254)
+    expect(assertAssetCeilingFitsShell(17, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(173)
+    expect(assertAssetCeilingFitsShell(24, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(250)
+    expect(() => assertAssetCeilingFitsShell(25, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
+      /261 .*256/
+    )
     expect(() => assertAssetCeilingFitsShell(26, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
-      /265 .*256/
+      /272 .*256/
     )
     expect(() => assertAssetCeilingFitsShell(27, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
-      /276 .*256/
+      /283 .*256/
     )
   })
 })

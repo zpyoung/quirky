@@ -93,7 +93,7 @@ export function mobileWebAppBundleBudgetAssetCount(manifest) {
  *
  * A chunk is emitted per distinct set of importers, not per route, so a route's marginal cost is
  * what it fails to share rather than what it weighs. The measured prefixes were built with
- * `routes.slice(0, n)`. CI measured the full 17-route tree at 123; the last row anchors that
+ * `routes.slice(0, n)`. CI measured the full 17-route tree at 130; the last row anchors that
  * ceiling before the four-chunk margin. Null prefixes still need a sweep, so they don't
  * contribute to the extrapolated per-route cost.
  */
@@ -114,7 +114,7 @@ export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./h/[hostId]/tasks.tsx', 75],
   ['./h/[hostId]/workstream-docs/[workstreamId].tsx', null],
   ['./h/[hostId]/workstream/[workstreamId].tsx', null],
-  ['./h/_layout.tsx', 119]
+  ['./h/_layout.tsx', 126]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)
