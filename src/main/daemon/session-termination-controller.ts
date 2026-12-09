@@ -1,7 +1,6 @@
 import { PhysicalExitTracker } from '../../shared/physical-exit-tracker'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { isProvenProcessExit } from '../../shared/terminal-exit-cause'
-import type { TuiAgent } from '../../shared/tui-agent'
 import {
   IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS,
   SESSION_FORCE_KILL_RETRY_MS
