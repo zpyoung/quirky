@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES,
+  columnForTerminalFileLinkTap
+} from '../../../shared/terminal-file-link-conformance'
+import {
   extractTerminalFileLinkReadings,
   extractTerminalFileLinks,
   isPathInsideWorktree,
@@ -24,6 +28,18 @@ function pathTexts(lineText: string): string[] {
 }
 
 describe('terminal path helpers', () => {
+  describe('shared terminal file-link tap conformance', () => {
+    // Desktop offers every reading at the tap and lets the host's existence check choose.
+    it.each(TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES)('$name', (testCase) => {
+      const readings = readingsAt(testCase.lineText, columnForTerminalFileLinkTap(testCase))
+      if (testCase.expected) {
+        expect(readings).toContainEqual(testCase.expected)
+      } else {
+        expect(readings).toEqual([])
+      }
+    })
+  })
+
   it('keeps files of a workspace at the filesystem root inside it', () => {
     expect(isPathInsideWorktree('/etc/hosts', '/')).toBe(true)
     expect(toWorktreeRelativePath('/etc/hosts', '/')).toBe('etc/hosts')
