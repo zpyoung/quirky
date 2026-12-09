@@ -71,7 +71,7 @@ function clientFor(
 
 describe('Gmail polling', () => {
   it('accepts directly signed or Google-sealed aligned mail, not forged results or changed content', async () => {
-    const { sealMessage } = await import('mailauth/lib/arc')
+    const { createSeal } = await import('mailauth/lib/arc')
     const { dkimSign } = await import('mailauth/lib/dkim/sign')
     const consumerOwner = 'ada@gmail.com'
     const authoredId = '<review@vendors.example>'
@@ -110,17 +110,21 @@ describe('Gmail polling', () => {
       expect(errors).toEqual([])
       return signatures + text
     }
-    const seal = async (signingDomain: string, result: string) =>
-      (
-        await sealMessage(Buffer.from(original(vendor)), {
+    const seal = async (signingDomain: string, result: string) => {
+      const source = original(vendor)
+      const { headers, errors } = await createSeal(Buffer.from(source), {
+        seal: {
           strict: true,
           signingDomain,
           selector: 'approved',
           privateKey: pem,
           headerList,
           authResults: `mx.google.com; ${result}`
-        })
-      ).toString('utf8')
+        }
+      })
+      expect(errors).toEqual([])
+      return `${headers.join('\r\n')}\r\n${source}`
+    }
     const direct = await signed(original(vendor), 'vendors.example')
     const google = await seal(
       'google.com',
@@ -161,6 +165,7 @@ describe('Gmail polling', () => {
       ['wrong-recipient', await signed(original(vendor, 'other@example.com'), 'vendors.example')],
       ['unsigned-body-tail', await signed(original(vendor), 'vendors.example', 5)],
       ['changed-body', direct.replace('Please review', 'Please delete')],
+      ['changed-arc-body', google.replace('Please review', 'Please delete')],
       ['changed-id', direct.replace(authoredId, '<forged@vendors.example>')],
       ['duplicate-subject', `Subject: Vendor update\r\n${direct}`],
       [
