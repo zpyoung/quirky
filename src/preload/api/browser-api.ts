@@ -79,8 +79,13 @@ import type {
   BrowserClientPageRendererOutcome,
   BrowserClientPageRendererRequest
 } from '../../shared/browser-client-page-renderer-protocol'
+import type {
+  BrowserExtensionReply,
+  BrowserExtensionRequest
+} from '../../shared/browser-extensions'
 
 export type BrowserApi = {
+  extensions?: (request: BrowserExtensionRequest) => Promise<BrowserExtensionReply>
   /** Absent wherever this client hosts no guests of its own, which is how the web client reads. */
   readClientHostId?: () => string | null
   onClientPageRendererRequest?: (

@@ -730,6 +730,30 @@
       }
     },
     "browser": {
+      "extensions": {
+        "title": "Extensions",
+        "description": "Install Chrome Web Store extensions in a browser profile on this computer.",
+        "profile": "Browser profile",
+        "storeLink": "Chrome Web Store link or ID",
+        "review": "Review extension",
+        "invalidLink": "Enter a Chrome Web Store extension link or ID.",
+        "listFailed": "Could not read the installed extensions.",
+        "changeFailed": "Could not complete the extension request. Check the Web Store link or try again.",
+        "empty": "No extensions installed in this profile.",
+        "loadFailed": "Could not start",
+        "retry": "Retry",
+        "enable": "Enable",
+        "disable": "Disable",
+        "installTitle": "Install browser extension?",
+        "installDescription": "This extension can run in the {{profile}} browser profile. Only install extensions you trust.",
+        "siteAccess": "Requested site access",
+        "apiAccess": "Requested browser permissions",
+        "install": "Install",
+        "removeTitle": "Remove browser extension?",
+        "removeDescription": "Remove {{name}} from the {{profile}} browser profile.",
+        "remove": "Remove",
+        "cancel": "Cancel"
+      },
       "clientHostedRemote": {
         "title": "Host remote browser pages on this device",
         "description": "Render remote workspace pages on this desktop; network traffic still goes through the remote host. Applies to new pages only.",
