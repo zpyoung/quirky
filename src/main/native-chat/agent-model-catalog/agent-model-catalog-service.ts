@@ -61,6 +61,7 @@ export type AgentModelCatalogService = {
     waitForListing?: boolean
     /** Answer only from the saved entry and held reason; start, join or re-check no listing. */
     savedOnly?: boolean
+    launchPicker?: true
     refresh?: true
   }) => Promise<AgentSessionModelCatalogResult>
   /** Incoming listing ids, checking only a launch-added row against the pinned account. */
@@ -279,7 +280,9 @@ export function createAgentModelCatalogService(
       }
       // Without an entry, answer from any running listing instead of starting a second one.
       let listing =
-        home && (!entry || params.waitForListing) ? deps.store.pendingListing(fingerprint) : null
+        home && (!entry || (params.launchPicker && params.waitForListing))
+          ? deps.store.pendingListing(fingerprint)
+          : null
       if (probe && home && !lifetime.signal.aborted) {
         if (entry && deps.store.shouldRefresh(fingerprint)) {
           listing = deps.store.refresh(
@@ -293,7 +296,7 @@ export function createAgentModelCatalogService(
           listing = deps.store.pendingListing(fingerprint)
         }
       }
-      if (entry && listing) {
+      if (params.launchPicker && entry && listing) {
         if (!params.waitForListing) {
           return answer(entry, { listingInProgress: true })
         }
