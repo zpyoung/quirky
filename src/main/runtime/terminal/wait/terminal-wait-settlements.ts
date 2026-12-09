@@ -22,6 +22,8 @@ import { TUI_IDLE_QUIESCENCE_MS } from '../../quirky-runtime-postlude'
 
 import type { QuirkyRuntimeWithResolveWaiter } from '../../quirky-runtime-resolve-waiter'
 
+const DIALOG_HOLD_RECHECK_MS = 2000
+
 export abstract class QuirkyRuntimeWithResolveExitWaiters extends QuirkyRuntimeWithBindPtyIncarnationHandle {
   protected abstract resolveWaiter(
     ...args: Parameters<QuirkyRuntimeWithResolveWaiter['resolveWaiter']>
@@ -177,7 +179,11 @@ export abstract class QuirkyRuntimeWithResolveExitWaiters extends QuirkyRuntimeW
     // stream to go quiet, so wake just after the window could have elapsed. A pane that is
     // still producing output re-arms from its own fresher timestamp rather than spinning.
     const elapsed = live?.lastOutputAt ? Date.now() - live.lastOutputAt : 0
-    const delay = Math.max(TUI_IDLE_QUIESCENCE_MS - elapsed, 0) + 50
+    // An open dialog lifts only when the user answers it, so poll it slowly rather than at 20 Hz.
+    const delay =
+      live?.ptyId && this.isPtyAwaitingUserInput(live.ptyId)
+        ? DIALOG_HOLD_RECHECK_MS
+        : Math.max(TUI_IDLE_QUIESCENCE_MS - elapsed, 0) + 50
     const timer = setTimeout(() => {
       this.deliveryRecheckTimersByLeafKey.delete(leafKey)
       const current = this.leaves.get(leafKey)
@@ -206,7 +212,7 @@ export abstract class QuirkyRuntimeWithResolveExitWaiters extends QuirkyRuntimeW
    */
   protected isAgentSettledForDelivery(leaf: { tabId: string; leafId: string }): boolean {
     const live = this.leaves.get(this.getLeafKey(leaf.tabId, leaf.leafId))
-    if (!live) {
+    if (!live || (live.ptyId && this.isPtyAwaitingUserInput(live.ptyId))) {
       return false
     }
     const evidence = leafTuiIdleEvidence(this.tuiIdleEvidenceSource, live, () =>

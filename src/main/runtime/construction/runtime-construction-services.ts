@@ -222,6 +222,7 @@ export abstract class RuntimeConstructionServices {
   abstract getTerminalProcessIncarnation(handle: string): string | null
   protected abstract controllerKnowsPtyIsLive(ptyId: string): boolean
   protected abstract isLeafPtyProvenAbsent(ptyId: string): Promise<boolean>
+  protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
   protected abstract checkDeliverySettledAndArmRecheck(leaf: {
     tabId: string
     leafId: string

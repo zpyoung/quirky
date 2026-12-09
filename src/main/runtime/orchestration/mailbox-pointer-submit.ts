@@ -24,6 +24,7 @@ type PointerSubmitDependencies<TWaiter extends OrchestrationMessageWaiter> = {
   ) => OrchestrationMailboxPointerSubmitTarget | null
   getMessageWaiters: (mailboxHandle: string) => ReadonlySet<TWaiter> | undefined
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
+  isPtyAwaitingUserInput: (ptyId: string) => boolean
   writePty: (ptyId: string, data: string) => WriteSettlement | Promise<WriteSettlement>
   settle: (ptyId: string, flight: OrchestrationMailboxDeliveryFlight) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
@@ -92,10 +93,12 @@ export function submitOrchestrationMailboxPointer<TWaiter extends OrchestrationM
       } else if (
         (exactTarget.leaf.lastAgentStatusObservedLive &&
           exactTarget.leaf.lastAgentStatus === null) ||
+        deps.isPtyAwaitingUserInput(input.ptyId) ||
         // a mid-turn Enter would spend the only nudge for mail newer than the held batch
         (input.ackDeliveryId !== undefined && exactTarget.leaf.lastAgentStatus === 'working')
       ) {
-        // A neutral title can outlive the foreground check; no Enter has been attempted yet.
+        // A neutral title can outlive the foreground check, and an open dialog would take the
+        // Enter as its answer; no Enter has been attempted yet.
         deps.state.deferFlightUntilIdle(input.ptyId)
         input.flight.submitEnter = () => submitOrchestrationMailboxPointer(deps, input)
         deferredUntilIdle = true
