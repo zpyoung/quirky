@@ -86,7 +86,7 @@ async function readPackedRefs(commonDirPath: string): Promise<Map<string, string
   }
   for (let start = 0; start < content.length;) {
     const newline = content.indexOf('\n', start)
-    const end = newline < 0 ? content.length : newline
+    const end = newline === -1 ? content.length : newline
     if (content[start] !== '#' && content[start] !== '^') {
       // Git only writes SHA-1 and SHA-256 object IDs here.
       const separator = start + 40 < end && content[start + 40] === ' ' ? start + 40 : start + 64
@@ -109,11 +109,11 @@ function isSafeRefName(ref: string): boolean {
   let start = 0
   for (;;) {
     const slash = ref.indexOf('/', start)
-    const end = slash < 0 ? ref.length : slash
+    const end = slash === -1 ? ref.length : slash
     if (end === start || (end - start === 2 && ref[start] === '.' && ref[start + 1] === '.')) {
       return false
     }
-    if (slash < 0) {
+    if (slash === -1) {
       return true
     }
     start = slash + 1
