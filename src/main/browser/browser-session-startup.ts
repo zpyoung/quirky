@@ -5,6 +5,8 @@ import { configureRouteSessionsForQuirkyProfile } from './browser-route-session-
 import { configureBrowserSitePermissionStore } from './browser-site-permission-store'
 import { configureBrowserSiteDisplayStore } from './browser-site-display-store'
 import { configurePairedRuntimeBrowserClientHostsForQuirkyProfile } from './paired-runtime-browser-client-host-runtime'
+import { configureBrowserSessionCookieSnapshots } from './browser-session-cookie-snapshot-file'
+import { restoreBrowserSessionCookies } from './browser-session-cookie-persistence'
 
 let initialized = false
 
@@ -21,6 +23,7 @@ export function initializeBrowserSessionsForApp(
     browserSessionRegistry.configureForQuirkyProfile(activeProfile)
     configureBrowserSitePermissionStore(activeProfile.profileDirectory)
     configureBrowserSiteDisplayStore(activeProfile.profileDirectory)
+    configureBrowserSessionCookieSnapshots(activeProfile.profileDirectory)
     configureRouteSessionsForQuirkyProfile({
       quirkyProfileId: activeProfile.quirkyProfileId,
       profileDirectory: activeProfile.profileDirectory
@@ -40,4 +43,22 @@ export function initializeBrowserSessionsForApp(
   browserSessionRegistry.applyPendingCookieImport()
   browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
   initialized = true
+}
+
+const LAUNCH_COOKIE_RESTORE_TIMEOUT_MS = 3_000
+
+/** Restored tabs load signed in; a slow restore never holds the launch longer than this. */
+export async function restoreBrowserSessionCookiesForLaunch(): Promise<void> {
+  const restored = restoreBrowserSessionCookies(
+    browserSessionRegistry.listProfiles().map((profile) => profile.partition)
+  )
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, LAUNCH_COOKIE_RESTORE_TIMEOUT_MS)
+  })
+  try {
+    await Promise.race([restored, deadline])
+  } finally {
+    clearTimeout(timer)
+  }
 }
