@@ -19,6 +19,7 @@ import { deriveRemoteRuntimeTerminalCreateHandle } from '../../remote-runtime-te
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import { placeCreatedSessionTab } from '../../../../shared/session-tab-placement'
 import { insertTabIdIntoOrder } from '../../../../shared/workspace-layout/tab-order'
+import type { QuirkyRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../query/pty-terminal-summary'
 import {
   buildHeadlessMobileSessionTabGroups,
   buildMaterializedHeadlessParentLayout,
@@ -51,6 +52,10 @@ export type OwnedMobileTerminalCreateOptions = {
 }
 
 export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends QuirkyRuntimeWithResolveMobileSessionTerminalCommand {
+  protected abstract getSavedTerminalTabCustomTitle(
+    ...args: Parameters<PtyTerminalSummaryMethods['getSavedTerminalTabCustomTitle']>
+  ): ReturnType<PtyTerminalSummaryMethods['getSavedTerminalTabCustomTitle']>
+
   private readonly ownedMobileDispatchRecipes = new Map<
     string,
     {
@@ -217,6 +222,11 @@ export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal e
       livePty.pty.ptyId,
       existingSurface?.parentLayout
     )
+    // A terminal restarted for a saved tab keeps the tab's saved name; a row's null stays cleared.
+    const customTitle =
+      existingSurface?.customTitle !== undefined
+        ? existingSurface.customTitle
+        : this.getSavedTerminalTabCustomTitle(worktreeId, parentTabId) || undefined
     const tab: RuntimeMobileSessionTerminalTab = {
       type: 'terminal',
       id: `${parentTabId}::${leafId}`,
@@ -225,6 +235,7 @@ export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal e
       ptyId: livePty.pty.ptyId,
       incarnationId: livePty.pty.incarnationId,
       title: terminal.title ?? livePty.pty.title ?? 'Terminal',
+      ...(customTitle !== undefined ? { customTitle } : {}),
       ...(cwd ? { startupCwd: cwd } : {}),
       ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
       ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
