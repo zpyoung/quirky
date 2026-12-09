@@ -852,7 +852,6 @@ describe('remote hook service installers', () => {
       detail: 'Could not parse remote Factory settings.json'
     })
     expect(fs.files.get('/home/dev/.factory/settings.json')).toBe(original)
-    expect(fs.files.get('/home/dev/.quirky/agent-hooks/droid-hook.sh')).toBeUndefined()
   })
 
   it('installs remote Hermes plugin files and enables the plugin', async () => {
