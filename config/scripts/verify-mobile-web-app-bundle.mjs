@@ -76,7 +76,6 @@ export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./h/[hostId]/workstream/[workstreamId].tsx', 111],
   ['./h/_layout.tsx', 115]
 ]
-]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)
 
