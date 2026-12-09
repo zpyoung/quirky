@@ -32,15 +32,13 @@ function createWebview(overrides: Partial<Electron.WebviewTag> = {}): Electron.W
 }
 
 describe('useBrowserPageReloadActions', () => {
-  it('arms the lifecycle gate and exposes loading after an accepted reload', () => {
+  it('exposes loading after an accepted reload', () => {
     const webview = createWebview()
-    const trackNextLoadingEventRef = { current: false }
     const onUpdatePageStateRef = { current: vi.fn() }
     const view = renderHook(() =>
       useBrowserPageReloadActions({
         browserTab: createBrowserTab(),
         webviewRef: { current: webview },
-        trackNextLoadingEventRef,
         retryGuestRecoveryRef: { current: vi.fn() },
         onUpdatePageStateRef
       })
@@ -49,7 +47,6 @@ describe('useBrowserPageReloadActions', () => {
     act(() => view.result.current.runReloadTrigger('button'))
 
     expect(webview.reload).toHaveBeenCalledTimes(1)
-    expect(trackNextLoadingEventRef.current).toBe(true)
     expect(onUpdatePageStateRef.current).toHaveBeenCalledWith('page-a', { loading: true })
   })
 
@@ -59,21 +56,38 @@ describe('useBrowserPageReloadActions', () => {
         throw new Error('The WebView must be attached to the DOM')
       })
     })
-    const trackNextLoadingEventRef = { current: false }
     const onUpdatePageStateRef = { current: vi.fn() }
     const view = renderHook(() =>
       useBrowserPageReloadActions({
         browserTab: createBrowserTab(),
         webviewRef: { current: webview },
-        trackNextLoadingEventRef,
         retryGuestRecoveryRef: { current: vi.fn() },
         onUpdatePageStateRef
       })
     )
 
     act(() => view.result.current.runReloadTrigger('button'))
-
-    expect(trackNextLoadingEventRef.current).toBe(false)
     expect(onUpdatePageStateRef.current).not.toHaveBeenCalled()
+  })
+
+  it('navigates a restored page that never committed to its saved URL', () => {
+    const webview = createWebview({
+      getURL: vi.fn(() => ''),
+      isLoading: vi.fn(() => false),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn()
+    })
+    const view = renderHook(() =>
+      useBrowserPageReloadActions({
+        browserTab: createBrowserTab({ url: 'https://example.test/restored' }),
+        webviewRef: { current: webview },
+        retryGuestRecoveryRef: { current: vi.fn() },
+        onUpdatePageStateRef: { current: vi.fn() }
+      })
+    )
+
+    act(() => view.result.current.runReloadTrigger('button'))
+    expect(webview.reload).not.toHaveBeenCalled()
+    expect(webview.src).toBe('https://example.test/restored')
   })
 })

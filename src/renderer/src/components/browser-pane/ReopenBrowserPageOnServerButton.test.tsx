@@ -52,14 +52,14 @@ describe('ReopenBrowserPageOnServerButton', () => {
 
     expect(button).toBeDisabled()
     expect(button).toHaveAttribute('aria-busy', 'true')
-    expect(shown('Reopening…')).toBe(false)
+    expect(shown('Opening…')).toBe(false)
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(200)
     })
 
-    expect(shown('Reopening…')).toBe(true)
-    expect(shown('Reopen on server')).toBe(false)
+    expect(shown('Opening…')).toBe(true)
+    expect(shown('Open on server')).toBe(false)
 
     await act(async () => {
       settle()
@@ -68,8 +68,8 @@ describe('ReopenBrowserPageOnServerButton', () => {
 
     expect(button).not.toBeDisabled()
     expect(button).toHaveAttribute('aria-busy', 'false')
-    expect(shown('Reopen on server')).toBe(true)
-    expect(shown('Reopening…')).toBe(false)
+    expect(shown('Open on server')).toBe(true)
+    expect(shown('Opening…')).toBe(false)
   })
 
   it('never flashes the spinner for a round-trip that settles quickly', async () => {
@@ -82,13 +82,13 @@ describe('ReopenBrowserPageOnServerButton', () => {
       await vi.advanceTimersByTimeAsync(0)
     })
 
-    expect(shown('Reopening…')).toBe(false)
+    expect(shown('Opening…')).toBe(false)
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000)
     })
 
-    expect(shown('Reopening…')).toBe(false)
+    expect(shown('Opening…')).toBe(false)
     expect(button).not.toBeDisabled()
   })
 

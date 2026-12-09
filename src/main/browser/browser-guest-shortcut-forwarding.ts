@@ -32,6 +32,8 @@ export function setupGuestShortcutForwarding(args: {
   // Why: a floating-panel guest owns a distinct workspace; its close/index chords must route to the panel, not the main tab strip.
   resolveWorktreeId?: (browserTabId: string) => string | null
   resolveWorkspaceId?: (browserTabId: string) => string | null
+  /** False for a document preview (see GuestShortcutForwardContext). */
+  browserPage?: boolean
 }): () => void {
   const {
     browserTabId,
@@ -41,7 +43,8 @@ export function setupGuestShortcutForwarding(args: {
     isMobileEmulatorEnabled,
     getKeybindings,
     resolveWorktreeId,
-    resolveWorkspaceId
+    resolveWorkspaceId,
+    browserPage
   } = args
   let ctrlTabSwitching = false
   const doubleTapDetector = new ModifierDoubleTapDetector()
@@ -64,7 +67,8 @@ export function setupGuestShortcutForwarding(args: {
     getKeybindings,
     resolveWorktreeId,
     resolveWorkspaceId,
-    forwardBrowserPageZoom
+    forwardBrowserPageZoom,
+    browserPage
   }
 
   const handler = (event: Electron.Event, input: Electron.Input): void => {
@@ -133,7 +137,7 @@ export function setupGuestShortcutForwarding(args: {
     event: Electron.Event,
     zoomDirection: 'in' | 'out' | 'reset'
   ): void => {
-    if (zoomDirection !== 'in' && zoomDirection !== 'out') {
+    if (browserPage === false || (zoomDirection !== 'in' && zoomDirection !== 'out')) {
       return
     }
     // Why: some layouts/platforms turn Ctrl/Cmd +/- into Electron's native zoom before before-input-event reaches the guest.

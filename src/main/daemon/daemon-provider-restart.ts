@@ -110,7 +110,16 @@ async function runRestartDaemon(
   // Step 3: kill the current-protocol daemon process; legacy adapters untouched.
   let info: Awaited<ReturnType<DaemonSpawner['ensureRunning']>>
   try {
-    await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expectedDaemonPid)
+    const { killedRelayCount } = await cleanupDaemonForProtocol(
+      runtimeDir,
+      PROTOCOL_VERSION,
+      expectedDaemonPid
+    )
+    if (killedRelayCount) {
+      console.info(
+        `[daemon] Restart ended ${killedRelayCount} running chat ${killedRelayCount === 1 ? 'relay' : 'relays'}`
+      )
+    }
 
     // Step 4: reuse the existing spawner so the respawn closure baked into long-lived adapters stays valid (do NOT new one).
     currentSpawner.resetHandle()
