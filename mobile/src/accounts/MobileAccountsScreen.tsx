@@ -33,6 +33,7 @@ import { useRouteHandoff } from '../navigation/route-handoff'
 import { startRuntimeCapabilityProbe } from '../transport/runtime-capability-probe'
 import { MobileProviderAccountSection } from './MobileProviderAccountSection'
 import { AccountEmail } from './AccountEmail'
+import { MobileGrokUsageSection } from './MobileGrokUsageSection'
 import {
   type AntigravityAccountState,
   listAntigravityAccounts,
@@ -499,6 +500,9 @@ export function MobileAccountsScreen() {
                   void selectProviderAccount('antigravity', 'Antigravity', accountId)
                 }
               />
+            ) : null}
+            {snapshot.rateLimits.grok ? (
+              <MobileGrokUsageSection limits={snapshot.rateLimits.grok} now={now} />
             ) : null}
             <View style={styles.footerHint}>
               <User size={14} color={colors.textMuted} />
