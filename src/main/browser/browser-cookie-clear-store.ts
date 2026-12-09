@@ -10,24 +10,7 @@ import type {
 import { restoreEveryCookieIdentity } from './browser-cookie-identity-restore'
 import { normalizeCookiePartitionSite } from './browser-cookie-source-partition'
 
-type CdpCookiePartitionKey = {
-  topLevelSite?: string
-  hasCrossSiteAncestor?: boolean
-}
-
-type CdpCookie = {
-  name: string
-  value: string
-  domain?: string
-  path?: string
-  secure?: boolean
-  httpOnly?: boolean
-  session?: boolean
-  expires?: number
-  sameSite?: string
-  partitionKey?: CdpCookiePartitionKey | null
-  partitionKeyOpaque?: boolean
-}
+import { cdpCookiesFromCommand, type CdpCookie } from './browser-cdp-cookie'
 
 type CookieClearDebugger = {
   sendCommand: (method: string, params?: Record<string, unknown>) => Promise<unknown>
@@ -228,14 +211,6 @@ export function cdpSetCookieParamsFromIdentity(
     ...(identity.expirationDate ? { expires: identity.expirationDate } : {}),
     ...(identity.partitionKey ? { partitionKey: identity.partitionKey } : {})
   }
-}
-
-function cdpCookiesFromCommand(value: unknown): CdpCookie[] {
-  if (typeof value !== 'object' || value === null || !('cookies' in value)) {
-    return []
-  }
-  const cookies = value.cookies
-  return Array.isArray(cookies) ? cookies : []
 }
 
 function cdpSetCookieSucceeded(value: unknown): boolean {

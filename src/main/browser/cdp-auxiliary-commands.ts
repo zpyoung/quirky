@@ -17,6 +17,7 @@ import type {
   BrowserViewportResult
 } from '../../shared/runtime-types'
 import type { CdpCommandSender, SnapshotResult } from './snapshot-engine'
+import { deleteBrowserCookiesByName } from './browser-cookie-delete-by-name'
 
 export type CdpTabState = {
   navigationId: string | null
@@ -103,24 +104,9 @@ export class CdpAuxiliaryCommands {
   }
 
   cookieDelete(name: string, domain?: string, url?: string): Promise<BrowserCookieDeleteResult> {
-    return this.host.run(async ({ sender }) => {
-      const params: Record<string, unknown> = { name }
-      if (domain) {
-        params.domain = domain
-      }
-      if (url) {
-        params.url = url
-      }
-      if (!domain && !url) {
-        const { result } = (await sender('Runtime.evaluate', {
-          expression: 'location.href',
-          returnByValue: true
-        })) as { result: { value: string } }
-        params.url = result.value
-      }
-      await sender('Network.deleteCookies', params)
-      return { deleted: true }
-    })
+    return this.host.run(({ guest, sender }) =>
+      deleteBrowserCookiesByName(sender, name, { domain, url, pageUrl: guest.getURL() })
+    )
   }
 
   setViewport(
