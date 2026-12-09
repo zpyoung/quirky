@@ -51,6 +51,10 @@ export class BrowserClientPageCommandExecutor {
   private readonly pages = new Map<string, BrowserClientRetainedPage>()
   private readonly creatingPages = new Map<string, BrowserClientHostedPageInventory>()
   private readonly failedPages = new Map<string, BrowserClientHostedPageInventory>()
+  private readonly failedCreateCleanups = new Map<
+    string,
+    { cleanup: () => Promise<void>; inFlight: Promise<void> | null }
+  >()
   private readonly profileSwitches = new BrowserClientProfileSwitches()
   private readonly navigationFence = new BrowserClientPageNavigationFence()
   private closePromise: Promise<void> | null = null
@@ -132,6 +136,7 @@ export class BrowserClientPageCommandExecutor {
           {
             pages: this.pages,
             failedPages: this.failedPages,
+            retryFailedCreation: (browserPageId) => this.retryFailedCreation(browserPageId),
             routeWebContents: this.dependencies.routeWebContents,
             assertAvailable: () =>
               this.navigationFence.assertAvailable(this.closed || this.authorityTransitioning),
@@ -224,6 +229,25 @@ export class BrowserClientPageCommandExecutor {
     )
   }
 
+  private retryFailedCreation(browserPageId: string): Promise<void> | null {
+    const failure = this.failedCreateCleanups.get(browserPageId)
+    if (!failure) {
+      return null
+    }
+    return (failure.inFlight ??= Promise.resolve()
+      .then(failure.cleanup)
+      .then(() => {
+        this.failedCreateCleanups.delete(browserPageId)
+        this.failedPages.delete(browserPageId)
+      })
+      .catch((cause: unknown) => {
+        throw new BrowserClientPageCommandError('browser_client_page_cleanup_failed', { cause })
+      })
+      .finally(() => {
+        failure.inFlight = null
+      }))
+  }
+
   private async createPage(
     event: BrowserClientHostCommandEvent,
     signal: AbortSignal
@@ -268,6 +292,9 @@ export class BrowserClientPageCommandExecutor {
       () => this.navigationFence.assertAvailable(this.closed || this.authorityTransitioning),
       (page) => {
         publishBrowserClientRetainedPage(this.dependencies, this.pages, page)
+      },
+      (cleanup) => {
+        this.failedCreateCleanups.set(event.browserPageId, { cleanup, inFlight: null })
       }
     )
   }

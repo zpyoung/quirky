@@ -334,6 +334,58 @@ describe('BrowserClientPageCommandExecutor', () => {
     })
   })
 
+  it('lets the replacement server retire a failed creation by its previous authority', async () => {
+    const { dependencies, executor, renderer, route, routeSession } = createHarness()
+    const signal = new AbortController().signal
+    const create = createCommand('createPage')
+    dependencies.routeWebContents.registerGuest.mockReturnValueOnce(false)
+    renderer.retirePage.mockRejectedValueOnce(new Error('renderer retirement failed'))
+
+    await expect(executor.handle(create, signal)).resolves.toEqual({
+      status: 'failed',
+      errorCode: 'browser_client_page_cleanup_failed'
+    })
+    const targetAuthority = {
+      authorityRuntimeId: create.authorityRuntimeId,
+      authorityEpoch: create.authorityEpoch,
+      browserHostClientId: create.browserHostClientId,
+      browserHostGeneration: create.browserHostGeneration,
+      pageHostGeneration: create.pageHostGeneration
+    }
+    executor.beginAuthorityTransition()
+    executor.completeAuthorityTransition({
+      authorityConnectionIdentity: 'authority-record-b',
+      pairingAuthorityConnectionIdentity: 'pairing-authority-record-b',
+      legacyAuthorityConnectionIdentity: 'legacy-authority-record-b'
+    })
+    const close = createCommand('navigate', {
+      authorityEpoch: 'epoch-b',
+      browserHostGeneration: 4,
+      command: { type: 'closePage', targetAuthority }
+    })
+    await expect(
+      executor.handle(
+        {
+          ...close,
+          command: {
+            type: 'closePage',
+            targetAuthority: { ...targetAuthority, authorityEpoch: 'other' }
+          }
+        },
+        signal
+      )
+    ).resolves.toMatchObject({ errorCode: 'browser_client_page_reconciliation_authority_stale' })
+
+    await expect(executor.handle(close, signal)).resolves.toEqual({ status: 'completed' })
+    expect(renderer.retirePage).toHaveBeenCalledTimes(2)
+    expect(routeSession.release).toHaveBeenCalledOnce()
+    expect(route.release).toHaveBeenCalledOnce()
+    expect(executor.snapshotPageInventory()).toEqual([])
+    await expect(
+      executor.handle(createCommand('createPage', { pageHostGeneration: 8 }), signal)
+    ).resolves.toEqual({ status: 'completed' })
+  })
+
   it('holds network resources when a failed mount may have created a guest', async () => {
     const { executor, order, renderer, route, routeSession } = createHarness()
     renderer.mountPage.mockImplementationOnce(async () => {
