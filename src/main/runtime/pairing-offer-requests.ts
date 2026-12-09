@@ -76,7 +76,7 @@ export async function requestMobilePairingOffer(
     rotate: args.rotate,
     name: `Mobile ${new Date().toLocaleDateString()}`,
     offerTtlMs: args.offerTtlMs,
-    retireUnexchangedTicket: args.retireUnexchangedTicket
+    ...(args.retireUnexchangedTicket ? { retireUnexchangedTicket: true } : {})
   })
 }
 
@@ -119,7 +119,7 @@ export async function requestRuntimePairingOffer(
     reach: thisComputerOnly ? 'this-computer' : 'network',
     grants: args.grants,
     offerTtlMs: args.offerTtlMs,
-    retireUnexchangedTicket: args.retireUnexchangedTicket
+    ...(args.retireUnexchangedTicket ? { retireUnexchangedTicket: true } : {})
   })
 }
 

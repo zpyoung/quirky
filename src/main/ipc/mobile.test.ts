@@ -340,7 +340,8 @@ describe('registerMobileHandlers', () => {
     expect(createMobilePairingOffer).toHaveBeenCalledWith({
       address: '100.102.47.57',
       rotate: undefined,
-      name: expect.stringMatching(/^Mobile /)
+      name: expect.stringMatching(/^Mobile /),
+      offerTtlMs: 10 * 60_000
     })
   })
 
@@ -406,7 +407,8 @@ describe('registerMobileHandlers', () => {
           deviceId: 'mobile-1',
           name: 'Phone',
           pairedAt: 1,
-          lastSeenAt: 2
+          lastSeenAt: 2,
+          usesLegacyEncryption: false
         }
       ]
     })
@@ -443,7 +445,8 @@ describe('registerMobileHandlers', () => {
       rotate: true,
       name: expect.stringMatching(/^Runtime /),
       scope: 'runtime',
-      reach: 'network'
+      reach: 'network',
+      offerTtlMs: 60 * 60_000
     })
     // Why: STA-2370 — generating a runtime offer must widen the listener BEFORE advertising its endpoint,
     // or a client could read the URL and connect before the LAN bind exists. Assert call ORDER, not just
@@ -635,13 +638,15 @@ describe('registerMobileHandlers', () => {
           deviceId: 'pending-runtime',
           name: 'Copied link',
           createdAt: 5,
-          lastSeenAt: null
+          lastSeenAt: null,
+          usesLegacyEncryption: false
         },
         {
           deviceId: 'runtime-1',
           name: 'Browser',
           createdAt: 3,
-          lastSeenAt: 4
+          lastSeenAt: 4,
+          usesLegacyEncryption: false
         }
       ]
     })

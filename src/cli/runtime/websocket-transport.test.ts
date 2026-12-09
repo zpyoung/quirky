@@ -1,3 +1,4 @@
+import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../shared/paired-e2ee-compressed-frame'
 import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from '../../shared/skill-install-capability'
 import { createServer, type Server } from 'node:http'
 import { mkdtempSync } from 'node:fs'
@@ -113,6 +114,7 @@ describe('CLI remote WebSocket transport', () => {
           REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
           TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
           ...HEIMDALL_REMOTE_CLIENT_CAPABILITIES,
+          COMPRESSED_FRAMES_CLIENT_CAPABILITY,
           STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
           AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
           RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY

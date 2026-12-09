@@ -63,6 +63,7 @@ describe('quirky cli worktree awareness', () => {
     )
 
     expect(serveQuirkyAppMock).toHaveBeenCalledWith({
+      bind: null,
       json: true,
       port: '6768',
       pairingAddress: '100.64.1.20',
@@ -115,6 +116,7 @@ describe('quirky cli worktree awareness', () => {
     )
 
     expect(serveQuirkyAppMock).toHaveBeenCalledWith({
+      bind: null,
       json: true,
       port: null,
       pairingAddress: '100.64.1.20',
@@ -142,6 +144,7 @@ describe('quirky cli worktree awareness', () => {
     )
 
     expect(serveQuirkyAppMock).toHaveBeenCalledWith({
+      bind: null,
       json: false,
       port: null,
       pairingAddress: 'wss://sandbox.example.com',

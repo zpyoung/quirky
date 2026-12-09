@@ -84,6 +84,11 @@ const DECLARED_HOST_DIFFERENCES: readonly DeclaredDifference[] = [
     reason: 'It notifies a desktop window.'
   },
   {
+    wiring: 'rpc.setOnDesktopPairingNotification',
+    missingOn: 'quirkyd',
+    reason: 'It shows a pairing toast in a desktop window.'
+  },
+  {
     wiring: 'host:setMainHttpClient',
     missingOn: 'quirkyd',
     reason: "The port's default is Node's fetch; Chromium's network stack is desktop-only."

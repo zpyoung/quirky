@@ -240,14 +240,14 @@ describe('quirkyd artifact cache retention', () => {
           })
         )
       record('boot-b')
-      expect(liveDaemonQuirkydSlots(userData, root, dead, here)).toEqual(['0.1.0+old'])
+      expect(liveDaemonQuirkydSlots(userData, root, dead, here)).toEqual([version(90)])
       record()
       expect(
         liveDaemonQuirkydSlots(userData, root, dead, {
           ...here,
           dataRootIsOnLocalDisk: () => false
         })
-      ).toEqual(['0.1.0+old'])
+      ).toEqual([version(90)])
       record('boot-a')
       expect(liveDaemonQuirkydSlots(userData, root, dead, here)).toEqual([])
     })

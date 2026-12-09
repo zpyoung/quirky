@@ -67,11 +67,11 @@ describe('managed server RPC', () => {
     expect(registered.stop).toHaveBeenCalledWith('build-box')
 
     await dispatcher().dispatch(request('managedServer.update', { selector: 'build-box' }))
-    expect(registered.update).toHaveBeenCalledWith('build-box', false)
+    expect(registered.update).toHaveBeenCalledWith('build-box', false, undefined, false)
     await dispatcher().dispatch(
       request('managedServer.update', { selector: 'build-box', force: true })
     )
-    expect(registered.update).toHaveBeenLastCalledWith('build-box', true)
+    expect(registered.update).toHaveBeenLastCalledWith('build-box', true, undefined, false)
 
     await dispatcher().dispatch(request('managedServer.forget', { selector: 'build-box' }))
     expect(registered.forget).toHaveBeenCalledWith('build-box')

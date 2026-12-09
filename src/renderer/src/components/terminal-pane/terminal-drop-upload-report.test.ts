@@ -47,7 +47,8 @@ describe('reportTerminalDropUploadSkipsAndFailures', () => {
       { value0: 1, value1: 'file' }
     )
     expect(toast.error).toHaveBeenCalledWith(
-      expect.not.stringContaining('/secret/project/file.txt')
+      expect.not.stringContaining('/secret/project/file.txt'),
+      { description: expect.not.stringContaining('/secret/project/file.txt') }
     )
   })
 

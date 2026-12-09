@@ -155,6 +155,10 @@ export async function loadIpcEventsHarness(
     api: new Proxy<Record<string, unknown>>(
       {
         runtimeEnvironments: createApiNamespaceStub({
+          portForwards: createApiNamespaceStub({
+            list: () => Promise.resolve([]),
+            takeRestoredMoves: () => Promise.resolve([])
+          }),
           getStatusSnapshots: () => Promise.resolve([]),
           subscribe: async () => ({ unsubscribe: () => {} })
         }),
