@@ -20,6 +20,7 @@ import type { CreateMainWindowOptions, MainWindowLoadObserver } from './main-win
 import { mainWindowLoadErrorCode } from './main-window-load-error-code'
 import { installMainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import { installMainWindowShortcutRouting } from './main-window-shortcut-routing'
+import { installMainWindowSwipeNavigation } from './main-window-swipe-navigation'
 import { installMainWindowStateLifecycle } from './main-window-state-lifecycle'
 import {
   forceRepaint,
@@ -169,6 +170,7 @@ export function createMainWindow(
     // make wake recovery independent of the throttled viewport.
     mainWindow.webContents.setBackgroundThrottling(true)
     installMacosVisibilityRepaint(mainWindow)
+    installMainWindowSwipeNavigation(mainWindow)
   }
 
   // Why: a focus-preserving wake fires no focus/visibility events; relay resume so terminal wake recovery runs and force a repaint so stale compositor surfaces recover.

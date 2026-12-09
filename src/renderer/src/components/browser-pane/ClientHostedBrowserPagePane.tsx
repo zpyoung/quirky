@@ -38,8 +38,11 @@ import { isPageDocumentNavigationStart } from './host-guest/browser-page-webview
 import { ClientHostedBrowserLoadFailure } from './client-hosted-browser-load-failure'
 import { useClientHostedPageUrlSubmission } from './navigate/use-client-hosted-page-url-submission'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
+import { isBlankBrowserUrl } from '@/lib/browser-palette-search'
+import { BrowserNewTabPage } from './new-tab/BrowserNewTabPage'
 import { useBrowserPageReloadActions } from './navigate/use-browser-page-reload-actions'
 import { resolveActiveBrowserLoadFailure } from './navigate/browser-load-failure-for-url'
+import { createGuestHistoryVisitCounter } from './client-hosted-guest-history'
 import { consumeBrowserPageDeferredNavigation } from './navigate/browser-page-deferred-navigation'
 import { getBrowserDisplayTitle, toDisplayUrl } from './describe-page/browser-page-url-display'
 import type {
@@ -225,6 +228,7 @@ export function ClientHostedBrowserPagePane({
       activeLoadFailureRef.current,
       attachedMetadata.url
     )
+    const countsHistoryVisit = createGuestHistoryVisitCounter()
     const syncNavigation = (event?: Event): void => {
       const eventUrl = (event as (Event & { url?: string }) | undefined)?.url
       const metadata = readBrowserClientPageGuestMetadataIfLive(webview, eventUrl)
@@ -252,7 +256,12 @@ export function ClientHostedBrowserPagePane({
       })
       publisher.publish(metadata)
       // Address-bar suggestions use the client's URL history, including client-hosted pages.
-      recordHistoryFromGuest(metadata.url, getBrowserDisplayTitle(metadata.title, metadata.url))
+      recordHistoryFromGuest(
+        metadata.url,
+        getBrowserDisplayTitle(metadata.title, metadata.url),
+        undefined,
+        { bump: countsHistoryVisit(event?.type, metadata.url) }
+      )
       setAddressBarValueFromPage(toDisplayUrl(metadata.url))
     }
     const onStart = (event: Electron.DidStartNavigationEvent): void => {
@@ -323,6 +332,10 @@ export function ClientHostedBrowserPagePane({
     showFailureOverlay
   })
 
+  // Why the unrecovered case reads not-loading: nothing is coming, and a loading cue nobody
+  // will ever stop is the one state this pane must not sit in.
+  const loading = !restoredPageUnrecovered && (placement === null || browserTab.loading)
+
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col bg-background">
       {/* IPC-driven context menu in a Portal so position:fixed escapes ancestor transform/backdrop-filter containing blocks. */}
@@ -339,9 +352,6 @@ export function ClientHostedBrowserPagePane({
           controls={{
             canGoBack: browserTab.canGoBack,
             canGoForward: browserTab.canGoForward,
-            // Why the unrecovered case reads not-loading: nothing is coming, and a spinner nobody
-            // will ever stop is the one state this pane must not sit in.
-            loading: !restoredPageUnrecovered && (placement === null || browserTab.loading),
             goBack: () => webviewRef.current?.goBack(),
             goForward: () => webviewRef.current?.goForward(),
             reload: () => reload.runReloadTrigger('button'),
@@ -349,6 +359,7 @@ export function ClientHostedBrowserPagePane({
           }}
           addressSlot={
             <BrowserAddressBar
+              pageId={browserTab.id}
               value={addressBarValue}
               onChange={setAddressBarValue}
               onSubmit={() => navigateToUrl(addressBarValue)}
@@ -364,9 +375,12 @@ export function ClientHostedBrowserPagePane({
                   presentation="client-hosted"
                 />
               }
+              loading={loading}
+              loadFailed={browserTab.loadError !== null}
             />
           }
           reloadLabel={reload.reloadButtonLabel}
+          reloadShowsStop={reload.reloadButtonLabelKind === 'stop'}
         >
           {markup.drawButton}
         </BrowserNavigationControlRow>
@@ -400,6 +414,8 @@ export function ClientHostedBrowserPagePane({
               lastCommittedUrl={browserTab.url}
               placementHostClientId={browserHostClientId}
             />
+          ) : isBlankBrowserUrl(browserTab.url) ? (
+            <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={navigateToUrl} serversElsewhere />
           ) : null}
         </div>
         {devToolsPageFlex === null ? null : <BrowserDevToolsDock browserPageId={browserTab.id} />}

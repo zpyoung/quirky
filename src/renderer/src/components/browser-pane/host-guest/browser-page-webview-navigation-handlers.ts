@@ -1,4 +1,5 @@
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
+import type { BrowserSlice } from '@/store/slices/browser/browser-slice-contract'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
@@ -35,9 +36,7 @@ export type BrowserPageWebviewNavigationHandlersArgs = {
   addressBarInputRef: RefObject<HTMLInputElement | null>
   onSetUrlRef: MutableRefObject<BrowserPageUrlSetter>
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
-  addBrowserHistoryEntryRef: MutableRefObject<
-    (url: string, title: string, faviconUrl?: string | null) => void
-  >
+  addBrowserHistoryEntryRef: MutableRefObject<BrowserSlice['addBrowserHistoryEntry']>
   faviconUrlRef: MutableRefObject<string | null>
   setAddressBarValue: Dispatch<SetStateAction<string>>
   annotationViewportBridgeTokenRef: MutableRefObject<string>
@@ -79,6 +78,7 @@ export function createBrowserPageWebviewNavigationHandlers({
   annotationViewportBridgeTokenRef,
   setBrowserOverlayViewport
 }: BrowserPageWebviewNavigationHandlersArgs): BrowserPageWebviewNavigationHandlers {
+  let visitPending = true
   const clearFaviconIfOriginChanges = (
     event: Electron.DidStartNavigationEvent | Electron.DidRedirectNavigationEvent
   ): void => {
@@ -105,9 +105,10 @@ export function createBrowserPageWebviewNavigationHandlers({
     if (event.isMainFrame && event.url) {
       invalidateBrowserAnnotationDocumentRef.current()
     }
-    if (!event.isMainFrame || event.isInPlace || !event.url) {
+    if (!isPageDocumentNavigationStart(event) || !event.url) {
       return
     }
+    onUpdatePageStateRef.current(browserTabId, { loading: true })
     const pendingRecoveryNavigation = recoveryNavigationValidationRef.current
     const browserStartedUrl = redactKagiSessionToken(event.url)
     const startedUrl = normalizeBrowserNavigationUrl(browserStartedUrl) ?? browserStartedUrl
@@ -128,18 +129,19 @@ export function createBrowserPageWebviewNavigationHandlers({
     event: { url?: string; isMainFrame?: boolean },
     persistUrl = true,
     preserveLoadError = false
-  ): void => {
+  ): boolean => {
     if (event.isMainFrame === false) {
-      return
+      return false
     }
     const currentUrl = event.url ?? webview.getURL() ?? webview.src ?? 'about:blank'
     if (isChromiumErrorPage(currentUrl)) {
-      return
+      return false
     }
     const browserModelUrl = redactKagiSessionToken(currentUrl)
     const normalizedBrowserModelUrl =
       normalizeBrowserNavigationUrl(browserModelUrl) ?? browserModelUrl
-    if (lastKnownWebviewUrlRef.current !== normalizedBrowserModelUrl) {
+    const urlChanged = lastKnownWebviewUrlRef.current !== normalizedBrowserModelUrl
+    if (urlChanged) {
       invalidateBrowserAnnotationDocumentRef.current()
     }
     lastKnownWebviewUrlRef.current = normalizedBrowserModelUrl
@@ -156,6 +158,7 @@ export function createBrowserPageWebviewNavigationHandlers({
       canGoBack: webview.canGoBack(),
       canGoForward: webview.canGoForward()
     })
+    return urlChanged
   }
 
   const handleFullDidNavigate = (event: { url?: string; isMainFrame?: boolean }): void => {
@@ -165,13 +168,16 @@ export function createBrowserPageWebviewNavigationHandlers({
     }
     const preserveRecoveryError =
       activeLoadFailureRef.current?.code === BROWSER_GUEST_RECOVERY_ERROR_CODE
+    visitPending = true
     handleDidNavigate(event, true, preserveRecoveryError)
   }
 
   const handleDidNavigateInPage = (event: { url?: string; isMainFrame?: boolean }): void => {
     const preserveRecoveryError =
       activeLoadFailureRef.current?.code === BROWSER_GUEST_RECOVERY_ERROR_CODE
-    handleDidNavigate(event, !preserveRecoveryError)
+    if (handleDidNavigate(event, !preserveRecoveryError)) {
+      visitPending = true
+    }
   }
 
   const handleTitleUpdate = (event: { title?: string }): void => {
@@ -180,7 +186,10 @@ export function createBrowserPageWebviewNavigationHandlers({
       const browserModelUrl = redactKagiSessionToken(currentUrl)
       const title = getBrowserDisplayTitle(event.title, browserModelUrl)
       onUpdatePageStateRef.current(browserTabId, { title })
-      addBrowserHistoryEntryRef.current(browserModelUrl, title, faviconUrlRef.current)
+      addBrowserHistoryEntryRef.current(browserModelUrl, title, faviconUrlRef.current, {
+        bump: visitPending
+      })
+      visitPending = false
     } catch {
       // Why: title-updated can fire before dom-ready, making getURL() throw.
     }

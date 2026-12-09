@@ -61,6 +61,7 @@ export function EmulatorScreenSurface({
 }: EmulatorScreenSurfaceProps) {
   return (
     <div
+      data-quirky-history-swipe-ignore={isLive && !loading && !streamError ? '' : undefined}
       className={cn(
         frameLayout
           ? 'absolute overflow-hidden bg-black ring-1 ring-white/10'

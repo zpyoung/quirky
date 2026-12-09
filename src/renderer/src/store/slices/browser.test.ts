@@ -311,6 +311,60 @@ describe('createBrowserSlice annotations', () => {
     expect(store.getState().browserUrlHistory[0]?.faviconUrl).toBeNull()
   })
 
+  it('puts a removed history page back as it was on Undo, unless a revisit already re-created it', () => {
+    const store = createTestStore()
+    store.getState().addBrowserHistoryEntry('https://example.com', 'Example')
+    store.getState().addBrowserHistoryEntry('https://example.com', 'Example')
+    const [visited] = store.getState().browserUrlHistory
+
+    const removed = store.getState().removeBrowserHistoryEntry(visited!.normalizedUrl)
+    expect(removed).toBe(visited)
+    expect(store.getState().browserUrlHistory).toEqual([])
+    store
+      .getState()
+      .restoreBrowserHistory({ browserUrlHistory: [removed!], workspaceDocHistory: [] })
+    expect(store.getState().browserUrlHistory).toEqual([visited])
+
+    store.getState().removeBrowserHistoryEntry(visited!.normalizedUrl)
+    store.getState().addBrowserHistoryEntry('https://example.com', 'Example')
+    const revisited = store.getState().browserUrlHistory
+    store
+      .getState()
+      .restoreBrowserHistory({ browserUrlHistory: [removed!], workspaceDocHistory: [] })
+    expect(store.getState().browserUrlHistory).toBe(revisited)
+  })
+
+  it('clears pages and documents visited since a time, and Undo puts back exactly those', () => {
+    vi.useFakeTimers()
+    try {
+      const store = createTestStore()
+      const doc = { kind: 'workspace-doc' as const, worktreeId: 'wt-1', filePath: '/repo/a.html' }
+      vi.setSystemTime(1_000)
+      store.getState().addBrowserHistoryEntry('https://old.example', 'Old')
+      vi.setSystemTime(5_000)
+      store.getState().addBrowserHistoryEntry('https://new.example', 'New')
+      store.getState().recordWorkspaceDocVisit(doc, 'Doc')
+
+      const removed = store.getState().clearBrowserHistory(5_000)
+      expect(store.getState().browserUrlHistory.map((e) => e.title)).toEqual(['Old'])
+      expect(store.getState().workspaceDocHistory).toEqual([])
+
+      store.getState().restoreBrowserHistory(removed)
+      expect(
+        store
+          .getState()
+          .browserUrlHistory.map((e) => e.title)
+          .sort()
+      ).toEqual(['New', 'Old'])
+      expect(store.getState().workspaceDocHistory.map((e) => e.title)).toEqual(['Doc'])
+
+      store.getState().clearBrowserHistory()
+      expect(store.getState().browserUrlHistory).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('repairs a stale active browser unified-tab label on an otherwise unchanged title update', () => {
     const store = createTestStore()
     const tab = store.getState().createBrowserTab('wt-1', 'https://example.com', {

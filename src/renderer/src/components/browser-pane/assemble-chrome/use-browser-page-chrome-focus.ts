@@ -22,6 +22,7 @@ import type { BrowserAddressBarSelection } from './browser-address-bar-edit-sess
 import type { BrowserPageGuestFocus } from './browser-page-guest-focus'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/app-keyboard-router'
 import { useWebviewDragPassthroughActive } from '../host-guest/use-webview-drag-passthrough-active'
+import { useBrowserHistoryShortcut } from '../history/use-browser-history-shortcut'
 
 /** Frames an address-bar grab keeps retrying before it lets the guest have focus back. */
 const ADDRESS_BAR_FOCUS_FRAMES = 6
@@ -32,6 +33,7 @@ const GUEST_ATTACH_WAIT_FRAMES = 120
  * Who owns focus in a browser pane's chrome. Every pane — local, client-hosted and streamed —
  * uses this so a new blank tab lands in the address bar with its text selected, the command
  * palette can aim focus at either surface, and Cmd/Ctrl+L reaches the bar from anywhere.
+ * It also carries the history shortcut, so every pane kind opens the history view the same way.
  */
 export function useBrowserPageChromeFocus({
   browserTabId,
@@ -61,6 +63,7 @@ export function useBrowserPageChromeFocus({
   /** Set while a focus grab is in flight, so panes don't hand focus back to the guest mid-retry. */
   keepAddressBarFocusRef: MutableRefObject<boolean>
 } {
+  useBrowserHistoryShortcut({ browserTabId, workspaceId, isActive, chromeShortcutScope })
   const consumeAddressBarFocusRequest = useAppStore((s) => s.consumeAddressBarFocusRequest)
   const keybindings = useAppStore((s) => s.keybindings)
   const keepAddressBarFocusRef = useRef(false)
@@ -176,10 +179,10 @@ export function useBrowserPageChromeFocus({
     }
     return window.api.ui.onFocusBrowserAddressBar(({ browserPageId }) => {
       if (browserPageId === browserTabId) {
-        focusAddressBarNow()
+        startAddressBarFocusGrab()
       }
     })
-  }, [browserTabId, focusAddressBarNow, isActive])
+  }, [browserTabId, isActive, startAddressBarFocusGrab])
 
   // Why: the IPC above only fires while the page itself holds focus; from chrome the chord
   // never leaves the renderer, and capture beats the workspace or an embedded editor to it.
@@ -189,6 +192,13 @@ export function useBrowserPageChromeFocus({
     }
     const shortcutPlatform = getShortcutPlatform()
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (
+        event.defaultPrevented ||
+        (event.target instanceof Element &&
+          event.target.closest('[data-shortcut-recorder-active]') !== null)
+      ) {
+        return
+      }
       if (
         !keybindingMatchesAction('browser.focusAddressBar', event, shortcutPlatform, keybindings)
       ) {
@@ -201,11 +211,11 @@ export function useBrowserPageChromeFocus({
       // Why: every mounted pane registers this same capture listener on window, and
       // stopPropagation would still let each of them grab focus in turn.
       event.stopImmediatePropagation()
-      focusAddressBarNow()
+      startAddressBarFocusGrab()
     }
     addAppKeyListener('keydown', handleKeyDown)
     return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [chromeShortcutScope, focusAddressBarNow, keybindings, workspaceId])
+  }, [chromeShortcutScope, keybindings, startAddressBarFocusGrab, workspaceId])
 
   /**
    * Focuses the page, waiting for a new tab's guest to attach first. Returns a canceller that

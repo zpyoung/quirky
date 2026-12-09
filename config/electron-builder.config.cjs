@@ -48,6 +48,7 @@ const {
 } = require('./scripts/packaged-quirkyd-template.cjs')
 const { verifySkillsCliRuntime } = require('./scripts/verify-skills-cli-runtime.cjs')
 const { assertNotDarkBuild } = require('./dark-build-switches.cjs')
+const { buildMacNativeAddon } = require('./scripts/macos-native-addon.cjs')
 const { buildMacShipItScheduling } = require('./scripts/macos-shipit-scheduling.cjs')
 const { packageMacRustHelpers } = require('./scripts/packaged-rust-helpers.cjs')
 
@@ -329,6 +330,17 @@ module.exports = {
       const architecture = macSliceArch(context.arch, 'local-build compatibility')
       const schedulingAddon = buildMacShipItScheduling(resourcesDir, architecture)
       await signMacStandaloneHelper(schedulingAddon, 'ShipIt scheduling', context.packager)
+      const historySwipeAddon = buildMacNativeAddon(
+        resourcesDir,
+        architecture,
+        'macos-history-swipe',
+        'quirky_history_swipe.node'
+      )
+      await signMacStandaloneHelper(
+        historySwipeAddon,
+        'History swipe lift monitor',
+        context.packager
+      )
       const version = context.packager.appInfo.version
       let commit = process.env.QUIRKY_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
       if (commit === 'unknown') {

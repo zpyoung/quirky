@@ -79,6 +79,7 @@ import type { LegacyRelayBridgeApi } from './api/legacy-relay-bridge-api'
 import type { MemoryApi, StatsApi } from './api/stats-memory-api'
 import type { UiCommandEventApi } from './api/ui-command-event-api'
 import type { UiWindowApi } from './api/ui-window-api'
+import type { HistorySwipeUiApi } from './api/ui-history-swipe-api'
 import type { UpdaterApi } from './api/updater-api'
 import type { LedgerApi } from './api/ledger-api'
 import type { IssuesApi } from './api/issues-bridge'
@@ -162,7 +163,9 @@ export type PreloadApi = {
   nativeChat: NativeChatApi
   fs: FilesystemApi['fs']
   git: Merged<GitInspectionApi & GitOperationApi>
-  ui: Merged<UiCommandEventApi & UiWindowApi & UiActionBridgeApi & AgentActivityBridgeApi>
+  ui: Merged<
+    UiCommandEventApi & UiWindowApi & UiActionBridgeApi & AgentActivityBridgeApi & HistorySwipeUiApi
+  >
   runtime: RuntimeApi['runtime']
   runtimeEnvironments: RuntimeApi['runtimeEnvironments']
   rateLimits: RateLimitsApi

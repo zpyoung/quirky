@@ -11,6 +11,7 @@ import RecentTabSwitcher from '../components/tab-bar/RecentTabSwitcher'
 import { SkillFreshnessUpdateDialog } from '../components/skills/SkillFreshnessUpdateDialog'
 import { NativeChatResumeOnRestartModal } from '../components/NativeChatResumeOnRestartModal'
 import { ZoomOverlay } from '../components/ZoomOverlay'
+import { HistorySwipeIndicator } from './HistorySwipeIndicator'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
 import { useAppStore } from '../store'
 import type { UpdateStatus } from '../../../shared/update-status-types'
@@ -312,6 +313,9 @@ export function AppRootSurfaces(props: {
       </OverlayBoundary>
       <OverlayBoundary boundaryId="overlay.zoom" resetKey={activeView}>
         <ZoomOverlay />
+      </OverlayBoundary>
+      <OverlayBoundary boundaryId="overlay.history-swipe" resetKey>
+        <HistorySwipeIndicator />
       </OverlayBoundary>
       <Suspense fallback={null}>
         {activeModal === 'delete-worktree' ? (

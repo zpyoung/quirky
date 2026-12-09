@@ -1,5 +1,10 @@
 import type { BrowserHistoryEntry } from '../../../../../shared/browser-workspace-types'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from './browser-slice-contract'
+import type {
+  BrowserSlice,
+  BrowserSliceGet,
+  BrowserSliceSet,
+  RemovedBrowserHistory
+} from './browser-slice-contract'
 import type { WorkspaceDocHistoryEntry } from '../../../../../shared/workspace-doc-history'
 import { redactKagiSessionToken } from '../../../../../shared/browser-url'
 import {
@@ -17,10 +22,16 @@ import { QUIRKY_BROWSER_BLANK_URL } from '../../../../../shared/constants'
 
 export function createBrowserHistoryActions(
   set: BrowserSliceSet,
-  _get: BrowserSliceGet
+  get: BrowserSliceGet
 ): Pick<
   BrowserSlice,
-  'recordWorkspaceDocVisit' | 'addBrowserHistoryEntry' | 'clearBrowserHistory'
+  | 'recordWorkspaceDocVisit'
+  | 'addBrowserHistoryEntry'
+  | 'removeBrowserHistoryEntry'
+  | 'restoreBrowserHistory'
+  | 'removeWorkspaceDocHistoryEntry'
+  | 'clearBrowserHistory'
+  | 'setBrowserHistoryPageId'
 > {
   return {
     recordWorkspaceDocVisit: (docLocation, title, options) => {
@@ -70,7 +81,8 @@ export function createBrowserHistoryActions(
       })
     },
 
-    addBrowserHistoryEntry: (url, title, faviconUrl) => {
+    addBrowserHistoryEntry: (url, title, faviconUrl, options) => {
+      const bump = options?.bump ?? true
       const safeUrl = redactKagiSessionToken(url)
       if (safeUrl === QUIRKY_BROWSER_BLANK_URL || safeUrl === 'about:blank' || !safeUrl) {
         return
@@ -78,6 +90,15 @@ export function createBrowserHistoryActions(
       const normalized = normalizeBrowserHistoryUrl(safeUrl)
       set((s) => {
         const existing = s.browserUrlHistory.find((entry) => entry.normalizedUrl === normalized)
+        // Repeated title or icon reports for an unchanged row must not wake history subscribers.
+        if (
+          existing &&
+          !bump &&
+          existing.title === title &&
+          (faviconUrl === undefined || existing.faviconUrl === faviconUrl)
+        ) {
+          return s
+        }
         let next: BrowserHistoryEntry[] = existing
           ? s.browserUrlHistory.map((entry) =>
               entry === existing
@@ -85,8 +106,7 @@ export function createBrowserHistoryActions(
                     ...entry,
                     title,
                     ...(faviconUrl !== undefined ? { faviconUrl } : {}),
-                    lastVisitedAt: Date.now(),
-                    visitCount: entry.visitCount + 1
+                    ...(bump ? { lastVisitedAt: Date.now(), visitCount: entry.visitCount + 1 } : {})
                   }
                 : entry
             )
@@ -110,7 +130,61 @@ export function createBrowserHistoryActions(
       })
     },
 
+    removeBrowserHistoryEntry: (normalizedUrl) => {
+      const removed =
+        get().browserUrlHistory.find((entry) => entry.normalizedUrl === normalizedUrl) ?? null
+      if (removed) {
+        set((s) => ({
+          browserUrlHistory: s.browserUrlHistory.filter((entry) => entry !== removed)
+        }))
+      }
+      return removed
+    },
+
+    restoreBrowserHistory: (removed) => {
+      set((s) => {
+        // A revisit between remove and Undo already re-created the row; keep the live one.
+        const urls = removed.browserUrlHistory.filter(
+          (entry) => !s.browserUrlHistory.some((live) => live.normalizedUrl === entry.normalizedUrl)
+        )
+        const docs = removed.workspaceDocHistory.filter(
+          (entry) =>
+            !s.workspaceDocHistory.some((live) =>
+              browserPageDocLocationsEqual(live.docLocation, entry.docLocation)
+            )
+        )
+        if (urls.length === 0 && docs.length === 0) {
+          return s
+        }
+        return {
+          browserUrlHistory: [...urls, ...s.browserUrlHistory],
+          workspaceDocHistory: [...docs, ...s.workspaceDocHistory]
+        }
+      })
+    },
+
+    removeWorkspaceDocHistoryEntry: (docLocation) => {
+      set((s) => ({
+        workspaceDocHistory: s.workspaceDocHistory.filter(
+          (entry) => !browserPageDocLocationsEqual(entry.docLocation, docLocation)
+        )
+      }))
+    },
+
     // One clear for both sources: the dropdown presents them as one history.
-    clearBrowserHistory: () => set({ browserUrlHistory: [], workspaceDocHistory: [] })
+    clearBrowserHistory: (since = -Infinity) => {
+      const { browserUrlHistory, workspaceDocHistory } = get()
+      const removed: RemovedBrowserHistory = {
+        browserUrlHistory: browserUrlHistory.filter((entry) => entry.lastVisitedAt >= since),
+        workspaceDocHistory: workspaceDocHistory.filter((entry) => entry.lastVisitedAt >= since)
+      }
+      set({
+        browserUrlHistory: browserUrlHistory.filter((entry) => entry.lastVisitedAt < since),
+        workspaceDocHistory: workspaceDocHistory.filter((entry) => entry.lastVisitedAt < since)
+      })
+      return removed
+    },
+
+    setBrowserHistoryPageId: (pageId) => set({ browserHistoryPageId: pageId })
   }
 }

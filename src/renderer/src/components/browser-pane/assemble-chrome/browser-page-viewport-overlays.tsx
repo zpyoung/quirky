@@ -3,7 +3,6 @@ import {
   BrowserPageFeedbackBadge,
   type BrowserPageFeedbackBadgeHandle
 } from './browser-page-feedback-badge'
-import { Globe } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { BrowserLinkStatusBubble } from './browser-link-status-bubble'
 import type {
@@ -16,6 +15,7 @@ import { BrowserLoadFailureOverlay } from '../navigate/browser-load-failure-over
 import { useSshWorkspaceBrowserLoadFailureRoute } from '../use-ssh-workspace-browser-route'
 import type { BrowserLoadFailureAutoRetry } from '../navigate/browser-load-failure-auto-retry'
 import BrowserFind from './BrowserFind'
+import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
 import { BrowserGuestAnnotateOverlays } from '../annotate/browser-guest-annotate-overlays'
 import type { MarkupModeController } from '../annotate/useMarkupMode'
 import type { GrabModeHook } from '../annotate/useGrabMode'
@@ -110,26 +110,7 @@ export function BrowserPageViewportOverlays({
           }}
         />
       ) : null}
-      {isBlankTab ? (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.02),transparent_58%)] px-6">
-          <div className="flex flex-col items-center px-8 py-8 text-center opacity-70">
-            <div className="mb-4 rounded-full border border-border/70 bg-muted/30 p-3">
-              <Globe className="size-5 text-muted-foreground" />
-            </div>
-            <div className="text-center">
-              <p className="text-base font-semibold text-foreground/85">
-                {translate('auto.components.browser.pane.BrowserPane.366bf5d62c', 'New Tab')}
-              </p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                {translate(
-                  'auto.components.browser.pane.BrowserPane.f796c774a4',
-                  'Type a URL above to start browsing.'
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {isBlankTab ? <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={navigateToUrl} /> : null}
     </>
   )
 }

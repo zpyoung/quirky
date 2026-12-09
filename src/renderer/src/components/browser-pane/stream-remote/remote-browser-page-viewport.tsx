@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Globe, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import { QUIRKY_BROWSER_BLANK_URL } from '../../../../../shared/constants'
+import { isBlankBrowserUrl } from '@/lib/browser-palette-search'
 import type {
   BrowserCertificateFailure,
   BrowserCertificateProceedResult,
@@ -17,6 +17,7 @@ import type { MarkupModeController } from '../annotate/useMarkupMode'
 import { BrowserLoadFailureOverlay } from '../navigate/browser-load-failure-overlay'
 import { ReopenBrowserPageOnServerButton } from '../ReopenBrowserPageOnServerButton'
 import { resolveActiveBrowserLoadFailure } from '../navigate/browser-load-failure-for-url'
+import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
 import {
   canReconnectRemoteBrowserStream,
   type RemoteBrowserStreamStatus
@@ -43,6 +44,7 @@ export function RemoteBrowserPageViewport({
   runtimeTarget,
   isActive,
   onGoto,
+  onNavigateToUrl,
   onReconnect,
   handleRemotePointerDown,
   handleRemotePointerUp,
@@ -67,6 +69,8 @@ export function RemoteBrowserPageViewport({
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   isActive: boolean
   onGoto: (url: string) => Promise<void>
+  /** The address bar's submit path, which also parks a URL typed before the host page exists. */
+  onNavigateToUrl: (url: string) => void
   onReconnect: () => void
   handleRemotePointerDown: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemotePointerUp: (event: React.PointerEvent<HTMLImageElement>) => void
@@ -86,10 +90,7 @@ export function RemoteBrowserPageViewport({
     browserTab.loadError ?? resolveActiveBrowserLoadFailure(standingFailure, browserTab.url)
   const remoteFailureUrl = loadError?.validatedUrl ?? browserTab.url
   const remoteFailureExternalUrl = resolveRemoteFailureExternalUrl(remoteFailureUrl)
-  const showRemoteFailureOverlay =
-    Boolean(loadError) &&
-    remoteFailureUrl !== 'about:blank' &&
-    remoteFailureUrl !== QUIRKY_BROWSER_BLANK_URL
+  const showRemoteFailureOverlay = Boolean(loadError) && !isBlankBrowserUrl(remoteFailureUrl)
 
   return (
     <div
@@ -152,6 +153,9 @@ export function RemoteBrowserPageViewport({
           </div>
         </div>
       )}
+      {isBlankBrowserUrl(browserTab.url) ? (
+        <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={onNavigateToUrl} />
+      ) : null}
       {showRemoteFailureOverlay && loadError ? (
         <BrowserLoadFailureOverlay
           loadError={loadError}
