@@ -126,6 +126,7 @@ export function createOutOfProcessLauncher(
         tokenPath,
         entryPath,
         recoveryDeadlineMs,
+        knownRelayHost: adoptionClient?.getDaemonIdentity()?.providerRelayKeep === true,
         releaseAdoptionClient,
         preserveDaemon,
         launchNonce

@@ -280,7 +280,7 @@ it('reads the kept thread over held replay, restores only outstanding requests a
     params: { threadId: THREAD_ID, itemsView: 'full' }
   })
   expect([...h.rows.values()].filter((row) => row.kind === 'approval')).toEqual([
-    expect.objectContaining({ resolution: { state: 'pending' } })
+    expect.objectContaining({ resolution: expect.objectContaining({ state: 'pending' }) })
   ])
   expect(
     h.writes.some(

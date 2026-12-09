@@ -31,6 +31,7 @@ type ReplacementPreflightOptions = {
   entryPath: string
   /** Absolute deadline for the whole adopt-or-replace decision; see DAEMON_RECOVERY_BUDGET_MS. */
   recoveryDeadlineMs: number
+  knownRelayHost?: boolean
   releaseAdoptionClient: () => void
   preserveDaemon: PreserveDaemon
   launchNonce: string
@@ -49,12 +50,14 @@ export async function prepareDaemonReplacement(
     preserveDaemon,
     launchNonce
   } = options
-  const relaysPreventReplacement = async (): Promise<boolean> =>
-    (
-      await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, undefined, {
-        preserveLiveRelays: true
-      })
-    ).preservedLiveRelays === true
+  let guardedShutdown = false
+  const relaysPreventReplacement = async (): Promise<boolean> => {
+    const result = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, undefined, {
+      preserveLiveRelays: options.knownRelayHost ? 'known' : 'probe'
+    })
+    guardedShutdown = result.relayGuardedShutdown === true
+    return result.preservedLiveRelays === true
+  }
   const health = await checkDaemonHealth(socketPath, tokenPath)
   if (health === 'healthy') {
     const pidRecord = readDaemonPidRecord(getDaemonPidPath(runtimeDir))
@@ -170,7 +173,9 @@ export async function prepareDaemonReplacement(
         }
       }
     }
-    return null
+    if (guardedShutdown) {
+      return null
+    }
   } else {
     // Why: a busy machine can time out the health check on a live daemon; re-verify with a session list before killing its sessions.
     let liveSessionCount = await getAliveDaemonSessionCount(
@@ -207,10 +212,11 @@ export async function prepareDaemonReplacement(
       )
       return preserveDaemon()
     }
-    if (liveSessionCount === 0) {
-      return (await relaysPreventReplacement())
-        ? preserveDaemon(health === 'pty-spawn-unhealthy' ? 'degraded-new-pty-fallback' : undefined)
-        : null
+    if (options.knownRelayHost) {
+      if (liveSessionCount === null || (await relaysPreventReplacement())) {
+        return preserveDaemon('degraded-new-pty-fallback')
+      }
+      return null
     }
     // Why: the sibling replace branches announce themselves, but this one used
     // to kill a daemon silently — leaving no way to tell a replacement apart

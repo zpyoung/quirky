@@ -21,6 +21,7 @@ export type OrphanedDaemonCleanupResult = {
   /** Running chat relays ended by cleanup, separate from the PTY count. */
   killedRelayCount?: number
   preservedLiveRelays?: true
+  relayGuardedShutdown?: true
 }
 
 export async function cleanupDaemonForProtocol(
@@ -28,7 +29,7 @@ export async function cleanupDaemonForProtocol(
   protocolVersion: number,
   /** When set, stop only if the authenticated endpoint owner is this pid; never fall back to a pid kill. */
   expectedOwnerPid?: number,
-  { preserveLiveRelays = false }: { preserveLiveRelays?: boolean } = {}
+  { preserveLiveRelays }: { preserveLiveRelays?: 'known' | 'probe' } = {}
 ): Promise<OrphanedDaemonCleanupResult> {
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
   const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
@@ -53,6 +54,7 @@ export async function cleanupDaemonForProtocol(
   let killedRelayCount = 0
   let didRequestShutdown = false
   let didKillStaleDaemon = false
+  let relayGuardedShutdown = false
   try {
     await client.ensureConnected()
     if (expectedOwnerPid !== undefined && client.getDaemonIdentity()?.pid !== expectedOwnerPid) {
@@ -70,13 +72,12 @@ export async function cleanupDaemonForProtocol(
       liveRelays: inventory.runningRelays ?? inventory.liveRelays ?? 0
     })
 
+    relayGuardedShutdown = !!(preserveLiveRelays && client.getDaemonIdentity()?.providerRelayKeep)
     // Use the single-shot `shutdown` RPC (kills all sessions then exits) to avoid racing per-session `kill` calls against the daemon exiting.
     const reply = await client
       .request<{ relaysKept?: true }>('shutdown', {
         killSessions: true,
-        ...(preserveLiveRelays && client.getDaemonIdentity()?.providerRelayKeep
-          ? { preserveLiveRelays: true }
-          : {})
+        ...(relayGuardedShutdown ? { preserveLiveRelays: true } : {})
       })
       .catch(() => {
         // A socket can close before the reply. Endpoint exit below still has to prove shutdown.
@@ -95,7 +96,7 @@ export async function cleanupDaemonForProtocol(
             'Daemon cleanup aborted: the expected daemon could not be verified'
           )
     }
-    if (preserveLiveRelays) {
+    if (preserveLiveRelays === 'known' || relayGuardedShutdown) {
       return endpointIsProvenDead(await probeSocketConnect(socketPath))
         ? { cleaned: false, killedCount: 0 }
         : { cleaned: false, killedCount: 0, preservedLiveRelays: true }
@@ -118,7 +119,8 @@ export async function cleanupDaemonForProtocol(
   const result: OrphanedDaemonCleanupResult = {
     cleaned: didRequestShutdown || didKillStaleDaemon,
     killedCount,
-    ...(killedRelayCount > 0 ? { killedRelayCount } : {})
+    ...(killedRelayCount > 0 ? { killedRelayCount } : {}),
+    ...(relayGuardedShutdown ? { relayGuardedShutdown: true } : {})
   }
 
   if (didRequestShutdown && protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
