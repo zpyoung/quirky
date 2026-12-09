@@ -78,7 +78,9 @@ describe('managed server CLI verbs', () => {
       { selector: 'build-box' },
       { timeoutMs: MANAGED_SERVER_ACTION_TIMEOUT_MS }
     )
-    expect(log).toHaveBeenCalledWith('Stopped build-box, unlinked it from this machine and disconnected its SSH host.')
+    expect(log).toHaveBeenCalledWith(
+      'Stopped build-box, unlinked it from this machine and disconnected its SSH host.'
+    )
   })
 
   it('forgets a server only with --yes, over its own method (P1-E)', async () => {
@@ -147,6 +149,24 @@ describe('managed server CLI verbs', () => {
     expect(forced).toHaveBeenCalledWith(
       'managedServer.update',
       { selector: 'build-box', force: true },
+      { timeoutMs: MANAGED_SERVER_ACTION_TIMEOUT_MS }
+    )
+  })
+
+  it('sends the --yes confirmation only together with --force', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    const confirmed = client({
+      outcome: 'updated',
+      environment: { name: 'build-box' },
+      activeVersion: '2.0.0'
+    })
+    await run('environment update', confirmed, [
+      ['force', true],
+      ['yes', true]
+    ])
+    expect(confirmed).toHaveBeenCalledWith(
+      'managedServer.update',
+      { selector: 'build-box', force: true, endInProcessTerminals: true },
       { timeoutMs: MANAGED_SERVER_ACTION_TIMEOUT_MS }
     )
   })

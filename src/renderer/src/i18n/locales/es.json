@@ -895,7 +895,9 @@
             "forwarded": "Puerto {{port}} de {{host}} reenviado",
             "opened": "Se abrió {{address}} en tu navegador predeterminado.",
             "otherMachine": "No se pudo reenviar el puerto {{port}}: este espacio de trabajo no se ejecuta en {{host}}.",
-            "useSshPorts": "No se pudo reenviar el puerto {{port}} desde {{host}}. Reenvíalo en Puertos e inténtalo de nuevo."
+            "useSshPorts": "No se pudo reenviar el puerto {{port}} desde {{host}}. Reenvíalo en Puertos e inténtalo de nuevo.",
+            "restoredMoved": "Puerto {{port}} de {{host}} reenviado a localhost:{{localPort}}",
+            "restoredMovedReason": "localhost:{{previousPort}} está en uso en este equipo."
           }
         }
       },
@@ -12011,6 +12013,8 @@
             "unverifiable": "No se hizo: Quirky no pudo confirmar qué se ejecuta en este servidor. Inténtalo de nuevo cuando el host esté disponible.",
             "migration": "No se hizo: un movimiento a este servidor quedó sin terminar. Reanúdalo primero.",
             "deferred": "Aún no se hizo: el servidor no está listo para esto. Inténtalo más tarde.",
+            "stopIncomplete": "No se hizo: Quirky no pudo confirmar que el servidor actual terminó, así que no inició la actualización. Revisa quirkyd.log en la carpeta de instalación del servidor, dentro de ~/.quirky-remote en el host, antes de volver a intentarlo.",
+            "rollbackStopIncomplete": "No se hizo: Quirky no pudo confirmar que el servidor actual terminó, así que no revirtió. Revisa quirkyd.log en la carpeta de instalación del servidor, dentro de ~/.quirky-remote en el host, antes de volver a intentarlo.",
             "failed": "Quirky no pudo completar esto en el servidor. Inténtalo de nuevo.",
             "defaultServer": "No se hizo: este servidor es el host predeterminado para proyectos nuevos. Elige otro en «Los proyectos nuevos se abren en» antes de detenerlo."
           },

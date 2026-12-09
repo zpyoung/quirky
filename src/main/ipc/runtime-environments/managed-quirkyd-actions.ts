@@ -59,12 +59,13 @@ export function createManagedQuirkydActions(
   }
   return {
     status: (selector) => getManagedQuirkydRuntimeStatus(userDataPath(), selector),
-    update: (selector, force, pastLiveTerminals) =>
+    update: (selector, force, pastLiveTerminals, endInProcessTerminals) =>
       asExplicitServerAction(userDataPath(), selector, async () => {
         const result = await updateManagedQuirkydEnvironment(userDataPath(), {
           selector,
           force,
-          ...(pastLiveTerminals ? { pastLiveTerminals } : {})
+          ...(pastLiveTerminals ? { pastLiveTerminals } : {}),
+          ...(endInProcessTerminals === true ? { endInProcessTerminals } : {})
         })
         // Why: a restarted quirkyd drops the old connection; reconnect on the new one.
         if (result.outcome === 'updated') {

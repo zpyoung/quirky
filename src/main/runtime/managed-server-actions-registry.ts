@@ -19,7 +19,9 @@ export type ManagedServerActions = {
   update: (
     selector: string,
     force: boolean,
-    pastLiveTerminals?: QuirkydManagedPastLiveTerminals
+    pastLiveTerminals?: QuirkydManagedPastLiveTerminals,
+    /** With force, accepts that terminals quirkyd runs itself end when the census cannot count them. */
+    endInProcessTerminals?: boolean
   ) => Promise<QuirkydManagedDeployResult>
   rollback: (selector: string) => Promise<QuirkydManagedRollbackResult>
   /** `acceptChangedState` restores the snapshot over state a rejected build changed. */

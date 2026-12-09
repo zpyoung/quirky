@@ -129,7 +129,14 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, context.json, formatManagedServerStatus)
   },
   'environment update': async (context) => {
-    const params = { ...selectorOf(context), force: context.flags.get('force') === true }
+    const force = context.flags.get('force') === true
+    // Like the desktop's confirm: force alone never ends terminals quirkyd runs itself when they cannot be counted.
+    const endInProcessTerminals = force && context.flags.get('yes') === true
+    const params = {
+      ...selectorOf(context),
+      force,
+      ...(endInProcessTerminals ? { endInProcessTerminals } : {})
+    }
     const response = await callExpectingRestart<QuirkydManagedDeployResult>(
       context,
       'managedServer.update',
@@ -138,10 +145,21 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
     if (!response) {
       return
     }
-    report(response, context.json, ['created', 'updated', 'already-current'], (result) =>
-      result.outcome === 'already-current'
-        ? `Already on ${result.activeVersion}.`
-        : `Updated ${result.environment.name} to ${result.activeVersion}.`
+    report(
+      response,
+      context.json,
+      ['created', 'updated', 'already-current'],
+      (result) =>
+        result.outcome === 'already-current'
+          ? `Already on ${result.activeVersion}.`
+          : `Updated ${result.environment.name} to ${result.activeVersion}.`,
+      (result) =>
+        !endInProcessTerminals &&
+        result.outcome === 'deferred' &&
+        result.forceable === true &&
+        result.code === 'quirkyd_update_terminal_census_unavailable'
+          ? 'To update anyway, re-run with --force --yes: terminals the server runs itself end.'
+          : null
     )
   },
   'environment rollback': async (context) => {

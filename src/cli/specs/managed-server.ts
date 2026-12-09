@@ -18,10 +18,11 @@ export const MANAGED_SERVER_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['environment', 'update'],
     summary: 'Update a managed Quirky server to this build’s version',
-    usage: 'quirky environment update --environment <selector> [--force] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'force'],
+    usage: 'quirky environment update --environment <selector> [--force [--yes]] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'force', 'yes'],
     notes: [
       'Without --force, an update that would restart over running terminals is deferred and reported, not applied.',
+      'When the server cannot count its terminals, --force alone still defers. --force --yes goes ahead and ends terminals the server runs itself.',
       SELECTOR_NOTE,
       DESKTOP_NOTE
     ],

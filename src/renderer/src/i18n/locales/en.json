@@ -1155,7 +1155,9 @@
             "forwarded": "Forwarded port {{port}} from {{host}}",
             "opened": "Opened {{address}} in your default browser.",
             "otherMachine": "Couldn't forward port {{port}}: this workspace doesn't run on {{host}} itself.",
-            "useSshPorts": "Couldn't forward port {{port}} from {{host}}. Forward it in Ports, then try again."
+            "useSshPorts": "Couldn't forward port {{port}} from {{host}}. Forward it in Ports, then try again.",
+            "restoredMoved": "Forwarded port {{port}} from {{host}} to localhost:{{localPort}}",
+            "restoredMovedReason": "localhost:{{previousPort}} is in use on this computer."
           }
         }
       },
@@ -12345,6 +12347,8 @@
             "unverifiable": "Not done: Quirky couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
             "deferred": "Not done yet: the server isn’t ready for this. Try again later.",
+            "stopIncomplete": "Not done: Quirky couldn’t confirm the current server exited, so it did not start the update. Check quirkyd.log in the server’s install folder under ~/.quirky-remote on the host before trying again.",
+            "rollbackStopIncomplete": "Not done: Quirky couldn’t confirm the current server exited, so it did not roll back. Check quirkyd.log in the server’s install folder under ~/.quirky-remote on the host before trying again.",
             "failed": "Quirky couldn’t finish this on the server. Try again.",
             "defaultServer": "Not done: this server is the default host for new projects. Choose another one under New projects open on before stopping it."
           },

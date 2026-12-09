@@ -1000,7 +1000,9 @@
             "forwarded": "Port {{port}} de {{host}} transféré",
             "opened": "{{address}} a été ouvert dans votre navigateur par défaut.",
             "otherMachine": "Impossible de transférer le port {{port}} : cet espace de travail ne s'exécute pas sur {{host}} lui-même.",
-            "useSshPorts": "Impossible de transférer le port {{port}} depuis {{host}}. Transférez-le dans Ports, puis réessayez."
+            "useSshPorts": "Impossible de transférer le port {{port}} depuis {{host}}. Transférez-le dans Ports, puis réessayez.",
+            "restoredMoved": "Port {{port}} de {{host}} transféré vers localhost:{{localPort}}",
+            "restoredMovedReason": "localhost:{{previousPort}} est utilisé sur cet ordinateur."
           }
         }
       },
@@ -12124,6 +12126,8 @@
             "unverifiable": "Non effectué : Quirky n'a pas pu confirmer ce qui tourne sur ce serveur. Réessayez lorsque l'hôte est joignable.",
             "migration": "Non effectué : un déplacement vers ce serveur est inachevé. Reprenez-le d'abord.",
             "deferred": "Pas encore effectué : le serveur n'est pas prêt pour cela. Réessayez plus tard.",
+            "stopIncomplete": "Non effectué : Quirky n’a pas pu confirmer que le serveur actuel s’est arrêté, la mise à jour n’a donc pas démarré. Consultez quirkyd.log dans le dossier d’installation du serveur, sous ~/.quirky-remote sur l’hôte, avant de réessayer.",
+            "rollbackStopIncomplete": "Non effectué : Quirky n’a pas pu confirmer que le serveur actuel s’est arrêté, le retour arrière n’a donc pas été lancé. Consultez quirkyd.log dans le dossier d’installation du serveur, sous ~/.quirky-remote sur l’hôte, avant de réessayer.",
             "failed": "Quirky n'a pas pu terminer cette action sur le serveur. Réessayez.",
             "defaultServer": "Non effectué : ce serveur est l’hôte par défaut des nouveaux projets. Choisissez-en un autre dans « Les nouveaux projets s’ouvrent sur » avant de l’arrêter."
           },

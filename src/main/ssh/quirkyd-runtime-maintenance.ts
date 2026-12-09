@@ -93,9 +93,28 @@ export async function followLaunchedServerPort(
   }
 }
 
+/** Full force over an uncounted census ends terminals quirkyd runs itself, so it needs a confirmation. */
+export function managedQuirkydUpdateForce(input: {
+  force?: boolean
+  pastLiveTerminals?: QuirkydManagedPastLiveTerminals
+  endInProcessTerminals?: boolean
+}): QuirkydUpdateForce | undefined {
+  if (input.pastLiveTerminals) {
+    return 'live-terminals'
+  }
+  if (!input.force) {
+    return input.force
+  }
+  return input.endInProcessTerminals === true ? true : 'live-terminals'
+}
+
 export function updateManagedQuirkydEnvironment(
   userDataPath: string,
-  args: LifecycleArgs & { force?: boolean; pastLiveTerminals?: QuirkydManagedPastLiveTerminals }
+  args: LifecycleArgs & {
+    force?: boolean
+    pastLiveTerminals?: QuirkydManagedPastLiveTerminals
+    endInProcessTerminals?: boolean
+  }
 ): Promise<QuirkydManagedDeployResult> {
   const { pastLiveTerminals } = args
   return withManagedQuirkydLifecycle(userDataPath, args.selector, async (managed) => {
@@ -108,8 +127,7 @@ export function updateManagedQuirkydEnvironment(
             : refuseQuirkydHostDowngrade(record, candidateVersion, appVersion) &&
               `Quirky ${record.activeAppVersion} last ran this host's server, newer than this Quirky (${appVersion}). Update Quirky to start it.`
       : undefined
-    // Update anyway never passes an uncounted census, even if a caller also sent force.
-    const force: QuirkydUpdateForce | undefined = pastLiveTerminals ? 'live-terminals' : args.force
+    const force = managedQuirkydUpdateForce(args)
     return runManagedQuirkydUpdate(
       userDataPath,
       managed,

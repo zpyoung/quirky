@@ -173,6 +173,18 @@ export function managedServerOutcomeLabel(result: {
       'Not done: a move onto this server is unfinished. Resume it first.'
     )
   }
+  if (code === 'quirkyd_outgoing_stop_incomplete') {
+    return translate(
+      'auto.components.settings.managedServers.outcome.stopIncomplete',
+      'Not done: Quirky couldn’t confirm the current server exited, so it did not start the update. Check quirkyd.log in the server’s install folder under ~/.quirky-remote on the host before trying again.'
+    )
+  }
+  if (code === 'quirkyd_rollback_stop_incomplete') {
+    return translate(
+      'auto.components.settings.managedServers.outcome.rollbackStopIncomplete',
+      'Not done: Quirky couldn’t confirm the current server exited, so it did not roll back. Check quirkyd.log in the server’s install folder under ~/.quirky-remote on the host before trying again.'
+    )
+  }
   if (result.outcome === 'deferred' || result.outcome === 'pending') {
     return translate(
       'auto.components.settings.managedServers.outcome.deferred',
