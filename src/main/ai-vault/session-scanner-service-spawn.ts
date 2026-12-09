@@ -144,6 +144,21 @@ export function clearSessionSearchInService(): Promise<void> {
   })
 }
 
+export async function purgeClaudeSearchInService(
+  sessionIds: string[],
+  paths: string[]
+): Promise<void> {
+  if (sessionSearchServiceInit() === null) {
+    return
+  }
+  await getSharedClient().request({
+    type: 'request',
+    operation: 'purgeClaudeSearch',
+    sessionIds,
+    paths
+  })
+}
+
 /** Boot and every settings change: push the policy and keep a child while the index runs. */
 export function updateSessionSearchInService(init: AiVaultSessionSearchInit): void {
   getSharedClient().updateSessionSearch(init)

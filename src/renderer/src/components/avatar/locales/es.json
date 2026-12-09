@@ -264,7 +264,7 @@
         "create": "Crear bot",
         "danger": "Eliminar",
         "delete": "Eliminar bot",
-        "deleteConfirm": "¿Eliminar {{name}}? Sus elementos abiertos y esperas se cancelan y sus chats siguen legibles. Los workers que lanzó siguen en marcha y aparecen en Te necesita.",
+        "deleteConfirm": "¿Eliminar {{name}}? Se cancelarán sus elementos abiertos y sus esperas. Se eliminarán los chats de canal con personas externas; los demás se podrán seguir leyendo. Los workers que lanzó siguen en marcha y aparecen en Te necesita.",
         "draftTitle": "Bot nuevo: {{name}}",
         "drafts": "{{count}} borradores de bot por revisar",
         "empty": "Aún no hay bots. Pide uno al avatar o crea uno aquí.",

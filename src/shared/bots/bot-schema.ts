@@ -23,7 +23,8 @@ export const botChannelThreadSchema = z.object({
   kind: z.enum(BOT_EXTERNAL_CHANNEL_VALUES),
   bindingId: z.string(),
   threadId: z.string(),
-  outsider: botOutsiderSchema.nullable()
+  outsider: botOutsiderSchema.nullable(),
+  gmailReplyTo: z.object({ messageId: z.string(), recipient: z.string() }).optional()
 })
 
 const scheduleFields = {

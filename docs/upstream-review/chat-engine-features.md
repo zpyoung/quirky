@@ -40,9 +40,10 @@ Quirky is macOS only, so later upstream diffs to `checkpoints/` touch code that 
 
 ## Restart survival
 
-| Feature             | Origin | Source                                                     | Notes                                                                         |
-| ------------------- | ------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Provider relay host | Ported | [Orca #47229](https://github.com/stablyai/orca/pull/47229) | Terminal daemon can keep an agent and replay its output. No chat uses it yet. |
+| Feature                | Origin | Source                                                     | Notes                                                                                                                                   |
+| ---------------------- | ------ | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Provider relay host    | Ported | [Orca #47229](https://github.com/stablyai/orca/pull/47229) | The terminal daemon can keep an agent and replay its output.                                                                            |
+| Codex restart survival | Ported | [Orca #47783](https://github.com/stablyai/orca/pull/47783) | A working desktop Codex chat reattaches to the same app-server and replays output. Hosts without relay support still use normal resume. |
 
 ## Upstream items looked at and not taken
 
