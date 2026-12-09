@@ -34,7 +34,6 @@ export type GenerationFileSystem = {
   moveDirectory(fromUri: string, toUri: string): Promise<void>
 }
 
-<<<<<<< HEAD
 export type GenerationFileListing = {
   readonly name: string
   readonly size: number
@@ -51,27 +50,7 @@ export type DeviceStoreFileSystem = Pick<
   moveFile(fromUri: string, toUri: string): Promise<void>
 }
 
-const FILE_URI_PREFIX = 'file://'
-
-/**
- * The `file://` uri the store works in, as the absolute path the native shell view requires.
- *
- * The two sides speak different dialects of the same location: `expo-file-system` hands out uris,
- * and both native loaders refuse anything that does not start with `/`. Percent-decoded because a
- * uri escapes what a path spells literally, and left alone when it is already a path so a caller
- * cannot double-decode one.
- */
-export function generationDirectoryPath(uri: string): string {
-  if (!uri.startsWith(FILE_URI_PREFIX)) {
-    return uri
-  }
-  return decodeURIComponent(uri.slice(FILE_URI_PREFIX.length))
-}
-
 export function createExpoGenerationFileSystem(): GenerationFileSystem & DeviceStoreFileSystem {
-=======
-export function createExpoGenerationFileSystem(): GenerationFileSystem {
->>>>>>> zpyoung/port-phone-core-a
   const shell = requireOptionalNativeModule<{ generationStoreDirectory?: () => string }>(
     'QuirkyMobileWebShell'
   )
@@ -118,11 +97,13 @@ export function createExpoGenerationFileSystem(): GenerationFileSystem {
     async listFiles(uri) {
       const directory = new Directory(uri)
       return directory.exists
-        ? directory.list().flatMap((entry) =>
-            entry instanceof File
-              ? [{ name: entry.name, size: entry.size, modificationTime: entry.modificationTime }]
-              : []
-          )
+        ? directory
+            .list()
+            .flatMap((entry) =>
+              entry instanceof File
+                ? [{ name: entry.name, size: entry.size, modificationTime: entry.modificationTime }]
+                : []
+            )
         : []
     },
     async summarizeDirectory(uri) {
