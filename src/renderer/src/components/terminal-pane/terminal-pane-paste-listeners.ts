@@ -44,7 +44,7 @@ export function registerTerminalPanePasteListeners({
     setTerminalError,
     worktreeId
   } = controller
-  const { executePanePasteText, pasteFromClipboard } = execution
+  const { createPaneClipboardCopiedFiles, executePanePasteText, pasteFromClipboard } = execution
   let suppressNextNativePaste = false
   let pasteSuppressionTimerId: number | null = null
   const shouldSuppressNativePaste = (event: KeyboardEvent): boolean => {
@@ -187,6 +187,7 @@ export function registerTerminalPanePasteListeners({
     void pasteTerminalClipboard({
       readClipboardText: window.api.ui.readClipboardText,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
+      copiedFiles: createPaneClipboardCopiedFiles(pane),
       connectionId,
       runtimeEnvironmentId,
       forceBracketedMultilineTextPaste,
