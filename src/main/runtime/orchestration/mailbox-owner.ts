@@ -120,6 +120,11 @@ export class OrchestrationMailboxOwner {
   }
 
   routeForeignDirectMessages(terminal: OrchestrationMailboxTerminal): RoutedOrchestrationMailbox[] {
+    // Working and idle edges can arrive in one PTY drain. Let the queued continuation
+    // route the next page against the latest custody instead of routing it twice in that drain.
+    if (this.pendingDirectReconciliations.has(terminal.ptyId)) {
+      return []
+    }
     const db = this.deps.getDb()
     if (!db) {
       return []

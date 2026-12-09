@@ -186,6 +186,7 @@ describe('orchestration notification mailbox consistency', () => {
     await vi.advanceTimersToNextTimerAsync()
     expect(directRemaining()).toBe(0)
     expect(notify).toHaveBeenCalledTimes(4)
+    expect(notify.mock.calls).toEqual(Array.from({ length: 4 }, () => [`run:${runA.id}`, 'status']))
     expect(pointerCount(harness.write)).toBe(0)
     db.close()
   })
