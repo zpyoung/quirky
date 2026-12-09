@@ -178,6 +178,10 @@ export function registerRuntimeClientIpcBridge(
       })
       return
     }
+    // Row-change pushes are for phone catalogs; this window's rows come from its own store.
+    if (event.type === 'worktreeRowsChanged') {
+      return
+    }
     // Older hosts broadcast local/CLI activation without an address; that is not this viewer's intent.
     if (!event.navigation || !navigationTargetsClients(event.navigation)) {
       return
