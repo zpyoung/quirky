@@ -6,6 +6,8 @@ type RuntimeGitCommandName =
   | 'checkRuntimeGitIgnoredPaths'
   | 'getRuntimeGitHistory'
   | 'getRuntimeGitConflictOperation'
+  | 'readRuntimeGitPausedOperation'
+  | 'updateRuntimeGitPausedOperation'
   | 'abortRuntimeGitMerge'
   | 'abortRuntimeGitRebase'
   | 'checkoutRuntimeGitBranch'
@@ -50,6 +52,8 @@ export function installRuntimeGitCommandSurface(
     checkRuntimeGitIgnoredPaths: commands.checkRuntimeGitIgnoredPaths.bind(commands),
     getRuntimeGitHistory: commands.getRuntimeGitHistory.bind(commands),
     getRuntimeGitConflictOperation: commands.getRuntimeGitConflictOperation.bind(commands),
+    readRuntimeGitPausedOperation: commands.readRuntimeGitPausedOperation.bind(commands),
+    updateRuntimeGitPausedOperation: commands.updateRuntimeGitPausedOperation.bind(commands),
     abortRuntimeGitMerge: commands.abortRuntimeGitMerge.bind(commands),
     abortRuntimeGitRebase: commands.abortRuntimeGitRebase.bind(commands),
     checkoutRuntimeGitBranch: commands.checkoutRuntimeGitBranch.bind(commands),

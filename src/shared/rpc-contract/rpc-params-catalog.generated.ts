@@ -363,6 +363,7 @@ import {
   GitStatusParams,
   GitSubmoduleStatus,
   GitTargetedRemote,
+  GitUpdatePausedOperation,
   WorktreeSelector as WorktreeSelectorOfGitParams
 } from './git-params'
 import { BindableAccounts, ValidateAccountBinding } from './github-account-binding-params'
@@ -1179,6 +1180,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
   'git.localBranches': WorktreeSelectorOfGitParams,
+  'git.pausedOperation': WorktreeSelectorOfGitParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
   'git.rebaseFromBase': GitRebaseFromBase,
@@ -1188,6 +1190,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.status': GitStatusParams,
   'git.submoduleStatus': GitSubmoduleStatus,
   'git.unstage': GitFilePath,
+  'git.updatePausedOperation': GitUpdatePausedOperation,
   'git.upstreamStatus': GitTargetedRemote,
   'github.addIssueComment': IssueComment,
   'github.addPRReviewComment': PRReviewComment,

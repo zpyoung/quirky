@@ -9,6 +9,23 @@ export const WorktreeSelector = z.object({
     .pipe(z.string().min(1, 'Missing worktree selector'))
 })
 
+const PausedOperation = z.object({
+  kind: z.enum(['merge', 'rebase', 'cherry-pick']),
+  runId: z.string().regex(/^[0-9a-f]{64}$/)
+})
+
+export const GitUpdatePausedOperation = z.discriminatedUnion('action', [
+  WorktreeSelector.extend({
+    action: z.enum(['continue', 'abort']),
+    operation: PausedOperation
+  }),
+  WorktreeSelector.extend({
+    action: z.enum(['keep-file', 'accept-deletion']),
+    operation: PausedOperation.nullable(),
+    path: z.string().min(1)
+  })
+])
+
 export const GitStatusParams = WorktreeSelector.extend({
   admissionTier: OptionalGitAdmissionTier,
   includeIgnored: z.boolean().optional(),

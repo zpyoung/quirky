@@ -9,6 +9,8 @@ const RPC_TO_RUNTIME_COMMAND = {
   'git.submoduleStatus': 'getRuntimeGitSubmoduleStatus',
   'git.history': 'getRuntimeGitHistory',
   'git.conflictOperation': 'getRuntimeGitConflictOperation',
+  'git.pausedOperation': 'readRuntimeGitPausedOperation',
+  'git.updatePausedOperation': 'updateRuntimeGitPausedOperation',
   'git.abortMerge': 'abortRuntimeGitMerge',
   'git.abortRebase': 'abortRuntimeGitRebase',
   'git.checkout': 'checkoutRuntimeGitBranch',
