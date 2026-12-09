@@ -43,12 +43,19 @@ export async function resolveSourceControlWorkspaceTerminalArgs(args: {
     ).catch(() => false))
   const hostSettings =
     agentArgs === undefined && (supportsModelOptions || permission !== undefined)
-      ? await callRuntimeRpc<SourceControlTerminalSettings>(
+      ? await callRuntimeRpc<{ settings: SourceControlTerminalSettings }>(
           { kind: 'environment', environmentId },
           'settings.get',
           undefined
-        ).catch(() => null)
+        )
+          .then(({ settings }) => settings)
+          .catch(() => null)
       : null
+  if (permission !== undefined && agentArgs === undefined && hostSettings === null) {
+    throw new Error(
+      'Could not read the workspace host’s agent arguments to apply this permission mode.'
+    )
+  }
   // Never replace a paired host's inherited arguments with this client's defaults.
   return resolveSourceControlTerminalArgs(
     agent,

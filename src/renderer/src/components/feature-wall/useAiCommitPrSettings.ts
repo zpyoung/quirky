@@ -1,204 +1,128 @@
 import { useCallback, useMemo, useState } from 'react'
+import type { AgentLaunchPick } from '@/components/agent/AgentLaunchPicker'
 import type { CommitMessageAiSettings } from '../../../../shared/commit-message-ai-types'
-import type { TuiAgent } from '../../../../shared/tui-agent'
 import {
   CUSTOM_AGENT_ID,
   getCommitMessageAgentCapability,
-  isCustomAgentId,
   resolveCommitMessageAgentChoice
 } from '../../../../shared/commit-message-agent-spec'
-import { getAgentCatalog } from '@/lib/agent-catalog'
+import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../shared/commit-message-host-key'
+import {
+  clearSourceControlAiModelChoiceForHost,
+  readSourceControlAiModelChoiceForHost,
+  selectSourceControlAiModelChoiceForHost
+} from '../../../../shared/source-control-ai-model-selection'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { getAgentLabel } from '@/lib/agent-catalog'
 import { useAppStore } from '@/store'
 import { describeTextGenerationRecipeOverrides } from './fork-automation-launch-settings/text-generation-recipe-overrides'
 import type { TextGenerationRecipeOverrides } from './fork-automation-launch-settings/text-generation-recipe-overrides'
 import {
   EMPTY_COMMIT_MESSAGE_AI_SETTINGS,
   readCommitMessageAiSettings,
-  resolveCommitMessageSelectedModel,
-  resolveCommitMessageSelectedThinking,
   seedCommitMessageAiEnablePatch
 } from './ai-commit-pr-settings-helpers'
 
 export type AiCommitPrSettingsViewModel = {
   config: CommitMessageAiSettings
-  selectPortalRoot: HTMLElement | null
-  setSelectPortalHost: (node: HTMLDivElement | null) => void
-  agentSelectValue: string | undefined
-  activeCapability: ReturnType<typeof getCommitMessageAgentCapability>
-  activeModel: ReturnType<typeof resolveCommitMessageSelectedModel> | null
-  activeThinking: string | undefined
-  isCustom: boolean
+  portalRoot: HTMLElement | null
+  setPortalHost: (node: HTMLDivElement | null) => void
+  pick: AgentLaunchPick
   unsupportedAgentLabel: string | null
   recipeOverrides: TextGenerationRecipeOverrides
   toggleAi: () => void
-  onAgentChange: (newAgentId: string) => void
-  onModelChange: (newModelId: string) => void
-  onThinkingChange: (newLevelId: string) => void
+  onPick: (value: AgentLaunchPick) => void
   writeConfig: (patch: Partial<CommitMessageAiSettings>) => void
 }
 
 export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
   const settings = useAppStore((s) => s.settings)
   const updateSettings = useAppStore((s) => s.updateSettings)
-  const [selectPortalRoot, setSelectPortalRoot] = useState<HTMLElement | null>(null)
-  const setSelectPortalHost = useCallback((node: HTMLDivElement | null) => {
-    setSelectPortalRoot(
+  const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null)
+  const setPortalHost = useCallback((node: HTMLDivElement | null) => {
+    setPortalRoot(
       node?.closest<HTMLElement>('[data-onboarding-overlay], [data-slot="dialog-content"]') ?? node
     )
   }, [])
-
   const config = settings ? readCommitMessageAiSettings(settings) : EMPTY_COMMIT_MESSAGE_AI_SETTINGS
   const recipeOverrides = useMemo(() => describeTextGenerationRecipeOverrides(settings), [settings])
-  const resolvedAgentId = resolveCommitMessageAgentChoice(
+  const resolved = resolveCommitMessageAgentChoice(
     config.agentId,
     settings?.defaultTuiAgent,
     settings?.disabledTuiAgents
   )
-  const isCustom = isCustomAgentId(resolvedAgentId)
-  const activeCapability =
-    resolvedAgentId && !isCustomAgentId(resolvedAgentId)
-      ? getCommitMessageAgentCapability(resolvedAgentId)
-      : undefined
-  const unsupportedConfiguredAgent =
-    resolvedAgentId && !isCustom && !activeCapability ? resolvedAgentId : null
-  const unsupportedConfiguredAgentLabel = unsupportedConfiguredAgent
-    ? (getAgentCatalog().find((a) => a.id === unsupportedConfiguredAgent)?.label ??
-      unsupportedConfiguredAgent)
-    : null
-  const agentSelectValue = activeCapability
-    ? activeCapability.id
-    : isCustom
-      ? CUSTOM_AGENT_ID
-      : undefined
-  const activeModel = activeCapability
-    ? resolveCommitMessageSelectedModel(config, activeCapability)
-    : null
-  const activeThinking = activeModel
-    ? resolveCommitMessageSelectedThinking(config, activeModel)
+  const supported =
+    isTuiAgent(resolved) && getCommitMessageAgentCapability(resolved) ? resolved : null
+  const model = supported
+    ? readSourceControlAiModelChoiceForHost(config, LOCAL_COMMIT_MESSAGE_HOST_KEY, supported)
     : undefined
-  const unsupportedDefaultAgent =
-    resolvedAgentId === null &&
-    !config.agentId &&
-    settings?.defaultTuiAgent &&
-    settings.defaultTuiAgent !== 'blank'
-      ? settings.defaultTuiAgent
-      : null
-  const unsupportedDefaultAgentLabel = unsupportedDefaultAgent
-    ? (getAgentCatalog().find((a) => a.id === unsupportedDefaultAgent)?.label ??
-      unsupportedDefaultAgent)
-    : null
-  const unsupportedAgentLabel = unsupportedConfiguredAgentLabel ?? unsupportedDefaultAgentLabel
-
+  const effort = model ? config.selectedThinkingByModel[model] : undefined
+  const pick: AgentLaunchPick = {
+    agent: resolved === CUSTOM_AGENT_ID ? 'custom' : supported,
+    ...(model ? { overrides: { model, ...(effort ? { optionValues: { effort } } : {}) } } : {})
+  }
+  const unsupported =
+    resolved === CUSTOM_AGENT_ID || supported
+      ? null
+      : (resolved ?? (!config.agentId ? settings?.defaultTuiAgent : null))
   const writeConfig = (patch: Partial<CommitMessageAiSettings>): void => {
-    if (!settings) {
-      return
+    if (settings) {
+      void updateSettings({ commitMessageAi: { ...config, ...patch } })
     }
-    updateSettings({ commitMessageAi: { ...config, ...patch } })
   }
-
-  const toggleAi = (): void => {
-    const nextEnabled = !config.enabled
-    if (!nextEnabled) {
-      writeConfig({ enabled: false })
-      return
-    }
-    const seedAgentId = resolveCommitMessageAgentChoice(
-      config.agentId,
-      settings?.defaultTuiAgent,
-      settings?.disabledTuiAgents
-    )
-    if (!seedAgentId) {
-      writeConfig({ enabled: true, agentId: null })
-      return
-    }
-    writeConfig(seedCommitMessageAiEnablePatch(config, seedAgentId))
-  }
-
-  const onAgentChange = (newAgentId: string): void => {
-    if (isCustomAgentId(newAgentId)) {
+  const onPick = ({ agent, overrides }: AgentLaunchPick): void => {
+    if (agent === 'custom') {
       writeConfig({ agentId: CUSTOM_AGENT_ID })
       return
     }
-    const capability = getCommitMessageAgentCapability(newAgentId as TuiAgent)
-    if (!capability) {
+    if (!isTuiAgent(agent) || !getCommitMessageAgentCapability(agent)) {
       return
     }
-    const nextSelectedModelByAgent = { ...config.selectedModelByAgent }
-    if (!nextSelectedModelByAgent[capability.id]) {
-      nextSelectedModelByAgent[capability.id] = capability.defaultModelId
-    }
-    const newModel = resolveCommitMessageSelectedModel(
-      { ...config, agentId: capability.id },
-      capability
-    )
-    const nextSelectedThinkingByModel = { ...config.selectedThinkingByModel }
-    if (
-      newModel.thinkingLevels &&
-      newModel.defaultThinkingLevel &&
-      !nextSelectedThinkingByModel[newModel.id]
-    ) {
-      nextSelectedThinkingByModel[newModel.id] = newModel.defaultThinkingLevel
-    }
-    writeConfig({
-      agentId: capability.id,
-      selectedModelByAgent: nextSelectedModelByAgent,
-      selectedThinkingByModel: nextSelectedThinkingByModel
-    })
-  }
-
-  const onModelChange = (newModelId: string): void => {
-    if (!activeCapability) {
-      return
-    }
-    const model = activeCapability.models.find((m) => m.id === newModelId)
-    if (!model) {
-      return
-    }
-    const nextSelectedModelByAgent = {
-      ...config.selectedModelByAgent,
-      [activeCapability.id]: model.id
-    }
-    const nextSelectedThinkingByModel = { ...config.selectedThinkingByModel }
-    if (
-      model.thinkingLevels &&
-      model.defaultThinkingLevel &&
-      !nextSelectedThinkingByModel[model.id]
-    ) {
-      nextSelectedThinkingByModel[model.id] = model.defaultThinkingLevel
-    }
-    writeConfig({
-      selectedModelByAgent: nextSelectedModelByAgent,
-      selectedThinkingByModel: nextSelectedThinkingByModel
-    })
-  }
-
-  const onThinkingChange = (newLevelId: string): void => {
-    if (!activeModel) {
-      return
-    }
-    writeConfig({
-      selectedThinkingByModel: {
-        ...config.selectedThinkingByModel,
-        [activeModel.id]: newLevelId
+    const pickedModel = overrides?.model
+    const nextChoice = pickedModel
+      ? selectSourceControlAiModelChoiceForHost(
+          config,
+          LOCAL_COMMIT_MESSAGE_HOST_KEY,
+          agent,
+          pickedModel
+        )
+      : clearSourceControlAiModelChoiceForHost(config, LOCAL_COMMIT_MESSAGE_HOST_KEY, agent)
+    const selectedThinkingByModel = { ...config.selectedThinkingByModel }
+    if (pickedModel) {
+      const pickedEffort = overrides?.optionValues?.effort
+      if (typeof pickedEffort === 'string') {
+        selectedThinkingByModel[pickedModel] = pickedEffort
+      } else {
+        delete selectedThinkingByModel[pickedModel]
       }
+    }
+    writeConfig({
+      agentId: agent,
+      selectedModelByAgent: nextChoice?.selectedModelByAgent ?? {},
+      selectedModelByAgentByHost: nextChoice?.selectedModelByAgentByHost,
+      selectedThinkingByModel
     })
   }
-
+  const toggleAi = (): void => {
+    if (config.enabled) {
+      writeConfig({ enabled: false })
+    } else {
+      writeConfig(
+        resolved
+          ? seedCommitMessageAiEnablePatch(config, resolved)
+          : { enabled: true, agentId: null }
+      )
+    }
+  }
   return {
     config,
-    selectPortalRoot,
-    setSelectPortalHost,
-    agentSelectValue,
-    activeCapability,
-    activeModel,
-    activeThinking,
-    isCustom,
-    unsupportedAgentLabel,
+    portalRoot,
+    setPortalHost,
+    pick,
     recipeOverrides,
     toggleAi,
-    onAgentChange,
-    onModelChange,
-    onThinkingChange,
-    writeConfig
+    onPick,
+    writeConfig,
+    unsupportedAgentLabel: isTuiAgent(unsupported) ? getAgentLabel(unsupported) : null
   }
 }

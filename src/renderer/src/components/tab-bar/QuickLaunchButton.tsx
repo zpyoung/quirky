@@ -7,14 +7,9 @@ import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/u
 import { newAgentPromptOutcome } from '@/lib/new-agent-prompt-outcome'
 import { activeAgentNotesSendFailureMessage } from '@/lib/active-agent-note-send-result'
 import { Settings as SettingsIcon } from 'lucide-react'
-import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut
-} from '@/components/ui/dropdown-menu'
-import { getAgentCatalog, AgentIcon, ChatProviderIcon } from '@/lib/agent-catalog'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { getAgentCatalog, ChatProviderIcon } from '@/lib/agent-catalog'
 import { useAppStore } from '@/store'
-import { useOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { LaunchSource } from '../../../../shared/agent-kind'
@@ -27,13 +22,8 @@ import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../shared/agent-se
 import { markBrainstormPending } from '../chat/brainstorm/brainstorm-pending-launches'
 import { useNewTabAgentMenuRows, type NewTabAgentMenuModel } from './use-new-tab-agent-menu-rows'
 import { useAgentDetectionTargetForWorktree } from '@/hooks/useAgentDetectionTarget'
-import {
-  chatRowHint,
-  chatUnavailableLabel,
-  rowId,
-  rowLabel,
-  rowTitle
-} from './tab-agent-row-presentation'
+import { rowLabel } from './tab-agent-row-presentation'
+import { NewAgentLaunchMenu } from './NewAgentLaunchMenu'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -58,6 +48,7 @@ export type QuickLaunchAgentMenuItemsProps = {
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
   /** Nothing to send: e.g. every note is already on its way, so no agent is started. */
   disabled?: boolean
+  onDone?: () => void
 }
 
 const PLACEHOLDER_WIDTHS = ['w-3/5', 'w-1/2', 'w-2/3', 'w-2/5', 'w-3/4', 'w-1/3', 'w-4/5', 'w-1/4']
@@ -218,7 +209,7 @@ function QuickLaunchAgentMenuItemsInner(props: QuickLaunchAgentMenuItemsProps): 
 }
 
 /** The New brainstorm row, on the Chat row's engine, once the chat's host serves brainstorms. */
-function NewBrainstormMenuItems({
+export function NewBrainstormMenuItems({
   rows,
   disabled,
   runLaunch
@@ -263,21 +254,22 @@ function NewBrainstormMenuItems({
 
 export function ProjectedAgentMenuItems({
   disabled = false,
+  worktreeId,
+  onDone,
   model,
   runLaunch,
   brainstorm = true
 }: {
   disabled?: boolean
+  worktreeId: string
+  onDone?: () => void
   model: NewTabAgentMenuModel
-  runLaunch: (row: NewTabAgentMenuRow) => void
+  runLaunch: (row: NewTabAgentMenuRow, overrides?: AgentLaunchOverrides) => void
   /** Offers the New brainstorm row; a menu that sends a prompt does not. */
   brainstorm?: boolean
 }): React.JSX.Element {
-  const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent)
-  const opensChatByDefault = useAppStore((s) => s.settings?.defaultAgentOpensChat === true)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const newAgentShortcut = useOptionalShortcutLabel('tab.newAgent')
   const openAgentSettings = useCallback(() => {
     openSettingsTarget({ pane: 'agents', repoId: null })
     openSettingsPage()
@@ -337,63 +329,13 @@ export function ProjectedAgentMenuItems({
                   )}
         </DropdownMenuItem>
       ) : null}
-      {rows.map((row) => {
-        if (row.kind === 'chat-unavailable') {
-          return (
-            <React.Fragment key={rowId(row)}>
-              <DropdownMenuItem variant="launch" disabled>
-                <ChatProviderIcon engine={null} size={14} />
-                <span className="flex-1">{rowLabel(row)}</span>
-                <span className="font-normal text-muted-foreground">
-                  {chatUnavailableLabel(row.reason)}
-                </span>
-              </DropdownMenuItem>
-              {rows.length > 1 ? <DropdownMenuSeparator /> : null}
-            </React.Fragment>
-          )
-        }
-        if (row.kind === 'chat') {
-          const shortcut = opensChatByDefault && newAgentShortcut !== null ? newAgentShortcut : null
-          return (
-            <React.Fragment key={rowId(row)}>
-              <DropdownMenuItem
-                variant="launch"
-                disabled={disabled}
-                onSelect={() => runLaunch(row)}
-                title={rowTitle(row)}
-              >
-                <ChatProviderIcon engine={row.engine} size={14} />
-                <span className={cn('flex-1', opensChatByDefault && 'font-medium')}>
-                  {rowLabel(row)}
-                </span>
-                <span className="font-normal text-muted-foreground">{chatRowHint(row)}</span>
-                {shortcut ? <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut> : null}
-              </DropdownMenuItem>
-              {rows.length > 1 ? <DropdownMenuSeparator /> : null}
-            </React.Fragment>
-          )
-        }
-        const showsDefaultAgentShortcut =
-          !opensChatByDefault &&
-          newAgentShortcut !== null &&
-          defaultAgent !== 'blank' &&
-          row.agent === defaultAgent
-        return (
-          <DropdownMenuItem
-            key={rowId(row)}
-            variant="launch"
-            disabled={disabled}
-            onSelect={() => runLaunch(row)}
-            title={rowTitle(row)}
-          >
-            <AgentIcon agent={row.agent} size={14} />
-            <span className="flex-1">{rowLabel(row)}</span>
-            {showsDefaultAgentShortcut ? (
-              <DropdownMenuShortcut>{newAgentShortcut}</DropdownMenuShortcut>
-            ) : null}
-          </DropdownMenuItem>
-        )
-      })}
+      <NewAgentLaunchMenu
+        worktreeId={worktreeId}
+        model={model}
+        runLaunch={runLaunch}
+        onDone={onDone}
+        disabled={disabled}
+      />
       {brainstorm ? (
         <NewBrainstormMenuItems
           rows={newBrainstormMenuRows(rows)}

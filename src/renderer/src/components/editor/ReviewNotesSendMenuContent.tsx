@@ -46,7 +46,8 @@ export function ReviewNotesSendMenuContent({
   promptDelivery = 'submit-after-ready',
   launchSource = 'notes_send',
   onPromptDelivered,
-  onPromptHandedOff
+  onPromptHandedOff,
+  onLaunchDone
 }: {
   worktreeId: string
   groupId: string
@@ -54,6 +55,7 @@ export function ReviewNotesSendMenuContent({
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   launchSource?: LaunchSource
   onPromptDelivered?: () => void
+  onLaunchDone?: () => void
   /** Given each send's own result the moment its prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }): React.JSX.Element {
@@ -193,9 +195,6 @@ export function ReviewNotesSendMenuContent({
         />
       ))}
       <DropdownMenuSeparator />
-      <DropdownMenuLabel>
-        {translate('auto.components.editor.ReviewNotesSendMenuContent.a49800405b', 'New agent')}
-      </DropdownMenuLabel>
       <QuickLaunchAgentMenuItems
         worktreeId={worktreeId}
         groupId={groupId}
@@ -205,6 +204,7 @@ export function ReviewNotesSendMenuContent({
         launchSource={launchSource}
         onPromptDelivered={onPromptDelivered}
         onPromptHandedOff={onPromptHandedOff}
+        onDone={onLaunchDone}
         disabled={!hasPrompt}
       />
     </>

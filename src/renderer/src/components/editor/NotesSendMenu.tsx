@@ -282,6 +282,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                     launchSource="notes_send"
                     onPromptDelivered={() => markDelivered(scope.notes)}
                     onPromptHandedOff={holdInFlight(scope.notes)}
+                    onLaunchDone={() => handleOpenChange(false)}
                   />
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
@@ -300,6 +301,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
               }
             }}
             onPromptHandedOff={holdInFlight(defaultScope?.notes ?? [])}
+            onLaunchDone={() => handleOpenChange(false)}
           />
         )}
       </DropdownMenuContent>

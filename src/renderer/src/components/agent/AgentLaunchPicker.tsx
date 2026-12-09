@@ -11,6 +11,7 @@ import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { useAgentDetectionTargetForWorktree } from '@/hooks/useAgentDetectionTarget'
 import {
   describeOverriddenOptionIds,
+  inheritAgentLaunchOptions,
   normalizeAgentLaunchOverrides,
   type AgentLaunchOverrides
 } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
@@ -42,6 +43,7 @@ import {
 import { LaunchPickerSummary, launchPickerAgentLabel } from './AgentLaunchPickerParts'
 import { useAgentLaunchPickerHost, useLaunchPickerCatalog } from './use-agent-launch-picker-host'
 import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
+import { isAgentPickerQueryTooLarge, searchAgentPickerEntries } from '@/lib/agent-picker-search'
 
 export type AgentLaunchPick = {
   agent: TuiAgent | null | 'chat' | 'custom'
@@ -72,6 +74,8 @@ type AgentLaunchPickerProps = {
   disabledReason?: string
   triggerClassName?: string
   triggerIcon?: ReactNode
+  portalContainer?: HTMLElement | null
+  inheritChatDefaults?: boolean
   id?: string
   ariaLabel?: string
   onTriggerEnter?: () => void
@@ -106,6 +110,8 @@ export default function AgentLaunchPicker({
   disabledReason,
   triggerClassName,
   triggerIcon,
+  portalContainer,
+  inheritChatDefaults = false,
   id,
   ariaLabel,
   onTriggerEnter,
@@ -193,13 +199,16 @@ export default function AgentLaunchPicker({
         )
   const selectedMode = permissionRows.find((row) => row.checked)?.label
   const current = modelState.model.kind.currentValue
-  const rawSearch = query.trim().toLocaleLowerCase()
+  const queryTooLarge = open && isAgentPickerQueryTooLarge(query)
+  const rawSearch = queryTooLarge ? '' : query.trim().toLocaleLowerCase()
+  const matchedAgents = rawSearch
+    ? new Set(searchAgentPickerEntries(entries, query).map(({ id }) => id))
+    : null
   const searchResults =
     !rawSearch || usingOldHost
       ? []
       : entries.flatMap((entry) => {
-          const haystack = [entry.label, entry.cmd, ...(entry.searchAliases ?? [])]
-          const agentMatch = haystack.some((word) => word.toLocaleLowerCase().includes(rawSearch))
+          const agentMatch = matchedAgents?.has(entry.id) === true
           const matches = launchPickerModels(entry.id, catalogs.catalogOf(entry.id)).filter(
             (model) =>
               agentMatch || `${model.id} ${model.label}`.toLocaleLowerCase().includes(rawSearch)
@@ -233,7 +242,11 @@ export default function AgentLaunchPicker({
   }
   const changeOpen = (next: boolean) => {
     if (next) {
-      setDraft(value)
+      const candidate =
+        value.agent === null && !allowBlankTerminal
+          ? (entries.find(({ id }) => !unavailable(id))?.id ?? entries[0]?.id)
+          : undefined
+      setDraft(candidate ? { agent: candidate } : value)
       resetBrowse()
     }
     setOpen(next)
@@ -274,7 +287,11 @@ export default function AgentLaunchPicker({
     if (!canCommit) {
       return
     }
-    const overrides = normalizeAgentLaunchOverrides(draft.overrides)
+    const overrides = normalizeAgentLaunchOverrides(
+      chat && inheritChatDefaults && !usingOldHost
+        ? inheritAgentLaunchOptions(draft.overrides, defaults)
+        : draft.overrides
+    )
     changeOpen(false)
     onValueChange({
       agent: draft.agent,
@@ -346,7 +363,12 @@ export default function AgentLaunchPicker({
       rawSearch={rawSearch}
       searchResults={searchResults}
       query={query}
-      setQuery={setQuery}
+      setQuery={(next) => {
+        setQuery(next)
+        if (!usingOldHost && !rawSearch && !isAgentPickerQueryTooLarge(next) && next.trim()) {
+          catalogs.loadSearch(entries.filter(({ id }) => !unavailable(id)).map(({ id }) => id))
+        }
+      }}
       status={status}
       disabledReason={disabledReason}
       usingOldHost={usingOldHost}
@@ -392,7 +414,9 @@ export default function AgentLaunchPicker({
     ? 'Setup only'
     : fixedAgent
       ? triggerState.modelLabel
-      : launchPickerAgentLabel(value.agent)
+      : value.agent === null && !allowBlankTerminal
+        ? 'Choose agent'
+        : launchPickerAgentLabel(value.agent)
   const details = clearSelection?.cleared
     ? []
     : [
@@ -454,6 +478,7 @@ export default function AgentLaunchPicker({
             collisionPadding={8}
             wheelScroll
             className="w-[26rem] max-w-[var(--radix-popover-content-available-width)] border-border bg-popover shadow-floating dark:border-border dark:bg-popover dark:shadow-floating"
+            portalContainer={portalContainer}
             aria-label="Agent launch setup"
           >
             {pane}

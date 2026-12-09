@@ -11,6 +11,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { NewAgentLaunchMenu } from './NewAgentLaunchMenu'
+import { NewBrainstormMenuItems } from './QuickLaunchButton'
+import { newBrainstormMenuRows } from '@/lib/new-tab-agent-menu-rows'
 import { LoopMenuItem } from '@/fork-loops/LoopMenuItem'
 import TabBarCreateEntry from './TabBarCreateEntry'
 import { TabStripScrollIndicator } from './TabStripScrollIndicator'
@@ -289,6 +291,13 @@ export function renderTabBarSurface({
                 }}
                 onDone={() => setNewTabMenuOpen(false)}
               />
+              {agentMenu.state === 'settled' && (
+                <NewBrainstormMenuItems
+                  rows={newBrainstormMenuRows(agentMenu.rows)}
+                  disabled={false}
+                  runLaunch={launchAgentRow}
+                />
+              )}
               <LoopMenuItem worktreeId={worktreeId} groupId={resolvedGroupId} />
             </>
           ) : null}
