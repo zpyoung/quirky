@@ -5,7 +5,7 @@ import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hi
 export function withTailscaleHintForResponse<TResult>(
   response: RuntimeRpcResponse<TResult>,
   endpoint: string,
-  environment: Pick<KnownRuntimeEnvironment, 'quirkydDeployment'>
+  environment: Pick<KnownRuntimeEnvironment, 'quirkydDeployment' | 'sshAccess'>
 ): RuntimeRpcResponse<TResult> {
   if (response.ok === true) {
     return response

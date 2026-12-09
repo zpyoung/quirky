@@ -11,6 +11,15 @@ import {
 import { HostKeyVerificationError } from './ssh-host-key-decision'
 
 describe('isTransientReconnectError', () => {
+  it('keeps a known host on the retry ladder when ssh2 DNS lookup fails, but a first connect fails fast', () => {
+    // ssh2 surfaces a failed getaddrinfo this way, for example right after wake before DNS is back
+    const dnsError = Object.assign(new Error('getaddrinfo ENOTFOUND devbox.example.com'), {
+      code: 'ENOTFOUND'
+    })
+    expect(isTransientReconnectError(dnsError)).toBe(true)
+    expect(isTransientError(dnsError)).toBe(false)
+  })
+
   it('treats the system SSH connect timeout as recoverable', () => {
     const err = new Error('System SSH connection timed out')
     // Guards the split: widening isTransientError would spend 5 connect() attempts on this.

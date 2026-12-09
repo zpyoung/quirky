@@ -12,6 +12,7 @@ import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../shared/agent-ses
 import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../../shared/consult/consult-capability'
 import { WebRuntimeClient } from './web-runtime-client'
 import { encryptBytes } from './web-e2ee'
+import { resetWebE2EEV2HostLatchForTests, webE2EEFramingPolicy } from './web-e2ee-v2-host-latch'
 import {
   decrypt,
   deriveSharedKey,
@@ -66,7 +67,12 @@ class FakeWebSocket {
 describe('WebRuntimeClient', () => {
   beforeEach(() => {
     fakeSockets.length = 0
+    const storage = new Map<string, string>()
     vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => void storage.set(key, value)
+      },
       setTimeout,
       clearTimeout,
       // Why: the connected-state liveness heartbeat arms a window.setInterval, so
@@ -77,6 +83,7 @@ describe('WebRuntimeClient', () => {
       btoa: (value: string) => Buffer.from(value, 'binary').toString('base64')
     })
     vi.stubGlobal('WebSocket', FakeWebSocket)
+    resetWebE2EEV2HostLatchForTests()
   })
 
   afterEach(() => {
@@ -114,6 +121,8 @@ describe('WebRuntimeClient', () => {
   })
 
   it('advertises explicit close intent support in encrypted authentication', async () => {
+    // A host that predates v2 token auth: it already refused a v2 hello on this page.
+    webE2EEFramingPolicy(Buffer.alloc(32).toString('base64')).noteV2HelloRefused()
     const client = new WebRuntimeClient(
       pairedRuntimeConnectionFromOffer({
         v: 2,
@@ -809,6 +818,8 @@ describe('WebRuntimeClient', () => {
     if (!address || typeof address !== 'object') {
       throw new Error('Expected local WebSocket test server address')
     }
+    // This server speaks only legacy framing, so model a host that already refused a v2 hello.
+    webE2EEFramingPolicy(publicKeyToBase64(serverKeys.publicKey)).noteV2HelloRefused()
     let client: WebRuntimeClient | null = new WebRuntimeClient(
       pairedRuntimeConnectionFromOffer({
         v: 2,

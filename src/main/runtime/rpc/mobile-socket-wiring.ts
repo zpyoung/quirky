@@ -8,10 +8,14 @@ import { E2EEChannel, type E2EEAuthenticatedDevice } from './e2ee-channel'
 import { createMobileE2EEOutboundMemoryBudget } from './mobile-e2ee-outbound-memory-budget'
 import type { RuntimeCapability } from '../../../shared/protocol-version'
 import type { RpcBinarySender } from './rpc-binary-sender'
+import type { NetworkSourceClass } from './network-source-class'
 
 type MobileSocketPayload = string | Uint8Array<ArrayBufferLike>
 
-export type MobileSocketTransportMetadata = { transport: 'direct' }
+export type MobileSocketTransportMetadata = {
+  transport: 'direct'
+  sourceClass?: NetworkSourceClass
+}
 
 export type MobileSocketTransport = {
   onMessage(
@@ -49,15 +53,18 @@ type MobileSocketWiringOptions = {
   ) => void
   onBinary: (socket: AuthenticatedMobileSocket, bytes: Uint8Array<ArrayBufferLike>) => void
   onClose: (socket: AuthenticatedMobileSocket | null, hasOtherConnections: boolean) => void
-  onReady?: (socket: AuthenticatedMobileSocket) => void
+  onReady?: (socket: AuthenticatedMobileSocket, firstPairedDevice?: DeviceEntry) => void
   // Why: stale keys and missing registry entries both fail before RPC can explain the re-pair action.
   onUnpairedDeviceAuthFailure?: (metadata: MobileSocketTransportMetadata) => void
+  // `quirky serve --require-e2ee-v2`: refuse every legacy hello.
+  requireE2EEV2?: boolean
 }
 
 function toAuthenticatedDevice(device: DeviceEntry): E2EEAuthenticatedDevice {
   return {
     ...devicePrincipalOf(device),
-    ...(device.token !== undefined ? { deviceToken: device.token } : {})
+    ...(device.token !== undefined ? { deviceToken: device.token } : {}),
+    ...(device.requiresE2EEV2 ? { requiresE2EEV2: true } : {})
   }
 }
 
@@ -69,6 +76,7 @@ export class MobileSocketWiring {
   private readonly onClose: MobileSocketWiringOptions['onClose']
   private readonly onReady: MobileSocketWiringOptions['onReady']
   private readonly onUnpairedDeviceAuthFailure: MobileSocketWiringOptions['onUnpairedDeviceAuthFailure']
+  private readonly requireE2EEV2: boolean
   private readonly ephemeralSweep: ReturnType<typeof setInterval>
   private readonly channels = new Map<WebSocket, E2EEChannel>()
   private readonly connectionIds = new Map<WebSocket, string>()
@@ -84,6 +92,7 @@ export class MobileSocketWiring {
     this.onClose = options.onClose
     this.onReady = options.onReady
     this.onUnpairedDeviceAuthFailure = options.onUnpairedDeviceAuthFailure
+    this.requireE2EEV2 = options.requireE2EEV2 === true
     this.ephemeralSweep = setInterval(
       () => this.sweepIdleEphemeralDevices(Date.now()),
       EPHEMERAL_DEVICE_SWEEP_INTERVAL_MS
@@ -172,6 +181,7 @@ export class MobileSocketWiring {
       channel = new E2EEChannel(ws, {
         serverSecretKey: this.e2eeKeypair.secretKey,
         transportContext: { transport: 'direct' },
+        requireV2: this.requireE2EEV2,
         outboundMemoryBudget: this.outboundMemoryBudget,
         resolveAuthenticatedDevice: (token) => {
           const device = this.deviceRegistry.validateToken(token)
@@ -209,8 +219,15 @@ export class MobileSocketWiring {
           this.authenticatedSockets.set(ws, socket)
           transport.setClientId(ws, device.deviceId)
           // Why: deferred — the client's e2ee_authenticated must not wait on a secure-file rewrite.
-          this.deviceRegistry.updateLastSeenDeferred(device.deviceId)
-          this.onReady?.(socket)
+          const firstPairedDevice = this.deviceRegistry.updateLastSeenDeferred(
+            device.deviceId,
+            metadata.sourceClass,
+            channel.transcriptHashB64 ? 'v2' : 'legacy'
+          )
+          if (device.deviceToken === undefined) {
+            this.deviceRegistry.retireForkedTicket(device.deviceId)
+          }
+          this.onReady?.(socket, firstPairedDevice ?? undefined)
         },
         onError: (code, reason) => {
           const reportUnpairedDevice = code === 4001 && reason === 'Unauthorized'

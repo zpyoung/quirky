@@ -19,6 +19,10 @@ import {
 import { initDaemonPtyProvider } from '../daemon/daemon-provider-init'
 import { resolveTerminalSpawnAdmissionMode } from '../daemon/terminal-spawn-gate'
 import { errorMessage } from '../../shared/error-message'
+import {
+  QuirkydTerminalsNotDurableError,
+  takeQuirkydServeSupervision
+} from './quirkyd-serve-supervision'
 
 const WINDOWS_DAEMON_STARTUP_TIMEOUT_MS = 30_000
 
@@ -30,14 +34,17 @@ export type QuirkydDaemonStartup =
 /**
  * Bring the daemon up and install it as the local PTY provider.
  *
- * Fail-open, like the desktop: a host that cannot start a daemon must still serve git,
- * worktrees and non-persistent terminals. What it must NOT do is keep claiming persistence
+ * Fail-open, like the desktop, unless supervised: a host that cannot start a daemon must still
+ * serve git, worktrees and non-persistent terminals, but a supervised one throws so its service
+ * manager retries instead of serving terminals a restart would kill. What it must NOT do is keep claiming persistence
  * — `daemonOwnsFreshPersistentPtys()` is what the runtime reads for that, and it answers
  * false here without any extra bookkeeping.
  */
 export async function startQuirkydDaemon(
   platform: NodeJS.Platform = process.platform
 ): Promise<QuirkydDaemonStartup> {
+  // Taken before the daemon launches so neither it nor its terminals pass it on.
+  const supervised = takeQuirkydServeSupervision()
   // Why no login-session watch: that retires the daemon when the spawning macOS GUI login
   // session dies. An quirkyd daemon must survive its SSH session ending — that is the point.
   const policy = {
@@ -57,6 +64,9 @@ export async function startQuirkydDaemon(
     })
   } catch (error) {
     const reason = errorMessage(error)
+    if (supervised) {
+      throw new QuirkydTerminalsNotDurableError(reason)
+    }
     console.error(
       `[quirkyd] The terminal daemon did not start: ${reason}\n` +
         '[quirkyd] Terminals will run in-process and WILL NOT survive an quirkyd restart.'

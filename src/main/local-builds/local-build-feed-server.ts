@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
+import { reserveQuirkyListenerWhileOpen } from '../browser/browser-network-tunnel-destination-policy'
 import type { LocalBuildCandidate } from './local-build-candidate'
 
 export type LocalBuildFeed = {
@@ -62,6 +63,7 @@ export async function startLocalBuildFeed(candidate: LocalBuildCandidate): Promi
   })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
+    reserveQuirkyListenerWhileOpen(server)
     server.listen(0, '127.0.0.1', () => {
       server.off('error', reject)
       server.on('error', (error) => console.warn('[updater] Local build feed error:', error))

@@ -39,7 +39,10 @@ import {
 } from '../managed-server/host-state/quirkyd-state-snapshot'
 import { joinRemotePath } from './ssh-remote-platform'
 import { computeLocalQuirkydBuildHash } from './quirkyd-local-build-hash'
-import { preflightInstalledQuirkyd } from '../managed-server/install/quirkyd-remote-preflight'
+import {
+  preflightInstalledQuirkyd,
+  QuirkydPreflightUnansweredError
+} from '../managed-server/install/quirkyd-remote-preflight'
 import type { QuirkydActivationLockControl } from '../managed-server/activation/quirkyd-activation-lock'
 import type { QuirkydActivateTransaction } from '../managed-server/activation/quirkyd-activation-transaction'
 import {
@@ -148,7 +151,10 @@ export async function activateInstalledQuirkyd(
   } catch (error) {
     options.signal?.throwIfAborted()
     return notActivated(
-      'quirkyd_candidate_preflight_failed',
+      // a failed preflight is remembered as host incompatibility; an unanswered one is retried next connect
+      error instanceof QuirkydPreflightUnansweredError
+        ? 'quirkyd_candidate_preflight_unanswered'
+        : 'quirkyd_candidate_preflight_failed',
       `Candidate profile preflight failed; the incumbent was not stopped: ${errorMessage(error)}`
     )
   }

@@ -281,6 +281,7 @@ describe('useIpcEvents agent status snapshot integration', () => {
       },
       setPortForwards,
       setDetectedPorts,
+      setUnrestoredPortForwards: vi.fn(),
       setSshTargetsMetadata: vi.fn(),
       setRemovedSshTargetLabels: vi.fn(),
       fetchRuntimeEnvironmentRepos: vi.fn(async () => []),
@@ -332,7 +333,8 @@ describe('useIpcEvents agent status snapshot integration', () => {
           ) => {
             detectedListener = listener
             return () => {}
-          }
+          },
+          onTargetRemoved: () => () => {}
         }
       })
     )

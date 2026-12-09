@@ -35,8 +35,16 @@ export const QUIRKYD_READINESS_MAX_BYTES = 256 * 1024
 
 /** PID of the launched quirkyd, written into its own version dir at launch. */
 export const QUIRKYD_PID_FILENAME = '.quirkyd-pid'
+/** The machine that wrote `.quirkyd-pid` (boot id, then node name): a shared home is no machine. */
+export const QUIRKYD_PID_MACHINE_FILENAME = `${QUIRKYD_PID_FILENAME}-machine`
+/** Prints that record, or nothing on a host with no boot id; a launch and a later wait compare it. */
+export const QUIRKYD_LAUNCH_MACHINE_COMMAND = 'cat /proc/sys/kernel/random/boot_id&&uname -n'
+
 /** Windows' `.quirkyd-pid`: `{"pid":N,"creationTimeMs":M|null}`, since a PID alone is no identity there. */
 export const QUIRKYD_WINDOWS_PROCESS_FILENAME = '.quirkyd-process.json'
+
+/** ESRCH text: bash, dash and BusyBox print "No such process"; zsh and ksh print it lowercase. */
+export const POSIX_NO_SUCH_PROCESS_CASE = '*[Nn]"o such process"*'
 
 /**
  * A shell function answering whether a PID is a *running* process.
@@ -56,7 +64,7 @@ export function posixProcessAliveShellFunction(
   // Destructive lifecycle steps need explicit absence; permission failures cannot prove exit.
   const probe = options.refuseUnverifiable
     ? 'probe_error=$(LC_ALL=C kill -0 "$1" 2>&1) || { ' +
-      'case "$probe_error" in *"No such process"*) return 1;; ' +
+      `case "$probe_error" in ${POSIX_NO_SUCH_PROCESS_CASE}) return 1;; ` +
       '*) echo UNKNOWN; exit 0;; esac; }; '
     : 'kill -0 "$1" 2>/dev/null || return 1; '
   return (

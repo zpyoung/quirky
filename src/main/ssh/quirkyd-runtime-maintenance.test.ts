@@ -2,11 +2,16 @@ import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { listEnvironments } from '../../shared/runtime-environment-store'
 import { QUIRKYD_UPDATE_ADMISSION_FENCE_MS } from '../../shared/quirkyd-terminal-census'
-import { recordManagedQuirkydMigration } from '../../shared/runtime-environment-managed-quirkyd-store'
+import {
+  recordManagedQuirkydMigration,
+  refreshManagedQuirkydPairing
+} from '../../shared/runtime-environment-managed-quirkyd-store'
+import { encodePairingOffer, PAIRING_OFFER_VERSION } from '../../shared/pairing'
 import { quirkydMigrationCutoverFixture } from './quirkyd-migration-cutover-fixture'
 import { writeQuirkydMigrationSourceCutover } from './quirkyd-migration-cutover-journal'
 import {
   createManagedLifecycleHarness,
+  MANAGED_LOCAL_PORT,
   MANAGED_PREVIOUS_VERSION,
   MANAGED_VERSION,
   managedReadiness
@@ -92,6 +97,13 @@ beforeEach(() => {
 
 afterEach(() => rmSync(harness.userDataPath, { recursive: true, force: true }))
 
+function expectEnrolledPairing(): void {
+  const [environment] = listEnvironments(harness.userDataPath)
+  expect(environment?.endpoints[0]?.deviceToken).toBe('device-token')
+  expect(environment?.pairingRevision).toBe(harness.environment.pairingRevision)
+  expect(environment?.quirkydDeployment).toEqual(harness.environment.quirkydDeployment)
+}
+
 describe('updateManagedQuirkydEnvironment', () => {
   it('defers over live or unverifiable terminals and reports the deferral in status', async () => {
     mocks.census.mockResolvedValue({ ...idle, liveSessions: null })
@@ -166,6 +178,26 @@ describe('updateManagedQuirkydEnvironment', () => {
     expect(mocks.census.mock.calls[2]?.[4]).toEqual({ closeAdmissionForMs: 0 })
   })
 
+  it('updates past live terminals only over the confirmed build, keeping the downgrade refusal', async () => {
+    const running = {
+      ...harness.context().activationRecord,
+      active: 'v1',
+      activeAppVersion: '0.0.0-test'
+    }
+    mocks.deploy.mockResolvedValue({ outcome: 'installed-and-activated', fullVersion: 'v3' })
+    await updateManagedQuirkydEnvironment(harness.userDataPath, {
+      selector: 'Managed',
+      pastLiveTerminals: { incumbentVersion: 'v1' }
+    })
+    const deployed = mocks.deploy.mock.calls[0]?.[0]
+    expect(deployed.force).toBe('live-terminals')
+    expect(deployed.admitRecord(running, 'v3')).toBeNull()
+    expect(deployed.admitRecord({ ...running, active: 'v2' }, 'v3')).toMatch(/changed since/)
+    expect(
+      deployed.admitRecord({ ...running, active: 'v1', activeAppVersion: '99.0.0' }, 'v3')
+    ).toMatch(/last ran/)
+  })
+
   it('forwards anew after an activation, since the new slot may bind another port', async () => {
     mocks.deploy.mockResolvedValueOnce({ outcome: 'installed-and-activated', fullVersion: 'v3' })
     await updateManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' })
@@ -181,13 +213,32 @@ describe('updateManagedQuirkydEnvironment', () => {
     ).resolves.toMatchObject({ outcome: 'updated', activeVersion: 'v3' })
   })
 
-  it('re-pairs through the same tunnel, keeping the deployment link, when the offer changed', async () => {
-    mocks.deploy.mockResolvedValueOnce({ outcome: 'installed-and-activated', fullVersion: 'v3' })
-    mocks.probe.mockResolvedValueOnce(managedReadiness('rotated-token'))
+  it('keeps a pairing the terminal count repaired, not the one read before it', async () => {
+    mocks.census.mockImplementationOnce(async () => {
+      refreshManagedQuirkydPairing(
+        harness.userDataPath,
+        'environment-1',
+        encodePairingOffer({
+          v: PAIRING_OFFER_VERSION,
+          endpoint: `ws://127.0.0.1:${MANAGED_LOCAL_PORT}/`,
+          deviceToken: 'repaired-token',
+          publicKeyB64: 'public-key'
+        })
+      )
+      return idle
+    })
+    mocks.deploy.mockResolvedValueOnce({ outcome: 'already-active', fullVersion: MANAGED_VERSION })
+    mocks.probe.mockResolvedValueOnce(managedReadiness('startup-offer-token'))
     await updateManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' })
     const [environment] = listEnvironments(harness.userDataPath)
-    expect(environment?.endpoints[0]?.deviceToken).toBe('rotated-token')
-    expect(environment?.quirkydDeployment).toEqual(harness.environment.quirkydDeployment)
+    expect(environment?.endpoints[0]?.deviceToken).toBe('repaired-token')
+  })
+
+  it('keeps the enrolled grant when the updated server offers a new device', async () => {
+    mocks.deploy.mockResolvedValueOnce({ outcome: 'installed-and-activated', fullVersion: 'v3' })
+    mocks.probe.mockResolvedValueOnce(managedReadiness('startup-offer-token'))
+    await updateManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' })
+    expectEnrolledPairing()
   })
 })
 
@@ -278,6 +329,18 @@ describe('rollbackManagedQuirkydEnvironment', () => {
     expect(mocks.rollback).not.toHaveBeenCalled()
   })
 
+  it('keeps the enrolled grant when the restored server offers a new device', async () => {
+    mocks.rollback.mockResolvedValueOnce({
+      outcome: 'rolled-back',
+      target: MANAGED_PREVIOUS_VERSION,
+      discarded: [MANAGED_VERSION],
+      verdict: { decision: 'activate', coverage: 'pty-spawn', warnings: [] }
+    })
+    mocks.probe.mockResolvedValueOnce(managedReadiness('startup-offer-token'))
+    await rollbackManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' })
+    expectEnrolledPairing()
+  })
+
   it('rolls back against the installed bytes of the previous slot', async () => {
     mocks.rollback.mockResolvedValueOnce({
       outcome: 'rolled-back',
@@ -322,5 +385,16 @@ describe('recoverManagedQuirkydEnvironment', () => {
       recoverManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' })
     ).resolves.toMatchObject({ outcome: 'recovered', activeVersion: MANAGED_VERSION })
     expect(mocks.rebuildTunnel).toHaveBeenCalledWith(harness.userDataPath, 'environment-1')
+  })
+
+  it('keeps the enrolled grant when the recovered server offers a new device', async () => {
+    mocks.recover.mockResolvedValueOnce({
+      outcome: 'recovered',
+      resolution: 'restored-incumbent',
+      activeVersion: MANAGED_VERSION,
+      readiness: managedReadiness('startup-offer-token')
+    })
+    await recoverManagedQuirkydEnvironment(harness.userDataPath, { selector: 'Managed' })
+    expectEnrolledPairing()
   })
 })

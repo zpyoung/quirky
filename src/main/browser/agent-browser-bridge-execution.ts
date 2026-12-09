@@ -6,6 +6,7 @@ import {
   isExplicitContentEditableResult
 } from './agent-browser-bridge-input'
 import {
+  isCdpProxyRejectedError,
   isTabClosedTransportError,
   pageUnavailableMessageForSession
 } from './agent-browser-bridge-process'
@@ -15,7 +16,9 @@ import { assertRemoteCliBrowserAccess } from '../runtime/desktop-browser-bridge/
 import { QUIRKY_TAB_SESSION_PREFIX } from './agent-browser-orphan-sweep'
 import { canSkipAgentBrowserSessionReset } from './agent-browser-session-reset'
 import {
+  AGENT_BROWSER_CLEANUP_TIMEOUT_MS,
   STALE_SESSION_CLOSE_TIMEOUT_MS,
+  type AgentBrowserCleanupOptions,
   type AgentBrowserExecOptions,
   type SessionState,
   type ResolvedBrowserCommandTarget
@@ -24,7 +27,7 @@ import {
 export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs {
   protected abstract destroySession(
     sessionName: string,
-    options?: { closeTimeoutMs?: number }
+    options?: AgentBrowserCleanupOptions
   ): Promise<void>
 
   protected abstract runAgentBrowserRaw(
@@ -95,7 +98,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
 
     const needsInit = !session.initialized
     // Why: a restarted named daemon auto-launches Chrome unless every invocation reasserts Quirky's CDP owner.
-    args.push('--cdp', String(session.proxy.getPort()))
+    // argv, not AGENT_BROWSER_CDP: agent-browser 0.30 and older ignore AGENT_BROWSER_CDP.
+    args.push('--cdp', session.cdpEndpoint)
 
     // Why: exec passthrough can produce a large argv; spreading into push risks V8 argument limits.
     for (const commandArg of commandArgs) {
@@ -131,7 +135,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
             '--session',
             sessionName,
             '--cdp',
-            String(session.proxy.getPort()),
+            session.cdpEndpoint,
             'network',
             'route',
             urlPattern,
@@ -261,6 +265,17 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       this.isSessionTargetClosed(sessionName, webContentsId)
     ) {
       return this.createPageUnavailableError(sessionName)
+    }
+    if (isCdpProxyRejectedError(message)) {
+      // The helper named a proxy endpoint this session no longer serves; start the next command fresh.
+      void this.destroySession(sessionName, {
+        closeTimeoutMs: AGENT_BROWSER_CLEANUP_TIMEOUT_MS,
+        keepQueuedCommands: true
+      })
+      return new BrowserError(
+        'browser_error',
+        `The agent-browser helper was refused by Quirky's browser proxy (${message}). The helper session was reset; retry the command.`
+      )
     }
     return new BrowserError(fallbackCode, message)
   }
