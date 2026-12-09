@@ -2,10 +2,12 @@ import {
   getServeFlagTypoError,
   getServeOptionValidationError
 } from '../../shared/serve-option-validation'
+import { resolveQuirkydBindHost } from '../../shared/quirkyd-bind-address'
 
 export type ServeOptions = {
   json: boolean
   wsPort?: number
+  bind?: string
   pairingAddress: string | null
   noPairing: boolean
   mobilePairing: boolean
@@ -107,10 +109,14 @@ export function getServeOptions(argv: readonly string[]): ServeOptions {
     wsPort = parsedPort
   }
 
+  const rawBind = valueAfter(optionsArgv, ['--serve-bind', '--bind'], true, '--serve-bind')
+  const bind = rawBind === null ? undefined : resolveQuirkydBindHost(rawBind)
+
   const options: ServeOptions = {
     // The CLI uses `flags.has('json')`, so even `--json=false` enables JSON output.
     json: hasFlag(optionsArgv, ['--serve-json', '--json']),
     ...(wsPort !== undefined ? { wsPort } : {}),
+    ...(bind !== undefined ? { bind } : {}),
     pairingAddress: valueAfter(
       optionsArgv,
       ['--serve-pairing-address', '--pairing-address'],

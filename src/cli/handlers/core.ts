@@ -6,6 +6,7 @@ import { stripElectronRunAsNode } from '../runtime/quirky-app-executable'
 import { resolveCliStatusCaller } from '../runtime/status-caller'
 import { getServeSuperviseValidationError } from '../runtime/serve-supervised-service'
 import { getOptionalServePort } from '../runtime/serve-port-flag'
+import { getOptionalServeBind } from '../runtime/serve-bind-flag'
 import { getServeOptionValidationError } from '../../shared/serve-option-validation'
 
 function envRecord(): Record<string, string> {
@@ -97,7 +98,9 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     if (superviseError) {
       throw new RuntimeClientError('invalid_argument', superviseError)
     }
+    const bind = getOptionalServeBind(flags)
     const validationError = getServeOptionValidationError({
+      bind: bind ?? null,
       noPairing,
       mobilePairing,
       grantDesktopControl,
@@ -112,6 +115,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     const exitCode = await serveQuirkyApp({
       json,
       port,
+      ...(bind !== undefined ? { bind } : {}),
       pairingAddress: typeof pairingAddressValue === 'string' ? pairingAddressValue : null,
       noPairing,
       mobilePairing,

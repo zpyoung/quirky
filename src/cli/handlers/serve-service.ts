@@ -5,6 +5,7 @@ import { runProcess } from '@quirky/process-host'
 import type { CommandHandler } from '../dispatch'
 import { RuntimeClientError } from '../runtime/types'
 import { getOptionalServePort } from '../runtime/serve-port-flag'
+import { getOptionalServeBind, resolveServeBindValue } from '../runtime/serve-bind-flag'
 import { formatServeServiceInstall, formatServeServiceStatus } from './serve-service-format'
 import { resolveLaunchUserDataPath } from '../runtime/launch-user-data-path'
 import { getPlatformUserDataPath } from '../runtime/metadata'
@@ -57,9 +58,21 @@ function requireManager(platform: NodeJS.Platform): void {
   }
 }
 
+function resolveServeServiceBind(raw: string | null | undefined): string | null {
+  if (raw === null || raw === undefined) {
+    return null
+  }
+  return resolveServeBindValue(raw)
+}
+
 function serviceSpec(
   deps: ServeServiceDeps,
-  options: { command: string; port?: string | null; pairingAddress?: string | null }
+  options: {
+    command: string
+    port?: string | null
+    bind?: string | null
+    pairingAddress?: string | null
+  }
 ): ServeServiceSpec {
   return renderServeService({
     platform: deps.platform,
@@ -69,6 +82,7 @@ function serviceSpec(
     defaultUserDataPath: getPlatformUserDataPath(deps.platform, deps.homeDir),
     path: deps.env.PATH ?? '/usr/bin:/bin',
     port: options.port,
+    bind: resolveServeServiceBind(options.bind),
     pairingAddress: options.pairingAddress
   })
 }
@@ -98,6 +112,7 @@ export async function installServeService(
   options: {
     command: string | null
     port?: string | null
+    bind?: string | null
     pairingAddress?: string | null
     dryRun: boolean
   },
@@ -243,6 +258,7 @@ export const SERVE_SERVICE_HANDLERS: Record<string, CommandHandler> = {
       command: optionalString(flags.get('command')),
       // Why validate here: a bad value fails before the supervisor's brake and launchd would loop.
       port: getOptionalServePort(flags),
+      bind: getOptionalServeBind(flags),
       pairingAddress: optionalString(flags.get('pairing-address')),
       dryRun: flags.get('dry-run') === true
     })
