@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useEffect } from 'react'
 import { Check } from 'lucide-react'
 import type {
   FeatureWallSetupStep,
@@ -21,10 +21,12 @@ import {
   SetupMultipleReposVisual,
   SetupWorkspacesVisual
 } from './FeatureWallSetupStepVisuals'
-import { AgentStep } from '../onboarding/AgentStep'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
 import { NotificationStep } from '../onboarding/NotificationStep'
 import { useAppStore } from '@/store'
-import type { TuiAgent } from '../../../../shared/tui-agent'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import { agentLaunchSettingsMutationUpdates } from '../../../../shared/agent-launch-settings'
+import { normalizeAgentLaunchDefault } from '../../../../shared/agent-launch-picker-defaults'
 import { getProviderRuntimeContextKey } from '@/lib/provider-runtime-context'
 import { translate } from '@/i18n/i18n'
 
@@ -190,32 +192,33 @@ function SelectedStepVisual(props: { stepId: FeatureWallSetupStepId }): React.JS
 function DefaultAgentAction(): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
   const updateSettings = useAppStore((s) => s.updateSettings)
-  const refreshDetectedAgents = useAppStore((s) => s.refreshDetectedAgents)
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const isDetectingAgents = useAppStore((s) => s.isDetectingAgents || s.isRefreshingAgents)
-  const selectedAgent =
-    settings?.defaultTuiAgent && settings.defaultTuiAgent !== 'blank'
-      ? settings.defaultTuiAgent
-      : null
-  const detectedSet = useMemo(() => new Set(detectedAgentIds ?? []), [detectedAgentIds])
-  const handleSelectAgent = useCallback(
-    (agent: TuiAgent) => {
-      void updateSettings({ defaultTuiAgent: agent })
-    },
-    [updateSettings]
-  )
-
-  useEffect(() => {
-    void refreshDetectedAgents()
-  }, [refreshDetectedAgents])
+  const selectedAgent = isTuiAgent(settings?.defaultTuiAgent) ? settings.defaultTuiAgent : null
 
   return (
     <div className="max-w-3xl">
-      <AgentStep
-        selectedAgent={selectedAgent}
-        onSelect={handleSelectAgent}
-        detectedSet={detectedSet}
-        isDetecting={isDetectingAgents}
+      <AgentLaunchPicker
+        value={{ agent: selectedAgent }}
+        hideMode
+        ariaLabel="Default agent"
+        onValueChange={({ agent, overrides }) => {
+          if (isTuiAgent(agent)) {
+            const modelDefault = normalizeAgentLaunchDefault(overrides)
+            void updateSettings({
+              ...agentLaunchSettingsMutationUpdates(
+                settings ?? {},
+                { type: 'default', agent },
+                'darwin'
+              ),
+              ...(modelDefault
+                ? agentLaunchSettingsMutationUpdates(
+                    settings ?? {},
+                    { type: 'model-default', agent, value: modelDefault },
+                    'darwin'
+                  )
+                : {})
+            })
+          }
+        }}
       />
     </div>
   )
