@@ -41,6 +41,8 @@ export type RuntimeClientSettings = Pick<
 > & {
   /** Always set; older hosts omit it, so clients must not write it to them (settings.update is strict). */
   workspaceCleanupPolicy: WorkspaceCleanupRules
+  /** Always set by hosts that sweep chat history; older hosts omit it. */
+  deleteAgentTranscriptsWithWorkspace?: boolean
   /** Older clients still read these; none is persisted or accepted as an update. */
   experimentalNativeChat?: boolean
   openAgentTabsInChatByDefault?: boolean
@@ -81,6 +83,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'machineName'
   | 'nativeChatPermissionMode'
   | 'workspaceCleanupPolicy'
+  | 'deleteAgentTranscriptsWithWorkspace'
   | 'nativeChatUnsharedSkills'
   | 'defaultAgentOpensChat'
   | 'debateDefaultRounds'

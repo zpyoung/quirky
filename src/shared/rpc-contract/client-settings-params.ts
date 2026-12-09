@@ -131,6 +131,7 @@ export const SettingsUpdate = z
       .optional(),
     nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),
+    deleteAgentTranscriptsWithWorkspace: z.boolean().optional(),
     nativeChatUnsharedSkills: z
       .array(z.string().trim().min(1))
       .transform((paths) => [...new Set(paths)].slice(0, 2000))

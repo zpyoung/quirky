@@ -1,14 +1,14 @@
 import { lstat, opendir, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isPathInsideOrEqual } from '../../shared/cross-platform-path'
-import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
-import { abortSignalWithTimeout } from '../lib/abort-signal-with-timeout'
-import type { WorktreeAtRiskLocalFiles } from '../../shared/worktree-at-risk-local-files'
-import { gitOptionalLocksDisabledEnv } from './command-runner/git-process-env'
-import type { GitRuntimeOptions } from './git-runtime-options'
-import { gitStreamStdout } from './command-runner/git-stream-stdout'
-import { createAbortError } from './command-runner/abort-error'
-import { isRegenerableEntry, isRegenerablePath } from '../regenerable-local-paths'
+import { isPathInsideOrEqual } from '../shared/cross-platform-path'
+import { isDefinitiveAbsence } from '../shared/definitive-filesystem-absence'
+import { abortSignalWithTimeout } from './lib/abort-signal-with-timeout'
+import type { WorktreeAtRiskLocalFiles } from '../shared/worktree-at-risk-local-files'
+import { gitOptionalLocksDisabledEnv } from './git/command-runner/git-process-env'
+import type { GitRuntimeOptions } from './git/git-runtime-options'
+import { gitStreamStdout } from './git/command-runner/git-stream-stdout'
+import { createAbortError } from './git/command-runner/abort-error'
+import { isRegenerableEntry, isRegenerablePath } from './regenerable-local-paths'
 
 // --directory collapses wholly ignored directories (node_modules/) into one row.
 const LIST_IGNORED_ARGS = [

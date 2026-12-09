@@ -69,6 +69,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   worktreeVisibilityDefaults?: WorktreeVisibilityDefaults
   /** Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy. */
   workspaceCleanupPolicy?: WorkspaceCleanupRules
+  /** Host-owned, off by default: trash the Claude Code transcripts of workspaces that no longer exist. */
+  deleteAgentTranscriptsWithWorkspace?: boolean
   /** Per-host overrides keyed by ExecutionHostId. Effective value for a
    *  host-varying setting is `host override ?? client default`. */
   hostSettingOverrides?: Partial<Record<ExecutionHostId, HostSettingOverrides>>
