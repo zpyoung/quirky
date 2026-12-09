@@ -14,6 +14,7 @@ import {
   type LocalCommandName
 } from './composer-commands'
 import type { ComposerHarnessRow, ComposerHarnessSwitch } from './composer-types'
+import type { Trigger } from './editor/types'
 import { harnessRowSummary } from './harness-row-summary'
 import type { SkillMenuNotes } from './skill-menu-notes'
 import { SkillClashNote, SkillPendingNote, SkillPickToUseNote } from './SkillMenuNotes'
@@ -286,6 +287,18 @@ export function fileSuggestions(paths: readonly string[]): Suggestion[] {
  * highlighted row. `notes` are the skill notes shown with the skill rows, and `engine` names the
  * engine the pick-to-use note speaks about.
  */
+/** The suggestion list's heading for what the open trigger offers. */
+export function suggestionListLabel(kind: Trigger['kind'] | undefined, agents: boolean): string {
+  if (kind === '@@') {
+    return agents
+      ? translate('components.chat.composer.suggestionsAgents', 'Agents')
+      : translate('components.chat.composer.suggestionsPeers', 'Peers')
+  }
+  return kind === '@'
+    ? translate('components.chat.composer.suggestionsFiles', 'Files')
+    : translate('components.chat.composer.suggestionsCommands', 'Commands')
+}
+
 export function SuggestionList({
   items,
   active,

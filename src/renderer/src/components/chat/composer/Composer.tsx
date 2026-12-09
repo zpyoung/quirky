@@ -20,15 +20,8 @@ import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '@/components/native-chat/native-chat-composer-draft-store'
-import { useAppStore } from '@/store'
-import { dispatchDictationControl } from '@/components/dictation/dictation-control-events'
-import {
-  registerDictationComposerTarget,
-  registerDictationInputOwner
-} from '@/components/dictation/dictation-insertion-target'
-import { useSendAfterDictation } from '@/components/dictation/use-dictation-queued-send'
-import { dictationSeparators } from '../../../../../shared/speech/dictation/dictation-transcript-spacing'
-import { AttachButton, DebateButton, DictationButton, SendButton, StopButton } from './controls'
+import { AttachButton, DebateButton, SendButton, StopButton } from './controls'
+import { useComposerDictation } from './use-composer-dictation'
 import { ComposerEditor } from './editor/ComposerEditor'
 import type { ComposerEditorHandle, NavKey, Trigger } from './editor/types'
 import { useComposerDraftText } from './composer-draft'
@@ -55,6 +48,7 @@ import {
   pickableIndex,
   slashSuggestions,
   SuggestionList,
+  suggestionListLabel,
   switchArgumentSuggestions,
   type Suggestion
 } from './SuggestionList'
@@ -114,20 +108,8 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   const chat = mode === 'chat'
   const imagesOn = acceptsImages !== false
   const ime = useImeEnterGestureOwnership()
-  const composerRootRef = useRef<HTMLDivElement>(null)
   const editor = useRef<ComposerEditorHandle>(null)
   const { text, setText, subscribe } = useComposerDraftText(draftScopeKey)
-  const dictationState = useAppStore((s) => s.dictationState)
-  const voiceSettings = useAppStore((s) => s.settings?.voice)
-  const [dictationPressed, setDictationPressed] = useState(false)
-  const isDictating =
-    dictationPressed ||
-    dictationState === 'starting' ||
-    dictationState === 'listening' ||
-    dictationState === 'stopping'
-  const showDictationButton = voiceSettings?.enabled === true || isDictating
-  const dictationDisabled = !isDictating && (disabled || voiceSettings?.enabled !== true)
-  const isDictationHoldMode = voiceSettings?.dictationMode === 'hold'
   const initialText = useRef(text)
   const [trigger, setTrigger] = useState<Trigger | null>(null)
   const [dismissed, setDismissed] = useState<string | null>(null)
@@ -166,63 +148,6 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     editor.current?.setValue(readNativeChatComposerDraft(draftScopeKey).text)
   }, [draftScopeKey])
   useEffect(() => subscribe(syncFromStore), [subscribe, syncFromStore])
-
-  useEffect(() => {
-    const root = composerRootRef.current
-    if (!root) {
-      return
-    }
-    const unregisterTarget = registerDictationComposerTarget(root, (dictated) => {
-      const currentEditor = editor.current
-      if (currentEditor?.hasFocus()) {
-        const value = currentEditor.getValue()
-        const { from, to } = currentEditor.selection()
-        const { leading, trailing } = dictationSeparators(
-          value.slice(0, from),
-          dictated,
-          value.slice(to)
-        )
-        currentEditor.insertText(`${leading}${dictated}${trailing}`, { from, to })
-        return true
-      }
-      const current = readNativeChatComposerDraft(draftScopeKey).text
-      const { leading, trailing } = dictationSeparators(current, dictated, '')
-      const next = `${current}${leading}${dictated}${trailing}`
-      currentEditor?.setValue(next)
-      updateNativeChatComposerDraft(draftScopeKey, { text: next }, 'immediate')
-      return true
-    })
-    const unregisterOwner = registerDictationInputOwner(root, {
-      focusInput: () => editor.current?.focus()
-    })
-    return () => {
-      unregisterTarget()
-      unregisterOwner()
-    }
-  }, [draftScopeKey])
-
-  const toggleDictation = useCallback(() => {
-    if (isDictating) {
-      dispatchDictationControl('stop')
-    } else if (!dictationDisabled) {
-      editor.current?.focus()
-      dispatchDictationControl('toggle')
-    }
-  }, [dictationDisabled, isDictating])
-
-  const startHoldDictation = useCallback(() => {
-    if (disabled || dictationDisabled || isDictating) {
-      return
-    }
-    setDictationPressed(true)
-    editor.current?.focus()
-    dispatchDictationControl('start')
-  }, [disabled, dictationDisabled, isDictating])
-
-  const stopHoldDictation = useCallback(() => {
-    setDictationPressed(false)
-    dispatchDictationControl('stop')
-  }, [])
 
   useImperativeHandle(
     ref,
@@ -377,9 +302,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     }
   }
 
-  const sendAfterDictation = useSendAfterDictation<'send' | 'steer'>(composerRootRef, (intent) => {
-    void submit(intent ?? 'send')
-  })
+  const dictation = useComposerDictation({ editor, draftScopeKey, disabled, submit })
 
   const localCommands = useMemo(() => {
     const available = new Set<LocalCommandName>()
@@ -567,15 +490,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
           <SuggestionList
             items={items}
             active={activeRow}
-            label={
-              trigger?.kind === '@@'
-                ? mentions
-                  ? translate('components.chat.composer.suggestionsAgents', 'Agents')
-                  : translate('components.chat.composer.suggestionsPeers', 'Peers')
-                : trigger?.kind === '@'
-                  ? translate('components.chat.composer.suggestionsFiles', 'Files')
-                  : translate('components.chat.composer.suggestionsCommands', 'Commands')
-            }
+            label={suggestionListLabel(trigger?.kind, Boolean(mentions))}
             empty={
               trigger?.kind === '@@'
                 ? mentions
@@ -596,7 +511,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
           <QueuedList queue={queue} working={working} {...(queueMove ? { move: queueMove } : {})} />
         ) : null}
         <div
-          ref={composerRootRef}
+          ref={dictation.rootRef}
           className={cn(
             'flex min-w-0 flex-col gap-1.5 border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs',
             attached ? 'rounded-b-xl rounded-t-none' : 'rounded-xl',
@@ -638,7 +553,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               disabled={disabled}
               sendKey={sendKey}
               ime={ime}
-              onSubmit={(kind) => sendAfterDictation(kind)}
+              onSubmit={dictation.sendAfterDictation}
               onTrigger={trackTrigger}
               onKeyNav={navigate}
               {...(working && canStop ? { onEscape: stop } : {})}
@@ -697,19 +612,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
             ) : null}
             {chat && debate ? <DebateButton disabled={disabled} onOpen={debate.open} /> : null}
             <span className="flex-1" />
-            {showDictationButton ? (
-              <DictationButton
-                disabled={dictationDisabled}
-                isDictating={isDictating}
-                isHoldMode={isDictationHoldMode}
-                onToggle={toggleDictation}
-                onHoldStart={startHoldDictation}
-                onHoldEnd={stopHoldDictation}
-              />
-            ) : null}
+            {dictation.button}
             {chat && working && canStop ? <StopButton onStop={stop} /> : null}
             <SendButton
-              disabled={sendHeld || (!canSend && !isDictating)}
+              disabled={sendHeld || (!canSend && !dictation.isDictating)}
               title={
                 quarantined
                   ? quarantineReason
@@ -717,7 +623,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
                     ? translate('components.chat.composer.queueEnterTitle', 'Queue (Enter)')
                     : translate('components.chat.composer.sendEnterTitle', 'Send (Enter)')
               }
-              onSend={() => sendAfterDictation('send')}
+              onSend={() => dictation.sendAfterDictation('send')}
             />
           </div>
         </div>
