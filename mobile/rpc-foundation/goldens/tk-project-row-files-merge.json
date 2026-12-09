@@ -75,6 +75,48 @@
       "ordinal": 14,
       "value": false
     },
+    "38b1ba2dbd20": {
+      "name": "github.mergePR#1",
+      "ordinal": 17,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.mergePR"
+        },
+        {
+          "name": "params",
+          "value": {
+            "expectedHeadSha": "head-sha",
+            "method": "squash",
+            "prNumber": 2,
+            "prRepo": {
+              "host": "github.enterprise.test",
+              "owner": "owner",
+              "repo": "repo"
+            },
+            "repo": "id:repo-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 60000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-3",
+          "ok": true,
+          "result": {
+            "ok": true
+          }
+        }
+      }
+    },
     "3a279df97d13": {
       "name": "prFileContents",
       "ordinal": 6,
@@ -106,47 +148,6 @@
       "name": "github.prFileContents#1",
       "ordinal": 5,
       "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"github.prFileContents\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"path\":\"src/index.ts\",\"status\":\"modified\",\"headSha\":\"head-sha\",\"baseSha\":\"base-sha\"}}"
-    },
-    "65c6b60b2a1c": {
-      "name": "github.mergePR#1",
-      "ordinal": 17,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.mergePR"
-        },
-        {
-          "name": "params",
-          "value": {
-            "method": "squash",
-            "prNumber": 2,
-            "prRepo": {
-              "host": "github.enterprise.test",
-              "owner": "owner",
-              "repo": "repo"
-            },
-            "repo": "id:repo-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 60000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-3",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
-      }
     },
     "662cbccd78cb": {
       "name": "prFileLoadingPath",
@@ -363,10 +364,10 @@
         }
       }
     },
-    "a943cc6b7a3c": {
+    "a3442b7a919c": {
       "name": "github.mergePR#1",
       "ordinal": 18,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"github.mergePR\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"method\":\"squash\"}}"
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"github.mergePR\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"method\":\"squash\",\"expectedHeadSha\":\"head-sha\"}}"
     },
     "aba945c58a7f": {
       "name": "projectMutating",
@@ -613,8 +614,8 @@
       {
         "id": "merge-settled",
         "observation": {
-          "sender": ["7851b73bc42c", "c24da637c6f9", "65c6b60b2a1c"],
-          "payloads": ["62a79bf8d7aa", "c0706151fdcc", "a943cc6b7a3c"],
+          "sender": ["7851b73bc42c", "c24da637c6f9", "38b1ba2dbd20"],
+          "payloads": ["62a79bf8d7aa", "c0706151fdcc", "a3442b7a919c"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "expand-0": "eb79a9b3682a",
@@ -644,8 +645,8 @@
       {
         "id": "issue-state-settled",
         "observation": {
-          "sender": ["7851b73bc42c", "c24da637c6f9", "65c6b60b2a1c", "a2462ffcc807"],
-          "payloads": ["62a79bf8d7aa", "c0706151fdcc", "a943cc6b7a3c", "a05f949ea04b"],
+          "sender": ["7851b73bc42c", "c24da637c6f9", "38b1ba2dbd20", "a2462ffcc807"],
+          "payloads": ["62a79bf8d7aa", "c0706151fdcc", "a3442b7a919c", "a05f949ea04b"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "expand-0": "eb79a9b3682a",
@@ -683,14 +684,14 @@
           "sender": [
             "7851b73bc42c",
             "c24da637c6f9",
-            "65c6b60b2a1c",
+            "38b1ba2dbd20",
             "a2462ffcc807",
             "8476f11073be"
           ],
           "payloads": [
             "62a79bf8d7aa",
             "c0706151fdcc",
-            "a943cc6b7a3c",
+            "a3442b7a919c",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],

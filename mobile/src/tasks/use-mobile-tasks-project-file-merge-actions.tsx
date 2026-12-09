@@ -203,8 +203,9 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectReviewCheckA
             prNumber: row.content.number,
             prRepo: projectRowGitHubRepository(row, activeGitHubProjectHost),
             method,
-            expectedHeadSha:
-              projectRowDetail?.provider === 'github' ? projectRowDetail.headSha : undefined
+            ...(projectRowDetail?.provider === 'github' && projectRowDetail.headSha
+              ? { expectedHeadSha: projectRowDetail.headSha }
+              : {})
           },
           { timeoutMs: 60_000 }
         )

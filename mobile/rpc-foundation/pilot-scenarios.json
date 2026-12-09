@@ -13224,6 +13224,7 @@
         {
           "complete": "github.mergePR#1",
           "params": {
+            "expectedHeadSha": "head-sha",
             "method": "squash",
             "prNumber": 2,
             "prRepo": {
