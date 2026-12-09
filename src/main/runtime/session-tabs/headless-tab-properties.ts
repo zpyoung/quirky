@@ -166,7 +166,10 @@ export abstract class RuntimeHeadlessTabProperties extends QuirkyRuntimeWithClos
     }
     const nextSnapshot: RuntimeMobileSessionTabsSnapshot = {
       ...snapshot,
-      publicationEpoch: `headless:${Date.now().toString(36)}`,
+      // a new epoch retires the publisher, so an attached window keeps its own
+      publicationEpoch: this.getAvailableAuthoritativeWindow()
+        ? snapshot.publicationEpoch
+        : `headless:${Date.now().toString(36)}`,
       snapshotVersion: snapshot.snapshotVersion + 1,
       tabs
     }

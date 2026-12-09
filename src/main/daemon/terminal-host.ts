@@ -1,10 +1,18 @@
+import { beginTerminalHostFencedTermination } from './terminal-host-fenced-termination'
+import type { PtyFencedTerminationRequest } from '../../shared/pty-fenced-termination'
 import type { Session } from './session'
 import type { PtyProcessInspectionOptions } from '../providers/pty-process-inspection'
 import { SessionNotFoundError } from './types'
-import type { SessionInfo, TakePendingOutputResult, TerminalSnapshot } from './types'
+import type {
+  SessionInfo,
+  TakePendingOutputResult,
+  TerminalSnapshot,
+  TerminalSnapshotReadOptions,
+  TerminalVisibleProjectionSnapshot
+} from './types'
 import type { CreateOrAttachResult } from './terminal-host-create-contract'
 import type { TerminalHostOptions } from './terminal-host-options'
-import { disposeTerminalHostSessions } from './terminal-host-disposal'
+import { disposeTerminalHostSessions, killLiveSessionGroupsSync } from './terminal-host-disposal'
 import { getAliveTerminalHostSession } from './terminal-host-session-access'
 import { TerminalSessionTeardown } from './terminal-session-teardown'
 import { ClaimedAgentPtyOwnerRegistry } from '../../shared/claimed-agent-pty-owner'
@@ -18,6 +26,13 @@ import { createOrAttachTerminalSession } from './terminal-host-session-create'
 import { TerminalAttachCanceledError } from './daemon-errors'
 import { waitForTerminalAttachOperation } from './terminal-attach-cancellation'
 import { randomUUID } from 'node:crypto'
+import { writeSessionInput } from './session-input-path'
+import type { StreamStallHandler } from './session-producer-pause'
+import {
+  pauseSessionProducer,
+  resumeSessionProducer,
+  sessionIncarnation
+} from './terminal-host-producer-flow'
 import { pruneRetiredPtyIncarnations } from '../../shared/retired-pty-incarnations'
 import { inspectTerminalHostProcess } from './terminal-host-process-inspection'
 import {
@@ -95,7 +110,10 @@ export class TerminalHost {
         isLive: (owner) =>
           this.agentSessionGenerations.isCurrent(
             owner,
-            Boolean(this.sessions.get(owner.ptyId)?.isAlive)
+            Boolean(
+              this.sessions.get(owner.ptyId)?.isAlive &&
+              !this.sessions.get(owner.ptyId)?.isTerminating
+            )
           ),
         createOrAttach: async (options) => {
           this.assertCreateOrAttachAllowed(options)
@@ -151,7 +169,7 @@ export class TerminalHost {
   }
 
   write(sessionId: string, data: string): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).write(data)
+    writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
   }
 
   closeStartupQueryAuthority(sessionId: string): number {
@@ -162,17 +180,16 @@ export class TerminalHost {
     getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows)
   }
 
-  // Why null-not-throw (unlike write/resize): pause/resume are best-effort hints against a session that may have exited.
-  pauseProducer(sessionId: string, source?: 'stream', onStreamStall?: () => void): void {
-    const session = this.sessions.get(sessionId)
-    if (!session || !session.isAlive) {
-      return
-    }
-    session.pauseProducer(source, onStreamStall)
+  pauseProducer(sessionId: string, source?: 'stream', onStreamStall?: StreamStallHandler) {
+    return pauseSessionProducer(this.sessions, sessionId, source, onStreamStall)
+  }
+
+  sessionIncarnation(sessionId: string): string | undefined {
+    return sessionIncarnation(this.sessions, sessionId)
   }
 
   resumeProducer(sessionId: string, source?: 'stream'): void {
-    this.sessions.get(sessionId)?.resumeProducer(source)
+    resumeSessionProducer(this.sessions, sessionId, source)
   }
 
   kill(sessionId: string, opts: { immediate?: boolean } = {}): Promise<void> {
@@ -186,6 +203,15 @@ export class TerminalHost {
     const killed = this.sessionTeardown.killSession(sessionId, session, opts.immediate === true)
     this.killedTombstones.record(sessionId)
     return Promise.resolve(killed)
+  }
+
+  beginFencedTermination(request: PtyFencedTerminationRequest) {
+    return beginTerminalHostFencedTermination(request, {
+      sessions: this.sessions,
+      pendingCreations: this.pendingCreations,
+      owners: this.agentSessionOwners,
+      kill: (id, options) => this.kill(id, options)
+    })
   }
 
   // Why: dispose a dead session's emulator so exited terminals don't pin their scrollback window for the daemon's life.
@@ -280,8 +306,8 @@ export class TerminalHost {
 
   async getSettledSnapshot(
     sessionId: string,
-    opts: { scrollbackRows?: number } = {}
-  ): Promise<TerminalSnapshot | null> {
+    opts: TerminalSnapshotReadOptions = {}
+  ): Promise<TerminalSnapshot | TerminalVisibleProjectionSnapshot | null> {
     return getSettledTerminalHostSnapshot(this.sessions.get(sessionId), opts)
   }
 
@@ -319,6 +345,11 @@ export class TerminalHost {
       hasLive = session.isAlive || hasLive
     }
     return hasLive
+  }
+
+  /** Last resort when shutdown overruns its deadline: an async group sweep may not have signalled yet. */
+  killLiveSessionGroupsSync(): void {
+    killLiveSessionGroupsSync(this.sessions.values())
   }
 
   dispose(): Promise<void> {

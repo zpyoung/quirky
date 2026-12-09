@@ -1,5 +1,6 @@
 // Why: local PTYs and the daemon/SSH path must use identical ZDOTDIR discovery;
 // small drift here breaks different terminal transports in different ways.
+import { FISH_CWD_REPORT_BLOCK } from '../shared/fish-cwd-report'
 import { SHELL_STARTUP_FEATURE_ENV } from './shell-startup-features'
 import { POSIX_SHELL_STARTUP_COMMAND_ENV } from './pty/posix-shell-startup-command'
 
@@ -217,7 +218,8 @@ export function getFishShellReadyInitCommand(
     return $status
   end\n`
     : ''
-  return `function __quirky_shell_ready_marker --on-event fish_prompt
+  return `${FISH_CWD_REPORT_BLOCK}
+function __quirky_shell_ready_marker --on-event fish_prompt
 ${readyMarkerBlock}  functions -e __quirky_shell_ready_marker
 ${startupCommandBlock}end`
 }

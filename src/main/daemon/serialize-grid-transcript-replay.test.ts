@@ -34,12 +34,12 @@ const SEEDS = Math.max(1, Number(process.env.SERIALIZE_TRANSCRIPT_SEEDS) || 2)
 const KNOWN_PREEXISTING_I2_FAILURES: Record<string, number> = {
   less: 6,
   nano: 2,
-  opencode: 5,
+  opencode: 3,
   // Captured boots expose the existing background/cursor restore loss; serializer code is unchanged.
   'opencode-1-18-32-timed-boot-hidden-pane': 16,
   'opencode-1-18-32-timed-boot-slow': 16,
   'opencode-1-18-32-timed-first-launch': 16,
-  'opencode-2-0-18-timed-boot-hidden-pane': 14,
+  'opencode-2-0-18-timed-boot-hidden-pane': 10,
   // STA-9359 OpenCode 2 captures, serializer untouched: every background diff is the live pen's
   // panel colour on restored cells, plus the rows kept below the source after a shrink.
   'opencode-2-0-14-timed-cold-standalone': 4,
@@ -48,10 +48,7 @@ const KNOWN_PREEXISTING_I2_FAILURES: Record<string, number> = {
   'opencode-2-0-21-timed-natural-load-enter-dropped': 12,
   'opencode-cmd-2-0-21-timed-warm-server': 21,
   // The same, plus the cursor one column short after a shrink and the pen's bold bit on a glyph.
-  'opencode-2-0-21-timed-narrow-pane': 8,
-  // Shrink leaves the cursor one column short; also present in the pre-Qoder serializer.
-  'qoder-no-account': 2,
-  'qoder-ready': 2,
+  'opencode-2-0-21-timed-narrow-pane': 6,
   // Codex 0.157 header border restores with an extra attribute bit (STA-8628 fixtures).
   'codex-0157-config-override-embedded-warning': 22,
   'codex-0157-effort-override-embedded-warning': 4,
@@ -109,26 +106,16 @@ const KNOWN_PREEXISTING_I2_FAILURES: Record<string, number> = {
   'cline-3-0-66-ready': 11,
   'cline-3-0-66-ready-80x24': 2,
   'cline-3-0-66-slash-menu': 6,
-  'cline-3-0-66-turn-ended': 10,
+  'cline-3-0-66-turn-ended': 6,
   'prime-agent-0-9-5-ready': 18,
-  'prime-agent-0-9-5-turn': 4,
   'prime-agent-0-9-8-busy-streaming': 16,
   'prime-agent-0-9-8-draft': 10,
-  'prime-agent-0-9-8-ready': 22,
+  'prime-agent-0-9-8-ready': 16,
   'prime-agent-0-9-8-ready-80x24': 16,
-  'prime-agent-0-9-8-ready-after-question': 2,
-  'prime-agent-0-9-8-slash-menu': 34,
+  'prime-agent-0-9-8-slash-menu': 18,
   'prime-agent-0-9-8-tool-turn': 40,
-  'prime-agent-0-9-8-trace-question': 4,
-  'prime-agent-0-9-8-turn-ended': 24,
-  // OMP 18.4.5 captures, serializer untouched: after a shrink the restored cursor sits one column
-  // short, as for Qoder. The unscrubbed captures diverge identically, so the scrub is not the cause.
-  'omp-18-composer': 2,
-  'omp-18-composer-narrow': 7,
-  'omp-18-setup': 6,
-  // STA-10739 ConPTY capture, serializer untouched: a cursor wrap-pending at column 120 (ConPTY
-  // pads the row to the edge) restores at column 119 on the unresized schedule.
-  'pwsh-7-6-psreadline-history-prediction-conpty': 2
+  'prime-agent-0-9-8-trace-question': 2,
+  'prime-agent-0-9-8-turn-ended': 18
 }
 KNOWN_PREEXISTING_I2_FAILURES['claude-code-ready-cold-start'] = 8
 

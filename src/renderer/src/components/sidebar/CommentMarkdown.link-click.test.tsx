@@ -263,11 +263,11 @@ describe('CommentMarkdown link click handler', () => {
       routeNativeChatHref(anchor.getAttribute('href'))
     )
     expect(routes).toEqual([
-      { kind: 'file', pathText: '/tmp/sta-6481-explainer.html', line: null },
-      { kind: 'file', pathText: 'docs/review.docx', line: null },
-      { kind: 'file', pathText: String.raw`C:\Reports\final.pages`, line: null },
-      { kind: 'file', pathText: './scripts/release', line: null },
-      { kind: 'file', pathText: 'src/release:12', line: null }
+      { kind: 'file', pathText: '/tmp/sta-6481-explainer.html', line: null, column: null },
+      { kind: 'file', pathText: 'docs/review.docx', line: null, column: null },
+      { kind: 'file', pathText: String.raw`C:\Reports\final.pages`, line: null, column: null },
+      { kind: 'file', pathText: './scripts/release', line: null, column: null },
+      { kind: 'file', pathText: 'src/release:12', line: null, column: null }
     ])
   })
 
@@ -294,7 +294,8 @@ describe('CommentMarkdown link click handler', () => {
     expect(routeNativeChatHref(anchor?.getAttribute('href'))).toEqual({
       kind: 'file',
       pathText: String.raw`C:\Reports\release.docx`,
-      line: null
+      line: null,
+      column: null
     })
 
     act(() => {
@@ -492,8 +493,8 @@ describe('CommentMarkdown link click handler', () => {
     expect(
       Array.from(anchors).map((anchor) => routeNativeChatHref(anchor.getAttribute('href')))
     ).toEqual([
-      { kind: 'file', pathText: "Brennan's Folder/notes.md", line: null },
-      { kind: 'file', pathText: 'My Folder/guide.md', line: null }
+      { kind: 'file', pathText: "Brennan's Folder/notes.md", line: null, column: null },
+      { kind: 'file', pathText: 'My Folder/guide.md', line: null, column: null }
     ])
   })
 
@@ -518,7 +519,8 @@ describe('CommentMarkdown link click handler', () => {
     expect(routeNativeChatHref(anchor?.getAttribute('href'))).toEqual({
       kind: 'file',
       pathText: 'My Folder/notes.md',
-      line: null
+      line: null,
+      column: null
     })
   })
 
@@ -571,8 +573,8 @@ describe('CommentMarkdown link click handler', () => {
       String.raw`C:\My Folder\notes.txt:12:3`
     ])
     expect(anchors.map((anchor) => routeNativeChatHref(anchor.getAttribute('href')))).toEqual([
-      { kind: 'file', pathText: 'My Folder/notes:12', line: null },
-      { kind: 'file', pathText: String.raw`C:\My Folder\notes.txt:12:3`, line: null }
+      { kind: 'file', pathText: 'My Folder/notes:12', line: null, column: null },
+      { kind: 'file', pathText: String.raw`C:\My Folder\notes.txt:12:3`, line: null, column: null }
     ])
   })
 
@@ -741,7 +743,8 @@ describe('CommentMarkdown link click handler', () => {
     expect(routeNativeChatHref(anchors[0]?.getAttribute('href'))).toEqual({
       kind: 'file',
       pathText: String.raw`C:\Reports\summary.pdf`,
-      line: null
+      line: null,
+      column: null
     })
     expect(container.querySelector('pre')?.textContent).toContain('/tmp/not-a-link.html')
   })

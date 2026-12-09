@@ -510,6 +510,21 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       })
     })
 
+    it('returns the visible screen rows instead of ANSI when asked for a projection', async () => {
+      const { id } = await adapter.spawn({ cols: 80, rows: 24 })
+      lastSubprocess._simulateData('visible row\r\n')
+
+      expect(adapter.supportsVisibleProjectionSnapshot()).toBe(true)
+      const snapshot = await adapter.getBufferSnapshot(id, { visibleProjection: true })
+
+      expect(snapshot).toMatchObject({
+        data: '',
+        visibleProjection: { lines: ['visible row'] },
+        seq: 'visible row\r\n'.length,
+        source: 'headless'
+      })
+    })
+
     // A proven `0` and an absent field are different facts. Dropping
     // the zero left consumers unable to tell "the app negotiated nothing" from
     // "this source could not say", which is what makes Preview guess wrong.

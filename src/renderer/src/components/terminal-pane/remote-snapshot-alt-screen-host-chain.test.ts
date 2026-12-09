@@ -7,8 +7,14 @@ import {
   decodeTerminalStreamJson,
   encodeTerminalStreamFrame
 } from '../../../../shared/terminal-stream-protocol'
+import { splitAtAlternateScreenEntry } from '../../../../shared/terminal-alternate-screen-split'
 import { flushAsyncTicks, writeHeadlessTerminal } from './pty-connection-test-async'
-import { createMockTransport, createPane, createManager } from './pty-connection-test-pane-fixtures'
+import {
+  terminalWriteText,
+  createMockTransport,
+  createPane,
+  createManager
+} from './pty-connection-test-pane-fixtures'
 import type { ConnectCallbacks, MockTransport } from './pty-connection-test-pane-fixtures'
 import type { PtyReplayDataMeta } from './pty-transport-types'
 import { buildPaneConnectionDeps } from './pty-connection-test-deps'
@@ -18,6 +24,7 @@ import {
   installTerminalTestGlobals,
   restoreTerminalTestGlobals
 } from './pty-connection-test-environment'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
 
 // Why this suite: remote-snapshot-alt-screen-replay.test.ts hand-writes the replay meta, and
 // once fed a shape the host never sends. Here every input is produced by the real code:
@@ -112,6 +119,8 @@ type HostStream = {
   ackPendingOutput: unknown[]
   ackPendingOutputBytes: number
   ackPendingOutputOverflowed: boolean
+  yieldedQueries: unknown[]
+  outputBatcher: { push: () => void; flush: () => void; dispose: () => void }
 }
 type HostConnection = {
   runtime: HostRuntime
@@ -309,7 +318,9 @@ async function publishHostRecovery(
     ackOutputSourceRanges: false,
     ackPendingOutput: [],
     ackPendingOutputBytes: 0,
-    ackPendingOutputOverflowed: false
+    ackPendingOutputOverflowed: false,
+    yieldedQueries: [],
+    outputBatcher: { push: vi.fn(), flush: vi.fn(), dispose: vi.fn() }
   }
   const connection: HostConnection = {
     runtime: host,
@@ -363,7 +374,8 @@ describe('host-published recovery snapshot onto a live alt screen', () => {
     const pane = createPane(1)
     const events: PaneEvent[] = []
     const parseCallbacks: (() => void)[] = []
-    pane.terminal.write.mockImplementation((chunk: string, callback?: () => void) => {
+    pane.terminal.write.mockImplementation((chunk: string | Uint8Array, callback?: () => void) => {
+      chunk = terminalWriteText(chunk)
       if (chunk.length > 0) {
         events.push(chunk)
       }
@@ -390,9 +402,10 @@ describe('host-published recovery snapshot onto a live alt screen', () => {
     }
     await flushAsyncTicks(8)
     binding.dispose()
-    expect(
-      events.some((event) => typeof event === 'string' && event.length > 0 && data.endsWith(event))
-    ).toBe(true)
+    const split = meta.carriesHistory ? null : splitAtAlternateScreenEntry(data)
+    const replayedImage = split?.alternateAnsi ?? data
+    expect(replayedImage).not.toBe('')
+    expect(events).toContain(`${CURSOR_SHOW_SEQUENCE}${replayedImage}`)
     return [...events, { cols: COLS, rows: ROWS }]
   }
 

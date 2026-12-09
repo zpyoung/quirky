@@ -7,14 +7,15 @@ import { splitFreebuffScreenUpdates } from '../../../../shared/freebuff-screen-s
 import { QuirkyRuntimeWithSerializeMainTerminalBuffer } from './terminal-buffer-operations'
 import { observeFreebuffTerminalStatus } from '../../freebuff-terminal-status'
 import { observeCodexCapacityTerminalStatus } from '../../codex-capacity-terminal-status'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../shared/terminal-scrollback-policy'
 import { TrustDialogStatusObserver } from '../../trust-dialog-status-observer'
 import type { LaunchedAgentForeground } from '../../launched-agent-foreground'
 import type { TuiAgent } from '../../../../shared/tui-agent'
-import { MOBILE_SUBSCRIBE_SCROLLBACK_ROWS } from '../../scrollback-limits'
 import {
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
 } from '../../../../shared/agent-detection'
+import { advancePartialEscapeTail } from '../../../../shared/terminal-partial-escape-tail'
 import { shouldModelAnswerHiddenPtyQueries } from '../../terminal-model-query-authority'
 
 export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends QuirkyRuntimeWithSerializeMainTerminalBuffer {
@@ -99,8 +100,9 @@ export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends 
         // Why the scrollback is not suppressed mid-TUI: the seed IS the model's
         // normal buffer, so zeroing it while an alt-screen agent was up left the
         // model with no pre-TUI history to restore from (#6106).
+        // desktop depth: a hidden-output reveal repaints the pane from this model
         const rendered = await controller.serializeBuffer!(ptyId, {
-          scrollbackRows: MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
+          scrollbackRows: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT
         })
         if (
           this.headlessTerminals.get(ptyId) !== state ||
@@ -120,6 +122,10 @@ export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends 
         await state.emulator.write(rendered.data)
         if (this.headlessTerminals.get(ptyId) !== state) {
           return
+        }
+        // Why: the renderer parsed live bytes queued behind this seed while serializing; writing them again doubles TUI frames and splits escapes.
+        if (typeof rendered.seq === 'number') {
+          state.rendererSeedSeq = rendered.seq
         }
         const ptyDims = this.getTerminalSize(ptyId)
         if (ptyDims && (ptyDims.cols !== rendered.cols || ptyDims.rows !== rendered.rows)) {
@@ -194,6 +200,34 @@ export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends 
     this.markPaneLiveTitlesDirty()
   }
 
+  /** True when this PTY's queries go unanswered unless its single receiving remote view answers them. */
+  isSoleRemoteTerminalQueryOwner(ptyId: string): boolean {
+    return (
+      this.terminalViewSubscribers.remoteReceivingOutputCount(ptyId) === 1 &&
+      shouldModelAnswerHiddenPtyQueries({
+        ptyId,
+        settings: this.store?.getSettings(),
+        hasRemoteViewSubscriber: false
+      })
+    )
+  }
+
+  /** Answer stateless queries a sole remote view owned at ingestion but will never receive. */
+  answerYieldedTerminalQueries(ptyId: string, statelessQueryData: string): void {
+    const state = this.headlessTerminals.get(ptyId)
+    if (!state) {
+      return
+    }
+    state.writeChain = state.writeChain
+      .then(async () => {
+        // Why drop, not retry: injecting mid-escape corrupts live parsing, and a deferred reply risks arriving after the query timed out.
+        if (state.emulator.partialEscapeTailAnsi === '') {
+          await state.emulator.write(statelessQueryData, { forwardQueryReplies: true })
+        }
+      })
+      .catch(() => {})
+  }
+
   /** Per-chunk reply-ownership capture (Phase 5). Evaluated synchronously at
    *  ingestion only — never re-read at reply time. */
   protected shouldAnswerQueriesForLiveChunk(ptyId: string): boolean {
@@ -218,6 +252,22 @@ export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends 
       // Why inside the chain: the ownership mirror must observe live bytes in
       // the same total order as seeds (seedOwner also runs on this chain).
       state.ownership.scan(data)
+      if (state.rendererSeedSeq !== undefined) {
+        if (outputSequence <= state.rendererSeedSeq) {
+          state.rendererSeedEscapeTail = advancePartialEscapeTail(
+            state.rendererSeedEscapeTail ?? '',
+            data
+          )
+          state.outputSequence = outputSequence
+          return
+        }
+        const escapeTail = state.rendererSeedEscapeTail
+        state.rendererSeedSeq = undefined
+        state.rendererSeedEscapeTail = undefined
+        if (escapeTail) {
+          await state.emulator.write(escapeTail)
+        }
+      }
       for (const chunk of splitFreebuffScreenUpdates(data, state.emulator.partialEscapeTailAnsi)) {
         await state.emulator.write(chunk, { forwardQueryReplies })
         const pty = this.ptysById.get(ptyId)

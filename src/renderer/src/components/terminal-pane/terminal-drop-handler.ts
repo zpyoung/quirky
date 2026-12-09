@@ -3,6 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { getConnectionId } from '@/lib/connection-context'
 import { parseExecutionHostId, toRuntimeExecutionHostId } from '../../../../shared/execution-host'
 import { recordTerminalUserInputForLeaf } from './terminal-input-activity'
+import { recordRecentTerminalImage } from './recent-terminal-images'
 import {
   isResolvedWorkspaceFileDragExecutionHost,
   readWorkspaceFileDragPaths,
@@ -129,6 +130,11 @@ export async function handleInternalTerminalFileDrop({
   showTerminalDropWriteFailure(writeResult.failureReason)
   if (writeResult.sentAnyPath) {
     recordTerminalUserInputForLeaf(tabId, pane.leafId)
+    if (!runtimeEnvironmentId && connectionId === null && host?.kind === 'local') {
+      for (const path of paths.slice(0, writeResult.pathsWritten)) {
+        recordRecentTerminalImage(pane.terminal, path)
+      }
+    }
   }
   if (writeResult.targetCurrent) {
     pane.terminal.focus()

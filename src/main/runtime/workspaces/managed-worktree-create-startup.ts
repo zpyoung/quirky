@@ -1,4 +1,4 @@
-import { applyClaudeTerminalImageViewerEnv } from '../terminal-image-viewer-env'
+import { applyRemoteViewerLaunchEnv } from '../remote-viewer-launch-env'
 import type { AgentLaunchOverrides } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { RuntimeManagedWorktreeCreateArgs } from '../runtime-managed-worktree-create-types'
 import { isTuiAgentEnabled } from '../../../shared/tui-agent-selection'
@@ -49,7 +49,7 @@ export async function resolveManagedWorktreeCreateStartup(
       : null
   const resolvedStartup = args.startup ?? agentStartup?.startup ?? draftStartup?.startup
   const effectiveStartup = resolvedStartup
-    ? applyClaudeTerminalImageViewerEnv(
+    ? applyRemoteViewerLaunchEnv(
         resolvedStartup,
         args.terminalImageViewerSupported,
         resolvedStartup.launchAgent ??

@@ -13,6 +13,7 @@ import {
   type DeferredSplitPaneHandoffHandle
 } from './deferred-split-pane-handoff'
 import { isTerminalTabPresent } from '@/store/slices/terminal-tab-retirement'
+import { clearTerminalFontSizeOverride } from './terminal-font-size-overrides'
 import { e2eConfig } from '@/lib/e2e-config'
 import { useAppStore } from '@/store'
 import { collectTerminalDockPaneKeysForTabTeardown } from './fork-terminal-dock/terminal-pane-dock-prune'
@@ -121,6 +122,9 @@ export function cleanupTerminalPaneMount(args: {
     // Covers a pane whose transport was removed before this cleanup (for
     // example, a close raced the effect teardown).
     discardDeferredSplitPaneHandoffsForTab(tabId)
+    for (const pane of manager.getPanes()) {
+      clearTerminalFontSizeOverride(pane.leafId)
+    }
   }
   for (const binding of panePtyBindingsRef.current.values()) {
     binding.dispose()

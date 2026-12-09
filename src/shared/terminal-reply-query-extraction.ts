@@ -133,14 +133,28 @@ export function containsStatefulRendererQuery(data: string): boolean {
   return false
 }
 
+// esc/can/sub abort a csi as in xterm, so a carried partial can't eat the next sequence's introducer
 export function findCsiFinalByteIndex(data: string, offset: number): number {
   for (let index = offset; index < data.length; index++) {
     const code = data.charCodeAt(index)
     if (code >= 0x40 && code <= 0x7e) {
       return index
     }
+    if (code === 0x1b || code === 0x18 || code === 0x1a) {
+      return index - 1
+    }
   }
   return -1
+}
+
+export function isTerminalPixelSizeQuerySequence(sequence: string): boolean {
+  return sequence === '\x1b[14t' || sequence === '\x1b[16t'
+}
+
+export const PRIMARY_DEVICE_ATTRIBUTES_QUERY_SEQUENCES = ['\x1b[c', '\x1b[0c'] as const
+
+export function isPrimaryDeviceAttributesQuerySequence(sequence: string): boolean {
+  return PRIMARY_DEVICE_ATTRIBUTES_QUERY_SEQUENCES.some((query) => query === sequence)
 }
 
 export function isStatelessRendererReplyCsiQuery(sequence: string): boolean {
@@ -148,10 +162,7 @@ export function isStatelessRendererReplyCsiQuery(sequence: string): boolean {
     return true
   }
   return (
-    sequence === '\x1b[5n' ||
-    sequence === '\x1b[>q' ||
-    sequence === '\x1b[14t' ||
-    sequence === '\x1b[16t'
+    sequence === '\x1b[5n' || sequence === '\x1b[>q' || isTerminalPixelSizeQuerySequence(sequence)
   )
 }
 

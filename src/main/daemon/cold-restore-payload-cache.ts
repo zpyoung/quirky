@@ -1,16 +1,9 @@
-import type { TerminalOscLinkRange } from '../../shared/terminal-osc-link-ranges'
+import type { TerminalColdRestore } from '../../shared/terminal-cold-restore'
+import type { DaemonCreateOrAttachResult } from './daemon-create-or-attach-result'
 import { PROCESS_BOUNDARY_GROUND } from '../../shared/terminal-mode-reset-profiles'
 import type { ColdRestoreInfo } from './terminal-history-cold-restore-info'
 
-export type ColdRestorePayload = {
-  scrollback: string
-  cwd: string
-  cols: number
-  rows: number
-  oscLinks?: TerminalOscLinkRange[]
-  /** Last OSC title from the recovered checkpoint; seeds title records only. */
-  lastTitle?: string
-}
+export type ColdRestorePayload = TerminalColdRestore & { cols: number; rows: number }
 
 export function coldRestorePayloadFromInfo(
   restoreInfo: ColdRestoreInfo
@@ -28,8 +21,7 @@ export function coldRestorePayloadFromInfo(
     cwd: restoreInfo.cwd,
     cols: restoreInfo.cols,
     rows: restoreInfo.rows,
-    oscLinks: restoreInfo.oscLinks,
-    ...(restoreInfo.lastTitle ? { lastTitle: restoreInfo.lastTitle } : {})
+    oscLinks: restoreInfo.oscLinks
   }
 }
 
@@ -43,7 +35,7 @@ export function getColdRestorePayloadBytes(payload: ColdRestorePayload): number 
   return (
     payload.scrollback.length * 2 +
     payload.cwd.length * 2 +
-    (payload.lastTitle?.length ?? 0) * 2 +
+    (payload.shellPositionAnsi?.length ?? 0) * 2 +
     oscLinkBytes +
     16
   )
@@ -70,6 +62,35 @@ export class ColdRestorePayloadCache {
     this.entries.delete(sessionId)
     this.entries.set(sessionId, entry)
     return entry.payload
+  }
+
+  /**
+   * What a spawn reply carries for a cached restore: the saved history for a new shell, `live`
+   * when a failed sleep left a checkpoint for a shell that never stopped, or null for none.
+   */
+  resolveSpawn(
+    sessionId: string,
+    result: Pick<
+      DaemonCreateOrAttachResult,
+      'historySeedShellPosition' | 'historySeeded' | 'isNew'
+    >,
+    awaitingReplacement: boolean
+  ): { kind: 'cold'; payload: ColdRestorePayload } | { kind: 'live' } | null {
+    const cached = this.get(sessionId)
+    if (!cached) {
+      return null
+    }
+    if (!result.isNew) {
+      if (awaitingReplacement) {
+        this.delete(sessionId)
+        // if the live shell never got the recovered screen, read the disk fallback
+        return result.historySeeded === false ? null : { kind: 'live' }
+      }
+      return { kind: 'cold', payload: cached }
+    }
+    const payload = coldRestoreWithShellPosition(cached, result.historySeedShellPosition)
+    this.set(sessionId, payload)
+    return { kind: 'cold', payload }
   }
 
   has(sessionId: string): boolean {
@@ -106,4 +127,12 @@ export class ColdRestorePayloadCache {
     this.entries.clear()
     this.totalBytes = 0
   }
+}
+
+export function coldRestoreWithShellPosition(
+  payload: ColdRestorePayload,
+  shellPositionAnsi: string | undefined
+): ColdRestorePayload {
+  const { shellPositionAnsi: _prior, ...history } = payload
+  return shellPositionAnsi ? { ...history, shellPositionAnsi } : history
 }

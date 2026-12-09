@@ -258,6 +258,10 @@
         "runAdministratorHelp": "管理员指南",
         "standardStatus": "标准用户",
         "unknownAdministrator": "无法确定"
+      },
+      "wordSeparators": {
+        "description": "双击选择时视为单词边界的字符，包括空格。",
+        "noSpaceHint": "未包含空格：双击将跨空格选择。"
       }
     },
     "appearance": {
@@ -887,7 +891,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "无法在新终端中启动 {{value0}}。",
-                "a5a1f7033f": "您的 {{value0}} 未发送 - 智能体准备好后将其粘贴。"
+                "a5a1f7033f": "您的 {{value0}} 未发送 - 智能体准备好后将其粘贴。",
+                "agentExited": "在发送您的提示之前，智能体已退出。",
+                "copy": "复制"
               }
             }
           },
@@ -3395,6 +3401,7 @@
             "retry": "重试",
             "retrying": "正在重试...",
             "retryUnavailable": "重试仍无法重新连接。稍后再试。",
+            "copyErrorDetails": "复制错误详情",
             "openNewTerminal": "打开新终端",
             "ownerUnknown": "Quirky 无法验证该终端的所有者。",
             "42b283ecfc": "Quirky 无法安全地重新连接此终端，因为主机无法验证其保存的会话。 Quirky 保持保存的会话不变。单击“重试”立即尝试重新连接。如果仍然无法重新连接，请打开一个新终端。",
@@ -3576,8 +3583,11 @@
             "copyLinkFailed": "复制链接失败",
             "downloadOpenWithDefaultApp": "下载并使用默认应用程序打开",
             "downloadOpenFailed": "无法下载“{{value0}}”。",
-            "openInThisGroup": "在此分组中打开",
-            "openInThisGroupRefused": "无法在此分组中打开 {{value0}}"
+            "openInThisGroupRefused": "无法在此分组中打开 {{value0}}",
+            "openInNewTab": "在新标签页中打开",
+            "copyFilePath": "复制文件路径",
+            "copiedFilePath": "已复制文件路径",
+            "copyFilePathFailed": "复制文件路径失败"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "主机不可用",
@@ -8729,7 +8739,6 @@
           "a016ffbeed": "Auto 现在使用 Windows PowerShell，并在安装后切换到 PowerShell 7+。",
           "5ed5c95344": "为新的终端窗格选择 Windows PowerShell 和 PowerShell 7+。",
           "3d88af864d": "选择 PowerShell shell 选项是为新终端窗格启动 Windows PowerShell 还是 PowerShell 7+。",
-          "8a956cc91e": "双击选择时将字符视为单词边界。",
           "4bebcc2b2c": "单词分隔符",
           "12e06178fa": "行",
           "907b0b9d3e": "自定义",
@@ -8755,7 +8764,7 @@
           "902f5dee1f": "选择时复制",
           "9129b7e805": "将鼠标悬停在终端窗格上即可将其激活，无需单击。",
           "8eefeaa3da": "焦点跟随鼠标",
-          "96fe15def8": "终端窗格的鼠标和剪贴板行为。",
+          "96fe15def8": "终端窗格的滚动、鼠标和剪贴板行为。",
           "45721f3e67": "终端交互",
           "9c0b1c1792": "开",
           "c1fc9e9444": "GPU加速",
@@ -15093,7 +15102,6 @@
           },
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "模拟器键盘输入的粘贴内容过大。",
-            "unsupportedPasteText": "模拟器键盘粘贴仅支持美式键盘文本。",
             "pasteTargetUnavailable": "模拟器键盘粘贴失败，因为设备尚未就绪。"
           }
         }
@@ -18725,7 +18733,8 @@
       "TerminalContextMenu": {
         "copySessionId": "复制会话 ID",
         "copySessionIdSuccess": "已复制会话 ID",
-        "copySessionIdError": "复制会话 ID 失败"
+        "copySessionIdError": "复制会话 ID 失败",
+        "copySessionIdUnavailable": "没有可复制的会话 ID"
       }
     },
     "onboarding": {
@@ -18787,7 +18796,9 @@
       "TerminalInteraction": {
         "copyTrimsGutter": "修剪副本上的装订线",
         "copyTrimsGutterDescription": "将左侧装订线智能体输出绘制在后面，因此复制的文本不会缩进。仅删除每个选定行共享的缩进。",
-        "copyOnSelectDescription": "自动将在终端或聊天中选择的文本复制到剪贴板。"
+        "copyOnSelectDescription": "自动将在终端或聊天中选择的文本复制到剪贴板。",
+        "scrollOnUserInput": "输入时滚动到底部",
+        "scrollOnUserInputDescription": "向上滚动时键入或粘贴会跳至最新输出。关闭此项可保持当前位置。"
       },
       "terminal": {
         "clipboard": {
@@ -18802,6 +18813,18 @@
             "highlight": "高亮",
             "chat": "聊天"
           }
+        },
+        "search": {
+          "bold": "粗体",
+          "bright": "亮色",
+          "ansi": "ansi",
+          "typing": "输入",
+          "input": "输入内容",
+          "jump": "跳转",
+          "bottom": "底部",
+          "scrollback": "回滚",
+          "snap": "吸附",
+          "position": "位置"
         }
       },
       "nativeChat": {
@@ -18875,6 +18898,10 @@
         "navTitle": "对等方",
         "navDescription": "聊天可用于咨询或辩论的已命名模型。",
         "namePlaceholder": "审阅者"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "粗体文本使用亮色",
+        "boldBrightDescription": "使用 8 种基础 ANSI 颜色的亮色版本绘制粗体文本。关闭后保持其常规颜色。"
       },
       "notifications": {
         "server": {
@@ -19305,6 +19332,10 @@
         "peerWaiting": "{{agent}} 正在等待 1 个对等方",
         "peersWaiting": "{{agent}} 正在等待 {{n}} 个对等方"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "需要输入",
+      "failed": "失败"
     },
     "dictation": {
       "DictationIndicator": {
@@ -20092,6 +20123,23 @@
       "body": "此计算机上的后台工作已停滞。输入和新终端可能无法工作。重新启动终端服务会结束其正在运行的终端和命令。",
       "review": "查看重新启动选项",
       "title": "终端服务可能需要重新启动"
+    },
+    "recentImages": {
+      "setting": "粘贴和拖放图片预览",
+      "settingDescription": "粘贴或拖放本地图片后，在窗格标题栏显示最近的图片。",
+      "pasted": "已粘贴的图片",
+      "open": "打开预览",
+      "copyPath": "复制路径",
+      "copied": "已复制"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "上传已完成，但无法将路径粘贴到终端。",
+      "copyUploadedPaths": "复制路径",
+      "copyUploadedPathsFailed": "无法复制已上传的路径。"
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "已按其他窗口调整大小",
+      "fitHere": "在此适配"
     }
   },
   "fileSearch": {
@@ -20400,6 +20448,64 @@
   },
   "chatProvider": {
     "tabTitle": "聊天"
+  },
+  "resourceManager": {
+    "pty": {
+      "bound": "有标签页",
+      "unbound": "无标签页",
+      "unavailable": "不可用",
+      "ownerPresent": "存在",
+      "ownerAbsent": "不存在",
+      "ownerUnknown": "未知",
+      "sessionId": "Quirky 会话 ID",
+      "incarnation": "实例化",
+      "workspace": "工作区",
+      "cwd": "最近报告的 cwd",
+      "binding": "标签页",
+      "agentOwnership": "智能体所有权证据",
+      "observationTime": "观测时间",
+      "pid": "PID",
+      "idCopied": "已复制 Quirky 会话 ID",
+      "copyFailed": "无法复制 Quirky 会话 ID",
+      "detailsNamed": "{{terminal}} 的详情",
+      "goToTerminal": "转到终端",
+      "copyId": "复制 Quirky 会话 ID",
+      "refreshBeforeEnd": "刷新 PTY 之前无法结束。",
+      "endUnsupported": "此终端无法结束。其主机不支持所需的安全检查。请从其标签页或在其主机上关闭。",
+      "checkingTabs": "正在检查标签页…",
+      "endTitle": "结束 {{terminal}}？",
+      "endDescription": "这会结束该终端及其子进程。未保存的工作可能会丢失。",
+      "lastProcess": "最后看到的进程：{{process}}",
+      "cancel": "取消",
+      "ending": "正在结束…",
+      "end": "结束终端",
+      "unassigned": "未分配",
+      "thisComputer": "此计算机",
+      "localOwnedCount_one": "此计算机上有 {{count}} 个 Quirky PTY",
+      "localOwnedCount_other": "此计算机上有 {{count}} 个 Quirky PTY",
+      "withoutTab": "{{count}} 个无标签页",
+      "observedTime": "最后观测于 {{time}}",
+      "failed": "无法验证：无法刷新本地终端。显示的是最近观测到的终端。",
+      "retry": "重试",
+      "loading": "正在加载终端…",
+      "noLocalPtys": "没有本地 Quirky PTY",
+      "openNamed": "打开 {{terminal}}",
+      "endNamed": "结束 {{terminal}}",
+      "endShort": "结束",
+      "endHint": "结束此终端及其子进程。",
+      "claimed": "智能体现在拥有此终端。请刷新后重试。",
+      "attached": "现在有客户端连接到此终端。请刷新后重试。",
+      "unverifiableEnd": "无法验证：主机无法确认结果。终端可能仍在运行。"
+    },
+    "resources": "资源",
+    "ptys": "PTY",
+    "localDaemonScope": "这会影响此计算机上的终端。",
+    "countUnavailable": "终端数量不可用",
+    "openToObserve": "打开“资源”以观察终端会话。",
+    "refresh": "刷新",
+    "restartLocal": "重启本地守护进程",
+    "killAllLocal": "终止所有本地会话",
+    "killFailed": "无法结束该终端。保留最近观测到的会话。"
   },
   "speechModelUpdate": {
     "cancel": "取消",

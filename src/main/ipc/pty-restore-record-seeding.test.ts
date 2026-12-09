@@ -19,6 +19,7 @@ import { registerPtyHandlers } from './pty/register-handlers'
 import { clearProviderPtyState } from './pty/provider/state-cleanup'
 import { getPtyIdForPaneKey } from './pty/pane/key-state'
 import { setLocalPtyProvider } from './pty/provider/registry'
+import { buildFreshShellViewportSequence } from '../../shared/terminal-fresh-shell-viewport'
 
 vi.mock('electron', () => import('./pty-ipc-mock-registry').then((m) => m.electronModuleMock()))
 vi.mock('fs', () => import('./pty-ipc-mock-registry').then((m) => m.fsModuleMock()))
@@ -106,7 +107,7 @@ describe('registerPtyHandlers', () => {
     expect(runtime.seedHeadlessTerminal).toHaveBeenNthCalledWith(
       1,
       'pty-cold-restore',
-      'restored history\r\n',
+      `restored history\r\n${buildFreshShellViewportSequence(43)}`,
       { cols: 132, rows: 43 },
       { cwd: '/projects/restored', oscLinks, preferProviderIfExisting: true }
     )
@@ -116,7 +117,7 @@ describe('registerPtyHandlers', () => {
     expect(runtime.seedHeadlessTerminal).toHaveBeenNthCalledWith(
       2,
       'pty-legacy-cold-restore',
-      'legacy history\r\n',
+      `legacy history\r\n${buildFreshShellViewportSequence(24)}`,
       undefined,
       { cwd: '/projects/legacy', oscLinks: undefined, preferProviderIfExisting: true }
     )
@@ -284,7 +285,7 @@ describe('registerPtyHandlers', () => {
     })
     await handlers.get('pty:clearPendingPaneSerializer')!(null, { paneKey, gen })
   })
-  it('seeds restore records from a cold-restore payload including its checkpoint title', async () => {
+  it("seeds restore history from a cold-restore payload but not the dead process's title", async () => {
     setLocalPtyProvider({
       spawn: vi.fn(async () => ({
         id: 'pty-cold-restore-records',
@@ -322,8 +323,7 @@ describe('registerPtyHandlers', () => {
     await handlers.get('pty:spawn')!(null, { cols: 80, rows: 24 })
 
     expect(runtime.seedTerminalRestoreTail).toHaveBeenCalledWith('pty-cold-restore-records', {
-      text: 'cold restored history\r\n',
-      lastTitle: 'checkpoint-title'
+      text: 'cold restored history\r\n'
     })
   })
   // Why windowless: `quirky serve`/CLI runtime creation is the topology that most

@@ -4,6 +4,7 @@ import { BINARY_STREAM_FRAMING, type DaemonStreamFraming } from './daemon-stream
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION, DaemonProtocolError } from './types'
 import type { DaemonEndpointIdentity, HelloMessage, HelloResponse } from './types'
 import { addNodePtyRecoveryHint } from './node-pty-error-hints'
+import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
 export type DaemonHelloRequest = {
   socket: Socket
@@ -22,6 +23,7 @@ const REQUEST_BINARY_STREAM_BY_DEFAULT = process.env.QUIRKY_DAEMON_BINARY_STREAM
 export type DaemonHelloOutcome = {
   identity: DaemonEndpointIdentity | null
   streamFraming: DaemonStreamFraming
+  visibleProjectionSnapshots: boolean
   /** Bytes after the hello line in the same read; the socket's next reader must start with them. */
   remainder: Buffer
 }
@@ -43,12 +45,10 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
     const chunks: Buffer[] = []
     let bufferedBytes = 0
     let settled = false
-    let timer: ReturnType<typeof setTimeout> | null = null
+    let cancelDeadline: (() => void) | null = null
     const cleanup = (): void => {
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
+      cancelDeadline?.()
+      cancelDeadline = null
       socket.removeListener('data', onData)
       socket.removeListener('error', onError)
       socket.removeListener('close', onClose)
@@ -100,7 +100,13 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             requestBinaryStream && response.streamFraming === BINARY_STREAM_FRAMING
               ? BINARY_STREAM_FRAMING
               : 'ndjson'
-          finish(undefined, { identity, streamFraming, remainder })
+          finish(undefined, {
+            identity,
+            streamFraming,
+            visibleProjectionSnapshots:
+              role === 'control' && response.visibleProjectionSnapshots === true,
+            remainder
+          })
         } else {
           finish(
             new DaemonProtocolError(addNodePtyRecoveryHint(response.error ?? 'Hello rejected'))
@@ -114,12 +120,11 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
     const onClose = (): void =>
       finish(new DaemonProtocolError('Connection closed before hello response'))
 
-    timer = setTimeout(() => {
-      // Why: a stale daemon can accept the socket but never answer hello;
-      // without a handshake timeout, startup waits forever on ensureConnected().
+    // A stale daemon can accept the socket but never answer hello; bound the wait, but not by our own freezes.
+    cancelDeadline = startResponsiveDeadline(timeoutMs, () => {
       finish(new DaemonProtocolError('Hello response timed out'))
       socket.destroy()
-    }, timeoutMs)
+    })
     socket.on('data', onData)
     socket.on('error', onError)
     socket.on('close', onClose)

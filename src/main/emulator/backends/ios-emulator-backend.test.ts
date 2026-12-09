@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SimulatorDevice } from '../simctl-simulator-devices'
 import type { ServeSimHelperProcess } from '../serve-sim-helper-processes'
 import type * as ServeSimExecution from '../serve-sim-execution'
@@ -62,6 +62,7 @@ vi.mock('../serve-sim-detached-session', () => ({
 }))
 
 import { EmulatorError } from '../emulator-errors'
+import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
 import { IosEmulatorBackend } from './ios-emulator-backend'
 
 const EXECUTABLE = { command: '/serve-sim', env: {} }
@@ -88,6 +89,10 @@ describe('IosEmulatorBackend', () => {
     sendEmulatorGestureSequenceMock.mockImplementation(async () => {})
     parseServeSimDetachedSessionMock.mockReset()
     netFetchMock.mockReset()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('advertises the iOS accessibility tree capability', () => {
@@ -179,13 +184,16 @@ describe('IosEmulatorBackend', () => {
   })
 
   it('types and presses hardware buttons via serve-sim', async () => {
+    vi.spyOn(SimulatorHardwareKeyboardSync.prototype, 'isUSHardwareKeyboard').mockResolvedValue(
+      true
+    )
     const backend = new IosEmulatorBackend()
     await backend.type('device-1', 'hi')
     await backend.button('device-1', 'home')
     await backend.rotate('device-1', 'landscape_left')
     expect(execServeSimCommandMock).toHaveBeenCalledWith(
       EXECUTABLE,
-      ['type', 'hi', '-d', 'device-1'],
+      ['type', '-d', 'device-1', '--', 'hi'],
       undefined
     )
     expect(execServeSimCommandMock).toHaveBeenCalledWith(
