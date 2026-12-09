@@ -9,6 +9,7 @@ export type FocusFollowsMouseInput = {
   featureEnabled: boolean
   activePaneId: number | null
   hoveredPaneId: number
+  focusInOtherPane: boolean
   mouseButtons: number // MouseEvent.buttons bitmask
   windowHasFocus: boolean // document.hasFocus()
   managerDestroyed: boolean
@@ -22,7 +23,8 @@ export function shouldFollowMouseFocus(input: FocusFollowsMouseInput): boolean {
   if (input.managerDestroyed) {
     return false
   }
-  if (input.activePaneId === input.hoveredPaneId) {
+  // activePaneId is per PaneManager, so focus may sit in another manager's pane (floating vs main).
+  if (input.activePaneId === input.hoveredPaneId && !input.focusInOtherPane) {
     return false
   }
   // Why mouseButtons !== 0: any held mouse button means a selection or

@@ -2048,6 +2048,30 @@ html.native-shell .app-layout {
   }
 }
 
+/* Duration matches EDITOR_REVEAL_FLASH_MS; a fade only, so it stays under reduced motion. */
+.editor-reveal-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--terminal-pane-locate) 12%, transparent);
+  animation: editor-reveal-flash 1.2s ease-out forwards;
+}
+
+@keyframes editor-reveal-flash {
+  0% {
+    opacity: 0;
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
 @keyframes settings-shell-enter {
   from {
     opacity: 0;
@@ -2469,6 +2493,11 @@ html.native-shell .app-layout {
 .landing-hint {
   font-size: 12px;
   color: var(--muted-foreground);
+}
+
+.monaco-editor .quirky-git-blame-inline {
+  color: var(--muted-foreground);
+  font-style: italic;
 }
 
 /* ── fix: ensure Monaco find widget layout is not reversed ── */

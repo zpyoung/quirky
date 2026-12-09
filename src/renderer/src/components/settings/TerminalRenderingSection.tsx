@@ -9,6 +9,8 @@ import { SearchableSetting } from './SearchableSetting'
 import { TerminalContrastSetting } from './TerminalContrastSetting'
 import { translate } from '@/i18n/i18n'
 import { resolveTerminalInlineImagesEnabled } from '../../../../shared/terminal-inline-images-settings'
+import { resolveTerminalBoldBrightColors } from '@/lib/pane-manager/pane-terminal-options'
+import { getTerminalBoldBrightSearchEntry } from './terminal-typography-search'
 
 type TerminalRenderingSectionProps = {
   settings: GlobalSettings
@@ -19,6 +21,7 @@ export function TerminalRenderingSection({
   settings,
   updateSettings
 }: TerminalRenderingSectionProps): React.JSX.Element {
+  const [boldBright] = getTerminalBoldBrightSearchEntry()
   return (
     <section key="rendering" className="space-y-3">
       <SettingsSubsectionHeader
@@ -97,6 +100,21 @@ export function TerminalRenderingSection({
 
         <TerminalContrastSetting settings={settings} updateSettings={updateSettings} />
 
+        <SearchableSetting {...boldBright} className="py-2">
+          <SettingsSwitchRow
+            label={boldBright.title}
+            description={boldBright.description}
+            checked={resolveTerminalBoldBrightColors(settings.terminalBoldBrightColors)}
+            onChange={() =>
+              updateSettings({
+                terminalBoldBrightColors: !resolveTerminalBoldBrightColors(
+                  settings.terminalBoldBrightColors
+                )
+              })
+            }
+          />
+        </SearchableSetting>
+
         <SearchableSetting
           title={translate(
             'auto.components.settings.TerminalRenderingSection.6d4c55bacc',
@@ -135,6 +153,29 @@ export function TerminalRenderingSection({
                 terminalInlineImages: !resolveTerminalInlineImagesEnabled(
                   settings.terminalInlineImages
                 )
+              })
+            }
+          />
+        </SearchableSetting>
+        <SearchableSetting
+          title={translate('terminal.recentImages.setting', 'Pasted and dropped image previews')}
+          description={translate(
+            'terminal.recentImages.settingDescription',
+            'Show recent local images in the pane header after you paste or drop them.'
+          )}
+          keywords={['terminal', 'paste', 'drop', 'image', 'preview']}
+          className="py-2"
+        >
+          <SettingsSwitchRow
+            label={translate('terminal.recentImages.setting', 'Pasted and dropped image previews')}
+            description={translate(
+              'terminal.recentImages.settingDescription',
+              'Show recent local images in the pane header after you paste or drop them.'
+            )}
+            checked={settings.terminalDroppedImagesPreview !== false}
+            onChange={() =>
+              updateSettings({
+                terminalDroppedImagesPreview: settings.terminalDroppedImagesPreview === false
               })
             }
           />

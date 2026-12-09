@@ -16,6 +16,7 @@ export type HostOperationOwnership = 'host' | 'credential' | 'client' | 'stream'
 export const HOST_OPERATION_OWNERSHIP = {
   accounts: 'host',
   agent: 'host',
+  agentCliUpdate: 'host',
   agentHooks: 'host',
   agentMention: 'host',
   agentSession: 'host',

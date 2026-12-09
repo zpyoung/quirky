@@ -68,7 +68,8 @@ export function writeTerminalOutputImpl(
       if (entry === undefined && options.coalesceForeground) {
         inheritRecentForegroundSafetyFlush(queued)
       }
-      queued.onBackgroundBacklogDropped = options.onBackgroundBacklogDropped
+      // sticky: writers that don't track the stream position (notices, idle resets) leave it in place
+      queued.onBacklogReplaced = options.onBacklogReplaced ?? queued.onBacklogReplaced
       queued.highPriority = true
       queuedByTerminal.set(terminal, queued)
       enqueueChunk(queued, data, {
@@ -138,6 +139,8 @@ export function writeTerminalOutputImpl(
       return
     }
     if (entry && entry.queuedChars > SYNC_FOREGROUND_FLUSH_CHARS) {
+      // sticky: writers that don't track the stream position (notices, idle resets) leave it in place
+      entry.onBacklogReplaced = options.onBacklogReplaced ?? entry.onBacklogReplaced
       entry.highPriority = true
       enqueueChunk(entry, data, {
         foreground: true,
@@ -166,7 +169,8 @@ export function writeTerminalOutputImpl(
         queued = createQueueEntry(terminal, options)
         queuedByTerminal.set(terminal, queued)
       } else {
-        queued.onBackgroundBacklogDropped = options.onBackgroundBacklogDropped
+        // sticky: writers that don't track the stream position (notices, idle resets) leave it in place
+        queued.onBacklogReplaced = options.onBacklogReplaced ?? queued.onBacklogReplaced
         queued.highPriority = true
       }
       enqueueChunk(queued, data, {
@@ -211,7 +215,13 @@ export function writeTerminalOutputImpl(
           followupViewportRefresh: options.followupForegroundRefresh === true,
           shouldRefreshViewportSynchronously:
             options.shouldRefreshForegroundSynchronously ?? ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY,
-          onParsed: composeParsedCallback(terminal, options.onParsed, ackCreditsParsed, undefined),
+          onParsed: composeParsedCallback(
+            terminal,
+            options.onParsed,
+            ackCreditsParsed,
+            undefined,
+            data
+          ),
           onWriteFailure: composeWriteFailureCallback(terminal, ackCreditsParsed)
         }
       )
@@ -230,7 +240,8 @@ export function writeTerminalOutputImpl(
     entry.highPriority = false
     queuedByTerminal.set(terminal, entry)
   } else {
-    entry.onBackgroundBacklogDropped = options.onBackgroundBacklogDropped
+    // sticky: writers that don't track the stream position (notices, idle resets) leave it in place
+    entry.onBacklogReplaced = options.onBacklogReplaced ?? entry.onBacklogReplaced
   }
   enqueueChunk(entry, data, {
     beforeWrite: options.beforeWrite,

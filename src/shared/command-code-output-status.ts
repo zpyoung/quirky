@@ -184,7 +184,9 @@ function buildStatusScanRawText(prefix: string, data: string): string {
   // Why: pasted terminal echoes can produce megabyte-sized chunks. Status
   // detection only needs chunk-boundary context plus recent output, so scan the
   // start and end windows instead of regex-stripping the full PTY payload.
-  return `${boundedPrefix}${head}\n${tail}`
+  // CAN aborts a control string whose terminator was dropped with the middle; escape-free windows keep the strip fast path.
+  const cut = boundedPrefix.includes('\x1b') || head.includes('\x1b') ? '\x18\n' : '\n'
+  return `${boundedPrefix}${head}${cut}${tail}`
 }
 
 function patternOverlapsSanitizedText(

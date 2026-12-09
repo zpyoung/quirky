@@ -16,7 +16,7 @@ const TERMINAL_SGR_PATTERN = /\x1b\[[0-?]*[ -/]*m/g
 const TERMINAL_CURSOR_CONTROL_PATTERN = /[\x08\x0b\x0c]/g
 const TERMINAL_CONTROL_GUARD = '\ufffd'
 const HTTP_SCHEME_PREFIXES = ['https://', 'http://'] as const
-const TRAILING_TERMINAL_PUNCTUATION_RE = /[),.;\]}]+$/
+const TRAILING_TERMINAL_PUNCTUATION = new Set('),.;:!?*`]}')
 const MAX_CARRY_LENGTH = 512
 const MAX_TERMINAL_GITHUB_PR_URL_LENGTH = 2048
 
@@ -27,7 +27,12 @@ export type TerminalGitHubPRLink = {
 }
 
 function trimTerminalUrl(candidate: string): string {
-  return candidate.replace(TRAILING_TERMINAL_PUNCTUATION_RE, '')
+  // backwards scan stays linear where an unanchored `[...]+$` regex backtracks on punctuation runs
+  let end = candidate.length
+  while (end > 0 && TRAILING_TERMINAL_PUNCTUATION.has(candidate.charAt(end - 1))) {
+    end -= 1
+  }
+  return candidate.slice(0, end)
 }
 
 function parseTerminalGitHubPRUrl(candidate: string): TerminalGitHubPRLink | null {

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
+import { createTerminalImeDeferredChordSender } from './terminal-ime-deferred-chord'
 import { createTerminalKeyboardEventHandlers } from './terminal-keyboard-event-handlers'
 
 describe('terminal keyboard pane ownership', () => {
@@ -42,7 +43,7 @@ describe('terminal keyboard pane ownership', () => {
         absorbRedispatchedEnter: () => false,
         defer: vi.fn()
       },
-      deferredChordSender: { defer: vi.fn() },
+      deferredChordSender: createTerminalImeDeferredChordSender(),
       getModifiedEnterChord: () => null,
       reconcileHeldImeEnterModifiers: vi.fn(),
       optionKittyReleases: { arm: vi.fn(), armNativeDeadKey: vi.fn() },

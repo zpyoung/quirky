@@ -1,4 +1,4 @@
-import type { TerminalOscLinkRange } from '../../shared/terminal-osc-link-ranges'
+import type { TerminalColdRestore } from '../../shared/terminal-cold-restore'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { AgentSessionClaimedSpawnResult } from '../../shared/agent-session-host-authority'
 import type { PtyIncarnationId } from '../../shared/pty-incarnation'
@@ -60,6 +60,9 @@ export type PtySpawnResult = {
   snapshotSeq?: number
   /** Ordered ownership evidence proven by the provider snapshot. */
   snapshotTerminalOwner?: TerminalOwner
+  /** Set only when this call started a process: whether it started in the request's cwd or the
+   *  folder recovered from crash history. In-process only; never crosses a wire. */
+  startupCwdSource?: 'request' | 'recovered-history'
   /** True when the spawn reattached to an existing daemon session. */
   isReattach?: boolean
   /** Grid the PTY is proven to be at once this spawn settled. Only providers whose attach
@@ -83,14 +86,5 @@ export type PtySpawnResult = {
   /** Present when cold-restoring from disk history after a daemon crash.
    *  Contains the saved scrollback and CWD. The new shell spawns in the
    *  saved CWD; the scrollback is written to xterm.js as read-only history. */
-  coldRestore?: {
-    scrollback: string
-    cwd: string
-    /** Optional for compatibility with restore payloads from older app code. */
-    cols?: number
-    rows?: number
-    oscLinks?: TerminalOscLinkRange[]
-    /** Last OSC title from the recovered checkpoint (see `lastTitle` above). */
-    lastTitle?: string
-  }
+  coldRestore?: TerminalColdRestore
 }

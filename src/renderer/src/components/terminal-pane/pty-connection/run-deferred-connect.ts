@@ -10,6 +10,7 @@ import { hasWorktreeSleepIntent, onWorktreeSleepIntentCleared } from '@/lib/work
 import { recordPtyConnectDiagnostic } from './pty-connect-limits'
 import { waitsForMainPaneStart } from './main-pane-start-wait'
 import { findTerminalTabForPane } from './terminal-tab-id'
+import { isDeferredSplitInputHold } from './pane-transport-options'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { bindBuildColdRestoreAgentResumeStartup } from './cold-restore-resume-startup'
@@ -26,6 +27,7 @@ import { bindDeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-
 import { bindHiddenOutputSeqAndSkip } from './hidden-output-seq-and-skip'
 import { bindHiddenRestoreState } from './hidden-restore-state'
 import { bindParkRevealSnapshotVerdictActions } from './park-reveal-snapshot-verdict'
+import { bindRemoteProgramRedraw } from './remote-program-redraw'
 
 export function installRunDeferredConnect(session: ConnectPanePtySession): void {
   const cwdPromise = session.deps.cwdPromise
@@ -51,6 +53,10 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
       }
       if (!wakeWaitStarted) {
         wakeWaitStarted = true
+        // keys typed into a slept shell must not run in the shell a later wake reattaches
+        if (!isDeferredSplitInputHold(session)) {
+          session.transport.abandonPreconnectInput?.()
+        }
         recordPtyConnectDiagnostic(
           `pane=${session.pane.id} tab=${session.deps.tabId} -> WAIT FOR WAKE (deliberate sleep)`
         )
@@ -213,6 +219,7 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
       )
     }
 
+    bindRemoteProgramRedraw(session)
     bindSerializeHiddenOutputSnapshot(session)
     bindForegroundOutputRefresh(session)
     bindHiddenOutputSeqAndSkip(session)

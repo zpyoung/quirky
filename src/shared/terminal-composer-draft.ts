@@ -24,7 +24,8 @@ export type TerminalComposerDraft = {
 
 type TerminalComposerMatch = TerminalComposerDraft & { placeholder: boolean }
 
-const COMPOSER_FRAME_LINE = /^[─━-]{8,}\s*$/
+export const COMPOSER_FRAME_LINE = /^[─━-]{8,}\s*$/
+export const COMPOSER_TOP_FRAME_PREFIX = /^[─━-]{8,}/
 const CODEX_FOOTER_LINE = /^\s*(?:gpt-\S+|o\d\S*)\s+[·•]\s+\S.*$/i
 
 function composerContinuationRows(

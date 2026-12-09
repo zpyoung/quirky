@@ -20,6 +20,7 @@ import {
   installTerminalTestGlobals,
   restoreTerminalTestGlobals
 } from './pty-connection-test-environment'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
 
 // An abandon re-asserts the (known-zero) mirror's kitty flags after grounding the gap.
 const ABANDONED_RESTORE_GAP = `${RESET_AFTER_BYTE_GAP}${buildKittyKeyboardRestore(0)}`
@@ -139,7 +140,7 @@ export function registerPtyConnectionStalledHiddenRestoreTests(): void {
       await flushAsyncTicks(20)
 
       expect(pane.terminal.write).not.toHaveBeenCalledWith(
-        'late-snapshot-state\r\n',
+        `${CURSOR_SHOW_SEQUENCE}late-snapshot-state\r\n`,
         expect.any(Function)
       )
       disposable.dispose()
@@ -628,11 +629,11 @@ export function registerPtyConnectionStalledHiddenRestoreTests(): void {
       await flushAsyncTicks(20)
 
       expect(pane.terminal.write).not.toHaveBeenCalledWith(
-        'stale-first-snapshot\r\n',
+        `${CURSOR_SHOW_SEQUENCE}stale-first-snapshot\r\n`,
         expect.any(Function)
       )
       expect(pane.terminal.write).toHaveBeenCalledWith(
-        'fresh-second-snapshot\r\n',
+        `${CURSOR_SHOW_SEQUENCE}fresh-second-snapshot\r\n`,
         expect.any(Function)
       )
       expect(pane.terminal.write).not.toHaveBeenCalledWith(secondLive, expect.any(Function))
@@ -686,7 +687,7 @@ export function registerPtyConnectionStalledHiddenRestoreTests(): void {
 
       expect(getMainBufferSnapshot).toHaveBeenCalledWith('old-pty-id', { scrollbackRows: 5000 })
       expect(pane.terminal.write).not.toHaveBeenCalledWith(
-        'old-snapshot-state\r\n',
+        `${CURSOR_SHOW_SEQUENCE}old-snapshot-state\r\n`,
         expect.any(Function)
       )
       expect(pane.terminal.write).not.toHaveBeenCalledWith(live, expect.any(Function))

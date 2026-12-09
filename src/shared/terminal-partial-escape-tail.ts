@@ -28,9 +28,21 @@ const BEL = 0x07
 
 // Why a cap: OSC/DCS payloads are unbounded and an unterminated one would
 // grow the tracked tail (and every snapshot) without limit. Real payloads
-// (titles, cwd, hyperlinks) are far below this; beyond it we stop tracking
-// and degrade to the pre-fix behavior for that pathological stream.
+// (titles, cwd, hyperlinks) are far below this; past it the tail is replaced
+// by an inert prefix that keeps xterm discarding until the sequence ends.
 export const MAX_PARTIAL_ESCAPE_TAIL_LENGTH = 4096
+
+// A bare state prefix would let the continuation print or dispatch as a new command, so replay one
+// that keeps xterm discarding until the sequence ends.
+// A non-numeric OSC id aborts the command until BEL/ST.
+const INERT_OSC_PREFIX = '\x1b]x;'
+// A private marker after a parameter enters DCS_IGNORE until ST.
+const INERT_DCS_PREFIX = '\x1bP0<'
+// The same marker enters CSI_IGNORE until the final byte.
+const INERT_CSI_PREFIX = '\x1b[0<'
+const INERT_STRING_PREFIXES = new Set([INERT_OSC_PREFIX, INERT_DCS_PREFIX])
+// oxlint-disable-next-line no-control-regex -- the C0 bytes that can end an open OSC/DCS string.
+const STRING_END_BYTE = /[\x07\x18\x1a\x1b]/
 
 /** ESC-state transition shared by the fresh-ESC and abort-reprocess paths. */
 function stateAfterEscByte(code: number): ScanState {
@@ -50,11 +62,20 @@ function stateAfterEscByte(code: number): ScanState {
   }
 }
 
-/** Returns the trailing incomplete escape sequence of `stream` ('' when the
- *  stream ends parser-clean). Fold-safe across chunk boundaries:
- *  extract(a + b) === extract(extract(a) + b), which is how ingest-time
- *  trackers advance without keeping the whole stream. */
-export function extractPartialEscapeTail(stream: string): string {
+const GROUND_SCAN_RESULT = { tail: '', statePrefix: '' }
+
+const STATE_PREFIX: Record<ScanState, string> = {
+  ground: '',
+  esc: '\x1b',
+  escIntermediate: '\x1b ',
+  csi: '\x1b[',
+  osc: '\x1b]',
+  oscEsc: '\x1b',
+  string: '\x1bP',
+  stringEsc: '\x1b'
+}
+
+function scanPartialEscapeTailWithState(stream: string): { tail: string; statePrefix: string } {
   let state: ScanState = 'ground'
   let start = 0
   for (let i = 0; i < stream.length; i++) {
@@ -64,7 +85,7 @@ export function extractPartialEscapeTail(stream: string): string {
       // ESC itself, and indexOf's call + SIMD setup costs more than the compare.
       const escape = stream.charCodeAt(i) === ESC ? i : stream.indexOf('\x1b', i)
       if (escape === -1) {
-        return ''
+        return GROUND_SCAN_RESULT
       }
       start = escape
       i = escape
@@ -148,13 +169,30 @@ export function extractPartialEscapeTail(stream: string): string {
   }
   // ESC already ends a string in xterm; replay only its pending escape state.
   if (state === 'oscEsc' || state === 'stringEsc') {
-    return '\x1b'
+    return { tail: '\x1b', statePrefix: '\x1b' }
   }
-  return state === 'ground' ? '' : stream.slice(start)
+  return state === 'ground'
+    ? GROUND_SCAN_RESULT
+    : { tail: stream.slice(start), statePrefix: STATE_PREFIX[state] }
 }
 
-/** Ingest-time fold: advance the tracked tail with one more chunk. Returns ''
- *  (tracking abandoned) when the tail exceeds the cap — see the cap comment. */
+/** Returns the trailing incomplete escape sequence of `stream` ('' when the
+ *  stream ends parser-clean). Fold-safe across chunk boundaries:
+ *  extract(a + b) === extract(extract(a) + b), which is how ingest-time
+ *  trackers advance without keeping the whole stream. */
+export function extractPartialEscapeTail(stream: string): string {
+  return scanPartialEscapeTailWithState(stream).tail
+}
+
+/** Boundary-only fold; its constant-size state is not a replayable application tail. */
+export function advanceTerminalEscapeBoundary(statePrefix: string, chunk: string): string {
+  if (!statePrefix && !chunk.includes('\x1b')) {
+    return ''
+  }
+  return scanPartialEscapeTailWithState(statePrefix + chunk).statePrefix
+}
+
+/** Ingest-time fold: advance the tracked tail with one more chunk, capped by `capPartialEscapeTail`. */
 export function advancePartialEscapeTail(pendingTail: string, chunk: string): string {
   // Why the pre-filter: `extractPartialEscapeTail` only leaves `ground` on an ESC byte, so with
   // no pending tail and no ESC in the chunk the answer is always ''. Taking it here skips both
@@ -164,6 +202,28 @@ export function advancePartialEscapeTail(pendingTail: string, chunk: string): st
   if (pendingTail.length === 0 && !chunk.includes('\x1b')) {
     return ''
   }
-  const tail = extractPartialEscapeTail(pendingTail + chunk)
-  return tail.length > MAX_PARTIAL_ESCAPE_TAIL_LENGTH ? '' : tail
+  // An inert string stays inert until a byte that can end it, so large payloads skip the char walk.
+  if (INERT_STRING_PREFIXES.has(pendingTail) && !STRING_END_BYTE.test(chunk)) {
+    return pendingTail
+  }
+  return capPartialEscapeTail(extractPartialEscapeTail(pendingTail + chunk))
+}
+
+/** Past the cap, replaces a tail with an inert prefix in the same parser state. */
+export function capPartialEscapeTail(tail: string): string {
+  if (tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {
+    return tail
+  }
+  switch (classifyTerminalEscapeIntroducer(tail.charCodeAt(1))) {
+    case 'osc':
+      return INERT_OSC_PREFIX
+    case 'string':
+      return INERT_DCS_PREFIX
+    case 'csi':
+      return INERT_CSI_PREFIX
+    case 'intermediate':
+    case 'execute':
+    case 'final':
+      return tail.slice(0, 2)
+  }
 }

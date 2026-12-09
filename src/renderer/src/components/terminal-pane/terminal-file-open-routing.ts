@@ -58,7 +58,7 @@ type TerminalFileOpenDeps = {
   onOpenFailure?: (failure: FileOpenFailure) => void
   /** The tab that owns the link; editor opens place themselves relative to its group. */
   sourceTabId?: string | null
-  /** "Open in this group": pins the source tab's group at activation, or refuses. */
+  /** "Open in new tab": pins the source tab's group at activation, or refuses. */
   openInSourceGroup?: boolean
 }
 
@@ -90,6 +90,13 @@ export function shouldOpenTerminalFileWithSystemDefault(fileContext: TerminalFil
 }
 
 let latestOpenDetectedFilePathRequestId = 0
+
+/** Supersedes earlier opens now, for a click still deciding what to open; true until a later open. */
+export function reserveDetectedFilePathOpenTurn(): () => boolean {
+  const requestId = ++latestOpenDetectedFilePathRequestId
+  cancelPendingEditorLineRevealFrames()
+  return () => requestId === latestOpenDetectedFilePathRequestId
+}
 
 export function openDetectedFilePath(
   filePath: string,
@@ -284,6 +291,8 @@ export function openDetectedFilePath(
     } else if (
       hostGrantId === null &&
       !isFloatingWorkspaceId(worktreeId) &&
+      // a local file opens in the workspace it was clicked in, even if another holds it open
+      targetExecutionHostId !== LOCAL_EXECUTION_HOST_ID &&
       store.openFiles.some(
         (openFile) => openFile.filePath === mappedFilePath && openFile.worktreeId !== worktreeId
       )

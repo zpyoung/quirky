@@ -21,6 +21,9 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
     session.pendingReattachFit?.cancel()
     session.pendingReattachFit = null
     const generation = (session.transportStreamGeneration += 1)
+    // A rebind can reuse an id without continuing the renderer's previous byte stream.
+    session.streamPosition.reset()
+    session.skippedQueryCarry = null
     const processExitState = session.createProcessExitState(startup)
     session.currentProcessExitState = processExitState
     const isCurrent = (): boolean =>
@@ -61,7 +64,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         },
         onStreamRecovered: (): void => {
           if (isCurrent()) {
-            session.markHiddenOutputRestoreNeeded()
+            session.markHiddenOutputRestoreAfterGap()
           }
         },
         onData: (data: string, meta?: PtyDataMeta): void => {
@@ -118,6 +121,12 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         onPausedOutputDropped: (): void => {
           if (isCurrent()) {
             session.handleRemotePausedOutputDropped()
+          }
+        },
+        onOutputGapRecovered: (): void => {
+          const ptyId = session.transport.getPtyId()
+          if (ptyId && isCurrent()) {
+            session.revokeHiddenGraphicsAfterGap(ptyId)
           }
         },
         onSpawnDeferred: (reason: SpawnDeferralReason): void => {

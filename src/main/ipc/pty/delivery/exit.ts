@@ -1,3 +1,5 @@
+import { ptyIncarnationById } from '../provider/ownership-state'
+import { resolvePtyExecutionHost } from '../provider/registry'
 import {
   interactiveOutputCharsByPty,
   lastInputAtByPty,
@@ -5,8 +7,10 @@ import {
 } from './visibility-state'
 import { allocatePtyLifecycleSequence } from '../host-env/types'
 import { makePtyDataPayload, sendPtyDataToRenderer } from './payload'
+import { makeDroppedOutputPayload } from './pending'
 import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
+import { invalidateHiddenRendererPtyTail } from './hidden-transition'
 import type { PtyIpcSession } from '../session'
 
 export function rememberSyntheticKillExit(
@@ -84,11 +88,7 @@ function preparePtyExitForRenderer(
     if (remaining) {
       if (remaining.droppedOutput === true) {
         // Sentinel entry: only salvaged query bytes remain; keep the flag so the renderer knows the span was dropped.
-        sendPtyDataToRenderer(session, payload.id, {
-          id: payload.id,
-          data: remaining.data,
-          droppedOutput: true
-        })
+        sendPtyDataToRenderer(session, payload.id, makeDroppedOutputPayload(payload.id, remaining))
       } else {
         sendPtyDataToRenderer(
           session,
@@ -99,7 +99,8 @@ function preparePtyExitForRenderer(
             remaining.startSeq,
             remaining.containsBackgroundOutput,
             remaining.rawLength,
-            remaining.transformed
+            remaining.transformed,
+            remaining.startEscapeBoundary
           )
         )
       }
@@ -149,6 +150,7 @@ function finalizePtyExitForRenderer(
     session.runtime?.intentionalPtyStops?.claimExit(payload.id, payload.incarnationId) ?? []
   session.mainWindow.webContents.send('pty:exit', {
     ...payload,
+    hostId: resolvePtyExecutionHost(payload.id),
     ...(intentionalStops.includes('reversible') ? { preserveRendererBinding: true } : {}),
     ...(intentionalStops.includes('replaced') ? { replacedByRestart: true } : {})
   })
@@ -158,6 +160,7 @@ export function sendPtyExitToRenderer(
   session: PtyIpcSession,
   payload: { id: string; code: number; incarnationId?: string }
 ): void {
+  invalidateHiddenRendererPtyTail(session, payload.id)
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())
   const release = preparePtyExitForRenderer(session, payload)
   if (!release) {
@@ -172,6 +175,10 @@ export function sendPtyExitToRenderer(
 
 export function sendPtySpawnedToRenderer(session: PtyIpcSession, id: string): void {
   if (session.mainWindow && !session.mainWindow.isDestroyed()) {
-    session.mainWindow.webContents.send('pty:spawned', { id })
+    session.mainWindow.webContents.send('pty:spawned', {
+      id,
+      incarnationId: ptyIncarnationById.get(id),
+      hostId: resolvePtyExecutionHost(id)
+    })
   }
 }

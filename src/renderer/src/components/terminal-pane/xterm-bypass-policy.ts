@@ -279,6 +279,14 @@ export function shouldSuppressTerminalModifierKeyboardEvent(event: XtermBypassEv
   return isXtermHandledKeyEvent(event.type) && TERMINAL_MODIFIER_KEYS.has(event.key)
 }
 
+// key equivalents of the native macOS menu items; no page handler claims them
+const MAC_NATIVE_MENU_CHORDS = ['Mod+H', 'Mod+Alt+H', 'Mod+M', 'Mod+Q', 'Mod+Ctrl+F', 'Mod+Alt+I']
+
+/** Kitty encoding would cancel these keydowns, so the menu never sees them. */
+export function isMacNativeMenuChord(event: XtermBypassEvent): boolean {
+  return MAC_NATIVE_MENU_CHORDS.some((binding) => keybindingMatchesInput(binding, event, 'darwin'))
+}
+
 /**
  * Decide whether a chord should bypass xterm's key handlers so the native
  * browser pipeline (Chromium `copy` event, Electron menu accelerators) or
@@ -325,12 +333,13 @@ export function shouldBypassXtermKeyboardEvent(
   }
 
   if (isMac) {
-    // Why: window-level handlers already consume other Cmd chords before xterm
+    // Why: window-level handlers already consume Quirky's own Cmd chords before xterm
     // sees them in Electron. Web clients still need paste to bubble to
     // Chromium's native paste event instead of xterm's Kitty encoder.
     return (
       matchesClipboardBinding('Mod+C', event, 'darwin') ||
-      matchesClipboardBinding('Mod+V', event, 'darwin')
+      matchesClipboardBinding('Mod+V', event, 'darwin') ||
+      (!options.isIosWeb && isMacNativeMenuChord(event))
     )
   }
 

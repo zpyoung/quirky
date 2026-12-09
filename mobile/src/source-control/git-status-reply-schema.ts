@@ -22,7 +22,15 @@ const GIT_CONFLICT_KIND = [
   'deleted_by_us',
   'deleted_by_them'
 ] as const
-const GIT_CONFLICT_OPERATION = ['merge', 'rebase', 'cherry-pick', 'unknown'] as const
+const GIT_CONFLICT_OPERATION = [
+  'merge',
+  'rebase',
+  'cherry-pick',
+  'revert',
+  'bisect',
+  'sequencer',
+  'unknown'
+] as const
 
 // Built once: readProjectedConflictOperation runs on every reply.
 const gitConflictOperationSchema = z.enum(GIT_CONFLICT_OPERATION)

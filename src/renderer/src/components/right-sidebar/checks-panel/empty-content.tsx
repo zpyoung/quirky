@@ -155,16 +155,16 @@ export function ChecksPanelEmptyContent({
   }
 
   if (!activeReview) {
-    // Why: mid rebase/merge/cherry-pick HEAD is detached, so "No pull request found" misleads — the PR still exists on the original branch.
     const operationInProgress = conflictOperation !== 'unknown'
-    const operationLabel =
-      conflictOperation === 'rebase'
-        ? 'Rebase'
-        : conflictOperation === 'merge'
-          ? 'Merge'
-          : conflictOperation === 'cherry-pick'
-            ? 'Cherry-pick'
-            : null
+    const operationLabels = {
+      rebase: () => translate('scmPaused.rebaseName', 'Rebase'),
+      merge: () => translate('scmPaused.mergeName', 'Merge'),
+      'cherry-pick': () => translate('scmPaused.cherryPickName', 'Cherry-pick'),
+      revert: () => translate('scmPaused.revertName', 'Revert'),
+      bisect: () => translate('scmPaused.bisectName', 'Bisect'),
+      sequencer: () => translate('scmPaused.sequencerName', 'Git sequence')
+    }
+    const operationLabel = operationInProgress ? operationLabels[conflictOperation]() : null
     const emptyReviewIsGitLab =
       linkedGitLabMR !== null || hostedReviewCreation?.provider === 'gitlab'
     const emptyReviewLabel = emptyReviewIsGitLab ? 'merge request' : 'pull request'

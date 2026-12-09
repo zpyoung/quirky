@@ -24,6 +24,7 @@ import {
   installTerminalTestGlobals,
   restoreTerminalTestGlobals
 } from './pty-connection-test-environment'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
 
 export function registerPtyConnectionHiddenCodexQueriesTests(): void {
   let mockStoreState: StoreState
@@ -390,7 +391,7 @@ export function registerPtyConnectionHiddenCodexQueriesTests(): void {
         await flushAsyncTicks(20)
 
         expect(pane.terminal.write).toHaveBeenCalledWith(
-          'snapshot-before-cpr\r\n',
+          `${CURSOR_SHOW_SEQUENCE}snapshot-before-cpr\r\n`,
           expect.any(Function)
         )
         expect(pane.terminal.write).toHaveBeenCalledWith('\x1b[6n', expect.any(Function))

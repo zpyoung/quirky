@@ -80,6 +80,37 @@ function makeHeadlessRestorable(terminal: HeadlessTerminal): Terminal {
 }
 
 describe('scroll state', () => {
+  it('retries a fit restore when xterm leaves the viewport short of the target', async () => {
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) =>
+      frames.push(callback)
+    )
+    const headless = new HeadlessTerminal({ cols: 20, rows: 5, scrollback: 100 })
+    try {
+      await writeHeadless(headless, Array.from({ length: 50 }, (_, i) => `line-${i}`).join('\r\n'))
+      headless.scrollToLine(10)
+      const terminal = makeHeadlessRestorable(headless)
+      const state = captureScrollState(terminal)
+      const marker = state.firstVisibleLineMarker
+      headless.scrollToBottom()
+      // xterm 6 clamps against stale scrollbar geometry until its queued viewport sync runs.
+      vi.spyOn(terminal, 'scrollToLine').mockImplementationOnce(() => {})
+      const onRestored = vi.fn()
+
+      restoreScrollStateAfterFit(terminal, state, { onRestored, shouldRestore: () => true })
+      expect(onRestored).not.toHaveBeenCalled()
+      expect(marker?.isDisposed).toBe(false)
+
+      frames.shift()?.(0)
+      expect(headless.buffer.active.viewportY).toBe(10)
+      expect(onRestored).toHaveBeenCalledOnce()
+      expect(marker?.isDisposed).toBe(true)
+    } finally {
+      headless.dispose()
+      vi.unstubAllGlobals()
+    }
+  })
+
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()

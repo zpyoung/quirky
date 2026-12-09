@@ -1,4 +1,158 @@
 {
+  "agentCliUpdate": {
+    "title": "智能体 CLI 更新",
+    "updating": "正在更新智能体 CLI",
+    "updatingAgent": "正在更新 {{agent}}…",
+    "thisComputer": "此电脑",
+    "offline": "离线",
+    "none": "没有可用的智能体 CLI 更新。",
+    "update": "更新",
+    "running": "正在更新…",
+    "retry": "重试",
+    "instructions": "查看说明",
+    "copy": "复制",
+    "copyFailed": "无法复制更新命令。",
+    "timedOut": "更新未在规定时间内完成。",
+    "unverified": "无法验证更新后安装的版本。",
+    "busy": "此主机正在更新另一个 CLI。",
+    "unavailable": "此处已无法更新此 CLI。请检查安装。",
+    "failed": "未能完成 CLI 更新。",
+    "updated": "{{host}} 上的 {{agent}} 已是最新版本",
+    "updatedVersion": "{{host}} 上的 {{agent}} 已更新",
+    "failedOnHost": "未能在 {{host}} 上完成 {{agent}} 更新"
+  },
+  "scmBranch": {
+    "changing": "正在切换分支…",
+    "create": "创建分支 {{branch}}",
+    "current": "当前分支",
+    "detached": "分离的 HEAD",
+    "empty": "没有匹配的分支。",
+    "loading": "正在加载分支…",
+    "local": "本地分支",
+    "remote": "远程分支",
+    "search": "搜索分支或输入新分支名",
+    "switch": "切换分支：{{branch}}",
+    "updateHost": "更新工作区主机后才能安全地切换分支。"
+  },
+  "scmFolder": {
+    "allRepositories": "所有仓库",
+    "attachmentChanged": "此工作树已不再关联到该文件夹。",
+    "changeCount": "更改数：{{total}}",
+    "commit": "提交",
+    "commitMessage": "提交消息",
+    "detection": "正在查找 Git 仓库…",
+    "empty": "没有 Git 仓库或关联的工作树。",
+    "hostUnresolved": "无法确定文件夹工作区的主机。",
+    "loadingChanges": "正在加载更改…",
+    "operationInProgress": "正在进行 Git 操作：{{operation}}",
+    "refreshRepositories": "刷新仓库列表",
+    "refreshRepository": "刷新仓库",
+    "removeFromParent": "从父文件夹中移除",
+    "repositoryCommitMessage": "{{repository}} 的提交消息",
+    "revertHint": "暂存冲突解决结果后，在仓库终端中运行 git revert --continue。要取消，请运行 git revert --abort。",
+    "selectRepository": "选择仓库",
+    "sourceControl": "文件夹源代码管理",
+    "stage": "暂存",
+    "staged": "已暂存",
+    "unavailable": "文件夹工作区不可用。",
+    "unstage": "取消暂存"
+  },
+  "scmGraph": {
+    "actions": "提交操作",
+    "allRefs": "所有引用",
+    "binaryFile": "二进制文件已更改。",
+    "branches": "分支",
+    "cancel": "取消",
+    "cherryPick": "拣选提交",
+    "cherryPickDescription": "将此提交应用到下方的分支。",
+    "cherryPickTitle": "拣选此提交？",
+    "commits": "提交",
+    "currentBranch": "当前分支：{{branch}}",
+    "detach": "检出提交",
+    "detachDescription": "这会分离 HEAD，但不会移动分支。",
+    "detachTitle": "检出此提交？",
+    "detachedAt": "分离的 HEAD：{{revision}}",
+    "details": "提交详情",
+    "empty": "此历史记录中没有提交。",
+    "filterByRef": "按引用筛选 Git 图谱",
+    "headChanged": "HEAD 已更改。请刷新源代码管理后重试。",
+    "headReadChanged": "读取期间 HEAD 已更改。请刷新后重试。",
+    "history": "提交历史",
+    "historyLimit": "此视图的历史记录已达上限。请选择引用以缩小结果范围。",
+    "hostUnresolved": "Git 图谱无法确定此工作区的主机。",
+    "loading": "正在加载提交…",
+    "loadingDiff": "正在加载差异…",
+    "loadingFiles": "正在加载更改的文件…",
+    "noFiles": "没有更改的文件。",
+    "noOptions": "没有匹配项。",
+    "oldHostHistory": "旧版主机只支持查看当前分支的历史记录。",
+    "open": "打开 Git 图谱",
+    "refresh": "刷新",
+    "refreshGraph": "刷新 Git 图谱",
+    "remoteBranches": "远程分支",
+    "repositoryTitle": "Git 图谱 · {{repository}}",
+    "revert": "还原提交",
+    "revertDescription": "在下方的分支上创建一个撤销这些更改的新提交。",
+    "revertTitle": "还原此提交？",
+    "running": "正在执行…",
+    "searchOptions": "搜索…",
+    "snapshotExpired": "此 Git 图谱快照已过期。请刷新 Git 图谱以继续。",
+    "tags": "标签",
+    "title": "Git 图谱",
+    "updateHost": "更新工作区主机后才能使用此源代码管理操作。"
+  },
+  "scmPaused": {
+    "abortCherryPick": "中止拣选",
+    "abortCherryPickTitle": "中止拣选？",
+    "abortMerge": "中止合并",
+    "abortMergeTitle": "中止合并？",
+    "abortRebase": "中止变基",
+    "abortRebaseTitle": "中止变基？",
+    "abortRevert": "中止还原",
+    "abortRevertTitle": "中止还原？",
+    "abortWarning": "中止可能会丢弃本次操作中已完成的冲突处理。",
+    "acceptDeletion": "接受删除",
+    "acceptDeletionTitle": "接受删除？",
+    "acceptDeletionWarning": "将删除 {{path}}、暂存此删除，并丢弃对此文件的修改。",
+    "actionBusy": "操作进行中…",
+    "actionFailed": "Git 操作失败",
+    "actions": "已暂停操作的菜单",
+    "bisectHint": "在终端运行 git bisect reset 以结束二分查找。",
+    "bisectInProgress": "二分查找进行中",
+    "bisectName": "二分查找",
+    "cherryPickName": "拣选",
+    "cherryPickPaused": "拣选已暂停",
+    "cherryPicking": "正在拣选",
+    "completeMerge": "完成合并",
+    "continueCherryPick": "继续拣选",
+    "continueRebase": "继续变基",
+    "continueRevert": "继续还原",
+    "edited": "工作区文件与 Git 中修改后的版本不同。请保留文件或在终端解决冲突。",
+    "keepFile": "保留文件",
+    "legacyAbortWarning": "此主机只能中止当前正在进行的操作。中止可能会丢弃已完成的冲突处理。",
+    "mergeName": "合并",
+    "mergePaused": "合并已暂停",
+    "merging": "正在合并",
+    "multiplePaths": "一次只能解决一个冲突文件。",
+    "notDeleteModify": "此文件已不存在删除与修改之间的冲突。",
+    "operationChanged": "Git 操作已更改。请查看当前状态后重试。",
+    "rebaseName": "变基",
+    "rebasePaused": "变基已暂停",
+    "rebasing": "正在变基",
+    "replaced": "发生冲突的路径已被替换。请直接在 Git 中解决。",
+    "resolveWithAi": "用 AI 解决",
+    "revertName": "还原",
+    "revertPaused": "还原已暂停",
+    "reverting": "正在还原",
+    "reviewConflicts": "查看冲突",
+    "sequencerHint": "在终端运行 git status，查看继续或中止操作的命令。",
+    "sequencerInProgress": "Git 批量操作进行中",
+    "sequencerName": "Git 批量操作",
+    "submodule": "请直接在 Git 中解决子模块冲突。",
+    "unresolved": "继续前，请解决剩余冲突并暂存处理结果。",
+    "unresolvedCount": "{{total}} 项未解决",
+    "unsupportedHost": "此主机不支持此操作。请在工作区终端使用 Git。"
+  },
   "app": {
     "saving": {
       "delayedTitle": "配置存储操作耗时比平时更长",
@@ -104,6 +258,10 @@
         "runAdministratorHelp": "管理员指南",
         "standardStatus": "标准用户",
         "unknownAdministrator": "无法确定"
+      },
+      "wordSeparators": {
+        "description": "双击选择时视为单词边界的字符，包括空格。",
+        "noSpaceHint": "未包含空格：双击将跨空格选择。"
       }
     },
     "appearance": {
@@ -733,7 +891,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "无法在新终端中启动 {{value0}}。",
-                "a5a1f7033f": "您的 {{value0}} 未发送 - 智能体准备好后将其粘贴。"
+                "a5a1f7033f": "您的 {{value0}} 未发送 - 智能体准备好后将其粘贴。",
+                "agentExited": "在发送您的提示之前，智能体已退出。",
+                "copy": "复制"
               }
             }
           },
@@ -3243,6 +3403,7 @@
             "retry": "重试",
             "retrying": "正在重试...",
             "retryUnavailable": "重试仍无法重新连接。稍后再试。",
+            "copyErrorDetails": "复制错误详情",
             "openNewTerminal": "打开新终端",
             "ownerUnknown": "Quirky 无法验证该终端的所有者。",
             "42b283ecfc": "Quirky 无法安全地重新连接此终端，因为主机无法验证其保存的会话。 Quirky 保持保存的会话不变。单击“重试”立即尝试重新连接。如果仍然无法重新连接，请打开一个新终端。",
@@ -3424,8 +3585,11 @@
             "copyLinkFailed": "复制链接失败",
             "downloadOpenWithDefaultApp": "下载并使用默认应用程序打开",
             "downloadOpenFailed": "无法下载“{{value0}}”。",
-            "openInThisGroup": "在此分组中打开",
-            "openInThisGroupRefused": "无法在此分组中打开 {{value0}}"
+            "openInThisGroupRefused": "无法在此分组中打开 {{value0}}",
+            "openInNewTab": "在新标签页中打开",
+            "copyFilePath": "复制文件路径",
+            "copiedFilePath": "已复制文件路径",
+            "copyFilePathFailed": "复制文件路径失败"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "主机不可用",
@@ -7611,23 +7775,23 @@
           "d3756cf5bc": "已禁用"
         },
         "OpenAiTranscriptionKeyDialog": {
-          "fa83512e48": "保存密钥",
-          "07b26f2742": "清除键",
           "d246b2bdb3": "本地运行时密钥使用 Electron 加密存储（如果可用）存储在 ~/.quirky 中。",
           "c3380e4ca5": "sk-...",
           "2f797018f0": "API 密钥已配置",
-          "16015322f9": "API密钥",
           "07ed3e512e": "仅当选择 OpenAI 语音模型时，音频才会发送到 OpenAI。",
-          "439e91879e": "OpenAI 转录"
+          "bce1b6d18a": "保存密钥",
+          "be6c3f2eba": "清除键",
+          "bf1ff9c891": "OpenAI 转录",
+          "c3dfb3840e": "API密钥"
         },
         "OpenAiTranscriptionSettingsRow": {
           "85c589cd61": "添加API密钥",
           "ae2df8f511": "断开 OpenAI API 密钥",
           "a622bc3b37": "更换密钥",
           "3b0ab3fc0b": "已连接",
-          "27e0cb656d": "OpenAI 转录",
           "893790e13b": "在选择云语音转文本模型之前添加 OpenAI API 密钥。",
-          "b59b9b2b51": "为云语音转文本模型配置的 API 密钥。"
+          "b59b9b2b51": "为云语音转文本模型配置的 API 密钥。",
+          "ff28e99b54": "OpenAI 转录"
         },
         "OpenInMenuSetting": {
           "03b00b1f64": "定制应用程序",
@@ -8580,7 +8744,6 @@
           "a016ffbeed": "Auto 现在使用 Windows PowerShell，并在安装后切换到 PowerShell 7+。",
           "5ed5c95344": "为新的终端窗格选择 Windows PowerShell 和 PowerShell 7+。",
           "3d88af864d": "选择 PowerShell shell 选项是为新终端窗格启动 Windows PowerShell 还是 PowerShell 7+。",
-          "8a956cc91e": "双击选择时将字符视为单词边界。",
           "4bebcc2b2c": "单词分隔符",
           "12e06178fa": "行",
           "907b0b9d3e": "自定义",
@@ -8606,7 +8769,7 @@
           "902f5dee1f": "选择时复制",
           "9129b7e805": "将鼠标悬停在终端窗格上即可将其激活，无需单击。",
           "8eefeaa3da": "焦点跟随鼠标",
-          "96fe15def8": "终端窗格的鼠标和剪贴板行为。",
+          "96fe15def8": "终端窗格的滚动、鼠标和剪贴板行为。",
           "45721f3e67": "终端交互",
           "9c0b1c1792": "开",
           "c1fc9e9444": "GPU加速",
@@ -8793,33 +8956,25 @@
         },
         "VoicePane": {
           "68de13f72c": "删除模型失败。",
-          "1ba81c0ff0": "受到推崇的",
           "cfde55c7b0": "下载模型失败。",
-          "43fd4f454b": "语音模型",
           "ba4a900d1d": "听写模式",
-          "0121960365": "启用语音听写",
           "62d2a84d31": "无法清除 OpenAI API 密钥",
           "37aba8bb63": "OpenAI API 密钥已清除",
           "8572bbb537": "无法保存 OpenAI API 密钥",
           "506df81ba6": "OpenAI API 密钥已保存",
           "91980ce124": "{{value0}} MB",
           "61a16c8141": "正在提取...",
-          "b6536a1d12": "提取",
-          "8f4d2a51d7": "离线",
-          "d504ab05f0": "流媒体",
-          "fbe5990716": "选择型号",
-          "e24f7d43d2": "选择语音模型，本地模型离线运行；云模型需要 API 密钥。",
           "174da92062": "按住",
           "118b3c2dee": "切换",
-          "901985625d": "切换",
           "ad5d036ecc": "无法请求麦克风权限。未启用语音听写。",
           "f9a9cf6928": "启用语音听写之前需要麦克风许可。",
           "1eac933202": "打开 macOS 隐私和安全。授予访问权限后再次启用听写。",
           "cd9fe37556": "已授予麦克风权限",
           "6fa734ed95": "删除 {{value0}}",
           "openAiKeyName": "您的 OpenAI 转录密钥",
-          "dictationShortcutDescription": "按 {{shortcut}} 可将文本听写到当前聚焦的任意窗格中。",
-          "dictationModesDescription": "切换：按一次 {{shortcut}} 开始，再按一次停止。按住：按住 {{shortcut}} 期间进行听写。"
+          "c5ea32143e": "语音模型",
+          "dictationModeAuto": "自动",
+          "speechGpuLabel": "使用 GPU"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "删除 {{value0}}",
@@ -10643,26 +10798,49 @@
               "080202facb": "模型",
               "7640ed9848": "语音",
               "56defcd6c3": "选择用于听写的本地或云语音转文本模型。",
-              "7e62cd7c41": "语音模型",
               "931b1a9e53": "即按即说",
               "064a9bd94a": "抓住",
               "6fa48bcd41": "切换",
               "d86f5600da": "模式",
               "089d31a45b": "听写",
               "748b33e531": "切换或按住说话听写行为。",
-              "6a3abb4338": "听写模式",
               "e360027a65": "麦克风",
               "698376a38d": "语音听写功能的主开关。",
-              "20574cbc72": "启用语音听写",
               "322d457a0d": "转录",
               "dcc7846641": "配置用于云语音转文本模型的 OpenAI API 密钥。",
-              "ebfd0b32e5": "OpenAI 转录",
               "microphoneTitle": "麦克风",
               "microphoneDescription": "选择语音听写使用的输入设备。",
               "micInput": "输入",
               "micDevice": "设备",
               "micAirpods": "耳机",
-              "micDefault": "系统默认"
+              "micDefault": "系统默认",
+              "7f5a2416a6": "语音模型",
+              "9d83747eae": "听写语言",
+              "c7a7eaa0da": "移除语气词",
+              "cleanupDescription": "在文本插入前，用你的智能体修正标点、数字和口头更正",
+              "cleanupKeyword": "纠正词",
+              "cleanupScratchKeyword": "撤回刚才的话",
+              "d0c230c061": "听写模式",
+              "dictationLanguageDescription": "告诉语音模型你说的是哪种语言",
+              "dictationLanguageKeyword": "语言",
+              "dictationTitle": "听写",
+              "ffaa3efe7c": "OpenAI 转录",
+              "fillerWordsDescription": "从听写文本中去掉“嗯”“呃”之类的语气词",
+              "fillerWordsKeyword": "语气词",
+              "gpuKeyword": "显卡",
+              "keepLoadedTitle": "保持模型加载",
+              "modelMemoryKeyword": "内存",
+              "modelUnloadDescription": "选择何时从内存中卸载本地语音模型",
+              "modelUnloadKeyword": "卸载",
+              "shortcutDescription": "开始听写的按键",
+              "shortcutKeyword": "键盘",
+              "shortcutTitle": "快捷键",
+              "silenceStopDescription": "选择你停止说话后听写还会继续听多久",
+              "silenceStopKeyword": "静音",
+              "silenceStopTitle": "静音后停止",
+              "vocabularyDescription": "听写按你的写法拼写的名称和代码术语，可用于个人或某个仓库",
+              "vocabularyKeyword": "词典",
+              "vocabularyTitle": "词汇"
             }
           }
         },
@@ -11690,7 +11868,6 @@
           "systemDefault": "系统默认",
           "unavailable": "不可用",
           "label": "麦克风",
-          "description": "用于语音听写的输入设备，系统默认会跟随操作系统的麦克风设置。",
           "accessHint": "允许麦克风访问以列出输入设备。",
           "allowAccess": "允许访问",
           "noMicrophoneFound": "没有找到麦克风。连接一个，然后重试。",
@@ -12290,6 +12467,10 @@
           "tailscale": "Tailscale · {{address}}",
           "lan": "局域网 · {{address}}",
           "loopback": "此电脑 · {{address}}"
+        },
+        "SettingsSearchableSelect": {
+          "noMatches": "没有匹配项",
+          "searchLanguages": "搜索语言…"
         }
       },
       "right": {
@@ -12667,7 +12848,6 @@
             "812cb992ee": "打开于 {{value0}}",
             "eef5446523": "{{value0}} #{{value1}} 已开放",
             "0453ca3a9a": "{{value0}} 已创建，但 Quirky 尚无法刷新它。",
-            "f99560ab29": "中止 {{value0}} 失败",
             "eae7a1da5f": "无法清除笔记。",
             "657e0c90ad": "{{value0}} 注{{value1}}",
             "df5040e3c3": "取消暂存",
@@ -14936,7 +15116,6 @@
           },
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "模拟器键盘输入的粘贴内容过大。",
-            "unsupportedPasteText": "模拟器键盘粘贴仅支持美式键盘文本。",
             "pasteTargetUnavailable": "模拟器键盘粘贴失败，因为设备尚未就绪。"
           }
         }
@@ -15727,21 +15906,41 @@
       "dictation": {
         "DictationController": {
           "de136f1199": "语音错误：{{value0}}",
-          "7afff43472": "听写完成，但没有聚焦文本字段。",
           "55127a3706": "听写失败：{{value0}}",
           "bb7f599ee7": "打开设置",
           "2d5b9fabf9": "麦克风访问被拒绝。在系统设置中授予访问权限，然后重新启动 Quirky。",
           "5d2c3e7ae3": "未检测到语音。",
           "micFallback": "所选麦克风不可用。使用系统默认值。",
-          "micDisconnected": "麦克风已断开。听写停止了。"
+          "micDisconnected": "麦克风已断开。听写停止了。",
+          "cloudLimitReached": "已达 10 分钟云端上限。听写已停止",
+          "disabled": "语音听写已禁用，请前往“设置 > 语音”启用",
+          "modelNeedsUpdate": "你的语音模型需要更新才能继续使用。请在“设置 > 语音”中更新到更快的版本",
+          "noModel": "尚未选择语音模型，请前往“设置 > 语音”下载模型",
+          "notReady": "语音模型尚未就绪，请前往“设置 > 语音”下载模型",
+          "retryUnmatched": "重试时无法判断哪些字词已输入，因此已全部插入",
+          "unknownModel": "所选模型已不可用，请前往“设置 > 语音”选择其他模型"
         },
         "DictationIndicator": {
-          "335e1bc6cb": "停止听写",
-          "7f3660a7ba": "正在启动麦克风…",
-          "f082d0cb9d": "正在处理…",
-          "3de5a129e7": "正在聆听",
           "4977162383": "音量过大",
-          "25f2b7a6a5": "正在说话"
+          "cancel": "取消",
+          "entersWhenLanded": "文字送达后自动按 Enter",
+          "finish": "完成",
+          "finishing": "正在完成…",
+          "listening": "正在聆听…",
+          "oneMinuteLeft": "还剩 1 分钟",
+          "sendsWhenLanded": "文字送达后自动发送"
+        },
+        "DictationPillFailure": {
+          "discard": "舍弃录音",
+          "modelFailed": "无法加载语音模型",
+          "openSettings": "打开设置",
+          "retry": "重试",
+          "transcribeFailed": "无法转录。已保留录音"
+        },
+        "dictation-transcript-delivery": {
+          "copiedAfterFailedInsert": "无法插入听写内容，已复制到剪贴板",
+          "copiedWithoutTarget": "没有聚焦的文本框，已将听写内容复制到剪贴板",
+          "lost": "无法插入或复制听写内容"
         }
       },
       "dashboard": {
@@ -18554,7 +18753,8 @@
       "TerminalContextMenu": {
         "copySessionId": "复制会话 ID",
         "copySessionIdSuccess": "已复制会话 ID",
-        "copySessionIdError": "复制会话 ID 失败"
+        "copySessionIdError": "复制会话 ID 失败",
+        "copySessionIdUnavailable": "没有可复制的会话 ID"
       }
     },
     "onboarding": {
@@ -18616,7 +18816,9 @@
       "TerminalInteraction": {
         "copyTrimsGutter": "修剪副本上的装订线",
         "copyTrimsGutterDescription": "将左侧装订线智能体输出绘制在后面，因此复制的文本不会缩进。仅删除每个选定行共享的缩进。",
-        "copyOnSelectDescription": "自动将在终端或聊天中选择的文本复制到剪贴板。"
+        "copyOnSelectDescription": "自动将在终端或聊天中选择的文本复制到剪贴板。",
+        "scrollOnUserInput": "输入时滚动到底部",
+        "scrollOnUserInputDescription": "向上滚动时键入或粘贴会跳至最新输出。关闭此项可保持当前位置。"
       },
       "terminal": {
         "clipboard": {
@@ -18631,6 +18833,18 @@
             "highlight": "高亮",
             "chat": "聊天"
           }
+        },
+        "search": {
+          "bold": "粗体",
+          "bright": "亮色",
+          "ansi": "ansi",
+          "typing": "输入",
+          "input": "输入内容",
+          "jump": "跳转",
+          "bottom": "底部",
+          "scrollback": "回滚",
+          "snap": "吸附",
+          "position": "位置"
         }
       },
       "nativeChat": {
@@ -18774,6 +18988,215 @@
         "badgeKeySealed": "密钥已加密",
         "codexDelivery": "将这些服务器提供给 Codex 终端",
         "codexDeliveryHint": "获得它们的 Codex 窗格会在没有共享 Codex 应用服务器的情况下运行。"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "粗体文本使用亮色",
+        "boldBrightDescription": "使用 8 种基础 ANSI 颜色的亮色版本绘制粗体文本。关闭后保持其常规颜色。"
+      },
+      "notifications": {
+        "server": {
+          "fallbackHost": "此服务器"
+        }
+      },
+      "voice": {
+        "advanced": {
+          "title": "高级"
+        },
+        "cleanup": {
+          "agent": "智能体和模型",
+          "agentDescription": "在这台计算机上运行，选用小而快的模型可缩短等待时间",
+          "anAgent": "AI 智能体",
+          "consent": {
+            "cancel": "取消",
+            "confirm": "开启",
+            "description": "每次听写后，Quirky 会先把文本发送给 {{agent}} 整理，然后再插入",
+            "goesToAgent": "取决于这台计算机上的 {{agent}} 将提示词发往何处",
+            "goesToKnown": "{{company}}，经由这台计算机上的 {{agent}}，计入你的 {{plan}} 套餐用量",
+            "goesToLabel": "发送至",
+            "history": "智能体可能会在自己的历史记录中保留转录文本。",
+            "notSent": "音频、文件或屏幕上的内容",
+            "notSentLabel": "不会发送",
+            "sent": "听写文本、你的词汇和你的指令",
+            "sentLabel": "会发送",
+            "title": "开启 AI 整理？",
+            "wait": "文本会延迟几秒插入",
+            "waitLabel": "等待"
+          },
+          "correctionWord": "更正词",
+          "correctionWordDescription": "说出这个词即可撤回刚说的内容：“四点，{{word}}，五点”",
+          "correctionWordOff": "无",
+          "description": "在文本插入前修正标点和数字，并处理口头更正，仅将文本发送给 {{agent}}，从不发送音频",
+          "instructions": {
+            "builtIn": "内置：修正标点和数字，处理口头更正，保留我的措辞",
+            "cancel": "取消",
+            "custom": "你的自定义指令",
+            "edit": "编辑",
+            "emptyHint": "留空则使用内置指令",
+            "label": "指令",
+            "reset": "重置",
+            "save": "保存"
+          },
+          "label": "AI 整理",
+          "noAgent": "没有可运行 AI 整理的智能体，请在下方选择一个",
+          "saveFailed": "无法保存 AI 整理设置",
+          "title": "整理",
+          "recipeDescription": "整理听写文本中的标点、数字和口头更正。"
+        },
+        "dictation": {
+          "downloading": "{{model}} 下载完成后即可使用",
+          "label": "听写",
+          "needsUpdate": "在下方更新 {{model}} 以继续听写",
+          "noModel": "在下方下载一个语音模型即可开始，模型在这台电脑上运行，音频不会离开这里",
+          "off": "开启后，可在任意面板中按 {{shortcut}} 听写",
+          "ready": "在任意面板中按 {{shortcut}}"
+        },
+        "dictationLanguage": {
+          "alwaysUses": "你说的语言，{{model}} 始终使用{{language}}",
+          "auto": "自动检测",
+          "detectsItself": "你说的语言，{{model}} 会自动识别",
+          "rated": "你说的语言，质量按此语言评分",
+          "unsupported": "{{model}} 不支持{{language}}，因此会自动检测语言"
+        },
+        "fillerWords": {
+          "0134406785": "移除语气词",
+          "short": "去掉“嗯”和“呃”"
+        },
+        "gpu": {
+          "description": "如果听写导致电脑卡死，请关闭"
+        },
+        "input": {
+          "changeShortcut": "更改",
+          "description": "除非你另选，否则跟随系统设置",
+          "missing": "{{microphone}} 未连接，在它重新连接前使用系统默认设备",
+          "shortcut": "快捷键",
+          "title": "输入"
+        },
+        "keepLoaded": {
+          "always": "始终",
+          "description": "模型加载期间，听写会立即开始",
+          "label": "保持模型加载",
+          "never": "从不"
+        },
+        "language": {
+          "title": "语言"
+        },
+        "localOnlyNotice": "在任意面板中用说话代替打字。这些设置仅对此电脑生效，{{host}} 会保留自己的设置",
+        "micTest": {
+          "afterCleanup": "整理后 · {{agent}}，{{model}} · {{seconds}} 秒",
+          "cleaningUp": "正在整理…",
+          "cleanupFailed": "整理失败：{{reason}}",
+          "cleanupOff": "AI 整理已关闭",
+          "cleanupTimedOut": "整理超时",
+          "heardFailed": "{{model}} 无法转写这段录音",
+          "heardLabel": "{{model}} 听到的内容",
+          "heardNothing": "没有听到任何词，请大声一点",
+          "hint": "像平时听写那样说一句话",
+          "levelGood": "音量正常",
+          "levelQuiet": "声音很小，请检查麦克风或靠近一些",
+          "listening": "{{model}} 也在听…",
+          "playAgain": "再听一遍",
+          "playing": "正在回放 {{elapsed}}",
+          "recording": "正在录音 {{elapsed}} / {{limit}}",
+          "skip": "跳过",
+          "stop": "停止",
+          "test": "测试",
+          "testAgain": "重新测试",
+          "tryCleanup": "试用整理"
+        },
+        "mode": {
+          "auto": "轻按 {{shortcut}} 开始和停止，或说话时按住",
+          "hold": "按住 {{shortcut}} 时说话",
+          "label": "模式",
+          "toggle": "按 {{shortcut}} 开始，再按一次停止"
+        },
+        "modelUnload": {
+          "cloud": "云端模型在服务商的服务器上运行，因此这里不会加载任何内容"
+        },
+        "models": {
+          "about": {
+            "nemotron": "{{languages}} 种语言，包括阿拉伯语、印地语和日语",
+            "parakeetUnifiedEn": "仅限英语，说话时即时显示文字",
+            "parakeetV2": "速度快，仅支持英语，英语识别最准确",
+            "parakeetV3": "速度快，支持 {{languages}} 种欧洲语言",
+            "senseVoice": "速度快，适用于中文、日语和韩语",
+            "whisperTiny": "下载最小，适合试用听写",
+            "whisperTurbo": "语言最多（约 100 种），没有 GPU 时较慢"
+          },
+          "cloud": "云端",
+          "columnModel": "模型",
+          "columnQuality": "质量",
+          "columnSize": "大小",
+          "delete": "删除",
+          "download": "下载",
+          "downloadingProgress": "正在下载，{{done}} / {{total}} MB（{{percent}}%）",
+          "inUse": "使用中",
+          "local": "这台电脑",
+          "needsUpdate": "需要为更快的引擎下载一次",
+          "recommended": "推荐",
+          "retired": "已不再提供，删除即可释放空间",
+          "sendsToCompatible": "会把你的音频发送到你设置的服务",
+          "sendsToOpenAi": "会把你的音频发送给 OpenAI",
+          "setUpCloud": "设置",
+          "use": "使用",
+          "where": "模型运行位置"
+        },
+        "openAiCompatible": {
+          "apiKey": "API 密钥",
+          "baseUrl": "基础 URL",
+          "baseUrlPlaceholder": "https://api.groq.com/openai/v1",
+          "description": "仅在选中兼容 OpenAI 的模型时，音频才会发送到此服务，适用于 Groq、Mistral、OpenAI 和本地服务器",
+          "edit": "编辑",
+          "keyOptional": "本地服务器可不填",
+          "keySaved": "保留已保存的密钥",
+          "model": "模型",
+          "modelPlaceholder": "whisper-large-v3-turbo",
+          "removeLabel": "移除兼容 OpenAI 的服务商",
+          "rowConfigured": "已为兼容 OpenAI 的模型保存基础 URL 和模型",
+          "rowMissing": "选择兼容 OpenAI 的模型前，请先添加基础 URL 和模型",
+          "save": "保存",
+          "setUp": "设置",
+          "title": "兼容 OpenAI 的服务商",
+          "updateFailed": "无法更新服务商"
+        },
+        "pageDescription": "在任意面板中用说话代替打字",
+        "quality": {
+          "excellent": "优秀",
+          "fair": "一般",
+          "good": "良好",
+          "poor": "差",
+          "unmeasured": "未测量",
+          "unsupported": "不支持你的语言",
+          "veryGood": "很好"
+        },
+        "setup": {
+          "savedMicrophone": "你的麦克风"
+        },
+        "silenceStop": {
+          "label": "静音后停止",
+          "off": "关闭",
+          "short": "你停止说话时结束听写"
+        },
+        "vocabulary": {
+          "add": "添加",
+          "description": "按你的写法拼写的名称和代码术语，如果模型总是听错，可以加上它听成的说法",
+          "heardAs": "听成（可选）",
+          "heardAsChip": "← {{heardAs}}",
+          "heardAsLabel": "听成",
+          "personal": "个人 · {{total}}",
+          "personalScope": "在所有仓库中使用",
+          "remove": "移除 {{term}}",
+          "repo": "{{repo}} · {{total}}",
+          "repoNameHint": "将仓库名用作提示",
+          "repoNameHintDescription": "帮助识别仓库名称",
+          "repoSaveFailed": "无法保存仓库的术语，运行此仓库的主机可能需要更新 Quirky",
+          "repoScope": "仅在 {{repo}} 中听写时使用",
+          "scope": "术语范围",
+          "term": "词语或短语",
+          "title": "词汇"
+        },
+        "words": {
+          "title": "词语"
+        }
       }
     },
     "agentChildRow": {
@@ -18995,6 +19418,22 @@
         "peerWaiting": "{{agent}} 正在等待 1 个对等方",
         "peersWaiting": "{{agent}} 正在等待 {{n}} 个对等方"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "需要输入",
+      "failed": "失败"
+    },
+    "dictation": {
+      "DictationIndicator": {
+        "cleaningUp": "正在整理…",
+        "skipCleanup": "跳过润色"
+      },
+      "cleanupNotice": {
+        "dismiss": "关闭",
+        "failed": "整理失败，已按原文插入",
+        "timedOut": "整理超时，已按原文插入"
+      },
+      "stoppedAfterSilenceSeconds": "静音 {{seconds}} 秒后已停止"
     }
   },
   "dashboardPopout": {
@@ -19293,16 +19732,17 @@
       "enableError": "无法启用聊天模式。"
     },
     "voice": {
-      "demoPrompt": "查看此差异以了解边缘情况，并为您发现的任何内容添加测试。",
-      "startDictation": "开始听写",
-      "agentPromptTitle": "智能体提示",
-      "listening": "听...",
       "focusPaneInstruction": "聚焦终端、编辑器或智能体提示符，然后按",
       "startInstruction": "开始语音听写。按",
       "stopInstruction": "再次停止。",
       "unassignedInstruction": "在焦点窗格中开始语音听写之前指定听写快捷方式。",
       "settingsInstruction": "随时更改模型、听写模式或快捷方式",
-      "settingsLink": "设置 → 语音"
+      "settingsLink": "设置 → 语音",
+      "demoFirstPhrase": "在小屏幕上，结账按钮会盖住页脚",
+      "demoReply": "已在结账页脚加上支付徽标",
+      "demoSecondPhrase": "能加个测试吗？",
+      "demoTabTitle": "结账页脚",
+      "demoUserPrompt": "加上支付徽标"
     },
     "sessionSearch": {
       "ageHours": "2小时",
@@ -19769,6 +20209,23 @@
       "body": "此计算机上的后台工作已停滞。输入和新终端可能无法工作。重新启动终端服务会结束其正在运行的终端和命令。",
       "review": "查看重新启动选项",
       "title": "终端服务可能需要重新启动"
+    },
+    "recentImages": {
+      "setting": "粘贴和拖放图片预览",
+      "settingDescription": "粘贴或拖放本地图片后，在窗格标题栏显示最近的图片。",
+      "pasted": "已粘贴的图片",
+      "open": "打开预览",
+      "copyPath": "复制路径",
+      "copied": "已复制"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "上传已完成，但无法将路径粘贴到终端。",
+      "copyUploadedPaths": "复制路径",
+      "copyUploadedPathsFailed": "无法复制已上传的路径。"
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "已按其他窗口调整大小",
+      "fitHere": "在此适配"
     }
   },
   "fileSearch": {
@@ -20077,5 +20534,83 @@
   },
   "chatProvider": {
     "tabTitle": "聊天"
+  },
+  "resourceManager": {
+    "pty": {
+      "bound": "有标签页",
+      "unbound": "无标签页",
+      "unavailable": "不可用",
+      "ownerPresent": "存在",
+      "ownerAbsent": "不存在",
+      "ownerUnknown": "未知",
+      "sessionId": "Quirky 会话 ID",
+      "incarnation": "实例化",
+      "workspace": "工作区",
+      "cwd": "最近报告的 cwd",
+      "binding": "标签页",
+      "agentOwnership": "智能体所有权证据",
+      "observationTime": "观测时间",
+      "pid": "PID",
+      "idCopied": "已复制 Quirky 会话 ID",
+      "copyFailed": "无法复制 Quirky 会话 ID",
+      "detailsNamed": "{{terminal}} 的详情",
+      "goToTerminal": "转到终端",
+      "copyId": "复制 Quirky 会话 ID",
+      "refreshBeforeEnd": "刷新 PTY 之前无法结束。",
+      "endUnsupported": "此终端无法结束。其主机不支持所需的安全检查。请从其标签页或在其主机上关闭。",
+      "checkingTabs": "正在检查标签页…",
+      "endTitle": "结束 {{terminal}}？",
+      "endDescription": "这会结束该终端及其子进程。未保存的工作可能会丢失。",
+      "lastProcess": "最后看到的进程：{{process}}",
+      "cancel": "取消",
+      "ending": "正在结束…",
+      "end": "结束终端",
+      "unassigned": "未分配",
+      "thisComputer": "此计算机",
+      "localOwnedCount_one": "此计算机上有 {{count}} 个 Quirky PTY",
+      "localOwnedCount_other": "此计算机上有 {{count}} 个 Quirky PTY",
+      "withoutTab": "{{count}} 个无标签页",
+      "observedTime": "最后观测于 {{time}}",
+      "failed": "无法验证：无法刷新本地终端。显示的是最近观测到的终端。",
+      "retry": "重试",
+      "loading": "正在加载终端…",
+      "noLocalPtys": "没有本地 Quirky PTY",
+      "openNamed": "打开 {{terminal}}",
+      "endNamed": "结束 {{terminal}}",
+      "endShort": "结束",
+      "endHint": "结束此终端及其子进程。",
+      "claimed": "智能体现在拥有此终端。请刷新后重试。",
+      "attached": "现在有客户端连接到此终端。请刷新后重试。",
+      "unverifiableEnd": "无法验证：主机无法确认结果。终端可能仍在运行。"
+    },
+    "resources": "资源",
+    "ptys": "PTY",
+    "localDaemonScope": "这会影响此计算机上的终端。",
+    "countUnavailable": "终端数量不可用",
+    "openToObserve": "打开“资源”以观察终端会话。",
+    "refresh": "刷新",
+    "restartLocal": "重启本地守护进程",
+    "killAllLocal": "终止所有本地会话",
+    "killFailed": "无法结束该终端。保留最近观测到的会话。"
+  },
+  "speechModelUpdate": {
+    "cancel": "取消",
+    "pill": {
+      "cancelDownload": "取消下载",
+      "deleteFailed": "无法删除 {{model}}",
+      "deleteOld": "删除旧模型",
+      "dismiss": "关闭",
+      "downloading": "正在设置语音输入",
+      "downloadingTooltip": "{{done}} / {{size}} MB",
+      "failed": "下载已中断。请检查网络连接",
+      "install": "安装",
+      "installTooltip": "一次性下载 · {{size}} MB",
+      "ready": "语音输入已就绪。按 <kbd></kbd>",
+      "readyNoShortcut": "语音输入已就绪",
+      "retiredNotice": "语音输入已改用更快的语音模型",
+      "tryAgain": "重试",
+      "updateNotice": "更快的语音输入已可安装"
+    },
+    "update": "更新"
   }
 }

@@ -62,6 +62,14 @@ export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    title: translate('editor.gitBlame.inlineTitle', 'Inline git blame'),
+    description: translate(
+      'editor.gitBlame.inlineDescription',
+      'Show who last changed the cursor line next to the code.'
+    ),
+    keywords: ['git', 'blame', 'author', 'commit']
+  },
+  {
     title: translate(
       'auto.components.settings.general.search.collapseUnchanged',
       'Collapse Unchanged Regions'

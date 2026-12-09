@@ -1,4 +1,168 @@
 {
+  "agentCliUpdate": {
+    "title": "Agent CLI updates",
+    "updating": "Updating agent CLIs",
+    "updatingAgent": "Updating {{agent}}…",
+    "thisComputer": "This computer",
+    "offline": "Offline",
+    "none": "No agent CLI updates available.",
+    "update": "Update",
+    "running": "Updating…",
+    "retry": "Retry",
+    "instructions": "Instructions",
+    "copy": "Copy",
+    "copyFailed": "Could not copy the update command.",
+    "timedOut": "The updater did not finish in time.",
+    "unverified": "Could not verify the installed version after the update.",
+    "busy": "Another CLI is updating on this host.",
+    "unavailable": "This CLI can no longer update here. Check its install.",
+    "failed": "The CLI update could not finish.",
+    "updated": "{{agent}} is up to date on {{host}}",
+    "updatedVersion": "{{agent}} updated on {{host}}",
+    "failedOnHost": "{{agent}} update did not finish on {{host}}"
+  },
+  "scmBranch": {
+    "changing": "Changing branch…",
+    "create": "Create branch {{branch}}",
+    "current": "Current branch",
+    "detached": "Detached HEAD",
+    "empty": "No matching branches.",
+    "loading": "Loading branches…",
+    "local": "Local branches",
+    "remote": "Remote branches",
+    "search": "Search or enter a new branch",
+    "switch": "Switch branch: {{branch}}",
+    "updateHost": "Update the workspace host to switch branches safely."
+  },
+  "scmFolder": {
+    "allRepositories": "All repositories",
+    "attachmentChanged": "This worktree is no longer attached to the folder.",
+    "changeCount": "Changes: {{total}}",
+    "commit": "Commit",
+    "commitMessage": "Commit message",
+    "detection": "Finding Git repositories…",
+    "empty": "No Git repositories or attached worktrees.",
+    "hostUnresolved": "The folder workspace host could not be resolved.",
+    "loadingChanges": "Loading changes…",
+    "operationInProgress": "Git operation in progress: {{operation}}",
+    "refreshRepositories": "Refresh repositories",
+    "refreshRepository": "Refresh repository",
+    "removeFromParent": "Remove from Parent",
+    "repositoryCommitMessage": "Commit message for {{repository}}",
+    "revertHint": "After staging the resolutions, run git revert --continue in the repository terminal. To cancel, run git revert --abort.",
+    "selectRepository": "Select repository",
+    "sourceControl": "Folder Source Control",
+    "stage": "Stage",
+    "staged": "Staged",
+    "unavailable": "Folder workspace unavailable.",
+    "unstage": "Unstage"
+  },
+  "scmGraph": {
+    "actions": "Commit actions",
+    "allRefs": "All refs",
+    "binaryFile": "Binary file changed.",
+    "branches": "Branches",
+    "cancel": "Cancel",
+    "cherryPick": "Cherry-pick commit",
+    "cherryPickDescription": "Apply this commit to the branch below.",
+    "cherryPickTitle": "Cherry-pick commit?",
+    "commits": "Commits",
+    "currentBranch": "Current branch: {{branch}}",
+    "detach": "Check out commit",
+    "detachDescription": "This detaches HEAD without moving the branch.",
+    "detachTitle": "Check out commit?",
+    "detachedAt": "Detached HEAD: {{revision}}",
+    "details": "Commit details",
+    "empty": "No commits in this history.",
+    "filterByRef": "Filter Git Graph by ref",
+    "headChanged": "HEAD changed. Refresh Source Control before trying again.",
+    "headReadChanged": "HEAD changed while it was being read. Refresh and try again.",
+    "history": "Commit history",
+    "historyLimit": "This view reached its history limit. Select a ref to narrow the results.",
+    "hostUnresolved": "Git Graph cannot resolve this workspace’s host.",
+    "loading": "Loading commits…",
+    "loadingDiff": "Loading diff…",
+    "loadingFiles": "Loading changed files…",
+    "noFiles": "No changed files.",
+    "noOptions": "No matches.",
+    "oldHostHistory": "Only current-branch history is available on older hosts.",
+    "open": "Open Git Graph",
+    "refresh": "Refresh",
+    "refreshGraph": "Refresh Git Graph",
+    "remoteBranches": "Remote branches",
+    "repositoryTitle": "Git Graph · {{repository}}",
+    "revert": "Revert commit",
+    "revertDescription": "Create a new commit undoing these changes on the branch below.",
+    "revertTitle": "Revert commit?",
+    "running": "Running…",
+    "searchOptions": "Search…",
+    "snapshotExpired": "This Git Graph snapshot expired. Refresh Git Graph to continue.",
+    "tags": "Tags",
+    "title": "Git Graph",
+    "updateHost": "Update the workspace host to use this Source Control action."
+  },
+  "scmPaused": {
+    "abortCherryPick": "Abort cherry-pick",
+    "abortCherryPickTitle": "Abort cherry-pick?",
+    "abortMerge": "Abort merge",
+    "abortMergeTitle": "Abort merge?",
+    "abortRebase": "Abort rebase",
+    "abortRebaseTitle": "Abort rebase?",
+    "abortRevert": "Abort revert",
+    "abortRevertTitle": "Abort revert?",
+    "abortWarning": "Aborting can discard conflict resolutions made during this operation.",
+    "acceptDeletion": "Accept deletion",
+    "acceptDeletionTitle": "Accept deletion?",
+    "acceptDeletionWarning": "This deletes {{path}}, stages the deletion, and discards the changes to that file.",
+    "actionBusy": "Operation in progress…",
+    "actionFailed": "Git action failed",
+    "actions": "Paused operation actions",
+    "bisectHint": "Run git bisect reset in the terminal to end the bisect.",
+    "bisectInProgress": "Bisect in progress",
+    "bisectName": "Bisect",
+    "cherryPickName": "Cherry-pick",
+    "cherryPickPaused": "Cherry-pick paused",
+    "cherryPicking": "Cherry-picking",
+    "completeMerge": "Complete merge",
+    "continueCherryPick": "Continue cherry-pick",
+    "continueRebase": "Continue rebase",
+    "continueRevert": "Continue revert",
+    "edited": "The working file differs from the modified version in Git. Keep the file or resolve it in the terminal.",
+    "keepFile": "Keep file",
+    "legacyAbortWarning": "This host can only abort the operation currently in progress. Aborting can discard conflict resolutions.",
+    "mergeName": "Merge",
+    "mergePaused": "Merge paused",
+    "merging": "Merging",
+    "multiplePaths": "Only a single conflicted file can be resolved.",
+    "notDeleteModify": "This file no longer has a delete/modify conflict.",
+    "operationChanged": "The Git operation changed. Review its current state before trying again.",
+    "rebaseName": "Rebase",
+    "rebasePaused": "Rebase paused",
+    "rebasing": "Rebasing",
+    "replaced": "The conflicted path has been replaced. Resolve it directly in Git.",
+    "resolveWithAi": "Resolve with AI",
+    "revertName": "Revert",
+    "revertPaused": "Revert paused",
+    "reverting": "Reverting",
+    "reviewConflicts": "Review conflicts",
+    "sequencerHint": "Run git status in the terminal for the continue or abort command.",
+    "sequencerInProgress": "Git sequence in progress",
+    "sequencerName": "Git sequence",
+    "submodule": "Resolve submodule conflicts directly in Git.",
+    "unresolved": "Resolve and stage the remaining conflicts before continuing.",
+    "unresolvedCount": "{{total}} unresolved",
+    "unsupportedHost": "This host does not support this action. Use Git in the workspace terminal."
+  },
+  "reviewLayout": {
+    "diffOptions": "Diff options",
+    "wrapLines": "Wrap lines",
+    "showWhitespaceChanges": "Show whitespace changes",
+    "loadingDescription": "Loading description",
+    "loadingConversation": "Loading conversation",
+    "loadingFiles": "Loading changed files",
+    "loadingChecks": "Loading checks",
+    "noUncommittedChanges": "No uncommitted changes."
+  },
   "csv": {
     "detectingDelimiter": "Detecting delimiter…",
     "indexProgress": "Indexing CSV… {{percent}}%",
@@ -168,6 +332,15 @@
     }
   },
   "editor": {
+    "gitBlame": {
+      "inlineDescription": "Show who last changed the cursor line next to the code.",
+      "inlineTitle": "Inline git blame",
+      "openCommit": "Open commit: {{summary}}",
+      "openCommitFailed": "Failed to load commit diff",
+      "statusDescription": "Show who last changed the cursor line in the status bar.",
+      "statusTitle": "Git blame",
+      "uncommitted": "Uncommitted changes"
+    },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
       "openAnyway": "Open anyway"
@@ -315,6 +488,10 @@
         "openManageSessions": "Open Manage Sessions",
         "administratorSearchDescription": "See Quirky’s Windows permissions or restart with administrator approval.",
         "administratorApproval": "Windows will ask for approval. Use your usual account."
+      },
+      "wordSeparators": {
+        "description": "Characters treated as word boundaries for double-click selection, including space.",
+        "noSpaceHint": "No space included — double-click will select across spaces."
       }
     },
     "appearance": {
@@ -1063,7 +1240,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "Could not launch {{value0}} in a new terminal.",
-                "a5a1f7033f": "Your {{value0}} wasn't sent — paste it once the agent is ready."
+                "a5a1f7033f": "Your {{value0}} wasn't sent — paste it once the agent is ready.",
+                "agentExited": "The agent exited before your prompt was sent.",
+                "copy": "Copy"
               }
             }
           },
@@ -3629,6 +3808,7 @@
             "retry": "Retry",
             "retrying": "Retrying…",
             "retryUnavailable": "Retry could not reconnect yet. Try again shortly.",
+            "copyErrorDetails": "Copy error details",
             "openNewTerminal": "Open new terminal",
             "a7e2fd2699": "file an issue",
             "5c8ce20be6": "If this persists, please",
@@ -3676,8 +3856,11 @@
             "copyLinkFailed": "Failed to copy link",
             "downloadOpenWithDefaultApp": "Download & open with default app",
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
-            "openInThisGroup": "Open in this group",
-            "openInThisGroupRefused": "Couldn't open {{value0}} in this group"
+            "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
+            "openInNewTab": "Open in new tab",
+            "copyFilePath": "Copy file path",
+            "copiedFilePath": "Copied file path",
+            "copyFilePathFailed": "Failed to copy file path"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Open Disk Space Analyzer",
@@ -5628,7 +5811,8 @@
           "95bf974a1a": "{{value0}} script",
           "9e52effffd": "New {{value0}} script",
           "e4a51dc4b3": "Run {{value0}} from {{value1}}?",
-          "02b0ede5ad": "{{value0}}'s {{value1}} changed — run the new version?"
+          "02b0ede5ad": "{{value0}}'s {{value1}} changed — run the new version?",
+          "sharedArchiveFolder": "This script runs in the folder shared by all workspaces for this project:"
         },
         "PendingWorktreeRow": {
           "af21e953d1": "Cancel worktree creation",
@@ -8100,23 +8284,23 @@
           "d3756cf5bc": "disabled"
         },
         "OpenAiTranscriptionKeyDialog": {
-          "fa83512e48": "Save Key",
-          "07b26f2742": "Clear Key",
           "d246b2bdb3": "Local runtime keys are stored in ~/.quirky using Electron encrypted storage when available.",
           "c3380e4ca5": "sk-...",
           "2f797018f0": "API key configured",
-          "16015322f9": "API Key",
           "07ed3e512e": "Audio is sent to OpenAI only when an OpenAI speech model is selected.",
-          "439e91879e": "OpenAI Transcription"
+          "bce1b6d18a": "Save key",
+          "be6c3f2eba": "Clear key",
+          "bf1ff9c891": "OpenAI transcription",
+          "c3dfb3840e": "API key"
         },
         "OpenAiTranscriptionSettingsRow": {
           "85c589cd61": "Add API key",
           "ae2df8f511": "Disconnect OpenAI API key",
           "a622bc3b37": "Replace key",
           "3b0ab3fc0b": "Connected",
-          "27e0cb656d": "OpenAI Transcription",
           "893790e13b": "Add an OpenAI API key before selecting cloud speech-to-text models.",
-          "b59b9b2b51": "API key configured for cloud speech-to-text models."
+          "b59b9b2b51": "API key configured for cloud speech-to-text models.",
+          "ff28e99b54": "OpenAI transcription"
         },
         "OpenInMenuSetting": {
           "03b00b1f64": "Custom app",
@@ -9079,7 +9263,6 @@
           "a016ffbeed": "Auto uses Windows PowerShell now and switches to PowerShell 7+ when installed.",
           "5ed5c95344": "Choose between Windows PowerShell and PowerShell 7+ for new terminal panes.",
           "3d88af864d": "Choose whether the PowerShell shell option launches Windows PowerShell or PowerShell 7+ for new terminal panes.",
-          "8a956cc91e": "Characters treated as word boundaries for double-click selection.",
           "4bebcc2b2c": "Word Separators",
           "12e06178fa": "rows",
           "907b0b9d3e": "Custom",
@@ -9105,7 +9288,7 @@
           "902f5dee1f": "Copy on Select",
           "9129b7e805": "Hovering a terminal pane activates it without needing to click.",
           "8eefeaa3da": "Focus Follows Mouse",
-          "96fe15def8": "Mouse and clipboard behavior for terminal panes.",
+          "96fe15def8": "Scrolling, mouse, and clipboard behavior for terminal panes.",
           "45721f3e67": "Terminal Interaction",
           "9c0b1c1792": "On",
           "c1fc9e9444": "GPU Acceleration",
@@ -9293,32 +9476,24 @@
         "VoicePane": {
           "6fa734ed95": "Delete {{value0}}",
           "68de13f72c": "Failed to delete model.",
-          "1ba81c0ff0": "recommended",
           "cfde55c7b0": "Failed to download model.",
-          "43fd4f454b": "Speech Model",
           "ba4a900d1d": "Dictation Mode",
-          "0121960365": "Enable Voice Dictation",
           "62d2a84d31": "Failed to clear OpenAI API key",
           "37aba8bb63": "OpenAI API key cleared",
           "8572bbb537": "Failed to save OpenAI API key",
           "506df81ba6": "OpenAI API key saved",
           "91980ce124": "{{value0}} MB",
           "61a16c8141": "Extracting...",
-          "b6536a1d12": "extracting",
-          "8f4d2a51d7": "offline",
-          "d504ab05f0": "streaming",
-          "fbe5990716": "Select Model",
-          "e24f7d43d2": "Select a speech model. Local models run offline; cloud models require an API key.",
           "174da92062": "Hold",
           "118b3c2dee": "Toggle",
-          "901985625d": "toggle",
           "ad5d036ecc": "Could not request microphone permission. Voice dictation was not enabled.",
           "f9a9cf6928": "Microphone permission is required before enabling voice dictation.",
           "1eac933202": "Opened macOS Privacy & Security. Enable dictation again after granting access.",
           "cd9fe37556": "Microphone permission granted",
           "openAiKeyName": "Your OpenAI transcription key",
-          "dictationShortcutDescription": "Press {{shortcut}} to dictate text into any focused pane.",
-          "dictationModesDescription": "Toggle: press {{shortcut}} once to start, again to stop. Hold: dictate while {{shortcut}} is held."
+          "c5ea32143e": "Speech model",
+          "dictationModeAuto": "Auto",
+          "speechGpuLabel": "Use GPU"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "Remove {{value0}}",
@@ -11145,26 +11320,49 @@
               "080202facb": "model",
               "7640ed9848": "voice",
               "56defcd6c3": "Select a local or cloud speech-to-text model to use for dictation.",
-              "7e62cd7c41": "Speech Model",
               "931b1a9e53": "push to talk",
               "064a9bd94a": "hold",
               "6fa48bcd41": "toggle",
               "d86f5600da": "mode",
               "089d31a45b": "dictation",
               "748b33e531": "Toggle or hold-to-talk dictation behavior.",
-              "6a3abb4338": "Dictation Mode",
               "e360027a65": "microphone",
               "698376a38d": "Master toggle for voice dictation features.",
-              "20574cbc72": "Enable Voice Dictation",
               "322d457a0d": "transcription",
               "dcc7846641": "Configure the OpenAI API key used for cloud speech-to-text models.",
-              "ebfd0b32e5": "OpenAI Transcription",
               "microphoneTitle": "Microphone",
               "microphoneDescription": "Choose which input device voice dictation uses.",
               "micInput": "input",
               "micDevice": "device",
               "micAirpods": "airpods",
-              "micDefault": "system default"
+              "micDefault": "system default",
+              "7f5a2416a6": "Speech model",
+              "9d83747eae": "Dictation language",
+              "c7a7eaa0da": "Remove filler words",
+              "cleanupDescription": "Fix punctuation, numbers and spoken corrections with your agent before text lands.",
+              "cleanupKeyword": "correction word",
+              "cleanupScratchKeyword": "scratch that",
+              "d0c230c061": "Dictation mode",
+              "dictationLanguageDescription": "Tell the speech model which language you speak.",
+              "dictationLanguageKeyword": "language",
+              "dictationTitle": "Dictation",
+              "ffaa3efe7c": "OpenAI transcription",
+              "fillerWordsDescription": "Drop “um”, “uh” and similar sounds from dictated text.",
+              "fillerWordsKeyword": "filler words",
+              "gpuKeyword": "graphics card",
+              "keepLoadedTitle": "Keep model loaded",
+              "modelMemoryKeyword": "memory",
+              "modelUnloadDescription": "Choose when the on-device speech model is unloaded from memory.",
+              "modelUnloadKeyword": "unload",
+              "shortcutDescription": "The key that starts dictation.",
+              "shortcutKeyword": "keyboard",
+              "shortcutTitle": "Shortcut",
+              "silenceStopDescription": "Choose how long dictation keeps listening when you stop talking.",
+              "silenceStopKeyword": "silence",
+              "silenceStopTitle": "Stop after silence",
+              "vocabularyDescription": "Names and code terms dictation spells your way, for you or for one repo.",
+              "vocabularyKeyword": "dictionary",
+              "vocabularyTitle": "Vocabulary"
             }
           }
         },
@@ -12172,7 +12370,6 @@
           "systemDefault": "System default",
           "unavailable": "unavailable",
           "label": "Microphone",
-          "description": "Input device used for voice dictation. System default follows the OS microphone setting.",
           "accessHint": "Allow microphone access to list input devices.",
           "allowAccess": "Allow access",
           "noMicrophoneFound": "No microphone was found. Connect one, then try again.",
@@ -12767,6 +12964,10 @@
           "sourceShell": "Login shell",
           "sourceUnset": "Not set",
           "added": "added"
+        },
+        "SettingsSearchableSelect": {
+          "noMatches": "No matches.",
+          "searchLanguages": "Search languages…"
         }
       },
       "right": {
@@ -13144,7 +13345,6 @@
             "812cb992ee": "Open on {{value0}}",
             "eef5446523": "{{value0}} #{{value1}} is already open",
             "0453ca3a9a": "{{value0}} created, but Quirky could not refresh it yet.",
-            "f99560ab29": "Abort {{value0}} failed",
             "eae7a1da5f": "Failed to clear notes.",
             "657e0c90ad": "{{value0}} note{{value1}}",
             "df5040e3c3": "Unstage",
@@ -15421,7 +15621,6 @@
           },
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "Paste is too large for emulator keyboard input.",
-            "unsupportedPasteText": "Emulator keyboard paste supports US keyboard text only.",
             "pasteTargetUnavailable": "Emulator keyboard paste failed because the device is not ready."
           }
         }
@@ -16231,21 +16430,41 @@
       "dictation": {
         "DictationController": {
           "de136f1199": "Speech error: {{value0}}",
-          "7afff43472": "Dictation finished, but no text field was focused.",
           "55127a3706": "Dictation failed: {{value0}}",
           "bb7f599ee7": "Open Settings",
           "2d5b9fabf9": "Microphone access denied. Grant access in system settings, then restart Quirky.",
           "5d2c3e7ae3": "No speech detected.",
           "micFallback": "Selected microphone unavailable. Using system default.",
-          "micDisconnected": "Microphone disconnected. Dictation stopped."
+          "micDisconnected": "Microphone disconnected. Dictation stopped.",
+          "cloudLimitReached": "Dictation stopped at the 10-minute cloud limit.",
+          "disabled": "Voice dictation is disabled. Enable it in Settings > Voice.",
+          "modelNeedsUpdate": "Your speech model needs an update to keep working. Update it to the faster version in Settings > Voice.",
+          "noModel": "No speech model selected. Download one in Settings > Voice.",
+          "notReady": "Speech model not ready. Download it in Settings > Voice.",
+          "retryUnmatched": "Retry couldn't tell which words were already typed, so it inserted them all.",
+          "unknownModel": "Selected model is no longer available. Please choose another in Settings > Voice."
         },
         "DictationIndicator": {
-          "335e1bc6cb": "Stop dictation",
-          "7f3660a7ba": "Starting mic…",
-          "f082d0cb9d": "Processing…",
-          "3de5a129e7": "Listening",
           "4977162383": "Too loud",
-          "25f2b7a6a5": "Speaking"
+          "cancel": "Cancel",
+          "entersWhenLanded": "Presses Enter when the text lands",
+          "finish": "Finish",
+          "finishing": "Finishing…",
+          "listening": "Listening…",
+          "oneMinuteLeft": "One minute left.",
+          "sendsWhenLanded": "Sends when the text lands"
+        },
+        "DictationPillFailure": {
+          "discard": "Discard recording",
+          "modelFailed": "Speech model couldn't load.",
+          "openSettings": "Open settings",
+          "retry": "Retry",
+          "transcribeFailed": "Couldn't transcribe. Recording kept."
+        },
+        "dictation-transcript-delivery": {
+          "copiedAfterFailedInsert": "Dictation couldn't be inserted, so it was copied to the clipboard.",
+          "copiedWithoutTarget": "No text field was focused, so dictation was copied to the clipboard.",
+          "lost": "Dictation couldn't be inserted or copied."
         }
       },
       "dashboard": {
@@ -19193,14 +19412,17 @@
       "TerminalContextMenu": {
         "copySessionId": "Copy Session ID",
         "copySessionIdSuccess": "Session ID copied",
-        "copySessionIdError": "Unable to copy session ID"
+        "copySessionIdError": "Unable to copy session ID",
+        "copySessionIdUnavailable": "No session ID to copy"
       }
     },
     "settings": {
       "TerminalInteraction": {
         "copyTrimsGutter": "Trim Gutter on Copy",
         "copyTrimsGutterDescription": "Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.",
-        "copyOnSelectDescription": "Automatically copy text you select in a terminal or chat to the clipboard."
+        "copyOnSelectDescription": "Automatically copy text you select in a terminal or chat to the clipboard.",
+        "scrollOnUserInput": "Scroll to Bottom on Input",
+        "scrollOnUserInputDescription": "Typing or pasting while scrolled up jumps to the latest output. Turn off to keep your place."
       },
       "terminal": {
         "clipboard": {
@@ -19215,6 +19437,18 @@
             "whitespace": "whitespace",
             "spaces": "spaces"
           }
+        },
+        "search": {
+          "bold": "bold",
+          "bright": "bright",
+          "ansi": "ansi",
+          "typing": "typing",
+          "input": "input",
+          "jump": "jump",
+          "bottom": "bottom",
+          "scrollback": "scrollback",
+          "snap": "snap",
+          "position": "position"
         }
       },
       "nativeChat": {
@@ -19358,6 +19592,215 @@
         "badgeKeySealed": "Key encrypted",
         "codexDelivery": "Give these servers to Codex terminals",
         "codexDeliveryHint": "Codex panes that get them run without the shared Codex app-server."
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "Bold text in bright colors",
+        "boldBrightDescription": "Draw bold text in the bright variant of the eight base ANSI colors. Turn off to keep them in their normal colors."
+      },
+      "notifications": {
+        "server": {
+          "fallbackHost": "this server"
+        }
+      },
+      "voice": {
+        "advanced": {
+          "title": "Advanced"
+        },
+        "cleanup": {
+          "agent": "Agent and model",
+          "agentDescription": "Runs on this computer. A small, fast model keeps the wait short.",
+          "anAgent": "an AI agent",
+          "consent": {
+            "cancel": "Cancel",
+            "confirm": "Turn on",
+            "description": "After each dictation, Quirky sends the text to {{agent}} to tidy it before it lands.",
+            "goesToAgent": "Wherever {{agent}} on this computer is set up to send prompts.",
+            "goesToKnown": "{{company}}, through {{agent}} on this computer. Counts toward your {{plan}} plan.",
+            "goesToLabel": "Goes to",
+            "history": "The agent may keep the transcript in its own history.",
+            "notSent": "Audio, files, or what’s on screen.",
+            "notSentLabel": "Not sent",
+            "sent": "The dictated text, your vocabulary and your instructions.",
+            "sentLabel": "Sent",
+            "title": "Turn on AI cleanup?",
+            "wait": "Text lands a few seconds later.",
+            "waitLabel": "Wait"
+          },
+          "correctionWord": "Correction word",
+          "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
+          "correctionWordOff": "None",
+          "description": "Fixes punctuation, numbers and spoken corrections before text lands. Sends the text to {{agent}}, never audio.",
+          "instructions": {
+            "builtIn": "Built-in: fix punctuation, numbers and corrections. Keep my wording.",
+            "cancel": "Cancel",
+            "custom": "Your own instructions.",
+            "edit": "Edit",
+            "emptyHint": "Leave empty for the built-in ones.",
+            "label": "Instructions",
+            "reset": "Reset",
+            "save": "Save"
+          },
+          "label": "AI cleanup",
+          "noAgent": "No agent can run AI cleanup. Pick one below.",
+          "saveFailed": "Could not save AI cleanup.",
+          "title": "Cleanup",
+          "recipeDescription": "Clean up punctuation, numbers, and spoken corrections in dictated text."
+        },
+        "dictation": {
+          "downloading": "Works once {{model}} finishes downloading.",
+          "label": "Dictation",
+          "needsUpdate": "Update {{model}} below to keep dictating.",
+          "noModel": "Download a speech model below to start. It runs on this computer, so your audio stays here.",
+          "off": "Turn on to dictate with {{shortcut}} in any pane.",
+          "ready": "Press {{shortcut}} in any pane."
+        },
+        "dictationLanguage": {
+          "alwaysUses": "The language you speak. {{model}} always uses {{language}}.",
+          "auto": "Auto-detect",
+          "detectsItself": "The language you speak. {{model}} detects it by itself.",
+          "rated": "The language you speak. Quality is rated for it.",
+          "unsupported": "{{model}} doesn't support {{language}}, so it detects the language itself."
+        },
+        "fillerWords": {
+          "0134406785": "Remove filler words",
+          "short": "Drops “um” and “uh”."
+        },
+        "gpu": {
+          "description": "Turn off if dictation freezes your computer."
+        },
+        "input": {
+          "changeShortcut": "Change",
+          "description": "Follows your system setting unless you pick one.",
+          "missing": "{{microphone}} isn’t connected. Using the system default until it’s back.",
+          "shortcut": "Shortcut",
+          "title": "Input"
+        },
+        "keepLoaded": {
+          "always": "Always",
+          "description": "Dictation starts at once while it’s loaded.",
+          "label": "Keep model loaded",
+          "never": "Never"
+        },
+        "language": {
+          "title": "Language"
+        },
+        "localOnlyNotice": "Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own.",
+        "micTest": {
+          "afterCleanup": "After cleanup · {{agent}}, {{model}} · {{seconds}} s",
+          "cleaningUp": "Cleaning up…",
+          "cleanupFailed": "Cleanup failed: {{reason}}",
+          "cleanupOff": "AI cleanup is off.",
+          "cleanupTimedOut": "Cleanup took too long.",
+          "heardFailed": "{{model}} couldn’t transcribe the recording.",
+          "heardLabel": "{{model}} heard",
+          "heardNothing": "No words. Try speaking louder.",
+          "hint": "Say a sentence the way you normally dictate.",
+          "levelGood": "Level looks good",
+          "levelQuiet": "Very quiet. Check the microphone or move closer.",
+          "listening": "{{model}} is listening too…",
+          "playAgain": "Play again",
+          "playing": "Playing back {{elapsed}}",
+          "recording": "Recording {{elapsed}} of {{limit}}",
+          "skip": "Skip",
+          "stop": "Stop",
+          "test": "Test",
+          "testAgain": "Test again",
+          "tryCleanup": "Try cleanup"
+        },
+        "mode": {
+          "auto": "Tap {{shortcut}} to start and stop, or hold it while you talk.",
+          "hold": "Talk while you hold {{shortcut}}.",
+          "label": "Mode",
+          "toggle": "Press {{shortcut}} to start, and again to stop."
+        },
+        "modelUnload": {
+          "cloud": "Cloud models run on the provider’s servers, so nothing stays loaded here."
+        },
+        "models": {
+          "about": {
+            "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese.",
+            "parakeetUnifiedEn": "English only. Words appear as you speak.",
+            "parakeetV2": "Fast. English only, and the most accurate at it.",
+            "parakeetV3": "Fast. {{languages}} European languages.",
+            "senseVoice": "Fast. For Chinese, Japanese and Korean.",
+            "whisperTiny": "Smallest download. Good for trying dictation out.",
+            "whisperTurbo": "Most languages, about 100. Slow without a GPU."
+          },
+          "cloud": "Cloud",
+          "columnModel": "Model",
+          "columnQuality": "Quality",
+          "columnSize": "Size",
+          "delete": "Delete",
+          "download": "Download",
+          "downloadingProgress": "Downloading, {{done}} of {{total}} MB ({{percent}}%)",
+          "inUse": "In use",
+          "local": "On this computer",
+          "needsUpdate": "Needs a one-time download for the faster engine.",
+          "recommended": "Recommended",
+          "retired": "No longer offered. Delete it to free up space.",
+          "sendsToCompatible": "Sends your audio to the service you set up.",
+          "sendsToOpenAi": "Sends your audio to OpenAI.",
+          "setUpCloud": "Set up",
+          "use": "Use",
+          "where": "Where models run"
+        },
+        "openAiCompatible": {
+          "apiKey": "API Key",
+          "baseUrl": "Base URL",
+          "baseUrlPlaceholder": "https://api.groq.com/openai/v1",
+          "description": "Audio goes to this service only while the OpenAI-compatible model is selected. It works with Groq, Mistral, OpenAI and local servers.",
+          "edit": "Edit",
+          "keyOptional": "Optional for local servers",
+          "keySaved": "Saved key kept",
+          "model": "Model",
+          "modelPlaceholder": "whisper-large-v3-turbo",
+          "removeLabel": "Remove OpenAI-compatible provider",
+          "rowConfigured": "Base URL and model saved for the OpenAI-compatible model.",
+          "rowMissing": "Add a base URL and model before selecting the OpenAI-compatible model.",
+          "save": "Save",
+          "setUp": "Set up",
+          "title": "OpenAI-compatible provider",
+          "updateFailed": "Could not update the provider"
+        },
+        "pageDescription": "Talk instead of typing in any pane.",
+        "quality": {
+          "excellent": "Excellent",
+          "fair": "Fair",
+          "good": "Good",
+          "poor": "Poor",
+          "unmeasured": "Not measured",
+          "unsupported": "Doesn’t support your language",
+          "veryGood": "Very good"
+        },
+        "setup": {
+          "savedMicrophone": "Your microphone"
+        },
+        "silenceStop": {
+          "label": "Stop after silence",
+          "off": "Off",
+          "short": "Ends dictation when you stop talking."
+        },
+        "vocabulary": {
+          "add": "Add",
+          "description": "Names and code terms to spell your way. Add what the model mishears it as, if it keeps getting it wrong.",
+          "heardAs": "Heard as (optional)",
+          "heardAsChip": "← {{heardAs}}",
+          "heardAsLabel": "Heard as",
+          "personal": "Personal · {{total}}",
+          "personalScope": "Used in every repo.",
+          "remove": "Remove {{term}}",
+          "repo": "{{repo}} · {{total}}",
+          "repoNameHint": "Use the repo name as a hint",
+          "repoNameHintDescription": "Helps recognize the repo's name.",
+          "repoSaveFailed": "Couldn't save the repo's terms. The host running this repo may need an Quirky update.",
+          "repoScope": "Only used while you dictate in {{repo}}.",
+          "scope": "Terms for",
+          "term": "Word or phrase",
+          "title": "Vocabulary"
+        },
+        "words": {
+          "title": "Words"
+        }
       }
     },
     "agentChildRow": {
@@ -20129,6 +20572,22 @@
         "newBrainstorm": "New brainstorm · {{agent}}"
       }
     },
+    "terminalPaneHeader": {
+      "needsInput": "Needs input",
+      "failed": "Failed"
+    },
+    "dictation": {
+      "DictationIndicator": {
+        "cleaningUp": "Cleaning up…",
+        "skipCleanup": "Skip cleanup"
+      },
+      "cleanupNotice": {
+        "dismiss": "Dismiss",
+        "failed": "Cleanup failed. Inserted as heard.",
+        "timedOut": "Cleanup took too long. Inserted as heard."
+      },
+      "stoppedAfterSilenceSeconds": "Stopped after {{seconds}} seconds of silence"
+    },
     "editor": {
       "formatOnSave": {
         "failed": "Could not format {{file}}. Saving without formatting: {{reason}}"
@@ -20255,16 +20714,17 @@
       "gotIt": "Got It"
     },
     "voice": {
-      "demoPrompt": "Review this diff for edge cases and add tests for anything you find.",
-      "startDictation": "Start dictation",
-      "agentPromptTitle": "Agent prompt",
-      "listening": "Listening...",
       "focusPaneInstruction": "Focus a terminal, editor, or agent prompt, then press",
       "startInstruction": "to start voice dictation. Press",
       "stopInstruction": "again to stop.",
       "unassignedInstruction": "Assign a dictation shortcut before starting voice dictation in a focused pane.",
       "settingsInstruction": "Change the model, dictation mode, or shortcut anytime in",
-      "settingsLink": "Settings → Voice"
+      "settingsLink": "Settings → Voice",
+      "demoFirstPhrase": "The checkout button overlaps the footer on small screens.",
+      "demoReply": "Added payment badges to the checkout footer.",
+      "demoSecondPhrase": "Can you add a test?",
+      "demoTabTitle": "Checkout footer",
+      "demoUserPrompt": "Add payment badges"
     },
     "sessionSearch": {
       "enableFailed": "Could not turn on session search. Try again.",
@@ -20798,7 +21258,24 @@
       "confirm": "Restart and end processes"
     },
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
-    "dockDraftHeldAfterPtySwap": "This terminal was replaced after you wrote the message, so it was not sent. Check what is running there, then send it again."
+    "dockDraftHeldAfterPtySwap": "This terminal was replaced after you wrote the message, so it was not sent. Check what is running there, then send it again.",
+    "recentImages": {
+      "setting": "Pasted and dropped image previews",
+      "settingDescription": "Show recent local images in the pane header after you paste or drop them.",
+      "pasted": "Pasted image",
+      "open": "Open preview",
+      "copyPath": "Copy path",
+      "copied": "Copied"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal.",
+      "copyUploadedPaths": "Copy paths",
+      "copyUploadedPathsFailed": "Could not copy uploaded paths."
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "Sized for another window",
+      "fitHere": "Fit here"
+    }
   },
   "fileExplorer": {
     "root": {
@@ -21624,5 +22101,83 @@
       "loading": "Start work",
       "loadingBody": "Loading the issue…"
     }
+  },
+  "resourceManager": {
+    "pty": {
+      "bound": "Has tab",
+      "unbound": "No tab",
+      "unavailable": "Unavailable",
+      "ownerPresent": "Present",
+      "ownerAbsent": "Absent",
+      "ownerUnknown": "Unknown",
+      "sessionId": "Quirky session ID",
+      "incarnation": "Incarnation",
+      "workspace": "Workspace",
+      "cwd": "Last-reported cwd",
+      "binding": "Tab",
+      "agentOwnership": "Agent ownership evidence",
+      "observationTime": "Observation time",
+      "pid": "PID",
+      "idCopied": "Quirky session ID copied",
+      "copyFailed": "Could not copy Quirky session ID",
+      "detailsNamed": "Details for {{terminal}}",
+      "goToTerminal": "Go to terminal",
+      "copyId": "Copy Quirky session ID",
+      "refreshBeforeEnd": "End is unavailable until PTYs are refreshed.",
+      "endUnsupported": "End is unavailable for this terminal. Its host does not support the required safety checks. Close it from its tab or on its host.",
+      "checkingTabs": "Checking tabs…",
+      "endTitle": "End {{terminal}}?",
+      "endDescription": "This ends the terminal and its child processes. Unsaved work may be lost.",
+      "lastProcess": "Last seen process: {{process}}",
+      "cancel": "Cancel",
+      "ending": "Ending…",
+      "end": "End terminal",
+      "unassigned": "Unassigned",
+      "thisComputer": "This computer",
+      "localOwnedCount_one": "{{count}} Quirky PTY on this computer",
+      "localOwnedCount_other": "{{count}} Quirky PTYs on this computer",
+      "withoutTab": "{{count}} without a tab",
+      "observedTime": "Last observed {{time}}",
+      "failed": "Unverifiable: local terminals could not be refreshed. Last-observed terminals are shown.",
+      "retry": "Retry",
+      "loading": "Loading terminals…",
+      "noLocalPtys": "No local Quirky PTYs",
+      "openNamed": "Open {{terminal}}",
+      "endNamed": "End {{terminal}}",
+      "endShort": "End",
+      "endHint": "End this terminal and its child processes.",
+      "claimed": "An agent now owns this terminal. Refresh before trying again.",
+      "attached": "A client is now attached to this terminal. Refresh before trying again.",
+      "unverifiableEnd": "Unverifiable: the host could not confirm the result. The terminal may still be running."
+    },
+    "resources": "Resources",
+    "ptys": "PTYs",
+    "localDaemonScope": "This affects terminals on this computer.",
+    "countUnavailable": "terminal count unavailable",
+    "openToObserve": "Open Resources to observe terminal sessions.",
+    "refresh": "Refresh",
+    "restartLocal": "Restart local daemon",
+    "killAllLocal": "Kill all local sessions",
+    "killFailed": "The terminal could not be ended. Last-observed sessions are retained."
+  },
+  "speechModelUpdate": {
+    "cancel": "Cancel",
+    "pill": {
+      "cancelDownload": "Cancel download",
+      "deleteFailed": "Failed to delete {{model}}.",
+      "deleteOld": "Delete old model",
+      "dismiss": "Dismiss",
+      "downloading": "Setting up dictation",
+      "downloadingTooltip": "{{done}} of {{size}} MB",
+      "failed": "Download stopped. Check your connection.",
+      "install": "Install",
+      "installTooltip": "One-time download · {{size}} MB",
+      "ready": "Dictation is ready. Press <kbd></kbd>",
+      "readyNoShortcut": "Dictation is ready.",
+      "retiredNotice": "Dictation moved to a faster speech model",
+      "tryAgain": "Try again",
+      "updateNotice": "Faster dictation is ready to install"
+    },
+    "update": "Update"
   }
 }

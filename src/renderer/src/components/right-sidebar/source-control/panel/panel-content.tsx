@@ -8,8 +8,9 @@ import { CompareUnavailable } from '../sync/compare-summary'
 import { SourceControlCommitSurface } from './commit-surface'
 import { SourceControlForkPushNotice } from './fork-push-notice'
 import type { SourceControlPanelReadyProps } from './panel-props'
+import { CommitScopeFiles } from './commit-scope-files'
 
-/** The scrolling surface: status, commit affordances, the file sections and the history dock. */
+/** Status, commit affordances, and the selected file scope. */
 export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
   const { activeWorktree, currentWorktreeId, model, worktreePath } = props
   const {
@@ -17,6 +18,7 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
     activeOpenRowKeys,
     branchEntries,
     branchSummary,
+    changeScope,
     collapsedSections,
     collapsedTreeDirs,
     conflictOperation,
@@ -28,7 +30,6 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
     filterQuery,
     filteredBranchEntries,
     gitHistoryState,
-    handleAbortOperationForConflict,
     handleCommitAction,
     handleContextMenu,
     handleOpenDiff,
@@ -41,9 +42,7 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
     handleUnstage,
     handleUnstagePaths,
     hasUncommittedEntries,
-    isAbortingOperation,
     isExecutingBulk,
-    isGitHistoryVisible,
     loadCommitFiles,
     normalizedFilter,
     openAllDiffs,
@@ -52,6 +51,7 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
     openCommittedDiff,
     openConflictReview,
     openHistoryCommitDiff,
+    pausedOperation,
     refreshActiveGitStatus,
     refreshBranchCompare,
     refreshGitHistory,
@@ -76,13 +76,38 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
     visibleTreeRowsBySection
   } = model
 
+  if (changeScope === 'history') {
+    return (
+      <GitHistoryPanel
+        state={gitHistoryState}
+        collapsed={false}
+        onToggle={() => model.setChangeScope('all')}
+        onRefresh={() => void refreshGitHistory()}
+        onOpenCommit={(item) => void openHistoryCommitDiff(item)}
+        onLoadCommitFiles={loadCommitFiles}
+        onOpenCommitFile={openCommitFile}
+        onCommitAction={handleCommitAction}
+      />
+    )
+  }
+  if (typeof changeScope === 'object') {
+    return (
+      <CommitScopeFiles
+        key={JSON.stringify([currentWorktreeId, changeScope.id])}
+        commit={changeScope}
+        model={model}
+      />
+    )
+  }
+  const showBranch = changeScope !== 'uncommitted'
+
   const hasFilteredUncommittedEntries = displaySections.length > 0
-  const hasFilteredBranchEntries = filteredBranchEntries.length > 0
+  const hasFilteredBranchEntries = showBranch && filteredBranchEntries.length > 0
   const showGenericEmptyState =
+    conflictOperation === 'unknown' &&
     statusReadError === undefined &&
     !hasUncommittedEntries &&
-    branchSummary?.status === 'ready' &&
-    branchEntries.length === 0
+    (!showBranch || (branchSummary?.status === 'ready' && branchEntries.length === 0))
 
   return (
     <>
@@ -90,8 +115,6 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
         unresolvedConflictCount={unresolvedConflictReviewEntries.length}
         conflictOperation={conflictOperation}
         sourceControlAiActionsVisible={sourceControlAiActionsVisible}
-        isAbortingOperation={isAbortingOperation}
-        onAbortOperation={handleAbortOperationForConflict}
         onResolveWithAi={() => void handleResolveConflictsWithAI()}
         onReviewConflicts={() => {
           openConflictReview(
@@ -108,6 +131,7 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
         onStageAllChanges={handleStageWorktreeChanges}
         isExecutingBulk={isExecutingBulk}
         showGenericEmptyState={showGenericEmptyState}
+        uncommittedOnly={!showBranch}
         normalizedFilter={normalizedFilter}
         branchBaseRef={branchSummary?.baseRef ?? null}
         filterTooLarge={fileFilterState.tooLarge}
@@ -172,18 +196,27 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
           activeConnectionId={activeConnectionId}
           handleOpenDiff={handleOpenDiff}
           handleStage={handleStage}
+          resolveDeleteModify={
+            pausedOperation?.busy ||
+            conflictOperation === 'bisect' ||
+            conflictOperation === 'sequencer'
+              ? undefined
+              : pausedOperation?.resolveDeleteModify
+          }
           handleUnstage={handleUnstage}
           requestDiscardEntry={requestDiscardEntry}
           diffCommentCountByPath={diffCommentCountByPath}
         />
       )}
 
-      {shouldShowSourceControlCompareUnavailableCard(
+      {showBranch &&
+      shouldShowSourceControlCompareUnavailableCard(
         branchSummary,
         hasUncommittedEntries,
         branchEntries.length > 0,
         Boolean(normalizedFilter)
-      ) && branchSummary ? (
+      ) &&
+      branchSummary ? (
         <CompareUnavailable
           summary={branchSummary}
           onChangeBaseRef={() => setBaseRefDialogOpen(true)}
@@ -212,22 +245,6 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
           openBranchAllDiffs={openBranchAllDiffs}
           diffCommentCountByPath={diffCommentCountByPath}
         />
-      )}
-
-      {isGitHistoryVisible && (
-        // Why: the graph is reference context, so keep it docked at the bottom as the pane scrolls.
-        <div className="sticky bottom-0 z-10 mt-auto shrink-0 border-t border-border bg-sidebar/95 backdrop-blur-sm">
-          <GitHistoryPanel
-            state={gitHistoryState}
-            collapsed={collapsedSections.has('history')}
-            onToggle={() => toggleSection('history')}
-            onRefresh={() => void refreshGitHistory()}
-            onOpenCommit={(item) => void openHistoryCommitDiff(item)}
-            onLoadCommitFiles={loadCommitFiles}
-            onOpenCommitFile={openCommitFile}
-            onCommitAction={handleCommitAction}
-          />
-        </div>
       )}
     </>
   )

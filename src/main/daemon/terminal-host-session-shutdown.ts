@@ -11,7 +11,7 @@ async function disposeLiveSession(session: Session): Promise<void> {
   try {
     await killWithDescendantSweep(session.pid, () => {}, {
       ownsRoot: () => session.isAlive,
-      terminateDescendants: terminateShutdownDescendants,
+      terminateDescendants: (snapshot) => terminateShutdownDescendants(snapshot, false),
       awaitEscalation: true
     })
   } finally {
