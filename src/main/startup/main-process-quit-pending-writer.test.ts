@@ -19,7 +19,9 @@ const dependencies: Record<string, Record<string, unknown>> = {
   '../ipc/pty/kill-all': { killAllPty },
   '../daemon/daemon-provider-state': { disconnectDaemon: settled(), shutdownDaemon: settled() },
   '../ipc/ssh/ssh-shutdown-drain': { beginSshShutdown },
-  '../fork-heimdall/kernel-shutdown': { beginHeimdallShutdown: settled() },
+  '../fork-heimdall/kernel-shutdown': {
+    beginHeimdallShutdown: vi.fn(() => ({ name: 'heimdall', promise: Promise.resolve() }))
+  },
   '../fork-loops/loops-shutdown': { beginLoopsShutdown: settled() },
   '../agent-hooks/server': { agentHookServer: { stop: stopAgentHookServer } },
   '../agent-hooks/managed-agent-hook-controls': {
