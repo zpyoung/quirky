@@ -22,6 +22,7 @@ import { printHelp } from './help'
 import type { RuntimeClient } from './runtime-client'
 import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './runtime/orchestration-recovery-command'
+import { describeRemoteServerSelection } from './remote-server-selection'
 import { refuseConflictingSessionCallerFlags } from './session-caller-flags'
 
 export { COMMAND_SPECS } from './specs'
@@ -214,7 +215,8 @@ export async function main(
         parsed.flags.has('environment') ||
         parsed.flags.has('pairing-code') ||
         (typeof hostFlag === 'string' && hostFlag.startsWith('runtime:')) ||
-        Boolean(process.env.QUIRKY_ENVIRONMENT?.trim() || process.env.QUIRKY_PAIRING_CODE?.trim())
+        Boolean(process.env.QUIRKY_ENVIRONMENT?.trim() || process.env.QUIRKY_PAIRING_CODE?.trim()),
+      remoteServer: describeRemoteServerSelection(parsed.flags)
     })
     process.exitCode = exitCodeFor(error)
   }

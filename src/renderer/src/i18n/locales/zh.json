@@ -2363,7 +2363,7 @@
         "99c2755218": "搜索议题或输入 JQL，例如 project = ABC",
         "2ff9fd71fd": "刷新 Jira 议题",
         "0b65d3fb2c": "搜索 Linear 项目...",
-        "eec0c5c079": "搜索 Linear 议题...",
+        "eec0c5c079": "搜索...",
         "8964184a8b": "刷新 Linear",
         "3feb524d42": "新建 Linear 议题",
         "0cbf7e5cf3": "Linear 任务模式",
@@ -2960,7 +2960,11 @@
           "4e50c7bc03": "负责人",
           "7bf3a6e5ac": "作者",
           "66256a73b3": "状态",
-          "3ce4d5e96e": "PR"
+          "3ce4d5e96e": "PR",
+          "labelCount_one": "{{count}} 个标签",
+          "labelCount_other": "{{count}} 个标签",
+          "authorCount_one": "{{count}} 位作者",
+          "authorCount_other": "{{count}} 位作者"
         },
         "github": {
           "rate": {
@@ -19067,7 +19071,8 @@
     "jiraUserPicker": {
       "select": "选择{{value0}}",
       "search": "搜索用户",
-      "empty": "没有找到用户"
+      "empty": "没有找到用户",
+      "useKnownId": "使用已知用户 ID“{{value0}}”"
     },
     "status": {
       "bar": {
@@ -20979,7 +20984,9 @@
       "chooseTransition": "选择状态更改：",
       "cancel": "取消",
       "noTransition": "{{key}} 没有可转到 {{column}} 的状态更改。",
-      "queryTooLong": "Jira 查询过长。请缩短查询或清除筛选条件。"
+      "queryTooLong": "Jira 查询过长。请缩短查询或清除筛选条件。",
+      "reorderColumn": "重新排列 {{column}}",
+      "reorderColumnHint": "此列中的议题：{{count}}。使用左右方向键移动此列。"
     },
     "favourites": {
       "activeLabel": "Jira 收藏夹：{{name}}",

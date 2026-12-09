@@ -58,6 +58,7 @@ export function LinearIssueMarkdownDescriptionEditor({
   const { i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? i18n.language
   const lastEditorMarkdownRef = useRef(value)
+  const loadedRef = useRef({ value, markdown: value })
   const editorScrollRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
   const richMarkdownSpellcheckEnabled = useAppStore(
@@ -75,6 +76,13 @@ export function LinearIssueMarkdownDescriptionEditor({
     void language
     return createLinearIssueMarkdownExtensions(codec)
   }, [codec, language])
+
+  // Why: the editor rewrites Markdown in its own style, so text it loaded must be reported as it was stored.
+  const toStoredMarkdown = (source: Editor): string => {
+    const markdown = source.getMarkdown()
+    const loaded = loadedRef.current
+    return markdown.trimEnd() === loaded.markdown.trimEnd() ? loaded.value : markdown
+  }
 
   const editor = useEditor(
     {
@@ -103,13 +111,13 @@ export function LinearIssueMarkdownDescriptionEditor({
       },
       onBlur: ({ editor: nextEditor }) => {
         window.api.ui.setMarkdownEditorFocused(false)
-        const nextValue = nextEditor.getMarkdown()
+        const nextValue = toStoredMarkdown(nextEditor)
         lastEditorMarkdownRef.current = nextValue
         onChange(nextValue)
         onSave(nextValue)
       },
       onUpdate: ({ editor: nextEditor }) => {
-        const nextValue = nextEditor.getMarkdown()
+        const nextValue = toStoredMarkdown(nextEditor)
         lastEditorMarkdownRef.current = nextValue
         onChange(nextValue)
       }
@@ -126,6 +134,9 @@ export function LinearIssueMarkdownDescriptionEditor({
 
   useEffect(() => {
     editorRef.current = editor
+    if (editor) {
+      loadedRef.current = { value: lastEditorMarkdownRef.current, markdown: editor.getMarkdown() }
+    }
   }, [editor])
 
   useEffect(() => {
@@ -140,6 +151,7 @@ export function LinearIssueMarkdownDescriptionEditor({
     const currentMarkdown = editor.getMarkdown()
     if (currentMarkdown === value) {
       lastEditorMarkdownRef.current = value
+      loadedRef.current = { value, markdown: value }
       return
     }
 
@@ -150,6 +162,7 @@ export function LinearIssueMarkdownDescriptionEditor({
       emitUpdate: false
     })
     lastEditorMarkdownRef.current = value
+    loadedRef.current = { value, markdown: editor.getMarkdown() }
   }, [codec, editor, value])
 
   return (

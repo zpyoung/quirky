@@ -52,6 +52,8 @@ export type GitHubPRRefreshAlias = {
   connectionId?: string | null
   executionHostId?: string | null
   linkedPRNumber?: number | null
+  /** Saved URL of the linked PR; names its repository when no git remote does. */
+  linkedPRUrl?: string
   fallbackPRNumber?: number | null
   fallbackPRSource?: 'explicit' | 'pr-cache' | 'hosted-review' | null
   // Why: request-time worktree HEAD. Merged branch-matched PRs are only visible
