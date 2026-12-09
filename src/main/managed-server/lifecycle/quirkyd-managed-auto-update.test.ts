@@ -39,6 +39,7 @@ vi.mock('../install/remote-versioned-install', () => ({
   readLocalFullVersion: () => '0.1.0+new'
 }))
 
+import { QuirkydCrashLoopError } from './quirkyd-managed-crash-loop'
 import {
   autoUpdateManagedQuirkydEnvironment,
   availableManagedQuirkydUpdate,
@@ -183,6 +184,15 @@ describe('updating a managed quirkyd on connect', () => {
 
     mocks.runUpdate.mockRejectedValueOnce(new Error('Could not snapshot state'))
     await expect(run()).resolves.toEqual({ outcome: 'failed', reason: 'Could not snapshot state' })
+  })
+
+  // Recording it as failed would block update retries for the rest of the session.
+  it('does not fail an update that finds the host braked for crashing: it already runs this build', async () => {
+    mocks.state.record = record({})
+    mocks.runUpdate.mockRejectedValueOnce(
+      new QuirkydCrashLoopError('Quirky stopped restarting its server on Box')
+    )
+    await expect(run()).resolves.toEqual({ outcome: 'skipped', reason: 'current' })
   })
 
   it('reads the bundled build once per session', async () => {

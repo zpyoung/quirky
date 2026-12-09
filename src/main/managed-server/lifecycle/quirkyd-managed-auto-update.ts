@@ -11,6 +11,7 @@ import {
   refuseQuirkydHostDowngrade,
   type QuirkydHostVersionRefusal
 } from '../../ssh/quirkyd-host-version-admission'
+import { QuirkydCrashLoopError } from './quirkyd-managed-crash-loop'
 import { materializeQuirkydArtifact } from '../../quirkyd/quirkyd-artifact-materializer'
 import {
   QuirkydArtifactsUnavailableError,
@@ -181,6 +182,10 @@ export function autoUpdateManagedQuirkydEnvironment(
         ? { outcome: 'deferred', code: result.code, reason: result.reason }
         : { outcome: 'failed', reason: result.reason }
     } catch (error) {
+      // The host already runs this build; the brake's reason shows on its server status instead.
+      if (error instanceof QuirkydCrashLoopError) {
+        return { outcome: 'skipped', reason: 'current' }
+      }
       return { outcome: 'failed', reason: error instanceof Error ? error.message : String(error) }
     }
   })

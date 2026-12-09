@@ -18,11 +18,14 @@ import {
   recheckWhenManagedFenceClears,
   publishHostServerDecisionFailure,
   publishBridgedUnservedHostServer,
+  restoreKeptHostServer,
   publishManagedServerConnect,
   publishUnservedHostServer
 } from './ssh-host-server-connect'
 import {
   assertSshConnectsNotFenced,
+  type ConnectAttempt,
+  type QuietConnect,
   connectInFlight,
   isCurrentConnectAttempt
 } from './ssh-connect-attempt-registry'
@@ -30,6 +33,11 @@ import { connectionManager } from './ssh-ipc-context'
 import { abandonDecisionTransport } from './ssh-session-teardown'
 import { awaitTargetLifecycle } from './ssh-target-lifecycle-queue'
 import { startLegacyRelayBridge } from '../../ssh/legacy-relay/legacy-relay-bridge-registry'
+import {
+  getSshHostServerStatus,
+  isSshHostKeptForBridgedTerminals
+} from '../../ssh/ssh-host-server-status'
+import type { HostServerOnConnectResult } from '../../ssh/ssh-host-server-on-connect'
 import { clearSshCredentialDeclined } from '../../ssh/ssh-credential-decline'
 import {
   createSshUserDisconnectedError,
@@ -40,26 +48,29 @@ import {
   resumeRuntimeEnvironmentStatus
 } from './ssh-host-user-disconnect'
 
-/** `automatic`: no user asked for this connect, so a cancelled sign-in or a Disconnect stays. */
+/**
+ * `automatic`: no user asked for this connect, so a cancelled sign-in or a Disconnect stays.
+ * `quiet` (implies automatic): retry a bridged host's move; refusal keeps the host as it was.
+ */
 export async function connectTarget(
   targetId: string,
-  options: { automatic?: boolean } = {}
+  options: { automatic?: boolean; quiet?: boolean } = {}
 ): Promise<SshConnectionState> {
   const e2eProbePath = process.env.QUIRKY_E2E_FORBID_LOCAL_SSH_CONNECT_PROBE
   if (e2eProbePath) {
     appendFileSync(e2eProbePath, `${JSON.stringify(targetId)}\n`)
     throw new Error('e2e_forbidden_local_ssh_connect')
   }
-  if (options.automatic) {
+  if (options.automatic || options.quiet) {
     // Why before any publish: the host must keep reading "disconnected", not a failed connect.
     if (isSshUserDisconnected(targetId)) {
       const label = getSshTargetRegistryStore()?.getTarget(targetId)?.label ?? targetId
       throw createSshUserDisconnectedError(label)
     }
-    return admitConnect(targetId)
+    return admitConnect(targetId, options.quiet === true)
   }
   clearSshCredentialDeclined(targetId)
-  // Why explicit only: an automatic connect (startup restore) must not lift the re-pair cap.
+  // Why explicit only: an automatic connect (startup restore) must not lift the re-pair and crash-loop caps.
   const managedEnvironmentId = getManagedQuirkydFenceEnvironmentId(
     getSshTargetRegistryStore()?.getTarget(targetId)
   )
@@ -74,7 +85,7 @@ export async function connectTarget(
   }
 }
 
-async function admitConnect(targetId: string): Promise<SshConnectionState> {
+async function admitConnect(targetId: string, quiet = false): Promise<SshConnectionState> {
   // Why: fence callers that entered before a same-turn disconnect/reset but resume after its cleanup.
   const admissionAuthority = getSshProviderAuthority(targetId)
   await awaitTargetLifecycle(targetId)
@@ -84,6 +95,10 @@ async function admitConnect(targetId: string): Promise<SshConnectionState> {
   let replacePendingTransport = false
   if (existing) {
     if (isCurrentConnectAttempt(targetId, existing.authority)) {
+      // a user's connect joining a quiet retry makes it an ordinary connect
+      if (!quiet && existing.quiet) {
+        existing.quiet.active = false
+      }
       return existing.promise
     }
   }
@@ -104,8 +119,26 @@ async function admitConnect(targetId: string): Promise<SshConnectionState> {
   // connectInFlight below (and gets joined) or fails here — it can never slip between the two.
   assertSshConnectsNotFenced()
 
-  const promise = doConnect(targetId, replacePendingTransport)
-  const attempt = { authority: getSshProviderAuthority(targetId), promise }
+  let registered: ConnectAttempt | undefined
+  const quietMode: QuietConnect | undefined = quiet
+    ? {
+        active: true,
+        rotated: (authority) => {
+          if (registered) {
+            registered.authority = authority
+          }
+        }
+      }
+    : undefined
+  const promise = quietMode
+    ? doQuietConnect(targetId, replacePendingTransport, quietMode)
+    : doConnect(targetId, replacePendingTransport)
+  const attempt: ConnectAttempt = {
+    authority: getSshProviderAuthority(targetId),
+    promise,
+    ...(quietMode ? { quiet: quietMode } : {})
+  }
+  registered = attempt
   connectInFlight.set(targetId, attempt)
   try {
     return await promise
@@ -116,16 +149,35 @@ async function admitConnect(targetId: string): Promise<SshConnectionState> {
   }
 }
 
+/** COMPAT(legacy-relay-bridge): only a finished move publishes; any other outcome restores the kept host. */
+async function doQuietConnect(
+  targetId: string,
+  replacePendingTransport: boolean,
+  quiet: QuietConnect
+): Promise<SshConnectionState> {
+  // replacing a pending transport would hang up the session the kept host still uses
+  if (
+    replacePendingTransport ||
+    !isSshHostKeptForBridgedTerminals(getSshHostServerStatus(targetId)) ||
+    connectionManager!.getState(targetId)?.status !== 'connected'
+  ) {
+    throw createCancelledConnectAttemptError()
+  }
+  return doConnect(targetId, false, quiet)
+}
+
 async function doConnect(
   targetId: string,
-  replacePendingTransport = false
+  replacePendingTransport = false,
+  quiet?: QuietConnect
 ): Promise<SshConnectionState> {
   const target = getSshTargetRegistryStore()!.getTarget(targetId)
   if (!target) {
     throw new Error(`SSH target "${targetId}" not found`)
   }
 
-  const authority = rotateSshProviderAuthority(targetId)
+  // a quiet retry rotates only once its move succeeds; a refusal must not cancel provider requests
+  let authority = quiet ? getSshProviderAuthority(targetId) : rotateSshProviderAuthority(targetId)
   if (replacePendingTransport) {
     await connectionManager!.disconnect(targetId)
     if (!isCurrentConnectAttempt(targetId, authority)) {
@@ -139,10 +191,16 @@ async function doConnect(
   // Why after the teardown above: deploy and conversion refuse while a direct session or transport
   // exists, and the authority rotated synchronously so concurrent connects still join this one.
   const server = await runAttributedToSshOwner(owner, () => decideHostServer(target)).catch(
-    async (error: unknown) => {
+    async (error: unknown): Promise<HostServerOnConnectResult> => {
       if (!isCurrentConnectAttempt(targetId, authority)) {
         await abandonDecisionTransport(targetId, owner, authority)
         throw createCancelledConnectAttemptError()
+      }
+      if (quiet?.active) {
+        // the host is still connected and bridged; a retry no one asked for surfaces no failure
+        assertSshConnectsNotFenced()
+        console.warn(`[ssh] Retried move for ${targetId} failed; the host stays as it was:`, error)
+        return { route: 'unserved', reason: 'refused' }
       }
       // A failed setup leaves no relay to own the transport its decision dialed.
       await abandonDecisionTransport(targetId, owner, authority)
@@ -157,6 +215,10 @@ async function doConnect(
     throw createCancelledConnectAttemptError()
   }
   adoptCurrentTransport(targetId, owner)
+  if (quiet?.active && server.route === 'unserved' && !server.bridged) {
+    // COMPAT(legacy-relay-bridge): only a finished move replaces the kept host's status.
+    return restoreKeptHostServer(targetId)
+  }
   if (server.route === 'managed') {
     if (server.fenceHeld) {
       recheckWhenManagedFenceClears(target, server.environmentId)
@@ -168,6 +230,10 @@ async function doConnect(
     if (!isCurrentConnectAttempt(targetId, authority)) {
       await abandonDecisionTransport(targetId, owner, authority)
       throw createCancelledConnectAttemptError()
+    }
+    if (quiet) {
+      authority = rotateSshProviderAuthority(targetId)
+      quiet.rotated(authority)
     }
     const published = publishManagedServerConnect(
       targetId,

@@ -22,7 +22,7 @@ import {
   recoverRefusedManagedPairing
 } from './runtime-environment-managed-pairing-refusal'
 import { setManagedQuirkydPairingRepairedListener } from '../../managed-server/lifecycle/quirkyd-managed-pairing-repaired-listener'
-import { forgetFailedManagedQuirkydPairingRepair } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
+import { forgetManagedQuirkydAutomaticFailures } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
 import { registerRuntimeEnvironmentRecoveryHandler } from './runtime-environment-recovery-handler'
 import { registerRuntimeEnvironmentRepairHandler } from './runtime-environment-repair-handler'
 import { advanceRuntimeEnvironmentTransportGeneration } from './runtime-environment-transport-generation'
@@ -39,6 +39,10 @@ import { reconcileOrphanedRuntimeSessions } from './runtime-environment-session-
 import { registerRuntimeSshAccessHandlers } from '../runtime-ssh-access-handlers'
 import { retirePairedRuntimeBrowserClientHostEnvironment } from '../../browser/paired-runtime-browser-client-host-runtime'
 import { registerRuntimeEnvironmentBrowserClientHostHandler } from './runtime-environment-browser-client-host-handler'
+import {
+  closePortForwardsOfRemovedEnvironments,
+  registerRuntimeEnvironmentPortForwardHandlers
+} from './runtime-environment-port-forward-handlers'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './runtime-environment-capability-evidence'
 import { watchRuntimeEnvironmentPreference } from './runtime-environment-preference'
 import { resetDesktopBrowserBridgeEnvironment } from '../desktop-browser-bridge-reconcile'
@@ -129,6 +133,7 @@ export function registerRuntimeEnvironmentHandlers(store: Store): void {
   }
   ipcMain.removeAllListeners('runtimeEnvironments:subscriptionBinary')
   reconcileOrphanedRuntimeSessions(store, getUserDataPath())
+  void closePortForwardsOfRemovedEnvironments(getUserDataPath())
 
   registerRuntimeEnvironmentConnectivityHandlers({
     store,
@@ -139,6 +144,7 @@ export function registerRuntimeEnvironmentHandlers(store: Store): void {
     getUserDataPath,
     getSettings: () => store.getSettings()
   })
+  registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath })
   registerRuntimeEnvironmentRecoveryHandler()
   registerRuntimeEnvironmentRepairHandler({
     getUserDataPath,
@@ -151,7 +157,7 @@ export function registerRuntimeEnvironmentHandlers(store: Store): void {
     sharedControl: (environmentId) =>
       handleManagedSharedControlRefusal(getUserDataPath(), environmentId),
     connectRequested: (environmentId) =>
-      forgetFailedManagedQuirkydPairingRepair(getUserDataPath(), environmentId)
+      forgetManagedQuirkydAutomaticFailures(getUserDataPath(), environmentId)
   })
   for (const environment of listEnvironments(getUserDataPath())) {
     if (!isRuntimeEnvironmentManuallyDisconnected(environment.id)) {

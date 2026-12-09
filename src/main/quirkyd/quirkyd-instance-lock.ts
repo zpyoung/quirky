@@ -39,6 +39,7 @@ import {
   quirkydLockHolderLocality,
   quirkydLockHolderUnverifiableError
 } from './quirkyd-lock-holder-locality'
+import { reclaimedUnexpectedExit } from './quirkyd-unexpected-exit'
 import {
   MAX_QUIRKYD_LOCK_BYTES,
   readBoundedLockFile,
@@ -88,6 +89,7 @@ export function readQuirkydInstanceLockRecord(path: string): QuirkydLockRecord |
 export type QuirkydInstanceLock = {
   readonly path: string
   readonly record: QuirkydLockRecord
+  readonly previousUnexpectedExit: ReturnType<typeof reclaimedUnexpectedExit>
   release(): void
 }
 
@@ -212,7 +214,7 @@ export function acquireQuirkydInstanceLock(
   }
 
   if (publish()) {
-    return makeLock(lockPath, record)
+    return makeLock(lockPath, record, null)
   }
 
   const dataRootIsLocal = (): boolean =>
@@ -253,7 +255,7 @@ export function acquireQuirkydInstanceLock(
     // past any live writer, no owner can be behind it.
     if (garbledLockIsAbandoned(lockPath)) {
       reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
-      return makeLock(lockPath, record)
+      return makeLock(lockPath, record, null)
     }
     throw new QuirkydInstanceLockError(
       'quirkyd_instance_lock_held',
@@ -299,7 +301,7 @@ export function acquireQuirkydInstanceLock(
     )
   }
   reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
-  return makeLock(lockPath, record)
+  return makeLock(lockPath, record, reclaimedUnexpectedExit(existing, record))
 }
 
 /** A record without a boot id cannot tell its holder from a reused PID; say so. */
@@ -333,11 +335,16 @@ function describeLockHolder(record: QuirkydLockRecord): string {
   return record.role === 'desktop' ? 'The Quirky desktop app' : 'Another quirkyd'
 }
 
-function makeLock(lockPath: string, record: QuirkydLockRecord): QuirkydInstanceLock {
+function makeLock(
+  lockPath: string,
+  record: QuirkydLockRecord,
+  previousUnexpectedExit: ReturnType<typeof reclaimedUnexpectedExit>
+): QuirkydInstanceLock {
   let released = false
   return {
     path: lockPath,
     record,
+    previousUnexpectedExit,
     release: () => {
       if (released) {
         return

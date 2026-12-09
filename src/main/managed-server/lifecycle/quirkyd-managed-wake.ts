@@ -32,24 +32,38 @@ import {
 
 export type QuirkydManagedWake =
   | { outcome: 'serving' | 'not-activated' | 'unverifiable' }
-  /** An update, rollback or recovery holds the host; it owns which slot serves. */
-  | { outcome: 'fenced' }
+  /** An update, rollback or recovery holds the host; it owns which slot serves. A recovery launch that failed is still a failed run. */
+  | { outcome: 'fenced'; launchFailure?: Error }
   | { outcome: 'started'; readiness: ServeReadiness }
   /** An abandoned update or rollback that recovery could not finish without an operator. */
-  | { outcome: 'recovery-refused'; reason: string }
+  | { outcome: 'recovery-refused'; reason: string; launchFailure?: Error }
+
+/** Proven stopped, but the caller's gate refused a new launch; only gated wakes can see it. */
+type QuirkydManagedGatedWake = QuirkydManagedWake | { outcome: 'launch-refused' }
 
 /** Launches the active slot only on proven exit; a live or unprovable process is left alone. */
 export function wakeStoppedManagedQuirkyd(
   options: QuirkydSlotOptions,
-  onStarting: () => void = () => {}
-): Promise<QuirkydManagedWake> {
+  onStarting?: () => void
+): Promise<QuirkydManagedWake>
+/** `mayLaunch` is checked under the fence, at the launch decision itself. */
+export function wakeStoppedManagedQuirkyd(
+  options: QuirkydSlotOptions,
+  onStarting: (() => void) | undefined,
+  mayLaunch: () => boolean
+): Promise<QuirkydManagedGatedWake>
+export function wakeStoppedManagedQuirkyd(
+  options: QuirkydSlotOptions,
+  onStarting: () => void = () => {},
+  mayLaunch: () => boolean = () => true
+): Promise<QuirkydManagedGatedWake> {
   const host = wakeHostKey(options)
   // Registered before any remote step: a wake on a dropped connection settles first, so a
   // reconnected wake never races it to the fence and finds its fence unexplained.
   const prior = runningWakes.get(host)
-  const wake = (async (): Promise<QuirkydManagedWake> => {
+  const wake = (async (): Promise<QuirkydManagedGatedWake> => {
     await prior?.catch(() => {})
-    return wakeAfterPrior(options, host, onStarting)
+    return wakeAfterPrior(options, host, onStarting, mayLaunch)
   })()
   runningWakes.set(host, wake)
   void wake
@@ -66,8 +80,9 @@ export function wakeStoppedManagedQuirkyd(
 async function wakeAfterPrior(
   options: QuirkydSlotOptions,
   host: string,
-  onStarting: () => void
-): Promise<QuirkydManagedWake> {
+  onStarting: () => void,
+  mayLaunch: () => boolean
+): Promise<QuirkydManagedGatedWake> {
   const before = await readQuirkydActivationRecord(options)
   if (!before.active) {
     return { outcome: 'not-activated' }
@@ -80,6 +95,10 @@ async function wakeAfterPrior(
     // The fence this client left is gone by some other route; any later one belongs to another run.
     interruptedWakes.delete(host)
   } else if (!(await releaseOwnInterruptedWakeFence(options, host))) {
+    // Recovery can relaunch the slot, so a refused launch skips it too.
+    if (!mayLaunch()) {
+      return { outcome: 'launch-refused' }
+    }
     const recovered = await recoverAbandonedFence(options, onStarting)
     if (recovered) {
       return recovered
@@ -92,17 +111,20 @@ async function wakeAfterPrior(
   interruptedWakes.set(host, token)
   const result = await withQuirkydActivationLock(
     options,
-    async (): Promise<QuirkydManagedWake> => {
+    async (): Promise<QuirkydManagedGatedWake> => {
       // Re-read under the fence: another client may have activated or started a slot meanwhile.
       const active = (await readQuirkydActivationRecord(options)).active
       if (!active) {
         return { outcome: 'not-activated' }
       }
+      if (!mayLaunch()) {
+        return { outcome: 'launch-refused' }
+      }
       const identity = await resolveQuirkydSlotIdentity(options, active)
       onStarting()
       return { outcome: 'started', readiness: await ensureQuirkydSlotServing(options, identity) }
     },
-    (): QuirkydManagedWake => ({ outcome: 'fenced' }),
+    (): QuirkydManagedGatedWake => ({ outcome: 'fenced' }),
     token
   )
   // Released, or never acquired.
@@ -127,11 +149,13 @@ async function recoverAbandonedFence(
       return null
     case 'pending':
       return { outcome: 'fenced' }
-    case 'refused':
+    case 'refused': {
+      const failure = recovery.launchFailure ? { launchFailure: recovery.launchFailure } : {}
       // A step the host did not answer is retried on the fence recheck, like a busy fence.
       return recovery.code === QUIRKYD_RECOVERY_UNVERIFIABLE_CODE
-        ? { outcome: 'fenced' }
-        : { outcome: 'recovery-refused', reason: recovery.reason }
+        ? { outcome: 'fenced', ...failure }
+        : { outcome: 'recovery-refused', reason: recovery.reason, ...failure }
+    }
     case 'recovered':
       if (!recovery.readiness) {
         return { outcome: 'not-activated' }
@@ -141,7 +165,7 @@ async function recoverAbandonedFence(
   }
 }
 
-const runningWakes = new Map<string, Promise<QuirkydManagedWake>>()
+const runningWakes = new Map<string, Promise<QuirkydManagedGatedWake>>()
 
 // The owner token of a fence this client's own wake may have left when its connection dropped.
 const interruptedWakes = new Map<string, string>()

@@ -18,6 +18,7 @@ import type {
   QuirkydManagedStaleLockReclaimResult
 } from '../../../shared/quirkyd-managed-runtime'
 import { restartManagedQuirkydEnvironment } from '../../managed-server/lifecycle/quirkyd-managed-launch-session'
+import { forgetManagedQuirkydAutomaticFailures } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
 import { runManagedQuirkydStaleLockReclaim } from '../../managed-server/lifecycle/quirkyd-managed-stale-lock-reclaim'
 import { clearLaunchSessionNote } from './runtime-environment-managed-tunnel'
 import { forgetLaunchSessionVerdict } from '../ssh/ssh-host-launch-session-note'
@@ -52,6 +53,7 @@ export function createManagedQuirkydActions(
   return {
     status: (selector) => getManagedQuirkydRuntimeStatus(userDataPath(), selector),
     update: async (selector, force, pastLiveTerminals) => {
+      forgetFailuresForExplicitAction(userDataPath(), selector)
       const result = await updateManagedQuirkydEnvironment(userDataPath(), {
         selector,
         force,
@@ -70,6 +72,7 @@ export function createManagedQuirkydActions(
       return result
     },
     rollback: async (selector) => {
+      forgetFailuresForExplicitAction(userDataPath(), selector)
       const result = await rollbackManagedQuirkydEnvironment(userDataPath(), { selector })
       if (result.outcome === 'rolled-back') {
         await options.invalidateTransport(result.environment.id)
@@ -77,6 +80,7 @@ export function createManagedQuirkydActions(
       return result
     },
     recover: async (selector, acceptChangedState) => {
+      forgetFailuresForExplicitAction(userDataPath(), selector)
       const result = await recoverManagedQuirkydEnvironment(userDataPath(), {
         selector,
         acceptChangedState: acceptChangedState === true
@@ -113,6 +117,7 @@ export async function restartManagedQuirkyd(
   options: ManagedQuirkydActionOptions,
   selector: string
 ): Promise<QuirkydManagedRestartResult> {
+  forgetFailuresForExplicitAction(options.getUserDataPath(), selector)
   const result = await restartManagedQuirkydEnvironment(options.getUserDataPath(), selector)
   if (result.outcome === 'restarted') {
     await reconnectRestartedManagedQuirkyd(options, result.environmentId)
@@ -150,5 +155,14 @@ async function reconnectRestartedManagedQuirkyd(
     options.clearHostServerNotes(targetId, environmentId)
     forgetLaunchSessionVerdict(targetId)
     clearLaunchSessionNote(targetId, environmentId)
+  }
+}
+
+/** A user's Update, Rollback, Recover or Restart, like Connect, re-arms automatic starts on that host. */
+function forgetFailuresForExplicitAction(userDataPath: string, selector: string): void {
+  try {
+    forgetManagedQuirkydAutomaticFailures(userDataPath, resolveEnvironment(userDataPath, selector).id)
+  } catch {
+    // An unknown selector fails in the action itself with its own error.
   }
 }

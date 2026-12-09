@@ -14,6 +14,10 @@ import {
   ensureQuirkydManagedTunnel,
   rebuildQuirkydManagedTunnel
 } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
+import {
+  getManagedQuirkydCrashLoopBrake,
+  QuirkydCrashLoopError
+} from '../../managed-server/lifecycle/quirkyd-managed-crash-loop'
 import { verifyQuirkydManagedServing } from '../../managed-server/lifecycle/quirkyd-managed-serving-verify'
 import {
   MANAGED_QUIRKYD_NOT_ACTIVATED_DETAIL,
@@ -35,7 +39,7 @@ export async function resolveManagedRuntimeEnvironment(
 ): Promise<ReturnType<typeof resolveEnvironment>> {
   const environment = resolveEnvironment(userDataPath, selector)
   const host = classifyRuntimeEnvironmentHost(environment)
-  if (host.kind === 'network') {
+  if (host.kind === 'network' || host.kind === 'ssh') {
     await prepareNetworkServerForCall(userDataPath, environment)
   }
   return resolveEnvironment(userDataPath, environment.id)
@@ -48,6 +52,14 @@ async function prepareNetworkServerForCall(
   await ensureQuirkydManagedTunnel(userDataPath, environment.id)
   // Why: a server that stopped (idle, killed, host rebooted) starts before the call that needs it.
   const serving = await verifyQuirkydManagedServing(userDataPath, environment.id)
+  const crashLoop =
+    serving.state === 'unverifiable'
+      ? getManagedQuirkydCrashLoopBrake().detail(environment.id)
+      : null
+  if (crashLoop) {
+    // Fail with the reason instead of waiting out the status timeout against a stopped server.
+    throw new QuirkydCrashLoopError(crashLoop)
+  }
   const createDeps = () => ({
     ...managedServerUpdateDeps(userDataPath),
     target: () => {

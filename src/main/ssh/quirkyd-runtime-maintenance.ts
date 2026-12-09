@@ -80,7 +80,7 @@ function refreshPairing(
 }
 
 /** A launched slot may bind another port than the forward in use, so forward anew. */
-export export async function followLaunchedServerPort(
+export async function followLaunchedServerPort(
   userDataPath: string,
   environmentId: string
 ): Promise<void> {
@@ -171,7 +171,9 @@ export async function runManagedQuirkydUpdate(
     return deferral
   }
   clearManagedQuirkydUpdateDeferral(environment.id)
-  const started = result.outcome === 'already-active' && (await wakeAlreadyActiveQuirkyd(slot))
+  const alreadyActive = result.outcome === 'already-active'
+  const managed = { environmentId: environment.id, hostLabel: context.target.label }
+  const started = alreadyActive && (await wakeAlreadyActiveQuirkyd(slot, managed))
   const readiness = await probeManagedQuirkydReadiness(
     context,
     localQuirkydDir,
