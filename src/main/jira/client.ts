@@ -1,6 +1,5 @@
 import { CredentialDecryptionError } from '../integration-credential-file'
 import type {
-  JiraAuthType,
   JiraConnectArgs,
   JiraConnectionStatus,
   JiraSite,
@@ -26,7 +25,13 @@ import {
   jiraRequest,
   type JiraClientForSite
 } from './authenticated-request'
-import { getSiteId, normalizeJiraSiteUrl, siteToViewer, toViewer } from './site-identity'
+import {
+  getSiteId,
+  normalizeJiraSiteUrl,
+  resolveJiraAuthType,
+  siteToViewer,
+  toViewer
+} from './site-identity'
 import { verifyJiraCredentials } from './credential-verification'
 
 export function getClients(selection?: JiraSiteSelection | null): JiraClientForSite[] {
@@ -90,7 +95,7 @@ export async function connect(
     return { ok: false, error: 'Enter a valid Jira site URL.' }
   }
 
-  const authType: JiraAuthType = args.authType === 'server' ? 'server' : 'cloud'
+  const authType = resolveJiraAuthType(siteUrl, args.authType)
   const email = args.email.trim()
   const apiToken = args.apiToken.trim()
   if (authType === 'server') {
@@ -196,7 +201,21 @@ export async function testConnection(
   }
 }
 
-export function clearToken(siteId: string): void {
+// Why: a stale 401 from an in-flight request must not delete credentials the user has since replaced.
+export function clearToken(failedClient: JiraClientForSite): void {
+  const siteId = failedClient.site.id
+  let currentClient: JiraClientForSite | undefined
+  try {
+    currentClient = getClients(siteId)[0]
+  } catch (error) {
+    if (error instanceof CredentialDecryptionError) {
+      return
+    }
+    throw error
+  }
+  if (!currentClient || currentClient.authorization !== failedClient.authorization) {
+    return
+  }
   deleteToken(siteId)
   // Why: auth failure removes the site; drop cached attachment data URLs too.
   clearAttachmentImagesForSite(siteId)

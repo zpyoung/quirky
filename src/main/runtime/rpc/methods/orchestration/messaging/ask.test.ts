@@ -5,6 +5,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { ORCHESTRATION_ASK_MAX_TIMEOUT_MS } from '../../../../../../shared/orchestration-ask-timeout'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { MessageWake } from '../../../../runtime-message-waiters'
 
 describe('orchestration RPC methods', () => {
   const h = createOrchestrationRpcHarness()
@@ -108,6 +109,22 @@ describe('orchestration RPC methods', () => {
       return { task, dispatch }
     }
 
+    it('records a no-wait question and delivers the answer as normal unread mail', async () => {
+      setup()
+      const { dispatch } = createAskingDispatch()
+      const wait = vi.spyOn(runtime, 'waitForMessage')
+      const asked = await call('orchestration.ask', {
+        from: 'term_worker',
+        question: 'Proceed?',
+        wait: false
+      })
+      expect(asked).toMatchObject({ pending: true, answer: null })
+      expect(wait).not.toHaveBeenCalled()
+      const [question] = db.getUnreadMessages(`run:${activeRunId}`, ['question'])
+      await call('orchestration.reply', { from: 'term_coord', id: question.id, body: 'Yes' })
+      expect(db.getUnreadMessages(`dispatch:${dispatch.id}`)).toMatchObject([{ body: 'Yes' }])
+    })
+
     it('persists a Run question and returns its first durable answer', async () => {
       setup()
       const { dispatch } = createAskingDispatch()
@@ -122,7 +139,7 @@ describe('orchestration RPC methods', () => {
             body: 'go ahead'
           })
         }
-        return 'notified'
+        return new MessageWake()
       })
 
       const result = (await call('orchestration.ask', {
@@ -315,7 +332,7 @@ describe('orchestration RPC methods', () => {
             body: 'correct answer'
           })
         }
-        return 'notified'
+        return new MessageWake()
       })
 
       const result = (await call('orchestration.ask', {
@@ -349,7 +366,7 @@ describe('orchestration RPC methods', () => {
           consumerGeneration: db.getRun(activeRunId!)!.consumer_generation,
           body: 'ok'
         })
-        return 'notified'
+        return new MessageWake()
       })
 
       const result = (await call('orchestration.ask', {

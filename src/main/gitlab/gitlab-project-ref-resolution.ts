@@ -1,12 +1,12 @@
 import { glabExecFileAsync } from '../git/runner'
 import type { GitAdmissionTier } from '../git/command-runner/git-exec-options'
-import { shouldProbeGitRemote } from '../git/remote-name-listing'
+import { foldComparableGitHubHost } from '../../shared/git-remote-host-alias'
 import { isTransientGitProbeError, readRemoteUrl } from '../git/remote-url-probe'
 import { NEGATIVE_ENTRY_TTL_MS } from '../git/remote-ref-probe-cache'
-import type { IssueSourcePreference } from '../../shared/repo-types'
 import { clearProjectRefInFlight, runProjectRefProbeOnce } from './project-ref-inflight'
 import {
   _resetGlabUnauthenticatedHosts,
+  getGlabPartialHosts,
   isGlabHostKnownUnauthenticated,
   parseGlabAuthStatusHosts,
   rememberGlabHostUnauthenticated,
@@ -48,14 +48,18 @@ export function _getProjectRefCacheSize(): number {
   return projectRefCache.size
 }
 
-function rememberProjectRefCacheEntry(cacheKey: string, value: ProjectRef | null): void {
+function rememberProjectRefCacheEntry(
+  cacheKey: string,
+  value: ProjectRef | null,
+  finite = value === null
+): void {
   // Why: "not GitLab" only holds until someone configures `origin` or logs into
   // `glab` — a repo probed before either kept hosted-review detection stale for
   // the life of the process. Negatives expire the way every other forge's do;
   // positives still stay (see `createRemoteRefProbeCache`).
   projectRefCache.set(cacheKey, {
     value,
-    expiresAt: value === null ? Date.now() + NEGATIVE_ENTRY_TTL_MS : Number.POSITIVE_INFINITY
+    expiresAt: finite ? Date.now() + NEGATIVE_ENTRY_TTL_MS : Number.POSITIVE_INFINITY
   })
   while (projectRefCache.size > PROJECT_REF_CACHE_MAX_ENTRIES) {
     const oldestKey = projectRefCache.keys().next().value
@@ -110,9 +114,9 @@ async function resolveProjectRefForRemote(
   // Why: a probe abandoned as stale still runs, and the repo state it read is
   // older than whatever its successor already published. It may answer its own
   // callers; it may not overwrite the cache.
-  const publish = (value: ProjectRef | null): void => {
+  const publish = (value: ProjectRef | null, finite = value === null): void => {
     if (ownsKey()) {
-      rememberProjectRefCacheEntry(cacheKey, value)
+      rememberProjectRefCacheEntry(cacheKey, value, finite)
     }
   }
   try {
@@ -128,12 +132,17 @@ async function resolveProjectRefForRemote(
     if (stdout === null) {
       return null
     }
+    // Why: a stray glab host entry for github.com must not claim its remotes; match the real host only, so an scp alias named `github` is unaffected.
+    const remoteCandidate = parseRemoteProjectRefCandidate(stdout)
+    if (remoteCandidate && foldComparableGitHubHost(remoteCandidate.host) === 'github.com') {
+      publish(null)
+      return null
+    }
     const result = parseGitLabProjectRef(stdout, knownHosts)
     if (result) {
       publish(result)
       return result
     }
-    const remoteCandidate = parseRemoteProjectRefCandidate(stdout)
     if (
       remoteCandidate &&
       (await isGlabConfiguredForRemoteHost(
@@ -146,6 +155,15 @@ async function resolveProjectRefForRemote(
       rememberGlabKnownHost(remoteCandidate.host, connectionId, localGitOptions)
       publish(remoteCandidate)
       return remoteCandidate
+    }
+    const partial = parseGitLabProjectRef(
+      stdout,
+      getGlabPartialHosts(connectionId, localGitOptions)
+    )
+    if (partial) {
+      // Evidence from an unsettled discovery keeps the original miss expiry and never remembers auth.
+      publish(partial, true)
+      return partial
     }
   } catch (error) {
     // Why: a wedged or killed probe is not evidence the remote is not GitLab —
@@ -170,85 +188,6 @@ export async function getProjectRef(
   return getProjectRefForRemote(repoPath, 'origin', knownHosts, connectionId, localGitOptions)
 }
 
-export async function getIssueProjectRef(
-  repoPath: string,
-  knownHosts?: readonly string[],
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): Promise<ProjectRef | null> {
-  const originPromise = getProjectRefForRemote(
-    repoPath,
-    'origin',
-    knownHosts,
-    connectionId,
-    localGitOptions
-  )
-  if (await shouldProbeGitRemote(repoPath, 'upstream', connectionId, localGitOptions)) {
-    const upstream = await getProjectRefForRemote(
-      repoPath,
-      'upstream',
-      knownHosts,
-      connectionId,
-      localGitOptions
-    )
-    if (upstream) {
-      return upstream
-    }
-  }
-  return originPromise
-}
-
-export type ResolvedIssueSource = {
-  source: ProjectRef | null
-  /** True when explicit upstream is gone and resolver fell back to origin. */
-  fellBack: boolean
-}
-
-export async function resolveIssueSource(
-  repoPath: string,
-  preference: IssueSourcePreference | undefined,
-  knownHosts?: readonly string[],
-  connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
-): Promise<ResolvedIssueSource> {
-  if (preference === 'upstream') {
-    const upstream = await getProjectRefForRemote(
-      repoPath,
-      'upstream',
-      knownHosts,
-      connectionId,
-      localGitOptions
-    )
-    if (upstream) {
-      return { source: upstream, fellBack: false }
-    }
-    const origin = await getProjectRefForRemote(
-      repoPath,
-      'origin',
-      knownHosts,
-      connectionId,
-      localGitOptions
-    )
-    return { source: origin, fellBack: origin !== null }
-  }
-  if (preference === 'origin') {
-    return {
-      source: await getProjectRefForRemote(
-        repoPath,
-        'origin',
-        knownHosts,
-        connectionId,
-        localGitOptions
-      ),
-      fellBack: false
-    }
-  }
-  return {
-    source: await getIssueProjectRef(repoPath, knownHosts, connectionId, localGitOptions),
-    fellBack: false
-  }
-}
-
 export function glabRepoExecOptions(
   repoPath: string,
   connectionId?: string | null,
@@ -270,12 +209,11 @@ export function glabHostnameArgs(
   return connectionId && projectRef?.host ? ['--hostname', projectRef.host] : []
 }
 
-/** Why: only `api`/`auth` define `--hostname`; `mr` and `issue` subcommands reject it (#12193). */
-export function glabHostEnvOptions(
-  projectRef: Pick<ProjectRef, 'host'> | null | undefined,
-  connectionId?: string | null
-): { env?: NodeJS.ProcessEnv } {
-  if (!connectionId || !projectRef?.host) {
+/** Why: `mr` and `issue` subcommands reject `--hostname` (#12193), and a bare `-R` resolves against glab's default host, not the cwd remote; use GITLAB_HOST. */
+export function glabHostEnvOptions(projectRef: Pick<ProjectRef, 'host'> | null | undefined): {
+  env?: NodeJS.ProcessEnv
+} {
+  if (!projectRef?.host) {
     return {}
   }
   return { env: { ...process.env, GITLAB_HOST: projectRef.host } }

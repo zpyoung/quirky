@@ -15,9 +15,9 @@ import {
 } from './claude-structured-prompt-replies'
 
 const APPROVAL_OPTIONS: readonly AgentJournalPromptOption[] = [
-  { id: 'allow', label: 'Allow' },
+  { id: 'allow', label: 'Allow', intent: 'allow_once' },
   { id: 'allowForSession', label: 'Allow for this session' },
-  { id: 'deny', label: 'Deny' }
+  { id: 'deny', label: 'Deny', intent: 'reject_once' }
 ]
 
 const PLAN_APPROVAL_OPTIONS: readonly AgentJournalPromptOption[] = [

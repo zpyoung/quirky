@@ -222,9 +222,8 @@ export abstract class QuirkyRuntimeWithSyncWindowGraph extends QuirkyRuntimeWith
       if (!nextLeaves.has(oldLeafKey)) {
         const oldLeaf = this.leaves.get(oldLeafKey)
         if (oldLeaf?.ptyId && !nextPtyIds.has(oldLeaf.ptyId)) {
-          // A cold-parked PTY remains alive without a graph leaf; hold its
-          // staged Enter until a live idle frame authorizes submission.
-          this.orchestrationMailboxPointerDelivery.markPtyColdParked(oldLeaf.ptyId)
+          // Omission alone cannot authorize input; a parked watcher may republish the exact pane.
+          this.orchestrationMailboxPointerDelivery.markPointerPaneUnpublished(oldLeaf.ptyId)
         }
         const retainedIncarnation = oldLeaf?.ptyId
           ? this.handleByPtyIncarnation.get(oldLeaf.ptyId)
@@ -332,19 +331,14 @@ export abstract class QuirkyRuntimeWithSyncWindowGraph extends QuirkyRuntimeWith
     for (const leaf of this.leaves.values()) {
       this.adoptPreAllocatedHandle(leaf)
       const previousLeaf = previousLeaves.get(this.getLeafKey(leaf.tabId, leaf.leafId))
+      // A pane newly showing a terminal can bind it to the pane's Run or Dispatch mailbox.
       if (
         this._orchestrationDb &&
-        leaf.lastAgentStatus === 'idle' &&
-        leaf.lastAgentStatusObservedLive &&
-        this.checkDeliverySettledAndArmRecheck(leaf) &&
+        leaf.ptyId &&
         leaf.writable &&
-        (!graphWasReady ||
-          previousLeaf?.ptyId !== leaf.ptyId ||
-          !previousLeaf.writable ||
-          previousLeaf.lastAgentStatus !== 'idle' ||
-          !previousLeaf.lastAgentStatusObservedLive)
+        (!graphWasReady || previousLeaf?.ptyId !== leaf.ptyId || !previousLeaf.writable)
       ) {
-        this.deliverPendingMessagesForLeaf(leaf)
+        this.deliverPendingMessagesForPty(leaf.ptyId)
       }
     }
 

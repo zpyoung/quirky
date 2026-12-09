@@ -168,8 +168,10 @@ describe('structured mailbox pointer host', () => {
         dispatchId: 'd1',
         operationId: 'op1',
         expectedRuntimeFence: 1,
-        body: { kind: 'message', role: 'user', blocks: [] }
-      } as never)
+        body: { kind: 'message', role: 'user', blocks: [] },
+        holdWhileWorking: false,
+        stillOwed: () => true
+      })
     ).resolves.toEqual({ kind: 'unattached' })
   })
 
@@ -194,8 +196,10 @@ describe('structured mailbox pointer host', () => {
         dispatchId: 'd1',
         operationId: 'op1',
         expectedRuntimeFence: 1,
-        body: { kind: 'message', role: 'user', blocks: [] }
-      } as never)
+        body: { kind: 'message', role: 'user', blocks: [] },
+        holdWhileWorking: false,
+        stillOwed: () => true
+      })
     ).resolves.toEqual({ kind: 'sent', state: expected })
     // Per-dispatch caller key: names the dispatch the nudge is for.
     expect(send.mock.calls[0]![0]).toEqual({ callerKey: structuredPointerCallerKey('d1') })
@@ -217,7 +221,8 @@ describe('structured mailbox pointer host', () => {
         operationId: 'op1',
         expectedRuntimeFence: 1,
         body: { kind: 'message', role: 'user', blocks: [], from: NOTICE_SOURCE },
-        holdWhileWorking: false
+        holdWhileWorking: false,
+        stillOwed: () => true
       })
     ).resolves.toEqual({ kind: 'sent', state: 'accepted' })
     expect(send.mock.calls[0]![1]).toMatchObject({ body: { from: NOTICE_SOURCE } })
@@ -225,13 +230,20 @@ describe('structured mailbox pointer host', () => {
   })
 
   it.each([
-    ['holds a nudge while a turn runs when it was asked to', true, { kind: 'held' }],
+    ['holds a nudge while a turn runs when it was asked to', true, true, { kind: 'held' }],
     [
       'steers a running turn when it was not asked to hold',
       false,
+      true,
       { kind: 'sent', state: 'accepted' }
+    ],
+    [
+      'does not steer when a consuming check already took the batch',
+      false,
+      false,
+      { kind: 'obsolete' }
     ]
-  ])('%s', async (_label, holdWhileWorking, expected) => {
+  ])('%s', async (_label, holdWhileWorking, stillOwed, expected) => {
     const send = vi.fn(
       async (_caller: unknown, payload: { beforeRun?: () => void; delivery?: string }) => {
         payload.beforeRun?.()
@@ -252,7 +264,8 @@ describe('structured mailbox pointer host', () => {
         operationId: 'op1',
         expectedRuntimeFence: 1,
         body: { kind: 'message', role: 'user', blocks: [], from: NOTICE_SOURCE },
-        holdWhileWorking
+        holdWhileWorking,
+        stillOwed: () => stillOwed
       })
     ).resolves.toEqual(expected)
   })
@@ -273,8 +286,10 @@ describe('structured mailbox pointer host', () => {
         dispatchId: 'd1',
         operationId: 'op1',
         expectedRuntimeFence: 1,
-        body: { kind: 'message', role: 'user', blocks: [] }
-      } as never)
+        body: { kind: 'message', role: 'user', blocks: [] },
+        holdWhileWorking: false,
+        stillOwed: () => true
+      })
     ).resolves.toEqual({ kind: 'sent', state: 'accepted' })
   })
 
@@ -294,8 +309,10 @@ describe('structured mailbox pointer host', () => {
         dispatchId: null,
         operationId: 'op1',
         expectedRuntimeFence: 1,
-        body: { kind: 'message', role: 'user', blocks: [] }
-      } as never)
+        body: { kind: 'message', role: 'user', blocks: [] },
+        holdWhileWorking: false,
+        stillOwed: () => true
+      })
     ).resolves.toEqual({ kind: 'sent', state: 'accepted' })
     expect(send.mock.calls[0]![0]).toEqual({
       callerKey: structuredSessionPointerCallerKey('s1')
@@ -315,8 +332,10 @@ describe('structured mailbox pointer host', () => {
           dispatchId: 'd1',
           operationId: 'op1',
           expectedRuntimeFence: 1,
-          body: { kind: 'message', role: 'user', blocks: [] }
-        } as never)
+          body: { kind: 'message', role: 'user', blocks: [] },
+          holdWhileWorking: false,
+          stillOwed: () => true
+        })
       ).resolves.toEqual(expected)
     }
   })

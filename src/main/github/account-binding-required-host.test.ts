@@ -26,16 +26,49 @@ describe('resolveGhAccountRequiredHost', () => {
     expect(resolveAlias).not.toHaveBeenCalled()
   })
 
-  it('keeps a real enterprise host without resolving an alias', async () => {
+  it('keeps a dotted enterprise host literal unless ssh config points it at github.com', async () => {
+    for (const resolveAlias of [
+      async () => ({ hostname: '10.0.0.5' }),
+      async () => ({ hostname: null }),
+      async () => {
+        throw new Error('ssh -G failed')
+      }
+    ]) {
+      await expect(
+        resolveGhAccountRequiredHost(
+          repoFor('git@ghe.example.com:example/sample-app.git'),
+          {},
+          resolveAlias
+        )
+      ).resolves.toBe('ghe.example.com')
+    }
+  })
+
+  it('keeps an https enterprise host without resolving an alias', async () => {
     const resolveAlias = vi.fn()
     await expect(
       resolveGhAccountRequiredHost(
-        repoFor('git@ghe.example.com:example/sample-app.git'),
+        repoFor('https://ghe.example.com/example/sample-app.git'),
         {},
         resolveAlias
       )
     ).resolves.toBe('ghe.example.com')
     expect(resolveAlias).not.toHaveBeenCalled()
+  })
+
+  it('filters a dotted alias that resolves to github.com to github.com', async () => {
+    const resolveAlias = vi.fn(async () => ({ hostname: 'github.com' }))
+    await expect(
+      resolveGhAccountRequiredHost(
+        repoFor('git@work.github.com:example/sample-app.git'),
+        {},
+        resolveAlias
+      )
+    ).resolves.toBe('github.com')
+    expect(resolveAlias).toHaveBeenCalledWith('work.github.com', {
+      repoPath: '/repos/sample-app',
+      connectionId: null
+    })
   })
 
   it('filters an alias that resolves to github.com the same as a direct github.com remote', async () => {

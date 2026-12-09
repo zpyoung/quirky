@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MessageWake } from './runtime-message-waiters'
 import {
   checkBoundMailbox,
   createBoundRun,
@@ -51,15 +52,22 @@ describe('orchestration detached mailbox routing', () => {
     const checked = await checkBoundMailbox(harness.runtime)
 
     expect(pointerCount(harness.write)).toBe(1)
-    expect(checked).toMatchObject({ runId: run.id, dispatchId: dispatch.id, count: 1 })
+    expect(checked).toMatchObject({
+      runId: run.id,
+      dispatchId: dispatch.id,
+      count: 1,
+      deliveryAcknowledged: true
+    })
     expect(checked.messages).toEqual([expect.objectContaining({ id: message.id })])
     expect(db.getMessageById(message.id)).toMatchObject({
       to_handle: `dispatch:${dispatch.id}`,
-      read: 0,
+      read: 1,
       delivered_at: expect.any(String)
     })
-    await checkBoundMailbox(harness.runtime, { ack: checked.deliveryId! })
-    expect(db.getMessageById(message.id)?.read).toBe(1)
+    await expect(checkBoundMailbox(harness.runtime)).resolves.toMatchObject({
+      count: 0,
+      messages: []
+    })
     db.close()
   })
 
@@ -88,7 +96,7 @@ describe('orchestration detached mailbox routing', () => {
     harness.runtime.notifyMessageArrived(TERMINAL_HANDLE, message.type)
     await Promise.resolve()
 
-    await expect(waiting).resolves.toBe('notified')
+    await expect(waiting).resolves.toBeInstanceOf(MessageWake)
     expect(pointerCount(harness.write)).toBe(0)
     expect(db.getMessageById(message.id)?.to_handle).toBe(`run:${runA.id}`)
     expect(db.getCurrentRunForPane(PANE_KEY)?.id).toBe(runB.id)
@@ -131,7 +139,7 @@ describe('orchestration detached mailbox routing', () => {
     })
 
     harness.runtime.notifyMessageArrived(TERMINAL_HANDLE, message.type)
-    await expect(waiting).resolves.toBe('notified')
+    await expect(waiting).resolves.toBeInstanceOf(MessageWake)
     expect(pointerCount(harness.write)).toBe(0)
     expect(db.getMessageById(message.id)?.to_handle).toBe(`dispatch:${dispatch.id}`)
 
@@ -148,7 +156,7 @@ describe('orchestration detached mailbox routing', () => {
     db.close()
   })
 
-  it('uses bounded ownership lookup for direct arrivals while the agent is working', async () => {
+  it('routes a direct arrival with bounded ownership lookup before scheduling a separate pointer', async () => {
     vi.useFakeTimers()
     const db = createDatabase('quirky-mailbox-bounded-')
     const harness = createRuntime(db)
@@ -159,11 +167,11 @@ describe('orchestration detached mailbox routing', () => {
     const message = insertDirectRunMessage(db, run.id, 'Direct coordinator status')
 
     harness.runtime.notifyMessageArrived(TERMINAL_HANDLE, message.type)
-    await Promise.resolve()
 
     expect(fullMailboxScan).not.toHaveBeenCalled()
     expect(pointerCount(harness.write)).toBe(0)
     expect(db.getMessageById(message.id)?.to_handle).toBe(`run:${run.id}`)
+    await vi.advanceTimersByTimeAsync(500)
     db.close()
   })
 
@@ -242,7 +250,7 @@ describe('orchestration detached mailbox routing', () => {
 
     harness.runtime.notifyMessageArrived(detachedHandle, message.type)
 
-    await expect(waiting).resolves.toBe('notified')
+    await expect(waiting).resolves.toBeInstanceOf(MessageWake)
     expect(db.getMessageById(message.id)?.to_handle).toBe(detachedHandle)
     db.close()
   })
@@ -285,8 +293,8 @@ describe('orchestration detached mailbox routing', () => {
     harness.runtime.notifyMessageArrived(detachedHandle, 'status')
 
     await expect(Promise.all([canonicalWait, directWait])).resolves.toEqual([
-      'notified',
-      'notified'
+      expect.any(MessageWake),
+      expect.any(MessageWake)
     ])
     expect(db.getMessageById(owned.id)?.to_handle).toBe(`run:${ownedRun.id}`)
     expect(db.getMessageById(direct.id)?.to_handle).toBe(detachedHandle)
@@ -370,7 +378,7 @@ describe('orchestration detached mailbox routing', () => {
 
     harness.runtime.notifyMessageArrived(TERMINAL_HANDLE, message.type)
 
-    await expect(waiting).resolves.toBe('notified')
+    await expect(waiting).resolves.toBeInstanceOf(MessageWake)
     expect(db.getMessageById(message.id)?.to_handle).toBe(`dispatch:${dispatch.id}`)
     db.close()
   })

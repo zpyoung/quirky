@@ -330,9 +330,10 @@ describe('scoped Jira Cloud tokens over HTTP', () => {
       jiraFixtureJson(response, 401, {})
     })
     const jira = await loadClient()
-    await jira.connect({ ...CREDENTIAL, authType: 'server' })
+    const serverSite = 'https://jira.example.com'
+    await jira.connect({ ...CREDENTIAL, siteUrl: serverSite, authType: 'server' })
     expect(fixture.requests).toHaveLength(1)
-    expect(fixture.requests[0]?.url).toBe(`${SITE}/rest/api/2/myself`)
+    expect(fixture.requests[0]?.url).toBe(`${serverSite}/rest/api/2/myself`)
     await fixture.close()
     fixture = await startJiraAuthFixture((_request, response) => {
       jiraFixtureJson(response, 503, {})

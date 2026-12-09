@@ -8,18 +8,15 @@ export function configureFederationWorkerRuntime(runtime: QuirkyRuntimeService):
     worktree: { id: 'repo::windows-worktree', repoId: 'repo' },
     startupTerminal: { spawned: true, handle: 'term_windows_worker' },
     setupReceipt: {
-      requested: 'run',
+      requested: 'skip',
       hookFound: true,
       startupPolicy: 'start-immediately',
-      state: 'running'
+      state: 'skipped'
     }
   } as never)
   vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
-    terminals: [
-      { handle: 'term_windows_worker', title: 'Codex' },
-      { handle: 'term_windows_setup', title: 'Setup' }
-    ],
-    totalCount: 2,
+    terminals: [{ handle: 'term_windows_worker', title: 'Codex' }],
+    totalCount: 1,
     truncated: false
   } as never)
   vi.spyOn(runtime, 'waitForTerminal').mockResolvedValue({

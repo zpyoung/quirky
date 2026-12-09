@@ -13,17 +13,13 @@ function fakes(created: { startupTerminal?: { handle: string } } = {}) {
       worktree: { id: 'repo::remote-wt', repoId: 'repo' },
       setupReceipt: {
         hookFound: true,
-        startupPolicy: 'wait-for-setup',
-        state: 'running',
-        terminalHandle: 'term_setup'
+        startupPolicy: 'start-immediately',
+        state: 'skipped'
       },
       ...created
     })),
     listTerminals: vi.fn(async () => ({
-      terminals: [
-        { handle: 'term_setup', title: 'setup', tabId: 'tab_s', leafId: 'leaf_s' },
-        { handle: 'term_agent', title: 'claude', tabId: 'tab_a', leafId: 'leaf_a' }
-      ]
+      terminals: [{ handle: 'term_agent', title: 'claude', tabId: 'tab_a', leafId: 'leaf_a' }]
     })),
     createTerminal: vi.fn(async () => ({ handle: 'term_worker' })),
     // Chat default on: federation still starts a terminal and never asks about a session.
@@ -50,7 +46,7 @@ const PARAMS = FederationAttachStartParams.parse({
   agent: 'claude'
 })
 
-function launch(f: ReturnType<typeof fakes>, worktree?: { id: string }) {
+function launch(f: ReturnType<typeof fakes>, worktree?: { id: string }, params = PARAMS) {
   const effects: FederationEffect[] = []
   const setups: WorkerSetupReceipt[] = []
   const stagesSeen: string[] = []
@@ -59,7 +55,7 @@ function launch(f: ReturnType<typeof fakes>, worktree?: { id: string }) {
     runtime: f.runtime as unknown as QuirkyRuntimeService,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch records only attachment stages.
     db: f.db as unknown as OrchestrationDb,
-    params: PARAMS,
+    params,
     agent: 'claude',
     launchPreferences: { model: 'opus' },
     ...(worktree ? { worktree } : {}),
@@ -72,67 +68,69 @@ function launch(f: ReturnType<typeof fakes>, worktree?: { id: string }) {
 }
 
 describe('a federated worker through the launch executor', () => {
-  it('creates the new top-level worktree agent-first with the attachment’s own records', async () => {
-    const f = fakes({ startupTerminal: { handle: 'term_agent' } })
-    const run = launch(f)
+  it.each([undefined, 'run'] as const)(
+    'creates the agent-first worktree without setup when the home sends default %s',
+    async (oldDefault) => {
+      const f = fakes({ startupTerminal: { handle: 'term_agent' } })
+      const run = launch(
+        f,
+        undefined,
+        FederationAttachStartParams.parse({
+          ...PARAMS,
+          setup: oldDefault,
+          setupSource: 'orchestration_default'
+        })
+      )
 
-    await expect(run.done).resolves.toEqual({
-      worktree: { id: 'repo::remote-wt', repoId: 'repo' },
-      terminalHandle: 'term_agent'
-    })
-    expect(f.runtime.createManagedWorktree).toHaveBeenCalledWith({
-      repoSelector: 'repo',
-      name: 'remote-wt',
-      baseBranch: undefined,
-      displayName: undefined,
-      displayNameKind: undefined,
-      comment: undefined,
-      runHooks: false,
-      setupDecision: 'run',
-      awaitTerminalProvisioning: true,
-      observeSetupCompletion: true,
-      createdWithAgent: 'claude',
-      startupAgent: 'claude',
-      startupLaunchSource: 'orchestration',
-      startupLaunchPreferences: { model: 'opus' },
-      activate: false,
-      lineage: { noParent: true }
-    })
-    expect(f.stages).toEqual(['worktree_creating'])
-    expect(run.stagesSeen).toEqual(['worktree_create'])
-    expect(f.runtime.createTerminal).not.toHaveBeenCalled()
-    expect(f.runtime.getStructuredAgentSessionCreateSupport).not.toHaveBeenCalled()
-    expect(run.effects).toEqual([
-      { kind: 'worktree', action: 'created_top_level', id: 'repo::remote-wt' },
-      {
-        kind: 'terminal',
-        role: 'setup',
-        action: 'created',
-        id: 'term_setup',
-        tabId: 'tab_s',
-        leafId: 'leaf_s'
-      },
-      {
-        kind: 'terminal',
-        role: 'agent',
-        action: 'created',
-        id: 'term_agent',
-        tabId: 'tab_a',
-        leafId: 'leaf_a'
-      },
-      {
-        kind: 'setup',
-        action: 'run',
-        requested: 'run',
-        effective: 'run',
-        source: 'orchestration_default',
-        hookFound: true,
-        startupPolicy: 'wait-for-setup',
-        state: 'running',
-        terminalId: 'term_setup'
-      }
-    ])
-  })
+      await expect(run.done).resolves.toEqual({
+        worktree: { id: 'repo::remote-wt', repoId: 'repo' },
+        terminalHandle: 'term_agent'
+      })
+      expect(f.runtime.createManagedWorktree).toHaveBeenCalledWith({
+        repoSelector: 'repo',
+        name: 'remote-wt',
+        baseBranch: undefined,
+        displayName: undefined,
+        displayNameKind: undefined,
+        comment: undefined,
+        runHooks: false,
+        setupDecision: 'skip',
+        awaitTerminalProvisioning: true,
+        observeSetupCompletion: true,
+        createdWithAgent: 'claude',
+        startupAgent: 'claude',
+        startupLaunchSource: 'orchestration',
+        startupLaunchPreferences: { model: 'opus' },
+        activate: false,
+        lineage: { noParent: true }
+      })
+      expect(f.stages).toEqual(['worktree_creating'])
+      expect(run.stagesSeen).toEqual(['worktree_create'])
+      expect(f.runtime.createTerminal).not.toHaveBeenCalled()
+      expect(f.runtime.getStructuredAgentSessionCreateSupport).not.toHaveBeenCalled()
+      expect(run.effects).toEqual([
+        { kind: 'worktree', action: 'created_top_level', id: 'repo::remote-wt' },
+        {
+          kind: 'terminal',
+          role: 'agent',
+          action: 'created',
+          id: 'term_agent',
+          tabId: 'tab_a',
+          leafId: 'leaf_a'
+        },
+        {
+          kind: 'setup',
+          action: 'skip',
+          requested: 'skip',
+          effective: 'skip',
+          source: 'orchestration_default',
+          hookFound: true,
+          startupPolicy: 'start-immediately',
+          state: 'skipped'
+        }
+      ])
+    }
+  )
 
   it('reports the created worktree’s setup before failing on a missing agent terminal', async () => {
     const f = fakes({})
@@ -141,12 +139,12 @@ describe('a federated worker through the launch executor', () => {
     await expect(run.done).rejects.toThrow('Agent-first worktree creation returned no terminal.')
     expect(run.setups).toEqual([
       {
-        requested: 'run',
-        effective: 'run',
+        requested: 'skip',
+        effective: 'skip',
         source: 'orchestration_default',
         hookFound: true,
-        startupPolicy: 'wait-for-setup',
-        state: 'running'
+        startupPolicy: 'start-immediately',
+        state: 'skipped'
       }
     ])
     expect(f.runtime.createTerminal).not.toHaveBeenCalled()

@@ -541,7 +541,7 @@ describe('lifecycle reconciliation', () => {
     expect(db.getDispatchContextById(dispatch.id)?.last_heartbeat_at).not.toBeNull()
   })
 
-  it('suppresses same-dispatch heartbeats once worker_done is reconciled', () => {
+  it('keeps legacy heartbeat liveness and history out of the unread mailbox', () => {
     db = new OrchestrationDb(':memory:')
     const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
     const dispatch = createRootDispatch(db, task.id, 'term_worker')
@@ -561,8 +561,15 @@ describe('lifecycle reconciliation', () => {
       })
     const staleHeartbeat = insertHeartbeat(dispatch.id, 'term_worker')
     const otherHeartbeat = insertHeartbeat(otherDispatch.id, 'term_other')
-    reconcileLifecycleMessage(db, staleHeartbeat)
-    reconcileLifecycleMessage(db, otherHeartbeat)
+    expect(reconcileLifecycleMessage(db, staleHeartbeat)).toMatchObject({
+      action: 'heartbeat_recorded',
+      dispatchId: dispatch.id
+    })
+    expect(reconcileLifecycleMessage(db, otherHeartbeat)).toMatchObject({
+      action: 'heartbeat_recorded',
+      dispatchId: otherDispatch.id
+    })
+    expect(db.getUnreadMessages('term_coordinator', ['heartbeat'])).toEqual([])
     const done = db.insertMessage({
       runId: 'run_legacy_local',
       from: 'term_worker',
@@ -574,14 +581,10 @@ describe('lifecycle reconciliation', () => {
 
     reconcileLifecycleMessage(db, done)
 
-    expect(db.getUnreadMessages('term_coordinator', ['heartbeat']).map((row) => row.id)).toEqual([
-      otherHeartbeat.id
-    ])
-    const archived = db
-      .getAllMessagesForHandle('term_coordinator')
-      .find((row) => row.id === staleHeartbeat.id)
-    expect(archived).toMatchObject({ read: 1 })
-    expect(archived?.delivered_at).not.toBeNull()
+    expect(db.getUnreadMessages('term_coordinator', ['heartbeat'])).toEqual([])
+    const history = db.getAllMessagesForHandle('term_coordinator', 100, ['heartbeat'])
+    expect(history.map((row) => row.id)).toEqual([otherHeartbeat.id, staleHeartbeat.id])
+    expect(history.every((row) => row.read === 1 && row.delivered_at !== null)).toBe(true)
 
     const lateHeartbeat = insertHeartbeat(dispatch.id, 'term_worker')
     expect(reconcileLifecycleMessage(db, lateHeartbeat)).toEqual({ action: 'suppressed' })

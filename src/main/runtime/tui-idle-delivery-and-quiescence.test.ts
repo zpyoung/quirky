@@ -5,6 +5,9 @@ import { RuntimeMachineName } from './runtime-machine-name'
 import type { RuntimeSyncWindowGraph } from '../../shared/runtime-types'
 import type { QuirkyRuntimeService } from './quirky-runtime'
 import type { TuiAgent } from '../../shared/tui-agent'
+import { OrchestrationDb } from './orchestration/db'
+import { settledWriteStub } from '../providers/settled-pty-write-stub'
+import { isMailboxPointer } from './orchestration-mailbox-notification-test-harness'
 
 // Follow-ons to #6011. The evidence ranking that fixed the wait path did not reach two
 // other consumers of the same signal: mailbox delivery, which TYPES INTO the pane, and
@@ -54,16 +57,35 @@ async function makeRuntime(launchAgent: TuiAgent | null, foreground = 'codex') {
   return { runtime, handle: terminals[0].handle }
 }
 
-/** Counts real delivery attempts. Spies on the delivery entry point, NOT on the gate
- *  under test — the gate runs for real and decides whether this is ever reached. */
-function watchDelivery(runtime: QuirkyRuntimeService) {
-  return vi
-    .spyOn(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delivery entry point is protected; the spy only needs its name and signature.
-      runtime as never as { deliverPendingMessagesForLeaf: (leaf: unknown) => void },
-      'deliverPendingMessagesForLeaf'
-    )
-    .mockImplementation(() => {})
+const databases: OrchestrationDb[] = []
+
+function watchDelivery(runtime: QuirkyRuntimeService, handle: string, foreground = 'codex') {
+  const db = new OrchestrationDb(':memory:')
+  databases.push(db)
+  const run = db.createRun({
+    objective: 'Wait for a safe mailbox pointer',
+    coordinatorHandle: handle,
+    coordinatorPaneKey: `${TAB_ID}:${LEAF_ID}`
+  })
+  const delivered = vi.fn()
+  const write = (_ptyId: string, text: string): boolean => {
+    if (isMailboxPointer(text)) {
+      delivered()
+    }
+    return true
+  }
+  runtime.setPtyController({
+    write,
+    writeWithSettlement: settledWriteStub(write),
+    kill: () => true,
+    getForegroundProcess: async () => foreground,
+    hasPty: () => true
+  })
+  runtime.setOrchestrationDb(db)
+  const mailbox = `run:${run.id}`
+  db.insertMessage({ from: 'worker', to: mailbox, runId: run.id, subject: 'Ready' })
+  runtime.notifyMessageArrived(mailbox, 'status')
+  return delivered
 }
 
 // Why fake timers: the retry fires on a real 3s quiescence window, and asserting around it
@@ -74,27 +96,30 @@ describe('mailbox delivery honours the tui-idle evidence ranking', () => {
     vi.useFakeTimers()
   })
   afterEach(() => {
+    for (const db of databases.splice(0)) {
+      db.close()
+    }
     vi.useRealTimers()
   })
 
   it('does not deliver into a pane that is only showing its agent name mid-turn', async () => {
-    const { runtime } = await makeRuntime('codex')
-    const deliver = watchDelivery(runtime)
+    const { runtime, handle } = await makeRuntime('codex')
     runtime.onPtyData(PTY_ID, `${osc('⠋ Codex')}working\n`, Date.now())
-    expect(deliver).not.toHaveBeenCalled()
 
     // The busy agent repaints its title to the bare product name. That reads as `idle`
     // for display, but it is emitted just as often mid-turn — typing into the pane here
     // injects the pointer plus Enter into a running turn.
     runtime.onPtyData(PTY_ID, `${osc('Codex')}still working\n`, Date.now())
+    const deliver = watchDelivery(runtime, handle)
+    await vi.advanceTimersByTimeAsync(0)
     expect(deliver).not.toHaveBeenCalled()
   })
 
   it('delivers once the agent states it is done', async () => {
-    const { runtime } = await makeRuntime('codex')
-    const deliver = watchDelivery(runtime)
-    runtime.onPtyData(PTY_ID, `${osc('⠋ Codex')}working\n`, Date.now())
+    const { runtime, handle } = await makeRuntime('codex')
+    const deliver = watchDelivery(runtime, handle)
     runtime.onPtyData(PTY_ID, `${osc('Codex ready')}done\n`, Date.now())
+    await vi.advanceTimersByTimeAsync(0)
     expect(deliver).toHaveBeenCalled()
   })
 
@@ -104,10 +129,11 @@ describe('mailbox delivery honours the tui-idle evidence ranking', () => {
   // explicit `X ready`, so without a retry the queued message strands permanently once the
   // pane falls quiet — trading a visible mis-delivery for an invisible lost message.
   it('retries a refused delivery once the pane falls quiet', async () => {
-    const { runtime } = await makeRuntime('codex')
-    const deliver = watchDelivery(runtime)
+    const { runtime, handle } = await makeRuntime('codex')
     runtime.onPtyData(PTY_ID, `${osc('\u280b Codex')}working\n`, Date.now())
     runtime.onPtyData(PTY_ID, `${osc('Codex')}output\n`, Date.now())
+    const deliver = watchDelivery(runtime, handle)
+    await vi.advanceTimersByTimeAsync(0)
     expect(deliver).not.toHaveBeenCalled()
 
     // Output stops. No further title frame and no renderer graph sync — a daemon-hosted
@@ -117,9 +143,9 @@ describe('mailbox delivery honours the tui-idle evidence ranking', () => {
   })
 
   it('does not retry into a pane that went busy again', async () => {
-    const { runtime } = await makeRuntime('codex')
-    const deliver = watchDelivery(runtime)
+    const { runtime, handle } = await makeRuntime('codex')
     runtime.onPtyData(PTY_ID, `${osc('Codex')}output\n`, Date.now())
+    const deliver = watchDelivery(runtime, handle)
     // Keep the stream alive across the whole retry window.
     // Deterministic streaming: one chunk every 250ms of virtual time, so the gap between
     // chunks can never drift past the quiescence window the way a real interval can.
@@ -135,14 +161,16 @@ describe('mailbox delivery honours the tui-idle evidence ranking', () => {
   // ready title as an idle->idle step that delivery was never offered — so the strongest
   // evidence the agent ever emits could not reach it.
   it('delivers when the ready title arrives after a name-only frame', async () => {
-    const { runtime } = await makeRuntime('codex')
-    const deliver = watchDelivery(runtime)
+    const { runtime, handle } = await makeRuntime('codex')
     runtime.onPtyData(PTY_ID, `${osc('\u280b Codex')}working\n`, Date.now())
     runtime.onPtyData(PTY_ID, `${osc('Codex')}out\n`, Date.now())
+    const deliver = watchDelivery(runtime, handle)
+    await vi.advanceTimersByTimeAsync(0)
     expect(deliver).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(100)
     runtime.onPtyData(PTY_ID, osc('Codex ready'), Date.now())
+    await vi.advanceTimersByTimeAsync(0)
     // Promptly, on the ready title itself — not after waiting out a quiescence window.
     expect(deliver).toHaveBeenCalled()
   })
@@ -151,14 +179,15 @@ describe('mailbox delivery honours the tui-idle evidence ranking', () => {
   // edge behind it. `working` stays fresh for 30 minutes, so without a re-offer the veto
   // outlives the turn it described.
   it('delivers when a done status lands after the idle title was vetoed', async () => {
-    const { runtime } = await makeRuntime('claude')
-    const deliver = watchDelivery(runtime)
+    const { runtime, handle } = await makeRuntime('claude', 'claude')
     runtime.onPtyData(
       PTY_ID,
       `${agentStatus('working', 'claude')}${osc('\u280b Claude')}w\n`,
       Date.now()
     )
     runtime.onPtyData(PTY_ID, `${osc('claude')}out\n`, Date.now())
+    const deliver = watchDelivery(runtime, handle, 'claude')
+    await vi.advanceTimersByTimeAsync(0)
     expect(deliver).not.toHaveBeenCalled()
 
     runtime.onPtyData(PTY_ID, agentStatus('done', 'claude'), Date.now())
@@ -167,10 +196,11 @@ describe('mailbox delivery honours the tui-idle evidence ranking', () => {
   })
 
   it('still delivers for an agent whose name is its only rest signal', async () => {
-    const { runtime } = await makeRuntime('grok', 'grok')
-    const deliver = watchDelivery(runtime)
+    const { runtime, handle } = await makeRuntime('grok', 'grok')
     runtime.onPtyData(PTY_ID, `${osc('⠋ Grok')}working\n`, Date.now())
     runtime.onPtyData(PTY_ID, `${osc('grok')}banner\n`, Date.now())
+    const deliver = watchDelivery(runtime, handle, 'grok')
+    await vi.advanceTimersByTimeAsync(0)
     expect(deliver).toHaveBeenCalled()
   })
 })

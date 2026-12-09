@@ -9,30 +9,29 @@ vi.mock('../selectors', () => ({ getTerminalHandle: vi.fn() }))
 import { ORCHESTRATION_HANDLERS } from './orchestration'
 import { printResult } from '../format'
 
-function renderedLine(result: unknown): string {
-  const [value, , render] = vi.mocked(printResult).mock.calls[0] as [
-    unknown,
-    boolean,
-    (value: unknown) => string
-  ]
-  expect(value).toBe(result)
-  return render(value)
+function renderedLine(): string {
+  const [envelope, , render] = vi.mocked(printResult).mock.calls[0]!
+  expect(envelope).toMatchObject({ ok: true, result: { dispatch: { id: 'ctx_1' } } })
+  if (!render) {
+    throw new Error('worker-show did not provide a text formatter')
+  }
+  return render(envelope.result)
 }
 
 async function showWorker(observation: unknown): Promise<string> {
   const result = {
-    dispatch: { id: 'ctx_1', task_id: 'task_1', status: 'dispatched' },
-    worker: { state: 'ready', stage: 'dispatch_input', agent_terminal_handle: 'term_1' },
+    dispatch: { id: 'ctx_1', taskId: 'task_1', status: 'dispatched' },
+    worker: { state: 'ready', stage: 'dispatch_input', agentTerminalHandle: 'term_1' },
     ...(observation === undefined ? {} : { observation })
   }
-  callMock.mockResolvedValue(result)
+  callMock.mockResolvedValue({ id: 'worker-show', ok: true, result, _meta: { runtimeId: 'local' } })
   await ORCHESTRATION_HANDLERS['orchestration worker-show']({
     flags: new Map<string, string | boolean>([['dispatch', 'ctx_1']]),
     client: { call: callMock },
     cwd: '/tmp/repo',
     json: false
   } as never)
-  return renderedLine(result)
+  return renderedLine()
 }
 
 describe('orchestration worker-show interactive wait output', () => {

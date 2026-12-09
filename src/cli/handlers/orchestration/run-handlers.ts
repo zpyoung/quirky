@@ -5,6 +5,7 @@ import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration-run-pagination'
 import { callOrchestrationMutation } from './mutation-request'
 import { resolveCoordinatorTerminalHandle } from './terminal-identity'
+import { compactOrchestrationText } from './compact-output'
 
 export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   'orchestration run-create': async ({ flags, client, cwd, json }) => {
@@ -50,7 +51,20 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit') ?? ORCHESTRATION_RUN_PAGE_LIMIT,
       cursor: getPresentStringFlag(flags, 'cursor')
     })
-    printResult(result, json, (r) => {
+    const output = flags.has('full')
+      ? result
+      : {
+          ...result,
+          result: {
+            ...result.result,
+            runs: result.result.runs.map(({ id, legacy, objective }) => ({
+              id,
+              legacy,
+              objective: compactOrchestrationText(objective)
+            }))
+          }
+        }
+    printResult(output, json, (r) => {
       const rows =
         r.runs.length === 0
           ? 'No Runs found.'

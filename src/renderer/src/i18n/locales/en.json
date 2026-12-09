@@ -2624,6 +2624,7 @@
         "73dfd4eb8d": "Don't ask again"
       },
       "TaskPage": {
+        "gitlabLoadFailed": "Could not load GitLab work items. Refresh to try again.",
         "513cddfa7a": "Verifying…",
         "ff69a30681": "Cancel",
         "2abe22ef76": "Your token is encrypted via the OS keychain and stored locally.",
@@ -2758,7 +2759,7 @@
         "99c2755218": "Search issues or enter JQL, e.g. project = ABC",
         "2ff9fd71fd": "Refresh Jira issues",
         "0b65d3fb2c": "Search Linear projects...",
-        "eec0c5c079": "Search Linear issues...",
+        "eec0c5c079": "Search...",
         "8964184a8b": "Refresh Linear",
         "3feb524d42": "New Linear issue",
         "0cbf7e5cf3": "Linear task mode",
@@ -3167,7 +3168,8 @@
             "2e26a06c70": "Add label",
             "36341ffc66": "Assign",
             "e369bf4fec": "Select",
-            "ffeff79861": "PULL_REQUEST"
+            "ffeff79861": "PULL_REQUEST",
+            "linkedPullRequestsOverflow": "+{{count}} more"
           },
           "ProjectGroupHeader": {
             "82a22d2079": "Current",
@@ -3357,7 +3359,11 @@
           "4e50c7bc03": "assignee",
           "7bf3a6e5ac": "author",
           "66256a73b3": "status",
-          "3ce4d5e96e": "prs"
+          "3ce4d5e96e": "prs",
+          "labelCount_one": "{{count}} label",
+          "labelCount_other": "{{count}} labels",
+          "authorCount_one": "{{count}} author",
+          "authorCount_other": "{{count}} authors"
         },
         "github": {
           "rate": {
@@ -8417,14 +8423,10 @@
           "191ac34567": "Agent Orchestration",
           "nestedWorkerDepthTitle": "Nested worker depth",
           "nestedWorkerDepthDescription": "How many generations of dispatched workers may spawn their own workers. 1 keeps the agent tree flat: a coordinator dispatches workers, and those workers do not dispatch.",
-          "heartbeatTitle": "Worker heartbeats",
-          "heartbeatDescription": "Dispatched workers check in every few minutes so the coordinator can tell a working agent from a hung one. Turning this off means fewer messages to the coordinator, but it loses that check-in signal. Applies to workers dispatched after the change.",
-          "heartbeatKeywordHeartbeat": "heartbeat",
-          "heartbeatKeywordStalled": "stalled",
-          "heartbeatKeywordInterval": "interval",
-          "heartbeatIntervalTitle": "Heartbeat interval",
-          "heartbeatIntervalDescription": "Shorter intervals give the coordinator more frequent check-ins but send it more messages. Longer intervals send fewer messages but leave longer gaps between check-ins. Applies to workers dispatched after the change.",
-          "heartbeatIntervalSuffix": "minutes",
+          "workerAutoReleaseTitle": "Automatically release finished workers",
+          "workerAutoReleaseDescription": "After a worker reports completion, Quirky saves its output and closes the worker after a grace period unless you keep it open.",
+          "coordinatorApprovalsTitle": "Let coordinators answer worker approvals",
+          "coordinatorApprovalsDescription": "A coordinator can allow or deny one permission request at a time in its chat workers. Allowed requests can run commands or change files without asking you again.",
           "runRetentionTitle": "Clear finished orchestration history",
           "runRetentionDescription": "Deletes a finished Run, with its messages and worker records, a day after its last activity, so the orchestration database stays small. Runs a workstream owns and Runs an open terminal still uses are kept. Turn this off to keep every Run.",
           "runRetentionKeywordHistory": "history",
@@ -18334,7 +18336,8 @@
     "jiraUserPicker": {
       "select": "Select {{value0}}",
       "search": "Search users",
-      "empty": "No users found"
+      "empty": "No users found",
+      "useKnownId": "Use known user ID \"{{value0}}\""
     },
     "native-chat": {
       "install": {
@@ -20192,6 +20195,13 @@
     },
     "JiraIssueWorkspace": {
       "pendingChange": "Another issue change is in progress."
+    },
+    "linearWorkspacePicker": {
+      "search": "Search Linear workspaces",
+      "empty": "No workspaces found.",
+      "label": "Linear workspace",
+      "all": "All Linear workspaces",
+      "unavailable": "Unavailable Linear workspace"
     },
     "jiraProjectPicker": {
       "search": "Search Jira projects",
@@ -22123,7 +22133,9 @@
       "chooseTransition": "Choose a status change:",
       "cancel": "Cancel",
       "noTransition": "No status change to {{column}} is available for {{key}}.",
-      "queryTooLong": "The Jira query is too long. Shorten the query or clear filters."
+      "queryTooLong": "The Jira query is too long. Shorten the query or clear filters.",
+      "reorderColumn": "Reorder {{column}}",
+      "reorderColumnHint": "Issues in this lane: {{count}}. Use the Left and Right arrow keys to move it."
     },
     "favourites": {
       "loadFailed": "Could not load Jira favourites.",

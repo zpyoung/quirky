@@ -10,13 +10,11 @@ import {
 } from '../../../shared/pty-write-settlement'
 
 const LEAF = {
-  tabId: 'tab-1',
-  leafId: 'leaf-1',
   ptyId: 'pty-1',
-  writable: true,
+  handle: 'term-1',
+  paneKeys: ['tab-1:leaf-1'],
   lastAgentStatus: 'idle' as const,
-  lastAgentStatusObservedLive: true,
-  lastOscTitle: null
+  lastAgentStatusObservedLive: true
 }
 
 function pointerDeps(
@@ -25,19 +23,15 @@ function pointerDeps(
 ) {
   return {
     mailboxOwner: { resolve: () => 'run:run-1' },
-    deliveryTarget: { resolveTerminalHandle: () => 'term-1', deferForAbsenceProbe: () => false },
+    deliveryTarget: { resolveTerminal: () => LEAF, deferForAbsenceProbe: () => false },
     getDb: () => db,
-    getLeaf: () => LEAF,
-    getLeafKey: () => 'tab-1:leaf-1',
-    getLiveLeafForHandle: () => LEAF,
+    getTerminal: () => LEAF,
     // These cases exercise staging and Enter phases, not the idle gate; the pane is settled.
     isAgentSettledForDelivery: () => true,
     getMessageWaiters: () => undefined,
     getCliCommand: () => 'quirky' as const,
-    getTerminalHandleForLeafKey: () => 'term-1',
     resolveSubmitTarget: () => ({
-      leaf: LEAF,
-      terminalHandle: 'term-1',
+      terminal: LEAF,
       processIncarnation: 'inc-1'
     }),
     isLeafPtyProvenAbsent: async () => false,
@@ -51,11 +45,10 @@ function stageArgs(db: OrchestrationDb, state: OrchestrationMailboxPointerState)
   return {
     deps: pointerDeps(db, () => WRITE_ACCEPTED),
     state,
-    leaf: LEAF,
+    terminal: LEAF,
     mailboxHandle: 'run:run-1',
     newestSequence: 1,
     enterDelayMs: 5,
-    leafKey: 'tab-1:leaf-1',
     settle: (ptyId: string, flight: never) => state.settleFlight(ptyId, flight),
     redrive: vi.fn()
   }
@@ -217,7 +210,6 @@ describe('mailbox pointer staging watermark', () => {
     stageOrchestrationMailboxPointer({
       ...stageArgs(db, state),
       deps: pointerDeps(db, writePty),
-      leaf: { ...LEAF, lastOscTitle: 'Cursor Agent' },
       messages: [{ id: message.id, type: 'status', sequence: 1 }]
     } as never)
 
