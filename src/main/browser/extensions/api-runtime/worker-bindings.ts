@@ -42,6 +42,26 @@ function installWorkerNamespaces(
   const updateMenu = method('contextMenus.update')
   const removeMenu = method('contextMenus.remove')
   const removeAllMenus = method('contextMenus.removeAll')
+  const createNotification = boot.notifications ? method('notifications.create') : null
+  const notifications = createNotification
+    ? {
+        create: (...args: unknown[]) => {
+          // The omitted ID in create(undefined, options[, callback]) crosses JSON as null.
+          if (args[0] === undefined && object(args[1])) {
+            args[0] = null
+          }
+          return createNotification(...args)
+        },
+        update: method('notifications.update'),
+        clear: method('notifications.clear'),
+        getAll: method('notifications.getAll'),
+        getPermissionLevel: method('notifications.getPermissionLevel'),
+        onClicked: bindEvent('notifications.onClicked'),
+        onButtonClicked: bindEvent('notifications.onButtonClicked'),
+        onClosed: bindEvent('notifications.onClosed'),
+        onPermissionLevelChanged: bindEvent('notifications.onPermissionLevelChanged')
+      }
+    : null
   let nextMenuId = 0
   function createMenu(properties: unknown, callback?: unknown): unknown {
     if (
@@ -182,6 +202,12 @@ function installWorkerNamespaces(
     }
     if (onActionClicked) {
       install(namespace(root, 'action'), 'onClicked', onActionClicked)
+    }
+    if (notifications) {
+      const target = namespace(root, 'notifications')
+      for (const [key, value] of Object.entries(notifications)) {
+        install(target, key, value)
+      }
     }
   }
   return ready

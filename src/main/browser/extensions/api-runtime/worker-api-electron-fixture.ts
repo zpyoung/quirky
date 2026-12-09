@@ -140,7 +140,12 @@ async function exercise(
   const metadata = {
     name: `Worker ${type}`,
     version: '1.0',
-    permissions: ['storage', 'contextMenus', 'nativeMessaging'],
+    permissions: [
+      'storage',
+      'contextMenus',
+      'nativeMessaging',
+      ...(type === 'classic' ? ['notifications'] : [])
+    ],
     hostPermissions: ['https://example.test/*']
   }
   await writeFile(
@@ -151,6 +156,7 @@ async function exercise(
       manifest_version: 3,
       key: key.toString('base64'),
       permissions: metadata.permissions,
+      optional_permissions: type === 'module' ? ['notifications'] : [],
       host_permissions: metadata.hostPermissions,
       action: { default_title: 'Manifest title', default_popup: '/regular.html' },
       commands: {
@@ -211,10 +217,29 @@ async function exercise(
     chrome.tabs.get(999, () => invalid.resolve(chrome.runtime.lastError?.message));
     const actionTitle = await chrome.action.getTitle();
     await chrome.action.setTitle({title: 'Worker title', tabId: null});
+    let notifications = null;
+    if (chrome.notifications) {
+      const denied = Promise.withResolvers();
+      const options = { type: 'basic', title: 'Title', message: 'Message' };
+      const returned = chrome.notifications.create(undefined, options, (...args) => {
+        denied.resolve({ args, error: chrome.runtime.lastError?.message });
+      });
+      notifications = {
+        syncReturn: typeof returned,
+        callback: await denied.promise,
+        lastErrorCleared: chrome.runtime.lastError === undefined,
+        nullIdError: await chrome.notifications.create(null, options).then(() => null, error => error.message),
+        level: await chrome.notifications.getPermissionLevel(),
+        clearMissing: await chrome.notifications.clear('missing'),
+        all: await chrome.notifications.getAll()
+      };
+    }
     console.log(${JSON.stringify(reportPrefix)} + JSON.stringify({
       workerUrl: location.href,
       workerManifestPath: manifest.background.service_worker,
       nativePermission: manifest.permissions.includes('nativeMessaging'),
+      optionalNotifications: manifest.optional_permissions?.includes('notifications') === true,
+      notifications,
       callback: await callback.promise,
       promise: await promise,
       tabs,

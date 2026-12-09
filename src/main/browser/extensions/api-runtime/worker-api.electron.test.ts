@@ -63,6 +63,19 @@ it('runs classic and module workers at their original URLs with real Chromium au
           workerUrl: `chrome-extension://${result.id}/scripts/background.js`,
           workerManifestPath: 'scripts/background.js',
           nativePermission: false,
+          optionalNotifications: false,
+          notifications:
+            type === 'classic'
+              ? {
+                  syncReturn: 'undefined',
+                  callback: { args: [], error: 'Desktop notifications are not authorized' },
+                  lastErrorCleared: true,
+                  nullIdError: 'Desktop notifications are not authorized',
+                  level: 'denied',
+                  clearMissing: false,
+                  all: {}
+                }
+              : null,
           callback: { nested: [41] },
           promise: { nested: [41] },
           tabs: [{ id: tabId, url: `https://example.test/${type}`, title: type }],

@@ -24,6 +24,10 @@ const event = z.enum([
   'action.onClicked',
   'runtime.onInstalled',
   'cookies.onChanged',
+  'notifications.onClicked',
+  'notifications.onButtonClicked',
+  'notifications.onClosed',
+  'notifications.onPermissionLevelChanged',
   ...WEB_REQUEST_EVENTS,
   ...navigationEvents.map((name) => `webNavigation.${name}` as const)
 ])
@@ -154,6 +158,7 @@ export class ExtensionWorkerEvents {
           (name === 'contextMenus.onClicked' && !this.grant.permissions.has('contextMenus')) ||
           (name === 'action.onClicked' && !this.grant.action) ||
           (name === 'cookies.onChanged' && !this.grant.permissions.has('cookies')) ||
+          (name.startsWith('notifications.') && !this.grant.permissions.has('notifications')) ||
           (name.startsWith('webRequest.') && !this.grant.permissions.has('webRequest')) ||
           (name.startsWith('webNavigation.') && !this.grant.permissions.has('webNavigation'))
       )
