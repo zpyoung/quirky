@@ -1,5 +1,7 @@
 import { basename, dirname, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../shared/app-environment'
+import { isBunCompiledExecutable } from '../shared/bun-compiled-executable'
+import { resolveQuirkydInstallRoot } from './quirkyd/quirkyd-app-paths'
 
 /**
  * Where a built worker-thread entry lives at runtime. Packaged builds leave
@@ -47,6 +49,9 @@ const SHARED_CHUNK_DIR_NAME = 'chunks'
  * @returns Layout for `resolveWorkerThreadEntryPath`.
  */
 export function currentWorkerEntryLayout(moduleDir: string): WorkerEntryLayout {
+  if (isBunCompiledExecutable()) {
+    return { isPackaged: true, resourcesPath: undefined, moduleDir: resolveQuirkydInstallRoot() }
+  }
   return {
     isPackaged: hasAppEnvironment() && getAppEnvironment().isPackaged(),
     resourcesPath:

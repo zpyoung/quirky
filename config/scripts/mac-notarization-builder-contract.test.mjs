@@ -110,7 +110,9 @@ describe('macOS build workflow policy', () => {
         "release-mac-build-${{ inputs.tag }}${{ inputs.qualification_only && '-qualification' || '' }}",
       'cancel-in-progress': false
     })
-    expect(source.jobs['qualification-template'].if).toBe('inputs.qualification_only')
+    expect(source.jobs['qualification-template'].if).toBe(
+      'inputs.qualification_only && !inputs.standalone_only'
+    )
     expect(source.jobs['qualification-template'].with).toEqual({
       ref: '${{ github.sha }}'
     })

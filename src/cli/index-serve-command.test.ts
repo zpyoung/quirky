@@ -74,6 +74,36 @@ describe('quirky cli worktree awareness', () => {
     })
   })
 
+  it.each([['--bind', '0.0.0.0'], ['--bind=0.0.0.0']])(
+    'accepts %j as a serve bind address',
+    async (...bindArgs) => {
+      serveQuirkyAppMock.mockResolvedValue(0)
+
+      await main(['serve', ...bindArgs, '--json'], '/tmp/repo')
+
+      expect(serveQuirkyAppMock).toHaveBeenCalledWith(
+        expect.objectContaining({ bind: '0.0.0.0', json: true })
+      )
+    }
+  )
+
+  it.each(['--bind', '--bind='])('rejects %s without a bind address', async (flag) => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const priorExitCode = process.exitCode
+    try {
+      await main(['serve', flag, '--json'], '/tmp/repo')
+
+      expect(serveQuirkyAppMock).not.toHaveBeenCalled()
+      expect([...logSpy.mock.calls, ...errSpy.mock.calls].flat().join('\n')).toContain(
+        'Missing value for --bind'
+      )
+      expect(process.exitCode).toBe(2)
+    } finally {
+      process.exitCode = priorExitCode
+    }
+  })
+
   it.skipIf(process.platform === 'win32')(
     'turns on supervision only for an explicit --supervise, and never with --recipe-json',
     async () => {

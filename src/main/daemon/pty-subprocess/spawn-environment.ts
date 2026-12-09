@@ -28,6 +28,7 @@ import {
 } from '../../../shared/windows-environment-expansion'
 import { applyScrubSafeAgentEnvAliases } from '../../../shared/agent-hook-scrub-safe-env'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import { stripDaemonLaunchEnvironment } from '../daemon-child-environment'
 import type { PtySubprocessOptions } from '../pty-subprocess'
 import { QUIRKYD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/quirkyd-managed-launch-env'
 
@@ -245,6 +246,7 @@ export function finalizeDaemonPtyEnvironment(
   stripLegacyTerminalShimEnv(env, process.platform)
   dropIncoherentCondaActivationEnv(env, process.platform)
   stripPiProcessOwnerEnv(env)
+  stripDaemonLaunchEnvironment(env)
   // A live daemon pins this runtime across app updates; callers cannot name the host executable.
   for (const key of Object.keys(env)) {
     if (key.toUpperCase() === 'QUIRKY_AGENT_HOOK_NODE') {

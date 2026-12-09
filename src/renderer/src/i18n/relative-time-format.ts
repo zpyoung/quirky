@@ -29,6 +29,18 @@ export function formatUiRelativeTime(diffMs: number): string {
   return formatter.format(Math.round(diffHours / 24), 'day')
 }
 
+export function formatUiCoarseRelativeTime(diffMs: number): string {
+  const days = diffMs / 86_400_000
+  if (Math.abs(days) < 30) {
+    return formatUiRelativeTime(diffMs)
+  }
+  const months = Math.round(Math.abs(days) / 30)
+  const formatter = getUiRelativeTimeFormatter()
+  return months < 12
+    ? formatter.format(Math.sign(days) * months, 'month')
+    : formatter.format(Math.round(days / 365), 'year')
+}
+
 /** Parse a date string and format it relative to now; returns `fallback` when the input is invalid. */
 export function formatUiRelativeTimeFromDate(input: string, fallback = 'recently'): string {
   const date = new Date(input)

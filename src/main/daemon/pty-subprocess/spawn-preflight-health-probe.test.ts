@@ -24,6 +24,7 @@ function exitingPty(exitCode: number) {
 
 describe('PTY spawn health probe teardown', () => {
   const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const bunVersion = Object.getOwnPropertyDescriptor(process.versions, 'bun')
   const previousUserDataPath = process.env.QUIRKY_USER_DATA_PATH
   let userDataPath: string
 
@@ -34,6 +35,12 @@ describe('PTY spawn health probe teardown', () => {
   })
   afterEach(() => {
     Object.defineProperty(process, 'platform', platform)
+    if (bunVersion) {
+      Object.defineProperty(process.versions, 'bun', bunVersion)
+    } else {
+      Reflect.deleteProperty(process.versions, 'bun')
+    }
+    vi.unstubAllEnvs()
     if (previousUserDataPath === undefined) {
       delete process.env.QUIRKY_USER_DATA_PATH
     } else {
@@ -62,11 +69,36 @@ describe('PTY spawn health probe teardown', () => {
 
   it('leaves a cleanly exited POSIX probe alone', async () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    vi.stubEnv('BUN_BE_BUN', '1')
+    vi.stubEnv('QUIRKY_TERMINAL_HOST_BIN', '/stale/quirky-terminal-host')
     const proc = exitingPty(0)
 
     await expect(runPtySpawnHealthProbe()).resolves.toBeUndefined()
 
     expect(nodePty.spawn.mock.calls[0]![2]).not.toHaveProperty('useConptyDll')
+    expect(nodePty.spawn.mock.calls[0]![2].env).not.toHaveProperty('BUN_BE_BUN')
+    expect(nodePty.spawn.mock.calls[0]![2].env).not.toHaveProperty('QUIRKY_TERMINAL_HOST_BIN')
     expect(proc.kill).not.toHaveBeenCalled()
+  })
+
+  it('does not fall back to node-pty in a Bun script child if the slot host is missing', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    Object.defineProperty(process.versions, 'bun', { configurable: true, value: '1.3.0' })
+    const host = join(userDataPath, 'bin', 'quirky-terminal-host')
+    vi.stubEnv('BUN_BE_BUN', '1')
+    vi.stubEnv('QUIRKY_TERMINAL_HOST_BIN', host)
+    exitingPty(0)
+    // Isolate one-time daemon startup state from the other probes.
+    vi.resetModules()
+    const { consumeStandaloneTerminalHostEnvironment } =
+      await import('./standalone-terminal-host-path')
+    const { runPtySpawnHealthProbe: runDetachedProbe } = await import('./spawn-preflight')
+    consumeStandaloneTerminalHostEnvironment()
+    expect(process.env.BUN_BE_BUN).toBeUndefined()
+    expect(process.env.QUIRKY_TERMINAL_HOST_BIN).toBeUndefined()
+
+    await expect(runDetachedProbe()).rejects.toThrow(
+      `Standalone quirkyd requires an executable terminal host at ${host}`
+    )
   })
 })

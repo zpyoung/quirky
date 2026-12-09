@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../shared/app-environment'
+import { isBunCompiledExecutable } from '../shared/bun-compiled-executable'
+import { resolveQuirkydInstallRoot } from './quirkyd/quirkyd-app-paths'
 
 /**
  * Where a forked child's built entry lives for one app root.
@@ -46,6 +48,9 @@ export function resolveForkedChildEntryPathWithoutApp(
 
 /** The current process's path for a forked child's built entry. */
 export function getForkedChildEntryPath(entryFileName: string): string {
+  if (isBunCompiledExecutable()) {
+    return join(resolveQuirkydInstallRoot(), entryFileName)
+  }
   // Why the port: hasAppEnvironment() gives the same "no app root here" answer as electron.app.
   if (hasAppEnvironment()) {
     const app = getAppEnvironment()

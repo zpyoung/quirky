@@ -2,6 +2,10 @@ import { fork, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@quirky/process-host'
 import { writeFileSync } from 'node:fs'
 import {
+  BUN_STANDALONE_INTERPRETER_ARGS,
+  isBunCompiledExecutable
+} from '../../shared/bun-compiled-executable'
+import {
   createWatcherCanaryDirectory,
   removeWatcherCanaryDirectory
 } from './parcel-watcher-canary-directory'
@@ -58,13 +62,15 @@ export function launchWatcherChild(
         }
       }
     }
+    const standalone = !nativeChild && isBunCompiledExecutable()
     child =
       nativeChild ??
       fork(entryPath, [], {
         stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+        ...(standalone ? { execArgv: [...BUN_STANDALONE_INTERPRETER_ARGS] } : {}),
         env: {
           ...process.env,
-          ELECTRON_RUN_AS_NODE: '1',
+          ...(standalone ? { BUN_BE_BUN: '1' } : { ELECTRON_RUN_AS_NODE: '1' }),
           ...(canaryDir ? { QUIRKY_WATCHER_CANARY_DIR: canaryDir } : {})
         }
       })

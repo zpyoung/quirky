@@ -1,5 +1,5 @@
 import React from 'react'
-import { ChevronDown, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
+import { Check, ChevronDown, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
 import { FileTypeIcon } from '@/components/FileTypeIcon'
 import { basename, dirname, joinPath } from '@/lib/path'
 import { cn } from '@/lib/utils'
@@ -15,6 +15,7 @@ import { SourceControlEntryContextMenu } from './entry-context-menu'
 import { canDiscardStatusEntry, canStageStatusEntry, canUnstageStatusEntry } from './entry-actions'
 import { isSubmoduleWorktreeOnlyChange } from '../commit/discard-all-sequence'
 import { toPermanentSourceControlRowOpenEvent, type SourceControlRowOpenEvent } from './split-open'
+import type { ResolveDeleteModify } from '../sync/use-paused-operation'
 import {
   getSourceControlRowHighlightClass,
   SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS,
@@ -46,6 +47,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   connectionId,
   onOpen,
   onStage,
+  onResolveDeleteModify,
   onUnstage,
   onDiscard,
   commentCount,
@@ -65,6 +67,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   connectionId?: string | null
   onOpen: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
   onStage: (filePath: string) => Promise<void>
+  onResolveDeleteModify?: ResolveDeleteModify
   onUnstage: (filePath: string, oldPath?: string) => Promise<void>
   onDiscard: (entry: GitStatusEntry) => void
   commentCount: number
@@ -76,6 +79,16 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   const parentDir = dirname(entry.path)
   const dirPath = parentDir === '.' ? '' : parentDir
   const isUnresolvedConflict = entry.conflictStatus === 'unresolved'
+  const resolveDeleteModify =
+    isUnresolvedConflict &&
+    !entry.submodule &&
+    !entry.submoduleRoot &&
+    (entry.conflictKind === 'deleted_by_us' || entry.conflictKind === 'deleted_by_them')
+      ? onResolveDeleteModify
+      : undefined
+  const keepFile = resolveDeleteModify
+    ? () => resolveDeleteModify(entry.path, 'keep-file')
+    : undefined
   const isSubmoduleWorktreeOnly = isSubmoduleWorktreeOnlyChange(entry)
   const conflictLabel = entry.conflictKind
     ? getLocalizedConflictKindLabel(entry.conflictKind)
@@ -95,6 +108,10 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
       hasWorkingTreeFile={entry.status !== 'deleted'}
       connectionId={connectionId}
       onView={() => onOpen(entry)}
+      onKeepFile={keepFile}
+      onAcceptDeletion={
+        resolveDeleteModify ? () => resolveDeleteModify(entry.path, 'accept-deletion') : undefined
+      }
       onRevealInExplorer={onRevealInExplorer}
       onOpenChange={(open) => {
         if (open && onContextMenu) {
@@ -210,6 +227,26 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
           </>
         )}
         <div className={SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS}>
+          {keepFile && (
+            <ActionButton
+              icon={Check}
+              title={translate('scmPaused.keepFile', 'Keep file')}
+              onClick={(event) => {
+                event.stopPropagation()
+                keepFile()
+              }}
+            />
+          )}
+          {resolveDeleteModify && (
+            <ActionButton
+              icon={Trash}
+              title={translate('scmPaused.acceptDeletion', 'Accept deletion')}
+              onClick={(event) => {
+                event.stopPropagation()
+                resolveDeleteModify(entry.path, 'accept-deletion')
+              }}
+            />
+          )}
           {canDiscard && (
             <ActionButton
               icon={entry.area === 'untracked' ? Trash : Undo2}
