@@ -1,5 +1,6 @@
 import { getDeepSeekBuildTitleStatus } from './dsb-terminal-title'
 import { qoderTitleStatus } from './qoder-terminal-title'
+import { cursorTitleStatus } from './cursor-terminal-title'
 import {
   AGY_AGENT_NAME_RE,
   BRAILLE_SPINNER_RE,
@@ -245,6 +246,10 @@ function computeAgentStatusFromTitle(title: string): AgentStatus | null {
   const qoderStatus = qoderTitleStatus(title)
   if (qoderStatus) {
     return qoderStatus
+  }
+  const cursorStatus = cursorTitleStatus(title)
+  if (cursorStatus) {
+    return cursorStatus
   }
   if (!title || isClaudeManagementTitle(title)) {
     return null
