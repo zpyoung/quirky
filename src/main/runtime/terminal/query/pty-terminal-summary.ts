@@ -23,6 +23,7 @@ import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/runtime-types'
 import type { OrchestrationMailboxLeaf } from '../../orchestration/mailbox-owner'
 import { ptyMailboxLeaf } from '../../orchestration/pty-mailbox-leaf'
+import { terminalAgentSessionId } from '../identity/terminal-agent-session-id'
 
 export type PtyLaneMailboxTarget = {
   leaf: OrchestrationMailboxLeaf
@@ -76,6 +77,7 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
       handle: this.issuePtyHandle(pty),
       ptyId: pty.ptyId,
       incarnationId: pty.incarnationId,
+      quirkySessionId: terminalAgentSessionId(pty),
       orphaned,
       ...(orphaned && pane && pane.tabId === pty.tabId && pty.paneKey
         ? { recordedPaneKey: pty.paneKey }

@@ -163,6 +163,8 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   'Agents:',
   '  agent launch              Start an agent in a worktree: a terminal agent, or a chat with --agent chat',
   '  agent models              List provider model IDs for --model in agent launch',
+  '  agent send                Send a message to a chat or terminal agent by Quirky session ID',
+  '  agent wait                Wait for the turn that took an agent send message',
   '',
   'Files:',
   '  file open                 Open a file as a tab, view stays put (--focus brings you to it)',

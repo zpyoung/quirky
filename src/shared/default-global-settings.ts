@@ -1,7 +1,7 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_AVATAR_SETTINGS } from './avatar/avatar-types'
 import type { NotificationSettings } from './notification-settings-types'
-import type { VoiceSettings } from './speech-types'
+import type { VoiceSettings } from './speech/speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT, DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from './terminal-fonts'
 import { getDefaultTerminalQuickCommands } from './terminal-quick-commands'
 import { TASK_PROVIDERS } from './task-providers'
@@ -314,6 +314,7 @@ export function buildDefaultSettings(args: {
       'permission-answers': 'agent',
       'security-settings': 'agent'
     },
-    voice: args.voice
+    voice: args.voice,
+    voiceDictationModeDefaultedToAuto: true
   }
 }

@@ -5,6 +5,7 @@ import { planTerminalPasteWithYield } from '@/components/terminal-pane/terminal-
 import { resolveTerminalPasteRuntime } from '@/components/terminal-pane/terminal-paste-runtime'
 import { TERMINAL_PASTE_MAX_BYTES } from '@/components/terminal-pane/terminal-paste-limits'
 import { pasteTerminalText } from '@/components/terminal-pane/terminal-bracketed-paste'
+import { isTerminalPanePasteFocusCurrent } from '@/components/terminal-pane/terminal-paste-target-state'
 import type { DashboardCardTerminalInput } from '../../../../shared/dashboard-snapshot'
 import { terminalPreviewApiFor } from './terminal-preview-api'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-webgl-atlas-rebuild-interaction'
@@ -38,8 +39,11 @@ export function createPreviewClipboardPaster(deps: {
       !deps.isDisposed() &&
       deps.getTerminal() === pasteTerminal &&
       activeElementAtDispatch !== null &&
-      document.activeElement === activeElementAtDispatch &&
-      deps.container.contains(activeElementAtDispatch)
+      isTerminalPanePasteFocusCurrent({
+        requireSameFocusedElement: true,
+        activeElementAtDispatch,
+        paneContainer: deps.container
+      })
     if (!targetIsCurrent()) {
       return
     }

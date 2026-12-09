@@ -20,6 +20,8 @@ export type RuntimeTerminalSummary = {
   handle: string
   ptyId: string | null
   incarnationId?: string | null
+  /** Present only for a verified Quirky-launched terminal agent; never a pane or provider ID. */
+  quirkySessionId?: string
   orphaned?: boolean
   /**
    * Orphaned only: the pane the host last recorded for this PTY, which the renderer owning it can

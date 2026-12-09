@@ -1,5 +1,6 @@
 import { PTY_LIVE_NOTE, describeUnconfirmedCloseStop } from '../shared/pty-liveness-verdict'
 import { describeTerminalWaitBlockedReason } from '../shared/terminal-wait-blocked-reason-legacy-alias'
+import { QUIRKY_SESSION_ADDRESS_PREFIX } from '../shared/quirky-session-address'
 import { formatListingHostScope, type WithAnnotatedHostScope } from './omitted-host-scope-selectors'
 import type {
   RuntimeTerminalClose,
@@ -29,7 +30,7 @@ export function formatTerminalList(
   const body = result.terminals
     .map(
       (terminal) =>
-        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
+        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}${terminal.quirkySessionId ? `\nsession: ${QUIRKY_SESSION_ADDRESS_PREFIX}${terminal.quirkySessionId}` : ''}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
     )
     .join('\n\n')
   const visualLayout = formatTerminalVisualLayouts(result.visualLayouts)
@@ -98,6 +99,9 @@ export function formatTerminalShow(result: { terminal: RuntimeTerminalShow }): s
   const terminal = result.terminal
   return [
     `handle: ${terminal.handle}`,
+    ...(terminal.quirkySessionId
+      ? [`session: ${QUIRKY_SESSION_ADDRESS_PREFIX}${terminal.quirkySessionId}`]
+      : []),
     `title: ${terminal.title ?? '(untitled)'}`,
     ...(terminal.paneTitle ? [`paneTitle: ${terminal.paneTitle}`] : []),
     `worktree: ${terminal.worktreePath}`,
