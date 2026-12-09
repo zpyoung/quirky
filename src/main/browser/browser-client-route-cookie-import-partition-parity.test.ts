@@ -8,8 +8,7 @@ const {
   getProfileMock,
   getRouteIdentityMock,
   importCookiesFromBrowserMock,
-  requireRouteBrowserProfileMock,
-  updateProfileSourceMock
+  requireRouteBrowserProfileMock
 } = vi.hoisted(() => ({
   bindingStore: {
     get: vi.fn(() => null as string | null),
@@ -22,8 +21,7 @@ const {
   getProfileMock: vi.fn(),
   getRouteIdentityMock: vi.fn(),
   importCookiesFromBrowserMock: vi.fn(),
-  requireRouteBrowserProfileMock: vi.fn(),
-  updateProfileSourceMock: vi.fn()
+  requireRouteBrowserProfileMock: vi.fn()
 }))
 
 vi.mock('./browser-cookie-import', () => ({
@@ -37,9 +35,11 @@ vi.mock('./browser-route-partition-binding-runtime', () => ({
 vi.mock('./browser-session-registry', () => ({
   browserSessionRegistry: {
     getProfile: getProfileMock,
-    requireRouteBrowserProfile: requireRouteBrowserProfileMock,
-    updateProfileSource: updateProfileSourceMock
+    requireRouteBrowserProfile: requireRouteBrowserProfileMock
   }
+}))
+vi.mock('./client-route-cookie-import-source-store', () => ({
+  recordClientRouteCookieImportSource: vi.fn()
 }))
 vi.mock('./paired-runtime-browser-client-host-runtime', () => ({
   getPairedRuntimeBrowserClientRouteIdentity: getRouteIdentityMock
@@ -126,7 +126,11 @@ async function pagePartition(host: BrowserNetworkExecutionHost): Promise<string>
 /** The partition a settings-level cookie import writes into, through the shipping import path. */
 async function importPartition(): Promise<string> {
   bindingStore.get.mockReturnValue(null)
-  getProfileMock.mockReturnValue({ id: browserProfileId, partition: 'persist:legacy-server' })
+  getProfileMock.mockReturnValue({
+    id: browserProfileId,
+    partition: 'persist:legacy-server',
+    label: 'Default'
+  })
   detectInstalledBrowsersMock.mockReturnValue([
     { family: 'chrome', label: 'Chrome', profiles: [], selectedProfile: 'Default' }
   ])
