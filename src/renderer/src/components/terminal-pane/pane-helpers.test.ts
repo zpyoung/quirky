@@ -1,3 +1,5 @@
+// @vitest-environment happy-dom
+
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { fitAndFocusPanes, isWindowsUserAgent, shellEscapePath } from './pane-helpers'
@@ -50,76 +52,33 @@ describe('shellEscapePath', () => {
 
 describe('fitAndFocusPanes', () => {
   const leafId = '11111111-1111-4111-8111-111111111111'
-  class FakeHTMLElement {
-    readonly tagName: string
-    readonly isContentEditable: boolean
-    readonly classList: { contains: (className: string) => boolean }
-
-    constructor(args: {
-      tagName: string
-      classNames?: string[]
-      isContentEditable?: boolean
-      closestSelector?: string | null
-    }) {
-      this.tagName = args.tagName
-      this.isContentEditable = args.isContentEditable ?? false
-      const classNames = new Set(args.classNames ?? [])
-      this.classList = { contains: (className) => classNames.has(className) }
-      this.closest = vi.fn((selector: string) =>
-        selector === args.closestSelector ? (this as unknown as Element) : null
-      )
-    }
-
-    matches = vi.fn(() => false)
-
-    closest: (selector: string) => Element | null
-  }
 
   afterEach(() => {
-    vi.unstubAllGlobals()
+    document.body.replaceChildren()
   })
 
   function makeManager(): {
     manager: PaneManager
     terminal: { focus: ReturnType<typeof vi.fn> }
-    composer: { focus: ReturnType<typeof vi.fn> }
+    container: HTMLDivElement
   } {
     const terminal = { focus: vi.fn() }
-    const composer = { focus: vi.fn() }
-    const pane = {
-      leafId,
-      terminal,
-      container: {
-        querySelector: vi.fn((selector: string) =>
-          selector.includes('data-terminal-dock') ? composer : null
-        )
-      }
-    }
+    const container = document.createElement('div')
+    document.body.append(container)
+    const pane = { leafId, terminal, container }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fitAndFocusPanes reads only these members, and the focus path reads only a pane's terminal and container.
     const manager = {
       fitAllPanes: vi.fn(),
       getActivePane: () => pane,
       getPanes: () => [pane]
     } as unknown as PaneManager
-    return { manager, terminal, composer }
-  }
-
-  function stubDocument(activeElement: Element | null, renameInputMounted = false): void {
-    vi.stubGlobal('HTMLElement', FakeHTMLElement)
-    vi.stubGlobal('document', {
-      activeElement,
-      querySelectorAll: vi.fn(() => []),
-      querySelector: vi.fn((selector: string) =>
-        selector === '[data-tab-rename-input="true"]' && renameInputMounted
-          ? (new FakeHTMLElement({ tagName: 'INPUT' }) as unknown as Element)
-          : null
-      )
-    })
+    return { manager, terminal, container }
   }
 
   it('fits without stealing focus from an active editable field', () => {
-    const input = new FakeHTMLElement({ tagName: 'INPUT' }) as unknown as Element
-    stubDocument(input)
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.focus()
     const { manager, terminal } = makeManager()
 
     fitAndFocusPanes(manager)
@@ -129,7 +88,9 @@ describe('fitAndFocusPanes', () => {
   })
 
   it('does not focus the terminal while inline tab rename is mounting', () => {
-    stubDocument(null, true)
+    const input = document.createElement('input')
+    input.dataset.tabRenameInput = 'true'
+    document.body.append(input)
     const { manager, terminal } = makeManager()
 
     fitAndFocusPanes(manager)
@@ -139,11 +100,10 @@ describe('fitAndFocusPanes', () => {
   })
 
   it('still focuses the active terminal pane when the current focus is xterm', () => {
-    const textarea = new FakeHTMLElement({
-      tagName: 'TEXTAREA',
-      classNames: ['xterm-helper-textarea']
-    }) as unknown as Element
-    stubDocument(textarea)
+    const textarea = document.createElement('textarea')
+    textarea.className = 'xterm-helper-textarea'
+    document.body.append(textarea)
+    textarea.focus()
     const { manager, terminal } = makeManager()
 
     fitAndFocusPanes(manager)
@@ -152,15 +112,22 @@ describe('fitAndFocusPanes', () => {
     expect(terminal.focus).toHaveBeenCalled()
   })
   it("restores focus to the active pane's docked composer when it owns input", () => {
-    stubDocument(null)
-    const { manager, terminal, composer } = makeManager()
+    const { manager, terminal, container } = makeManager()
+    const dock = document.createElement('div')
+    dock.dataset.terminalDock = ''
+    const composer = document.createElement('div')
+    composer.className = 'cm-content'
+    composer.setAttribute('contenteditable', 'true')
+    composer.tabIndex = 0
+    dock.append(composer)
+    container.append(dock)
     const paneDockOwnsFocus = vi.fn(() => true)
 
     fitAndFocusPanes(manager, { tabId: 'tab-1', paneDockOwnsFocus })
 
     expect(manager.fitAllPanes).toHaveBeenCalled()
     expect(paneDockOwnsFocus).toHaveBeenCalledWith(`tab-1:${leafId}`)
-    expect(composer.focus).toHaveBeenCalled()
+    expect(document.activeElement).toBe(composer)
     expect(terminal.focus).not.toHaveBeenCalled()
   })
 })
