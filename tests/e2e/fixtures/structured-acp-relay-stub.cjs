@@ -25,6 +25,8 @@ const modelState = {
 }
 const eventsPath = join(directory, 'provider-events.log')
 const record = (event) => appendFileSync(eventsPath, `${process.pid} ${event}\n`)
+const diagnostic = (event) =>
+  appendFileSync(join(directory, 'provider-wire.log'), `${process.pid} ${event}\n`)
 const send = (frame, written) =>
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...frame })}\n`, written)
 const notify = (update, meta, written) =>
@@ -44,6 +46,7 @@ function waitForGate(name, proceed) {
 
 let conversation = false
 let initializations = 0
+process.on('uncaughtExceptionMonitor', (error) => diagnostic(error.message))
 function beginConversation() {
   if (!conversation) {
     conversation = true
@@ -59,6 +62,9 @@ let awaitApproval
 const input = createInterface({ input: process.stdin })
 input.on('line', (line) => {
   const { id, method, params, result } = JSON.parse(line)
+  if (conversation && method !== undefined) {
+    diagnostic(`${String(id)} ${method}`)
+  }
   const reply = (value) => send({ id, result: value })
   const unsupported = () => send({ id, error: { code: -32601, message: 'Method not found' } })
   if (method === undefined && conversation && id === permissionId) {
@@ -153,4 +159,9 @@ input.on('line', (line) => {
       }
   }
 })
-input.on('close', () => process.exit(0))
+input.on('close', () => {
+  if (conversation) {
+    diagnostic('stdin closed')
+  }
+  process.exit(0)
+})

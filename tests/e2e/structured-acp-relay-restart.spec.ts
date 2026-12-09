@@ -47,6 +47,7 @@ test('the same ACP prompt streams across a restart, accepts approval, and finish
   const nextMessage = 'Answer this fresh Grok message'
   const prefix = 'Grok started before restart.'
   let app: ElectronApplication | undefined
+  let readHistory: (() => Promise<unknown>) | undefined
   try {
     mkdirSync(dir)
     const command = join(dir, 'grok')
@@ -96,6 +97,15 @@ test('the same ACP prompt streams across a restart, accepts approval, and finish
     app = second.app
     await waitForSessionReady(second.page)
     await activateChat(second.page, worktreeId, sessionId)
+    readHistory = () =>
+      second.page.evaluate(
+        (id) =>
+          window.api.runtime.call({
+            method: 'agentSession.history',
+            params: { sessionId: id, direction: 'tail' }
+          }),
+        sessionId
+      )
     const reopened = chatView(second.page)
     const answer = reopened.getByText(`${prefix} Grok kept writing while closed.`, { exact: true })
     await expect(answer).toHaveCount(1, { timeout: 30_000 })
@@ -135,6 +145,20 @@ test('the same ACP prompt streams across a restart, accepts approval, and finish
       body: readEvents(),
       contentType: 'text/plain'
     })
+    const wire = join(dir, 'provider-wire.log')
+    if (existsSync(wire)) {
+      await testInfo.attach('Grok provider diagnostics', {
+        body: readFileSync(wire, 'utf8'),
+        contentType: 'text/plain'
+      })
+    }
+    const history = await readHistory?.().catch(() => undefined)
+    if (history) {
+      await testInfo.attach('ACP host history', {
+        body: JSON.stringify(history, null, 2),
+        contentType: 'application/json'
+      })
+    }
     if (diagnostics.length > 0) {
       await testInfo.attach('chat host diagnostics', {
         body: diagnostics.join('\n'),
