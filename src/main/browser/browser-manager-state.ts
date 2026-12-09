@@ -151,6 +151,8 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   protected readonly loadErrorsByGuestId = new Map<number, BrowserLoadError>()
   // Why: did-start-navigation hides the overlay optimistically; stash the cleared error so did-fail-load(-3) can restore an aborted nav.
   protected readonly clearedLoadErrorsByGuestId = new Map<number, BrowserLoadError>()
+  // Why: offscreen pages have no renderer to hold their icon for session-tab rows.
+  protected readonly remoteTabFaviconUrlByGuestId = new Map<number, string>()
   protected browserGuestStateChangedListener: ((worktreeId: string) => void) | null = null
   protected certificateTrustController: BrowserCertificateTrustController | null = null
   protected shouldForwardDictationShortcut: (() => boolean) | null = null

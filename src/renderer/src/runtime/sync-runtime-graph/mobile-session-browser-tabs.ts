@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/runtime-types'
 import type { Tab } from '../../../../shared/tab-types'
+import { remoteTabFaviconUrl } from '../../../../shared/browser-favicon-url'
 import type { MobileSessionWorktreeInputs } from './types'
 import { isUnifiedTabActiveInActiveGroup } from './mobile-session-surfaces'
 
@@ -24,6 +25,7 @@ export function buildMobileBrowserTab(
     loading: activePage?.loading ?? workspace.loading,
     canGoBack: activePage?.canGoBack ?? workspace.canGoBack,
     canGoForward: activePage?.canGoForward ?? workspace.canGoForward,
+    faviconUrl: remoteTabFaviconUrl(activePage?.faviconUrl),
     // Null means the active page cleared its failure; do not resurrect a stale workspace error.
     loadError: activePage ? activePage.loadError : workspace.loadError,
     certificateFailure: activePage

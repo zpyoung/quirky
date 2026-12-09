@@ -28,7 +28,7 @@ function restartedServe(session: WorkspaceSessionState = savedServeTabs()) {
   const registered = () => new Map(livePages.map((pageId, index) => [pageId, index + 1]))
   runtime.setOffscreenBrowserBackend({ createTab, closeTab: vi.fn(async () => {}) })
   runtime.setAgentBrowserBridge(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime reads only tabList from the bridge on these paths.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime reads only these bridge methods on these paths.
     {
       tabList: vi.fn(() => ({
         tabs: livePages.map((browserPageId, index) => ({
@@ -39,6 +39,7 @@ function restartedServe(session: WorkspaceSessionState = savedServeTabs()) {
           active: false
         }))
       })),
+      getRemoteTabFaviconUrl: () => null,
       getRegisteredTabs: vi.fn(() => registered()),
       snapshot: vi.fn(async () => ({ snapshot: '' })),
       getActivePageId: vi.fn(() => livePages[0] ?? null),
