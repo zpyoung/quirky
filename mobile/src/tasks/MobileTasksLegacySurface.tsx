@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { MobileTasksJiraConnectDrawer } from './MobileTasksJiraConnectDrawer'
 import type { ConnectionPresentationModel } from './use-mobile-tasks-connection-presentation'
 import {
   SafeAreaView,
@@ -82,6 +84,16 @@ import { renderMobileTasksItemDetailDrawer } from './mobile-tasks-item-detail-dr
 
 export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentationModel }) {
   const colorScheme = useMobileColorScheme()
+  const [jiraSheetClient, setJiraSheetClient] = useState<typeof model.client>(null)
+  const { client, tasksSupportState } = model
+  const canConnectJira =
+    client !== null &&
+    tasksSupportState.kind === 'supported' &&
+    tasksSupportState.client === client &&
+    tasksSupportState.jiraConnect === true
+  if (jiraSheetClient && (jiraSheetClient !== client || model.provider !== 'jira' || !model.taskUiReady)) {
+    setJiraSheetClient(null)
+  }
   const {
     error,
     githubMode,
@@ -181,11 +193,22 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
         </View>
       ) : null}
 
-      {renderMobileTasksListSurface(model, colorScheme)}
+      {renderMobileTasksListSurface(
+        model,
+        colorScheme,
+        canConnectJira ? () => setJiraSheetClient(client) : undefined
+      )}
 
       {/* Why: Tasks stacks sheets (an issue detail under Create Workspace or a confirm), and iOS
           refuses a native modal over a presented sibling, so they share one Modal, ordered by zIndex. */}
       <BottomDrawerModalHost>
+        {client && jiraSheetClient === client && canConnectJira && taskUiReady && provider === 'jira' ? (
+          <MobileTasksJiraConnectDrawer
+            client={client}
+            refreshConnection={() => model.refreshJiraConnection(true)}
+            onClose={() => setJiraSheetClient((current) => current === client ? null : current)}
+          />
+        ) : null}
         {renderMobileTasksProviderPicker(model)}
 
         {renderMobileTasksRepoPicker(model)}

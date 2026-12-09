@@ -16,7 +16,8 @@ import { JiraConnectPrompt } from '../components/JiraConnectPrompt'
 
 export function renderMobileTasksListSurface(
   model: ConnectionPresentationModel,
-  colorScheme: MobileColorScheme
+  colorScheme: MobileColorScheme,
+  onConnectJira?: () => void
 ) {
   const {
     githubMode,
@@ -51,6 +52,7 @@ export function renderMobileTasksListSurface(
       credentialError={jiraConnection.credentialError}
       unavailableReason={jiraConnection.unavailableReason}
       disabled={!taskUiReady}
+      onConnect={onConnectJira}
       onCheckAgain={() => {
         void refreshJiraConnection().catch((err: unknown) => {
           setError(err instanceof Error ? err.message : 'Failed to read Jira status')

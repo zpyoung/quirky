@@ -74,7 +74,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     tasksSupported
   } = model
   // Desktop connection changes need an explicit status refresh on mobile.
-  const refreshJiraConnection = useCallback(async (): Promise<void> => {
+  const refreshJiraConnection = useCallback(async (requireConnected = false): Promise<void> => {
     if (!client || connState !== 'connected' || !tasksSupported) {
       return
     }
@@ -82,6 +82,9 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     const next = await readJiraConnection(client)
     if (clientRef.current === client && jiraStatusRequestIdRef.current === requestId) {
       setJiraConnection((current) => reconcileJiraConnection(current, next))
+    }
+    if (requireConnected && !next.connected) {
+      throw new Error(next.credentialError ?? next.unavailableReason ?? 'Jira is not connected. Check again.')
     }
   }, [client, clientRef, connState, tasksSupported, setJiraConnection, jiraStatusRequestIdRef])
 
