@@ -95,6 +95,8 @@ export function runWorktreeDelete(
     // Why no lineage-children warning: forget-local is metadata-only per-worktree, so it can't fail on a still-registered child.
     state.openModal('forget-ssh-workspace', {
       worktreeId,
+      // the reconnect awaits a connection, so the removal must stay pinned to this incarnation
+      worktreeDeleteIdentities: toWorktreeDeleteIdentities([target]),
       displayName: target.displayName,
       resolution: sshResolution
     })
