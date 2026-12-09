@@ -11,6 +11,7 @@ import {
   isMobileGitStageableEntry,
   isMobileGitTransientRefreshError,
   isMobileGitUnavailable,
+  readMobileGitStatusReadError,
   type MobileGitStatusEntry,
   type MobileGitStatusResult
 } from './mobile-git-status'
@@ -127,5 +128,14 @@ describe('mobile source control status helpers', () => {
     expect(isMobileGitTransientRefreshError('runtime_error', 'fatal: not a git repository')).toBe(
       false
     )
+  })
+
+  it('reads a status read failure and treats its absence as a clean read', () => {
+    expect(readMobileGitStatusReadError({ readError: ' fatal: index locked ' })).toBe(
+      'fatal: index locked'
+    )
+    expect(readMobileGitStatusReadError({ readError: '  ' })).toBeNull()
+    expect(readMobileGitStatusReadError({})).toBeNull()
+    expect(readMobileGitStatusReadError(null)).toBeNull()
   })
 })

@@ -69,6 +69,14 @@ export function buildMobileSourceControlSections<TEntry extends MobileGitStatusE
   return sections
 }
 
+/** Git's message when the host could not read the tree; its empty entries then prove nothing. Absent from older hosts. */
+export function readMobileGitStatusReadError(
+  status: Pick<MobileGitStatusResult, 'readError'> | null | undefined
+): string | null {
+  const message = status?.readError?.trim()
+  return message ? message : null
+}
+
 export function countStagedEntries(entries: readonly MobileGitStatusEntry[]): number {
   return entries.filter((entry) => entry.area === 'staged').length
 }

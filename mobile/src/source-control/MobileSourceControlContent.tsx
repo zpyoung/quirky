@@ -1,10 +1,11 @@
 import { useMemo } from 'react'
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
-import { Minus, MoreHorizontal, Plus, Sparkles } from 'lucide-react-native'
+import { AlertTriangle, Minus, MoreHorizontal, Plus, Sparkles } from 'lucide-react-native'
 import { colors, spacing } from '../theme/mobile-theme'
 import { MobileSourceControlCreatePrEntry } from './MobileSourceControlCreatePrEntry'
 import { MobileCommitFailurePanel } from './MobileCommitFailurePanel'
 import { KEYBOARD_COMMIT_BAR_CLEARANCE } from './mobile-source-control-screen-state'
+import { readMobileGitStatusReadError } from './mobile-git-status'
 import { MobileSourceControlFileList } from './MobileSourceControlFileList'
 import type { MobileSourceControlState } from './use-mobile-source-control-state'
 import { styles } from './mobile-source-control-styles'
@@ -46,8 +47,10 @@ export function MobileSourceControlContent({ state }: Props) {
     cancelGenerateCommitMessage,
     openFile,
     openBranchDiff,
-    runGitAction
+    runGitAction,
+    loadStatus
   } = state
+  const statusReadError = readMobileGitStatusReadError(status)
   const ioBusy = busyAction !== null || openingPath !== null || openingBranchPath !== null
   // Why: a capped listing can hide unstaged rows behind an all-staged prefix.
   const canStageAll = stageablePaths.length > 0 || status?.didHitLimit === true
@@ -168,7 +171,21 @@ export function MobileSourceControlContent({ state }: Props) {
         </View>
       </View>
 
-      {!hasVisibleChanges ? (
+      {!hasVisibleChanges && statusReadError ? (
+        <View style={styles.state}>
+          <AlertTriangle size={20} color={colors.statusAmber} />
+          <Text style={styles.stateTitle}>Couldn't read changes</Text>
+          <Text style={styles.stateText}>{statusReadError}</Text>
+          <Pressable
+            style={styles.retryButton}
+            onPress={() => void loadStatus()}
+            accessibilityRole="button"
+            accessibilityLabel="Retry reading changes"
+          >
+            <Text style={styles.retryText}>Retry</Text>
+          </Pressable>
+        </View>
+      ) : !hasVisibleChanges ? (
         <View style={styles.state}>
           <Text style={styles.stateTitle}>No local changes</Text>
           <Text style={styles.stateText}>Working tree is clean.</Text>

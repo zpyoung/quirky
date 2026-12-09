@@ -76,7 +76,8 @@ export const gitStatusHostPayloadSchema = z.looseObject({
   conflictOperation: salvagedOptional('conflictOperation', gitConflictOperationSchema),
   branch: salvagedOptional('branch', z.string()),
   head: salvagedOptional('head', z.string()),
-  upstreamStatus: salvagedOptional('upstreamStatus', gitUpstreamStatusSchema)
+  upstreamStatus: salvagedOptional('upstreamStatus', gitUpstreamStatusSchema),
+  readError: salvagedOptional('readError', z.string())
 })
 
 export type MobileGitStatusEntry = z.output<typeof gitStatusEntrySchema>
