@@ -97,7 +97,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
       const newPaneBinding = connectPanePty(pane, manager, {
         tabId,
         worktreeId,
-        cwd,
+        cwd: startup?.resumeProviderSession?.cwd ?? cwd,
         startup,
         ...(replacesPtyId ? { replacesPtyId } : {}),
         mountFollowsTerminalPark: false,
