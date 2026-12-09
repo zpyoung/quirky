@@ -225,7 +225,8 @@ async function createBranchWorkspace(args: {
             : {}),
           setupDecision,
           baseBranch: selection.refName,
-          branchNameOverride: selection.localBranchName
+          branchNameOverride: selection.localBranchName,
+          branchIntent: 'reuse'
         })
     })
   }
@@ -247,6 +248,7 @@ async function createBranchWorkspace(args: {
         name: candidate,
         setupDecision,
         baseBranch: selection.baseBranch,
+        branchIntent: 'create-new',
         ...(manualDisplayName
           ? { displayName: manualDisplayName, displayNameKind: 'user' as const }
           : {})

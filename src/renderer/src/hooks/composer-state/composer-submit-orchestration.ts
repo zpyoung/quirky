@@ -116,7 +116,12 @@ export function useComposerSubmitOrchestration(
     selectedWorkspaceTarget: target.runtimeTargetSelection.selectedWorkspaceTarget,
     settings: target.composerTargetStore.settings,
     sparseEnabled: target.asyncComposerState.sparseEnabled,
-    taskSourceContext: target.sourceContextState.taskSourceContext
+    taskSourceContext: target.sourceContextState.taskSourceContext,
+    selectedBranchIntent: target.workspaceIdentityState.reuseEligibleBranch
+      ? target.workspaceIdentityState.reuseSelectedBranch
+        ? 'reuse'
+        : 'create-new'
+      : undefined
   })
   const quickSubmitAction = useQuickSubmitAction({
     effectiveLinkedPR: target.derivedComposerState.effectiveLinkedPR,
@@ -125,6 +130,7 @@ export function useComposerSubmitOrchestration(
     isProjectGroupTarget: target.runtimeTargetSelection.isProjectGroupTarget,
     isSubmissionCancelled: target.composerTargetStore.isSubmissionCancelled,
     linkedPR: target.workspaceIdentityState.linkedPR,
+    linkedWorkItem: target.sourceContextState.linkedWorkItem,
     name: target.sourceContextState.name,
     onCreated: target.composerTargetStore.onCreated,
     parsedLinkedIssueNumber: target.derivedComposerState.parsedLinkedIssueNumber,
@@ -141,7 +147,8 @@ export function useComposerSubmitOrchestration(
     showProjectRequiredError: source.branchStartPointActions.showProjectRequiredError,
     sourceIntentBlocksCreate: target.workspaceIdentityState.sourceIntentBlocksCreate,
     sparseError: target.derivedComposerState.sparseError,
-    submitFolderTarget: folderSubmitOrchestration.submitFolderTarget
+    submitFolderTarget: folderSubmitOrchestration.submitFolderTarget,
+    taskSourceContext: target.sourceContextState.taskSourceContext
   })
   return {
     folderSubmitOrchestration,

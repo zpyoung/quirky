@@ -33,6 +33,7 @@ import {
   type PreparationRearmHolder
 } from '../worktree-create-preparation'
 import { getBranchConflictKind, resolveDefaultBaseRefWithLocalGit } from '../git/repo'
+import { composeWorktreeId } from '../../shared/worktree/id'
 import { WorktreeCreateCollisionError } from '../../shared/new-workspace/worktree-create-collision'
 import { resolveLocalGitUsername } from '../git/git-username'
 import { hasLocalWorktreeBaseRef } from '../git/worktree-base-ref-probe'
@@ -63,6 +64,7 @@ type CreateWorktreeArgsWithSystemProvenance = CreateWorktreeArgs & {
 }
 import {
   sanitizeWorktreeName,
+  sanitizeWorktreeBranchName,
   computeWorktreePath,
   computeWorkspaceRootAsync,
   ensurePathWithinWorkspace,
@@ -148,6 +150,13 @@ import {
 } from '../worktree-name-retirement'
 import { createRetiredNameLookup } from '../../shared/worktree/retired-name-registry'
 import { findPendingWorktreeRemovalConflict } from '../worktree-removal-table'
+import { staleRemoteTrackingBaseWarning } from '../runtime/runtime-remote-fetch-controller'
+import { resolveBranchNamespace } from '../git/repo-branch-conflict'
+import { resolveWorktreeBranchReuse } from '../git/worktree-branch-reuse'
+import {
+  openWorktreeCreatePathClaim,
+  type WorktreeCreatePathClaim
+} from '../worktree-create-in-flight'
 import { PORT_RANGE_EXHAUSTED_WARNING } from '../../shared/worktree/port-block-types'
 import {
   ensureWorktreePortBlock,
@@ -963,13 +972,15 @@ export function emitCreateWorktreeProgress(
   mainWindow: BrowserWindow,
   phase: 'fetching' | 'creating',
   creationId?: string,
-  checkout?: WorktreeCheckoutProgress | null
+  checkout?: WorktreeCheckoutProgress | null,
+  worktreeId?: string
 ): void {
   if (!mainWindow.isDestroyed()) {
     const event: CreateWorktreeProgressEvent = {
       creationId,
       phase,
-      ...(checkout !== undefined ? { checkout } : {})
+      ...(checkout !== undefined ? { checkout } : {}),
+      ...(worktreeId ? { worktreeId } : {})
     }
     mainWindow.webContents.send('createWorktree:progress', event)
   }
@@ -988,6 +999,7 @@ export function createLocalWorktree(
   // create that fails after that point — include copy, push target, terminal startup — must still
   // arm the replacement. Fires exactly once, after startup on the success path.
   const rearm: PreparationRearmHolder = { fire: () => {} }
+  const pathClaim = openWorktreeCreatePathClaim()
   return worktreeCreateGit
     .run(() =>
       performLocalWorktreeCreate(
@@ -998,10 +1010,12 @@ export function createLocalWorktree(
         rearm,
         timing,
         runtime,
+        pathClaim,
         onWorkspaceCreated
       )
     )
     .finally(() => {
+      pathClaim.release()
       // Closes the create's measured window first, so its own re-arm is not counted against it.
       timing.finish()
       rearm.fire()
@@ -1016,6 +1030,7 @@ async function performLocalWorktreeCreate(
   rearm: PreparationRearmHolder,
   timing: WorktreeCreateTimingRecorder,
   runtime: QuirkyRuntimeService,
+  pathClaim: WorktreeCreatePathClaim,
   onWorkspaceCreated?: (worktreeId: string) => void
 ): Promise<CreateWorktreeResult> {
   const settings = store.getSettings()
@@ -1197,6 +1212,16 @@ async function performLocalWorktreeCreate(
   let lastExistingReviewNumber: number | null = null
   const shouldRetireGeneratedName =
     args.nameWasGenerated === true && isGeneratedWorktreeCreateName(sanitizedName)
+  const explicitReuse =
+    args.branchIntent === 'reuse'
+      ? await resolveWorktreeBranchReuse(
+          repo.path,
+          args.branchNameOverride,
+          remoteTrackingBase,
+          localWorktreeGitOptions
+        )
+      : undefined
+  const allowImplicitReuse = args.branchIntent !== 'create-new'
   await timing.time('resolve_name', async () => {
     const retiredNameRegistry = shouldRetireGeneratedName
       ? await getRetiredNameRegistryForRepo(store, repo, store.getRepos(), settings)
@@ -1226,20 +1251,22 @@ async function performLocalWorktreeCreate(
       attempts += 1
       lastExistingReviewNumber = null
 
-      branchName = await resolveCreateBranchName(
-        repo.path,
-        selectedExistingLocalBranchName
-          ? selectedExistingLocalBranchName
-          : getBranchNameOverrideCandidate(args.branchNameOverride, suffix),
-        effectiveSanitizedName,
-        settings,
-        username,
-        localWorktreeGitOptions
-      )
-      const tryExistingBranch = async (): Promise<boolean> => {
+      branchName =
+        explicitReuse?.branch ??
+        (await resolveCreateBranchName(
+          repo.path,
+          selectedExistingLocalBranchName
+            ? selectedExistingLocalBranchName
+            : getBranchNameOverrideCandidate(args.branchNameOverride, suffix),
+          sanitizeWorktreeBranchName(effectiveRequestedName, effectiveSanitizedName),
+          settings,
+          username,
+          localWorktreeGitOptions
+        ))
+      const tryExistingBranch = async (candidate = branchName): Promise<boolean> => {
         checkoutExistingBranch = await canCheckoutExistingLocalBranch(
           repo.path,
-          branchName,
+          candidate,
           baseBranch,
           localWorktreeGitOptions
         )
@@ -1249,16 +1276,27 @@ async function performLocalWorktreeCreate(
       const preferExistingBranch = Boolean(
         args.branchNameOverride || selectedExistingLocalBranchName
       )
-      checkoutExistingBranch = preferExistingBranch && (await tryExistingBranch())
-      lastBranchConflictKind = checkoutExistingBranch
-        ? null
-        : await getBranchConflictKind(
+      checkoutExistingBranch =
+        explicitReuse?.checkoutExisting ??
+        (allowImplicitReuse && preferExistingBranch && (await tryExistingBranch()))
+      if (explicitReuse || checkoutExistingBranch) {
+        lastBranchConflictKind = null
+      } else {
+        const resolution = await resolveBranchNamespace(branchName, (candidate) =>
+          getBranchConflictKind(
             repo.path,
-            branchName,
-            baseBranch,
+            candidate,
+            allowImplicitReuse ? baseBranch : undefined,
             localWorktreeGitOptions,
-            preferExistingBranch ? undefined : tryExistingBranch
+            !allowImplicitReuse || (preferExistingBranch && candidate === branchName)
+              ? undefined
+              : () => tryExistingBranch(candidate),
+            true
           )
+        )
+        branchName = resolution.branch
+        lastBranchConflictKind = resolution.conflict
+      }
       if (checkoutExistingBranch && !selectedExistingLocalBranchName) {
         // Path retries must retain the adopted branch.
         selectedExistingLocalBranchName = branchName
@@ -1306,7 +1344,7 @@ async function performLocalWorktreeCreate(
       }
 
       // Why: gh pr list is a ~1–3s network call; only probe PR conflicts after a branch collision (suffix > 1) so the common no-collision path skips it.
-      if (suffix > 1 && !checkoutExistingBranch) {
+      if (suffix > 1 && !checkoutExistingBranch && !explicitReuse) {
         lastExistingPR = null
         try {
           lastExistingPR = await getLocalGitHubPrForBranch(
@@ -1331,7 +1369,8 @@ async function performLocalWorktreeCreate(
       // the path until its removal settles; take the next name instead of racing it.
       if (
         existsSync(worktreePath) ||
-        findPendingWorktreeRemovalConflict(repo.path, { worktreePath })
+        findPendingWorktreeRemovalConflict(repo.path, { worktreePath }) ||
+        !pathClaim.claim(worktreePath)
       ) {
         continue
       }
@@ -1367,6 +1406,7 @@ async function performLocalWorktreeCreate(
     worktreeWorkspaceKey(`${repo.id}::${worktreePath}`)
   )
 
+  let staleBaseWarning: string | undefined
   if (remoteTrackingRefresh) {
     await timing.time('refresh_base_ref', async () => {
       const result = await remoteTrackingRefresh.promise
@@ -1376,6 +1416,11 @@ async function performLocalWorktreeCreate(
           `Could not refresh base ref "${baseBranch}" from "${remoteTrackingRefresh.base.remote}". Check your network and try again.`
         )
       }
+      staleBaseWarning = staleRemoteTrackingBaseWarning(
+        result,
+        remoteTrackingRefresh.base,
+        checkoutExistingBranch
+      )
       if (
         !remoteTrackingRefresh.hadLocalBaseRef &&
         !(await runtime?.hasRemoteTrackingRef(
@@ -1394,7 +1439,13 @@ async function performLocalWorktreeCreate(
       await legacyFetchPromise
     })
   }
-  emitCreateWorktreeProgress(mainWindow, 'creating', args.creationId)
+  emitCreateWorktreeProgress(
+    mainWindow,
+    'creating',
+    args.creationId,
+    undefined,
+    composeWorktreeId(repo.id, worktreePath)
+  )
 
   // Why: defer the remote add + fetch to first push/pull/fetch/fast-forward
   // (#17828) instead of paying it at create time for a read-only review.
@@ -1404,7 +1455,12 @@ async function performLocalWorktreeCreate(
     !settings.refreshLocalBaseRefOnWorktreeCreate &&
     !settings.localBaseRefSuggestionDismissed &&
     Boolean(remoteTrackingBase)
-  const remoteTrackingBaseOption = remoteTrackingBase ? { remoteTrackingBase } : undefined
+  const remoteTrackingBaseOption = remoteTrackingBase
+    ? {
+        remoteTrackingBase,
+        ...(explicitReuse && !checkoutExistingBranch ? { trackRemoteBranch: true } : {})
+      }
+    : undefined
   const existingBranchOption = {
     checkoutExistingBranch,
     ...remoteTrackingBaseOption,
@@ -1419,7 +1475,7 @@ async function performLocalWorktreeCreate(
   try {
     addResult =
       (await timing.time('git_worktree_add', async () => {
-        if (sparseDirectories.length === 0 && !checkoutExistingBranch) {
+        if (sparseDirectories.length === 0 && !checkoutExistingBranch && !explicitReuse) {
           const prepared = await consumePreparedWorktreeCreate({
             repoPath: repo.path,
             workspaceRoot,
@@ -1552,6 +1608,9 @@ async function performLocalWorktreeCreate(
   }
 
   const worktreeId = `${repo.id}::${created.path}`
+  if (created.path !== worktreePath) {
+    emitCreateWorktreeProgress(mainWindow, 'creating', args.creationId, undefined, worktreeId)
+  }
   const now = Date.now()
   // Why: PR/MR worktrees start from a head ref/SHA but Source Control must compare against the review target branch.
   const metadataBaseRef = args.compareBaseRef ?? remoteTrackingBase?.ref ?? baseBranch
@@ -1572,7 +1631,7 @@ async function performLocalWorktreeCreate(
     ...(args.automationProvenance ? { automationProvenance: args.automationProvenance } : {}),
     ...(args.cliProvenance ? { cliProvenance: args.cliProvenance } : {}),
     baseRef: metadataBaseRef,
-    ...(checkoutExistingBranch ? { preserveBranchOnDelete: true } : {}),
+    ...(checkoutExistingBranch || explicitReuse ? { preserveBranchOnDelete: true } : {}),
     ...(configuredPushTarget ? { pushTarget: configuredPushTarget } : {}),
     ...resolveWorktreeCreateDisplayNameMeta(
       requestedDisplayName,
@@ -1763,6 +1822,9 @@ async function performLocalWorktreeCreate(
     repo.id,
     worktreeLineage?.parentWorktreeId
   )
+  const createWarning = [staleBaseWarning, includeCopyWarning, stagedStartup.warning]
+    .filter((warning): warning is string => Boolean(warning))
+    .reduce<string | undefined>(appendWorktreeCreateWarning, undefined)
   return {
     worktree: {
       ...worktree,
@@ -1791,11 +1853,7 @@ async function performLocalWorktreeCreate(
       : {}),
     ...(stagedStartup.startupTerminal ? { startupTerminal: stagedStartup.startupTerminal } : {}),
     ...(baseFallback ? { baseFallback } : {}),
-    ...(stagedStartup.warning
-      ? { warning: appendWorktreeCreateWarning(includeCopyWarning, stagedStartup.warning) }
-      : includeCopyWarning
-        ? { warning: includeCopyWarning }
-        : {}),
+    ...(createWarning ? { warning: createWarning } : {}),
     ...(portBlock === null && isPortRangeExhausted(store)
       ? { portBlockWarning: PORT_RANGE_EXHAUSTED_WARNING }
       : {}),
