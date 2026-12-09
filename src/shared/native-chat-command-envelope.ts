@@ -16,7 +16,8 @@ export type NativeChatCommandEnvelope = { name: string; args: string }
  *  that does not lead with an envelope tag (ordinary prompts, XML pastes). */
 export function parseNativeChatCommandEnvelope(text: string): NativeChatCommandEnvelope | null {
   const trimmed = text.trimStart()
-  if (!trimmed.toLowerCase().startsWith('<command-')) {
+  // lowercase only the head; tool output and pastes can be megabytes
+  if (trimmed.slice(0, 9).toLowerCase() !== '<command-') {
     return null
   }
   const name = COMMAND_NAME.exec(trimmed)?.[1]?.trim()

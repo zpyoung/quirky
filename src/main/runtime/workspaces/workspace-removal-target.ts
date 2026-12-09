@@ -231,9 +231,11 @@ export abstract class QuirkyRuntimeWithResolveWorktreeRemovalTarget extends Quir
   }
 
   async renameTerminal(handle: string, title: string | null): Promise<RuntimeTerminalRename> {
+    // as the tab rename in the window: the name is stored trimmed, a blank one resets it
+    const customTitle = title?.trim() || null
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
-      pty.pty.title = title
+      pty.pty.title = customTitle
       // Why: a manual rename must outrank later agent OSC title updates (which
       // win by timestamp), so stamp it as the freshest title.
       pty.pty.titleUpdatedAt = Date.now()
@@ -241,38 +243,42 @@ export abstract class QuirkyRuntimeWithResolveWorktreeRemovalTarget extends Quir
       // Why: without a renderer the rename only lived on the live pty and was
       // lost on restart. Persist customTitle so a headless rebuild keeps it.
       if (!this.notifier?.renameTerminal && pty.pty.tabId) {
-        this.persistHeadlessTerminalTitle(pty.pty.worktreeId, pty.pty.tabId, title)
-        // Why: paired desktops rank their own saved-session title above the live one, so the
-        // name has to be published as manual or a resumed session hides it (#29975).
-        const customTitle = title?.trim() || null
-        this.applyHeadlessSessionTabPropsToSnapshot(pty.pty.worktreeId, pty.pty.tabId, {
-          customTitle,
-          // Why: a name set while the pane slept lives in the snapshot title; a reset must drop it.
-          ...(customTitle === null
-            ? {
-                title: this.headlessTerminalFallbackTitle(pty.pty.worktreeId, pty.pty.tabId)
-              }
-            : {})
-        })
+        this.publishUnrenderedTerminalTitle(pty.pty.worktreeId, pty.pty.tabId, customTitle)
       }
       for (const leaf of this.leaves.values()) {
         if (leaf.ptyId === pty.pty.ptyId) {
-          this.notifier?.renameTerminal(leaf.tabId, title)
+          this.notifier?.renameTerminal(leaf.tabId, customTitle)
           return { handle, tabId: leaf.tabId, title }
         }
       }
       const tabId = pty.pty.tabId ?? pty.record.tabId
-      // A notifier can exist before its pane graph; retain the rename on the known tab.
+      // Why: a window without this pane cannot publish the rename for paired clients.
       if (this.notifier?.renameTerminal && tabId) {
-        this.persistHeadlessTerminalTitle(pty.pty.worktreeId, tabId, title)
-        this.notifier.renameTerminal(tabId, title)
+        this.publishUnrenderedTerminalTitle(pty.pty.worktreeId, tabId, customTitle)
+        this.notifier.renameTerminal(tabId, customTitle)
       }
       return { handle, tabId, title }
     }
     this.assertGraphReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
-    this.notifier?.renameTerminal(leaf.tabId, title)
+    this.notifier?.renameTerminal(leaf.tabId, customTitle)
     return { handle, tabId: leaf.tabId, title }
+  }
+
+  // Why: paired desktops rank their saved-session title above the live one, so a name must be
+  // published as manual, and a reset must drop a name saved while the pane slept.
+  private publishUnrenderedTerminalTitle(
+    worktreeId: string,
+    tabId: string,
+    customTitle: string | null
+  ): void {
+    this.persistHeadlessTerminalTitle(worktreeId, tabId, customTitle)
+    this.applyHeadlessSessionTabPropsToSnapshot(worktreeId, tabId, {
+      customTitle,
+      ...(customTitle === null
+        ? { title: this.headlessTerminalFallbackTitle(worktreeId, tabId) }
+        : {})
+    })
   }
 
   /** Names one pane of a split; the tab's own name is untouched. */

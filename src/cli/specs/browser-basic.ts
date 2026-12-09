@@ -182,7 +182,10 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'quirky tab list [--type <all|terminal|editor|markdown|chat|browser>] [--worktree <selector|all>] [--show-profile] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'show-profile', 'type'],
-    notes: TAB_TYPE_NOTES
+    notes: [
+      ...TAB_TYPE_NOTES,
+      'Without --worktree, lists the current worktree, or every worktree when none resolves. Pass --worktree all to list every worktree.'
+    ]
   },
   {
     path: ['tab', 'show'],
