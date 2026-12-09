@@ -21,6 +21,9 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
     session.pendingReattachFit?.cancel()
     session.pendingReattachFit = null
     const generation = (session.transportStreamGeneration += 1)
+    // A rebind can reuse an id without continuing the renderer's previous byte stream.
+    session.streamPosition.reset()
+    session.skippedQueryCarry = null
     const processExitState = session.createProcessExitState(startup)
     session.currentProcessExitState = processExitState
     const isCurrent = (): boolean =>

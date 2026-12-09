@@ -1,7 +1,10 @@
 import {
+  isHiddenPtyTailReplayEnabled,
+  isRendererRetainingHiddenPtyTail,
   recordHiddenRendererPtyDataDrop,
   shouldDropHiddenRendererPtyData
 } from '../../pty-hidden-delivery-gate'
+import { shouldModelAnswerHiddenPtyQueries } from '../../../runtime/terminal-model-query-authority'
 import {
   rendererVisibilityKnownPtys,
   visibleRendererPtys,
@@ -14,6 +17,7 @@ import { shouldSendInteractiveOutputNow } from './interactive'
 import { requestDeliveryResyncForGatedPty } from './accounting'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
 import { clearFlushTimerIfIdle } from './flush'
+import { invalidateHiddenRendererPtyTail } from './hidden-transition'
 import { advancePtyEscapeBoundary, escapeBoundaryFields } from './pty-escape-boundary'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from '../../pty-pending-data-drain-contract'
@@ -88,10 +92,29 @@ export function acceptPtyDataForRenderer(
   if (session.rendererExitingPtyIds.has(payload.id)) {
     return
   }
-  if (shouldDropHiddenRendererPtyData(payload.id, session.getSettings?.())) {
-    discardPendingPtyDataAcrossGap(session, payload.id)
+  const settings = session.getSettings?.()
+  if (shouldDropHiddenRendererPtyData(payload.id, settings)) {
     const droppedChars = payload.data.length
-    const drop = recordHiddenRendererPtyDataDrop(payload.id, droppedChars)
+    // Queued bytes never belonged to main's query authority and may already be gapped.
+    const tailChunk =
+      droppedChars > 0 &&
+      preservesSeq &&
+      !isQueryCopy &&
+      startSeq !== undefined &&
+      startSeq + rawLength === outputSeq &&
+      !session.pendingData.get(payload.id) &&
+      isRendererRetainingHiddenPtyTail(payload.id) &&
+      isHiddenPtyTailReplayEnabled(settings) &&
+      session.runtime &&
+      shouldModelAnswerHiddenPtyQueries({
+        ptyId: payload.id,
+        settings,
+        hasRemoteViewSubscriber: session.runtime.hasRemoteTerminalViewSubscriber(payload.id)
+      })
+        ? { data: payload.data, startSeq, startsAtGround: startEscapeBoundary === '' }
+        : undefined
+    discardPendingPtyDataAcrossGap(session, payload.id)
+    const drop = recordHiddenRendererPtyDataDrop(payload.id, droppedChars, tailChunk)
     warnIfDroppingHiddenBytesForVisiblePty(session, payload.id, droppedChars)
     if (drop.shouldEmitRestoreMarker) {
       sendModelRestoreNeededMarker(
@@ -107,6 +130,7 @@ export function acceptPtyDataForRenderer(
   if (payload.data.length === 0 && !payload.transformed) {
     return
   }
+  invalidateHiddenRendererPtyTail(session, payload.id, startSeq)
   const containsBackgroundOutput = rendererPtyIsKnownHidden(payload.id)
   const overflowMarkedBeforeAppend = session.pendingOverflowMarkedPtys.has(payload.id)
   const queued = session.pendingData.get(payload.id)

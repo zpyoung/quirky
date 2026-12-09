@@ -23,21 +23,35 @@ describe('renderer PTY delivery claims', () => {
   })
 
   it('keeps a PTY hidden across an overlapping pane-to-watcher handoff', () => {
-    const releasePane = acquireHiddenRendererPtyDeliveryClaim(PTY_ID)
+    const releasePane = acquireHiddenRendererPtyDeliveryClaim(PTY_ID, true)
     const releaseWatcher = acquireHiddenRendererPtyDeliveryClaim(PTY_ID)
 
     expect(setHiddenRendererPty).toHaveBeenCalledTimes(1)
-    expect(setHiddenRendererPty).toHaveBeenLastCalledWith(PTY_ID, true)
+    expect(setHiddenRendererPty).toHaveBeenLastCalledWith(PTY_ID, true, true)
 
     releasePane()
-    expect(setHiddenRendererPty).toHaveBeenCalledTimes(1)
+    expect(setHiddenRendererPty).toHaveBeenLastCalledWith(PTY_ID, true)
 
     declareRendererPtyDeliveryVisible(PTY_ID)
-    expect(setHiddenRendererPty).toHaveBeenCalledTimes(1)
+    expect(setHiddenRendererPty).toHaveBeenCalledTimes(2)
 
     releaseWatcher()
     expect(setHiddenRendererPty).toHaveBeenLastCalledWith(PTY_ID, false)
-    expect(setHiddenRendererPty).toHaveBeenCalledTimes(2)
+    expect(setHiddenRendererPty).toHaveBeenCalledTimes(3)
+  })
+
+  it('enables retention when a mounted hidden pane takes over from a watcher', () => {
+    const releaseWatcher = acquireHiddenRendererPtyDeliveryClaim(PTY_ID)
+    const releasePane = acquireHiddenRendererPtyDeliveryClaim(PTY_ID, true)
+    releaseWatcher()
+
+    expect(setHiddenRendererPty.mock.calls).toEqual([
+      [PTY_ID, true],
+      [PTY_ID, true, true]
+    ])
+
+    releasePane()
+    expect(setHiddenRendererPty).toHaveBeenLastCalledWith(PTY_ID, false)
   })
 
   it('does not let a retiring visible pane hide its replacement', () => {

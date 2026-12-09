@@ -1,5 +1,8 @@
 import { redactPtyIdForDiagnostics } from '../../../../shared/pty-delivery-diagnostics'
-import type { PtyModelRestoreReason } from '../../../../shared/pty-model-restore-marker'
+import type {
+  PtyHiddenOutputTail,
+  PtyModelRestoreReason
+} from '../../../../shared/pty-model-restore-marker'
 import { mainDeliveryBreadcrumbs } from './debug'
 import { recordPtyRendererDeliveryPressure } from './accounting'
 import type { PtyDataPayload, PtyIpcSession } from '../session'
@@ -39,7 +42,8 @@ export function sendModelRestoreNeededMarker(
   id: string,
   reason: PtyModelRestoreReason,
   markerSeq: number | undefined,
-  hiddenDropEpisode?: number
+  hiddenDropEpisode?: number,
+  hiddenTail?: PtyHiddenOutputTail
 ): boolean {
   if (!session.mainWindow || session.mainWindow.isDestroyed()) {
     return false
@@ -49,7 +53,8 @@ export function sendModelRestoreNeededMarker(
       id,
       reason,
       ...(typeof markerSeq === 'number' ? { markerSeq } : {}),
-      ...(typeof hiddenDropEpisode === 'number' ? { hiddenDropEpisode } : {})
+      ...(typeof hiddenDropEpisode === 'number' ? { hiddenDropEpisode } : {}),
+      ...(hiddenTail ? { hiddenTail } : {})
     })
   } catch (error) {
     // Why: a disposed render frame throws synchronously here, and this rides the data path.

@@ -4,11 +4,9 @@ import type {
   PtyRendererDeliveryHealthReply,
   PtyRendererDeliveryStateReport
 } from '../../../../shared/pty-renderer-delivery-health'
-import { redactPtyIdForDiagnostics } from '../../../../shared/pty-delivery-diagnostics'
 import { installTerminalViewAttributesIpc } from './terminal-view-attributes-ipc'
 import {
   consumeHiddenRendererPtyDropMemory,
-  recordHiddenRendererPtyDataDrop,
   setRendererPtyDeliveryInterest,
   shouldDropHiddenRendererPtyData
 } from '../../pty-hidden-delivery-gate'
@@ -21,13 +19,14 @@ import {
   rendererVisibilityKnownPtys,
   visibleRendererPtys
 } from '../delivery/visibility-state'
-import {
-  mainDeliveryBreadcrumbs,
-  resetRendererDeliveryAccountingForLifecycleReset
-} from '../delivery/debug'
+import { resetRendererDeliveryAccountingForLifecycleReset } from '../delivery/debug'
 import { PTY_DELIVERY_HEAL_MIN_ACK_SILENCE_MS } from '../delivery/constants'
 import { applyCumulativeAck } from '../delivery/accounting'
-import { sendModelRestoreNeededMarker } from '../delivery/payload'
+import {
+  invalidateHiddenRendererPtyTail,
+  updateHiddenRendererPtyClaim,
+  type HiddenRendererPtyClaim
+} from '../delivery/hidden-transition'
 import { isMainWindowPtyIpcEvent } from './write-input'
 import type { PtyIpcSession } from '../session'
 
@@ -55,12 +54,16 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     if (!provider) {
       return
     }
+    const previousSize = ptySizes.get(args.id)
     try {
       provider.resize(args.id, args.cols, args.rows)
     } catch {
       return
     }
     ptySizes.set(args.id, { cols: args.cols, rows: args.rows })
+    if (previousSize && (previousSize.cols !== args.cols || previousSize.rows !== args.rows)) {
+      invalidateHiddenRendererPtyTail(session, args.id)
+    }
     runtime?.onExternalPtyResize(args.id, args.cols, args.rows)
   })
 
@@ -243,56 +246,11 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
   })
 
   ipcMain.removeAllListeners('pty:setHiddenRendererPty')
-  ipcMain.on('pty:setHiddenRendererPty', (_event, args: { id: string; hidden: boolean }) => {
-    if (typeof args.id !== 'string' || !args.id) {
+  ipcMain.on('pty:setHiddenRendererPty', (event, args: HiddenRendererPtyClaim) => {
+    if (args.retainTail === true && !isMainWindowPtyIpcEvent(event, mainWindow)) {
       return
     }
-    mainDeliveryBreadcrumbs.record(args.hidden === true ? 'gate-mark' : 'gate-unmark', {
-      id: redactPtyIdForDiagnostics(args.id)
-    })
-    const transition = session.transitionHiddenRendererPtyDeliveryState(
-      args.id,
-      args.hidden === true
-    )
-    if (args.hidden === true) {
-      closeStartupQueryAuthorityForPty(args.id)
-      // Why: drop bytes queued for a newly hidden PTY instead of holding them under ACK starvation; reveal restores from the snapshot.
-      const pending = session.pendingData.get(args.id)
-      if (pending && transition.droppable) {
-        session.pendingData.delete(args.id)
-        session.updateProducerFlowControl(args.id)
-        session.pendingOverflowMarkedPtys.delete(args.id)
-        const drop = recordHiddenRendererPtyDataDrop(args.id, pending.data.length)
-        if (drop.shouldEmitRestoreMarker) {
-          sendModelRestoreNeededMarker(
-            session,
-            args.id,
-            'hidden-drop',
-            runtime?.getPtyOutputSequence(args.id),
-            drop.hiddenDropEpisode
-          )
-        }
-      }
-      if (transition.policyChanged) {
-        invalidatePendingPtyDrainPolicy(args.id)
-      }
-      session.syncPtyBackgroundedDelivery(args.id, 'gate-mark')
-      return
-    }
-    if (transition.policyChanged) {
-      invalidatePendingPtyDrainPolicy(args.id)
-    }
-    session.syncPtyBackgroundedDelivery(args.id, 'gate-unmark')
-    // Why: a reload/remount may have replaced the view that latched restore-needed, so re-emit on unhide; a redundant replay is cheap/idempotent, a missed restore corrupts the pane.
-    if (transition.droppedWhileHidden) {
-      sendModelRestoreNeededMarker(
-        session,
-        args.id,
-        'unhide',
-        runtime?.getPtyOutputSequence(args.id),
-        transition.hiddenDropEpisode
-      )
-    }
+    updateHiddenRendererPtyClaim(session, args)
   })
 
   installTerminalViewAttributesIpc(session)
@@ -320,6 +278,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
 
   ipcMain.removeAllListeners('pty:clearBuffer')
   ipcMain.on('pty:clearBuffer', (_event, args: { id: string }) => {
+    invalidateHiddenRendererPtyTail(session, args.id)
     // Why: clear PTY-side state (ConPTY/daemon/SSH buffer) so the next prompt repaint doesn't land at a stale cursor row.
     tryGetProviderForPty(args.id)
       ?.clearBuffer(args.id)
@@ -329,6 +288,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
 
   ipcMain.removeAllListeners('pty:resetInputModes')
   ipcMain.on('pty:resetInputModes', (_event, args: { id: string }) => {
+    invalidateHiddenRendererPtyTail(session, args.id)
     // Why: an older daemon or relay rejects the request; its model keeps the modes until reattach.
     tryGetProviderForPty(args.id)
       ?.resetInputModes(args.id)

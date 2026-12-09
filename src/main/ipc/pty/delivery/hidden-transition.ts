@@ -1,26 +1,32 @@
+import { redactPtyIdForDiagnostics } from '../../../../shared/pty-delivery-diagnostics'
+import { isTerminalModelQueryAuthorityEnabled } from '../../../runtime/terminal-model-query-authority'
 import {
+  isHiddenPtyTailReplayEnabled,
   markHiddenRendererPty,
+  recordHiddenRendererPtyDataDrop,
+  releaseWithheldHiddenDropMarker,
   shouldDropHiddenRendererPtyData,
-  unmarkHiddenRendererPty
+  unmarkHiddenRendererPty,
+  type HiddenPtyReveal
 } from '../../pty-hidden-delivery-gate'
-import { invalidatePendingPtyDrainPolicy } from './visibility-state'
+import { closeStartupQueryAuthorityForPty } from '../provider/registry'
 import type { PtyIpcSession } from '../session'
+import { mainDeliveryBreadcrumbs } from './debug'
+import { sendModelRestoreNeededMarker } from './payload'
+import { sealHiddenPtyTail } from './pty-hidden-delivery-tail'
+import { invalidatePendingPtyDrainPolicy } from './visibility-state'
 
-export function transitionHiddenRendererPtyDeliveryState(
+function transitionHiddenRendererPtyDeliveryState(
   session: PtyIpcSession,
   id: string,
-  hidden: boolean
-): {
-  droppable: boolean
-  droppedWhileHidden: boolean
-  hiddenDropEpisode?: number
-  policyChanged: boolean
-} {
+  hidden: boolean,
+  retainTail?: boolean
+): HiddenPtyReveal & { droppable: boolean; policyChanged: boolean } {
   const settings = session.getSettings?.()
   const wasDroppable = shouldDropHiddenRendererPtyData(id, settings)
-  let unmarked: ReturnType<typeof unmarkHiddenRendererPty> = { droppedWhileHidden: false }
+  let unmarked: HiddenPtyReveal = { droppedWhileHidden: false }
   if (hidden) {
-    markHiddenRendererPty(id)
+    markHiddenRendererPty(id, retainTail)
   } else {
     unmarked = unmarkHiddenRendererPty(id)
   }
@@ -33,8 +39,91 @@ export function transitionSpawnHiddenRendererPtyDeliveryState(
   id: string,
   hidden: boolean
 ): void {
+  invalidateHiddenRendererPtyTail(session, id)
   const transition = transitionHiddenRendererPtyDeliveryState(session, id, hidden)
   if (transition.policyChanged) {
     invalidatePendingPtyDrainPolicy(id)
+  }
+}
+
+export function invalidateHiddenRendererPtyTail(
+  session: PtyIpcSession,
+  id: string,
+  markerSeq?: number
+): void {
+  const episode = releaseWithheldHiddenDropMarker(id)
+  if (episode !== undefined) {
+    sendModelRestoreNeededMarker(
+      session,
+      id,
+      'hidden-drop',
+      markerSeq ?? session.runtime?.getPtyOutputSequence(id),
+      episode
+    )
+  }
+}
+
+export type HiddenRendererPtyClaim = { id: string; hidden: boolean; retainTail?: boolean }
+
+export function updateHiddenRendererPtyClaim(
+  session: PtyIpcSession,
+  { id, hidden, retainTail }: HiddenRendererPtyClaim
+): void {
+  if (typeof id !== 'string' || !id) {
+    return
+  }
+  const isHidden = hidden === true
+  const caller = isHidden ? 'gate-mark' : 'gate-unmark'
+  mainDeliveryBreadcrumbs.record(caller, { id: redactPtyIdForDiagnostics(id) })
+  if (isHidden && retainTail !== true) {
+    invalidateHiddenRendererPtyTail(session, id)
+  }
+  const transition = transitionHiddenRendererPtyDeliveryState(
+    session,
+    id,
+    isHidden,
+    retainTail === true
+  )
+  if (isHidden) {
+    closeStartupQueryAuthorityForPty(id)
+    // Queued bytes can retire despite ACK starvation, but never become part of a tail.
+    const pending = session.pendingData.get(id)
+    if (pending && transition.droppable) {
+      session.pendingData.delete(id)
+      session.updateProducerFlowControl(id)
+      session.pendingOverflowMarkedPtys.delete(id)
+      const drop = recordHiddenRendererPtyDataDrop(id, pending.data.length)
+      if (drop.shouldEmitRestoreMarker) {
+        sendModelRestoreNeededMarker(
+          session,
+          id,
+          'hidden-drop',
+          session.runtime?.getPtyOutputSequence(id),
+          drop.hiddenDropEpisode
+        )
+      }
+    }
+  }
+  if (transition.policyChanged) {
+    invalidatePendingPtyDrainPolicy(id)
+  }
+  session.syncPtyBackgroundedDelivery(id, caller)
+  if (!isHidden && transition.droppedWhileHidden) {
+    const markerSeq = session.runtime?.getPtyOutputSequence(id)
+    const settings = transition.hiddenTail ? session.getSettings?.() : undefined
+    const tail =
+      transition.hiddenTail &&
+      isHiddenPtyTailReplayEnabled(settings) &&
+      isTerminalModelQueryAuthorityEnabled(settings)
+        ? sealHiddenPtyTail(id, transition.hiddenTail, markerSeq)
+        : undefined
+    sendModelRestoreNeededMarker(
+      session,
+      id,
+      'unhide',
+      markerSeq,
+      transition.hiddenDropEpisode,
+      tail
+    )
   }
 }

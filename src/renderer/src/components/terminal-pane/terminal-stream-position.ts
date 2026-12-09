@@ -64,6 +64,11 @@ export class TerminalStreamPosition {
     this.grounded = options.grounded
   }
 
+  /** True when these bytes would continue this PTY's admitted stream without a gap. */
+  continuesExactlyAt(ptyId: string, seq: number): boolean {
+    return this.ptyId === ptyId && this.exact && this.seq === seq
+  }
+
   /**
    * The bytes to write for a delivery, or null to skip it. Resuming at a proven boundary first
    * grounds xterm's parser with CAN so a stale escape cannot swallow the delivery.

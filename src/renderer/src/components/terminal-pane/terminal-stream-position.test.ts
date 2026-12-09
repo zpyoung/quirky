@@ -52,6 +52,16 @@ describe('TerminalStreamPosition', () => {
     )
   })
 
+  it('only continues a retained tail at the exact position in the same stream', () => {
+    const position = new TerminalStreamPosition()
+    position.admit(PTY, 'frame', at(0, 'frame'))
+    expect(position.continuesExactlyAt(PTY, 5)).toBe(true)
+    expect(position.continuesExactlyAt(PTY, 6)).toBe(false)
+    expect(position.continuesExactlyAt('pty-2', 5)).toBe(false)
+    position.invalidate({ grounded: true })
+    expect(position.continuesExactlyAt(PTY, 5)).toBe(false)
+  })
+
   it('treats bytes after its own reset as a gap, even at the same position', () => {
     const position = new TerminalStreamPosition()
     position.anchor(PTY, 100)

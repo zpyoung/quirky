@@ -18,6 +18,7 @@ import {
 } from '../pty-renderer-delivery-claims'
 
 import { HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS } from './hidden-output-restore-limits'
+import { replayHiddenOutputTail } from './hidden-output-tail-replay'
 import {
   FOREGROUND_THROUGHPUT_IMMEDIATE_CHARS,
   FOREGROUND_INTERACTIVE_REDRAW_CHARS,
@@ -55,7 +56,12 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
 
   // Why: main reports dropped renderer-bound bytes out-of-band, routed per PTY by pty-model-restore-channel.ts.
   function handleModelRestoreNeededMarker(event: PtyModelRestoreNeededEvent): void {
-    if (session.disposed) {
+    const ptyId = session.transport.getPtyId()
+    if (
+      session.disposed ||
+      event.id !== ptyId ||
+      session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport
+    ) {
       return
     }
     const episode = typeof event.hiddenDropEpisode === 'number' ? event.hiddenDropEpisode : null
@@ -67,7 +73,7 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     if (
       episode !== null &&
       disclosed !== null &&
-      disclosed.ptyId === session.transport.getPtyId() &&
+      disclosed.ptyId === ptyId &&
       disclosed.episode === episode
     ) {
       return
@@ -76,8 +82,19 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
       session.hiddenOutputRestoreLatestDropEpisode = episode
     }
     recordTerminalFreezeBreadcrumb('restore-marker', {
-      id: redactPtyIdForDiagnostics(session.transport.getPtyId() ?? '')
+      id: redactPtyIdForDiagnostics(ptyId)
     })
+    const tail = event.hiddenTail
+    if (
+      event.reason === 'unhide' &&
+      episode !== null &&
+      Number.isSafeInteger(episode) &&
+      tail &&
+      event.markerSeq === tail.endSeq &&
+      replayHiddenOutputTail(session, ptyId, episode, tail)
+    ) {
+      return
+    }
     // Why: dropped bytes invalidate cross-chunk carry — a partial OSC-9999 prefix spanning the gap would corrupt the next live chunk.
     session.transport.resetCrossChunkParserState?.()
     // Why gated (rc.7.perf loop): on a visible pane these markers come from our own restore starving ACKs; re-arming per marker kept the fetch loop alive all flood, so defer to one post-flood repaint.
@@ -211,7 +228,7 @@ export function bindForegroundOutputRefresh(session: ConnectPanePtySession): voi
     session.hiddenDeliverySyncedPtyId = ptyId
     if (shouldHide) {
       if (!session.releaseHiddenDeliveryClaim) {
-        session.releaseHiddenDeliveryClaim = acquireHiddenRendererPtyDeliveryClaim(ptyId)
+        session.releaseHiddenDeliveryClaim = acquireHiddenRendererPtyDeliveryClaim(ptyId, true)
       }
     } else if (session.releaseHiddenDeliveryClaim) {
       session.releaseHiddenDeliveryClaim()
