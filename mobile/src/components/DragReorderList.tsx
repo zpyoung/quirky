@@ -15,6 +15,8 @@ import Animated, {
   type SharedValue
 } from 'react-native-reanimated'
 import { colors, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { triggerMediumImpact, triggerSelection } from '../platform/haptics'
 import {
   clampDragReorderIndex,
@@ -70,6 +72,7 @@ export function DragReorderList<ItemT>({
   scrollOffsetY,
   scrollContentHeight
 }: DragReorderListProps<ItemT>): React.JSX.Element {
+  useMobileColorScheme()
   const keys = items.map(itemKey)
   const count = keys.length
   const positions = useSharedValue<DragReorderPositions>(dragReorderPositionsFromKeys(keys))
@@ -260,6 +263,7 @@ function DragReorderRow({
   onAccessibilityMove: (key: string, delta: number) => void
   children: ReactNode
 }): React.JSX.Element {
+  useMobileColorScheme()
   const {
     positions,
     dragStartPositions,
@@ -361,7 +365,7 @@ function DragReorderRow({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   row: {
     position: 'absolute',
     left: 0,
@@ -388,4 +392,4 @@ const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle
   }
-})
+}))

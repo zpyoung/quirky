@@ -19,6 +19,7 @@ import {
   type DiagnosticsHostSelection
 } from '../src/diagnostics/connection-diagnostics-screen-data'
 import { connectionDiagnosticsScreenStyles as styles } from '../src/diagnostics/connection-diagnostics-screen-styles'
+import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
 import type { ConnectionLogEntry, HostProfile } from '../src/transport/types'
 
 // Why: getSnapshot must be referentially stable when there's no data —
@@ -29,6 +30,7 @@ const EMPTY_ENTRIES: readonly ConnectionLogEntry[] = []
 // route also *acquires* the host client — opening it kicks a dial and the
 // log fills live instead of showing a stale tail.
 export default function NativeConnectionLogRoute() {
+  useMobileColorScheme()
   const clientContext = useRpcClientContext()
   const router = useRouter()
   const params = useLocalSearchParams<{ hostId?: string }>()

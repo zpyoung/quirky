@@ -12,6 +12,7 @@ import {
 } from 'react-native'
 import { ArrowUp, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileBrowserAddressField } from './MobileBrowserAddressField'
 import { MobileBrowserKeyRow } from './MobileBrowserKeyRow'
 import {
@@ -84,6 +85,7 @@ type MobileBrowserPaneViewProps = {
  * exists to keep from happening.
  */
 export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
+  useMobileColorScheme()
   const {
     addressFocused,
     addressValue,

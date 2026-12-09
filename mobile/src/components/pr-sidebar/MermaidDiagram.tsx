@@ -1,7 +1,9 @@
 import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { MERMAID_DIAGRAM_CONFIG } from './mermaid-diagram-config'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+import { mermaidDiagramConfig } from './mermaid-diagram-config'
 import { loadPageMermaid } from './mermaid-page-engine'
 
 export type MermaidDiagramProps = {
@@ -26,6 +28,7 @@ export type MermaidDiagramProps = {
  * already inside the generation the phone downloaded.
  */
 export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: MermaidDiagramProps) {
+  const colorScheme = useMobileColorScheme()
   const hostRef = useRef<View>(null)
   // The source that failed, rather than a flag: a flag would need clearing from the effect that
   // renders the next one, and a render the component has already failed is the only thing the
@@ -47,7 +50,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
     void (async () => {
       try {
         const mermaid = await loadPageMermaid()
-        mermaid.initialize(MERMAID_DIAGRAM_CONFIG)
+        mermaid.initialize(mermaidDiagramConfig(colorScheme))
         const { svg } = await mermaid.render(id, source)
         if (disposed) {
           return
@@ -67,7 +70,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
       // previous diagram when the source changes.
       host.replaceChildren()
     }
-  }, [id, source])
+  }, [colorScheme, id, source])
 
   if (failed) {
     return (
@@ -93,6 +96,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
 
 /** The frame and label, so a diagram and its fallback sit in the same box. */
 function MermaidFrame({ children }: { children: ReactNode }) {
+  useMobileColorScheme()
   return (
     <View style={styles.frame} testID="mermaid-diagram">
       <View style={styles.label}>
@@ -104,7 +108,7 @@ function MermaidFrame({ children }: { children: ReactNode }) {
 }
 
 // No rule reaches the SVG: mermaid emits it with `width="100%"` and its own natural `max-width`.
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   frame: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
@@ -128,4 +132,4 @@ const styles = StyleSheet.create({
   host: { padding: spacing.sm },
   fallbackScroll: { padding: spacing.sm },
   fallbackText: { color: colors.textPrimary, fontFamily: typography.monoFamily }
-})
+}))

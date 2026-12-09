@@ -57,6 +57,10 @@ export type ScreenDependencies = {
   screenFocused: boolean
   /** Whether the session says the page is holding the device Back key. */
   backClaimed: boolean
+  ownsHostArea: boolean
+  screenFocused: boolean
+  rootState: unknown
+  dispatch: Mock
   /** What `Platform.OS` answers, which picks the keyboard events. */
   platform: 'ios' | 'android'
   reportPageBackClaim: Mock
@@ -115,6 +119,10 @@ export function createScreenDependencies(): ScreenDependencies {
     setScreenOptions: vi.fn(),
     screenFocused: true,
     backClaimed: false,
+    ownsHostArea: false,
+    screenFocused: true,
+    rootState: null,
+    dispatch: vi.fn(),
     platform: 'ios',
     reportPageBackClaim: vi.fn(),
     sendBackDelivers: true,
@@ -155,6 +163,10 @@ export function resetScreenDependencies(dependencies: ScreenDependencies): void 
   dependencies.screenFocused = true
   dependencies.reportPageBackClaim.mockReset()
   dependencies.backClaimed = false
+  dependencies.ownsHostArea = false
+  dependencies.screenFocused = true
+  dependencies.rootState = null
+  dependencies.dispatch.mockReset()
   dependencies.platform = 'ios'
   dependencies.sendBackDelivers = true
   dependencies.backSends = 0

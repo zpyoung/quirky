@@ -7,6 +7,7 @@ import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
 import { openMobilePeerSessionTab } from './mobile-native-chat-peer-session-tab'
 import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibility'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { useReportAgentFocus } from './use-report-agent-focus'
@@ -18,6 +19,7 @@ export function MobileSessionActiveContent({
 }: {
   controller: MobileSessionController
 }) {
+  useMobileColorScheme()
   const {
     worktreeId,
     insets,

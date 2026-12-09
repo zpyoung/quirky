@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import type { ActionRuleSpec, AvatarRule, RuleScope } from '../../../src/shared/avatar/avatar-types'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { AVATAR_ITEM_KIND_LABELS } from './AvatarNeedsYouCards'
@@ -91,6 +93,7 @@ function RuleRow({
   onConfirm: () => void
   onRemove: () => void
 }) {
+  useMobileColorScheme()
   const proposed = rule.state === 'proposed'
   const coverage = coverageText(rule)
   const details = actionDetails(rule)
@@ -148,6 +151,7 @@ export function AvatarRulesScreen({
   connState: ConnectionState
   onBack: () => void
 }) {
+  useMobileColorScheme()
   const insets = useSafeAreaInsets()
   const [load, setLoad] = useState<RulesLoad>({ kind: 'loading' })
   const [busyRuleId, setBusyRuleId] = useState<string | null>(null)
@@ -249,7 +253,7 @@ export function AvatarRulesScreen({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   container: { flex: 1, backgroundColor: colors.bgBase },
   topRow: {
     flexDirection: 'row',
@@ -322,4 +326,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center'
   }
-})
+}))

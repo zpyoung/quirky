@@ -6,6 +6,8 @@ import { AgentStateDot } from '../components/AgentStateDot'
 import { useNow } from '../hooks/use-now'
 import { formatTimeAgo } from '../worktree/agent-row-display'
 import { colors, radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   buildMobileSessionTabRow,
   type MobileSessionTabGroup,
@@ -36,6 +38,7 @@ export function MobileSessionTabsSheet({
   visible: boolean
   onClose: () => void
 }) {
+  useMobileColorScheme()
   // Why: the drawer draws its content only while shown, so a closed sheet runs no clock and builds no rows.
   return (
     <BottomDrawer visible={visible} onClose={onClose} dragContentToDismiss>
@@ -53,6 +56,7 @@ function MobileSessionTabsSheetContent({
   tabs: readonly MobileSessionTabSummary[]
   onClose: () => void
 }) {
+  useMobileColorScheme()
   const now = useNow(60_000)
   const { activeSessionTabId, worktreeName, switchSessionTab, handleCloseSessionTab } = controller
   // Sections hold still while the sheet is shown (closing included), so a row never moves under a finger.
@@ -144,7 +148,7 @@ function MobileSessionTabsSheetContent({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   header: { paddingHorizontal: spacing.xs, paddingBottom: spacing.sm },
   sheetTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
   sheetSubtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
@@ -202,4 +206,4 @@ const styles = StyleSheet.create({
   detail: { fontSize: 13, color: colors.textSecondary },
   time: { fontSize: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   timeCurrent: { fontWeight: '600', color: colors.accent }
-})
+}))

@@ -5,14 +5,18 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionContentRow } from './MobileSessionContentRow'
 import { MobileSessionHeader } from './MobileSessionHeader'
 import { MobileSessionSheets } from './MobileSessionSheets'
+import { useSessionSideRail } from './session-side-rail'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 export function MobileSessionSurface({ controller }: { controller: MobileSessionController }) {
+  useMobileColorScheme()
   const { setMobileSessionRootRef, client, connState, hostCapabilities, hostId, worktreeId } =
     controller
+  const rail = useSessionSideRail(controller)
   return (
     <View ref={setMobileSessionRootRef} style={styles.container}>
       <View style={styles.kavInner}>
-        <MobileSessionHeader controller={controller} />
+        <MobileSessionHeader controller={controller} backInRail={rail.backInRail} />
         <WorkstreamMemberStrip
           client={client}
           connState={connState}
@@ -21,7 +25,7 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
           worktreeId={worktreeId}
         />
         {/* Content-row host (KTD2): on wide, content shares this row with the docked panel as the flex-1 left child. */}
-        <MobileSessionContentRow controller={controller} />
+        <MobileSessionContentRow controller={controller} keysInRail={rail.keysInRail} />
       </View>
       <MobileSessionSheets controller={controller} />
     </View>

@@ -10,6 +10,8 @@ import {
 } from '../../../src/shared/native-chat-turn-status'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import { useNow } from '../hooks/use-now'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 /** Seconds tick only while a turn is actually counting, so a settled transcript
  *  holds no timers. */
@@ -36,6 +38,7 @@ export function MobileNativeChatTurnStatus({
   /** The control that copies the answer; the caller supplies it so this footer stays clipboard-free. */
   copy?: ReactNode
 }): React.JSX.Element {
+  useMobileColorScheme()
   const counting = ending === 'running' || ending === 'waiting'
   const elapsedSeconds = useElapsedSeconds(startedAt, counting)
   const { key, duration, tone } = describeNativeChatTurnFooter({
@@ -62,7 +65,7 @@ export function MobileNativeChatTurnStatus({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   gutter: {
     paddingHorizontal: spacing.lg
   },
@@ -84,4 +87,4 @@ const styles = StyleSheet.create({
   failure: {
     color: colors.statusRed
   }
-})
+}))

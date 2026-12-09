@@ -1,4 +1,4 @@
-import { colors } from '../../theme/mobile-theme'
+import { colors, paletteForScheme } from '../../theme/mobile-theme'
 
 /**
  * The rules that style the document itself, which only the WebView's document may carry.
@@ -17,6 +17,9 @@ export const TERMINAL_DOCUMENT_ROOT_STYLE = `  * { margin: 0; padding: 0; box-si
     width: 100%;
     height: 100%;
   }`
+
+// The thumb sits on terminal content, themed by the desktop rather than the app scheme.
+const SCROLL_THUMB_COLOR = paletteForScheme('dark').textSecondary
 
 /**
  * The terminal's own elements, beside xterm's sheet.
@@ -81,7 +84,7 @@ export const TERMINAL_DOCUMENT_ELEMENT_STYLE = `  #terminal-container {
     width: 3px;
     min-height: 24px;
     border-radius: 999px;
-    background: ${colors.textSecondary};
+    background: ${SCROLL_THUMB_COLOR};
     will-change: transform, height;
   }
   /* Why: selection overlay sits in unscaled viewport coords, above the

@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View
@@ -23,6 +22,8 @@ import { MobileSegmentedControl, type MobileSegment } from '../components/Mobile
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { useSoftKeyboard } from '../platform/keyboard-occlusion'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { LiaisonSummaryCard } from './LiaisonSummaryCard'
@@ -117,6 +118,7 @@ function DecisionCards({
   pipelineRun: PipelineRun | null
   onAnswerFocusChange: (focused: boolean) => void
 }) {
+  useMobileColorScheme()
   // Decision id to the `updatedAt` it was answered at, so a reopen shows it again.
   const [answered, setAnswered] = useState<Readonly<Record<string, string>>>({})
   const [index, setIndex] = useState(0)
@@ -172,6 +174,7 @@ function DecisionCard({
   onAnswered: () => void
   onNext: () => void
 }) {
+  useMobileColorScheme()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -294,6 +297,7 @@ export function WorkstreamDashboardScreen({
   title: string
   onBack: () => void
 }) {
+  useMobileColorScheme()
   const insets = useSafeAreaInsets()
   const keyboard = useSoftKeyboard()
   const [answerFocused, setAnswerFocused] = useState(false)
@@ -434,7 +438,7 @@ export function WorkstreamDashboardScreen({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   container: { flex: 1, backgroundColor: colors.bgBase },
   topRow: {
     flexDirection: 'row',
@@ -557,4 +561,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center'
   }
-})
+}))

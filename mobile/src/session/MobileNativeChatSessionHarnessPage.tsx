@@ -1,6 +1,8 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { ChoiceRow, SessionOptionCaption } from './MobileNativeChatSessionOptionRows'
 import {
   mobileHarnessOlderHostNote,
@@ -19,6 +21,7 @@ export function HarnessEntry({
   currentLabel: string
   onOpen: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   if (harnessSwitch.kind === 'older-host') {
     return (
       <View style={styles.spaced}>
@@ -60,6 +63,7 @@ export function HarnessRows({
   disabled: boolean
   onPick: (agent: string) => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   if (roster.status === 'loading') {
     return <SessionOptionCaption>Loading engines…</SessionOptionCaption>
   }
@@ -91,7 +95,7 @@ export function HarnessRows({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   group: {
     overflow: 'hidden',
     borderRadius: radii.card,
@@ -122,4 +126,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.7
   }
-})
+}))

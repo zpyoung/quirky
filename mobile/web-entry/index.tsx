@@ -3,7 +3,12 @@
 import { useEffect, type PropsWithChildren } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ExpoRoot } from 'expo-router'
-import { colors } from '../src/theme/mobile-theme'
+import {
+  applyMobileColorScheme,
+  colors,
+  getMobileColorScheme,
+  subscribeMobileColorScheme
+} from '../src/theme/mobile-theme'
 import type { BridgeRpcClient } from '../src/mobile-web-shell/bridge/bridge-rpc-client'
 import {
   bootstrapShellPage,
@@ -96,8 +101,14 @@ if (!container) {
   throw new Error('[quirky-mobile-web-app] #root missing')
 }
 const target = document.documentElement
-target.style.setProperty('--muted-foreground', colors.textMuted)
-target.style.setProperty('--foreground', colors.textPrimary)
+// Keep <html> transparent: overlay routes show the native screen through it, and the shell paints bgBase behind the rest.
+function paintDocumentScheme(): void {
+  target.style.setProperty('--muted-foreground', colors.textMuted)
+  target.style.setProperty('--foreground', colors.textPrimary)
+  target.style.colorScheme = getMobileColorScheme()
+}
+paintDocumentScheme()
+subscribeMobileColorScheme(paintDocumentScheme)
 stampPageMountState(target, 'started')
 
 bootstrapShellPage({
@@ -107,6 +118,9 @@ bootstrapShellPage({
     history.replaceState(null, '', href)
   },
   mount: (client, session) => {
+    // Apply before the first render so no component paints the default dark palette first.
+    applyMobileColorScheme(session.colorScheme)
+    client.onColorSchemeUpdate(applyMobileColorScheme)
     // Before the first render, because both are read from effects that run on it: the host store is
     // a plain async function with no provider above it, and the first list paints its pins.
     publishPageHostProfile(session.host)

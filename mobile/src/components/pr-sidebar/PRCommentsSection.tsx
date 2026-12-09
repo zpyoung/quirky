@@ -5,6 +5,7 @@ import type { PRState } from '../../../../src/shared/github/pull-request-types'
 import type { GitHubWorkItemDetails } from '../../../../src/shared/github/work-item-types'
 import type { GitHubPrRepoSlug } from '../../session/github-pr-rpc'
 import { colors } from '../../theme/mobile-theme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { canAddRootComment } from '../../session/pr-comment-actions'
 import { isPrSidebarDetailsPlaceholder } from '../../session/mobile-pr-sidebar-state'
 import type { MobilePrCommentActions } from '../../session/use-mobile-pr-comment-actions'
@@ -63,6 +64,7 @@ export function PRCommentsSection({
   actions,
   botAuthorOverrides
 }: Props) {
+  useMobileColorScheme()
   // details is null while phase 2 (the heavy comments/body payload) is still loading.
   // A synthetic placeholder means phase 2 failed — do not paint that as empty success.
   const loadingDetails = details === null
@@ -239,6 +241,7 @@ function CommentGroupView({
   actions?: PRCommentCardActions
   now: number
 }) {
+  useMobileColorScheme()
   const [expanded, setExpanded] = useState(false)
   const cards =
     group.kind === 'thread'

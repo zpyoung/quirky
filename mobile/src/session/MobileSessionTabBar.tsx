@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { Plus } from 'lucide-react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
@@ -17,6 +17,8 @@ import { useReducedMotionEnabled } from '../platform/use-reduced-motion'
 import { useNow } from '../hooks/use-now'
 import { agentStateLabel } from '../worktree/agent-row-display'
 import { colors, radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   buildMobileSessionTabSummary,
   type MobileSessionTabSummary
@@ -43,6 +45,7 @@ export function MobileSessionTabBar({
   controller: MobileSessionController
   inTopBar: boolean
 }) {
+  useMobileColorScheme()
   const {
     activeSessionTabId,
     connState,
@@ -248,7 +251,7 @@ export function MobileSessionTabBar({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   bar: {
     height: 44,
     flexDirection: 'row',
@@ -331,4 +334,4 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.bgPanel
   }
-})
+}))

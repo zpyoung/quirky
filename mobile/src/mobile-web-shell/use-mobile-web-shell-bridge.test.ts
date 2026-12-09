@@ -153,6 +153,7 @@ function Harness(props: {
     route: { pathname: '/h/host-1' },
     safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
     keyboardInset: 0,
+    colorScheme: 'dark',
     pageRoutes: ['/h/[hostId]'],
     pageRouteGrants: [{ pathname: '/h/[hostId]', grants: ['navigate', 'storage'] }],
     routeGrants: [
@@ -187,7 +188,8 @@ function Harness(props: {
     onPagePainted: () => {
       props.probe.paints += 1
     },
-    onPageBackClaim: (claimed) => props.probe.backClaims.push(claimed)
+    onPageBackClaim: (claimed) => props.probe.backClaims.push(claimed),
+    onPageLocation: () => {}
   })
   props.probe.view = view
   return props.session.kind === 'ready'

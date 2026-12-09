@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { StyleSheet, Text, TextInput, View } from 'react-native'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { mobileNativeChatInputStyles as inputStyles } from './mobile-native-chat-input-styles'
 import {
   mobileNativeChatComposerSkillStyles as skillStyles,
@@ -9,7 +10,9 @@ import {
 
 // A textarea cannot style part of its text, so its own text goes clear and a copy laid over it
 // draws the skill. The caret stays visible. Plain object: React Native's types lack `caretColor`.
-const clearText = { field: { color: 'transparent', caretColor: colors.textPrimary } }
+function clearText() {
+  return { field: { color: 'transparent', caretColor: colors.textPrimary } }
+}
 
 function scrollTopOf(event: unknown): number {
   const target =
@@ -31,6 +34,7 @@ export function MobileNativeChatComposerField({
   ref,
   ...props
 }: MobileNativeChatComposerFieldProps) {
+  useMobileColorScheme()
   const [scrollTop, setScrollTop] = useState(0)
   // One tree whether or not a skill leads: swapping it would remount the field and drop focus.
   return (
@@ -50,7 +54,7 @@ export function MobileNativeChatComposerField({
       <TextInput
         ref={ref}
         value={value}
-        style={skillToken ? [inputStyles.input, clearText.field] : inputStyles.input}
+        style={skillToken ? [inputStyles.input, clearText().field] : inputStyles.input}
         // Only the copy reads it, and there is a copy only while a skill leads.
         onScroll={skillToken ? (event) => setScrollTop(scrollTopOf(event)) : undefined}
         {...props}

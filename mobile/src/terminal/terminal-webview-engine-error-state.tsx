@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react'
 import { RefreshCw } from 'lucide-react-native'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { colors } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 export type NativeWebViewEngineEvent = {
   readonly nativeEvent?: object
@@ -78,6 +80,7 @@ export function TerminalWebViewEngineErrorOverlay({
   message,
   onReload
 }: TerminalWebViewEngineErrorOverlayProps) {
+  useMobileColorScheme()
   return (
     <View style={styles.errorOverlay}>
       <Text style={styles.errorTitle}>Terminal failed to load</Text>
@@ -92,14 +95,14 @@ export function TerminalWebViewEngineErrorOverlay({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   errorOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
     padding: 24,
-    backgroundColor: colors.terminalBg
+    backgroundColor: colors.bgBase
   },
   errorTitle: {
     color: colors.textPrimary,
@@ -127,4 +130,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700'
   }
-})
+}))

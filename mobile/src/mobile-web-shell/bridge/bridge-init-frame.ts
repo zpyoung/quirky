@@ -4,6 +4,7 @@ import {
   BRIDGE_FAULT_GRANT,
   BRIDGE_PROTOCOL_VERSION,
   BRIDGE_RPC_ENVELOPE_GRANT,
+  type BridgeColorScheme,
   type BridgeConnectionSnapshot,
   type BridgeHostMessage,
   type BridgeInitHost,
@@ -45,6 +46,7 @@ export function createBridgeInitFrame(args: {
   safeAreaInsets?: BridgeSafeAreaInsets
   /** The keyboard height native screens read on the shell's OS. */
   keyboardInset?: number
+  colorScheme?: BridgeColorScheme
   /** What each of those patterns declared, so the page can tell a hop it may keep from one it
    *  must hand back. Omitted by a shell that has none, which leaves the page on its old rule. */
   pageRouteGrants?: readonly { pathname: string; grants: readonly string[] }[]
@@ -85,6 +87,8 @@ export function createBridgeInitFrame(args: {
     ...(args.keyboardInset === undefined || args.keyboardInset === 0
       ? {}
       : { keyboardInset: args.keyboardInset }),
+    // Omit dark: it is what pages assume when an older shell sends nothing.
+    ...(args.colorScheme === 'light' ? { colorScheme: 'light' as const } : {}),
     pageRoutes: [...args.pageRoutes],
     // Copied entry by entry for the reason the grants are: nothing the shell keeps may be
     // reachable through a frame it hands out.

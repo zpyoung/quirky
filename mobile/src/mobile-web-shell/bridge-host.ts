@@ -10,6 +10,7 @@ import {
   BRIDGE_RPC_ENVELOPE_GRANT,
   readBridgeClientMessage,
   type BridgeClientMessage,
+  type BridgeColorScheme,
   type BridgeConnectionSnapshot,
   type BridgeInitRoute
 } from './bridge/bridge-envelope'
@@ -44,6 +45,7 @@ export type BridgeHost = {
   publishSafeAreaInsets: (next: BridgeSafeAreaInsets) => void
   /** Hands this session a moved keyboard height over the same re-sent `init`. */
   publishKeyboardInset: (next: number) => void
+  publishColorScheme: (next: BridgeColorScheme) => void
   /**
    * Hands the page one Back press. False when this document never said it takes one, which is
    * every page older than the frame; the caller then leaves the key to the navigator.
@@ -94,7 +96,8 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     },
     onRefused: (issue) => options.onDiagnostic?.({ kind: 'route-update-refused', issue }),
     ...(options.safeAreaInsets === undefined ? {} : { safeAreaInsets: options.safeAreaInsets }),
-    ...(options.keyboardInset === undefined ? {} : { keyboardInset: options.keyboardInset })
+    ...(options.keyboardInset === undefined ? {} : { keyboardInset: options.keyboardInset }),
+    ...(options.colorScheme === undefined ? {} : { colorScheme: options.colorScheme })
   })
   let closed = false
   // One document's turn at the bridge. `close` ends it and the next `ready` begins the next one;
@@ -171,6 +174,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
           route,
           safeAreaInsets: routes.safeAreaInsets(),
           keyboardInset: routes.keyboardInset(),
+          colorScheme: routes.colorScheme(),
           pageRoutes,
           ...(parsedRouteGrants?.success === true
             ? { pageRouteGrants: parsedRouteGrants.data }
@@ -343,6 +347,9 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     },
     publishKeyboardInset: (next) => {
       routes.publishKeyboardInset(next, deliverable())
+    },
+    publishColorScheme: (next) => {
+      routes.publishColorScheme(next, deliverable())
     },
     sendBack: back.send,
     readSessionBack: back.read,
