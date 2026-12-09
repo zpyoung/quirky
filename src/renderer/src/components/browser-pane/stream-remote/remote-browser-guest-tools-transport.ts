@@ -9,7 +9,11 @@ import type {
   BrowserSetGrabLabelAvoidAreaArgs,
   BrowserSetGrabModeResult
 } from '../../../../../shared/browser-grab-types'
-import type { BrowserCleanPageCapture } from '../../../../../shared/browser-grab-clean-capture'
+import {
+  BROWSER_GRAB_CLEAN_VIEWER_BUDGET_MS,
+  type BrowserCaptureCleanPageArgs,
+  type BrowserCleanPageCapture
+} from '../../../../../shared/browser-grab-clean-capture'
 import type { BrowserGuestToolsTransport } from '../annotate/browser-guest-tools-transport'
 import type { RemoteBrowserInputQueue } from './remote-browser-input-queue'
 
@@ -38,7 +42,7 @@ export function createRemoteBrowserGuestToolsTransport({
   const call = async <T>(
     method: string,
     params: Record<string, unknown>,
-    options: { signal?: AbortSignal } = {}
+    options: { signal?: AbortSignal; timeoutMs?: number } = {}
   ): Promise<T | null> => {
     if (!remotePage) {
       return null
@@ -78,10 +82,15 @@ export function createRemoteBrowserGuestToolsTransport({
     scopedRequests,
     ...(scopedRequests
       ? {
-          captureCleanPage: ({ requestId }: { requestId: string }) =>
-            enqueueStart(requestId, null, () =>
-              call<BrowserCleanPageCapture>('browser.grab.captureClean', { requestId })
-            ),
+          captureCleanPage: ({ requestId }: BrowserCaptureCleanPageArgs, signal: AbortSignal) =>
+            enqueueStart(requestId, null, () => {
+              if (signal.aborted) return Promise.resolve(null)
+              return call<BrowserCleanPageCapture>(
+                'browser.grab.captureClean',
+                { requestId },
+                { signal, timeoutMs: BROWSER_GRAB_CLEAN_VIEWER_BUDGET_MS }
+              )
+            }),
           setGrabLabelAvoidArea: ({ area }: BrowserSetGrabLabelAvoidAreaArgs) =>
             call<boolean>('browser.grab.labelAvoidArea', { area }).then(
               (result) => result ?? false

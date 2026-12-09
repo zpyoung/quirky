@@ -1,7 +1,11 @@
 import { browserManager } from './browser-manager'
 import { subscribeToGrabDocumentEnd } from './browser-grab-session-controller'
 import type { GrabActionKey } from './browser-guest-grab-shortcuts'
-import type { BrowserCleanPageCapture } from '../../shared/browser-grab-clean-capture'
+import {
+  BROWSER_GRAB_CLEAN_HOST_BUDGET_MS,
+  type BrowserCleanPageCapture
+} from '../../shared/browser-grab-clean-capture'
+import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import type {
   BrowserGrabCancelReason,
   BrowserGrabRect,
@@ -63,7 +67,11 @@ export function disposeGrabModeStateForPage(page: string): void {
 
 type SetModeOptions = GrabRequestOptions & {
   waitForGuest?: (signal: AbortSignal) => Promise<void>
-  afterClean?: (guest: Electron.WebContents, isCurrent: () => boolean) => Promise<boolean>
+  afterClean?: (
+    guest: Electron.WebContents,
+    isCurrent: () => boolean,
+    signal: AbortSignal
+  ) => Promise<boolean>
 }
 
 export async function setBrowserGrabMode(
@@ -130,7 +138,12 @@ export async function setBrowserGrabMode(
         keepPicker = true
         return { ok: true }
       }
-      if (afterClean && (!(await afterClean(boundGuest, canRun)) || !canRun())) return superseded()
+      if (
+        afterClean &&
+        (!(await afterClean(boundGuest, canRun, request.abort.signal)) || !canRun())
+      ) {
+        return superseded()
+      }
       return requestId === undefined ? { ok: true } : { ok: true, clean: true }
     })
   } finally {
@@ -178,18 +191,48 @@ export async function awaitBrowserGrabSelection(
 
 export async function captureCleanBrowserPage(
   page: string,
-  resolveGuest: ResolveGuest,
+  guestResolver: ResolveGuest | Promise<ResolveGuest>,
   options: GrabRequestOptions & { requestId: string; maxDataUrlLength?: number }
 ): Promise<BrowserCleanPageCapture | null> {
-  let capture: BrowserCleanPageCapture | null = null
-  const result = await setBrowserGrabMode(page, false, resolveGuest, {
-    ...options,
-    afterClean: async (guest, isCurrent) => {
-      capture = await browserManager.captureCleanPage(guest, isCurrent, options.maxDataUrlLength)
-      return capture !== null
-    }
-  })
-  return result.ok && result.clean === true ? capture : null
+  const budget = new AbortController()
+  const signal = options.signal ? AbortSignal.any([options.signal, budget.signal]) : budget.signal
+  const deadline = Date.now() + BROWSER_GRAB_CLEAN_HOST_BUDGET_MS
+  const beforeDeadline = (): boolean => !signal.aborted && Date.now() < deadline
+  const timer = setTimeout(() => budget.abort(), BROWSER_GRAB_CLEAN_HOST_BUDGET_MS)
+  try {
+    const resolveGuest =
+      typeof guestResolver === 'function'
+        ? guestResolver
+        : await waitForPromiseWithSignal(guestResolver, signal)
+    if (!beforeDeadline()) return null
+    let capture: BrowserCleanPageCapture | null = null
+    const captureMode = setBrowserGrabMode(
+      page,
+      false,
+      () => (beforeDeadline() ? resolveGuest() : null),
+      {
+        ...options,
+        signal,
+        afterClean: async (guest, isCurrent, captureSignal) => {
+          capture = await browserManager.captureCleanPage(
+            guest,
+            isCurrent,
+            captureSignal,
+            options.maxDataUrlLength
+          )
+          return capture !== null
+        }
+      }
+    )
+    // The caller can leave at the deadline while the guest still serializes teardown and restoration.
+    const result = await waitForPromiseWithSignal(captureMode, signal)
+    return result.ok && result.clean === true && beforeDeadline() ? capture : null
+  } catch (error) {
+    if (signal.aborted) return null
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export async function captureBrowserGrabSelection(

@@ -1,4 +1,8 @@
 import type { BrowserApi } from '../../../../../preload/api/browser-api'
+import type {
+  BrowserCaptureCleanPageArgs,
+  BrowserCleanPageCapture
+} from '../../../../../shared/browser-grab-clean-capture'
 
 /** Where a page's guest tools run: this window's main process, or the runtime that hosts the page. */
 export type BrowserGuestToolsTransport = Pick<
@@ -14,12 +18,13 @@ export type BrowserGuestToolsTransport = Pick<
 > &
   Pick<
     BrowserApi,
-    | 'captureCleanPage'
-    | 'navigateGrabSelection'
-    | 'setGrabLabelAvoidArea'
-    | 'grabPickedElementPresent'
+    'navigateGrabSelection' | 'setGrabLabelAvoidArea' | 'grabPickedElementPresent'
   > & {
     scopedRequests?: boolean
+    captureCleanPage?: (
+      args: BrowserCaptureCleanPageArgs,
+      signal: AbortSignal
+    ) => Promise<BrowserCleanPageCapture | null>
   }
 
 export const ipcBrowserGuestToolsTransport: BrowserGuestToolsTransport = {

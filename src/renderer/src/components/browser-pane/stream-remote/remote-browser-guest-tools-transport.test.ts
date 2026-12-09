@@ -39,6 +39,27 @@ describe('streamed picker', () => {
     expect(rpc.mock.calls.map(([, method]) => method)).toEqual(['browser.grab.cancel'])
   })
 
+  it('does not send an expired Draw capture when earlier input drains; a fresh request still captures', async () => {
+    const { queue, transport } = createPicker()
+    const capture = transport.captureCleanPage
+    if (!capture) throw new Error('v2 picker must support clean capture')
+    const blocker = Promise.withResolvers<void>()
+    void queue.enqueue(() => blocker.promise)
+    const expired = new AbortController()
+    const old = capture({ browserPageId: 'page', requestId: 'expired' }, expired.signal)
+    expired.abort()
+    rpc.mockResolvedValue({ dataUrl: 'data:image/jpeg;base64,YQ==', width: 320, height: 240 })
+    blocker.resolve()
+
+    await expect(old).resolves.toBeNull()
+    await expect(
+      capture({ browserPageId: 'page', requestId: 'retry' }, new AbortController().signal)
+    ).resolves.toMatchObject({ width: 320, height: 240 })
+    expect(rpc.mock.calls.map(([, method, params]) => [method, params])).toEqual([
+      ['browser.grab.captureClean', { worktree: 'folder', page: 'page', requestId: 'retry' }]
+    ])
+  })
+
   it('bounds arrow navigation and skips a queued arrow after cancelling', async () => {
     const { queue, transport } = createPicker()
     const blocker = Promise.withResolvers<void>()

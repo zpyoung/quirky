@@ -259,11 +259,12 @@ export abstract class BrowserManagerGrab extends BrowserManagerViewport {
   async captureCleanPage(
     guest: Electron.WebContents,
     isCurrent: () => boolean,
+    signal: AbortSignal,
     maxDataUrlLength?: number
   ): Promise<BrowserCleanPageCapture | null> {
     const releasePaint = this.holdPaintForCapture(guest.id)
     try {
-      return await captureCleanDocumentPage(guest, isCurrent, maxDataUrlLength)
+      return await captureCleanDocumentPage(guest, isCurrent, signal, maxDataUrlLength)
     } finally {
       releasePaint()
     }

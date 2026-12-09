@@ -72,10 +72,14 @@ export async function startBrowserScreencast(
   const applyEffectiveViewport = (): boolean => {
     const next = clampScreencastViewportToGuestView(requestedViewport, guestViewSize)
     const changed =
-      next.viewportWidth !== options.viewportWidth || next.viewportHeight !== options.viewportHeight
+      next.viewportWidth !== options.viewportWidth ||
+      next.viewportHeight !== options.viewportHeight ||
+      next.deviceScaleFactor !== options.deviceScaleFactor ||
+      next.mobile !== options.mobile
     Object.assign(options, next)
     if (changed) {
       emulationGeneration += 1
+      framePacer.invalidateDuplicateCache()
     }
     return changed
   }
@@ -108,6 +112,8 @@ export async function startBrowserScreencast(
     isClosed,
     isStopping,
     queueFrame: framePacer.queueFrame,
+    isDuplicateRawLiveFrame: framePacer.isDuplicateRawLiveFrame,
+    paceDuplicateAck: framePacer.paceDuplicateAck,
     ackScreencastFrame: framePacer.ackFrame,
     scheduleNavigationFrameCapture: snapshotCapture.scheduleNavigationFrameCapture,
     clearNavigationCaptureTimer: snapshotCapture.clearNavigationCaptureTimer,
@@ -219,6 +225,7 @@ export async function startBrowserScreencast(
             return
           }
           Object.assign(options, budget)
+          framePacer.invalidateDuplicateCache()
           // Why: the pacer reads minFrameIntervalMs live off options, but Chromium only
           // picks up new frame caps when the screencast is restarted with them.
           await startScreencast()

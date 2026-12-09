@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import { isValidBrowserGrabRect } from '../../shared/browser-annotation-viewport-report'
 import type { BrowserCleanPageCapture } from '../../shared/browser-grab-clean-capture'
 import type { BrowserGrabRect, BrowserGrabScreenshot } from '../../shared/browser-grab-types'
@@ -16,7 +17,8 @@ type GrabSnapshot = BrowserGrabRect & { viewportWidth: number }
 async function captureGrabImage(
   guest: Electron.WebContents,
   clean: boolean,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  signal?: AbortSignal
 ): Promise<Electron.NativeImage | null> {
   if (guest.isDestroyed() || !isCurrent()) return null
   const hideOverlays = `(async () => {
@@ -34,16 +36,18 @@ async function captureGrabImage(
     delete window.__quirkyHiddenGrabOverlays;
   })()`
   try {
-    const deadline = Date.now() + CAPTURE_TIMEOUT_MS
-    const hidden = await withTimeout(
+    const deadline = signal ? 0 : Date.now() + CAPTURE_TIMEOUT_MS
+    const wait = <T>(operation: Promise<T>, fallback: T): Promise<T> =>
+      signal
+        ? waitForPromiseWithSignal(operation, signal)
+        : withTimeout(operation, Math.max(1, deadline - Date.now()), fallback)
+    const hidden = await wait(
       guest.executeJavaScriptInIsolatedWorld(CAPTURE_WORLD_ID, [{ code: hideOverlays }]),
-      CAPTURE_TIMEOUT_MS,
       false
     )
     if (hidden !== true || !isCurrent() || guest.isDestroyed()) return null
-    const image = await withTimeout(
+    const image = await wait<Electron.NativeImage | null>(
       guest.capturePage(undefined, { stayHidden: true }),
-      Math.max(1, deadline - Date.now()),
       null
     )
     return isCurrent() && image && !image.isEmpty() ? image : null
@@ -61,10 +65,11 @@ async function captureGrabImage(
 export async function captureCleanDocumentPage(
   guest: Electron.WebContents,
   isCurrent: () => boolean,
+  signal: AbortSignal,
   maxDataUrlLength?: number
 ): Promise<BrowserCleanPageCapture | null> {
   try {
-    const image = await captureGrabImage(guest, true, isCurrent)
+    const image = await captureGrabImage(guest, true, isCurrent, signal)
     if (!image || !isCurrent()) return null
     const size = image.getSize()
     if (maxDataUrlLength === undefined) return { dataUrl: image.toDataURL(), ...size }

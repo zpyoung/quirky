@@ -256,6 +256,43 @@ describe('screencast ownership', () => {
     await second.session.done
   })
 
+  it('replays the latest still frame to a sizeless joiner once its transport is ready', async () => {
+    const session = createSession()
+    const updateViewport = vi.spyOn(session, 'updateViewport')
+    startBrowserScreencast.mockResolvedValueOnce(session)
+    const commands = new RuntimeBrowserCommands(createSinglePageBrowserCommandsHost())
+    const firstSend = vi.fn(() => true)
+    const first = await commands.browserScreencast(
+      { ...params, viewportWidth: 800, viewportHeight: 600 },
+      { sendBinary: firstSend }
+    )
+    const stillFrame = new Uint8Array([4, 5, 6])
+    startBrowserScreencast.mock.calls[0]?.[1].onFrame(new Uint8Array([1, 2, 3]))
+    startBrowserScreencast.mock.calls[0]?.[1].onFrame(stillFrame)
+    let ready = false
+    const joinedFrames: Uint8Array<ArrayBufferLike>[] = []
+    const second = await commands.browserScreencast(params, {
+      sendBinary: (bytes) => {
+        if (!ready) return false
+        joinedFrames.push(bytes)
+        return true
+      }
+    })
+    try {
+      ready = true
+      second.flushPendingFrame()
+      second.flushPendingFrame()
+
+      expect(joinedFrames).toEqual([stillFrame])
+      expect(firstSend).toHaveBeenCalledTimes(2)
+      expect(updateViewport).not.toHaveBeenCalled()
+    } finally {
+      first.session.stop()
+      second.session.stop()
+      await Promise.all([first.session.done, second.session.done])
+    }
+  })
+
   it('accepts startup callbacks before the stream promise is returned', async () => {
     const session = createSession()
     const startupFrame = new Uint8Array([4, 5, 6])

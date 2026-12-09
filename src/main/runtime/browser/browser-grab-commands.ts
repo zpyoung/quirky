@@ -228,16 +228,14 @@ export class RuntimeBrowserGrab {
       params,
       signal,
       null,
-      async (scopedSignal) => {
-        const resolveGuest = await this.resolveGrabGuest(params)
-        return captureCleanBrowserPage(params.page, resolveGuest, {
+      (scopedSignal) =>
+        captureCleanBrowserPage(params.page, this.resolveGrabGuest(params), {
           owner: 'runtime',
           requestId: params.requestId,
           signal: scopedSignal,
           // Leave room for the RPC envelope and dimensions.
           maxDataUrlLength: REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - 4096
         })
-      }
     )
   }
 

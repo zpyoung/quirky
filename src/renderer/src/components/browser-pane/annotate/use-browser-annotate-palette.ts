@@ -2,6 +2,8 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { createBrowserUuid } from '@/lib/browser-uuid'
+import { waitForPromiseWithSignal } from '../../../../../shared/abort-signal-reason'
+import { BROWSER_GRAB_CLEAN_VIEWER_BUDGET_MS } from '../../../../../shared/browser-grab-clean-capture'
 import type { GrabIntent } from '../../../../../shared/browser-grab-types'
 import type { GrabModeHook } from './useGrabMode'
 import type { BrowserPageGrabAnnotations } from './use-browser-page-grab-annotations'
@@ -19,8 +21,6 @@ export type BrowserAnnotatePaletteController = {
   select: (tool: BrowserAnnotateTool, toggle?: boolean) => void
   ownsKeys: (event: KeyboardEvent) => boolean
 }
-
-const DRAW_CAPTURE_DEADLINE_MS = 10_000
 
 export function useBrowserAnnotatePalette({
   markup,
@@ -128,20 +128,25 @@ export function useBrowserAnnotatePalette({
       const requestId = `draw-${createBrowserUuid()}`
       const args = { browserPageId: pageId, requestId }
       void markup.start(async () => {
-        const { promise: invalidated, resolve } = Promise.withResolvers<null>()
+        const controller = new AbortController()
+        const { signal } = controller
         const cancel = (): void => {
+          if (signal.aborted) return
+          controller.abort()
           void grab.transport.cancelGrab(args).catch(() => {})
-          resolve(null)
         }
         pending.current = { cancel }
-        const timer = setTimeout(cancel, DRAW_CAPTURE_DEADLINE_MS)
+        const timer = setTimeout(cancel, BROWSER_GRAB_CLEAN_VIEWER_BUDGET_MS)
         const request = pending.current
-        try {
-          const capture = await Promise.race([captureClean(args), invalidated])
-          if (!capture || pending.current !== request) {
+        const prepareImage = async () => {
+          const capture = await captureClean(args, signal)
+          if (signal.aborted || !capture || pending.current !== request) {
             throw new Error('Clean page capture was cancelled or unavailable')
           }
-          return await flattenMarkupBaseImage(capture)
+          return flattenMarkupBaseImage(capture)
+        }
+        try {
+          return await waitForPromiseWithSignal(prepareImage(), signal)
         } finally {
           clearTimeout(timer)
           if (pending.current === request) {

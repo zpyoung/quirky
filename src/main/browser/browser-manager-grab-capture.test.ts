@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { BROWSER_GRAB_CLEAN_HOST_BUDGET_MS } from '../../shared/browser-grab-clean-capture'
 import { GRAB_BUDGET } from '../../shared/browser-grab-types'
 
 const grabMocks = vi.hoisted(() => ({
@@ -24,9 +25,14 @@ vi.mock('electron', () => ({
   webContents: { fromId: grabMocks.webContentsFromIdMock }
 }))
 
+import { RuntimeBrowserGrab } from '../runtime/browser/browser-grab-commands'
+import { RuntimeBrowserPageRegistry } from '../runtime/runtime-browser-page-registry'
 import { browserManager } from './browser-manager'
 import { captureCleanBrowserPage, setBrowserGrabMode } from './browser-grab-mode-sequencer'
-import { resetGrabTestEnvironment } from './browser-manager-grab-test-harness'
+import {
+  GRAB_RENDERER_WEB_CONTENTS_ID,
+  resetGrabTestEnvironment
+} from './browser-manager-grab-test-harness'
 
 const { guestCapturePageMock, guestExecuteJavaScriptMock } = grabMocks
 
@@ -113,9 +119,17 @@ describe('browserManager grab operations', () => {
     })
   })
 
-  it('discards a clean capture superseded by another picker while native pixels are pending', async () => {
+  it('restores overlays before rearming and discards the superseded native pixels', async () => {
     const started = Promise.withResolvers<void>()
     const pixels = Promise.withResolvers<{ isEmpty: () => boolean }>()
+    const restoring = Promise.withResolvers<void>()
+    const restore = Promise.withResolvers<boolean>()
+    grabMocks.guestExecuteJavaScriptInIsolatedWorldMock
+      .mockResolvedValueOnce(true)
+      .mockImplementationOnce(() => {
+        restoring.resolve()
+        return restore.promise
+      })
     guestCapturePageMock.mockImplementationOnce(() => {
       started.resolve()
       return pixels.promise
@@ -130,12 +144,90 @@ describe('browserManager grab operations', () => {
       owner: 'runtime',
       requestId: 'next-pick'
     })
-    expect(browserManager.hasGrabPicker('tab-1', guest)).toBe(false)
-    pixels.resolve({ isEmpty: () => false })
+    try {
+      await restoring.promise
+      expect(browserManager.hasGrabPicker('tab-1', guest)).toBe(false)
+      restore.resolve(true)
 
-    await expect(draw).resolves.toBeNull()
-    await expect(pick).resolves.toEqual({ ok: true })
-    expect(browserManager.hasGrabPicker('tab-1', guest)).toBe(true)
+      await expect(draw).resolves.toBeNull()
+      await expect(pick).resolves.toEqual({ ok: true })
+      pixels.resolve({ isEmpty: () => false })
+      expect(browserManager.hasGrabPicker('tab-1', guest)).toBe(true)
+    } finally {
+      restore.resolve(true)
+      pixels.resolve({ isEmpty: () => false })
+      await Promise.all([draw, pick])
+    }
+  })
+
+  it('bounds Grab clean capture across workspace lookup and queued teardown, without a late capture', async () => {
+    vi.useFakeTimers()
+    const started = Promise.withResolvers<void>()
+    const unblockTeardown = Promise.withResolvers<boolean>()
+    const workspace = Promise.withResolvers<{ id: string }>()
+    browserManager.registerGuest({
+      browserPageId: 'tab-1',
+      webContentsId: guest.id,
+      rendererWebContentsId: GRAB_RENDERER_WEB_CONTENTS_ID,
+      worktreeId: 'folder'
+    })
+    guestExecuteJavaScriptMock.mockClear()
+    const pages = new RuntimeBrowserPageRegistry()
+    const grab = new RuntimeBrowserGrab({
+      getRuntimeBrowserPageRegistry: () => pages,
+      resolveBrowserWorkspace: () => workspace.promise
+    })
+    const target = { page: 'tab-1', worktree: 'id:folder' }
+    guestExecuteJavaScriptMock.mockImplementationOnce(() => {
+      started.resolve()
+      return unblockTeardown.promise
+    })
+    const earlier = setBrowserGrabMode('tab-1', false, () => guest, {
+      owner: 'runtime',
+      requestId: 'earlier-teardown'
+    })
+    const abort = new AbortController()
+    try {
+      await started.promise
+      const expired = grab.browserGrabCaptureClean(
+        { ...target, requestId: 'expired' },
+        abort.signal
+      )
+      let settled = false
+      void expired.then(() => {
+        settled = true
+      })
+      await vi.advanceTimersByTimeAsync(250)
+      workspace.resolve({ id: 'folder' })
+      await vi.advanceTimersByTimeAsync(BROWSER_GRAB_CLEAN_HOST_BUDGET_MS - 251)
+      expect(settled).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(1)
+      expect(settled).toBe(true)
+      await expect(expired).resolves.toBeNull()
+
+      unblockTeardown.resolve(true)
+      await earlier
+      guestCapturePageMock.mockResolvedValueOnce({
+        isEmpty: () => false,
+        getSize: () => ({ width: 640, height: 480 }),
+        toJPEG: () => Buffer.from('fresh pixels')
+      })
+      await expect(
+        grab.browserGrabCaptureClean({ ...target, requestId: 'retry' })
+      ).resolves.toEqual({
+        dataUrl: 'data:image/jpeg;base64,ZnJlc2ggcGl4ZWxz',
+        width: 640,
+        height: 480
+      })
+      expect(guestExecuteJavaScriptMock).toHaveBeenCalledTimes(2)
+      expect(guestCapturePageMock).toHaveBeenCalledTimes(1)
+    } finally {
+      abort.abort()
+      unblockTeardown.resolve(true)
+      await earlier
+      vi.useRealTimers()
+    }
   })
 
   describe('extractHoverPayload', () => {

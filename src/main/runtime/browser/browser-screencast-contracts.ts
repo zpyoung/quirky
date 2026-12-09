@@ -54,4 +54,5 @@ export type ActiveBrowserScreencastPage = {
   subscribers: Map<string, ActiveBrowserScreencastSubscriber>
   viewportOwnerSubscriptionId: string | null
   appliedBudget: BrowserScreencastFrameBudget
+  lastFrame: Uint8Array<ArrayBufferLike> | null
 }
