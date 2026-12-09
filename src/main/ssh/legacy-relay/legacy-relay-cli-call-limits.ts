@@ -6,13 +6,13 @@
 import { ORCHESTRATION_ASK_MAX_TIMEOUT_MS } from '../../../shared/orchestration-ask-timeout'
 import { isDurableMutation } from '../../../shared/orchestration-rpc-contract'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
+import type { RpcAnyMethodDeclaration } from '../../runtime/rpc/core'
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods'
 import {
   hashCanonical,
   readPromptBasePayloadHash,
   replayStableCallerParams
 } from '../../runtime/rpc/orchestration-mutation-receipt'
-import type { ZodType } from 'zod'
 import { getCompiledSchema } from '../../zod-schema-compilation'
 import type { LegacyRelayCliCall } from './legacy-relay-cli-caller'
 
@@ -94,9 +94,8 @@ export function isExactLegacyRelayCliReplay(
 ): boolean {
   const receipt = runtime.getOrchestrationDb().getMutationReceipt(fingerprint, requestId)
   // Why widened: the union of every method's params schema is past what the checker can represent.
-  const method: { params?: ZodType } | undefined = ALL_RPC_METHODS.find(
-    (entry) => entry.name === call.method
-  )
+  const methods: readonly RpcAnyMethodDeclaration[] = ALL_RPC_METHODS
+  const method = methods.find((entry) => entry.name === call.method)
   if (
     receipt?.state !== 'completed' ||
     receipt.method !== call.method ||

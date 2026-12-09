@@ -449,8 +449,10 @@ function paneConnected(
   binding: { tabId: string; leafId: string; worktreeId: string }
 ): boolean {
   try {
-    return runtime.resolveTerminalPane(`${binding.tabId}:${binding.leafId}`, binding.worktreeId)
-      .connected
+    return (
+      runtime.resolveTerminalPane(`${binding.tabId}:${binding.leafId}`, binding.worktreeId)
+        .connected === true
+    )
   } catch (error) {
     if (error instanceof Error && error.message === 'terminal_not_found') {
       return false
