@@ -88,7 +88,7 @@ export function readAgentChatSendVerdict(
     let blockedOn: 'permission' | 'question' | undefined
     journal.visitItemsWithLinkage((_id, _sequence, body, linkage) => {
       if (
-        linkage.turnScope.kind === 'turn' &&
+        linkage.turnScope?.kind === 'turn' &&
         linkage.turnScope.turnItemId === turnItemId &&
         (body.kind === 'approval' || body.kind === 'question') &&
         body.resolution.state === 'pending'

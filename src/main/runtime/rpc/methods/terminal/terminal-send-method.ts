@@ -230,7 +230,7 @@ export async function sendTerminalInput(
         }
       : undefined
   let result
-  let acceptedPromptCheckpoint: unknown
+  let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
   try {
     result = useSettledAgentPrompt
       ? await runtime.sendTerminalAgentPrompt(params.terminal, params.text!, {

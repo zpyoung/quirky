@@ -166,8 +166,13 @@ export async function sendToAgent(
   if (saved && agentSessionSendBodyFingerprint(target.sessionId, body.data) !== chat.fingerprint) {
     throw unknownOutcome()
   }
-  const fence =
-    saved?.fence ?? host.deps.store.requireWritableRecord(target.sessionId).lease.runtimeFence
+  const fence = saved?.fence ?? host.deps.store.getRecord(target.sessionId)?.lease.runtimeFence
+  if (fence === undefined) {
+    throw new OrchestrationError(
+      'agent_unavailable',
+      'The chat has no current session record. Nothing was sent.'
+    )
+  }
   if (!saved) {
     checkpointAgentSend({ ...identity, kind: 'chat', chat, fence, worktreeId: target.worktreeId })
   }

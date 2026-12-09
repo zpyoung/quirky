@@ -32,11 +32,7 @@ vi.mock('../runtime/structured-agent-launch-support', () => ({
 }))
 
 const settings = {
-  disabledTuiAgents: ALL_TUI_AGENTS.filter((agent) => agent !== 'claude'),
-  agentCmdOverrides: undefined,
-  agentDefaultEnv: undefined,
-  nativeChatInheritShellEnvironment: undefined,
-  nativeChatShellEnvironmentVariables: undefined
+  disabledTuiAgents: ALL_TUI_AGENTS.filter((agent) => agent !== 'claude')
 }
 
 async function executable(path: string): Promise<void> {

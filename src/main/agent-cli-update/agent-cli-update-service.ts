@@ -31,14 +31,8 @@ import {
   homebrewCliUpdate
 } from './agent-cli-update-plans'
 
-type Settings = Pick<
-  GlobalSettings,
-  | 'agentCmdOverrides'
-  | 'agentDefaultEnv'
-  | 'disabledTuiAgents'
-  | 'nativeChatInheritShellEnvironment'
-  | 'nativeChatShellEnvironmentVariables'
->
+type Settings = Parameters<typeof resolveHostStructuredAgentLaunchEnvironment>[1] &
+  Partial<Pick<GlobalSettings, 'disabledTuiAgents'>>
 
 type PersonalCli = { program: string; realPath: string; env: Record<string, string>; cwd: string }
 type ReleaseState = { cli: PersonalCli; installed: string; latest: string }

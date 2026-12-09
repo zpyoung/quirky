@@ -45,7 +45,10 @@ async function queuedSend() {
 describe('waiting for a queued chat send', () => {
   it('ignores an earlier turn and follows the draft’s handoff to its own outcome', async () => {
     const { earlier, journal, receipt, id } = await queuedSend()
-    const fence = rig.store.requireWritableRecord(SESSION).lease.runtimeFence
+    const fence = rig.store.getRecord(SESSION)?.lease.runtimeFence
+    if (fence === undefined) {
+      throw new Error('The queued send fixture has no session record.')
+    }
     const finish = (messageId: string, outcome: 'success' | 'failure') =>
       journal.appendItem(
         { provider: 'codex', threadId: THREAD, turnId: `turn-of-${messageId}`, ordinal: 0 },

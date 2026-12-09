@@ -262,7 +262,7 @@ export async function updateAgentCliOnHost(
   publish()
   void Promise.resolve(entry.check).then(() => {
     if (hosts.get(key) === entry && !entry.running) {
-      return readHost(entry, true)
+      void readHost(entry, true)
     }
   })
   return result

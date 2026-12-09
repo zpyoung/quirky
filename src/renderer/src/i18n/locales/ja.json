@@ -1,11 +1,11 @@
 {
   "agentCliUpdate": {
-    "title": "エージェント CLI の更新",
-    "updating": "エージェント CLI を更新中",
+    "title": "Agent CLI の更新",
+    "updating": "Agent CLI を更新中",
     "updatingAgent": "{{agent}} を更新中…",
     "thisComputer": "このコンピューター",
     "offline": "オフライン",
-    "none": "利用可能なエージェント CLI の更新はありません。",
+    "none": "利用可能な Agent CLI の更新はありません。",
     "update": "更新",
     "running": "更新中…",
     "retry": "再試行",
