@@ -1,5 +1,5 @@
 import { openHttpLink, type HttpLinkSourceOwner } from '@/lib/http-link-routing'
-import { getClientCreationActionPolicy } from '@/lib/client-creation-action-policy'
+import { getLocalClientCreationActionPolicy } from '@/lib/client-creation-action-policy'
 import {
   canOpenWorkspaceBrowserTabOnRuntime,
   canOpenWorkspaceBrowserTabOnSsh
@@ -38,7 +38,7 @@ export function openMarkdownExternalUrl(
       ? canOpenWorkspaceBrowserTabOnRuntime(state, worktreeId, sourceOwner.runtimeEnvironmentId)
       : sourceOwner.kind === 'ssh'
         ? canOpenWorkspaceBrowserTabOnSsh(state, worktreeId, sourceOwner.connectionId)
-        : getClientCreationActionPolicy(state, worktreeId)['managed-browser'].state === 'enabled'
+        : getLocalClientCreationActionPolicy(worktreeId)['managed-browser'].state === 'enabled'
   if (!canOpenOwnedBrowser) {
     openHttpLink(url, { worktreeId, sourceOwner, forceSystemBrowser: true })
     return
