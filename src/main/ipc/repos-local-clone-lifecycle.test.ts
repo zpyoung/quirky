@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as GitRunner from '../git/runner'
@@ -87,7 +87,7 @@ describe('repos:add + repos:clone', () => {
   const tempRoots: string[] = []
 
   const createTempRoot = async (): Promise<string> => {
-    const root = await mkdtemp(join(tmpdir(), 'quirky-repos-clone-'))
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'quirky-repos-clone-')))
     tempRoots.push(root)
     return root
   }
@@ -120,6 +120,21 @@ describe('repos:add + repos:clone', () => {
     )
     expect(result).toHaveProperty('badgeColor', DEFAULT_REPO_BADGE_COLOR)
     expect(result).not.toHaveProperty('externalWorktreeVisibility')
+  })
+
+  it('registers the real checkout path when cloning through a symlink', async () => {
+    const root = await createTempRoot()
+    const actualDirectory = join(root, 'actual')
+    const aliasDirectory = join(root, 'alias')
+    await mkdir(actualDirectory)
+    await symlink(actualDirectory, aliasDirectory)
+
+    const result = await handlers.get('repos:clone')!(null, {
+      url: 'https://example.com/quirky.git',
+      destination: aliasDirectory
+    })
+
+    expect(result).toHaveProperty('path', join(actualDirectory, 'quirky'))
   })
 
   it('drops a same-path negative submodule cache before a local clone', async () => {

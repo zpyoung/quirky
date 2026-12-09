@@ -12,9 +12,10 @@ import {
   resolveNestedRepoSelection
 } from '../../project-groups/nested-repo-import'
 import { createNestedRepoImportTargetResolver } from '../../project-groups/nested-repo-import-target'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
+import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import { detectRepoIconAndUpstream } from '../../repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../worktree-root-preparation'
+import { resolveCreatePathAlias } from '../../worktree-create-in-flight'
 import { invalidateAuthorizedRootsCache } from '../registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import { ProjectGroupImportNestedArgs, parseProjectGroupIpcArgs } from './repo-ipc-arg-schemas'
@@ -79,6 +80,9 @@ export function registerNestedRepoImportHandler(mainWindow: BrowserWindow, store
           }
           const importRepoPath = await importTargetResolver.resolveLocal(repoPath)
           const normalizedImportRepoPath = normalizeRuntimePathForComparison(importRepoPath)
+          const canonicalPath = normalizeRuntimePathForComparison(
+            await resolveCreatePathAlias(importRepoPath)
+          )
           const alreadyImportedProjectId =
             importedProjectIdsByRepoPath.get(normalizedImportRepoPath)
           if (alreadyImportedProjectId) {
@@ -89,13 +93,13 @@ export function registerNestedRepoImportHandler(mainWindow: BrowserWindow, store
             })
             continue
           }
-          const existing = store
-            .getRepos()
-            .find(
-              (repo) =>
-                (repo.connectionId ?? null) === (args.connectionId ?? null) &&
-                normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath
+          const existing = store.getRepos().find((repo) => {
+            const pathKey = normalizeRuntimePathForComparison(repo.path)
+            return (
+              getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+              (pathKey === normalizedImportRepoPath || pathKey === canonicalPath)
             )
+          })
           const group = groupResolver.getGroupForRepo(repoPath)
           if (existing) {
             if (group) {

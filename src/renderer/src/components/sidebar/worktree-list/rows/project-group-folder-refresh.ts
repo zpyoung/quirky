@@ -120,6 +120,9 @@ export async function refreshFolderProjectGroup(group: ProjectGroup): Promise<vo
     )
     let moved = 0
     for (const project of result.projects) {
+      if (project.status !== 'imported') {
+        continue
+      }
       const repo = project.projectId ? repos.get(project.projectId) : undefined
       if (!repo) {
         continue
@@ -132,14 +135,14 @@ export async function refreshFolderProjectGroup(group: ProjectGroup): Promise<vo
         moved++
       }
     }
-    if (result.failedCount > 0 || moved < result.importedCount + result.alreadyKnownCount) {
+    if (result.failedCount > 0 || moved < result.importedCount) {
       toast.warning(
         translate(
           'auto.components.sidebar.WorktreeList.projectGroupRefreshPartial',
           'Some projects could not be added to the group.'
         )
       )
-    } else {
+    } else if (moved > 0) {
       toast.success(
         translate(
           'auto.components.sidebar.WorktreeList.projectGroupRefreshed',
@@ -148,6 +151,16 @@ export async function refreshFolderProjectGroup(group: ProjectGroup): Promise<vo
         )
       )
     }
+  } catch (error) {
+    toast.error(
+      translate(
+        'auto.components.sidebar.WorktreeList.projectGroupScanFailed',
+        'Could not scan the project group.'
+      ),
+      {
+        description: error instanceof Error ? error.message : String(error)
+      }
+    )
   } finally {
     toast.dismiss(progress)
     refreshing.delete(key)

@@ -411,6 +411,8 @@ export function renderWorktreeSectionHeaderRow(args: {
                 }
                 onRefresh={
                   projectGroupForHeader?.createdFrom === 'folder-scan' &&
+                  (projectGroupHostIdForHeader === 'local' ||
+                    projectGroupHostIdForHeader?.startsWith('runtime:')) &&
                   projectGroupForHeader.parentPath
                     ? () => void refreshFolderProjectGroup(projectGroupForHeader)
                     : undefined
