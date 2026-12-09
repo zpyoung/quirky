@@ -2,7 +2,8 @@
 // deleted them in the background; a quit mid-delete left entries behind. Nothing creates trash now,
 // so this sweep only drains those legacy entries.
 
-import { lstat, readdir, rmdir, type Stats } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { lstat, readdir, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { removeHostTree } from './host-tree-removal'
 import { isFolderRepo } from '../shared/repo-kind'

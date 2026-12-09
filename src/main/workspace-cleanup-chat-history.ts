@@ -12,7 +12,7 @@ import {
   invalidateAiVaultSessionListCache,
   listAiVaultSessions
 } from './ai-vault/cached-session-list'
-import { deleteAiVaultSessionFile } from './ai-vault/session-delete'
+import { deleteAiVaultSessionForRemoteClient } from './ai-vault/host-session-delete'
 import { readTranscriptLastCwd } from './workspace-cleanup-transcript-last-cwd'
 
 export type ChatHistorySweepResult = { deleted: number; failed: number; freedBytes: number }
@@ -149,10 +149,10 @@ export async function deleteChatHistoryOfDeletedWorkspaces(
       continue
     }
     const sizeBytes = await fileSize(session.filePath)
-    const outcome = await deleteAiVaultSessionFile({
+    // this host's own remover: Trash on desktop, permanent removal on quirkyd
+    const outcome = await deleteAiVaultSessionForRemoteClient({
       agent: session.agent,
       filePath: session.filePath,
-      executionHostId: session.executionHostId,
       sessionId: session.sessionId
     })
     if (outcome.outcome === 'deleted') {
