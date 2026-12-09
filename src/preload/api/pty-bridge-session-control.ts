@@ -1,3 +1,4 @@
+import type { PtyMainBufferSnapshot } from '../../shared/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '../../shared/terminal-cold-restore'
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import { ipcRenderer } from 'electron'
@@ -184,21 +185,8 @@ export const ptySessionControlApi = {
   getMainBufferSnapshot: (
     id: string,
     opts?: { scrollbackRows?: number }
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    seq?: number
-    pendingDeliveryStartSeq?: number
-    source?: 'headless' | 'renderer'
-    alternateScreen?: boolean
-    scrollbackAnsi?: string
-    pendingEscapeTailAnsi?: string
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-  } | null> => ipcRenderer.invoke('pty:getMainBufferSnapshot', { id, opts }),
+  ): Promise<PtyMainBufferSnapshot | null> =>
+    ipcRenderer.invoke('pty:getMainBufferSnapshot', { id, opts }),
   getRendererDeliveryDebugSnapshot: (): Promise<{
     pendingPtyCount: number
     pendingChars: number

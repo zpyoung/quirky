@@ -1,4 +1,5 @@
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
+import { writeTerminalColorState } from '@/lib/pane-manager/terminal-color-state-apply'
 import { waitForTerminalReplayWritesParsed } from '../replay-guard'
 import {
   POST_REPLAY_MODE_RESET,
@@ -181,6 +182,8 @@ export function createReattachPayloadHandlers(
             modelSnapshot.lastTitle
           )
         )
+        // parking discarded this xterm's palette mutations; the image cannot carry them
+        writeTerminalColorState(session.pane.terminal, modelSnapshot.colorState)
         if (modelSnapshot.pendingEscapeTailAnsi) {
           // Why last: re-arm the dangling mid-escape after the reset so the live continuation completes it (#7329).
           session.writeReplayData(modelSnapshot.pendingEscapeTailAnsi)

@@ -154,6 +154,11 @@ export class HeadlessEmulator {
     this.viewAttributeResponder?.clearColorOverrides()
   }
 
+  /** OSC 4/10/11/12 state a restore must apply; snapshots drop palette mutations. */
+  get colorState(): ReturnType<TerminalViewAttributeResponder['exportColorState']> {
+    return this.viewAttributeResponder?.exportColorState()
+  }
+
   /** Re-seeds snapshot kitty flags via the live-push parse, routed unflagged so it can never answer a query (terminal-query-authority.md). */
   applyKittyKeyboardFlags(flags: number): Promise<void> {
     if (!Number.isInteger(flags) || flags <= 0) {

@@ -1,4 +1,6 @@
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
+import { writeTerminalColorState } from '@/lib/pane-manager/terminal-color-state-apply'
+import type { TerminalColorState } from '../../../../../shared/terminal-view-attributes'
 import { safeFit, safeFitAndThen } from '@/lib/pane-manager/pane-tree-ops'
 import { getFitOverrideForPty } from '@/lib/pane-manager/mobile-fit-overrides'
 import { waitForTerminalReplayWritesParsed } from '../replay-guard'
@@ -84,6 +86,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
     pendingEscapeTailAnsi?: string
     kittyKeyboardFlags?: number
     terminalOwner?: 'shell'
+    colorState?: TerminalColorState
     lastTitle?: string
   }): Promise<void> {
     const restorePtyId = session.transport.getPtyId()
@@ -188,6 +191,8 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
                 ? POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET
                 : POST_REPLAY_LIVE_SNAPSHOT_RESET
           session.writeReplayEpilogue(postReplayReset)
+          // the image cannot carry palette mutations the program made while this pane missed its bytes
+          writeTerminalColorState(session.pane.terminal, snapshot.colorState)
           if (snapshot.pendingEscapeTailAnsi) {
             // Why last: snapshot taken mid-escape; re-arm as the FINAL replay write (any later ESC aborts it) so the live tail completes it, not render literally (Bug E / #7329).
             session.writeReplayData(snapshot.pendingEscapeTailAnsi)
