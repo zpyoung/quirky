@@ -18,8 +18,8 @@ describe('task-page-localized-options', () => {
       'Assigned to me'
     ])
     expect(getGitHubModeButtons().map((button) => button.label)).toEqual([
-      'Issues',
       'PRs',
+      'Issues',
       'Projects'
     ])
 
@@ -38,8 +38,8 @@ describe('task-page-localized-options', () => {
       'Assigned to me'
     ])
     expect(getGitHubModeButtons().map((button) => button.label)).toEqual([
-      'Issues',
       'PRs',
+      'Issues',
       'Projects'
     ])
   })

@@ -1,5 +1,6 @@
 import type { TaskPageRepoSelectionModel } from './use-task-page-repo-selection'
-import { normalizeGitHubTaskPreset } from '@/components/task-page-github-task-kind'
+import { resolveGitHubLandingPreset } from '@/components/task-page-github-task-kind'
+import { useAppStore } from '@/store'
 import { getTaskPresetQuery } from '../../../shared/task-preset-query'
 import { useState, useRef, useEffect, useMemo } from 'react'
 import type { TaskProvider } from '../../../shared/task-providers'
@@ -27,7 +28,11 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
     visibleTaskProviders
   } = model
   // Why: seed preset + query synchronously so the first fetch issues one request; a prior post-mount re-seed caused a throwaway empty-query fetch, doubling time-to-first-paint.
-  const defaultTaskViewPreset = normalizeGitHubTaskPreset(settings?.defaultTaskViewPreset ?? 'all')
+  const savedGithubPreset = useAppStore((s) => s.taskResumeState?.githubItemsPreset)
+  const defaultTaskViewPreset = resolveGitHubLandingPreset(
+    savedGithubPreset,
+    settings?.defaultTaskViewPreset
+  )
   const initialTaskQuery = getTaskPresetQuery(defaultTaskViewPreset)
   const preferredTaskSource = pageData.taskSource ?? defaultTaskSource
   const [taskSource, setTaskSource] = useState<TaskProvider>(
