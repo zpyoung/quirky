@@ -28,13 +28,13 @@ vi.mock('@/components/browser-pane/annotate/use-browser-page-annotation-send', (
   useBrowserPageAnnotationSend: () => ({ browserAnnotations: [] })
 }))
 vi.mock('@/components/browser-pane/annotate/use-browser-page-grab-annotations', () => ({
-  useBrowserPageGrabAnnotations: () => ({})
+  useBrowserPageGrabAnnotations: () => ({ pendingAnnotationPayload: null })
 }))
 vi.mock('@/components/browser-pane/annotate/use-browser-page-markup-capture', () => ({
   useBrowserPageMarkupCapture: () => ({ isActive: false, cancel: cancelMarkup })
 }))
 vi.mock('@/components/browser-pane/annotate/useGrabMode', () => ({
-  useGrabMode: () => ({ state: 'idle' })
+  useGrabMode: () => ({ state: 'idle', selectedPayloads: [] })
 }))
 
 const { useDocPreviewGuestTools } = await import('./use-doc-preview-guest-tools')

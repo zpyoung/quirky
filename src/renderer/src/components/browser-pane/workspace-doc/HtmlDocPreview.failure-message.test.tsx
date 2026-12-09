@@ -66,6 +66,7 @@ const storeState = {
   settings: {},
   keybindings: {},
   browserAnnotationsByPageId: {} as Record<string, unknown[]>,
+  browserAnnotationMarkerIdsByPageId: {} as Record<string, string[]>,
   activeGroupIdByWorktree: {} as Record<string, string>,
   agentSendPopoverTargetMode: null,
   openAgentSendPopoverTargetMode: () => undefined,

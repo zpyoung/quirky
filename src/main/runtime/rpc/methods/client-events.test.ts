@@ -41,7 +41,7 @@ describe('runtime.clientEvents.subscribe', () => {
     const { runtime, onClientEvent, cleanups } = makeRuntime()
 
     const done = subscribeMethod.handler(
-      undefined,
+      subscribeMethod.params?.parse(undefined),
       { runtime, connectionId: 'conn-1', clientKind: 'mobile' } as RpcContext,
       () => {}
     )
@@ -57,7 +57,7 @@ describe('runtime.clientEvents.subscribe', () => {
     const { runtime, onClientEvent, cleanups } = makeRuntime()
 
     const done = subscribeMethod.handler(
-      undefined,
+      subscribeMethod.params?.parse(undefined),
       { runtime, connectionId: 'conn-1' } as RpcContext,
       () => {}
     )

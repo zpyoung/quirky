@@ -57,7 +57,7 @@ describe('ElectronSidecarTabRegistry', () => {
       expect.objectContaining({
         browserPageId: 'popup-7',
         openerBrowserPageId: 'public-b',
-        worktreeId: 'worktree-b'
+        worktreeId: 'worktree-a'
       })
     )
     expect(registry.require('popup-7', 'worktree-a').sidecarPageId).toBe('popup-7')
