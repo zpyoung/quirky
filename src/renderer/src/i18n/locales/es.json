@@ -12025,7 +12025,7 @@
           "reassurance": "Se ejecuta en cada host y se accede a través de tu propia conexión SSH. Tu código y tus archivos se quedan donde están. Solo la lista de proyectos, pestañas y terminales de Quirky pasa al host."
         },
         "sshHostServer": {
-          "sourceChanged": "Una versión anterior de Quirky cambió los proyectos de este host. Mueve esos cambios al servidor de Quirky de este host o conserva la versión del servidor para volver a conectarte.",
+          "sourceChanged": "Este equipo tiene proyectos o carpetas de este host que su servidor de Quirky aún no tiene, a menudo añadidos por una versión anterior de Quirky. Muévelos al servidor de Quirky de este host o conserva la versión del servidor para volver a conectarte.",
           "deploying": "Configurando Quirky en {{host}}…",
           "converting": "Pasando a Quirky en {{host}}…",
           "connecting": "Conectando con Quirky en {{host}}…",

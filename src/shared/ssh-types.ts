@@ -123,7 +123,7 @@ export type SshTarget = {
   managedServerRemoved?: { removedAt: string }
   quirkydFence?: {
     environmentId: string
-    /** An older build changed the retained source rows: the host stays on the relay until moved again. */
+    /** The retained source holds projects no move took: the host stays on the relay until moved again. */
     sourceChangedAt?: string
   }
 }
