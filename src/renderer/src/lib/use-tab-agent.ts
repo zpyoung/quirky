@@ -111,9 +111,7 @@ export function resolveTabAgentFromSignals(args: {
   // Why: an agent's name inside another agent's task text is a mention, not identity, so it must
   // not take a pane from its known owner; only a title that PRESENTS that agent may.
   const titleClaimsIdentity =
-    explicitTitleAgent === null ||
-    explicitTitleAgent === 'unknown' ||
-    titlePresentsAgent(args.title, explicitTitleAgent)
+    explicitTitleAgent === null || titlePresentsAgent(args.title, explicitTitleAgent)
   // Why: native OpenCode titles can reclaim stale launch intent before any observed hook signal.
   const titleReclaimsReusedPane =
     priorIdentity !== null &&
