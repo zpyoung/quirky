@@ -142,8 +142,18 @@ export class StructuredAgentSessionClientDelivery {
 
   readTurnProgress = (sessionId: string): { turnId: string; providerActivityAt: number } | null => {
     const journal = this.sessions.get(sessionId)?.journal
-    const running = journal?.runningTurn()
-    if (!journal || !running) {
+    const work = this.readCurrentWork(sessionId)
+    const running = work?.activeTurn()
+    if (!journal || !work || !running || work.hasActionablePrompt()) {
+      return null
+    }
+    let toolOpen = false
+    journal.visitItems((itemId, _sequence, body) => {
+      if (!toolOpen && body.kind === 'tool-call' && body.state === 'running') {
+        toolOpen = work.isCurrentItem(itemId)
+      }
+    })
+    if (toolOpen) {
       return null
     }
     const fence = journal.itemFence(running.item.itemId)

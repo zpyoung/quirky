@@ -25,7 +25,7 @@ function fixture() {
     db,
     run,
     dispatch,
-    start(inTool = false) {
+    start() {
       watch.observe('worker', () =>
         progress === null
           ? null
@@ -34,8 +34,7 @@ function fixture() {
               target: { kind: 'local', dispatch },
               handle: 'worker',
               turnKey: 'turn-1',
-              progress,
-              inTool
+              progress
             }
       )
     },
@@ -71,18 +70,19 @@ describe('worker transcript stall', () => {
     }
   })
 
-  it('distinguishes quiet tool work from an unreadable transcript', async () => {
+  it('starts a new quiet window after protected work or an unreadable sample', async () => {
     vi.useFakeTimers()
     const h = fixture()
     try {
-      h.start(true)
-      await vi.advanceTimersByTimeAsync(19 * MINUTE)
-      expect(listStalledWorkers(h.db, h.run.id)).toEqual([])
+      h.start()
+      await vi.advanceTimersByTimeAsync(9 * MINUTE)
       h.setProgress(null)
-      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+      await vi.advanceTimersByTimeAsync(25 * MINUTE)
       expect(listStalledWorkers(h.db, h.run.id)).toEqual([])
-      h.setProgress(2)
-      await vi.advanceTimersByTimeAsync(20 * MINUTE + 30_000)
+      h.setProgress(1)
+      await vi.advanceTimersByTimeAsync(10 * MINUTE)
+      expect(listStalledWorkers(h.db, h.run.id)).toEqual([])
+      await vi.advanceTimersByTimeAsync(30_000)
       expect(listStalledWorkers(h.db, h.run.id)).toMatchObject([{ dispatchId: h.dispatch.id }])
     } finally {
       h.stop()

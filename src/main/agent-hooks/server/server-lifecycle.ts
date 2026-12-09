@@ -210,6 +210,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
           const mayHoldClaudePermission =
             source === 'claude' && !this.claudePermissionHooks.observe(event, decisionHook)
           this.recordCurrentAuthorityObservation(event)
+          this.workerTerminalToolCalls.observe(event)
           const enriched = this.applyNormalizedStatus(event, normalized.onAccepted)
           if (enriched) {
             this.checkAgentPresenceAfterHook(event, enriched)
@@ -339,6 +340,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
     this.connectionTimestampWatermarkById.clear()
     this.evidenceObservedAtByPaneKey.clear()
     this.programStatusFacets.clear()
+    this.workerTerminalToolCalls.clear()
     this.activeHookTurnCompletedAtByPaneKey.clear()
     this.legacyPaneKeyAliases.clear()
     this.paneKeyAliasPersistenceListener = null

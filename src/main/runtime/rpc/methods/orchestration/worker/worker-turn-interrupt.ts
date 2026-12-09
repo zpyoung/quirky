@@ -1,3 +1,6 @@
+import { agentHookServer } from '../../../../../agent-hooks/server'
+import { hookRowAgentPhase } from '../../../../../../shared/agent-transitions'
+import type { DispatchContextRow } from '../../../../orchestration/types'
 import { mintAgentSessionOperationId } from '../../../../orchestration/structured-pointer-operation-id'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../../shared/agent-session-mutation-envelope'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -37,24 +40,38 @@ export function interruptWorkerTurnAndNudge(args: InterruptRequest): SendInterru
     active = new Map()
     interrupts.set(runtime, active)
   }
-  if (!active.has(dispatchId)) {
-    const operation = stopCurrentWorkerTurn(runtime, dispatchId, dispatch.assignee_handle)
-      .catch(() => undefined)
-      .finally(() => {
-        active.delete(dispatchId)
-        nudge()
-      })
-    active.set(dispatchId, operation)
+  if (active.has(dispatchId)) {
+    return 'stop requested'
   }
+  const stop = prepareWorkerInterrupt(runtime, dispatch)
+  if (!stop) {
+    nudge()
+    return 'stop unavailable'
+  }
+  const operation = stop()
+    .catch(() => undefined)
+    .finally(() => {
+      active.delete(dispatchId)
+      nudge()
+    })
+  active.set(dispatchId, operation)
   return 'stop requested'
 }
 
-async function stopCurrentWorkerTurn(
-  runtime: QuirkyRuntimeService,
-  dispatchId: string,
-  assignee: string
-): Promise<void> {
+function prepareWorkerInterrupt(runtime: QuirkyRuntimeService, dispatch: DispatchContextRow) {
+  const { id: dispatchId, assignee_handle: assignee } = dispatch
+  if (!assignee) {
+    return null
+  }
   const db = runtime.getOrchestrationDb()
+  const currentDispatch = (): boolean => {
+    const current = db.getDispatchContextById(dispatchId)
+    return (
+      current?.status === 'dispatched' &&
+      current.consumer_generation === dispatch.consumer_generation &&
+      current.assignee_handle === assignee
+    )
+  }
   const chat = chatAssigneeSessionId(assignee)
   const structured = resolveStructuredWorkerForDispatch(db, dispatchId)
   if (chat || structured) {
@@ -68,38 +85,83 @@ async function stopCurrentWorkerTurn(
           ? hold.running.sessionId
           : null
     if (!host || !sessionId) {
-      return
+      return null
     }
     const record = host.deps.store.getRecord(sessionId)
     const work = host.currentWork(sessionId)
     const turnId = work?.activeTurnId()
-    if (!record || !work?.working() || !turnId || !['claude', 'codex'].includes(record.provider)) {
-      return
+    const status = host.readStatusSummary(sessionId)
+    const admitInterrupt = (): boolean => {
+      const current = host.currentWork(sessionId)
+      const status = host.readStatusSummary(sessionId)
+      return (
+        currentDispatch() &&
+        status?.status === 'working' &&
+        status.hostExecutionOwned === true &&
+        current?.activeTurnId() === turnId &&
+        current?.hasActionablePrompt() === false
+      )
     }
-    await host.cancel(
-      { callerKey: structuredPointerCallerKey(dispatchId) },
-      {
-        envelope: {
-          sessionId,
-          expectedRuntimeFence: record.lease.runtimeFence,
-          clientOperationId: mintAgentSessionOperationId(Date.now()),
-          payloadFingerprint: computeAgentSessionPayloadFingerprint({
-            method: 'agentSession.cancel',
+    if (
+      !record ||
+      !turnId ||
+      !['claude', 'codex'].includes(record.provider) ||
+      status?.stopping ||
+      !admitInterrupt()
+    ) {
+      return null
+    }
+    return async () => {
+      await host.cancel(
+        { callerKey: structuredPointerCallerKey(dispatchId) },
+        {
+          envelope: {
             sessionId,
-            fields: { turnId }
-          })
-        },
-        turnId
-      }
-    )
-    return
+            expectedRuntimeFence: record.lease.runtimeFence,
+            clientOperationId: mintAgentSessionOperationId(Date.now()),
+            payloadFingerprint: computeAgentSessionPayloadFingerprint({
+              method: 'agentSession.cancel',
+              sessionId,
+              fields: { turnId }
+            })
+          },
+          turnId,
+          admitInterrupt
+        }
+      )
+    }
   }
 
   const worker = db.getWorkerDispatch(dispatchId)
   const agent = worker && recordedWorkerLaunch(worker)?.agent
-  if (agent !== 'claude' && agent !== 'codex') {
-    return
+  const paneKey = runtime.getTerminalPaneKey(assignee) ?? dispatch.assignee_pane_key
+  if (
+    (agent !== 'claude' && agent !== 'codex') ||
+    (paneKey && terminalWorkerHasPrompt(runtime, paneKey, dispatchId))
+  ) {
+    return null
   }
+  return () => stopTerminalWorker(runtime, dispatchId, agent, currentDispatch)
+}
+
+function terminalWorkerHasPrompt(
+  runtime: QuirkyRuntimeService,
+  paneKey: string,
+  dispatchId: string
+): boolean {
+  return (
+    runtime.terminalWorkerApprovals.hasHeldForPane(paneKey, dispatchId) ||
+    agentHookServer.readWorkerTerminalHookBlock(paneKey) === 'prompt'
+  )
+}
+
+async function stopTerminalWorker(
+  runtime: QuirkyRuntimeService,
+  dispatchId: string,
+  agent: 'claude' | 'codex',
+  currentDispatch: () => boolean
+): Promise<void> {
+  const db = runtime.getOrchestrationDb()
   const observed = await inspectWorkerTerminal(runtime, db, dispatchId)
   const handle = observed.terminalHandle
   if (!observed.exact || observed.status !== 'live' || !handle) {
@@ -109,6 +171,9 @@ async function stopCurrentWorkerTurn(
   if (!status.isRunningAgent || status.status !== 'working') {
     return
   }
+  const pane = runtime.getTerminalPaneKey(handle)
+  const before = pane ? runtime.agentTransitions.latestRow(pane) : null
+  const turnStartedAt = before?.turnStartedAt ?? before?.stateStartedAt
   const guard = createLaunchedAgentWriteGuard(runtime, agent)
   try {
     const stopped = await runtime.sendTerminal(
@@ -119,15 +184,29 @@ async function stopCurrentWorkerTurn(
         requireWriteSettlement: true,
         beforeWrite: async (ptyId) => {
           await guard.beforeWrite(ptyId)
+          const status = await runtime.getTerminalAgentStatus(handle)
+          if (!status.isRunningAgent || status.status !== 'working') {
+            throw new Error('The worker stopped working before the interrupt could be sent.')
+          }
+        },
+        reserveWrite: () => {
+          const currentPane = runtime.getTerminalPaneKey(handle)
+          const row = currentPane && runtime.agentTransitions.latestRow(currentPane)
           if (
-            db.getDispatchContextById(dispatchId)?.status !== 'dispatched' ||
+            !currentPane ||
+            !currentDispatch() ||
+            terminalWorkerHasPrompt(runtime, currentPane, dispatchId) ||
+            (row &&
+              (hookRowAgentPhase(row) !== 'working' ||
+                (turnStartedAt !== undefined &&
+                  (row.turnStartedAt ?? row.stateStartedAt) !== turnStartedAt))) ||
             !db.isDispatchProcessCurrent({
               dispatchId,
-              paneKey: runtime.getTerminalPaneKey(handle),
+              paneKey: currentPane,
               processIncarnation: runtime.getTerminalProcessIncarnation(handle)
             })
           ) {
-            throw new Error('The worker changed before the interrupt could be sent.')
+            throw new Error('The worker changed or has a pending prompt; no interrupt was sent.')
           }
         }
       }

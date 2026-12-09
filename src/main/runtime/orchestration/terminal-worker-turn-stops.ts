@@ -24,6 +24,8 @@ export type TerminalWorkerTurnStopsDeps = WorkerTurnStopReportDeps & {
   getProcessIncarnation: (handle: string) => string | null
   readScreen: (handle: string) => Promise<RuntimeTerminalRead>
   hasApproval?: (paneKey: string, dispatchId: string) => boolean
+  isStallBlocked: (paneKey: string, dispatchId: string) => boolean
+  readAgentStatus: (handle: string) => Promise<'working' | 'permission' | 'idle' | null>
 }
 
 /** Report a terminal worker whose turn ended (or stopped at a prompt) while its Dispatch is open. */
@@ -74,6 +76,10 @@ export class TerminalWorkerTurnStops {
     if (!resolved || !process) {
       return undefined
     }
+    const dispatchId = workerTurnStopDispatchId(resolved.target)
+    if (this.deps.isStallBlocked(paneKey, dispatchId)) {
+      return null
+    }
     const progress = await (
       row.connectionId
         ? getSshFilesystemProvider(row.connectionId)
@@ -85,10 +91,19 @@ export class TerminalWorkerTurnStops {
             file.isFile() ? `${file.ino}:${file.size}:${file.mtimeMs}` : null
           )
     )?.catch(() => null)
+    const agentStatus = await this.deps.readAgentStatus(resolved.handle)
     const current = this.deps.readHookRow(paneKey)
+    const currentTarget = this.resolve(paneKey)
     if (
+      agentStatus !== 'working' ||
+      this.deps.isStallBlocked(paneKey, dispatchId) ||
       !progress ||
-      current !== row ||
+      !current ||
+      current.receivedAt !== row.receivedAt ||
+      current.providerSession?.id !== row.providerSession?.id ||
+      !currentTarget ||
+      currentTarget.db !== resolved.db ||
+      workerTurnStopDispatchId(currentTarget.target) !== dispatchId ||
       this.deps.getProcessIncarnation(resolved.handle) !== process
     ) {
       return null
@@ -98,8 +113,7 @@ export class TerminalWorkerTurnStops {
       target: resolved.target,
       handle: resolved.handle,
       turnKey: `${process}:${row.providerSession?.id}:${row.turnStartedAt ?? row.stateStartedAt}`,
-      progress,
-      inTool: Boolean(row.toolName)
+      progress
     }
   }
 

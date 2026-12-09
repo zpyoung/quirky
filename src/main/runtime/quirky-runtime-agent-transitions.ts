@@ -108,7 +108,12 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
     getProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
     readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 15 }),
     hasApproval: (paneKey, dispatchId) =>
-      this.terminalWorkerApprovals.hasOpenForPane(paneKey, dispatchId)
+      this.terminalWorkerApprovals.hasOpenForPane(paneKey, dispatchId),
+    isStallBlocked: (paneKey, dispatchId) =>
+      this.terminalWorkerApprovals.hasHeldForPane(paneKey, dispatchId) ||
+      agentHookServer.readWorkerTerminalHookBlock(paneKey) !== null,
+    readAgentStatus: (handle) =>
+      this.getTerminalAgentStatus(handle).then((reading) => reading.status)
   })
 
   constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithMigrationCatalog>) {

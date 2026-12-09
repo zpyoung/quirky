@@ -8,7 +8,6 @@ import {
 } from './worker-turn-stop-report'
 
 const MODEL_WAIT_MS = 10 * 60_000
-const TOOL_WAIT_MS = 20 * 60_000
 const PROBE_MS = 30_000
 type WorkerStall = {
   dispatchId: string
@@ -64,13 +63,13 @@ export function listStalledWorkers(db: OrchestrationDb, runId: string): Workstre
   return workers
 }
 
+/** A null sample resets quiet time but keeps probing; known active work is not quiet. */
 type TurnSample = {
   db: OrchestrationDb
   target: WorkerTurnStopDispatch
   handle: string
   turnKey: string
   progress: string | number
-  inTool?: boolean
   /** A structured worker has no public renderer pane matching its dispatch. */
   sessionId?: string
 }
@@ -135,8 +134,7 @@ export class WorkerStallWatch {
       sample.db !== previous.db ||
       dispatchId !== workerTurnStopDispatchId(previous.target) ||
       sample.turnKey !== previous.turnKey ||
-      sample.progress !== previous.progress ||
-      sample.inTool !== previous.inTool
+      sample.progress !== previous.progress
     ) {
       watch.clearStall?.()
       watch.clearStall = undefined
@@ -144,8 +142,10 @@ export class WorkerStallWatch {
     }
     watch.sample = sample ?? undefined
     if (sample && dispatchId && !watch.clearStall) {
-      const wait = sample.inTool ? TOOL_WAIT_MS : MODEL_WAIT_MS
-      if (now - watch.since >= wait && !this.deps.isWaitingForMail(`dispatch:${dispatchId}`)) {
+      if (
+        now - watch.since >= MODEL_WAIT_MS &&
+        !this.deps.isWaitingForMail(`dispatch:${dispatchId}`)
+      ) {
         this.publish(sample, dispatchId, watch)
       }
     }

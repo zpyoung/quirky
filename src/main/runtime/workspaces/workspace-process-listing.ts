@@ -107,8 +107,7 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
                   handle: worker.from,
                   sessionId,
                   turnKey: turn.turnId,
-                  progress: turn.providerActivityAt,
-                  inTool: Boolean(status.toolName)
+                  progress: turn.providerActivityAt
                 }
               : null
           }
