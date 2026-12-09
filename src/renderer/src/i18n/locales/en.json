@@ -19378,6 +19378,10 @@
       },
       "question": {
         "step": "Step {{value0}}",
+        "stepOf": "{{value0}} of {{value1}}",
+        "previous": "Previous question",
+        "nextQuestion": "Next question",
+        "answered": "Answered",
         "other": "Other…",
         "otherPlaceholder": "Type your answer",
         "cancel": "Cancel",
@@ -21085,6 +21089,14 @@
         "showSource": "Show source",
         "noPlotPoints": "No points."
       },
+      "review": {
+        "mergeRequestOpened": "Merge request !{{number}} opened",
+        "pullRequestOpened": "Pull request #{{number}} opened",
+        "open": "Open",
+        "checksPassed": "CI passed for #{{number}}",
+        "checksFailed": "CI failed for #{{number}}",
+        "checksCancelled": "CI cancelled for #{{number}}"
+      },
       "turn": {
         "callRunning": "Running",
         "callDone": "Done",
@@ -21095,6 +21107,8 @@
         "askAnswered": "Answered",
         "askCancel": "Cancel",
         "askWaiting": "Waiting",
+        "planVersion": "Plan v{{version}}",
+        "reviewPlan": "Review plan",
         "chatLog": "Chat",
         "errorRestart": "Restart",
         "errorOpenInTerminal": "Open in terminal",
