@@ -84,6 +84,11 @@ export function captureRemoteCliBrowserScope(): {
   }
 }
 
+/** The workspace an SSH host's command is scoped to, if this call came through the bridge. */
+export function remoteCliBrowserScopeWorkspaceId(): string | undefined {
+  return scope.getStore()?.workspaceId
+}
+
 /** Runs `work` in no host's scope, so long-lived resources it creates never inherit one. */
 export function runOutsideRemoteCliBrowserScope<T>(work: () => T): T {
   return scope.exit(work)
