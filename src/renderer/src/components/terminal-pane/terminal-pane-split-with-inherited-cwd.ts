@@ -1,6 +1,11 @@
 import type { TerminalPaneSplitSource } from '../../../../shared/terminal-pane-split-source'
 import type { ManagedPane, PaneManager } from '@/lib/pane-manager/pane-manager'
 import { splitWebRuntimeTerminal } from '@/runtime/web-runtime-terminal-actions'
+import {
+  isHostTabPane,
+  notifyHostTabSplitRefused,
+  readHostPublishedSplitSourcePtyId
+} from '@/runtime/web-runtime-split-source-pty'
 import type { PtyTransport } from './pty-transport-types'
 import { resolveSplitCwd, type PaneCwdMap } from './resolve-split-cwd'
 import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
@@ -21,14 +26,12 @@ type SplitArgs = {
 }
 
 export function splitTerminalPaneWithInheritedCwd(args: SplitArgs): void {
-  const ptyId = args.paneTransports.get(args.pane.id)?.getPtyId() ?? null
-  if (
-    splitWebRuntimeTerminal(ptyId, args.direction, {
-      worktreeId: args.worktreeId,
-      tabId: args.tabId,
-      leafId: args.pane.leafId
-    })
-  ) {
+  const sourcePane = { worktreeId: args.worktreeId, tabId: args.tabId, leafId: args.pane.leafId }
+  // a pane whose attach is still in flight has no transport id yet
+  const ptyId =
+    args.paneTransports.get(args.pane.id)?.getPtyId() ??
+    readHostPublishedSplitSourcePtyId(sourcePane)
+  if (splitWebRuntimeTerminal(ptyId, args.direction, sourcePane)) {
     return
   }
   // Switch point: main writes the split and starts its terminal; main's frame draws the pane.
@@ -51,6 +54,10 @@ export function splitTerminalPaneWithInheritedCwd(args: SplitArgs): void {
     ) {
       return
     }
+  }
+  if (isHostTabPane(sourcePane)) {
+    notifyHostTabSplitRefused(sourcePane)
+    return
   }
   splitLocally(args, () => splitCwd(args, ptyId))
 }

@@ -17493,7 +17493,8 @@
         "reconnectTimeout": "The server did not reconnect on the updated version."
       },
       "webRuntimeSession": {
-        "remoteHostDisconnected": "The workspace is not connected to a remote Quirky host."
+        "remoteHostDisconnected": "The workspace is not connected to a remote Quirky host.",
+        "splitSourceUnpublished": "창을 분할하지 못했습니다. 호스트에서 이 터미널이 아직 시작되지 않았습니다."
       },
       "gitlabJobTraceClient": {
         "loadFailed": "GitLab 작업 로그를 불러오지 못했습니다.",

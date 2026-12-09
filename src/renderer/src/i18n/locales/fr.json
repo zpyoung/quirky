@@ -17597,7 +17597,8 @@
         "reconnectTimeout": "Le serveur ne s'est pas reconnecté avec la version mise à jour."
       },
       "webRuntimeSession": {
-        "remoteHostDisconnected": "L'espace de travail n'est pas connecté à un hôte Quirky distant."
+        "remoteHostDisconnected": "L'espace de travail n'est pas connecté à un hôte Quirky distant.",
+        "splitSourceUnpublished": "Le volet n’a pas été divisé : son terminal n’a pas encore démarré sur l’hôte."
       },
       "gitlabJobTraceClient": {
         "loadFailed": "Échec du chargement du journal du job GitLab.",

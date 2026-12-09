@@ -17493,7 +17493,8 @@
         "reconnectTimeout": "サーバーは、更新後のバージョンで再接続しませんでした。"
       },
       "webRuntimeSession": {
-        "remoteHostDisconnected": "このワークスペースは、リモートの Quirky ホストに接続されていません。"
+        "remoteHostDisconnected": "このワークスペースは、リモートの Quirky ホストに接続されていません。",
+        "splitSourceUnpublished": "ペインを分割できませんでした。ホスト上でこのターミナルがまだ起動していません。"
       },
       "gitlabJobTraceClient": {
         "loadFailed": "GitLab ジョブのログを読み込めませんでした。",
