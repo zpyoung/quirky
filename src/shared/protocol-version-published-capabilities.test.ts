@@ -30,6 +30,7 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'agent-session.current-requests.v1',
   'agent-session.cursor-resume.v1',
   'agent-session.dsh-resume.v1',
+  'agent-session.hermes-resume.v1',
   'agent-session.host-authority.v1',
   'agent-session.keyboard.v1',
   'agent-session.kimi-resume.v1',

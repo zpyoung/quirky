@@ -28,7 +28,8 @@ export const RESUMABLE_TUI_AGENTS = [
   'zcode',
   'dsh',
   'jcode',
-  'kiro'
+  'kiro',
+  'hermes'
 ] as const satisfies readonly TuiAgent[]
 
 export type ResumableTuiAgent = (typeof RESUMABLE_TUI_AGENTS)[number]
@@ -247,6 +248,13 @@ export function extractAgentProviderSession(
     // Why: DSH's hook bridge always sends an empty `transcript_path` (its persistence seam
     // exposes no artifact path), so the session id alone carries the resume target.
     // Why: Kiro's hooks send no transcript path; the id alone feeds `--resume-id`.
+    // Hermes' managed plugin posts the live session_id on every hook; `hermes --resume` takes it.
+    // A delegate_task child's hooks name the child's own session, never the pane's.
+    case 'hermes':
+      if (payload.platform === 'subagent') {
+        return null
+      }
+    // falls through
     case 'kiro':
     case 'dsh': {
       const id = readSessionId(payload, ['session_id'])
@@ -299,7 +307,6 @@ export function extractAgentProviderSession(
     }
     case 'amp':
     case 'command-code':
-    case 'hermes':
       return null
   }
 }

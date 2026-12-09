@@ -76,11 +76,24 @@ export function buildAgentStartupPlan(args: {
   }
   const launchCommand =
     agent === 'omp' ? withFreshOmpLaunch(baseCommand.command, shell) : baseCommand.command
+  // Hermes query launches splice agentArgs themselves; record them anyway so a resume keeps them.
+  const recordedCommand = usesQuery
+    ? resolveAgentLaunchCommand({
+        agent,
+        cmdOverrides,
+        platform,
+        shell,
+        agentArgs: args.agentArgs,
+        isRemote: args.isRemote
+      })
+    : baseCommand
   const launchConfig = buildSleepingAgentLaunchConfig({
     ...args,
     // Why: picker flags are a one-time launch choice; a resumed provider
     // session restores its own state and must retain only explicit user args.
-    agentCommand: baseCommand.commandWithoutSessionOptions
+    agentCommand: recordedCommand.ok
+      ? recordedCommand.commandWithoutSessionOptions
+      : baseCommand.commandWithoutSessionOptions
   })
 
   if (!trimmedPrompt) {
