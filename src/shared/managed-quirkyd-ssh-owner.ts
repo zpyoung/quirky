@@ -10,6 +10,15 @@ export function getManagedQuirkydFenceEnvironmentId(
   return target?.quirkydFence?.environmentId || null
 }
 
+/** Every server id a managed-host claim names: its fence and any unfinished setup. */
+export function getManagedQuirkydClaimEnvironmentIds(
+  target: Pick<SshTarget, 'quirkydFence' | 'quirkydProvisioning'>
+): string[] {
+  return [target.quirkydFence?.environmentId, target.quirkydProvisioning?.requestId].filter(
+    (id): id is string => id !== undefined
+  )
+}
+
 /** Reads a legacy `owner` fence, only to migrate it to `quirkydFence` on load. */
 export function getLegacyManagedQuirkydOwnerEnvironmentId(
   owner: SshTargetOwner | undefined

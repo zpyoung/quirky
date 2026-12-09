@@ -7,7 +7,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { extractIpcErrorMessage } from '@/lib/ipc-error'
 import { translate } from '@/i18n/i18n'
 import { resolveSshHostRemoval } from '../sidebar/ssh-host-remove-resolution'
-import { isManagedServerSshHost } from './SshManagedHostRemoveDialog'
+import { refusesManagedSshHostRemoval } from './SshManagedHostRemoveDialog'
 import type { SshBulkRemoveRequest, SshBulkRemoveResult } from './SshTargetDestructiveActions'
 import { planSshBulkRemove, type SshBulkRemovePlan } from './ssh-target-list-model'
 import { summarizeSshBulkRemove } from './ssh-bulk-remove-summary'
@@ -75,16 +75,16 @@ export function useSshBulkRemove(args: {
     const state = useAppStore.getState()
     const worktrees = getAllWorktreesFromState(state)
     const plan = planSshBulkRemove(chosen, (target) => {
-      if (isManagedServerSshHost(target)) {
+      const hasWorkspaces =
+        resolveSshHostRemoval({
+          targetId: target.id,
+          repos: state.repos,
+          worktrees
+        }).workspaceCount > 0
+      if (refusesManagedSshHostRemoval(target, hasWorkspaces)) {
         return 'managed-server'
       }
-      const resolution = resolveSshHostRemoval({
-        targetId: target.id,
-        repos: state.repos,
-        worktrees,
-        sshConnectionStates: state.sshConnectionStates
-      })
-      return resolution.workspaceCount > 0 ? 'workspaces' : null
+      return hasWorkspaces ? 'workspaces' : null
     })
     skippedRef.current = plan.skipped
     if (plan.removable.length === 0) {

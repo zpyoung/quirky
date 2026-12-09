@@ -8,6 +8,11 @@ import { QUIRKYD_SERVER_ENTRY_FILENAME } from '../../src/shared/quirkyd-artifact
 const root = join(import.meta.dirname, '..', '..')
 const { turnedOnDarkBuildDefines } = createRequire(import.meta.url)('../dark-build-switches.cjs')
 
+/** The server runs only inside the pinned Node 24 runtime. */
+export const QUIRKYD_SERVER_BUILD_TARGET = 'node24'
+// Host entry points must load before Quirky selects its bundled runtime.
+const QUIRKYD_COMPAT_BUILD_TARGET = 'node18'
+
 export const QUIRKYD_ENTRY_POINT = 'src/main/quirkyd/main.ts'
 export const QUIRKYD_LAUNCHER_ENTRY_POINT = 'src/main/quirkyd/launcher.ts'
 export const QUIRKYD_CHILD_ENTRY_POINTS = {
@@ -69,7 +74,7 @@ export function buildQuirkydEntry(outfile) {
     entryPoints: [join(root, QUIRKYD_ENTRY_POINT)],
     bundle: true,
     platform: 'node',
-    target: 'node18',
+    target: QUIRKYD_SERVER_BUILD_TARGET,
     format: 'cjs',
     outfile,
     external: QUIRKYD_EXTERNAL_MODULES,
@@ -90,7 +95,7 @@ export function buildQuirkydCli(outfile) {
     entryPoints: [join(root, 'src/cli/index.ts')],
     bundle: true,
     platform: 'node',
-    target: 'node18',
+    target: QUIRKYD_COMPAT_BUILD_TARGET,
     format: 'cjs',
     outfile,
     metafile: true,
@@ -109,7 +114,7 @@ export function buildQuirkydLauncher(outfile) {
     entryPoints: [join(root, QUIRKYD_LAUNCHER_ENTRY_POINT)],
     bundle: true,
     platform: 'node',
-    target: 'node18',
+    target: QUIRKYD_COMPAT_BUILD_TARGET,
     format: 'cjs',
     outfile,
     metafile: true,

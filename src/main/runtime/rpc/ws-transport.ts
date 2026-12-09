@@ -1,5 +1,6 @@
 // WebSocket transport letting mobile clients reach the Quirky runtime over LAN (ws://); auth is per-device tokens, and E2EE runs above this layer.
 import { createServer as createHttpServer, type Server as HttpServer } from 'node:http'
+import type { Socket } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { RpcTransport } from './transport'
 import { answerWithoutWebClient, createStaticWebClientHandler } from './static-web-client-handler'
@@ -14,6 +15,10 @@ import {
 import { RemoteRuntimeServerHeartbeat } from './remote-runtime-server-heartbeat'
 import { assertPortNotShadowingListener } from './shadowed-port-probe'
 import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '../../../shared/remote-runtime-memory-limits'
+import { classifyNetworkSource, type NetworkSourceClass } from './network-source-class'
+import { UnauthenticatedSourceCap } from './ws-unauthenticated-source-cap'
+import type { WebSocketSourceGuard } from './ws-network-source-guard'
+import { reserveBrowserTunnelQuirkyListenerPort } from '../../browser/browser-network-tunnel-destination-policy'
 
 export const WEBSOCKET_TRANSPORT_MAX_MESSAGE_BYTES = REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES
 // Why: one desktop remote-host client can hold many concurrent streams, so keep the cap high enough that stale streams don't starve control RPCs.
@@ -37,6 +42,8 @@ export type WebSocketTransportOptions = {
   preAuthTimeoutMs?: number
   // Why: the pairing server can also serve the browser client, avoiding a second static server.
   staticRoot?: string
+  // Source-address policy checked at TCP accept; absent admits every source.
+  sourceGuard?: WebSocketSourceGuard
   // Why: devices paired while the fallback port was active point at it, so it must bind first on later launches or those pairings strand (STA-1511).
   fallbackPort?: number
   // Why: serve --port clients dial the pinned port; prefer it first so a stale fallback can't steal the pin (issue #8535). Default keeps fallback-first (STA-1511).
@@ -53,6 +60,7 @@ export class WebSocketTransport implements RpcTransport {
   private readonly heartbeat: RemoteRuntimeServerHeartbeat
   private readonly preAuthTimeoutMs: number
   private readonly staticRoot: string | undefined
+  private readonly sourceGuard: WebSocketSourceGuard | undefined
   private readonly fallbackPort: number | undefined
   private readonly preferPinnedPort: boolean
   private readonly requirePinnedPort: boolean
@@ -60,12 +68,19 @@ export class WebSocketTransport implements RpcTransport {
   private persistedFallbackBindFailed = false
   private httpServer: HttpServer | null = null
   private wss: WebSocketServer | null = null
+  private releaseTunnelReservation = (): void => {}
   private messageHandler: WebSocketMessageHandler | null = null
   private connectionCloseHandler: WebSocketConnectionCloseHandler | null = null
   // Why: maps each socket to its authenticated clientId so close can report which device disconnected.
   private wsClientIds = new Map<WebSocket, string>()
   private heartbeatConnections = new Set<WebSocket>()
   private preAuthTimers = new WeakMap<WebSocket, ReturnType<typeof setTimeout>>()
+  private readonly sourceCap = new UnauthenticatedSourceCap()
+  // Why: a closed socket no longer reports its peer, so capture it at upgrade.
+  private readonly peers = new WeakMap<
+    WebSocket,
+    { socket: Socket; sourceClass: NetworkSourceClass | null }
+  >()
 
   constructor({
     host,
@@ -74,6 +89,7 @@ export class WebSocketTransport implements RpcTransport {
     heartbeatNow,
     preAuthTimeoutMs,
     staticRoot,
+    sourceGuard,
     fallbackPort,
     preferPinnedPort,
     requirePinnedPort,
@@ -88,6 +104,7 @@ export class WebSocketTransport implements RpcTransport {
     )
     this.preAuthTimeoutMs = preAuthTimeoutMs ?? PRE_AUTH_TIMEOUT_MS
     this.staticRoot = staticRoot
+    this.sourceGuard = sourceGuard
     this.fallbackPort = fallbackPort
     this.preferPinnedPort = preferPinnedPort === true
     this.requirePinnedPort = requirePinnedPort === true
@@ -111,6 +128,14 @@ export class WebSocketTransport implements RpcTransport {
   setClientId(ws: WebSocket, clientId: string): void {
     this.wsClientIds.set(ws, clientId)
     clearNodeWebSocketPreAuthTimer(ws, this.preAuthTimers)
+    const peer = this.peers.get(ws)
+    if (peer) {
+      this.sourceCap.noteAuthenticated(peer.socket)
+    }
+  }
+
+  sourceClassOf(ws: WebSocket): NetworkSourceClass | null {
+    return this.peers.get(ws)?.sourceClass ?? null
   }
 
   terminateClientConnections(clientId: string): number {
@@ -208,13 +233,25 @@ export class WebSocketTransport implements RpcTransport {
 
     // Why: the WS cap applies only post-upgrade; a separate TCP cap bounds raw/pre-upgrade descriptor use.
     httpServer.maxConnections = WEBSOCKET_TRANSPORT_MAX_TCP_CONNECTIONS
+    httpServer.on('connection', (socket) => {
+      if (
+        this.sourceGuard?.admit(socket.remoteAddress) === false ||
+        !this.sourceCap.admit(socket)
+      ) {
+        socket.destroy()
+      }
+    })
 
     const wss = new WebSocketServer({
       server: httpServer,
       maxPayload: WEBSOCKET_TRANSPORT_MAX_MESSAGE_BYTES
     })
 
-    wss.on('connection', (ws) => {
+    wss.on('connection', (ws, request) => {
+      this.peers.set(ws, {
+        socket: request.socket,
+        sourceClass: classifyNetworkSource(request.socket.remoteAddress)
+      })
       if (wss.clients.size > WEBSOCKET_TRANSPORT_MAX_CONNECTIONS) {
         rejectNodeWebSocketOverCapacity(ws)
         return
@@ -224,6 +261,7 @@ export class WebSocketTransport implements RpcTransport {
 
     this.httpServer = httpServer
     this.wss = wss
+    this.releaseTunnelReservation = reserveBrowserTunnelQuirkyListenerPort(this.resolvedPort)
   }
 
   async stop(): Promise<void> {
@@ -231,12 +269,18 @@ export class WebSocketTransport implements RpcTransport {
     const httpServer = this.httpServer
     this.wss = null
     this.httpServer = null
-    await stopNodeWebSocketTransport({
-      wss,
-      httpServer,
-      heartbeat: this.heartbeat,
-      heartbeatConnections: this.heartbeatConnections
-    })
+    const releaseTunnelReservation = this.releaseTunnelReservation
+    this.releaseTunnelReservation = () => {}
+    try {
+      await stopNodeWebSocketTransport({
+        wss,
+        httpServer,
+        heartbeat: this.heartbeat,
+        heartbeatConnections: this.heartbeatConnections
+      })
+    } finally {
+      releaseTunnelReservation()
+    }
   }
 
   private handleConnection(ws: WebSocket): void {

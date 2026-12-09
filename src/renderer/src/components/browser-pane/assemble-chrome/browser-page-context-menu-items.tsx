@@ -12,6 +12,7 @@ import {
   type SearchEngine
 } from '../../../../../shared/browser-url'
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
+import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 
 // Programmatic focus in this menu also marks keyboard navigation.
 export const BROWSER_PAGE_MENU_ITEM_CLASS =
@@ -82,7 +83,7 @@ function buildMenuSections({
   const openExternally = (url: string): void => {
     const targetUrl = normalizeExternalBrowserUrl(url)
     if (targetUrl) {
-      void window.api.shell.openUrl(targetUrl)
+      openPageInSystemBrowser(targetUrl, { worktreeId })
     }
   }
 

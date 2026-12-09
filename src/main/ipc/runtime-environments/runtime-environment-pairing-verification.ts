@@ -15,6 +15,7 @@ import {
   type VerifyAndAddRuntimeEnvironmentResult
 } from '../../../shared/remote-pairing-verification'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime-client-error'
+import { exchangeRemotePairingTicket } from '../../../shared/remote-pairing-ticket-exchange'
 import { sendRemoteRuntimeRequest } from '../../../shared/remote-runtime-client'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/electron-remote-runtime-client-capabilities'
 import {
@@ -93,10 +94,17 @@ export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
   }
   const { link, runtimeStatus } = verified
   const usesSshTunnel = link.endpointKind === 'loopback' && args.allowLoopback === true
+  // Why: save a token only this computer holds; the link stops working once it is used.
+  const pairingCode = await exchangeRemotePairingTicket({
+    pairingCode: args.pairingCode,
+    offer: link.pairing,
+    hostCapabilities: runtimeStatus.capabilities
+  })
   let outcome: ReturnType<typeof addOrUpdateEnvironmentFromPairingCode>
   try {
     outcome = addOrUpdateEnvironmentFromPairingCode(userDataPath, {
       ...args,
+      pairingCode,
       // Why: recorded only if the link is for a saved server, which the key match proves it is.
       runtimeId: runtimeStatus.runtimeId,
       ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
@@ -152,10 +160,15 @@ export async function verifyAndRepairRuntimeEnvironmentFromPairingCode(
       message: 'This pairing link is for a different server.'
     }
   }
+  const pairingCode = await exchangeRemotePairingTicket({
+    pairingCode: args.pairingCode,
+    offer: verified.link.pairing,
+    hostCapabilities: verified.runtimeStatus.capabilities
+  })
   let environment: ReturnType<typeof updateEnvironmentFromPairingCode>
   try {
     environment = updateEnvironmentFromPairingCode(userDataPath, existing.id, {
-      pairingCode: args.pairingCode,
+      pairingCode,
       // Why: the key match proves the same server; a restarted one may report a new runtimeId.
       runtimeId: verified.runtimeStatus.runtimeId
     })

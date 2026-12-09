@@ -1,61 +1,77 @@
 import { describe, expect, it } from 'vitest'
-import { isDuplicateSshTargetAlias } from './ssh-target-duplicate'
+import { isDuplicateSshTarget, type SshTargetIdentity } from './ssh-target-duplicate'
 
-describe('isDuplicateSshTargetAlias', () => {
-  it('matches by configHost alias', () => {
-    expect(
-      isDuplicateSshTargetAlias({
-        existingTargets: [{ configHost: 'staging', label: 'Staging', host: '10.0.0.1' }],
-        configHost: 'staging',
-        label: 'Staging box',
-        host: 'staging.internal'
-      })
-    ).toBe(true)
+type Candidate = Parameters<typeof isDuplicateSshTarget>[1]
+
+function savedTarget(
+  fields: Partial<SshTargetIdentity> & Pick<SshTargetIdentity, 'host'>
+): SshTargetIdentity {
+  return {
+    label: fields.host,
+    configHost: fields.host,
+    port: 22,
+    username: '',
+    source: 'manual',
+    ...fields
+  }
+}
+
+function candidate(fields: Partial<Candidate> & Pick<Candidate, 'host'>): Candidate {
+  return { configHost: fields.host, port: 22, username: '', ...fields }
+}
+
+describe('isDuplicateSshTarget', () => {
+  it('tells apart unaliased hosts on one gateway by port ', () => {
+    const existing = [savedTarget({ host: '127.0.0.1', port: 22101, label: '127.0.0.1:22101' })]
+
+    expect(isDuplicateSshTarget(existing, candidate({ host: '127.0.0.1', port: 22102 }))).toBe(
+      false
+    )
   })
 
-  it('matches by label when configHost is empty', () => {
-    expect(
-      isDuplicateSshTargetAlias({
-        existingTargets: [{ label: 'prod-box', host: 'prod-box' }],
-        configHost: '',
-        label: 'prod-box',
-        host: 'prod-box'
-      })
-    ).toBe(true)
+  it('refuses the exact same endpoint', () => {
+    const existing = [savedTarget({ host: '127.0.0.1', port: 22101, label: '127.0.0.1:22101' })]
+
+    expect(isDuplicateSshTarget(existing, candidate({ host: '127.0.0.1', port: 22101 }))).toBe(true)
   })
 
-  it('matches case-only alias variants like the config picker does', () => {
-    expect(
-      isDuplicateSshTargetAlias({
-        existingTargets: [{ configHost: 'Staging', label: 'Staging', host: '10.0.0.1' }],
-        configHost: 'staging',
-        label: 'staging',
-        host: 'staging.internal'
-      })
-    ).toBe(true)
+  it('tells apart different explicit users on one host', () => {
+    const existing = [savedTarget({ host: '10.0.0.5', username: 'alice' })]
+
+    expect(isDuplicateSshTarget(existing, candidate({ host: '10.0.0.5', username: 'bob' }))).toBe(
+      false
+    )
   })
 
-  // Parity with the picker: it greys out an alias that matches either field, so saving
-  // that same alias must be blocked rather than creating a second target for one host.
-  it('matches an existing label even when that target has a different configHost', () => {
-    expect(
-      isDuplicateSshTargetAlias({
-        existingTargets: [{ configHost: 'box1', label: 'prod', host: '10.0.0.1' }],
-        configHost: 'Prod',
-        label: 'Prod',
-        host: 'prod.internal'
-      })
-    ).toBe(true)
+  it('treats a saved port 22 as any port because ssh -G may supply the real one', () => {
+    const existing = [savedTarget({ host: '127.0.0.1', port: 22 })]
+
+    expect(isDuplicateSshTarget(existing, candidate({ host: '127.0.0.1', port: 22101 }))).toBe(true)
   })
 
-  it('returns false for a new alias', () => {
+  it('keeps an imported config Host without HostName owning its name on any port', () => {
+    const existing = [savedTarget({ host: 'devbox', port: 2222, source: 'ssh-config' })]
+
+    for (const port of [22, 2222, 3333]) {
+      expect(isDuplicateSshTarget(existing, candidate({ host: 'devbox', port }))).toBe(true)
+    }
+    expect(isDuplicateSshTarget(existing, candidate({ host: 'devbox', username: 'bob' }))).toBe(
+      true
+    )
+  })
+
+  it('refuses a host that matches a manual target label', () => {
+    const existing = [savedTarget({ host: '10.0.0.9', label: 'devbox' })]
+
+    expect(isDuplicateSshTarget(existing, candidate({ host: 'DevBox', port: 2200 }))).toBe(true)
+  })
+
+  it('refuses an alias that is already in Quirky', () => {
+    const existing = [savedTarget({ host: '10.0.0.1', configHost: 'gw', label: 'Gateway' })]
+
     expect(
-      isDuplicateSshTargetAlias({
-        existingTargets: [{ configHost: 'staging', label: 'staging', host: 's.example' }],
-        configHost: 'prod',
-        label: 'prod',
-        host: 'p.example'
-      })
-    ).toBe(false)
+      isDuplicateSshTarget(existing, candidate({ host: '10.0.0.1', configHost: 'gw', port: 2200 }))
+    ).toBe(true)
+    expect(isDuplicateSshTarget(existing, candidate({ host: 'gw' }))).toBe(true)
   })
 })

@@ -24,19 +24,30 @@ export type ServeServiceInput = {
   defaultUserDataPath: string
   path: string
   port?: string | null
+  bind?: string | null
   pairingAddress?: string | null
+  allowPublic?: boolean
+  refusePublic?: boolean
+  requireE2EEV2?: boolean
 }
 
 /** Why `--no-pairing`: a service's output lands in a log, which must never hold a live offer. */
 export function serveServiceArgs(
-  input: Pick<ServeServiceInput, 'port' | 'pairingAddress'>
+  input: Pick<
+    ServeServiceInput,
+    'port' | 'bind' | 'pairingAddress' | 'allowPublic' | 'refusePublic' | 'requireE2EEV2'
+  >
 ): string[] {
   return [
     'serve',
     '--supervise',
     '--no-pairing',
     ...(input.port ? ['--port', input.port] : []),
-    ...(input.pairingAddress ? ['--pairing-address', input.pairingAddress] : [])
+    ...(input.bind ? ['--bind', input.bind] : []),
+    ...(input.pairingAddress ? ['--pairing-address', input.pairingAddress] : []),
+    ...(input.allowPublic ? ['--allow-public'] : []),
+    ...(input.refusePublic ? ['--refuse-public'] : []),
+    ...(input.requireE2EEV2 ? ['--require-e2ee-v2'] : [])
   ]
 }
 

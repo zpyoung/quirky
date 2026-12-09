@@ -18,6 +18,7 @@ export type RpcDispatchStreamingOptions = Pick<
   | 'clientKind'
   | 'clientCapabilities'
   | 'updateClientCapabilities'
+  | 'pairingOffers'
   | 'deviceSelf'
   | 'delegatedMobileDevices'
   | 'sendBinary'
@@ -57,6 +58,7 @@ export function rpcContextFromTransport(
     updateClientCapabilities: options?.updateClientCapabilities,
     authenticatedCallerFingerprint: options?.authenticatedCallerFingerprint,
     authenticatedCredential: options?.authenticatedCredential,
+    pairingOffers: options?.pairingOffers,
     deviceSelf: options?.deviceSelf,
     delegatedMobileDevices: options?.delegatedMobileDevices,
     sendBinary: options?.sendBinary,
