@@ -109,6 +109,7 @@ export function TerminalPaneSurface({
     splitTerminalPaneFromHeader,
     tabId,
     terminalContainerStyle,
+    terminalManager,
     terminalContentVisible,
     terminalLinkActionRequest,
     titleUsesLightSurface,
@@ -133,7 +134,12 @@ export function TerminalPaneSurface({
         data-terminal-tab-id={tabId}
         data-terminal-layout-leaf-ids={expectedLayoutLeafIdsAttr}
         data-pane-title-surface={titleUsesLightSurface ? 'light' : 'dark'}
-        style={terminalContainerStyle}
+        inert={!terminalManager}
+        style={
+          terminalManager
+            ? terminalContainerStyle
+            : { ...terminalContainerStyle, visibility: 'hidden' }
+        }
         onContextMenuCapture={contextMenu.onContextMenuCapture}
         onMouseDownCapture={(event) => {
           contextMenu.onMouseDownCapture(event)
@@ -247,7 +253,7 @@ export function TerminalPaneSurface({
       {loopRail}
       <TerminalContextMenu
         {...terminalDockMenuProps}
-        open={contextMenu.open}
+        open={Boolean(terminalManager) && contextMenu.open}
         onOpenChange={contextMenu.setOpen}
         menuPoint={contextMenu.point}
         menuOpenedAtRef={contextMenu.menuOpenedAtRef}
@@ -292,7 +298,10 @@ export function TerminalPaneSurface({
         canCopyAgentSessionId={menuAgentSessionId !== null}
         onCopyAgentSessionId={() => void contextMenu.onCopyAgentSessionId()}
       />
-      <LinkActionPopover request={terminalLinkActionRequest} onClose={closeTerminalLinkActions} />
+      <LinkActionPopover
+        request={terminalManager ? terminalLinkActionRequest : null}
+        onClose={closeTerminalLinkActions}
+      />
       {quickCommandEditorOpen ? (
         <TerminalQuickCommandEditorDialog
           command={quickCommandDraft}

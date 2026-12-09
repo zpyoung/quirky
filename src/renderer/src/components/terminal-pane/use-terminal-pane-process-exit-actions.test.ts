@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PaneProcessExit } from './pty-connection-types'
-import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
+import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 
 type MockState = {
   storeState: { tabsByWorktree: Record<string, unknown[]> }
@@ -44,12 +44,13 @@ import { useTerminalPaneProcessExitActions } from './use-terminal-pane-process-e
 
 const PANE = { id: 1, leafId: '11111111-1111-4111-8111-111111111111', container: { dataset: {} } }
 
-function createController(): TerminalPaneCloseController {
+function createController(): TerminalPaneMountedController {
   const manager = { getPanes: () => [PANE], setActivePane: vi.fn() }
   const transport = { getPtyId: () => 'pty-1', destroy: vi.fn() }
   const members = new Map<PropertyKey, unknown>(
     Object.entries({
       managerRef: { current: manager },
+      terminalManager: manager,
       paneTransportsRef: { current: new Map([[PANE.id, transport]]) },
       panePtyBindingsRef: { current: new Map() },
       savedLayout: { ptyIdsByLeafId: { [PANE.leafId]: 'pty-1' } },
@@ -64,7 +65,7 @@ function createController(): TerminalPaneCloseController {
   const noop = vi.fn()
   const stub = new Proxy({}, { get: (_, key) => (members.has(key) ? members.get(key) : noop) })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook only reads the members stubbed above plus callbacks the proxy fills with no-ops.
-  return stub as unknown as TerminalPaneCloseController
+  return stub as unknown as TerminalPaneMountedController
 }
 
 describe('useTerminalPaneProcessExitActions', () => {
