@@ -1,3 +1,4 @@
+import { getRepoRoutingConnectionId } from '../../../shared/execution-host'
 import type { QuirkyRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession } from '../session-tabs/mobile-session-hydration'
 import type { QuirkyRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from '../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
 import type { QuirkyRuntimeWithScheduleMobileSessionTabsChanged } from '../session-tabs/session-tabs-change-publication'
@@ -117,7 +118,7 @@ export abstract class QuirkyRuntimeWithNotifySshStateChanged extends QuirkyRunti
   ): Promise<void> {
     const repoIds = new Set(
       (this.store?.getRepos() ?? [])
-        .filter((repo) => repo.connectionId === targetId)
+        .filter((repo) => getRepoRoutingConnectionId(repo) === targetId)
         .map((repo) => repo.id)
     )
     if (repoIds.size === 0) {
