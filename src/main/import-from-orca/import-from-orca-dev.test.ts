@@ -267,9 +267,18 @@ afterEach(() => {
 })
 
 describe('importFromOrcaDev', () => {
-  it('SC-6: imports a full source into an empty store with automations paused', async () => {
+  it('SC-6: imports a full source with Orca parts tables and keeps automations paused', async () => {
     const fixture = makeFixture()
     buildSource(fixture, { withSecrets: true })
+    const source = new Database(
+      join(fixture.sourceRoot, 'profiles', 'local-default', 'profile-state.db')
+    )
+    try {
+      source.exec(`CREATE TABLE profile_state_document_parts (domain TEXT, part_key TEXT, payload TEXT);
+        CREATE TABLE profile_state_document_parts_meta (domain TEXT, legacy_revision INTEGER);`)
+    } finally {
+      source.close()
+    }
     const store = openStore(join(fixture.quirkyDir, 'profile'), 'local-default')
     expect(
       detectImportFromOrca({

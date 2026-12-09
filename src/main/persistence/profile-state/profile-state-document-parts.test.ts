@@ -18,6 +18,10 @@ import { readProfileStateDomainsWithRevisionFromDatabase } from './profile-state
 import { writeProfileStateDomains } from './profile-state-domain-writes'
 import { hashProfileStatePayload } from './profile-state-document-validation'
 import { refreshProfileStateLegacyDocuments } from './profile-state-legacy-document-refresh'
+import {
+  PROFILE_STATE_PARTS_META_TABLE,
+  PROFILE_STATE_PARTS_TABLE
+} from './profile-state-parts-authority'
 import { withProfileStateWriteTransaction } from './profile-state-write-transaction'
 
 const directoryPaths: string[] = []
@@ -81,7 +85,7 @@ it('writes only moved or changed entries and leaves exact run rows intact', () =
     const runs = db.prepare('SELECT * FROM profile_state_automation_runs ORDER BY ordinal').all()
     saveSession(db, 1, initial)
     db.exec(`CREATE TEMP TABLE part_updates (key TEXT);
-      CREATE TEMP TRIGGER changed_part AFTER UPDATE ON profile_state_document_parts BEGIN
+      CREATE TEMP TRIGGER changed_part AFTER UPDATE ON ${PROFILE_STATE_PARTS_TABLE} BEGIN
         INSERT INTO part_updates VALUES (new.part_key);
       END;`)
 
@@ -144,7 +148,7 @@ it('preserves exact host and authored metadata bytes, including special keys and
     expect(
       db
         .prepare(
-          "SELECT COUNT(*) AS count FROM profile_state_document_parts WHERE domain = 'workspaceSessionsByHostId'"
+          `SELECT COUNT(*) AS count FROM ${PROFILE_STATE_PARTS_TABLE} WHERE domain = 'workspaceSessionsByHostId'`
         )
         .get()
     ).toEqual({ count: 0 })
@@ -169,8 +173,8 @@ it('keeps first-write DDL and later split writes in the cross-domain revision tr
     expect(() => fail(1, initial)).toThrow('update timestamp is invalid: ui')
     expect(
       db
-        .prepare("SELECT name FROM sqlite_schema WHERE name LIKE 'profile_state_document_parts%'")
-        .all()
+        .prepare('SELECT name FROM sqlite_schema WHERE name IN (?, ?)')
+        .all(PROFILE_STATE_PARTS_TABLE, PROFILE_STATE_PARTS_META_TABLE)
     ).toEqual([])
     expect(readProfileStateRevision(db)).toBe(1)
     saveSession(db, 1, initial)
@@ -237,7 +241,7 @@ it.each(['{"olderBuild":true}', null])(
       expect(
         reopened
           .prepare(
-            'SELECT payload FROM profile_state_document_parts WHERE domain = ? AND part_key = ?'
+            `SELECT payload FROM ${PROFILE_STATE_PARTS_TABLE} WHERE domain = ? AND part_key = ?`
           )
           .get(domain, '["tabsByWorktree","one"]')
       ).toEqual({ payload: '["new"]' })
@@ -248,12 +252,12 @@ it.each(['{"olderBuild":true}', null])(
 )
 
 it.each([
-  ['row hash', "UPDATE profile_state_document_parts SET payload = 'bad'"],
-  ['missing parts', 'DELETE FROM profile_state_document_parts'],
-  ['future revision', 'UPDATE profile_state_document_parts_meta SET revision = 100'],
+  ['row hash', `UPDATE ${PROFILE_STATE_PARTS_TABLE} SET payload = 'bad'`],
+  ['missing parts', `DELETE FROM ${PROFILE_STATE_PARTS_TABLE}`],
+  ['future revision', `UPDATE ${PROFILE_STATE_PARTS_META_TABLE} SET revision = 100`],
   [
     'missing tables',
-    'DROP TABLE profile_state_document_parts; DROP TABLE profile_state_document_parts_meta'
+    `DROP TABLE ${PROFILE_STATE_PARTS_TABLE}; DROP TABLE ${PROFILE_STATE_PARTS_META_TABLE}`
   ]
 ])('fails closed on part corruption (%s) instead of serving an old copy', (_label, sql) => {
   const { db } = openProfile()
