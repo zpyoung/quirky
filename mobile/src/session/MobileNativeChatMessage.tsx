@@ -53,6 +53,7 @@ import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
 import { ToolRun } from './MobileNativeChatToolRun'
 import type { NativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { styles } from './mobile-native-chat-message-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   agentMessageAttribution,
   agentMessageLead,
@@ -170,6 +171,7 @@ function MobileNativeChatMessageImpl({
   userMessageOpen?: boolean
   onToggleUserMessage?: (messageId: string) => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   // Your message to the avatar carries what you were looking at; it draws as a line, never as JSON.
   const screenContextSplit = useMemo(() => splitUserScreenContext(rowMessage), [rowMessage])
   const {
@@ -359,7 +361,7 @@ function MobileNativeChatMessageImpl({
       <Prose
         key={index}
         block={block}
-        invert={isUser}
+        userMessage={isUser}
         tone={onRail ? 'rail' : undefined}
         fontScale={fontScale}
         onOpenFile={onOpenFile}

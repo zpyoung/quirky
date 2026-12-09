@@ -12,12 +12,12 @@ import { usageLimitLineText } from '../../../src/shared/agent-session-usage-limi
 import { MobileMarkdown } from '../components/MobileMarkdown'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MONO_SIZE, TEXT_SIZE, scaledType } from './mobile-native-chat-message-styles'
 
-const TONE_COLOR: Record<NativeChatNoticeTone, string> = {
-  warning: colors.statusAmber,
-  error: colors.statusRed,
-  notice: colors.textMuted
+function toneColor(tone: NativeChatNoticeTone): string {
+  return { warning: colors.statusAmber, error: colors.statusRed, notice: colors.textMuted }[tone]
 }
 
 /** A row the agent did not write in its own words, drawn as desktop's `NativeChatNoticeRow` and
@@ -34,6 +34,7 @@ export function MobileNativeChatNoticeRow({
   /** Android only: a long press on a plan's link opens the row's actions sheet. */
   onLongPress?: () => void
 }): React.JSX.Element | null {
+  useMobileColorScheme()
   const notice = nativeChatNoticeBlock(blocks)
   // A system row with no notice of its own is an aside, a size under the agent's prose.
   const aside = [styles.faint, scaledType(typography.bodySize, fontScale)]
@@ -102,7 +103,7 @@ export function MobileNativeChatNoticeRow({
       const textStyle = [
         styles.line,
         scaledType(TEXT_SIZE, fontScale),
-        look.tone && { color: TONE_COLOR[look.tone] }
+        look.tone && { color: toneColor(look.tone) }
       ]
       if (!look.tone) {
         return (
@@ -117,7 +118,7 @@ export function MobileNativeChatNoticeRow({
         <View style={[styles.card, styles.toneCard]}>
           <Icon
             size={16 * fontScale}
-            color={TONE_COLOR[look.tone]}
+            color={toneColor(look.tone)}
             strokeWidth={2}
             style={styles.toneIcon}
           />
@@ -130,7 +131,7 @@ export function MobileNativeChatNoticeRow({
   }
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   divider: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -179,4 +180,4 @@ const styles = StyleSheet.create({
   toneText: {
     flex: 1
   }
-})
+}))

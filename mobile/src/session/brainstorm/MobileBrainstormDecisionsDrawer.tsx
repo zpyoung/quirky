@@ -14,6 +14,8 @@ import { X } from 'lucide-react-native'
 import type { Decision } from '../../../../src/shared/agent-session-brainstorm/brainstorm-journal-items'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import {
   BrainstormActionRow,
   BrainstormButton,
@@ -49,6 +51,7 @@ export function MobileBrainstormDecisionsDrawer({
   actions,
   onClose
 }: Props): React.JSX.Element {
+  useMobileColorScheme()
   const insets = useWindowSafeAreaInsets()
   const { height: windowHeight } = useWindowDimensions()
   return (
@@ -115,6 +118,7 @@ function DecisionRow({
   actions: MobileBrainstormActions | null
   onRequested: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const [editing, setEditing] = useState(false)
   const [to, setTo] = useState('')
   const [note, setNote] = useState('')
@@ -175,7 +179,7 @@ function DecisionRow({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   anchor: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
   sheet: {
@@ -207,4 +211,4 @@ const styles = StyleSheet.create({
   },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowText: { flex: 1, gap: 2 }
-})
+}))

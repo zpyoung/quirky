@@ -5,8 +5,10 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionContentRow } from './MobileSessionContentRow'
 import { MobileSessionHeader } from './MobileSessionHeader'
 import { MobileSessionSheets } from './MobileSessionSheets'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 export function MobileSessionSurface({ controller }: { controller: MobileSessionController }) {
+  useMobileColorScheme()
   const { setMobileSessionRootRef, client, connState, hostCapabilities, hostId, worktreeId } =
     controller
   return (
