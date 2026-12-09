@@ -992,6 +992,16 @@
               "searchFailed": "Impossible d'effectuer la recherche avec {{value0}}."
             }
           }
+        },
+        "ports": {
+          "serverPortForward": {
+            "updateServer": "Impossible de transférer le port {{port}} depuis {{host}}. Mettez à jour Quirky sur {{host}} et réessayez.",
+            "failed": "Impossible de transférer le port {{port}} depuis {{host}}. Vérifiez la connexion et réessayez.",
+            "forwarded": "Port {{port}} de {{host}} transféré",
+            "opened": "{{address}} a été ouvert dans votre navigateur par défaut.",
+            "otherMachine": "Impossible de transférer le port {{port}} : cet espace de travail ne s'exécute pas sur {{host}} lui-même.",
+            "useSshPorts": "Impossible de transférer le port {{port}} depuis {{host}}. Transférez-le dans Ports, puis réessayez."
+          }
         }
       },
       "worktree": {
@@ -3543,6 +3553,9 @@
             "retryingTitle": "Reconnexion au runtime distant",
             "pairingRefusedTitle": "Cet hôte n'accepte plus cet ordinateur",
             "pairingRefusedBody": "Quirky n'a pas pu s'associer de nouveau à lui via SSH. Rien n'a été arrêté sur l'hôte. Reconnectez-vous pour réessayer.",
+            "serverReplacedTitle": "Cet hôte exécute un autre serveur Quirky",
+            "serverReplacedBody": "Quirky se connecte à l’hôte avec un autre utilisateur SSH, ou son serveur a été réinstallé : se reconnecter ne peut pas restaurer ce terminal. Oubliez ce serveur dans les réglages, puis connectez l’hôte SSH pour l’appairer à son serveur actuel.",
+            "serverReplacedButton": "Ouvrir les réglages du serveur",
             "disconnectedTitle": "Runtime distant déconnecté",
             "retryingBody": "Quirky réessaie automatiquement. Ce terminal reprendra si la connexion revient.",
             "disconnectedBody": "Les tentatives automatiques sont interrompues. Reconnectez-vous pour reprendre cette session de terminal.",
@@ -4327,6 +4340,10 @@
             "update_required": "Update required",
             "update_required_summary": "Quirky versions are not compatible",
             "update_required_explanation": "Update Quirky on this computer or on the server, then connect again.",
+            "open_settings": "Ouvrir les réglages…",
+            "server_replaced": "Autre serveur",
+            "server_replaced_summary": "Cet hôte exécute désormais un autre serveur Quirky que celui avec lequel cet ordinateur est appairé",
+            "server_replaced_explanation": "Quirky se connecte à l’hôte avec un autre utilisateur SSH, ou son serveur a été réinstallé. Dans Réglages › Serveurs Quirky distants, ouvrez le menu ⋯ de ce serveur et choisissez Oublier…, puis connectez l’hôte SSH pour l’appairer à son serveur actuel.",
             "repair": "Re-pair…"
           },
           "NativeChatResumeStatusSegment": {
@@ -5790,7 +5807,8 @@
           "failedNestWorkspace": "Échec de l'imbrication de l'espace de travail",
           "sidebarRowMissing": "La cible n'existe plus",
           "failedUnnestWorkspace": "Échec de la désimbrication de l'espace de travail",
-          "hostRepairRequired": "Re-pair required"
+          "hostRepairRequired": "Re-pair required",
+          "hostServerReplaced": "Autre serveur : oubliez-le, puis connectez"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "Annuler",
@@ -8251,6 +8269,7 @@
           "serverRuntimeUnavailableDescription": "Le transport SSH est connecté, mais le runtime Quirky n'a pas répondu. L'hôte est peut-être toujours en cours d'exécution.",
           "serverReconnecting": "Reconnexion",
           "accessRevoked": "{{value0}} no longer accepts this computer. Re-pair it with a new access link.",
+          "serverReplaced": "{{value0}} n’est pas le serveur Quirky avec lequel cet ordinateur est appairé : Quirky se connecte à l’hôte avec un autre utilisateur SSH, ou son serveur a été réinstallé. Ouvrez le menu ⋯ ici et choisissez Oublier…, puis connectez l’hôte SSH pour l’appairer à son serveur actuel.",
           "managedAccessRevoked": "{{value0}} n'accepte plus cet ordinateur, et Quirky n'a pas pu s'associer de nouveau à lui via SSH. Connectez-vous pour réessayer.",
           "connectAccessRevoked": "{{value0}} n'accepte plus cet ordinateur. Connectez-vous pour réessayer.",
           "repair": "Re-pair…",
@@ -12132,10 +12151,15 @@
           "updateFailedPrevious": "Exécute le serveur Quirky sur sa version précédente ; sa mise à jour a échoué.",
           "refusedBlocked": "Quirky n’est pas encore installé sur cet hôte : un élément de l’hôte bloque le déplacement.",
           "refusedBlockedReason": "Quirky n’est pas encore installé sur cet hôte. {{reason}}",
+          "refusedLeaveBehind": "Certains éléments enregistrés de cet hôte ne peuvent pas passer sur son serveur Quirky : {{items}}. « Déplacer quand même » connecte l’hôte et les garde sur cet ordinateur.",
+          "refusedLeaveBehindUnnamed": "Certains éléments enregistrés de cet hôte ne peuvent pas passer sur son serveur Quirky. « Déplacer quand même » connecte l’hôte et les garde sur cet ordinateur.",
           "unsupported": "Cette version d’Quirky ne prend pas en charge cet hôte ({{reason}}). Pour continuer à l’utiliser, installez une version antérieure d’Quirky.",
           "unsupportedUnknown": "Cette version d’Quirky ne prend pas en charge cet hôte. Pour continuer à l’utiliser, installez une version antérieure d’Quirky.",
           "tunnelUnsupported": "Cette version d’Quirky ne prend pas en charge cet hôte : son serveur SSH n’autorise pas le transfert de port, et Quirky n’a pas non plus pu joindre son serveur via la session SSH. Pour continuer à l’utiliser, installez une version antérieure d’Quirky.",
           "setupRetry": "Quirky n’a pas pu démarrer son serveur sur cet hôte. Réessayez de vous connecter.",
+          "setupFreeHostSpace": "Cet hôte n’a pas assez d’espace disque libre pour que Quirky conserve une sauvegarde des données de son serveur pendant son démarrage. Libérez de l’espace sur l’hôte, puis reconnectez-vous.",
+          "setupStopUnmanagedRuntime": "Un serveur Quirky que cette app n’a pas démarré semble toujours utiliser les données Quirky de cet hôte. Arrêtez-le sur l’hôte, puis reconnectez-vous. Les Détails de cet hôte, dans Réglages > Hôtes SSH, indiquent son processus.",
+          "setupSeeDetails": "Quirky n’a pas pu démarrer son serveur sur cet hôte. La cause figure dans les Détails de cet hôte, dans Réglages > Hôtes SSH.",
           "moveHeld": "Quirky a mis en pause le déplacement des projets de cet hôte vers le serveur Quirky de l’hôte, car il n’a pas pu confirmer la copie du serveur. Rien n’est perdu : l’hôte conserve ses projets et reste verrouillé jusqu’à la fin du déplacement. Reconnectez-vous pour reprendre. Si le serveur ne peut pas revenir, arrêtez-le ou oubliez-le dans Paramètres > Quirky sur vos hôtes SSH.",
           "olderTerminalsBridged": "Quirky n’est pas encore installé sur cet hôte : des terminaux lancés par une version antérieure d’Quirky sont toujours en cours d’exécution dans les projets de cet hôte. Ils continuent de fonctionner ici. Fermez-les ou arrêtez-les sur l’hôte, puis reconnectez-vous.",
           "olderTerminalsUncounted": "Des terminaux lancés par une version antérieure d’Quirky sont toujours en cours d’exécution sur cet hôte et ne s’arrêtent pas d’eux-mêmes. Fermez-les dans cette version d’Quirky ou arrêtez-les sur l’hôte, puis reconnectez-vous.",

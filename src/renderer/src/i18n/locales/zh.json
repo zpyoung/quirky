@@ -888,6 +888,16 @@
               "searchFailed": "无法使用 {{value0}} 搜索。"
             }
           }
+        },
+        "ports": {
+          "serverPortForward": {
+            "updateServer": "无法转发 {{host}} 的端口 {{port}}。请更新 {{host}} 上的 Quirky 后重试。",
+            "failed": "无法转发 {{host}} 的端口 {{port}}。请检查连接后重试。",
+            "forwarded": "已转发 {{host}} 的端口 {{port}}",
+            "opened": "已在默认浏览器中打开 {{address}}。",
+            "otherMachine": "无法转发端口 {{port}}：此工作区并非运行在 {{host}} 本机上。",
+            "useSshPorts": "无法转发 {{host}} 的端口 {{port}}。请先在“端口”中转发，然后重试。"
+          }
         }
       },
       "worktree": {
@@ -3411,6 +3421,9 @@
             "retryingTitle": "正在重新连接到远程运行时",
             "pairingRefusedTitle": "此主机不再接受这台电脑",
             "pairingRefusedBody": "Quirky 无法通过 SSH 重新与其配对。主机上没有任何内容被停止。请重新连接以重试。",
+            "serverReplacedTitle": "此主机运行的是另一个 Quirky 服务器",
+            "serverReplacedBody": "Quirky 以其他 SSH 用户连接该主机，或其服务器已重新安装，因此重新连接无法恢复此终端。请在设置中忘记此服务器，然后连接 SSH 主机以与其当前服务器配对。",
+            "serverReplacedButton": "打开服务器设置",
             "disconnectedTitle": "远程运行时已断开连接",
             "retryingBody": "Quirky 正在自动重试。如果连接恢复，此终端将恢复。",
             "disconnectedBody": "自动重试已停止。重新连接以恢复此终端会话。",
@@ -4219,6 +4232,10 @@
             "update_required": "Update required",
             "update_required_summary": "Quirky versions are not compatible",
             "update_required_explanation": "Update Quirky on this computer or on the server, then connect again.",
+            "open_settings": "打开设置…",
+            "server_replaced": "其他服务器",
+            "server_replaced_summary": "此主机现在运行的 Quirky 服务器与此电脑配对的不同",
+            "server_replaced_explanation": "Quirky 以其他 SSH 用户连接该主机，或其服务器已重新安装。请在 设置 › 远程 Quirky 服务器 中打开此服务器的 ⋯ 菜单并选择“忘记…”，然后连接 SSH 主机以与其当前服务器配对。",
             "repair": "Re-pair…"
           },
           "NativeChatResumeStatusSegment": {
@@ -5636,7 +5653,8 @@
           "failedUnnestWorkspace": "展开工作区失败",
           "groupRenameFailed": "重命名组失败",
           "groupRenameFailedDesc": "Quirky 无法与该群组的主持人确认新名称。重新连接后重新检查该组。",
-          "hostRepairRequired": "Re-pair required"
+          "hostRepairRequired": "Re-pair required",
+          "hostServerReplaced": "其他服务器：先忘记，再连接"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "取消",
@@ -8090,6 +8108,7 @@
           "serverRuntimeUnavailableDescription": "SSH 传输已连接，但 Quirky 运行时未应答。主机可能仍在运行。",
           "serverReconnecting": "重新连接",
           "accessRevoked": "{{value0}} no longer accepts this computer. Re-pair it with a new access link.",
+          "serverReplaced": "{{value0}} 不是此电脑配对的 Quirky 服务器：Quirky 以其他 SSH 用户连接该主机，或其服务器已重新安装。请在此处打开 ⋯ 菜单并选择“忘记…”，然后连接 SSH 主机以与其当前服务器配对。",
           "managedAccessRevoked": "{{value0}} 不再接受这台电脑，且 Quirky 无法通过 SSH 重新与其配对。请连接以重试。",
           "connectAccessRevoked": "{{value0}} 不再接受这台电脑。请连接以重试。",
           "repair": "Re-pair…",
@@ -12038,10 +12057,15 @@
           "updateFailedPrevious": "在其先前版本上运行 Quirky 服务器；更新失败。",
           "refusedBlocked": "此主机尚未设置 Quirky：主机上的某些因素阻止了迁移。",
           "refusedBlockedReason": "此主机尚未设置 Quirky。{{reason}}",
+          "refusedLeaveBehind": "此主机的部分已保存项目无法移到其 Quirky 服务器：{{items}}。选择“仍要迁移”将连接该主机，并将这些项目保留在此电脑上。",
+          "refusedLeaveBehindUnnamed": "此主机的部分已保存项目无法移到其 Quirky 服务器。选择“仍要迁移”将连接该主机，并将这些项目保留在此电脑上。",
           "unsupported": "此版本的 Quirky 不支持此主机（{{reason}}）。如需继续使用，请安装旧版本的 Quirky。",
           "unsupportedUnknown": "此版本的 Quirky 不支持此主机。如需继续使用，请安装旧版本的 Quirky。",
           "tunnelUnsupported": "此版本的 Quirky 不支持此主机：其 SSH 服务器不允许端口转发，Quirky 也无法通过 SSH 会话连接到其服务器。如需继续使用，请安装旧版本的 Quirky。",
           "setupRetry": "Quirky 无法在此主机上启动其服务器。请重新连接。",
+          "setupFreeHostSpace": "此主机的可用磁盘空间不足，Quirky 在启动服务器时无法为其数据保留备份。请释放主机上的空间，然后重新连接。",
+          "setupStopUnmanagedRuntime": "一个并非由此应用启动的 Quirky 服务器似乎仍在使用此主机的 Quirky 数据。请在主机上停止它，然后重新连接。设置 > SSH 主机中此主机的详细信息会列出其进程。",
+          "setupSeeDetails": "Quirky 无法在此主机上启动其服务器。原因见设置 > SSH 主机中此主机的详细信息。",
           "moveHeld": "由于无法确认服务器上的副本，Quirky 已暂停将此主机的项目迁移到主机上的 Quirky 服务器。没有任何数据丢失：在迁移完成之前，主机会保留其项目并保持锁定。重新连接即可继续。如果服务器无法恢复，请在“设置 > SSH 主机上的 Quirky”中停止或忘记它。",
           "olderTerminalsBridged": "此主机尚未设置 Quirky：由旧版本 Quirky 启动的终端仍在此主机的项目中运行。它们在这里仍可正常使用。请关闭它们或在主机上结束它们，然后重新连接。",
           "olderTerminalsUncounted": "由旧版本 Quirky 启动的终端仍在此主机上运行，且不会自行停止。请在该版本的 Quirky 中关闭它们，或在主机上结束它们，然后重新连接。",

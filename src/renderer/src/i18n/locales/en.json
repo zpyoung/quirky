@@ -1147,6 +1147,16 @@
               "searchFailed": "Unable to search with {{value0}}."
             }
           }
+        },
+        "ports": {
+          "serverPortForward": {
+            "updateServer": "Couldn't forward port {{port}} from {{host}}. Update Quirky on {{host}} and try again.",
+            "failed": "Couldn't forward port {{port}} from {{host}}. Check the connection and try again.",
+            "forwarded": "Forwarded port {{port}} from {{host}}",
+            "opened": "Opened {{address}} in your default browser.",
+            "otherMachine": "Couldn't forward port {{port}}: this workspace doesn't run on {{host}} itself.",
+            "useSshPorts": "Couldn't forward port {{port}} from {{host}}. Forward it in Ports, then try again."
+          }
         }
       },
       "worktree": {
@@ -3742,6 +3752,9 @@
             "retryingTitle": "Reconnecting to remote runtime",
             "pairingRefusedTitle": "This host no longer accepts this computer",
             "pairingRefusedBody": "Quirky couldn't pair with it again over SSH. Nothing on the host was stopped. Reconnect to try again.",
+            "serverReplacedTitle": "This host runs a different Quirky server",
+            "serverReplacedBody": "Quirky connects to the host as a different SSH user, or its server was reinstalled, so reconnecting can’t restore this terminal. Forget this server in Settings, then connect the SSH host to pair with its current server.",
+            "serverReplacedButton": "Open server settings",
             "disconnectedTitle": "Remote runtime disconnected",
             "retryingBody": "Quirky is retrying automatically. This terminal will resume if the connection returns.",
             "disconnectedBody": "Automatic retries stopped. Reconnect to resume this terminal session.",
@@ -4546,6 +4559,10 @@
             "update_required": "Update required",
             "update_required_summary": "Quirky versions are not compatible",
             "update_required_explanation": "Update Quirky on this computer or on the server, then connect again.",
+            "open_settings": "Open settings…",
+            "server_replaced": "Different server",
+            "server_replaced_summary": "This host now runs a different Quirky server than the one this computer paired with",
+            "server_replaced_explanation": "Quirky connects to the host as a different SSH user, or its server was reinstalled. In Settings › Remote Quirky Servers, open the ⋯ menu on this server and choose Forget…, then connect the SSH host to pair with its current server.",
             "repair": "Re-pair…"
           },
           "NativeChatResumeStatusSegment": {
@@ -6025,6 +6042,7 @@
           "sidebarRowMissing": "Target no longer exists",
           "failedUnnestWorkspace": "Failed to unnest workspace",
           "hostRepairRequired": "Re-pair required",
+          "hostServerReplaced": "Different server: forget it, then connect",
           "openLedger": "Open ledger",
           "openIssues": "Open issues"
         },
@@ -8501,6 +8519,7 @@
           "cloudVmWorkflow": "Cloud VM",
           "cloudVmWorkflowHelp": "Manage recipe-created cloud machines",
           "accessRevoked": "{{value0}} no longer accepts this computer. Re-pair it with a new access link.",
+          "serverReplaced": "{{value0}} is not the Quirky server this computer paired with: Quirky connects to the host as a different SSH user, or its server was reinstalled. Open the ⋯ menu here and choose Forget…, then connect the SSH host to pair with its current server.",
           "managedAccessRevoked": "{{value0}} no longer accepts this computer, and Quirky couldn't pair with it again over SSH. Connect to try again.",
           "connectAccessRevoked": "{{value0}} no longer accepts this computer. Connect to try again.",
           "repair": "Re-pair…",
@@ -12353,10 +12372,15 @@
           "updateFailedPrevious": "Runs Quirky’s server on its previous version; updating it failed.",
           "refusedBlocked": "Quirky isn’t set up on this host yet: something on the host stops the move.",
           "refusedBlockedReason": "Quirky isn’t set up on this host yet. {{reason}}",
+          "refusedLeaveBehind": "Some saved items for this host can’t move to its Quirky server: {{items}}. Move anyway connects the host and keeps them on this computer.",
+          "refusedLeaveBehindUnnamed": "Some saved items for this host can’t move to its Quirky server. Move anyway connects the host and keeps them on this computer.",
           "unsupported": "This host isn’t supported by this version of Quirky ({{reason}}). To keep using it, install an older version of Quirky.",
           "unsupportedUnknown": "This host isn’t supported by this version of Quirky. To keep using it, install an older version of Quirky.",
           "tunnelUnsupported": "This host isn’t supported by this version of Quirky: its SSH server doesn’t allow port forwarding, and Quirky couldn’t reach its server through the SSH session either. To keep using it, install an older version of Quirky.",
           "setupRetry": "Quirky couldn’t start its server on this host. Try connecting again.",
+          "setupFreeHostSpace": "This host doesn’t have enough free disk space for Quirky to keep a backup of its server data while starting it. Free up space on the host, then connect again.",
+          "setupStopUnmanagedRuntime": "A Quirky server this app didn’t start still appears to be using this host’s Quirky data. Stop it on the host, then connect again. This host’s Details, in Settings > SSH Hosts, names its process.",
+          "setupSeeDetails": "Quirky couldn’t start its server on this host. The cause is in this host’s Details, in Settings > SSH Hosts.",
           "moveHeld": "Quirky paused moving this host’s projects to its Quirky server because it couldn’t confirm the server’s copy. Nothing is lost: the host keeps its projects and stays locked until the move finishes. Connect again to resume. If the server can’t come back, stop or forget it in Settings > Quirky on your SSH hosts.",
           "olderTerminalsBridged": "Quirky isn’t set up on this host yet: terminals started by an older version of Quirky are still running in this host’s projects. They keep working here. Close them or end them on the host, then reconnect.",
           "olderTerminalsUncounted": "Terminals started by an older version of Quirky are still running on this host, and they don’t stop on their own. Close them in that version of Quirky or end them on the host, then reconnect.",

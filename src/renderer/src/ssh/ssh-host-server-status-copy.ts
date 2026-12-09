@@ -6,11 +6,15 @@ import type {
 } from '../../../shared/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { isWebClientLocation } from '@/lib/web-client-location'
+import { leaveBehindLine, REFUSAL_INLINE_CHARS, refusedLine } from './ssh-host-refused-move-copy'
 import { launchSessionEndedLine } from './ssh-host-launch-session-copy'
 import { bridgedTerminalsLine } from './ssh-host-bridged-terminals-copy'
 import { managedUpdateLine, withDetail } from './ssh-host-server-update-copy'
 import { blockedNodeDownload, nodeDownloadBlockedText } from './ssh-host-node-download-copy'
 import { settingUpLabel, sshHostServerReassurance } from './ssh-host-server-setup-copy'
+import { sshHostServerSetupRemedy } from '../../../shared/ssh-host-server-setup-remedy'
+import { sshHostSetupRemedyText } from './ssh-host-setup-remedy-copy'
 
 export type SshHostServerStatusLine = {
   text: string
@@ -191,13 +195,11 @@ function tunnelUnavailableLine(): SshHostServerStatusLine {
   }
 }
 
-function retryLine(): SshHostServerStatusLine {
+function setupStoppedLine(code: string | undefined): SshHostServerStatusLine {
+  const remedy = sshHostServerSetupRemedy(code)
   return {
-    tone: 'warning',
-    text: translate(
-      'auto.components.settings.sshHostServer.setupRetry',
-      'Quirky couldn’t start its server on this host. Try connecting again.'
-    )
+    tone: remedy === 'retry' || remedy === 'see-details' ? 'warning' : 'destructive',
+    text: sshHostSetupRemedyText(remedy)
   }
 }
 
@@ -244,33 +246,6 @@ function linkedProjectsLine(
   }
 }
 
-// A refusal can list every blocking tab; the whole text stays behind "Details".
-const REFUSAL_INLINE_CHARS = 280
-
-/** Names what refuses the move; main writes that reason, with the way out, in English. */
-function refusedLine(detail: string | undefined, inlineChars: number): SshHostServerStatusLine {
-  const reason = detail?.trim()
-  if (!reason) {
-    return {
-      tone: 'destructive',
-      text: translate(
-        'auto.components.settings.sshHostServer.refusedBlocked',
-        'Quirky isn’t set up on this host yet: something on the host stops the move.'
-      )
-    }
-  }
-  const inline = reason.length > inlineChars ? `${reason.slice(0, inlineChars).trimEnd()}…` : reason
-  return {
-    tone: 'destructive',
-    text: translate(
-      'auto.components.settings.sshHostServer.refusedBlockedReason',
-      'Quirky isn’t set up on this host yet. {{reason}}',
-      { reason: inline }
-    ),
-    detail: reason
-  }
-}
-
 function unservedLine(
   status: Extract<NonNullable<SshConnectionState['managedServer']>, { kind: 'relay' }>,
   refusalChars = REFUSAL_INLINE_CHARS
@@ -304,7 +279,10 @@ function unservedLine(
     case 'source_changed':
       return sourceChangedLine()
     case 'refused':
-      return refusedLine(status.detail, refusalChars)
+      // Web clients can't run this desktop's Move anyway, so they keep main's reason.
+      return status.canLeaveBehind && !isWebClientLocation()
+        ? leaveBehindLine(status.detail, refusalChars)
+        : refusedLine(status.detail, refusalChars)
     case 'deferred':
     case 'failed': {
       const blocked = blockedNodeDownload(status)
@@ -315,7 +293,7 @@ function unservedLine(
             ? heldMoveLine()
             : status.contactLost
               ? contactLostLine()
-              : retryLine()),
+              : setupStoppedLine(status.code)),
         ...withDetail(status.detail)
       }
     }

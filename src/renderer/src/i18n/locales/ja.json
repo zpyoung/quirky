@@ -888,6 +888,16 @@
               "searchFailed": "{{value0}} で検索できませんでした。"
             }
           }
+        },
+        "ports": {
+          "serverPortForward": {
+            "updateServer": "{{host}} のポート {{port}} を転送できませんでした。{{host}} の Quirky を更新してからもう一度お試しください。",
+            "failed": "{{host}} のポート {{port}} を転送できませんでした。接続を確認してもう一度お試しください。",
+            "forwarded": "{{host}} のポート {{port}} を転送しました",
+            "opened": "{{address}} を既定のブラウザで開きました。",
+            "otherMachine": "ポート {{port}} を転送できませんでした。このワークスペースは {{host}} 自体では動作していません。",
+            "useSshPorts": "{{host}} のポート {{port}} を転送できませんでした。「ポート」で転送してからもう一度お試しください。"
+          }
         }
       },
       "worktree": {
@@ -3411,6 +3421,9 @@
             "retryingTitle": "リモートランタイムに再接続中",
             "pairingRefusedTitle": "このホストはこのコンピューターを受け付けなくなりました",
             "pairingRefusedBody": "Quirky は SSH 経由で再ペアリングできませんでした。ホスト上では何も停止していません。再接続してもう一度お試しください。",
+            "serverReplacedTitle": "このホストは別の Quirky サーバーを実行しています",
+            "serverReplacedBody": "Quirky が別の SSH ユーザーとしてホストに接続しているか、サーバーが再インストールされたため、再接続ではこのターミナルを復元できません。設定でこのサーバーを削除してから SSH ホストに接続し、現在のサーバーとペアリングしてください。",
+            "serverReplacedButton": "サーバー設定を開く",
             "disconnectedTitle": "リモートランタイムが切断されました",
             "retryingBody": "Quirky は自動的に再試行します。接続が復元されると、このターミナルが再開されます。",
             "disconnectedBody": "自動再試行が停止しました。このターミナルセッションを再開するには再接続してください。",
@@ -4219,6 +4232,10 @@
             "update_required": "Update required",
             "update_required_summary": "Quirky versions are not compatible",
             "update_required_explanation": "Update Quirky on this computer or on the server, then connect again.",
+            "open_settings": "設定を開く…",
+            "server_replaced": "別のサーバー",
+            "server_replaced_summary": "このホストは、このコンピューターがペアリングした Quirky サーバーとは別のサーバーを実行しています",
+            "server_replaced_explanation": "Quirky が別の SSH ユーザーとしてホストに接続しているか、サーバーが再インストールされました。設定 › リモート Quirky サーバーでこのサーバーの ⋯ メニューを開き「削除…」を選び、SSH ホストに接続して現在のサーバーとペアリングしてください。",
             "repair": "Re-pair…"
           },
           "NativeChatResumeStatusSegment": {
@@ -5636,7 +5653,8 @@
           "failedUnnestWorkspace": "ワークスペースの展開に失敗しました",
           "groupRenameFailed": "グループ名の変更に失敗しました",
           "groupRenameFailedDesc": "Quirky はグループのホストに新規名前を確認できませんでした。再接続後、グループを再確認してください。",
-          "hostRepairRequired": "Re-pair required"
+          "hostRepairRequired": "Re-pair required",
+          "hostServerReplaced": "別のサーバー: 削除してから接続"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "キャンセル",
@@ -8127,6 +8145,7 @@
           "serverRuntimeUnavailableDescription": "SSH トランスポートは接続されていますが、Quirky ランタイムが応答しませんでした。ホストがまだ実行中の可能性があります。",
           "serverReconnecting": "再接続中",
           "accessRevoked": "{{value0}} no longer accepts this computer. Re-pair it with a new access link.",
+          "serverReplaced": "{{value0}} は、このコンピューターがペアリングした Quirky サーバーではありません。Quirky が別の SSH ユーザーとしてホストに接続しているか、サーバーが再インストールされました。ここで ⋯ メニューを開いて「削除…」を選び、SSH ホストに接続して現在のサーバーとペアリングしてください。",
           "managedAccessRevoked": "{{value0}} はこのコンピューターを受け付けなくなり、Quirky は SSH 経由で再ペアリングできませんでした。接続してもう一度お試しください。",
           "connectAccessRevoked": "{{value0}} はこのコンピューターを受け付けなくなりました。接続してもう一度お試しください。",
           "repair": "Re-pair…",
@@ -12024,10 +12043,15 @@
           "updateFailedPrevious": "Quirky サーバーを以前のバージョンで実行しています。更新に失敗しました。",
           "refusedBlocked": "このホストにはまだ Quirky がセットアップされていません: ホスト上の何かが移動を妨げています。",
           "refusedBlockedReason": "このホストにはまだ Quirky がセットアップされていません。{{reason}}",
+          "refusedLeaveBehind": "このホストの保存済み項目の一部は Quirky サーバーに移せません: {{items}}。「それでも移行」を選ぶとホストに接続し、これらはこのコンピューターに残ります。",
+          "refusedLeaveBehindUnnamed": "このホストの保存済み項目の一部は Quirky サーバーに移せません。「それでも移行」を選ぶとホストに接続し、これらはこのコンピューターに残ります。",
           "unsupported": "このバージョンの Quirky はこのホストをサポートしていません（{{reason}}）。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",
           "unsupportedUnknown": "このバージョンの Quirky はこのホストをサポートしていません。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",
           "tunnelUnsupported": "このバージョンの Quirky はこのホストをサポートしていません。ホストの SSH サーバーがポート転送を許可しておらず、SSH セッション経由でも Quirky のサーバーに接続できませんでした。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",
           "setupRetry": "Quirky はこのホストでサーバーを起動できませんでした。もう一度接続してください。",
+          "setupFreeHostSpace": "このホストには、Quirky がサーバーの起動中にサーバーデータのバックアップを保持するための十分な空きディスク容量がありません。ホストの空き容量を増やしてから、もう一度接続してください。",
+          "setupStopUnmanagedRuntime": "このアプリが起動していない Quirky サーバーが、このホストの Quirky データをまだ使用しているようです。ホスト上で停止してから、もう一度接続してください。設定 > SSH ホストのこのホストの詳細に、そのプロセスが表示されます。",
+          "setupSeeDetails": "Quirky はこのホストでサーバーを起動できませんでした。原因は、設定 > SSH ホストのこのホストの詳細に表示されます。",
           "moveHeld": "サーバー側のコピーを確認できなかったため、Quirky はこのホストのプロジェクトをホスト上の Quirky サーバーへ移動する処理を一時停止しました。データは失われていません。移動が完了するまで、ホストはプロジェクトを保持したままロックされます。再接続すると再開します。サーバーが復帰できない場合は、設定 > SSH ホスト上の Quirky で停止するか登録を解除してください。",
           "olderTerminalsBridged": "このホストにはまだ Quirky がセットアップされていません。以前のバージョンの Quirky で開始されたターミナルがこのホストのプロジェクトでまだ実行中です。ターミナルはここで引き続き使えます。閉じるかホスト上で終了してから再接続してください。",
           "olderTerminalsUncounted": "以前のバージョンの Quirky で開始されたターミナルがこのホストでまだ実行中で、自動では終了しません。そのバージョンの Quirky で閉じるか、ホスト上で終了してから再接続してください。",

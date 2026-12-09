@@ -15,6 +15,7 @@ import { canMoveSshHostAnyway, SshHostMoveAnywayDialog } from './SshHostMoveAnyw
 import { canRestartSshHostServer, SshHostRestartServerDialog } from './SshHostRestartServerAction'
 import { canRecoverSshHostServer, SshHostRecoverServerDialog } from './SshHostRecoverServerAction'
 import { Button } from '../ui/button'
+import { isSshTargetConnecting } from './ssh-target-action-state'
 import { getManagedQuirkydApi } from './use-managed-server-catalog'
 
 export type SshTargetServerDialog =
@@ -59,6 +60,18 @@ export function SshTargetServerStatusLine({
         targetLabel={target.label}
         status={state?.managedServer}
       />
+      {onOpenDialog && canMoveSshHostAnyway(state?.managedServer) ? (
+        <Button
+          type="button"
+          size="xs"
+          variant="default"
+          // a connect in flight may clear the refusal; a click would start a second one
+          disabled={state ? isSshTargetConnecting(state.status) : false}
+          onClick={() => onOpenDialog('move-anyway')}
+        >
+          {translate('auto.components.settings.moveAnyway.action', 'Move anyway…')}
+        </Button>
+      ) : null}
       {onOpenDialog && canRecoverSshHostServer(state?.managedServer) ? (
         <Button type="button" size="xs" variant="outline" onClick={() => onOpenDialog('recover')}>
           {translate('auto.components.settings.recoverServer.action', 'Recover server…')}

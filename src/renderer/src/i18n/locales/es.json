@@ -887,6 +887,16 @@
               "searchFailed": "No se pudo buscar con {{value0}}."
             }
           }
+        },
+        "ports": {
+          "serverPortForward": {
+            "updateServer": "No se pudo reenviar el puerto {{port}} desde {{host}}. Actualiza Quirky en {{host}} e inténtalo de nuevo.",
+            "failed": "No se pudo reenviar el puerto {{port}} desde {{host}}. Comprueba la conexión e inténtalo de nuevo.",
+            "forwarded": "Puerto {{port}} de {{host}} reenviado",
+            "opened": "Se abrió {{address}} en tu navegador predeterminado.",
+            "otherMachine": "No se pudo reenviar el puerto {{port}}: este espacio de trabajo no se ejecuta en {{host}}.",
+            "useSshPorts": "No se pudo reenviar el puerto {{port}} desde {{host}}. Reenvíalo en Puertos e inténtalo de nuevo."
+          }
         }
       },
       "worktree": {
@@ -3406,6 +3416,9 @@
             "retryingTitle": "Reconnecting to remote runtime",
             "pairingRefusedTitle": "Este host ya no acepta este equipo",
             "pairingRefusedBody": "Quirky no pudo volver a emparejarse con él por SSH. No se detuvo nada en el host. Vuelve a conectar para intentarlo de nuevo.",
+            "serverReplacedTitle": "Este host ejecuta otro servidor de Quirky",
+            "serverReplacedBody": "Quirky se conecta al host como otro usuario SSH, o se reinstaló su servidor, así que reconectar no puede restaurar este terminal. Olvida este servidor en Ajustes y luego conecta el host SSH para emparejarte con su servidor actual.",
+            "serverReplacedButton": "Abrir ajustes del servidor",
             "disconnectedTitle": "Remote runtime disconnected",
             "retryingBody": "Quirky está reintentando automáticamente. Este terminal se reanudará si vuelve la conexión.",
             "disconnectedBody": "Automatic retries stopped. Reconnect to resume this terminal session.",
@@ -4239,6 +4252,10 @@
             "update_required": "Update required",
             "update_required_summary": "Quirky versions are not compatible",
             "update_required_explanation": "Update Quirky on this computer or on the server, then connect again.",
+            "open_settings": "Abrir ajustes…",
+            "server_replaced": "Otro servidor",
+            "server_replaced_summary": "Este host ahora ejecuta otro servidor de Quirky distinto del que emparejó este equipo",
+            "server_replaced_explanation": "Quirky se conecta al host como otro usuario SSH, o se reinstaló su servidor. En Ajustes › Servidores Quirky remotos, abre el menú ⋯ de este servidor y elige Olvidar…; luego conecta el host SSH para emparejarte con su servidor actual.",
             "repair": "Re-pair…"
           },
           "provider": {
@@ -5650,7 +5667,8 @@
           "failedUnnestWorkspace": "Error al expandir el espacio de trabajo",
           "groupRenameFailed": "No se pudo cambiar el nombre del grupo",
           "groupRenameFailedDesc": "Quirky no pudo confirmar el nuevo nombre con el anfitrión del grupo. Vuelva a verificar el grupo después de volver a conectarse.",
-          "hostRepairRequired": "Re-pair required"
+          "hostRepairRequired": "Re-pair required",
+          "hostServerReplaced": "Otro servidor: olvídalo y conecta"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "Cancelar",
@@ -8100,6 +8118,7 @@
           "serverRuntimeUnavailableDescription": "El transporte SSH está conectado, pero el tiempo de ejecución de Quirky no respondió. Es posible que el host todavía esté ejecutándose.",
           "serverReconnecting": "Reconectando",
           "accessRevoked": "{{value0}} no longer accepts this computer. Re-pair it with a new access link.",
+          "serverReplaced": "{{value0}} no es el servidor de Quirky con el que se emparejó este equipo: Quirky se conecta al host como otro usuario SSH, o se reinstaló su servidor. Abre aquí el menú ⋯ y elige Olvidar…; luego conecta el host SSH para emparejarte con su servidor actual.",
           "managedAccessRevoked": "{{value0}} ya no acepta este equipo y Quirky no pudo volver a emparejarse con él por SSH. Conéctate para intentarlo de nuevo.",
           "connectAccessRevoked": "{{value0}} ya no acepta este equipo. Conéctate para intentarlo de nuevo.",
           "repair": "Re-pair…",
@@ -12019,10 +12038,15 @@
           "updateFailedPrevious": "Ejecuta el servidor de Quirky en su versión anterior; no se pudo actualizar.",
           "refusedBlocked": "Quirky aún no está configurado en este host: algo en el host impide el traslado.",
           "refusedBlockedReason": "Quirky aún no está configurado en este host. {{reason}}",
+          "refusedLeaveBehind": "Algunos elementos guardados de este host no se pueden mover a su servidor de Quirky: {{items}}. «Mover de todos modos» conecta el host y los conserva en este equipo.",
+          "refusedLeaveBehindUnnamed": "Algunos elementos guardados de este host no se pueden mover a su servidor de Quirky. «Mover de todos modos» conecta el host y los conserva en este equipo.",
           "unsupported": "Esta versión de Quirky no admite este host ({{reason}}). Para seguir usándolo, instala una versión anterior de Quirky.",
           "unsupportedUnknown": "Esta versión de Quirky no admite este host. Para seguir usándolo, instala una versión anterior de Quirky.",
           "tunnelUnsupported": "Esta versión de Quirky no admite este host: su servidor SSH no permite el reenvío de puertos y Quirky tampoco pudo llegar a su servidor a través de la sesión SSH. Para seguir usándolo, instala una versión anterior de Quirky.",
           "setupRetry": "Quirky no pudo iniciar su servidor en este host. Intenta conectarte de nuevo.",
+          "setupFreeHostSpace": "Este host no tiene suficiente espacio libre en disco para que Quirky conserve una copia de seguridad de los datos de su servidor mientras lo inicia. Libera espacio en el host y vuelve a conectarte.",
+          "setupStopUnmanagedRuntime": "Un servidor de Quirky que esta app no inició parece seguir usando los datos de Quirky de este host. Deténlo en el host y vuelve a conectarte. Los Detalles de este host, en Ajustes > Hosts SSH, indican su proceso.",
+          "setupSeeDetails": "Quirky no pudo iniciar su servidor en este host. La causa está en los Detalles de este host, en Ajustes > Hosts SSH.",
           "moveHeld": "Quirky pausó el traslado de los proyectos de este host al servidor de Quirky del host porque no pudo confirmar la copia del servidor. No se pierde nada: el host conserva sus proyectos y queda bloqueado hasta que termine el traslado. Conéctate de nuevo para reanudarlo. Si el servidor no puede volver, detenlo u olvídalo en Ajustes > Quirky en tus hosts SSH.",
           "olderTerminalsBridged": "Quirky aún no está configurado en este host: los terminales iniciados por una versión anterior de Quirky siguen ejecutándose en los proyectos de este host. Siguen funcionando aquí. Ciérralos o termínalos en el host y vuelve a conectarte.",
           "olderTerminalsUncounted": "Los terminales iniciados por una versión anterior de Quirky siguen ejecutándose en este host y no se detienen solos. Ciérralos en esa versión de Quirky o termínalos en el host y vuelve a conectarte.",
