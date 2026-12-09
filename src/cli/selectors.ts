@@ -7,10 +7,12 @@ import {
 import { parseWslUncPath } from '../shared/wsl-paths'
 import type { RuntimeClient } from './runtime-client'
 import { RuntimeClientError } from './runtime/types'
+import { isLaunchedByAnotherRuntime } from './runtime/runtime-source-fence'
 import { getOptionalStringFlag, getPresentStringFlag, getRequiredStringFlag } from './flags'
 import {
   getCallerExecutionHostId,
   resolveCallerPaneWorktreeSelector,
+  selectCallerTerminalWorkspace,
   selectEnclosingWorktreeSelectionOnHost,
   type HostScopedWorktreeSelection
 } from './caller-host-worktree-selection'
@@ -125,7 +127,8 @@ export async function resolveCurrentWorktreeSelection(
   const selection = selectEnclosingWorktreeSelectionOnHost(
     worktrees.result.worktrees,
     cwd,
-    getCallerExecutionHostId()
+    getCallerExecutionHostId(),
+    process.env.QUIRKY_WORKTREE_ID
   )
   if (!selection) {
     throw new RuntimeClientError(
@@ -188,13 +191,24 @@ export async function getBrowserWorktreeSelector(
   if (client.isRemote) {
     return undefined
   }
-  // Default: auto-resolve from cwd
-  try {
-    return await resolveCurrentWorktreeSelector(cwd, client)
-  } catch {
-    // Not inside a managed worktree — no filter
+  const catalog = await client
+    .call<RuntimeWorktreeListResult>('worktree.list', { limit: 10_000 })
+    .then((response) => response.result.worktrees)
+    .catch(() => undefined)
+  if (!catalog) {
     return undefined
   }
+  const hostId = getCallerExecutionHostId()
+  const enclosing = selectEnclosingWorktreeSelectionOnHost(
+    catalog,
+    cwd,
+    hostId,
+    process.env.QUIRKY_WORKTREE_ID
+  )
+  if (enclosing || isLaunchedByAnotherRuntime(process.env, client.userDataPath)) {
+    return enclosing?.selector
+  }
+  return selectCallerTerminalWorkspace(catalog, hostId)
 }
 
 // Why: mirrors browser's implicit active-tab targeting. When --terminal is
