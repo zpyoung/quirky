@@ -28,6 +28,7 @@ import {
 } from './emulator-screen-gesture'
 import { PhoneHardwareButtons } from './emulator-phone-hardware-buttons'
 import { EmulatorScreenSurface } from './emulator-screen-surface'
+import { scrcpyDeviceIdFromStreamUrl } from './emulator-scrcpy-stream-url'
 import { useEmulatorControlStream } from './use-emulator-control-stream'
 import { useEmulatorPaneSize } from './use-emulator-pane-size'
 import { useEmulatorScreenKeyboard } from './use-emulator-screen-keyboard'
@@ -87,7 +88,7 @@ export function EmulatorDeviceFrame({
   const canInteract = isLive && !loading && !streamError
   const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
   const { cancelKeyboardFrames, reportedOrientation, sendKeyboardFrames, sendTouch } =
-    useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId)
+    useEmulatorControlStream(wsUrl, canInteract)
   const visualStreamGeometry = useMemo(
     () => resolveVisualStreamGeometry(streamSize, visualOrientation, reportedOrientation),
     [reportedOrientation, streamSize, visualOrientation]
