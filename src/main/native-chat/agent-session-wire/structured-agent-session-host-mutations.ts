@@ -12,6 +12,8 @@ import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-ses
 import { latestNativeChatUsageLimitCut } from '../../../shared/native-chat-usage-limit-cut'
 import { refuse } from '../../../shared/agent-session-wire'
 import { createStructuredAgentSessionOperationId } from '../../../shared/structured-agent-session-mutation'
+import type { AgentSessionRewindUndoParams } from '../../../shared/agent-session-rewind'
+import { undoStructuredAgentSessionRewind } from './structured-rewind-undo'
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/structured-agent-session-send-mutation'
 import { contextStructuredAgentSessionCurrentWork } from './structured-agent-session-current-work'
 import { shouldQueueStructuredAgentSessionSend } from './structured-agent-session-queued-messages'
@@ -280,6 +282,10 @@ export function structuredAgentSessionMutationDelegates(
       sessionId: string,
       reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
     ) => readStructuredAgentSessionOptions(context(), sessionId, reader),
+    undoRewind: (params: AgentSessionRewindUndoParams) => {
+      const ctx = context()
+      return undoStructuredAgentSessionRewind(ctx, ctx.attachContext(), params)
+    },
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>
       settleStructuredAgentSessionLateDispatch(context(), input)
   }

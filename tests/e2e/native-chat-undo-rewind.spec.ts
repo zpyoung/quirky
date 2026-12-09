@@ -1,0 +1,53 @@
+import { expect } from './helpers/quirky-app'
+import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
+import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
+import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
+
+test('restores a transcript after a rewind and a window reload', async ({
+  quirkyPage: page,
+  claudeStub
+}) => {
+  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
+  await waitForSessionReady(page)
+  const worktreeId = await waitForActiveWorktree(page)
+  await page.evaluate(async (command) => {
+    await window.__store?.getState().updateSettings({
+      defaultTuiAgent: 'claude',
+      agentCmdOverrides: { claude: command }
+    })
+  }, buildFakeAgentCommandOverride(claudeStub.command))
+  const sessionId = await createChatOnHost(page, worktreeId)
+  const readTabId = () =>
+    page.evaluate(
+      ({ worktreeId, sessionId }) =>
+        window.__store
+          ?.getState()
+          .unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.entityId === sessionId)?.id,
+      { worktreeId, sessionId }
+    )
+  await expect.poll(readTabId, { timeout: 30_000 }).toBeTruthy()
+  const tab = page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTabId()}"]`)
+  await tab.click()
+  const chat = chatView(page)
+  await chatComposer(chat).click()
+  await page.keyboard.type('A turn to restore')
+  await chatSendButton(chat).click()
+  const reply = chat.getByText('Stub reply.', { exact: true })
+  await expect(reply).toBeVisible({ timeout: 30_000 })
+  await expect(chatStopButton(chat)).toHaveCount(0)
+  const prompt = chat.getByText('A turn to restore', { exact: true })
+  await prompt.hover()
+  await chat.getByRole('button', { name: 'Rewind to here', exact: true }).click()
+  await page.getByRole('button', { name: 'Rewind', exact: true }).click()
+  await expect(reply).toHaveCount(0)
+
+  await page.reload()
+  await waitForSessionReady(page)
+  await tab.click()
+  const undo = chat.getByRole('button', { name: 'Undo chat rewind' })
+  await undo.click({ timeout: 30_000 })
+  await expect(prompt).toBeVisible({ timeout: 30_000 })
+  await expect(reply).toBeVisible()
+  await expect(undo).toHaveCount(0)
+})
