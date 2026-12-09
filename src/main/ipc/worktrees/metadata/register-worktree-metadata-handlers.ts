@@ -90,9 +90,7 @@ export function registerWorktreeMetadataHandlers(context: WorktreeIpcContext): v
         ...(args.diffCommentChanges
           ? {
               diffComments: applyDiffCommentChanges(
-                store.getWorktreeMetaForHost
-                  ? qualifiedMeta?.diffComments
-                  : existingMeta?.diffComments,
+                qualifiedMeta?.diffComments,
                 DiffCommentChangesSchema.parse(args.diffCommentChanges)
               )
             }
