@@ -22,13 +22,32 @@ export const DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY =
 /** Older desktops drop the attachment on methods outside their allowlist. */
 export const DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY =
   'browser.desktopBridge.tab-annotations.v1'
+export const DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY = 'browser.desktopBridge.page-tools.v1'
+
+const PAGE_TOOLS_METHODS = [
+  'browser.pdf',
+  'browser.network',
+  'browser.setDevice',
+  'browser.setMedia',
+  'browser.setOffline',
+  'browser.geolocation',
+  'browser.storage.local.get',
+  'browser.storage.local.set',
+  'browser.storage.local.clear',
+  'browser.storage.session.get',
+  'browser.storage.session.set',
+  'browser.storage.session.clear'
+] as const
 
 export const DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES: Readonly<
   Record<string, string | undefined>
 > = {
   'browser.tabAnnotations': DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
   'browser.upload': DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY,
-  'browser.download': DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY
+  'browser.download': DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY,
+  ...Object.fromEntries(
+    PAGE_TOOLS_METHODS.map((method) => [method, DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY])
+  )
 }
 
 export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE = 'desktop_browser_bridge_unavailable'
@@ -42,8 +61,8 @@ export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE = `No Quirky desktop is 
 
 /**
  * The only commands a host may run on the desktop browser. Narrower than the relay bridge before
- * 1.4.225: uploads and downloads move the host's files via staging, never the desktop's. Raw
- * agent-browser, PDF, desktop clipboard, cookies/headers, profiles and certificate overrides are excluded.
+ * 1.4.225: file exchanges are staged. Raw agent-browser, desktop clipboard, cookies,
+ * request headers, profiles and certificate overrides are excluded.
  */
 export const DESKTOP_BROWSER_BRIDGE_METHODS: ReadonlySet<string> = new Set([
   'browser.tabList',
@@ -91,7 +110,8 @@ export const DESKTOP_BROWSER_BRIDGE_METHODS: ReadonlySet<string> = new Set([
   'browser.dialogAccept',
   'browser.dialogDismiss',
   'browser.upload',
-  'browser.download'
+  'browser.download',
+  ...PAGE_TOOLS_METHODS
 ])
 
 /** Main asks the renderer, which owns the workspace-to-host map, what a host may reach. */

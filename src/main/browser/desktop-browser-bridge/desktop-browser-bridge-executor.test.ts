@@ -196,14 +196,12 @@ describe('executeDesktopBrowserBridgeRequest', () => {
   it.each([
     'browser.cookie.get',
     'browser.cookie.set',
-    'browser.pdf',
     'browser.exec',
     'browser.clipboardRead',
     'browser.clipboardWrite',
     'browser.profileImportFromBrowser',
     'browser.tabSetProfile',
     'browser.certificate.proceed',
-    'browser.storage.local.get',
     'browser.setCredentials',
     'browser.clientHost.attach',
     'terminal.send',
@@ -228,7 +226,7 @@ describe('executeDesktopBrowserBridgeRequest', () => {
     expect(dispatched).toEqual([])
   })
 
-  it('keeps explicit tab focus without taking the host’s chosen profile, group or page id', async () => {
+  it('keeps explicit tab focus without taking the host’s chosen group or page id', async () => {
     const { value, dispatched } = deps()
 
     await executeDesktopBrowserBridgeRequest(
@@ -239,7 +237,6 @@ describe('executeDesktopBrowserBridgeRequest', () => {
           url: 'https://example.com',
           worktree: `id:${HOST_WORKSPACE}`,
           page: 'local-page',
-          profileId: 'work-profile',
           targetGroupId: 'local-group',
           activate: true,
           navigation: 'caller',
@@ -256,21 +253,24 @@ describe('executeDesktopBrowserBridgeRequest', () => {
     })
   })
 
-  it('refuses a split rather than opening a plain tab the host did not ask for', async () => {
-    const { value, dispatched } = deps()
+  it.each([{ split: 'right' }, { profileId: 'work-profile' }])(
+    'refuses a tab placement request the host cannot control: %j',
+    async (placement) => {
+      const { value, dispatched } = deps()
 
-    const outcome = await executeDesktopBrowserBridgeRequest(
-      request({
-        method: 'browser.tabCreate',
-        workspaceId: HOST_WORKSPACE,
-        params: { url: 'https://example.com', worktree: `id:${HOST_WORKSPACE}`, split: 'right' }
-      }),
-      value
-    )
+      const outcome = await executeDesktopBrowserBridgeRequest(
+        request({
+          method: 'browser.tabCreate',
+          workspaceId: HOST_WORKSPACE,
+          params: { url: 'https://example.com', worktree: `id:${HOST_WORKSPACE}`, ...placement }
+        }),
+        value
+      )
 
-    expect(outcome).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-    expect(dispatched).toEqual([])
-  })
+      expect(outcome).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+      expect(dispatched).toEqual([])
+    }
+  )
 
   it('returns the desktop’s own error unchanged and audits the failure', async () => {
     const { value, audit } = deps({

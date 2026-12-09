@@ -58,14 +58,8 @@ export type DesktopBrowserBridgeExecutorDeps = {
   audit(entry: DesktopBrowserBridgeAuditEntry): void
 }
 
-// A host cannot pick the desktop's page id, tab group or browser profile.
-const TAB_CREATE_STRIPPED_PARAMS = [
-  'page',
-  'profileId',
-  'placement',
-  'targetGroupId',
-  'navigation'
-] as const
+// The desktop owns page identity and placement.
+const TAB_CREATE_STRIPPED_PARAMS = ['page', 'placement', 'targetGroupId', 'navigation'] as const
 
 class BridgeRefusal extends Error {
   constructor(
@@ -182,6 +176,12 @@ async function scopeRequest(
       throw new BridgeRefusal(
         'invalid_argument',
         'tab create --split is not available from an SSH host; the desktop decides where its tabs open.'
+      )
+    }
+    if (params.profileId !== undefined) {
+      throw new BridgeRefusal(
+        'invalid_argument',
+        'Drop --profile or open the tab on the desktop. The desktop chooses the profile for tabs an SSH host opens.'
       )
     }
     for (const key of TAB_CREATE_STRIPPED_PARAMS) {

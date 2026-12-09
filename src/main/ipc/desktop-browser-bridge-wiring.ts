@@ -8,6 +8,7 @@ import { app, webContents, type BrowserWindow } from 'electron'
 import {
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
@@ -60,7 +61,7 @@ export function listDesktopBrowserBridgeCandidates(
   connections: Pick<SshConnectionManager, 'getState'> | null
 ): DesktopBrowserBridgeCandidate[] {
   const candidates: DesktopBrowserBridgeCandidate[] = []
-  for (const target of getSshTargetRegistryStore()?.listTargets() ?? []) {
+  for (const target of getSshTargetRegistryStore()?.getQuirkydRuntimeClaims().listTargets() ?? []) {
     if (!isRemoteCliControlAllowed(target)) {
       continue
     }
@@ -144,6 +145,7 @@ export function installDesktopBrowserBridge(options: {
             DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
             DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY

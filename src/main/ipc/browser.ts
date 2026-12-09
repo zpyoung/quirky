@@ -134,8 +134,7 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
       const { requireLocalSshBrowserRouteTarget } =
         await import('../browser/local-ssh-browser-route')
       requireLocalSshBrowserRouteTarget(
-        getSshConnectionStore()?.listTargets(),
-        args.targetId,
+        getSshConnectionStore()?.getTarget(args.targetId),
         args.expectedSshTargetGeneration
       )
       const { prepareLocalSshBrowserPartition } =

@@ -4,6 +4,10 @@ import type {
   BrowserUserAgentMode
 } from '../../shared/browser-user-agent-mode'
 import { BROWSER_IDENTITY_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
+import {
+  DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+  DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY
+} from '../../shared/desktop-browser-bridge-protocol'
 import type { RuntimeStatus } from '../../shared/runtime-types'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import { getRequiredStringFlag } from '../flags'
@@ -13,6 +17,12 @@ import { RuntimeClientError } from '../runtime-client'
 async function assertBrowserIdentitySupported({ client }: HandlerContext): Promise<void> {
   const status = await client.call<RuntimeStatus>('status.get')
   if (!status.result.capabilities?.includes(BROWSER_IDENTITY_RUNTIME_CAPABILITY)) {
+    if (status.result.capabilities?.includes(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)) {
+      throw new RuntimeClientError(
+        DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+        'Browser identity belongs to the Quirky desktop. Change it there in Settings › Browser.'
+      )
+    }
     throw new RuntimeClientError(
       'incompatible_runtime',
       'The running Quirky runtime does not support browser identity management. Update or restart Quirky and try again.'

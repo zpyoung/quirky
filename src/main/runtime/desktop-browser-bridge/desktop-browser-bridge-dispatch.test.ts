@@ -272,9 +272,9 @@ describe('desktop browser bridge on quirkyd', () => {
     ).resolves.toMatchObject({ ok: true, result: { browserPageId: 'paired-host-page' } })
   })
 
-  it('never forwards a command outside the allowlist', async () => {
+  it('refuses a command outside the allowlist even if the host has its own browser', async () => {
     setDesktopBrowserBridgeHostEnabled(true)
-    const { runtime } = quirkydRuntime()
+    const { runtime } = quirkydRuntime({ localBrowser: true })
     const dispatcher = new RpcDispatcher({ runtime, methods: METHODS })
     const { events } = await attachDesktop(dispatcher)
 

@@ -60,15 +60,18 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     )
   }
   if (!forwarded) {
-    if (options.localBrowserAvailable) {
-      return { handled: false }
-    }
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
-      `${method} is not available from an SSH host. The desktop browser accepts navigation, page reading and input commands only.`
+      `${method} cannot run from an SSH host while a desktop shares its browser. Nothing ran in the host browser.`
     )
   }
   const params: Record<string, unknown> = isRecord(options.params) ? { ...options.params } : {}
+  if (forwardedMethod === 'browser.tabCreate' && params.profileId !== undefined) {
+    throw new BrowserError(
+      'invalid_argument',
+      'Drop --profile or open the tab on the desktop. The desktop chooses the profile for tabs an SSH host opens.'
+    )
+  }
   if (forwardedMethod === 'browser.tabCreate' && params.placement !== undefined) {
     throw new BrowserError(
       'invalid_argument',
@@ -105,7 +108,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
         ? 'The Quirky desktop sharing its browser cannot select a new tab. Update that desktop or drop --focus.'
         : forwardedMethod === 'browser.tabAnnotations'
           ? 'The Quirky desktop sharing its browser cannot read tab notes. Update Quirky on that desktop.'
-          : 'The Quirky desktop sharing its browser cannot exchange files with this host. Update that desktop.'
+          : `The Quirky desktop sharing its browser cannot run ${method} for this host. Update that desktop.`
     )
   }
   const result = await options.registry.forward(
