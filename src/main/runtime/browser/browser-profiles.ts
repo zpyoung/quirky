@@ -208,6 +208,10 @@ export class RuntimeBrowserProfiles {
         `Browser profile ${params.profileId} was not found`
       )
     }
+    // Deleted while the source resolved: the copy would mount in a retired partition.
+    if (!browserSessionRegistry.getProfile(profile.id)) {
+      throw new BrowserError('invalid_argument', `Browser profile ${profile.id} was not found`)
+    }
     const created = await createBrowserTabInRenderer(
       this.host,
       sourceTab.url,
