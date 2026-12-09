@@ -82,6 +82,8 @@ type BrowserToolbarMenuDropdownProps = {
   overflow: BrowserChromeOverflowMenuProps
 }
 
+function ignoreImportPickerOpenChange(): void {}
+
 export function BrowserToolbarMenuDropdown({
   browserPageId,
   menuOpen,
@@ -97,7 +99,7 @@ export function BrowserToolbarMenuDropdown({
   detectedBrowsersLoaded = true,
   pageRoute = null,
   importPickerOpen = false,
-  onImportPickerOpenChange = () => {},
+  onImportPickerOpenChange = ignoreImportPickerOpenChange,
   onFetchDetectedBrowsers,
   browserSessionImportState,
   onImportFromBrowser,
