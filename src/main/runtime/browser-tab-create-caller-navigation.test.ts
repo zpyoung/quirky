@@ -128,6 +128,7 @@ function createPairedRuntime() {
         { browserPageId: 'page-new', index: 2, url: 'about:blank', title: 'New', active: false }
       ]
     })),
+    getRemoteTabFaviconUrl: () => null,
     getRegisteredTabs: vi.fn(() => new Map()),
     setActiveTab: vi.fn()
   }
