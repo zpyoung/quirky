@@ -6,7 +6,10 @@ import {
 } from '../../../shared/browser-client-automation-protocol'
 import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../shared/browser-expected-url'
 import { BrowserError } from '../../browser/browser-error'
-import { BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY } from '../../../shared/browser-client-file-channel-protocol'
+import {
+  BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY,
+  BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
+} from '../../../shared/browser-client-file-channel-protocol'
 import {
   BROWSER_CLIENT_FILE_CHANNEL_REQUIRED_ERROR,
   requiresBrowserClientFileChannel
@@ -62,5 +65,15 @@ export function assertBrowserHostPageCommandAdmission(
       !lease.hostCapabilities.includes(BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY))
   ) {
     throw new Error(BROWSER_CLIENT_FILE_CHANNEL_REQUIRED_ERROR)
+  }
+  if (
+    command.type === 'automation' &&
+    command.method === 'browser.download' &&
+    !lease.hostCapabilities.includes(BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_client_download_path_unsupported',
+      'Update the Quirky desktop hosting this page to save downloads on this host.'
+    )
   }
 }

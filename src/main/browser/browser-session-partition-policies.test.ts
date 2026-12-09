@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserSessionProfile } from '../../shared/browser-workspace-types'
 
 const mocks = vi.hoisted(() => ({
+  awaitsHostRelayedDownload: vi.fn((_guestWebContentsId: number) => false),
   handleGuestWillDownload: vi.fn(),
   noticeDocPreviewDownloadBlocked: vi.fn(),
   clearBrowserWebAuthnAccessHandlers: vi.fn(),
@@ -79,6 +80,7 @@ vi.mock('./desktop-browser-bridge/remote-cli-driven-workspaces', () => ({
 }))
 vi.mock('./browser-manager', () => ({
   browserManager: {
+    awaitsHostRelayedDownload: mocks.awaitsHostRelayedDownload,
     handleGuestWillDownload: mocks.handleGuestWillDownload,
     installCertificateRequestGuard: vi.fn(),
     removeCertificateRequestGuard: vi.fn(),
@@ -563,6 +565,18 @@ describe('partition permission policy', () => {
 
     expect(fireWillDownload('persist:browsing-3')).toEqual({ cancelled: true })
     expect(mocks.handleGuestWillDownload).not.toHaveBeenCalled()
+  })
+
+  it('lets a claimed SSH-host download reach staging instead of desktop Downloads', async () => {
+    mocks.isRemoteCliDrivenGuest.mockReturnValueOnce(true)
+    mocks.awaitsHostRelayedDownload.mockReturnValueOnce(true)
+    const install = await loadInstaller()
+    install(profileFor('persist:host-relayed'))
+
+    expect(fireWillDownload('persist:host-relayed')).toEqual({ cancelled: false })
+    expect(mocks.handleGuestWillDownload).toHaveBeenCalledWith(
+      expect.objectContaining({ guestWebContentsId: 42 })
+    )
   })
 
   it('denies every request and check on a strict partition without WebAuthn handlers', async () => {

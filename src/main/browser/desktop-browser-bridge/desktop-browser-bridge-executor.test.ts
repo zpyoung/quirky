@@ -196,8 +196,6 @@ describe('executeDesktopBrowserBridgeRequest', () => {
   it.each([
     'browser.cookie.get',
     'browser.cookie.set',
-    'browser.upload',
-    'browser.download',
     'browser.pdf',
     'browser.exec',
     'browser.clipboardRead',
@@ -230,7 +228,7 @@ describe('executeDesktopBrowserBridgeRequest', () => {
     expect(dispatched).toEqual([])
   })
 
-  it('creates a tab only with the host’s url and workspace, never its profile, group, page id or focus', async () => {
+  it('keeps explicit tab focus without taking the host’s chosen profile, group or page id', async () => {
     const { value, dispatched } = deps()
 
     await executeDesktopBrowserBridgeRequest(
@@ -253,7 +251,8 @@ describe('executeDesktopBrowserBridgeRequest', () => {
 
     expect(dispatched[0]?.params).toEqual({
       url: 'https://example.com',
-      worktree: `id:${HOST_WORKSPACE}`
+      worktree: `id:${HOST_WORKSPACE}`,
+      activate: true
     })
   })
 

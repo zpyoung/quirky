@@ -7,6 +7,7 @@
  * CLI gets DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE instead of a silent hang.
  */
 import { z } from 'zod'
+import { DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY } from './desktop-browser-bridge-file-transfer-protocol'
 
 export const DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY = 'browser.desktopBridge.v1'
 /**
@@ -16,6 +17,15 @@ export const DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY = 'browser.desktopBridge.
 export const DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY = 'browser.desktopBridge.cancel.v1'
 /** Older desktops re-parse params and would drop expectUrl, so commands carrying it need this. */
 export const DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY = 'browser.desktopBridge.expect-url.v1'
+export const DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY =
+  'browser.desktopBridge.tab-create-focus.v1'
+
+export const DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES: Readonly<
+  Record<string, string | undefined>
+> = {
+  'browser.upload': DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY,
+  'browser.download': DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY
+}
 
 export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE = 'desktop_browser_bridge_unavailable'
 export const DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE = 'desktop_browser_bridge_not_forwarded'
@@ -28,10 +38,8 @@ export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE = `No Quirky desktop is 
 
 /**
  * The only commands a host may run on the desktop browser. Narrower than the relay bridge before
- * 1.4.225, which ran any CLI command on the desktop: nothing here reads or writes desktop files
- * (upload, download, pdf), reads the desktop clipboard, cookie jar or request headers (network),
- * runs raw agent-browser commands, changes browser profiles or identity, or bypasses certificate
- * errors.
+ * 1.4.225: uploads and downloads move the host's files via staging, never the desktop's. Raw
+ * agent-browser, PDF, desktop clipboard, cookies/headers, profiles and certificate overrides are excluded.
  */
 export const DESKTOP_BROWSER_BRIDGE_METHODS: ReadonlySet<string> = new Set([
   'browser.tabList',
@@ -76,7 +84,9 @@ export const DESKTOP_BROWSER_BRIDGE_METHODS: ReadonlySet<string> = new Set([
   'browser.mouseWheel',
   'browser.viewport',
   'browser.dialogAccept',
-  'browser.dialogDismiss'
+  'browser.dialogDismiss',
+  'browser.upload',
+  'browser.download'
 ])
 
 /** Main asks the renderer, which owns the workspace-to-host map, what a host may reach. */

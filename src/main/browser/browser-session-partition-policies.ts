@@ -78,7 +78,10 @@ const handleWillDownload = (
   webContents: Electron.WebContents
 ): void => {
   // Why: a host-driven page could otherwise write a host-chosen file into this desktop's Downloads.
-  if (isRemoteCliDrivenGuest(webContents.id)) {
+  if (
+    isRemoteCliDrivenGuest(webContents.id) &&
+    !browserManager.awaitsHostRelayedDownload(webContents.id)
+  ) {
     event.preventDefault()
     console.info('[desktop-browser-bridge] refused a download from a page an SSH host drives')
     return

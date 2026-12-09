@@ -23,8 +23,6 @@ describe('desktop browser bridge allowlist', () => {
     )
     expect(excluded).toEqual(
       expect.arrayContaining([
-        'browser.upload',
-        'browser.download',
         'browser.pdf',
         'browser.exec',
         'browser.cookie.get',

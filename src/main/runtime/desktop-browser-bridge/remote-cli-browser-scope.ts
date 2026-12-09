@@ -5,6 +5,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { BrowserError } from '../../browser/browser-error'
+import type { BrowserClientDownloadRoute } from '../../browser/browser-client-download-relay'
 import {
   DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
@@ -18,6 +19,7 @@ type RemoteCliBrowserScope = {
   hostRevoked?: AbortSignal
   /** True only for a guest that browses through this host's SSH route right now. */
   admitGuest?: (webContentsId: number) => boolean
+  downloadRoute?: BrowserClientDownloadRoute
 }
 
 const scope = new AsyncLocalStorage<RemoteCliBrowserScope>()
@@ -82,6 +84,21 @@ export function captureRemoteCliBrowserScope(): {
     hostRevoked: active?.hostRevoked,
     run: (work) => (active ? scope.run(active, work) : scope.exit(work))
   }
+}
+
+export function withRemoteCliBrowserDownloadRoute<T>(
+  downloadRoute: BrowserClientDownloadRoute,
+  run: () => T
+): T {
+  const active = scope.getStore()
+  if (!active) {
+    throw new Error('remote_cli_browser_scope_required')
+  }
+  return scope.run({ ...active, downloadRoute }, run)
+}
+
+export function remoteCliBrowserDownloadRoute(): BrowserClientDownloadRoute | undefined {
+  return scope.getStore()?.downloadRoute
 }
 
 /** The workspace an SSH host's command is scoped to, if this call came through the bridge. */

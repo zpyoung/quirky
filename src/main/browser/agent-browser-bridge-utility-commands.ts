@@ -3,11 +3,11 @@ import path from 'node:path'
 import { BrowserError } from './cdp-bridge'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../shared/clipboard-text'
 import { withTimeout } from '../../shared/promise-timeout-fallback'
+import { AGENT_BROWSER_CLIPBOARD_WRITE_MAX_BYTES } from './agent-browser-bridge-types'
 import {
-  AGENT_BROWSER_CLIPBOARD_WRITE_MAX_BYTES,
   AGENT_DOWNLOAD_REPLY_DEADLINE_MS,
   AGENT_DOWNLOAD_START_TIMEOUT_MS
-} from './agent-browser-bridge-types'
+} from '../../shared/browser-agent-download-timing'
 import type { BrowserBackResult, BrowserReloadResult } from '../../shared/runtime-types'
 import { AgentBrowserBridgeMouseCommands } from './agent-browser-bridge-mouse-commands'
 import {
@@ -17,7 +17,10 @@ import {
 import { cancelBrowserPasskeyRequests, getBrowserPasskeyRequest } from './browser-passkey-requests'
 import { formatBrowserPasskeyRequest } from '../../shared/browser-passkey-request'
 import { cancelBrowserWebAuthnAccountRequests } from './browser-webauthn-account-picker'
-import { captureRemoteCliBrowserRevocation } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import {
+  captureRemoteCliBrowserRevocation,
+  remoteCliBrowserDownloadRoute
+} from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { ExpectedPageUrlGuard, getRequestedPageUrl } from './browser-expected-page-url'
 
 /** Keep JSON results stable across CLI payload versions. */
@@ -166,7 +169,11 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
       browserPageId,
       async (sessionName, target) => {
         await mkdir(path.dirname(savePath), { recursive: true })
-        const claim = this.browserManager.claimNextDownload(target.webContentsId, savePath)
+        const relay = remoteCliBrowserDownloadRoute()
+        const claim = this.browserManager.claimNextDownload(
+          target.webContentsId,
+          relay ? { sshRelay: relay } : savePath
+        )
         try {
           await this.execAgentBrowser(sessionName, ['click', selector])
           if (!(await withTimeout(claim.started, AGENT_DOWNLOAD_START_TIMEOUT_MS, false))) {

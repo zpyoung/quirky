@@ -1,10 +1,15 @@
+import { z } from 'zod'
 import type { BrowserClientAutomationMethod } from '../../shared/browser-client-automation-protocol'
 import type { BrowserClientHostCommandEvent } from '../../shared/browser-client-host-protocol'
-import { requiresBrowserClientFileChannel } from '../../shared/browser-client-file-channel-methods'
+import {
+  BROWSER_CLIENT_FILE_CHANNEL_REQUIRED_ERROR,
+  requiresBrowserClientFileChannel
+} from '../../shared/browser-client-file-channel-methods'
+import { AGENT_DOWNLOAD_START_TIMEOUT_MS } from '../../shared/browser-agent-download-timing'
+import { withTimeout } from '../../shared/promise-timeout-fallback'
 import { normalizeBrowserNavigationUrl } from '../../shared/browser-url'
 import { executeBrowserClientUploadCommand } from './browser-client-upload-command'
-import type { BrowserClientFileChannelTransport } from './browser-client-file-channel-transport'
-import type { BrowserClientUploadStaging } from './browser-client-upload-staging'
+import type { BrowserClientPageCommandExecutorDependencies } from './browser-client-page-command-executor-dependencies'
 import {
   assertBrowserClientPageCommandNotAborted,
   assertCurrentBrowserClientPageRenderer
@@ -16,6 +21,8 @@ import type {
   BrowserClientRetainedPage
 } from './browser-client-page-retained-state'
 import { updateBrowserClientPageInventoryCurrentUrl } from './browser-client-page-inventory'
+
+const DownloadTransferId = z.uuid()
 
 export async function navigateBrowserClientPageCommand(
   pages: Map<string, BrowserClientRetainedPage>,
@@ -55,10 +62,10 @@ export async function executeBrowserClientPageAutomationCommand(
   ) => Promise<unknown>,
   event: BrowserClientHostCommandEvent,
   signal: AbortSignal,
-  fileChannel?: {
-    transport: BrowserClientFileChannelTransport | undefined
-    staging: BrowserClientUploadStaging | undefined
-  }
+  files: Pick<
+    BrowserClientPageCommandExecutorDependencies,
+    'fileChannel' | 'uploadStaging' | 'claimRelayedDownload'
+  > = {}
 ): Promise<unknown> {
   if (event.command.type !== 'automation') {
     throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
@@ -67,13 +74,26 @@ export async function executeBrowserClientPageAutomationCommand(
   assertBrowserClientPageCommandNotAborted(signal)
   assertCurrentBrowserClientPageRenderer(page.renderer)
   const method = event.command.method
-  const run = (params: Record<string, unknown>): Promise<unknown> =>
+  if (method === 'browser.exec') {
+    throw new BrowserClientPageCommandError('browser_client_exec_unsupported')
+  }
+  if (
+    method === 'browser.goto' &&
+    typeof event.command.params.url === 'string' &&
+    normalizeBrowserNavigationUrl(event.command.params.url)?.startsWith('file:')
+  ) {
+    throw new BrowserClientPageCommandError('browser_client_page_navigation_invalid')
+  }
+  const run = (
+    params: Record<string, unknown>,
+    runMethod: BrowserClientAutomationMethod = method
+  ): Promise<unknown> =>
     execute(
       {
         browserPageId: event.browserPageId,
         pageHostGeneration: event.pageHostGeneration,
         browserProfileId: page.inventory.browserProfileId,
-        method,
+        method: runMethod,
         params,
         registration: page.registration
       },
@@ -82,16 +102,33 @@ export async function executeBrowserClientPageAutomationCommand(
   if (!requiresBrowserClientFileChannel(method)) {
     return run(event.command.params)
   }
-  if (method !== 'browser.upload') {
-    // Why: v1 has no way to honor an agent-supplied download path on the remote workspace, and
-    // resolving it on the desktop is the defect this channel exists to remove.
-    throw new BrowserClientPageCommandError('browser_client_download_path_unsupported')
+  if (method === 'browser.download') {
+    const { selector, path, downloadTransferId, ...target } = event.command.params
+    const transfer = DownloadTransferId.safeParse(downloadTransferId)
+    if (path !== undefined || !transfer.success || typeof selector !== 'string') {
+      throw new BrowserClientPageCommandError('browser_client_download_path_unsupported')
+    }
+    if (!files.fileChannel?.available || !files.claimRelayedDownload) {
+      throw new BrowserClientPageCommandError(BROWSER_CLIENT_FILE_CHANNEL_REQUIRED_ERROR)
+    }
+    const claim = files.claimRelayedDownload(page.registration.webContentsId, transfer.data)
+    signal.addEventListener('abort', claim.release, { once: true })
+    try {
+      assertBrowserClientPageCommandNotAborted(signal)
+      await run({ ...target, element: selector }, 'browser.click')
+      return {
+        downloadStarted: await withTimeout(claim.started, AGENT_DOWNLOAD_START_TIMEOUT_MS, false)
+      }
+    } finally {
+      signal.removeEventListener('abort', claim.release)
+      claim.release()
+    }
   }
   return executeBrowserClientUploadCommand({
     event,
     params: event.command.params,
-    fileChannel: fileChannel?.transport,
-    staging: fileChannel?.staging,
+    fileChannel: files.fileChannel,
+    staging: files.uploadStaging,
     run
   })
 }

@@ -6,7 +6,10 @@ import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
   BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY
 } from '../../shared/browser-client-automation-protocol'
-import { BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY } from '../../shared/browser-client-file-channel-protocol'
+import {
+  BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY,
+  BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
+} from '../../shared/browser-client-file-channel-protocol'
 import type { BrowserClientHostLeaseAuthority } from '../../shared/browser-client-host-protocol'
 import type { PairedRuntimeConnection } from '../../shared/paired-runtime-connection'
 import {
@@ -108,6 +111,8 @@ const browserClientHosts =
             retireAutomation: retireBrowserClientPageAutomation,
             fileChannel,
             uploadStaging,
+            claimRelayedDownload: (webContentsId, pairedTransferId) =>
+              browserManager.claimNextDownload(webContentsId, { pairedTransferId }),
             onPageUnavailable
           })
           return executor
@@ -125,7 +130,8 @@ const browserClientHosts =
               BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY,
               BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
               BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
-              BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
+              BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY,
+              BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY
             ],
             handler,
             getPageInventory,
