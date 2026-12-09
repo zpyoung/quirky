@@ -14,5 +14,13 @@
         ]
       }
     ]
+  },
+  "extraKnownMarketplaces": {
+    "quirky-agent-plugins": {
+      "source": {
+        "source": "directory",
+        "path": "./config/agent-plugins"
+      }
+    }
   }
 }

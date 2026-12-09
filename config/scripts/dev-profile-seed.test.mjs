@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { seedDevProfile } from './dev-profile-seed.mjs'
+import { resolveDevProfileSeedSource, seedDevProfile } from './dev-profile-seed.mjs'
 
 const roots = []
 afterEach(() => {
@@ -95,5 +95,44 @@ describe('seedDevProfile', () => {
     expect(readFileSync(path.join(target, 'quirky-profile-index.json'), 'utf8')).toBe(
       '{"existing":true}'
     )
+  })
+})
+
+describe('resolveDevProfileSeedSource', () => {
+  function homeWithDevProfile() {
+    const home = mkdtempSync(path.join(tmpdir(), 'quirky-seed-home-'))
+    roots.push(home)
+    const devProfile = path.join(home, 'Library', 'Application Support', 'quirky-dev')
+    mkdirSync(devProfile, { recursive: true })
+    writeFileSync(path.join(devProfile, 'quirky-profile-index.json'), '{}')
+    return { env: { HOME: home }, devProfile }
+  }
+
+  it('seeds a new worktree profile by default unless asked to start fresh', () => {
+    const { env, devProfile } = homeWithDevProfile()
+
+    expect(resolveDevProfileSeedSource({ profileKind: 'worktree', request: null, env })).toBe(
+      devProfile
+    )
+    expect(resolveDevProfileSeedSource({ profileKind: 'worktree', request: '0', env })).toBeNull()
+  })
+
+  it('leaves shared and custom profiles empty unless seeding is asked for', () => {
+    const { env, devProfile } = homeWithDevProfile()
+
+    expect(resolveDevProfileSeedSource({ profileKind: 'shared', request: null, env })).toBeNull()
+    expect(resolveDevProfileSeedSource({ profileKind: 'custom', request: null, env })).toBeNull()
+    expect(resolveDevProfileSeedSource({ profileKind: 'custom', request: '', env })).toBe(
+      devProfile
+    )
+  })
+
+  it('starts a worktree profile empty when no default source has state', () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'quirky-seed-home-'))
+    roots.push(home)
+
+    expect(
+      resolveDevProfileSeedSource({ profileKind: 'worktree', request: null, env: { HOME: home } })
+    ).toBeNull()
   })
 })

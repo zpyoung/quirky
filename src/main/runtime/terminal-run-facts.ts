@@ -3,7 +3,7 @@ import {
   type PtySpawnCommitOrigin
 } from '../persistence/loading-store/pty-binding-span'
 import { isUntypedTerminalInput } from '../../shared/terminal-untyped-input'
-import type { TerminalInputKind } from '../../shared/terminal-input-kind'
+import { isDrivingInputKind, type TerminalInputKind } from '../../shared/terminal-input-kind'
 
 export type TerminalRunFacts = {
   /** This process was started for its pane, not reattached, adopted or cold-restored. */
@@ -32,6 +32,7 @@ export class TerminalRunFactsRegister {
   private readonly runsByPtyId = new Map<string, TerminalRunRecord>()
   // Why apart from the run record: input must count on a PTY main adopted without a commit.
   private readonly lastInputAtByPtyId = new Map<string, number>()
+  private readonly lastDrivingInputAtByPtyId = new Map<string, number>()
   private readonly pendingByPtyId = new Map<
     string,
     { incarnationId: string | null; firstInputAt: number | null }
@@ -79,6 +80,7 @@ export class TerminalRunFactsRegister {
       origin === 'reattach' && (incarnationId === null || !previous?.incarnationId)
     if (!sameProcess) {
       this.lastInputAtByPtyId.delete(commit.id)
+      this.lastDrivingInputAtByPtyId.delete(commit.id)
     }
     this.runsByPtyId.set(commit.id, {
       incarnationId,
@@ -100,7 +102,10 @@ export class TerminalRunFactsRegister {
     }
     this.lastInputAtByPtyId.set(ptyId, now)
     const run = this.runsByPtyId.get(ptyId)
-    if (inputKind === 'driving') {
+    if (isDrivingInputKind(inputKind)) {
+      if (inputKind === 'driving') {
+        this.lastDrivingInputAtByPtyId.set(ptyId, now)
+      }
       for (const listener of this.inputListeners) {
         listener(ptyId, now)
       }
@@ -111,7 +116,7 @@ export class TerminalRunFactsRegister {
         this.pendingByPtyId.set(ptyId, { incarnationId: null, firstInputAt: now })
       }
     }
-    if (run && inputKind === 'driving') {
+    if (run && isDrivingInputKind(inputKind)) {
       run.firstUserInputAt ??= now
     }
   }
@@ -120,6 +125,11 @@ export class TerminalRunFactsRegister {
    *  included; null if none has. */
   readLastInputAt(ptyId: string): number | null {
     return this.lastInputAtByPtyId.get(ptyId) ?? null
+  }
+
+  /** Like readLastInputAt, but only `driving` input, so Quirky's own launch and orchestration writes don't count. */
+  readLastDrivingInputAt(ptyId: string): number | null {
+    return this.lastDrivingInputAtByPtyId.get(ptyId) ?? null
   }
 
   /** A run main never saw committed reads as not fresh, which keeps today's close-on-exit. */
@@ -137,6 +147,7 @@ export class TerminalRunFactsRegister {
   delete(ptyId: string): void {
     this.runsByPtyId.delete(ptyId)
     this.lastInputAtByPtyId.delete(ptyId)
+    this.lastDrivingInputAtByPtyId.delete(ptyId)
     this.pendingByPtyId.delete(ptyId)
   }
 }

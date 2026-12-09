@@ -32,7 +32,11 @@ import {
   resolveDevProfile,
   writeWorktreeProfileMarker
 } from './dev-instance-isolation.mjs'
-import { getDefaultSeedSource, profileHasState, seedDevProfile } from './dev-profile-seed.mjs'
+import {
+  profileHasState,
+  resolveDevProfileSeedSource,
+  seedDevProfile
+} from './dev-profile-seed.mjs'
 import {
   captureDevWebClientInputs,
   isDevWebClientFresh,
@@ -64,6 +68,7 @@ const useStableElectronName =
 const SHARED_PROFILE_FLAG = '--shared-profile'
 const WORKTREE_PROFILE_FLAG = '--worktree-profile'
 const SEED_PROFILE_FLAG = '--seed-profile'
+const FRESH_PROFILE_FLAG = '--fresh-profile'
 const isSeedProfileArg = (arg) =>
   arg === SEED_PROFILE_FLAG || arg.startsWith(`${SEED_PROFILE_FLAG}=`)
 const seedProfileArg = rawForwardedArgs.findLast(isSeedProfileArg)
@@ -72,6 +77,7 @@ const forwardedRaw = rawForwardedArgs.filter(
     arg !== STABLE_NAME_FLAG &&
     arg !== SHARED_PROFILE_FLAG &&
     arg !== WORKTREE_PROFILE_FLAG &&
+    arg !== FRESH_PROFILE_FLAG &&
     !isSeedProfileArg(arg)
 )
 const requestedProfileMode = rawForwardedArgs.includes(SHARED_PROFILE_FLAG)
@@ -79,9 +85,13 @@ const requestedProfileMode = rawForwardedArgs.includes(SHARED_PROFILE_FLAG)
   : rawForwardedArgs.includes(WORKTREE_PROFILE_FLAG)
     ? 'worktree'
     : undefined
-// `--seed-profile` uses the default source; `--seed-profile=<dir>` or QUIRKY_DEV_SEED_PROFILE=<dir|1> pick one.
-const seedProfileRequest =
-  seedProfileArg?.slice(SEED_PROFILE_FLAG.length + 1) ?? process.env.QUIRKY_DEV_SEED_PROFILE ?? null
+// A new per-worktree profile seeds from the default source unless `--fresh-profile` or QUIRKY_DEV_SEED_PROFILE=0;
+// `--seed-profile[=<dir>]` or QUIRKY_DEV_SEED_PROFILE=<dir|1> seeds any new profile.
+const seedProfileRequest = rawForwardedArgs.includes(FRESH_PROFILE_FLAG)
+  ? '0'
+  : (seedProfileArg?.slice(SEED_PROFILE_FLAG.length + 1) ??
+    process.env.QUIRKY_DEV_SEED_PROFILE ??
+    null)
 if (useStableElectronName) {
   process.env.QUIRKY_DEV_STABLE_NAME = '1'
 }
@@ -467,13 +477,13 @@ async function prepareDevProfile({ kind, userDataPath }) {
       gitCommonDir: readGitCommonDir()
     })
   }
-  if (seedProfileRequest === null || profileHasState(userDataPath)) {
+  if (profileHasState(userDataPath)) {
     return
   }
-  const sourceDir =
-    seedProfileRequest === '' || seedProfileRequest === '1'
-      ? getDefaultSeedSource()
-      : path.resolve(seedProfileRequest)
+  const sourceDir = resolveDevProfileSeedSource({ profileKind: kind, request: seedProfileRequest })
+  if (sourceDir === null) {
+    return
+  }
   try {
     await seedDevProfile({ sourceDir, targetDir: userDataPath })
   } catch (error) {

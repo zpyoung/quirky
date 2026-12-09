@@ -1,6 +1,7 @@
 import type { MessagePriority, MessageType, OrchestrationDb } from '../../../../orchestration/db'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { reconcileLifecycleMessage } from '../../../../orchestration/lifecycle-reconciliation'
+import { copyHelperEscalationToRun } from '../../../../orchestration/dispatch-report-mailbox'
 import { bindCoordinatorMutationPayload } from '../../../../orchestration/dispatch-message-binding'
 import { isDispatchMutationMessageType, parseMessageTaskId } from '../schemas'
 import type { SendParams } from '../schemas'
@@ -134,10 +135,14 @@ export function sendPointToPointMessage(args: {
         runtime.notifyMessageArrived(msg.to_handle, msg.type)
       )
     }
+    const runCopy = copyHelperEscalationToRun(db, msg)
     const receipt = withSendWarnings({ message: exposeMessage(msg) })
-    return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+    return recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
       runtime.notifyMessageArrived(msg.to_handle, msg.type)
-    )
+      if (runCopy) {
+        runtime.notifyMessageArrived(runCopy.to_handle, runCopy.type)
+      }
+    })
   }
   // Why: worker_done wakes the Run only after its mailbox row, settlement, and replay receipt commit together.
   if (messageType === 'worker_done') {

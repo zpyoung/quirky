@@ -17,21 +17,67 @@ export const AGENT_SESSION_REWIND_REASONS = [
   'history-limit',
   'provider-refused',
   'proof-mismatch',
-  'outcome-unknown'
+  'outcome-unknown',
+  'checkpoint-unavailable',
+  'workspace-busy',
+  'git-index-locked',
+  'file-restore-failed',
+  'file-rollback-incomplete',
+  'head-moved',
+  'undo-unavailable'
 ] as const
 export type AgentSessionRewindReason = (typeof AGENT_SESSION_REWIND_REASONS)[number]
 export type AgentSessionRewindSupport =
   | { supported: true }
   | { supported: false; reason: AgentSessionRewindReason }
+export type AgentSessionRewindCheckpointUnavailableReason =
+  | 'no-checkpoint'
+  | 'non-git'
+  | 'checkpoint-unavailable'
+  | 'workspace-busy'
+  | 'capture-failed'
+  | 'head-moved'
+  | 'unsupported'
+
+export type AgentSessionRewindCheckpointAvailability =
+  | { canRestoreFiles: true }
+  | { canRestoreFiles: false; reason: AgentSessionRewindCheckpointUnavailableReason }
+
+/** A file restore, or the undo of one: refused reasons leave the files as they were, unless
+ *  `rollbackIncomplete` says the raw backup kept on disk could not be put back. */
+export type AgentSessionRewindFilesOutcome =
+  | { ok: true }
+  | { ok: false; reason: AgentSessionRewindReason; rollbackIncomplete?: boolean }
+
+/** Puts back the workspace files the chat's latest file rewind replaced, from the snapshot taken
+ *  just before it. */
+export type AgentSessionUndoRewindFilesParams = { sessionId: string }
+
 export type AgentSessionRewindParams = {
   envelope: AgentSessionMutationEnvelope
   itemId: string
   expectedEpoch: string
+  /** Only sent to hosts advertising agent-session.rewind-files.v1. */
+  restoreFiles?: boolean
+}
+/** The fields an `agentSession.rewind` names, as both its params and its payload fingerprint. A
+ *  rewind that says nothing of files omits `restoreFiles`, so an older host reads it unchanged. */
+export function agentSessionRewindFields(
+  params: Pick<AgentSessionRewindParams, 'itemId' | 'expectedEpoch' | 'restoreFiles'>
+): Omit<AgentSessionRewindParams, 'envelope'> {
+  return {
+    itemId: params.itemId,
+    expectedEpoch: params.expectedEpoch,
+    ...(params.restoreFiles !== undefined ? { restoreFiles: params.restoreFiles } : {})
+  }
 }
 export type AgentSessionRewindResult = {
   itemId: string
   epoch: string
   sequence?: number
+  /** Present when the rewind asked for its files; true means `agentSession.undoRewindFiles` can
+   *  put back what the restore replaced. */
+  filesRestored?: boolean
 }
 
 const Key = z.string().min(1).max(4096)
@@ -41,6 +87,8 @@ export const AgentSessionRewindRecordSchema = z.object({
   itemId: Key,
   providerItemId: Key.optional(),
   expectedEpoch: Key,
+  restoreFiles: z.boolean().optional(),
+  filesRestored: z.boolean().optional(),
   contextClearOperationId: Key.optional(),
   contextClearSequence: z.number().int().positive().optional(),
   phase: z.enum(['prepared', 'provider-succeeded', 'completed', 'refused']),

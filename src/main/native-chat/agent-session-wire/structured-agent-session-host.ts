@@ -9,6 +9,7 @@ import {
   type HarnessSwitchPorts
 } from '../harness-switch/harness-switch-operation'
 import { rewindStructuredAgentSession } from './structured-agent-session-rewind'
+import { createStructuredAgentSessionRewindCheckpoints } from '../checkpoints/rewind-checkpoint-host'
 import { StructuredConversationCommandController } from './structured-conversation-command-controller'
 // Structured agent-session host: where the lease, journal, and provider adapter meet.
 // Mutations share one durable admission path and serialize per session. A conversation is reached
@@ -61,7 +62,11 @@ import {
   isAgentChatPermissionMode
 } from '../../../shared/agent-chat-permission-mode'
 import { sleepStructuredAgentSessionWorkspace } from './structured-agent-session-workspace-sleep'
-import { BRAINSTORM_CALLER_KEY, createHostBrainstorms } from '../brainstorm/brainstorm-host-wiring'
+import {
+  BRAINSTORM_CALLER_KEY,
+  createHostBrainstorms,
+  subscribeBrainstormTurnSettlements
+} from '../brainstorm/brainstorm-host-wiring'
 import type { BrainstormAgentLaunch } from '../brainstorm/brainstorm-host-types'
 import {
   UNAVAILABLE_CONSULT_SERVICE,
@@ -151,6 +156,14 @@ export class StructuredAgentSessionHost {
   )
   private readonly subscribers = this.clientDelivery.subscribers
   private readonly tasks = new StructuredAgentSessionTaskQueue()
+  /** Pre-turn workspace snapshots a rewind restores files from; what `agentSession.rewindCheckpoint` reads. */
+  readonly rewindCheckpoints = createStructuredAgentSessionRewindCheckpoints(() => ({
+    deps: this.deps,
+    sessions: this.sessions,
+    conversationDelivery: this.conversationDelivery,
+    runtimeState: this.runtimeState,
+    clientDelivery: this.clientDelivery
+  }))
   private readonly runtimeState: StructuredAgentSessionHostRuntimeState
   private readonly reconcileLeases: ReturnType<typeof createRestartReconciler>
   private readonly restore: ReturnType<typeof reveal.createStructuredAgentSessionHostRestore>
@@ -201,7 +214,8 @@ export class StructuredAgentSessionHost {
       // Put to rest like an idle agent: the stop writes nothing, and the next start is new.
       stopOutgrownAgent: (id) => this.lifetime.stopAgent(id, { cause: 'evict', resting: true }),
       clientDelivery: this.clientDelivery,
-      sharedSkills: this.sharedSkills
+      sharedSkills: this.sharedSkills,
+      captureTurnBaseline: this.rewindCheckpoints.captureTurnBaseline
     })
     this.restore = reveal.createStructuredAgentSessionHostRestore(deps, {
       reconcileLeases: this.reconcileLeases,
@@ -249,21 +263,7 @@ export class StructuredAgentSessionHost {
     this.lifetime.idleSweep.start()
     installBrainstormReadOnlyGateSource((sessionId) => this.brainstorms.readOnlyGate(sessionId))
     installConsultPeerSource((sessionId) => deps.store.getRecord(sessionId)?.peerOf)
-    this.clientDelivery.subscribeTurnCompletions({
-      id: BRAINSTORM_CALLER_KEY,
-      emit: (event) => {
-        if (event.type === 'completion') {
-          const { sessionId, turnId, outcome } = event.completion
-          this.brainstorms.onTurnSettled(sessionId, turnId, outcome).catch((error: unknown) =>
-            deps.logger.warn('a brainstorm could not read a settled turn', {
-              scope: 'brainstorm',
-              sessionId,
-              error
-            })
-          )
-        }
-      }
-    })
+    subscribeBrainstormTurnSettlements(this.clientDelivery, this.brainstorms, deps.logger)
   }
 
   /** Puts the chat's permission mode where a brainstorm needs it. A child launched in another
@@ -425,7 +425,8 @@ export class StructuredAgentSessionHost {
       runtimeState: this.runtimeState,
       attachContext: () => this.attachContext(),
       serialize: (sessionId, task) => this.serialize(sessionId, task),
-      now: () => this.now()
+      now: () => this.now(),
+      rewindCheckpoints: this.rewindCheckpoints
     })
 
   send = this.conversationCommands.send

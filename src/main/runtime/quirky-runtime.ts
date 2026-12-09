@@ -5,6 +5,12 @@ import {
   QuirkyRuntimeWithSidebarTemporal,
   sidebarFactsRuntime
 } from './sidebar-inputs/quirky-runtime-sidebar-temporal'
+import type { RunPartyLiveness } from './orchestration/db/maintenance/settled-run-retirement'
+import {
+  structuredSessionAddressTarget,
+  structuredSessionMailTarget
+} from './orchestration/structured-session-mail-target'
+import { resolveStructuredWorkerIdentity } from './structured-worker-authority'
 import { QuirkyRuntimeWithAgentTransitions } from './quirky-runtime-agent-transitions'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-inputs-switch'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
@@ -372,6 +378,27 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
   /** Whether a running process holds this pane now: such a pane is attached to, never launched into. */
   hasLiveTerminalForPaneKey(paneKey: string): boolean {
     return this.getPtyRecordForPaneKey(paneKey)?.connected === true
+  }
+
+  protected orchestrationRunPartyLiveness(): RunPartyLiveness {
+    return {
+      isLiveHandle: (handle) => this.isLiveOrchestrationHandle(handle),
+      isLivePane: (paneKey) => this.hasLiveTerminalForPaneKey(paneKey),
+      waitedMailboxes: () => this.messageWaiters.map.keys()
+    }
+  }
+
+  /** Whether anyone can still read this mailbox: a waiter, an open terminal or a reachable chat. */
+  private isLiveOrchestrationHandle(handle: string): boolean {
+    if ((this.messageWaiters.get(handle)?.size ?? 0) > 0 || this.handles.has(handle)) {
+      return true
+    }
+    const db = this._orchestrationDb
+    const identity = resolveStructuredWorkerIdentity(handle, db)
+    const sessionTarget = identity
+      ? structuredSessionMailTarget(identity.sessionId, db)
+      : structuredSessionAddressTarget(handle, db)
+    return sessionTarget != null
   }
 
   private readonly workspaceLayoutStream = new WorkspaceLayoutStream({

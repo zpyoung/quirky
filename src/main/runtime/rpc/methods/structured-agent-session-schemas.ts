@@ -25,6 +25,7 @@ export {
   RespondToQuestionParams,
   RestartResumableParams,
   RestartResumeParams,
+  RewindCheckpointParams,
   RewindParams,
   SendParams,
   SleepWorkspaceParams,
@@ -32,6 +33,7 @@ export {
   SetOptionParams,
   SubscribeParams,
   SubscribeTurnCompletionsParams,
+  UndoRewindFilesParams,
   UnsubscribeParams
 } from '../../../../shared/rpc-contract/structured-agent-session-params'
 export { ContinueInterruptedParams } from '../../../../shared/rpc-contract/structured-agent-session-continue-params'

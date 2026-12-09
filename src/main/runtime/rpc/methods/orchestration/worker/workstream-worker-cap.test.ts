@@ -2,7 +2,10 @@ import '../../../unused-default-rpc-methods.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db'
-import { countLiveWorkstreamDispatches } from '../../../../orchestration/db/dispatch-depth'
+import {
+  assertWorkstreamWorkerCapacity,
+  countLiveWorkstreamDispatches
+} from '../../../../orchestration/db/dispatch-depth'
 import {
   getWorkstreamWorkerHooks,
   setWorkstreamWorkerHooks,
@@ -246,6 +249,18 @@ describe('workstream worker cap', () => {
 
     await expect(start()).resolves.toMatchObject({ state: 'ready' })
     expect(countLiveWorkstreamDispatches(db, runId)).toBe(4)
+  })
+
+  it("keeps the last slot for the orchestrator's own starts, never a helper's", () => {
+    for (let i = 0; i < 3; i += 1) {
+      seedDispatch()
+    }
+    installWorkstreamHooks(4)
+
+    expect(() => assertWorkstreamWorkerCapacity(db, runId, { helper: true })).toThrow(
+      expect.objectContaining({ code: 'workstream_worker_cap' })
+    )
+    expect(() => assertWorkstreamWorkerCapacity(db, runId)).not.toThrow()
   })
 
   it('lets only one of two concurrent starts take the last slot', async () => {

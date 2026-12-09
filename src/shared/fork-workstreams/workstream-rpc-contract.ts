@@ -48,6 +48,7 @@ export const WORKSTREAM_LIAISON_RPC_METHODS = [
 /** Gated on `workstream-pipelines.v1` (peer methods on `workstream-pipelines-peer-gate.v1`). */
 export const WORKSTREAM_PIPELINE_RPC_METHODS = [
   'pipeline.list',
+  'pipeline.stageSkills',
   'pipeline.get',
   'pipeline.saveYaml',
   'pipeline.saveDefinition',
@@ -385,6 +386,9 @@ const pipelineEntryResult = z.object({ pipeline: pipelineLibraryEntrySchema })
 
 export const pipelineListParams = z.object({}).strict()
 export const pipelineListResult = z.object({ pipelines: z.array(pipelineLibraryEntrySchema) })
+
+export const pipelineStageSkillsParams = z.object({}).strict()
+export const pipelineStageSkillsResult = z.object({ skills: z.array(z.string()) })
 
 export const pipelineGetParams = z.object({ id: z.string().min(1) })
 export const pipelineGetResult = pipelineEntryResult

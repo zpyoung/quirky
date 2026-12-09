@@ -15,6 +15,8 @@
 
 import { randomUUID } from 'node:crypto'
 import { isDefinitiveAgentSessionCreateRefusal } from '../../../../shared/agent-session-definitive-refusal'
+import { readAgentSessionFailureFact } from '../../../../shared/agent-session-failure'
+import { quotedProviderDetail } from '../../../../shared/agent-session-failure-words'
 import type { AgentMessageSource } from '../../../../shared/agent-session-message-source'
 import type {
   AgentJournalMessageItem,
@@ -288,11 +290,15 @@ export function preambleDispatchState(
     // than as prose, so a coordinator can tell "we could not send it" apart from
     // `operation_unknown`'s "it may be running and you must go look". Both discard the
     // pending receipt; only this one lets the caller retry knowing nothing landed.
+    const detail = readAgentSessionFailureFact(submission.rejection)?.detail?.text
+    const quoted = detail ? quotedProviderDetail(detail) : ''
+    const detailClause =
+      quoted && !submission.reason?.includes(quoted) ? ` Details: ${quoted}.` : ''
     throw new OrchestrationError(
       'dispatch_preamble_undelivered',
       `The dispatch preamble was not delivered${
         submission.rejection ? ` (${submission.rejection.kind})` : ''
-      }: ${reasonClause(submission.reason)}.`
+      }: ${reasonClause(submission.reason)}.${detailClause}`
     )
   }
   // Only `accepted` is an acknowledgement — the same rule the mail lane already applies. A thrown

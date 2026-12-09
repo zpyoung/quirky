@@ -68,6 +68,7 @@ await import('./quirky-runtime-tests/terminal-output-and-worker-recovery-part-07
 await import('./quirky-runtime-tests/terminal-handles-and-agent-status.spec')
 await import('./quirky-runtime-tests/terminal-handles-and-agent-status-part-02.spec')
 await import('./quirky-runtime-tests/terminal-settled-prompt-foreground-confirmation.spec')
+await import('./quirky-runtime-tests/terminal-agent-presence.spec')
 await import('./quirky-runtime-tests/terminal-handles-and-agent-status-part-03.spec')
 await import('./quirky-runtime-tests/terminal-handles-and-agent-status-part-04.spec')
 await import('./quirky-runtime-tests/terminal-handles-and-agent-status-part-05.spec')

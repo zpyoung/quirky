@@ -82,7 +82,8 @@ export function createSequencedSetupAgentCommands(args: {
   )
   return {
     // Why: long worktree paths can push typed wrappers past a PTY's canonical input cap and drop their submit byte.
-    setupCommand: `bash -lc 'eval "\${${SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV}:?missing}"'`,
+    // Why no braces: pair-inserting line editors (zsh-autopair) corrupt typed brackets.
+    setupCommand: `bash -lc 'eval "$${SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV}"'`,
     setupEnv: {
       [SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]: buildPosixSetupScript(
         resolution.command,
@@ -105,7 +106,7 @@ function buildPosixSetupScript(setupCommand: string, markerPath: string, nonce: 
 
   return [
     `rm -f ${marker} ${tmp} 2>/dev/null`,
-    `( ${setupCommand} )`,
+    setupCommand,
     'status=$?',
     `printf '%s:%s\\n' ${nonceValue} "$status" > ${tmp}`,
     `mv -f ${tmp} ${marker}`,
