@@ -110,7 +110,8 @@ export function normalizeCodexSubagentLifecycleEvent(
       {
         agentType: readString(hookPayload, 'agent_type'),
         model: readString(hookPayload, 'model'),
-        state: 'working'
+        state: 'working',
+        fromHook: true
       },
       Date.now()
     )
@@ -242,7 +243,8 @@ export function normalizeCodexEvent(
       {
         agentType: readString(hookPayload, 'agent_type'),
         model: readString(hookPayload, 'model'),
-        state: childState === 'waiting' ? 'waiting' : 'working'
+        state: childState === 'waiting' ? 'waiting' : 'working',
+        fromHook: true
       },
       Date.now()
     )
