@@ -16,4 +16,16 @@ describe('the restart continuation message', () => {
       restartContinuationMessage({ activity: { state: 'working', prompts: [], tasks: [] } })
     ).toBe(AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE)
   })
+
+  it('tells Claude a restart-cut question was not declined, and only then', () => {
+    const activity = { state: 'blocked', prompts: [], tasks: [] } as const
+    const plain = restartContinuationMessage({ activity })
+    const guided = restartContinuationMessage({
+      activity: { ...activity, claudeQuestionInterrupted: true }
+    })
+
+    expect(plain).toBe(AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE)
+    expect(guided.startsWith(AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE)).toBe(true)
+    expect(guided).toContain('came from that shutdown, not from the user')
+  })
 })
