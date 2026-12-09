@@ -152,6 +152,20 @@ describe('RemoteRuntimeSharedControlConnection', () => {
     expect(open).toHaveBeenCalledOnce()
   })
 
+  it('retires a socket that opens but never becomes ready and reconnects with backoff', async () => {
+    const server = await createServer({ suppressReadyFrameCount: 1 })
+    const connection = new RemoteRuntimeSharedControlConnection(server.pairing, {
+      readyDeadlineMs: 100
+    })
+
+    await expect(connection.request('worktree.ps', undefined, 2000)).rejects.toThrow(
+      'did not finish connecting'
+    )
+    await vi.waitFor(() => expect(connection.isReady()).toBe(true))
+    expect(server.connectionCount()).toBe(2)
+    connection.close()
+  })
+
   it('keeps a waiting request alive when a reachability probe replaces its pre-ready socket', async () => {
     const server = await createServer({ suppressReadyFrameCount: 1 })
     const connection = new RemoteRuntimeSharedControlConnection(server.pairing)

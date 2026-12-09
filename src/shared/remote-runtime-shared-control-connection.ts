@@ -11,7 +11,7 @@ import * as sharedControlProtocol from './remote-runtime-shared-control-protocol
 import { SharedControlReconnectScheduler } from './remote-runtime-shared-control-reconnect'
 import { requestSharedControl } from './remote-runtime-shared-control-requests'
 import { SharedControlRetiredRequestIds } from './remote-runtime-shared-control-retired-request-ids'
-import { SharedControlReadyStableResetTimer } from './remote-runtime-shared-control-stability'
+import { SharedControlReadinessTimer } from './remote-runtime-shared-control-stability'
 import * as sharedControlState from './remote-runtime-shared-control-state'
 import { closeSharedControlSocket } from './remote-runtime-shared-control-socket-close'
 import { startSharedControlSubscription } from './remote-runtime-shared-control-subscription-start'
@@ -31,7 +31,7 @@ export class RemoteRuntimeSharedControlConnection {
   private handshake: PairedE2EEClientHandshake | null = null
   private socketCleanup: (() => void) | null = null
   private readonly reconnect = new SharedControlReconnectScheduler()
-  private readonly readyStableReset: SharedControlReadyStableResetTimer
+  private readonly readiness: SharedControlReadinessTimer
   private intentionallyClosed = false
   private readonly diagnostics: SharedControlDiagnosticsTracker
   private readonly pendingRequests = new Map<string, PendingRequest>()
@@ -47,9 +47,12 @@ export class RemoteRuntimeSharedControlConnection {
     private readonly options: SharedControlTypes.RemoteRuntimeSharedControlConnectionOptions = {}
   ) {
     this.diagnostics = new SharedControlDiagnosticsTracker(options)
-    this.readyStableReset = new SharedControlReadyStableResetTimer(
-      options.reconnectStableResetMs ?? 30_000
-    )
+    this.readiness = new SharedControlReadinessTimer(options, {
+      getState: () => this.state,
+      getSocket: () => this.ws,
+      resetAttempt: () => this.reconnect.resetAttempt(),
+      retire: (error, generation) => this.handleSocketClosed(error, generation)
+    })
   }
   request<TResult>(
     method: string,
@@ -186,6 +189,7 @@ export class RemoteRuntimeSharedControlConnection {
         this.handleSocketClosed(error, socketGeneration)
       },
       onError: (error) => this.handleSocketClosed(error, socketGeneration),
+      onOpened: () => this.readiness.armReadyDeadline(socketGeneration),
       onTextFrame: (frame) => this.handleTextFrame(frame, socketGeneration),
       onActivity: this.options.onAnswered,
       liveness: {
@@ -229,11 +233,7 @@ export class RemoteRuntimeSharedControlConnection {
         // Why cleared here: these describe the attempt that just succeeded's predecessor.
         // Left set, a recovered host reads "Connected" next to a stale failure forever.
         this.publishDiagnostics()
-        this.readyStableReset.schedule({
-          getState: () => this.state,
-          getSocket: () => this.ws,
-          reset: () => this.reconnect.resetAttempt()
-        })
+        this.readiness.scheduleStableReset()
       },
       replaySubscriptions: () => this.replaySubscriptions(),
       publishDiagnostics: () => this.publishDiagnostics()
@@ -303,7 +303,7 @@ export class RemoteRuntimeSharedControlConnection {
       ws: this.ws,
       error,
       preserveReadyWaitersAndPendingRequests,
-      clearReadyStableTimer: () => this.readyStableReset.clear()
+      clearReadinessTimer: () => this.readiness.clear()
     })
     this.ws = this.handshake = null
     this.socketCleanup = null

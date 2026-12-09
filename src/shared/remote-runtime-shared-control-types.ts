@@ -82,6 +82,8 @@ export type RemoteRuntimeSharedControlConnectionOptions = {
   /** Any inbound frame, ping or pong on the current socket. */
   onAnswered?: () => void
   reconnectStableResetMs?: number
+  /** OPEN-to-ready bound before the socket is retired; defaults to 30s. */
+  readyDeadlineMs?: number
   liveness?: RemoteRuntimeSocketLivenessOptions
   /**
    * The server refused this socket's token. Null leaves the usual reconnect; a promise means the
