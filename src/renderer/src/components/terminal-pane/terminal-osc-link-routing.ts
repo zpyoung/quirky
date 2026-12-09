@@ -2,10 +2,7 @@ import { resolveTerminalFileLinkText } from '@/lib/terminal-links'
 import { isWindowsAbsolutePathLike } from '../../../../shared/cross-platform-path'
 import type { LinkHandlerDeps } from './terminal-link-handlers'
 import { resolveTerminalFileUrlTarget } from '../../../../shared/terminal-file-url-target'
-import {
-  isTerminalLinkActionActivation,
-  isTerminalLinkDirectActivation
-} from './terminal-link-activation'
+import { isTerminalOwnedLinkGesture } from './terminal-link-activation'
 import {
   handleTerminalHttpLink,
   type TerminalHttpLinkActionDestinations,
@@ -30,18 +27,6 @@ type TerminalLinkEvent = Pick<MouseEvent, 'metaKey' | 'ctrlKey'> &
     >
   >
 
-function isDesktopOscLinkActivation(event: TerminalLinkEvent | undefined): boolean {
-  if (!event) {
-    return false
-  }
-  if ('button' in event && event.button !== undefined && event.button !== 0) {
-    return false
-  }
-  // Why: desktop xterm links must not open while the user is just placing the
-  // cursor or selecting text. Mobile URL taps use a separate WebView path.
-  return isTerminalLinkDirectActivation(event) || isTerminalLinkActionActivation(event)
-}
-
 export function handleOscLink(
   rawText: string,
   event: TerminalLinkEvent | undefined,
@@ -59,7 +44,8 @@ export function handleOscLink(
       actionDestinations?: TerminalHttpLinkActionDestinations
     }
 ): boolean {
-  if (!isDesktopOscLinkActivation(event)) {
+  // desktop links need an intentional gesture so placing the cursor or selecting text never opens one
+  if (!isTerminalOwnedLinkGesture(event)) {
     return false
   }
   const finish = (handled: boolean): boolean => {
