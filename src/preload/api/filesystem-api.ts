@@ -1,3 +1,4 @@
+import type { WatchWorktreeResult } from '../../shared/watch-worktree-result'
 import type { PathExistenceResult } from '../../shared/path-existence-batch'
 import type { RuntimeFileReadChunkResult } from '../../shared/runtime-types'
 import type { SearchOptions, SearchResult } from '../../shared/code-search-types'
@@ -222,7 +223,11 @@ export type FilesystemApi = {
     uploadPathsToAgentSessionAttachments: (
       args: AgentSessionAttachmentUploadTarget & { paths: string[] }
     ) => Promise<AgentSessionAttachmentPathUploadResult>
-    watchWorktree: (args: { worktreePath: string; connectionId?: string }) => Promise<void>
+    /** Local roots resolve with the outcome; remote roots resolve undefined. */
+    watchWorktree: (args: {
+      worktreePath: string
+      connectionId?: string
+    }) => Promise<WatchWorktreeResult | undefined>
     unwatchWorktree: (args: { worktreePath: string; connectionId?: string }) => Promise<void>
     onFsChanged: (callback: (payload: FsChangedPayload) => void) => () => void
   }

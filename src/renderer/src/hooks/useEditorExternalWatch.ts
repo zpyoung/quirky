@@ -13,6 +13,7 @@ import { buildEditorExternalWatchEventHandler } from './editor-external-watch-ev
 import { verifyLatchedEditorMoveDestinations } from './editor-external-watch-disk-verification'
 import {
   acquireWatchRoot,
+  refreshDeferredWatchRoot,
   releaseAllWatchRoots,
   releaseWatchRoot,
   type HeldWatchRoots
@@ -94,6 +95,10 @@ export function useEditorExternalWatch(): void {
         // Why: SSH providers can disappear while tabs still reference the worktree; report the failure without an uncaught renderer promise.
         warnExternalWatchFailure(target, err)
       })
+      // Why: this request may be a retry of a root a symlinked tab folder shares; its outcome can free an outer watch.
+      void installed.then(() =>
+        symlinkedFolders.noteSettled(target.worktreePath, heldWatchRootsRef.current)
+      )
       if (resync) {
         void installed.then(resync)
       }
@@ -110,7 +115,7 @@ export function useEditorExternalWatch(): void {
     }
     // Why: final unmount cleanup owns teardown so target changes remain differential.
     // Why: the selector keeps the snapshot identity until a target or unwatched key changes.
-  }, [snapshot])
+  }, [snapshot, symlinkedFolders])
 
   // Why: runs after the target diff so targetsRef holds the targets these folders belong to.
   useEffect(() => {
@@ -137,7 +142,17 @@ export function useEditorExternalWatch(): void {
           : [])
       ]
     )
-    const unsubscribe = window.api.fs.onFsChanged((payload) => handleFsChanged(payload, null))
+    const unsubscribe = window.api.fs.onFsChanged((payload) => {
+      if (payload.resync && !payload.connectionId) {
+        // Why every local resync: main sends one after a deferred install lands, whoever holds that root.
+        void refreshDeferredWatchRoot(
+          heldWatchRoots,
+          { worktreePath: payload.worktreePath, connectionId: undefined },
+          (error) => console.warn('[filesystem-watch] failed to rewatch deferred root', error)
+        )?.then(() => symlinkedFolders.noteSettled(payload.worktreePath, heldWatchRoots))
+      }
+      handleFsChanged(payload, null)
+    })
     fsChangedHandlerRef.current = handleFsChanged
 
     return () => {

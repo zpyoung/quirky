@@ -17,7 +17,9 @@ import {
   scheduleRemoteWatcherRetry
 } from './filesystem-watcher-remote-controller'
 import { rememberDesiredRemoteWatcher } from './filesystem-watcher-remote-desired'
+import type { WatchWorktreeResult } from '../../shared/watch-worktree-result'
 import {
+  localWatchResultFor,
   subscribeLocalWatcher,
   unsubscribeLocalWatcher
 } from './filesystem-watcher-local-subscription'
@@ -32,7 +34,10 @@ export function registerFilesystemWatcherHandlers(): void {
 
   ipcMain.handle(
     'fs:watchWorktree',
-    async (event, args: { worktreePath: string; connectionId?: string }): Promise<void> => {
+    async (
+      event,
+      args: { worktreePath: string; connectionId?: string }
+    ): Promise<WatchWorktreeResult | undefined> => {
       const senderSignal = registerWatcherSenderCleanup(event.sender)
       if (args.connectionId) {
         // Why: a real new watch reopens the subsystem after closeAllWatchers latched it shut (also resets tests between cases).
@@ -47,13 +52,13 @@ export function registerFilesystemWatcherHandlers(): void {
           args.worktreePath
         )
         if (!isCurrentWatcherSender(event.sender, senderSignal)) {
-          return
+          return undefined
         }
         if (result === 'capacity') {
           // Why straight to the dormant backoff: the cap is full until some other root is released,
           // which a 1 Hz reinstall cannot bring about — it only adds relay load per refused root.
           scheduleDormantRemoteWatcherRearm(args.connectionId, args.worktreePath)
-          return
+          return undefined
         }
         if (result === 'unavailable') {
           if (!watcherLifecycleState.loggedUnavailableRemoteWatchers.has(key)) {
@@ -70,13 +75,15 @@ export function registerFilesystemWatcherHandlers(): void {
             undefined,
             true
           )
-          return
+          return undefined
         }
-        return
+        return undefined
       }
       // Why: reopen the local subsystem for tests and post-shutdown reattachment; stale callers keep the prior generation.
       watcherLifecycleState.localWatchersClosed = false
       await subscribeLocalWatcher(args.worktreePath, event.sender)
+      // Why: an unwatchable or capacity-deferred root resolves the same way, so callers that hand off coverage need the outcome.
+      return localWatchResultFor(args.worktreePath, event.sender.id)
     }
   )
 
