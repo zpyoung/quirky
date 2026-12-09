@@ -14,6 +14,7 @@ function device(blockAt?: 'permission' | 'open') {
   const entered = gate()
   const blocked = gate()
   const listeners = new Set<(bytes: Uint8Array) => void>()
+  const fedSpeech: Uint8Array[] = []
   let permissions = 0
   let opens = 0
   let recording = false
@@ -58,12 +59,16 @@ function device(blockAt?: 'permission' | 'open') {
         }
       }
     },
+    feedSpeech: (bytes) => {
+      fedSpeech.push(bytes)
+    },
     onInterruption: () => ({ remove: () => {} })
   }
   return {
     engine,
     entered,
     blocked,
+    fedSpeech,
     counts: () => ({ permissions, opens, recording, holds, listeners: listeners.size }),
     emit: (bytes: Uint8Array) => {
       if (recording) {
@@ -133,6 +138,7 @@ describe('page sessions sharing the device microphone', () => {
     const speech = new Uint8Array([2, 4, 6, 8])
     mic.emit(speech)
     expect(await read(successor)).toEqual(speech)
+    expect(mic.fedSpeech).toEqual([speech])
   })
 
   it.each([10, 100])(
