@@ -5,7 +5,8 @@ import { repairTranslatedValue } from './locale-translation-policy.mjs'
 
 const LOCALES = ['es', 'ja', 'ko', 'zh']
 const KEYS = [
-  'auto.hooks.useMacosTccPromptNotice.title',
+  'auto.hooks.useMacosTccPromptNotice.titleOne',
+  'auto.hooks.useMacosTccPromptNotice.titleMany',
   'auto.hooks.useMacosTccPromptNotice.description',
   'auto.hooks.useMacosTccPromptNotice.openSettings',
   'auto.hooks.useMacosTccPromptNotice.dismiss',

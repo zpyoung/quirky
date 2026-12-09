@@ -246,7 +246,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
       ? (codexVersionHost ??
         (target.kind === 'local' && !isWebClientLocation()
           ? translate('components.managed-runtime.thisComputer', 'this computer')
-          : translate('components.native-chat.failureWords.chatHost', 'the chat host')))
+          : translate('components.native-chat.launchNotice.chatHost', 'the chat host')))
       : undefined,
     sessionError: readFailure ? readFailure.text : controller.error,
     composerError,

@@ -55,7 +55,7 @@ function nativeChatLaunchNotice({
       ? (failure.causeText ??
         (hostLabel && versionProblem?.installedVersion
           ? translate(
-              'components.native-chat.failureWords.codexCliTooOldOnHost',
+              'components.native-chat.launchNotice.codexCliTooOldOnHost',
               'Codex on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.',
               {
                 host: hostLabel,
