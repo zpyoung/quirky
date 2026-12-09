@@ -1,10 +1,14 @@
 import { app } from 'electron'
 import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getSecretStore, hasSecretStore } from '../../shared/secret-store'
+import { getSecretStore } from '../../shared/secret-store'
 import { writeSecureFile } from '../../shared/secure-file'
+import { canProtectBrowserData } from './browser-data-encryption'
+import type { CookieClearPartitionKey } from './browser-cookie-import-clear'
+import { normalizeCookiePartitionSite } from './browser-cookie-source-partition'
 
 const SNAPSHOT_FORMAT = 'quirky-browser-session-cookies-v1'
+const PARTITIONED_SNAPSHOT_FORMAT = 'quirky-browser-session-cookies-v2'
 const SNAPSHOT_DIRECTORY = 'browser-session-cookies'
 
 /** A session cookie as Electron lists it; no expiry, so Chromium never writes it to disk itself. */
@@ -17,6 +21,7 @@ export type SavedSessionCookie = {
   secure: boolean
   httpOnly: boolean
   sameSite: 'unspecified' | 'no_restriction' | 'lax' | 'strict'
+  partitionKey?: CookieClearPartitionKey
 }
 
 let profileDirectory: string | null = null
@@ -40,6 +45,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const SAME_SITE_VALUES = new Set(['unspecified', 'no_restriction', 'lax', 'strict'])
 
 export function isSavedSessionCookie(value: unknown): value is SavedSessionCookie {
+  const partition = isRecord(value) ? value.partitionKey : undefined
   return (
     isRecord(value) &&
     typeof value.name === 'string' &&
@@ -53,12 +59,17 @@ export function isSavedSessionCookie(value: unknown): value is SavedSessionCooki
     typeof value.secure === 'boolean' &&
     typeof value.httpOnly === 'boolean' &&
     typeof value.sameSite === 'string' &&
-    SAME_SITE_VALUES.has(value.sameSite)
+    SAME_SITE_VALUES.has(value.sameSite) &&
+    (partition === undefined ||
+      (isRecord(partition) &&
+        typeof partition.topLevelSite === 'string' &&
+        normalizeCookiePartitionSite(partition.topLevelSite) === partition.topLevelSite &&
+        typeof partition.hasCrossSiteAncestor === 'boolean'))
   )
 }
 
 export function canSealSessionCookies(): boolean {
-  return hasSecretStore() && getSecretStore().isEncryptionAvailable()
+  return canProtectBrowserData()
 }
 
 /**
@@ -84,7 +95,7 @@ export async function readSessionCookieSnapshot(
   try {
     if (
       !isRecord(persisted) ||
-      persisted.format !== SNAPSHOT_FORMAT ||
+      (persisted.format !== SNAPSHOT_FORMAT && persisted.format !== PARTITIONED_SNAPSHOT_FORMAT) ||
       typeof persisted.cookies !== 'string' ||
       !canSealSessionCookies()
     ) {
@@ -114,7 +125,9 @@ export async function writeSessionCookieSnapshot(
   writeSecureFile(
     filePath,
     JSON.stringify({
-      format: SNAPSHOT_FORMAT,
+      format: cookies.some((cookie) => cookie.partitionKey)
+        ? PARTITIONED_SNAPSHOT_FORMAT
+        : SNAPSHOT_FORMAT,
       cookies: getSecretStore().encryptString(JSON.stringify(cookies)).toString('base64')
     })
   )

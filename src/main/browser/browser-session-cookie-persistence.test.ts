@@ -28,6 +28,16 @@ const mocks = vi.hoisted(() => {
 vi.mock('electron', () => ({
   session: { fromPartition: (partition: string) => mocks.sessions.get(partition) }
 }))
+vi.mock('./browser-cookie-clear-store', () => ({
+  readSessionCookieIdentities: async (target: ReturnType<typeof fakeSession>) =>
+    target.jar.map(({ session: _session, ...cookie }) => cookie),
+  openCookieClearStore: (target: ReturnType<typeof fakeSession>) => ({
+    writeCookieIdentity: async (cookie: SavedSessionCookie) => {
+      target.jar.push({ ...cookie, session: true })
+    },
+    dispose: () => {}
+  })
+}))
 vi.mock('./browser-session-cookie-snapshot-file', async (importOriginal) => {
   const original = await importOriginal<typeof SessionCookieSnapshotFileModule>()
   return {
@@ -115,6 +125,28 @@ describe('browser session cookie persistence', () => {
     mocks.sessions.clear()
     mocks.sealable.value = true
     mocks.setReadGate(null)
+  })
+
+  it('restores and saves partitioned sessions without collapsing them into one cookie', async () => {
+    const first = {
+      ...savedCookie('sid', 'first'),
+      partitionKey: { topLevelSite: 'https://first.example', hasCrossSiteAncestor: true }
+    }
+    const second = {
+      ...savedCookie('sid', 'second'),
+      partitionKey: { topLevelSite: 'https://second.example', hasCrossSiteAncestor: false }
+    }
+    const target = fakeSession([first])
+    mocks.sessions.set(PARTITION, target)
+    mocks.files.set(FILE, [second])
+    await persistence.restoreBrowserSessionCookiesForPartition(PARTITION)
+    expect(target.cookies.set).not.toHaveBeenCalled()
+    expect(target.jar.map(({ value, partitionKey }) => [value, partitionKey])).toEqual([
+      [first.value, first.partitionKey],
+      [second.value, second.partitionKey]
+    ])
+    await persistence.flushBrowserSessionCookiesOnQuit()
+    expect(mocks.files.get(FILE)).toEqual([first, second])
   })
   afterEach(async () => {
     await persistence.forgetBrowserSessionCookies(PARTITION)

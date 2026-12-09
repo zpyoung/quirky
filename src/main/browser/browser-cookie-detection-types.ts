@@ -154,7 +154,8 @@ export function discoverProfiles(browserRoot: string): BrowserProfile[] {
       if (!isSafeBrowserProfileDirectory(dir)) {
         continue
       }
-      const profileName = (info as { name?: string })?.name ?? dir
+      const name = info && typeof info === 'object' && 'name' in info ? info.name : undefined
+      const profileName = typeof name === 'string' && name.trim() ? name.trim() : dir
       profiles.push({ name: profileName, directory: dir })
     }
     return profiles.length > 0 ? profiles : [{ name: 'Default', directory: 'Default' }]

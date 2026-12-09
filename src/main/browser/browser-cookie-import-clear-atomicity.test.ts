@@ -5,8 +5,7 @@ import type { ValidatedCookie } from './browser-cookie-validation'
 vi.mock('electron', () => ({ dialog: {}, session: {} }))
 vi.mock('./browser-cookie-import-diagnostics', () => ({
   diag: vi.fn(),
-  reasonWithDiagLog: (message: string) => message,
-  summarizeCookieImportError: String
+  reasonWithDiagLog: (message: string) => message
 }))
 
 import { importValidatedCookies } from './browser-cookie-import-pipeline'

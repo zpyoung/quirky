@@ -41,6 +41,17 @@ export async function buildBrowserCookieFixture(
     platform: 'node',
     format: 'cjs',
     external: ['electron'],
+    // Isolate the import admission gate from the test machine's login keychain.
+    banner: {
+      js: `
+      globalThis[Symbol.for('quirky.host.secretStore')] = {
+        isEncryptionAvailable: () => true,
+        describeProtectionGap: () => null,
+        encryptString: (text) => Buffer.from(text),
+        decryptString: (bytes) => bytes.toString()
+      }
+    `
+    },
     plugins: [
       {
         name: 'isolate-registry-policy-effects',

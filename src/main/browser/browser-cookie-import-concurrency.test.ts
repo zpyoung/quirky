@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +9,6 @@ const {
   sessionFromPartitionMock,
   snapshotClearIdentitiesMock,
   writeCookieIdentityMock,
-  copyFileWithWindowsRetryMock,
   setPendingCookieImportMock,
   clearPendingCookieImportMock
 } = vi.hoisted(() => ({
@@ -17,7 +16,6 @@ const {
   sessionFromPartitionMock: vi.fn(),
   snapshotClearIdentitiesMock: vi.fn(),
   writeCookieIdentityMock: vi.fn(),
-  copyFileWithWindowsRetryMock: vi.fn(),
   setPendingCookieImportMock: vi.fn(),
   clearPendingCookieImportMock: vi.fn()
 }))
@@ -51,9 +49,6 @@ vi.mock('./browser-session-registry', () => ({
     setPendingCookieImport: setPendingCookieImportMock,
     clearPendingCookieImport: clearPendingCookieImportMock
   }
-}))
-vi.mock('../codex-accounts/fs-utils', () => ({
-  copyFileWithWindowsRetry: copyFileWithWindowsRetryMock
 }))
 
 import { importCookiesFromBrowser, importCookiesFromFile } from './browser-cookie-import'
@@ -179,11 +174,6 @@ describe('two concurrent imports into one partition', () => {
     tmpDir = mkdtempSync(join(tmpdir(), 'quirky-cookie-concurrency-'))
     appGetPathMock.mockReturnValue(join(tmpDir, 'userData'))
     events = []
-    copyFileWithWindowsRetryMock
-      .mockReset()
-      .mockImplementation((source: string, destination: string) => {
-        copyFileSync(source, destination)
-      })
     // Why: the clear asserts its snapshot covers the removal plan, so a stub returning [] fails
     // the import before it ever reaches a write — and the ordering assertion would pass vacuously.
     snapshotClearIdentitiesMock
@@ -300,7 +290,6 @@ describe('two concurrent NATIVE imports into one partition', () => {
     tmpDir = mkdtempSync(join(tmpdir(), 'quirky-cookie-native-concurrency-'))
     appGetPathMock.mockReturnValue(join(tmpDir, 'userData'))
     events = []
-    copyFileWithWindowsRetryMock.mockReset().mockImplementation(copyFileSync)
     // Seed in-scope cookies so the second import’s clear would expose a missing lock.
     snapshotClearIdentitiesMock
       .mockReset()

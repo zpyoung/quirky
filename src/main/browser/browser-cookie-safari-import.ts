@@ -19,7 +19,7 @@ export async function importCookiesFromSafari(
   try {
     data = readFileSync(browser.cookiesPath)
   } catch (err) {
-    diag(`  Safari read failed: ${String(err)}`)
+    diag('  Safari read failed')
     // Why: Safari's Cookies.binarycookies is in a sandbox container; reading it needs Full Disk Access.
     const isPermError =
       err instanceof Error && 'code' in err && (err as NodeJS.ErrnoException).code === 'EPERM'
@@ -48,9 +48,9 @@ export async function importCookiesFromSafari(
       return { ok: false, reason: 'All Safari cookies are expired.' }
     }
 
-    return importValidatedCookies(valid, cookies.length, cookieImportTarget(targetPartition))
-  } catch (err) {
-    diag(`  Safari import failed: ${String(err)}`)
+    return await importValidatedCookies(valid, cookies.length, cookieImportTarget(targetPartition))
+  } catch {
+    diag('  Safari import failed')
     return { ok: false, reason: 'Could not import cookies from Safari.' }
   }
 }
