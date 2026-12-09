@@ -2915,7 +2915,8 @@
             "1e4b81d892": "Thump",
             "86af8d938c": "Bong",
             "80f7cc95b3": "Dos tonos",
-            "017abebfa6": "Valor predeterminado del sistema"
+            "017abebfa6": "Valor predeterminado del sistema",
+            "silent": "Silencio"
           }
         }
       },
@@ -5463,6 +5464,7 @@
           "0777de5970": "Worktree principal (directorio de clonación original)",
           "0f33af979b": "Checkout parcial. Los archivos fuera de estas rutas no están en disco.",
           "4f964d5e8c": "sparse",
+          "notificationsMuted": "Notificaciones silenciadas",
           "7d517f82e2": "principal",
           "4eba2ea99e": "Falló el nombre automático. Haz clic para ver detalles.",
           "74522ee457": "falló el cambio de nombre",
@@ -5577,6 +5579,8 @@
           "84cdbb7e30": "Mover al estado",
           "56cde9e8e6": "Mover estados a",
           "f50603c6b2": "Marcar como no leído",
+          "muteNotifications": "Silenciar notificaciones",
+          "unmuteNotifications": "Reactivar notificaciones",
           "8dacff1fe0": "Marcar como leído",
           "3baa7d6507": "Fijar",
           "697d0f6e1b": "Desanclar",
@@ -13495,6 +13499,7 @@
             "prepareSessionResumeFailed": "Could not prepare this session for resume.",
             "sessionDeleted": "Sesión eliminada",
             "sessionDeleteFailed": "No se pudo eliminar la sesión",
+            "sessionDeleteCheckingHost": "Comprobando {{value0}}…",
             "resumeInChatConflict": "Otro chat ya está manteniendo esta conversación.",
             "resumeInChatTranscriptMissing": "El historial de esta conversación no se pudo cargar, por lo que no se puede reanudar en el chat.",
             "resumeInChatFailed": "No se pudo reanudar esta sesión en un chat nuevo.",
@@ -13638,6 +13643,7 @@
             "deleteReasonNonLocalHost": "Solo se pueden eliminar las sesiones de este dispositivo.",
             "deleteReasonSyntheticPath": "Esta sesión no se puede eliminar desde Quirky.",
             "deleteReasonUnsupportedAgent": "Las sesiones de {{value0}} no se pueden eliminar desde Quirky.",
+            "deleteReasonHostUpdateRequired": "Actualiza {{value0}} para eliminar sus sesiones desde aquí.",
             "resumeInNewNativeChat": "Reanudar en un nuevo chat",
             "resumeInNewCli": "Reanudar en un nuevo terminal",
             "resumeInNewCliTooltipFork": "Inicia una nueva sesión del agente de terminal con una copia de esta conversación.",
@@ -13646,6 +13652,7 @@
           "AiVaultSessionDeleteDialog": {
             "title": "¿Eliminar esta sesión?",
             "description": "\"{{value0}}\" se eliminará. Una vez eliminada, tampoco podrá reanudarse desde la línea de comandos propia de {{value1}}.",
+            "remoteDescription": "\"{{value0}}\" se eliminará de {{value2}}. Una vez eliminada, tampoco se podrá reanudar desde la línea de comandos de {{value1}}.",
             "confirm": "Eliminar"
           },
           "FileExplorerNameFilter": {
@@ -13814,12 +13821,13 @@
             "sourceActionsUnavailable": "La fuente de la transcripción no está disponible."
           },
           "AiVaultScanProgressStrip": {
+            "agentChecked": "{{agent}}: {{settled}} de {{total}} candidatos del historial comprobados",
             "fileCount_one": "{{value0}} archivo",
             "fileCount_other": "{{value0}} archivos",
             "databaseCount_one": "{{value0}} base de datos",
             "databaseCount_other": "{{value0}} bases de datos",
             "scanning": "Analizando {{value0}}",
-            "reading": "Leyendo {{value0}} archivos",
+            "checking": "Comprobando {{value0}}",
             "scanned": "Analizados {{value0}}"
           }
         }
@@ -18792,6 +18800,7 @@
       "install": "Instalar {{agent}}",
       "installManaged": "Instalar la copia de Quirky",
       "installed": "Instalado",
+      "installedByQuirky": "Instalado por Quirky · {{version}}",
       "notInstalled": "No instalado.",
       "progress": "Descarga de {{agent}}",
       "readFailed": "No se pudo comprobar {{agent}} en este host. Reintentando.",

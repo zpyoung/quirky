@@ -164,9 +164,7 @@ export function AiVaultVirtualRow({
         }
   const canOpenLocalSessionPaths =
     row.type === 'session' && canUseLocalAiVaultSessionPathActions(row.session.executionHostId)
-  // Why: in-Quirky View Log additionally withholds synthetic (SQLite/OpenCode)
-  // identities that have no single file to open, while Reveal/CWD stay on the
-  // existing local-path gate.
+  // File viewing needs a conversation resource; Reveal/CWD retain their own path semantics.
   const canOpenLogInQuirky = row.type === 'session' && canOpenAiVaultSessionLogInQuirky(row.session)
   const searchResumeAllowed = searchHit ? canResumeAiVaultSearchHit(searchHit) : true
   const searchPathAllowed = searchHit ? hasAiVaultSearchHitPath(searchHit) : true

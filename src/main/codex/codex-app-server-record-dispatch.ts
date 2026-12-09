@@ -1,6 +1,9 @@
 import type { NdjsonRejectedRecord } from '../../shared/main-process-ndjson-framer'
 import type { CodexAppServerConnectionHandlers } from './codex-app-server-connection-types'
-import { CodexAppServerFrameSizeError } from './codex-app-server-frame-size-error'
+import {
+  CodexAppServerFrameSizeError,
+  oversizedLineError
+} from './codex-app-server-frame-size-error'
 import { isProviderRecord } from '../provider-process/provider-json-record'
 import { CodexAppServerRequestError } from './codex-app-server-request-error'
 import {
@@ -36,6 +39,7 @@ export function createCodexAppServerRecordDispatcher(input: {
 } {
   const pending = new Map<number, CodexPendingRequest>()
   const timedOutMethods = new Map<number, string>()
+  let highestIssued = -1
 
   const timeOutPending = (id: number): void => {
     const waiter = pending.get(id)
@@ -55,18 +59,6 @@ export function createCodexAppServerRecordDispatcher(input: {
     for (const waiter of pending.values()) {
       clearTimeout(waiter.timer)
       waiter.reject(error)
-    }
-    pending.clear()
-  }
-
-  const failPendingForOversizedUnknown = (
-    record: NdjsonRejectedRecord & { kind: 'line-too-long' }
-  ): void => {
-    for (const waiter of pending.values()) {
-      clearTimeout(waiter.timer)
-      waiter.reject(
-        new CodexAppServerFrameSizeError(waiter.method, record.observedBytes, record.maxLineBytes)
-      )
     }
     pending.clear()
   }
@@ -150,14 +142,13 @@ export function createCodexAppServerRecordDispatcher(input: {
             rejected.maxLineBytes
           )
         )
+      } else if (classification.id <= highestIssued) {
+        // ids only grow, so this answers a request that timed out; dropped like any late reply
+        timedOutMethods.delete(classification.id)
       } else {
+        // no request ever had this id, so nothing can take the blame alone
         input.handlers.onUnhandledFrame?.('frame:oversized-response', payload)
-        failPendingForOversizedUnknown(rejected)
-        input.onProtocolFailure(
-          new Error(
-            `codex app-server oversized response ${classification.id} had no pending request`
-          )
-        )
+        input.onProtocolFailure(oversizedLineError(rejected))
         return
       }
       input.handlers.onUnhandledFrame?.('frame:oversized-response', payload)
@@ -174,22 +165,27 @@ export function createCodexAppServerRecordDispatcher(input: {
       input.handlers.onUnhandledFrame?.('frame:oversized-request', payload)
       return
     }
-    if (classification.kind === 'notification') {
-      input.handlers.onUnhandledFrame?.('frame:oversized-notification', payload)
-      return
-    }
-    input.handlers.onUnhandledFrame?.('frame:oversized-unclassified', payload)
+    // dropping a notification could lose a finished item or a turn's end, so the session ends
+    const notification = classification.kind === 'notification'
+    input.handlers.onUnhandledFrame?.(
+      notification ? 'frame:oversized-notification' : 'frame:oversized-unclassified',
+      payload
+    )
     input.onProtocolFailure(
-      new Error(
-        classification.kind === 'response-unknown'
-          ? 'codex app-server emitted an oversized response with an unknown shape'
-          : 'codex app-server emitted an oversized unclassifiable JSONL record'
+      new CodexAppServerFrameSizeError(
+        'method' in classification ? classification.method : null,
+        rejected.observedBytes,
+        rejected.maxLineBytes,
+        notification ? 'notification' : 'message'
       )
     )
   }
 
   return {
-    addPending: (id, waiter) => pending.set(id, waiter),
+    addPending: (id, waiter) => {
+      highestIssued = Math.max(highestIssued, id)
+      pending.set(id, waiter)
+    },
     deletePending: (id) => pending.delete(id),
     timeOutPending,
     failPending,

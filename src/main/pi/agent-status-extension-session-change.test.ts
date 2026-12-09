@@ -248,7 +248,8 @@ describe('Pi session changes', () => {
     await holdRunOpen(harness)
     exitRunner(harness, 'run-a')
     await vi.advanceTimersByTimeAsync(0)
-    expect(vi.getTimerCount()).toBe(1)
+    // The runner grace and the held-turn repost.
+    expect(vi.getTimerCount()).toBe(2)
 
     await harness.replacePiSession('new')
     await vi.advanceTimersByTimeAsync(0)
@@ -431,7 +432,7 @@ describe('Pi /reload', () => {
       await holdRunOpen(harness)
       exitRunner(harness, 'run-a')
       await vi.advanceTimersByTimeAsync(0)
-      expect(vi.getTimerCount()).toBe(1)
+      expect(vi.getTimerCount()).toBe(2)
       await harness.callHook('session_shutdown', { reason })
       await vi.advanceTimersByTimeAsync(0)
       const completionCount = agentEndCount(harness)

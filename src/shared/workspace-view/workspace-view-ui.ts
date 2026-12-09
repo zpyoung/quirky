@@ -147,12 +147,31 @@ export const TAG_CAPABILITY_UI_KEYS = [
  * The `ui.set` payload a host that never advertised worktree-tags.v1 can accept: its strict schema
  * rejects the new keys, a `tag` grouping and a `tags` card property, and one unknown value fails
  * the whole call. A host that lacks only the activity-filters capability still takes saved views,
- * minus that group.
+ * minus that group. A host without ui.notifications-mute.v1 rejects the per-workspace mute map.
  */
 export function omitUiFieldsUnsupportedByOlderHost<T extends object>(
   update: T,
   hostSupportsTags: boolean,
-  hostSupportsViewActivityFilters = true
+  hostSupportsViewActivityFilters = true,
+  hostSupportsNotificationsMute = true
+): Partial<T> {
+  const compatible = omitTagAndViewFields(update, hostSupportsTags, hostSupportsViewActivityFilters)
+  if (hostSupportsNotificationsMute || !('notificationsMutedByWorktree' in compatible)) {
+    return compatible
+  }
+  const kept: Partial<T> = {}
+  for (const [key, value] of Object.entries(compatible)) {
+    if (key !== 'notificationsMutedByWorktree') {
+      Object.assign(kept, { [key]: value })
+    }
+  }
+  return kept
+}
+
+function omitTagAndViewFields<T extends object>(
+  update: T,
+  hostSupportsTags: boolean,
+  hostSupportsViewActivityFilters: boolean
 ): Partial<T> {
   if (hostSupportsTags) {
     return hostSupportsViewActivityFilters ? update : omitViewActivityFilters(update)

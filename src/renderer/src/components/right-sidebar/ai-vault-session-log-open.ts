@@ -6,9 +6,10 @@ import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import { translate } from '@/i18n/i18n'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
 import type { AiVaultSession } from '../../../../shared/ai-vault-types'
-import { canOpenAiVaultSessionLogInQuirky } from './ai-vault-session-path-actions'
+import { aiVaultSessionLogFilePath } from '../../../../shared/ai-vault-session-log-resource'
+import { canUseLocalAiVaultSessionPathActions } from './ai-vault-session-path-actions'
 
-type AiVaultLogSession = Pick<AiVaultSession, 'filePath' | 'executionHostId'>
+type AiVaultLogSession = Pick<AiVaultSession, 'agent' | 'filePath' | 'executionHostId'>
 
 function worktreeStillExists(state: AppState, worktreeId: string): boolean {
   if (findWorktreeById(state.worktreesByRepo ?? {}, worktreeId)) {
@@ -43,10 +44,10 @@ function focusEditorContent(): void {
  * itself and never redirects the open to a remote host.
  */
 export async function openAiVaultSessionLogInQuirky(session: AiVaultLogSession): Promise<void> {
-  const filePath = session.filePath?.trim()
+  const filePath = aiVaultSessionLogFilePath(session)
   // Defensive: UI availability should already withhold blank/remote/synthetic
   // paths. Bail silently rather than toast — there is no user-actionable error.
-  if (!filePath || !canOpenAiVaultSessionLogInQuirky(session)) {
+  if (!filePath || !canUseLocalAiVaultSessionPathActions(session.executionHostId)) {
     return
   }
   const state = useAppStore.getState()

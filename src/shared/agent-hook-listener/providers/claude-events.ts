@@ -30,7 +30,11 @@ import {
   claudeRowHasUnlistedLiveWork
 } from './claude-pane-hold-evidence'
 import { buildClaudeStatusPayload } from './claude-status-build'
+import { claudeWaitRequest, settleClaudeToolBatch } from './claude-tool-request-wait'
 import { trackClaudeTaskNotificationDelivery } from './claude-task-notification-delivery'
+import { recordClaudeTeammateSpawn } from './claude-teammate-spawn'
+
+const CLAUDE_HOOK_AGENT_ID_PREFIX = 'hook-agent-'
 
 export function normalizeClaudeEvent(
   state: HookListenerState,
@@ -101,6 +105,9 @@ export function normalizeClaudeEvent(
   const isTaskWakeup =
     eventAgentId === undefined &&
     trackClaudeTaskNotificationDelivery(state, paneKey, eventName, hookPayload, backgroundTasks)
+  if (eventName === 'PostToolUse' && eventAgentId === undefined) {
+    recordClaudeTeammateSpawn(state, paneKey, hookPayload)
+  }
   const sessionCrons = hookPayload['session_crons']
   const sessionCronInventoryPresent = Array.isArray(sessionCrons)
   const hasActiveSessionCron = sessionCronInventoryPresent && sessionCrons.length > 0
@@ -122,13 +129,31 @@ export function normalizeClaudeEvent(
   // the compact is validated (an aborted compact emits it alone), so it is neither registered nor
   // mapped — see claude-compact-completion.ts.
   const isManualCompactCompletion = eventName === 'PostCompact' && hookPayload.trigger === 'manual'
+  // An answered MCP dialog restores the displaced state; a server can elicit outside any turn.
+  if (eventName === 'ElicitationResult') {
+    if (previousLead?.state !== 'waiting' || previousLead.waitingAgentId !== eventAgentId) {
+      return null
+    }
+    const restored = setClaudeMainAgentTurnState(
+      state,
+      paneKey,
+      previousLead.stateBeforeWait ?? { state: 'working' }
+    )
+    return buildClaudeStatusPayload(state, eventName, promptText, paneKey, hookPayload, {
+      ...resolveClaudePaneStatus(state, paneKey, restored),
+      updateToolSnapshot: true
+    })
+  }
+  if (eventName === 'PostToolBatch') {
+    return settleClaudeToolBatch(state, eventName, promptText, paneKey, hookPayload, eventAgentId)
+  }
   const reportedStateName =
     eventName === 'UserPromptSubmit' ||
     eventName === 'PostToolUse' ||
     eventName === 'PostToolUseFailure' ||
     (eventName === 'PreToolUse' && !isAskUserQuestion)
       ? 'working'
-      : eventName === 'PermissionRequest' || isAskUserQuestion
+      : eventName === 'PermissionRequest' || eventName === 'Elicitation' || isAskUserQuestion
         ? 'waiting'
         : isTurnBoundary || isManualCompactCompletion
           ? 'done'
@@ -175,7 +200,9 @@ export function normalizeClaudeEvent(
       eventName === 'PostToolUseFailure')
       ? eventAgentId
       : undefined
-  if (eventAgentId && (subagentOriginId || isWaitingInducing)) {
+  // Why: `"type": "agent"` hook runs emit tool hooks (agent_type only if inherited) but never SubagentStop, so their row would stay working forever; real children may be untyped and start-less.
+  const isClaudeHookAgent = eventAgentId?.startsWith(CLAUDE_HOOK_AGENT_ID_PREFIX) === true
+  if (eventAgentId && (subagentOriginId || isWaitingInducing) && !isClaudeHookAgent) {
     upsertWorkingClaudeSubagent(
       getOrCreateClaudeSubagentRoster(state, paneKey),
       eventAgentId,
@@ -196,9 +223,8 @@ export function normalizeClaudeEvent(
       eventToolUseId !== undefined &&
       eventToolUseId !== lead.waitingToolUseId
     if (isParallelSiblingCompletionDuringChildQuestion) {
-      return buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload, {
-        workingChildEvidence: true
-      })
+      // Restating the wait would replace the prompt row a receiver holds against other agents.
+      return null
     }
     // Why: approval granted — update the tool snapshot (drop the pending card) as the lead's own next tool event would.
     // Restore the stashed lead state, not this child's 'working': the lead may already be done, and the done-gate never upgrades working back to done once the roster drains.
@@ -236,23 +262,25 @@ export function normalizeClaudeEvent(
   }
   // Why: a child-induced wait displaces the lead state; stash it so clearing restores reality (lead may be done). A 2nd child wait carries the ORIGINAL stash, not the intermediate waiting state.
   const stateBeforeWait =
-    isWaitingInducing && eventAgentId && previousLead
-      ? previousLead.state === 'waiting'
-        ? previousLead.stateBeforeWait
-        : {
-            state: previousLead.state,
-            // Why: the verdict and the main agent's own clock are that turn's facts; a child's permission
-            // pause after a cancelled turn must not erase them when the wait clears.
-            ...(previousLead.outcome ? { outcome: previousLead.outcome } : {}),
-            stateStartedAt: previousLead.stateStartedAt,
-            ...(previousLead.taskWakeupTurn ? { taskWakeupTurn: true as const } : {}),
-            // Why: a child's permission pause displaces an already-finished lead; keep the end time so the later drain is still that turn's tail.
-            ...(previousLead.turnCompletedAt !== undefined
-              ? { turnCompletedAt: previousLead.turnCompletedAt }
-              : {})
-          }
-      : undefined
-  const waitingToolUseId = eventToolUseId ?? previousLead?.waitingToolUseId
+    // without a lead record there is no turn to resume; an answered dialog must not invent work
+    eventName === 'Elicitation' && !previousLead
+      ? { state: 'done' as const, stateStartedAt: Date.now() }
+      : isWaitingInducing && (eventAgentId || eventName === 'Elicitation') && previousLead
+        ? previousLead.state === 'waiting'
+          ? previousLead.stateBeforeWait
+          : {
+              state: previousLead.state,
+              // Why: the verdict and the main agent's own clock are that turn's facts; a child's permission
+              // pause after a cancelled turn must not erase them when the wait clears.
+              ...(previousLead.outcome ? { outcome: previousLead.outcome } : {}),
+              stateStartedAt: previousLead.stateStartedAt,
+              ...(previousLead.taskWakeupTurn ? { taskWakeupTurn: true as const } : {}),
+              // Why: a child's permission pause displaces an already-finished lead; keep the end time so the later drain is still that turn's tail.
+              ...(previousLead.turnCompletedAt !== undefined
+                ? { turnCompletedAt: previousLead.turnCompletedAt }
+                : {})
+            }
+        : undefined
 
   if (isManualCompactCompletion) {
     // Why: a manual /compact only ever completes at an idle prompt, so a child that exists ONLY as
@@ -304,7 +332,7 @@ export function normalizeClaudeEvent(
     ...(taskWakeupTurn ? { taskWakeupTurn: true as const } : {}),
     ...(outcome ? { outcome } : {}),
     ...(isWaitingInducing && eventAgentId ? { waitingAgentId: eventAgentId } : {}),
-    ...(isAskUserQuestionWait && waitingToolUseId !== undefined ? { waitingToolUseId } : {}),
+    ...claudeWaitRequest(eventName, isAskUserQuestionWait, eventToolUseId, previousLead),
     ...(stateBeforeWait ? { stateBeforeWait } : {}),
     ...(turnCompletedAt !== undefined ? { turnCompletedAt } : {})
   })

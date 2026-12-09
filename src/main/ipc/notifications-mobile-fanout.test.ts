@@ -41,6 +41,7 @@ describe('registerNotificationHandlers', () => {
     const dispatchMobileNotification = vi.fn()
     registerNotificationHandlers(
       {
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,
@@ -86,6 +87,7 @@ describe('registerNotificationHandlers', () => {
     const dispatchMobileNotification = vi.fn()
     registerNotificationHandlers(
       {
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: false,
@@ -124,6 +126,7 @@ describe('registerNotificationHandlers', () => {
     const dispatchMobileNotification = vi.fn()
     registerNotificationHandlers(
       {
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,
@@ -163,6 +166,7 @@ describe('registerNotificationHandlers', () => {
     const dispatchMobileNotification = vi.fn()
     registerNotificationHandlers(
       {
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,
@@ -199,6 +203,7 @@ describe('registerNotificationHandlers', () => {
     const dispatchMobileNotification = vi.fn()
     registerNotificationHandlers(
       {
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,
@@ -222,6 +227,7 @@ describe('registerNotificationHandlers', () => {
     const dismissMobileNotification = vi.fn()
     registerNotificationHandlers(
       {
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,
@@ -255,6 +261,7 @@ describe('registerNotificationHandlers', () => {
     const dismissMobileNotification = vi.fn()
     registerNotificationHandlers(
       {
+        getUI: () => ({}),
         getSettings: () => ({
           notifications: {
             enabled: true,

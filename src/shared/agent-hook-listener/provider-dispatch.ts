@@ -20,6 +20,7 @@ import { normalizeGeminiEvent } from './providers/gemini-events'
 import { normalizeOpenCodeFamilyEvent } from './providers/opencode-family-events'
 import { normalizeCursorEvent } from './providers/cursor-events'
 import { normalizePiCompatibleEvent } from './providers/pi-family-events'
+import { restatePiFamilyEventName } from './providers/pi-subagent-start-event'
 import { normalizeDroidEvent } from './providers/droid-events'
 import { normalizeCommandCodeEvent } from './providers/command-code-events'
 import { normalizeGrokEvent } from './providers/grok-events'
@@ -56,7 +57,7 @@ export function normalizeProviderEvent(input: {
   previousOpenCodeMainAgent?: AgentMainAgentStatus
 }): ProviderDispatchResult {
   const { state, source, promptText, paneKey, hookPayload, envelope, extractedPrompt } = input
-  const eventName =
+  let eventName =
     source === 'codex'
       ? codexHookEventForEndedTurn(state, paneKey, input.eventName, hookPayload)
       : input.eventName
@@ -132,6 +133,7 @@ export function normalizeProviderEvent(input: {
         paneKey,
         hookPayload
       )
+      eventName = restatePiFamilyEventName(eventName, hookPayload)
       break
     case 'droid':
       payload = normalizeDroidEvent(state, eventName, promptText, paneKey, hookPayload)

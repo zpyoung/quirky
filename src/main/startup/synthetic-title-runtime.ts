@@ -1,6 +1,7 @@
 import { registerPaneKeyTeardownListener, getPtyIdForPaneKey } from '../ipc/pty/pane/key-state'
 import { agentHookServer } from '../agent-hooks/server'
 import type { AgentStatusState } from '../../shared/agent-status-types'
+import { normalizeTerminalTitle } from '../../shared/agent-title-status'
 import {
   getSyntheticAgentTitleProfile,
   shouldDriveSyntheticAgentTitleFromHook,
@@ -24,6 +25,8 @@ const syntheticTitleSpinnerByPaneKey = new Map<
   SyntheticTitleSpinnerEntry<SyntheticAgentTitleProfile>
 >()
 let syntheticTitleSpinnerTimer: ReturnType<typeof setInterval> | null = null
+// hooks restate a held wait on every event; ringing each time repeats the bell while an agent waits
+const needsInputPromptKeyByPaneKey = new Map<string, string>()
 
 function isSyntheticTitleWindowVisible(): boolean {
   const window = state.mainWindow
@@ -65,6 +68,7 @@ function canSendDecorativeSyntheticTitle(): boolean {
 }
 
 export function stopSyntheticTitleSpinner(paneKey: string): void {
+  needsInputPromptKeyByPaneKey.delete(paneKey)
   if (syntheticTitleSpinnerByPaneKey.delete(paneKey)) {
     stopSyntheticTitleSpinnerTimerIfIdle()
   }
@@ -118,10 +122,16 @@ export function resumeSyntheticTitleSpinnerTimer(): void {
   ensureSyntheticTitleSpinnerTimer()
 }
 
+function isNeedsInputState(agentState: AgentStatusState): boolean {
+  return agentState === 'blocked' || agentState === 'waiting'
+}
+
 export function driveSyntheticTitleFromHook(
   paneKey: string,
   agentState: AgentStatusState,
-  profile: SyntheticAgentTitleProfile
+  profile: SyntheticAgentTitleProfile,
+  /** Identifies what the agent is waiting on; a new prompt in the same wait rings again. */
+  promptKey = ''
 ): void {
   const ptyId = getPtyIdForPaneKey(paneKey)
   if (!ptyId) {
@@ -145,10 +155,36 @@ export function driveSyntheticTitleFromHook(
   }
   // Why: stop the spinner first so the next tick can't race the state back to "working", then inject the terminal frame.
   // Permission frames add a trailing BEL to light up user-input states; done frames omit it (completion notifications own that attention).
+  const previousPromptKey = needsInputPromptKeyByPaneKey.get(paneKey)
   stopSyntheticTitleSpinner(paneKey)
-  const needsUserInput = agentState === 'blocked' || agentState === 'waiting'
+  const needsUserInput = isNeedsInputState(agentState)
   const label = needsUserInput ? profile.permissionLabel : profile.idleLabel
-  sendSyntheticTitle(ptyId, `\x1b]0;${label}\x07${needsUserInput ? '\x07' : ''}`, { force: true })
+  const ringsBell = needsUserInput && previousPromptKey !== promptKey
+  if (needsUserInput) {
+    needsInputPromptKeyByPaneKey.set(paneKey, promptKey)
+  }
+  sendSyntheticTitle(ptyId, `\x1b]0;${label}\x07${ringsBell ? '\x07' : ''}`, { force: true })
+}
+
+// Why: a profile that leaves working titles to the agent never overwrites the rest label Quirky
+// wrote, so an agent that paints no working title (Codex with its activity title off) would read
+// as at rest for the whole next turn, to tui-idle, mailbox delivery and the tab alike.
+function retractSyntheticRestTitle(paneKey: string, profile: SyntheticAgentTitleProfile): void {
+  const ptyId = getPtyIdForPaneKey(paneKey)
+  const title = ptyId ? state.runtime?.getTrackedPtyTitle(ptyId) : null
+  if (
+    !ptyId ||
+    !title ||
+    ![profile.idleLabel, profile.permissionLabel].some(
+      (label) => normalizeTerminalTitle(label) === title
+    )
+  ) {
+    return
+  }
+  // One frame and no spinner timer, so the agent's own titles still win whenever it paints them.
+  sendSyntheticTitle(ptyId, `\x1b]0;${SPINNER_FRAMES[0]} ${profile.workingLabel}\x07`, {
+    semantic: true
+  })
 }
 
 export function initializeSyntheticTitleRuntime(): void {
@@ -171,7 +207,13 @@ export function initializeSyntheticTitleRuntime(): void {
 
 export function driveSyntheticTitleFromHookStatus(event: {
   paneKey: string
-  payload: { state: AgentStatusState; agentType?: string }
+  payload: {
+    state: AgentStatusState
+    agentType?: string
+    toolName?: string
+    toolInput?: string
+    interactivePrompt?: string
+  }
   providerSessionOnly?: boolean
   structuredHost?: unknown
 }): void {
@@ -181,10 +223,21 @@ export function driveSyntheticTitleFromHookStatus(event: {
   }
   // Why: native OSC titles miss some idle/permission frames, so inject hook-derived ones to keep the title tracker in sync.
   const profile = getSyntheticAgentTitleProfile(event.payload.agentType)
-  if (
-    profile &&
-    shouldDriveSyntheticAgentTitleFromHook(event.payload.agentType, event.payload.state)
-  ) {
-    driveSyntheticTitleFromHook(event.paneKey, event.payload.state, profile)
+  if (!isNeedsInputState(event.payload.state)) {
+    needsInputPromptKeyByPaneKey.delete(event.paneKey)
+  }
+  if (!profile) {
+    return
+  }
+  if (shouldDriveSyntheticAgentTitleFromHook(event.payload.agentType, event.payload.state)) {
+    const { toolName, toolInput, interactivePrompt } = event.payload
+    driveSyntheticTitleFromHook(
+      event.paneKey,
+      event.payload.state,
+      profile,
+      JSON.stringify([toolName ?? null, interactivePrompt ?? toolInput ?? null])
+    )
+  } else if (event.payload.state === 'working' && profile.synthesizeTerminalTitle !== false) {
+    retractSyntheticRestTitle(event.paneKey, profile)
   }
 }
