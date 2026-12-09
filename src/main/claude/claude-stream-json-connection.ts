@@ -21,6 +21,15 @@ import {
 import type { ClaudeStructuredSdkOptions } from './claude-structured-launch-resolution'
 import { providerStderrForDisplay } from '../provider-process/provider-spawn-failure-report'
 import { withMissingProviderExecutable } from '../provider-process/provider-executable-missing'
+import {
+  connectClaudeSdkRelay,
+  openKeptClaudeRelayConnection,
+  wireClaudeSdkRelay,
+  type ClaudeSdkRelayBinding,
+  type OpenClaudeRelay
+} from './claude-relay-connection'
+import { createClaudeRelaySdkChild } from './claude-relay-sdk-child'
+import type { ClaudeRelayTransport } from './claude-relay-transport'
 
 export { ClaudeControlRequestError }
 
@@ -102,10 +111,11 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   readonly exitVerdict: ClaudeChildExitVerdict
   /** The CLI's executable was not found; a start that failed for it says so. */
   readonly executableMissing?: boolean
+  readonly relay?: ClaudeRelayTransport
   pauseReading?: () => void
   resumeReading?: () => void
   send: (message: Record<string, unknown>, beforeDispatch?: () => Promise<void>) => Promise<void>
-  /** Resolves true after processless settlement, or root exit plus observed tree exit. */
+  /** True when the direct child is settled or the daemon reports the relay's exit. */
   close: () => Promise<boolean>
 }
 
@@ -134,11 +144,48 @@ export async function openClaudeStreamJsonConnection(
   launch: ClaudeStreamJsonLaunch,
   handlers: ClaudeStreamJsonConnectionHandlers = {},
   spawnImpl: PipedProcessSpawner = spawnProcess,
-  queryImpl?: typeof ClaudeAgentSdk.query
+  queryImpl?: typeof ClaudeAgentSdk.query,
+  openRelay?: OpenClaudeRelay
 ): Promise<ClaudeStreamJsonConnection> {
+  const kept = await openRelay?.()
+  if (kept) {
+    return openKeptClaudeRelayConnection(kept, handlers)
+  }
   const { query } = await loadClaudeAgentSdk()
   const spawner = createClaudeCodeProcessSpawn(spawnImpl, process.platform)
   const inbox = createClaudeUserMessageQueue()
+  let binding: ClaudeSdkRelayBinding | undefined
+  let startingRelay = false
+  const pending =
+    openRelay &&
+    !Object.values(launch.options.mcpServers ?? {}).some((server) => server.type === 'sdk')
+      ? Promise.withResolvers<ClaudeSdkRelayBinding | null>()
+      : undefined
+  const relayChild = pending && createClaudeRelaySdkChild((seq) => binding?.relay.taken(seq))
+  const spawnClaudeCodeProcess =
+    pending && relayChild && openRelay
+      ? (options: ClaudeAgentSdk.SpawnOptions): ClaudeAgentSdk.SpawnedProcess => {
+          startingRelay = true
+          void (async () => {
+            const placement = await openRelay(
+              { command: options.command, args: options.args, cwd: options.cwd ?? launch.cwd },
+              options.env
+            )
+            if (!placement) {
+              relayChild.bindDirect(spawner.spawn(options))
+              return null
+            }
+            binding = wireClaudeSdkRelay(placement, relayChild, handlers)
+            await binding.relay.attach()
+            relayChild.bindRelay(binding.relay.write)
+            return binding
+          })().then(pending.resolve, (error: unknown) => {
+            pending.reject(error)
+            relayChild.fail(error instanceof Error ? error : new Error(String(error)))
+          })
+          return relayChild.spawned
+        }
+      : spawner.spawn
   const session = (queryImpl ?? query)({
     prompt: inbox.messages,
     options: {
@@ -156,11 +203,23 @@ export async function openClaudeStreamJsonConnection(
         launch.envToDelete ?? []
       ),
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
-      spawnClaudeCodeProcess: spawner.spawn,
+      spawnClaudeCodeProcess,
       ...(handlers.canUseTool ? { canUseTool: handlers.canUseTool } : {}),
       ...(handlers.onUserDialog ? { onUserDialog: handlers.onUserDialog } : {})
     }
   })
+  if (startingRelay && pending && relayChild) {
+    const connected = await pending.promise
+    if (connected) {
+      return connectClaudeSdkRelay({
+        ...connected,
+        query: session,
+        child: relayChild,
+        inbox,
+        handlers
+      })
+    }
+  }
   const managed = spawner.managed
   const child = managed?.child
   if (!child || !managed) {
