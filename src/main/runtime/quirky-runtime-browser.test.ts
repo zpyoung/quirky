@@ -566,8 +566,9 @@ describe('RuntimeBrowserCommands browser screencast', () => {
       const handler = ipcMainOnMock.mock.calls.find(
         ([eventName]) => eventName === 'browser:tabCloseReply'
       )?.[1] as ((event: unknown, reply: { requestId: string; error?: string }) => void) | undefined
-      handler?.({} as never, { requestId: data.requestId ?? '' })
+      handler?.({ sender: renderer }, { requestId: data.requestId ?? '' })
     })
+    const renderer = { send }
     const bridge = {
       getRegisteredTabs: vi.fn(() => new Map([['page-target', 101]])),
       getActivePageId: vi.fn(() => 'page-other'),
@@ -576,7 +577,7 @@ describe('RuntimeBrowserCommands browser screencast', () => {
     const commands = new RuntimeBrowserCommands(
       createHost({
         getAgentBrowserBridge: () => bridge,
-        getAuthoritativeWindow: vi.fn(() => ({ webContents: { send } }) as never)
+        getAuthoritativeWindow: vi.fn(() => ({ webContents: renderer }) as never)
       })
     )
 
@@ -602,14 +603,15 @@ describe('RuntimeBrowserCommands browser screencast', () => {
       const handler = ipcMainOnMock.mock.calls.find(
         ([eventName]) => eventName === 'browser:tabCloseReply'
       )?.[1] as ((event: unknown, reply: { requestId: string }) => void) | undefined
-      handler?.({} as never, { requestId: data.requestId ?? '' })
+      handler?.({ sender: renderer }, { requestId: data.requestId ?? '' })
     })
+    const renderer = { send }
     const bridge = {
       getRegisteredTabs: vi.fn(() => new Map()),
       getActivePageId: vi.fn(() => null),
       getActiveWebContentsId: vi.fn(() => null)
     } as unknown as AgentBrowserBridge
-    const authoritativeWindow = { webContents: { send } } as never
+    const authoritativeWindow = { webContents: renderer } as never
     const commands = new RuntimeBrowserCommands(
       createHost({
         getAgentBrowserBridge: () => bridge,

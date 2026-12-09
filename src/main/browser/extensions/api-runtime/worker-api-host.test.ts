@@ -174,6 +174,11 @@ describe('extension worker protocol', () => {
       ['tabs.get', [-1]],
       ['tabs.getCurrent', [{}]],
       ['runtime.connectNative', ['host']],
+      ['tabs.executeScript', [1, { code: 'document.title' }]],
+      ['tabs.update', [1, { url: 'https://example.test/', session: 'other' }]],
+      ['management.getAll', [{ profileId: 'other' }]],
+      ['management.uninstallSelf', [{ showConfirmDialog: false }]],
+      ['webNavigation.getFrame', [{ tabId: 1, frameId: 0, routingId: 42 }]],
       ['runtime.sendNativeMessage', ['host']],
       ['storage.managed.set', [{ key: true }]],
       ['__proto__', []]
@@ -190,6 +195,24 @@ describe('extension worker protocol', () => {
     expect((await fixture.call('storage.managed.get', [{ key: 'x'.repeat(65_536) }])).status).toBe(
       400
     )
+    expect(fixture.readTabs).not.toHaveBeenCalled()
+  })
+
+  it('requires declared permissions on navigation queries, streams and management calls', async () => {
+    const fixture = sessionFixture()
+    fixture.load(grant('/profile/one', firstToken, ['tabs']))
+    expect(await json(fixture.call('webNavigation.getAllFrames', [{ tabId: 1 }]))).toEqual({
+      ok: false,
+      error: 'The webNavigation permission is required'
+    })
+    expect(await json(fixture.call('webNavigation.events', []))).toEqual({
+      ok: false,
+      error: 'The webNavigation permission is required'
+    })
+    expect(await json(fixture.call('management.setEnabled', [otherId, false]))).toEqual({
+      ok: false,
+      error: 'The management permission is required'
+    })
     expect(fixture.readTabs).not.toHaveBeenCalled()
   })
 

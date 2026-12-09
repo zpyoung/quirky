@@ -6,6 +6,8 @@ import type {
   BrowserExtensionPackage
 } from '../../../shared/browser-extensions'
 import { BrowserExtensionCatalog, type StoredBrowserExtension } from './browser-extension-catalog'
+import type { BrowserTabLifecycle } from './api-runtime/tab-operations'
+import type { NavigationEvent } from './api-runtime/web-navigation'
 import type { ExtensionTabSnapshot } from './api-runtime/tabs-api'
 import {
   ExtensionWorkerApiHost,
@@ -62,7 +64,8 @@ export class BrowserExtensionProfile {
   prepare(
     runtime: Runtime,
     readTabs: () => ExtensionTabSnapshot,
-    route?: RouteAdmission
+    route?: RouteAdmission,
+    lifecycle?: BrowserTabLifecycle
   ): Promise<void> {
     return this.enqueue(async () => {
       const prepared = this.runtimes.get(runtime)
@@ -87,7 +90,12 @@ export class BrowserExtensionProfile {
         api: new ExtensionWorkerApiHost(
           runtime,
           () => this.isCurrentRuntime(runtime, state),
-          readTabs
+          readTabs,
+          {
+            list: () => this.list(),
+            disable: (id, authorized) => this.changeEnabled(id, false, authorized)
+          },
+          lifecycle
         )
       }
       this.runtimes.set(runtime, state)
@@ -100,6 +108,10 @@ export class BrowserExtensionProfile {
         }
       }
     })
+  }
+
+  deliverNavigation(guest: Electron.WebContents, event: NavigationEvent): void {
+    this.runtimes.get(guest.session)?.api.deliverNavigation(guest, event)
   }
 
   async detach(runtime: Runtime): Promise<void> {
@@ -152,8 +164,15 @@ export class BrowserExtensionProfile {
   }
 
   setEnabled(id: string, enabled: boolean): Promise<void> {
+    return this.changeEnabled(id, enabled)
+  }
+
+  private changeEnabled(id: string, enabled: boolean, authorized?: () => boolean): Promise<void> {
     return this.enqueue(async () => {
       const entries = await this.catalog.read()
+      if (authorized && !authorized()) {
+        throw new Error('Browser extension grant is no longer available')
+      }
       const entry = entries.find((item) => item.id === id && !item.removed)
       if (!entry) {
         throw new Error('Unknown browser extension')

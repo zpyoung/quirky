@@ -43,16 +43,17 @@ export type ExtensionTab = {
   muted: boolean
   // Read only after the caller passes non-sensitive filters.
   contents: Pick<Electron.WebContents, 'getURL' | 'getTitle'>
+  guest?: Electron.WebContents
 }
 export type ExtensionTabSnapshot = {
   tabs: readonly ExtensionTab[]
   currentWindowId: number | null
 }
 type Query = z.infer<typeof extensionTabQuery>
-type Caller = { id: string; grant: WorkerGrant }
+export type ExtensionCaller = { id: string; grant: WorkerGrant }
 
 type VisibleFields = { url: string; title: string }
-type ChromeTab = Omit<ExtensionTab, 'contents' | 'muted'> &
+type ChromeTab = Omit<ExtensionTab, 'contents' | 'guest' | 'muted'> &
   Partial<VisibleFields> & {
     highlighted: boolean
     selected: boolean
@@ -65,7 +66,7 @@ type ChromeTab = Omit<ExtensionTab, 'contents' | 'muted'> &
     groupId: number
   }
 
-function visibleFields(caller: Caller, tab: ExtensionTab): VisibleFields | undefined {
+function visibleFields(caller: ExtensionCaller, tab: ExtensionTab): VisibleFields | undefined {
   const raw = tab.contents.getURL()
   let url: URL
   try {
@@ -110,13 +111,17 @@ function describeTab(tab: ExtensionTab, visible: VisibleFields | undefined): Chr
   }
 }
 
-export function getExtensionTab(caller: Caller, snapshot: ExtensionTabSnapshot, id: number) {
+export function getExtensionTab(
+  caller: ExtensionCaller,
+  snapshot: ExtensionTabSnapshot,
+  id: number
+) {
   const tab = snapshot.tabs.find((candidate) => candidate.id === id)
   return tab ? describeTab(tab, visibleFields(caller, tab)) : undefined
 }
 
 export function queryExtensionTabs(
-  caller: Caller,
+  caller: ExtensionCaller,
   { tabs, currentWindowId }: ExtensionTabSnapshot,
   query: Query
 ) {

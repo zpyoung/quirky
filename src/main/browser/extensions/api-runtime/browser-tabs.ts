@@ -60,7 +60,8 @@ export function snapshotExtensionTabs(session: Session): ExtensionTabSnapshot {
       status: guest.isLoadingMainFrame() ? 'loading' : 'complete',
       audible: guest.isCurrentlyAudible(),
       muted: guest.isAudioMuted(),
-      contents: guest
+      contents: guest,
+      guest
     })
   }
   return { tabs, currentWindowId }

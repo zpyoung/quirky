@@ -4,6 +4,7 @@ import type { CloseActiveTabPayload } from '../api/ui-command-event-api'
 import type {
   BrowserHistoryNavigateCommand,
   BrowserPageCommandTarget,
+  BrowserTabCloseRequest,
   BrowserPageTabShortcut
 } from '../../shared/browser-page-command-target'
 import type { BrowserPageZoomCommand } from '../../shared/browser-page-zoom'
@@ -38,13 +39,9 @@ export const uiTabAndBrowserCommandsApi = {
   replyTabSetProfile: (reply: { requestId: string; error?: string }): void => {
     ipcRenderer.send('browser:tabSetProfileReply', reply)
   },
-  onRequestTabClose: (
-    callback: (data: { requestId: string; tabId: string | null; worktreeId?: string }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: { requestId: string; tabId: string | null; worktreeId?: string }
-    ) => callback(data)
+  onRequestTabClose: (callback: (data: BrowserTabCloseRequest) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserTabCloseRequest) =>
+      callback(data)
     ipcRenderer.on('browser:requestTabClose', listener)
     return () => ipcRenderer.removeListener('browser:requestTabClose', listener)
   },
