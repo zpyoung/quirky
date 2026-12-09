@@ -588,7 +588,7 @@ describe('Linear agent write recovery helpers', () => {
     ).toBe(false)
   })
 
-  it('confirms save-issue updates including explicit relationship clears', () => {
+  it('confirms save-issue updates including explicit relationship clears', async () => {
     const runtime = new QuirkyRuntimeService()
     const builder = runtime as unknown as LinearUnconfirmedBuilder
     const issue = {
@@ -612,23 +612,23 @@ describe('Linear agent write recovery helpers', () => {
       await builder.linearIssueMatchesIntent(
         issue,
         {
-        title: 'Updated title',
-        description: 'Updated description',
-        stateId: 'state-review',
-        parentId: null,
-        projectId: null,
-        assigneeId: null,
-        priority: 2,
-        estimate: null,
-        dueDate: null,
-        labelIds: ['label-1']
+          title: 'Updated title',
+          description: 'Updated description',
+          stateId: 'state-review',
+          parentId: null,
+          projectId: null,
+          assigneeId: null,
+          priority: 2,
+          estimate: null,
+          dueDate: null,
+          labelIds: ['label-1']
         },
         'markdown'
       )
     ).toBe(true)
-    expect(await builder.linearIssueMatchesIntent(issue, { projectId: 'project-2' }, 'markdown')).toBe(
-      false
-    )
+    expect(
+      await builder.linearIssueMatchesIntent(issue, { projectId: 'project-2' }, 'markdown')
+    ).toBe(false)
   })
 
   it('resolves workflow states by UUID or case-insensitive exact name', () => {
