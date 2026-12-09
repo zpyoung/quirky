@@ -401,7 +401,7 @@ type LinearUnconfirmedBuilder = {
     writeId: string,
     target: unknown,
     extra?: unknown
-  ): LinearAgentAccessError
+  ): LinearAgentAccessError & { data?: { cause?: string; nextSteps?: string[] } }
   resolveLinearAgentState(input: string, states: unknown[]): unknown
   linearCreatedIssueMatchesIntent(issue: unknown, intent: unknown): boolean
   linearIssueMatchesIntent(
