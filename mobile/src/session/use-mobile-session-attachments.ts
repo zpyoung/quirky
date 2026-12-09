@@ -2,11 +2,7 @@ import { useEffect } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
 import { useClipboardReader } from '../platform/clipboard'
 import { triggerSelection, triggerError } from '../platform/haptics'
-import {
-  hostRefusesOtherRuntimeWorkspace,
-  loadMobileNewTabOptions,
-  MobileWorkspaceOnOtherRuntimeError
-} from './mobile-new-tab-agent-loader'
+import { useMobileNewTabAgentOptions } from './use-mobile-new-tab-agent-options'
 import { useMobileSessionImageAttachments } from './use-mobile-session-image-attachments'
 import { useMobileNativeChatStructuredComposer } from './use-mobile-native-chat-structured-composer'
 import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibility'
@@ -147,57 +143,16 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     }
   }, [clipboardContents, selectModeActive, setCanPaste])
 
-  const hostRefusesOtherRuntime = hostRefusesOtherRuntimeWorkspace(hostCapabilities)
-  useEffect(() => {
-    const shouldLoadAgentOptions = showCreateTabDrawer || pendingDiffNotesDelivery !== null
-    if (!shouldLoadAgentOptions) {
-      setCreateTabAgentLoadState('idle')
-      setCreateTabAgentOptions([])
-      return
-    }
-    if (!client || connState !== 'connected') {
-      setCreateTabAgentLoadState('idle')
-      setCreateTabAgentOptions([])
-      return
-    }
-
-    let stale = false
-    setCreateTabAgentLoadState('loading')
-    setCreateTabAgentOptions([])
-
-    void (async () => {
-      const options = await loadMobileNewTabOptions({
-        client,
-        worktreeId,
-        hostRefusesOtherRuntime,
-        hostCapabilities
-      })
-      if (stale) {
-        return
-      }
-      setCreateTabAgentOptions(options)
-      setCreateTabAgentLoadState('loaded')
-    })().catch((error: unknown) => {
-      if (!stale) {
-        setCreateTabAgentOptions([])
-        setCreateTabAgentLoadState(
-          error instanceof MobileWorkspaceOnOtherRuntimeError ? 'other-runtime' : 'error'
-        )
-      }
-    })
-
-    return () => {
-      stale = true
-    }
-  }, [
+  useMobileNewTabAgentOptions({
     client,
     connState,
+    hostId,
     hostCapabilities,
-    hostRefusesOtherRuntime,
-    pendingDiffNotesDelivery,
-    showCreateTabDrawer,
-    worktreeId
-  ])
+    worktreeId,
+    open: showCreateTabDrawer || pendingDiffNotesDelivery !== null,
+    setLoadState: setCreateTabAgentLoadState,
+    setOptions: setCreateTabAgentOptions
+  })
   return {
     handlePaste,
     flushPendingLiveInputBeforeAttachmentSend,
