@@ -203,7 +203,7 @@ export function TerminalAdvancedSection({
                     value={wordSeparatorDraft}
                     onChange={(e) => commitWordSeparatorDraft(e.target.value)}
                     spellCheck={false}
-                    className="min-w-0 flex-1 font-mono text-xs"
+                    className="min-w-0 flex-1"
                   />
                   {wordSeparatorDraft !== TERMINAL_DEFAULT_WORD_SEPARATOR ? (
                     <Button
