@@ -116,6 +116,8 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
         watchWorktree,
         unwatchWorktree: vi.fn().mockResolvedValue(undefined),
         findSymlinkBelowRoot,
+        pathsExist: async ({ filePaths }: { filePaths: string[] }) =>
+          filePaths.map(() => ({ exists: true })),
         onFsChanged: vi.fn((listener: (payload: unknown) => void) => {
           emitFsChanged = listener
           return vi.fn()
@@ -135,7 +137,7 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
     vi.useRealTimers()
   })
 
-  it('reloads clean tabs of every workspace that shares the root', async () => {
+  it('reloads clean folder-workspace tabs during polling without re-requesting the watch until recovery', async () => {
     const a = {
       worktreeId: 'folder:a',
       worktreePath: '/shared',
@@ -143,15 +145,31 @@ describe('useEditorExternalWatch resync through the real reconciliation path', (
       runtimeEnvironmentId: null
     }
     const b = { ...a, worktreeId: 'folder:b' }
-    harness.openFiles.push(tab('folder:a', 'a.ts'), tab('folder:b', 'b.ts'))
+    harness.openFiles.push(
+      { ...tab('folder:a', 'a.ts'), runtimeEnvironmentId: null },
+      { ...tab('folder:b', 'b.ts'), runtimeEnvironmentId: null }
+    )
+    watchWorktree.mockResolvedValueOnce('deferred')
     await render([a, b], [])
 
-    emitFsChanged({
+    const catchUp = {
       worktreePath: '/shared',
-      events: [{ kind: 'overflow', absolutePath: '/shared' }]
-    })
-    await act(async () => vi.advanceTimersByTimeAsync(200))
+      events: [{ kind: 'overflow', absolutePath: '/shared' }],
+      resync: true
+    }
+    const pausedPoll = { ...catchUp, watchStillDown: true }
+    for (let i = 0; i < 2; i++) {
+      reloads = []
+      emitFsChanged(pausedPoll)
+      await act(async () => vi.advanceTimersByTimeAsync(200))
+      expect(reloads.sort()).toEqual(['folder:a:a.ts', 'folder:b:b.ts'])
+      expect(watchWorktree).toHaveBeenCalledTimes(1)
+    }
 
+    reloads = []
+    emitFsChanged(catchUp)
+    await act(async () => vi.advanceTimersByTimeAsync(200))
+    expect(watchWorktree).toHaveBeenCalledTimes(2)
     expect(reloads.sort()).toEqual(['folder:a:a.ts', 'folder:b:b.ts'])
   })
 
