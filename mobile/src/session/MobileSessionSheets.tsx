@@ -5,7 +5,7 @@ import { MobileSessionHeaderMoreActionsSheet } from './MobileSessionHeaderMoreAc
 import { MobileNewChatComposer } from './MobileNewChatComposer'
 import { QuickCommandsSheet } from './QuickCommandsSheet'
 import { triggerSuccess, triggerError } from '../platform/haptics'
-import { ActionSheetModal } from '../components/ActionSheetModal'
+import { ActionSheetModal, type ActionSheetAction } from '../components/ActionSheetModal'
 import { TextInputModal } from '../components/TextInputModal'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { CustomKeyModal } from '../components/CustomKeyModal'
@@ -99,6 +99,29 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
   } = controller
   const clipboard = useClipboardWriter()
   const onPairedHost = useWorkspaceOnPairedHost()
+  function copyTabPathAction(
+    tab: { filePath: string; relativePath: string } | null,
+    dismiss: () => void
+  ): ActionSheetAction[] {
+    const path = tab?.relativePath || tab?.filePath
+    if (!path) {
+      return []
+    }
+    return [{
+      label: 'Copy Path',
+      icon: FileText,
+      onPress: () => {
+        dismiss()
+        void clipboard.writeText(path).then(
+          () => showToast('Path copied'),
+          () => {
+            triggerError()
+            showToast("Couldn't copy path", 1500)
+          }
+        )
+      }
+    }]
+  }
   return (
     <>
       <MobileSessionHeaderMoreActionsSheet
@@ -243,23 +266,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
               }
             }
           },
-          {
-            label: 'Copy Path',
-            icon: FileText,
-            onPress: () => {
-              const target = markdownActionTarget
-              setMarkdownActionTarget(null)
-              if (target) {
-                void clipboard
-                  .writeText(target.relativePath || target.filePath)
-                  .then(() => showToast('Path copied'))
-                  .catch(() => {
-                    triggerError()
-                    showToast("Couldn't copy path", 1500)
-                  })
-              }
-            }
-          },
+          ...copyTabPathAction(markdownActionTarget, () => setMarkdownActionTarget(null)),
           ...closeWithBulkActions(markdownActionTarget, () => setMarkdownActionTarget(null))
         ]}
         onClose={() => setMarkdownActionTarget(null)}
@@ -279,6 +286,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
               }
             }
           },
+          ...copyTabPathAction(fileActionTarget, () => setFileActionTarget(null)),
           ...closeWithBulkActions(fileActionTarget, () => setFileActionTarget(null))
         ]}
         onClose={() => setFileActionTarget(null)}
