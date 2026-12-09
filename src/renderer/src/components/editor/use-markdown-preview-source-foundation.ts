@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createConnectionIdForFileSelector } from '@/lib/connection-owner-resolution'
 import { computeEditorFontSize } from '@/lib/editor-font-zoom'
 import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
 import { isMarkdownComment } from '@/lib/diff-comment-compat'
-import { useFileOwnerRuntimeTarget } from '@/runtime/use-worktree-runtime-target'
 import { useAppStore } from '@/store'
+import { useDocumentImageRuntimeContext } from './use-document-image-runtime-context'
 import { exceedsMarkdownRichModeSizeLimit } from './markdown-rich-size-limit'
 import { prewarmMarkdownPreviewLocalImages } from './markdown-preview-local-images'
 import type { MarkdownPreviewSearchInstance } from './markdown-preview-search'
@@ -85,14 +84,19 @@ export function useMarkdownPreviewSourceFoundation({
   const allDiffComments = sourceWorktree?.diffComments
   const sourceRoutingWorktreeId = sourceWorktree?.id ?? resolvedSourceWorktreeId
   const runtimeOwnerId = resolvedSourceRuntimeEnvironmentId?.trim()
-  const sourceConnectionIdSelector = useMemo(
-    () =>
-      createConnectionIdForFileSelector(sourceRoutingWorktreeId, filePath, {
-        skip: Boolean(runtimeOwnerId)
-      }),
-    [filePath, runtimeOwnerId, sourceRoutingWorktreeId]
-  )
-  const sourceConnectionId = useAppStore(sourceConnectionIdSelector)
+  const worktreeRoot =
+    sourceWorktree?.path ??
+    (sourceRoutingWorktreeId
+      ? deriveMarkdownPreviewSourceRoot(filePath, sourceOpenFile?.relativePath)
+      : null)
+  const { connectionId: sourceConnectionId, runtimeContext: imageRuntimeContext } =
+    useDocumentImageRuntimeContext({
+      filePath,
+      worktreeId: sourceRoutingWorktreeId,
+      worktreeRoot,
+      runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
+      externalSshTargetId: sourceOpenFile?.externalSshTargetId
+    })
   const sourceOwner = useMemo<HttpLinkSourceOwner>(
     () =>
       runtimeOwnerId
@@ -104,11 +108,6 @@ export function useMarkdownPreviewSourceFoundation({
             : { kind: 'ssh', connectionId: sourceConnectionId },
     [runtimeOwnerId, sourceConnectionId]
   )
-  const worktreeRoot =
-    sourceWorktree?.path ??
-    (sourceRoutingWorktreeId
-      ? deriveMarkdownPreviewSourceRoot(filePath, sourceOpenFile?.relativePath)
-      : null)
   const sourceRelativePath = useMemo(() => {
     if (!sourceWorktree) {
       return null
@@ -121,32 +120,6 @@ export function useMarkdownPreviewSourceFoundation({
         (comment) => comment.filePath === sourceRelativePath && isMarkdownComment(comment)
       ),
     [allDiffComments, sourceRelativePath]
-  )
-  const sourceRuntimeTarget = useFileOwnerRuntimeTarget(
-    sourceRoutingWorktreeId,
-    resolvedSourceRuntimeEnvironmentId
-  )
-  const imageRuntimeContext = useMemo(
-    () =>
-      !sourceRoutingWorktreeId || !worktreeRoot
-        ? undefined
-        : sourceRuntimeTarget
-          ? {
-              target: sourceRuntimeTarget,
-              worktreeId: sourceRoutingWorktreeId,
-              worktreePath: worktreeRoot,
-              connectionId: sourceConnectionId,
-              expectedExternalSshTargetId: sourceOpenFile?.externalSshTargetId
-            }
-          : // Why null, not undefined: undefined reads as a plain local file and would read here.
-            null,
-    [
-      sourceRuntimeTarget,
-      sourceConnectionId,
-      sourceOpenFile?.externalSshTargetId,
-      sourceRoutingWorktreeId,
-      worktreeRoot
-    ]
   )
   const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
   const editorFontSize = computeEditorFontSize(14, editorFontZoomLevel)

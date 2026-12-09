@@ -60,11 +60,11 @@ function base64ToBlobUrl(base64: string, mimeType: string): { url: string; byteL
 
 export const onImageCacheInvalidated = subscribeToLocalImageCacheInvalidation
 
-function isExternalUrl(src: string): boolean {
+export function isExternalUrl(src: string): boolean {
   return /^(?:https?|data|blob):/i.test(src)
 }
 
-type LocalImageRuntimeContext = Omit<RuntimeFileOperationArgs, 'connectionId'> & {
+export type LocalImageRuntimeContext = Omit<RuntimeFileOperationArgs, 'connectionId'> & {
   connectionId?: string | null
 }
 
