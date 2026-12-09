@@ -1,4 +1,4 @@
-import type { Page } from '@stablyai/playwright-test'
+import type { Locator, Page } from '@stablyai/playwright-test'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
@@ -32,6 +32,7 @@ async function openSource(page: Page, command: string) {
 }
 
 const visibleChats = (page: Page) => page.locator('[data-native-chat-root="true"]:visible')
+const composerStop = (chat: Locator) => chatStopButton(chat.locator('[data-composer-toolbar]'))
 
 async function send(page: Page, text: string): Promise<void> {
   const composer = chatComposer(visibleChats(page))
@@ -61,14 +62,14 @@ test.describe('forks and side chats', () => {
 
     await sourceTab.click()
     await send(page, 'slow third prompt')
-    await expect(chatStopButton(chat)).toBeVisible()
+    await expect(composerStop(chat)).toBeVisible()
     await send(page, '/fork')
     await expect(chat.locator('[data-chat-row="fork"]')).toBeVisible()
     await expect(chat.getByText('Second prompt', { exact: true })).toBeVisible()
     await expect(chat.getByText('slow third prompt', { exact: true })).toHaveCount(0)
     await sourceTab.click()
-    await expect(chatStopButton(chat)).toBeVisible()
-    await chatStopButton(chat).click()
+    await expect(composerStop(chat)).toBeVisible()
+    await composerStop(chat).click()
   })
 
   test('places a /btw question beside a source that is still replying', async ({
@@ -82,7 +83,7 @@ test.describe('forks and side chats', () => {
       timeout: 30_000
     })
     await send(page, 'slow source reply')
-    await expect(chatStopButton(chats)).toBeVisible()
+    await expect(composerStop(chats)).toBeVisible()
     await send(page, '/btw Explain just this detail')
     await expect(chats).toHaveCount(2)
     const side = chats.filter({ has: page.locator('[data-chat-row="fork"]') })
@@ -91,7 +92,7 @@ test.describe('forks and side chats', () => {
     await expect(side.getByText('Context to share', { exact: true })).toBeVisible()
     await expect(side.getByText('slow source reply', { exact: true })).toHaveCount(0)
     await expect(source.getByText('Explain just this detail', { exact: true })).toHaveCount(0)
-    await expect(chatStopButton(source)).toBeVisible()
-    await chatStopButton(source).click()
+    await expect(composerStop(source)).toBeVisible()
+    await composerStop(source).click()
   })
 })
