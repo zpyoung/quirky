@@ -26,7 +26,7 @@ import {
 import type { AgentSessionRecordReader } from '../../../../orchestration/structured-session-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import { canonicalQuirkySessionId } from '../../../../orchestration/canonical-quirky-session-id'
-import { isAvatarSession } from '../../../../../avatar/avatar-session-identity'
+import { isGatedSession } from '../../../../../avatar/avatar-session-identity'
 
 /** `address` is the named session's own spelling; the mailbox mail lands in is its identity address. */
 export type SessionRecipient = { sessionId: QuirkySessionId; address: QuirkySessionAddress }
@@ -109,13 +109,13 @@ export function refuseUndeliverableSessionRecipient(
     }
   }
   if (
-    isAvatarSession(sessionId) ||
-    isAvatarSession(found.record.sessionId) ||
-    (reach.kind === 'reachable' && isAvatarSession(reach.session.sessionId))
+    isGatedSession(sessionId) ||
+    isGatedSession(found.record.sessionId) ||
+    (reach.kind === 'reachable' && isGatedSession(reach.session.sessionId))
   ) {
     return {
       code: CODES.avatar,
-      message: `Agent session ${sessionId} is the avatar, and only the user can add to its chat. ${noEffect}`
+      message: `Agent session ${sessionId} is the avatar or a bot, and only the user can add to its chat. ${noEffect}`
     }
   }
   if (reach.kind === 'ended') {

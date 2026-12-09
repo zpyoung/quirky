@@ -8,6 +8,9 @@ import {
 } from '../../shared/avatar/avatar-types'
 import type { AvatarRpcVerb, PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 import { findAvatarVerb } from '../../shared/avatar/avatar-verbs'
+import { AVATAR_BOT_VERBS } from '../../shared/avatar/avatar-bot-verbs'
+import { findBotVerb, isBotInHostVerb } from '../../shared/bots/bot-verbs'
+import type { BotSessionRole } from '../../shared/bots/bot-types'
 import {
   AvatarGateError,
   type AvatarGateErrorCode,
@@ -61,6 +64,10 @@ export {
 export type { AvatarGateDeps } from './avatar-gate-services'
 
 const VERBS_FIND_ARGS = z.object({ need: z.string(), limit: z.number().optional() })
+const AVATAR_BOT_VERB_NAMES: ReadonlySet<string> = new Set(
+  AVATAR_BOT_VERBS.map((verb) => verb.name)
+)
+const NO_RULE_CONTEXT: AvatarRuleContext = { workstreamId: null, repoId: null, projectId: null }
 
 /**
  * Decides whether each avatar verb call runs, is refused, or holds for you, then runs it. Checks
@@ -74,6 +81,9 @@ export class AvatarGate implements AvatarGateServices {
   constructor(readonly deps: AvatarGateDeps) {}
 
   async invoke(sessionId: string, call: AvatarToolCall): Promise<AvatarGateResult> {
+    if (this.deps.bots !== undefined) {
+      return this.invokeBot(sessionId, call)
+    }
     const turn = this.deps.session.currentTurn()
     const current = this.deps.session.currentSessionId()
     if (current === null || current !== sessionId) {
@@ -95,6 +105,79 @@ export class AvatarGate implements AvatarGateServices {
     return verb.binding === 'in-host'
       ? this.invokeInHost(frame, call.args)
       : this.invokeRpc(frame, verb, call.args)
+  }
+
+  /**
+   * A bot session's call: the caller must be a registered bot session of a runnable bot, and the
+   * verb must be in the bot catalog. RPC verbs then take the avatar's checks with the bot's rule
+   * scope and floor; `bot_*` verbs run against the bot's own items, waits and memory.
+   */
+  private async invokeBot(sessionId: string, call: AvatarToolCall): Promise<AvatarGateResult> {
+    const bots = this.deps.bots
+    const role = bots?.roleOf(sessionId) ?? null
+    if (bots === undefined || role === null) {
+      throw this.refuse(null, 'caller_not_allowed', 'Only a running bot session may call.', {
+        verb: call.verb
+      })
+    }
+    const verb = findBotVerb(call.verb)
+    if (verb === undefined) {
+      throw this.refuse(null, 'avatar_verb_refused', `${call.verb} is not a bot verb.`, {
+        verb: call.verb,
+        bot: role.botId
+      })
+    }
+    const hostId = hostIdFrom(call.host)
+    const frame: CallFrame = {
+      sessionId,
+      turn: null,
+      verb,
+      hostId,
+      target: null,
+      dryRun: false,
+      bot: role
+    }
+    if (!bots.isRunnable(role.botId)) {
+      throw this.refuse(frame, 'avatar_verb_refused', 'This bot is paused, so nothing runs for it.')
+    }
+    if (hostId !== AVATAR_LOCAL_HOST_ID && !this.deps.rpc.isPairedHost(hostId)) {
+      throw this.refuse(frame, 'host_not_paired', `${call.host} is not a paired host.`)
+    }
+    if (verb.binding === 'rpc') {
+      return this.invokeRpc(frame, verb, call.args)
+    }
+    return this.invokeBotInHost(frame, role, call.args)
+  }
+
+  private async invokeBotInHost(
+    frame: CallFrame,
+    role: BotSessionRole,
+    rawArgs: unknown
+  ): Promise<AvatarGateResult> {
+    const bots = this.deps.bots
+    if (bots === undefined || !isBotInHostVerb(frame.verb.name)) {
+      throw this.refuse(frame, 'avatar_verb_refused', `${frame.verb.name} is not a bot verb.`)
+    }
+    const args = parseLocalInHostArgs(this, frame, rawArgs)
+    if (frame.verb.effect === 'mutate') {
+      this.applyActionRules(frame, { ...NO_RULE_CONTEXT, botId: role.botId })
+      if (role.origin === 'outsider') {
+        await this.floor(frame, ['unsolicited'], {
+          summary: this.summarize(frame),
+          commands: [],
+          worktreeId: null
+        })
+      }
+    }
+    const result = await bots.run(frame.verb.name, args, { ...role, sessionId: frame.sessionId })
+    if (frame.verb.effect === 'mutate') {
+      this.deps.stores.log.append({
+        kind: 'action',
+        target: null,
+        body: { verb: frame.verb.name, method: null, host: frame.hostId, bot: role.botId }
+      })
+    }
+    return { result }
   }
 
   /** Drops the cached scope of a finished turn. */
@@ -145,6 +228,9 @@ export class AvatarGate implements AvatarGateServices {
       return this.invokeQuestionAnswer(frame, rawArgs)
     }
     const args = parseLocalInHostArgs(this, frame, rawArgs)
+    if (AVATAR_BOT_VERB_NAMES.has(verb.name)) {
+      return this.invokeAvatarBotVerb(frame, args)
+    }
     if (verb.name === 'verbs.find') {
       const { need, limit } = VERBS_FIND_ARGS.parse(args)
       return { result: { verbs: findAvatarVerbs(need, limit) } }
@@ -164,6 +250,28 @@ export class AvatarGate implements AvatarGateServices {
         kind: 'action',
         target: frame.target,
         body: { verb: verb.name, method: null, host: frame.hostId }
+      })
+    }
+    return { result }
+  }
+
+  private async invokeAvatarBotVerb(frame: CallFrame, args: unknown): Promise<AvatarGateResult> {
+    const port = this.deps.botVerbs
+    if (port === undefined) {
+      throw this.refuse(frame, 'avatar_verb_refused', 'Bots are not available on this host.')
+    }
+    if (frame.verb.effect === 'mutate') {
+      this.applyActionRules(frame, NO_RULE_CONTEXT)
+    }
+    const result = await port.run(frame.verb.name, args, {
+      sessionId: frame.sessionId,
+      turn: frame.turn
+    })
+    if (frame.verb.effect === 'mutate') {
+      this.deps.stores.log.append({
+        kind: 'action',
+        target: null,
+        body: { verb: frame.verb.name, method: null, host: frame.hostId }
       })
     }
     return { result }
@@ -270,7 +378,12 @@ export class AvatarGate implements AvatarGateServices {
     this.deps.stores.log.append({
       kind: 'held',
       target: frame.target,
-      body: { verb: frame.verb.name, host: frame.hostId, reasons }
+      body: {
+        verb: frame.verb.name,
+        host: frame.hostId,
+        reasons,
+        ...(frame.bot === undefined ? {} : { bot: frame.bot.botId })
+      }
     })
     const outcome = await this.deps.holdForYou({
       sessionId: frame.sessionId,
@@ -302,9 +415,11 @@ export class AvatarGate implements AvatarGateServices {
   }
 
   summarize(frame: CallFrame): string {
+    const bot =
+      frame.bot === undefined ? '' : `${this.deps.bots?.botName(frame.bot.botId) ?? 'A bot'}: `
     const on = frame.target === null ? '' : ` on ${frame.target.kind} ${frame.target.id}`
     const host = frame.hostId === AVATAR_LOCAL_HOST_ID ? '' : ` (host ${frame.hostId})`
-    return `${frame.verb.summary}${on}${host}`
+    return `${bot}${frame.verb.summary}${on}${host}`
   }
 
   private recordMutation(
@@ -321,12 +436,19 @@ export class AvatarGate implements AvatarGateServices {
         verb: verb.name,
         method: call.method,
         host: frame.hostId,
-        ...(plan.liftedRuleId === null ? {} : { liftedBy: plan.liftedRuleId })
+        ...(plan.liftedRuleId === null ? {} : { liftedBy: plan.liftedRuleId }),
+        ...(frame.bot === undefined ? {} : { bot: frame.bot.botId })
       }
     })
     const touched =
       (call.startsWork ? startedTarget(verb.name, result, frame.hostId) : null) ?? frame.target
     if (touched === null || touched.kind === 'repo') {
+      return
+    }
+    if (frame.bot !== undefined) {
+      if (call.startsWork) {
+        this.deps.bots?.touchTarget(frame.bot.botId, touched)
+      }
       return
     }
     this.deps.stores.targets.touch(touched)
@@ -347,6 +469,7 @@ export class AvatarGate implements AvatarGateServices {
         target: frame?.target ?? null,
         body: {
           ...(frame === null ? {} : { verb: frame.verb.name, host: frame.hostId }),
+          ...(frame?.bot === undefined ? {} : { bot: frame.bot.botId }),
           code,
           message,
           ...detail

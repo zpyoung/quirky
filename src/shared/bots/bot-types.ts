@@ -80,6 +80,10 @@ export type BotItem = {
   status: BotItemStatus
   /** What the item waits on, shown under Waiting: "until CI finishes". */
   waitingOn: string | null
+  /** When the current Waiting episode began; the 3-day check-back counts from here. */
+  waitingSince?: number | null
+  /** Set once the episode's single check-back ran. */
+  checkedBackAt?: number | null
   /** The question when the item needs you. */
   question: string | null
   chatId: string | null

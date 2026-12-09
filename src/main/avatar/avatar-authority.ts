@@ -7,6 +7,11 @@ import { sendAvatarAgentMessage } from './avatar-agent-send'
 import { holdForYou } from './avatar-floor-hold'
 import { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AvatarGate, type AvatarHoldPort, type AvatarSessionPort } from './avatar-gate'
+import {
+  BOT_RPC_CALLER_SESSION,
+  type AvatarBotVerbPort,
+  type GateBotPort
+} from './avatar-gate-bots'
 import { bindAvatarSettlement } from '../runtime/rpc/methods/avatar'
 import { bindNeedsYouAnswers } from '../runtime/rpc/methods/needs-you'
 import { createAvatarRpcPort, createUserItemActionRunner } from './avatar-rpc-dispatch'
@@ -44,6 +49,10 @@ export type AvatarAuthorityOptions = {
   hold: AvatarHoldPort
   pass?: AvatarSettlementDeps['pass']
   messageLiaison?: AvatarSettlementDeps['messageLiaison']
+  /** Builds the bots' gate instead: callers are bot sessions, checked against the bot catalog. */
+  bots?: GateBotPort
+  /** The avatar's verbs that draft and message bots. */
+  botVerbs?: AvatarBotVerbPort
 }
 
 /** True when the method is destructive or needs approval, so the gate always holds it for you. */
@@ -81,7 +90,10 @@ export function createAvatarAuthority(options: AvatarAuthorityOptions): {
   const rpc = createAvatarRpcPort({
     runtime: options.runtime,
     userDataPath: options.userDataPath,
-    sessionId: () => options.session.currentSessionId()
+    sessionId:
+      options.bots === undefined
+        ? () => options.session.currentSessionId()
+        : () => BOT_RPC_CALLER_SESSION
   })
   const settlement = new AvatarSettlement({
     stores: options.stores,
@@ -105,7 +117,9 @@ export function createAvatarAuthority(options: AvatarAuthorityOptions): {
     agent: createAvatarAgentPort(options.runtime, () => options.session.currentSessionId()),
     holdForYou: (input) => holdForYou(options.runtime.getAskServices().registry, input),
     isDestructive: isDestructiveAvatarMethod,
-    hostIds: () => [AVATAR_LOCAL_HOST_ID, ...rpc.pairedHostIds()]
+    hostIds: () => [AVATAR_LOCAL_HOST_ID, ...rpc.pairedHostIds()],
+    ...(options.bots === undefined ? {} : { bots: options.bots }),
+    ...(options.botVerbs === undefined ? {} : { botVerbs: options.botVerbs })
   })
   return { gate, settlement }
 }

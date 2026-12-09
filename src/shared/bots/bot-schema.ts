@@ -54,6 +54,8 @@ export const botItemSchema: z.ZodType<BotItem, unknown> = z.looseObject({
   // an unknown status reads as needing you, so it can still be seen and answered
   status: openEnum(BOT_ITEM_STATUS_VALUES, 'needs-you'),
   waitingOn: z.string().nullable(),
+  waitingSince: z.number().nullable().optional(),
+  checkedBackAt: z.number().nullable().optional(),
   question: z.string().nullable(),
   chatId: z.string().nullable(),
   turns: z.number(),

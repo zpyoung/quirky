@@ -45,6 +45,14 @@ export const BOT_TEMPLATES: readonly BotTemplate[] = [
   }
 ]
 
+/** A template's proposed schedule in your timezone, or null when it has none. */
+export function templateSchedule(
+  template: BotTemplate | null,
+  timezone: string
+): Pick<BotSchedule, 'rrule' | 'summary' | 'timezone'> | null {
+  return template === null || template.schedule === null ? null : { ...template.schedule, timezone }
+}
+
 export function botTemplate(key: string | null | undefined): BotTemplate | null {
   return BOT_TEMPLATES.find((template) => template.key === key) ?? null
 }

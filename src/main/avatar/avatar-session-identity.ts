@@ -50,3 +50,39 @@ export function isAvatarHomeWorkspace(workspaceId: string): boolean {
   const id = workspaceId.trim()
   return id.length > 0 && (identity.homeWorkspaceIds?.().includes(id) ?? false)
 }
+
+/** Which sessions run as bots under the gate, registered by the bot runtime. */
+export type BotSessionIdentity = {
+  isBotSession: (sessionId: string) => boolean
+  homeWorkspaceIds: () => readonly string[]
+}
+
+let botIdentity: BotSessionIdentity | null = null
+
+/** Registers the bot runtime's session identity; null when no bot runtime runs. */
+export function setBotSessionIdentity(next: BotSessionIdentity | null): void {
+  botIdentity = next
+}
+
+/** Whether any gated session (the avatar or a bot) may exist on this host right now. */
+export function hasGatedSessions(): boolean {
+  return identity.currentSessionId() !== null || botIdentity !== null
+}
+
+/**
+ * Whether a session runs under the gate: the avatar's, or a bot's. Only you and Quirky itself may
+ * add to such a chat, and nothing outside main may speak as one.
+ */
+export function isGatedSession(sessionId: string): boolean {
+  const id = sessionId.trim()
+  return id.length > 0 && (isAvatarSession(id) || (botIdentity?.isBotSession(id) ?? false))
+}
+
+/** Whether a workspace id names the avatar's home or a bot's home. */
+export function isGatedHomeWorkspace(workspaceId: string): boolean {
+  const id = workspaceId.trim()
+  return (
+    id.length > 0 &&
+    (isAvatarHomeWorkspace(id) || (botIdentity?.homeWorkspaceIds().includes(id) ?? false))
+  )
+}

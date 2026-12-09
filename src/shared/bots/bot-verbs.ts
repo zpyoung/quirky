@@ -57,6 +57,47 @@ const Title = z.string().trim().min(1).max(BOT_TEXT_MAX)
 const Note = z.string().trim().min(1).max(BOT_TEXT_MAX)
 const When = z.iso.datetime({ offset: true })
 
+/** Each verb's args, so the code that runs a verb parses with the same schema the gate checked. */
+export const BOT_VERB_ARGS = {
+  bot_item_open: z
+    .object({ title: Title, status: z.enum(['planned', 'working']).optional() })
+    .strict(),
+  bot_item_update: z
+    .object({
+      itemId: NonEmpty,
+      status: z.enum(['planned', 'working', 'waiting']),
+      waitingOn: Note.optional(),
+      note: Note.optional()
+    })
+    .strict(),
+  bot_item_close: z
+    .object({ itemId: NonEmpty, outcome: z.enum(['done', 'canceled']), note: Note })
+    .strict(),
+  bot_item_list: z.object({ itemId: NonEmpty.optional() }).strict(),
+  bot_ask: z
+    .object({
+      itemId: NonEmpty,
+      question: z.string().trim().min(1).max(2000),
+      options: z.array(Note).max(4).optional()
+    })
+    .strict(),
+  bot_wait: z.object({ itemId: NonEmpty, note: Note, at: When.optional() }).strict(),
+  bot_remind: z.object({ note: Note, at: When, itemId: NonEmpty.optional() }).strict(),
+  bot_wait_cancel: z.object({ waitId: NonEmpty }).strict(),
+  bot_schedule_propose: z
+    .object({
+      rrule: z.string().trim().min(1).max(200),
+      summary: Note,
+      timezone: NonEmpty.optional()
+    })
+    .strict(),
+  bot_remember: z.object({ fact: z.string().trim().min(1).max(300) }).strict(),
+  bot_forget: z.object({ fact: z.string().trim().min(1).max(300) }).strict(),
+  bot_report: z
+    .object({ text: z.string().trim().min(1).max(500), itemId: NonEmpty.optional() })
+    .strict()
+}
+
 /** Verbs only a bot has: its items, waits, memory, reports and questions. Each runs in this host. */
 export const BOT_IN_HOST_VERBS = [
   inHostVerb({
@@ -65,7 +106,7 @@ export const BOT_IN_HOST_VERBS = [
     summary: 'Open an item for a unit of work, in this chat',
     effect: 'mutate',
     authority: 'free',
-    args: z.object({ title: Title, status: z.enum(['planned', 'working']).optional() }).strict()
+    args: BOT_VERB_ARGS.bot_item_open
   }),
   inHostVerb({
     name: 'bot_item_update',
@@ -73,14 +114,7 @@ export const BOT_IN_HOST_VERBS = [
     summary: 'Move an open item to planned, working or waiting, with what it waits on',
     effect: 'mutate',
     authority: 'free',
-    args: z
-      .object({
-        itemId: NonEmpty,
-        status: z.enum(['planned', 'working', 'waiting']),
-        waitingOn: Note.optional(),
-        note: Note.optional()
-      })
-      .strict()
+    args: BOT_VERB_ARGS.bot_item_update
   }),
   inHostVerb({
     name: 'bot_item_close',
@@ -89,7 +123,7 @@ export const BOT_IN_HOST_VERBS = [
       'Close an item as done or canceled with one line on the outcome; Quirky writes the journal',
     effect: 'mutate',
     authority: 'free',
-    args: z.object({ itemId: NonEmpty, outcome: z.enum(['done', 'canceled']), note: Note }).strict()
+    args: BOT_VERB_ARGS.bot_item_close
   }),
   inHostVerb({
     name: 'bot_item_list',
@@ -97,7 +131,7 @@ export const BOT_IN_HOST_VERBS = [
     summary: 'List your open items, or one item with its activity',
     effect: 'read',
     authority: 'free',
-    args: z.object({ itemId: NonEmpty.optional() }).strict()
+    args: BOT_VERB_ARGS.bot_item_list
   }),
   inHostVerb({
     name: 'bot_ask',
@@ -106,13 +140,7 @@ export const BOT_IN_HOST_VERBS = [
       "Ask your owner a question about an item; it goes to the avatar's inbox, or to Needs you when the avatar is off",
     effect: 'mutate',
     authority: 'free',
-    args: z
-      .object({
-        itemId: NonEmpty,
-        question: z.string().trim().min(1).max(2000),
-        options: z.array(Note).max(4).optional()
-      })
-      .strict()
+    args: BOT_VERB_ARGS.bot_ask
   }),
   inHostVerb({
     name: 'bot_wait',
@@ -121,7 +149,7 @@ export const BOT_IN_HOST_VERBS = [
       'Set a one-shot wait on an item: Quirky wakes this chat at `at`, or after 7 days if you name no time',
     effect: 'mutate',
     authority: 'free',
-    args: z.object({ itemId: NonEmpty, note: Note, at: When.optional() }).strict()
+    args: BOT_VERB_ARGS.bot_wait
   }),
   inHostVerb({
     name: 'bot_remind',
@@ -129,7 +157,7 @@ export const BOT_IN_HOST_VERBS = [
     summary: 'Set a one-shot reminder that wakes this chat at a time',
     effect: 'mutate',
     authority: 'free',
-    args: z.object({ note: Note, at: When, itemId: NonEmpty.optional() }).strict()
+    args: BOT_VERB_ARGS.bot_remind
   }),
   inHostVerb({
     name: 'bot_wait_cancel',
@@ -137,7 +165,7 @@ export const BOT_IN_HOST_VERBS = [
     summary: 'Cancel one of your pending waits or reminders',
     effect: 'mutate',
     authority: 'free',
-    args: z.object({ waitId: NonEmpty }).strict()
+    args: BOT_VERB_ARGS.bot_wait_cancel
   }),
   inHostVerb({
     name: 'bot_schedule_propose',
@@ -146,13 +174,7 @@ export const BOT_IN_HOST_VERBS = [
       'Propose a recurring run (RRULE with FREQ=HOURLY|DAILY|WEEKLY); nothing runs until your owner confirms it',
     effect: 'mutate',
     authority: 'free',
-    args: z
-      .object({
-        rrule: z.string().trim().min(1).max(200),
-        summary: Note,
-        timezone: NonEmpty.optional()
-      })
-      .strict()
+    args: BOT_VERB_ARGS.bot_schedule_propose
   }),
   inHostVerb({
     name: 'bot_remember',
@@ -160,7 +182,7 @@ export const BOT_IN_HOST_VERBS = [
     summary: 'Add one line your owner stated to MEMORY.md; work state belongs in items, not memory',
     effect: 'mutate',
     authority: 'free',
-    args: z.object({ fact: z.string().trim().min(1).max(300) }).strict()
+    args: BOT_VERB_ARGS.bot_remember
   }),
   inHostVerb({
     name: 'bot_forget',
@@ -168,7 +190,7 @@ export const BOT_IN_HOST_VERBS = [
     summary: 'Remove a line from MEMORY.md by its words',
     effect: 'mutate',
     authority: 'free',
-    args: z.object({ fact: z.string().trim().min(1).max(300) }).strict()
+    args: BOT_VERB_ARGS.bot_forget
   }),
   inHostVerb({
     name: 'bot_report',
@@ -176,9 +198,7 @@ export const BOT_IN_HOST_VERBS = [
     summary: "Add a short update to the avatar's log without waking it",
     effect: 'mutate',
     authority: 'free',
-    args: z
-      .object({ text: z.string().trim().min(1).max(500), itemId: NonEmpty.optional() })
-      .strict()
+    args: BOT_VERB_ARGS.bot_report
   })
 ] as const
 

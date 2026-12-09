@@ -122,7 +122,8 @@ export const AVATAR_LOG_KIND_VALUES = [
   'directive',
   'delivered-direct',
   'down',
-  'up'
+  'up',
+  'bot-update'
 ] as const
 export const AVATAR_BATCH_STATE_VALUES = ['sending', 'sent'] as const
 
