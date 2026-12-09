@@ -234,6 +234,8 @@ describe('rankBrowserTopSites', () => {
       'https://github.com/acme/orca',
       'https://react.dev/'
     ])
+  })
+})
 
 const githubHistory: BrowserHistoryEntry[] = [
   {
