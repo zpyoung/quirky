@@ -1340,6 +1340,7 @@
           "a0832ccdb1": "downloaded"
         },
         "GeneralWorkspaceSettingsSection": {
+          "7511097c5d": "Workspace",
           "externalWorktreesDescription": "Choose whether worktrees created outside Quirky appear by default.",
           "hide": "Hide",
           "show": "Show"
@@ -1530,6 +1531,14 @@
           "setupProjectOnHost": "Set up on another host",
           "setupProjectOnHostHelp": "Choose a host, then import an existing checkout, clone the repository there, or track a setup that will be provisioned later."
         },
+        "RepositoryRemoveProjectSection": {
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed."
+        },
         "RepositorySourceControlAiActionRows": {
           "7a3a8e431d": "CLI arguments"
         },
@@ -1664,6 +1673,9 @@
         "SettingsFormControls": {
           "3119c012a5": "string",
           "fac59213fc": "Search builtin themes"
+        },
+        "SettingsHostScopePicker": {
+          "description": "Accounts, detected agents and terminal options below are for this host."
         },
         "SourceControlAiActionRecipeDefaults": {
           "a9359c8aa9": "Unknown error"
@@ -2157,14 +2169,6 @@
           "keywordWsl": "wsl",
           "title": "WSL distros as hosts",
           "toggleLabel": "Toggle WSL distros as hosts"
-        },
-        "RepositoryRemoveProjectSection": {
-          "hostCount_one": "{{count}} host",
-          "hostCount_other": "{{count}} hosts",
-          "checkoutCount_one": "{{count}} checkout",
-          "checkoutCount_other": "{{count}} checkouts",
-          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
-          "terminalWarning_other": "{{count}} open terminals in this project will be closed."
         }
       },
       "shared": {

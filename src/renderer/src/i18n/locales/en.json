@@ -514,7 +514,8 @@
         "stillInUse": "Some Quirky files are still in use, so they stay for now.",
         "done": "Removed. Delete the app to finish.",
         "problems_one": "1 item needs you before you delete the app.",
-        "problems_other": "{{count}} items need you before you delete the app."
+        "problems_other": "{{count}} items need you before you delete the app.",
+        "problems": "{{count}} items need you before you delete the app."
       },
       "loadFailed": "Quirky could not check what it installed.",
       "title": "Uninstall Quirky",
@@ -529,7 +530,9 @@
         "agents_one": "1 agent",
         "agents_other": "{{count}} agents",
         "sshHosts_one": "1 SSH host",
-        "sshHosts_other": "{{count}} SSH hosts"
+        "sshHosts_other": "{{count}} SSH hosts",
+        "agents": "{{count}} agents",
+        "sshHosts": "{{count}} SSH hosts"
       },
       "rows": {
         "hooksIn": "Hooks in {{targets}}",
@@ -5747,7 +5750,8 @@
           "fdbc6cb064": "Detected setup script",
           "7275f674cc": "Detected setup",
           "822ff300ad": "Dismiss",
-          "5bfd5c8779": "Dismiss setup scripts"
+          "5bfd5c8779": "Dismiss setup scripts",
+          "reviewSetupScript": "Review setup script"
         },
         "SidebarFilter": {
           "e3b3898218": "Add project",
@@ -6837,6 +6841,13 @@
           "outsideDistro": "Pick a folder inside {{value0}}.",
           "underDistro": "This host can only add folders under \\\\wsl.localhost\\{{value0}}.",
           "windowsDrive": "Folders on a Windows drive stay on this computer. Choose this computer as the host to add one."
+        },
+        "SetupScriptReviewDialog": {
+          "title": "Review setup script",
+          "description": "Saving runs this whenever Quirky creates a worktree for {{repo}}.",
+          "setupScript": "Setup script",
+          "archiveScript": "Archive script",
+          "save": "Save local setup"
         }
       },
       "shared": {
@@ -12807,7 +12818,10 @@
           "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
           "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
           "cancel": "Cancel",
-          "confirm": "Remove"
+          "confirm": "Remove",
+          "hostCount": "{{count}} hosts",
+          "checkoutCount": "{{count}} checkouts",
+          "terminalWarning": "{{count}} open terminals in this project will be closed."
         }
       },
       "right": {
