@@ -185,11 +185,14 @@ function QuickTabBody({
   const quickAgent = resolvedQuickAgentSelection.quickAgent
   const launchScope = `${cardProps.selectedRepoExecutionHostId}:${cardProps.selectedRepoConnectionId}:${cardProps.selectedEphemeralVmRecipeId}`
   const [selection, setSelection] = useState<{ scope: string; pick: AgentLaunchPick }>()
-  const launchPick =
-    selection?.scope === launchScope &&
-    (selection.pick.agent === 'chat' || selection.pick.agent === quickAgent)
-      ? selection.pick
-      : { agent: quickAgent }
+  const launchPick = useMemo<AgentLaunchPick>(
+    () =>
+      selection?.scope === launchScope &&
+      (selection.pick.agent === 'chat' || selection.pick.agent === quickAgent)
+        ? selection.pick
+        : { agent: quickAgent },
+    [selection, launchScope, quickAgent]
+  )
   const [quickSelectionCleared, setQuickSelectionCleared] = useState(false)
   const quickSetupOnly = quickAgent === null && quickSelectionCleared
 
