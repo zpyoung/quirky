@@ -54,7 +54,8 @@ export function getSystemCliInstallDirectories(
     join(homePath, '.nix-profile', 'bin'),
     // Why both: the opencode and Pi installers' own defaults, which no version manager owns (#829).
     join(homePath, '.opencode', 'bin'),
-    join(homePath, '.vite-plus', 'bin')
+    join(homePath, '.vite-plus', 'bin'),
+    join(homePath, '.grok', 'bin')
   )
   return directories
 }

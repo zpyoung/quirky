@@ -1,5 +1,6 @@
 import type { AgentStatusState, AgentType } from './agent-status-types'
 import type { TuiAgent } from './tui-agent'
+import { getPiCompatibleSyntheticAgentStatus } from './pi-compatible-synthetic-title'
 
 export type SyntheticAgentTitleProfile = {
   workingLabel: string
@@ -8,6 +9,8 @@ export type SyntheticAgentTitleProfile = {
   titleIdentityGroup?: string
   synthesizeTerminalTitle?: boolean
   synthesizeWorkingTitle?: boolean
+  /** Still read the spinner-framed working label as this agent after hosts stop painting it. */
+  recognizeWorkingFrame?: boolean
 }
 
 export const SYNTHETIC_AGENT_TITLE_AGENTS = [
@@ -34,7 +37,11 @@ export const SYNTHETIC_AGENT_TITLE_PROFILES: Record<string, SyntheticAgentTitleP
   cursor: {
     workingLabel: 'Cursor Agent',
     permissionLabel: 'Cursor - action required',
-    idleLabel: 'Cursor ready'
+    idleLabel: 'Cursor ready',
+    // cursor-agent paints its own chat-name title through a turn; reasserting ours makes the tab flicker.
+    synthesizeWorkingTitle: false,
+    // older hosts still paint `⠋ Cursor Agent` frames.
+    recognizeWorkingFrame: true
   },
   opencode: {
     workingLabel: 'OpenCode',
@@ -58,9 +65,8 @@ export const SYNTHETIC_AGENT_TITLE_PROFILES: Record<string, SyntheticAgentTitleP
     permissionLabel: 'OMP - action required',
     idleLabel: 'OMP ready',
     titleIdentityGroup: 'pi-compatible',
-    // Why: on an Quirky-hosted pane it is Quirky's own injected titlebar extension writing the
-    // working title (src/main/pi/titlebar-extension-source.ts). See pi above.
-    synthesizeWorkingTitle: false
+    // OMP and Quirky's titlebar extension (main/pi/titlebar-extension-source.ts) title the session; synthesis would erase its name.
+    synthesizeTerminalTitle: false
   },
   droid: {
     workingLabel: 'Droid',
@@ -97,7 +103,11 @@ const SYNTHETIC_PERMISSION_TITLES: ReadonlySet<string> = new Set(
 )
 
 export function isSyntheticAgentPermissionTitle(title: string): boolean {
-  return SYNTHETIC_PERMISSION_TITLES.has(title.trim().toLowerCase())
+  // Older hosts still write `OMP - action required`, which OMP's own π titles never match.
+  return (
+    SYNTHETIC_PERMISSION_TITLES.has(title.trim().toLowerCase()) ||
+    getPiCompatibleSyntheticAgentStatus(title) === 'permission'
+  )
 }
 
 export function getSyntheticAgentTitleProfile(

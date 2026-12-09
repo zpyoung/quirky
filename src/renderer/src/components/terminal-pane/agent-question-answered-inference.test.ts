@@ -173,3 +173,36 @@ describe('agent question-answered inference', () => {
     }
   })
 })
+
+describe('Codex async question skip', () => {
+  const NOW = 1_000
+
+  function observe(overrides: Partial<AgentStatusEntry>, data: string): boolean {
+    const inferQuestionAnswered = vi.fn()
+    createAgentQuestionAnsweredInference({
+      paneKey: PANE_KEY,
+      getStatusEntry: () =>
+        makeWaitingQuestionEntry({
+          agentType: 'codex',
+          toolName: 'request_user_input_async',
+          ...overrides
+        }),
+      inferQuestionAnswered,
+      now: () => NOW
+    }).observeSentTerminalInput(data)
+    return inferQuestionAnswered.mock.calls.length > 0
+  }
+
+  it.each(['\x1d', '\x1b[93;5u'])('infers a skip from Ctrl+] (%j)', (data) => {
+    expect(observe({}, data)).toBe(true)
+  })
+
+  it('ignores Enter, which Codex reports through a reply hook', () => {
+    expect(observe({}, '\r')).toBe(false)
+  })
+
+  it('ignores Ctrl+] for other rows', () => {
+    expect(observe({ agentType: 'claude', toolName: 'AskUserQuestion' }, '\x1d')).toBe(false)
+    expect(observe({ state: 'working' }, '\x1d')).toBe(false)
+  })
+})

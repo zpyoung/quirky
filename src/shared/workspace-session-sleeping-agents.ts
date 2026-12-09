@@ -20,7 +20,9 @@ const agentProviderSessionSchema = z.preprocess(
     id: z.string().min(1).max(512),
     // Why: Pi resumes by its authoritative session file, so dropping this
     // field during hydration makes an otherwise valid record unusable.
-    transcriptPath: z.string().min(1).optional()
+    transcriptPath: z.string().min(1).optional(),
+    cwd: z.string().min(1).optional(),
+    effort: z.string().min(1).optional()
   })
 )
 

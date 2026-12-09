@@ -1,7 +1,8 @@
 import { parseAgentHookJson } from './request-body'
 import {
   readLastAssistantFromTranscriptOnce,
-  readLastTextFromTranscriptOnce
+  readLastTextFromTranscriptOnce,
+  type AssistantTranscriptFormat
 } from './transcript-reader'
 
 export function extractAntigravityUserRequest(content: string): string | undefined {
@@ -36,11 +37,14 @@ export function extractUserPromptTextFromLine(line: string): string | undefined 
   return undefined
 }
 
-export function readLastAssistantFromTranscript(transcriptPath: unknown): string | undefined {
+export function readLastAssistantFromTranscript(
+  transcriptPath: unknown,
+  format: AssistantTranscriptFormat = 'shared'
+): string | undefined {
   if (typeof transcriptPath !== 'string' || transcriptPath.length === 0) {
     return undefined
   }
-  return readLastAssistantFromTranscriptOnce(transcriptPath)
+  return readLastAssistantFromTranscriptOnce(transcriptPath, format)
 }
 
 export function readLastUserPromptFromTranscript(transcriptPath: unknown): string | undefined {

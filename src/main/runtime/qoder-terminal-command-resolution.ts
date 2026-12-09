@@ -29,9 +29,7 @@ export async function resolveQoderTerminalCommand<
   const executableIndex = parsed.tokens.findIndex(
     (token, index) =>
       token === TUI_AGENT_CONFIG.qoder.detectCmd &&
-      (index === 0 ||
-        parsed.tokens[index - 1] === '&&' ||
-        (parsed.tokens[0] === 'Set-Location' && parsed.tokens[index - 1].endsWith(';')))
+      (index === 0 || parsed.tokens[index - 1] === '&&' || parsed.tokens[index - 1].endsWith(';'))
   )
   if (executableIndex === -1) {
     return options

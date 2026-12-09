@@ -255,7 +255,7 @@ describe('browser session cookie persistence', () => {
       { match: (cookie) => cookie.domain === 'google.com' },
       async () => {
         const index = target.jar.findIndex((cookie) => cookie.domain === 'google.com')
-        if (index >= 0) {
+        if (index !== -1) {
           target.jar.splice(index, 1)
         }
         return 'cleared' as const

@@ -17,6 +17,10 @@ import {
   agentSessionProviderHandleChainHead,
   agentSessionProviderHandleRoot
 } from '../../../shared/agent-session-provider-handle'
+import {
+  CLAUDE_STRUCTURED_HANDLE_NAMESPACE,
+  isAgentSessionProviderHandleInNamespace
+} from '../../../shared/agent-session-provider-handle-encoding'
 import { latestStructuredAgentSessionUserItem } from '../../../shared/structured-agent-session-latest-request'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-queued-submission'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
@@ -236,12 +240,21 @@ export function structuredAgentSessionWorkingAtStop(input: {
   if (!work || !head) {
     return null
   }
+  const claudeQuestionInterrupted =
+    isAgentSessionProviderHandleInNamespace(head.handle, CLAUDE_STRUCTURED_HANDLE_NAMESPACE) &&
+    current.items.some(
+      (item) =>
+        item.body.kind === 'question' &&
+        item.body.resolution.state === 'pending' &&
+        scope.isCurrentItem(item.itemId)
+    )
   const activity: AgentSessionRestartActivity = {
     // The lead's OWN state, not the fold: a settled lead with running children reads `done` here
     // and carries them in `tasks`, which is how the dialog tells the two apart.
     state: status.mainAgent.state,
     prompts: pendingPrompts(current.items, scope),
-    tasks: liveTasks(childWork)
+    tasks: liveTasks(childWork),
+    ...(claudeQuestionInterrupted ? { claudeQuestionInterrupted: true } : {})
   }
   return {
     sessionId,

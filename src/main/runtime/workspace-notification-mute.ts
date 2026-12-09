@@ -55,6 +55,10 @@ export function isWorkspaceNotificationMuted(
   if (isWorkspaceQuiet(workspaceId)) {
     return true
   }
+  // host-originated phone pushes bypass the renderer, so the user's per-worktree mute applies here too
+  if (deps.store.getUI?.()?.notificationsMutedByWorktree?.[workspaceId] === true) {
+    return true
+  }
   return (
     deps.store.getSettings().notifications?.notifyHiddenWorkspaces === false &&
     isWorkspaceHiddenBySidebarFilters(deps, workspaceId)

@@ -649,6 +649,7 @@
       "replaceWithPermissionMode": "Replace with {{mode}}",
       "expandAgentSettings": "Expand agent settings",
       "collapseAgentSettings": "Collapse agent settings",
+      "undetectedCommandHint": "If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.",
       "approvals": {
         "workspaceDelete": "Workspace deletion",
         "workspaceDeleteDescription": "Removing a workspace and its worktree.",
@@ -3405,7 +3406,8 @@
             "1e4b81d892": "Thump",
             "86af8d938c": "Bong",
             "80f7cc95b3": "Two Tone",
-            "017abebfa6": "System Default"
+            "017abebfa6": "System Default",
+            "silent": "Silent"
           }
         }
       },
@@ -6021,6 +6023,7 @@
           "0777de5970": "Primary worktree (original clone directory)",
           "0f33af979b": "Partial checkout. Files outside these paths are not on disk.",
           "4f964d5e8c": "sparse",
+          "notificationsMuted": "Desktop alerts and phone pushes muted",
           "7d517f82e2": "primary",
           "4eba2ea99e": "Auto-name failed. Click to see details.",
           "74522ee457": "rename failed",
@@ -6135,6 +6138,8 @@
           "84cdbb7e30": "Move to Status",
           "56cde9e8e6": "Move Statuses To",
           "f50603c6b2": "Mark Unread",
+          "muteNotifications": "Mute Desktop Alerts and Phone Pushes",
+          "unmuteNotifications": "Unmute Desktop Alerts and Phone Pushes",
           "8dacff1fe0": "Mark Read",
           "3baa7d6507": "Pin",
           "697d0f6e1b": "Unpin",
@@ -14093,6 +14098,7 @@
             "prepareSessionResumeFailed": "Could not prepare this session for resume.",
             "sessionDeleted": "Session deleted",
             "sessionDeleteFailed": "Couldn't delete the session",
+            "sessionDeleteCheckingHost": "Checking {{value0}}…",
             "resumeInChatConflict": "Another chat is already holding this conversation.",
             "resumeInChatTranscriptMissing": "This conversation's history could not be loaded, so it cannot be resumed in chat.",
             "resumeInChatFailed": "Could not resume this session in a new chat.",
@@ -14236,6 +14242,7 @@
             "deleteReasonNonLocalHost": "Only sessions on this device can be deleted.",
             "deleteReasonSyntheticPath": "This session can't be deleted from Quirky.",
             "deleteReasonUnsupportedAgent": "{{value0}} sessions can't be deleted from Quirky.",
+            "deleteReasonHostUpdateRequired": "Update {{value0}} to delete its sessions from here.",
             "resumeInNewNativeChat": "Resume in New Chat",
             "resumeInNewCli": "Resume in New Terminal",
             "resumeInNewCliTooltipFork": "Start a new terminal agent session with a copy of this conversation.",
@@ -14244,6 +14251,7 @@
           "AiVaultSessionDeleteDialog": {
             "title": "Delete this session?",
             "description": "\"{{value0}}\" will be deleted. Once deleted, it will no longer be resumable from {{value1}}'s own command line either.",
+            "remoteDescription": "\"{{value0}}\" will be deleted from {{value2}}. Once deleted, it will no longer be resumable from {{value1}}'s own command line either.",
             "confirm": "Delete"
           },
           "FileExplorerNameFilter": {
@@ -14413,12 +14421,13 @@
             "sourceActionsUnavailable": "The transcript source is unavailable."
           },
           "AiVaultScanProgressStrip": {
+            "agentChecked": "{{agent}}: {{settled}} of {{total}} history candidates checked",
             "fileCount_one": "{{value0}} file",
             "fileCount_other": "{{value0}} files",
             "databaseCount_one": "{{value0}} database",
             "databaseCount_other": "{{value0}} databases",
             "scanning": "Scanning {{value0}}",
-            "reading": "Reading {{value0}} files",
+            "checking": "Checking {{value0}}",
             "scanned": "Scanned {{value0}}"
           }
         }
@@ -19557,6 +19566,7 @@
       "install": "Install {{agent}}",
       "installManaged": "Install Quirky's copy",
       "installed": "Installed",
+      "installedByQuirky": "Installed by Quirky · {{version}}",
       "notInstalled": "Not installed.",
       "progress": "{{agent}} download",
       "readFailed": "Could not check {{agent}} on this host. Retrying.",

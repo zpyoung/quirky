@@ -14,7 +14,7 @@ describe('buildAiVaultResumeCommand', () => {
         cwd: '/repo/app',
         platform: 'darwin'
       })
-    ).toBe("cd '/repo/app' && agy --conversation 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'")
+    ).toBe("cd '/repo/app' 2>/dev/null; agy --conversation 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'")
   })
 
   it('builds a self-contained cmd wrapper when no live shell is known', () => {
@@ -36,7 +36,7 @@ describe('buildAiVaultResumeCommand', () => {
         cwd: '/repo/app',
         platform: 'darwin'
       })
-    ).toBe("cd '/repo/app' && codebuddy --resume 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'")
+    ).toBe("cd '/repo/app' 2>/dev/null; codebuddy --resume 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'")
   })
 
   it('builds a direct queued command for a live cmd shell', () => {
@@ -65,7 +65,7 @@ describe('buildAiVaultResumeCommand', () => {
       platform: 'darwin',
       codexHome: null
     })
-    expect(command).toBe("cd '/repo/app' && codex resume 'session-1'")
+    expect(command).toBe("cd '/repo/app' 2>/dev/null; codex resume 'session-1'")
     expect(command).not.toContain('CODEX_HOME')
   })
 
@@ -79,7 +79,7 @@ describe('buildAiVaultResumeCommand', () => {
         codexHome: '/Users/ada/Library/Application Support/Quirky/codex-runtime-home/home'
       })
     ).toBe(
-      "cd '/repo/app' && CODEX_HOME='/Users/ada/Library/Application Support/Quirky/codex-runtime-home/home' codex resume 'session-1'"
+      "cd '/repo/app' 2>/dev/null; CODEX_HOME='/Users/ada/Library/Application Support/Quirky/codex-runtime-home/home' codex resume 'session-1'"
     )
 
     expect(
@@ -106,7 +106,7 @@ describe('buildAiVaultResumeCommand', () => {
         platform: 'darwin'
       })
     ).toBe(
-      "cd '/Users/ada/repo' && omp --resume '/Users/ada/.omp/agent/sessions/repo/2026-07-03T11-30-29-357Z_019f27be/OmpScannerTests.jsonl'"
+      "cd '/Users/ada/repo' 2>/dev/null; omp --resume '/Users/ada/.omp/agent/sessions/repo/2026-07-03T11-30-29-357Z_019f27be/OmpScannerTests.jsonl'"
     )
   })
 
@@ -121,7 +121,7 @@ describe('buildAiVaultResumeCommand', () => {
         shell: 'powershell'
       })
     ).toBe(
-      "Set-Location -LiteralPath 'C:\\Users\\Ada Lovelace\\repo'; omp --resume 'C:\\Users\\Ada Lovelace\\.omp\\agent\\sessions\\repo\\sess.jsonl'"
+      "Set-Location -LiteralPath 'C:\\Users\\Ada Lovelace\\repo' -ErrorAction SilentlyContinue; omp --resume 'C:\\Users\\Ada Lovelace\\.omp\\agent\\sessions\\repo\\sess.jsonl'"
     )
   })
 
@@ -134,7 +134,7 @@ describe('buildAiVaultResumeCommand', () => {
         cwd: '/Users/ada/repo',
         platform: 'darwin'
       })
-    ).toBe("cd '/Users/ada/repo' && omp --resume '019f27cd-4268-7000-96e7-62f42a55c144'")
+    ).toBe("cd '/Users/ada/repo' 2>/dev/null; omp --resume '019f27cd-4268-7000-96e7-62f42a55c144'")
   })
 
   it('resumes Prime Agent by absolute transcript path like OMP', () => {
@@ -148,7 +148,7 @@ describe('buildAiVaultResumeCommand', () => {
         platform: 'darwin'
       })
     ).toBe(
-      "cd '/Users/ada/repo' && prime-agent --resume '/Users/ada/.prime/agent/sessions/dddddddd-eeee-4fff-8aaa-111111111111.jsonl'"
+      "cd '/Users/ada/repo' 2>/dev/null; prime-agent --resume '/Users/ada/.prime/agent/sessions/dddddddd-eeee-4fff-8aaa-111111111111.jsonl'"
     )
   })
 
@@ -161,7 +161,9 @@ describe('buildAiVaultResumeCommand', () => {
         cwd: '/Users/ada/repo',
         platform: 'darwin'
       })
-    ).toBe("cd '/Users/ada/repo' && prime-agent --resume 'dddddddd-eeee-4fff-8aaa-111111111111'")
+    ).toBe(
+      "cd '/Users/ada/repo' 2>/dev/null; prime-agent --resume 'dddddddd-eeee-4fff-8aaa-111111111111'"
+    )
   })
 
   it('resumes Rovo Dev through its acli launch command', () => {
@@ -172,7 +174,7 @@ describe('buildAiVaultResumeCommand', () => {
         cwd: '/Users/ada/repo',
         platform: 'darwin'
       })
-    ).toBe("cd '/Users/ada/repo' && acli rovodev run --restore 'rovo-session'")
+    ).toBe("cd '/Users/ada/repo' 2>/dev/null; acli rovodev run --restore 'rovo-session'")
   })
 
   it('appends the Rovo Dev restore flag to a full-command settings override', () => {
@@ -195,7 +197,7 @@ describe('buildAiVaultResumeCommand', () => {
         cwd: '/Users/ada/repo',
         platform: 'darwin'
       })
-    ).toBe("cd '/Users/ada/repo' && muse resume 'eeeeeeee-ffff-4000-baaa-222222222222'")
+    ).toBe("cd '/Users/ada/repo' 2>/dev/null; muse resume 'eeeeeeee-ffff-4000-baaa-222222222222'")
   })
 })
 
@@ -208,7 +210,7 @@ describe('buildAiVaultResumeShellCommand env removal', () => {
 
   it('carries the removal on the agent under a POSIX shell', () => {
     expect(buildAiVaultResumeShellCommand({ ...base, platform: 'darwin' })).toBe(
-      "cd '/repo' && env -u CODEX_HOME -u QUIRKY_CODEX_HOME codex 'resume' 'sid'"
+      "cd '/repo' 2>/dev/null; env -u CODEX_HOME -u QUIRKY_CODEX_HOME codex 'resume' 'sid'"
     )
   })
 
@@ -222,7 +224,7 @@ describe('buildAiVaultResumeShellCommand env removal', () => {
     })
 
     expect(command).toBe(
-      "cd '/repo' && CODEX_HOME='/home/a/.codex-work' env -u QUIRKY_CODEX_HOME codex 'resume' 'sid'"
+      "cd '/repo' 2>/dev/null; CODEX_HOME='/home/a/.codex-work' env -u QUIRKY_CODEX_HOME codex 'resume' 'sid'"
     )
     expect(command).not.toContain('-u CODEX_HOME')
   })
@@ -236,7 +238,7 @@ describe('buildAiVaultResumeShellCommand env removal', () => {
         codexHome: '/c/users/a/.codex-work'
       })
     ).toBe(
-      "cd '/repo' && CODEX_HOME='/c/users/a/.codex-work' env -u QUIRKY_CODEX_HOME codex 'resume' 'sid'"
+      "cd '/repo' 2>/dev/null; CODEX_HOME='/c/users/a/.codex-work' env -u QUIRKY_CODEX_HOME codex 'resume' 'sid'"
     )
   })
 
@@ -253,7 +255,7 @@ describe('buildAiVaultResumeShellCommand env removal', () => {
     expect(command).toBe(
       'Remove-Item Env:CODEX_HOME -ErrorAction SilentlyContinue; ' +
         'Remove-Item Env:QUIRKY_CODEX_HOME -ErrorAction SilentlyContinue; ' +
-        "Set-Location -LiteralPath '/repo'; codex 'resume' 'sid'"
+        "Set-Location -LiteralPath '/repo' -ErrorAction SilentlyContinue; codex 'resume' 'sid'"
     )
   })
 

@@ -2,15 +2,16 @@ import type { OnboardingState } from '../../../shared/onboarding-state-types'
 
 export type OnboardingProjectChecklistItem = 'addedRepo' | 'addedFolder'
 
+/** Returns the onboarding state read before marking, so callers can tell a first add from a later one. */
 export async function markOnboardingProjectAdded(
   item: OnboardingProjectChecklistItem
-): Promise<void> {
+): Promise<OnboardingState | null> {
   if (typeof window === 'undefined' || !window.api?.onboarding) {
-    return
+    return null
   }
   const onboarding = await window.api.onboarding.get().catch(() => null)
   if (!onboarding || onboarding.checklist[item]) {
-    return
+    return onboarding
   }
 
   const checklist: Partial<OnboardingState['checklist']> = {}
@@ -20,4 +21,5 @@ export async function markOnboardingProjectAdded(
   } catch (err) {
     console.warn('[onboarding] Failed to update project checklist item:', err)
   }
+  return onboarding
 }

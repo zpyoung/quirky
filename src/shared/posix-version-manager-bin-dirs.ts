@@ -44,7 +44,8 @@ const POSIX_VERSION_MANAGER_BIN_DIRS = [
   '"$HOME/.nix-profile/bin"',
   // Why both: the opencode and Pi installers' own defaults, which no version manager owns (#829).
   '"$HOME/.opencode/bin"',
-  '"$HOME/.vite-plus/bin"'
+  '"$HOME/.vite-plus/bin"',
+  '"$HOME/.grok/bin"'
 ].join(' ')
 
 /**

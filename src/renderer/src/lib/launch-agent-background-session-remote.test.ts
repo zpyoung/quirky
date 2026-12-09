@@ -392,7 +392,7 @@ describe('launchAgentBackgroundSession remote runtime and SSH startup delivery',
         method: 'terminal.create',
         params: expect.objectContaining({
           worktree: 'id:wt-1',
-          command: "claude '--dangerously-skip-permissions' 'run remotely'",
+          command: "claude '--dangerously-skip-permissions' -- 'run remotely'",
           terminalKittyKeyboardProtocol: true,
           launchAgent: 'claude',
           presentation: 'background'

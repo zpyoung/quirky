@@ -69,7 +69,7 @@ describe('Cline AI Vault sessions', () => {
       cwd: '/repo/cline',
       model: 'deepseek-v4-flash',
       messageCount: 2,
-      resumeCommand: `cd '/repo/cline' && cline --id '${sessionId}'`,
+      resumeCommand: `cd '/repo/cline' 2>/dev/null; cline --id '${sessionId}'`,
       filePath: join(sessionDir, `${sessionId}.json`)
     })
 

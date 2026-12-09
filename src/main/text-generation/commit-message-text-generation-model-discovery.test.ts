@@ -255,8 +255,9 @@ describe('discoverCommitMessageModelsLocal on the Windows direct-child path', ()
         expect.objectContaining({ windowsHide: true })
       )
     } else {
+      // a bare command resolves to its installed path when the host has one
       expect(spawnedAgentArgv(spawnMock.mock.calls[0]!)).toEqual([
-        'npx',
+        expect.stringMatching(/(^|\/)npx$/),
         'cursor-agent',
         '--list-models'
       ])

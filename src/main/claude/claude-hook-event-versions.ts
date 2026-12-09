@@ -18,8 +18,11 @@ export const CLAUDE_HOOK_EVENT_FIRST_VERSIONS = {
   PermissionRequest: '2.0.45',
   PostToolUseFailure: '2.0.56',
   TeammateIdle: '2.1.33',
+  Elicitation: '2.1.63',
+  ElicitationResult: '2.1.63',
   PostCompact: '2.1.76',
-  StopFailure: '2.1.78'
+  StopFailure: '2.1.78',
+  PostToolBatch: '2.1.118'
 } as const
 
 // Why: 1.0.49 through 1.0.66 also discard the whole file over an unknown top-level key, and
@@ -34,6 +37,18 @@ export type ClaudeHookEventName = keyof typeof CLAUDE_HOOK_EVENT_FIRST_VERSIONS
 
 export function parseClaudeCliVersion(output: string | null | undefined): string | null {
   const version = output?.match(/\b\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\b/)?.[0]
+  return version && isValidAppVersion(version) ? version : null
+}
+
+// A launcher in Command (`npx claude`, `op run -- claude`) can print its own version among other
+// output, so Claude's `x.y.z (Claude Code)` line wins; output that is nothing but a version is a
+// wrapper that strips the suffix, and losing the newer hook events for it costs more.
+export function parseClaudeCliVersionOutput(output: string | null | undefined): string | null {
+  const version =
+    output?.match(
+      /\b(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)[ \t]+\(Claude Code\)/i
+    )?.[1] ??
+    output?.trim().match(/^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/)?.[1]
   return version && isValidAppVersion(version) ? version : null
 }
 
@@ -85,7 +100,9 @@ export async function probeClaudeCliVersion(
       timeoutMs: launch?.timeoutMs ?? 5_000,
       maxOutputBytes: 4_096
     })
-    return result.code === 0 ? parseClaudeCliVersion(`${result.stdout}\n${result.stderr}`) : null
+    return result.code === 0
+      ? parseClaudeCliVersionOutput(`${result.stdout}\n${result.stderr}`)
+      : null
   } catch {
     return null
   }

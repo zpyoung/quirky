@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { managedOpenCodeAccountDataDirs } from '../opencode/opencode-managed-account-data-dirs'
 import { claudeProfileHistoryDirs } from '../claude-accounts/claude-profile-installed-router'
 import {
   clearAiVaultBackgroundRestartCircuit,
@@ -78,7 +79,10 @@ export function configureAiVaultSessionSources(next: AiVaultSessionSources): voi
  */
 export async function localAiVaultScanRoots(): Promise<
   Required<Pick<AiVaultScanOptions, 'additionalCodexSessionsDirs' | 'wslHomeDirs'>> &
-    Pick<AiVaultScanOptions, 'executionHostId' | 'claudeProfileProjectsDirs'>
+    Pick<
+      AiVaultScanOptions,
+      'executionHostId' | 'claudeProfileProjectsDirs' | 'opencodeAccountDataDirs'
+    >
 > {
   return {
     additionalCodexSessionsDirs: configuredAdditionalCodexHomePaths().map((homePath) =>
@@ -87,6 +91,7 @@ export async function localAiVaultScanRoots(): Promise<
     wslHomeDirs: [],
     // Why: the scan runs in a worker or child process, which has no account router.
     claudeProfileProjectsDirs: claudeProfileHistoryDirs('projects'),
+    opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
     // Why: this scan is always host-local; callers addressing this host by a
     // runtime id get the result restamped at the RPC edge, never rescanned.
     executionHostId: LOCAL_EXECUTION_HOST_ID
@@ -127,7 +132,8 @@ export async function listAiVaultSessions(
   const startGeneration = cacheGeneration
   let progress: LocalAiVaultScanProgressHandle | null = null
   return scanCoordinator.run({
-    key: scanKey,
+    // Isolate invalidated scans without changing the key used by progress readers.
+    key: JSON.stringify({ scanKey, generation: startGeneration }),
     force: args?.force,
     signal: options.signal,
     onCreate: (scanId) => {
@@ -182,6 +188,10 @@ export async function listAiVaultSessions(
 // renderer-supplied paths against the same WSL-aware Claude roots the scan uses.
 export async function getAiVaultWslHomeDirs(): Promise<string[]> {
   return []
+}
+
+export function aiVaultSessionListCacheGeneration(): number {
+  return cacheGeneration
 }
 
 // Drops the scan-result cache after a session is deleted so a non-force
