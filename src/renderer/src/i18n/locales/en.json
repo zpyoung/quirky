@@ -19725,7 +19725,14 @@
       "warning": "Warning",
       "caution": "Caution"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "Update Quirky on {{host}} to pick models and effort here.",
+      "thisHost": "this host"
+    },
     "automations": {
+      "chatHostUpdate": "Update Quirky on this host to save a Chat automation.",
+      "runChatNotOpen": "The run chat is no longer open.",
+      "launchPicksFreshSession": "These options apply when a fresh session starts.",
       "runTerminalUnavailable": "Run terminal is unavailable."
     },
     "agentCombobox": {

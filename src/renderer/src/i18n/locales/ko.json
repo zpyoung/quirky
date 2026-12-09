@@ -19117,7 +19117,14 @@
       "warning": "경고",
       "caution": "주의"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "여기에서 모델과 추론 강도를 선택하려면 {{host}}의 Quirky를 업데이트하세요.",
+      "thisHost": "이 호스트"
+    },
     "automations": {
+      "chatHostUpdate": "채팅 자동화를 저장하려면 이 호스트의 Quirky를 업데이트하세요.",
+      "runChatNotOpen": "이 실행의 채팅은 더 이상 열려 있지 않습니다.",
+      "launchPicksFreshSession": "이 옵션은 새 세션을 시작할 때 적용됩니다.",
       "runTerminalUnavailable": "실행 터미널을 사용할 수 없습니다."
     },
     "jiraIssueTitleField": {

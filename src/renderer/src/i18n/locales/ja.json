@@ -19117,7 +19117,14 @@
       "warning": "警告",
       "caution": "注意"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "ここでモデルと推論の強度を選ぶには、{{host}}上のQuirkyを更新してください。",
+      "thisHost": "このホスト"
+    },
     "automations": {
+      "chatHostUpdate": "チャットの自動化を保存するには、このホスト上のQuirkyを更新してください。",
+      "runChatNotOpen": "この実行のチャットはすでに閉じています。",
+      "launchPicksFreshSession": "これらのオプションは、新しいセッションを開始するときに適用されます。",
       "runTerminalUnavailable": "実行ターミナルを利用できません。"
     },
     "jiraIssueTitleField": {
