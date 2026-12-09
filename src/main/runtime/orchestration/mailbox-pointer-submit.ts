@@ -41,6 +41,7 @@ export function submitOrchestrationMailboxPointer<TWaiter extends OrchestrationM
     leaf: OrchestrationMailboxLeaf
     mailboxHandle: string
     messages: readonly { id: string; type: string }[]
+    ackDeliveryId?: string
     newestSequence: number
     ptyId: string
     flight: OrchestrationMailboxDeliveryFlight
@@ -89,8 +90,10 @@ export function submitOrchestrationMailboxPointer<TWaiter extends OrchestrationM
       if (!exactTarget?.leaf.writable || !sameMailbox) {
         clearAndRedrive = true
       } else if (
-        exactTarget.leaf.lastAgentStatusObservedLive &&
-        exactTarget.leaf.lastAgentStatus === null
+        (exactTarget.leaf.lastAgentStatusObservedLive &&
+          exactTarget.leaf.lastAgentStatus === null) ||
+        // a mid-turn Enter would spend the only nudge for mail newer than the held batch
+        (input.ackDeliveryId !== undefined && exactTarget.leaf.lastAgentStatus === 'working')
       ) {
         // A neutral title can outlive the foreground check; no Enter has been attempted yet.
         deps.state.deferFlightUntilIdle(input.ptyId)

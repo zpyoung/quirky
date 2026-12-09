@@ -23,6 +23,8 @@ type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
   leaf: OrchestrationMailboxLeaf
   mailboxHandle: string
   messages: readonly OrchestrationMailboxPointerMessage[]
+  /** The consumer's unacknowledged batch: the pointer names it and waits for the agent's idle edge. */
+  ackDeliveryId?: string
   newestSequence: number
   enterDelayMs: number
   leafKey: string
@@ -99,7 +101,8 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
       formatMessagePointer(
         args.messages.length,
         args.mailboxHandle,
-        args.deps.getCliCommand(expectedTarget.terminalHandle)
+        args.deps.getCliCommand(expectedTarget.terminalHandle),
+        args.ackDeliveryId
       )
     )
     if (isSettledWrite(writeResult)) {
@@ -174,6 +177,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           leaf: args.leaf,
           mailboxHandle: args.mailboxHandle,
           messages: args.messages,
+          ackDeliveryId: args.ackDeliveryId,
           newestSequence: args.newestSequence,
           ptyId,
           flight,
