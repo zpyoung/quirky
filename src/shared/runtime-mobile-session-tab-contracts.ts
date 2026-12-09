@@ -81,6 +81,11 @@ export type RuntimeMobileSessionFileTab = {
   isActive: boolean
 }
 
+export type RuntimeMobileSessionBrowserClientHost = {
+  deviceName: string | null
+  offline?: true
+}
+
 export type RuntimeMobileSessionBrowserTab = {
   type: 'browser'
   id: string
@@ -90,6 +95,7 @@ export type RuntimeMobileSessionBrowserTab = {
   browserProfileId?: string
   executionHostKey?: string
   placement?: RuntimeBrowserPlacement
+  clientHost?: RuntimeMobileSessionBrowserClientHost
   /** Publisher-only ownership; stripped before the runtime serves the tab. */
   hostRuntimeEnvironmentId?: string
   url: string

@@ -26,6 +26,7 @@ export const BROWSER_GRAB_V2_RUNTIME_CAPABILITY = 'browser.grab.v2' as const
 export const BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY =
   'browser.tab-create-known-id.v1' as const
 export const BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY = 'browser.clientHost.v1' as const
+export const BROWSER_CLIENT_HOST_ROWS_CLIENT_CAPABILITY = 'browser.clientHost.rows.v1'
 export const BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY =
   'browser.clientHost.pageMetadata.v1' as const
 export const BROWSER_CLIENT_AUTOMATION_RUNTIME_CAPABILITY =

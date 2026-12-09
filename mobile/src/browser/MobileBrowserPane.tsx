@@ -34,6 +34,7 @@ import { useMobileBrowserInteractions } from './use-mobile-browser-interactions'
 import { useMobileBrowserStream } from './use-mobile-browser-stream'
 import { useBrowserBinaryScreencastGrant } from './use-browser-binary-screencast-grant'
 import { useMobileBrowserPagePrompts } from './use-mobile-browser-page-prompts'
+import type { RuntimeMobileSessionBrowserClientHost } from '../../../src/shared/runtime-mobile-session-tab-contracts'
 
 export type MobileBrowserTab = {
   type: 'browser'
@@ -41,6 +42,7 @@ export type MobileBrowserTab = {
   title: string
   browserWorkspaceId: string
   browserPageId: string | null
+  clientHost?: RuntimeMobileSessionBrowserClientHost
   url: string
   loading: boolean
   loadError?: BrowserLoadError | null

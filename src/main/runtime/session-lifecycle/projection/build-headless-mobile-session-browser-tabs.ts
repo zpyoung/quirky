@@ -26,6 +26,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import { captureAcknowledgedTerminalTabRetirement } from '../../workspace-session-terminal-tab-retirement-identity'
 import { closeLeafOrTab } from '../../../persistence/terminal-topology/terminal-topology-commit'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
+import { getBrowserHostLeaseRegistry } from '../../browser-host/browser-host-lease-registry-instance'
 
 export abstract class QuirkyRuntimeWithBuildHeadlessMobileSessionBrowserTabs extends QuirkyRuntimeWithPersistTerminalSurfaceRetirements {
   // Why: headless serve backs browser panes with offscreen WebContents that live
@@ -83,6 +84,12 @@ export abstract class QuirkyRuntimeWithBuildHeadlessMobileSessionBrowserTabs ext
         browserProfileId: page.browserProfileId,
         executionHostKey: page.executionHostKey,
         placement: page.placement,
+        clientHost: {
+          deviceName: page.pairedDeviceId ? this.getPairedDeviceNameFn(page.pairedDeviceId) : null,
+          ...(getBrowserHostLeaseRegistry(this).getPlacement(page.browserPageId) === undefined
+            ? { offline: true as const }
+            : {})
+        },
         url: page.url,
         loading: page.loading,
         canGoBack: page.canGoBack,

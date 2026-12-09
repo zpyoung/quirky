@@ -1,7 +1,10 @@
 import { ChevronLeft, ChevronRight, Copy, ExternalLink, RefreshCw, X } from 'lucide-react-native'
 import { useClipboardWriter } from '../platform/clipboard'
 import { openExternalLink } from '../platform/external-link'
-import { redactKagiSessionToken } from '../../../src/shared/browser-url'
+import {
+  redactKagiSessionToken,
+  resolveRemoteFailureExternalUrl
+} from '../../../src/shared/browser-url'
 import type { MobileSessionTab } from './mobile-session-route-types'
 import { ActionSheetModal, type ActionSheetAction } from '../components/ActionSheetModal'
 import { getMobileSessionTabTitle } from './mobile-terminal-tab-agent'
@@ -38,12 +41,14 @@ export function MobileBrowserTabActionSheet(props: {
   } = props
   const clipboard = useClipboardWriter()
   const url = target && /^https?:\/\//i.test(target.url) ? redactKagiSessionToken(target.url) : null
+  const externalUrl = url ? resolveRemoteFailureExternalUrl(url) : null
+  const streamTarget = target?.clientHost ? null : target
   return (
     <ActionSheetModal
       visible={target != null}
       title={target ? getMobileSessionTabTitle(target) : 'Browser'}
       actions={[
-        ...(target?.canGoBack
+        ...(streamTarget?.canGoBack
           ? [
               {
                 label: 'Back',
@@ -58,7 +63,7 @@ export function MobileBrowserTabActionSheet(props: {
               }
             ]
           : []),
-        ...(target?.canGoForward
+        ...(streamTarget?.canGoForward
           ? [
               {
                 label: 'Forward',
@@ -73,26 +78,33 @@ export function MobileBrowserTabActionSheet(props: {
               }
             ]
           : []),
-        {
-          label: 'Reload',
-          icon: RefreshCw,
-          onPress: () => {
-            const current = target
-            onClose()
-            if (current) {
-              onNavigate(current, 'browser.reload')
-            }
-          }
-        },
-        ...(target && loadControlsSupported
+        ...(streamTarget
           ? [
-              ...(target.loading
-                ? [{ label: 'Stop', icon: X, onPress: () => onNavigate(target, 'browser.stop') }]
+              {
+                label: 'Reload',
+                icon: RefreshCw,
+                onPress: () => {
+                  onClose()
+                  onNavigate(streamTarget, 'browser.reload')
+                }
+              }
+            ]
+          : []),
+        ...(streamTarget && loadControlsSupported
+          ? [
+              ...(streamTarget.loading
+                ? [
+                    {
+                      label: 'Stop',
+                      icon: X,
+                      onPress: () => onNavigate(streamTarget, 'browser.stop')
+                    }
+                  ]
                 : []),
               {
                 label: 'Hard reload',
                 icon: RefreshCw,
-                onPress: () => onNavigate(target, 'browser.hardReload')
+                onPress: () => onNavigate(streamTarget, 'browser.hardReload')
               }
             ]
           : []),
@@ -108,7 +120,15 @@ export function MobileBrowserTabActionSheet(props: {
                   )
                 }
               },
-              { label: 'Open in browser', icon: ExternalLink, onPress: () => openExternalLink(url) }
+              ...(externalUrl
+                ? [
+                    {
+                      label: 'Open in browser',
+                      icon: ExternalLink,
+                      onPress: () => openExternalLink(externalUrl)
+                    }
+                  ]
+                : [])
             ]
           : []),
         {

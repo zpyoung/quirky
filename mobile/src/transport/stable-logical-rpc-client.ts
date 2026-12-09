@@ -53,6 +53,7 @@ export function createStableLogicalRpcClient(
   let activePath = initialPath
   let generation = 1
   let closed = false
+  let clientHostedBrowserRows = false
   let nextSubscriptionId = 0
   let activeStateUnsubscribe: (() => void) | null = null
   const subscriptions = new Map<number, SubscriptionRecord>()
@@ -128,6 +129,27 @@ export function createStableLogicalRpcClient(
       activeSession.updateTerminalSubscriptionViewport(terminal, viewport)
     },
 
+    async setClientHostedBrowserRows(enabled) {
+      if (closed || clientHostedBrowserRows === enabled) {
+        return
+      }
+      clientHostedBrowserRows = enabled
+      const session = activeSession
+      await session.setClientHostedBrowserRows?.(enabled)
+      if (closed || activeSession !== session || clientHostedBrowserRows !== enabled) {
+        return
+      }
+      for (const record of subscriptions.values()) {
+        if (
+          record.method === 'session.tabs.subscribe' ||
+          record.method === 'session.tabs.subscribeAll'
+        ) {
+          record.disposePhysical?.()
+          attachSubscription(record, session, generation)
+        }
+      }
+    },
+
     getState: () => state,
     getReconnectAttempt: () => activeSession.getReconnectAttempt(),
     getLastConnectedAt: () => activeSession.getLastConnectedAt(),
@@ -161,7 +183,9 @@ export function createStableLogicalRpcClient(
         throw new Error('Client closed')
       }
       try {
+        await nextSession.setClientHostedBrowserRows?.(clientHostedBrowserRows)
         await waitForAuthenticated(nextSession, timeoutMs)
+        await nextSession.setClientHostedBrowserRows?.(clientHostedBrowserRows)
         if (closed) {
           throw new Error('Client closed')
         }

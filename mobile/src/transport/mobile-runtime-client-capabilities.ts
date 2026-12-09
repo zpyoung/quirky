@@ -10,7 +10,8 @@ import {
   SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_HOLD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
+  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+  BROWSER_CLIENT_HOST_ROWS_CLIENT_CAPABILITY
 } from '../../../src/shared/protocol-version'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
@@ -84,10 +85,14 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
 export const MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD =
   'runtime.clientCapabilities.update' as const
 
-export function mobileRuntimeClientCapabilityUpdateParams(): {
+export function mobileRuntimeClientCapabilityUpdateParams(clientHostedRows = false): {
   clientCapabilities: string[]
 } {
-  return { clientCapabilities: [...MOBILE_RUNTIME_CLIENT_CAPABILITIES] }
+  return {
+    clientCapabilities: clientHostedRows
+      ? [...MOBILE_RUNTIME_CLIENT_CAPABILITIES, BROWSER_CLIENT_HOST_ROWS_CLIENT_CAPABILITY]
+      : [...MOBILE_RUNTIME_CLIENT_CAPABILITIES]
+  }
 }
 
 export function mobileRuntimeClientCapabilityUpdateRequest(args: {

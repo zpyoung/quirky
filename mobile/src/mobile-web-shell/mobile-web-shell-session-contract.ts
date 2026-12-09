@@ -103,6 +103,7 @@ export type MobileWebShellSessionState =
       readonly buildId: string
       readonly totalBytes: number
       readonly elapsedMs: number
+      readonly clientHostedBrowserRows?: true
     }
   /** The page does not serve this screen and neither app can be named as the one to update: a
    *  pathname this app has no screen for, or a manifest pattern this shell cannot read. */
@@ -128,6 +129,7 @@ export type MobileWebShellSessionEffect =
       readonly directory: string
       readonly buildId: string
       readonly totalBytes: number
+      readonly clientHostedBrowserRows?: true
     }
   | { readonly kind: 'delete-cache' }
   /** Mint a new session id for the generation already on screen, which is what remounts the view. */
@@ -185,6 +187,7 @@ export type MobileWebShellSessionEvent =
       readonly buildId: string
       readonly totalBytes: number
       readonly elapsedMs: number
+      readonly clientHostedBrowserRows?: true
     }
   | { readonly type: 'remounted'; readonly flow: number; readonly sessionId: string }
   | {

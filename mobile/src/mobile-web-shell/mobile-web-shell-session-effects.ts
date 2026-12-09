@@ -5,6 +5,7 @@ import type { RpcClient } from '../transport/rpc-client'
 import type { GenerationStore } from './generation-store'
 import type { MobileWebShellRuntime } from './mobile-web-shell-runtime'
 import { generationDirectoryPath } from './generation-store-file-system'
+import { MOBILE_WEB_CLIENT_HOST_ROWS_PAGE_VERSION } from '../../../src/shared/mobile-web-bundle/manifest-contract'
 import type {
   CachedGeneration,
   MobileWebShellSessionEvent
@@ -139,7 +140,10 @@ export async function download(args: {
       sessionId: runtime.mintSessionId(),
       buildId: committed.buildId,
       totalBytes: committed.manifest.totalBytes,
-      elapsedMs: runtime.now() - args.startedAt
+      elapsedMs: runtime.now() - args.startedAt,
+      ...((committed.manifest.pageVersion ?? 0) >= MOBILE_WEB_CLIENT_HOST_ROWS_PAGE_VERSION
+        ? { clientHostedBrowserRows: true as const }
+        : {})
     })
   } catch (error) {
     send({

@@ -1,8 +1,9 @@
 import { Animated, View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { saveTerminalTextScale } from '../storage/preferences'
 import { MobileBrowserPane } from '../browser/MobileBrowserPane'
+import { MobileBrowserClientHostNotice } from '../browser/MobileBrowserClientHostNotice'
 import { TerminalPaneView } from './TerminalPaneView'
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
 import { openMobilePeerSessionTab } from './mobile-native-chat-peer-session-tab'
 import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibility'
@@ -98,6 +99,9 @@ export function MobileSessionActiveContent({
     sessionId: activeTab?.type === 'agent-session' ? (activeTab.sessionId ?? null) : null,
     connected: connState === 'connected'
   })
+  useEffect(() => {
+    void client?.setClientHostedBrowserRows?.(true)
+  }, [client])
   const openPeerSession = useCallback(
     (peerSessionId: string, peerName: string) => {
       if (!client) {
@@ -193,17 +197,24 @@ export function MobileSessionActiveContent({
   ) : activeBrowserTab ? (
     <View style={styles.browserFrame}>
       {/* Why: pane owns imperative frame refs; don't render a stale frame while the old stream effect cleans up. */}
-      <MobileBrowserPane
-        key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
-        client={client}
-        worktreeId={worktreeId}
-        tab={activeBrowserTab}
-        screencastSupported={browserScreencastSupported}
-        loadControlsSupported={browserLoadControlsSupported}
-        keyboardLift={keyboardLift}
-        bottomInset={insets.bottom}
-        onToast={showToast}
-      />
+      {activeBrowserTab.clientHost ? (
+        <MobileBrowserClientHostNotice
+          clientHost={activeBrowserTab.clientHost}
+          url={activeBrowserTab.url}
+        />
+      ) : (
+        <MobileBrowserPane
+          key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
+          client={client}
+          worktreeId={worktreeId}
+          tab={activeBrowserTab}
+          screencastSupported={browserScreencastSupported}
+          loadControlsSupported={browserLoadControlsSupported}
+          keyboardLift={keyboardLift}
+          bottomInset={insets.bottom}
+          onToast={showToast}
+        />
+      )}
       {toastMessage && (
         <Animated.View pointerEvents="none" style={[styles.toast, toastAnimatedStyle]}>
           <Text style={styles.toastText}>{toastMessage}</Text>

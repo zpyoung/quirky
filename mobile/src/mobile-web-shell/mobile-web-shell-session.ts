@@ -342,7 +342,8 @@ export function reduceMobileWebShellSession(
             sessionId: event.sessionId,
             buildId: event.buildId,
             totalBytes: event.totalBytes,
-            elapsedMs: event.elapsedMs
+            elapsedMs: event.elapsedMs,
+            ...(event.clientHostedBrowserRows ? { clientHostedBrowserRows: true as const } : {})
           }
         },
         session.state.kind === 'activating' && session.state.source === 'download'
