@@ -318,7 +318,8 @@ describe('the bundled native document', () => {
     // 55: OSC 52 copies reach the device through desktop's own parser, `src/shared/osc52-clipboard`.
     // 61: desktop's Kitty keyboard tracker and the OSC 7501 responder, so the phone answers and encodes keys like a pane.
     // 68: desktop's contrast floor, word separators, Unicode width provider, scrollback and viewport limits.
-    expect(inputs).toHaveLength(68)
+    // 69: `surface-interaction-lifecycle` retires gestures when the pane is hidden or backgrounded.
+    expect(inputs).toHaveLength(69)
     expect(script).not.toContain('__commonJS')
     // `__esm` wrappers are esbuild's answer to a cycle, and a cycle would make a module's top level
     // run at first import rather than where the bundle places it.
