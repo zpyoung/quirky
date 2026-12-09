@@ -1,6 +1,9 @@
 import { fork, type ChildProcess } from 'node:child_process'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environment'
-import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
+import {
+  BUN_STANDALONE_INTERPRETER_ARGS,
+  isBunCompiledExecutable
+} from '../../shared/bun-compiled-executable'
 import { getForkedChildEntryPath } from '../forked-child-entry-path'
 import { join } from 'node:path'
 import type {
@@ -225,7 +228,7 @@ class ComputerSidecarProcess {
         ...(standalone ? { BUN_BE_BUN: '1' } : { ELECTRON_RUN_AS_NODE: '1' }),
         QUIRKY_COMPUTER_SIDECAR: '1'
       },
-      ...(standalone ? { execArgv: [] } : {}),
+      ...(standalone ? { execArgv: [...BUN_STANDALONE_INTERPRETER_ARGS] } : {}),
       ...(process.platform === 'win32' ? { windowsHide: true } : {})
     })
 

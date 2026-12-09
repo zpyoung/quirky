@@ -83,7 +83,7 @@ describe('daemon launch environment', () => {
     expect(fork).toHaveBeenCalledWith(
       expect.objectContaining({
         modulePath: options.forkEntryPath,
-        execArgv: [],
+        execArgv: ['--no-env-file', '--config=/dev/null'],
         env: expect.objectContaining({
           BUN_BE_BUN: '1',
           QUIRKY_TERMINAL_HOST_BIN: join(

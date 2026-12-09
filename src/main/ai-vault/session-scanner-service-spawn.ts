@@ -2,6 +2,10 @@ import { localAiVaultScanRoots } from './cached-session-list'
 import type { SessionSearchHostScope } from '../ai-vault-search/session-search-service'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import {
+  BUN_STANDALONE_INTERPRETER_ARGS,
+  isBunCompiledExecutable
+} from '../../shared/bun-compiled-executable'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
@@ -41,7 +45,11 @@ export function spawnAiVaultServiceProcess(): ChildProcess {
   }
   const child = fork(entryPath, [], {
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    execArgv: process.versions.bun ? [] : ['--max-old-space-size=384'],
+    execArgv: isBunCompiledExecutable()
+      ? [...BUN_STANDALONE_INTERPRETER_ARGS]
+      : process.versions.bun
+        ? []
+        : ['--max-old-space-size=384'],
     env: buildAiVaultServiceEnv(),
     ...(process.platform === 'win32' ? { windowsHide: true } : {})
   })

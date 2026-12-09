@@ -7,6 +7,7 @@ import {
   QUIRKYD_STANDALONE_FILENAME,
   QUIRKYD_STANDALONE_HELPERS
 } from '../../src/shared/quirkyd-artifacts.ts'
+import { BUN_STANDALONE_INTERPRETER_ARGS } from '../../src/shared/bun-compiled-executable.ts'
 import { buildRustHelper, RUST_HELPERS } from './build-rust-helpers-macos.mjs'
 import { describeProcessFailure } from './process-failure-message.mjs'
 
@@ -59,7 +60,7 @@ export function buildStandaloneQuirkyd({ root, outDir, target, serverEntry }) {
   }
   writeFileSync(
     join(outDir, QUIRKYD_STANDALONE_CLI),
-    `#!/bin/sh\nset -eu\nroot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)\nBUN_BE_BUN=1 exec "$root/${QUIRKYD_STANDALONE_FILENAME}" "$root/${QUIRKYD_CLI_ENTRY_FILENAME}" "$@"\n`,
+    `#!/bin/sh\nset -eu\nroot=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)\nunset NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE\nBUN_BE_BUN=1 exec "$root/${QUIRKYD_STANDALONE_FILENAME}" ${BUN_STANDALONE_INTERPRETER_ARGS.join(' ')} "$root/${QUIRKYD_CLI_ENTRY_FILENAME}" "$@"\n`,
     { mode: 0o755 }
   )
 }

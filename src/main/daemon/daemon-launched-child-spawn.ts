@@ -3,7 +3,10 @@ import { spawnProcess } from '@quirky/process-host'
 import type { SpawnedProcess } from '@quirky/process-host/process-spec'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-environment'
-import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
+import {
+  BUN_STANDALONE_INTERPRETER_ARGS,
+  isBunCompiledExecutable
+} from '../../shared/bun-compiled-executable'
 import { resolveQuirkydInstallRoot } from '../quirkyd/quirkyd-app-paths'
 import { removeChromiumDisabledSessionBus } from '../pty/chromium-session-bus-env'
 import { buildDurableDaemonScopeCommand } from './daemon-cgroup-scope'
@@ -98,7 +101,7 @@ export function spawnDaemonChildProcess(
       args: scriptArgs,
       // Why: run the byte-identical relocated Quirky.exe so the image path sits outside the updater's kill zone.
       ...(relocatedExecPath ? { execPath: relocatedExecPath } : {}),
-      ...(standalone ? { execArgv: [] } : {}),
+      ...(standalone ? { execArgv: [...BUN_STANDALONE_INTERPRETER_ARGS] } : {}),
       env: daemonEnv
     })
   }
