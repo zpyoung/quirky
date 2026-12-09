@@ -1,4 +1,5 @@
 import { useAppStore } from '../../store'
+import { recordRecentTerminalImage } from './recent-terminal-images'
 import { getConnectionId } from '@/lib/connection-context'
 import { resolveTerminalPasteRuntimeEnvironmentId } from './terminal-paste-runtime'
 import { keybindingMatchesAction } from '../../../../shared/keybindings'
@@ -190,6 +191,7 @@ export function registerTerminalPanePasteListeners({
       connectionId,
       runtimeEnvironmentId,
       forceBracketedMultilineTextPaste,
+      onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
       pasteText: (text, options) =>
         executePanePasteText(pane, 'app-menu', activeElementAtDispatch, text, options),
       onTextPasteError: () =>

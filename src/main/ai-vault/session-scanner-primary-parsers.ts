@@ -6,6 +6,7 @@ import { openTranscriptReadStream } from '../native-chat/wsl-transcript-fs-acces
 import { createInterface } from 'node:readline'
 import type { AiVaultSession } from '../../shared/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../shared/execution-host'
+import { claudeHarnessTurnTitle } from './claude-harness-turn-title'
 import { isKnownHarnessInjectedUserTurnText } from '../../shared/harness-injected-user-turns'
 import { normalizePromptField } from '../../shared/agent-status-field-normalization'
 import type {
@@ -45,6 +46,7 @@ export type ClaudeSessionParseState = {
   metaTitle: string | null
   generatedTitle: string | null
   firstUserTitle: string | null
+  afterLocalCommandCaveat: boolean
 }
 
 export function createClaudeSessionParseState(
@@ -60,7 +62,8 @@ export function createClaudeSessionParseState(
     }),
     metaTitle: null,
     generatedTitle: null,
-    firstUserTitle: null
+    firstUserTitle: null,
+    afterLocalCommandCaveat: false
   }
 }
 
@@ -74,7 +77,8 @@ export function cloneClaudeSessionParseState(
     },
     metaTitle: state.metaTitle,
     generatedTitle: state.generatedTitle,
-    firstUserTitle: state.firstUserTitle
+    firstUserTitle: state.firstUserTitle,
+    afterLocalCommandCaveat: state.afterLocalCommandCaveat
   }
 }
 
@@ -141,17 +145,25 @@ export function consumeClaudeSessionLine(state: ClaudeSessionParseState, line: s
     // injected turns (task notifications) carry no isMeta, so also gate on
     // the known-tag classifier — a real prompt pasting a custom `<my-element>`
     // must seed the primary title, not be demoted as machinery.
-    const isMetaUserTurn =
-      record.isMeta === true || (title != null && isKnownHarnessInjectedUserTurnText(title))
-    addPreviewContent(accumulator, 'user', asRecord(record.message)?.content, record.timestamp, {
+    const isHarnessTurn = title != null && isKnownHarnessInjectedUserTurnText(title)
+    const isMetaUserTurn = record.isMeta === true || isHarnessTurn
+    const content = asRecord(record.message)?.content
+    addPreviewContent(accumulator, 'user', content, record.timestamp, {
       seedFirstUserPrompt: !isMetaUserTurn
     })
-    if (title) {
-      if (isMetaUserTurn) {
-        state.metaTitle ??= title
-      } else {
-        state.firstUserTitle ??= title
-      }
+    // a caveat precedes local commands (/clear, /model) and bash-mode input, which name nothing
+    const followsLocalCommandCaveat = state.afterLocalCommandCaveat
+    state.afterLocalCommandCaveat = isHarnessTurn && title.startsWith('<local-command-caveat')
+    if (!title) {
+      return
+    }
+    if (!isMetaUserTurn) {
+      state.firstUserTitle ??= title
+    } else if (!isHarnessTurn) {
+      state.metaTitle ??= title
+    } else if (!followsLocalCommandCaveat && state.metaTitle === null) {
+      // raw text keeps command args and envelope bodies that the title length cut drops
+      state.metaTitle = claudeHarnessTurnTitle(typeof content === 'string' ? content : title)
     }
     return
   }

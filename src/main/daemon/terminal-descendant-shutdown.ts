@@ -4,6 +4,7 @@ import {
   terminateDescendantSnapshotWithVerdict,
   type DescendantTreeVerdict
 } from '../pty-descendant-exit-verification'
+import { findLoginShellRow } from '../pty-shell-job-preservation'
 import { runProcess } from '@quirky/process-host'
 import { isShellProcess } from '../../shared/shell-process-detection'
 import { psLocaleEnvironment } from '../../shared/ps-locale-environment'
@@ -58,10 +59,10 @@ async function readProcessCommand(pid: number): Promise<string | null> {
   }
 }
 
-/** Only a bare idle shell alone under login(1) ignores SIGTERM; scripts and -c commands keep the grace for TERM traps. */
-async function findLoneLoginShellPid(snapshot: DescendantSnapshot): Promise<number | undefined> {
-  const [child, ...others] = snapshot.descendants
-  if (!child || others.length > 0) {
+/** A bare interactive shell under login(1) ignores SIGTERM; scripts and -c commands keep the grace for TERM traps. */
+async function findLoginShellPid(snapshot: DescendantSnapshot): Promise<number | undefined> {
+  const child = findLoginShellRow(snapshot)
+  if (!child) {
     return undefined
   }
   const command = await readProcessCommand(child.pid)
@@ -86,6 +87,6 @@ export async function terminateShutdownDescendants(
     keepAlive: true,
     requireIdentityBeforeSignal: true,
     readTable: readShutdownProcessTable,
-    shellPid: shellIsRootChild ? await findLoneLoginShellPid(snapshot) : undefined
+    shellPid: shellIsRootChild ? await findLoginShellPid(snapshot) : undefined
   })
 }

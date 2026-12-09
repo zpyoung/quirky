@@ -18914,6 +18914,10 @@
         "peerWaiting": "{{agent}} está esperando a 1 par",
         "peersWaiting": "{{agent}} está esperando a {{n}} pares"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "Requiere acción",
+      "failed": "Falló"
     }
   },
   "dashboardPopout": {
@@ -19602,6 +19606,23 @@
       "body": "El trabajo en segundo plano en este equipo se ha atascado. Es posible que la escritura y las terminales nuevas no funcionen. Reiniciar el servicio de terminal finaliza sus terminales y comandos en ejecución.",
       "review": "Revisar las opciones de reinicio",
       "title": "Es posible que el servicio de terminal necesite reiniciarse"
+    },
+    "recentImages": {
+      "setting": "Vistas previas de imágenes pegadas y soltadas",
+      "settingDescription": "Muestra las imágenes locales recientes en el encabezado del panel después de pegarlas o soltarlas.",
+      "pasted": "Imagen pegada",
+      "open": "Abrir vista previa",
+      "copyPath": "Copiar ruta",
+      "copied": "Copiado"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "La subida terminó, pero no se pudieron pegar las rutas en la terminal.",
+      "copyUploadedPaths": "Copiar rutas",
+      "copyUploadedPathsFailed": "No se pudieron copiar las rutas subidas."
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "Ajustado para otra ventana",
+      "fitHere": "Ajustar aquí"
     }
   },
   "quickOpen": {

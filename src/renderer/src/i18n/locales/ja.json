@@ -18926,6 +18926,10 @@
         "peerWaiting": "{{agent}} は 1 件のピアを待っています",
         "peersWaiting": "{{agent}} は {{n}} 件のピアを待っています"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "入力待ち",
+      "failed": "失敗"
     }
   },
   "dashboardPopout": {
@@ -19647,6 +19651,23 @@
       "body": "このコンピュータのバックグラウンド処理が停滞しています。入力と新規ターミナルが機能しない可能性があります。ターミナルサービスを再起動すると、実行中のターミナルとコマンドが終了します。",
       "review": "再起動オプションを確認",
       "title": "ターミナルサービスの再起動が必要になる可能性があります"
+    },
+    "recentImages": {
+      "setting": "貼り付け・ドロップした画像のプレビュー",
+      "settingDescription": "貼り付けまたはドロップしたローカル画像を、ペインヘッダーに表示します。",
+      "pasted": "貼り付けた画像",
+      "open": "プレビューを開く",
+      "copyPath": "パスをコピー",
+      "copied": "コピーしました"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。",
+      "copyUploadedPaths": "パスをコピー",
+      "copyUploadedPathsFailed": "アップロードしたパスをコピーできませんでした。"
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "別のウィンドウに合わせたサイズ",
+      "fitHere": "ここに合わせる"
     }
   },
   "fileSearch": {

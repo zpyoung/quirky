@@ -19918,6 +19918,10 @@
         "newBrainstormTitle": "Turn an idea into a signed-off spec with {{agent}}",
         "newBrainstorm": "New brainstorm · {{agent}}"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "Needs input",
+      "failed": "Failed"
     }
   },
   "dashboardPopout": {
@@ -20579,7 +20583,24 @@
       "confirm": "Restart and end processes"
     },
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
-    "dockDraftHeldAfterPtySwap": "This terminal was replaced after you wrote the message, so it was not sent. Check what is running there, then send it again."
+    "dockDraftHeldAfterPtySwap": "This terminal was replaced after you wrote the message, so it was not sent. Check what is running there, then send it again.",
+    "recentImages": {
+      "setting": "Pasted and dropped image previews",
+      "settingDescription": "Show recent local images in the pane header after you paste or drop them.",
+      "pasted": "Pasted image",
+      "open": "Open preview",
+      "copyPath": "Copy path",
+      "copied": "Copied"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal.",
+      "copyUploadedPaths": "Copy paths",
+      "copyUploadedPathsFailed": "Could not copy uploaded paths."
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "Sized for another window",
+      "fitHere": "Fit here"
+    }
   },
   "fileExplorer": {
     "root": {

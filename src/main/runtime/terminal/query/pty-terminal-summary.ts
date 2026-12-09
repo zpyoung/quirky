@@ -7,6 +7,7 @@ import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { RuntimeTerminalRead, RuntimeTerminalSummary } from '../../../../shared/runtime-types'
 import { getLatestPtyTitle } from '../../runtime-worktree-status-projection'
+import { resolveTerminalTabTitle } from '../../../../shared/tab-title-resolution'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import {
   ptyHoldsRecordedSurface,
@@ -46,10 +47,11 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
 
     const pane = parsePaneKey(pty.paneKey ?? '')
     const orphaned = !ptyHoldsRecordedSurface(pty, this.ptySurfaceTopology())
+    const processTitle = getLatestPtyTitle(this.getPtyDisplayRecord(pty))
     // A restarted host's terminal has no title yet; until it has one, its tab's saved name stands in.
-    const title =
-      getLatestPtyTitle(this.getPtyDisplayRecord(pty)) ??
-      (orphaned ? null : this.getSavedTerminalTabCustomTitle(pty.worktreeId, pty.tabId))
+    const title = orphaned
+      ? this.getUnshownPtyTitle(pty, processTitle)
+      : (processTitle ?? this.getSavedTerminalTabCustomTitle(pty.worktreeId, pty.tabId))
     const paneTitle =
       orphaned || !pty.tabId || !pane
         ? null
@@ -91,6 +93,26 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
         pty.paneKey ?? null
       )
     }
+  }
+
+  /** An unshown terminal's name as the tab bar shows it, from the saved tab that holds its PTY. */
+  private getUnshownPtyTitle(
+    pty: RuntimePtyWorktreeRecord,
+    processTitle: string | null
+  ): string | null {
+    const tab = this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[
+      pty.worktreeId
+    ]?.find((saved) => saved.ptyId === pty.ptyId)
+    if (!tab) {
+      return processTitle
+    }
+    const generatedTitlesEnabled = this.store?.getSettings?.()?.tabAutoGenerateTitle === true
+    return (
+      resolveTerminalTabTitle(
+        { ...tab, title: processTitle ?? tab.title },
+        generatedTitlesEnabled
+      ) || null
+    )
   }
 
   protected getSavedTerminalTabCustomTitle(

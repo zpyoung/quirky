@@ -18926,6 +18926,10 @@
         "peerWaiting": "{{agent}} 正在等待 1 个对等方",
         "peersWaiting": "{{agent}} 正在等待 {{n}} 个对等方"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "需要输入",
+      "failed": "失败"
     }
   },
   "dashboardPopout": {
@@ -19647,6 +19651,23 @@
       "body": "此计算机上的后台工作已停滞。输入和新终端可能无法工作。重新启动终端服务会结束其正在运行的终端和命令。",
       "review": "查看重新启动选项",
       "title": "终端服务可能需要重新启动"
+    },
+    "recentImages": {
+      "setting": "粘贴和拖放图片预览",
+      "settingDescription": "粘贴或拖放本地图片后，在窗格标题栏显示最近的图片。",
+      "pasted": "已粘贴的图片",
+      "open": "打开预览",
+      "copyPath": "复制路径",
+      "copied": "已复制"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "上传已完成，但无法将路径粘贴到终端。",
+      "copyUploadedPaths": "复制路径",
+      "copyUploadedPathsFailed": "无法复制已上传的路径。"
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "已按其他窗口调整大小",
+      "fitHere": "在此适配"
     }
   },
   "fileSearch": {
