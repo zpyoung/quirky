@@ -120,6 +120,33 @@ describe('useFileExplorerWatch pending refreshes', () => {
     )
   }
 
+  it('refreshes the local Explorer only on paused overflows and never refreshes its SSH twin', async () => {
+    const hook = renderWatch()
+    const handler = mainWatchHandler
+    if (!handler) {
+      throw new Error('Filesystem listener was not registered')
+    }
+    const editorPoll: FsChangedPayload = { worktreePath: '/repo', events: [], watchStillDown: true }
+    const explorerPoll: FsChangedPayload = {
+      ...editorPoll,
+      events: [{ kind: 'overflow', absolutePath: '/repo' }]
+    }
+    act(() => handler(editorPoll))
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    expect(refreshTree).not.toHaveBeenCalled()
+    expect(refreshDir).not.toHaveBeenCalled()
+
+    act(() => handler(explorerPoll))
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    expect(refreshTree).toHaveBeenCalledOnce()
+
+    ownerRef.current = { kind: 'ssh', connectionId: 'ssh-1' }
+    hook.rerender({ visiblePath: '/repo', activeInteraction: null })
+    act(() => handler(explorerPoll))
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    expect(refreshTree).toHaveBeenCalledOnce()
+  })
+
   it('resyncs on reopen when hiding Files cancelled a received remote event', async () => {
     ownerRef.current = { kind: 'ssh', connectionId: 'ssh-1' }
     const hook = renderWatch()

@@ -11,6 +11,7 @@ import {
 import { markWorktreeCatchUpPayload } from './worktree-file-change-event'
 import { buildEditorExternalWatchEventHandler } from './editor-external-watch-event-reconciliation'
 import { verifyLatchedEditorMoveDestinations } from './editor-external-watch-disk-verification'
+import { createPausedEditorPoller } from './editor-external-watch-paused-poller'
 import {
   acquireWatchRoot,
   refreshDeferredWatchRoot,
@@ -125,24 +126,38 @@ export function useEditorExternalWatch(): void {
   useEffect(() => {
     const remoteWatchUnsubs = remoteWatchUnsubsRef.current
     const heldWatchRoots = heldWatchRootsRef.current
-    const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(
-      (worktreePath, runtimeEnvironmentId, connectionId) => [
-        ...targetsRef.current.filter(
-          (target) =>
-            normalizeRuntimePathForComparison(target.worktreePath) ===
-              normalizeRuntimePathForComparison(worktreePath) &&
-            target.runtimeEnvironmentId === runtimeEnvironmentId &&
-            // Why: a local and an SSH root can share a path; runtime streams are already per host.
-            (runtimeEnvironmentId !== null || target.connectionId === connectionId)
-        ),
-        // Why: a watched tab folder reports under its own path; its workspaces reconcile the events.
-        ...(runtimeEnvironmentId === null
-          ? symlinkedFolders.targetsFor(worktreePath, connectionId, heldWatchRoots)
-          : [])
-      ]
+    const findTargets = (
+      worktreePath: string,
+      runtimeEnvironmentId: string | null,
+      connectionId: string | undefined
+    ): EditorExternalWatchTarget[] => [
+      ...targetsRef.current.filter(
+        (target) =>
+          normalizeRuntimePathForComparison(target.worktreePath) ===
+            normalizeRuntimePathForComparison(worktreePath) &&
+          target.runtimeEnvironmentId === runtimeEnvironmentId &&
+          // Why: a local and an SSH root can share a path; runtime streams are already per host.
+          (runtimeEnvironmentId !== null || target.connectionId === connectionId)
+      ),
+      // Why: a watched tab folder reports under its own path; its workspaces reconcile the events.
+      ...(runtimeEnvironmentId === null
+        ? symlinkedFolders.targetsFor(worktreePath, connectionId, heldWatchRoots)
+        : [])
+    ]
+    const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(findTargets)
+    const pausedPoller = createPausedEditorPoller(heldWatchRoots, (path) =>
+      findTargets(path, null, undefined)
     )
     const unsubscribe = window.api.fs.onFsChanged((payload) => {
-      if (payload.resync && !payload.watchStillDown && !payload.connectionId) {
+      if (payload.watchStillDown) {
+        // The optional overflow is for Explorer; never forward a poll to the worktree event bus.
+        if (!payload.connectionId) {
+          pausedPoller.poll(payload.worktreePath)
+        }
+        return
+      }
+      if (payload.resync && !payload.connectionId) {
+        pausedPoller.reset(payload.worktreePath)
         // Why: main sends a resync after a deferred install lands, whoever holds that root.
         void refreshDeferredWatchRoot(
           heldWatchRoots,

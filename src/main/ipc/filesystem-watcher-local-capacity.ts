@@ -13,6 +13,8 @@ import { getLocalWatcherRoot } from './filesystem-watcher-paths'
 import { CRASH_FUSE_COOLDOWN_INITIAL_MS } from './parcel-watcher-crash-fuse'
 import { startCrashFuseResync } from './filesystem-watcher-crash-fuse-resync'
 
+const PAUSED_EXPLORER_REFRESH_INTERVAL_MS = 60_000
+
 export type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) => Promise<void>
 /** Waits to retry and may resync while paused; returns a cancel for both. */
 export type WaitForLocalWatcherRetry = (
@@ -54,7 +56,10 @@ export function scheduleLocalCapacityRetry(
     return
   }
 
-  let pausedPayload: FsChangedPayload | undefined
+  let editorPoll: FsChangedPayload | undefined
+  let explorerPoll: FsChangedPayload | undefined
+  // A failed cooldown retry starts a new wait; spacing from its start also bounds refreshes across retries.
+  let nextExplorerRefreshAt = performance.now() + PAUSED_EXPLORER_REFRESH_INTERVAL_MS
   const retry: LocalWatcherCapacityRetry = {
     listeners: new Map(),
     cancelWait: waitForRetry(
@@ -86,15 +91,21 @@ export function scheduleLocalCapacityRetry(
         )
       },
       () => {
-        pausedPayload ??= {
-          worktreePath: rootPath,
-          events: [{ kind: 'overflow', absolutePath: rootPath }],
-          resync: true,
-          watchStillDown: true
+        const now = performance.now()
+        const refreshExplorer = now >= nextExplorerRefreshAt
+        if (refreshExplorer) {
+          nextExplorerRefreshAt = now + PAUSED_EXPLORER_REFRESH_INTERVAL_MS
         }
+        const payload = refreshExplorer
+          ? (explorerPoll ??= {
+              worktreePath: rootPath,
+              events: [{ kind: 'overflow', absolutePath: rootPath }],
+              watchStillDown: true
+            })
+          : (editorPoll ??= { worktreePath: rootPath, events: [], watchStillDown: true })
         for (const listener of retry.listeners.values()) {
           if (!listener.isDestroyed()) {
-            listener.send('fs:changed', pausedPayload)
+            listener.send('fs:changed', payload)
           }
         }
       }

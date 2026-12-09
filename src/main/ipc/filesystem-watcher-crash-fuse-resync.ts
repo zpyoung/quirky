@@ -1,47 +1,49 @@
-import { BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { isWindowlessLaunch } from '../window/foreground-activation-policy'
 import { isMainWindowVisible, onMainWindowBecameVisible } from '../window/main-window-visibility'
 
 const RESYNC_INTERVAL_MS = 10_000
-const MAX_RESYNCS_PER_TICK = 8
 
-// One timer across paused roots; rotate the queue to spread renderer refreshes across ticks.
+// One timer across paused roots; each tick asks renderers to check only their open files.
 const resyncs = new Set<() => void>()
 let timer: ReturnType<typeof setTimeout> | undefined
-let stopWaitingForShow: (() => void) | undefined
+let stopWaitingForWindow: (() => void) | undefined
 
-function resyncAndSchedule(): void {
-  const count = Math.min(resyncs.size, MAX_RESYNCS_PER_TICK)
-  const queue = resyncs.values()
-  for (let i = 0; i < count; i++) {
-    const next = queue.next()
-    if (next.done) {
-      break
+function tick(): void {
+  const windowless = isWindowlessLaunch()
+  const windows = BrowserWindow.getAllWindows()
+  if (!windows.some(windowless ? (window) => !window.isDestroyed() : isMainWindowVisible)) {
+    const resume = (): void => {
+      stopWaitingForWindow?.()
+      stopWaitingForWindow = undefined
+      if (windowless) {
+        schedule()
+      } else {
+        tick()
+      }
     }
-    resyncs.delete(next.value)
-    resyncs.add(next.value)
-    next.value()
+    if (windowless) {
+      // A headless renderer can attach without ever emitting show.
+      app.on('browser-window-created', resume)
+      stopWaitingForWindow = () => app.off('browser-window-created', resume)
+    } else {
+      stopWaitingForWindow = onMainWindowBecameVisible(resume)
+    }
+    return
+  }
+  for (const resync of resyncs) {
+    resync()
   }
   schedule()
 }
 
 function schedule(): void {
-  if (resyncs.size === 0 || timer || stopWaitingForShow) {
+  if (resyncs.size === 0 || timer || stopWaitingForWindow) {
     return
   }
   timer = setTimeout(() => {
     timer = undefined
-    const windows = BrowserWindow.getAllWindows()
-    // Windowless launches have no show signal to wait for.
-    if (windows.length > 0 && !windows.some(isMainWindowVisible) && !isWindowlessLaunch()) {
-      stopWaitingForShow = onMainWindowBecameVisible(() => {
-        stopWaitingForShow?.()
-        stopWaitingForShow = undefined
-        resyncAndSchedule()
-      })
-      return
-    }
-    resyncAndSchedule()
+    tick()
   }, RESYNC_INTERVAL_MS)
   timer.unref?.()
 }
@@ -54,8 +56,8 @@ export function startCrashFuseResync(resync: () => void): () => void {
     if (resyncs.size === 0) {
       clearTimeout(timer)
       timer = undefined
-      stopWaitingForShow?.()
-      stopWaitingForShow = undefined
+      stopWaitingForWindow?.()
+      stopWaitingForWindow = undefined
     }
   }
 }

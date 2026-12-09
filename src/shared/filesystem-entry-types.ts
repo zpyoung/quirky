@@ -31,7 +31,7 @@ export type FsChangedPayload = {
   connectionId?: string
   /** Set on an overflow sent because the watch was down (re-watch, late install, reconnect), not because events were too many. */
   resync?: true
-  /** Catch-up while a watch is still down; reconcile without requesting another subscription. */
+  /** Local crash-fuse poll: stat open editor files. An optional overflow is for Explorer only. */
   watchStillDown?: true
 }
 
