@@ -71,7 +71,7 @@ export abstract class QuirkyRuntimeWithGetOrchestrationDispatchAuthority extends
         const paneKeys = [...this.collectPaneKeysForPty(ptyId)]
         // No store, no pane identity, or any row at all keeps the settle; a stale row costs only the wait.
         return (
-          this.getPaneTerminalAgent(ptyId) !== null ||
+          this.getPtyAgent(ptyId) !== null ||
           !readPane ||
           paneKeys.length === 0 ||
           paneKeys.some((paneKey) => readPane(paneKey).length > 0)
