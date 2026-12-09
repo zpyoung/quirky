@@ -72,6 +72,10 @@ export async function listWorktreesUnshared(
  * path is gone, or it is not a Git repo. Every other failure means the scan could not read Git.
  */
 export async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown): Promise<boolean> {
+  if (process.platform === 'darwin' && repoPath.startsWith('/Volumes/')) {
+    // a missing or replaced volume is not evidence that its worktrees were deleted.
+    return false
+  }
   if (getErrorCode(err) === 'ENOENT') {
     try {
       await stat(repoPath)
@@ -329,11 +333,27 @@ export async function describeCreatedWorktree(
       return undefined
     }
   }
+  let registeredPath = created.topLevel
+  if (process.platform === 'darwin' && !options.wslDistro && /[^\x00-\x7f]/.test(registeredPath)) {
+    try {
+      const backlink = await readFile(join(created.gitDir, 'gitdir'), 'utf8')
+      const marker = backlink.replace(/\r?\n$/, '')
+      const path = resolveGitMetadataPath(created.gitDir, marker)
+      if (path?.endsWith('/.git')) {
+        const candidate = path.slice(0, -'/.git'.length)
+        if (candidate.normalize('NFC') === registeredPath.normalize('NFC')) {
+          registeredPath = candidate
+        }
+      }
+    } catch {
+      // the git-confirmed top level is still usable if the backlink cannot be read.
+    }
+  }
   const [described] = await annotateSparseCheckoutStatus(
     repoPath,
     [
       {
-        path: created.topLevel,
+        path: registeredPath,
         head,
         branch: expectedRef,
         isBare: false,

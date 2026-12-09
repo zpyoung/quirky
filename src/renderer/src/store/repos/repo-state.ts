@@ -127,6 +127,7 @@ export type DeleteProjectGroupWithContainedProjectsOptions = {
 
 export type AllHostCatalogFetchOptions = {
   remoteHosts?: 'include' | 'skip'
+  onHostLoaded?: (hostId: ExecutionHostId) => void | Promise<void>
 }
 
 export type ProjectRemovalFailure = {

@@ -212,7 +212,8 @@ export function scheduleLocalBatchFlush(root: WatchedRoot): void {
 export async function createLocalWatcher(
   rootKey: string,
   rootPath: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onRootDeleted?: (listeners: Map<number, Electron.WebContents>) => void
 ): Promise<WatchedRoot> {
   const root: WatchedRoot = {
     subscription: null!,
@@ -255,6 +256,9 @@ export async function createLocalWatcher(
           }
           errorCleanedUp = true
           watcherLifecycleState.watchedRoots.delete(rootKey)
+          if (err.message === 'File watcher root was deleted') {
+            onRootDeleted?.(root.listeners)
+          }
           return
         }
 

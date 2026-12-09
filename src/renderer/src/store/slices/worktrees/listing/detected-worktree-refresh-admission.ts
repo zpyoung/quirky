@@ -7,6 +7,8 @@ import type { AdmittedDetectedWorktreeRefresh } from './worktree-slice-types'
 import { directSshAuthoritiesEqual, getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
 import { repoHasExactlyOneExecutionHostOwner } from './worktree-host-ownership'
+import { findRepoForHost } from '../../repo-host-identity'
+import { getRepoKind } from '../../../../../../shared/repo-kind'
 
 /**
  * Why a listing was not applied. `not-current`: the connection or repo owner it was listed under
@@ -49,6 +51,10 @@ export function worktreeListingRefusal(
     !repoHasExactlyOneExecutionHostOwner(state, repoId, hostId, ownerMayBeMissing)
   ) {
     return 'not-current'
+  }
+  const repo = findRepoForHost(state.repos, repoId, { hostId })
+  if (repo && refresh.result.repoKind && refresh.result.repoKind !== getRepoKind(repo)) {
+    return 'superseded'
   }
   if (isStaleWorktreeCatalogPublication(state, repoId, hostId, refresh.result.catalogVersion)) {
     return 'superseded'

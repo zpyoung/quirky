@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises'
+import { getExternalVolumeRoot, onExternalVolumesMounted } from './external-volume-mounts'
 import type { WebContents } from 'electron'
 import { onWatcherChildCapacityAvailable } from './parcel-watcher-child-registry'
 import type { LocalWatcherCapacityRetry } from './filesystem-watcher-lifecycle-state'
@@ -10,12 +12,51 @@ import { isWatcherRemovalInProgressError } from './watcher-removal-gate'
 import type { FsChangedPayload } from '../../shared/filesystem-entry-types'
 
 export type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) => Promise<void>
+export type WaitForLocalWatcherRetry = (retry: () => Promise<void>) => () => void
+
+export function waitForMountedWatcherRoot(rootPath: string): WaitForLocalWatcherRetry | undefined {
+  const root = getExternalVolumeRoot(rootPath)
+  if (!root || process.platform !== 'darwin') {
+    return undefined
+  }
+  return (retry) => {
+    let cancelled = false
+    let checking = false
+    const check = async (): Promise<void> => {
+      if (cancelled || checking) {
+        return
+      }
+      checking = true
+      const accessible = await stat(rootPath).then(
+        (stats) => stats.isDirectory(),
+        () => false
+      )
+      checking = false
+      if (!cancelled && accessible) {
+        cancel()
+        await retry()
+      }
+    }
+    const unsubscribe = onExternalVolumesMounted((volumes) => {
+      if (volumes.has(root)) {
+        void check()
+      }
+    })
+    const cancel = () => {
+      cancelled = true
+      unsubscribe()
+    }
+    void check()
+    return cancel
+  }
+}
 
 export function scheduleLocalCapacityRetry(
   rootKey: string,
   worktreePath: string,
   listeners: Map<number, WebContents>,
-  subscribe: SubscribeLocalWatcher
+  subscribe: SubscribeLocalWatcher,
+  waitForRetry: WaitForLocalWatcherRetry = onWatcherChildCapacityAvailable
 ): void {
   const existing = watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey)
   if (existing) {
@@ -28,7 +69,7 @@ export function scheduleLocalCapacityRetry(
   }
 
   let retry!: LocalWatcherCapacityRetry
-  const cancelWait = onWatcherChildCapacityAvailable(async () => {
+  const cancelWait = waitForRetry(async () => {
     if (watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey) !== retry) {
       return
     }

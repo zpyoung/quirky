@@ -15,14 +15,23 @@ import {
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+import {
+  waitForMountedWatcherRoot,
+  type WaitForLocalWatcherRetry
+} from './filesystem-watcher-local-capacity'
+import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 
 export async function installLocalWatcher(
   rootKey: string,
   rootPath: string,
   cancelToken: LocalWatcherInstallToken,
-  scheduleCapacityRetry: (listeners: Map<number, Electron.WebContents>) => void
+  scheduleRetry: (
+    listeners: Map<number, Electron.WebContents>,
+    wait?: WaitForLocalWatcherRetry
+  ) => void
 ): Promise<LocalWatcherInstallResult> {
   let root: WatchedRoot
+  const waitForRoot = waitForMountedWatcherRoot(rootPath)
   try {
     try {
       const s = await stat(rootPath)
@@ -31,14 +40,23 @@ export async function installLocalWatcher(
         rememberUnwatchableRoot(rootKey)
         return 'unavailable'
       }
-    } catch {
+    } catch (error) {
+      if (waitForRoot && isDefinitiveAbsence(error) && !cancelToken.cancelled) {
+        scheduleRetry(cancelToken.listeners, waitForRoot)
+        return 'capacity'
+      }
       console.warn(`[filesystem-watcher] cannot stat root: ${rootKey}`)
       rememberUnwatchableRoot(rootKey)
       return 'unavailable'
     }
 
     try {
-      root = await createLocalWatcher(rootKey, rootPath, cancelToken.abortController.signal)
+      root = await createLocalWatcher(
+        rootKey,
+        rootPath,
+        cancelToken.abortController.signal,
+        waitForRoot ? (listeners) => scheduleRetry(listeners, waitForRoot) : undefined
+      )
     } catch (error) {
       // Why: setup can fail after its child misses the exit deadline; retain that owner even when the renderer-facing error is swallowed.
       retainLocalWatcherPhysicalFailure(rootKey, error)
@@ -50,7 +68,7 @@ export async function installLocalWatcher(
       }
       // Why: capacity is transient — allow retry once another child exits instead of caching this root as permanently failed.
       if (error instanceof WatcherChildCapacityError) {
-        scheduleCapacityRetry(cancelToken.listeners)
+        scheduleRetry(cancelToken.listeners)
         return 'capacity'
       }
       rememberUnwatchableRoot(rootKey)

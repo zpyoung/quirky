@@ -13,6 +13,7 @@ import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared
 import { findProjectAtSameRealPath } from '../../project-realpath-identity'
 import { detectRepoIconAndUpstream } from '../../repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../worktree-root-preparation'
+import { reopenProjectAsFolder } from '../../reopen-project-as-folder'
 
 export async function addLocalRepoFromPath(
   store: Store,
@@ -28,11 +29,19 @@ export async function addLocalRepoFromPath(
 
   const resolvedPath = gitInfo?.rootPath ?? path
   const pathKey = normalizeRuntimePathForComparison(path)
+  const reuse = async (repo: Repo) => ({
+    repo: repoKind === 'folder' ? await reopenProjectAsFolder(store, repo) : repo,
+    alreadyExisted: true
+  })
   const existing = store
     .getRepos()
-    .find((repo) => !repo.connectionId && normalizeRuntimePathForComparison(repo.path) === pathKey)
+    .find(
+      (repo) =>
+        getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+        normalizeRuntimePathForComparison(repo.path) === pathKey
+    )
   if (existing) {
-    return { repo: existing, alreadyExisted: true }
+    return reuse(existing)
   }
 
   const resolvedPathKey = normalizeRuntimePathForComparison(resolvedPath)
@@ -44,7 +53,7 @@ export async function addLocalRepoFromPath(
           !repo.connectionId && normalizeRuntimePathForComparison(repo.path) === resolvedPathKey
       )
     if (existingAfterRootResolve) {
-      return { repo: existingAfterRootResolve, alreadyExisted: true }
+      return reuse(existingAfterRootResolve)
     }
   }
   const existingAtRealPath = await findProjectAtSameRealPath(
@@ -52,7 +61,7 @@ export async function addLocalRepoFromPath(
     resolvedPath
   )
   if (existingAtRealPath) {
-    return { repo: existingAtRealPath, alreadyExisted: true }
+    return reuse(existingAtRealPath)
   }
 
   // Why: a linked worktree reports itself as its own toplevel, so the path checks above can't see that
@@ -88,7 +97,7 @@ export async function addLocalRepoFromPath(
   })
   // Another registration can finish while icon discovery is pending.
   const raceWinner = store.getRepos().find((repo) => {
-    if (repo.connectionId) {
+    if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
       return false
     }
     const repoPathKey = normalizeRuntimePathForComparison(repo.path)
@@ -99,7 +108,7 @@ export async function addLocalRepoFromPath(
     )
   })
   if (raceWinner) {
-    return { repo: raceWinner, alreadyExisted: true }
+    return reuse(raceWinner)
   }
   const repo: Repo = {
     id: randomUUID(),

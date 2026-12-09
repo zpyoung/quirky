@@ -525,6 +525,22 @@
           "localBaseRefRefreshFailedDetailDirtyNamed": "{{value0}} 워크트리(로컬 {{value1}}이(가) 체크아웃된 위치)에 커밋되지 않은 변경이 있습니다. 커밋, stash 또는 삭제한 다음 로컬 {{value1}}을(를) 수동으로 업데이트하세요.",
           "localBaseRefRefreshFailedDetailDirty": "로컬 {{value0}}이(가) 체크아웃된 워크트리에 커밋되지 않은 변경이 있습니다. 커밋, stash 또는 삭제한 다음 로컬 {{value0}}을(를) 수동으로 업데이트하세요.",
           "localBaseRefRefreshFailedDetailNotFastForward": "로컬 {{value0}}이(가) 없거나 원격 베이스에서 깨끗하게 fast-forward할 수 없습니다. 수동으로 업데이트하기 전에 로컬 전용 커밋이 있는지 확인하세요.",
+          "createMissingBaseHelp": "초기 커밋을 만들거나(예: main) 생성 기준에서 기존 브랜치를 선택한 뒤 다시 시도하세요.",
+          "createPreparationNeedsInput": "작업 트리를 준비하려면 추가 입력이 필요합니다.",
+          "createPreparationTimedOut": "작업 트리 준비 시간이 초과되었습니다.",
+          "localBaseDisableCheck": "확인 중지",
+          "localBaseOnlyCommits": "로컬 {{branch}}에 원격 기준에 없는 커밋이 {{count}}개 있습니다.",
+          "localBaseShallowHistory": "이 얕은 복제본에는 공통 기록이 없습니다. 로컬 기준을 업데이트하기 전에 git fetch --unshallow를 실행하세요.",
+          "localBaseSync": "동기화",
+          "localBaseSyncCheck": "다시 확인",
+          "localBaseSyncCheckedOut": "기준 브랜치가 사용 중입니다. 동기화하기 전에 다른 브랜치로 전환하세요.",
+          "localBaseSyncPending": "로컬 기준 브랜치를 확인하는 중…",
+          "localBaseSyncRefused": "로컬 기준을 동기화할 수 없습니다. 현재 최신 커밋을 확인하고 다시 시도하세요.",
+          "localBaseSyncRestored": "로컬 기준이 복원되었습니다. 백업 {{branch}}은(는) 유지되었습니다.",
+          "localBaseSyncSaved": "로컬 커밋이 {{branch}}에 있습니다.",
+          "localBaseSyncUnconfirmed": "동기화 결과를 확인하지 못했습니다. 다시 시도하기 전에 브랜치와 백업을 확인하세요.",
+          "localBaseSyncUndo": "실행 취소",
+          "reopenCreateComposer": "다시 열기",
           "localBaseRefRefreshFailedDetailError": "로컬 {{value0}}을(를) 업데이트하는 중 Git이 오류를 반환했습니다. 잠긴 refs나 비정상적인 워크트리 상태가 있는지 확인한 다음 로컬 {{value0}}을(를) 수동으로 업데이트하세요.",
           "0216895fb5": "브랜치를 삭제하지 못했습니다.",
           "19db0085fb": "로컬 브랜치가 삭제되었습니다.",
@@ -547,6 +563,7 @@
             "worktree": {
               "meta": {
                 "persist": {
+                  "dismissNameFailure": "워크스페이스 이름 지정 오류를 숨기려면 원격 런타임을 업데이트하세요.",
                   "877e3638d8": "이 워크스페이스의 연결된 문제를 변경하려면 원격 런타임을 업데이트하세요.",
                   "4367540861": "Linear 문제를 연결하기 위해 원격 런타임을 업데이트합니다.",
                   "github": {
@@ -5098,6 +5115,7 @@
           "remoteCloneParentPlaceholder": "/home/user/projects"
         },
         "AutoRenameFailedDialog": {
+          "dismissFailure": "오류 닫기",
           "aed1623b1e": "닫기",
           "eab8b45238": "복사 오류",
           "a23b22d16f": "복사됨",
@@ -5601,6 +5619,7 @@
           "f9dc6cc5d3": "프로젝트 그룹 이름 바꾸기",
           "370c6a55dd": "필터 지우기",
           "b7acbf038b": "워크스페이스를 찾을 수 없습니다.",
+          "discovering": "워크스페이스를 찾는 중…",
           "0c6ee14f23": "하위",
           "5fc9d1891b": "삭제 중…",
           "c83968f87f": "프로젝트 제거",
@@ -6324,7 +6343,7 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}}에 대한 작업 트리 스캔에 실패했습니다.",
           "retry": "스캔 재시도",
-          "retained": "기존 작업 트리는 스캔이 성공할 때까지 유지됩니다. 다시 시도하려면 경고 아이콘을 클릭하세요.",
+          "retained": "기존 작업 트리는 스캔이 성공할 때까지 유지됩니다.",
           "xcodeLicense": "Apple 개발자 도구를 사용하려면 Git을 실행하기 전에 라이선스 동의가 필요합니다.",
           "developerTools": "Apple 명령줄 개발자 도구가 없거나 사용할 수 없습니다.",
           "architectureMismatch": "CPU 아키텍처가 이 실행 호스트와 호환되지 않기 때문에 Git 관련 실행 파일을 실행할 수 없습니다. 호스트 아키텍처용 Git 및 관련 도구를 설치합니다.",

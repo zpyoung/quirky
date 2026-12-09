@@ -525,6 +525,22 @@
           "localBaseRefRefreshFailedDetailDirtyNamed": "{{value0}} 处的工作树（本地 {{value1}} 的检出位置）有未提交的更改。请提交、暂存或丢弃这些更改，然后手动更新本地 {{value1}}。",
           "localBaseRefRefreshFailedDetailDirty": "检出本地 {{value0}} 的工作树有未提交的更改。请提交、暂存或丢弃这些更改，然后手动更新本地 {{value0}}。",
           "localBaseRefRefreshFailedDetailNotFastForward": "本地 {{value0}} 不存在，或无法从远程基线干净快进。手动更新前请检查是否有仅存在于本地的提交。",
+          "createMissingBaseHelp": "请创建一个初始提交（例如在 main 上），或在“创建自”中选择现有分支，然后重试。",
+          "createPreparationNeedsInput": "准备工作树需要更多输入。",
+          "createPreparationTimedOut": "准备工作树超时。",
+          "localBaseDisableCheck": "停止检查",
+          "localBaseOnlyCommits": "本地 {{branch}} 有 {{count}} 个远程基线没有的提交。",
+          "localBaseShallowHistory": "此浅克隆缺少共同历史记录。更新本地基线前，请运行 git fetch --unshallow。",
+          "localBaseSync": "同步",
+          "localBaseSyncCheck": "再次检查",
+          "localBaseSyncCheckedOut": "基线分支正在使用。请切换到其他分支后再同步。",
+          "localBaseSyncPending": "正在检查本地基线分支…",
+          "localBaseSyncRefused": "无法同步本地基线。请检查当前分支的最新提交后重试。",
+          "localBaseSyncRestored": "已恢复本地基线，备份 {{branch}} 已保留。",
+          "localBaseSyncSaved": "你的本地提交保存在 {{branch}} 上。",
+          "localBaseSyncUnconfirmed": "未能确认同步结果。请检查分支及其备份后再重试。",
+          "localBaseSyncUndo": "撤销",
+          "reopenCreateComposer": "重新打开",
           "localBaseRefRefreshFailedDetailError": "更新本地 {{value0}} 时 Git 返回错误。请检查仓库是否有锁定的 refs 或异常工作树状态，然后手动更新本地 {{value0}}。",
           "0216895fb5": "删除分支失败",
           "19db0085fb": "本地分支已删除",
@@ -547,6 +563,7 @@
             "worktree": {
               "meta": {
                 "persist": {
+                  "dismissNameFailure": "请更新远程运行时以关闭工作区命名错误。",
                   "877e3638d8": "更新远程运行时以更改此工作区的链接议题",
                   "4367540861": "更新远程运行时以链接 Linear 议题",
                   "github": {
@@ -5098,6 +5115,7 @@
           "remoteCloneParentPlaceholder": "/home/user/projects"
         },
         "AutoRenameFailedDialog": {
+          "dismissFailure": "关闭错误提示",
           "aed1623b1e": "关闭",
           "eab8b45238": "复制错误",
           "a23b22d16f": "已复制",
@@ -5601,6 +5619,7 @@
           "f9dc6cc5d3": "重命名项目组",
           "370c6a55dd": "清除筛选条件",
           "b7acbf038b": "未找到工作区",
+          "discovering": "正在查找工作区…",
           "0c6ee14f23": "子",
           "5fc9d1891b": "正在删除...",
           "c83968f87f": "删除项目",
@@ -6324,7 +6343,7 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}} 的工作树扫描失败",
           "retry": "重试扫描",
-          "retained": "现有工作树将保留，直到扫描成功。单击警告图标重试。",
+          "retained": "现有工作树将保留，直到扫描成功。",
           "xcodeLicense": "Apple 开发者工具需要接受许可证才能运行 Git。",
           "developerTools": "Apple 命令行开发人员工具丢失或不可用。",
           "architectureMismatch": "与 Git 相关的可执行文件无法运行，因为其 CPU 架构与此执行主机不兼容。为主机架构安装 Git 和相关工具。",

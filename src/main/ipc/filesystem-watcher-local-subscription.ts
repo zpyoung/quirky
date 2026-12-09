@@ -179,8 +179,8 @@ async function subscribeWhileRemovalAllowed(
     addInFlightLocalInstallListener(cancelToken, listener)
   }
   addInFlightLocalInstallListener(cancelToken, sender)
-  const installPromise = installLocalWatcher(rootKey, rootPath, cancelToken, (listeners) =>
-    scheduleLocalCapacityRetry(rootKey, worktreePath, listeners, subscribeLocalWatcher)
+  const installPromise = installLocalWatcher(rootKey, rootPath, cancelToken, (listeners, wait) =>
+    scheduleLocalCapacityRetry(rootKey, worktreePath, listeners, subscribeLocalWatcher, wait)
   )
   watcherLifecycleState.pendingLocalInstallPromises.set(rootKey, installPromise)
   try {

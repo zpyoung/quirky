@@ -33,6 +33,7 @@ export type RuntimeStore = {
   reorderRepos?: Store['reorderRepos']
   getAllWorktreeMeta: Store['getAllWorktreeMeta']
   getAllWorktreeMetaForHost?: Store['getAllWorktreeMetaForHost']
+  adoptWorktreeIdentity?: Store['adoptWorktreeIdentity']
   captureNativeLocalWorktreeMetadataScanExpectation?: Store['captureNativeLocalWorktreeMetadataScanExpectation']
   pruneSessionlessMissingLocalWorktreeMetadataForRepo?: Store['pruneSessionlessMissingLocalWorktreeMetadataForRepo']
   getProfileStorageDirectory?: Store['getProfileStorageDirectory']
