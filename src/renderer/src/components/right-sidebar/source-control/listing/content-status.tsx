@@ -2,22 +2,16 @@ import React from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { GitConflictOperation } from '../../../../../../shared/git-status-types'
-import { ConflictSummaryCard, OperationBanner } from './conflict-status-cards'
+import { ConflictSummaryCard } from './conflict-status-cards'
 import { EmptyState } from './empty-state'
 import { StatusRetryButton } from './status-retry-button'
 import { TooManyChangesBanner } from './too-many-changes-banner'
 
-/**
- * Renders the banners and empty states that sit above the source control file list: conflict
- * summary or in-progress operation, the huge-repository warning, and the empty state matching the
- * current filter (none, too large, or no matches).
- */
+/** Status and empty states above the source-control file list. */
 export function SourceControlContentStatus({
   unresolvedConflictCount,
   conflictOperation,
   sourceControlAiActionsVisible,
-  isAbortingOperation,
-  onAbortOperation,
   onResolveWithAi,
   onReviewConflicts,
   repositoryHuge,
@@ -37,8 +31,6 @@ export function SourceControlContentStatus({
   unresolvedConflictCount: number
   conflictOperation: GitConflictOperation
   sourceControlAiActionsVisible: boolean
-  isAbortingOperation: boolean
-  onAbortOperation: (operation: GitConflictOperation) => void
   onResolveWithAi: () => void
   onReviewConflicts: () => void
   repositoryHuge: { limit: number } | null | undefined
@@ -57,27 +49,15 @@ export function SourceControlContentStatus({
 }): React.JSX.Element {
   return (
     <>
-      {unresolvedConflictCount > 0 && (
+      {unresolvedConflictCount > 0 && conflictOperation === 'unknown' && (
         <div className="px-3 pb-2">
           <ConflictSummaryCard
             conflictOperation={conflictOperation}
             unresolvedCount={unresolvedConflictCount}
             sourceControlAiActionsVisible={sourceControlAiActionsVisible}
             isResolvingWithAI={false}
-            isAbortingOperation={isAbortingOperation}
-            onAbortOperation={onAbortOperation}
             onResolveWithAI={onResolveWithAi}
             onReview={onReviewConflicts}
-          />
-        </div>
-      )}
-      {/* Why: show the operation banner when a rebase/merge/cherry-pick is in progress with no unresolved conflicts. */}
-      {unresolvedConflictCount === 0 && conflictOperation !== 'unknown' && (
-        <div className="px-3 pb-2">
-          <OperationBanner
-            conflictOperation={conflictOperation}
-            isAbortingOperation={isAbortingOperation}
-            onAbortOperation={onAbortOperation}
           />
         </div>
       )}

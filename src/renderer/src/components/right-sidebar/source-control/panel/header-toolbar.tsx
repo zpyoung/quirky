@@ -1,6 +1,6 @@
 import { ImeInput } from '@/lib/ime-text-field'
 import React, { useCallback, useEffect, useRef } from 'react'
-import { GitPullRequestArrow, Loader2, Search, X } from 'lucide-react'
+import { GitPullRequestArrow, List, ListTree, Loader2, Search, X } from 'lucide-react'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git-diff-compare-types'
 import type { GitBranchLineTotal } from '../../../../../../shared/git-status-types'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome-types'
@@ -15,6 +15,7 @@ import { HostedReviewHeaderLink, HostedReviewIcon } from '../review/hosted-revie
 import { SourceControlBranchContextRow } from './branch-context-row'
 import { shouldShowSourceControlBranchContextChrome } from './branch-context-stats'
 import { SourceControlHeaderOverflowMenu } from './header-overflow-menu'
+import { SourceControlHeaderIconButton } from './header-icon-button'
 
 type SourceControlHeaderToolbarProps = {
   filterQuery: string
@@ -42,6 +43,10 @@ type SourceControlHeaderToolbarProps = {
   headDisplay?: WorktreeGitIdentityDisplay | null
   manualReviewUrl?: string | null
   branchLineTotal?: GitBranchLineTotal | null
+  scopeMenu?: React.ReactNode
+  onOpenGitGraph?: () => void
+  pausedOperationRow?: React.ReactNode
+  onRebaseFromBase?: () => void
 }
 
 function HostedReviewToolbarLink({
@@ -122,22 +127,6 @@ function SuppressedGitHubPRToolbar({
   )
 }
 
-function renderOverflowMenu(
-  props: Pick<
-    SourceControlHeaderToolbarProps,
-    | 'sourceControlViewMode'
-    | 'viewModeToggleDisabled'
-    | 'onToggleViewMode'
-    | 'onChangeBaseRef'
-    | 'onRefreshBranchCompare'
-    | 'branchCompareRefreshDisabled'
-    | 'diffCommentCount'
-    | 'onExpandNotes'
-  >
-): React.JSX.Element {
-  return <SourceControlHeaderOverflowMenu {...props} />
-}
-
 export function SourceControlHeaderToolbar({
   filterQuery,
   filterExpanded,
@@ -163,37 +152,38 @@ export function SourceControlHeaderToolbar({
   compareBaseRef,
   headDisplay = null,
   manualReviewUrl,
-  branchLineTotal
+  branchLineTotal,
+  scopeMenu,
+  onOpenGitGraph,
+  pausedOperationRow,
+  onRebaseFromBase
 }: SourceControlHeaderToolbarProps): React.JSX.Element {
   const filterInputRef = useRef<HTMLInputElement>(null)
   const normalizedFilter = filterQuery.trim()
-  const showCollapsedToolbar = !filterExpanded
-  const overflowProps = {
-    sourceControlViewMode,
-    viewModeToggleDisabled,
-    onToggleViewMode,
-    onChangeBaseRef,
-    onRefreshBranchCompare,
-    branchCompareRefreshDisabled,
-    diffCommentCount,
-    onExpandNotes
-  }
+  const filterButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreFilterFocus = useRef(false)
 
   const expandFilter = useCallback(() => {
     onFilterExpandedChange(true)
   }, [onFilterExpandedChange])
 
   const collapseFilter = useCallback(() => {
+    restoreFilterFocus.current = true
     onFilterExpandedChange(false)
   }, [onFilterExpandedChange])
 
   const clearAndCollapseFilter = useCallback(() => {
+    restoreFilterFocus.current = true
     onFilterQueryChange('')
     onFilterExpandedChange(false)
   }, [onFilterExpandedChange, onFilterQueryChange])
 
   useEffect(() => {
     if (!filterExpanded) {
+      if (restoreFilterFocus.current) {
+        restoreFilterFocus.current = false
+        filterButtonRef.current?.focus()
+      }
       return
     }
     filterInputRef.current?.focus()
@@ -206,44 +196,61 @@ export function SourceControlHeaderToolbar({
       })
     : translate('auto.components.right.sidebar.SourceControl.b3c8f1a902', 'Filter files by name')
 
+  const reviewAction = hostedReview ? (
+    <HostedReviewToolbarLink
+      review={hostedReview}
+      onOpenHostedReviewInChecks={onOpenHostedReviewInChecks}
+      compact
+    />
+  ) : suppressedGitHubPRNumber !== null ? (
+    <SuppressedGitHubPRToolbar
+      number={suppressedGitHubPRNumber}
+      onRelink={onRelinkSuppressedGitHubPR}
+    />
+  ) : visibleCreatePrHeaderAction ? (
+    <CreatePrHeaderButton
+      action={visibleCreatePrHeaderAction}
+      isCreatePrIntentInFlight={isCreatePrIntentInFlight}
+      isCreatingPr={isCreatingPr}
+      onClick={onCreatePrHeaderClick}
+    />
+  ) : null
+  const viewAsList = sourceControlViewMode === 'tree'
   return (
-    <div className="border-b border-border px-3 pt-1.5 pb-1">
+    <div className="flex flex-col gap-1.5 border-b border-border px-3 py-1.5">
+      {pausedOperationRow}
+      {shouldShowSourceControlBranchContextChrome(branchSummary, compareBaseRef, headDisplay) ? (
+        <SourceControlBranchContextRow
+          summary={branchSummary}
+          compareBaseRef={compareBaseRef}
+          headDisplay={headDisplay}
+          manualReviewUrl={manualReviewUrl}
+          branchLineTotal={branchLineTotal}
+          headActions={reviewAction}
+          onChangeBaseRef={onChangeBaseRef}
+          onRetry={onRefreshBranchCompare}
+          onRebaseFromBase={onRebaseFromBase}
+        />
+      ) : (
+        reviewAction
+      )}
       <div
-        className={cn('flex min-w-0 items-center gap-1', filterExpanded && 'w-full gap-1.5')}
+        className="flex min-w-0 items-center gap-1"
         data-filter-expanded={filterExpanded ? 'true' : 'false'}
       >
-        {showCollapsedToolbar ? (
+        {!filterExpanded ? (
           <>
-            {hostedReview ? (
-              <HostedReviewToolbarLink
-                review={hostedReview}
-                onOpenHostedReviewInChecks={onOpenHostedReviewInChecks}
-              />
-            ) : suppressedGitHubPRNumber !== null ? (
-              <SuppressedGitHubPRToolbar
-                number={suppressedGitHubPRNumber}
-                onRelink={onRelinkSuppressedGitHubPR}
-              />
-            ) : visibleCreatePrHeaderAction ? (
-              <CreatePrHeaderButton
-                action={visibleCreatePrHeaderAction}
-                isCreatePrIntentInFlight={isCreatePrIntentInFlight}
-                isCreatingPr={isCreatingPr}
-                onClick={onCreatePrHeaderClick}
-              />
-            ) : (
-              <span className="min-w-0 flex-1" aria-hidden="true" />
-            )}
-            {(visibleCreatePrHeaderAction || suppressedGitHubPRNumber !== null) && !hostedReview ? (
-              // Why: keep filter/overflow pinned right without stretching Create PR.
-              <span className="min-w-0 flex-1" aria-hidden="true" />
-            ) : null}
-            <button
+            {scopeMenu}
+            <span className="flex-1" />
+            <Button
+              ref={filterButtonRef}
               type="button"
+              variant="ghost"
+              size="icon-xs"
               data-testid="source-control-filter-toggle"
               className={cn(
-                'relative inline-flex size-7 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
-                normalizedFilter && 'bg-muted text-foreground'
+                'shrink-0 text-muted-foreground',
+                normalizedFilter && 'bg-accent text-foreground'
               )}
               onClick={expandFilter}
               aria-label={filterToggleTitle}
@@ -251,75 +258,68 @@ export function SourceControlHeaderToolbar({
               aria-expanded={false}
             >
               <Search className="size-3.5" />
-              {normalizedFilter ? (
-                <span className="absolute right-1 top-1 size-1.5 rounded-full bg-foreground" />
-              ) : null}
-            </button>
-            {renderOverflowMenu(overflowProps)}
+            </Button>
+            <SourceControlHeaderIconButton
+              icon={viewAsList ? List : ListTree}
+              label={
+                viewAsList
+                  ? translate(
+                      'auto.components.right.sidebar.SourceControl.a91f8e2b01',
+                      'View as list'
+                    )
+                  : translate(
+                      'auto.components.right.sidebar.SourceControl.b82e9f3c12',
+                      'View as tree'
+                    )
+              }
+              disabled={viewModeToggleDisabled}
+              onClick={onToggleViewMode}
+            />
+            <SourceControlHeaderOverflowMenu
+              onOpenGitGraph={onOpenGitGraph}
+              onChangeBaseRef={onChangeBaseRef}
+              onRefreshBranchCompare={onRefreshBranchCompare}
+              branchCompareRefreshDisabled={branchCompareRefreshDisabled}
+              diffCommentCount={diffCommentCount}
+              onExpandNotes={onExpandNotes}
+            />
           </>
         ) : (
           <>
-            {/* Why: expanded filter owns the toolbar row so typing isn't squeezed
-                beside PR links or overflow actions — collapse to reach those. */}
-            <div className="flex min-w-0 w-full flex-1 items-center gap-1.5">
-              <Search className="size-3.5 shrink-0 text-muted-foreground" />
-              <ImeInput
-                ref={filterInputRef}
-                data-testid="source-control-filter-input"
-                type="text"
-                value={filterQuery}
-                onChange={(event) => onFilterQueryChange(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') {
-                    event.preventDefault()
-                    collapseFilter()
-                  }
-                }}
-                placeholder={translate(
-                  'auto.components.right.sidebar.SourceControl.c35baf2f1e',
-                  'Filter files…'
-                )}
-                className="min-w-0 w-full flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/60"
-                aria-label={translate(
-                  'auto.components.right.sidebar.SourceControl.c35baf2f1e',
-                  'Filter files…'
-                )}
-              />
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
+            <Search className="size-3.5 shrink-0 text-muted-foreground" />
+            <ImeInput
+              ref={filterInputRef}
+              data-testid="source-control-filter-input"
+              type="text"
+              value={filterQuery}
+              onChange={(event) => onFilterQueryChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  collapseFilter()
+                }
+              }}
+              placeholder={translate(
+                'auto.components.right.sidebar.SourceControl.c35baf2f1e',
+                'Filter files…'
+              )}
+              className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
               aria-label={translate(
-                'auto.components.right.sidebar.SourceControl.d4f8c2a901',
-                'Clear and close filter'
+                'auto.components.right.sidebar.SourceControl.c35baf2f1e',
+                'Filter files…'
               )}
-              title={translate(
-                'auto.components.right.sidebar.SourceControl.d4f8c2a901',
-                'Clear and close filter'
-              )}
+            />
+            <SourceControlHeaderIconButton
+              icon={X}
               onClick={clearAndCollapseFilter}
-            >
-              <X className="size-3.5" />
-            </Button>
+              label={translate(
+                'auto.components.right.sidebar.SourceControl.d4f8c2a901',
+                'Clear and close filter'
+              )}
+            />
           </>
         )}
       </div>
-
-      {shouldShowSourceControlBranchContextChrome(branchSummary, compareBaseRef, headDisplay) ? (
-        <div className="mt-1">
-          <SourceControlBranchContextRow
-            summary={branchSummary}
-            compareBaseRef={compareBaseRef}
-            headDisplay={headDisplay}
-            manualReviewUrl={manualReviewUrl}
-            branchLineTotal={branchLineTotal}
-            onChangeBaseRef={onChangeBaseRef}
-            onRetry={onRefreshBranchCompare}
-          />
-        </div>
-      ) : null}
     </div>
   )
 }

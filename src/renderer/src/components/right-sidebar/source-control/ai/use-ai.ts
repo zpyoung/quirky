@@ -1,5 +1,4 @@
 import { useCallback, useMemo, useState } from 'react'
-import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { getRuntimeGitScope } from '@/runtime/runtime-git-client-context'
 import { getCommitMessageModelDiscoveryHostKeyForScope } from '../../../../../../shared/commit-message-host-key'
@@ -25,7 +24,6 @@ import {
 import type { SourceControlAiControllerParams } from './controller-types'
 import { openSourceControlAiSettingsTarget } from '../../source-control-ai-settings-navigation'
 import { useSourceControlRecoveryAi } from './use-recovery-ai'
-import { translate } from '@/i18n/i18n'
 
 export function getSourceControlAiControllerDiscoveryHostKey(
   target: SourceControlAiControllerParams['target'],
@@ -57,7 +55,7 @@ export function useSourceControlAi({
   openSettingsPage,
   getStoreState = useAppStore.getState
 }: SourceControlAiControllerParams) {
-  const [resolveConflictsComposerOpen, setResolveConflictsComposerOpen] = useState(false)
+  const [resolveConflictsTarget, setResolveConflictsTarget] = useState<string | null>(null)
   const [commitGenerationDialogOpen, setCommitGenerationDialogOpen] = useState(false)
   const [pullRequestGenerationDialogOpen, setPullRequestGenerationDialogOpen] = useState(false)
 
@@ -157,21 +155,24 @@ export function useSourceControlAi({
       }),
     [conflictOperation, unresolvedConflicts, worktreePath]
   )
+  const recoveryTarget =
+    activeWorktreeId && (conflictOperation !== 'unknown' || unresolvedConflicts.length > 0)
+      ? JSON.stringify([
+          sourceControlAiDiscoveryHostKey,
+          activeWorktreeId,
+          worktreePath,
+          conflictOperation
+        ])
+      : null
+  const resolveConflictsComposerOpen =
+    recoveryTarget !== null && recoveryTarget === resolveConflictsTarget
+  const setResolveConflictsComposerOpen = useCallback(
+    (open: boolean) => setResolveConflictsTarget(open ? recoveryTarget : null),
+    [recoveryTarget]
+  )
   const handleResolveConflictsWithAI = useCallback((): void => {
-    if (!activeWorktreeId) {
-      return
-    }
-    if (unresolvedConflicts.length === 0) {
-      toast.message(
-        translate(
-          'auto.components.right.sidebar.use.source.control.ai.cfafa92509',
-          'No unresolved conflicts to send.'
-        )
-      )
-      return
-    }
     setResolveConflictsComposerOpen(true)
-  }, [activeWorktreeId, unresolvedConflicts.length])
+  }, [setResolveConflictsComposerOpen])
 
   const {
     isLaunchingCommitFailureAgent,
