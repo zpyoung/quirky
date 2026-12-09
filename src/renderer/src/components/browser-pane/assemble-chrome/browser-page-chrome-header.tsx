@@ -1,10 +1,11 @@
-import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
+import type { MutableRefObject, RefObject } from 'react'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
 import type { GrabModeHook } from '../annotate/useGrabMode'
 import { BrowserPageToolbar } from './browser-page-toolbar'
 import { BrowserPageDownloadList } from '../navigate/browser-page-download-list'
 import { BrowserPageChromeBanners } from './browser-page-chrome-banners'
 import type { useBrowserPageReloadActions } from '../navigate/use-browser-page-reload-actions'
+import type { BrowserResourceNotice } from '../navigate/use-browser-page-resource-notices'
 import type { useBrowserPageNavigationDownloads } from '../navigate/use-browser-page-navigation-downloads'
 import type { useBrowserPageGrabAnnotations } from '../annotate/use-browser-page-grab-annotations'
 import type { useBrowserPageAnnotationSend } from '../annotate/use-browser-page-annotation-send'
@@ -55,8 +56,8 @@ export function BrowserPageChromeHeader({
   currentBrowserUrl: string
   externalUrl: string | null
   isBlankTab: boolean
-  resourceNotice: string | null
-  setResourceNotice: Dispatch<SetStateAction<string | null>>
+  resourceNotice: BrowserResourceNotice | null
+  setResourceNotice: (notice: string | null) => void
 }): React.JSX.Element {
   return (
     <div ref={chromeHeaderRef} className="pointer-events-auto shrink-0">
@@ -72,6 +73,7 @@ export function BrowserPageChromeHeader({
         convertedFrom={browserTab.convertedFrom ?? null}
         convertedTo={browserTab.convertedTo ?? null}
         loading={browserTab.loading}
+        loadFailed={browserTab.loadError !== null}
         webviewRef={webviewRef}
         reloadMenuOpen={reload.reloadMenuOpen}
         setReloadMenuOpen={reload.setReloadMenuOpen}
@@ -107,6 +109,7 @@ export function BrowserPageChromeHeader({
       <BrowserPageChromeBanners
         resourceNotice={resourceNotice}
         setResourceNotice={setResourceNotice}
+        onReloadPage={() => reload.reloadWebviewOrRecoverGuest(false)}
         grab={grab}
         grabIntent={grabAnnotations.grabIntent}
         pendingAnnotationPayload={grabAnnotations.pendingAnnotationPayload}

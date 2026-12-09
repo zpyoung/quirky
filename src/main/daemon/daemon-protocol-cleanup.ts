@@ -4,7 +4,11 @@ import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
-import { CLEAN_DISCONNECT_PROTOCOL_VERSION, type ListSessionsResult } from './types'
+import {
+  CLEAN_DISCONNECT_PROTOCOL_VERSION,
+  countLiveDaemonSessions,
+  type ListSessionsResult
+} from './types'
 
 const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
 
@@ -13,6 +17,8 @@ export type OrphanedDaemonCleanupResult = {
   cleaned: boolean
   /** Number of live PTY sessions killed during cleanup (surfaced to the user). */
   killedCount: number
+  /** Running chat relays ended by cleanup, separate from the PTY count. */
+  killedRelayCount?: number
 }
 
 export async function cleanupDaemonForProtocol(
@@ -41,6 +47,7 @@ export async function cleanupDaemonForProtocol(
 
   const client = new DaemonClient({ socketPath, tokenPath, protocolVersion })
   let killedCount = 0
+  let killedRelayCount = 0
   let didRequestShutdown = false
   let didKillStaleDaemon = false
   try {
@@ -50,10 +57,15 @@ export async function cleanupDaemonForProtocol(
         'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
       )
     }
-    const sessions = await client
+    const inventory: ListSessionsResult = await client
       .request<ListSessionsResult>('listSessions', undefined)
       .catch(() => ({ sessions: [] }))
-    killedCount = sessions.sessions.filter((s) => s.isAlive).length
+    killedCount = countLiveDaemonSessions({ sessions: inventory.sessions })
+    // Relays kept only for output collection have no process left to kill.
+    killedRelayCount = countLiveDaemonSessions({
+      sessions: [],
+      liveRelays: inventory.runningRelays ?? inventory.liveRelays ?? 0
+    })
 
     // Use the single-shot `shutdown` RPC (kills all sessions then exits) to avoid racing per-session `kill` calls against the daemon exiting.
     await client.request('shutdown', { killSessions: true }).catch(() => {
@@ -84,12 +96,18 @@ export async function cleanupDaemonForProtocol(
     client.disconnect()
   }
 
+  const result: OrphanedDaemonCleanupResult = {
+    cleaned: didRequestShutdown || didKillStaleDaemon,
+    killedCount,
+    ...(killedRelayCount > 0 ? { killedRelayCount } : {})
+  }
+
   if (didRequestShutdown && protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
     if (!(await waitForDaemonEndpointExit(socketPath))) {
       // Never fork a replacement while the old incarnation may still own the endpoint or be disposing terminal children.
       throw new Error('Timed out waiting for daemon self-shutdown')
     }
-    return { cleaned: true, killedCount }
+    return result
   }
 
   try {
@@ -98,7 +116,7 @@ export async function cleanupDaemonForProtocol(
     // Best-effort
   }
 
-  return { cleaned: didRequestShutdown || didKillStaleDaemon, killedCount }
+  return result
 }
 
 async function waitForDaemonEndpointExit(socketPath: string): Promise<boolean> {

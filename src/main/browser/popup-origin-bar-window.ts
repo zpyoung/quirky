@@ -17,6 +17,8 @@ export type PopupChildWindowOptions = Electron.BrowserWindowConstructorOptions &
   nativeWindow?: Electron.BrowserWindow
   // Why: a Cmd/Ctrl+Shift-clicked link hands over no page; only a GET may be reloaded by URL.
   loadInitialUrl?: boolean
+  // Referrer when main loads a noopener GET popup directly without CreateNewWindow.
+  initialLoadOptions?: Electron.LoadURLOptions
 }
 
 export type PopupOriginBarWindow = {
@@ -251,7 +253,7 @@ export function openPopupWithOriginBar(
   renderOrigin()
 
   if (options.loadInitialUrl && !options.webContents) {
-    void contentWebContents.loadURL(initialUrl).catch(() => {})
+    void contentWebContents.loadURL(initialUrl, options.initialLoadOptions).catch(() => {})
   }
 
   const closedListeners: (() => void)[] = []

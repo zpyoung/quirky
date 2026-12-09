@@ -13,23 +13,19 @@ import {
 import { importChromiumCookies } from './browser-cookie-chromium-import'
 import { importCookiesFromFirefox } from './browser-cookie-firefox-import'
 import { importCookiesFromSafari } from './browser-cookie-safari-import'
-import {
-  buildChromiumCookieInsertParams as buildInsertParams,
-  type ChromiumCookieColumnInfo
-} from './browser-cookie-sqlite'
 import { summarizeCookieImportError as summarizeError } from './browser-cookie-import-diagnostics'
 
-export type { BrowserProfile, DetectedBrowser, CookieImportOptions, ChromiumCookieColumnInfo }
+export type { BrowserProfile, DetectedBrowser, CookieImportOptions }
 export { summarizeError as summarizeCookieImportError }
 
-export function detectInstalledBrowsers(): DetectedBrowser[] {
+export function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
   return detectBrowsers()
 }
 
 export function selectBrowserProfile(
   browser: DetectedBrowser,
   profileDirectory: string
-): DetectedBrowser | null {
+): Promise<DetectedBrowser | null> {
   return selectProfile(browser, profileDirectory)
 }
 
@@ -42,14 +38,6 @@ export async function importCookiesFromFile(
   targetPartition: string
 ): Promise<BrowserCookieImportResult> {
   return importFile(filePath, targetPartition)
-}
-
-export function buildChromiumCookieInsertParams(
-  targetColumns: ChromiumCookieColumnInfo[],
-  sourceRow: Record<string, unknown>,
-  decryptedValue: Buffer
-): (string | number | bigint | Buffer | null)[] {
-  return buildInsertParams(targetColumns, sourceRow, decryptedValue)
 }
 
 export async function importCookiesFromBrowser(

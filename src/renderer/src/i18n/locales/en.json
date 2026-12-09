@@ -252,6 +252,63 @@
     }
   },
   "browser": {
+    "toolbar": {
+      "profile": "Profile"
+    },
+    "cookieImport": {
+      "notice": {
+        "importedCount_one": "Imported {{countLabel}} cookie",
+        "importedCount_other": "Imported {{countLabel}} cookies",
+        "reload": "Reload",
+        "importedCount": "Imported {{countLabel}} cookies"
+      },
+      "sshPage": {
+        "label": "Browsers on this device",
+        "destination": "Imports into the browser for {{host}}.",
+        "stored": "Stored in the browser for {{host}}.",
+        "googleCookiesSkipped": "Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google."
+      },
+      "picker": {
+        "menuItem": "Import Cookies…",
+        "search": "Search profiles",
+        "lastUsed": "Last used",
+        "noMatches": "No matches"
+      }
+    },
+    "profileCookieClear": {
+      "label": "Cookies",
+      "action": "Clear cookies…",
+      "rowLocal": "Signs you out of every site in {{profile}} on this computer.",
+      "rowServer": "Signs you out of every site in {{profile}} on {{host}}, both in pages on this computer and in streamed pages.",
+      "rowSsh": "Signs you out of every site in {{profile}} for {{host}}.",
+      "unavailable": "Unavailable for this profile on the selected host.",
+      "confirmTitle": "Clear cookies in {{profile}} on {{host}}?",
+      "confirmTitleLocal": "Clear cookies in {{profile}} on this computer?",
+      "confirmDescriptionServer": "This signs you out of every site in this profile, both in pages on this computer and in streamed pages. Other profiles and hosts keep their cookies.",
+      "confirmDescription": "This signs you out of every site in this profile. Other profiles and hosts keep their cookies.",
+      "clear": "Clear",
+      "cancel": "Cancel",
+      "cleared": "Cleared cookies in {{profile}} on {{host}}.",
+      "clearedLocal": "Cleared cookies in {{profile}} on this computer.",
+      "failed": "Couldn't clear cookies in {{profile}} on {{host}}. Try again.",
+      "failedLocal": "Couldn't clear cookies in {{profile}} on this computer. Try again.",
+      "sshHostOption": "{{host}} (SSH)"
+    },
+    "googleCookieClear": {
+      "heading": "Google Cookies",
+      "signInKeyword": "sign-in",
+      "unavailable": "Unavailable for this profile on the selected host.",
+      "explanation": "Google ties its sign-ins to the browser they were made in, so Quirky doesn't import Google cookies from other browsers. If Google is stuck on the wrong account or keeps signing you out, clear Google cookies from the active profile, then sign in to Google again in Quirky. Other sites stay signed in.",
+      "action": "Clear Google cookies…",
+      "confirmTitle": "Clear Google cookies from {{profile}}?",
+      "confirmDescription": "You'll be signed out of Google in Quirky's browser for this profile. Other sites stay signed in.",
+      "clear": "Clear",
+      "cancel": "Cancel",
+      "cleared": "Google cookies cleared from {{profile}}.",
+      "empty": "No Google cookies to clear in {{profile}}.",
+      "remaining": "Some Google cookies couldn't be removed from {{profile}}. Try again.",
+      "unverified": "Couldn't check {{profile}}'s Google cookies. Try again."
+    },
     "loadFailure": {
       "connectionNotSecure": "Connection isn't secure",
       "cantReachHost": "Can't reach {{value0}}",
@@ -260,12 +317,8 @@
       "certificateDateInvalid": "The certificate for {{value0}} isn't valid at the current date and time.",
       "certificateAuthorityInvalid": "Quirky doesn't trust the authority that issued the certificate for {{value0}}.",
       "certificateVerificationFailed": "Quirky couldn't verify the certificate for {{value0}}.",
-      "trustedCertificateGuidance": "For local development, use a trusted local certificate when possible.",
       "retry": "Retry",
-      "copyAddress": "Copy Address",
-      "addressCopied": "Copied the current page address.",
       "openExternally": "Open Externally",
-      "tryHttps": "Try HTTPS",
       "proceedUnsafe": "Proceed Anyway (Unsafe)",
       "connecting": "Connecting…",
       "certificateChallengeExpired": "This certificate approval expired. Retry the page to request a new one.",
@@ -273,18 +326,38 @@
       "certificateChallengeUnavailable": "This certificate request is no longer available. Retry the page to request a new one.",
       "certificateProceedFailed": "Quirky could not approve this certificate request. Retry the page and try again.",
       "sshRoutedHint": "This page browses through the workspace's SSH host — the host may be disconnected or unable to reach this site.",
-      "recheckSshRoute": "Run connection check"
+      "recheckSshRoute": "Run connection check",
+      "notRunningTitle": "Nothing is running on {{host}} yet",
+      "notRunningDescription": "Start the dev server for this address.",
+      "refusedTitle": "{{host}} refused to connect",
+      "refusedDescription": "The site may be down, or the address may be wrong.",
+      "dnsTitle": "Couldn't find {{host}}",
+      "dnsDescription": "Check the address for typos.",
+      "offlineTitle": "You're offline",
+      "timeoutTitle": "{{host}} took too long to respond",
+      "resetTitle": "The connection to {{host}} was interrupted",
+      "routeDownTitle": "Can't reach the SSH host",
+      "routeDownDescription": "This page loads through the workspace's SSH host, which isn't connected right now.",
+      "waiting": "Reloads when the server responds",
+      "waitingForHost": "Reloads when the SSH host reconnects",
+      "waitingForNetwork": "Reloads when you're back online",
+      "notRunningSshDescription": "Start the dev server on the workspace's SSH host.",
+      "waitingForServer": "Reloads when the server starts"
     },
     "guestRecovery": {
       "title": "Browser page stopped",
       "failed": "The browser page stopped unexpectedly. Retry to restore it."
     },
+    "loadStall": {
+      "waitingForHost": "Waiting for {{host}}…"
+    },
     "clientHosted": {
       "preparationFailed": "Couldn't start the remote browser on this desktop. Check the paired connection and try again.",
-      "unavailableTitle": "Client-hosted browser unavailable",
-      "unavailableDescription": "This page isn't available on this desktop right now.",
-      "unavailableOtherDesktopDescription": "This page is open on another desktop.",
-      "unavailableHostOfflineDescription": "{{host}} is offline. This page will reload here once it reconnects.",
+      "runsOnServerTitle": "This tab runs on your server",
+      "runsOnServerBody": "Open it there to keep going.",
+      "details": "Details",
+      "noBrowserTitle": "Can’t open this tab here",
+      "noBrowserBody": "This server has no browser.",
       "download": {
         "started": "Downloading {{filename}}…",
         "completed": "Downloaded {{filename}}",
@@ -310,9 +383,9 @@
       "reload": "Reload"
     },
     "reopenOnServer": {
-      "action": "Reopen on server",
-      "pending": "Reopening…",
-      "caveat": "This opens a new page on the remote host at this page’s last address. Signed-in and other transient page state may differ, and a page that came from a form submission opens blank.",
+      "action": "Open on server",
+      "pending": "Opening…",
+      "caveat": "Opens on the server at this page’s last address. Sign-in state may differ.",
       "failed": "Couldn't open this page on the remote host. Check the connection and try again."
     },
     "sshRoute": {
@@ -353,6 +426,52 @@
     },
     "request": {
       "pairedServerWorkspace": "This workspace runs on a paired server. Use that server's browser tabs."
+    },
+    "newTab": {
+      "emptyHint": "Search or enter an address above. Sites you visit, dev servers running in this workspace, and its PR and issue will show up here.",
+      "openServerFailed": "Couldn’t open {{address}}",
+      "removedFromHistory": "Removed “{{title}}” from history",
+      "removeSuggestion": "Remove from history",
+      "state": {
+        "closed": "Closed",
+        "draft": "Draft",
+        "merged": "Merged",
+        "open": "Open"
+      },
+      "suggested": "Suggested",
+      "thisWorkspace": "This workspace",
+      "undo": "Undo",
+      "checks": {
+        "failing": "Checks failing",
+        "passing": "Checks passing",
+        "pending": "Checks pending"
+      },
+      "runningElsewhere": "{{count}} running in other workspaces"
+    },
+    "history": {
+      "clear": "Clear browsing history",
+      "clearAllTime": "All time",
+      "clearLastHour": "Last hour",
+      "clearRange": "Clear history from",
+      "clearToday": "Today",
+      "cleared": "Cleared browsing history",
+      "close": "Close",
+      "description": "Search and manage browsing history",
+      "empty": "Pages you visit will show up here",
+      "enterKey": "Enter",
+      "escKey": "Esc",
+      "menuItem": "History",
+      "noMatches": "No pages match your search",
+      "open": "Open",
+      "remove": "Remove from history",
+      "removeShort": "Remove",
+      "search": "Search history",
+      "title": "History",
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "managedProfile": {
+      "createFailed": "Couldn't create this workspace's browser profile. Close this tab and open a new one to try again."
     }
   },
   "editor": {
@@ -605,13 +724,30 @@
         "probeSkippedHosts": "Hosts routed without the connection check (Try anyway):",
         "probeAgain": "Check again"
       },
+      "memorySaver": {
+        "unviewedForLabel": "Unviewed for",
+        "unviewedForDescription": "How long a tab goes unviewed before it's freed.",
+        "hoursSuffix": "hours",
+        "title": "Memory Saver",
+        "description": "Frees memory from tabs you haven't viewed. They reload when you open them.",
+        "searchKeywords": {
+          "memory": "memory",
+          "tabs": "tabs",
+          "idle": "idle",
+          "sleep": "sleep",
+          "performance": "performance"
+        }
+      },
       "remoteBrowsing": {
         "heading": "Remote browsing",
         "headingDescription": "Where remote workspace pages render, and where their network traffic leaves from."
       },
+      "sessionHost": {
+        "sshDetail": "Pages for this SSH host open on this computer."
+      },
       "userAgent": {
         "title": "Browser identity",
-        "description": "Choose the user agent for every browser profile and page. Native mode disables Google sign-in. Changes take effect after a restart.",
+        "description": "Choose the user agent for every browser profile and page. Changes take effect after a restart.",
         "remoteUnsupported": "Manage browser identity on the remote host with the Quirky CLI.",
         "loading": "Loading…",
         "resetRequired": "Identity data must be reset explicitly before it can be changed.",
@@ -619,9 +755,41 @@
         "optionClean": "Cleaned",
         "optionCleanTooltip": "Removes Quirky and Electron tokens to match imported Chrome sessions.",
         "optionNative": "Native",
-        "optionNativeTooltip": "Keeps Electron's built-in identity for sites that reject the cleaned identity. Google sign-in is unavailable in Native mode.",
+        "optionNativeTooltip": "Keeps Electron's built-in identity for sites that reject the cleaned identity.",
         "restartRequired": "Restart required",
         "unavailable": "Browser identity is unavailable."
+      },
+      "sitePermissions": {
+        "allow": "Allow",
+        "block": "Block",
+        "ask": "Ask again",
+        "profile": "Browser profile",
+        "empty": "No sites have been allowed or blocked yet.",
+        "title": "Site permissions",
+        "description": "Sites ask before using your camera, microphone, location and more. Change what you allowed or blocked for each site.",
+        "search": {
+          "permissions": "permissions",
+          "camera": "camera",
+          "microphone": "microphone",
+          "location": "location",
+          "notifications": "notifications",
+          "clipboard": "clipboard",
+          "localNetwork": "local network"
+        }
+      },
+      "profileScope": {
+        "repoProfileLabel": "Repo: {{name}}",
+        "worktreeProfileLabel": "Workspace: {{name}}",
+        "optionShared": "Shared",
+        "optionSharedTooltip": "New tabs use the Default profile (or the one picked under Session & Cookies).",
+        "optionRepo": "Per repo",
+        "optionRepoTooltip": "Each repo's workspaces share one profile, created on first use.",
+        "optionWorktree": "Per workspace",
+        "optionWorktreeTooltip": "Each workspace gets its own profile, deleted with the workspace.",
+        "title": "Profile for new tabs",
+        "description": "Share one Default profile everywhere, or give each repo or workspace its own cookies and storage, so local dev servers stop sharing logins.",
+        "keywordRepo": "repo",
+        "keywordIsolate": "isolate"
       }
     },
     "repository": {
@@ -796,6 +964,7 @@
     "view": "View",
     "reload": "Reload",
     "forceReload": "Force Reload",
+    "toggleDevTools": "Toggle Developer Tools",
     "resetSize": "Reset Size",
     "zoomIn": "Zoom In",
     "zoomOut": "Zoom Out",
@@ -1550,8 +1719,6 @@
         "cookie": {
           "import": {
             "toast": {
-              "restartFallbackUnavailableNone": "None of the {{value0}} cookies could be loaded, and the restart fallback was unavailable. The previous cookies for this profile were replaced. Try the import again.",
-              "restartFallbackUnavailablePartial": "Imported {{value0}} of {{value1}} cookies. The rest could not be loaded, and the restart fallback was unavailable. Try the import again.",
               "googleCookiesSkipped": "Google cookies were not imported. Open a browser in Quirky on {{value0}} with this profile, then sign into Google.",
               "undecryptableAppBound": "Quirky cannot decrypt {{value0}} of this browser's cookies because they use app-bound encryption. You can import cookies from a file using “From File…”.",
               "undecryptableAppBoundMixed": "Quirky cannot decrypt {{value0}} of this browser's cookies because they use app-bound encryption; {{value1}} more could not be decrypted for another reason. You can import cookies from a file using “From File…”.",
@@ -1560,7 +1727,8 @@
               "undecryptableUnknown": "{{value0}} cookies could not be decrypted and were skipped. Close the source browser completely and try the import again.",
               "unrecognizedWarning": "The cookie import finished with a warning this version of Quirky does not recognize. Update Quirky to see the details, then check this profile before relying on its cookies.",
               "undecryptableUnrecognizedReason": "{{value0}} cookies could not be decrypted and were skipped for a reason this version of Quirky does not recognize. Update Quirky to see the details, then try the import again.",
-              "partitionSkippedBreakdown": "Cookies with unreadable site partitions: {{value0}}. Related cookies left unimported to protect existing sessions: {{value1}}. Existing cookies for these sites were left unchanged. Check these sites in this profile before signing in again.",
+              "cookiesSkipped": "{{value0}} cookies skipped.",
+              "partitionSkippedCounts": "Cookies with unreadable site partitions: {{value0}}. Related cookies also skipped: {{value1}}. Check these sites in this profile before signing in again.",
               "partitionSkipped": "{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Quirky.",
               "locationClientHosted": "Read from this device and stored here for the {{value0}} workspace.",
               "locationRemoteHost": "Read from browsers on {{value0}} and stored there.",
@@ -1681,13 +1849,13 @@
         "nativeDropPathsTooLargeDescription": "Drop fewer files or use a shorter path list.",
         "nativeDropPathsTooLarge": "Drop path list is too large.",
         "ownerChanged": "Couldn't verify which host owns this workspace. Try again after it reconnects.",
-        "hostMismatch": "This editor is on a different host. Open the file from its source workspace.",
-        "workspaceOpenFailed": "Could not open {{fileName}}. Open it from its source workspace and try again.",
         "nativeDropUnresolvedPathsDescription": "Save them to disk first, then drop the saved files.",
         "nativeDropUnresolvedPaths": "Quirky couldn't read a path for the dropped files.",
         "nativeDropTempCopyFailed": "Quirky couldn't copy {{count}} dropped files.",
         "nativeDropTempCopyFailed_one": "Quirky couldn't copy {{count}} dropped file.",
-        "nativeDropTempCopyFailed_other": "Quirky couldn't copy {{count}} dropped files."
+        "nativeDropTempCopyFailed_other": "Quirky couldn't copy {{count}} dropped files.",
+        "hostMismatch": "This editor is on a different host. Open the file from its source workspace.",
+        "workspaceOpenFailed": "Could not open {{fileName}}. Open it from its source workspace and try again."
       },
       "useIpcEvents": {
         "0e3cf53060": "Browser tab {{value0}} not found",
@@ -2083,6 +2251,7 @@
         "cb55b0390f": "Manage",
         "4f9313984d": "Reviewers",
         "02cbe2de44": "Pipeline",
+        "itemLoadFailed": "Could not load this item. Refresh to try again.",
         "be3d291837": "Files",
         "c996e2962c": "Conversation",
         "b3c156dd51": "Refresh",
@@ -2115,8 +2284,7 @@
         "32f8bef818": "No log output.",
         "4168eb2c51": "Resolve",
         "commentTooLarge": "Comment is too large to submit safely.",
-        "gitlabActionFailed": "GitLab action failed.",
-        "itemLoadFailed": "Could not load this item. Refresh to try again."
+        "gitlabActionFailed": "GitLab action failed."
       },
       "JiraIssueWorkspace": {
         "b0b92666c9": "Comment",
@@ -2848,6 +3016,8 @@
         "acef77f7ca": "GitHub",
         "524f095d55": "Needs review",
         "7698af5263": "Mine",
+        "gitlabInvolvementEveryone": "Everyone",
+        "gitlabInvolvementReviewing": "Reviewing",
         "94f0339621": "Assigned to me",
         "c2268a9982": "All",
         "37a82eaaf8": "Merged",
@@ -2963,9 +3133,7 @@
         "linearEmptyHasWorktree": "No Linear tickets are linked to an Quirky workspace yet. Start work from a Linear issue to see it here.",
         "linearOpenAttachedWorkspace": "Open workspace attached to {{value0}}",
         "linearWorktreesColumn": "Workspaces",
-        "jiraBoardEmptyColumn": "No issues",
-        "gitlabInvolvementEveryone": "Everyone",
-        "gitlabInvolvementReviewing": "Reviewing"
+        "jiraBoardEmptyColumn": "No issues"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -3917,6 +4085,7 @@
             "copyLinkFailed": "Failed to copy link",
             "downloadOpenWithDefaultApp": "Download & open with default app",
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
+            "openInThisGroup": "Open in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
             "openInNewTab": "Open in new tab",
             "copyFilePath": "Copy file path",
@@ -7538,9 +7707,8 @@
           "ee110e1830": "No default base ref"
         },
         "BrowserDefaultZoomSetting": {
-          "2622126877": "Zoom level applied to newly opened browser tabs.",
-          "bbeec087d3": "Applied to newly opened browser tabs.",
-          "265597101f": "Default Zoom"
+          "265597101f": "Default Zoom",
+          "siteDefault": "Zoom for sites you haven't zoomed."
         },
         "BrowserHomePageSetting": {
           "d4ddcd0056": "Save",
@@ -10037,6 +10205,11 @@
               "invert": "invert",
               "opposite": "opposite"
             },
+            "linkRoutingBackground": {
+              "background": "background",
+              "focus": "focus",
+              "tab": "tab"
+            },
             "terminalLinkActions": {
               "terminal": "terminal",
               "chat": "chat",
@@ -12033,6 +12206,10 @@
           "descriptionSystem": "Links open in Quirky, so {{chord}}+click sends one to your system browser instead.",
           "descriptionQuirky": "Links open in your system browser. When enabled, {{chord}}+click opens one in Quirky's built-in browser instead."
         },
+        "BrowserLinkRoutingBackgroundSetting": {
+          "title": "Open links in the background",
+          "description": "Links from the terminal, chat, and markdown join the browser without taking focus from where you clicked."
+        },
         "BrowserTerminalLinkActionsSetting": {
           "title": "Terminal URL clicks",
           "descriptionV2": "Control clicks on detected URLs printed in terminal panes and chat transcripts.",
@@ -13054,6 +13231,17 @@
           "sourceUnset": "Not set",
           "added": "added"
         },
+        "EmulatorOpeningSettings": {
+          "d50f2ce129": "When opening",
+          "b78bffe315": "Applies to new emulator tabs on this computer. Existing workspace sessions stay connected.",
+          "147e28195e": "Last used",
+          "b80612e00a": "Ask every time",
+          "c7147ba8cc": "Specific device",
+          "23129d0396": "Default device",
+          "c333fa06a9": "Choose an existing device. A missing or unavailable device prompts for another selection instead of starting a different platform.",
+          "4ec68aefc9": "Choose device",
+          "226c339175": "Not found"
+        },
         "SettingsSearchableSelect": {
           "noMatches": "No matches.",
           "searchLanguages": "Search languages…"
@@ -13511,6 +13699,7 @@
             "hugeRepoIgnorePrompt": "This repository has too many active changes. Add \"{{value0}}\" to .gitignore?",
             "hugeRepoIgnoreAction": "Add to .gitignore",
             "tooManyChanges": "Too many changes detected. Only the first {{value0}} changes are shown.",
+            "statusReadFailed": "Git could not read this workspace. Changes shown may be out of date.",
             "submoduleTruncated": "More submodule changes were omitted",
             "bf5082de46": "{{value0}} copied",
             "c06193ef57": "Failed to copy {{value0}}",
@@ -13578,8 +13767,7 @@
             "entryDiscardFailed": "Failed to discard “{{value0}}”",
             "entryDeleteFailed": "Failed to delete “{{value0}}”",
             "entryFailedInWorkspace": "{{value0}} in {{value1}}",
-            "diffCommentNotesCopyFailed": "Failed to copy notes",
-            "statusReadFailed": "Git could not read this workspace. Changes shown may be out of date."
+            "diffCommentNotesCopyFailed": "Failed to copy notes"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Could not start the selected agent.",
@@ -13665,6 +13853,8 @@
                 "5e52f4ef7f": "failing",
                 "02ca4f9074": "passing",
                 "checksUnresolvedChip": "unresolved",
+                "runStarted": "Started {{time}}",
+                "runFinished": "Finished {{time}}",
                 "checksUnresolvedStripHint": "These checks finished without a pass or fail verdict.",
                 "e15a8b77ef": "No inline details are available for this check.",
                 "dcb3c546fe": "Retry",
@@ -13685,6 +13875,7 @@
                 "df137989b3": "Showing first 20 annotations",
                 "1f2b980522": "Loading check details…",
                 "0c96cd25e5": "Resolve",
+                "5e1b7d90a4": "Failed to update title",
                 "3a71a6ed0b": "Resolve conflicts before checks and merge can complete.",
                 "60186d8498": "Conflicts block this",
                 "c16762ac8c": "Checks and comments below show the current fetched context.",
@@ -13694,6 +13885,7 @@
                 "b45db92d0e": "Fix",
                 "5d4ebf9391": "Inspect details or start an AI fix pass.",
                 "b652f38caf": "failing check",
+                "pipelineFailed": "{{name}} failed",
                 "87cd07c69a": "This branch has conflicts that must be resolved",
                 "0975eeaaef": "Conflicting files",
                 "6fa7f8723f": "commit",
@@ -13733,11 +13925,7 @@
                 "actionRequiredHint": "This check needs a manual action on GitHub (for example, approving the workflow run) before merging is unblocked.",
                 "b3195cba33": "Unmark author as bot",
                 "f588b46a6c": "Mark author as bot",
-                "e45324fbed": "Failed to load check details.",
-                "runStarted": "Started {{time}}",
-                "runFinished": "Finished {{time}}",
-                "5e1b7d90a4": "Failed to update title",
-                "pipelineFailed": "{{name}} failed"
+                "e45324fbed": "Failed to load check details."
               },
               "empty": {
                 "state": {
@@ -15616,6 +15804,18 @@
                 "9406c15775": "Emulator screen",
                 "8f25ffaf8a": "Emulator screen, keyboard captured. Press Escape to release.",
                 "0022420df0": "phone"
+              },
+              "picker": {
+                "b38772b7f4": "Stopped",
+                "86d72e31e6": "Search devices…",
+                "4e94a3ecbf": "Choose emulator",
+                "ffaade9eea": "Runtime unavailable",
+                "caf9cdfa52": "Starting",
+                "efc98a94bc": "No matching devices",
+                "9f085cd070": "Running",
+                "b92eaf3fe3": "Used devices",
+                "910c3a0200": "Other devices on this computer",
+                "7fffef1058": "Unavailable runtimes"
               }
             },
             "pane": {
@@ -15623,7 +15823,6 @@
                 "06e10d7356": "Shut down emulator",
                 "e7a0d1897e": "Home",
                 "6bd8dff42a": "Rotate",
-                "3d836b879c": "Choose emulator",
                 "81b3571a07": "Connect",
                 "868c0f2938": "Working…"
               }
@@ -15642,6 +15841,14 @@
               "pane": {
                 "f630b9ca9f": "Mobile Emulator requires a Mac with Xcode and the iOS Simulator runtime. On Linux or Windows, use a physical device or a remote Mac build host.",
                 "b2c268a0b9": "Mobile Emulator is macOS only"
+              }
+            },
+            "opening": {
+              "message": {
+                "253ad8a792": "The saved device is no longer on this computer. Choose another device.",
+                "622b8def5c": "The saved device runtime is unavailable. Choose another device or install its runtime.",
+                "65ec215956": "Choose a device to open.",
+                "4d36a83274": "Choose your first device. Quirky will remember successful selections on this computer."
               }
             }
           },
@@ -16349,9 +16556,6 @@
             }
           }
         },
-        "staleViewEdit": {
-          "rejected": "Recent typing in this view was discarded because the file changed in another view."
-        },
         "richMarkdownLargeTextPaste": {
           "tooLarge": "Paste is too large.",
           "stopped": "Large paste stopped before it finished.",
@@ -16480,6 +16684,9 @@
         },
         "useMarkdownDocuments": {
           "listFailed": "Failed to list Markdown documents."
+        },
+        "staleViewEdit": {
+          "rejected": "Recent typing in this view was discarded because the file changed in another view."
         },
         "MarkdownDefaultViewContextMenu": {
           "label": "Default Markdown View"
@@ -16687,12 +16894,17 @@
                 "chatPaneRight": "chat pane right",
                 "splitChatDown": "split chat down",
                 "moveChatDown": "move chat down",
-                "chatPaneBelow": "chat pane below"
+                "chatPaneBelow": "chat pane below",
+                "browserRight": "browser right",
+                "splitBrowser": "split browser",
+                "browserSplit": "browser split"
               },
               "splitChatRight": "Split Chat Right",
               "splitChatRightDescription": "Open the active chat in a split pane to the right.",
               "splitChatDown": "Split Chat Down",
-              "splitChatDownDescription": "Open the active chat in a split pane below."
+              "splitChatDownDescription": "Open the active chat in a split pane below.",
+              "newBrowserTabSplitRight": "New Browser Tab in Right Split",
+              "newBrowserTabSplitRightDescription": "Open a browser tab in a new split to the right."
             }
           },
           "palette": {
@@ -16754,7 +16966,6 @@
             "95af781091": "Send feedback to an agent",
             "ac39b9366b": "Send",
             "a3508d7e6e": "{{value0}} annotation{{value1}} ready. Select another element or copy all feedback.",
-            "f796c774a4": "Type a URL above to start browsing.",
             "366bf5d62c": "New Tab",
             "1c78adc73d": "Open Externally",
             "da68d35f7b": "Open failed page in default browser",
@@ -16768,7 +16979,6 @@
             "ec75d0c412": "Open browser devtools",
             "fc9be38f6f": "Annotate page element",
             "fdfc7fe0ef": "Grab page element",
-            "a8f37f70c3": "Inspect Page",
             "1b179ab561": "Copy Page URL",
             "f7ab83f7ed": "Open Page In Default Browser",
             "0e080d820e": "Reload",
@@ -16831,7 +17041,26 @@
             "756bfc25c9": "Open",
             "09a9489aa5": "Show",
             "2a4c4b8e1f": "Copy",
-            "fileUrlUnsupported": "This browser tab cannot open local files. Use \"Open Preview to the Side\" on the file instead."
+            "fileUrlUnsupported": "This browser tab cannot open local files. Use \"Open Preview to the Side\" on the file instead.",
+            "addToDictionary": "Add to Dictionary",
+            "undo": "Undo",
+            "redo": "Redo",
+            "cut": "Cut",
+            "paste": "Paste",
+            "pasteAndMatchStyle": "Paste and Match Style",
+            "pasteAsPlainText": "Paste as Plain Text",
+            "selectAll": "Select All",
+            "openImageInNewTab": "Open Image in New Tab",
+            "saveImage": "Save Image",
+            "copyImage": "Copy Image",
+            "copyImageAddress": "Copy Image Address",
+            "searchSelection": "Search {{value0}} for “{{value1}}”",
+            "inspect": "Inspect",
+            "devToolsTitle": "DevTools",
+            "devToolsDockRight": "Dock to right",
+            "devToolsDockBottom": "Dock to bottom",
+            "devToolsUndock": "Open in separate window",
+            "devToolsClose": "Close DevTools"
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "Cancel",
@@ -16856,7 +17085,16 @@
             "bf648471c5": "Creating…",
             "53bbe3dab4": "Imported {{value0}} cookies from file.",
             "c5f0e4d3b2a1": "Imported {{value0}} cookies from {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2": "Imported {{value0}} cookies from {{value1}}."
+            "d6a1f5e4c3b2": "Imported {{value0}} cookies from {{value1}}.",
+            "zoom": "Zoom",
+            "zoomOut": "Zoom out",
+            "zoomIn": "Zoom in",
+            "resetZoom": "Reset zoom",
+            "appearance": "Appearance",
+            "appearanceMatchQuirky": "Match Quirky",
+            "appearanceLight": "Light",
+            "appearanceDark": "Dark",
+            "zoomPercent": "Zoom {{value0}}%"
           },
           "GrabConfirmationSheet": {
             "314a0aaa5b": "Attach to AI",
@@ -16880,7 +17118,8 @@
               "bar": {
                 "suggestions": {
                   "87fcdd0da9": "{{value0}} Search"
-                }
+                },
+                "placeholder": "Search or enter URL"
               }
             }
           },
@@ -18054,6 +18293,35 @@
           "password": "Password",
           "confirm": "Sign in",
           "cancel": "Cancel"
+        },
+        "sitePermission": {
+          "label": {
+            "camera": "Camera",
+            "microphone": "Microphone",
+            "location": "Location",
+            "notifications": "Notifications",
+            "clipboard": "Clipboard",
+            "midi": "MIDI devices",
+            "windowManagement": "Window management",
+            "idleDetection": "Device use",
+            "localNetwork": "Local network"
+          },
+          "ask": {
+            "camera": "Use your camera",
+            "microphone": "Use your microphone",
+            "location": "Know your location",
+            "notifications": "Show notifications",
+            "clipboard": "See text and images copied to the clipboard",
+            "midi": "Use your MIDI devices",
+            "windowManagement": "Manage windows on all your displays",
+            "idleDetection": "Know when you are actively using this device",
+            "localNetwork": "Access apps on this device and devices on your local network"
+          },
+          "title": "{{site}} wants to",
+          "allow": "Allow",
+          "block": "Block",
+          "localFiles": "Local files",
+          "fileTitle": "This file wants to"
         }
       },
       "HostedReviewUnlinkMenuItem": {
@@ -18143,6 +18411,65 @@
         "c77189bc0c": "Update filter",
         "19af906d12": "Save filter"
       },
+      "importFromQuirky": {
+        "error": {
+          "sourceMissing": "Quirky Dev data was not found on this Mac.",
+          "sourceIncompatible": "Quirky Dev's data could not be read by this version of Quirky.",
+          "keychainDenied": "Access to the Quirky Dev keychain item was denied, so secrets were not imported.",
+          "secretsNotDecrypted": "The Quirky Dev keychain password could not decrypt its secrets, so they were not imported.",
+          "writeFailed": "The import failed and everything it wrote was rolled back."
+        },
+        "report": {
+          "done": "Import finished.",
+          "failed": "Import did not finish.",
+          "nothingNew": "Nothing new to import.",
+          "imported": "Imported",
+          "keychainPrimary": "Secrets were unlocked with the Quirky Dev keychain item.",
+          "keychainFallback": "Secrets were unlocked with the fallback Quirky Dev keychain item.",
+          "skippedSecrets": "Secrets skipped: {{value0}}",
+          "copiedFiles": "Copied files and account folders: {{value0}}",
+          "leftOut": "Left out because Quirky no longer supports them: {{value0}}",
+          "notImported": "Not imported by this version: {{value0}}"
+        },
+        "settings": {
+          "title": "Import from Quirky Dev",
+          "description": "Bring over anything new from Quirky Dev. Items you removed in Quirky stay removed, and nothing in Quirky is deleted.",
+          "running": "Importing..."
+        },
+        "offer": {
+          "title": "Import your setup from Quirky Dev?",
+          "description": "Quirky found Quirky Dev on this Mac. You can bring over your repos, worktrees, settings, keybindings, automations and linked accounts. Quirky Dev is only read and stays unchanged, and automations arrive paused.",
+          "keychainNote": "macOS will ask once for access to Quirky Dev's keychain item so Quirky can re-encrypt your saved secrets.",
+          "reload": "Reload Quirky",
+          "close": "Close",
+          "notNow": "Not now",
+          "running": "Importing...",
+          "import": "Import from Quirky Dev"
+        }
+      },
+      "plugin": {
+        "tab": {
+          "PluginMainTab": {
+            "crashedOnce": "Service {{value0}} crashed.",
+            "crashedTimes": "Service {{value0}} crashed {{value1}} times.",
+            "restarting": "Restarting service {{value0}}...",
+            "starting": "Starting service {{value0}}...",
+            "nextRetry": "Next retry in {{value0}}.",
+            "restartNow": "Restart now",
+            "lastStderr": "Last stderr from {{value0}}",
+            "loading": "Loading plugin...",
+            "notInstalledTitle": "This plugin is not installed",
+            "notInstalledBody": "Install {{value0}} to use this tab, or close it.",
+            "disabledTitle": "{{value0}} is disabled",
+            "disabledBody": "Enable the plugin to show this tab.",
+            "enable": "Enable"
+          }
+        }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "Merge without a head check?",
+        "mergeHeadFenceConfirm": "Merge anyway"
+      },
       "importFromOrca": {
         "error": {
           "sourceMissing": "Orca Dev data was not found on this Mac.",
@@ -18179,31 +18506,8 @@
           "import": "Import from Orca Dev"
         }
       },
-      "plugin": {
-        "tab": {
-          "PluginMainTab": {
-            "crashedOnce": "Service {{value0}} crashed.",
-            "crashedTimes": "Service {{value0}} crashed {{value1}} times.",
-            "restarting": "Restarting service {{value0}}...",
-            "starting": "Starting service {{value0}}...",
-            "nextRetry": "Next retry in {{value0}}.",
-            "restartNow": "Restart now",
-            "lastStderr": "Last stderr from {{value0}}",
-            "loading": "Loading plugin...",
-            "notInstalledTitle": "This plugin is not installed",
-            "notInstalledBody": "Install {{value0}} to use this tab, or close it.",
-            "disabledTitle": "{{value0}} is disabled",
-            "disabledBody": "Enable the plugin to show this tab.",
-            "enable": "Enable"
-          }
-        }
-      },
       "railPage": {
         "closeSearch": "Close search"
-      },
-      "useHostedReviewActions": {
-        "mergeHeadFenceTitle": "Merge without a head check?",
-        "mergeHeadFenceConfirm": "Merge anyway"
       }
     },
     "i18n": {
@@ -19174,7 +19478,9 @@
         },
         "BrowserTab": {
           "closeOthers": "Close Others",
-          "closeTabsToLeft": "Close All Tabs To The Left"
+          "closeTabsToLeft": "Close All Tabs To The Left",
+          "muteTab": "Mute Tab",
+          "unmuteTab": "Unmute Tab"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Close Others",
@@ -21385,10 +21691,10 @@
   },
   "sourceControl": {
     "discard": {
-      "restoreStagedVersionDescription": "This will restore the last staged version and discard the deletion. This cannot be undone.",
-      "unstagedChangesDescription": "This will revert the unstaged changes to this file. This cannot be undone.",
       "deleteUntrackedFileDescription": "This will permanently delete this untracked file. This cannot be undone.",
       "deleteUntrackedFilesDescription": "This will permanently delete these {{count}} untracked files. This cannot be undone.",
+      "restoreStagedVersionDescription": "This will restore the last staged version and discard the deletion. This cannot be undone.",
+      "unstagedChangesDescription": "This will revert the unstaged changes to this file. This cannot be undone.",
       "unstagedSelectionIncludingUntrackedDescription": "This will revert unstaged changes and permanently delete any untracked files in this selection. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription": "This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone."
     },

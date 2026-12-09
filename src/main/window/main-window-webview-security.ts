@@ -1,8 +1,10 @@
 import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { QUIRKY_BROWSER_GUEST_WEB_PREFERENCES } from '../../shared/browser-guest-web-preferences'
+import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../shared/browser-guest-native-theme'
 import { normalizeBrowserNavigationUrl } from '../../shared/browser-url'
 import { browserManager } from '../browser/browser-manager'
+import { trackBrowserGuestNativeTheme } from '../browser/browser-guest-native-theme'
 import { browserSessionRegistry } from '../browser/browser-session-registry'
 import {
   enforceLocalSshWebRtcPolicyForGuest,
@@ -95,6 +97,10 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     // additionalArguments down to a guest, so this clears a key that is absent today. Kept as
     // insurance — if that ever changes, the guest would read this app's browser-host id.
     delete webPreferences.additionalArguments
+    if (!isDocPreviewAttach) {
+      // Why: the guest preload only themes browsing tabs, never the editor's own preview surface.
+      webPreferences.additionalArguments = [BROWSER_TAB_SCROLLBARS_ARGUMENT]
+    }
     webPreferences.nodeIntegration = false
     webPreferences.nodeIntegrationInSubFrames = false
     webPreferences.enableBlinkFeatures = ''
@@ -123,6 +129,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     }
     // Why: attach guest popup/nav policy at creation; waiting for renderer registration races target=_blank/early redirects past it.
     browserManager.attachGuestPolicies(guest)
+    trackBrowserGuestNativeTheme(guest)
     // Why: route guests override the generic popup fallback and stay blank until exact main-owned registration.
     browserRouteWebContentsRegistry.attachGuest(guest)
     // Why: the session proxy cannot stop WebRTC UDP; only the per-contents policy does.
