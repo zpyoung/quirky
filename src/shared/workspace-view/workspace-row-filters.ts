@@ -63,6 +63,7 @@ export const NO_WORKSPACE_ROW_FILTERS: WorkspaceViewFilters = {
  */
 export type WorkspaceRowFactReader<Row> = {
   isArchived: (row: Row) => boolean
+  isInHiddenProject?: (row: Row) => boolean
   /** A folder workspace follows only the host and other-client filters (useSidebarHostVisibleScope). */
   isFolderWorkspace: (row: Row) => boolean
   repoId: (row: Row) => string
@@ -131,7 +132,7 @@ function buildWorkspaceRowPredicate<Row>(
   const hostIds = filters.visibleHostIds ? new Set(filters.visibleHostIds) : null
   const tagNames = filters.tags?.length ? new Set(filters.tags) : null
   return (row) => {
-    if (read.isArchived(row)) {
+    if (read.isArchived(row) || read.isInHiddenProject?.(row)) {
       return false
     }
     if (filters.hideWorkspacesFromOtherDevices && read.isOtherClient(row)) {

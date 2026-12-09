@@ -54,8 +54,11 @@ describe.each(['local', 'runtime:env-1'] as const)('consent on %s', (hostId) => 
     store.setState({ agentStatusByPaneKey: { [entry.paneKey]: entry } })
     gate.resolve(local ? { hasHooks: false } : createCompatibleRuntimeStatusResponse())
     expect((await removal).ok).toBe(approved)
-    const destructive = local ? mockApi.worktrees.remove : runtimeEnvironmentCall
-    expect(destructive).toHaveBeenCalledTimes(approved ? 1 : 0)
+    const removalCalls = local
+      ? mockApi.worktrees.remove.mock.calls.length
+      : runtimeEnvironmentCall.mock.calls.filter(([request]) => request.method === 'worktree.rm')
+          .length
+    expect(removalCalls).toBe(approved ? 1 : 0)
   })
 })
 

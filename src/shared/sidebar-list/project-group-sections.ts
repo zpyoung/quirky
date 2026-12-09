@@ -135,10 +135,6 @@ export function appendProjectGroupSections(
     groupByProjectGroupId.delete(projectGroup.id)
   }
 
-  for (const projectGroup of childGroupsByParentId.get(null) ?? []) {
-    appendProjectGroup(projectGroup, 0)
-  }
-
   const remainingRepoEntries = [...(groupByProjectGroupId.get(null) ?? [])]
   for (const [projectGroupId, entries] of groupByProjectGroupId) {
     if (projectGroupId === null || projectGroupsById.has(projectGroupId)) {
@@ -148,11 +144,32 @@ export function appendProjectGroupSections(
     // not fetched yet; missing metadata must not make those repos disappear.
     remainingRepoEntries.push(...entries)
   }
-  appendOrderedGroups(
-    ctx,
-    withRepoSectionDisplayLabels(sortRepoEntriesWithinGroup(remainingRepoEntries)),
-    0
-  )
+  const rootGroups = childGroupsByParentId.get(null) ?? []
+  const rootRepos = withRepoSectionDisplayLabels(sortRepoEntriesWithinGroup(remainingRepoEntries))
+  if (
+    projectOrderBy !== 'manual' ||
+    !rootGroups.some((group) => group.rootProjectOrder !== undefined)
+  ) {
+    for (const group of rootGroups) {
+      appendProjectGroup(group, 0)
+    }
+    appendOrderedGroups(ctx, rootRepos, 0)
+    return
+  }
+  const rootEntries = [
+    ...rootGroups.map((group) => ({ group, rank: group.rootProjectOrder ?? -Infinity })),
+    ...rootRepos.map((entry) => ({
+      entry,
+      rank: getEffectiveProjectGroupManualRank(entry[1].repo, repoOrder)
+    }))
+  ].sort((left, right) => (left.rank === right.rank ? 0 : left.rank - right.rank))
+  for (const item of rootEntries) {
+    if ('group' in item) {
+      appendProjectGroup(item.group, 0)
+    } else {
+      appendOrderedGroups(ctx, [item.entry], 0)
+    }
+  }
 }
 
 /** The same group parents used by section emission, including missing-parent roots. */

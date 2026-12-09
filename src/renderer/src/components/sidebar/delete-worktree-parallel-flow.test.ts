@@ -289,6 +289,25 @@ describe('runWorktreeDeletesInParallel', () => {
     )
   })
 
+  it('keeps a normalized ancestor when its selected child cannot be removed', async () => {
+    const parent = {
+      id: 'parent',
+      displayName: 'parent',
+      repoId: 'repo-a',
+      path: '/workspaces/parent////////'
+    }
+    const child = {
+      id: 'child',
+      displayName: 'child',
+      repoId: 'repo-b',
+      path: '/workspaces/parent/c'
+    }
+    mocks.state.removeWorktree.mockResolvedValueOnce({ ok: false, error: 'Child is locked' })
+    await expect(runDeletesForCurrentWorktrees([parent, child])).resolves.toEqual([])
+    expect(mocks.state.removeWorktree.mock.calls.map(([target]) => target.id)).toEqual(['child'])
+    expect(mocks.state.clearWorktreeDeleteState).toHaveBeenCalledWith('parent')
+  })
+
   it('passes confirmed force to each delete', async () => {
     await runDeletesForCurrentWorktrees(
       [

@@ -15,6 +15,10 @@ import {
 import { toVisibleWorktree } from './worktree-catalog-visibility'
 import { getPairedWebClientEnvironmentId } from '@/lib/paired-web-client-host'
 import type { WorktreeHostMatchOptions, RepoHostSummary } from './worktree-slice-types'
+import {
+  FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
+  getRepoMainWorktreeId
+} from '../../../../../../shared/worktree/id'
 
 export function withRepoHostOwnership<
   T extends {
@@ -282,7 +286,15 @@ export function getRemovedWorktreeIdsAfterAuthoritativeScan(
     return []
   }
   const detectedIds = new Set(detected.worktrees.map((worktree) => worktree.id))
-  return getKnownWorktreeIdsForPurge(state, repoId, hostId).filter((id) => !detectedIds.has(id))
+  const repo = findRepoForHost(state.repos, repoId, { hostId })
+  const folderRootId = repo?.kind === 'folder' ? getRepoMainWorktreeId(repo) : undefined
+  return getKnownWorktreeIdsForPurge(state, repoId, hostId).filter(
+    (id) =>
+      !detectedIds.has(id) &&
+      (!folderRootId ||
+        id === folderRootId ||
+        id.startsWith(`${folderRootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`))
+  )
 }
 
 export function toLegacyDetectedWorktreeResult(

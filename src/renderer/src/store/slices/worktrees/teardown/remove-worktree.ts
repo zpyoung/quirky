@@ -44,6 +44,7 @@ import { tearDownRemovedWorktreeRendererState } from './removed-worktree-rendere
 import { captureWorktreeStateBeforeRemoval } from './worktree-state-before-removal'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
+import { warnIfArchiveHookDidNotRun } from './archive-hook-warning-toast'
 
 export function createRemoveWorktree(
   set: WorktreeSliceSet,
@@ -106,7 +107,19 @@ export function createRemoveWorktree(
             )
           : undefined
       // Why: forget-local touches no remote, so there's no archive hook to run or trust prompt needed.
+      const reviewArchive = (): void => {
+        void ensureHooksConfirmed(
+          get,
+          repoId,
+          'archive',
+          hostId,
+          removalRoute?.runtimeEnvironmentId,
+          undefined,
+          { reviewOnly: true }
+        )
+      }
       // Why `get`: same-repo local deletes start together, and one approval must cover the rest.
+      let approvedArchiveHash = ''
       const skipArchive = policy.forgetLocalOnly
         ? true
         : sharedFolder
@@ -116,7 +129,13 @@ export function createRemoveWorktree(
               repoId,
               'archive',
               hostId,
-              removalRoute?.runtimeEnvironmentId
+              removalRoute?.runtimeEnvironmentId,
+              undefined,
+              {
+                onApprovedHash: (hash) => {
+                  approvedArchiveHash = hash
+                }
+              }
             )) === 'skip'
 
       const worktreeBeforeRemoval = findWorktreeOnConfirmedHost(
@@ -144,6 +163,7 @@ export function createRemoveWorktree(
           hostId,
           force: policy.force,
           skipArchive,
+          approvedArchiveHash: sharedFolder ? undefined : approvedArchiveHash,
           approvedFolderArchiveHash,
           get,
           target,
@@ -217,6 +237,7 @@ export function createRemoveWorktree(
             options?.ignoreWorkspaceCleanupScanSurvivors === true
           )
           if (sameIdStillSurvives) {
+            warnIfArchiveHookDidNotRun(removalResult, policy.forgetLocalOnly, reviewArchive)
             return completeSameIdHostScopedRemoval({
               set,
               get,
@@ -300,6 +321,7 @@ export function createRemoveWorktree(
         suppressToast: options?.suppressPreservedBranchToast === true
       })
       pruneHostedReviewLinkMutationGenerations([worktreeId])
+      warnIfArchiveHookDidNotRun(removalResult, policy.forgetLocalOnly, reviewArchive)
       return preservedBranch && cleanup && !autoDeletedBranch
         ? {
             ok: true as const,

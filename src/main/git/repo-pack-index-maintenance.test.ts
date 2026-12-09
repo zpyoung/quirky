@@ -110,7 +110,7 @@ describe('idle pack index maintenance', () => {
     opendirMock.mockResolvedValue({
       async *[Symbol.asyncIterator]() {
         try {
-          while (produced < 100_000) {
+          while (produced < PACK_INDEX_PROBE_ENTRY_LIMIT + 1_000) {
             produced += 1
             yield { name: `pack-${produced}.pack`, isFile: () => true, isSymbolicLink: () => false }
           }
@@ -203,7 +203,8 @@ describe('idle pack index maintenance', () => {
     const options = args('Ubuntu')
     await maintainRepoPackIndex(options)
     expect(opendirMock).toHaveBeenCalledWith(
-      String.raw`\\wsl.localhost\Ubuntu\repo\.git\objects\pack`
+      String.raw`\\wsl.localhost\Ubuntu\repo\.git\objects\pack`,
+      expect.anything()
     )
     expect(gitExecFileAsyncMock).toHaveBeenLastCalledWith(
       ['multi-pack-index', 'write'],

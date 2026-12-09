@@ -17,6 +17,7 @@ import { worktreeCheckoutExists } from '../worktree-removal-table'
 import type * as WorktreeRemovalModule from '../git/worktree-removal'
 import type * as WorktreeRemovalTable from '../worktree-removal-table'
 import type * as WorktreeRemovalLeftover from '../worktree-removal-leftover'
+import * as localWorktreeFilesystem from '../local-worktree-filesystem'
 import {
   _resetPendingWorktreeRemovalsForTests,
   _settlePendingWorktreeRemovalsForTests,
@@ -121,6 +122,8 @@ vi.mock('../worktree-removal-leftover', async (importOriginal) => ({
 
 const featureId = 'repo-1::/workspace/feature-wt'
 const GIT_ERROR = "error: failed to delete '/workspace/feature-wt': Operation not permitted"
+const FOLLOW_UP_DELETE_ERROR =
+  "EPERM: operation not permitted, unlink '/workspace/feature-wt/locked'"
 
 function remove(args: Record<string, unknown>): Promise<RemoveWorktreeResult> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktrees:remove resolves a RemoveWorktreeResult.
@@ -187,14 +190,21 @@ describe('a failed delete Git no longer registers, over desktop IPC', () => {
       throw new Error(GIT_ERROR)
     })
 
-    await expect(remove({ worktreeId: featureId })).rejects.toThrow(/Operation not permitted/)
+    const removePath = vi
+      .spyOn(localWorktreeFilesystem, 'removeLocalWorktreePath')
+      .mockRejectedValueOnce(new Error(FOLLOW_UP_DELETE_ERROR))
+    try {
+      await expect(remove({ worktreeId: featureId })).rejects.toThrow(FOLLOW_UP_DELETE_ERROR)
+    } finally {
+      removePath.mockRestore()
+    }
     await _settlePendingWorktreeRemovalsForTests()
 
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['remote', 'remove', pushTarget.remoteName], {
       cwd: '/workspace/repo'
     })
     expect(await listFeature()).toMatchObject({
-      removalError: expect.stringMatching(/Operation not permitted/)
+      removalError: expect.stringContaining(FOLLOW_UP_DELETE_ERROR)
     })
   })
 
@@ -237,7 +247,7 @@ describe('a failed delete Git no longer registers, over desktop IPC', () => {
       '/workspace/feature-wt',
       { name: 'feature', head: 'feature' },
       expect.any(Function),
-      {}
+      { deleteBranch: true }
     )
     expect(killAllProcessesForWorktreeMock).toHaveBeenCalledWith(
       featureId,

@@ -34,6 +34,7 @@ function baseProofResponses(
         'rev-parse --verify --quiet target^{tree}': 'target-tree\n',
         'rev-list --right-only --merges --count target...refs/heads/feature/test': '1\n',
         'merge-base target refs/heads/feature/test': 'base\n',
+        'diff --name-only base refs/heads/feature/test': 'work.txt\n',
         'diff base refs/heads/feature/test': 'branch-diff',
         'rev-list --ancestry-path --max-count=201 base..target': 'squash\n',
         'show --no-show-signature --format= squash': 'squash-diff',
@@ -54,21 +55,31 @@ describe('refreshBranchCleanupTargetRefs', () => {
       if (args[0] === 'remote') {
         return { stdout: 'origin\nfoo\nfoo/bar\n' }
       }
+      const name = args[2]?.slice('remote.'.length, -'.fetch'.length)
+      if (args[0] === 'config' && name) {
+        return { stdout: `+refs/heads/*:refs/remotes/${name}/*\n` }
+      }
       return { stdout: '' }
     })
 
-    await refreshBranchCleanupTargetRefs(runGit, [
+    const targetRefs = [
       'refs/remotes/origin/main',
       'refs/remotes/foo/bar/feature',
-      'refs/remotes/foo/bar/another',
-      'HEAD'
+      'refs/remotes/foo/bar/another'
+    ]
+    await expect(refreshBranchCleanupTargetRefs(runGit, [...targetRefs, 'HEAD'])).resolves.toEqual(
+      targetRefs
+    )
+    expect(runGit.mock.calls.map(([args]) => args)).toContainEqual([
+      'fetch',
+      '--no-tags',
+      '--no-prune',
+      '--refmap=',
+      'foo/bar',
+      '+refs/heads/feature:refs/remotes/foo/bar/feature',
+      '+refs/heads/another:refs/remotes/foo/bar/another'
     ])
-
-    expect(runGit.mock.calls.map((call) => call[0])).toEqual([
-      ['remote'],
-      ['fetch', '--prune', 'origin'],
-      ['fetch', '--prune', 'foo/bar']
-    ])
+    expect(runGit.mock.calls.filter(([args]) => args[0] === 'fetch')).toHaveLength(2)
   })
 
   it('keeps cleanup non-fatal when listing or fetching remotes fails', async () => {
@@ -76,18 +87,34 @@ describe('refreshBranchCleanupTargetRefs', () => {
 
     await expect(
       refreshBranchCleanupTargetRefs(remoteListFails, ['refs/remotes/origin/main'])
-    ).resolves.toBeUndefined()
+    ).resolves.toEqual([])
 
     const fetchFails = vi.fn<GitBranchCleanupExec>(async (args) => {
       if (args[0] === 'remote') {
         return { stdout: 'origin\n' }
+      }
+      if (args[0] === 'config') {
+        return { stdout: '+refs/heads/*:refs/remotes/origin/*\n' }
       }
       throw new Error('offline')
     })
 
     await expect(
       refreshBranchCleanupTargetRefs(fetchFails, ['refs/remotes/origin/main'])
-    ).resolves.toBeUndefined()
+    ).resolves.toEqual([])
+  })
+
+  it('does not accept stale targets excluded by the current fetch mapping', async () => {
+    const runGit = vi.fn<GitBranchCleanupExec>(async (args) => ({
+      stdout:
+        args[0] === 'remote'
+          ? 'origin\n'
+          : '+refs/heads/*:refs/remotes/origin/*\n^refs/heads/main\n'
+    }))
+    await expect(
+      refreshBranchCleanupTargetRefs(runGit, ['refs/remotes/origin/main'])
+    ).resolves.toEqual([])
+    expect(runGit.mock.calls.find(([args]) => args[0] === 'fetch')).toBeUndefined()
   })
 })
 
@@ -272,6 +299,8 @@ describe('branchHasNoUnmergedChangesWithLazyTargetRefresh', () => {
       const stdout =
         {
           'rev-parse --verify --quiet HEAD^{commit}': 'local-target\n',
+          'merge-base local-target refs/heads/feature/test': 'common\n',
+          'diff --name-only common refs/heads/feature/test': 'work.txt\n',
           'merge-tree --write-tree local-target refs/heads/feature/test': 'local-tree\n',
           'rev-parse --verify --quiet local-target^{tree}': 'local-tree\n'
         }[command] ?? ''
@@ -297,7 +326,10 @@ describe('branchHasNoUnmergedChangesWithLazyTargetRefresh', () => {
       if (command === 'remote') {
         return { stdout: 'origin\n' }
       }
-      if (command === 'fetch --prune origin') {
+      if (command === 'config --get-all remote.origin.fetch') {
+        return { stdout: '+refs/heads/*:refs/remotes/origin/*\n' }
+      }
+      if (args[0] === 'fetch') {
         refreshed = true
         return { stdout: '' }
       }
@@ -309,6 +341,12 @@ describe('branchHasNoUnmergedChangesWithLazyTargetRefresh', () => {
       }
       if (command === 'rev-parse --verify --quiet HEAD^{commit}') {
         return { stdout: 'local-target\n' }
+      }
+      if (command === 'merge-base remote-target refs/heads/feature/test') {
+        return { stdout: 'common\n' }
+      }
+      if (command === 'diff --name-only common refs/heads/feature/test') {
+        return { stdout: 'work.txt\n' }
       }
       if (command === 'merge-tree --write-tree remote-target refs/heads/feature/test') {
         return { stdout: refreshed ? 'changed-tree\n' : 'remote-tree\n' }
@@ -334,6 +372,13 @@ describe('branchHasNoUnmergedChangesWithLazyTargetRefresh', () => {
       )
     ).resolves.toBe(false)
 
-    expect(runGit.mock.calls.map(([args]) => args)).toContainEqual(['fetch', '--prune', 'origin'])
+    expect(runGit.mock.calls.map(([args]) => args)).toContainEqual([
+      'fetch',
+      '--no-tags',
+      '--no-prune',
+      '--refmap=',
+      'origin',
+      '+refs/heads/main:refs/remotes/origin/main'
+    ])
   })
 })

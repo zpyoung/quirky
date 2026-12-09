@@ -11,6 +11,7 @@ import { canonicalWorktreePath } from './worktree-path-comparison'
 import type { GitWorktreeExecOptions } from './worktree-operation-options'
 import { WORKTREE_LIST_TIMEOUT_MS } from './worktree-operation-options'
 import { resolveGitAdmissionTier } from './command-runner/git-operation-executor'
+import { assertRegisteredWorktreeCatalogRoot } from './registered-worktree-catalog'
 
 // Why: share concurrent raw `git worktree list --porcelain` scans across every scan kind and every
 // caller's AbortSignal.
@@ -170,7 +171,12 @@ export async function listWorktreesSharedStrictAllowingTrueEmpty(
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
   try {
-    return await listWorktreesSharedStrict(repoPath, options)
+    const worktrees = filterVisibleWorktrees(
+      await readSharedRawWorktreeGraph(repoPath, options),
+      options
+    )
+    await assertRegisteredWorktreeCatalogRoot(repoPath, worktrees, options)
+    return annotateSparseCheckoutStatus(repoPath, worktrees, options)
   } catch (err) {
     if (options.signal?.aborted) {
       throw err

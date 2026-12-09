@@ -14,6 +14,7 @@ import {
 import type { RuntimeStore } from './runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fetch-controller'
+import { staleRemoteTrackingBaseWarning } from './runtime-remote-fetch-controller'
 import type { RuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
 import { isGeneratedWorktreeCreateName } from '../worktree-create-candidates'
 import {
@@ -27,8 +28,7 @@ import {
 import type { WorktreeCreateTimingRecorder } from '../worktree-create-timing'
 
 export type RuntimeLocalBaseRefRefresh = {
-  /** Awaits the deferred refresh started before naming, if any. */
-  finish: () => Promise<void>
+  finish: (checkoutExistingBranch: boolean) => Promise<string | undefined>
 }
 
 // Why: the deferred refresh can change neither the base nor the name, so start it before naming
@@ -55,9 +55,12 @@ export function startRuntimeLocalBaseRefRefresh(args: {
     // Why: naming can throw before finish() awaits the refresh.
     void refresh.catch(() => undefined)
     return {
-      finish: async () => {
-        await args.timing.time('refresh_base_ref', () => refresh)
-      }
+      finish: async (checkoutExistingBranch) =>
+        staleRemoteTrackingBaseWarning(
+          await args.timing.time('refresh_base_ref', () => refresh),
+          remoteTrackingBase,
+          checkoutExistingBranch
+        )
     }
   }
   if (deferredRefresh === 'origin') {
@@ -68,10 +71,11 @@ export function startRuntimeLocalBaseRefRefresh(args: {
         try {
           await args.timing.time('refresh_base_ref', () => originFetch)
         } catch {}
+        return undefined
       }
     }
   }
-  return { finish: async () => {} }
+  return { finish: async () => undefined }
 }
 
 export async function createRuntimeLocalGitWorktree(args: {
@@ -99,9 +103,10 @@ export async function createRuntimeLocalGitWorktree(args: {
   configuredPushTarget?: GitPushTarget
   created: GitWorktreeInfo
   addResult: AddWorktreeResult
+  staleBaseWarning?: string
 }> {
   const { baseBranch, remoteTrackingBase } = args.base
-  await args.baseRefRefresh.finish()
+  const staleBaseWarning = await args.baseRefRefresh.finish(args.checkoutExistingBranch)
   const sparseDirectories = args.request.sparseCheckout
     ? normalizeSparseDirectories(args.request.sparseCheckout.directories)
     : []
@@ -125,6 +130,9 @@ export async function createRuntimeLocalGitWorktree(args: {
   }
   const addOptions: AddWorktreeOptions = {
     ...preparedWorktreeOptions,
+    ...(args.request.branchIntent === 'reuse' && !args.checkoutExistingBranch
+      ? { trackRemoteBranch: true }
+      : {}),
     ...(args.checkoutExistingBranch ? { checkoutExistingBranch: true } : {})
   }
   const shouldRetireGeneratedName =
@@ -134,7 +142,11 @@ export async function createRuntimeLocalGitWorktree(args: {
   let addResult: AddWorktreeResult
   try {
     addResult = await args.timing.time('git_worktree_add', async () => {
-      if (sparseDirectories.length > 0 || args.checkoutExistingBranch) {
+      if (
+        sparseDirectories.length > 0 ||
+        args.checkoutExistingBranch ||
+        args.request.branchIntent === 'reuse'
+      ) {
         args.timing.recordPreparedCheckout({
           status: 'miss',
           reason: sparseDirectories.length > 0 ? 'sparse_checkout' : 'checkout_existing_branch'
@@ -235,6 +247,7 @@ export async function createRuntimeLocalGitWorktree(args: {
     sparseDirectories,
     ...(configuredPushTarget ? { configuredPushTarget } : {}),
     created,
-    addResult
+    addResult,
+    ...(staleBaseWarning ? { staleBaseWarning } : {})
   }
 }

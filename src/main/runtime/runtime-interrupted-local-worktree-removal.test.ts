@@ -366,7 +366,11 @@ describe('finishing an interrupted worktree removal after a restart', () => {
     expect(remember).toHaveBeenCalledWith(
       `repo-1::${worktreePath}`,
       undefined,
-      { preservedBranch: { branchName: 'feature', head } },
+      {
+        branchDeleted: false,
+        branchDeleteOutcome: 'preserved',
+        preservedBranch: { branchName: 'feature', head }
+      },
       head,
       undefined
     )

@@ -20,7 +20,7 @@ import { useWorktreeDragRuntime } from '../drag/use-runtime'
 import { useWorktreeDragSession } from '../drag/use-session'
 import { useWorktreeDocumentDrop } from '../drag/use-document-drop'
 import { useWorktreeLineageDropCommit } from '../drag/use-lineage-drop-commit'
-import { useWorktreeListKeyboardNavigation } from '../navigation/use-keyboard'
+import { useWorktreeListKeyboardNavigation, withKeyboardPreview } from '../navigation/use-keyboard'
 import { useWorktreeListVirtualizer } from './use-virtualizer'
 import { useWindowWorkspaceView } from '../../workspace-views/workspace-view-state'
 import { useAutoCardLayout } from './use-auto-card-layout'
@@ -34,6 +34,8 @@ import { useWorktreeGroupMembershipDrag } from '../../fork-worktree-groups/use-w
 import { EMPTY_PROJECT_GROUPS, type VirtualizedWorktreeViewportProps } from './viewport-props'
 import { useWorktreeDropCommitContext } from '../drag/use-drop-commit-context'
 import { buildWorktreeVirtualRowContext } from './virtual-row-context'
+import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
+import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/worktree-visibility-defaults-by-host'
 import { renderWorktreeVirtualRow } from '../rows/virtual-row-dispatch'
 
 const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
@@ -89,6 +91,43 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     ]
   )
   const newCardStyle = settings?.experimentalNewWorktreeCardStyle === true
+  const {
+    handleOpenRepoSettings,
+    handleOpenProjectIssues,
+    handleOpenWorktreeVisibility,
+    handleCreateGroupFromRepo,
+    handleMoveProjectToGroup,
+    handleRemoveProjectFromGroup,
+    handleRemoveProject,
+    handleCreateForRepo
+  } = props
+  // Why stable: a new object re-renders every project header's menu tree on each workspace switch.
+  const projectActions = useMemo<RepoHeaderProjectActions>(
+    () => ({
+      getWorktreeVisibilityDefaults: (repo) =>
+        getRepoOwnerWorktreeVisibilityDefaults(repo, settings, worktreeVisibilityDefaultsByHost),
+      onOpenRepoSettings: handleOpenRepoSettings,
+      onOpenProjectIssues: handleOpenProjectIssues,
+      onOpenWorktreeVisibility: handleOpenWorktreeVisibility,
+      onCreateGroupFromRepo: handleCreateGroupFromRepo,
+      onMoveProjectToGroup: handleMoveProjectToGroup,
+      onRemoveProjectFromGroup: handleRemoveProjectFromGroup,
+      onRemoveProject: handleRemoveProject,
+      onCreateForRepo: handleCreateForRepo
+    }),
+    [
+      settings,
+      worktreeVisibilityDefaultsByHost,
+      handleOpenRepoSettings,
+      handleOpenProjectIssues,
+      handleOpenWorktreeVisibility,
+      handleCreateGroupFromRepo,
+      handleMoveProjectToGroup,
+      handleRemoveProjectFromGroup,
+      handleRemoveProject,
+      handleCreateForRepo
+    ]
+  )
 
   const reveal = useSidebarRevealHighlight()
   const scrollSuppression = useWorktreeSidebarScrollSuppression(scrollRef)
@@ -232,7 +271,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     toggleGroup
   })
 
-  const { handleContainerKeyDown } = useWorktreeListKeyboardNavigation({
+  const { handleContainerKeyDown, keyboardPreview } = useWorktreeListKeyboardNavigation({
     rows,
     renderRows,
     activeWorktreeId,
@@ -346,14 +385,18 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     markScrollMovement()
   }, [markScrollMovement])
 
+  const rowProps = useMemo(
+    () => withKeyboardPreview(props, keyboardPreview),
+    [keyboardPreview, props]
+  )
   const rowContext = buildWorktreeVirtualRowContext({
-    props,
+    props: rowProps,
     renderRows,
     firstHeaderIndex,
     virtualization,
     measureVirtualRowElement,
     settings,
-    worktreeVisibilityDefaultsByHost,
+    projectActions,
     getRepoSshGate,
     newCardStyle,
     folderBackedProjectGroupIds,
@@ -390,8 +433,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
           aria-orientation="vertical"
           aria-multiselectable="true"
           aria-activedescendant={getActiveDescendantOptionId({
-            activeWorktreeId,
-            activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
+            activeWorktreeId: rowProps.activeWorktreeId,
+            activeWorkspaceExecutionHostId: rowProps.activeWorkspaceExecutionHostId,
             primaryActiveRowKey: primaryActive.primaryActiveWorktreeRow?.rowKey,
             pinnedDisplayPolicy,
             renderRows,

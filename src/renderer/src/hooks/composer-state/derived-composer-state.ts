@@ -120,8 +120,8 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
   const currentYamlHooks = checkedHooksContextKey === selectedRepoHookContextKey ? yamlHooks : null
 
   const setupConfig = useMemo(
-    () => (selectedRepoIsGit ? getSetupConfig(selectedRepo, currentYamlHooks) : null),
-    [currentYamlHooks, selectedRepo, selectedRepoIsGit]
+    () => getSetupConfig(selectedRepo, currentYamlHooks),
+    [currentYamlHooks, selectedRepo]
   )
 
   const setupPolicy: SetupRunPolicy = selectedRepo?.hookSettings?.setupRunPolicy ?? 'run-by-default'
@@ -139,11 +139,9 @@ export function useDerivedComposerState(input: DerivedComposerStateInput) {
         : 'skip')
 
   const isSetupCheckPending =
-    selectedRepoIsGit &&
-    Boolean(selectedRepoHookContextKey) &&
-    checkedHooksContextKey !== selectedRepoHookContextKey
+    Boolean(selectedRepoHookContextKey) && checkedHooksContextKey !== selectedRepoHookContextKey
 
-  const shouldWaitForSetupCheck = Boolean(selectedRepo) && selectedRepoIsGit && isSetupCheckPending
+  const shouldWaitForSetupCheck = Boolean(selectedRepo) && isSetupCheckPending
 
   // Why: blank name with no other seed → globally-unique creature name so workspaces don't collide across repos or on a literal default.
   // Retired names are excluded too, so a recreated workspace never reuses a deleted one's path.
