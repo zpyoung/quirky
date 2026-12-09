@@ -10,6 +10,7 @@ import {
   IPYNB_CODE_CELL_PREVIEW_MAX_LINES,
   getIpynbCodeCellPreviewLines
 } from './ipynb-code-cell-lines'
+import { installIpynbSelectionScroll } from './ipynb-selection-scroll'
 import type { IpynbCell } from './ipynb-parse'
 import { MarkdownPreviewBody } from './MarkdownPreviewBody'
 import { useMonacoColorizedLines } from './MonacoCodeExcerpt'
@@ -244,6 +245,7 @@ function IpynbSourceEditor({
       scrollbar: { alwaysConsumeMouseWheel: false },
       wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
+    installIpynbSelectionScroll(editorInstance, container)
     editorRef.current = editorInstance
     const maxHeight = IPYNB_CODE_CELL_PREVIEW_MAX_LINES * lineHeight
     // Monaco can add the horizontal scrollbar after measuring lines late; reserve it so that height change cannot end a drag.
