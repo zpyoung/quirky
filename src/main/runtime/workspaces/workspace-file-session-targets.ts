@@ -28,6 +28,7 @@ import {
 import { createMarkdownTabDiskHost } from '../markdown-tab-disk-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import type { GitScmOperation, GitScmReply, GitScmTarget } from '../../../shared/git-graph-types'
+import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { createLocalGitProvider } from '../../providers/local-git-provider'
 import { localGitOptionsForTarget, requireRuntimeGitProvider } from '../runtime-git-command-target'
 import {
@@ -276,13 +277,24 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
         throw new Error('Select a folder workspace for this Source Control action.')
       }
       const target = await this.resolveRuntimeGitTarget(scope.worktree)
-      return runRuntimeScmOperation(
+      const result = await runRuntimeScmOperation(
         target.worktree.path,
         requireRuntimeGitProvider(target),
         command,
         { ...localGitOptionsForTarget(target), signal },
         maxContentBytes
       )
+      if (command.kind === 'switch') {
+        // An explicitly selected branch is not a disposable branch created for this workspace.
+        this.requireStore().setWorktreeMeta(
+          hostWorktreeTarget({ id: target.worktree.id, hostId: target.executionHostId }),
+          { preserveBranchOnDelete: true }
+        )
+      }
+      if (command.kind === 'switch' || command.kind === 'commit-action') {
+        this.notifyBranchRenamed(target.worktree.repoId)
+      }
+      return result
     }
     const store = this.requireStore()
     if (command.kind === 'repositories') {
