@@ -117,6 +117,8 @@ export type RuntimeStore = {
     agentWorkspaceTrustEnabled?: GlobalSettings['agentWorkspaceTrustEnabled']
     codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
     nestedWorkerMaxDepth?: GlobalSettings['nestedWorkerMaxDepth']
+    orchestrationHeartbeatsEnabled?: GlobalSettings['orchestrationHeartbeatsEnabled']
+    orchestrationHeartbeatIntervalMinutes?: GlobalSettings['orchestrationHeartbeatIntervalMinutes']
     consultPeers?: GlobalSettings['consultPeers']
     consultBudgetPerMessage?: GlobalSettings['consultBudgetPerMessage']
     debateDefaultRounds?: GlobalSettings['debateDefaultRounds']

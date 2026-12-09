@@ -48,7 +48,7 @@ export function buildOrchestratorPreamble(input: {
       : '- Open draft PRs only. You must never merge a PR or mark one ready for review.',
     "- Keep direct file edits inside your folder. Changes to any other workspace need the user's approval.",
     '- A worker start waiting on that approval stays open in Needs You after your command gives up. Re-run the same command to rejoin it rather than changing it; an `approval-answered` signal tells you when the user answers.',
-    "- Quirky also wakes you with `worker-quiet` when a worker has sent no heartbeat or worker_done for 15 minutes, and `settings-changed` when the user changes what you may do. Check a quiet worker's terminal before assuming it is working.",
+    "- Quirky also wakes you with `worker-quiet` when a worker has sent no heartbeat or worker_done for three heartbeat intervals (15 minutes by default), and `settings-changed` when the user changes what you may do. Check a quiet worker's terminal before assuming it is working.",
     '',
     'How to run the work:',
     "- Before fanning out, publish the contract or skeleton the workers build against (types, RPC shapes, file layout) and have later workers start from it, so parallel work doesn't diverge.",

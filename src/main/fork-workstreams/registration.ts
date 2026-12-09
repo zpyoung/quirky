@@ -384,7 +384,8 @@ function createWorkstreamPorts(
         .getOrchestrationDb()
         .getStaleDispatches(sinceIso)
         .filter((row) => row.run_id === runId)
-        .map((row) => ({ dispatchId: row.id, handle: row.assignee_handle }))
+        .map((row) => ({ dispatchId: row.id, handle: row.assignee_handle })),
+    heartbeatIntervalMinutes: () => runtime.getOrchestrationHeartbeatMinutes()
   }
 }
 

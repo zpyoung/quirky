@@ -94,6 +94,8 @@ export type WorkstreamPorts = {
   /** Dispatches of the Run whose terminal worker is parked on a prompt that needs a human. */
   terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
   quietWorkers?(runId: string, sinceIso: string): QuietWorker[]
+  /** Minutes between the heartbeats dispatched workers are told to send, or null when they are off. */
+  heartbeatIntervalMinutes?(): number | null
   rollup?(workstream: Workstream): WorkstreamRollup
 }
 
@@ -217,6 +219,8 @@ export type WorkstreamSupervisorDeps = {
   terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
   /** Dispatched workers on the Run with no heartbeat, and no dispatch, since `sinceIso`. */
   quietWorkers?(runId: string, sinceIso: string): QuietWorker[]
+  /** Minutes between the heartbeats dispatched workers are told to send, or null when they are off. */
+  heartbeatIntervalMinutes?(): number | null
   /** Whether a member's workspace is still on its host; `'unverified'` when the host could not say. */
   memberExists?(member: Member): Promise<boolean | 'unverified'>
   isShuttingDown(): boolean

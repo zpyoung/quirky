@@ -6,12 +6,23 @@ import {
   getNestedWorkerDepthSearchKeywords,
   getNestedWorkerDepthTitle
 } from './nested-worker-depth-copy'
+import {
+  getOrchestrationHeartbeatDescription,
+  getOrchestrationHeartbeatSearchKeywords,
+  getOrchestrationHeartbeatTitle
+} from './orchestration-heartbeat-copy'
 
 type OrchestrationPaneSearchOptions = {
-  includeNestedWorkerDepth?: boolean
+  includeLocalRuntimeSettings?: boolean
 }
 
 const NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID = 'nested-worker-depth'
+const HEARTBEAT_SEARCH_ENTRY_ID = 'worker-heartbeats'
+// Both live in the desktop's own settings store, so a paired web client hides them.
+const LOCAL_RUNTIME_SEARCH_ENTRY_IDS: ReadonlySet<string> = new Set([
+  NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID,
+  HEARTBEAT_SEARCH_ENTRY_ID
+])
 
 const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
   {
@@ -85,16 +96,22 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
     title: getNestedWorkerDepthTitle(),
     description: getNestedWorkerDepthDescription(),
     keywords: getNestedWorkerDepthSearchKeywords()
+  },
+  {
+    id: HEARTBEAT_SEARCH_ENTRY_ID,
+    title: getOrchestrationHeartbeatTitle(),
+    description: getOrchestrationHeartbeatDescription(),
+    keywords: getOrchestrationHeartbeatSearchKeywords()
   }
 ])
 
 export function getOrchestrationPaneSearchEntries({
-  includeNestedWorkerDepth = true
+  includeLocalRuntimeSettings = true
 }: OrchestrationPaneSearchOptions = {}) {
   const entries = getAllOrchestrationPaneSearchEntries()
-  return includeNestedWorkerDepth
+  return includeLocalRuntimeSettings
     ? entries
     : entries.filter(
-        (entry) => !('id' in entry) || entry.id !== NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID
+        (entry) => !('id' in entry) || !entry.id || !LOCAL_RUNTIME_SEARCH_ENTRY_IDS.has(entry.id)
       )
 }

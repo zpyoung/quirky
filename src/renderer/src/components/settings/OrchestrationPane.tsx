@@ -20,6 +20,7 @@ import { buildSkillCommandForRuntime } from './CliSkillRuntimeSetup'
 import { OrchestrationSkillAgentCoverage } from './OrchestrationSkillAgentCoverage'
 import { SkillUsageExamplesSection } from './SkillUsageExamplesSection'
 import { OrchestrationSkillPromptDialog } from './OrchestrationSkillPromptDialog'
+import { OrchestrationHeartbeatSetting } from './OrchestrationHeartbeatSetting'
 import { translate } from '@/i18n/i18n'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { resolveNestedWorkerMaxDepth } from '../../../../shared/nested-worker-depth'
@@ -52,9 +53,9 @@ export function OrchestrationPane({
   updateSettings
 }: OrchestrationPaneProps): React.JSX.Element {
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const showNestedWorkerDepth = !isPairedWebClientWindow()
+  const showLocalRuntimeSettings = !isPairedWebClientWindow()
   const searchEntries = getOrchestrationPaneSearchEntries({
-    includeNestedWorkerDepth: showNestedWorkerDepth
+    includeLocalRuntimeSettings: showLocalRuntimeSettings
   })
   const showOrchestration = matchesSettingsSearch(searchQuery, searchEntries)
   const [skillPromptOpen, setSkillPromptOpen] = useState(false)
@@ -156,7 +157,7 @@ export function OrchestrationPane({
         }
       />
 
-      {showNestedWorkerDepth ? (
+      {showLocalRuntimeSettings ? (
         <NumberField
           label={getNestedWorkerDepthTitle()}
           description={getNestedWorkerDepthDescription()}
@@ -167,6 +168,10 @@ export function OrchestrationPane({
             void updateSettings({ nestedWorkerMaxDepth })
           }}
         />
+      ) : null}
+
+      {showLocalRuntimeSettings ? (
+        <OrchestrationHeartbeatSetting settings={settings} updateSettings={updateSettings} />
       ) : null}
 
       <OrchestrationSkillPromptDialog

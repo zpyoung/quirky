@@ -169,6 +169,8 @@ export function buildDefaultSettings(args: {
     showAutomationsButton: true,
     artifactsEnabled: true,
     nestedWorkerMaxDepth: 1,
+    orchestrationHeartbeatsEnabled: true,
+    orchestrationHeartbeatIntervalMinutes: 5,
     consultPeers: [],
     consultBudgetPerMessage: CONSULT_BUDGET_PER_MESSAGE_DEFAULT,
     debateDefaultRounds: DEBATE_DEFAULT_ROUNDS_DEFAULT,

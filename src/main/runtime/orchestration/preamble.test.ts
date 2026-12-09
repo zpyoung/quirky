@@ -11,6 +11,7 @@ function baseParams(overrides: Partial<Parameters<typeof buildDispatchPreamble>[
     taskSpec: 'Implement the login form',
     coordinatorHandle: 'term_coord',
     workerHandle: 'term_worker',
+    heartbeatIntervalMinutes: 5,
     ...overrides
   }
 }
@@ -160,6 +161,7 @@ describe('buildDispatchPreamble', () => {
       taskSpec: 'do stuff',
       coordinatorHandle: 'term_c',
       workerHandle: 'term_w',
+      heartbeatIntervalMinutes: 5,
       baseDrift: {
         base: 'origin/main',
         behind: 7,
@@ -183,6 +185,7 @@ describe('buildDispatchPreamble', () => {
       taskSpec: 'do stuff',
       coordinatorHandle: 'term_c',
       workerHandle: 'term_w',
+      heartbeatIntervalMinutes: 5,
       baseDrift: {
         base: 'origin/main',
         behind: 0,
@@ -201,6 +204,7 @@ describe('buildDispatchPreamble', () => {
       taskSpec: 'do stuff',
       coordinatorHandle: 'term_c',
       workerHandle: 'term_w',
+      heartbeatIntervalMinutes: 5,
       baseDrift: {
         base: 'origin/main',
         behind: 3,
@@ -224,7 +228,8 @@ describe('buildDispatchPreamble', () => {
       dispatchId: 'ctx_SNAP',
       taskSpec: 'TASK_BODY',
       coordinatorHandle: 'term_COORD',
-      workerHandle: 'term_WORKER'
+      workerHandle: 'term_WORKER',
+      heartbeatIntervalMinutes: 5
     })
     expect(result).toMatchSnapshot()
   })
@@ -235,9 +240,23 @@ describe('buildDispatchPreamble', () => {
       dispatchId: 'ctx_SNAP',
       taskSpec: 'TASK_BODY',
       coordinatorHandle: 'quirky_session_id:COORD',
-      workerHandle: 'quirky_session_id:WORKER'
+      workerHandle: 'quirky_session_id:WORKER',
+      heartbeatIntervalMinutes: 5
     })
     expect(result).toMatchSnapshot()
+  })
+})
+
+describe('heartbeat section', () => {
+  it('never mentions heartbeats when the user turned them off', () => {
+    const result = buildDispatchPreamble(baseParams({ heartbeatIntervalMinutes: null }))
+    expect(result).not.toMatch(/heartbeat/i)
+    expect(cliFence(result)).toContain('orchestration ask')
+  })
+
+  it('tells the worker the heartbeat interval the user chose', () => {
+    const result = buildDispatchPreamble(baseParams({ heartbeatIntervalMinutes: 15 }))
+    expect(result).toContain('# Send a heartbeat every 15 minutes')
   })
 })
 
@@ -247,7 +266,8 @@ describe('sub-dispatch section', () => {
     dispatchId: 'ctx_1',
     taskSpec: 'do the thing',
     coordinatorHandle: 'term_coord',
-    workerHandle: 'term_worker'
+    workerHandle: 'term_worker',
+    heartbeatIntervalMinutes: 5
   }
 
   it('is omitted explicitly when nesting is disallowed', () => {

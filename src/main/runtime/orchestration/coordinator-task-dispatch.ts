@@ -13,15 +13,21 @@ import { isAgentPromptStalledError } from '../agent-prompt-submission-verificati
 /** `dispatched-unobserved`: the preamble landed but the worker's turn start was never observed. */
 export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
 
-// Why: 10 min = documented heartbeat cadence (5 min) × 2, so one missed heartbeat is the earliest a dispatch can look stale.
-const HUNG_THRESHOLD_MS = 10 * 60 * 1000
-
 // Why: warn only, never auto-fail — a false positive (slow but correct worker) costs more than a false negative (hung worker holding a slot); see R6 of DESIGN_DOC_PREAMBLE_FIX.md.
-export function warnStaleDispatches(db: OrchestrationDb, onLog: (msg: string) => void): void {
-  const thresholdIso = new Date(Date.now() - HUNG_THRESHOLD_MS).toISOString()
+export function warnStaleDispatches(
+  db: OrchestrationDb,
+  onLog: (msg: string) => void,
+  heartbeatIntervalMinutes: number | null
+): void {
+  // Workers told not to send heartbeats cannot miss one.
+  if (heartbeatIntervalMinutes === null) {
+    return
+  }
+  // Warn after two missed heartbeat periods.
+  const minutes = heartbeatIntervalMinutes * 2
+  const thresholdIso = new Date(Date.now() - minutes * 60 * 1000).toISOString()
   const stale = db.getStaleDispatches(thresholdIso)
   for (const ctx of stale) {
-    const minutes = Math.round(HUNG_THRESHOLD_MS / 60000)
     onLog(
       `Warning: worker ${ctx.assignee_handle ?? '<unknown>'} on task ${ctx.task_id} has not sent a heartbeat in ~${minutes} min (dispatch ${ctx.id})`
     )
@@ -73,6 +79,7 @@ export async function dispatchTaskToWorker(params: {
   // Why: the coordinator owns the failed-task list, so a circuit break is reported back instead of mutated here.
   onCircuitBroken: (taskId: string) => void
   nestedWorkerMaxDepth: number
+  heartbeatIntervalMinutes: number | null
 }): Promise<TaskDispatchResult> {
   const { db, runtime, task, targetHandle, baseDrift, onLog } = params
   // Why (§3.1): drift check runs before createDispatchContext so a refusal doesn't bump failure_count (carried forward as MAX in db.ts:301-306) and burn the circuit-breaker budget; the task stays `ready` and retries next tick.
@@ -117,6 +124,7 @@ export async function dispatchTaskToWorker(params: {
     taskId: task.id,
     dispatchId: dispatch.id,
     canDispatchSubWorkers: dispatch.depth < params.nestedWorkerMaxDepth,
+    heartbeatIntervalMinutes: params.heartbeatIntervalMinutes,
     // Why (§3.4): strippedSpec drops the allow-stale-base line so the worker doesn't read the infra flag as an instruction.
     taskSpec: strippedSpec,
     coordinatorHandle: params.coordinatorHandle,

@@ -58,6 +58,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     // become a second gate: resolving the caller's worktree is what lets a structured worker
     // dispatch sub-workers exactly like a PTY one.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
+    heartbeatIntervalMinutes: runtime.getOrchestrationHeartbeatMinutes(),
     taskId: args.taskId,
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
