@@ -66,7 +66,7 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
  * terminal. Nothing was delegated, so it is not a nesting parent. Rows written before v37 record
  * no creator and keep counting, which is the pre-v37 answer and fails closed.
  */
-function isSelfCreatedDispatch(row: DispatchContextRow): boolean {
+export function isSelfCreatedDispatch(row: DispatchContextRow): boolean {
   if (row.creator_pane_key && row.assignee_pane_key) {
     return isEquivalentPaneKey(row.creator_pane_key, row.assignee_pane_key)
   }
@@ -255,14 +255,27 @@ export function countLiveWorkstreamDispatches(db: OrchestrationDb, runId: string
 
 /**
  * Refuses a new worker when the Run's workstream is already at its worker cap. A Run outside any
- * workstream is never refused. Distinct from the nesting cap in resolveChildDispatchDepth.
+ * workstream is never refused. A helper, started by one of the Run's workers, is refused one slot
+ * early, so helpers can never take the last slot from the orchestrator's own worker starts.
+ * Distinct from the nesting cap in resolveChildDispatchDepth.
  */
-export function assertWorkstreamWorkerCapacity(db: OrchestrationDb, runId: string): void {
+export function assertWorkstreamWorkerCapacity(
+  db: OrchestrationDb,
+  runId: string,
+  { helper = false }: { helper?: boolean } = {}
+): void {
   const workstream = getWorkstreamWorkerHooks().workstreamForRun(runId)
   if (!workstream) {
     return
   }
   const live = countLiveWorkstreamDispatches(db, runId)
+  if (helper && live >= workstream.workerCap - 1) {
+    throw new OrchestrationError(
+      'workstream_worker_cap',
+      `This workstream allows ${workstream.workerCap} live workers and keeps one of them for its orchestrator, and ${live} are running, so a helper cannot start now. Finish the work yourself or wait for a worker to finish. No effects were applied.`,
+      { effectsApplied: false, workerCap: workstream.workerCap, liveWorkers: live }
+    )
+  }
   if (live >= workstream.workerCap) {
     throw new OrchestrationError(
       'workstream_worker_cap',

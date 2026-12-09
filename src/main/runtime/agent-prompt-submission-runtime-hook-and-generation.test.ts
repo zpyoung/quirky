@@ -419,7 +419,7 @@ describe('agent prompt submission runtime hook and generation cases', () => {
     })
   })
 
-  it('does not queue a replacement generation behind an obsolete submission', async () => {
+  it.each(['reset', 'exit'] as const)('retires pending %s', async (retirement) => {
     vi.useFakeTimers()
     let releaseFirst!: () => void
     let firstWriteReached!: () => void
@@ -442,13 +442,23 @@ describe('agent prompt submission runtime hook and generation cases', () => {
         await firstGate
       }
     })
+    const obsolete = expect(first).rejects.toThrow('terminal_handle_stale')
     await firstWrite
-    runtime.synchronizePtyOutputSequenceFromProvider(
-      'pty-prompt',
-      { value: 0, generation: 'reset' },
-      0
-    )
+    if (retirement === 'exit') {
+      runtime.onPtyExit('pty-prompt', 0)
+    } else {
+      runtime.synchronizePtyOutputSequenceFromProvider(
+        'pty-prompt',
+        { value: 0, generation: 'reset' },
+        0
+      )
+    }
 
+    await obsolete
+    if (retirement === 'exit') {
+      releaseFirst()
+      return
+    }
     const replacement = runtime.sendTerminalAgentPrompt(handle, 'replacement prompt', {
       inputKind: 'driving'
     })
@@ -457,17 +467,21 @@ describe('agent prompt submission runtime hook and generation cases', () => {
     expect(writes.some((data) => data.includes('replacement prompt'))).toBe(true)
 
     releaseFirst()
-    await expect(first).rejects.toThrow('terminal_handle_stale')
   })
 
-  it('does not close a partial paste after the PTY generation changes', async () => {
+  it.each(['generation', 'signal'] as const)('suffix stop %s', async (stop) => {
     const { runtime, handle, writes } = await createPromptRuntime(() => undefined)
     let writeChecks = 0
+    const controller = new AbortController()
 
     const submission = runtime.sendTerminalAgentPrompt(handle, 'x'.repeat(20_000), {
       inputKind: 'driving',
+      signal: controller.signal,
       beforeWrite: () => {
         writeChecks += 1
+        if (writeChecks === 2 && stop === 'signal') {
+          return controller.abort()
+        }
         if (writeChecks === 2) {
           runtime.synchronizePtyOutputSequenceFromProvider(
             'pty-prompt',
@@ -478,7 +492,9 @@ describe('agent prompt submission runtime hook and generation cases', () => {
       }
     })
 
-    await expect(submission).rejects.toThrow('terminal_handle_stale')
+    await expect(submission).rejects.toThrow(
+      stop === 'signal' ? 'request_aborted' : 'terminal_handle_stale'
+    )
     expect(writes).toHaveLength(1)
     expect(writes[0]).toContain(AGENT_PROMPT_BRACKETED_PASTE_END)
   })

@@ -100,6 +100,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Key id this host's claims are minted under. */
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
   /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
   resolveWorkspacePortBlock?: (workspaceId: string) => WorktreePortBlock | null
   resolveCodexCommand?: (options?: { pathEnv?: string | null; homePath?: string }) => string
@@ -388,6 +389,9 @@ async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.hasWorkingTerminalAgent
+      ? { hasWorkingTerminalAgent: deps.hasWorkingTerminalAgent }
+      : {}),
     logger: deps.logger,
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),

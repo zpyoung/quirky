@@ -27,6 +27,7 @@ import {
   readClaudeSettingsEffort
 } from './claude-structured-session-options'
 import { claudeExecutionObservations } from './claude-structured-execution-observations'
+import { claudePlanApprovalMode } from './claude-plan-approval-mode'
 import type {
   ClaudeAuthDiagnostic,
   ClaudeSession,
@@ -136,6 +137,7 @@ function applyClaudeInitializeFacts(session: ClaudeSession, facts: ClaudeInitial
   }
   session.fastModeDisabledReason ??= fastModeFacts.disabledReason
   session.capabilities = readClaudeCapabilities(session.capabilities, initialization, init?.message)
+  session.launchPermissionMode ??= init ? claudePlanApprovalMode(init.message) : undefined
   // A catalog frame that streamed in after publish is newer than the initialize answer.
   if (session.commands.commands === undefined) {
     session.commands = new ClaudeSlashCommandCatalog(init?.message, initialization)

@@ -196,6 +196,14 @@ export function isExpectedAgentProcess(
   )
 }
 
+/** Agents whose process names (quirky, acli, cn, vibe) also belong to ordinary tools. */
+export const GENERIC_PROCESS_NAME_AGENTS: ReadonlySet<TerminalAgent> = new Set([
+  'claude-agent-teams',
+  'rovo',
+  'continue',
+  'mistral-vibe'
+])
+
 export function recognizeAgentProcess(
   processName: string | null | undefined
 ): RecognizedAgentProcess | null {
