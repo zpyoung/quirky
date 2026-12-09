@@ -55,6 +55,8 @@ async function runUpdate(group: AgentCliUpdateGroup, row: AgentCliUpdate): Promi
     }),
     {
       id: `agent-cli-update:${group.key}:${row.agent}`,
+      // Keep Retry clear of the status-bar popover in the lower corner.
+      position: 'top-right',
       description: failureLabel(result.reason),
       ...(result.reason !== 'not_available'
         ? {
