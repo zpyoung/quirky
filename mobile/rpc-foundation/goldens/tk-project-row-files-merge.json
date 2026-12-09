@@ -9,6 +9,56 @@
       "ordinal": 16,
       "value": ""
     },
+    "11bce837958a": {
+      "name": "github.prFileContents#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.prFileContents"
+        },
+        {
+          "name": "params",
+          "value": {
+            "baseSha": "base-sha",
+            "headSha": "a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5",
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "prNumber": 2,
+            "prRepo": {
+              "host": "github.enterprise.test",
+              "owner": "owner",
+              "repo": "repo"
+            },
+            "repo": "id:repo-1",
+            "status": "modified"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 30000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "modified": "b",
+            "modifiedIsBinary": false,
+            "original": "a",
+            "originalIsBinary": false
+          }
+        }
+      }
+    },
     "12e05fa04fb0": {
       "contents": {
         "src/index.ts": {
@@ -70,12 +120,56 @@
       "ordinal": 22,
       "value": true
     },
+    "338a0d36bddb": {
+      "name": "github.prFileContents#1",
+      "ordinal": 5,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"github.prFileContents\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"path\":\"src/index.ts\",\"status\":\"modified\",\"headSha\":\"a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5\",\"baseSha\":\"base-sha\"}}"
+    },
     "383fbfbc5ed2": {
       "name": "projectMutating",
       "ordinal": 14,
       "value": false
     },
-    "38b1ba2dbd20": {
+    "3a279df97d13": {
+      "name": "prFileContents",
+      "ordinal": 6,
+      "value": {
+        "src/index.ts": {
+          "modified": "b",
+          "modifiedIsBinary": false,
+          "original": "a",
+          "originalIsBinary": false
+        }
+      }
+    },
+    "44c2e6541ebd": {
+      "name": "projectRowDetailError",
+      "ordinal": 9,
+      "value": ""
+    },
+    "56a2a300d457": {
+      "name": "error",
+      "ordinal": 23,
+      "value": ""
+    },
+    "6257568c133a": {
+      "name": "projectMutating",
+      "ordinal": 15,
+      "value": true
+    },
+    "662cbccd78cb": {
+      "name": "prFileLoadingPath",
+      "ordinal": 7,
+      "value": {
+        "$rpc": "null"
+      }
+    },
+    "6c768011d11e": {
+      "name": "github.mergePR#1",
+      "ordinal": 18,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"github.mergePR\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"method\":\"squash\",\"expectedHeadSha\":\"a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5\"}}"
+    },
+    "70d69fa28021": {
       "name": "github.mergePR#1",
       "ordinal": 17,
       "args": [
@@ -86,7 +180,7 @@
         {
           "name": "params",
           "value": {
-            "expectedHeadSha": "head-sha",
+            "expectedHeadSha": "a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5",
             "method": "squash",
             "prNumber": 2,
             "prRepo": {
@@ -117,61 +211,20 @@
         }
       }
     },
-    "3a279df97d13": {
-      "name": "prFileContents",
-      "ordinal": 6,
-      "value": {
-        "src/index.ts": {
-          "modified": "b",
-          "modifiedIsBinary": false,
-          "original": "a",
-          "originalIsBinary": false
-        }
-      }
-    },
-    "44c2e6541ebd": {
-      "name": "projectRowDetailError",
-      "ordinal": 9,
-      "value": ""
-    },
-    "56a2a300d457": {
-      "name": "error",
-      "ordinal": 23,
-      "value": ""
-    },
-    "6257568c133a": {
-      "name": "projectMutating",
-      "ordinal": 15,
-      "value": true
-    },
-    "62a79bf8d7aa": {
-      "name": "github.prFileContents#1",
-      "ordinal": 5,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"github.prFileContents\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"path\":\"src/index.ts\",\"status\":\"modified\",\"headSha\":\"head-sha\",\"baseSha\":\"base-sha\"}}"
-    },
-    "662cbccd78cb": {
-      "name": "prFileLoadingPath",
-      "ordinal": 7,
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "7851b73bc42c": {
-      "name": "github.prFileContents#1",
-      "ordinal": 4,
+    "7e44518eacf1": {
+      "name": "github.addPRReviewComment#1",
+      "ordinal": 10,
       "args": [
         {
           "name": "method",
-          "value": "github.prFileContents"
+          "value": "github.addPRReviewComment"
         },
         {
           "name": "params",
           "value": {
-            "baseSha": "base-sha",
-            "headSha": "head-sha",
-            "oldPath": {
-              "$rpc": "undefined"
-            },
+            "body": "a review comment",
+            "commitId": "a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5",
+            "line": 12,
             "path": "src/index.ts",
             "prNumber": 2,
             "prRepo": {
@@ -179,8 +232,7 @@
               "owner": "owner",
               "repo": "repo"
             },
-            "repo": "id:repo-1",
-            "status": "modified"
+            "repo": "id:repo-1"
           }
         },
         {
@@ -195,13 +247,18 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "id": "frame-1",
+          "id": "frame-2",
           "ok": true,
           "result": {
-            "modified": "b",
-            "modifiedIsBinary": false,
-            "original": "a",
-            "originalIsBinary": false
+            "comment": {
+              "author": "You",
+              "body": "a review comment",
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "id": 901,
+              "line": 12,
+              "path": "src/index.ts"
+            },
+            "ok": true
           }
         }
       }
@@ -216,50 +273,7 @@
       "ordinal": 33,
       "value": false
     },
-    "83849325358f": {
-      "name": "expandedPrFilePath",
-      "ordinal": 1,
-      "value": "src/index.ts"
-    },
-    "8476f11073be": {
-      "name": "github.updatePRState#1",
-      "ordinal": 30,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.updatePRState"
-        },
-        {
-          "name": "params",
-          "value": {
-            "prNumber": 12,
-            "repo": "id:repo-1",
-            "updates": {
-              "state": "closed"
-            }
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
-      }
-    },
-    "948edbfc0f6a": {
+    "82ca24de3361": {
       "name": "projectRowDetail",
       "ordinal": 13,
       "value": {
@@ -305,7 +319,7 @@
             "viewerViewedState": "UNVIEWED"
           }
         ],
-        "headSha": "head-sha",
+        "headSha": "a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5",
         "labels": ["bug"],
         "latestReviews": [],
         "provider": "github",
@@ -314,6 +328,49 @@
           "$rpc": "null"
         },
         "reviewRequests": []
+      }
+    },
+    "83849325358f": {
+      "name": "expandedPrFilePath",
+      "ordinal": 1,
+      "value": "src/index.ts"
+    },
+    "8476f11073be": {
+      "name": "github.updatePRState#1",
+      "ordinal": 30,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.updatePRState"
+        },
+        {
+          "name": "params",
+          "value": {
+            "prNumber": 12,
+            "repo": "id:repo-1",
+            "updates": {
+              "state": "closed"
+            }
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "ok": true
+          }
+        }
       }
     },
     "9bb57f30c113": {
@@ -364,11 +421,6 @@
         }
       }
     },
-    "a3442b7a919c": {
-      "name": "github.mergePR#1",
-      "ordinal": 18,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"github.mergePR\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"method\":\"squash\",\"expectedHeadSha\":\"head-sha\"}}"
-    },
     "aba945c58a7f": {
       "name": "projectMutating",
       "ordinal": 21,
@@ -378,6 +430,11 @@
       "name": "projectMutating",
       "ordinal": 8,
       "value": true
+    },
+    "b1e29beb4201": {
+      "name": "github.addPRReviewComment#1",
+      "ordinal": 11,
+      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"github.addPRReviewComment\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"commitId\":\"a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5\",\"path\":\"src/index.ts\",\"line\":12,\"body\":\"a review comment\"}}"
     },
     "b6bf910e70a4": {
       "name": "githubProjectTable",
@@ -443,63 +500,6 @@
       "name": "prFileCommentDrafts",
       "ordinal": 12,
       "value": {}
-    },
-    "c0706151fdcc": {
-      "name": "github.addPRReviewComment#1",
-      "ordinal": 11,
-      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"github.addPRReviewComment\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"commitId\":\"head-sha\",\"path\":\"src/index.ts\",\"line\":12,\"body\":\"a review comment\"}}"
-    },
-    "c24da637c6f9": {
-      "name": "github.addPRReviewComment#1",
-      "ordinal": 10,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.addPRReviewComment"
-        },
-        {
-          "name": "params",
-          "value": {
-            "body": "a review comment",
-            "commitId": "head-sha",
-            "line": 12,
-            "path": "src/index.ts",
-            "prNumber": 2,
-            "prRepo": {
-              "host": "github.enterprise.test",
-              "owner": "owner",
-              "repo": "repo"
-            },
-            "repo": "id:repo-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 30000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-2",
-          "ok": true,
-          "result": {
-            "comment": {
-              "author": "You",
-              "body": "a review comment",
-              "createdAt": "2020-01-01T00:00:00.000Z",
-              "id": 901,
-              "line": 12,
-              "path": "src/index.ts"
-            },
-            "ok": true
-          }
-        }
-      }
     },
     "c29af82331bb": {
       "name": "projectRowItem",
@@ -570,8 +570,8 @@
       {
         "id": "expand-settled",
         "observation": {
-          "sender": ["7851b73bc42c"],
-          "payloads": ["62a79bf8d7aa"],
+          "sender": ["11bce837958a"],
+          "payloads": ["338a0d36bddb"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "expand-0": "eb79a9b3682a"
@@ -589,8 +589,8 @@
       {
         "id": "file-comment-settled",
         "observation": {
-          "sender": ["7851b73bc42c", "c24da637c6f9"],
-          "payloads": ["62a79bf8d7aa", "c0706151fdcc"],
+          "sender": ["11bce837958a", "7e44518eacf1"],
+          "payloads": ["338a0d36bddb", "b1e29beb4201"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "expand-0": "eb79a9b3682a",
@@ -606,7 +606,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2"
           ]
         }
@@ -614,8 +614,8 @@
       {
         "id": "merge-settled",
         "observation": {
-          "sender": ["7851b73bc42c", "c24da637c6f9", "38b1ba2dbd20"],
-          "payloads": ["62a79bf8d7aa", "c0706151fdcc", "a3442b7a919c"],
+          "sender": ["11bce837958a", "7e44518eacf1", "70d69fa28021"],
+          "payloads": ["338a0d36bddb", "b1e29beb4201", "6c768011d11e"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "expand-0": "eb79a9b3682a",
@@ -632,7 +632,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -645,8 +645,8 @@
       {
         "id": "issue-state-settled",
         "observation": {
-          "sender": ["7851b73bc42c", "c24da637c6f9", "38b1ba2dbd20", "a2462ffcc807"],
-          "payloads": ["62a79bf8d7aa", "c0706151fdcc", "a3442b7a919c", "a05f949ea04b"],
+          "sender": ["11bce837958a", "7e44518eacf1", "70d69fa28021", "a2462ffcc807"],
+          "payloads": ["338a0d36bddb", "b1e29beb4201", "6c768011d11e", "a05f949ea04b"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "expand-0": "eb79a9b3682a",
@@ -664,7 +664,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -682,16 +682,16 @@
         "id": "pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "38b1ba2dbd20",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "8476f11073be"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a3442b7a919c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -713,7 +713,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",

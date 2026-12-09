@@ -47,7 +47,7 @@ export const C2_WORK_ITEM_CLOSURE_FAMILIES: PageClosurePins = {
     'tk-item-detail-github-reactions': 'identical'
   },
   'tasks.item-detail-gitlab': {
-    'matrix-tasks.item-detail-gitlab-gitlab.workitemdetails-1': 'result-absent-settlement',
+    'matrix-tasks.item-detail-gitlab-gitlab.workitemdetails-1': 'result-absent-observation',
     'tk-item-detail-gitlab': 'identical',
     'tk-item-detail-gitlab-reactions': 'identical'
   },
