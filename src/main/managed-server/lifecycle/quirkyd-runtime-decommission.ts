@@ -208,7 +208,7 @@ async function unlinkEnvironmentLocally(
   await policy.retireLocalState(environment.id)
   await closeQuirkydManagedTunnel(environment.id)
   const { claims } = requireManagedQuirkydInfrastructure()
-  claims.release(deployment.sshTargetId, environment.id)
+  claims.releaseForUserRemoval(deployment.sshTargetId, environment.id)
   clearManagedQuirkydUpdateDeferral(environment.id)
   await claims.flush()
   // After the fence: a crash between leaves a stale journal a later conversion clears.

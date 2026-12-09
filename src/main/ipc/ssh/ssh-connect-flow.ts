@@ -45,6 +45,7 @@ import {
   isSshUserDisconnected
 } from '../../ssh/ssh-user-disconnect'
 import {
+  isManagedServerRemovalHeld,
   liftSshHostUserDisconnect,
   resumeRuntimeEnvironmentStatus
 } from './ssh-host-user-disconnect'
@@ -68,7 +69,7 @@ export async function connectTarget(
       const label = getSshTargetRegistryStore()?.getTarget(targetId)?.label ?? targetId
       throw createSshUserDisconnectedError(label)
     }
-    return admitConnect(targetId, options.quiet === true)
+    return admitConnect(targetId, options.quiet === true, true)
   }
   clearSshCredentialDeclined(targetId)
   // Why explicit only: an automatic connect (startup restore) must not lift the re-pair and crash-loop caps.
@@ -86,7 +87,11 @@ export async function connectTarget(
   }
 }
 
-async function admitConnect(targetId: string, quiet = false): Promise<SshConnectionState> {
+async function admitConnect(
+  targetId: string,
+  quiet = false,
+  automatic = false
+): Promise<SshConnectionState> {
   // Why: fence callers that entered before a same-turn disconnect/reset but resume after its cleanup.
   const admissionAuthority = getSshProviderAuthority(targetId)
   await awaitTargetLifecycle(targetId)
@@ -133,7 +138,7 @@ async function admitConnect(targetId: string, quiet = false): Promise<SshConnect
     : undefined
   const promise = quietMode
     ? doQuietConnect(targetId, replacePendingTransport, quietMode)
-    : doConnect(targetId, replacePendingTransport)
+    : doConnect(targetId, replacePendingTransport, undefined, automatic)
   const attempt: ConnectAttempt = {
     authority: getSshProviderAuthority(targetId),
     promise,
@@ -164,17 +169,22 @@ async function doQuietConnect(
   ) {
     throw createCancelledConnectAttemptError()
   }
-  return doConnect(targetId, false, quiet)
+  return doConnect(targetId, false, quiet, true)
 }
 
 async function doConnect(
   targetId: string,
   replacePendingTransport = false,
-  quiet?: QuietConnect
+  quiet?: QuietConnect,
+  automatic = false
 ): Promise<SshConnectionState> {
   const target = getSshTargetRegistryStore()!.getTarget(targetId)
   if (!target) {
     throw new Error(`SSH target "${targetId}" not found`)
+  }
+  // read after the lifecycle wait: a Stop or Forget this connect queued behind wrote the hold
+  if (automatic && isManagedServerRemovalHeld(target)) {
+    throw createSshUserDisconnectedError(target.label)
   }
 
   // a quiet retry rotates only once its move succeeds; a refusal must not cancel provider requests
