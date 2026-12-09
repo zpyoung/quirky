@@ -6,7 +6,7 @@ import {
   getPRChecks,
   getPRComments,
   getWorkItemWithRepository,
-  getWorkItemByOwnerRepo
+  getWorkItemWithExactRepository
 } from './client'
 import { acquire, release, type LocalGitExecOptions } from './gh-utils'
 import { resolveGitHubRepoExecution, type GitHubApiRepository } from './github-api-repository'
@@ -87,18 +87,15 @@ export async function getWorkItemDetails(
     repository: selectedRepository,
     issueDetails
   } = issueRepositoryOverride
-    ? {
-        item: await getWorkItemByOwnerRepo(
-          repoPath,
-          issueRepositoryOverride,
-          number,
-          'issue',
-          connectionId,
-          localGitOptions
-        ),
-        repository: issueRepositoryOverride,
-        issueDetails: undefined
-      }
+    ? await getWorkItemWithExactRepository(
+        repoPath,
+        issueRepositoryOverride,
+        number,
+        'issue',
+        connectionId,
+        localGitOptions,
+        { includeIssueDetails: true }
+      )
     : await getWorkItemWithRepository(
         repoPath,
         number,
