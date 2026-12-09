@@ -71,22 +71,32 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
     selectedLinearWorkspaceId, Array.from(selectedLinearTeamIds ?? []).sort(),
     jiraFilter, jiraConnection?.selection
   ]))
+  const lastListKey = `task-last-list-v1:${provider}`
+  const lookupKey = taskStateHydrated ? listKey : lastListKey
   const [stored, setStored] = useState<{ owner: string; rows: TaskListSnapshotRow[]; at: number } | null>(null)
   const [confirmedOwner, setConfirmedOwner] = useState<string | null>(null)
-  const owner = `${hostId}\0${listKey}`
+  const owner = `${hostId}\0${lookupKey}`
   useEffect(() => {
-    if (!hostId || !taskStateHydrated || (provider === 'github' && githubMode === 'project')) {
+    if (!hostId || connState === 'auth-failed' || (taskStateHydrated && provider === 'github' && githubMode === 'project')) {
       return
     }
     let stale = false
-    void readScreenSnapshot(hostId, listKey).then((snapshot) => {
+    void (async () => {
+      const entry = await readScreenSnapshot(hostId, lookupKey)
+      if (stale || lookupKey !== lastListKey) {
+        return entry
+      }
+      const key = entry?.data
+      return typeof key === 'string' && /^task-list-v1:[a-f0-9]{64}$/.test(key)
+        ? readScreenSnapshot(hostId, key) : undefined
+    })().then((snapshot) => {
       const rows = taskListSnapshotSchema.safeParse(snapshot?.data)
       if (!stale && snapshot && rows.success) {
         setStored({ owner, rows: rows.data, at: snapshot.savedAt })
       }
     })
     return () => { stale = true }
-  }, [githubMode, hostId, listKey, owner, provider, taskStateHydrated])
+  }, [connState, githubMode, hostId, lastListKey, lookupKey, owner, provider, taskStateHydrated])
   const loadTasks = useCallback(
     async (options: { silent?: boolean } = {}): Promise<void> => {
       if (!client || connState !== 'connected' || !tasksSupported || !taskStateHydrated) {
@@ -110,6 +120,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
         if (hostId) {
           saveScreenSnapshot(hostId, listKey, rows.slice(0, 150).map(({ key, title, subtitle, status }) =>
             ({ key, title, subtitle, status })))
+          saveScreenSnapshot(hostId, lastListKey, listKey)
         }
       }
       try {
@@ -341,6 +352,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       tasksSupported,
       hostId,
       listKey,
+      lastListKey,
       owner
     ]
   )

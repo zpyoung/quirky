@@ -34,7 +34,7 @@ export function renderMobileTasksListSurface(
     tasksSupported,
     tasksUnsupported
   } = model
-  if (model.cachedTaskList) {
+  if (!tasksUnsupported && model.cachedTaskList) {
     return (
       <ScrollView>
         <Text style={styles.centeredHint}>Last saved {new Date(model.cachedTaskList.at).toLocaleString()}</Text>
