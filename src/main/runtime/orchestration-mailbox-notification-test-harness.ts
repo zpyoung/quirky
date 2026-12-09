@@ -134,6 +134,11 @@ export function createRuntime(
     return { runtime, write }
   }
   runtime.attachWindow(1)
+  publishMailboxPane(runtime)
+  return { runtime, write }
+}
+
+export function publishMailboxPane(runtime: QuirkyRuntimeService, parked = false): void {
   runtime.syncWindowGraph(1, {
     tabs: [
       {
@@ -150,11 +155,11 @@ export function createRuntime(
         worktreeId: WORKTREE_ID,
         leafId: LEAF_ID,
         paneRuntimeId: 1,
-        ptyId: PTY_ID
+        ptyId: PTY_ID,
+        parked
       }
     ]
   })
-  return { runtime, write }
 }
 
 export function registerSecondPane(

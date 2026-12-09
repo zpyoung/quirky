@@ -139,7 +139,7 @@ describe('AgentHookServer transport interference', () => {
     expect(interferenceWarnings()).toHaveLength(1)
   }, 20_000)
 
-  it('classifies an interrupted startup claim as retryable without consuming it', async () => {
+  it('leaves a startup claim available to retry after the peer resets mid-body', async () => {
     const { server, port, token } = await startServer()
     const claim = vi.fn(() => true)
     server.setStartupPromptClaimListener(claim, () => {})
@@ -150,9 +150,16 @@ describe('AgentHookServer transport interference', () => {
         sentBytes: '{"nonce":',
         announcedLength: 1000
       })
-      // The reset peer cannot receive this response; observe the real handler's classification.
-      expect(writeHead.mock.calls).toEqual([[503]])
+      // The peer may reset before Node can write a refusal; it must never see success.
+      expect(writeHead.mock.calls.every(([status]) => status === 503)).toBe(true)
       expect(claim).not.toHaveBeenCalled()
+      const retried = await fetch(`http://127.0.0.1:${port}${OPENCODE_STARTUP_PROMPT_CLAIM_PATH}`, {
+        method: 'POST',
+        headers: { 'X-Quirky-Agent-Hook-Token': token, 'Content-Type': 'application/json' },
+        body: '{"nonce":"retry"}'
+      })
+      expect(await retried.json()).toEqual({ allowed: true })
+      expect(claim).toHaveBeenCalledOnce()
       expect(interferenceWarnings()).toEqual([])
     } finally {
       writeHead.mockRestore()

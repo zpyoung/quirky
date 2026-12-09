@@ -392,7 +392,10 @@ describe('gitlab issue operations', () => {
     await expect(updateIssue('/repo-root', 5, { state: 'closed' })).resolves.toEqual({ ok: true })
     expect(glabExecFileAsyncMock).toHaveBeenCalledWith(
       ['issue', 'close', '5', '-R', 'stablyai/orca'],
-      { cwd: '/repo-root' }
+      expect.objectContaining({
+        cwd: '/repo-root',
+        env: expect.objectContaining({ GITLAB_HOST: 'gitlab.com' })
+      })
     )
   })
 
@@ -467,7 +470,10 @@ describe('gitlab issue operations', () => {
         '--assignee=+alice',
         '--assignee=-bob'
       ],
-      { cwd: '/repo-root' }
+      expect.objectContaining({
+        cwd: '/repo-root',
+        env: expect.objectContaining({ GITLAB_HOST: 'gitlab.com' })
+      })
     )
   })
 

@@ -18,6 +18,7 @@ import type {
 } from '../runtime-terminal-contracts'
 import type { TitleDisplayClear } from '../runtime-worktree-status-projection'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
+import type { WorkerTerminalResourceRow } from '../orchestration/worker-terminal-ownership'
 import type { ResolvedWorktree } from '../runtime-worktree-path-identity'
 import type {
   RuntimeTerminalShow,
@@ -33,8 +34,7 @@ import type { RuntimeWorktreeScanResult } from '../repo-worktree-resolution-scan
 import type { ProcessedAgentStatusChunk } from '../../../shared/agent-status-osc'
 import type { RuntimeTerminalAgentPresenceOptions } from '../runtime-terminal-agent-presence'
 import type { resolveTerminalOrchestrationCliCommand } from '../orchestration/cli-command'
-import type { OrchestrationMailboxLeaf } from '../orchestration/mailbox-owner'
-import type { PtyLaneMailboxTarget } from '../terminal/query/pty-terminal-summary'
+import type { OrchestrationMailboxTerminal } from '../orchestration/mailbox-owner'
 import type { OrchestrationMailboxPointerSubmitTarget } from '../orchestration/mailbox-pointer-submit'
 import type { WriteSettlement } from '../../../shared/pty-write-settlement'
 import type { StructuredPointerTarget } from '../orchestration/structured-mailbox-pointer-delivery'
@@ -108,6 +108,7 @@ export abstract class RuntimeConstructionServices {
   protected abstract clearWaitBlockedStamp(ptyId: string): void
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
   protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null
+  protected abstract readOutputClockAt(ptyId: string | null | undefined): number | null
   protected abstract headlessTerminals: Map<string, RuntimeHeadlessTerminal>
   protected abstract readHeadlessVisibleTerminalState(
     ptyId: string
@@ -228,18 +229,23 @@ export abstract class RuntimeConstructionServices {
   protected abstract controllerKnowsPtyIsLive(ptyId: string): boolean
   protected abstract isLeafPtyProvenAbsent(ptyId: string): Promise<boolean>
   protected abstract isPtyAwaitingUserInput(ptyId: string): boolean
-  protected abstract getOrchestrationMailboxLeafForHandle(handle: string): OrchestrationMailboxLeaf
-  protected abstract getPtyLaneMailboxTarget(leafKey: string): PtyLaneMailboxTarget | null
+  protected abstract getTerminalPtyForHandle(handle: string): { pty: RuntimePtyWorktreeRecord }
+  protected abstract getRetainedHandlePty(handle: string): RuntimePtyWorktreeRecord | undefined
+  protected abstract getOrchestrationMailboxTerminal(
+    ptyId: string
+  ): OrchestrationMailboxTerminal | null
+  protected abstract getOrchestrationMailboxTerminalForHandle(
+    handle: string
+  ): OrchestrationMailboxTerminal | null
   protected abstract hasMailboxTerminalHandle(handle: string): boolean
-  protected abstract checkDeliverySettledAndArmRecheck(leaf: {
-    tabId: string
-    leafId: string
-  }): boolean
+  protected abstract getMailboxTerminalForPaneKey(
+    paneKey: string
+  ): OrchestrationMailboxTerminal | null
+  protected abstract checkDeliverySettledAndArmRecheck(ptyId: string): boolean
   abstract getTerminalOrchestrationCliCommand(
     handle: string
   ): ReturnType<typeof resolveTerminalOrchestrationCliCommand>
   protected abstract resolveOrchestrationPointerSubmitTarget(
-    stagedLeaf: OrchestrationMailboxLeaf,
     ptyId: string
   ): OrchestrationMailboxPointerSubmitTarget | null
   abstract deliverPendingMessagesForHandle(
@@ -254,6 +260,9 @@ export abstract class RuntimeConstructionServices {
     mailboxHandle: string
   ): StructuredPointerTarget | null
   abstract getTerminalPaneKey(handle: string): string | null
+  abstract isWorkerAgentInTurn(
+    resource: Pick<WorkerTerminalResourceRow, 'pane_key' | 'terminal_handle'>
+  ): boolean
   protected abstract getWorkspaceSessionForWorktree(
     worktreeId: string
   ): WorkspaceSessionState | null

@@ -8,13 +8,20 @@ import { summarizeProviderChecks } from '../../../../shared/provider-check-summa
 export type MainWorkItem = Omit<GitHubWorkItem, 'repoId'>
 
 export const WORK_ITEM_PR_LIST_JSON_FIELDS =
-  'number,title,state,url,labels,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests'
+  'number,title,state,url,labels,createdAt,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests'
 
 // Requested reviewers stay in the list payload because Tasks renders that column on first paint.
 // Why: kept out of `gh pr list` — statusCheckRollup/reviewDecision/merge metadata fan out into expensive per-row GraphQL.
 // Requested reviewers stay in the list payload because Tasks renders that column on first paint.
 export const WORK_ITEM_PR_DETAIL_JSON_FIELDS =
   'number,title,state,url,labels,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,additions,deletions,changedFiles,reviewDecision,reviewRequests,latestReviews,assignees,statusCheckRollup,mergeable,mergeStateStatus,autoMergeRequest,maintainerCanModify'
+
+export function createdAtFromUnknown(
+  item: Record<string, unknown>
+): Pick<MainWorkItem, 'createdAt'> {
+  const createdAt = item.created_at ?? item.createdAt
+  return typeof createdAt === 'string' && createdAt ? { createdAt } : {}
+}
 
 /**
  * Derive author login + avatar_url together so GHE avatars render — the login-only

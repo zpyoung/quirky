@@ -38,6 +38,7 @@ type CheckResult = {
   deliveryId: string | null
   messages: MessageResult[]
   count: number
+  deliveryAcknowledged?: boolean
   replayed?: boolean
   acknowledged?: string | null
 }
@@ -183,7 +184,7 @@ describe('STA-4325 message and delivery identity', () => {
     }
   })
 
-  it('keeps pointer counts, filters, message IDs, and one fixed Delivery aligned through ack', async () => {
+  it('consumes one fixed Delivery under concurrent checks without erasing history', async () => {
     vi.useFakeTimers()
     const { db } = createDatabase('quirky-sta-4325-identity-')
     const { runtime, write } = createRuntime(db)
@@ -218,53 +219,34 @@ describe('STA-4325 message and delivery identity', () => {
     })
 
     await driveToLiveIdle(runtime)
-    const [first, concurrent] = await Promise.all([check(runtime), check(runtime)])
+    const [left, right] = await Promise.all([check(runtime), check(runtime)])
+    const [first, concurrent] = left.count > right.count ? [left, right] : [right, left]
     const expectedIds = [status.id, dispatch.id, done.id]
 
     expect(pointerPayloads(write)).toEqual([expect.stringContaining('3 orchestration messages')])
-    expect(first).toMatchObject({ runId: run.id, count: 3, replayed: false })
-    expect(concurrent).toMatchObject({ runId: run.id, count: 3, replayed: true })
+    expect(first).toMatchObject({
+      runId: run.id,
+      count: 3,
+      replayed: false,
+      deliveryAcknowledged: true
+    })
+    expect(concurrent).toMatchObject({ runId: run.id, count: 0, deliveryId: null, messages: [] })
     expect(first.deliveryId).toBeTruthy()
-    expect(concurrent.deliveryId).toBe(first.deliveryId)
     expect(first.messages.map((message) => message.id)).toEqual(expectedIds)
-    expect(concurrent.messages.map((message) => message.id)).toEqual(expectedIds)
 
-    const peeked = await check(runtime, { peek: true, unread: false })
-    const filtered = await check(runtime, { peek: true, unread: false, types: 'worker_done' })
+    const peeked = await check(runtime, { peek: true })
+    const filtered = await check(runtime, { types: 'worker_done', unread: false })
     const all = await check(runtime, { all: true })
-    expect(peeked.messages.map((message) => message.id)).toEqual(
-      expect.arrayContaining(expectedIds)
-    )
-    expect(peeked.count).toBe(3)
+    expect(peeked).toMatchObject({ count: 0, messages: [] })
     expect(filtered.messages.map((message) => message.id)).toEqual([done.id])
     expect(all.messages.map((message) => message.id)).toEqual(expect.arrayContaining(expectedIds))
     expect(all.count).toBe(3)
 
-    const deliveryRowsBeforeAck = sqliteFor(db)
-      .prepare('SELECT id, status, message_ids FROM deliveries ORDER BY rowid')
-      .all() as { id: string; status: string; message_ids: string }[]
-    expect(deliveryRowsBeforeAck).toEqual([
-      { id: first.deliveryId, status: 'outstanding', message_ids: JSON.stringify(expectedIds) }
+    expect(
+      sqliteFor(db).prepare('SELECT id, status, message_ids FROM deliveries ORDER BY rowid').all()
+    ).toEqual([
+      { id: first.deliveryId, status: 'acknowledged', message_ids: JSON.stringify(expectedIds) }
     ])
-    for (const id of expectedIds) {
-      expect(db.getMessageById(id)).toMatchObject({ to_handle: `run:${run.id}`, read: 0 })
-    }
-
-    const acknowledged = await check(runtime, { ack: first.deliveryId })
-    expect(acknowledged).toMatchObject({
-      count: 0,
-      deliveryId: null,
-      acknowledged: first.deliveryId
-    })
-    expect((await check(runtime, { unread: true })).count).toBe(0)
-    const acknowledgedHistory = await check(runtime, { all: true })
-    expect(acknowledgedHistory.messages.map((message) => message.id)).toEqual(
-      expect.arrayContaining(expectedIds)
-    )
-    expect(acknowledgedHistory.count).toBe(3)
-    expect(sqliteFor(db).prepare('SELECT id, status FROM deliveries ORDER BY rowid').all()).toEqual(
-      [{ id: first.deliveryId, status: 'acknowledged' }]
-    )
     for (const id of expectedIds) {
       expect(db.getMessageById(id)?.read).toBe(1)
     }
@@ -289,24 +271,28 @@ describe('STA-4325 message and delivery identity', () => {
       deliveryContract: 'current_delivery'
     })
     await driveToLiveIdle(firstRuntime.runtime)
-    const beforeRestart = await check(firstRuntime.runtime)
-    expect(beforeRestart.messages.map((message) => message.id)).toEqual([status.id])
+    const held = fixture.db.getOrCreateRunDelivery({
+      runId: run.id,
+      consumerGeneration: run.consumer_generation
+    })
+    expect(held?.messages.map((message) => message.id)).toEqual([status.id])
     fixture.db.close()
 
     const reopened = new OrchestrationDb(fixture.path)
     const restarted = createRuntime(reopened, REMINTED_TERMINAL_HANDLE)
     await driveToLiveIdle(restarted.runtime)
     const afterRestart = await check(restarted.runtime, { terminal: REMINTED_TERMINAL_HANDLE })
-    expect(afterRestart).toMatchObject({ deliveryId: beforeRestart.deliveryId, replayed: true })
+    expect(afterRestart).toMatchObject({
+      deliveryId: held!.delivery.id,
+      replayed: true,
+      deliveryAcknowledged: true
+    })
     expect(afterRestart.messages.map((message) => message.id)).toEqual([status.id])
     expect(sqliteFor(reopened).prepare('SELECT id FROM deliveries').all()).toEqual([
-      { id: beforeRestart.deliveryId }
+      { id: held!.delivery.id }
     ])
 
-    await check(restarted.runtime, {
-      terminal: REMINTED_TERMINAL_HANDLE,
-      ack: afterRestart.deliveryId
-    })
+    expect(reopened.getMessageById(status.id)?.read).toBe(1)
     const waiting = check(restarted.runtime, {
       terminal: REMINTED_TERMINAL_HANDLE,
       wait: true,
@@ -374,8 +360,13 @@ describe('STA-4325 message and delivery identity', () => {
     expect(plan.map((row) => row.detail).join(' ')).toMatch(
       /SEARCH messages USING INDEX (idx_messages_delivery_contract|idx_messages_unread_current_inbox)/
     )
-    fixture.db.createRun({
+    const replacement = fixture.db.createRun({
       objective: 'Replacement coordinator',
+      coordinatorHandle: TERMINAL_HANDLE,
+      coordinatorPaneKey: PANE_KEY
+    })
+    fixture.db.bindRun({
+      runId: replacement.id,
       coordinatorHandle: TERMINAL_HANDLE,
       coordinatorPaneKey: PANE_KEY
     })
@@ -479,7 +470,12 @@ describe('STA-4325 message and delivery identity', () => {
         const first = await runBuiltCli(userDataPath, ['orchestration', 'check', '--json'])
         expect(first.exitCode, first.stderr || first.stdout).toBe(0)
         const firstPayload = JSON.parse(first.stdout) as { result: CheckResult }
-        expect(firstPayload.result).toMatchObject({ runId: run.id, count: 2, replayed: false })
+        expect(firstPayload.result).toMatchObject({
+          runId: run.id,
+          count: 2,
+          replayed: false,
+          deliveryAcknowledged: true
+        })
         expect(firstPayload.result.messages.map((message) => message.id)).toEqual([
           status.id,
           done.id
@@ -489,16 +485,17 @@ describe('STA-4325 message and delivery identity', () => {
         expect(replay.exitCode, replay.stderr).toBe(0)
         const replayPayload = JSON.parse(replay.stdout) as { result: CheckResult }
         expect(replayPayload.result).toMatchObject({
-          count: 2,
-          deliveryId: firstPayload.result.deliveryId,
-          replayed: true
+          count: 0,
+          deliveryId: null,
+          replayed: false,
+          messages: []
         })
         expect(sqliteFor(db).prepare('SELECT id, status FROM deliveries').all()).toEqual([
-          { id: firstPayload.result.deliveryId, status: 'outstanding' }
+          { id: firstPayload.result.deliveryId, status: 'acknowledged' }
         ])
         expect(db.getMessageById(status.id)).toMatchObject({
           to_handle: `run:${run.id}`,
-          read: 0
+          read: 1
         })
 
         const acknowledged = await runBuiltCli(userDataPath, [

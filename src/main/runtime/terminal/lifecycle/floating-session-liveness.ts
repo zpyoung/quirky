@@ -6,6 +6,7 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../../runtime-terminal-state-records'
 import { DISCONNECTED_PTY_RECORD_MAX } from '../../quirky-runtime-postlude'
+import { questionAnswerWaitPrefix } from '../../orchestration/question-answer-delivery'
 import { notifyHeimdallMailboxArrival } from '../../../fork-heimdall/mailbox-wake-registry'
 
 export abstract class QuirkyRuntimeWithRefreshFloatingWorkspacePtyLiveness extends QuirkyRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory {
@@ -136,6 +137,7 @@ export abstract class QuirkyRuntimeWithRefreshFloatingWorkspacePtyLiveness exten
     this.terminalRunFacts.delete(ptyId)
     this.disposePtyTitleTracker(ptyId)
     this.invalidatePtyIncarnationHandle(ptyId)
+    this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
     this.oscTitleScanTailByPtyId.delete(ptyId)
     this.osc7ScanTailByPtyId.delete(ptyId)
     this.terminalCwdByPtyId.delete(ptyId)
@@ -181,8 +183,15 @@ export abstract class QuirkyRuntimeWithRefreshFloatingWorkspacePtyLiveness exten
   // Keep the notification hook on the runtime as well as on the installed
   // command surface: exit escalation can wake an in-flight --wait directly.
   notifyMessageArrived(handle: string, messageType?: string): void {
+    // Heartbeats are stored handled and only record liveness; they never wake a mailbox.
+    if (messageType === 'heartbeat') {
+      return
+    }
     if (!handle.startsWith('dispatch:')) {
       this.mailPointerRepointScheduler.schedule(handle)
+    } else {
+      // A waiting ask rechecks its question, which a settled Dispatch has closed.
+      this.messageWaiters.notifyPrefix(questionAnswerWaitPrefix(handle.slice('dispatch:'.length)))
     }
     this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType)
     notifyHeimdallMailboxArrival(handle, messageType)

@@ -97,7 +97,6 @@ export function build() {
     fresh: new Array<{ sessionId: string; prompt: string }>(),
     rebinds: new Array<string>()
   }
-  const heartbeatDefaults: { heartbeatMinutes: number | null } = { heartbeatMinutes: 5 }
   const state = {
     resumeFails: false,
     freshFails: false,
@@ -107,9 +106,12 @@ export function build() {
     workspaceOf: new Map<string, { hostId: string; workspaceKey: WorkspaceKey }>(),
     escalationEdges: new Array<string>(),
     terminalWaits: new Array<TerminalWorkerWait>(),
-    quiet: new Array<{ dispatchId: string; handle: string | null; quietMinutes: number }>(),
-    quietMissed: new Array<number>(),
-    ...heartbeatDefaults,
+    quiet: new Array<{
+      dispatchId: string
+      handle: string | null
+      paneKey: string | null
+      quietMinutes: number
+    }>(),
     existence: new Map<string, boolean | 'unverified'>(),
     existenceChecks: new Array<string>(),
     removals: new Array<{ worktreeId: string; hostId?: string; changesUnknown?: boolean }>(),
@@ -226,11 +228,7 @@ export function build() {
       return Promise.resolve()
     },
     terminalWorkersWaiting: () => Promise.resolve(state.terminalWaits),
-    quietWorkers: (_runId, missedHeartbeats) => {
-      state.quietMissed.push(missedHeartbeats)
-      return state.quiet
-    },
-    heartbeatIntervalMinutes: () => state.heartbeatMinutes,
+    quietWorkers: () => state.quiet,
     memberExists: (member) => {
       const key = `${member.hostId}|${member.workspaceKey}`
       state.existenceChecks.push(key)

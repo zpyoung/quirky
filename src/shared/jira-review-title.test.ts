@@ -70,3 +70,9 @@ describe('prefixJiraReviewTitle', () => {
     expect(prefixJiraReviewTitle('Restore login', 'invalid')).toBe('Restore login')
   })
 })
+
+describe('prefixJiraReviewTitle full-width colon', () => {
+  it('drops a repeated key before a full-width colon', () => {
+    expect(prefixJiraReviewTitle('ABC-123：修复登录问题', 'ABC-123')).toBe('ABC-123 修复登录问题')
+  })
+})

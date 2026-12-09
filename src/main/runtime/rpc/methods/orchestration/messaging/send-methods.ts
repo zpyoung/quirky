@@ -35,6 +35,8 @@ import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { rewriteAgentMentionRecipient } from '../../../../agent-mentions/agent-mention-recipient'
 import { agentMentionService } from '../../../../agent-mentions/agent-mention-runtime'
+import { reopenSettledWorker } from '../worker/worker-follow-up'
+import { resolveDispatchCreator } from '../runs/dispatch-creator'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineMethod({
@@ -98,7 +100,10 @@ export const ORCHESTRATION_SEND_METHODS = [
       })
       const senderPaneKey = sender.paneKey ?? undefined
       // Why: a session caller was already bound to its own identity at the dispatch entry.
-      if (isDispatchMutationMessageType(params.type) && !orchestrationCaller) {
+      if (
+        (isDispatchMutationMessageType(params.type) || params.interrupt) &&
+        !orchestrationCaller
+      ) {
         assertLifecycleCallerIsNotAnotherParty(runtime, {
           from,
           fromPaneKey: senderPaneKey,
@@ -193,21 +198,73 @@ export const ORCHESTRATION_SEND_METHODS = [
           sendWarnings.push(recipient.warning)
         }
       }
+      let followUpDispatchId: string | undefined
       const withSendWarnings = <T extends object>(
         receipt: T
-      ): T & { warnings?: SendRecipientWarning[] } =>
-        sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
+      ): T & { warnings?: SendRecipientWarning[]; followUpDispatchId?: string } =>
+        sendWarnings.length || followUpDispatchId
+          ? {
+              ...receipt,
+              ...(sendWarnings.length ? { warnings: sendWarnings } : {}),
+              ...(followUpDispatchId
+                ? {
+                    followUpDispatchId,
+                    ...(params.interrupt ? { interrupt: 'stop unavailable' } : {})
+                  }
+                : {})
+            }
+          : receipt
 
       if (!isGroupAddress(to)) {
-        const addressedDispatchId = to.startsWith('dispatch:')
+        let addressedDispatchId = to.startsWith('dispatch:')
           ? to.slice('dispatch:'.length)
           : undefined
         const federatedTarget =
           addressedDispatchId && to === `dispatch:${addressedDispatchId}`
             ? db.getFederatedDispatch(addressedDispatchId)
             : undefined
+        if (params.interrupt && federatedTarget) {
+          throw new OrchestrationError(
+            'capability_unsupported',
+            '--interrupt is supported only for workers on this Run home. No message was sent.'
+          )
+        }
         // Federated targets perform their own liveness check before relaying.
         if (addressedDispatchId && !federatedTarget) {
+          const addressed = db.getDispatchContextById(addressedDispatchId)
+          if (params.interrupt && addressed) {
+            const creatorId = db.resolveCreatorDispatchId(
+              resolveDispatchCreator(runtime, from, orchestrationCaller)
+            )
+            const coordinator = db.getCoordinatedRun(sender, addressed.run_id)
+            if (!coordinator && !(creatorId && creatorId === addressed.creator_dispatch_id)) {
+              throw new OrchestrationError(
+                'consumer_fenced',
+                'Only this worker’s coordinator or creating worker can interrupt it.'
+              )
+            }
+          }
+          if (
+            addressed &&
+            addressed.status !== 'pending' &&
+            addressed.status !== 'dispatched' &&
+            params.type !== 'status' &&
+            !isDispatchMutationMessageType(params.type)
+          ) {
+            revalidateLegacyCoordinator?.()
+            const reopened = await reopenSettledWorker({
+              runtime,
+              dispatchId: addressedDispatchId,
+              from,
+              callerSession: orchestrationCaller,
+              devMode: params.devMode
+            })
+            if (reopened) {
+              followUpDispatchId = reopened.dispatchId
+              addressedDispatchId = reopened.dispatchId
+              to = `dispatch:${addressedDispatchId}`
+            }
+          }
           assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
           const runBound = resolveRunBoundDispatchRecipient(
             runtime,
@@ -235,6 +292,11 @@ export const ORCHESTRATION_SEND_METHODS = [
         if (federatedControl !== undefined) {
           return federatedControl
         }
+        // Explicit, unthreaded status from a worker to its supervisor is informational.
+        const statusDispatch =
+          params.type === 'status' && !params.threadId && !params.interrupt
+            ? db.getActiveDispatchForIdentity(sender.address, senderPaneKey)
+            : undefined
         return sendPointToPointMessage({
           params,
           runtime,
@@ -242,6 +304,9 @@ export const ORCHESTRATION_SEND_METHODS = [
           from,
           to,
           dispatchId: routing.dispatchId,
+          interruptDispatchId:
+            params.interrupt && !followUpDispatchId ? addressedDispatchId : undefined,
+          passiveStatus: !!statusDispatch && dispatchReportMailbox(db, statusDispatch) === to,
           messageRunId,
           senderPaneKey,
           legacyCoordinatorRunId,

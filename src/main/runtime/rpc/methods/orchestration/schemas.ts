@@ -111,9 +111,21 @@ export const SendParams = z
     senderPaneKey: OptionalString,
     run: OptionalString,
     waitForLifecycleSettlement: OptionalBoolean,
+    interrupt: OptionalBoolean,
     devMode: OptionalBoolean
   })
   .superRefine((params, ctx) => {
+    if (
+      params.interrupt &&
+      (!params.to?.startsWith('dispatch:') || isDispatchMutationMessageType(params.type))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          '--interrupt requires an exact dispatch:<id> recipient and cannot accompany a lifecycle report.',
+        path: ['interrupt']
+      })
+    }
     if (!isDispatchMutationMessageType(params.type) || !params.to || !isGroupAddress(params.to)) {
       return
     }

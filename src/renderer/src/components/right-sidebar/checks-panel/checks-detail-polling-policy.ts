@@ -53,6 +53,11 @@ export class ChecksDetailPollingPolicy {
     this.failed = true
   }
 
+  /** The last read succeeded and still had checks running, so they may have finished since. */
+  checksRunning(): boolean {
+    return this.hasDetails && !this.failed && this.status === 'pending'
+  }
+
   delayMs(
     state: HostedReviewState | undefined,
     aggregateStatus: CheckStatus | undefined,

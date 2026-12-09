@@ -10,10 +10,12 @@ import { ORCHESTRATION_ASK_METHODS } from './orchestration/messaging/ask-methods
 import { ORCHESTRATION_GATE_METHODS } from './orchestration/gates/gates'
 import { ORCHESTRATION_RESET_METHODS } from './orchestration/runs/reset-methods'
 import { ORCHESTRATION_CALLER_METHODS } from './orchestration/caller-show'
+import { ORCHESTRATION_WORKER_APPROVAL_METHODS } from './orchestration/worker-approval-answer'
 
 export const ORCHESTRATION_METHODS = [
   ...ORCHESTRATION_RUN_METHODS,
   ...ORCHESTRATION_WORKER_METHODS,
+  ...ORCHESTRATION_WORKER_APPROVAL_METHODS,
   ...ORCHESTRATION_FEDERATION_METHODS,
   ...ORCHESTRATION_MUTATION_REQUEST_METHODS,
   ...ORCHESTRATION_SEND_METHODS,

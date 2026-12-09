@@ -175,6 +175,11 @@ export class RuntimePtyForegroundAgent {
     this.foregroundEpochs.delete(ptyId)
   }
 
+  /** The agent now in the PTY's foreground, whoever launched it. */
+  identifyForeground(ptyId: string): Promise<TerminalAgent | null> {
+    return this.identify(ptyId)
+  }
+
   private async load(ptyId: string, afterTitle: number): Promise<boolean> {
     const controller = this.deps.getController()
     const pty = this.deps.getPty(ptyId)
@@ -182,10 +187,15 @@ export class RuntimePtyForegroundAgent {
       return false
     }
     const result = await this.read(ptyId, afterTitle)
-    if (!result || result.controller !== this.deps.getController() || !result.available) {
+    if (
+      !result?.available ||
+      result.controller !== this.deps.getController() ||
+      this.deps.getPty(ptyId) !== pty ||
+      !pty.connected
+    ) {
       return false
     }
-    const { agent, superseded } = await this.agentOfRead(ptyId, result, { supersedesScan: true })
+    const { agent, superseded } = await this.agentOfRead(pty, result, { supersedesScan: true })
     // the confirm scan awaits: a launch, disconnect or newer read in the meantime owns the pane instead
     if (
       superseded ||
@@ -204,10 +214,11 @@ export class RuntimePtyForegroundAgent {
 
   /** The agent a foreground read names; a version-named native Claude is confirmed by one scan. */
   private async agentOfRead(
-    ptyId: string,
+    pty: RuntimePtyWorktreeRecord,
     result: PtyForegroundProcessRead,
     { supersedesScan }: { supersedesScan: boolean }
   ): Promise<{ agent: TerminalAgent | null; superseded: boolean }> {
+    const { ptyId } = pty
     const foregroundName = result.process
     const agent = recognizeAgentProcess(foregroundName)?.agent ?? null
     const confirmed = this.confirmedByPtyId.get(ptyId)
@@ -228,7 +239,10 @@ export class RuntimePtyForegroundAgent {
     this.foregroundEpochs.set(ptyId, epoch)
     const confirmedAgent =
       recognizeAgentProcess(await this.confirm(result.controller, ptyId))?.agent ?? null
-    const superseded = this.foregroundEpochs.get(ptyId) !== epoch
+    const superseded =
+      this.foregroundEpochs.get(ptyId) !== epoch ||
+      this.deps.getPty(ptyId) !== pty ||
+      !pty.connected
     if (result.controller !== this.deps.getController()) {
       return { agent: null, superseded }
     }
@@ -242,14 +256,20 @@ export class RuntimePtyForegroundAgent {
   private async identify(ptyId: string): Promise<TerminalAgent | null> {
     const controller = this.deps.getController()
     const pty = this.deps.getPty(ptyId)
-    if (!controller || !pty?.connected || pty.launchAgent) {
+    if (!controller || !pty?.connected) {
       return null
     }
     const result = await this.read(ptyId)
-    if (!result || result.controller !== this.deps.getController() || !result.available) {
+    if (
+      !result?.available ||
+      result.controller !== this.deps.getController() ||
+      this.deps.getPty(ptyId) !== pty ||
+      !pty.connected
+    ) {
       return null
     }
-    return (await this.agentOfRead(ptyId, result, { supersedesScan: false })).agent
+    const { agent, superseded } = await this.agentOfRead(pty, result, { supersedesScan: false })
+    return superseded ? null : agent
   }
 
   private async confirm(controller: RuntimePtyController, ptyId: string): Promise<string | null> {

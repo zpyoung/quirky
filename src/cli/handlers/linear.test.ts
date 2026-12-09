@@ -209,7 +209,7 @@ describe('quirky linear CLI handlers', () => {
     })
   })
 
-  it('maps project list to agent project RPC with capped limit', async () => {
+  it('maps project list to agent project RPC forwarding the explicit limit', async () => {
     queueFixtures(
       callMock,
       okFixture('req_projects', {
@@ -233,7 +233,7 @@ describe('quirky linear CLI handlers', () => {
 
     expect(callMock).toHaveBeenCalledWith('linear.agentProjectList', {
       query: 'launch',
-      limit: 50,
+      limit: 500,
       workspaceId: 'all'
     })
   })

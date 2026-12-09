@@ -190,6 +190,7 @@ export type AgentJournalPromptOption = {
   id: string
   label: string
   description?: string
+  intent?: string
 }
 
 export type AgentJournalFreeTextInput = {
