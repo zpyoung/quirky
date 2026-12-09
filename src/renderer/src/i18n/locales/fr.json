@@ -835,6 +835,9 @@
             "creation": {
               "f3785eddc2": "Nouvel onglet de navigateur"
             }
+          },
+          "availability": {
+            "web": "L’espace flottant s’exécute sur votre propre ordinateur ; il n’est donc disponible que dans l’application de bureau Quirky."
           }
         }
       },

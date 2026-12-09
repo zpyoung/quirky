@@ -82,13 +82,14 @@ export function getStoredSettings(): GlobalSettings {
   const settings = mergeSettings(
     {
       ...defaults,
-      floatingTerminalEnabled: false,
       rightSidebarOpenByDefault: false,
       activeRuntimeEnvironmentId: null
     },
     migratedStored
   )
   delete settings.zcodePlanSite
+  // A browser tab cannot host the floating workspace, whatever an older build stored.
+  settings.floatingTerminalEnabled = false
   return settings
 }
 

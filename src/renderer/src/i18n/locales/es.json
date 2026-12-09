@@ -730,6 +730,9 @@
             "creation": {
               "f3785eddc2": "Nueva pestaña del navegador"
             }
+          },
+          "availability": {
+            "web": "El espacio flotante se ejecuta en tu propio equipo, así que solo está disponible en la aplicación de escritorio de Quirky."
           }
         }
       },
