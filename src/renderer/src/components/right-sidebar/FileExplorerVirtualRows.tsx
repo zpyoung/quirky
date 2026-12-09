@@ -6,6 +6,7 @@ import type { GitFileStatus } from '../../../../shared/git-status-types'
 import { FileExplorerRow } from './FileExplorerRow'
 import { InlineInputRow, type InlineInput } from './file-explorer-inline-input-row'
 import { shouldShowIgnoredDecoration, STATUS_COLORS } from './status-display'
+import { getPathDecoration } from '../../../../shared/git-path-decoration'
 import type { DirCache, FileExplorerOperationOwner, TreeNode } from './file-explorer-types'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { RuntimeFileOperationArgs } from '@/runtime/runtime-file-client-types'
@@ -204,8 +205,8 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
         // Why: relativePath is normalized at construction (fileExplorerEntriesToTreeNodes), so re-normalizing per row per render only paid 2 regexes for a byte-identical string.
         const normalizedRelativePath = n.relativePath
         const nodeStatus = n.isDirectory
-          ? (folderStatusByRelativePath.get(normalizedRelativePath) ?? null)
-          : (statusByRelativePath.get(normalizedRelativePath) ?? null)
+          ? getPathDecoration(folderStatusByRelativePath, normalizedRelativePath)
+          : getPathDecoration(statusByRelativePath, normalizedRelativePath)
         const isIgnored = shouldShowIgnoredDecoration(
           nodeStatus,
           ignoredByRelativePath,
