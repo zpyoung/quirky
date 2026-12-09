@@ -3300,8 +3300,6 @@
       },
       "approval": {
         "cancel": "Cancel",
-        "needsAccess": "Needs access to",
-        "needsNewerQuirky": "This request needs a newer version of Quirky.",
         "plan": {
           "file": "Plan file"
         },
@@ -3611,7 +3609,8 @@
         "byteLength": "{{value0}} bytes"
       },
       "question": {
-        "other": "Other…"
+        "other": "Other…",
+        "step": "Step {{value0}}"
       },
       "queuedMessages": {
         "behindReturnedHold": "Waiting — a message ahead needs attention",
