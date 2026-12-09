@@ -12,7 +12,7 @@ vi.mock('./client', () => ({
   isAuthError: () => false
 }))
 vi.mock('./linear-token-store', () => ({ clearToken: vi.fn() }))
-vi.mock('./linear-issue-query-support', () => ({ mapIssueForWorkspace: mocks.map }))
+vi.mock('./linear-issue-query-support', () => ({ mapRawIssueForWorkspace: mocks.map }))
 
 const issue: LinearIssue = {
   id: 'issue',
@@ -25,7 +25,7 @@ const issue: LinearIssue = {
   labels: [],
   labelIds: [],
   priority: 0,
-  updatedAt: '2026-10-08'
+  updatedAt: '2026-10-08T00:00:00.000Z'
 }
 let server: Server
 let apiUrl = ''
@@ -53,7 +53,7 @@ beforeEach(async () => {
       if (answer && (!signingOnly || !body.includes('QuirkyLinearDescriptionImages'))) {
         response.end(
           JSON.stringify({
-            data: { issue: { id: issue.id, sharedAccess: { sharedWithUsers: [] }, reactions: [] } }
+            data: { issue: { id: issue.id, updatedAt: issue.updatedAt } }
           })
         )
       } else {
@@ -80,7 +80,7 @@ beforeEach(async () => {
     (_entry: unknown, signal: AbortSignal) =>
       new (loadLinearSdk().LinearClient)({ apiKey: 'probe-only', signal })
   )
-  mocks.map.mockResolvedValue(issue)
+  mocks.map.mockReturnValue(issue)
   vi.spyOn(globalThis, 'setTimeout').mockImplementation((callback, delay, ...args) => {
     if (delay === 30_000) {
       deadlines.push(() => callback(...args))
@@ -163,7 +163,7 @@ it('removes expired queued admission without spending or releasing a running per
 it('uses the same deadline for a real SDK image-signing body and rejects a partial detail', async () => {
   answer = true
   signingOnly = true
-  mocks.map.mockResolvedValue({
+  mocks.map.mockReturnValue({
     ...issue,
     description: '![Upload](https://uploads.linear.app/w/image)'
   })
