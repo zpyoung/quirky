@@ -4,6 +4,7 @@ import {
   WORKTREE_TAGS_RUNTIME_CAPABILITY
 } from '../../../../../shared/worktree-runtime-capabilities'
 import { omitUiFieldsUnsupportedByOlderHost } from '../../../../../shared/workspace-view/workspace-view-ui'
+import { BOTS_CAPABILITY } from '../../../../../shared/bots/bot-capability'
 import {
   readCachedRuntimeEnvironmentCapability,
   runtimeEnvironmentSupportsCapability
@@ -26,13 +27,22 @@ async function uiUpdateForPairedHost(update: UiUpdate): Promise<UiUpdate> {
   if (!environment) {
     return update
   }
-  const [supportsTags, supportsViewActivityFilters] = await Promise.all([
+  const [supportsTags, supportsViewActivityFilters, supportsBots] = await Promise.all([
     runtimeEnvironmentSupportsCapability(environment.id, WORKTREE_TAGS_RUNTIME_CAPABILITY).catch(
       () => false
     ),
-    probeHostSupportsViewActivityFilters(environment.id)
+    probeHostSupportsViewActivityFilters(environment.id),
+    update.rightSidebarTab === 'bots'
+      ? runtimeEnvironmentSupportsCapability(environment.id, BOTS_CAPABILITY).catch(() => false)
+      : Promise.resolve(true)
   ])
-  return omitUiFieldsUnsupportedByOlderHost(update, supportsTags, supportsViewActivityFilters)
+  const trimmed = omitUiFieldsUnsupportedByOlderHost(
+    update,
+    supportsTags,
+    supportsViewActivityFilters
+  )
+  // a host without bots rejects the whole write over an unknown tab
+  return supportsBots ? trimmed : { ...trimmed, rightSidebarTab: 'avatar' }
 }
 
 /** The last answer each paired host gave, so a transient probe failure keeps that answer. */

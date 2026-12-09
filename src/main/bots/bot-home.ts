@@ -175,19 +175,65 @@ export class BotHomeFiles {
     return recentJournalLines(months, limit)
   }
 
+  /**
+   * Applies a checked tidy-up in one serialized step: only if MEMORY.md is still what the run
+   * read, file its topic and archive lines, then write MEMORY.md. Returns what changed, or null
+   * when a newer edit got there first and nothing was written.
+   */
+  applyTidyUp(
+    before: string,
+    plan: { memory: string; topics: Record<string, string[]>; archive: string[] }
+  ): Promise<{ before: string; after: string; filed: Record<string, string[]> } | null> {
+    return this.serialized(async () => {
+      if ((await this.readMemory()) !== before || plan.memory === before) {
+        return null
+      }
+      const filed: Record<string, string[]> = { ...plan.topics }
+      if (plan.archive.length > 0) {
+        filed.archive = plan.archive
+      }
+      for (const [topic, lines] of Object.entries(filed)) {
+        await this.writeFiled(topic, lines)
+      }
+      await writeWhole(join(this.folderPath, 'MEMORY.md'), plan.memory)
+      return { before, after: plan.memory, filed }
+    })
+  }
+
+  /** Takes lines a tidy-up filed back out of a topic or the archive, for Undo. */
+  unfileLines(topic: string, lines: readonly string[]): Promise<void> {
+    return this.serialized(async () => {
+      const path = join(this.folderPath, 'memory', `${topic}.md`)
+      const existing = await readOptional(path)
+      if (existing === null) {
+        return
+      }
+      const drop = new Set(lines.map((line) => line.trim()))
+      const next = existing
+        .split(/\r?\n/)
+        .filter((line) => !drop.has(line.trim()))
+        .join('\n')
+      if (next !== existing) {
+        await writeWhole(path, next)
+      }
+    })
+  }
+
+  private async writeFiled(topic: string, lines: readonly string[]): Promise<void> {
+    const path = join(this.folderPath, 'memory', `${topic}.md`)
+    const existing = await readOptional(path)
+    const heading = topic === 'archive' ? 'Archive' : topic.replace(/-/g, ' ')
+    const next = withFiledLines(existing, heading, lines)
+    if (next !== existing) {
+      await writeWhole(path, next)
+    }
+  }
+
   /** Files lines into a topic file or the archive, skipping lines it already holds. */
   fileLines(topic: string, lines: readonly string[]): Promise<void> {
     if (lines.length === 0) {
       return Promise.resolve()
     }
-    return this.serialized(async () => {
-      const path = join(this.folderPath, 'memory', `${topic}.md`)
-      const existing = await readOptional(path)
-      const heading = topic === 'archive' ? 'Archive' : topic.replace(/-/g, ' ')
-      const next = withFiledLines(existing, heading, lines)
-      if (next !== existing) {
-        await writeWhole(path, next)
-      }
-    })
+    return this.serialized(() => this.writeFiled(topic, lines))
   }
 }

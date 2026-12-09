@@ -11,7 +11,7 @@ function Words(props: { label: string; text: string }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-muted-foreground">{props.label}</span>
-      <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-[11px]">
+      <pre className="max-h-56 overflow-y-auto scrollbar-sleek whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-2xs">
         {props.text}
       </pre>
     </div>
@@ -135,7 +135,7 @@ export function NewBotForm({ template }: { template: string | null }): React.JSX
           {translate('components.avatar.bots.instructions', 'Instructions')}
         </span>
         <Textarea
-          className="min-h-48 font-mono text-[11px]"
+          className="min-h-48 font-mono text-2xs"
           value={instructions}
           onChange={(event) => setInstructions(event.target.value)}
         />

@@ -1,12 +1,16 @@
-import type { BotDefinition, BotItem } from '../../shared/bots/bot-types'
+import {
+  BOT_OPEN_ITEM_STATUSES,
+  type BotDefinition,
+  type BotItem
+} from '../../shared/bots/bot-types'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { BotChats, errorText } from './bot-chats'
+import { BotChats, PAUSE_ALL_KEY, errorText, type BotTrigger } from './bot-chats'
 
 export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps, BotTrigger } from './bot-chats'
 
 /**
  * Every bot on this desktop host: the chats, registry and caps of `BotChats`, plus the changes you
- * make to a bot's definition, schedule and memory, pause and delete.
+ * make to a bot's definition, schedule and memory, pause, item closes and delete.
  */
 export class BotRuntime extends BotChats {
   /** Raises a question about an item to the avatar's inbox, or to Needs you when it's off. */
@@ -25,8 +29,83 @@ export class BotRuntime extends BotChats {
   }
 
   /**
+   * Closes an open item as done or canceled: its waits and open questions end, and Quirky writes
+   * its one journal line. Null when the item is already closed, so a close is journaled once.
+   */
+  async closeItem(
+    itemId: string,
+    outcome: 'done' | 'canceled',
+    note: string
+  ): Promise<{ item: BotItem; journal: string | null } | null> {
+    const item = this.deps.store.getItem(itemId)
+    if (item === null || !BOT_OPEN_ITEM_STATUSES.includes(item.status)) {
+      return null
+    }
+    const closedAt = this.now()
+    const closed: BotItem = {
+      ...item,
+      status: outcome,
+      closeNote: note,
+      closedAt,
+      waitingOn: null,
+      question: null,
+      updatedAt: closedAt
+    }
+    this.deps.store.saveItem(closed)
+    this.deps.store.addActivity(item.id, 'status', outcome === 'done' ? 'Done' : 'Canceled')
+    for (const wait of this.deps.store.listItemWaits(item.id)) {
+      if (wait.state === 'pending') {
+        this.deps.store.settleWait(wait.id, 'canceled')
+      }
+    }
+    this.deps.avatar.cancelAsks([item.id])
+    const bot = this.deps.store.getBot(item.botId)
+    if (bot === null) {
+      return { item: closed, journal: null }
+    }
+    const journal = await (await this.filesFor(bot)).appendJournal(closed, closedAt)
+    this.deps.store.addActivity(item.id, 'journal', journal)
+    this.deps.avatar.logUpdate(bot.id, { event: 'item-closed', itemId: item.id, line: journal })
+    return { item: closed, journal }
+  }
+
+  protected override async queueOverflowed(trigger: BotTrigger): Promise<void> {
+    this.deps.avatar.logUpdate(trigger.botId, { event: 'queue-full', title: trigger.title })
+    if (trigger.itemId !== undefined) {
+      await this.closeItem(
+        trigger.itemId,
+        'canceled',
+        'Closed: too much work queued while the bot was paused'
+      )
+    }
+  }
+
+  async cancelItem(itemId: string, note: string): Promise<void> {
+    await this.closeItem(itemId, 'canceled', note)
+  }
+
+  /** Clears an item's cap, withdraws its cap question and wakes the bot to carry on. */
+  async resumeAndWake(itemId: string): Promise<BotItem | null> {
+    const resumed = this.resumeItem(itemId)
+    if (resumed === null) {
+      return null
+    }
+    this.deps.avatar.cancelAsks([itemId])
+    await this.deliver({
+      botId: resumed.botId,
+      kind: 'home',
+      title: resumed.title,
+      askedBy: 'owner',
+      itemId: resumed.id,
+      ...(resumed.chatId === null ? {} : { chatId: resumed.chatId }),
+      text: `[Quirky: your owner resumed item ${resumed.id} (#${resumed.number}) with fresh limits. Carry on.]`
+    })
+    return resumed
+  }
+
+  /**
    * Undoes one memory change, only while MEMORY.md is still exactly what that change left, so a
-   * newer edit is never lost. Returns false when it no longer applies.
+   * newer edit is never lost. A tidy-up's filed and archived lines are taken back out too.
    */
   async undoMemory(botId: string, rowId: string): Promise<boolean> {
     const bot = this.deps.store.getBot(botId)
@@ -40,6 +119,9 @@ export class BotRuntime extends BotChats {
     )
     if (change === null) {
       return false
+    }
+    for (const [topic, lines] of Object.entries(row.filed ?? {})) {
+      await files.unfileLines(topic, lines)
     }
     this.deps.store.saveMemoryHistory({ ...row, undone: true })
     this.deps.store.addMemoryHistory({
@@ -106,8 +188,10 @@ export class BotRuntime extends BotChats {
       deletedAt: null
     }
     this.deps.store.saveBot(bot)
+    this.botsChanged()
     this.deps.avatar.logUpdate(bot.id, { event: 'created', name: bot.name })
     await this.deps.launcher.ensureHome(bot)
+    this.botsChanged()
     void this.deliver({
       botId: bot.id,
       kind: 'home',
@@ -136,7 +220,8 @@ export class BotRuntime extends BotChats {
     return next
   }
 
-  async setPaused(botId: string, paused: boolean): Promise<BotDefinition | null> {
+  /** Pauses or resumes a bot; on resume, what queued while it was paused drains a few per tick. */
+  setPaused(botId: string, paused: boolean): BotDefinition | null {
     const bot = this.deps.store.getBot(botId)
     if (bot === null || bot.deletedAt !== null) {
       return null
@@ -144,27 +229,20 @@ export class BotRuntime extends BotChats {
     const next = { ...bot, paused, updatedAt: this.now() }
     this.deps.store.saveBot(next)
     this.deps.avatar.logUpdate(bot.id, { event: paused ? 'paused' : 'resumed' })
-    if (!paused) {
-      await this.flushQueue(botId)
-    }
     return next
   }
 
-  async setAllPaused(paused: boolean): Promise<void> {
+  setAllPaused(paused: boolean): void {
     this.deps.store.setSetting(PAUSE_ALL_KEY, paused)
     this.deps.avatar.logUpdate('*', { event: paused ? 'paused-all' : 'resumed-all' })
-    if (!paused) {
-      for (const bot of this.deps.store.listBots()) {
-        await this.flushQueue(bot.id)
-      }
-    }
   }
 
   /**
-   * Deletes a bot: its open items and waits are canceled, its chats stay readable, and the workers
-   * it launched keep running, each shown in Needs you as orphaned so you decide whether to stop it.
+   * Deletes a bot: its open items, waits and questions are canceled, its running chats close but
+   * stay readable, and the workers it created keep running, each live one shown in Needs you as
+   * orphaned so you decide whether to stop it.
    */
-  delete(botId: string): BotDefinition | null {
+  async delete(botId: string): Promise<BotDefinition | null> {
     const bot = this.deps.store.getBot(botId)
     if (bot === null || bot.deletedAt !== null) {
       return null
@@ -172,7 +250,9 @@ export class BotRuntime extends BotChats {
     const at = this.now()
     const deleted: BotDefinition = { ...bot, deletedAt: at, paused: true, updatedAt: at }
     this.deps.store.saveBot(deleted)
-    for (const item of this.deps.store.listOpenItems(botId)) {
+    this.botsChanged()
+    const open = this.deps.store.listOpenItems(botId)
+    for (const item of open) {
       this.deps.store.saveItem({
         ...item,
         status: 'canceled',
@@ -182,15 +262,25 @@ export class BotRuntime extends BotChats {
       })
       this.deps.store.addActivity(item.id, 'status', 'Canceled when the bot was deleted')
     }
+    this.deps.avatar.cancelAsks(open.map((item) => item.id))
     for (const wait of this.deps.store.listPendingWaits(botId)) {
       this.deps.store.settleWait(wait.id, 'canceled')
     }
-    this.deps.store.setSetting(`${QUEUE_KEY_PREFIX}${botId}`, [])
-    for (const target of this.deps.store.listTargets(botId)) {
-      if (target.kind === 'repo') {
-        continue
+    this.queue.clear(botId)
+    const caller = this.homeChat(botId)?.sessionId ?? null
+    for (const chat of this.deps.store.listChats(botId)) {
+      if (chat.sessionId !== null) {
+        await this.deps.launcher
+          .close(chat.sessionId)
+          .catch((error: unknown) =>
+            this.warn('a deleted bot chat could not close', { error: errorText(error) })
+          )
       }
-      this.deps.avatar.orphaned({ bot: deleted, targetKind: target.kind, targetId: target.id })
+    }
+    for (const target of this.deps.store.listTargets(botId)) {
+      if (target.kind !== 'repo' && (await this.deps.avatar.isLive(target, caller))) {
+        this.deps.avatar.orphaned({ bot: deleted, target })
+      }
     }
     this.deps.avatar.logUpdate(botId, { event: 'deleted', name: bot.name })
     return deleted

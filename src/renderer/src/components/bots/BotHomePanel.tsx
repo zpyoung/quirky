@@ -203,7 +203,7 @@ function PanelHeader({ detail }: { detail: BotsGetResult }): React.JSX.Element {
       ) : null}
       <span
         aria-hidden="true"
-        className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-[10px] font-semibold text-muted-foreground"
+        className="inline-flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-3xs font-semibold text-muted-foreground"
       >
         {botInitials(detail.bot.name)}
       </span>
@@ -265,7 +265,7 @@ export default function BotHomePanel(): React.JSX.Element {
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="bot-home-panel">
       <PanelHeader detail={detail} />
-      <div className="min-h-0 flex-1 overflow-y-auto py-2">
+      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek py-2">
         {view.kind === 'item' ? (
           <BotItemView detail={item} statusLabel={statusLabel} />
         ) : view.kind === 'settings' ? (

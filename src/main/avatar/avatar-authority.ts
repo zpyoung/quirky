@@ -7,11 +7,7 @@ import { sendAvatarAgentMessage } from './avatar-agent-send'
 import { holdForYou } from './avatar-floor-hold'
 import { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AvatarGate, type AvatarHoldPort, type AvatarSessionPort } from './avatar-gate'
-import {
-  BOT_RPC_CALLER_SESSION,
-  type AvatarBotVerbPort,
-  type GateBotPort
-} from './avatar-gate-bots'
+import { currentBotSession, type AvatarBotVerbPort, type GateBotPort } from './avatar-gate-bots'
 import { bindAvatarSettlement } from '../runtime/rpc/methods/avatar'
 import { bindNeedsYouAnswers } from '../runtime/rpc/methods/needs-you'
 import { createAvatarRpcPort, createUserItemActionRunner } from './avatar-rpc-dispatch'
@@ -93,7 +89,7 @@ export function createAvatarAuthority(options: AvatarAuthorityOptions): {
     sessionId:
       options.bots === undefined
         ? () => options.session.currentSessionId()
-        : () => BOT_RPC_CALLER_SESSION
+        : () => currentBotSession()
   })
   const settlement = new AvatarSettlement({
     stores: options.stores,

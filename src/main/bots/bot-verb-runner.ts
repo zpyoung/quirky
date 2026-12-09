@@ -43,6 +43,7 @@ export type BotAskPort = {
     options: string[]
     reason: 'cap' | 'question' | 'expired'
   }): Promise<{ askId: string }>
+  openAsks(itemId: string): string[]
 }
 
 function refuse(message: string): AvatarGateError {
@@ -156,6 +157,9 @@ export class BotVerbRunner {
           askedBy: chat === null ? 'owner' : ASKER_BY_CHAT[chat.kind],
           chatId: role.chatId
         })
+        if (chat !== null) {
+          store.saveChat({ ...chat, itemId: item.id })
+        }
         return { item }
       }
       case 'bot_item_update': {
@@ -163,6 +167,9 @@ export class BotVerbRunner {
         const item = this.ownItem(role, itemId)
         if (item.cappedAt !== null) {
           throw refuse(`Item ${itemId} hit a cap; it waits for your owner or the avatar.`)
+        }
+        if (item.status === 'needs-you' && this.asks.openAsks(item.id).length > 0) {
+          throw refuse(`Item ${itemId} waits for your owner's answer; it moves on when they reply.`)
         }
         const waiting = status === 'waiting'
         const next = this.moveItem(
@@ -186,24 +193,12 @@ export class BotVerbRunner {
       }
       case 'bot_item_close': {
         const { itemId, outcome, note } = BOT_VERB_ARGS.bot_item_close.parse(args)
-        const item = this.ownItem(role, itemId)
-        const closedAt = this.now()
-        const closed = this.moveItem(
-          item,
-          { status: outcome, closeNote: note, closedAt, waitingOn: null, question: null },
-          outcome === 'done' ? 'Done' : 'Canceled'
-        )
-        for (const wait of store.listItemWaits(item.id)) {
-          if (wait.state === 'pending') {
-            store.settleWait(wait.id, 'canceled')
-          }
+        this.ownItem(role, itemId)
+        const closed = await this.runtime.closeItem(itemId, outcome, note)
+        if (closed === null) {
+          throw refuse(`Item ${itemId} is closed.`)
         }
-        const bot = this.bot(role.botId)
-        const files = await this.runtime.filesFor(bot)
-        const line = await files.appendJournal(closed, closedAt)
-        store.addActivity(item.id, 'journal', line)
-        this.logUpdate(role.botId, { event: 'item-closed', itemId: item.id, line })
-        return { item: closed, journal: line }
+        return closed
       }
       case 'bot_item_list': {
         const { itemId } = BOT_VERB_ARGS.bot_item_list.parse(args)

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { BotSessionRole } from '../../shared/bots/bot-types'
 import type { AvatarTurnContext } from './avatar-gate-contract'
@@ -28,5 +29,14 @@ export type AvatarBotVerbPort = {
   ): Promise<unknown>
 }
 
-/** The in-process caller id a bot's RPC calls carry; no transport can stamp it. */
-export const BOT_RPC_CALLER_SESSION = 'quirky-bots'
+const botCaller = new AsyncLocalStorage<string>()
+
+/** Runs `body` as a call from this bot chat session, so its RPC calls carry that session id. */
+export function runAsBotSession<T>(sessionId: string, body: () => Promise<T>): Promise<T> {
+  return botCaller.run(sessionId, body)
+}
+
+/** The bot chat session whose verb call is running, or null outside one. */
+export function currentBotSession(): string | null {
+  return botCaller.getStore() ?? null
+}

@@ -11,6 +11,7 @@ import { findAvatarVerb } from '../../shared/avatar/avatar-verbs'
 import { AVATAR_BOT_VERBS } from '../../shared/avatar/avatar-bot-verbs'
 import { findBotVerb, isBotInHostVerb } from '../../shared/bots/bot-verbs'
 import type { BotSessionRole } from '../../shared/bots/bot-types'
+import { runAsBotSession, type GateBotPort } from './avatar-gate-bots'
 import {
   AvatarGateError,
   type AvatarGateErrorCode,
@@ -120,6 +121,15 @@ export class AvatarGate implements AvatarGateServices {
         verb: call.verb
       })
     }
+    return runAsBotSession(sessionId, () => this.invokeAsBot(bots, sessionId, role, call))
+  }
+
+  private async invokeAsBot(
+    bots: GateBotPort,
+    sessionId: string,
+    role: BotSessionRole,
+    call: AvatarToolCall
+  ): Promise<AvatarGateResult> {
     const verb = findBotVerb(call.verb)
     if (verb === undefined) {
       throw this.refuse(null, 'avatar_verb_refused', `${call.verb} is not a bot verb.`, {
@@ -446,8 +456,10 @@ export class AvatarGate implements AvatarGateServices {
       return
     }
     if (frame.bot !== undefined) {
-      if (call.startsWork) {
-        this.deps.bots?.touchTarget(frame.bot.botId, touched)
+      // starting work on your worktree grants no rights there; only what the bot created is its own
+      const created = call.startsWork ? startedTarget(verb.name, result, frame.hostId) : null
+      if (created !== null) {
+        this.deps.bots?.touchTarget(frame.bot.botId, created)
       }
       return
     }

@@ -14,12 +14,13 @@ import type { BotAskPort } from './bot-verb-runner'
 
 export const BOT_ASK_REQUEST_ID_PREFIX = 'bot-ask:'
 const ASK_KEY_PREFIX = 'ask:'
+const ITEM_ASKS_KEY_PREFIX = 'item-asks:'
 const QUESTION_ID = 'answer'
 
 type AskReason = 'cap' | 'question' | 'expired'
 type PendingAsk = { botId: string; itemId: string; reason: AskReason }
 
-export type BotAskRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'onAskChanged'>
+export type BotAskRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'onAskChanged' | 'cancel'>
 
 function answerText(answer: AskAnswer | undefined): string | null {
   if (answer === undefined) {
@@ -100,20 +101,56 @@ export class BotAsks implements BotAskPort {
       { requestId: `${BOT_ASK_REQUEST_ID_PREFIX}${input.item.id}:${randomUUID()}` }
     )
     const pending: PendingAsk = { botId: input.bot.id, itemId: input.item.id, reason: input.reason }
-    this.runtime.store.setSetting(`${ASK_KEY_PREFIX}${askId}`, pending)
+    const { store } = this.runtime
+    store.setSetting(`${ASK_KEY_PREFIX}${askId}`, pending)
+    store.setSetting(`${ITEM_ASKS_KEY_PREFIX}${input.item.id}`, [
+      ...this.openAsks(input.item.id),
+      askId
+    ])
     return { askId }
+  }
+
+  /** The ask ids still open for an item. */
+  openAsks(itemId: string): string[] {
+    const ids = this.runtime.store.getSetting(`${ITEM_ASKS_KEY_PREFIX}${itemId}`)
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+  }
+
+  /** Withdraws an item's open asks, so a closed or deleted item leaves Needs you and the avatar's inbox. */
+  cancelForItem(itemId: string): void {
+    const { store } = this.runtime
+    for (const askId of this.openAsks(itemId)) {
+      store.setSetting(`${ASK_KEY_PREFIX}${askId}`, null)
+      try {
+        this.registry().cancel(askId, 'agent')
+      } catch (error) {
+        this.warn('a bot question could not be withdrawn', {
+          askId,
+          error: error instanceof Error ? error.message : String(error)
+        })
+      }
+    }
+    store.setSetting(`${ITEM_ASKS_KEY_PREFIX}${itemId}`, [])
+  }
+
+  private forget(askId: string, itemId: string): void {
+    const { store } = this.runtime
+    store.setSetting(`${ASK_KEY_PREFIX}${askId}`, null)
+    store.setSetting(
+      `${ITEM_ASKS_KEY_PREFIX}${itemId}`,
+      this.openAsks(itemId).filter((id) => id !== askId)
+    )
   }
 
   private onEvent(event: AskRegistryEvent): void {
     if (!isTerminalAskStatus(event.status)) {
       return
     }
-    const key = `${ASK_KEY_PREFIX}${event.askId}`
-    const pending = this.runtime.store.getSetting(key)
+    const pending = this.runtime.store.getSetting(`${ASK_KEY_PREFIX}${event.askId}`)
     if (!isPendingAsk(pending)) {
       return
     }
-    this.runtime.store.setSetting(key, null)
+    this.forget(event.askId, pending.itemId)
     void this.answered(event.askId, pending).catch((error: unknown) =>
       this.warn('a bot answer could not be delivered', {
         askId: event.askId,
@@ -122,11 +159,23 @@ export class BotAsks implements BotAskPort {
     )
   }
 
+  /**
+   * Applies an answer only while it still means something: the bot exists and the item is still
+   * open and needing you, the status the ask set. A late answer to a closed or deleted item does
+   * nothing.
+   */
   private async answered(askId: string, pending: PendingAsk): Promise<void> {
     const envelope = await this.registry().waitChunk(askId, 0, new AbortController().signal)
     const { store } = this.runtime
+    const bot = store.getBot(pending.botId)
     const item = store.getItem(pending.itemId)
-    if (item === null) {
+    if (
+      bot === null ||
+      bot.deletedAt !== null ||
+      item === null ||
+      item.botId !== bot.id ||
+      item.status !== 'needs-you'
+    ) {
       return
     }
     const answer =
@@ -139,7 +188,9 @@ export class BotAsks implements BotAskPort {
     }
     store.addActivity(item.id, 'answered', answer)
     if (pending.reason === 'cap') {
-      await this.answerCap(item, answer)
+      await (answer === 'Resume'
+        ? this.runtime.resumeAndWake(item.id)
+        : this.runtime.cancelItem(item.id, 'Canceled at its cap'))
       return
     }
     store.saveItem({ ...item, status: 'working', question: null, updatedAt: Date.now() })
@@ -151,39 +202,6 @@ export class BotAsks implements BotAskPort {
       itemId: item.id,
       ...(item.chatId === null ? {} : { chatId: item.chatId }),
       text: `[Quirky: your owner answered your question on item ${item.id} (#${item.number}).]\n${answer}`
-    })
-  }
-
-  private async answerCap(item: BotItem, answer: string): Promise<void> {
-    if (answer !== 'Resume') {
-      const at = Date.now()
-      const closed: BotItem = {
-        ...item,
-        status: 'canceled',
-        closeNote: 'Canceled at its cap',
-        closedAt: at,
-        updatedAt: at
-      }
-      this.runtime.store.saveItem(closed)
-      const bot = this.runtime.store.getBot(item.botId)
-      if (bot !== null) {
-        const line = await (await this.runtime.filesFor(bot)).appendJournal(closed, at)
-        this.runtime.store.addActivity(item.id, 'journal', line)
-      }
-      return
-    }
-    const resumed = this.runtime.resumeItem(item.id)
-    if (resumed === null) {
-      return
-    }
-    await this.runtime.deliver({
-      botId: item.botId,
-      kind: 'home',
-      title: item.title,
-      askedBy: 'owner',
-      itemId: item.id,
-      ...(item.chatId === null ? {} : { chatId: item.chatId }),
-      text: `[Quirky: your owner resumed item ${item.id} (#${item.number}) with fresh limits. Carry on.]`
     })
   }
 }

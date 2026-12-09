@@ -94,4 +94,20 @@ describe('checkTidyUp', () => {
       failure: 'no-draft'
     })
   })
+
+  it('counts lines added alongside a filing against the six-fact limit', () => {
+    const filing = checkTidyUp(
+      memory([...DATED, ...DATED.map((line) => line.replace('fact', 'note'))]),
+      reply(
+        [
+          ...DATED.slice(2),
+          ...DATED.map((line) => line.replace('fact', 'note')),
+          ...Array.from({ length: 7 }, (_, index) => `- 2026-12-09 claim ${index}`)
+        ],
+        ['BEGIN memory/old.md', DATED[0], DATED[1], 'END memory/old.md']
+      ),
+      NOW
+    )
+    expect(filing).toEqual({ ok: false, failure: 'too-many-added' })
+  })
 })

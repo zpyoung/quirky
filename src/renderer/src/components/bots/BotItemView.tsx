@@ -28,7 +28,7 @@ export function BotItemView(props: {
     )
   }
   const { item, activity, waits } = detail
-  const journal = activity.filter((entry) => entry.kind === 'journal').at(-1)
+  const journal = activity.findLast((entry) => entry.kind === 'journal')
   const pendingWait = waits.find((wait) => wait.state === 'pending')
   return (
     <div className="flex flex-col gap-3 px-2 text-xs" data-testid="bot-item-view">
@@ -79,7 +79,7 @@ export function BotItemView(props: {
       {journal !== undefined ? (
         <pre
           data-testid="bot-item-journal"
-          className="whitespace-pre-wrap rounded-md bg-muted/40 px-2 py-1 font-mono text-[11px]"
+          className="whitespace-pre-wrap rounded-md bg-muted/40 px-2 py-1 font-mono text-2xs"
         >
           {journal.text}
         </pre>

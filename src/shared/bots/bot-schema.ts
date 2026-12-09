@@ -74,6 +74,7 @@ export const botChatSchema: z.ZodType<BotChat, unknown> = z.looseObject({
   title: z.string(),
   sessionId: z.string().nullable(),
   tabId: z.string().nullable(),
+  itemId: z.string().nullable().optional(),
   createdAt: z.number(),
   lastActiveAt: z.number()
 })

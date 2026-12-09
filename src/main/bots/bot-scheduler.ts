@@ -8,16 +8,18 @@ import {
 import { timerTrigger } from '../../shared/bots/bot-seed'
 import { checkTidyUp, tidyUpPrompt } from '../../shared/bots/bot-tidy-up'
 import type { BotDefinition, BotItem, BotWait } from '../../shared/bots/bot-types'
-import type { BotRuntime } from './bot-runtime'
+import type { BotRuntime, BotTrigger } from './bot-runtime'
 
 export const BOT_SCHEDULER_TICK_MS = 60_000
 /** Timer chats one tick may start, so a long sleep's backlog wakes bots a few at a time. */
 export const BOT_CATCH_UP_PER_TICK = 5
 const TIDY_UP_RUN_MS = 10 * 60_000
+/** Nightly tidy-ups one tick may start, so a long sleep doesn't start every bot's at once. */
+const TIDY_UPS_PER_TICK = 2
 const TIDY_KEY_PREFIX = 'tidy:'
 const HOUR_MS = 60 * 60_000
 
-type TidyState = { lastSlot: number; lastResult: string; at: number }
+type TidyState = { lastSlot: number; lastResult: string; at: number; inputHash?: string }
 
 function isTidyState(value: unknown): value is TidyState {
   return (
@@ -51,9 +53,10 @@ export type BotSchedulerDeps = {
 
 /**
  * Fires bot timers. A due wait or reminder fires exactly once, however late: after a sleep, missed
- * timers fire once on wake, a few per tick. A paused bot's timers wait for it. A waiting item with
- * nothing set to wake it gets one check-back after 3 days. A schedule runs only once you confirmed
- * it, and a run missed during sleep fires once. Each bot's memory is tidied nightly.
+ * timers fire once on wake, a few per tick, and a wake that fails to deliver goes back on the bot's
+ * queue. A paused bot's timers and queue wait for it. A waiting item with nothing set to wake it
+ * gets one check-back after 3 days. A schedule runs only once you confirmed it, and a run missed
+ * during sleep fires once. Each bot's memory is tidied nightly.
  */
 export class BotScheduler {
   private timer: ReturnType<typeof setInterval> | null = null
@@ -99,7 +102,8 @@ export class BotScheduler {
       let budget = BOT_CATCH_UP_PER_TICK
       budget = await this.fireWaits(budget)
       budget = await this.checkBack(budget)
-      await this.runSchedules(budget)
+      budget = await this.runSchedules(budget)
+      await this.flushQueues(budget)
       this.tidyUps()
     } catch (error) {
       this.warn('a scheduler pass failed', {
@@ -107,6 +111,19 @@ export class BotScheduler {
       })
     } finally {
       this.ticking = false
+    }
+  }
+
+  /** Delivers a timer's trigger; a failed launch puts it back on the bot's queue for a later tick. */
+  private async wake(trigger: BotTrigger): Promise<void> {
+    try {
+      await this.deps.runtime.deliver(trigger)
+    } catch (error) {
+      this.warn('a bot wake could not be delivered; it will retry', {
+        botId: trigger.botId,
+        error: error instanceof Error ? error.message : String(error)
+      })
+      this.deps.runtime.requeue(trigger)
     }
   }
 
@@ -131,7 +148,7 @@ export class BotScheduler {
         continue
       }
       left -= 1
-      await runtime.deliver({
+      await this.wake({
         botId: wait.botId,
         kind: 'timer',
         askedBy: 'timer',
@@ -198,7 +215,7 @@ export class BotScheduler {
         'Waited 3 days with nothing set to wake it; checked back once'
       )
       left -= 1
-      await runtime.deliver({
+      await this.wake({
         botId: item.botId,
         kind: 'timer',
         askedBy: 'timer',
@@ -216,7 +233,7 @@ export class BotScheduler {
     return left
   }
 
-  private async runSchedules(budget: number): Promise<void> {
+  private async runSchedules(budget: number): Promise<number> {
     const { runtime } = this.deps
     let left = budget
     const now = this.now()
@@ -226,16 +243,16 @@ export class BotScheduler {
         continue
       }
       if (schedule.nextRunAt === null) {
-        this.saveNextRun(bot, now)
+        this.saveNextRun(bot.id, now)
         continue
       }
       if (schedule.nextRunAt > now || left <= 0) {
         continue
       }
       // one run however many were missed, then the next occurrence after now
-      this.saveNextRun(bot, now)
+      this.saveNextRun(bot.id, now)
       left -= 1
-      await runtime.deliver({
+      await this.wake({
         botId: bot.id,
         kind: 'timer',
         askedBy: 'timer',
@@ -243,10 +260,13 @@ export class BotScheduler {
         text: timerTrigger({ kind: 'schedule', note: schedule.summary, itemId: null, at: now })
       })
     }
+    return left
   }
 
-  private saveNextRun(bot: BotDefinition, now: number): void {
-    if (bot.schedule === null || bot.schedule.confirmedAt === null) {
+  /** Writes only the schedule's next run onto the bot as it is now, so a pause or edit isn't undone. */
+  private saveNextRun(botId: string, now: number): void {
+    const bot = this.deps.runtime.store.getBot(botId)
+    if (bot === null || bot.schedule === null || bot.schedule.confirmedAt === null) {
       return
     }
     let nextRunAt: number | null
@@ -255,20 +275,33 @@ export class BotScheduler {
     } catch {
       nextRunAt = null
     }
-    this.deps.runtime.store.saveBot({
-      ...bot,
-      schedule: { ...bot.schedule, nextRunAt },
-      updatedAt: now
-    })
+    this.deps.runtime.store.saveBot({ ...bot, schedule: { ...bot.schedule, nextRunAt } })
+  }
+
+  private async flushQueues(budget: number): Promise<void> {
+    let left = budget
+    for (const bot of this.deps.runtime.store.listBots()) {
+      if (left <= 0) {
+        return
+      }
+      left -= await this.deps.runtime.flushSome(bot.id, left)
+    }
   }
 
   // tidy-up
 
-  /** Starts each bot's tidy-up once a night, from 03:00 plus its own offset; a missed night runs on wake. */
+  /**
+   * Starts each bot's tidy-up once a night, from 03:00 plus its own offset, a few per tick; a
+   * missed night runs on wake.
+   */
   private tidyUps(): void {
     const now = this.now()
     const slot = tidyUpSlot(now)
+    let left = TIDY_UPS_PER_TICK - this.tidying.size
     for (const bot of this.deps.runtime.store.listBots()) {
+      if (left <= 0) {
+        return
+      }
       if (this.tidying.has(bot.id) || !this.deps.runtime.isRunnable(bot.id)) {
         continue
       }
@@ -276,6 +309,7 @@ export class BotScheduler {
       if ((state?.lastSlot ?? 0) >= slot || now < slot + tidyUpOffset(bot.id)) {
         continue
       }
+      left -= 1
       void this.tidyUp(bot, slot)
     }
   }
@@ -286,32 +320,42 @@ export class BotScheduler {
   }
 
   /**
-   * Runs one tool-free tidy-up and writes it only if code accepts the reply: topic files first,
-   * then the archive, then MEMORY.md, with a history row for Undo. A rejected or failed run writes
-   * nothing and records why.
+   * Runs one tool-free tidy-up and writes it only if code accepts the reply and MEMORY.md is
+   * still what it read: topic and archive lines, then MEMORY.md, in one step, with a history row
+   * for Undo. A rejected or failed run writes nothing and records why. One run per bot at a time,
+   * and a bot whose memory and journal haven't changed since its last tidy-up is skipped.
    */
   async tidyUp(bot: BotDefinition, slot: number): Promise<string> {
+    if (this.tidying.has(bot.id)) {
+      return 'running'
+    }
     const { runtime } = this.deps
     this.tidying.add(bot.id)
-    const record = (lastResult: string): string => {
+    const previous = this.tidyState(bot.id)
+    const record = (lastResult: string, inputHash?: string): string => {
       runtime.store.setSetting(`${TIDY_KEY_PREFIX}${bot.id}`, {
         lastSlot: slot,
         lastResult,
-        at: this.now()
+        at: this.now(),
+        ...(inputHash === undefined ? {} : { inputHash })
       })
       return lastResult
     }
     try {
       const files = await runtime.filesFor(bot)
       const before = await files.readMemory()
+      const journal = await files.recentJournal(BOT_SEED_JOURNAL_LINES)
+      const inputHash = createHash('sha256')
+        .update(before)
+        .update('\0')
+        .update(journal.join('\n'))
+        .digest('hex')
+      if (previous?.inputHash === inputHash) {
+        return record('unchanged', inputHash)
+      }
       const reply = await runtime.runToolFree(
         bot,
-        tidyUpPrompt({
-          name: bot.name,
-          memory: before,
-          journal: await files.recentJournal(BOT_SEED_JOURNAL_LINES),
-          now: this.now()
-        }),
+        tidyUpPrompt({ name: bot.name, memory: before, journal, now: this.now() }),
         TIDY_UP_RUN_MS
       )
       if (reply === null) {
@@ -322,20 +366,31 @@ export class BotScheduler {
         return record(checked.failure)
       }
       const { plan } = checked
-      for (const [topic, lines] of Object.entries(plan.topics)) {
-        await files.fileLines(topic, lines)
+      if (plan.memory === before) {
+        return record('no-change', inputHash)
       }
-      await files.fileLines('archive', plan.archive)
-      const change = await files.changeMemory((current) =>
-        current === before ? plan.memory : null
-      )
+      const change = await files.applyTidyUp(before, plan)
       if (change === null) {
-        return record(plan.memory === before ? 'no-change' : 'changed')
+        return record('changed')
       }
       const summary = `Tidied memory: ${plan.added} added, ${plan.removed} removed, ${plan.filed} filed`
-      runtime.store.addMemoryHistory({ botId: bot.id, kind: 'tidy-up', ...change, summary })
+      runtime.store.addMemoryHistory({
+        botId: bot.id,
+        kind: 'tidy-up',
+        before: change.before,
+        after: change.after,
+        filed: change.filed,
+        summary
+      })
       runtime.logUpdate(bot.id, { event: 'tidy-up', summary })
-      return record('applied')
+      return record(
+        'applied',
+        createHash('sha256')
+          .update(change.after)
+          .update('\0')
+          .update(journal.join('\n'))
+          .digest('hex')
+      )
     } catch (error) {
       this.warn('a tidy-up failed', {
         botId: bot.id,

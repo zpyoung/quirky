@@ -55,7 +55,7 @@ export function tidyUpPrompt(input: {
     `- Move details into a topic file and leave a pointer line, like "- ${today} Release steps: memory/release.md". File at most ${BOT_TIDY_UP_MAX_FILED} lines, copied word for word from MEMORY.md. Topic names are lowercase words joined by "-".`,
     '- Merge duplicates into one line with the clearer wording and the earliest date. List a line under REPLACED when a newer line replaces it.',
     '- Leave out at most a fifth of the lines; Quirky keeps each line you leave out in memory/archive.md.',
-    `- Add at most ${BOT_TIDY_UP_MAX_NEW_LINES} new lines, and only facts your owner stated, as "- ${today} <fact>". Never add questions, tasks, other people's words or secrets. Work state belongs in items and the journal, not memory.`,
+    `- Add at most ${BOT_TIDY_UP_MAX_NEW_LINES} new lines besides one pointer per topic you file into, and only facts your owner stated, as "- ${today} <fact>". Never add questions, tasks, other people's words or secrets. Work state belongs in items and the journal, not memory.`,
     '',
     'Reply with these blocks, each marker on its own line:',
     'BEGIN MEMORY.md',
@@ -114,8 +114,8 @@ function topicOf(blockName: string): string | null {
 
 /**
  * Checks a tidy-up reply against the memory it read, in code. Filing only copies existing lines,
- * undated lines survive, at most a fifth of lines leave (or down to the target size), additions
- * stay small, secret-looking lines never land, and an over-cap file must shrink.
+ * undated lines survive, at most a fifth of lines leave (or down to the target size), at most six
+ * new facts land (merges and rewordings included) plus one pointer per filed topic, secret-looking lines never land, and an over-cap file must shrink.
  */
 export function checkTidyUp(before: string, reply: string, now: number): BotTidyUpCheck {
   const blocks = parseBlocks(reply)
@@ -162,7 +162,13 @@ export function checkTidyUp(before: string, reply: string, now: number): BotTidy
     return { ok: false, failure: 'dropped-pinned' }
   }
   const removedFacts = oldFacts.filter((fact) => !newKeys.has(fact.key))
-  const added = newFacts.filter((fact) => !oldByKey.has(fact.key)).length
+  const addedFacts = newFacts.filter((fact) => !oldByKey.has(fact.key))
+  const filedTopics = Object.keys(topics)
+  // a pointer line naming a topic this run filed into is the filing itself, not a new fact
+  const pointsAtFiling = (text: string): boolean =>
+    filedTopics.some((topic) => text.includes(`memory/${topic}.md`))
+  const added = addedFacts.length
+  const newFactCount = addedFacts.filter((fact) => !pointsAtFiling(fact.text)).length
   const archivedFacts = removedFacts.filter((fact) => !filedKeys.has(fact.key))
   const allowedLoss = Math.max(
     Math.ceil(oldFacts.length / 5),
@@ -171,7 +177,7 @@ export function checkTidyUp(before: string, reply: string, now: number): BotTidy
   if (archivedFacts.length > allowedLoss) {
     return { ok: false, failure: 'too-many-removed' }
   }
-  if (added > removedFacts.length + BOT_TIDY_UP_MAX_NEW_LINES) {
+  if (newFactCount > BOT_TIDY_UP_MAX_NEW_LINES || added - newFactCount > filedTopics.length) {
     return { ok: false, failure: 'too-many-added' }
   }
   const beforeLines = before.trimEnd().split(/\r?\n/).length

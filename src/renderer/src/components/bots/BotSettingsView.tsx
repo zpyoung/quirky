@@ -69,7 +69,7 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
         )}
       </Group>
       <Group title={translate('components.avatar.bots.soul', 'Soul')}>
-        <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-[11px]">
+        <pre className="max-h-48 overflow-y-auto scrollbar-sleek whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-2xs">
           {bot.instructions}
         </pre>
       </Group>
@@ -77,7 +77,7 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
         title={translate('components.avatar.bots.memory', 'Memory')}
         testId="bot-settings-memory"
       >
-        <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-[11px]">
+        <pre className="max-h-48 overflow-y-auto scrollbar-sleek whitespace-pre-wrap rounded-md bg-muted/40 p-2 font-mono text-2xs">
           {detail.memory}
         </pre>
         {detail.history.map((row) => (

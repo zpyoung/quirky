@@ -105,6 +105,8 @@ export type BotChat = {
   /** The chat engine session, null until the first trigger starts it. */
   sessionId: string | null
   tabId: string | null
+  /** The item this chat's trigger carries or the chat opened; its turns count against that item's cap. */
+  itemId?: string | null
   createdAt: number
   lastActiveAt: number
 }

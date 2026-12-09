@@ -232,9 +232,9 @@ export const BOT_METHODS = [
     name: 'bots.setPaused',
     permission: 'workspace',
     params: BotsSetPausedParams,
-    handler: async (params, context): Promise<BotsBotResult> => {
+    handler: (params, context): BotsBotResult => {
       assertBotOwner(context)
-      const bot = await requireBots(context).runtime.setPaused(params.botId, params.paused)
+      const bot = requireBots(context).runtime.setPaused(params.botId, params.paused)
       if (bot === null) {
         throw notFound('That bot')
       }
@@ -245,9 +245,9 @@ export const BOT_METHODS = [
     name: 'bots.setAllPaused',
     permission: 'workspace',
     params: BotsSetAllPausedParams,
-    handler: async (params, context): Promise<BotsOkResult> => {
+    handler: (params, context): BotsOkResult => {
       assertBotOwner(context)
-      await requireBots(context).runtime.setAllPaused(params.paused)
+      requireBots(context).runtime.setAllPaused(params.paused)
       return { ok: true }
     }
   }),
@@ -255,9 +255,9 @@ export const BOT_METHODS = [
     name: 'bots.delete',
     permission: 'workspace',
     params: BotsDeleteParams,
-    handler: (params, context): BotsOkResult => {
+    handler: async (params, context): Promise<BotsOkResult> => {
       assertBotOwner(context)
-      return { ok: requireBots(context).runtime.delete(params.botId) !== null }
+      return { ok: (await requireBots(context).runtime.delete(params.botId)) !== null }
     }
   }),
   defineMethod({
@@ -290,9 +290,9 @@ export const BOT_METHODS = [
     name: 'bots.itemResume',
     permission: 'workspace',
     params: BotsItemResumeParams,
-    handler: (params, context): BotsOkResult => {
+    handler: async (params, context): Promise<BotsOkResult> => {
       assertBotOwner(context)
-      return { ok: requireBots(context).runtime.resumeItem(params.itemId) !== null }
+      return { ok: (await requireBots(context).runtime.resumeAndWake(params.itemId)) !== null }
     }
   }),
   defineMethod({
@@ -313,7 +313,7 @@ export const BOT_METHODS = [
       const bound = requireBots(context)
       const bot = requireBot(bound, params.botId)
       const result = await bound.scheduler.tidyUp(bot, Date.now())
-      return { ok: result === 'applied' || result === 'no-change', result }
+      return { ok: ['applied', 'no-change', 'unchanged'].includes(result), result }
     }
   }),
   defineMethod({

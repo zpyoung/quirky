@@ -1,10 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { avatarTargetKey, type AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { BotSessionRole } from '../../shared/bots/bot-types'
 import { AvatarGateError } from './avatar-gate'
 import type { GateBotPort } from './avatar-gate-bots'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
-import { createGateHarness } from './avatar-gate.test-fixture'
+import { BILLING_WORKTREE, createGateHarness } from './avatar-gate.test-fixture'
 
 const BOT_SESSION = 'bot-session'
 
@@ -32,7 +32,9 @@ function botPort(options: { paused?: boolean; owned?: AvatarTarget[] } = {}): Ga
     isRunnable: () => options.paused !== true,
     botName: () => 'Shepherd',
     ownsTarget: (_botId, target) => owned.has(avatarTargetKey(target)),
-    touchTarget: vi.fn(),
+    touchTarget: (_botId, target) => {
+      owned.add(avatarTargetKey(target))
+    },
     run: async (verb, args) => {
       ran.push({ verb, args })
       return { ok: true }
@@ -127,5 +129,41 @@ describe('the gate with bot sessions', () => {
       verb: 'bot_item_open',
       bot: 'bot_shepherd'
     })
+  })
+
+  it('holds stopping or pausing a loop the bot did not start', async () => {
+    const harness = createGateHarness(null, { bots: botPort() })
+    await harness.gate.invoke(BOT_SESSION, {
+      verb: 'loops:pause',
+      args: { loopId: 'loop-billing' }
+    })
+    await harness.gate.invoke(BOT_SESSION, { verb: 'loops:stop', args: { loopId: 'loop-billing' } })
+    expect(harness.floor.holds.map((hold) => hold.reasons)).toEqual([
+      ['out-of-scope'],
+      ['out-of-scope']
+    ])
+  })
+
+  it('launches an agent into your worktree without a hold, but gains no rights there', async () => {
+    const ports = botPort()
+    const harness = createGateHarness(null, { bots: ports })
+    await harness.gate.invoke(BOT_SESSION, {
+      verb: 'agent.launch',
+      args: { worktree: BILLING_WORKTREE, agent: 'claude', prompt: 'fix the lint failure' }
+    })
+    expect(harness.floor.holds).toEqual([])
+    expect(
+      ports.ownsTarget('bot_shepherd', {
+        kind: 'worktree',
+        id: BILLING_WORKTREE,
+        hostId: AVATAR_LOCAL_HOST_ID,
+        repoId: null
+      })
+    ).toBe(false)
+    await harness.gate.invoke(BOT_SESSION, {
+      verb: 'loops:steer',
+      args: { loopId: 'loop-billing', text: 'go' }
+    })
+    expect(harness.floor.holds.map((hold) => hold.reasons)).toEqual([['out-of-scope']])
   })
 })

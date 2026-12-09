@@ -37,6 +37,8 @@ export type BotMemoryHistoryRow = {
   after: string
   summary: string
   undone: boolean
+  /** Lines a tidy-up filed into topic files or the archive, by topic, so Undo can take them out. */
+  filed?: Record<string, string[]>
 }
 
 /**

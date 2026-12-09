@@ -5,9 +5,10 @@ import { NonEmpty } from '../avatar/avatar-verb-arg-schemas'
 import { BOT_TEXT_MAX } from './bot-limits'
 
 /**
- * The avatar catalog's verbs a bot may use, by name. A bot reads, starts and steers its workers,
- * and may merge under a rule. It never removes worktrees, edits automations, answers asks, writes
- * rules or talks to the avatar's own chat; those stay the avatar's or yours.
+ * The avatar catalog's verbs a bot may use, by name. A bot reads workspace state, starts and steers
+ * its workers, and may merge under a rule. It doesn't read other chats, yours and the avatar's
+ * included, and never removes worktrees, edits automations, answers asks, writes rules or talks to
+ * the avatar's own chat; those stay the avatar's or yours.
  */
 const BOT_RPC_VERB_NAMES: ReadonlySet<string> = new Set([
   'status.get',
@@ -27,14 +28,11 @@ const BOT_RPC_VERB_NAMES: ReadonlySet<string> = new Set([
   'heimdall:ledger',
   'automation.list',
   'automation.show',
-  'ask.snapshot',
   'hostedReview.forBranch',
   'hostedReview.show',
   'hostedReview.checks',
   'hostedReview.failures',
   'avatar.rules',
-  'agent.list',
-  'agent.read',
   'issue.list',
   'issue.show',
   'worktree.create',

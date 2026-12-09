@@ -18,6 +18,7 @@ import { readAvatarState } from '../avatar/avatar-inbox'
 import { offerToAvatar, resolveAvatarItem } from '../avatar/avatar-offer'
 import { emptyAvatarSessionState } from '../avatar/avatar-runtime-ports'
 import { createAvatarStores } from '../avatar/avatar-stores'
+import { botOrphanInput } from '../bots/bot-orphan'
 import { NeedsYouFeed } from './needs-you-feed'
 import { NeedsYouLedger, setNeedsYouLedger } from './needs-you-ledger'
 
@@ -238,6 +239,25 @@ describe('NeedsYouLedger', () => {
     expect(ledger.recent(Date.now())[0]).toMatchObject({
       resolution: { by: 'you', reason: 'cleared' }
     })
+  })
+
+  it("records a deleted bot's running worker as an update you can dismiss", () => {
+    const { ledger } = ledgerHost()
+    const input = botOrphanInput(
+      { id: 'bot_shepherd', name: 'Shepherd' },
+      { kind: 'loop', id: 'loop_fix', hostId: 'local', repoId: null }
+    )
+    ledger.record(input)
+    ledger.record(input)
+
+    const [row] = ledger.snapshot()
+    expect(ledger.snapshot()).toHaveLength(1)
+    expect(row).toMatchObject({
+      group: 'update',
+      holdKey: 'bot-orphan:bot_shepherd:loop:local:loop_fix'
+    })
+    expect(ledger.clearUpdates({ itemIds: [row?.id ?? ''] }, 'you', 'desktop')).toBe(1)
+    expect(ledger.snapshot()).toEqual([])
   })
 
   it('keeps ended items for seven days, newest first, with the avatar and rule that settled one', () => {

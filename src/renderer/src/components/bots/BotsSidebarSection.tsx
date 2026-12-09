@@ -57,7 +57,7 @@ function BotRow(props: {
       <span
         aria-hidden="true"
         className={cn(
-          'inline-flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[9px] font-semibold text-muted-foreground',
+          'inline-flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-3xs font-semibold text-muted-foreground',
           paused && 'opacity-60'
         )}
       >

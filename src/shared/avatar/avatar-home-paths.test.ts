@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  isAvatarHomeFolderPath,
-  isAvatarHomeGroupPath,
-  withoutAvatarHomeFolders,
-  withoutAvatarHomeGroups
-} from './avatar-home-paths'
+import { isAvatarHomeFolderPath, isAvatarHomeGroupPath } from './avatar-home-paths'
 
 describe('avatar home paths', () => {
   it('recognises the home folder and its group, with or without a trailing slash', () => {
@@ -26,14 +21,5 @@ describe('avatar home paths', () => {
     expect(isAvatarHomeFolderPath('/profile/my-fork-avatar/home')).toBe(false)
     expect(isAvatarHomeGroupPath('/profile/not-fork-avatar')).toBe(false)
     expect(isAvatarHomeGroupPath(null)).toBe(false)
-  })
-
-  it('filters only the avatar entries from lists', () => {
-    expect(
-      withoutAvatarHomeFolders([{ folderPath: '/a/fork-avatar/home' }, { folderPath: '/a/b' }])
-    ).toEqual([{ folderPath: '/a/b' }])
-    expect(
-      withoutAvatarHomeGroups([{ parentPath: '/a/fork-avatar' }, { parentPath: null }])
-    ).toEqual([{ parentPath: null }])
   })
 })

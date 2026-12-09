@@ -53,6 +53,8 @@ export function isAvatarHomeWorkspace(workspaceId: string): boolean {
 
 /** Which sessions run as bots under the gate, registered by the bot runtime. */
 export type BotSessionIdentity = {
+  /** Whether any bot exists; until one does, the boundary does nothing extra for bots. */
+  active: () => boolean
   isBotSession: (sessionId: string) => boolean
   homeWorkspaceIds: () => readonly string[]
 }
@@ -66,7 +68,7 @@ export function setBotSessionIdentity(next: BotSessionIdentity | null): void {
 
 /** Whether any gated session (the avatar or a bot) may exist on this host right now. */
 export function hasGatedSessions(): boolean {
-  return identity.currentSessionId() !== null || botIdentity !== null
+  return identity.currentSessionId() !== null || (botIdentity?.active() ?? false)
 }
 
 /**
@@ -75,7 +77,10 @@ export function hasGatedSessions(): boolean {
  */
 export function isGatedSession(sessionId: string): boolean {
   const id = sessionId.trim()
-  return id.length > 0 && (isAvatarSession(id) || (botIdentity?.isBotSession(id) ?? false))
+  return (
+    id.length > 0 &&
+    (isAvatarSession(id) || (botIdentity?.active() === true && botIdentity.isBotSession(id)))
+  )
 }
 
 /** Whether a workspace id names the avatar's home or a bot's home. */
@@ -83,6 +88,7 @@ export function isGatedHomeWorkspace(workspaceId: string): boolean {
   const id = workspaceId.trim()
   return (
     id.length > 0 &&
-    (isAvatarHomeWorkspace(id) || (botIdentity?.homeWorkspaceIds().includes(id) ?? false))
+    (isAvatarHomeWorkspace(id) ||
+      (botIdentity?.active() === true && botIdentity.homeWorkspaceIds().includes(id)))
   )
 }

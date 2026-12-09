@@ -17,6 +17,7 @@ export type ParsedHoldKey =
   | { kind: 'ci-failing'; repoKey: string; branch: string; prNumber: number }
   | { kind: 'pr-ready'; repoKey: string; branch: string; prNumber: number }
   | { kind: 'pr-merged'; repoKey: string; branch: string; prNumber: number }
+  | { kind: 'bot-orphan'; botId: string; targetKey: string }
 
 function splitLast(text: string): [string, string] | null {
   const at = text.lastIndexOf(':')
@@ -61,7 +62,8 @@ function pullRequestKeyOf(key: { repoKey: string; branch: string; prNumber: numb
  * `heimdall:<watcherId>:<entryId>`, `loop:<loopId>:<event>`, `session:<sessionId>:<turnId>`,
  * `automation:<runId>`, `wsmile:<workstreamId>:<at>`, `perm:<paneKey>:<startedAt>`,
  * `chat:<sessionId>:<promptId>`, `approval:<hostId>:<askId>`, `done:<workspaceKey>:<at>` and
- * `ci:`, `pr-ready:` and `pr-merged:` followed by `<repoKey>::<branch>:<prNumber>`. Null for anything else.
+ * `ci:`, `pr-ready:` and `pr-merged:` followed by `<repoKey>::<branch>:<prNumber>`, and
+ * `bot-orphan:<botId>:<targetKey>`. Null for anything else.
  */
 export function parseHoldKey(holdKey: string): ParsedHoldKey | null {
   const head = splitFirst(holdKey)
@@ -126,6 +128,10 @@ export function parseHoldKey(holdKey: string): ParsedHoldKey | null {
       const key = parsePullRequestKey(rest)
       return key && { kind: 'pr-merged', ...key }
     }
+    case 'bot-orphan': {
+      const parts = splitFirst(rest)
+      return parts && { kind: 'bot-orphan', botId: parts[0], targetKey: parts[1] }
+    }
     default:
       return null
   }
@@ -164,6 +170,8 @@ export function holdKeyOf(key: ParsedHoldKey): string {
       return `pr-ready:${pullRequestKeyOf(key)}`
     case 'pr-merged':
       return `pr-merged:${pullRequestKeyOf(key)}`
+    case 'bot-orphan':
+      return `bot-orphan:${key.botId}:${key.targetKey}`
   }
 }
 

@@ -4,40 +4,20 @@ import {
   BOT_ITEM_TURN_CAP,
   BOT_SEED_JOURNAL_LINES
 } from '../../shared/bots/bot-limits'
-import type {
-  BotAsker,
-  BotChat,
-  BotChatKind,
-  BotDefinition,
-  BotItem,
-  BotSessionRole
-} from '../../shared/bots/bot-types'
-import { BOT_CHAT_KIND_VALUES, BOT_OPEN_ITEM_STATUSES } from '../../shared/bots/bot-types'
+import type { BotChat, BotDefinition, BotItem, BotSessionRole } from '../../shared/bots/bot-types'
+import { BOT_OPEN_ITEM_STATUSES } from '../../shared/bots/bot-types'
+import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AvatarLaunchBinding, AvatarLaunchRecord } from '../avatar/avatar-launch-binding'
 import type { AvatarToolProfile } from '../avatar/avatar-engine-launch'
 import { verifyAvatarTools } from '../avatar/avatar-engine-launch'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotHomeFiles, type BotHome } from './bot-home'
 import type { BotStore } from './bot-store'
+import { BotTriggerQueue, type BotTrigger } from './bot-trigger-queue'
 
-const PAUSE_ALL_KEY = 'pause-all'
-const QUEUE_KEY_PREFIX = 'queue:'
+export type { BotTrigger } from './bot-trigger-queue'
 
-/** What starts work in a bot: your Home chat message, the avatar's message, or a timer. */
-export type BotTrigger = {
-  botId: string
-  kind: BotChatKind
-  /** The words the chat reads first, after the seed for a new chat. */
-  text: string
-  title: string
-  askedBy: BotAsker
-  /** The item a timer or answer is for; its caps are checked before the chat wakes. */
-  itemId?: string
-  /** Send into this chat instead of starting a new one (answers, the Home chat). */
-  chatId?: string
-  /** A timer wake, which counts against the item's re-wake cap. */
-  rewake?: boolean
-}
+export const PAUSE_ALL_KEY = 'pause-all'
 
 /** How bot chats are made and reached; startup wires it to the host chat launch and turn send. */
 export type BotChatLauncher = {
@@ -69,7 +49,11 @@ export type BotAvatarPort = {
     reason: 'cap' | 'question' | 'expired'
   }): Promise<void>
   /** Shows a worker a deleted bot left running, so you decide whether to stop it. */
-  orphaned(input: { bot: BotDefinition; targetKind: string; targetId: string }): void
+  orphaned(input: { bot: BotDefinition; target: AvatarTarget }): void
+  /** Whether a target a bot created still exists and runs, read as the bot's own chat session. */
+  isLive(target: AvatarTarget, callerSessionId: string | null): Promise<boolean>
+  /** Withdraws the open questions of these items from the avatar's inbox and Needs you. */
+  cancelAsks(itemIds: string[]): void
 }
 
 export type BotRuntimeDeps = {
@@ -79,6 +63,8 @@ export type BotRuntimeDeps = {
   toolProfile(sessionId: string): AvatarToolProfile
   toolFreeProfile(): AvatarToolProfile
   isBotHomeLocation(location: AvatarLaunchRecord['location']): boolean
+  /** Told when a bot is created or deleted, so cached home ids and the boundary refresh. */
+  onBotsChanged?: () => void
   now?: () => number
   warn?: (message: string, fields?: Record<string, unknown>) => void
 }
@@ -98,8 +84,13 @@ export class BotChats {
   private readonly rejected = new Set<string>()
   private readonly toolFree = new Map<string, (finished: boolean) => void>()
   private chain: Promise<unknown> = Promise.resolve()
+  private botsExist: boolean | null = null
+  private sessions: Set<string> | null = null
+  protected readonly queue: BotTriggerQueue
 
-  constructor(protected readonly deps: BotRuntimeDeps) {}
+  constructor(protected readonly deps: BotRuntimeDeps) {
+    this.queue = new BotTriggerQueue(deps.store)
+  }
 
   protected now(): number {
     return (this.deps.now ?? Date.now)()
@@ -141,11 +132,15 @@ export class BotChats {
     return { botId: bot.id, chatId: chat.id, origin: 'owner' }
   }
 
+  /** Whether a session is a bot's; answered from memory, since the RPC boundary asks per request. */
   isBotSession(sessionId: string): boolean {
+    this.sessions ??= new Set(
+      this.deps.store
+        .listSessionChats()
+        .flatMap((chat) => (chat.sessionId === null ? [] : [chat.sessionId]))
+    )
     return (
-      this.toolFree.has(sessionId) ||
-      this.launching.has(sessionId) ||
-      this.deps.store.chatBySession(sessionId) !== null
+      this.toolFree.has(sessionId) || this.launching.has(sessionId) || this.sessions.has(sessionId)
     )
   }
 
@@ -153,6 +148,17 @@ export class BotChats {
   isRunnable(botId: string): boolean {
     const bot = this.deps.store.getBot(botId)
     return bot !== null && bot.deletedAt === null && !bot.paused && !this.allPaused()
+  }
+
+  /** Whether any bot exists, cached so the RPC boundary stays cheap on every request. */
+  hasBots(): boolean {
+    this.botsExist ??= this.deps.store.listBots().length > 0
+    return this.botsExist
+  }
+
+  protected botsChanged(): void {
+    this.botsExist = null
+    this.deps.onBotsChanged?.()
   }
 
   allPaused(): boolean {
@@ -251,7 +257,9 @@ export class BotChats {
       return null
     }
     if (!this.isRunnable(bot.id)) {
-      this.enqueue(trigger)
+      if (!this.queue.push(trigger)) {
+        await this.queueOverflowed(trigger)
+      }
       return null
     }
     const item = trigger.itemId === undefined ? null : this.deps.store.getItem(trigger.itemId)
@@ -273,8 +281,13 @@ export class BotChats {
     if (existing !== null && existing.sessionId !== null) {
       const sent = await this.deps.launcher.send(existing.sessionId, trigger.text)
       if (sent) {
-        this.deps.store.saveChat({ ...existing, lastActiveAt: this.now() })
-        return existing
+        const touched: BotChat = {
+          ...existing,
+          lastActiveAt: this.now(),
+          ...(trigger.itemId === undefined ? {} : { itemId: trigger.itemId })
+        }
+        this.deps.store.saveChat(touched)
+        return touched
       }
       this.warn('a bot chat refused a turn; starting a new chat instead', { chatId: existing.id })
     }
@@ -293,6 +306,7 @@ export class BotChats {
       title: trigger.title,
       sessionId,
       tabId: null,
+      itemId: trigger.itemId ?? null,
       createdAt: at,
       lastActiveAt: at
     }
@@ -307,6 +321,7 @@ export class BotChats {
     this.launching.add(sessionId)
     try {
       this.deps.store.saveChat(chat)
+      this.sessions?.add(sessionId)
       const launched = await this.deps.launcher.launch({
         home,
         sessionId,
@@ -322,36 +337,41 @@ export class BotChats {
     }
   }
 
-  private enqueue(trigger: BotTrigger): void {
-    const key = `${QUEUE_KEY_PREFIX}${trigger.botId}`
-    const queued = this.deps.store.getSetting(key)
-    const list = Array.isArray(queued) ? queued : []
-    this.deps.store.setSetting(key, [...list, trigger])
+  /** What happens to a trigger a full queue turned away; the runtime closes its item with a note. */
+  protected queueOverflowed(_trigger: BotTrigger): Promise<void> {
+    return Promise.resolve()
   }
 
-  /** Delivers what queued while the bot was paused or the Mac slept, oldest first. */
-  async flushQueue(botId: string): Promise<void> {
-    if (!this.isRunnable(botId)) {
-      return
+  /**
+   * Delivers up to `limit` of what queued while the bot was paused or the Mac slept, oldest first.
+   * The scheduler calls it each tick, so a long queue drains a few at a time.
+   */
+  async flushSome(botId: string, limit: number): Promise<number> {
+    if (!this.isRunnable(botId) || limit <= 0) {
+      return 0
     }
-    const key = `${QUEUE_KEY_PREFIX}${botId}`
-    const queued = this.deps.store.getSetting(key)
-    this.deps.store.setSetting(key, [])
-    for (const entry of Array.isArray(queued) ? queued : []) {
-      if (isTrigger(entry) && entry.botId === botId) {
-        await this.deliver(entry)
-      }
+    const due = this.queue.take(botId, limit)
+    for (const trigger of due) {
+      await this.deliver(trigger)
     }
+    return due.length
+  }
+
+  /** Puts a trigger whose delivery failed back at the front of the bot's queue. */
+  requeue(trigger: BotTrigger): void {
+    this.queue.requeue(trigger)
   }
 
   queuedCount(botId: string): number {
-    const queued = this.deps.store.getSetting(`${QUEUE_KEY_PREFIX}${botId}`)
-    return Array.isArray(queued) ? queued.length : 0
+    return this.queue.count(botId)
   }
 
   // turns, usage and caps
 
-  /** Counts a finished turn of a bot chat against the bot's usage and its open items' turn caps. */
+  /**
+   * Counts a finished turn against the bot's usage and against the turn cap of the item the chat's
+   * trigger carries (or the item the chat opened), from the chat's first turn.
+   */
   onTurnCompleted(sessionId: string): void {
     const finished = this.toolFree.get(sessionId)
     if (finished !== undefined) {
@@ -364,20 +384,23 @@ export class BotChats {
     }
     void this.serialized(async () => {
       this.deps.store.addUsage(chat.botId, { turns: 1 })
-      this.deps.store.saveChat({ ...chat, lastActiveAt: this.now() })
+      const current = this.deps.store.getChat(chat.id) ?? chat
+      this.deps.store.saveChat({ ...current, lastActiveAt: this.now() })
       const bot = this.deps.store.getBot(chat.botId)
-      if (bot === null) {
+      const itemId = current.itemId ?? null
+      const item = itemId === null ? null : this.deps.store.getItem(itemId)
+      if (
+        bot === null ||
+        item === null ||
+        item.cappedAt !== null ||
+        !BOT_OPEN_ITEM_STATUSES.includes(item.status)
+      ) {
         return
       }
-      for (const item of this.deps.store.listOpenItems(chat.botId)) {
-        if (item.chatId !== chat.id || item.cappedAt !== null) {
-          continue
-        }
-        const counted: BotItem = { ...item, turns: item.turns + 1, updatedAt: this.now() }
-        this.deps.store.saveItem(counted)
-        if (counted.turns >= BOT_ITEM_TURN_CAP) {
-          await this.cap(bot, counted, 'turns')
-        }
+      const counted: BotItem = { ...item, turns: item.turns + 1, updatedAt: this.now() }
+      this.deps.store.saveItem(counted)
+      if (counted.turns >= BOT_ITEM_TURN_CAP) {
+        await this.cap(bot, counted, 'turns')
       }
     }).catch((error: unknown) =>
       this.warn('a bot turn could not be counted', { error: errorText(error) })
@@ -440,9 +463,11 @@ export class BotChats {
   async runToolFree(bot: BotDefinition, prompt: string, timeoutMs: number): Promise<string | null> {
     const home = await this.deps.launcher.ensureHome(bot)
     const sessionId = this.deps.launcher.mintSessionId()
+    let timer: ReturnType<typeof setTimeout> | null = null
     const done = new Promise<boolean>((resolve) => {
       this.toolFree.set(sessionId, resolve)
-      setTimeout(() => resolve(false), timeoutMs).unref()
+      timer = setTimeout(() => resolve(false), timeoutMs)
+      timer.unref()
     })
     try {
       await this.deps.launcher.launch({
@@ -454,6 +479,9 @@ export class BotChats {
       })
       return (await done) ? await this.deps.launcher.lastReply(sessionId) : null
     } finally {
+      if (timer !== null) {
+        clearTimeout(timer)
+      }
       this.toolFree.delete(sessionId)
       await this.deps.launcher
         .close(sessionId)
@@ -467,15 +495,4 @@ export class BotChats {
   homeChat(botId: string): BotChat | null {
     return this.deps.store.listChats(botId).find((chat) => chat.kind === 'home') ?? null
   }
-}
-
-function isTrigger(value: unknown): value is BotTrigger {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof Reflect.get(value, 'botId') === 'string' &&
-    typeof Reflect.get(value, 'text') === 'string' &&
-    BOT_CHAT_KIND_VALUES.some((kind) => kind === Reflect.get(value, 'kind')) &&
-    typeof Reflect.get(value, 'title') === 'string'
-  )
 }

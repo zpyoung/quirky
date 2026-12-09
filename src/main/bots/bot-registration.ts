@@ -1,21 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../shared/agent-chat-permission-mode'
-import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
+import type { AvatarTarget } from '../../shared/avatar/avatar-types'
+import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { isBotHomeFolderPath } from '../../shared/avatar/avatar-home-paths'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { launchHostChat } from '../agent-launch/host-chat-launch'
 import { createAvatarAuthority, avatarHoldFor } from '../avatar/avatar-authority'
 import type { AvatarGate } from '../avatar/avatar-gate'
+import { currentBotSession, runAsBotSession } from '../avatar/avatar-gate-bots'
 import { botToolProfile, toolFreeProfile } from '../avatar/avatar-engine-launch'
 import { mintAvatarOperationId } from '../avatar/avatar-host-turns'
+import { createAvatarRpcPort } from '../avatar/avatar-rpc-dispatch'
+import type { AvatarRpcPort } from '../avatar/avatar-rpc-port'
 import { bindBotLaunch } from '../avatar/avatar-launch-binding'
 import { setBotSessionIdentity } from '../avatar/avatar-session-identity'
 import type { AvatarStores } from '../avatar/avatar-stores'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
-import { describeItemOrigin } from '../needs-you/sources/item-origin'
 import type { Store } from '../persistence'
 import { sendAgentTurn } from '../runtime/orchestration/send-agent-turn'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -24,6 +27,7 @@ import { bindAvatarBotVerbs } from './bot-avatar-verbs-binding'
 import { setHostsBots } from './bot-capability'
 import { BotAsks } from './bot-asks'
 import { BotDatabase } from './bot-database'
+import { botOrphanInput } from './bot-orphan'
 import { ensureBotHome } from './bot-home'
 import { BotRuntime, type BotAvatarPort, type BotChatLauncher } from './bot-runtime'
 import { BotScheduler } from './bot-scheduler'
@@ -132,7 +136,55 @@ function createBotChatLauncher(runtime: QuirkyRuntimeService, store: Store): Bot
   }
 }
 
-function createBotAvatarPort(avatarStores: AvatarStores, asks: () => BotAsks): BotAvatarPort {
+const ENDED_LOOP_STATES: ReadonlySet<string> = new Set([
+  'stopped',
+  'completed',
+  'done',
+  'failed',
+  'canceled'
+])
+
+/** The read that tells whether a target a bot created still exists and runs; any failure reads as gone. */
+async function targetIsLive(rpc: AvatarRpcPort, target: AvatarTarget): Promise<boolean> {
+  try {
+    switch (target.kind) {
+      case 'worktree':
+        await rpc.call(target.hostId, 'worktree.show', { worktree: target.id })
+        return true
+      case 'loop': {
+        const loop = await rpc.call(target.hostId, 'loops:get', { loopId: target.id })
+        const state = typeof loop === 'object' && loop !== null ? Reflect.get(loop, 'state') : null
+        return typeof state === 'string' && !ENDED_LOOP_STATES.has(state)
+      }
+      case 'watcher':
+        await rpc.call(target.hostId, 'heimdall:detail', localWatcherTarget(target.id))
+        return true
+      case 'workstream': {
+        const result = await rpc.call(target.hostId, 'workstream.get', { id: target.id })
+        const workstream =
+          typeof result === 'object' && result !== null ? Reflect.get(result, 'workstream') : null
+        return (
+          typeof workstream === 'object' &&
+          workstream !== null &&
+          Reflect.get(workstream, 'archivedAt') === null
+        )
+      }
+      case 'automation':
+        await rpc.call(target.hostId, 'automation.show', { id: target.id })
+        return true
+      case 'repo':
+        return false
+    }
+  } catch {
+    return false
+  }
+}
+
+function createBotAvatarPort(
+  avatarStores: AvatarStores,
+  asks: () => BotAsks,
+  rpc: AvatarRpcPort
+): BotAvatarPort {
   return {
     logUpdate: (botId, body) => {
       avatarStores.log.append({ kind: 'bot-update', target: null, body: { bot: botId, ...body } })
@@ -140,31 +192,18 @@ function createBotAvatarPort(avatarStores: AvatarStores, asks: () => BotAsks): B
     raise: async (input) => {
       await asks().ask(input)
     },
-    orphaned: ({ bot, targetKind, targetId }) => {
-      const text = `${bot.name} was deleted, and the ${targetKind} it started (${targetId}) is still running. Stop it if you don't need it.`
-      getNeedsYouLedger()?.record({
-        kind: 'failed',
-        source: {
-          kind: 'bot',
-          id: bot.id,
-          ...(targetKind === 'worktree' ? { worktreeId: targetId } : {})
-        },
-        originalText: text,
-        floor: null,
-        blocked: false,
-        informational: true,
-        // no hold-key kind exists for a bot's worker; this key only dedupes the informational row
-        holdKey: holdKeyOf({
-          kind: 'automation',
-          runId: `bot-orphan:${bot.id}:${targetKind}:${targetId}`
-        }),
-        directNotice: null,
-        origin: describeItemOrigin({
-          worktreeId: targetKind === 'worktree' ? targetId : null,
-          agentLabel: bot.name
-        }),
-        title: `${bot.name} left a ${targetKind} running`
-      })
+    orphaned: ({ bot, target }) => {
+      getNeedsYouLedger()?.record(botOrphanInput(bot, target))
+    },
+    // read as the deleted bot's Home chat; with none, the target is shown, since hiding it is worse
+    isLive: (target, callerSessionId) =>
+      callerSessionId === null
+        ? Promise.resolve(true)
+        : runAsBotSession(callerSessionId, () => targetIsLive(rpc, target)),
+    cancelAsks: (itemIds) => {
+      for (const itemId of itemIds) {
+        asks().cancelForItem(itemId)
+      }
     }
   }
 }
@@ -190,10 +229,20 @@ export function startBots(
     }
     return asks
   }
+  const liveRpc = createAvatarRpcPort({
+    runtime,
+    userDataPath: options.userDataPath,
+    sessionId: () => currentBotSession()
+  })
+  // recomputed only when a bot is created or deleted, so the RPC boundary stays cheap
+  let homeIds: string[] | null = null
   const botRuntime = new BotRuntime({
     store: botStore,
     launcher: createBotChatLauncher(runtime, store),
-    avatar: createBotAvatarPort(options.avatarStores, requireAsks),
+    avatar: createBotAvatarPort(options.avatarStores, requireAsks, liveRpc),
+    onBotsChanged: () => {
+      homeIds = null
+    },
     toolProfile: (sessionId) =>
       botToolProfile(sessionId, {
         invoke: (id, call) => {
@@ -230,13 +279,14 @@ export function startBots(
   const scheduler = new BotScheduler({ runtime: botRuntime, warn })
   bindBotLaunch(botRuntime.launchBinding())
   setBotSessionIdentity({
+    active: () => botRuntime.hasBots(),
     isBotSession: (sessionId) => botRuntime.isBotSession(sessionId),
     homeWorkspaceIds: () =>
-      runtime
+      (homeIds ??= runtime
         .listFolderWorkspaces()
         .flatMap((folder) =>
           isBotHomeFolderPath(folder.folderPath) ? [folder.id, `folder:${folder.id}`] : []
-        )
+        ))
   })
   bindBotServices(runtime, { runtime: botRuntime, scheduler })
   setHostsBots(true)
@@ -261,9 +311,6 @@ export function startBots(
     attach()
     asks?.start()
     scheduler.start()
-    for (const bot of botStore.listBots()) {
-      void botRuntime.flushQueue(bot.id)
-    }
   }, BOTS_STARTUP_DELAY_MS)
   timer.unref()
   app.once('will-quit', () => {

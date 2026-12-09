@@ -328,9 +328,9 @@ export async function planRpcCall(
   if (
     verb.authority === 'scoped' &&
     !AUTHORITY_JUDGED_BY_REASON.has(verb.name) &&
-    !call.stopsWork &&
     (frame.bot === undefined
-      ? resolved === null || !(scope !== null && targetInTurnScope(scope, resolved))
+      ? !call.stopsWork &&
+        (resolved === null || !(scope !== null && targetInTurnScope(scope, resolved)))
       : !botMayAct(svc, frame.bot.botId, call, resolved))
   ) {
     reasons.push(svc.agentReadTargets(frame.turn).length > 0 ? 'unsolicited' : 'out-of-scope')
@@ -402,8 +402,9 @@ export async function planRpcCall(
 }
 
 /**
- * A bot acts without holding on work it starts against a known target, and on targets it started
- * itself. Anything else it touches is outside its scope and holds for you.
+ * A bot acts without holding on work it starts against a known target, and on targets it created
+ * itself, stops included. Anything else it touches, such as your chats and loops or another bot's,
+ * is outside its scope and holds for you.
  */
 function botMayAct(
   svc: AvatarGateServices,
