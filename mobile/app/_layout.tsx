@@ -9,7 +9,8 @@ import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
 import * as Linking from 'expo-linking'
-import { startDeviceStore } from '../src/device-store/device-store'
+import { publishDeviceRows } from '../src/device-store/device-rows'
+import { processDeviceStore, startDeviceStore } from '../src/device-store/device-store'
 import { colors } from '../src/theme/mobile-theme'
 import { startMobileAppearance } from '../src/theme/mobile-appearance'
 import { themedStyleSheet } from '../src/theme/themed-styles'
@@ -35,6 +36,11 @@ import { recordMobileScreenVisit } from '../src/avatar/avatar-screen-context'
 // and ready to render. Without this the user sees a blank white/black frame
 // between the native splash and the first React paint.
 SplashScreen.preventAutoHideAsync()
+publishDeviceRows({
+  read: (hostId, table, key) => processDeviceStore().read(hostId, table, [key]),
+  write: (hostId, table, key, value) => processDeviceStore().write(hostId, table, [{ key, value }])
+})
+
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance()
 

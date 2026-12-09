@@ -38,6 +38,8 @@ import { nativeStackReturn } from './native-stack-return'
 import { usePageLocationOnFold } from './page-location-on-fold'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { storageReadParamsSchema, type BridgeNativeVerb } from './bridge/bridge-native-verbs'
+import { BRIDGE_DEVICE_ROW_VERB, deviceRowParamsSchema } from './bridge/bridge-device-row'
+import { processDeviceStore } from '../device-store/device-store'
 import { SHELL_OPENING_LABEL, ShellPageCover } from './ShellWaitingFrame'
 import { pageSafeAreaInsets, usePublishedSafeAreaInsets } from './page-safe-area-insets'
 import { ShellStateScreen } from './ShellStateScreen'
@@ -165,12 +167,20 @@ export function MobileWebShellScreen({
   const serveDeviceVerb = useNativeDeviceVerbs(state.kind === 'ready' ? state.sessionId : null)
   const servePdfView = useNativePdfViewer(hostId, state.kind === 'ready' ? state.sessionId : null)
   // The storage read is the shell's own store rather than the device's, scoped to this host.
-  const serveNativeVerb = (verb: BridgeNativeVerb, params: unknown): Promise<unknown> =>
-    verb === 'native.storage.read'
+  const serveNativeVerb = (verb: BridgeNativeVerb, params: unknown): Promise<unknown> => {
+    if (verb === BRIDGE_DEVICE_ROW_VERB) {
+      const row = deviceRowParamsSchema.parse(params)
+      const store = processDeviceStore()
+      return row.action === 'read'
+        ? store.read(hostId, row.table, [row.key])
+        : store.write(hostId, row.table, [{ key: row.key, value: row.value }])
+    }
+    return verb === 'native.storage.read'
       ? readWorkspaceKey(storageReadParamsSchema.parse(params).key).then((value) => ({ value }))
       : verb === 'native.pdf.view'
         ? servePdfView(params)
         : serveDeviceVerb(verb, params)
+  }
   // Straight to the system handler, and the one opener the shell has: the page's `externalLink`
   // notify and a cancelled top-frame navigation both arrive here already filtered. The only failure
   // left is a device with nothing registered for the scheme -- a `mailto:` on a phone with no mail
@@ -219,7 +229,7 @@ export function MobileWebShellScreen({
     colorScheme,
     pageRoutes,
     pageRouteGrants,
-    routeGrants,
+    routeGrants: routeGrants.includes('storage') ? [...routeGrants, BRIDGE_DEVICE_ROW_VERB] : routeGrants,
     ownsHostArea,
     session: state,
     sessionEstablished: pageReady,

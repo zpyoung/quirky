@@ -18,6 +18,12 @@ import {
 } from '../src/mobile-web-shell/bridge/page-bootstrap'
 import { storageReadResultSchema } from '../src/mobile-web-shell/bridge/bridge-native-verbs'
 import { publishPageStorage } from '../src/mobile-web-shell/bridge/page-async-storage'
+import { publishDeviceRows } from '../src/device-store/device-rows'
+import {
+  BRIDGE_DEVICE_ROW_VERB,
+  deviceRowReadSchema,
+  deviceRowWriteSchema
+} from '../src/mobile-web-shell/bridge/bridge-device-row'
 import {
   RouteScreenPaintProvider,
   createRouteScreenPaintReporter
@@ -124,6 +130,35 @@ bootstrapShellPage({
     // Before the first render, because both are read from effects that run on it: the host store is
     // a plain async function with no provider above it, and the first list paints its pins.
     publishPageHostProfile(session.host)
+    const canUseDeviceRows = (hostId: string): boolean => {
+      const current = client.getShellSession()
+      return current?.host?.id === hostId && current.grants.native.includes(BRIDGE_DEVICE_ROW_VERB)
+    }
+    publishDeviceRows({
+      async read(hostId, table, key) {
+        if (canUseDeviceRows(hostId)) {
+          const reply = await client.callNativeVerb(BRIDGE_DEVICE_ROW_VERB, { action: 'read', table, key })
+            .catch(() => null)
+          const result = deviceRowReadSchema.safeParse(reply?.result)
+          if (result.success) {
+            return result.data
+          }
+        }
+        return { status: 'unavailable' }
+      },
+      async write(hostId, table, key, value) {
+        if (canUseDeviceRows(hostId)) {
+          const reply = await client.callNativeVerb(BRIDGE_DEVICE_ROW_VERB, {
+            action: 'write', table, key, value
+          }).catch(() => null)
+          const result = deviceRowWriteSchema.safeParse(reply?.result)
+          if (result.success) {
+            return result.data
+          }
+        }
+        return { written: false, refusal: 'unavailable' }
+      }
+    })
     // Same reason, and the same shape: the seam is a plain function in render trees the provider
     // does not wrap, so the client's notify is published rather than read from context.
     publishExternalLinkOpener((url) => client.notifyExternalLink(url))

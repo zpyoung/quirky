@@ -34,11 +34,9 @@ import {
   type DeviceStoreKeychain
 } from './device-store-key'
 import { sealDeviceStoreValue, type DeviceStoreTable } from './device-store-seal'
+import { DEVICE_ROW_MAX_LENGTH } from './device-rows'
 
 export type { DeviceStoreTable } from './device-store-seal'
-
-// Encoded length (base64 of gzipped JSON), about 3-5 MB of JSON; writers trim or skip larger values.
-export const DEVICE_STORE_MAX_VALUE_LENGTH = 512 * 1024
 
 export type DeviceStoreWriteOp = { readonly key: string; readonly value: string | null }
 export type DeviceStoreRefusal = 'too-large' | 'over-cap' | 'unavailable'
@@ -95,6 +93,7 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
     cache: createRootIndex(),
     draft: createRootIndex()
   }
+  const removedHosts = new Set<string>()
   // Draft writes and the tmp-wins read are several file steps; one queue keeps them from interleaving.
   let tail: Promise<unknown> = Promise.resolve()
   const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
@@ -181,7 +180,7 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
     read(hostId, table, keys) {
       return enqueue(async () => {
         const cryptoKey = key
-        if (!cryptoKey) {
+        if (!cryptoKey || removedHosts.has(hostId)) {
           return { status: 'unavailable' } as const
         }
         const index = indexes[table]
@@ -216,12 +215,12 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
       })
     },
     async write(hostId, table, ops) {
-      if (ops.some((op) => op.value !== null && op.value.length > DEVICE_STORE_MAX_VALUE_LENGTH)) {
+      if (ops.some((op) => op.value !== null && op.value.length > DEVICE_ROW_MAX_LENGTH)) {
         return { written: false, refusal: 'too-large' }
       }
       const result = await enqueue(async (): Promise<DeviceStoreWriteResult> => {
         const cryptoKey = key
-        if (!cryptoKey) {
+        if (!cryptoKey || removedHosts.has(hostId)) {
           return UNAVAILABLE
         }
         const index = indexes[table]
@@ -266,6 +265,7 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
       return result
     },
     wipeHost(hostId) {
+      removedHosts.add(hostId)
       return enqueue(async () => {
         for (const table of DEVICE_STORE_TABLES) {
           const hostUri = hostDirectoryUri(roots, table, hostId)
