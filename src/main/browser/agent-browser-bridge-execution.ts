@@ -56,13 +56,11 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
    * interception the caller configured is silently gone (#16367).
    */
   protected reinitializeIfDaemonIdledOut(sessionName: string, session: SessionState): void {
-    if (
-      this.agentBrowserIdleTimeoutMs === null ||
-      Date.now() - session.lastCommandAt < this.agentBrowserIdleTimeoutMs
-    ) {
+    if (!this.isDaemonIdledOut(session)) {
       return
     }
     session.initialized = false
+    session.hasDeltaBaseline = false
     if (session.activeInterceptPatterns.length > 0) {
       this.pendingInterceptRestore.set(sessionName, [...session.activeInterceptPatterns])
     }

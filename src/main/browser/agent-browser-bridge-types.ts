@@ -30,6 +30,8 @@ export type SessionState = {
   // Why: verify the tab is alive at execution time, not just enqueue time — queue delay can destroy it in between.
   webContentsId: number
   activeProcess: ChildProcess | null
+  // agent-browser keeps the `snapshot --delta` baseline in this session's daemon.
+  hasDeltaBaseline?: boolean
 }
 
 export type QueuedCommand = {
@@ -63,6 +65,8 @@ export type AgentBrowserExecOptions = {
 
 export type EnqueueTargetedCommandOptions = {
   ensureSession?: boolean
+  /** Page actions report what they caused when an agent runs them. */
+  reportEffects?: boolean
   // Why: text-mutating commands must never fall back to the global tab (may be a worktree the user is viewing).
   requireScopedTarget?: boolean
   // Element arguments that may be snapshot refs.
