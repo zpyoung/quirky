@@ -236,11 +236,8 @@ export const ORCHESTRATION_SEND_METHODS = [
             const creatorId = db.resolveCreatorDispatchId(
               resolveDispatchCreator(runtime, from, orchestrationCaller)
             )
-            const coordinator = db.getCurrentRunForCoordinator(sender)
-            if (
-              coordinator?.id !== addressed.run_id &&
-              !(creatorId && creatorId === addressed.creator_dispatch_id)
-            ) {
+            const coordinator = db.getCoordinatedRun(sender, addressed.run_id)
+            if (!coordinator && !(creatorId && creatorId === addressed.creator_dispatch_id)) {
               throw new OrchestrationError(
                 'consumer_fenced',
                 'Only this worker’s coordinator or creating worker can interrupt it.'

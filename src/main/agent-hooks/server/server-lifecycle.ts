@@ -227,6 +227,12 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
         res.writeHead(204)
         res.end()
       } catch (error) {
+        const interrupted = isHookRequestTruncatedError(error) && !destroyedBySlowlorisCap
+        const source = resolveHookSource(pathname)
+        // A TCP reset can destroy the response before the body reader rejects.
+        if (interrupted && source) {
+          this.transportInterference.record({ source, error })
+        }
         if (res.destroyed || res.writableEnded) {
           return
         }
@@ -236,7 +242,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
           return
         }
         if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
-          if (isHookRequestTruncatedError(error) && !destroyedBySlowlorisCap) {
+          if (interrupted) {
             res.writeHead(503)
             res.end()
             return
@@ -244,12 +250,6 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
           res.writeHead(200, { 'content-type': 'application/json' })
           res.end('{"allowed":false}')
           return
-        }
-        // Why (#11217): an authenticated POST whose body dies short of its own Content-Length was cut
-        // by something on the loopback path, not by a bad payload. Fail open as before, but count it —
-        // this is the one failure mode that silently stops status for every runtime at once.
-        if (isHookRequestTruncatedError(error) && !destroyedBySlowlorisCap) {
-          this.transportInterference.record({ source: resolveHookSource(pathname) ?? null, error })
         }
         // Why: fail open — return success on malformed payloads so a broken hook never blocks the agent.
         res.writeHead(204)

@@ -530,9 +530,13 @@ describe.each([false, true])('Dispatch recipient identity (settled=%s)', (settle
   }
   async function expectRun(runId: string) {
     if (settled) {
-      await expect(send()).rejects.toMatchObject({
+      const refusal = send()
+      await expect(refusal).rejects.toMatchObject({
         code: 'dispatch_inactive',
-        message: expect.stringContaining(`Send to run:${runId} instead`)
+        message: expect.stringContaining(`For new work, send to dispatch:${dispatch.id}`)
+      })
+      await expect(refusal).rejects.toMatchObject({
+        message: expect.not.stringContaining(`run:${runId}`)
       })
       expect(state.db.getInbox()).toEqual([])
     } else {

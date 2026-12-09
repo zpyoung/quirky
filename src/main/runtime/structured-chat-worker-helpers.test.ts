@@ -152,13 +152,20 @@ describe('a worker starting helpers on the Run it works for', () => {
     )
     expect(await asked).toMatchObject({ answer: 'the TOML one' })
 
-    expect(await subjects(COORDINATOR)).toEqual([])
+    const escalation = messages.find((message) => message.type === 'escalation')!
+    expect((await check(COORDINATOR)).messages).toEqual([
+      {
+        id: expect.not.stringContaining(escalation.id),
+        type: 'status',
+        subject: `Helper escalation sent to dispatch:${parent}: Blocked on fixtures`
+      }
+    ])
     expect(await call('orchestration.runCurrent', {}, { sessionId: PEER_CHAT })).toEqual({
       run: null
     })
 
-    // The worker's last check acknowledges what it read; what arrives after goes to the Run.
-    expect(await subjects(PEER_CHAT, inbox.deliveryId)).toEqual([])
+    // A consuming check has already handled the batch; anything new survives settlement.
+    expect(await subjects(PEER_CHAT)).toEqual([])
     await helperSend('escalation', 'Blocked again', helper)
     await call(
       'orchestration.send',
@@ -170,7 +177,12 @@ describe('a worker starting helpers on the Run it works for', () => {
       { sessionId: PEER_CHAT }
     )
     await helperSend('worker_done', 'Helper done', helper)
-    expect(await subjects(COORDINATOR)).toEqual(['Blocked again', 'Parent done', 'Helper done'])
+    expect(await subjects(COORDINATOR)).toEqual([
+      'Blocked again',
+      `Helper escalation sent to dispatch:${parent}: Blocked again`,
+      'Parent done',
+      'Helper done'
+    ])
   })
 })
 

@@ -112,7 +112,9 @@ describe('a chat as the assignee of orchestration dispatch', () => {
     expect(task).toContain('build it')
     expect(task).toContain(`Your Quirky session ID is: ${WORKER}`)
     expect(task).toContain('The coordinator cannot see this chat')
-    expect(task).toContain('it will send this chat a fresh')
+    expect(task).toMatch(
+      /More supervised work arrives in this chat as a fresh preamble and TASK\s+block/
+    )
     expect(task).not.toContain('this terminal')
     expect(task).not.toMatch(/exit the shell/i)
     expect(task).not.toMatch(/address/i)

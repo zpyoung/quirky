@@ -215,6 +215,16 @@ export function resolveBareOrchestrationRecipient(params: {
         ? db.getCurrentRunForPane(paneKey)
         : undefined
   if (boundRun) {
+    const requestedRun =
+      params.explicitRunId && params.explicitRunId !== boundRun.id
+        ? db.getCoordinatedRun(
+            { ...party, paneKey: paneKey ?? party.paneKey },
+            params.explicitRunId
+          )
+        : undefined
+    if (requestedRun) {
+      return { ok: true, to: `run:${requestedRun.id}`, runId: requestedRun.id }
+    }
     const mismatch = runMismatch(handle, boundRun.id, params.explicitRunId)
     if (mismatch && !mismatch.ok) {
       const worked = db

@@ -36,7 +36,9 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
               agentTerminalHandle: worker.agentTerminalHandle
             },
             projection,
-            observation: observation && { agentWait: observation.agentWait }
+            observation:
+              observation &&
+              ('agentWait' in observation ? { agentWait: observation.agentWait } : {})
           }
         }
     printResult(shown, json, (value) => {

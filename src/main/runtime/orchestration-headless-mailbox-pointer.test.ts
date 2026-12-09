@@ -72,13 +72,13 @@ describe('headless orchestration mailbox pointer', () => {
     db.close()
   })
 
-  it('points a coordinator at mail that arrived while it worked once it goes idle', async () => {
+  it('points a recognized working coordinator immediately without repeating when it goes idle', async () => {
     const { db, runtime, write, sendRunMail } = await coordinator()
     runtime.onPtyData(PTY_ID, '\x1b]0;Codex working\x07', 1)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
     const message = sendRunMail()
     await vi.advanceTimersByTimeAsync(0)
-    expect(pointerCount(write)).toBe(0)
+    expect(pointerCount(write)).toBe(1)
 
     runtime.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 2)
     await runtime.serializeMainTerminalBuffer(PTY_ID)

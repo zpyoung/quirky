@@ -649,7 +649,8 @@ describe('a /clear keeps the chat its orchestration address', () => {
       (await call('orchestration.runCreate', { objective: 'second' }, { sessionId: firstClear }))
         .run
     )
-    expect(boundQuirkySessionId(first)).toBeNull()
+    expect(boundQuirkySessionId(first)).toBe(root)
+    expect(boundQuirkySessionId(second)).toBe(root)
 
     const cleared = await clearChat(firstClear)
     await startClearedContext(cleared)

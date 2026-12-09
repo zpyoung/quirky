@@ -265,7 +265,10 @@ describe('how the preamble names the worker and its coordinator, by kind', () =>
       expect(chat).not.toContain('Exit the shell')
       expect(chat).not.toContain('Your terminal')
       expect(chat).toContain('return to an idle prompt')
-      expect(chat).toContain(`check --terminal ${SESSION_WORKER}`)
+      expect(chat).toContain(`ask --from ${SESSION_WORKER}`)
+      expect(afterWorkerDoneSection(chat)).toMatch(
+        /do NOT keep calling\s+`quirky orchestration check`/
+      )
       expect(afterWorkerDoneSection(chat).trimEnd().endsWith(CHAT_REDISPATCH)).toBe(true)
     }
   })

@@ -109,11 +109,7 @@ export function formatMessagesForInjection(messages: MessageRow[]): string {
   return `\n--- Orchestration Messages (${messages.length}) ---\n${banners}\n---\n`
 }
 
-/**
- * The nudge that tells an agent it has mail. `ackDeliveryId` names a batch the agent was handed
- * and left unacknowledged: `check` replays that batch until it is acked, so the new mail is only
- * reachable through the ack.
- */
+/** Name any outstanding older-client Delivery so readers who already handled it can skip its replay. */
 export function formatMessagePointer(
   count: number,
   mailboxHandle?: string,

@@ -231,6 +231,7 @@ describe('sendGroupMessage actually composes structured workers in', () => {
     const inserted: { to: string }[] = []
     const db = {
       getLegacyAdoptedRunMailboxOwner: () => null,
+      findActiveRemoteAttachmentForPane: () => undefined,
       getCurrentRunForPane: () => undefined,
       getCurrentRunForCoordinator: () => undefined,
       getActiveDispatchMailboxOwners: () => [],
@@ -274,6 +275,7 @@ describe('sendGroupMessage actually composes structured workers in', () => {
     const inserted: { to: string }[] = []
     const db = {
       getLegacyAdoptedRunMailboxOwner: () => null,
+      findActiveRemoteAttachmentForPane: () => undefined,
       getCurrentRunForPane: () => undefined,
       getCurrentRunForCoordinator: () => undefined,
       getActiveDispatchForIdentity: () => ({ run_id: 'run_1' }),
@@ -308,7 +310,8 @@ describe('sendGroupMessage actually composes structured workers in', () => {
         terminals: [{ handle: 'term_claude', worktreeId: 'wt_1', agentIdentity: 'claude' }]
       }),
       getAgentStatusForHandle: async () => 'idle',
-      getLiveTerminalPaneKey: () => null,
+      getLiveTerminalPaneKey: (recipient: string) =>
+        recipient === handle ? structuredWorkerIdentities.get(handle)?.paneKey : null,
       getOrchestrationDb: () => db,
       notifyMessageArrived: () => {}
     }

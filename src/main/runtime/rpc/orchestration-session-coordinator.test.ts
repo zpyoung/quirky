@@ -231,7 +231,11 @@ describe('a structured chat coordinates through the same verbs as a terminal', (
     expect(await as(SESSION_X, 'orchestration.runCurrent', {})).toMatchObject({
       run: { id: xSecond }
     })
-    expect(h.db.getRunRaw(xFirst)?.coordinator_quirky_session_id).toBeNull()
+    expect(h.db.getRunRaw(xFirst)?.coordinator_quirky_session_id).toBe(SESSION_X)
+    await expect(as(SESSION_X, 'orchestration.check', { run: xFirst })).resolves.toMatchObject({
+      runId: xFirst,
+      count: 0
+    })
   })
 
   it('takes over a bound Run like a terminal does, and fences the previous coordinator', async () => {
