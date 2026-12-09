@@ -259,7 +259,7 @@ describe('release-cut token permissions', () => {
 
     const macWorkflow = readWorkflow('.github/workflows/release-mac-build.yml')
     expect(macWorkflow.jobs['build-mac'].if).toBe(
-      "${{ !cancelled() && (!inputs.qualification_only || needs.qualification-template.result == 'success') && github.repository == 'zpyoung/quirky' }}"
+      "${{ !cancelled() && !inputs.standalone_only && (!inputs.qualification_only || needs.qualification-template.result == 'success') && github.repository == 'zpyoung/quirky' }}"
     )
     expect(checkoutRef(macWorkflow.jobs['build-mac'])).toBe(
       "${{ inputs.qualification_only && github.sha || format('refs/tags/{0}', inputs.tag) }}"

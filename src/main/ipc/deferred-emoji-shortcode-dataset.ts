@@ -13,9 +13,10 @@ import type { EmojiShortcodeDataset } from '../../shared/emoji-shortcode-catalog
 const requireFromMain = createRequire(__filename)
 
 export function requireEmojiShortcodeDataset(): EmojiShortcodeDataset {
-  return requireFromMain(
-    isBunCompiledExecutable()
-      ? join(dirname(realpathSync(process.execPath)), QUIRKYD_EMOJI_SHORTCODE_DATASET)
-      : 'emojibase-data/en/shortcodes/emojibase.json'
-  ) as EmojiShortcodeDataset
+  const dataset: EmojiShortcodeDataset = isBunCompiledExecutable()
+    ? requireFromMain(
+        join(dirname(realpathSync(process.execPath)), QUIRKYD_EMOJI_SHORTCODE_DATASET)
+      )
+    : requireFromMain('emojibase-data/en/shortcodes/emojibase.json')
+  return dataset
 }

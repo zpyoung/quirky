@@ -1,41 +1,20 @@
 name: Standalone quirkyd
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - '.github/workflows/quirkyd-standalone.yml'
-      - '.github/actions/build-standalone-quirkyd/**'
-      - '.github/workflows/release-mac-build.yml'
-      - 'config/.bun-version'
-      - 'config/scripts/*quirkyd*'
-      - 'config/scripts/runtime-serve-terminal-smoke.mjs'
-      - 'native/quirky-sidecar/**'
-      - 'native/quirky-terminal-host/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'src/cli/**'
-      - 'src/main/daemon/**'
-      - 'src/main/quirkyd/**'
-      - 'src/main/ipc/parcel-watcher*'
-      - 'src/main/sqlite/**'
-      - 'src/shared/bun-compiled-executable.ts'
-      - 'src/shared/*quirkyd*'
   workflow_dispatch:
   schedule:
-    - cron: '17 7 * * *'
+    - cron: '17 */6 * * *'
 
 permissions:
   contents: read
 
 concurrency:
-  group: quirkyd-standalone-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: quirkyd-standalone-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   qualify:
     name: Standalone quirkyd (${{ matrix.target }})
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     strategy:
       fail-fast: false
       matrix:
@@ -75,14 +54,14 @@ jobs:
           QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" QUIRKY_SMOKE_PORT_OFFSET=1 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone --standalone-cli-launch
           echo "QUIRKY_SMOKE_STANDALONE_DIR=$isolated/quirkyd" >> "$GITHUB_ENV"
       - name: Check out the published Node client and server
-        if: github.event_name == 'pull_request' && matrix.target == 'darwin-arm64'
+        if: matrix.target == 'darwin-arm64'
         uses: actions/checkout@v6
         with:
           ref: refs/tags/v2026.1208.0
           path: .build/standalone-node-release
           persist-credentials: false
       - name: Build the published Node server and its client
-        if: github.event_name == 'pull_request' && matrix.target == 'darwin-arm64'
+        if: matrix.target == 'darwin-arm64'
         working-directory: .build/standalone-node-release
         run: |
           mkdir -p out
@@ -91,7 +70,7 @@ jobs:
           pnpm build:quirkyd
           echo "QUIRKY_SMOKE_NODE_SLOT=$PWD/out/quirkyd" >> "$GITHUB_ENV"
       - name: Pair across both runtime versions
-        if: github.event_name == 'pull_request' && matrix.target == 'darwin-arm64'
+        if: matrix.target == 'darwin-arm64'
         run: |
           QUIRKY_SMOKE_CLIENT=quirkyd QUIRKY_SMOKE_PORT_OFFSET=2 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone
           QUIRKY_SMOKE_CLIENT=quirkyd-standalone QUIRKY_SMOKE_PORT_OFFSET=3 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd

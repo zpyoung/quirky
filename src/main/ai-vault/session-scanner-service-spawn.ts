@@ -47,9 +47,7 @@ export function spawnAiVaultServiceProcess(): ChildProcess {
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     execArgv: isBunCompiledExecutable()
       ? [...BUN_STANDALONE_INTERPRETER_ARGS]
-      : process.versions.bun
-        ? []
-        : ['--max-old-space-size=384'],
+      : ['--max-old-space-size=384'],
     env: buildAiVaultServiceEnv(),
     ...(process.platform === 'win32' ? { windowsHide: true } : {})
   })

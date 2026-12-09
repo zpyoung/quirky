@@ -31,10 +31,11 @@ const requireFromMain = createRequire(__filename)
 let cached: LinearSdkModule | null = null
 
 export function loadLinearSdk(): LinearSdkModule {
-  cached ??= requireFromMain(
-    isBunCompiledExecutable()
-      ? join(resolveQuirkydInstallRoot(), QUIRKYD_LINEAR_SDK_ENTRY)
-      : '@linear/sdk'
-  ) as LinearSdkModule
+  if (!cached) {
+    const sdk: LinearSdkModule = isBunCompiledExecutable()
+      ? requireFromMain(join(resolveQuirkydInstallRoot(), QUIRKYD_LINEAR_SDK_ENTRY))
+      : requireFromMain('@linear/sdk')
+    cached = sdk
+  }
   return cached
 }
