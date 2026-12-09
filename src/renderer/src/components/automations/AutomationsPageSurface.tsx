@@ -249,6 +249,8 @@ export function AutomationsPageSurface({
         <AutomationRunDetailsPage
           automation={selected}
           run={selectedAutomationRunPage}
+          runs={setup.selectedRuns}
+          history={local.selectedAutomationRuns}
           relativeNow={relativeNow}
           workspaceDisplay={runPage.selectedAutomationRunPageWorkspaceDisplay}
           viewState={runPage.selectedAutomationRunPageViewState}
@@ -260,6 +262,7 @@ export function AutomationsPageSurface({
             )
           }
           onOpenWorkspace={() => openRunWorkspace(selectedAutomationRunPage)}
+          onSelectRun={(run) => setSelectedAutomationRunPageId(run.id)}
           onBack={runPageOrigin === 'automation' ? showAutomationDetails : showRunsDashboard}
         />
       ) : pageView === 'run' ? (
