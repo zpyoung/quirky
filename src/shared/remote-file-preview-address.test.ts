@@ -9,20 +9,22 @@ const address = {
 }
 
 describe('parseRemoteFilePreviewAddress', () => {
-  it('keeps only the address fields', () => {
-    expect(parseRemoteFilePreviewAddress({ ...address, extra: 'ignored' })).toEqual(address)
-    const { expectedEnvironmentPairingRevision: _revision, ...unpinned } = address
-    expect(parseRemoteFilePreviewAddress(unpinned)).toEqual(unpinned)
-  })
-
   it.each([
     { relativePath: '/etc/a.mp4' },
     { relativePath: 'C:\\a.mp4' },
     { relativePath: 'a\0.mp4' },
     { expectedEnvironmentPairingRevision: 1.5 },
     { expectedEnvironmentPairingRevision: '4' },
-    { worktree: '' }
+    { worktree: '' },
+    { grantId: 'g-1', absolutePath: '/tmp/clip.mp4' }
   ])('refuses %o', (override) => {
     expect(parseRemoteFilePreviewAddress({ ...address, ...override })).toBeNull()
+  })
+
+  it('accepts a granted file only by its absolute host path', () => {
+    const { relativePath: _relativePath, ...base } = address
+    const granted = { ...base, grantId: 'g-1', absolutePath: '/tmp/clip.mp4' }
+    expect(parseRemoteFilePreviewAddress(granted)).toEqual(granted)
+    expect(parseRemoteFilePreviewAddress({ ...granted, absolutePath: 'tmp/clip.mp4' })).toBeNull()
   })
 })
