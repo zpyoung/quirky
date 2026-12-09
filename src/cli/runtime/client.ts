@@ -13,6 +13,7 @@ import { launchQuirkyApp } from './launch'
 import { getDefaultUserDataPath, readMetadata } from './metadata'
 import { getCliStatus, projectRemoteAppStatus } from './status'
 import { sendRequest } from './transport'
+import { isRequestUnsent } from './client-error-recovery'
 import { isUnsentConnectFailure, RuntimeRestartWait } from './runtime-restart-wait'
 import { runtimeRestartingError } from './runtime-restarting-error'
 import { sendStreamingRequest } from './streaming-transport'
@@ -35,7 +36,7 @@ import {
   attachUnverifiedTerminalPromptRecovery,
   didAnotherRuntimeHandleTerminalPrompt
 } from './terminal-prompt-mutation-recovery'
-import { markEnvironmentUsed } from './environments'
+import { recordRuntimeEnvironmentUsage } from '../../shared/runtime-environment-usage-record'
 import { createRuntimeSourceFence, type RuntimeSourceFence } from './runtime-source-fence'
 import { resolveRemoteConnection } from './runtime-remote-pairing'
 import {
@@ -273,7 +274,7 @@ export class RuntimeClient {
         throw recover(new RuntimeRpcFailureError(response), null)
       }
       if (this.environmentSelector) {
-        markEnvironmentUsed(this.userDataPath, this.environmentSelector, {
+        recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
           runtimeId: response._meta.runtimeId
         })
       }
@@ -351,7 +352,7 @@ export class RuntimeClient {
       if (isUnsentConnectFailure(error)) {
         return { kind: 'unsent', surfaced: () => recover(error, metadata.runtimeId ?? null) }
       }
-      throw recover(error, metadata.runtimeId ?? null)
+      throw isRequestUnsent(error) ? error : recover(error, metadata.runtimeId ?? null)
     }
   }
 

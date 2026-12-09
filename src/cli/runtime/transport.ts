@@ -11,6 +11,7 @@ import { RuntimeClientError, type RuntimeRpcResponse } from './types'
 import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '../../shared/timer-delay'
 import { runtimeAccessDeniedError } from './runtime-access-denied'
 import { isConnectFailureCode } from './runtime-restart-wait'
+import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../shared/local-runtime-rpc-limits'
 
 /** Request-frame fields only the public CLI sends; legacy callers omit them, so their frames are unchanged. */
 export type PublicRequestFields = {
@@ -35,6 +36,29 @@ export async function sendRequest<TResult>(
       `Runtime request timeout must be an integer between 0 and ${MAX_TIMER_DELAY_MS}ms.`
     )
   }
+  const requestId = randomUUID()
+  const serialized = `${JSON.stringify({
+    id: requestId,
+    authToken: metadata.authToken,
+    method,
+    params,
+    orchestrationCapability: envelope?.orchestrationCapability,
+    orchestrationContractVersion: envelope?.orchestrationContractVersion,
+    orchestrationRequestId: envelope?.orchestrationRequestId,
+    compatibilityInvocationId: envelope?.compatibilityInvocationId,
+    orchestrationCompatibilityEvidence: envelope?.orchestrationCompatibilityEvidence,
+    expectedRuntimeSource,
+    publicContract: publicRequest?.publicContract,
+    confirm: publicRequest?.confirm,
+    caller: publicRequest?.caller
+  })}\n`
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `The serialized runtime request exceeds the ${MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES}-byte local transport limit. Shorten the request before retrying.`,
+      { effectsApplied: false, requestSent: false }
+    )
+  }
   return await new Promise((resolve, reject) => {
     const transport = findTransport(metadata, 'unix', 'named-pipe')
     if (!transport) {
@@ -49,7 +73,6 @@ export async function sendRequest<TResult>(
     const socket = createConnection(transport.endpoint)
     let lineSegments: string[] = []
     let settled = false
-    const requestId = randomUUID()
 
     const timeout = setTimeout(() => {
       if (settled) {
@@ -211,23 +234,7 @@ export async function sendRequest<TResult>(
       }
     })
     socket.on('connect', () => {
-      socket.write(
-        `${JSON.stringify({
-          id: requestId,
-          authToken: metadata.authToken,
-          method,
-          params,
-          orchestrationCapability: envelope?.orchestrationCapability,
-          orchestrationContractVersion: envelope?.orchestrationContractVersion,
-          orchestrationRequestId: envelope?.orchestrationRequestId,
-          compatibilityInvocationId: envelope?.compatibilityInvocationId,
-          orchestrationCompatibilityEvidence: envelope?.orchestrationCompatibilityEvidence,
-          expectedRuntimeSource,
-          publicContract: publicRequest?.publicContract,
-          confirm: publicRequest?.confirm,
-          caller: publicRequest?.caller
-        })}\n`
-      )
+      socket.write(serialized)
     })
   })
 }
