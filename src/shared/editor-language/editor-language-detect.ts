@@ -29,6 +29,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   // JSON-style color without attaching JSON whole-document diagnostics that
   // would flag every record after line one as trailing content.
   '.jsonl': 'jsonl',
+  '.env': 'dotenv',
   '.ipynb': 'notebook',
   '.md': 'markdown',
   '.mdx': 'markdown',
@@ -142,10 +143,12 @@ const FILENAME_TO_LANGUAGE: Record<string, string> = {
   '.gitignore': 'ini',
   '.gitattributes': 'ini',
   '.editorconfig': 'ini',
-  '.env': 'ini',
-  '.env.local': 'ini',
-  '.env.development': 'ini',
-  '.env.production': 'ini',
+  '.env': 'dotenv',
+  '.env.local': 'dotenv',
+  '.env.development': 'dotenv',
+  '.env.production': 'dotenv',
+  // .envrc is sourced as a shell script.
+  '.envrc': 'shell',
   '.bashrc': 'shell',
   '.bash_profile': 'shell',
   '.bash_login': 'shell',
@@ -214,13 +217,13 @@ export function detectLanguage(filePath: string, content?: string): string {
   // Check extension
   const ext = extname(filename).toLowerCase()
   const lowerName = filename.toLowerCase()
-  // Scoped dotenv names fall back to INI only when no specific extension matches.
+  // Scoped dotenv names fall back to dotenv only when no specific extension matches.
   const language =
     EXT_TO_LANGUAGE[ext] ??
     detectMonacoFilenameLanguage(filename) ??
     // Pipeline variants like Jenkinsfile.release; a known extension (Jenkinsfile.md) still wins.
     (lowerName.startsWith('jenkinsfile.') ? 'groovy' : undefined) ??
-    (lowerName === '.env' || lowerName.startsWith('.env.') ? 'ini' : 'plaintext')
+    (lowerName === '.env' || lowerName.startsWith('.env.') ? 'dotenv' : 'plaintext')
   // Why: only extensionless names fall back to the shebang; unmapped extensions like .txt stay plaintext.
   if (language === 'plaintext' && ext === '' && content !== undefined) {
     return detectShebangLanguage(content) ?? 'plaintext'
