@@ -1,3 +1,4 @@
+import { EMULATOR_RUNTIME_CAPABILITIES } from './emulator-runtime-capabilities'
 import { ASK_REGISTRY_RUNTIME_CAPABILITY } from './fork-ask-question-tool/ask-question-capability'
 import { AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY } from './fork-automation-launch-settings/agent-launch-overrides-capability'
 import {
@@ -181,6 +182,7 @@ export const NATIVE_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
 
 // Each area lists what it publishes in its own module; a new capability edits only that module.
 export const RUNTIME_CAPABILITIES = [
+  ...EMULATOR_RUNTIME_CAPABILITIES,
   ...HOST_RUNTIME_CAPABILITIES,
   ...DEVICE_KEY_RUNTIME_CAPABILITIES,
   ...MOBILE_RUNTIME_CAPABILITIES,

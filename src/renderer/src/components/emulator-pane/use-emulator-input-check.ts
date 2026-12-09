@@ -1,0 +1,58 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { hasRuntimeRpcErrorCode } from '../../../../shared/runtime-rpc-error-code'
+import { emulatorPaneErrorMessage } from './emulator-pane-error-message'
+
+const INTERACTION_RECHECK_MS = 5_000
+const DEVICE_HUB_INPUT_BLOCKED_FALLBACK = "Xcode's Device Hub is blocking simulator input."
+
+// Pane touches go straight to the helper socket, and Device Hub can take input over mid-session.
+// attachKey changes on every attach, so reattaching the same device after the fix rechecks.
+export function useEmulatorInputCheck(
+  worktreeId: string,
+  liveTarget: string | null,
+  attachKey: string | undefined
+) {
+  const [blocked, setBlocked] = useState<{ target: string; message: string } | null>(null)
+  const lastCheckAtRef = useRef(0)
+  const latestCheckRef = useRef(0)
+
+  const runCheck = useCallback(async () => {
+    if (!liveTarget) {
+      return
+    }
+    const checkId = ++latestCheckRef.current
+    lastCheckAtRef.current = Date.now()
+    let next: { target: string; message: string } | null = null
+    try {
+      await callRuntimeRpc({ kind: 'local' }, 'emulator.checkInput', { worktree: worktreeId })
+    } catch (error) {
+      if (!hasRuntimeRpcErrorCode(error, 'emulator_input_blocked')) {
+        return
+      }
+      next = {
+        target: liveTarget,
+        message: emulatorPaneErrorMessage(error, DEVICE_HUB_INPUT_BLOCKED_FALLBACK)
+      }
+    }
+    // A slower check from a previous attach must not overwrite a newer answer.
+    if (checkId === latestCheckRef.current) {
+      setBlocked(next)
+    }
+  }, [liveTarget, worktreeId])
+
+  useEffect(() => {
+    void runCheck()
+  }, [runCheck, attachKey])
+
+  const checkOnInteraction = useCallback(() => {
+    if (Date.now() - lastCheckAtRef.current >= INTERACTION_RECHECK_MS) {
+      void runCheck()
+    }
+  }, [runCheck])
+
+  return {
+    inputError: blocked && blocked.target === liveTarget ? blocked.message : null,
+    checkOnInteraction
+  }
+}

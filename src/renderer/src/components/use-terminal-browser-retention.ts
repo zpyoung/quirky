@@ -1,14 +1,21 @@
 import { useEffect } from 'react'
 import { useAppStore } from '../store'
 import { onBrowserGuestPaintRetentionChange } from './browser-pane/host-guest/browser-guest-paint-retention'
-import { browserTabsVetoGuestEviction } from './browser-pane/host-guest/browser-guest-eviction-veto'
+import {
+  browserPageVetoesGuestEviction,
+  browserTabsVetoGuestEviction
+} from './browser-pane/host-guest/browser-guest-eviction-veto'
+import { installBrowserGuestPageRetention } from './browser-pane/host-guest/browser-guest-page-retention'
 import {
   selectBrowserGuestEvictionWorktreeIds,
   touchBrowserGuestWorktreeRecency,
   worktreeHoldsLiveBrowserGuests
 } from './browser-pane/host-guest/browser-guest-worktree-retention'
 import { installBrowserPageDownloadActivityTracking } from './browser-pane/navigate/browser-page-download-activity'
-import { hasLiveBrowserGuest } from './browser-pane/host-guest/webview-registry'
+import {
+  destroyPersistentWebview,
+  hasLiveBrowserGuest
+} from './browser-pane/host-guest/webview-registry'
 import { destroyWorktreeBrowserGuests } from '../store/slices/browser-webview-cleanup'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
@@ -36,6 +43,20 @@ export function useTerminalBrowserRetention(controller: TerminalParkingFoundatio
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the controller setter preserves its original stable identity.
   }, [])
+
+  // Memory Saver: main times each hidden page and asks its pane to free the guest.
+  useEffect(
+    () =>
+      installBrowserGuestPageRetention({
+        isBlocked: (pageId) =>
+          browserPageVetoesGuestEviction(pageId) ||
+          Boolean(useAppStore.getState().browserAudiblePageIds[pageId]),
+        discard: (pageId) => {
+          void destroyPersistentWebview(pageId)
+        }
+      }),
+    []
+  )
 
   useEffect(() => {
     if (!renderedActiveWorktreeId) {

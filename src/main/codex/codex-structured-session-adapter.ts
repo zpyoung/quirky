@@ -334,6 +334,27 @@ export class CodexStructuredSessionAdapter implements StructuredAgentSessionAdap
     this.teardown.close(sessionId)
   forceCloseSession = (sessionId: string): Promise<boolean> => this.teardown.forceClose(sessionId)
   disposeSession = (sessionId: string): Promise<boolean> => this.teardown.close(sessionId)
+  detachForRestart = async (sessionId: string, fence: number): Promise<boolean> => {
+    const session = this.sessions.get(sessionId)
+    const relay = session?.connection.relay
+    if (
+      !session ||
+      session.fence !== fence ||
+      session.ended ||
+      session.quirkyClose ||
+      !relay ||
+      !(await relay.detach())
+    ) {
+      return false
+    }
+    this.sessions.delete(sessionId)
+    session.unbindReadingControl?.()
+    this.notificationRetries.clear(sessionId, session.connection)
+    session.turnOpenWaits.releaseAll()
+    session.prompts.clear()
+    session.translator?.dispose()
+    return true
+  }
   closeAll = async (): Promise<void> => {
     const copies = this.copies?.closeAll()
     try {

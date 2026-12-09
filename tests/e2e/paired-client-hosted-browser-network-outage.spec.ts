@@ -55,13 +55,13 @@ async function remountBrowserTab(
   await page.waitForTimeout(1_000)
   await focusClientBrowserRow(page, worktreeId, localPageId)
   await page.waitForTimeout(3_000)
-  return page.getByText('Client-hosted browser unavailable').count()
+  return page.getByText('This tab runs on your server').count()
 }
 
 /**
  * Neither Quirky process restarts; only the network between them goes away for longer than the lease
  * grace. When it returns, the same desktop must host its page again on its own, instead of leaving
- * the tab on "Client-hosted browser unavailable … attached to a different desktop" for good.
+ * the tab on "This tab runs on your server … attached to a different desktop" for good.
  */
 for (const mode of ['silent', 'reset'] as const) {
   test(`the same desktop re-hosts its browser tab after a ${mode} network outage longer than the lease grace`, async ({
@@ -117,9 +117,7 @@ for (const mode of ['silent', 'reset'] as const) {
         const evidence = {
           generationBefore,
           generationAfter: await readPageHostGeneration(client, opened.localPageId),
-          unavailableNotices: await client.page
-            .getByText('Client-hosted browser unavailable')
-            .count(),
+          unavailableNotices: await client.page.getByText('This tab runs on your server').count(),
           liveGuestMarker: await readClientWebviewMarker(client.page, {
             urlPrefix: fixture.markerUrl,
             remotePageId: opened.remotePageId
@@ -156,7 +154,7 @@ for (const mode of ['silent', 'reset'] as const) {
           'the re-hosted page never rendered'
         )
       ).toBe('outage-survivor')
-      await expect(client.page.getByText('Client-hosted browser unavailable')).toHaveCount(0)
+      await expect(client.page.getByText('This tab runs on your server')).toHaveCount(0)
       expect(
         (await findMirroredBrowserPage(client.page, worktreeId, fixture.markerUrl))?.placementKind
       ).toBe('client')

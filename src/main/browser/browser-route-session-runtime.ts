@@ -1,5 +1,6 @@
 import { BrowserClientProfileMetadata } from '../../shared/browser-client-profile-switch-protocol'
 import { installBrowserRoutePartitionPolicies } from './browser-session-route-policies'
+import { validateBrowserRouteProfile } from './browser-route-profile-validation'
 import { session, webContents } from 'electron'
 import { setBrowserClientRouteWebContentsProbe } from './browser-client-download-routing'
 import type { BrowserRoutePartitionBindingStore } from './browser-route-partition-binding-store'
@@ -44,23 +45,19 @@ const bindingStore = {
 }
 
 export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
-  validateProfile: (browserProfileId, metadata) => {
-    if (metadata) {
-      if (BrowserClientProfileMetadata.parse(metadata).id !== browserProfileId) {
-        throw new Error('browser_route_partition_profile_unavailable')
-      }
-    } else {
-      browserSessionRegistry.requireRouteBrowserProfile(browserProfileId)
-    }
-  },
+  validateProfile: validateBrowserRouteProfile,
   getSession: (partition) => session.fromPartition(partition),
-  setupPolicies: ({ partition, browserProfileId, profileMetadata }) =>
-    profileMetadata
-      ? installBrowserRoutePartitionPolicies(
-          { ...BrowserClientProfileMetadata.parse(profileMetadata), partition, source: null },
-          partition
-        )
-      : browserSessionRegistry.setupRoutePartitionPolicies(partition, browserProfileId),
+  setupPolicies: ({ partition, browserProfileId, profileMetadata }) => {
+    // Why: the server omits metadata for its default profile, so a missing one still means its page.
+    const profile = profileMetadata
+      ? { ...BrowserClientProfileMetadata.parse(profileMetadata), partition, source: null }
+      : browserSessionRegistry.getProfile(browserProfileId)
+    if (!profile) {
+      throw new Error('browser_route_partition_profile_unavailable')
+    }
+    // Why: its profile ids collide with this computer's, and settings here cannot list them.
+    return installBrowserRoutePartitionPolicies(profile, partition, { sitePermissions: 'session' })
+  },
   clearPolicies: ({ partition }) => {
     browserSessionRegistry.clearRoutePartitionPolicies(partition)
   },

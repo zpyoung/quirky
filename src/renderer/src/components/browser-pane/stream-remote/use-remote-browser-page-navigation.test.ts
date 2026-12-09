@@ -118,6 +118,18 @@ describe('useRemoteBrowserPageNavigation history recording', () => {
     ])
   })
 
+  it('renames the row without counting a visit when only the title changes', () => {
+    const { result } = renderNavigation()
+
+    for (const title of ['Inbox', 'Inbox (1)', 'Inbox (2)']) {
+      act(() => result.current.applyRemoteTabInfo({ url: 'https://remote.internal/inbox', title }))
+    }
+
+    expect(useAppStore.getState().browserUrlHistory).toEqual([
+      expect.objectContaining({ title: 'Inbox (2)', visitCount: 1 })
+    ])
+  })
+
   it('never files a blank page, which is what a new tab reports before it navigates', () => {
     const { result } = renderNavigation()
 

@@ -30,67 +30,67 @@ describe('clientRouteCookieImportSources', () => {
     rmSync(mocks.userDataDir, { recursive: true, force: true })
   })
 
-  it('keys sources per environment so one import never badges another server', () => {
-    recordClientRouteCookieImportSource({
-      environmentId: 'env-a',
+  it('keys sources per environment so one import never badges another server', async () => {
+    await recordClientRouteCookieImportSource({
+      route: 'env-a',
       profileId: 'default',
       source: chromeSource
     })
 
-    expect(clientRouteCookieImportSources('env-a')).toEqual({ default: chromeSource })
-    expect(clientRouteCookieImportSources('env-b')).toEqual({})
+    expect(await clientRouteCookieImportSources('env-a')).toEqual({ default: chromeSource })
+    expect(await clientRouteCookieImportSources('env-b')).toEqual({})
   })
 
-  it('survives a process restart', () => {
-    recordClientRouteCookieImportSource({
-      environmentId: 'env-a',
+  it('survives a process restart', async () => {
+    await recordClientRouteCookieImportSource({
+      route: 'env-a',
       profileId: 'default',
       source: chromeSource
     })
 
     resetClientRouteCookieImportSourcesForTests()
-    expect(clientRouteCookieImportSources('env-a')).toEqual({ default: chromeSource })
+    expect(await clientRouteCookieImportSources('env-a')).toEqual({ default: chromeSource })
   })
 
-  it('replaces the source on re-import of the same jar', () => {
-    recordClientRouteCookieImportSource({
-      environmentId: 'env-a',
+  it('replaces the source on re-import of the same jar', async () => {
+    await recordClientRouteCookieImportSource({
+      route: 'env-a',
       profileId: 'default',
       source: chromeSource
     })
     const edge = { browserFamily: 'edge' as const, importedAt: 2_000 }
-    recordClientRouteCookieImportSource({
-      environmentId: 'env-a',
+    await recordClientRouteCookieImportSource({
+      route: 'env-a',
       profileId: 'default',
       source: edge
     })
 
-    expect(clientRouteCookieImportSources('env-a')).toEqual({ default: edge })
+    expect(await clientRouteCookieImportSources('env-a')).toEqual({ default: edge })
   })
 
-  it('tolerates a corrupt store file by starting empty', () => {
-    recordClientRouteCookieImportSource({
-      environmentId: 'env-a',
+  it('tolerates a corrupt store file by starting empty', async () => {
+    await recordClientRouteCookieImportSource({
+      route: 'env-a',
       profileId: 'default',
       source: chromeSource
     })
     resetClientRouteCookieImportSourcesForTests()
     writeFileSync(join(mocks.userDataDir, 'client-route-cookie-import-sources.json'), '{nope')
 
-    expect(clientRouteCookieImportSources('env-a')).toEqual({})
+    expect(await clientRouteCookieImportSources('env-a')).toEqual({})
   })
 
-  it('evicts oldest imports past the cap', () => {
+  it('evicts oldest imports past the cap', async () => {
     for (let index = 0; index < 130; index += 1) {
-      recordClientRouteCookieImportSource({
-        environmentId: `env-${index}`,
+      await recordClientRouteCookieImportSource({
+        route: `env-${index}`,
         profileId: 'default',
         source: { ...chromeSource, importedAt: index }
       })
     }
 
-    expect(clientRouteCookieImportSources('env-0')).toEqual({})
-    expect(clientRouteCookieImportSources('env-129')).toEqual({
+    expect(await clientRouteCookieImportSources('env-0')).toEqual({})
+    expect(await clientRouteCookieImportSources('env-129')).toEqual({
       default: { ...chromeSource, importedAt: 129 }
     })
   })

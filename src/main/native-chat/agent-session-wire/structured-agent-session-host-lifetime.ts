@@ -35,6 +35,7 @@ import {
   runningRootTurnItemId
 } from './structured-agent-session-quirky-stop-row'
 import { structuredAgentSessionFailureWordsContext } from './structured-agent-session-send-preparation'
+import { restorableAgentSessionRelay } from '../../../shared/agent-session-record'
 export type { StructuredAgentSessionStopEnding } from './structured-agent-session-host-stop-event'
 import {
   recordStopEvent,
@@ -281,12 +282,14 @@ export async function evictOwnedStructuredAgentSessions(
   await Promise.all(
     ownedSessionIds.map(async (sessionId) => {
       try {
-        await context.serialize(sessionId, () =>
-          stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
-            cause: 'evict',
-            quit: trigger
-          })
-        )
+        await context.serialize(sessionId, async () => {
+          if (!(await detachActiveRelayForRestart(context, sessionId))) {
+            await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
+              cause: 'evict',
+              quit: trigger
+            })
+          }
+        })
         retainOnFailure.delete(sessionId)
       } catch (error) {
         failures.push(error)
@@ -296,4 +299,66 @@ export async function evictOwnedStructuredAgentSessions(
   if (failures.length > 0) {
     throw new AggregateError(failures, 'structured agent-session child eviction failed')
   }
+}
+
+async function detachActiveRelayForRestart(
+  context: StructuredAgentSessionLifetimeContext,
+  sessionId: string
+): Promise<boolean> {
+  const session = context.sessions.get(sessionId)
+  const child = session?.child
+  const record = context.deps.store.getRecord(sessionId)
+  if (
+    !session ||
+    !child ||
+    child.close ||
+    !record ||
+    record.lease.runtimeFence !== child.fence ||
+    !restorableAgentSessionRelay(record) ||
+    (await runningRootTurnItemId(session.journal)) === null ||
+    !(await context.deps.adapter.detachForRestart?.(sessionId, child.fence))
+  ) {
+    return false
+  }
+  await context.runtimeState.flushEventSink(sessionId)
+  return true
+}
+
+/** The application lost the transport, not the process. Leave the same lease available to rebind. */
+export async function parkRelayAdoptionUnderSerialize(
+  context: StructuredAgentSessionLifetimeContext,
+  sessionId: string,
+  session: StructuredAgentSessionHostSession,
+  child: StructuredAgentSessionProviderChild
+): Promise<boolean> {
+  const record = context.deps.store.getRecord(sessionId)
+  const relay = record && restorableAgentSessionRelay(record)
+  if (!record || !relay || record.lease.runtimeFence !== child.fence) {
+    return false
+  }
+  const parked = await context.deps.store.transitionHandoff(sessionId, (latest) => {
+    const current = restorableAgentSessionRelay(latest)
+    if (
+      latest.lease.runtimeFence !== child.fence ||
+      current?.relayId !== relay.relayId ||
+      current.daemonInstance !== relay.daemonInstance
+    ) {
+      return latest
+    }
+    return { ...latest, lease: { ...latest.lease, handoffStage: 'recovering' } }
+  })
+  if (
+    parked.lease.handoffStage !== 'recovering' ||
+    parked.lease.ownerProcess?.relay?.relayId !== relay.relayId ||
+    parked.lease.runtimeFence !== child.fence
+  ) {
+    return false
+  }
+  context.runtimeState.currentEventSink(sessionId)?.close()
+  context.runtimeState.discardEventSink(sessionId)
+  context.runtimeState.startupAttempts.childEnded(sessionId, child)
+  context.deps.adapter.acknowledgeSessionRelease?.(sessionId)
+  session.child = null
+  context.publishStatus?.(sessionId)
+  return true
 }

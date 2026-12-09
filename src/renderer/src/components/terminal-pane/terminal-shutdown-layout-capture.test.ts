@@ -529,6 +529,37 @@ describe('captureTerminalShutdownLayout', () => {
       ptyIdsByLeafId: { [LEAF_ID]: 'pty-1', [LEAF_ID_2]: 'pty-2' }
     })
   })
+  it('keeps the unread snapshot and captures only the sibling’s xterm output', async () => {
+    const { captureTerminalShutdownLayout } = await import('./terminal-shutdown-layout-capture')
+    const panes = [
+      {
+        id: 1,
+        leafId: LEAF_ID,
+        terminal: mockTerminal(1_000),
+        serializeAddon: { serialize: () => 'new prompt only' }
+      },
+      {
+        id: 2,
+        leafId: LEAF_ID_2,
+        terminal: mockTerminal(1_000),
+        serializeAddon: { serialize: () => 'sibling output' }
+      }
+    ]
+    const layout = captureTerminalShutdownLayout({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: capture reads only the mocked pane fields.
+      manager: { getPanes: () => panes } as never,
+      paneTransports: new Map(),
+      existingLayout: {
+        ...SINGLE_PANE_LAYOUT,
+        root: SPLIT_ROOT,
+        scrollbackRefsByLeafId: { [LEAF_ID]: 'v1-unread' }
+      },
+      failedSnapshotRefs: new Set(['v1-unread'])
+    })
+    expect(layout.scrollbackRefsByLeafId).toEqual({ [LEAF_ID]: 'v1-unread' })
+    expect(layout.buffersByLeafId).toEqual({ [LEAF_ID_2]: `sibling output${CURSOR_HOME}` })
+  })
+
   it('keeps the buffer and binding of a stored leaf whose pane is not mounted yet', async () => {
     const { captureTerminalShutdownLayout } = await import('./terminal-shutdown-layout-capture')
     const pane = {

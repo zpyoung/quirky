@@ -10,7 +10,6 @@ import {
   finishBrowserNetworkSourceData,
   queueBrowserNetworkSourceData
 } from './browser-network-tunnel-source-receive-flow'
-import { BROWSER_NETWORK_TUNNEL_INITIAL_WINDOW_BYTES } from './browser-network-tunnel-stream-state'
 
 type BrowserNetworkTunnelClientStreamFrameActions = {
   send: (
@@ -22,6 +21,7 @@ type BrowserNetworkTunnelClientStreamFrameActions = {
   flushWrites: (stream: BrowserNetworkTunnelClientStream) => void
   claimApplicationBytes: (bytes: number) => (() => void) | null
   retire: (stream: BrowserNetworkTunnelClientStream, error?: Error) => void
+  fail: (stream: BrowserNetworkTunnelClientStream, error: Error) => void
 }
 
 export function handleBrowserNetworkTunnelClientStreamFrame(
@@ -32,8 +32,7 @@ export function handleBrowserNetworkTunnelClientStreamFrame(
   dispatchBrowserNetworkTunnelClientFrame(frame, {
     opened: () => openedStream(stream, actions),
     grantCredit: () => grantStreamCredit(stream, frame.payload, actions),
-    deliverData: () =>
-      deliverStreamData(stream, frame.payload, actions.claimApplicationBytes, actions.closeTunnel),
+    deliverData: () => deliverStreamData(stream, frame.payload, actions),
     halfClose: () => halfCloseStream(stream, actions.closeTunnel),
     close: () => closeStream(stream, actions),
     remoteFailure: (error) => actions.retire(stream, error),
@@ -56,7 +55,7 @@ function openedStream(
     !actions.send(
       BrowserNetworkTunnelOpcode.WindowUpdate,
       stream.id,
-      encodeBrowserNetworkTunnelWindowUpdate(BROWSER_NETWORK_TUNNEL_INITIAL_WINDOW_BYTES)
+      encodeBrowserNetworkTunnelWindowUpdate(stream.receiveWindowBytes)
     )
   ) {
     actions.closeTunnel(new Error('Browser tunnel transport rejected initial credit'))
@@ -71,11 +70,7 @@ function grantStreamCredit(
   actions: BrowserNetworkTunnelClientStreamFrameActions
 ): void {
   const credit = decodeBrowserNetworkTunnelWindowUpdate(payload)
-  if (
-    !stream.opened ||
-    !credit ||
-    stream.sendCredit + credit > BROWSER_NETWORK_TUNNEL_INITIAL_WINDOW_BYTES
-  ) {
+  if (!stream.opened || !credit || stream.sendCredit + credit > stream.windowBytes) {
     actions.closeTunnel(new Error('Browser tunnel received invalid stream credit'))
     return
   }
@@ -86,11 +81,14 @@ function grantStreamCredit(
 function deliverStreamData(
   stream: BrowserNetworkTunnelClientStream,
   payload: Uint8Array<ArrayBufferLike>,
-  claimApplicationBytes: (bytes: number) => (() => void) | null,
-  closeTunnel: (error: Error) => void
+  actions: BrowserNetworkTunnelClientStreamFrameActions
 ): void {
-  if (!queueBrowserNetworkSourceData(stream, payload, claimApplicationBytes)) {
-    closeTunnel(new Error('Browser tunnel received invalid destination data'))
+  const result = queueBrowserNetworkSourceData(stream, payload, actions.claimApplicationBytes)
+  // Valid credit can exceed the shared memory budget, so exhaustion must only fail its stream.
+  if (result === 'budget_exhausted') {
+    actions.fail(stream, new Error('Browser tunnel receive buffer overflow'))
+  } else if (result === 'invalid') {
+    actions.closeTunnel(new Error('Browser tunnel received invalid destination data'))
   }
 }
 
