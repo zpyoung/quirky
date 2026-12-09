@@ -1,5 +1,20 @@
-import { ActivityIndicator, Pressable, type StyleProp, type ViewStyle } from 'react-native'
-import { ImagePlus, Mic } from 'lucide-react-native'
+import { useContext, type RefObject } from 'react'
+import {
+  ActivityIndicator,
+  Pressable,
+  type HostInstance,
+  type StyleProp,
+  type ViewStyle
+} from 'react-native'
+import { ImagePlus } from 'lucide-react-native'
+import { dictationControlsCopy } from '../dictation/mobile-dictation-controls-copy'
+import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
+import {
+  MobileDictationMicIcon,
+  MobileDictationRetryButton
+} from '../dictation/MobileDictationLiveControls'
+import { useMobileDictationCancelDrop } from '../dictation/use-mobile-dictation-cancel-drop'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { colors } from '../theme/mobile-theme'
 import { keepHeldPressThroughLongPress } from './held-press-long-press'
 
@@ -15,6 +30,7 @@ type MobileTerminalInputActionsProps = {
   readonly dictation: DictationState
   readonly dictationMode: string | undefined
   readonly dictationEnabled?: boolean
+  readonly dictationCancelRef?: RefObject<HostInstance | null>
   readonly buttonStyle: StyleProp<ViewStyle>
   readonly activeButtonStyle: StyleProp<ViewStyle>
   readonly disabledButtonStyle: StyleProp<ViewStyle>
@@ -34,6 +50,7 @@ export function MobileTerminalInputActions({
   dictation,
   dictationMode,
   dictationEnabled = true,
+  dictationCancelRef,
   buttonStyle,
   activeButtonStyle,
   disabledButtonStyle,
@@ -44,12 +61,26 @@ export function MobileTerminalInputActions({
   onDictationPressOut,
   onDictationCancel
 }: MobileTerminalInputActionsProps) {
+  const t = useMobileTranslation()
+  const live = useContext(MobileDictationLiveContext)
+  const release = useMobileDictationCancelDrop(
+    dictationCancelRef,
+    onDictationCancel,
+    onDictationPressOut
+  )
   const dictationActive = dictation.isStarting || dictation.isRecording
+  const dictating = dictationActive || dictation.isProcessing
+  const failureReason = live?.failureReason ?? null
+  // Dictation outlives a reconnect, so its stop and cancel must too; only starting needs the connection.
+  const micDisabled = !canSend && !dictating
   return (
     <>
       <Pressable
-        style={[buttonStyle, (!canSend || isAttaching) && disabledButtonStyle]}
-        disabled={!canSend || isAttaching}
+        style={[
+          buttonStyle,
+          (!canSend || isAttaching || dictating || failureReason !== null) && disabledButtonStyle
+        ]}
+        disabled={!canSend || isAttaching || dictating || failureReason !== null}
         // Tap opens the photo library; long-press picks a file. Uploads via host
         // RPC so SSH/remote sessions attach the same as local ones.
         onPress={onAttachImage}
@@ -64,45 +95,51 @@ export function MobileTerminalInputActions({
           <ImagePlus size={17} color={colors.textSecondary} strokeWidth={2.4} />
         )}
       </Pressable>
-      {dictationEnabled ? (
+      {failureReason !== null && live ? (
+        <MobileDictationRetryButton onRetry={live.retry} labelled={false} />
+      ) : dictationEnabled ? (
         <Pressable
           style={[
             buttonStyle,
             dictationActive && activeButtonStyle,
-            !canSend && disabledButtonStyle
+            micDisabled && disabledButtonStyle
           ]}
-          disabled={!canSend}
+          disabled={micDisabled}
           onPress={dictationMode === 'toggle' ? onDictationToggle : undefined}
           onPressIn={dictationMode === 'hold' ? onDictationPressIn : undefined}
-          onPressOut={dictationMode === 'hold' ? onDictationPressOut : undefined}
+          onPressOut={
+            dictationMode === 'hold'
+              ? dictationCancelRef
+                ? release
+                : onDictationPressOut
+              : undefined
+          }
           onLongPress={
             dictationMode === 'toggle'
               ? () => {
-                  if (dictation.isRecording || dictation.isProcessing) {
+                  if (dictating) {
                     onDictationCancel()
                   }
                 }
               : keepHeldPressThroughLongPress
           }
-          accessibilityLabel={
-            dictation.isRecording
-              ? 'Stop voice dictation'
-              : dictation.isProcessing
-                ? 'Cancel voice dictation'
-                : dictation.isStarting
-                  ? 'Starting voice dictation'
-                  : 'Start voice dictation'
-          }
-        >
-          {dictation.isProcessing ? (
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-          ) : (
-            <Mic
-              size={17}
-              color={dictationActive ? colors.textPrimary : colors.textSecondary}
-              strokeWidth={2.4}
-            />
+          accessibilityRole="button"
+          aria-busy={dictation.isStarting || dictation.isProcessing}
+          accessibilityLabel={dictationControlsCopy.mic(
+            {
+              starting: dictation.isStarting,
+              active: dictationActive,
+              processing: dictation.isProcessing
+            },
+            t
           )}
+        >
+          <MobileDictationMicIcon
+            active={dictationActive}
+            processing={dictation.isProcessing}
+            micSize={17}
+            micStroke={2.4}
+          />
         </Pressable>
       ) : null}
     </>
