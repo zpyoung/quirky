@@ -46,6 +46,20 @@ vi.mock('@/runtime/runtime-server-directory-browser', () => ({
 
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 
+// Why per method: the parent comes from repo.defaultCreateParent, the Git probe from repo.gitAvailable.
+function answerRuntimeRpc(parentPath: string | Error): void {
+  mocks.callRuntimeRpc.mockImplementation(async (_target: unknown, method: string) => {
+    if (method === 'repo.defaultCreateParent') {
+      if (parentPath instanceof Error) {
+        throw parentPath
+      }
+      return { parentPath }
+    }
+    return { available: true }
+  })
+}
+
+import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { useCreateProjectDefaults } from './useCreateProjectDefaults'
 
 // State order inside the hook: [defaultParent, gitAvailability, runtimeParentStatus].
@@ -139,16 +153,21 @@ describe('useCreateProjectDefaults', () => {
     expect(setCreateParent).not.toHaveBeenCalled()
   })
 
-  it('resolves the runtime default parent from the host home directory', async () => {
-    mocks.browseRuntimeServerDirectory.mockResolvedValue({ resolvedPath: '/home/alice' })
-    mocks.callRuntimeRpc.mockResolvedValue({ available: true })
+  it("resolves the runtime default parent from the host's own Workspace Directory", async () => {
+    answerRuntimeRpc('/srv/work')
 
     const { setCreateParent } = useHarness({ activeRuntimeEnvironmentId: 'env-1' })
     await flushAsync()
 
-    expect(mocks.browseRuntimeServerDirectory).toHaveBeenCalledWith('env-1', '~')
-    expect(setCreateParent).toHaveBeenCalledWith('/home/alice/quirky/projects')
-    expect(mocks.stateValues[DEFAULT_PARENT_STATE]).toBe('/home/alice/quirky/projects')
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(
+      { kind: 'environment', environmentId: 'env-1' },
+      'repo.defaultCreateParent',
+      undefined,
+      { timeoutMs: 3000 }
+    )
+    expect(mocks.browseRuntimeServerDirectory).not.toHaveBeenCalled()
+    expect(setCreateParent).toHaveBeenCalledWith('/srv/work')
+    expect(mocks.stateValues[DEFAULT_PARENT_STATE]).toBe('/srv/work')
     expect(mocks.stateValues[RUNTIME_PARENT_STATUS_STATE]).toBe('idle')
     // Why: runtime Git availability must be probed on the host, not the client.
     expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(
@@ -160,10 +179,27 @@ describe('useCreateProjectDefaults', () => {
     expect(mocks.isGitAvailable).not.toHaveBeenCalled()
   })
 
+  it('falls back to the host home for a server without repo.defaultCreateParent', async () => {
+    mocks.browseRuntimeServerDirectory.mockResolvedValue({ resolvedPath: '/home/alice' })
+    answerRuntimeRpc(
+      new RuntimeRpcCallError({
+        id: 'r',
+        ok: false,
+        error: { code: 'method_not_found', message: 'unknown method' },
+        _meta: { runtimeId: 'rt' }
+      })
+    )
+
+    const { setCreateParent } = useHarness({ activeRuntimeEnvironmentId: 'env-1' })
+    await flushAsync()
+
+    expect(mocks.browseRuntimeServerDirectory).toHaveBeenCalledWith('env-1', '~')
+    expect(setCreateParent).toHaveBeenCalledWith('/home/alice/quirky/projects')
+  })
+
   it('replaces an untouched local default when switching to a runtime target', async () => {
     mocks.isGitAvailable.mockResolvedValue(true)
-    mocks.browseRuntimeServerDirectory.mockResolvedValue({ resolvedPath: '/home/alice' })
-    mocks.callRuntimeRpc.mockResolvedValue({ available: true })
+    answerRuntimeRpc('/home/alice/quirky/projects')
 
     const local = useHarness()
     await flushAsync()
@@ -185,7 +221,6 @@ describe('useCreateProjectDefaults', () => {
     })
     await flushAsync()
 
-    expect(mocks.browseRuntimeServerDirectory).toHaveBeenCalledWith('env-1', '~')
     expect(resolvedRuntime.setCreateParent).toHaveBeenCalledWith('/home/alice/quirky/projects')
     expect(mocks.stateValues[DEFAULT_PARENT_STATE]).toBe('/home/alice/quirky/projects')
     expect(resolvedRuntime.result.createParentDefaultPending).toBe(false)
@@ -193,8 +228,7 @@ describe('useCreateProjectDefaults', () => {
 
   it('does not replace a touched parent when switching to a runtime target', async () => {
     mocks.isGitAvailable.mockResolvedValue(true)
-    mocks.browseRuntimeServerDirectory.mockResolvedValue({ resolvedPath: '/home/alice' })
-    mocks.callRuntimeRpc.mockResolvedValue({ available: true })
+    answerRuntimeRpc('/home/alice/quirky/projects')
 
     const local = useHarness({ createParent: '/Users/alice/quirky/projects' })
     local.result.markCreateParentTouched('/Users/alice/quirky/projects/pr5115-target-switch')
@@ -219,8 +253,7 @@ describe('useCreateProjectDefaults', () => {
   })
 
   it('marks the runtime parent lookup failed without filling a parent', async () => {
-    mocks.browseRuntimeServerDirectory.mockRejectedValue(new Error('disconnected'))
-    mocks.callRuntimeRpc.mockResolvedValue({ available: true })
+    answerRuntimeRpc(new Error('disconnected'))
 
     const { setCreateParent } = useHarness({ activeRuntimeEnvironmentId: 'env-1' })
     await flushAsync()

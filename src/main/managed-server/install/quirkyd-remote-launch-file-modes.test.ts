@@ -33,11 +33,15 @@ function mode(path: string): number {
   return statSync(path).mode & 0o777
 }
 
+function writeEntry(dir: string, before = ''): void {
+  writeFileSync(join(dir, 'quirkyd.js'), `${before}console.log(${JSON.stringify(READY_LINE)})\n`)
+}
+
 async function launchUnderLoginUmask(): Promise<void> {
   const command = quirkydLaunchCommand(posix, {
     remoteInstallDir: slotDir,
-    // No runtime marker in the slot, so this legacy path runs the stub entry below.
-    nodePath: '/bin/sh',
+    // No runtime marker selects the legacy host runtime; /bin/sh rejects V8 flags, so a JS one stands in.
+    nodePath: process.execPath,
     fullVersion: '0.2.0+bb01',
     userDataDir: join(home, '.quirky'),
     bindHost: '127.0.0.1',
@@ -60,7 +64,7 @@ describe.skipIf(process.platform === 'win32')('quirkyd launch file modes', () =>
     mkdirSync(slotDir, { recursive: true, mode: 0o755 })
     chmodSync(baseDir, 0o755)
     chmodSync(slotDir, 0o755)
-    writeFileSync(join(slotDir, 'quirkyd.js'), `printf '%s\\n' '${READY_LINE}'\n`)
+    writeEntry(slotDir)
   })
 
   afterEach(() => {
@@ -93,9 +97,9 @@ describe.skipIf(process.platform === 'win32')('quirkyd launch file modes', () =>
 
   // Regression (#31125): git, terminals and agents the daemon spawns create the user's files.
   it('runs the daemon itself at the login umask', async () => {
-    writeFileSync(
-      join(slotDir, 'quirkyd.js'),
-      `mkdir daemon-dir && : > daemon-file && printf '%s\\n' '${READY_LINE}'\n`
+    writeEntry(
+      slotDir,
+      "require('node:fs').mkdirSync('daemon-dir'); require('node:fs').writeFileSync('daemon-file', '');"
     )
 
     await launchUnderLoginUmask()
@@ -111,7 +115,7 @@ describe.skipIf(process.platform === 'win32')('quirkyd launch file modes', () =>
     slotDir = join(home, 'custom-slot')
     mkdirSync(slotDir, { mode: 0o755 })
     chmodSync(home, 0o755)
-    writeFileSync(join(slotDir, 'quirkyd.js'), `printf '%s\\n' '${READY_LINE}'\n`)
+    writeEntry(slotDir)
 
     await launchUnderLoginUmask()
 

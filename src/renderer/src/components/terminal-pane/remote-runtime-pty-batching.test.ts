@@ -12,6 +12,7 @@ describe('createRemoteRuntimePtyTextBatcher', () => {
     try {
       const flushes: string[] = []
       const batcher = createRemoteRuntimePtyTextBatcher(10, (text) => flushes.push(text), {
+        sendLeadingEdge: () => false,
         maxPendingBytes: 8
       })
 
@@ -32,9 +33,37 @@ describe('createRemoteRuntimePtyTextBatcher', () => {
     }
   })
 
+  it('sends idle input at once and coalesces only what follows inside the window', async () => {
+    vi.useFakeTimers()
+    try {
+      const flushes: string[] = []
+      const batcher = createRemoteRuntimePtyTextBatcher(10, (text) => flushes.push(text))
+
+      batcher.push('a')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(flushes).toEqual(['a'])
+
+      batcher.push('b')
+      batcher.push('c')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(flushes).toEqual(['a'])
+
+      await vi.advanceTimersByTimeAsync(10)
+      expect(flushes).toEqual(['a', 'bc'])
+
+      await vi.advanceTimersByTimeAsync(20)
+      batcher.push('d')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(flushes).toEqual(['a', 'bc', 'd'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('flushes before pending input exceeds the byte ceiling', () => {
     const flushes: string[] = []
     const batcher = createRemoteRuntimePtyTextBatcher(10, (text) => flushes.push(text), {
+      sendLeadingEdge: () => false,
       maxPendingBytes: 4
     })
 
@@ -52,6 +81,7 @@ describe('createRemoteRuntimePtyTextBatcher', () => {
   it('splits one large UTF-8 input without splitting a code point', () => {
     const flushes: string[] = []
     const batcher = createRemoteRuntimePtyTextBatcher(10, (text) => flushes.push(text), {
+      sendLeadingEdge: () => false,
       maxPendingBytes: 4
     })
 
@@ -65,6 +95,7 @@ describe('createRemoteRuntimePtyTextBatcher', () => {
   it('rejects oversized input without flushing clipboard content', () => {
     const flushes: string[] = []
     const batcher = createRemoteRuntimePtyTextBatcher(10, (text) => flushes.push(text), {
+      sendLeadingEdge: () => false,
       maxBytes: 4,
       maxPendingBytes: 4
     })
@@ -81,6 +112,7 @@ describe('createRemoteRuntimePtyTextBatcher', () => {
       const flushes: string[] = []
       const text = 'x'.repeat(CLIPBOARD_TEXT_MEASURE_YIELD_CODE_UNITS + 1)
       const batcher = createRemoteRuntimePtyTextBatcher(10, (value) => flushes.push(value), {
+        sendLeadingEdge: () => false,
         maxPendingBytes: text.length + 1
       })
 
@@ -107,6 +139,7 @@ describe('createRemoteRuntimePtyTextBatcher', () => {
       const flushes: string[] = []
       const text = 'x'.repeat(CLIPBOARD_TEXT_MEASURE_YIELD_CODE_UNITS + 1)
       const batcher = createRemoteRuntimePtyTextBatcher(1_000, (value) => flushes.push(value), {
+        sendLeadingEdge: () => false,
         maxPendingBytes: text.length + 10
       })
 
@@ -130,6 +163,7 @@ describe('createRemoteRuntimePtyTextBatcher', () => {
       const events: string[] = []
       const text = 'x'.repeat(CLIPBOARD_TEXT_MEASURE_YIELD_CODE_UNITS + 1)
       const batcher = createRemoteRuntimePtyTextBatcher(1_000, (value) => events.push(value), {
+        sendLeadingEdge: () => false,
         maxPendingBytes: text.length + 10
       })
 
@@ -160,6 +194,7 @@ describe('createRemoteRuntimePtyTextBatcher', () => {
       const flushes: string[] = []
       const text = '😀'.repeat(Math.floor(CLIPBOARD_TEXT_MEASURE_YIELD_CODE_UNITS / 2) + 1)
       const batcher = createRemoteRuntimePtyTextBatcher(10, (value) => flushes.push(value), {
+        sendLeadingEdge: () => false,
         maxBytes: text.length + 1,
         maxPendingBytes: text.length + 1
       })

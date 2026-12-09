@@ -83,7 +83,18 @@ describe('SSH IPC handlers', () => {
     })
     expect(mockWindow.webContents.send).toHaveBeenCalledWith('ssh:port-forwards-changed', {
       targetId: 'ssh-1',
-      forwards: []
+      forwards: [],
+      // The dropped forward stays listed as stopped so the user can see why it is gone.
+      unrestored: [
+        {
+          label: 'app',
+          localPort: 4100,
+          remoteHost: '127.0.0.1',
+          remotePort: 3000,
+          error: 'exited unexpectedly',
+          stopped: true
+        }
+      ]
     })
   })
 

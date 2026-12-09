@@ -4,9 +4,23 @@ import {
 } from '../../shared/paired-runtime-connection'
 import { parsePairingCode } from '../../shared/pairing'
 import { resolveEnvironmentPairingOffer } from './environments'
+import { configureRemoteRuntimeE2EEV2HostLatch } from '../../shared/remote-runtime-e2ee-v2-host-latch'
 import { RuntimeClientError } from './types'
 
 export function resolveRemoteConnection(
+  userDataPath: string,
+  pairingCode: string | null,
+  environmentSelector: string | null
+): PairedRuntimeConnection | null {
+  const connection = resolvePairedConnection(userDataPath, pairingCode, environmentSelector)
+  if (connection) {
+    // Why: the CLI and the desktop app share which hosts have proven E2EE v2.
+    configureRemoteRuntimeE2EEV2HostLatch(userDataPath)
+  }
+  return connection
+}
+
+function resolvePairedConnection(
   userDataPath: string,
   pairingCode: string | null,
   environmentSelector: string | null

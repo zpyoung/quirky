@@ -10,6 +10,7 @@ import { useMobilePageEscape } from './use-mobile-page-escape'
 import { MobilePageContent } from './MobilePageContent'
 import { useMobileInstallQr } from './use-mobile-install-qr'
 import { useMobilePairingGeneration } from './use-mobile-pairing-generation'
+import { usePairingOfferExpiry } from './use-pairing-offer-expiry'
 import { useMobileInstallActions } from './use-mobile-install-actions'
 import { useMobilePagePairedDevices } from './use-mobile-page-paired-devices'
 import {
@@ -28,6 +29,7 @@ export default function MobilePage(): React.JSX.Element {
   const [pairQrDataUrl, setPairQrDataUrl] = useState<string | null>(null)
   const [pairQrSize, setPairQrSize] = useState<number | null>(null)
   const [pairingUrl, setPairingUrl] = useState<string | null>(null)
+  const [pairExpiresAt, setPairExpiresAt] = useState<number | null>(null)
   const [pairingQrError, setPairingQrError] = useState(false)
   const [pairLoading, setPairLoading] = useState(false)
   const [networkInterfaces, setNetworkInterfaces] = useState<MobileNetworkInterface[]>([])
@@ -86,6 +88,7 @@ export default function MobilePage(): React.JSX.Element {
     setPairQrDataUrl,
     setPairQrSize,
     setPairingUrl,
+    setPairExpiresAt,
     setPairingQrError,
     setPairLoading
   })
@@ -197,6 +200,10 @@ export default function MobilePage(): React.JSX.Element {
     }
     void generatePairing(false)
   }, [stage, stepIdx, generatePairing, pairingAddressSettled])
+
+  // Why: refresh only a code on screen; the old one stays valid for a phone mid-scan.
+  const pairingCodeShown = stage === 'flow' && stepIdx === 1 && pairingUrl != null
+  usePairingOfferExpiry(pairingCodeShown ? pairExpiresAt : null, () => void generatePairing(false))
 
   // Why: entering the flow must mint a fresh pairing token — clear stale QR
   // state so we never flash an expired code from a previous session.

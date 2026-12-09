@@ -16,6 +16,7 @@ import { MobileAutoRestoreFitSection } from './MobileAutoRestoreFitSection'
 import { MobilePairingSetupSection } from './MobilePairingSetupSection'
 import { translate } from '@/i18n/i18n'
 import { useMobilePairingAddressPreference } from '../mobile/use-mobile-pairing-address-preference'
+import { usePairingOfferExpiry } from '../mobile/use-pairing-offer-expiry'
 export { getMobilePaneSearchEntries } from './mobile-pane-search'
 
 export function MobilePane(): React.JSX.Element {
@@ -24,6 +25,7 @@ export function MobilePane(): React.JSX.Element {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [qrSize, setQrSize] = useState<number | null>(null)
   const [pairingUrl, setPairingUrl] = useState<string | null>(null)
+  const [qrExpiresAt, setQrExpiresAt] = useState<number | null>(null)
   const [qrError, setQrError] = useState(false)
   const [endpoint, setEndpoint] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -155,6 +157,7 @@ export function MobilePane(): React.JSX.Element {
             setQrDataUrl(result.qrDataUrl)
             setQrSize(result.qrSize)
             setPairingUrl(result.pairingUrl)
+            setQrExpiresAt(result.expiresAt ?? null)
             setQrError(result.qrDataUrl === null)
             setEndpoint(result.endpoint)
             setDeviceCountAtQr(getPairedMobileDevicesSnapshot().length)
@@ -209,6 +212,9 @@ export function MobilePane(): React.JSX.Element {
     }
   }, [devicesLoaded, loadDevices])
 
+  // Why: refresh ahead of expiry; the old code stays valid for a phone mid-scan.
+  usePairingOfferExpiry(pairingUrl != null ? qrExpiresAt : null, () => void generateQR())
+
   useMobilePairingDevicePolling({
     deviceCountAtQr,
     currentDeviceCount: devices.length,
@@ -246,6 +252,7 @@ export function MobilePane(): React.JSX.Element {
         qrError={qrError}
         pairingUrl={pairingUrl}
         endpoint={endpoint}
+        refreshesAutomatically={qrExpiresAt != null}
         qrEnlarged={qrEnlarged}
         codeCopied={codeCopied}
         onQrEnlargedChange={setQrEnlarged}

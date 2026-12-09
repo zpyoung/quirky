@@ -662,6 +662,8 @@ describe('quirky cli worktree awareness', () => {
   it('updates project host setup metadata through the project-first runtime API', async () => {
     queueFixtures(
       callMock,
+      // setup-update without --host looks the setup up to learn which host owns --path
+      okFixture('req_setup_list', { setups: [{ id: 'setup-gpu', hostId: 'local' }] }),
       okFixture('req_project_setup_update', {
         result: {
           project: {

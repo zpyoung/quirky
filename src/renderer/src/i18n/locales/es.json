@@ -563,7 +563,9 @@
         "cb4d287238": "Nombre del servidor",
         "3affe7de3a": "Pega una URL de emparejamiento de un servidor Quirky accesible desde este navegador.",
         "e3bcd082ac": "Conectar con Quirky",
-        "mobileScopeRejected": "Este código QR solo da acceso limitado para móvil. Para usar la app web completa, abre el enlace para navegador desde Ajustes → Servidores remotos de Quirky → Comparte este servidor Quirky → Nuevo enlace."
+        "mobileScopeRejected": "Este código QR solo da acceso limitado para móvil. Para usar la app web completa, abre el enlace para navegador desde Ajustes → Servidores remotos de Quirky → Comparte este servidor Quirky → Nuevo enlace.",
+        "replaceSavedServer": "Este enlace se conecta a un servidor distinto de \"{{name}}\" ({{endpoint}}). Conéctate solo si confías en el endpoint de abajo.",
+        "keepSavedServer": "Mantener servidor guardado"
       },
       "webPreloadApi": {
         "aiVaultUnavailableForHost": "El historial de sesiones de Agents no está disponible para este host de ejecución.",
@@ -609,7 +611,8 @@
       "runtimeAuth": {
         "insecureOrigin": "Quirky se negó a emparejar desde esta página: usa http sin cifrar en otro equipo, así que cualquiera en la ruta de red podría reemplazarla y quedarse con el código de emparejamiento. Abre el cliente web por https, en localhost en este equipo o a través de un túnel SSH. Para permitirlo de todos modos, el operador del servidor puede reiniciar Quirky con QUIRKY_ALLOW_INSECURE_WEB_PAIRING=1.",
         "deviceDowngraded": "Este servidor Quirky ya no admite la clave de inicio de sesión de este navegador (puede que se haya degradado). Actualiza el servidor o vuelve a emparejar este navegador.",
-        "unauthorized": "No autorizado. Vuelve a emparejar este cliente web."
+        "unauthorized": "No autorizado. Vuelve a emparejar este cliente web.",
+        "unauthorizedLinkUsedOrExpired": "No autorizado. Este enlace de emparejamiento puede haber caducado o ya se usó. Crea un enlace de emparejamiento nuevo en Quirky y ábrelo."
       }
     },
     "store": {
@@ -751,7 +754,11 @@
           "wslFilesystemBoundaryTitle": "Este proyecto se almacena en una unidad de Windows",
           "wslFilesystemBoundaryDescription": "Git para este proyecto se ejecuta en {{distro}}, que llega a las unidades de Windows a través del puente del sistema de archivos WSL. Espera que git sea aproximadamente 20 veces más lento de lo que sería en una copia almacenada dentro de {{distro}}.",
           "moveToGroupOtherHost": "No se pudo mover el proyecto al grupo",
-          "moveToGroupOtherHostDesc": "El equipo donde se ejecuta este proyecto no tiene este grupo. Un proyecto solo puede unirse a grupos guardados en su propio equipo."
+          "moveToGroupOtherHostDesc": "El equipo donde se ejecuta este proyecto no tiene este grupo. Un proyecto solo puede unirse a grupos guardados en su propio equipo.",
+          "pendingRemovalRefused": "El servidor conservó un proyecto que eliminaste mientras estaba sin conexión",
+          "removeProjectHostUnreachable": "No se puede acceder a su servidor. Elimínalo de este escritorio ahora y Quirky lo eliminará del servidor cuando se reconecte.",
+          "removeProjectLocallyNow": "Eliminar de este escritorio ahora",
+          "removeProjectHostDisconnected": "Su servidor está desconectado. Elimínalo de este escritorio ahora y Quirky lo eliminará del servidor cuando te reconectes."
         },
         "settings": {
           "e12dab333b": "No se pudo cambiar de servidor",
@@ -899,6 +906,9 @@
             "creation": {
               "f3785eddc2": "Nueva pestaña del navegador"
             }
+          },
+          "availability": {
+            "web": "El espacio flotante se ejecuta en tu propio equipo, así que solo está disponible en la aplicación de escritorio de Quirky."
           }
         }
       },
@@ -1062,6 +1072,23 @@
               "searchFailed": "No se pudo buscar con {{value0}}."
             }
           }
+        },
+        "ports": {
+          "serverPortForward": {
+            "updateServer": "No se pudo reenviar el puerto {{port}} desde {{host}}. Actualiza Quirky en {{host}} e inténtalo de nuevo.",
+            "failed": "No se pudo reenviar el puerto {{port}} desde {{host}}. Comprueba la conexión e inténtalo de nuevo.",
+            "forwarded": "Puerto {{port}} de {{host}} reenviado",
+            "opened": "Se abrió {{address}} en tu navegador predeterminado.",
+            "otherMachine": "No se pudo reenviar el puerto {{port}}: este espacio de trabajo no se ejecuta en {{host}}.",
+            "useSshPorts": "No se pudo reenviar el puerto {{port}} desde {{host}}. Reenvíalo en Puertos e inténtalo de nuevo.",
+            "restoredMoved": "Puerto {{port}} de {{host}} reenviado a localhost:{{localPort}}",
+            "restoredMovedReason": "localhost:{{previousPort}} está en uso en este equipo."
+          },
+          "forwardedUrl": {
+            "openedIpv4": "Se abrió 127.0.0.1:{{port}} en lugar de localhost",
+            "openedIpv4Reason": "Otra aplicación de este equipo usa localhost:{{port}}.",
+            "openFailed": "No se pudo abrir {{address}} en tu navegador predeterminado."
+          }
         }
       },
       "worktree": {
@@ -1199,6 +1226,15 @@
       },
       "pluginCommandKeybindings": {
         "group": "Plugins"
+      },
+      "dropFailureReason": {
+        "tooLarge": "Demasiado grande para subirlo a este host.",
+        "noSpace": "El host se ha quedado sin espacio en disco.",
+        "changed": "El archivo cambió mientras se subía. Inténtalo de nuevo.",
+        "hostUnreachable": "La conexión con el host cambió o se interrumpió. Inténtalo de nuevo.",
+        "disconnected": "El host está desconectado.",
+        "unknownOne": "No se pudo subir este archivo.",
+        "unknownMany": "No se pudieron subir estos archivos."
       },
       "dropSkipReason": {
         "missing": "Ya no está en su ruta original.",
@@ -3590,10 +3626,16 @@
             "retryingTitle": "Reconnecting to remote runtime",
             "pairingRefusedTitle": "Este host ya no acepta este equipo",
             "pairingRefusedBody": "Quirky no pudo volver a emparejarse con él por SSH. No se detuvo nada en el host. Vuelve a conectar para intentarlo de nuevo.",
+            "serverReplacedTitle": "Este host ejecuta otro servidor de Quirky",
+            "serverReplacedBody": "Quirky se conecta al host como otro usuario SSH, o se reinstaló su servidor, así que reconectar no puede restaurar este terminal. Olvida este servidor en Ajustes y luego conecta el host SSH para emparejarte con su servidor actual.",
+            "serverReplacedButton": "Abrir ajustes del servidor",
             "disconnectedTitle": "Remote runtime disconnected",
             "retryingBody": "Quirky está reintentando automáticamente. Este terminal se reanudará si vuelve la conexión.",
             "disconnectedBody": "Automatic retries stopped. Reconnect to resume this terminal session.",
-            "reconnectButton": "Reconnect"
+            "reconnectButton": "Reconnect",
+            "signInTitle": "Esperando el inicio de sesión SSH",
+            "signInBody": "Este terminal continuará por sí solo cuando inicie sesión en el host.",
+            "signInButton": "Iniciar sesión"
           },
           "TerminalRestoringPlaceholder": {
             "restoring": "Restaurando terminal…"
@@ -3615,6 +3657,9 @@
             "copiedLink": "Enlace copiado",
             "copyLinkFailed": "No se pudo copiar el enlace",
             "downloadOpenWithDefaultApp": "Descargar y abrir con la aplicación predeterminada",
+            "download": "Descargar…",
+            "downloadAlreadyLocal": "'{{value0}}' ya está en este equipo.",
+            "downloadFolderUnsupported": "La carpeta '{{value0}}' no se puede descargar desde este host.",
             "downloadOpenFailed": "No se pudo descargar '{{value0}}'.",
             "openInThisGroupRefused": "No se pudo abrir {{value0}} en este grupo",
             "openInNewTab": "Abrir en una pestaña nueva",
@@ -4423,6 +4468,10 @@
             "update_required": "Update required",
             "update_required_summary": "Quirky versions are not compatible",
             "update_required_explanation": "Update Quirky on this computer or on the server, then connect again.",
+            "open_settings": "Abrir ajustes…",
+            "server_replaced": "Otro servidor",
+            "server_replaced_summary": "Este host ahora ejecuta otro servidor de Quirky distinto del que emparejó este equipo",
+            "server_replaced_explanation": "Quirky se conecta al host como otro usuario SSH, o se reinstaló su servidor. En Ajustes › Servidores Quirky remotos, abre el menú ⋯ de este servidor y elige Olvidar…; luego conecta el host SSH para emparejarte con su servidor actual.",
             "repair": "Re-pair…"
           },
           "provider": {
@@ -5862,7 +5911,8 @@
           "groupCreateFailedDesc": "Quirky no pudo confirmar el nuevo grupo con el anfitrión del proyecto. Vuelve a comprobar los grupos después de reconectar antes de intentarlo de nuevo.",
           "groupRenameFailed": "No se pudo cambiar el nombre del grupo",
           "groupRenameFailedDesc": "Quirky no pudo confirmar el nuevo nombre con el anfitrión del grupo. Vuelva a verificar el grupo después de volver a conectarse.",
-          "hostRepairRequired": "Re-pair required"
+          "hostRepairRequired": "Re-pair required",
+          "hostServerReplaced": "Otro servidor: olvídalo y conecta"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "Cancelar",
@@ -6261,10 +6311,8 @@
           "oneWorkspace": "1 espacio de trabajo",
           "manyWorkspaces": "{{count}} espacios de trabajo",
           "hostHasWorkspacesDefault": "Elimina {{value0}} y sus credenciales de esta computadora. Sus {{value1}} permanecen en Quirky — los archivos remotos no se tocan.",
-          "alsoDeleteRemote": "También eliminar estos {{value0}} en {{value1}}",
           "alsoForgetLocal": "También eliminar estos {{value0}} de Quirky",
           "advanced": "Avanzado",
-          "alsoDeleteRemoteHint": "Elimina permanentemente los espacios de trabajo Git remotos y sus ramas. Esta acción no se puede deshacer.",
           "alsoForgetLocalHint": "Solo limpia de Quirky. Los archivos, espacios de trabajo y ramas remotas permanecen intactos.",
           "wslHostEndsTerminals": "Quita {{value0}} de Quirky, cierra sus terminales abiertas y detiene el servidor de Quirky en esa distro. Los archivos de la distro no se tocan."
         },
@@ -6424,14 +6472,11 @@
           "pairingHelpShareComputer": "Créalo en Ajustes → Servidores remotos de Quirky → Compartir este equipo en el otro equipo."
         },
         "ForgetSshWorkspaceDialog": {
-          "reconnectFailed": "Error de reconexión",
-          "forgetBody": "Elimina este espacio de trabajo solo de Quirky. Los archivos, el worktree de Git y las ramas en {{host}} permanecen intactos.",
-          "title": "¿Eliminar “{{name}}”?",
-          "disconnectedBody": "El host SSH de este espacio de trabajo no está conectado. Reconéctalo para eliminarlo también en el remoto, o elimínalo solo de Quirky.",
+          "removeTitle": "¿Eliminar “{{name}}” de Quirky?",
+          "savedHostBody": "El proyecto de este espacio de trabajo no está servido por el servidor de Quirky en {{host}}, así que Quirky no puede eliminarlo allí. Puedes eliminarlo de Quirky; los archivos, el worktree de Git y las ramas en {{host}} permanecen intactos.",
           "ghostBody": "{{host}} ya no es un host SSH guardado, por lo que este espacio de trabajo ya no está conectado a un host activo. Solo se puede eliminar de Quirky — los archivos y ramas en el remoto permanecen intactos.",
           "cancel": "Cancelar",
-          "forget": "Eliminar de Quirky",
-          "reconnectAndDelete": "Reconectar y eliminar"
+          "forget": "Eliminar de Quirky"
         },
         "MarkdownImageLightbox": {
           "image": "Image",
@@ -7786,6 +7831,7 @@
           "d7ce676270": "Dispositivos emparejados",
           "e778ecb209": "O pega este código en la app móvil:",
           "310924ad2c": "Escanea este código con la aplicación móvil de Quirky. Cada código crea un token de dispositivo único.",
+          "codeRefreshesAutomatically": "El código se actualiza automáticamente. Un código copiado funciona hasta 10 minutos.",
           "870e1b5ca5": "No se pudo revocar el dispositivo",
           "2e3dd0bc29": "Dispositivo revocado",
           "711231348f": "No se pudo copiar el código de emparejamiento",
@@ -7802,7 +7848,9 @@
           "pairingQrError": "Este código de emparejamiento no se pudo representar como código QR. Cópialo en Quirky Mobile.",
           "pairingCodeReady": "Código de emparejamiento listo",
           "copyPairingCode": "Copiar código de emparejamiento",
-          "5e2c7a1f84": "Mientras usas un terminal en tu teléfono, Quirky lo reduce para que se ajuste a la pantalla de tu teléfono. Cuando cierra la aplicación o la abandona, esto controla si permanece en el tamaño del teléfono (para que las herramientas CLI interactivas no vuelvan a fluir) o cambia de tamaño a su escritorio. Siempre puedes usar Restaurar o Restaurar todo en el banner para cambiar el tamaño manualmente."
+          "5e2c7a1f84": "Mientras usas un terminal en tu teléfono, Quirky lo reduce para que se ajuste a la pantalla de tu teléfono. Cuando cierra la aplicación o la abandona, esto controla si permanece en el tamaño del teléfono (para que las herramientas CLI interactivas no vuelvan a fluir) o cambia de tamaño a su escritorio. Siempre puedes usar Restaurar o Restaurar todo en el banner para cambiar el tamaño manualmente.",
+          "olderPairingMethod": "Usa un método de emparejamiento antiguo. Actualiza la app de Quirky en este teléfono.",
+          "legacyEncryption": "Usa un cifrado antiguo. Actualiza la app de Quirky en este dispositivo."
         },
         "MobileSettingsPane": {
           "9a3c280e49": "GitHub Releases",
@@ -8225,7 +8273,9 @@
           "activeLinks": "Enlaces activos",
           "noActiveLinks": "No hay enlaces activos.",
           "createdAt": "Creado {{value0}}",
-          "revoke": "Revocar"
+          "revoke": "Revocar",
+          "olderPairingMethod": "Usa un método de emparejamiento antiguo. Actualiza Quirky en el dispositivo que usa este enlace.",
+          "legacyEncryption": "Último uso con cifrado antiguo. Actualiza Quirky donde se usa este enlace."
         },
         "RuntimeEnvironmentsPane": {
           "aeb26635d2": "Quitar {{value0}}",
@@ -8326,6 +8376,7 @@
           "serverRuntimeUnavailableDescription": "El transporte SSH está conectado, pero el tiempo de ejecución de Quirky no respondió. Es posible que el host todavía esté ejecutándose.",
           "serverReconnecting": "Reconectando",
           "accessRevoked": "{{value0}} no longer accepts this computer. Re-pair it with a new access link.",
+          "serverReplaced": "{{value0}} no es el servidor de Quirky con el que se emparejó este equipo: Quirky se conecta al host como otro usuario SSH, o se reinstaló su servidor. Abre aquí el menú ⋯ y elige Olvidar…; luego conecta el host SSH para emparejarte con su servidor actual.",
           "managedAccessRevoked": "{{value0}} ya no acepta este equipo y Quirky no pudo volver a emparejarse con él por SSH. Conéctate para intentarlo de nuevo.",
           "connectAccessRevoked": "{{value0}} ya no acepta este equipo. Conéctate para intentarlo de nuevo.",
           "repair": "Re-pair…",
@@ -8386,12 +8437,15 @@
           "localLink": "Enlace solo local",
           "localLinkHelp": "Este enlace solo funciona en un navegador o cliente Quirky que se ejecute en este equipo.",
           "noExternalAddress": "No se encontró una dirección para otro dispositivo. Conecta este equipo a una LAN o a Tailscale, actualiza o elige Dirección personalizada.",
+          "interfaceDisconnected": "{{address}} está desconectada. Vuelve a conectarla y actualiza, o elige otra dirección para crear un enlace.",
           "staleAddress": "La dirección de conexión cambió. Genera un enlace nuevo para {{address}}.",
           "customInvalid": "Introduce un host, host:puerto, dirección IPv6 o URL ws(s):// válidos.",
           "thisComputer": "Este equipo",
           "whoOpens": "Quién abrirá el enlace",
           "addressLabel": "Dirección",
           "createLink": "Crear enlace",
+          "linkExpired": "Enlace caducado",
+          "unusedLinkExpires": "El enlace sin usar caduca a las {{time}}",
           "browserLinkLabel": "Enlace para navegador",
           "accessLinkLabel": "Enlace de acceso",
           "accessLinkHelp": "Pégalo en «Añadir servidor» en el otro Quirky.",
@@ -8708,6 +8762,8 @@
           "editDescription": "Actualiza los detalles de conexión de esta máquina. Los cambios se aplican en la próxima conexión.",
           "addDescription": "Agrega una máquina persistente en la que puedas iniciar sesión por SSH.",
           "editingPrefix": "Editando",
+          "reconnectOnLaunch": "Reconectar al iniciar",
+          "reconnectOnLaunchHelp": "Si está desactivado, Quirky deja este host, y cualquier servidor de Quirky al que se llegue a través de él, desconectado al iniciarse hasta que lo conectes.",
           "allowRemoteCliControl": "Permitir que la quirky CLI de este host controle Quirky",
           "allowRemoteCliControlHelp": "Activado de forma predeterminada en los hosts nuevos. Permite que los comandos quirky ejecutados en este host abran y controlen pestañas del navegador de Quirky en este escritorio, solo en los espacios de trabajo de este host y solo mientras esté conectado, y que las terminales iniciadas por una versión anterior de Quirky en este host ejecuten comandos de orquestación (check, inbox, send, ask, reply) para su propio trabajo supervisado. No pueden leer tus archivos, tu portapapeles ni tus cookies. Cuando está desactivado, solo llegan al propio servidor de Quirky de este host.",
           "addHost": "Añadir host"
@@ -11544,7 +11600,8 @@
           "failed": "Update failed",
           "serviceManagerHelp": "Update Quirky through the service manager that starts this server.",
           "unpackedHelp": "Development builds must be updated from their source checkout.",
-          "legacyHelp": "Las actualizaciones remotas no están disponibles para este servidor. Actualiza Quirky en el servidor."
+          "legacyHelp": "Las actualizaciones remotas no están disponibles para este servidor. Actualiza Quirky en el servidor.",
+          "managedOverSshHelp": "Este escritorio actualiza este servidor por SSH. Usa Actualizar en su fila de Servidores remotos de Quirky."
         },
         "BrowserLinkRoutingSetting": {
           "description": "Abre los enlaces http(s) del terminal, Markdown y el editor en el navegador integrado de Quirky. {{shortcut}} siempre usa el navegador del sistema.",
@@ -12136,6 +12193,9 @@
             "refresh": "Actualizar estado",
             "migration": "Migración: {{phase}}",
             "update": "Actualizar",
+            "updateAnyway": "Actualizar de todos modos",
+            "notNow": "Ahora no",
+            "forceUpdate": "Hay terminales en ejecución en este host. Siguen ejecutándose durante la actualización y sus paneles se reconectan cuando se reinicia el servidor de Quirky.",
             "rollback": "Revertir",
             "recover": "Recuperar",
             "cancelStop": "Cancelar detención",
@@ -12234,13 +12294,19 @@
             "unverifiable": "No se hizo: Quirky no pudo confirmar qué se ejecuta en este servidor. Inténtalo de nuevo cuando el host esté disponible.",
             "migration": "No se hizo: un movimiento a este servidor quedó sin terminar. Reanúdalo primero.",
             "deferred": "Aún no se hizo: el servidor no está listo para esto. Inténtalo más tarde.",
+            "stopIncomplete": "No se hizo: Quirky no pudo confirmar que el servidor actual terminó, así que no inició la actualización. Revisa quirkyd.log en la carpeta de instalación del servidor, dentro de ~/.quirky-remote en el host, antes de volver a intentarlo.",
+            "rollbackStopIncomplete": "No se hizo: Quirky no pudo confirmar que el servidor actual terminó, así que no revirtió. Revisa quirkyd.log en la carpeta de instalación del servidor, dentro de ~/.quirky-remote en el host, antes de volver a intentarlo.",
             "failed": "Quirky no pudo completar esto en el servidor. Inténtalo de nuevo.",
-            "defaultServer": "No se hizo: este servidor es el host predeterminado para proyectos nuevos. Elige otro en «Los proyectos nuevos se abren en» antes de detenerlo."
+            "defaultServer": "No se hizo: este servidor es el host predeterminado para proyectos nuevos. Elige otro en «Los proyectos nuevos se abren en» antes de detenerlo.",
+            "recoveryRequired": "No se hizo: una actualización o detención interrumpida bloquea este host. Usa «Recuperar» o «Cancelar detención» si Quirky lo ofrece y vuelve a intentarlo.",
+            "snapshotSpace": "No se hizo: este host no tiene espacio para la copia que Quirky hace antes de actualizar. Libera espacio en el host y vuelve a intentarlo.",
+            "policyRefused": "No se hizo: Quirky no activará esta compilación en este host. Revisa el host y vuelve a actualizar, o actualiza Quirky primero si una versión más reciente de Quirky lo ejecutó por última vez.",
+            "preflightFailed": "No se hizo: el nuevo servidor de Quirky no superó su comprobación de inicio en este host, así que Quirky dejó el host como estaba."
           },
           "reassurance": "Se ejecuta en cada host y se accede a través de tu propia conexión SSH. Tu código y tus archivos se quedan donde están. Solo la lista de proyectos, pestañas y terminales de Quirky pasa al host."
         },
         "sshHostServer": {
-          "sourceChanged": "Una versión anterior de Quirky cambió los proyectos de este host. Mueve esos cambios al servidor de Quirky de este host o conserva la versión del servidor para volver a conectarte.",
+          "sourceChanged": "Este equipo tiene proyectos o carpetas de este host que su servidor de Quirky aún no tiene, a menudo añadidos por una versión anterior de Quirky. Muévelos al servidor de Quirky de este host o conserva la versión del servidor para volver a conectarte.",
           "deploying": "Configurando Quirky en {{host}}…",
           "converting": "Pasando a Quirky en {{host}}…",
           "connecting": "Conectando con Quirky en {{host}}…",
@@ -12260,10 +12326,16 @@
           "updateDeferredLater": "Ejecuta el servidor de Quirky; se actualizará en una conexión posterior.",
           "updateFailedPrevious": "Ejecuta el servidor de Quirky en su versión anterior; no se pudo actualizar.",
           "refusedBlocked": "Quirky aún no está configurado en este host: algo en el host impide el traslado.",
+          "refusedBlockedReason": "Quirky aún no está configurado en este host. {{reason}}",
+          "refusedLeaveBehind": "Algunos elementos guardados de este host no se pueden mover a su servidor de Quirky: {{items}}. «Mover de todos modos» conecta el host y los conserva en este equipo.",
+          "refusedLeaveBehindUnnamed": "Algunos elementos guardados de este host no se pueden mover a su servidor de Quirky. «Mover de todos modos» conecta el host y los conserva en este equipo.",
           "unsupported": "Esta versión de Quirky no admite este host ({{reason}}). Para seguir usándolo, instala una versión anterior de Quirky.",
           "unsupportedUnknown": "Esta versión de Quirky no admite este host. Para seguir usándolo, instala una versión anterior de Quirky.",
           "tunnelUnsupported": "Esta versión de Quirky no admite este host: su servidor SSH no permite el reenvío de puertos y Quirky tampoco pudo llegar a su servidor a través de la sesión SSH. Para seguir usándolo, instala una versión anterior de Quirky.",
           "setupRetry": "Quirky no pudo iniciar su servidor en este host. Intenta conectarte de nuevo.",
+          "setupFreeHostSpace": "Este host no tiene suficiente espacio libre en disco para que Quirky conserve una copia de seguridad de los datos de su servidor mientras lo inicia. Libera espacio en el host y vuelve a conectarte.",
+          "setupStopUnmanagedRuntime": "Un servidor de Quirky que esta app no inició parece seguir usando los datos de Quirky de este host. Deténlo en el host y vuelve a conectarte. Los Detalles de este host, en Ajustes > Hosts SSH, indican su proceso.",
+          "setupSeeDetails": "Quirky no pudo iniciar su servidor en este host. La causa está en los Detalles de este host, en Ajustes > Hosts SSH.",
           "moveHeld": "Quirky pausó el traslado de los proyectos de este host al servidor de Quirky del host porque no pudo confirmar la copia del servidor. No se pierde nada: el host conserva sus proyectos y queda bloqueado hasta que termine el traslado. Conéctate de nuevo para reanudarlo. Si el servidor no puede volver, detenlo u olvídalo en Ajustes > Quirky en tus hosts SSH.",
           "olderTerminalsBridged": "Quirky aún no está configurado en este host: los terminales iniciados por una versión anterior de Quirky siguen ejecutándose en los proyectos de este host. Siguen funcionando aquí. Ciérralos o termínalos en el host y vuelve a conectarte.",
           "olderTerminalsUncounted": "Los terminales iniciados por una versión anterior de Quirky siguen ejecutándose en este host y no se detienen solos. Ciérralos en esa versión de Quirky o termínalos en el host y vuelve a conectarte.",
@@ -12402,6 +12474,28 @@
           "terminalsRunning": "{{count}} terminales siguen en ejecución en este host. Ciérralos y luego reinicia el servidor de Quirky.",
           "cancel": "Cancelar",
           "confirm": "Reiniciar"
+        },
+        "recoverServer": {
+          "title": "Recuperar el servidor de Quirky",
+          "description": "El servidor de Quirky en este host no arranca porque sigue en pie un bloqueo de una ejecución anterior.",
+          "checking": "Comprobando el bloqueo…",
+          "confirmCheck": "Ninguna otra máquina que comparta esta carpeta personal ejecuta Quirky",
+          "cancel": "Cancelar",
+          "confirm": "Borrar el bloqueo y reiniciar",
+          "eligible": "Nada responde en esta máquina en su antigua dirección, pero Quirky no puede descartar otra máquina con el mismo nombre que comparta esta carpeta personal.",
+          "host": "Host",
+          "lockBoot": "Escrito durante el arranque",
+          "currentBoot": "Arranque actual",
+          "warning": "Continúa solo si ninguna otra máquina que comparta esta carpeta personal ejecuta Quirky para este perfil.",
+          "none": "Ya no hay ningún bloqueo que borrar. Vuelve a conectar para iniciar el servidor de Quirky de este host.",
+          "manualCommand": "Ejecuta esto en el host, o borra el archivo de bloqueo que aparece en Detalles:",
+          "manualDelete": "Borra el archivo de bloqueo que aparece en Detalles cuando estés seguro de que ninguna otra máquina lo usa.",
+          "action": "Recuperar servidor…",
+          "written": "Escrito",
+          "manualDeleteCommand": "Borra el bloqueo a mano en el host:",
+          "manualDeleteWarning": "Hazlo solo si ninguna otra máquina que comparta esta carpeta personal ejecuta Quirky para este perfil.",
+          "close": "Cerrar",
+          "reclaimedNotStarted": "Se borró el bloqueo, pero el servidor de Quirky no arrancó."
         },
         "SshPaneToolbar": {
           "filter": "Filtrar hosts",
@@ -12758,6 +12852,9 @@
             "6bc058dbe1": "Puertos",
             "d4c3cd679c": "Reconectando...",
             "a2f1a47f42": "Se perdió la conexión SSH",
+            "04adb5f5e7": "No se pudo iniciar: {{value0}}",
+            "4c119f5e2a": "Aún no iniciado",
+            "b817a96fcf": "Detenido: {{value0}}",
             "409afcc145": "No se ha seleccionado ningún espacio de trabajo para el navegador.",
             "153145e675": "Evidencia",
             "c7b4702b7b": "Espacio de trabajo",
@@ -17658,6 +17755,21 @@
           "import": "Importar desde Orca Dev"
         }
       },
+      "plainSshTerminal": {
+        "open": "Abrir terminal SSH simple",
+        "openHint": "Te permite seguir trabajando en el host mientras Quirky no puede configurarse allí.",
+        "unmanaged": "SSH simple, sin gestión. No es un espacio de trabajo de Quirky: los agentes y las pestañas de aquí no se rastrean y esta terminal no se restaura. Al cerrarla termina la sesión SSH.",
+        "ended": "ssh terminó con el código {{code}}. Cierra esta ventana cuando termines de leer.",
+        "title": "SSH simple · {{host}}",
+        "minimize": "Minimizar",
+        "close": "Cerrar y terminar la sesión",
+        "unknownTarget": "Este host SSH ya no está guardado en Quirky.",
+        "notBlocked": "Quirky vuelve a poder acceder a este host, así que usa sus terminales. El SSH simple es solo para cuando Quirky no puede configurarse en el host.",
+        "alreadyOpen": "Otra ventana de Quirky ya tiene una terminal SSH simple abierta en este host.",
+        "endedBySignal": "ssh se detuvo (señal {{signal}}). Cierra esta ventana cuando termines de leer.",
+        "cancelled": "Esta terminal SSH simple se cerró antes de iniciarse.",
+        "terminalUnavailable": "Quirky no pudo abrir una terminal aquí."
+      },
       "railPage": {
         "closeSearch": "Cerrar búsqueda"
       },
@@ -17693,7 +17805,8 @@
         "reconnectTimeout": "The server did not reconnect on the updated version."
       },
       "webRuntimeSession": {
-        "remoteHostDisconnected": "The workspace is not connected to a remote Quirky host."
+        "remoteHostDisconnected": "The workspace is not connected to a remote Quirky host.",
+        "splitSourceUnpublished": "El panel no se dividió: su terminal aún no ha arrancado en el host."
       },
       "gitlabJobTraceClient": {
         "loadFailed": "No se pudo cargar el registro del job de GitLab.",
@@ -18931,6 +19044,9 @@
         "copySessionIdSuccess": "ID de sesión copiado",
         "copySessionIdError": "No se pudo copiar el ID de sesión",
         "copySessionIdUnavailable": "No hay ningún ID de sesión que copiar"
+      },
+      "hostFile": {
+        "updateHostForOutsideFiles": "Actualiza Quirky en {{value0}} para abrir archivos fuera de sus espacios de trabajo"
       }
     },
     "agentChildRow": {
@@ -19282,6 +19398,17 @@
         "navTitle": "Pares",
         "navDescription": "Modelos con nombre con los que un chat puede consultar o debatir.",
         "namePlaceholder": "revisor"
+      },
+      "hostScope": {
+        "fallbackServerName": "este servidor",
+        "loadFailed": "No se pudieron cargar los ajustes de este host."
+      },
+      "hostOwned": {
+        "updateFailed": "No se pudo actualizar el ajuste en {{host}}.",
+        "unsupported": "Actualiza Quirky en {{host}} para cambiar este ajuste desde aquí.",
+        "loadFailed": "No se pudo cargar este ajuste desde {{host}}.",
+        "loading": "Cargando desde {{host}}…",
+        "gitUsernamePrefix": "Usa el nombre de usuario de Git configurado en {{host}}."
       },
       "TerminalRendering": {
         "boldBrightTitle": "Texto en negrita con colores brillantes",
@@ -20181,6 +20308,7 @@
     "edit": "Editar preajuste de checkout disperso",
     "description": "Elige las carpetas que se extraerán en un nuevo espacio de trabajo.",
     "saveFailed": "No se pudo guardar el preajuste. Inténtalo de nuevo.",
+    "updateServerToRemove": "Actualiza Quirky en el servidor de este proyecto para quitar sus ajustes preestablecidos.",
     "loading": "Cargando preajustes...",
     "details": "¿Qué archivos se extraen?",
     "finishEditing": "Guarda o cancela el preajuste para continuar creando tu espacio de trabajo.",
@@ -20222,7 +20350,8 @@
       "openAnyway": "Abrir de todos modos"
     },
     "fileLoad": {
-      "hostUnresolved": "El host no pudo encontrar el espacio de trabajo de este archivo. Puede que se haya eliminado o que el host aún no lo conozca. Reintenta o cierra esta pestaña desde la barra de pestañas."
+      "hostUnresolved": "El host no pudo encontrar el espacio de trabajo de este archivo. Puede que se haya eliminado o que el host aún no lo conozca. Reintenta o cierra esta pestaña desde la barra de pestañas.",
+      "remoteTooLarge": "Este archivo es demasiado grande para abrirlo desde su host."
     },
     "reloadFromDisk": {
       "tooltipPaused": "Recargar desde el disco · recarga automática en pausa",

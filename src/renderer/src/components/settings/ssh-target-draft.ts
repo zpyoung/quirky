@@ -13,6 +13,7 @@ export type EditingTarget = {
   jumpHost: string
   systemSshConnectionReuse: boolean
   allowRemoteCliControl: boolean
+  reconnectOnLaunch: boolean
 }
 
 export const EMPTY_FORM: EditingTarget = {
@@ -26,7 +27,8 @@ export const EMPTY_FORM: EditingTarget = {
   proxyCommand: '',
   jumpHost: '',
   systemSshConnectionReuse: true,
-  allowRemoteCliControl: true
+  allowRemoteCliControl: true,
+  reconnectOnLaunch: true
 }
 
 export function getEditingTargetForSshTarget(target: SshTarget): EditingTarget {
@@ -44,7 +46,8 @@ export function getEditingTargetForSshTarget(target: SshTarget): EditingTarget {
     proxyCommand: target.proxyCommand ?? '',
     jumpHost: target.jumpHost ?? '',
     systemSshConnectionReuse: target.systemSshConnectionReuse !== false,
-    allowRemoteCliControl: isRemoteCliControlAllowed(target)
+    allowRemoteCliControl: isRemoteCliControlAllowed(target),
+    reconnectOnLaunch: target.reconnectOnLaunch !== false
   }
 }
 
@@ -121,17 +124,21 @@ export function applyParsedSshHostInput(draft: EditingTarget): EditingTarget {
   }
 }
 
-export function getSshTargetDraftConnectionFields(draft: EditingTarget): {
+type SshTargetDraftConnectionFields = {
   host: string
   configHost: string
   username: string
   port: number
-} {
+}
+
+export function getSshTargetDraftConnectionFields(
+  draft: EditingTarget
+): SshTargetDraftConnectionFields {
   const parsed = parseSshHostInput(draft.host)
   const host = parsed?.host ?? draft.host.trim()
   const configHost = draft.configHost.trim() || parsed?.configHost || host
   const username = draft.username.trim() || parsed?.username || ''
-  const parsedPort = Number.parseInt(draft.port, 10)
+  const parsedPort = parsePort(draft.port.trim()) ?? Number.NaN
   const port =
     parsed?.invalidPort === true
       ? Number.NaN
@@ -147,12 +154,27 @@ export function getSshTargetDraftConnectionFields(draft: EditingTarget): {
   }
 }
 
+/** Without an alias, a non-default port is the only thing telling hosts on one gateway apart. */
+export function getDefaultSshTargetLabel({
+  host,
+  configHost,
+  username,
+  port
+}: SshTargetDraftConnectionFields): string {
+  if (configHost !== host) {
+    return username ? `${username}@${host}` : configHost
+  }
+  const endpoint = port === 22 ? host : `${host.includes(':') ? `[${host}]` : host}:${port}`
+  return username ? `${username}@${endpoint}` : endpoint
+}
+
 export function hasAdvancedConnectionValues(form: EditingTarget): boolean {
   return (
     form.proxyCommand.trim().length > 0 ||
     form.jumpHost.trim().length > 0 ||
     !form.systemSshConnectionReuse ||
-    !form.allowRemoteCliControl
+    !form.allowRemoteCliControl ||
+    !form.reconnectOnLaunch
   )
 }
 
@@ -168,7 +190,8 @@ export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTa
     current.proxyCommand !== baseline.proxyCommand ||
     current.jumpHost !== baseline.jumpHost ||
     current.systemSshConnectionReuse !== baseline.systemSshConnectionReuse ||
-    current.allowRemoteCliControl !== baseline.allowRemoteCliControl
+    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
+    current.reconnectOnLaunch !== baseline.reconnectOnLaunch
   )
 }
 

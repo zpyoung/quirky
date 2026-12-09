@@ -25,6 +25,7 @@ vi.mock('./ssh-renderer-broadcast', () => ({
 const { decideHostServer, publishHostServerDecisionFailure } =
   await import('./ssh-host-server-connect')
 const { broadcastSshState } = await import('./ssh-renderer-broadcast')
+const { markSshSessionStartFailure } = await import('../../ssh/ssh-session-start-failure')
 const { getSshHostServerStatus, setSshHostServerStatus } =
   await import('../../ssh/ssh-host-server-status')
 
@@ -42,6 +43,16 @@ describe('a managed-server decision that fails', () => {
     const auth = new Error('All configured authentication methods failed')
     mocks.resolve.mockRejectedValue(auth)
     await expect(decideHostServer(target)).rejects.toBe(auth)
+  })
+
+  it('leads a failed SSH session with what to do about it', () => {
+    publishHostServerDecisionFailure(
+      'ssh-1',
+      markSshSessionStartFailure(new Error('connect ECONNREFUSED 10.0.0.1:22'))
+    )
+    expect(vi.mocked(broadcastSshState).mock.calls.at(-1)?.[2].error).toMatch(
+      /^Nothing accepted the SSH connection at this address\..*\(connect ECONNREFUSED 10\.0\.0\.1:22\)$/
+    )
   })
 
   it('replaces a stuck setting-up status with the error once setup fails', () => {

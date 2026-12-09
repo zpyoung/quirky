@@ -10,8 +10,10 @@ import {
   type RuntimeEnvironmentSource
 } from './runtime-environments'
 import {
+  overlayEnvironmentStoreSidecar,
   readEnvironmentStore,
   readPersistedEnvironmentStore,
+  retryOnEnvironmentStoreConflict,
   RuntimeEnvironmentStoreError,
   writeEnvironmentStore
 } from './runtime-environment-store-file'
@@ -35,7 +37,7 @@ export {
 
 export function listEnvironments(
   userDataPath: string,
-  options: { requireStoreFile?: boolean } = {}
+  options: Parameters<typeof readEnvironmentStore>[1] = {}
 ): KnownRuntimeEnvironment[] {
   return readEnvironmentStore(userDataPath, options).environments
 }
@@ -83,14 +85,26 @@ function saveEnvironmentFromPairingCode(
   args: AddEnvironmentArgs,
   refreshSameServer: boolean
 ): AddEnvironmentOutcome {
+  return retryOnEnvironmentStoreConflict(() =>
+    saveEnvironmentFromPairingCodeOnce(userDataPath, args, refreshSameServer)
+  )
+}
+
+function saveEnvironmentFromPairingCodeOnce(
+  userDataPath: string,
+  args: AddEnvironmentArgs,
+  refreshSameServer: boolean
+): AddEnvironmentOutcome {
   const offer = parseRemotePairingCode(userDataPath, args.pairingCode)
   const now = args.now ?? Date.now()
-  const store = readPersistedEnvironmentStore(userDataPath)
+  const store = readPersistedEnvironmentStore(userDataPath, { recoverBlankStore: true })
   const samePersisted = findEnvironmentWithHostKey(store.environments, offer.publicKeyB64)
   // Why the overlaid entry: SSH access or a deployment lives only there, and the guard reads it.
   const samePaired =
     samePersisted &&
-    readEnvironmentStore(userDataPath).environments.find((entry) => entry.id === samePersisted.id)
+    overlayEnvironmentStoreSidecar(userDataPath, store).environments.find(
+      (entry) => entry.id === samePersisted.id
+    )
   if (samePersisted && !samePaired) {
     throw new RuntimeEnvironmentStoreError(
       'invalid_argument',
@@ -153,6 +167,10 @@ function parseRemotePairingCode(userDataPath: string, pairingCode: string): Pair
 }
 
 export function removeEnvironment(userDataPath: string, selector: string): KnownRuntimeEnvironment {
+  return retryOnEnvironmentStoreConflict(() => removeEnvironmentOnce(userDataPath, selector))
+}
+
+function removeEnvironmentOnce(userDataPath: string, selector: string): KnownRuntimeEnvironment {
   const environment = resolveEnvironmentFromStore(readEnvironmentStore(userDataPath), selector)
   assertNoIndependentSshAccess(environment)
   const store = readPersistedEnvironmentStore(userDataPath)
@@ -181,6 +199,17 @@ export function updateEnvironmentFromPairingCode(
 
 /** Swaps a saved server's pairing in place, keeping its id, name and history. */
 function replaceEnvironmentPairing(
+  userDataPath: string,
+  selector: string,
+  offer: PairingOffer,
+  args: { now: number; runtimeId?: string; connectionDependency?: 'ssh-tunnel' }
+): KnownRuntimeEnvironment {
+  return retryOnEnvironmentStoreConflict(() =>
+    replaceEnvironmentPairingOnce(userDataPath, selector, offer, args)
+  )
+}
+
+function replaceEnvironmentPairingOnce(
   userDataPath: string,
   selector: string,
   offer: PairingOffer,
@@ -262,6 +291,19 @@ export function markEnvironmentUsed(
     now?: number
   } = {}
 ): void {
+  retryOnEnvironmentStoreConflict(() => markEnvironmentUsedOnce(userDataPath, selector, args))
+}
+
+function markEnvironmentUsedOnce(
+  userDataPath: string,
+  selector: string,
+  args: {
+    runtimeId?: string | null
+    pairedDeviceId?: string
+    pairingDeviceToken?: string
+    now?: number
+  }
+): void {
   const store = readPersistedEnvironmentStore(userDataPath)
   const environment = resolveEnvironmentFromStore(store, selector)
   const now = args.now ?? Date.now()
@@ -285,8 +327,13 @@ export function markEnvironmentUsed(
     return
   }
   if (runtimeIdChanged || pairedDeviceIdChanged) {
-    const current = resolveEnvironmentFromStore(readEnvironmentStore(userDataPath), environment.id)
-    if (current.sshAccess || current.pendingSshAccessOperation) {
+    const current = resolveEnvironmentFromStore(
+      overlayEnvironmentStoreSidecar(userDataPath, store),
+      environment.id
+    )
+    // quirkyd mints a runtimeId per start; only a pending link must keep the runtime it verifies.
+    const intent = current.pendingSshAccessOperation
+    if (intent?.operation === 'link' || (pairedDeviceIdChanged && (current.sshAccess || intent))) {
       throw new RuntimeEnvironmentStoreError(
         'invalid_argument',
         'SSH access operation cannot change the paired runtime identity.'

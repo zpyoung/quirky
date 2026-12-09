@@ -28,6 +28,10 @@ export async function initializeMultiplexStream(
   const { runtime, connectionId, streams, registerBinaryStreamHandler } = state
   const isMobile = request.client?.type === 'mobile'
   const remoteDesktopSubscriptionKey = `multiplex:${connectionId}:${request.streamId}`
+  const supportsOutputCadence =
+    request.capabilities?.outputCadence === 1 &&
+    // field rollback without a release: clients then see a host without the capability
+    process.env.QUIRKY_DISABLE_TERMINAL_OUTPUT_CADENCE !== '1'
   const stream: TerminalMultiplexStream = {
     streamId: request.streamId,
     terminal: request.terminal,
@@ -36,6 +40,7 @@ export async function initializeMultiplexStream(
     isMobile,
     ackOutput: request.capabilities?.ackOutput === 1,
     ackInFlightBytes: 0,
+    ackRecoveryAwaitedBytes: 0,
     ackWindowBytes: TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES,
     supportsOutputPause: request.capabilities?.outputPause === 1,
     supportsOutputPauseDropNotice:
@@ -47,6 +52,7 @@ export async function initializeMultiplexStream(
     inputSessionId: request.capabilities?.inputAck === 1 ? (request.inputSessionId ?? null) : null,
     unsequencedInputTail: Promise.resolve(),
     outputPaused: false,
+    supportsOutputCadence,
     supportsDesktopViewportClaims: request.capabilities?.desktopViewportClaims === 1,
     desktopClaimTail: Promise.resolve(true),
     registeredRemoteDesktopDriver: false,
@@ -66,19 +72,22 @@ export async function initializeMultiplexStream(
     pendingOutputOverflowed: false,
     lastResizeCols: undefined,
     resizeGeneration: 0,
-    outputBatcher: createTerminalOutputBatcher((data, meta) => {
-      if (meta?.cwd !== undefined) {
-        state.sendFrame(
-          request.streamId,
-          TerminalStreamOpcode.Metadata,
-          encodeTerminalStreamJson({ cwd: meta.cwd }),
-          meta.seq
-        )
-      }
-      for (const chunk of iterateTerminalOutputFrameChunks(data, meta)) {
-        state.queueOrSendOutput(stream, chunk)
-      }
-    }),
+    outputBatcher: createTerminalOutputBatcher(
+      (data, meta) => {
+        if (meta?.cwd !== undefined) {
+          state.sendFrame(
+            request.streamId,
+            TerminalStreamOpcode.Metadata,
+            encodeTerminalStreamJson({ cwd: meta.cwd }),
+            meta.seq
+          )
+        }
+        for (const chunk of iterateTerminalOutputFrameChunks(data, meta)) {
+          state.queueOrSendOutput(stream, chunk)
+        }
+      },
+      supportsOutputCadence ? request.outputCadence : undefined
+    ),
     unsubscribeData: () => {},
     unsubscribeResize: () => {},
     unsubscribeFit: () => {},

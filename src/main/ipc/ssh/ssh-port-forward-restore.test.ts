@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PortForwardEntry, SavedPortForward } from '../../../shared/ssh-types'
 
 const h = vi.hoisted(() => {
-  const conn = { id: 'conn' }
+  const conn = {
+    id: 'conn',
+    generation: 1,
+    getConnectGeneration: () => conn.generation,
+    isDisposed: () => false
+  }
   const saved: { portForwards?: SavedPortForward[] } = {}
   const active: PortForwardEntry[] = []
   return {
@@ -15,7 +20,7 @@ const h = vi.hoisted(() => {
         saved.portForwards = update.portForwards
       })
     },
-    connectionManager: { getConnection: vi.fn<() => { id: string } | undefined>(() => conn) },
+    connectionManager: { getConnection: vi.fn<() => typeof conn | undefined>(() => conn) },
     portForwardManager: {
       closeStaleForwards: vi.fn(async () => {}),
       listForwards: vi.fn(() => [...active]),
@@ -62,10 +67,18 @@ vi.mock('./ssh-ipc-context', () => ({
   getCurrentMainWindow: () => null
 }))
 vi.mock('./ssh-renderer-broadcast', () => ({ broadcastPortForwards: h.broadcastPortForwards }))
-vi.mock('../../ssh/ssh-host-server-status', () => ({ getSshHostServerStatus: h.hostServerStatus }))
+vi.mock('../../ssh/ssh-host-server-status', () => ({
+  getSshHostServerStatus: h.hostServerStatus,
+  isSshHostServed: (status: { kind: string } | undefined) => status?.kind === 'managed'
+}))
 
 import { restorePortForwards } from './ssh-port-forward-persistence'
-import { restoreManagedHostPortForwards } from './ssh-managed-port-forward-restore'
+import {
+  forgetPortForwardRestoreState,
+  restoreManagedHostPortForwards
+} from './ssh-managed-port-forward-restore'
+import { listUnrestoredPortForwards } from './ssh-port-forward-unrestored'
+import { PortForwardTornDownError } from '../../ssh/port-forwarding/ssh-port-forward'
 
 const FORWARD = { localPort: 4100, remoteHost: '127.0.0.1', remotePort: 7860, label: 'app' }
 
@@ -74,6 +87,8 @@ describe('saved port forward restore', () => {
     vi.clearAllMocks()
     h.active.length = 0
     h.saved.portForwards = [{ ...FORWARD }]
+    h.conn.generation += 1
+    forgetPortForwardRestoreState('t1')
   })
 
   it('closes forwards bound to a replaced transport before re-adding the saved ones', async () => {
@@ -138,6 +153,46 @@ describe('saved port forward restore', () => {
     release()
     await Promise.all([first, second])
     expect(h.portForwardManager.closeStaleForwards).toHaveBeenCalledTimes(1)
+    h.hostServerStatus.mockReturnValue({ kind: 'managed', environmentId: 'env-1' })
+  })
+
+  it('backs off a forward that failed to start and lists why', async () => {
+    h.portForwardManager.addForward.mockRejectedValueOnce(new Error('port 4100 is taken'))
+    await restorePortForwards('t1', () => null)
+    await restorePortForwards('t1', () => null)
+    expect(h.portForwardManager.addForward).toHaveBeenCalledTimes(1)
+    expect(h.saved.portForwards).toEqual([FORWARD])
+    expect(listUnrestoredPortForwards('t1')).toEqual([{ ...FORWARD, error: 'port 4100 is taken' }])
+  })
+
+  it('records no backoff for a start a teardown cancelled', async () => {
+    h.portForwardManager.addForward.mockRejectedValueOnce(new PortForwardTornDownError())
+    await restorePortForwards('t1', () => null)
+    await restorePortForwards('t1', () => null)
+    expect(h.portForwardManager.addForward).toHaveBeenCalledTimes(2)
+  })
+
+  it('retries failed forwards at once on a reconnected transport', async () => {
+    h.portForwardManager.addForward.mockRejectedValueOnce(new Error('port 4100 is taken'))
+    await restoreManagedHostPortForwards('t1')
+    h.conn.generation += 1
+    await restoreManagedHostPortForwards('t1')
+    expect(h.portForwardManager.addForward).toHaveBeenCalledTimes(2)
+  })
+
+  it('paces restores on one transport while a saved forward is not open', async () => {
+    h.portForwardManager.addForward.mockRejectedValueOnce(new Error('port 4100 is taken'))
+    await restoreManagedHostPortForwards('t1')
+    await restoreManagedHostPortForwards('t1')
+    expect(h.portForwardManager.closeStaleForwards).toHaveBeenCalledTimes(1)
+  })
+
+  it('restores for a tunnel that is up only while no status or connect is pending', async () => {
+    h.hostServerStatus.mockReturnValue(undefined)
+    await restoreManagedHostPortForwards('t1')
+    expect(h.portForwardManager.addForward).not.toHaveBeenCalled()
+    await restoreManagedHostPortForwards('t1', { tunnelUp: true })
+    expect(h.portForwardManager.addForward).toHaveBeenCalledTimes(1)
     h.hostServerStatus.mockReturnValue({ kind: 'managed', environmentId: 'env-1' })
   })
 })

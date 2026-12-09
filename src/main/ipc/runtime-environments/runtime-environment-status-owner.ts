@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron'
+import { getRuntimeDesktopSurface } from '../../runtime/runtime-desktop-surface'
 import { sendRemoteRuntimeRequest } from '../../../shared/remote-runtime-client'
 import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '../../../shared/protocol-version'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/electron-remote-runtime-client-capabilities'
@@ -6,13 +6,14 @@ import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
 } from '../../../shared/runtime-environments'
-import { QuirkydManagedPairingRepairFailedError } from '../../managed-server/lifecycle/quirkyd-managed-pairing-repair-failure'
+import { managedQuirkydRefusalNeedingUserCode } from '../../managed-server/lifecycle/quirkyd-managed-tunnel-identity'
 import { recoverRefusedPairing } from './runtime-environment-pairing-refusal-registry'
 import { recordRuntimeEnvironmentUsage } from './runtime-environment-usage-record'
 import { RuntimeHostStatusOwner } from '../../../shared/runtime-host-status-owner'
 import type { RuntimeStatus } from '../../../shared/runtime-types'
 import {
   RUNTIME_HOST_STATUS_CHANNEL,
+  type RuntimeHostStatusSnapshot,
   runtimeHostStatusError,
   runtimeHostStatusFailure,
   type RuntimeHostStatusResponse
@@ -27,10 +28,12 @@ import { isRuntimeEnvironmentManuallyDisconnected } from './runtime-environment-
 import { runtimeEnvironmentChangedFailure } from './runtime-environment-revision-guard'
 import { resolveManagedRuntimeEnvironment } from './runtime-environment-managed-tunnel'
 
-const statusListeners = new Set<() => void>()
+const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
 
 /** Main's own readers of server status, alongside the windows it is sent to. */
-export function onRuntimeEnvironmentStatusPublished(listener: () => void): () => void {
+export function onRuntimeEnvironmentStatusPublished(
+  listener: (snapshot: RuntimeHostStatusSnapshot) => void
+): () => void {
   statusListeners.add(listener)
   return () => statusListeners.delete(listener)
 }
@@ -51,8 +54,9 @@ async function answerRefusedPairing(
   try {
     outcome = await recovery
   } catch (error) {
-    return error instanceof QuirkydManagedPairingRepairFailedError
-      ? runtimeHostStatusFailure('unauthorized', error.message)
+    const code = managedQuirkydRefusalNeedingUserCode(error)
+    return code && error instanceof Error
+      ? runtimeHostStatusFailure(code, error.message)
       : runtimeHostStatusError(error)
   }
   // Why changed, not the refusal: the rebuild re-proved the server, so this answer is stale; only
@@ -83,8 +87,9 @@ export function createRuntimeEnvironmentStatusOwner(
         try {
           await resolveManagedRuntimeEnvironment(userDataPath, environment.id)
         } catch (error) {
-          if (error instanceof QuirkydManagedPairingRepairFailedError) {
-            return runtimeHostStatusFailure('unauthorized', error.message)
+          const code = managedQuirkydRefusalNeedingUserCode(error)
+          if (code && error instanceof Error) {
+            return runtimeHostStatusFailure(code, error.message)
           }
           throw error
         }
@@ -145,18 +150,9 @@ export function createRuntimeEnvironmentStatusOwner(
       return capable && active
     },
     publish: (snapshot) => {
-      for (const window of BrowserWindow.getAllWindows()) {
-        if (window.isDestroyed()) {
-          continue
-        }
-        try {
-          window.webContents.send(RUNTIME_HOST_STATUS_CHANNEL, snapshot)
-        } catch {
-          /* A renderer can close during publication. */
-        }
-      }
+      getRuntimeDesktopSurface().sendToRenderers?.(RUNTIME_HOST_STATUS_CHANNEL, snapshot)
       for (const listener of statusListeners) {
-        listener()
+        listener(snapshot)
       }
     }
   })
