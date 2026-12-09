@@ -14,3 +14,10 @@ export function getSshHostServerStatus(targetId: string): SshManagedServerStatus
 export function clearSshHostServerStatus(targetId: string): void {
   statuses.delete(targetId)
 }
+
+/** Connected but unmoved only while the legacy relay bridge serves relay terminals. */
+export function isSshHostKeptForBridgedTerminals(
+  status: SshManagedServerStatus | undefined
+): boolean {
+  return status?.kind === 'relay' && status.bridged === true
+}

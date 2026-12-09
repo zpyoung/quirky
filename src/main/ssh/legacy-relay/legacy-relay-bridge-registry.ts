@@ -26,6 +26,7 @@ import {
   listedLeasesByRelayId
 } from './legacy-relay-bridge-leases'
 import { LegacyRelayPaneOwners } from './legacy-relay-pane-owners'
+import { noteBridgedExit, settleBridgedExits } from './legacy-relay-move-retry'
 import { PtyExitProof, type PtyRetirementEvidence } from '../../pty-exit-proof'
 
 /** How long a connect waits for the first look at its relays before publishing the host. */
@@ -138,6 +139,7 @@ function bridgeFor(targetId: string): LegacyRelayTargetBridge | null {
       if (bridges.get(targetId) === bridge) {
         heldPanes.delete(targetId)
         stopsFor(targetId).flush(bridge)
+        settleBridgedExits(bridge, () => !bridge.snapshot().length && !hasListedLeases(targetId))
       }
       installed.onPanesChanged(legacyRelayBridgedPanes())
     },
@@ -145,6 +147,7 @@ function bridgeFor(targetId: string): LegacyRelayTargetBridge | null {
     onExit: (ptyId, code) => {
       hiddenOutput?.forget(ptyId)
       stopsFor(targetId).exited(ptyId)
+      noteBridgedExit(bridge, targetId)
       installed.onExit(ptyId, code)
     },
     owners: ownersFor(targetId)

@@ -112,7 +112,9 @@ export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConne
         serverRepositoriesFor: quirkydServerRepositoriesFor,
         serverFolderCatalogFor: quirkydServerFolderCatalogFor
       })
-      if (converted.outcome === 'converted' || converted.outcome === 'refused') {
+      // a quiet retry's refusal is not the user's attempt, so it keeps their consent
+      const quiet = connectInFlight.get(target.id)?.quiet?.active === true
+      if (converted.outcome === 'converted' || (converted.outcome === 'refused' && !quiet)) {
         // "Move anyway" covers one attempt; a later move, or a later delta, asks again.
         // Kept on a throw: verifyFence re-exports with it, so a held fence could never resume.
         registry.updateTarget(target.id, { managedServerLeaveBehind: undefined })
@@ -152,7 +154,8 @@ export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConne
       releaseUnreachableQuirkydSetup({ userDataPath, claims, targetId: target.id }),
     progress: (target, phase) => {
       // A cancelled connect's decision keeps running; its progress must not revive the status.
-      if (!connectInFlight.has(target.id)) {
+      const attempt = connectInFlight.get(target.id)
+      if (!attempt || attempt.quiet?.active) {
         return
       }
       setSshHostServerStatus(target.id, { kind: 'setting-up', phase })

@@ -26,6 +26,7 @@ import {
   assertSshConnectsNotFenced,
   type ConnectAttempt,
   type QuietConnect,
+  admittedConnectAuthority,
   connectInFlight,
   isCurrentConnectAttempt
 } from './ssh-connect-attempt-registry'
@@ -102,10 +103,10 @@ async function admitConnect(targetId: string, quiet = false): Promise<SshConnect
       return existing.promise
     }
   }
-  if (!isCurrentConnectAttempt(targetId, admissionAuthority)) {
+  const observedAuthority = admittedConnectAuthority(targetId, admissionAuthority)
+  if (!observedAuthority) {
     throw createCancelledConnectAttemptError()
   }
-  const observedAuthority = admissionAuthority
   if (existing) {
     if (connectInFlight.get(targetId) === existing) {
       connectInFlight.delete(targetId)
