@@ -3065,9 +3065,13 @@
             "volatileLocalContextBlocker": "易变本地上下文",
             "recentVisibleContextBlocker": "最近访问的标签页",
             "liveAgentBlocker": "活动智能体",
+            "openPrBlocker": "存在未关闭的拉取请求",
             "sshDisconnectedBlocker": "远程不可用",
             "gitStatusErrorBlocker": "Git 状态不可用",
             "dirtyFilesBlocker": "已更改文件",
+            "ignoredFilesBlocker": "被忽略的本地文件",
+            "ignoredFilesNamed": "被忽略的文件:{{value0}}",
+            "ignoredFilesUnchecked": "未完整检查被忽略的文件",
             "unknownBaseBlocker": "无法验证未推送提交",
             "dismissedBlocker": "已忽略"
           },
@@ -3080,6 +3084,12 @@
                 }
               }
             }
+          },
+          "reasonSentence": {
+            "merged": "已合并到基础分支",
+            "orchestrationWorker": "Worker 已释放,其工作已并入",
+            "automationRun": "自动化运行已完成",
+            "unchanged": "与基础分支相比无更改"
           }
         }
       },

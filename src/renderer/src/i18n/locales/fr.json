@@ -3173,9 +3173,13 @@
             "volatileLocalContextBlocker": "Contexte local volatil",
             "recentVisibleContextBlocker": "Onglets visités récemment",
             "liveAgentBlocker": "Agent actif",
+            "openPrBlocker": "Pull request ouverte",
             "sshDisconnectedBlocker": "Distant indisponible",
             "gitStatusErrorBlocker": "État Git indisponible",
             "dirtyFilesBlocker": "Fichiers modifiés",
+            "ignoredFilesBlocker": "Fichiers locaux ignorés",
+            "ignoredFilesNamed": "Fichiers ignorés : {{value0}}",
+            "ignoredFilesUnchecked": "Fichiers ignorés non entièrement vérifiés",
             "unknownBaseBlocker": "Impossible de vérifier les commits non poussés",
             "dismissedBlocker": "Ignoré"
           },
@@ -3188,6 +3192,12 @@
                 }
               }
             }
+          },
+          "reasonSentence": {
+            "merged": "Fusionné dans la branche de base",
+            "orchestrationWorker": "Worker libéré, son travail est intégré",
+            "automationRun": "Exécution d’automatisation terminée",
+            "unchanged": "Aucune modification par rapport à la branche de base"
           }
         }
       },
