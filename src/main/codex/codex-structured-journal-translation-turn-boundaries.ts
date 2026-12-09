@@ -54,6 +54,7 @@ type TurnTerminal = {
 /** Opens and settles the durable lifecycle row for each primary-thread turn. */
 export class CodexJournalTurnBoundaries {
   private readonly recentTurns = new CodexJournalRecentTurns()
+  private readonly keptFinished = new Map<string, ReadonlySet<string>>()
 
   constructor(
     private readonly deps: {
@@ -71,9 +72,25 @@ export class CodexJournalTurnBoundaries {
     }
   ) {}
 
+  seedKeptTurns(
+    threadId: string,
+    active: ReadonlySet<string>,
+    finished: ReadonlySet<string>
+  ): void {
+    this.keptFinished.set(threadId, finished)
+    for (const turnId of active) {
+      this.deps.activeTurns.remember(threadId, turnId)
+    }
+  }
+
   start(event: TurnBoundaryEvent): CodexJournalTranslationAdmission {
     const turnId = readCodexTurnId(event.params)
     if (!turnId) {
+      return CODEX_JOURNAL_ADMITTED
+    }
+    if (this.keptFinished.get(event.threadId)?.has(turnId)) {
+      // The completion is in the replay or already durable. Only its content needs reapplying.
+      this.deps.activeTurns.remember(event.threadId, turnId)
       return CODEX_JOURNAL_ADMITTED
     }
     const startedAt = this.receiptTime(event)
@@ -251,6 +268,7 @@ export class CodexJournalTurnBoundaries {
   }
 
   clear(): void {
+    this.keptFinished.clear()
     this.deps.activeTurns.clear()
     this.recentTurns.clear()
     this.deps.commands.clear()
