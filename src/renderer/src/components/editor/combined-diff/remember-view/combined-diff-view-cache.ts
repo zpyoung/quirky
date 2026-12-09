@@ -39,7 +39,9 @@ export type CombinedDiffViewLease = {
 
 // Drafts and mounted views are pinned, so the cache may exceed this while they are held.
 const MAX_CACHED_COMBINED_DIFF_VIEWS = 20
+const MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS = 16_000_000
 
+const bodyCharactersBySections = new WeakMap<DiffSection[], number>()
 const memoryByViewKey = new Map<string, CombinedDiffViewMemory>()
 const mountedLeases = new Set<CombinedDiffViewLease>()
 
@@ -54,7 +56,7 @@ function isMountedViewKey(viewKey: string): boolean {
 
 // Unsaved section edits live only here once their tab unmounts, so evicting them loses user work.
 function canEvictCombinedDiffView(viewKey: string, memory: CombinedDiffViewMemory): boolean {
-  if (memory.view?.sections.some((section) => section.dirty || section.saveConflict)) {
+  if (memory.view?.sections.some(hasUnsavedEdit)) {
     return false
   }
   return !isMountedViewKey(viewKey)
@@ -77,8 +79,7 @@ function writeViewMemory(viewKey: string, memory: CombinedDiffViewMemory): void 
   evictOldestReloadableViews()
 }
 
-// Why: tab ids are fresh per opened tab, so a reopened tab only finds its view through the closed tab's entry.
-// Open-but-inactive tabs are unmounted too, so the scope check keeps another live tab's view from being taken.
+// Fresh tab IDs inherit only closed predecessors; inactive open tabs are unmounted too and must retain their own views.
 function findInheritableViewKeys(
   viewKey: string,
   worktreeId: string,
@@ -134,7 +135,7 @@ export function claimCombinedDiffView(
   if (succession && tag && !memoryByViewKey.has(viewKey)) {
     const inheritableKeys = findInheritableViewKeys(viewKey, worktreeId, succession)
     const inherited = memoryByViewKey.get(inheritableKeys.at(-1) ?? '')
-    // Why: move rather than copy, and drop older closed tabs' views of this diff — they hold file bodies nothing can reach.
+    // Move the newest closed view and release older snapshots whose file bodies are unreachable.
     for (const key of inheritableKeys) {
       memoryByViewKey.delete(key)
     }
@@ -145,10 +146,11 @@ export function claimCombinedDiffView(
   return lease
 }
 
-// Why: release only stops tracking — the viewer's unmount snapshot still writes through the lease afterwards.
+// The unmount snapshot still needs this lease to write after mount tracking releases.
 export function releaseCombinedDiffView(lease: CombinedDiffViewLease): void {
   mountedLeases.delete(lease)
   evictOldestReloadableViews()
+  trimInactiveDiffBodies()
 }
 
 export function rememberCombinedDiffView(
@@ -165,23 +167,83 @@ export function rememberCombinedDiffView(
     ...patch,
     ...(lease.succession ? { succession: lease.succession } : {})
   })
+  trimInactiveDiffBodies()
 }
 
-// Why: a cached view may hold unsaved section edits; invalidation resets only clean, loaded sections so
-// they reload on remount, and a dirty section's guarded save or conflict bar handles a disk change.
+function hasUnsavedEdit(section: DiffSection): boolean {
+  return Boolean(section.dirty || section.saveConflict)
+}
+
+// Dirty edits and save conflicts must survive invalidation; loading and on-demand sections hold no body to release.
+function isReloadableSection(section: DiffSection): boolean {
+  return !hasUnsavedEdit(section) && !section.loading && section.loadOnDemand !== true
+}
+
+function reloadableBodyCharacters(section: DiffSection): number {
+  if (!isReloadableSection(section)) {
+    return 0
+  }
+  const result = section.diffResult
+  // Text results mirror the section strings; binary bodies live only in the result.
+  return (
+    section.originalContent.length +
+    section.modifiedContent.length +
+    (result && result.originalContent !== section.originalContent
+      ? result.originalContent.length
+      : 0) +
+    (result && result.modifiedContent !== section.modifiedContent
+      ? result.modifiedContent.length
+      : 0)
+  )
+}
+
+function cachedBodyCharacters(view: CachedCombinedDiffViewState): number {
+  let characters = bodyCharactersBySections.get(view.sections)
+  if (characters === undefined) {
+    characters = view.sections.reduce(
+      (total, section) => total + reloadableBodyCharacters(section),
+      0
+    )
+    bodyCharactersBySections.set(view.sections, characters)
+  }
+  return characters
+}
+
+function trimInactiveDiffBodies(): void {
+  let retainedCharacters = 0
+  for (const [viewKey, memory] of memoryByViewKey) {
+    if (memory.view && !isMountedViewKey(viewKey)) {
+      retainedCharacters += cachedBodyCharacters(memory.view)
+    }
+  }
+  for (const [viewKey, memory] of memoryByViewKey) {
+    if (retainedCharacters <= MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS) {
+      break
+    }
+    if (!memory.view || isMountedViewKey(viewKey)) {
+      continue
+    }
+    const characters = cachedBodyCharacters(memory.view)
+    if (characters === 0) {
+      continue
+    }
+    const view = invalidateCleanSections(
+      memory.view,
+      (section) => reloadableBodyCharacters(section) > 0
+    )
+    memoryByViewKey.set(viewKey, { ...memory, view })
+    retainedCharacters -= characters
+  }
+}
+
+// Dirty cached edits survive until their guarded save or conflict action handles disk changes.
 function invalidateCleanSections(
   view: CachedCombinedDiffViewState,
   isStale: (section: DiffSection) => boolean
 ): CachedCombinedDiffViewState {
   let changed = false
   const sections = view.sections.map((section) => {
-    if (
-      section.dirty ||
-      section.saveConflict ||
-      section.loading ||
-      section.loadOnDemand === true ||
-      !isStale(section)
-    ) {
+    if (!isReloadableSection(section) || !isStale(section)) {
       return section
     }
     changed = true
