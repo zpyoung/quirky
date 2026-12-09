@@ -332,6 +332,7 @@ export function MobileWebShellScreen({
   // on the stack, which is a screen option, and the router has no member that says it.
   useShellPageBack({
     claimed: backClaimed,
+    isFocused: () => navigation.isFocused(),
     sendBack: bridge.sendBack,
     setOptions: navigation.setOptions
   })

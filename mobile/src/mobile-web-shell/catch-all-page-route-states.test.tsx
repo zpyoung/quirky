@@ -101,7 +101,7 @@ vi.mock('expo-router', () => ({
     canGoBack: () => false
   }),
   usePathname: () => '/h/host-1',
-  useNavigation: () => ({ setOptions: vi.fn() }),
+  useNavigation: () => ({ setOptions: vi.fn(), isFocused: () => true }),
   useFocusEffect: () => {}
 }))
 vi.mock('../../modules/quirky-mobile-web-shell/src', async () => {
