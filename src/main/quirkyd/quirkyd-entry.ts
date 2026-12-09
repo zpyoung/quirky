@@ -101,7 +101,7 @@ async function startQuirkydRuntime(
   const loginEnvironment = adoptWslHostLoginEnvironmentLogged()
   const { startQuirkydDaemon, stopQuirkydDaemon } = await import('./quirkyd-daemon-supervision')
   // The daemon and its PTYs inherit the adopted login env and nothing later startup writes, so it
-  // spawns as soon as that lands, in parallel with the imports, stores and hook server.
+  // spawns as soon as that lands, in parallel with the imports, stores and hook server. Rejects only when supervised.
   const daemonStartup = loginEnvironment.then(() => startQuirkydDaemon())
   // Observed now: an early abort may never reach the await below.
   void daemonStartup.catch(() => {})
