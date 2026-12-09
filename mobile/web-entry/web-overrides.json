@@ -138,7 +138,7 @@
       "reason": "The native file composes the whole WebView document, which splices in the 612 KiB minified xterm engine string. On the page that string is unusable — the shell's CSP is script-src 'self' with frame-src 'none', so there is no nested document to load it into — and it would be the largest single module in the session route's closure. The web file answers the caret options, the markup and the stylesheet, which is everything the page mounts, and nothing else; mobile-web-terminal-engine-closure.test.mjs is the fence."
     },
     {
-      "file": "src/platform/dictation-capture.web.ts",
+      "file": "src/platform/audio-capture/dictation-capture.web.ts",
       "reason": "Dictation's capture seam. The native file holds the microphone through @quirky/expo-two-way-audio, which a browser does not have; this one asks the shell for it over native.audio.start|read|stop, draining the shell's ring on a timer and raising each reply as the events the engine emits directly, and taking the utterance's tail off the stop's own reply. The screen an open microphone holds awake is not in this seam at all: the device module that opens the mic takes it and gives it back on both hosts. The flow above the seam is one file on both hosts."
     },
     {
@@ -192,6 +192,26 @@
     {
       "file": "src/app-update/use-wall-app-update.web.ts",
       "reason": "The update checker runs in the app, not the page. The native file hands the compatibility wall the release that check found; this one offers none, so the wall inside the page keeps its store or releases link and the page bundle never carries the checker."
+    },
+    {
+      "file": "src/platform/speech/on-device-speech.web.ts",
+      "reason": "Dictation's on-device recognizer. Native screens never dictate on the phone, so the native file answers null; the session page asks the shell over native.speech.act, whose recognizer hears the microphone the shell already captures, and answers null on shells that do not grant the verb so dictation goes to the computer as before."
+    },
+    {
+      "file": "src/platform/speech/on-device-speech-locale.web.ts",
+      "reason": "The language the phone's recognizer is asked about. The native file reads the device's language list through expo-localization, which the page does not load; the WebView's navigator.languages is that same list, so the shell's Voice settings and the session page ask about one locale."
+    },
+    {
+      "file": "src/dictation/MobileDictationGrapeDots.web.tsx",
+      "reason": "The nine dictation meter dots write transforms directly to their DOM elements on the page so 20 Hz level ticks cost style writes rather than React renders."
+    },
+    {
+      "file": "src/platform/page-box.web.ts",
+      "reason": "Hold-mode cancel-by-drag measures the cancel button's page rectangle on release. RNW's async measure skips detached nodes, which would lose a release; reading getBoundingClientRect synchronously avoids dropping it."
+    },
+    {
+      "file": "src/platform/accessibility-announcer.web.ts",
+      "reason": "RNW's AccessibilityInfo.announceForAccessibility is a no-op; returning false routes dictation progress announcements to MobileDictationStatusAnnouncement's polite live region."
     }
   ]
 }

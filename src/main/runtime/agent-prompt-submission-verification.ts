@@ -52,8 +52,8 @@ export function resolveAgentPromptEffectTimeoutMs(agent: TerminalAgent | null | 
 /** Only these providers expose a turn-start signal Quirky can settle a prompt receipt against. */
 export function isTerminalSendSettlementAgent(
   agent: TerminalAgent | null | undefined
-): agent is 'antigravity' | 'claude' | 'codex' {
-  return agent === 'antigravity' || agent === 'claude' || agent === 'codex'
+): agent is 'antigravity' | 'claude' | 'codex' | 'omp' {
+  return agent === 'antigravity' || agent === 'claude' || agent === 'codex' || agent === 'omp'
 }
 
 export function isAgentPromptStalledError(error: unknown): boolean {

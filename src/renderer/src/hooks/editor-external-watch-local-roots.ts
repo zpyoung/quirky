@@ -15,7 +15,7 @@ export function localWatchRoot(path: string): WatchRootArgs {
 /** 'deferred': main will install it when watcher capacity frees; 'failed': nothing is watching it. */
 export type WatchRootStatus = 'pending' | 'watching' | 'deferred' | 'failed'
 
-type HeldWatchRoot = {
+export type HeldWatchRoot = {
   args: WatchRootArgs
   consumers: number
   installed: Promise<void>
@@ -63,11 +63,18 @@ export function acquireWatchRoot(
   return root.installed
 }
 
+export function getHeldWatchRoot(
+  roots: HeldWatchRoots,
+  target: WatchRootArgs
+): HeldWatchRoot | undefined {
+  return roots.get(getWatchRootKey(target))
+}
+
 export function watchRootStatus(
   roots: HeldWatchRoots,
   target: WatchRootArgs
 ): WatchRootStatus | undefined {
-  return roots.get(getWatchRootKey(target))?.status
+  return getHeldWatchRoot(roots, target)?.status
 }
 
 /** Re-requests a held root whose last request failed, without adding a consumer. */

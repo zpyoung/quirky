@@ -22,7 +22,6 @@ src/components/pr-sidebar/PRCommentsSection.test.ts
 src/dictation/mobile-dictation-setup.test.ts
 src/files/MobileFileExplorerPanel.test.ts
 src/files/MobileFileMarkdownPreview.test.ts
-src/hooks/mobile-dictation-desktop-start.test.ts
 src/host-edit-route-accessibility.test.ts
 src/host-edit-save-flow.test.ts
 src/mock-server-key-pair.test.ts
