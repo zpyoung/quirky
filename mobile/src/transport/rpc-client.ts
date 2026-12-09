@@ -43,6 +43,8 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   carriesRpcEnvelope?: () => boolean
   onStateChange: (listener: (state: ConnectionState) => void) => () => void
   notifyForeground: (reason?: ForegroundNudgeReason) => void
+  // A caller that stopped hearing back asks for one decisive probe, so a silently dead socket ends in seconds.
+  probeLivenessNow?: () => void
   /**
    * Must settle every pending `sendRequest` promise before returning.
    *
