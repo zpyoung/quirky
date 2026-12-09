@@ -7,6 +7,7 @@ import { MobileSettingsPane } from './MobileSettingsPane'
 import { SettingsSetupGuidePane } from './SettingsSetupGuidePane'
 import { SettingsSection } from './SettingsSection'
 import { translate } from '@/i18n/i18n'
+import { getRuntimeTargetHostId } from '@/runtime/runtime-client-target'
 import type { SettingsRenderContext } from './settings-render-context'
 
 export function renderSetupGuideSettingsSection(context: SettingsRenderContext): React.JSX.Element {
@@ -72,6 +73,7 @@ export function renderWorkspaceCleanupSettingsSection(
     >
       {view.isSectionMounted('workspace-cleanup') ? (
         <WorkspaceCleanupSettingsPane
+          key={getRuntimeTargetHostId(model.settingsHostScope.target)}
           hostScope={model.settingsHostScope}
           settings={model.settings}
           updateSettings={model.updateSettingsOrThrow}

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -113,6 +114,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     workspaceStatuses
   } = model
   const deleteShortcut = useOptionalShortcutLabel('workspace.delete')
+  const [openedFromAgentRow, setOpenedFromAgentRow] = useState(false)
   const allContextArchived = activeContextWorktrees.every((item) => item.isArchived)
   const workstreamWorkspaceKey = folderWorkspaceId
     ? folderWorkspaceKey(folderWorkspaceId)
@@ -139,6 +141,10 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
         contextMenuOpenedAtRef.current = Date.now()
         window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
         setDeveloperMenuRevealed(event.altKey)
+        const target = event.target
+        const element =
+          target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+        setOpenedFromAgentRow(Boolean(element?.closest('.agent-disclosure-row')))
         setContextWorktrees(onContextMenuSelect?.(event) ?? effectiveSelectedWorktrees)
         const bounds = event.currentTarget.getBoundingClientRect()
         setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
@@ -330,7 +336,7 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
             {/* Why: primary checkout rows can't be git-worktree-removed, so keep a
              disabled Delete Worktree for parity with non-primary cards and pair
              it with the enabled Remove Project action below. */}
-            {!isMultiContext && removesProject ? (
+            {!openedFromAgentRow && !isMultiContext && removesProject ? (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <div>
@@ -355,51 +361,53 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
              invoking git worktree deletion. Radix forwards unknown props to the
              DOM element, so `title` works directly without a wrapper span —
              this preserves Radix's flat roving-tabindex keyboard navigation. */}
-            <DropdownMenuItem
-              variant="destructive"
-              onSelect={handleDelete}
-              disabled={
-                contextDeletePending ||
-                (!isMultiContext && worktree.isMainWorktree && !removesProject) ||
-                (isMultiContext && batchDeleteWorktrees.length === 0)
-              }
-              title={
-                !isMultiContext && worktree.isMainWorktree && !removesProject
-                  ? translate(
-                      'auto.components.sidebar.WorktreeContextMenu.e091caab15',
-                      'The project could not be found'
-                    )
-                  : undefined
-              }
-            >
-              <Trash2 className="size-3.5" />
-              {contextDeletePending
-                ? translate('auto.components.sidebar.WorktreeContextMenu.b42391d8bf', 'Deleting…')
-                : isMultiContext
-                  ? deleteLabel
-                  : folderWorkspaceId
+            {!openedFromAgentRow ? (
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={handleDelete}
+                disabled={
+                  contextDeletePending ||
+                  (!isMultiContext && worktree.isMainWorktree && !removesProject) ||
+                  (isMultiContext && batchDeleteWorktrees.length === 0)
+                }
+                title={
+                  !isMultiContext && worktree.isMainWorktree && !removesProject
                     ? translate(
-                        'auto.components.sidebar.WorktreeContextMenu.250de158fd',
-                        'Remove Workspace'
+                        'auto.components.sidebar.WorktreeContextMenu.e091caab15',
+                        'The project could not be found'
                       )
-                    : removesProject
+                    : undefined
+                }
+              >
+                <Trash2 className="size-3.5" />
+                {contextDeletePending
+                  ? translate('auto.components.sidebar.WorktreeContextMenu.b42391d8bf', 'Deleting…')
+                  : isMultiContext
+                    ? deleteLabel
+                    : folderWorkspaceId
                       ? translate(
-                          'auto.components.sidebar.WorktreeContextMenu.f5ac91531d',
-                          'Remove Project from Quirky'
+                          'auto.components.sidebar.WorktreeContextMenu.250de158fd',
+                          'Remove Workspace'
                         )
-                      : lineageDescendantCount > 0
+                      : removesProject
                         ? translate(
-                            'auto.components.sidebar.WorktreeContextMenu.deleteWithDescendants',
-                            'Delete with Descendants…'
+                            'auto.components.sidebar.WorktreeContextMenu.f5ac91531d',
+                            'Remove Project from Quirky'
                           )
-                        : translate(
-                            'auto.components.sidebar.WorktreeContextMenu.f4475537d8',
-                            'Delete'
-                          )}
-              {!isMultiContext && !removesProject && deleteShortcut ? (
-                <DropdownMenuShortcut>{deleteShortcut}</DropdownMenuShortcut>
-              ) : null}
-            </DropdownMenuItem>
+                        : lineageDescendantCount > 0
+                          ? translate(
+                              'auto.components.sidebar.WorktreeContextMenu.deleteWithDescendants',
+                              'Delete with Descendants…'
+                            )
+                          : translate(
+                              'auto.components.sidebar.WorktreeContextMenu.f4475537d8',
+                              'Delete'
+                            )}
+                {!isMultiContext && !removesProject && deleteShortcut ? (
+                  <DropdownMenuShortcut>{deleteShortcut}</DropdownMenuShortcut>
+                ) : null}
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       </WorkstreamMembershipScope>

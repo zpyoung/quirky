@@ -2945,6 +2945,8 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
+            "mergedStatus": "Fusionado",
+            "unchangedStatus": "Sin commits nuevos",
             "3828408538": "Quitar {{value0}}",
             "352f15d6fc": "Último activo",
             "cbf2f664e2": "Eliminar",
@@ -6280,6 +6282,9 @@
           "branch": {
             "batch": {
               "toast": {
+                "branchesToReview_one": "{{count}} rama para revisar",
+                "branchesToReview_other": "{{count}} ramas para revisar",
+                "review": "Revisar",
                 "a3cdd9d9e6": "Git mantuvo {{count}} ramas locales porque pueden contener confirmaciones no fusionadas. Las ramas mantenidas no conservan las carpetas del espacio de trabajo; sus confirmaciones permanecen en el repositorio. Quirky puede continuar liberando espacio en el disco del espacio de trabajo en segundo plano.",
                 "a3cdd9d9e6_one": "Git mantuvo la rama local {{count}} porque puede contener confirmaciones no fusionadas. Las ramas mantenidas no conservan las carpetas del espacio de trabajo; sus confirmaciones permanecen en el repositorio. Quirky puede continuar liberando espacio en el disco del espacio de trabajo en segundo plano.",
                 "a3cdd9d9e6_other": "Git mantuvo {{count}} ramas locales porque pueden contener confirmaciones no fusionadas. Las ramas mantenidas no conservan las carpetas del espacio de trabajo; sus confirmaciones permanecen en el repositorio. Quirky puede continuar liberando espacio en el disco del espacio de trabajo en segundo plano.",
@@ -6304,6 +6309,7 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
+          "keptReason": "Git conservó estas ramas porque pueden contener commits sin fusionar.",
           "c4bf8e7eaf": "Revisar sucursales mantenidas",
           "f21976c9a8": "Seleccione las sucursales locales que desea forzar la eliminación. Las sucursales no seleccionadas permanecen en sus repositorios.",
           "38c947f7c5": "Seleccionar todo",
@@ -18255,6 +18261,78 @@
     },
     "workspace": {
       "cleanup": {
+        "confirm": {
+          "back": "Atrás",
+          "deletePermanently": "Eliminar permanentemente",
+          "localFilesSection": "Se perderán los archivos locales",
+          "retryDescription": "Esto eliminará permanentemente {{name}} y sus archivos locales.",
+          "showMore": "Mostrar {{count}} más",
+          "title_one": "¿Eliminar {{count}} espacio de trabajo?",
+          "title_other": "¿Eliminar {{count}} espacios de trabajo?"
+        },
+        "deleting": {
+          "progress": "{{done}} de {{total}} eliminados",
+          "runInBackground": "Ejecutar en segundo plano",
+          "statusDeleted": "Eliminado",
+          "statusDeleting": "Eliminando…",
+          "statusFailed": "No se pudo eliminar",
+          "statusWaiting": "En espera",
+          "title_one": "Eliminando {{count}} espacio de trabajo",
+          "title_other": "Eliminando {{count}} espacios de trabajo",
+          "unconfirmed": "No se pudo confirmar la eliminación. Actualiza para comprobarlo."
+        },
+        "done": {
+          "button": "Listo",
+          "failedLine_one": "No se pudo eliminar {{count}}.",
+          "failedLine_other": "No se pudieron eliminar {{count}}.",
+          "singleTitle": "{{deleted}} de {{total}} espacio de trabajo eliminado",
+          "title": "{{deleted}} de {{total}} espacios de trabajo eliminados"
+        },
+        "footer": {
+          "delete_one": "Eliminar {{count}} espacio de trabajo",
+          "delete_other": "Eliminar {{count}} espacios de trabajo",
+          "selected": "{{count}} seleccionados",
+          "waitForDelete": "Espera a que termine la eliminación actual."
+        },
+        "group": {
+          "cannotDelete": "No se puede eliminar",
+          "empty": "No hay espacios de trabajo aquí.",
+          "label": "Grupos de espacios de trabajo",
+          "localFiles": "Tiene archivos locales",
+          "nothingLocal": "Nada local",
+          "selected": "{{count}} seleccionados"
+        },
+        "review": {
+          "checking": "Buscando cambios",
+          "refresh": "Actualizar",
+          "title": "Revisar espacios de trabajo",
+          "updatesAvailable": "Hay novedades. Actualizar"
+        },
+        "row": {
+          "avatarHeld": "No se puede eliminar mientras el avatar lo reserve.",
+          "couldntCheck": "No se pudieron comprobar los cambios",
+          "mainCheckout": "No se puede eliminar el checkout principal del proyecto.",
+          "notGit": "No es un espacio de trabajo de Git. Quita el proyecto de Quirky en su lugar.",
+          "projectOnHost": "{{project}} · {{host}}",
+          "reviewLabel": "Revisión",
+          "signalsLabel": "Señales",
+          "sizeLabel": "Tamaño",
+          "statusLabel": "Estado",
+          "uncommittedFiles_one": "{{count}} archivo sin confirmar",
+          "uncommittedFiles_other": "{{count}} archivos sin confirmar",
+          "unreachable": "No se puede conectar con {{host}}. Vuelve a conectarte para eliminarlo o quítalo de Quirky.",
+          "workstreamMember": "No se puede eliminar este espacio mientras pertenezca a un flujo de trabajo abierto."
+        },
+        "runCard": {
+          "dismiss": "Descartar",
+          "progress": "{{done}}/{{total}}",
+          "show": "Mostrar",
+          "title": "Eliminando espacios de trabajo"
+        },
+        "selectAll": {
+          "all": "Seleccionar los {{count}}",
+          "partial": "{{selected}} de {{total}} seleccionados"
+        },
         "presentationFixtures": {
           "reviewAlphaCleanup": "Revisar la limpieza alfa"
         },
@@ -18263,6 +18341,23 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "browse": {
+          "copyPath": "Copiar ruta",
+          "gitNotChecked": "Sin comprobar",
+          "ignoreTooltip": "Ignorar: omitir en la eliminación masiva",
+          "lastActive": "Última actividad: {{value0}}",
+          "pathLabel": "Ruta",
+          "projectNamed": "Proyecto: {{value0}}",
+          "restoreFailed": "No se pudo dejar de ignorar {{value0}}",
+          "selectionVanishedCount_one": "{{count}} espacio de trabajo seleccionado ya no existe.",
+          "selectionVanishedCount_other": "{{count}} espacios de trabajo seleccionados ya no existen.",
+          "selectionWithheldCount_one": "{{count}} espacio de trabajo seleccionado está oculto por los filtros actuales y se ha deseleccionado.",
+          "selectionWithheldCount_other": "{{count}} espacios de trabajo seleccionados están ocultos por los filtros actuales y se han deseleccionado.",
+          "sortAscending": "ascendente",
+          "sortDescending": "descendente",
+          "stopIgnoring": "Dejar de ignorar",
+          "stopIgnoringNamed": "Dejar de ignorar {{value0}}",
+          "workspaceCount_one": "{{count}} espacio de trabajo",
+          "workspaceCount_other": "{{count}} espacios de trabajo",
           "facet": {
             "agent": "Agente",
             "git": "Git",
@@ -18545,6 +18640,236 @@
       "ended": "Finalizado"
     },
     "settings": {
+      "repository": {
+        "workspaceCleanup": {
+          "custom": "Personalizado",
+          "description": "Reglas solo para {{name}}. Usar global sigue Ajustes / Limpieza de espacios de trabajo.",
+          "globalDefault": "Valor global predeterminado: {{rules}}",
+          "keywordCleanup": "limpieza",
+          "keywordDelete": "eliminar",
+          "keywordMerged": "fusionado",
+          "off": "Desactivado",
+          "rules": "Reglas de limpieza",
+          "rulesDescription": "Qué reglas de limpieza de espacios de trabajo se aplican a este proyecto.",
+          "title": "Limpieza de espacios de trabajo",
+          "useGlobal": "Usar global",
+          "usingGlobal": "Usando global: {{rules}}"
+        }
+      },
+      "workspaceCleanup": {
+        "activity": {
+          "archived": "Archivado",
+          "chatsDeletedCount_one": "{{count}} transcripción en la papelera",
+          "chatsDeletedCount_other": "{{count}} transcripciones en la papelera",
+          "chatsDeleted_one": "Se envió a la papelera {{count}} transcripción de un espacio eliminado",
+          "chatsDeleted_other": "Se enviaron a la papelera {{count}} transcripciones de espacios eliminados",
+          "chatsFailed_one": "No se pudo enviar {{count}} transcripción a la papelera",
+          "chatsFailed_other": "No se pudieron enviar {{count}} transcripciones a la papelera",
+          "deleted": "Eliminado",
+          "empty": "La limpieza aún no se ha ejecutado.",
+          "failed": "Fallidos · {{count}}",
+          "failedCount": "Fallidos: {{count}}",
+          "kept": "Conservados · {{count}}",
+          "keptCount": "Conservados: {{count}}",
+          "loadFailed": "No se pudo cargar la actividad: {{error}}",
+          "notListed_one": "1 espacio de trabajo conservado más no aparece en la lista.",
+          "notListed_other": "{{count}} espacios de trabajo conservados más no aparecen en la lista.",
+          "nothingRemoved": "Nada que limpiar",
+          "removed": "Quitados · {{count}}",
+          "removedCount": "Quitados: {{count}}",
+          "showMore": "Mostrar {{count}} más",
+          "title": "Actividad",
+          "unfinished": "No se pudo terminar",
+          "waiting": "Inactivo {{elapsed}} de {{after}} días"
+        },
+        "automatic": {
+          "off": "Desactivada",
+          "offDetail": "Activa una regla para eliminar espacios de trabajo según una programación.",
+          "on": "Activada",
+          "runNow": "Ejecutar reglas ahora",
+          "running": "Quitando lo que coincide con tus reglas…",
+          "runningButton": "Ejecutando…",
+          "title": "Limpieza automática"
+        },
+        "change": {
+          "apply": "Aplicar",
+          "description_one": "Con este cambio coincide {{count}} espacio más. La limpieza volverá a comprobarlo antes de eliminarlo.",
+          "description_other": "Con este cambio coinciden {{count}} espacios más. La limpieza volverá a comprobarlos antes de eliminarlos.",
+          "title": "¿Cambiar {{rule}}?"
+        },
+        "chatHistory": {
+          "confirmDescription": "Quirky enviará a la papelera las transcripciones de Claude Code de los espacios de trabajo que ya no existen, incluidos los eliminados antes de hoy. Se conservarán las de los espacios de trabajo que aún existen.",
+          "confirmTitle": "¿Enviar a la papelera las transcripciones de Claude Code de los espacios de trabajo eliminados?",
+          "deleteWithWorkspace": "Enviar a la papelera las transcripciones de Claude Code de los espacios eliminados",
+          "deleteWithWorkspaceDescription": "Las transcripciones de Claude Code de los espacios eliminados se envían automáticamente a la papelera para liberar espacio en disco.",
+          "title": "Historial de chat",
+          "unsupported": "Actualiza Quirky en {{host}} para usar este ajuste allí.",
+          "updateFailed": "No se pudo actualizar el ajuste en {{host}}."
+        },
+        "description": "Elimina los espacios de trabajo con los que ya terminaste. Antes de eliminar nada, Quirky vuelve a comprobar si hay trabajo sin guardar.",
+        "disableIgnoredFiles": {
+          "description": "En los proyectos que usan estas reglas de limpieza, los archivos ignorados ya no impedirán la limpieza automática. Los archivos como .env y la configuración local pueden eliminarse y no se pueden recuperar.",
+          "matches_one": "Con la protección desactivada, {{count}} espacio más coincide con las reglas de limpieza, a menos que lo fijes.",
+          "matches_other": "Con la protección desactivada, {{count}} espacios más coinciden con las reglas de limpieza, a menos que los fijes.",
+          "noMatches": "Ahora mismo no coincide ningún espacio de trabajo más. Este ajuste afecta a las limpiezas futuras de los proyectos que usan estas reglas.",
+          "title": "¿Desactivar la protección de archivos ignorados?",
+          "turnOff": "Desactivar la protección"
+        },
+        "enable": {
+          "cancel": "Cancelar",
+          "description_one": "{{count}} espacio coincide con esta regla. La limpieza volverá a comprobarlo antes de eliminarlo.",
+          "description_other": "{{count}} espacios coinciden con esta regla. La limpieza volverá a comprobarlos antes de eliminarlos.",
+          "summary": "Se eliminarán: {{count}}",
+          "title": "¿Activar {{rule}}?",
+          "turnOn": "Activar"
+        },
+        "keep": {
+          "activeWorkspace": "Abierto ahora mismo",
+          "agentRunning": "Agente en ejecución",
+          "archiveScript": "Tiene un script de archivado",
+          "archiveUnavailable": "Archivado no disponible",
+          "avatarHeld": "Reservado por el avatar",
+          "folderWorkspaceSibling": "Otro repositorio de este espacio de trabajo sigue en uso",
+          "gitUnknown": "No se pudo leer el estado de Git",
+          "ignoredFiles": "Archivos ignorados",
+          "noRuleMatched": "Ninguna regla coincidió",
+          "notRemovable": "Espacio de trabajo principal o proyecto de carpeta",
+          "openPr": "Solicitud de incorporación abierta",
+          "pinned": "Fijado",
+          "projectOff": "Limpieza desactivada para este proyecto",
+          "recentlyActive": "Usado en la última hora",
+          "removing": "Ya se está eliminando",
+          "rulesOff": "Ninguna regla activada",
+          "terminalRunning": "Terminal ejecutando un proceso",
+          "terminalUnknown": "Estado del terminal desconocido",
+          "uncommittedChanges": "Cambios sin confirmar",
+          "unpushedCommits": "Confirmaciones sin enviar",
+          "unsavedEditorChanges": "Cambios sin guardar en el editor",
+          "waiting": "En espera",
+          "withDetail": "{{cause}} · {{detail}}",
+          "workstreamMember": "En un flujo de trabajo abierto"
+        },
+        "manual": {
+          "description": "Ve todos los espacios de trabajo y elige cuáles eliminar.",
+          "label": "Eliminar los espacios de trabajo que elijas",
+          "review": "Revisar espacios de trabajo",
+          "title": "Limpieza manual"
+        },
+        "pinAndKeep": {
+          "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desfijes.",
+          "label": "Fijar y conservar",
+          "named": "Fijar y conservar {{name}}"
+        },
+        "pinFailed": "No se pudo conservar {{name}}.",
+        "previewFailed": "No se pudo comprobar con qué espacios de trabajo coincide este cambio.",
+        "protection": {
+          "alwaysKeptLabel": "Siempre se conservan",
+          "alwaysKeptList": "Espacios de trabajo fijados, agentes o terminales en ejecución, cambios sin guardar en el editor, cambios sin confirmar y confirmaciones sin enviar.",
+          "keepIgnoredFiles": "Conservar espacios de trabajo con archivos ignorados",
+          "keepIgnoredFilesDescription": "Los archivos como .env y la configuración local no se pueden recuperar. node_modules y la salida de compilación no cuentan.",
+          "title": "Protección"
+        },
+        "reason": {
+          "automationRun": "Ejecución de automatización",
+          "inactive": "Inactivo",
+          "merged": "Fusionado",
+          "mergedNumber": "{{label}} · #{{number}}",
+          "orchestrationWorker": "Trabajador de orquestación",
+          "unchanged": "Sin cambios"
+        },
+        "retry": "Volver a intentarlo",
+        "rules": {
+          "advancedDescription": "Espacios de trabajo de automatizaciones y de trabajadores de orquestación",
+          "archive": "Archivar",
+          "archiveDescription": "Archivar libera espacio en disco y mantiene el espacio de trabajo en la barra lateral.",
+          "automationRuns": "Eliminar espacios de trabajo de automatizaciones terminadas",
+          "automationRunsDescription": "Espacios de trabajo que creó una ejecución de automatización, una vez terminada la ejecución.",
+          "branchNote": "Las ramas fusionadas se eliminan con su espacio de trabajo. Las ramas sin fusionar se conservan.",
+          "checkFailed": "No se pudo comprobar qué espacios de trabajo coinciden.",
+          "checking": "Comprobando qué espacios de trabajo coinciden…",
+          "days": "días",
+          "delete": "Eliminar",
+          "deleteDescription": "Eliminar quita el espacio de trabajo y su carpeta.",
+          "hideMatches": "Ocultar",
+          "inactive": "Eliminar espacios de trabajo inactivos",
+          "inactiveCleanUp": "Limpiar espacios de trabajo inactivos",
+          "inactiveDescription": "Sin actividad durante {{count}} días.",
+          "inactiveDescription_one": "Sin actividad durante 1 día.",
+          "inactiveDescription_other": "Sin actividad durante {{count}} días.",
+          "inactiveFor": "Inactivo durante",
+          "matchesCount": "Coincide ahora con {{count}} espacios de trabajo",
+          "matchesCount_one": "Coincide ahora con 1 espacio de trabajo",
+          "matchesCount_other": "Coincide ahora con {{count}} espacios de trabajo",
+          "merged": "Eliminar espacios de trabajo fusionados",
+          "mergedDescription": "El pull request está fusionado y todo lo del espacio de trabajo está incluido en él.",
+          "orchestrationWorkers": "Eliminar espacios de trabajo de trabajadores de orquestación liberados",
+          "orchestrationWorkersDescription": "Espacios de trabajo que usó un trabajador de orquestación, una vez que el coordinador lo liberó.",
+          "recommended": "Recomendado",
+          "showMatches": "Mostrar",
+          "then": "Luego",
+          "unchanged": "Eliminar espacios de trabajo sin cambios",
+          "unchangedDescription": "Sin confirmaciones más allá de la rama predeterminada y sin ediciones."
+        },
+        "rulesLoadFailed": "No se pudieron cargar las reglas de limpieza de este host: {{error}}",
+        "runFailed": "No se pudo ejecutar la limpieza.",
+        "search": {
+          "activityDescription": "Lo que quitó y conservó cada ejecución de limpieza.",
+          "automatic": "automático",
+          "automaticDescription": "Si la limpieza automática está activada, cuándo se ejecuta la próxima vez y ejecutar las reglas ahora.",
+          "automations": "automatizaciones",
+          "chat": "chat",
+          "cleanUp": "limpiar",
+          "cleanUpNow": "limpiar ahora",
+          "cleanup": "limpieza",
+          "days": "días",
+          "delete": "eliminar",
+          "diskSpace": "espacio en disco",
+          "envFile": ".env",
+          "history": "historial",
+          "inactiveDescription": "Sin actividad durante un número de días.",
+          "manual": "manual",
+          "orchestration": "orquestación",
+          "protection": "protección",
+          "pullRequest": "PR",
+          "runRulesNow": "ejecutar reglas ahora",
+          "runs": "ejecuciones",
+          "schedule": "programación",
+          "stale": "obsoleto",
+          "transcripts": "transcripciones"
+        },
+        "status": {
+          "inUnderAMinute": "en menos de un minuto",
+          "justNow": "justo ahora",
+          "lastRunChats_one": "La última ejecución ({{when}}) envió a la papelera {{count}} transcripción de un espacio eliminado.",
+          "lastRunChats_other": "La última ejecución ({{when}}) envió a la papelera {{count}} transcripciones de espacios eliminados.",
+          "lastRunFailed": "La última ejecución ({{when}}) no pudo terminar: {{error}}",
+          "lastRunFreed_one": "La última ejecución ({{when}}) quitó 1 espacio de trabajo y liberó {{size}}.",
+          "lastRunFreed_other": "La última ejecución ({{when}}) quitó {{count}} espacios de trabajo y liberó {{size}}.",
+          "lastRunNothing": "La última ejecución ({{when}}) no quitó nada.",
+          "lastRunRemoved_one": "La última ejecución ({{when}}) quitó 1 espacio de trabajo.",
+          "lastRunRemoved_other": "La última ejecución ({{when}}) quitó {{count}} espacios de trabajo.",
+          "nextRun": "Próxima ejecución {{when}}."
+        },
+        "summary": {
+          "automationRuns": "Espacios de trabajo de automatizaciones",
+          "inactive": "Eliminar inactivos",
+          "inactiveCleanUp": "Limpiar inactivos",
+          "merged": "Eliminar fusionados",
+          "off": "Desactivado",
+          "orchestrationWorkers": "Trabajadores de orquestación",
+          "unchanged": "Eliminar sin cambios"
+        },
+        "title": "Limpieza de espacios de trabajo",
+        "trigger": {
+          "cli": "Desde la CLI",
+          "hourly": "Cada hora",
+          "runNow": "Ejecutar reglas ahora",
+          "settings": "Tras un cambio de regla",
+          "startup": "Al iniciar"
+        },
+        "unsupportedHost": "Este host ejecuta una versión de Quirky sin limpieza automática. Actualiza Quirky en él para usar estos ajustes.",
+        "updateFailed": "No se pudieron guardar las reglas de limpieza."
+      },
       "nativeChat": {
         "queueFollowUpsTitle": "Poner mensajes en cola",
         "queueFollowUpsCopy": "Los mensajes que envías mientras el agente trabaja esperan como tarjetas que puedes enviar ahora, editar o eliminar. Los mensajes con imágenes se envían de inmediato.",
@@ -19668,6 +19993,11 @@
     "inspectionOnly": "Solo inspección · Se mantiene el orden de filas del archivo"
   },
   "worktree": {
+    "delete": {
+      "allVerb": "Eliminar todo",
+      "batchTitle": "¿Eliminar {{count}} espacios de trabajo?",
+      "singleTitle": "¿Eliminar {{name}}?"
+    },
     "nestedRemoval": {
       "refreshFailed": "No se pudo actualizar la lista de espacios de trabajo",
       "review": "Eliminar con worktrees anidados…",

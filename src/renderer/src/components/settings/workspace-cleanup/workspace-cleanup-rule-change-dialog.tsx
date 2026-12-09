@@ -115,30 +115,30 @@ export function WorkspaceCleanupRuleChangeDialog({
               {disablingProtection
                 ? translate(
                     'components.settings.workspaceCleanup.disableIgnoredFiles.matches',
-                    'Without pinning, {{count}} additional workspaces will be deleted a few seconds after you turn off protection.',
+                    'With protection off, {{count}} more workspaces match the cleanup rules unless you pin them.',
                     {
                       count: rows.length,
                       defaultValue_one:
-                        'Without pinning, {{count}} additional workspace will be deleted a few seconds after you turn off protection.'
+                        'With protection off, {{count}} more workspace matches the cleanup rules unless you pin it.'
                     }
                   )
                 : enabling
                   ? translate(
                       'components.settings.workspaceCleanup.enable.description',
-                      "{{count}} workspaces match right now. They'll be deleted a few seconds after you turn this on.",
+                      '{{count}} workspaces match this rule now. Cleanup checks them again before deleting.',
                       {
                         count: rows.length,
                         defaultValue_one:
-                          "1 workspace matches right now. It'll be deleted a few seconds after you turn this on."
+                          '{{count}} workspace matches this rule now. Cleanup checks it again before deleting.'
                       }
                     )
                   : translate(
                       'components.settings.workspaceCleanup.change.description',
-                      "This change makes {{count}} more workspaces match right now. They'll be deleted a few seconds after you apply it.",
+                      'This change makes {{count}} more workspaces match. Cleanup checks them again before deleting.',
                       {
                         count: rows.length,
                         defaultValue_one:
-                          "This change makes 1 more workspace match right now. It'll be deleted a few seconds after you apply it."
+                          'This change makes {{count}} more workspace match. Cleanup checks it again before deleting.'
                       }
                     )}
             </DialogDescription>

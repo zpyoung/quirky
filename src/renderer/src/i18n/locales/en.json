@@ -3252,6 +3252,8 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
+            "mergedStatus": "Merged",
+            "unchangedStatus": "No new commits",
             "3828408538": "Remove {{value0}}",
             "352f15d6fc": "Last active",
             "cbf2f664e2": "Delete",
@@ -6596,6 +6598,9 @@
           "branch": {
             "batch": {
               "toast": {
+                "branchesToReview_one": "{{count}} branch to review",
+                "branchesToReview_other": "{{count}} branches to review",
+                "review": "Review",
                 "a3cdd9d9e6": "Git kept {{count}} local branches because they may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Quirky may continue freeing workspace disk space in the background.",
                 "a3cdd9d9e6_one": "Git kept {{count}} local branch because it may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Quirky may continue freeing workspace disk space in the background.",
                 "a3cdd9d9e6_other": "Git kept {{count}} local branches because they may contain unmerged commits. Kept branches do not retain workspace folders; their commits remain in the repository. Quirky may continue freeing workspace disk space in the background.",
@@ -6620,6 +6625,7 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
+          "keptReason": "Git kept these because they may contain unmerged commits.",
           "c4bf8e7eaf": "Review kept branches",
           "f21976c9a8": "Select the local branches you want to force delete. Unselected branches stay in their repositories.",
           "38c947f7c5": "Select all",
@@ -18764,6 +18770,78 @@
     },
     "workspace": {
       "cleanup": {
+        "confirm": {
+          "back": "Back",
+          "deletePermanently": "Delete permanently",
+          "localFilesSection": "Local files will be lost",
+          "retryDescription": "This permanently deletes {{name}} and its local files.",
+          "showMore": "Show {{count}} more",
+          "title_one": "Delete {{count}} workspace?",
+          "title_other": "Delete {{count}} workspaces?"
+        },
+        "deleting": {
+          "progress": "{{done}} of {{total}} deleted",
+          "runInBackground": "Run in background",
+          "statusDeleted": "Deleted",
+          "statusDeleting": "Deleting…",
+          "statusFailed": "Couldn't delete",
+          "statusWaiting": "Waiting",
+          "title_one": "Deleting {{count}} workspace",
+          "title_other": "Deleting {{count}} workspaces",
+          "unconfirmed": "Couldn't confirm this was deleted. Refresh to check."
+        },
+        "done": {
+          "button": "Done",
+          "failedLine_one": "{{count}} couldn't be deleted.",
+          "failedLine_other": "{{count}} couldn't be deleted.",
+          "singleTitle": "Deleted {{deleted}} of {{total}} workspace",
+          "title": "Deleted {{deleted}} of {{total}} workspaces"
+        },
+        "footer": {
+          "delete_one": "Delete {{count}} workspace",
+          "delete_other": "Delete {{count}} workspaces",
+          "selected": "{{count}} selected",
+          "waitForDelete": "Wait for the current delete to finish."
+        },
+        "group": {
+          "cannotDelete": "Can't delete",
+          "empty": "No workspaces here.",
+          "label": "Workspace groups",
+          "localFiles": "Has local files",
+          "nothingLocal": "Nothing local",
+          "selected": "{{count}} selected"
+        },
+        "review": {
+          "checking": "Checking for changes",
+          "refresh": "Refresh",
+          "title": "Review workspaces",
+          "updatesAvailable": "Updates available. Refresh"
+        },
+        "row": {
+          "avatarHeld": "Can't delete while held by the avatar.",
+          "couldntCheck": "Couldn't check for changes",
+          "mainCheckout": "Can't delete the project's main checkout.",
+          "notGit": "Not a git workspace. Remove the project from Quirky instead.",
+          "projectOnHost": "{{project}} · {{host}}",
+          "reviewLabel": "Review",
+          "signalsLabel": "Signals",
+          "sizeLabel": "Size",
+          "statusLabel": "Status",
+          "uncommittedFiles_one": "{{count}} uncommitted file",
+          "uncommittedFiles_other": "{{count}} uncommitted files",
+          "unreachable": "Can't reach {{host}}. Reconnect to delete, or remove it from Quirky.",
+          "workstreamMember": "Can't delete while this workspace is in an open workstream."
+        },
+        "runCard": {
+          "dismiss": "Dismiss",
+          "progress": "{{done}}/{{total}}",
+          "show": "Show",
+          "title": "Deleting workspaces"
+        },
+        "selectAll": {
+          "all": "Select all {{count}}",
+          "partial": "{{selected}} of {{total}} selected"
+        },
         "presentationFixtures": {
           "reviewAlphaCleanup": "Review alpha cleanup"
         },
@@ -18772,6 +18850,23 @@
           "githubPullRequestNumber": "PR #{{value0}}"
         },
         "browse": {
+          "copyPath": "Copy path",
+          "gitNotChecked": "Not checked",
+          "ignoreTooltip": "Ignore: skip in bulk delete",
+          "lastActive": "Last active {{value0}}",
+          "pathLabel": "Path",
+          "projectNamed": "Project: {{value0}}",
+          "restoreFailed": "Could not stop ignoring {{value0}}",
+          "selectionVanishedCount_one": "{{count}} selected workspace no longer exists.",
+          "selectionVanishedCount_other": "{{count}} selected workspaces no longer exist.",
+          "selectionWithheldCount_one": "{{count}} selected workspace is hidden by the current filters and was deselected.",
+          "selectionWithheldCount_other": "{{count}} selected workspaces are hidden by the current filters and were deselected.",
+          "sortAscending": "ascending",
+          "sortDescending": "descending",
+          "stopIgnoring": "Stop ignoring",
+          "stopIgnoringNamed": "Stop ignoring {{value0}}",
+          "workspaceCount_one": "{{count}} workspace",
+          "workspaceCount_other": "{{count}} workspaces",
           "noSizes": "No workspace sizes measured yet.",
           "noSizesDescription": "Sizes appear after disk usage has been measured.",
           "measureSizes": "Scan",
@@ -19073,6 +19168,236 @@
       }
     },
     "settings": {
+      "repository": {
+        "workspaceCleanup": {
+          "custom": "Custom",
+          "description": "Rules for {{name}} only. Use global follows Settings / Workspace Cleanup.",
+          "globalDefault": "Global default: {{rules}}",
+          "keywordCleanup": "cleanup",
+          "keywordDelete": "delete",
+          "keywordMerged": "merged",
+          "off": "Off",
+          "rules": "Cleanup rules",
+          "rulesDescription": "Which workspace cleanup rules apply to this project.",
+          "title": "Workspace cleanup",
+          "useGlobal": "Use global",
+          "usingGlobal": "Using global: {{rules}}"
+        }
+      },
+      "workspaceCleanup": {
+        "activity": {
+          "archived": "Archived",
+          "chatsDeletedCount_one": "{{count}} transcript trashed",
+          "chatsDeletedCount_other": "{{count}} transcripts trashed",
+          "chatsDeleted_one": "Moved {{count}} transcript from a deleted workspace to Trash",
+          "chatsDeleted_other": "Moved {{count}} transcripts from deleted workspaces to Trash",
+          "chatsFailed_one": "{{count}} transcript couldn't be trashed",
+          "chatsFailed_other": "{{count}} transcripts couldn't be trashed",
+          "deleted": "Deleted",
+          "empty": "Cleanup hasn't run yet.",
+          "failed": "Failed · {{count}}",
+          "failedCount": "{{count}} failed",
+          "kept": "Kept · {{count}}",
+          "keptCount": "{{count}} kept",
+          "loadFailed": "Couldn't load activity: {{error}}",
+          "notListed_one": "1 more kept workspace is not listed.",
+          "notListed_other": "{{count}} more kept workspaces are not listed.",
+          "nothingRemoved": "Nothing to clean",
+          "removed": "Removed · {{count}}",
+          "removedCount": "{{count}} removed",
+          "showMore": "Show {{count}} more",
+          "title": "Activity",
+          "unfinished": "Couldn't finish",
+          "waiting": "Inactive {{elapsed}} of {{after}} days"
+        },
+        "automatic": {
+          "off": "Off",
+          "offDetail": "Turn on a rule to remove workspaces on a schedule.",
+          "on": "On",
+          "runNow": "Run rules now",
+          "running": "Removing what your rules match…",
+          "runningButton": "Running…",
+          "title": "Automatic cleanup"
+        },
+        "change": {
+          "apply": "Apply",
+          "description_one": "This change makes {{count}} more workspace match. Cleanup checks it again before deleting.",
+          "description_other": "This change makes {{count}} more workspaces match. Cleanup checks them again before deleting.",
+          "title": "Change {{rule}}?"
+        },
+        "chatHistory": {
+          "confirmDescription": "Quirky will move Claude Code transcripts from workspaces that no longer exist to Trash, including ones deleted before today. Transcripts from workspaces you still have are kept.",
+          "confirmTitle": "Trash Claude Code transcripts from deleted workspaces?",
+          "deleteWithWorkspace": "Trash Claude Code transcripts from deleted workspaces",
+          "deleteWithWorkspaceDescription": "Claude Code transcripts from deleted workspaces are moved to Trash automatically to free disk space.",
+          "title": "Chat history",
+          "unsupported": "Update Quirky on {{host}} to use this setting there.",
+          "updateFailed": "Couldn't update the setting on {{host}}."
+        },
+        "description": "Remove workspaces you're done with. Before removing anything, Quirky checks again for unsaved work.",
+        "disableIgnoredFiles": {
+          "description": "For projects using these cleanup rules, ignored files will no longer prevent automatic cleanup. Files such as .env and local config may be deleted and cannot be recovered.",
+          "matches_one": "With protection off, {{count}} more workspace matches the cleanup rules unless you pin it.",
+          "matches_other": "With protection off, {{count}} more workspaces match the cleanup rules unless you pin them.",
+          "noMatches": "No additional workspaces match right now. This setting affects future cleanup in projects using these rules.",
+          "title": "Turn off ignored-file protection?",
+          "turnOff": "Turn off protection"
+        },
+        "enable": {
+          "cancel": "Cancel",
+          "description_one": "{{count}} workspace matches this rule now. Cleanup checks it again before deleting.",
+          "description_other": "{{count}} workspaces match this rule now. Cleanup checks them again before deleting.",
+          "summary": "{{count}} will be deleted",
+          "title": "Turn on {{rule}}?",
+          "turnOn": "Turn on"
+        },
+        "keep": {
+          "activeWorkspace": "Open right now",
+          "agentRunning": "Agent running",
+          "archiveScript": "Has an archive script",
+          "archiveUnavailable": "Archive not available",
+          "avatarHeld": "Held by the avatar",
+          "folderWorkspaceSibling": "Another repository in this workspace is still in use",
+          "gitUnknown": "Couldn't read Git status",
+          "ignoredFiles": "Ignored files",
+          "noRuleMatched": "No rule matched",
+          "notRemovable": "Main workspace or folder project",
+          "openPr": "Open pull request",
+          "pinned": "Pinned",
+          "projectOff": "Cleanup off for this project",
+          "recentlyActive": "Used in the last hour",
+          "removing": "Already being removed",
+          "rulesOff": "No rule on",
+          "terminalRunning": "Terminal running a process",
+          "terminalUnknown": "Terminal state unknown",
+          "uncommittedChanges": "Uncommitted changes",
+          "unpushedCommits": "Unpushed commits",
+          "unsavedEditorChanges": "Unsaved editor changes",
+          "waiting": "Waiting",
+          "withDetail": "{{cause}} · {{detail}}",
+          "workstreamMember": "In an open workstream"
+        },
+        "manual": {
+          "description": "See every workspace and choose which to delete.",
+          "label": "Delete workspaces you pick",
+          "review": "Review workspaces",
+          "title": "Manual cleanup"
+        },
+        "pinAndKeep": {
+          "description": "Selected workspaces will be pinned when you confirm. Pinned workspaces are excluded from automatic cleanup until you unpin them.",
+          "label": "Pin and keep",
+          "named": "Pin and keep {{name}}"
+        },
+        "pinFailed": "Couldn't keep {{name}}.",
+        "previewFailed": "Couldn't check which workspaces this change matches.",
+        "protection": {
+          "alwaysKeptLabel": "Always kept",
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch).",
+          "keepIgnoredFiles": "Keep workspaces with ignored files",
+          "keepIgnoredFilesDescription": "Applies to your workspaces, not bot workspaces. Files like .env and local config can't be recovered. node_modules and build output don't count.",
+          "title": "Protection"
+        },
+        "reason": {
+          "automationRun": "Automation run",
+          "inactive": "Inactive",
+          "merged": "Merged",
+          "mergedNumber": "{{label}} · #{{number}}",
+          "orchestrationWorker": "Orchestration worker",
+          "unchanged": "Unchanged"
+        },
+        "retry": "Try again",
+        "rules": {
+          "advancedDescription": "Automation and orchestration worker workspaces",
+          "archive": "Archive",
+          "archiveDescription": "Archive frees disk space and keeps the workspace in the sidebar.",
+          "automationRuns": "Delete finished automation workspaces",
+          "automationRunsDescription": "Workspaces an automation run created, once the run has finished.",
+          "branchNote": "Merged branches are deleted with their workspace. Unmerged branches are kept.",
+          "checkFailed": "Couldn't check which workspaces match.",
+          "checking": "Checking which workspaces match…",
+          "days": "days",
+          "delete": "Delete",
+          "deleteDescription": "Delete removes the workspace and its folder.",
+          "hideMatches": "Hide",
+          "inactive": "Delete inactive workspaces",
+          "inactiveCleanUp": "Clean up inactive workspaces",
+          "inactiveDescription": "No activity for {{count}} days.",
+          "inactiveDescription_one": "No activity for 1 day.",
+          "inactiveDescription_other": "No activity for {{count}} days.",
+          "inactiveFor": "Inactive for",
+          "matchesCount": "Matches {{count}} workspaces now",
+          "matchesCount_one": "Matches 1 workspace now",
+          "matchesCount_other": "Matches {{count}} workspaces now",
+          "merged": "Delete merged workspaces",
+          "mergedDescription": "The pull request is merged and everything in the workspace is in it.",
+          "orchestrationWorkers": "Delete released orchestration worker workspaces",
+          "orchestrationWorkersDescription": "Workspaces an orchestration worker used, once the coordinator has released it.",
+          "recommended": "Recommended",
+          "showMatches": "Show",
+          "then": "Then",
+          "unchanged": "Delete unchanged workspaces",
+          "unchangedDescription": "No commits beyond the default branch and no edits."
+        },
+        "rulesLoadFailed": "Couldn't load this host's cleanup rules: {{error}}",
+        "runFailed": "Couldn't run cleanup.",
+        "search": {
+          "activityDescription": "What each cleanup run removed and kept.",
+          "automatic": "automatic",
+          "automaticDescription": "Whether automatic cleanup is on, when it runs next, and running the rules now.",
+          "automations": "automations",
+          "chat": "chat",
+          "cleanUp": "clean up",
+          "cleanUpNow": "clean up now",
+          "cleanup": "cleanup",
+          "days": "days",
+          "delete": "delete",
+          "diskSpace": "disk space",
+          "envFile": ".env",
+          "history": "history",
+          "inactiveDescription": "No activity for a number of days.",
+          "manual": "manual",
+          "orchestration": "orchestration",
+          "protection": "protection",
+          "pullRequest": "PR",
+          "runRulesNow": "run rules now",
+          "runs": "runs",
+          "schedule": "schedule",
+          "stale": "stale",
+          "transcripts": "transcripts"
+        },
+        "status": {
+          "inUnderAMinute": "in under a minute",
+          "justNow": "just now",
+          "lastRunChats_one": "Last run {{when}} moved {{count}} transcript from a deleted workspace to Trash.",
+          "lastRunChats_other": "Last run {{when}} moved {{count}} transcripts from deleted workspaces to Trash.",
+          "lastRunFailed": "Last run {{when}} couldn't finish: {{error}}",
+          "lastRunFreed_one": "Last run {{when}} removed 1 workspace and freed {{size}}.",
+          "lastRunFreed_other": "Last run {{when}} removed {{count}} workspaces and freed {{size}}.",
+          "lastRunNothing": "Last run {{when}} removed nothing.",
+          "lastRunRemoved_one": "Last run {{when}} removed 1 workspace.",
+          "lastRunRemoved_other": "Last run {{when}} removed {{count}} workspaces.",
+          "nextRun": "Next run {{when}}."
+        },
+        "summary": {
+          "automationRuns": "Automation workspaces",
+          "inactive": "Delete inactive",
+          "inactiveCleanUp": "Clean up inactive",
+          "merged": "Delete merged",
+          "off": "Off",
+          "orchestrationWorkers": "Orchestration workers",
+          "unchanged": "Delete unchanged"
+        },
+        "title": "Workspace Cleanup",
+        "trigger": {
+          "cli": "From the CLI",
+          "hourly": "Hourly",
+          "runNow": "Run rules now",
+          "settings": "After a rule change",
+          "startup": "On startup"
+        },
+        "unsupportedHost": "This host runs an Quirky version without automatic cleanup. Update Quirky on it to use these settings.",
+        "updateFailed": "Couldn't save the cleanup rules."
+      },
       "TerminalInteraction": {
         "copyTrimsGutter": "Trim Gutter on Copy",
         "copyTrimsGutterDescription": "Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.",
@@ -20789,6 +21114,11 @@
     "copyCommitId": "Copy commit ID"
   },
   "worktree": {
+    "delete": {
+      "allVerb": "Delete all",
+      "batchTitle": "Delete {{count}} workspaces?",
+      "singleTitle": "Delete {{name}}?"
+    },
     "nestedRemoval": {
       "refreshFailed": "Could not refresh the workspace list",
       "review": "Delete with nested worktrees…",
