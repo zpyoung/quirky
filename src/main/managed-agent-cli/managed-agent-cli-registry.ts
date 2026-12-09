@@ -1,6 +1,7 @@
 // Quirky's own copies of agent CLIs, for hosts without the user's own; the user's install always wins.
 
-import { delimiter, dirname, isAbsolute } from 'node:path'
+import { existsSync } from 'node:fs'
+import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import type { ManagedRuntime } from '../node-runtime/managed-runtime-release'
 import {
   CLAUDE_MANAGED_RUNTIME,
@@ -73,6 +74,16 @@ export function managedAgentCommand(agent: ManagedAgentCliId): string | null {
   return MANAGED_AGENT_CLIS[agent].executable(folder)
 }
 
+const MANAGED_CLAUDE_ENV = { DISABLE_AUTOUPDATER: '1' } as const
+
+/** What Quirky's own Claude needs so it never updates itself or rewrites the user's Claude settings. */
+export function managedClaudeLaunchEnv(command: string): Record<string, string> {
+  const folder = installedFolders.get('claude')
+  return folder && command === MANAGED_AGENT_CLIS.claude.executable(folder)
+    ? { ...MANAGED_CLAUDE_ENV }
+    : {}
+}
+
 /** The user's own install wins; Quirky's copy serves hosts that have none. */
 export function orUseManagedAgentCopy(agent: ManagedAgentCliId, resolved: string): string {
   return isAbsolute(resolved) ? resolved : (managedAgentCommand(agent) ?? resolved)
@@ -90,6 +101,14 @@ export function appendManagedAgentDirsToChildPath(env: Record<string, string>): 
     return
   }
   const entries = readInheritedPath(env).split(delimiter).filter(Boolean)
+  const claudeFolder = installedFolders.get('claude')
+  if (
+    claudeFolder &&
+    !entries.some((entry) => existsSync(join(entry, 'claude'))) &&
+    !(env.DISABLE_AUTOUPDATER ?? '').length
+  ) {
+    Object.assign(env, MANAGED_CLAUDE_ENV)
+  }
   const missing = folders.filter((folder) => !entries.includes(folder))
   if (missing.length > 0) {
     env.PATH = [...entries, ...missing].join(delimiter)

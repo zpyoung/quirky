@@ -158,17 +158,32 @@ async function receiptMembers(
   )
 }
 
-/** Removes everything under `root` but the releases named in `keep`. Safe only when `keep` holds
- *  what a launch resolves and the caller is the only writer, so no chat runs from what it removes.
- *  Answers the entries it could not remove. */
+/** Removes everything under `root` but the releases named in `keep` and the `spare` newest other
+ *  releases, which live terminals may still run from. Safe only when the caller is the only
+ *  writer. Answers the entries it could not remove. */
 export async function reclaimRuntimeReleases(
   root: string,
-  keep: readonly string[]
+  keep: readonly string[],
+  spare = 0
 ): Promise<string[]> {
   const names = await readdir(root).catch((error: NodeJS.ErrnoException) =>
     error.code === 'ENOENT' ? [] : Promise.reject(error)
   )
-  const stale = names.filter((name) => !keep.includes(name))
+  const others = await Promise.all(
+    names
+      .filter((name) => !keep.includes(name) && !name.startsWith('.'))
+      .map(async (name) => ({
+        name,
+        modified: (await lstat(join(root, name)).catch(() => null))?.mtimeMs ?? 0
+      }))
+  )
+  const spared = new Set(
+    others
+      .sort((a, b) => b.modified - a.modified || b.name.localeCompare(a.name))
+      .slice(0, spare)
+      .map(({ name }) => name)
+  )
+  const stale = names.filter((name) => !keep.includes(name) && !spared.has(name))
   const results = await Promise.allSettled(
     stale.map((name) => rm(join(root, name), { recursive: true, force: true }))
   )

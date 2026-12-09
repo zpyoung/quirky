@@ -8,10 +8,9 @@ import { followLatestRelease } from '../node-runtime/managed-runtime-latest-rele
 import { requireRuntimeAnswersVersion } from '../node-runtime/managed-runtime-version-check'
 import { parseCodexCliVersion } from '../../shared/codex-cli-installation'
 
-// Why GitHub: the release carries the package, its checksum list and sizes in one lookup.
+// Why GitHub: the release lists each asset's size and SHA-256 digest in one lookup.
 const LATEST_RELEASE = 'https://api.github.com/repos/openai/codex/releases/latest'
-const CHECKSUMS = 'codex-package_SHA256SUMS'
-const SHA256 = /^[a-f0-9]{64}$/
+const GITHUB_SHA256_DIGEST = /^sha256:([a-fA-F0-9]{64})$/
 
 const releaseSchema = z.object({
   tag_name: z.string().regex(/^rust-v\d+\.\d+\.\d+$/),
@@ -55,29 +54,17 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
   const version = release.tag_name.slice('rust-v'.length)
   const name = `codex-package-${target}.tar.gz`
   const asset = release.assets.find((candidate) => candidate.name === name)
-  const sums = release.assets.find((candidate) => candidate.name === CHECKSUMS)
-  if (!asset || !sums) {
+  if (!asset) {
     return null
   }
-  const sumsResponse = await fetch(sums.browser_download_url, { signal })
-  if (!sumsResponse.ok) {
-    await sumsResponse.body?.cancel().catch(() => undefined)
-    throw new Error(`Codex ${version} checksum lookup failed (${sumsResponse.status})`)
-  }
-  const listed = (await sumsResponse.text())
-    .split('\n')
-    .map((line) => line.trim().split(/\s+/))
-    .find(([, file]) => file === name)?.[0]
-    ?.toLowerCase()
-  const digest = asset.digest?.startsWith('sha256:') ? asset.digest.slice(7).toLowerCase() : null
-  // GitHub's own digest, when present, must agree with the published list.
-  if (!listed || !SHA256.test(listed) || (digest && digest !== listed)) {
-    throw new Error(`Codex ${version} has no matching checksum for ${name}`)
+  const digest = asset.digest?.match(GITHUB_SHA256_DIGEST)?.[1]?.toLowerCase()
+  if (!digest) {
+    throw new Error(`Codex ${version} has no GitHub release digest for ${name}`)
   }
   return {
     version,
     url: asset.browser_download_url,
-    archiveSha256: listed,
+    archiveSha256: digest,
     archiveBytes: asset.size,
     format: 'tar.gz',
     executables: CODEX_PACKAGE_EXECUTABLES

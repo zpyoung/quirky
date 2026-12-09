@@ -20,6 +20,7 @@ import { installFailureText, installRuntimeRelease } from './managed-runtime-rel
 
 const DEADLINE_MS = 45 * 60_000
 const AUTO_UPDATE_RETRY_MS = 60 * 60_000
+const SPARED_OLDER_RELEASES = 1
 
 export type ManagedRuntimeInstallationDeps = {
   dataDirectory: string
@@ -302,12 +303,13 @@ export class ManagedRuntimeInstallation {
     await this.reclaimOlderThan(release?.version ?? null, null)
   }
 
-  /** Keeps the release launches resolve to and the one running chats may still use. */
+  /** Keeps the release launches resolve to, the one running chats may still use, and the newest
+   *  older one, so terminals started from an earlier release keep their binary. */
   private async reclaimOlderThan(current: string | null, previous: string | null): Promise<void> {
     const keep = [current, previous].filter((version) => version !== null)
-    const failed = await reclaimRuntimeReleases(this.root, keep).catch((error: unknown) => [
-      String(error)
-    ])
+    const failed = await reclaimRuntimeReleases(this.root, keep, SPARED_OLDER_RELEASES).catch(
+      (error: unknown) => [String(error)]
+    )
     if (failed.length > 0) {
       console.warn(`[managed-runtime] old ${this.agent} releases not removed:`, failed)
     }

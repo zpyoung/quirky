@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   appendManagedAgentDirsToChildPath,
+  managedClaudeLaunchEnv,
   orUseManagedAgentCopy,
   rememberManagedAgentRelease
 } from './managed-agent-cli-registry'
@@ -29,5 +30,16 @@ describe('managed agent CLI copies', () => {
     rememberManagedAgentRelease('codex', null)
     appendManagedAgentDirsToChildPath(env)
     expect(env.QUIRKY_MANAGED_AGENT_PATH).toBeUndefined()
+  })
+
+  it('turns off Claude self-updates only for Quirky own copy', () => {
+    rememberManagedAgentRelease('claude', '/data/agent-runtimes/claude/2.1.0')
+    expect(managedClaudeLaunchEnv('/data/agent-runtimes/claude/2.1.0/claude')).toEqual({
+      DISABLE_AUTOUPDATER: '1'
+    })
+    expect(managedClaudeLaunchEnv('/usr/local/bin/claude')).toEqual({})
+    const env: Record<string, string> = { PATH: '/nonexistent-dir' }
+    appendManagedAgentDirsToChildPath(env)
+    expect(env.DISABLE_AUTOUPDATER).toBe('1')
   })
 })

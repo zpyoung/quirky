@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { isClaudeManifestSignatureValid } from './claude-manifest-signature'
 import { getMainHttpClient } from '../network/http-client'
 import type { ManagedRuntime, ManagedRuntimePin } from '../node-runtime/managed-runtime-release'
 import { followLatestRelease } from '../node-runtime/managed-runtime-latest-release'
@@ -74,7 +75,20 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
   if (!manifestResponse.ok) {
     throw new Error(`Claude ${version} manifest lookup failed (${manifestResponse.status})`)
   }
-  const manifest = manifestSchema.parse(await manifestResponse.json())
+  const manifestBytes = Buffer.from(await manifestResponse.arrayBuffer())
+  const signatureResponse = await fetch(
+    `${RELEASES}/${encodeURIComponent(version)}/manifest.json.sig`,
+    {
+      signal
+    }
+  )
+  if (
+    !signatureResponse.ok ||
+    !isClaudeManifestSignatureValid(manifestBytes, await signatureResponse.text())
+  ) {
+    throw new Error(`Claude ${version} manifest is not signed by Anthropic's release key`)
+  }
+  const manifest = manifestSchema.parse(JSON.parse(manifestBytes.toString('utf8')))
   const build = manifest.platforms[platform]
   if (manifest.version !== version || !build) {
     return null

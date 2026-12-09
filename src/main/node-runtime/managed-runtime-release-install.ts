@@ -185,7 +185,7 @@ export function installFailureText(label: string, error: unknown, deadline: Abor
     return `Installing ${label} took longer than 45 minutes. Try again.`
   }
   return isChecksumMismatch(error)
-    ? `The ${label} download did not match its pinned checksum, so nothing was installed.`
+    ? `The ${label} download did not match the SHA-256 its publisher listed for this release, so nothing was installed.`
     : message
 }
 
