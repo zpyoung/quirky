@@ -141,6 +141,22 @@ describe('BrowserClientPageCommandExecutor', () => {
     )
   })
 
+  it('refuses desktop data commands from an older server', async () => {
+    const { dependencies, executor } = createHarness()
+    const signal = new AbortController().signal
+    await executor.handle(createCommand('createPage'), signal)
+    await expect(
+      executor.handle(
+        createCommand('navigate', {
+          commandId: 'clipboard',
+          command: { type: 'automation', method: 'browser.keypress', params: { key: 'v+Cmd' } }
+        }),
+        signal
+      )
+    ).resolves.toEqual({ status: 'failed', errorCode: 'browser_client_clipboard_unsupported' })
+    expect(dependencies.executeAutomation).not.toHaveBeenCalled()
+  })
+
   it('keeps legacy-valid command identities when inventory cannot encode them', async () => {
     const { executor } = createHarness()
     const browserProfileId = '\0'.repeat(256)

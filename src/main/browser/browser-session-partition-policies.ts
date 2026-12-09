@@ -70,11 +70,6 @@ function configureBrowserSessionUserAgentPolicy(sess: Session, installExceptions
   )
 }
 
-// Why: an SSH host scripting a page must not read the desktop clipboard through it.
-function deniesRemoteCliDrivenClipboardRead(permission: string, webContentsId?: number): boolean {
-  return permission === 'clipboard-read' && isRemoteCliDrivenGuest(webContentsId)
-}
-
 /** Drop only the installer memo; retired-session guards remain fail-closed. */
 export function forgetBrowserSessionPartitionConfiguration(partition: string): void {
   configuredPartitions.delete(partition)
@@ -186,6 +181,7 @@ export async function installBrowserSessionPartitionPolicies(
     applyAppWideProxy?: boolean
     /** Off where another machine can script pages and reuse their stored file handles. */
     fileSystemAccess?: boolean
+    clipboardRead?: boolean
     userAgentExceptions?: boolean
     /** `session`: answers last until Quirky quits instead of being saved to the profile. */
     sitePermissions?: 'saved' | 'session'
@@ -230,6 +226,9 @@ export async function installBrowserSessionPartitionPolicies(
     const isAutoGranted = (permission: string): boolean =>
       isAutoGrantedBrowserSessionPermission(permission) ||
       (grantsFileSystem && permission === 'fileSystem')
+    const deniesClipboardRead = (permission: string, webContentsId?: number): boolean =>
+      permission === 'clipboard-read' &&
+      (options.clipboardRead === false || isRemoteCliDrivenGuest(webContentsId))
     const siteMemory =
       options.sitePermissions === 'session'
         ? sessionBrowserSitePermissions(partition)
@@ -261,7 +260,7 @@ export async function installBrowserSessionPartitionPolicies(
           permission,
           rawUrl
         })
-      if (deniesRemoteCliDrivenClipboardRead(permission, webContents.id)) {
+      if (deniesClipboardRead(permission, webContents.id)) {
         notifyDenied()
         callback(false)
         return
@@ -299,7 +298,7 @@ export async function installBrowserSessionPartitionPolicies(
       })
     })
     sess.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
-      if (deniesRemoteCliDrivenClipboardRead(permission, webContents?.id)) {
+      if (deniesClipboardRead(permission, webContents?.id)) {
         return false
       }
       if (allowsBrowserWebAuthnPermission(permission, details)) {

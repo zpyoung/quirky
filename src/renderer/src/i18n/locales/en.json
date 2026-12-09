@@ -17995,7 +17995,7 @@
       "BrowserCookieImportMachineNotice": {
         "clientLabel": "Browsers on this device",
         "remoteLabel": "Browsers on {{value0}}",
-        "clientNoteLocalStorage": "Imports read this device’s browsers. Cookies are stored locally.",
+        "clientNoteLocalStorage": "Imports read this device’s browsers and store cookies locally. Agents on the paired server can use your sign-ins, but cookie commands are unavailable to them.",
         "remoteNoteRemoteStorage": "Imports read browsers on {{value0}}. Cookies are stored on that machine, and a permission prompt may appear on its screen."
       },
       "native": {

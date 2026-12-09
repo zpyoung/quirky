@@ -56,7 +56,10 @@ export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
       throw new Error('browser_route_partition_profile_unavailable')
     }
     // Why: its profile ids collide with this computer's, and settings here cannot list them.
-    return installBrowserRoutePartitionPolicies(profile, partition, { sitePermissions: 'session' })
+    return installBrowserRoutePartitionPolicies(profile, partition, {
+      sitePermissions: 'session',
+      clipboardRead: false
+    })
   },
   clearPolicies: ({ partition }) => {
     browserSessionRegistry.clearRoutePartitionPolicies(partition)

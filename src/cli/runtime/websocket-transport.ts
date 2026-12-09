@@ -15,6 +15,12 @@ import {
 import type { RuntimeStatus } from '../../shared/runtime-types'
 import { isSafeTimerDelayMs, MAX_TIMER_DELAY_MS } from '../../shared/timer-delay'
 import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeRpcResponse } from './types'
+import { readRuntimeRpcStagedReply } from '../../shared/read-runtime-rpc-staged-reply'
+import {
+  RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
+  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+} from '../../shared/runtime-rpc-staged-reply'
+import { remoteRuntimeTimeoutError } from '../../shared/remote-runtime-request-frames'
 
 /**
  * What the CLI adds to the shared remote capability set. The local socket reads as an in-process
@@ -26,6 +32,11 @@ export const CLI_REMOTE_CLIENT_CAPABILITIES: readonly RuntimeCapability[] = [
   AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY
 ]
 
+const CLI_ONE_SHOT_CAPABILITIES = [
+  ...CLI_REMOTE_CLIENT_CAPABILITIES,
+  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+]
+
 export async function sendWebSocketRequest<TResult>(
   connection: PairedRuntimeConnection,
   method: string,
@@ -34,15 +45,16 @@ export async function sendWebSocketRequest<TResult>(
   envelope?: RemoteRuntimeRequestEnvelope
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
-    return await sendRemoteRuntimeRequest<TResult>(
+    const response = await sendRemoteRuntimeRequest<TResult>(
       connection,
       method,
       params,
       timeoutMs,
       envelope,
       undefined,
-      CLI_REMOTE_CLIENT_CAPABILITIES
+      CLI_ONE_SHOT_CAPABILITIES
     )
+    return await readStagedReply(connection, response, timeoutMs)
   } catch (error) {
     if (error instanceof RemoteRuntimeClientError) {
       throw new RuntimeClientError(error.code, error.message, error.data)
@@ -60,21 +72,46 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
   envelope?: RemoteRuntimeRequestEnvelope
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
-    return await sendRemoteRuntimeRequestWithStatusPreflight<TResult>(
+    const response = await sendRemoteRuntimeRequestWithStatusPreflight<TResult>(
       connection,
       method,
       params,
       timeoutMs,
       validateStatus,
       envelope,
-      CLI_REMOTE_CLIENT_CAPABILITIES
+      CLI_ONE_SHOT_CAPABILITIES
     )
+    return await readStagedReply(connection, response, timeoutMs)
   } catch (error) {
     if (error instanceof RemoteRuntimeClientError) {
       throw new RuntimeClientError(error.code, error.message, error.data)
     }
     throw error
   }
+}
+
+function readStagedReply<TResult>(
+  connection: PairedRuntimeConnection,
+  response: RuntimeRpcResponse<TResult>,
+  timeoutMs: number
+): Promise<RuntimeRpcResponse<TResult>> {
+  let deadline: number | undefined
+  return readRuntimeRpcStagedReply(response, (params) => {
+    deadline ??= performance.now() + timeoutMs
+    const remainingMs = Math.ceil(deadline - performance.now())
+    if (remainingMs <= 0) {
+      throw remoteRuntimeTimeoutError()
+    }
+    return sendRemoteRuntimeRequest(
+      connection,
+      RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
+      params,
+      remainingMs,
+      undefined,
+      undefined,
+      CLI_ONE_SHOT_CAPABILITIES
+    )
+  })
 }
 
 export type WebSocketStreamOptions = {

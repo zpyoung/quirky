@@ -408,6 +408,8 @@ describe('executeDesktopBrowserBridgeRequest', () => {
     'Super+v',
     'Shift+Insert',
     'Shift+Ins',
+    'Ins+Shift',
+    'v+Meta',
     'Control+Shift+V',
     'Alt+Meta+v'
   ])('refuses the paste chord %s', async (key) => {

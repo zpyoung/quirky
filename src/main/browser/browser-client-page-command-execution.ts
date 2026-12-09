@@ -15,6 +15,7 @@ import {
   assertCurrentBrowserClientPageRenderer
 } from './browser-client-page-command-admission'
 import { BrowserClientPageCommandError } from './browser-client-page-command-failure'
+import { browserClientPageDesktopDataRefusal } from './browser-client-page-desktop-data-refusal'
 import { sameBrowserClientPageAuthority } from './browser-client-host-command-authority'
 import type {
   BrowserClientPageLifecycleRegistry,
@@ -74,6 +75,10 @@ export async function executeBrowserClientPageAutomationCommand(
   assertBrowserClientPageCommandNotAborted(signal)
   assertCurrentBrowserClientPageRenderer(page.renderer)
   const method = event.command.method
+  const dataRefusal = browserClientPageDesktopDataRefusal(method, event.command.params)
+  if (dataRefusal) {
+    throw new BrowserClientPageCommandError(dataRefusal.code)
+  }
   if (method === 'browser.exec') {
     throw new BrowserClientPageCommandError('browser_client_exec_unsupported')
   }
