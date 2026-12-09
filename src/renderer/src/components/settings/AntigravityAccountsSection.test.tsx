@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AntigravityAccountsSection } from './AntigravityAccountsSection'
 import {
   callAntigravityAccounts,
-  refreshAntigravityAccountUsage
+  refreshAntigravityAccountUsage,
+  setAntigravityTerminalAutoSwitch
 } from '@/runtime/runtime-antigravity-accounts-client'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { AntigravityAccountState } from '../../../../shared/antigravity-account-types'
@@ -16,6 +17,7 @@ import { TooltipProvider } from '../ui/tooltip'
 vi.mock('@/runtime/runtime-antigravity-accounts-client', () => ({
   callAntigravityAccounts: vi.fn(),
   refreshAntigravityAccountUsage: vi.fn(),
+  setAntigravityTerminalAutoSwitch: vi.fn(),
   callAntigravityChatSignIn: vi.fn(),
   subscribeAntigravityChatSignIn: vi.fn()
 }))
@@ -71,6 +73,7 @@ beforeEach(() => {
   vi.mocked(callAntigravityAccounts).mockReset().mockResolvedValue(state)
   vi.mocked(callRuntimeRpc).mockReset()
   vi.mocked(refreshAntigravityAccountUsage).mockReset()
+  vi.mocked(setAntigravityTerminalAutoSwitch).mockReset()
 })
 
 afterEach(() => cleanup())
@@ -228,5 +231,20 @@ describe('native Antigravity Accounts', () => {
       '76'
     )
     expect(callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  it('reflects the owning host opt-in only after the host acknowledges it', async () => {
+    const pending = Promise.withResolvers<{ enabled: boolean }>()
+    vi.mocked(callAntigravityAccounts).mockResolvedValue({ ...state, terminalAutoSwitch: false })
+    vi.mocked(setAntigravityTerminalAutoSwitch).mockReturnValue(pending.promise)
+    render(<AntigravityAccountsSection owner={owner} target={target} label="This device" />)
+    const control = await screen.findByRole('switch', {
+      name: 'Automatically switch accounts for new terminals'
+    })
+    await userEvent.click(control)
+    expect(control).toHaveAttribute('aria-checked', 'false')
+    pending.resolve({ enabled: true })
+    await waitFor(() => expect(control).toHaveAttribute('aria-checked', 'true'))
+    expect(setAntigravityTerminalAutoSwitch).toHaveBeenCalledWith(owner, target, true)
   })
 })

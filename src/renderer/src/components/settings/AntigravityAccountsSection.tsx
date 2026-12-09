@@ -5,7 +5,8 @@ import { AgentIcon } from '@/lib/agent-catalog'
 import {
   callAntigravityAccounts,
   editAntigravityAccount,
-  refreshAntigravityAccountUsage
+  refreshAntigravityAccountUsage,
+  setAntigravityTerminalAutoSwitch
 } from '@/runtime/runtime-antigravity-accounts-client'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useManagedRuntimeInstall } from '@/runtime/use-managed-runtime-install'
@@ -17,6 +18,8 @@ import type {
 } from '../../../../shared/antigravity-account-types'
 import type { ProviderRateLimits, RateLimitState } from '../../../../shared/rate-limit-types'
 import { Button } from '../ui/button'
+import { Label } from '../ui/label'
+import { Switch } from '../ui/switch'
 import { AntigravitySavedAccountRow } from './AntigravitySavedAccountRow'
 import { ManagedRuntimeInstallRow } from '../managed-runtime/ManagedRuntimeInstallRow'
 import { antigravityChatSignInRunning } from '@/runtime/antigravity-chat-sign-in-status'
@@ -93,6 +96,7 @@ export function AntigravityAccountsSection({
       | ['List' | 'AddCurrent' | 'Usage']
       | ['Select' | 'Remove', string]
       | ['Edit', string, AntigravityAccountEdit]
+      | ['AutoSwitch', boolean]
   ) {
     if (pending.current) {
       return
@@ -146,6 +150,11 @@ export function AntigravityAccountsSection({
             authMethod: before.currentAccount.authMethod,
             limits: snapshot.rateLimits.antigravity
           })
+        }
+      } else if (action === 'AutoSwitch') {
+        const { enabled } = await setAntigravityTerminalAutoSwitch(owner, target, accountId)
+        if (mounted.current) {
+          setState((previous) => previous && { ...previous, terminalAutoSwitch: enabled })
         }
       } else {
         if (action === 'Select') {
@@ -241,6 +250,34 @@ export function AntigravityAccountsSection({
                 'The native account changed. Select a saved account again before launching agy.'
               )}
             </p>
+          )}
+          {typeof state.terminalAutoSwitch === 'boolean' && (
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="antigravity-terminal-auto-switch">
+                  {translate(
+                    'accounts.antigravity.autoSwitch',
+                    'Automatically switch accounts for new terminals'
+                  )}
+                </Label>
+                <p
+                  id="antigravity-terminal-auto-switch-description"
+                  className="text-xs text-muted-foreground"
+                >
+                  {translate(
+                    'accounts.antigravity.autoSwitchDescription',
+                    'After turning this on, refresh usage for each saved account. When both model pools are exhausted, Quirky can switch to a verified saved account on the next new agy terminal. Running terminals are not restarted.'
+                  )}
+                </p>
+              </div>
+              <Switch
+                id="antigravity-terminal-auto-switch"
+                aria-describedby="antigravity-terminal-auto-switch-description"
+                disabled={busy}
+                checked={state.terminalAutoSwitch}
+                onCheckedChange={(enabled) => void run('AutoSwitch', enabled)}
+              />
+            </div>
           )}
           <div className="flex flex-wrap items-center gap-2">
             <Button

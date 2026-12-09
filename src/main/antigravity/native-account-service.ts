@@ -14,10 +14,14 @@ import type {
   AntigravityAccountVault,
   StoredAntigravityAccount
 } from './native-account-store'
+import {
+  AntigravityAutoSwitchEvidence,
+  AntigravityAutoSwitchSuperseded
+} from './native-account-auto-switch'
 
 export type AntigravityCredentialBackend = {
   read(): Promise<AntigravityNativeCredential | null>
-  write(contents: string, expected: string | null): Promise<void>
+  write(contents: string, expected: string | null, beforeWrite?: () => void): Promise<void>
 }
 
 function matches(account: StoredAntigravityAccount, current: AntigravityNativeCredential): boolean {
@@ -30,6 +34,7 @@ function matches(account: StoredAntigravityAccount, current: AntigravityNativeCr
 export class AntigravityAccountService {
   private mutation: Promise<unknown> = Promise.resolve()
   private nativeSelectionRevision = 0
+  private readonly autoSwitchEvidence = new AntigravityAutoSwitchEvidence()
 
   constructor(
     private readonly store: AntigravityAccountStore,
@@ -72,36 +77,83 @@ export class AntigravityAccountService {
   }
 
   selectAccount(id: string): Promise<AntigravityAccountState> {
+    // A deliberate re-selection also invalidates older exhaustion evidence for this account.
+    this.nativeSelectionRevision++
+    this.autoSwitchEvidence.invalidate(id)
     return this.serialize(async () => {
+      this.autoSwitchEvidence.invalidate(id)
       const { vault, current } = await this.reconcile()
       const selected = vault.accounts.find((account) => account.id === id)
       if (!selected) {
         throw new Error('Antigravity account was not found.')
       }
-      parseAntigravityNativeCredential(selected.credentials)
-      if (!current || !matches(selected, current)) {
-        this.nativeSelectionRevision++
-        // Even a failed write can briefly change the account used by an in-flight quota read.
-        await this.backend.write(selected.credentials, current?.contents ?? null)
-      }
-      const readback = await this.backend.read()
-      if (!readback || !matches(selected, readback)) {
-        throw new Error(
-          'Antigravity account switching could not be verified; refresh before retrying.'
-        )
-      }
-      const latest = this.store.read()
-      if (!latest.accounts.some((account) => account.id === id && matches(account, readback))) {
-        throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
-      }
-      latest.selectedAccountId = id
-      this.updateSnapshot(latest, readback)
-      this.store.write(latest)
-      return this.state({ vault: latest, current: readback })
+      return this.state(await this.commitSelection(selected, current))
     })
   }
 
+  setTerminalAutoSwitch(enabled: boolean): Promise<{ enabled: boolean }> {
+    this.nativeSelectionRevision++
+    this.autoSwitchEvidence.clear()
+    return this.serialize(async () => {
+      this.autoSwitchEvidence.clear()
+      const vault = this.store.read()
+      if (enabled) {
+        vault.terminalAutoSwitch = true
+      } else {
+        delete vault.terminalAutoSwitch
+      }
+      this.store.write(vault)
+      return { enabled }
+    })
+  }
+
+  private async commitSelection(
+    selected: StoredAntigravityAccount,
+    current: AntigravityNativeCredential | null,
+    automatic?: { sourceId: string; beforeWrite: () => void }
+  ): Promise<{ vault: AntigravityAccountVault; current: AntigravityNativeCredential }> {
+    parseAntigravityNativeCredential(selected.credentials)
+    if (!current || !matches(selected, current)) {
+      if (automatic) {
+        await this.backend.write(
+          selected.credentials,
+          current?.contents ?? null,
+          automatic.beforeWrite
+        )
+      } else {
+        this.nativeSelectionRevision++
+        await this.backend.write(selected.credentials, current?.contents ?? null)
+      }
+    }
+    const readback = await this.backend.read()
+    if (!readback || !matches(selected, readback)) {
+      throw new Error(
+        'Antigravity account switching could not be verified; refresh before retrying.'
+      )
+    }
+    const latest = this.store.read()
+    if (
+      automatic &&
+      (!latest.terminalAutoSwitch || latest.selectedAccountId !== automatic.sourceId)
+    ) {
+      throw new Error(
+        'The selected Antigravity account changed during launch. Review Accounts before retrying.'
+      )
+    }
+    if (
+      !latest.accounts.some((account) => account.id === selected.id && matches(account, readback))
+    ) {
+      throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
+    }
+    latest.selectedAccountId = selected.id
+    this.updateSnapshot(latest, readback)
+    this.store.write(latest)
+    return { vault: latest, current: readback }
+  }
+
   removeAccount(id: string): Promise<AntigravityAccountState> {
+    this.nativeSelectionRevision++
+    this.autoSwitchEvidence.invalidate(id)
     return this.serialize(async () => {
       const { vault, current } = await this.reconcile()
       const account = vault.accounts.find((entry) => entry.id === id)
@@ -174,6 +226,10 @@ export class AntigravityAccountService {
       return {
         identity: state.currentAccount,
         accountId: state.activeAccountId,
+        recordSwitchReading:
+          vault.terminalAutoSwitch && state.activeAccountId && current
+            ? this.autoSwitchEvidence.begin(state.activeAccountId, current, this.now())
+            : undefined,
         revision: this.nativeSelectionRevision
       }
     })
@@ -188,6 +244,9 @@ export class AntigravityAccountService {
         throw new Error('The native account changed while reading usage. Refresh usage again.')
       }
       const account = vault.accounts.find((entry) => entry.id === before.accountId)
+      if (account && current) {
+        before.recordSwitchReading?.(limits, current)
+      }
       if (
         account &&
         limits.status === 'ok' &&
@@ -201,7 +260,8 @@ export class AntigravityAccountService {
     })
   }
 
-  prepareForLaunch(): Promise<void> {
+  prepareForLaunch(allowAutoSwitch = false): Promise<void> {
+    const revision = this.nativeSelectionRevision
     return this.serialize(async () => {
       const { vault, current } = await this.reconcile()
       if (!vault.selectedAccountId) {
@@ -212,6 +272,44 @@ export class AntigravityAccountService {
         throw new Error(
           'The native Antigravity account changed. Select the account again in Accounts before launching agy.'
         )
+      }
+      if (!allowAutoSwitch || revision !== this.nativeSelectionRevision) {
+        return
+      }
+      const next = this.autoSwitchEvidence.nextAccount(vault, selected, current, this.now())
+      if (!next) {
+        return
+      }
+      try {
+        await this.commitSelection(next, current, {
+          sourceId: selected.id,
+          beforeWrite: () => {
+            const latest = this.store.read()
+            const latestNext = this.autoSwitchEvidence.nextAccount(
+              latest,
+              selected,
+              current,
+              this.now()
+            )
+            if (
+              revision !== this.nativeSelectionRevision ||
+              latest.selectedAccountId !== selected.id ||
+              latest.accounts.find((account) => account.id === selected.id)?.credentials !==
+                current.contents ||
+              latestNext?.id !== next.id ||
+              latestNext.credentials !== next.credentials
+            ) {
+              throw new AntigravityAutoSwitchSuperseded()
+            }
+            // Invalidate other reads even if the native write does not finish.
+            this.nativeSelectionRevision++
+            this.autoSwitchEvidence.invalidate(selected.id)
+          }
+        })
+      } catch (error) {
+        if (!(error instanceof AntigravityAutoSwitchSuperseded)) {
+          throw error
+        }
       }
     })
   }
@@ -254,6 +352,7 @@ export class AntigravityAccountService {
         : null,
       selectedAccountId: vault.selectedAccountId,
       terminalAccountSettings: true,
+      terminalAutoSwitch: vault.terminalAutoSwitch === true,
       currentAccount: current
         ? {
             email: current.identity?.email ?? null,

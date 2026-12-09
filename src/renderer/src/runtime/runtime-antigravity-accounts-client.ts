@@ -7,7 +7,8 @@ import type {
 import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY,
-  ANTIGRAVITY_TERMINAL_ACCOUNT_SETTINGS_CAPABILITY
+  ANTIGRAVITY_TERMINAL_ACCOUNT_SETTINGS_CAPABILITY,
+  ANTIGRAVITY_TERMINAL_AUTO_SWITCH_CAPABILITY
 } from '../../../shared/account-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { assertRuntimeEnvironmentCapability, callRuntimeRpc } from './runtime-rpc-client'
@@ -67,6 +68,21 @@ export async function refreshAntigravityAccountUsage(
 ): Promise<AntigravityAccountUsageRefresh> {
   await assertTerminalAccountSettingsHost(owner)
   return callRuntimeRpc(owner, 'accounts.antigravityRefreshUsage', target, { timeoutMs: 55_000 })
+}
+
+export async function setAntigravityTerminalAutoSwitch(
+  owner: RuntimeClientTarget,
+  target: AntigravityAccountTarget,
+  enabled: boolean
+): Promise<{ enabled: boolean }> {
+  if (owner.kind === 'environment') {
+    await assertRuntimeEnvironmentCapability(
+      owner.environmentId,
+      ANTIGRAVITY_TERMINAL_AUTO_SWITCH_CAPABILITY,
+      'Update Quirky on this execution host to enable automatic Antigravity switching.'
+    )
+  }
+  return callRuntimeRpc(owner, 'accounts.antigravitySetTerminalAutoSwitch', { target, enabled })
 }
 
 async function assertChatSignInHost(owner: RuntimeClientTarget): Promise<void> {

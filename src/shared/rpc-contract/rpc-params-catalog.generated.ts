@@ -147,7 +147,8 @@ import {
   AntigravityAccountMutationParams,
   AntigravityAccountTargetParams,
   AntigravityChatSignInCompleteParams,
-  AntigravityChatSignInFlowParams
+  AntigravityChatSignInFlowParams,
+  AntigravityTerminalAutoSwitchParams
 } from './antigravity-accounts-params'
 import {
   AskAnswerParams,
@@ -854,6 +855,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityRefreshUsage': AntigravityAccountTargetParams,
   'accounts.antigravityRemove': AntigravityAccountMutationParams,
   'accounts.antigravitySelect': AntigravityAccountMutationParams,
+  'accounts.antigravitySetTerminalAutoSwitch': AntigravityTerminalAutoSwitchParams,
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
   'accounts.cancelClaudeSignIn': FinishClaudeSignInParams,
   'accounts.consumeCodexResetCredit': ConsumeCodexResetCreditParams,

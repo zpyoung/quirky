@@ -59,12 +59,13 @@ export function createAntigravityFileCredentialBackend(path: string): Antigravit
   }
   return {
     read,
-    async write(contents, expected) {
+    async write(contents, expected, beforeWrite) {
       parseAntigravityNativeCredential(contents)
       if ((await read())?.contents !== (expected ?? undefined)) {
         throw new Error(CONFLICT)
       }
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+      beforeWrite?.()
       writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'))
       if ((await read())?.contents !== contents) {
         throw new Error(CONFLICT)
@@ -108,7 +109,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   }
   return {
     read,
-    async write(contents, expected) {
+    async write(contents, expected, beforeWrite) {
       if ((await read())?.contents !== (expected ?? undefined)) {
         throw new Error(CONFLICT)
       }
@@ -120,9 +121,10 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
         if (native.contents !== expected) {
           throw new Error(CONFLICT)
         }
+        beforeWrite?.()
         await writeAntigravityMacOSCredential(contents)
       } else {
-        await file.write(contents, expected)
+        await file.write(contents, expected, beforeWrite)
       }
       if ((await read())?.contents !== contents) {
         throw new Error(CONFLICT)

@@ -27,6 +27,7 @@ export type AntigravityAccountState = {
   } | null
   selectedAccountId: string | null
   terminalAccountSettings?: true
+  terminalAutoSwitch?: boolean
 }
 
 export type AntigravityAccountEdit =

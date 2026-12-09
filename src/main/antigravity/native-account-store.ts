@@ -10,6 +10,7 @@ export type StoredAntigravityAccount = AntigravityAccountSummary & { credentials
 export type AntigravityAccountVault = {
   accounts: StoredAntigravityAccount[]
   selectedAccountId: string | null
+  terminalAutoSwitch?: boolean
 }
 export type AntigravityAccountStore = {
   read(): AntigravityAccountVault
@@ -114,7 +115,11 @@ export function createEncryptedAntigravityAccountStore(path: string): Antigravit
             ...(usage?.success ? { usage: usage.data } : {})
           }
         })
-        return { accounts, selectedAccountId: value.selectedAccountId }
+        return {
+          accounts,
+          selectedAccountId: value.selectedAccountId,
+          ...(value.terminalAutoSwitch === true ? { terminalAutoSwitch: true } : {})
+        }
       } catch {
         throw new Error(
           'Antigravity account snapshots could not be read; the existing vault was preserved.'

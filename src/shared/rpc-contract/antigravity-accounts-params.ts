@@ -21,6 +21,11 @@ export const AntigravityAccountEditParams = AntigravityAccountMutationParams.ext
   ])
 })
 
+export const AntigravityTerminalAutoSwitchParams = z.strictObject({
+  target: AntigravityAccountTargetParams,
+  enabled: z.boolean()
+})
+
 export const AntigravityChatSignInFlowParams = z.strictObject({
   flowId: z.string().min(1).max(64)
 })

@@ -5,6 +5,8 @@ export const CLAUDE_SIGN_IN_RUNTIME_CAPABILITY = 'accounts.claude-sign-in.v1' as
 export const ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY = 'accounts.antigravity-native.v1' as const
 export const ANTIGRAVITY_TERMINAL_ACCOUNT_SETTINGS_CAPABILITY =
   'accounts.antigravity-terminal-settings.v1' as const
+export const ANTIGRAVITY_TERMINAL_AUTO_SWITCH_CAPABILITY =
+  'accounts.antigravity-terminal-auto-switch.v1' as const
 // Why separate: a host that serves the terminal accounts may predate the chat sign-in's methods.
 export const ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY =
   'accounts.antigravity-chat-sign-in.v1' as const
@@ -17,6 +19,7 @@ export const ACCOUNT_RUNTIME_CAPABILITIES = [
   CLAUDE_SIGN_IN_RUNTIME_CAPABILITY,
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   ANTIGRAVITY_TERMINAL_ACCOUNT_SETTINGS_CAPABILITY,
+  ANTIGRAVITY_TERMINAL_AUTO_SWITCH_CAPABILITY,
   ANTIGRAVITY_CHAT_SIGN_IN_RUNTIME_CAPABILITY,
   DATA_ACCOUNT_RUNTIME_CAPABILITY,
   CODEX_RESET_CREDIT_RUNTIME_CAPABILITY,

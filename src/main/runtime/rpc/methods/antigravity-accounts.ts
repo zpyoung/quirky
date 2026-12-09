@@ -6,7 +6,8 @@ import {
   AntigravityAccountMutationParams,
   AntigravityAccountTargetParams,
   AntigravityChatSignInCompleteParams,
-  AntigravityChatSignInFlowParams
+  AntigravityChatSignInFlowParams,
+  AntigravityTerminalAutoSwitchParams
 } from '../../../../shared/rpc-contract/antigravity-accounts-params'
 import { getAntigravityAccountService } from '../../../antigravity/native-account-host'
 import { usesAntigravityHostCredentialAuthority } from '../../../antigravity/native-credential-backend'
@@ -78,6 +79,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       return service.refreshUsage(() =>
         fetchAntigravityRateLimits({
           force: true,
+          captureSwitchQuota: true,
           resolveEnvironment: async () => env,
           networkProxySettings: settings
         })
@@ -90,6 +92,13 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     params: AntigravityAccountMutationParams,
     handler: async ({ target, accountId }) =>
       getAntigravityAccountService(target).removeAccount(accountId)
+  }),
+  defineMethod({
+    name: 'accounts.antigravitySetTerminalAutoSwitch',
+    permission: 'accounts-admin',
+    params: AntigravityTerminalAutoSwitchParams,
+    handler: async ({ target, enabled }) =>
+      getAntigravityAccountService(target).setTerminalAutoSwitch(enabled)
   }),
   // The sign-in runs on this execution host, whichever client asks, as its chats do.
   defineMethod({

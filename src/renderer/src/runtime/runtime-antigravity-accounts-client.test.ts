@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   callAntigravityAccounts,
   editAntigravityAccount,
-  refreshAntigravityAccountUsage
+  refreshAntigravityAccountUsage,
+  setAntigravityTerminalAutoSwitch
 } from './runtime-antigravity-accounts-client'
 import { assertRuntimeEnvironmentCapability, callRuntimeRpc } from './runtime-rpc-client'
 
@@ -93,6 +94,7 @@ describe('Antigravity account execution-host routing', () => {
       })
     ).rejects.toThrow('old host')
     await expect(refreshAntigravityAccountUsage(owner, target)).rejects.toThrow('old host')
+    await expect(setAntigravityTerminalAutoSwitch(owner, target, true)).rejects.toThrow('old host')
     expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 })

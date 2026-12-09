@@ -21009,6 +21009,8 @@
       "changed": "The native account changed. Select a saved account again before launching agy.",
       "save": "Save current account",
       "refresh": "Refresh accounts",
+      "autoSwitch": "Automatically switch accounts for new terminals",
+      "autoSwitchDescription": "After turning this on, refresh usage for each saved account. When both model pools are exhausted, Quirky can switch to a verified saved account on the next new agy terminal. Running terminals are not restarted.",
       "usage": "Refresh usage",
       "working": "Updating account",
       "usageReading": "Session: {{session}} · Weekly: {{weekly}}",
