@@ -60,6 +60,8 @@ export type OpenWorkspaceBrowserTabRequest = {
   selectWorktree?: boolean
   expectedRuntimeEnvironmentId?: string
   expectedSshConnectionId?: string
+  /** Keep an existing desktop provider, only after matching the asserted source owner. */
+  allowClientBrowserFallback?: boolean
   /** Override placement for links whose pane explicitly requires server ownership. */
   placementPreference?: BrowserClientHostPlacementPreference
 }
@@ -159,7 +161,8 @@ export async function openWorkspaceBrowserTab(
       availability,
       route,
       request.workspaceId,
-      expectedEnvironmentId
+      expectedEnvironmentId,
+      request.allowClientBrowserFallback
     )
   const sshDeploymentClientRoute =
     expectedEnvironmentId !== null &&
@@ -181,7 +184,8 @@ export async function openWorkspaceBrowserTab(
       availability,
       route,
       request.workspaceId,
-      expectedSshConnectionId
+      expectedSshConnectionId,
+      request.allowClientBrowserFallback
     )
   ) {
     throw openFailure(presentation.error, 'asserted SSH connection cannot provide this browser')
@@ -202,11 +206,11 @@ export async function openWorkspaceBrowserTab(
       `host ${route.executionHostId} does not own runtime ${environmentId}`
     )
   }
-  // An asserted runtime owns links opened from remote panes; provider policy may describe the
-  // viewing client's generic browser surface rather than that pane's execution host. The one
-  // exception is an SSH-deployed server, whose links this desktop hosts on the SSH route.
+  // Preserve desktop-provider behavior only for opted-in sources and SSH-deployed servers.
   if (
-    (expectedEnvironmentId === null || sshDeploymentClientRoute) &&
+    (expectedEnvironmentId === null ||
+      sshDeploymentClientRoute ||
+      (request.allowClientBrowserFallback && runtimeOwnerRoute)) &&
     availability.provider === 'local-client'
   ) {
     const localHostId = host && host.kind !== 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID

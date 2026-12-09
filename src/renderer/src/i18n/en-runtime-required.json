@@ -3025,6 +3025,9 @@
     "hooks": {
       "ipc": {
         "events": {
+          "browserStateIpcBridge": {
+            "docPreviewLinkFailed": "Could not open this link in Quirky Browser."
+          },
           "os": {
             "markdown": {
               "file": {

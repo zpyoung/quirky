@@ -1,6 +1,7 @@
 import {
   DOC_PREVIEW_EXTERNAL_LINK_CHANNEL,
-  parseDocPreviewUrl
+  parseDocPreviewUrl,
+  type DocPreviewExternalLink
 } from '../../shared/doc-preview-scheme'
 import { normalizeExternalBrowserUrl } from '../../shared/browser-url'
 import { enforceBrowserRouteWebRtcPolicy } from './browser-route-webrtc-policy'
@@ -9,7 +10,7 @@ import { getDocPreviewGrant } from './doc-preview-grant-registry'
 /** The trusted renderer hosting the preview: the sink for link reports and the only sender allowed to drive tools on it. */
 type PreviewHostRenderer = {
   id: number
-  send: (channel: string, payload: { url: string }) => void
+  send: (channel: string, payload: DocPreviewExternalLink) => void
 }
 
 type PreviewGuestRegistration = {
@@ -218,12 +219,12 @@ function isWebUrl(url: string): boolean {
   return url.startsWith('http://') || url.startsWith('https://')
 }
 
-/**
- * The only way a URL leaves a preview. Every condition is load-bearing: the isolated preload must
- * report a trusted anchor click, the sender must be a live preview guest still bound to a grant,
- * and the target must be the web. Anything else is dropped without a trace the document can observe.
- */
-export function reportDocPreviewLinkClick(sender: Electron.WebContents, rawUrl: string): void {
+// Preload reports trusted anchor clicks; require a known sender, live grant and web URL.
+export function reportDocPreviewLinkClick(
+  sender: Electron.WebContents,
+  rawUrl: string,
+  rawModifiers?: unknown
+): void {
   const registration = previewGuests.get(sender)
   if (!registration) {
     return
@@ -236,5 +237,14 @@ export function reportDocPreviewLinkClick(sender: Electron.WebContents, rawUrl: 
   if (!externalUrl || !isWebUrl(externalUrl)) {
     return
   }
-  registration.host.send(DOC_PREVIEW_EXTERNAL_LINK_CHANNEL, { url: externalUrl })
+  const modifiers = typeof rawModifiers === 'object' && rawModifiers !== null ? rawModifiers : {}
+  registration.host.send(DOC_PREVIEW_EXTERNAL_LINK_CHANNEL, {
+    url: externalUrl,
+    grantId: boundGrantId,
+    modifiers: {
+      metaKey: 'metaKey' in modifiers && modifiers.metaKey === true,
+      ctrlKey: 'ctrlKey' in modifiers && modifiers.ctrlKey === true,
+      shiftKey: 'shiftKey' in modifiers && modifiers.shiftKey === true
+    }
+  })
 }
