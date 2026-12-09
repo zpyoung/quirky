@@ -68,10 +68,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       }
       return await this.dispatcher.dispatch(request, {
         signal:
-          longPoll ||
-          awaitsApproval ||
-          request.method === 'linear.commentEdit' ||
-          request.method === 'linear.commentDelete'
+          longPoll || awaitsApproval || request.method.startsWith('linear.')
             ? context?.signal
             : undefined,
         callerScope
