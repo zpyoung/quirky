@@ -1,6 +1,7 @@
 import type { BrowserScreencastResult } from '../../../shared/runtime-types'
 import type {
   BrowserScreencastFrameBudget,
+  BrowserScreencastLane,
   BrowserScreencastSession,
   BrowserScreencastViewport
 } from '../../browser/browser-screencast-stream-types'
@@ -31,8 +32,7 @@ export type BrowserScreencastParams = {
 export type BrowserScreencastStartResult = {
   subscriptionId: string
   ready: Extract<BrowserScreencastResult, { type: 'ready' }>
-  // Shared-page budget ownership must not leak through subscriber handles.
-  session: Omit<BrowserScreencastSession, 'updateFrameBudget'>
+  session: Pick<BrowserScreencastSession, 'done' | 'stop' | 'updateViewport'>
   // Why: callers gate frames until they have emitted `ready`, and the snapshot captured
   // for a joining subscriber lands inside that window. This replays it once the gate opens.
   flushPendingFrame: () => void
@@ -46,6 +46,7 @@ export type ActiveBrowserScreencastSubscriber = {
   resolveDone: () => void
   viewport: BrowserScreencastViewport
   budget: BrowserScreencastFrameBudget
+  lane: ActiveBrowserScreencastLane
   pendingFrame: Uint8Array<ArrayBufferLike> | null
   pendingFrameRetry: ReturnType<typeof setTimeout> | null
   // Why: identifies the viewer across reconnects, which the RPC connectionId cannot — a new
@@ -64,7 +65,17 @@ export type ActiveBrowserScreencastPage = {
   stopping: boolean
   subscribers: Map<string, ActiveBrowserScreencastSubscriber>
   viewportOwnerSubscriptionId: string | null
-  appliedBudget: BrowserScreencastFrameBudget
+  lanes: ActiveBrowserScreencastLane[]
   stopContextMenuWatch?: () => void
+}
+
+export type ScreencastLaneFrames = {
+  subscriptionIds: Set<string>
   lastFrame: Uint8Array<ArrayBufferLike> | null
+}
+
+export type ActiveBrowserScreencastLane = {
+  opened: Promise<BrowserScreencastLane>
+  frames: ScreencastLaneFrames
+  appliedBudget: BrowserScreencastFrameBudget
 }

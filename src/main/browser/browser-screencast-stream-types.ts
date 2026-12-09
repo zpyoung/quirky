@@ -32,11 +32,20 @@ export type BrowserScreencastFrameBudget = Pick<
   'quality' | 'maxWidth' | 'maxHeight' | 'everyNthFrame' | 'minFrameIntervalMs'
 >
 
+export type BrowserScreencastLane = {
+  stop: () => void
+  updateFrameBudget: (budget: BrowserScreencastFrameBudget) => Promise<void>
+}
+
 export type BrowserScreencastSession = {
   stop: () => void
   done: Promise<void>
   updateViewport: (viewport: BrowserScreencastViewport) => Promise<void>
-  updateFrameBudget: (budget: BrowserScreencastFrameBudget) => Promise<void>
+  firstLane: BrowserScreencastLane
+  openLane: (
+    budget: BrowserScreencastFrameBudget,
+    onFrame: BrowserScreencastOptions['onFrame']
+  ) => Promise<BrowserScreencastLane>
 }
 
 export type BrowserScreencastEvent =

@@ -1,7 +1,5 @@
 import { Buffer } from 'node:buffer'
-import type { WebContents } from 'electron'
 import type { BrowserScreencastFrameMetadata } from '../../shared/browser-screencast-protocol'
-import { sendDebuggerCommand } from './browser-screencast-debugger-command'
 import { enrichFrameMetadata, readFrameMetadata } from './browser-screencast-frame-metadata'
 import { readBrowserScreencastImageSize } from './browser-screencast-image-size'
 import type {
@@ -11,8 +9,7 @@ import type {
 import { isLiveFrameCompatibleWithViewport } from './browser-screencast-viewport-fit'
 import type { BrowserJavaScriptDialog } from '../../shared/browser-javascript-dialog'
 
-type BrowserScreencastMessageHandlerDeps = {
-  dbg: WebContents['debugger']
+type BrowserScreencastFrameHandlerDeps = {
   options: BrowserScreencastOptions
   isClosed: () => boolean
   isStopping: () => boolean
@@ -25,59 +22,19 @@ type BrowserScreencastMessageHandlerDeps = {
   bumpSnapshotGeneration: () => void
   /** True when the frame showed the guest at a size the stream must re-emulate for, so it is stale. */
   observeGuestViewSize: (metadata: BrowserScreencastFrameMetadata) => boolean
-  /** The page's dialog Quirky still holds; a CDP close can be a second frame's turned-away one. */
-  openDialog: () => BrowserJavaScriptDialog | null
 }
 
-export function createBrowserScreencastMessageHandler(
-  deps: BrowserScreencastMessageHandlerDeps
-): (event: unknown, method: string, params: unknown) => void {
-  const { dbg, options, isClosed, isStopping, queueFrame, ackScreencastFrame } = deps
+export function createBrowserScreencastFrameHandler(
+  deps: BrowserScreencastFrameHandlerDeps
+): (params: unknown) => void {
+  const { options, isClosed, isStopping, queueFrame, ackScreencastFrame } = deps
   const { isDuplicateRawLiveFrame, paceDuplicateAck } = deps
   const { scheduleNavigationFrameCapture, clearNavigationCaptureTimer, bumpSnapshotGeneration } =
     deps
-  const { observeGuestViewSize, openDialog } = deps
+  const { observeGuestViewSize } = deps
 
-  return (_event: unknown, method: string, params: unknown): void => {
+  return (params: unknown): void => {
     if (isClosed()) {
-      return
-    }
-    if (isStopping() && method !== 'Page.screencastFrame') {
-      return
-    }
-    if (method === 'Page.javascriptDialogOpening') {
-      const payload =
-        params && typeof params === 'object' ? (params as Record<string, unknown>) : {}
-      options.onEvent?.({
-        type: 'dialog',
-        dialogType: typeof payload.type === 'string' ? payload.type : 'alert',
-        message: typeof payload.message === 'string' ? payload.message : 'Browser dialog'
-      })
-      return
-    }
-    if (method === 'Page.javascriptDialogClosed') {
-      const open = openDialog()
-      options.onEvent?.(
-        open
-          ? { type: 'dialog', dialogType: open.type, message: open.message }
-          : { type: 'dialogClosed' }
-      )
-      return
-    }
-    if (method === 'Page.frameNavigated') {
-      const payload =
-        params && typeof params === 'object' ? (params as Record<string, unknown>) : {}
-      const frame = payload.frame && typeof payload.frame === 'object' ? payload.frame : null
-      if (!frame || !('parentId' in frame)) {
-        scheduleNavigationFrameCapture()
-      }
-      return
-    }
-    if (method === 'Page.loadEventFired') {
-      scheduleNavigationFrameCapture()
-      return
-    }
-    if (method !== 'Page.screencastFrame') {
       return
     }
     const payload = params && typeof params === 'object' ? (params as Record<string, unknown>) : {}
@@ -89,12 +46,8 @@ export function createBrowserScreencastMessageHandler(
     if (sessionId === null) {
       return
     }
-    if (!data) {
+    if (!data || isStopping()) {
       ackScreencastFrame(sessionId)
-      return
-    }
-    if (isStopping()) {
-      void sendDebuggerCommand(dbg, 'Page.screencastFrameAck', { sessionId }).catch(() => {})
       return
     }
 
@@ -135,6 +88,53 @@ export function createBrowserScreencastMessageHandler(
       })
     } catch {
       ackScreencastFrame(sessionId)
+    }
+  }
+}
+
+export function createBrowserScreencastPageEventHandler(deps: {
+  options: Pick<BrowserScreencastOptions, 'onEvent'>
+  isClosed: () => boolean
+  isStopping: () => boolean
+  scheduleNavigationFrameCapture: () => void
+  openDialog: () => BrowserJavaScriptDialog | null
+}): (method: string, params: unknown) => void {
+  const { options, isClosed, isStopping, scheduleNavigationFrameCapture, openDialog } = deps
+  return (method, params) => {
+    if (isClosed() || isStopping()) {
+      return
+    }
+    if (method === 'Page.javascriptDialogOpening') {
+      const payload =
+        params && typeof params === 'object' ? (params as Record<string, unknown>) : {}
+      options.onEvent?.({
+        type: 'dialog',
+        dialogType: typeof payload.type === 'string' ? payload.type : 'alert',
+        message: typeof payload.message === 'string' ? payload.message : 'Browser dialog'
+      })
+      return
+    }
+    if (method === 'Page.javascriptDialogClosed') {
+      const open = openDialog()
+      options.onEvent?.(
+        open
+          ? { type: 'dialog', dialogType: open.type, message: open.message }
+          : { type: 'dialogClosed' }
+      )
+      return
+    }
+    if (method === 'Page.frameNavigated') {
+      const payload =
+        params && typeof params === 'object' ? (params as Record<string, unknown>) : {}
+      const frame = payload.frame && typeof payload.frame === 'object' ? payload.frame : null
+      if (!frame || !('parentId' in frame)) {
+        scheduleNavigationFrameCapture()
+      }
+      return
+    }
+    if (method === 'Page.loadEventFired') {
+      scheduleNavigationFrameCapture()
+      return
     }
   }
 }

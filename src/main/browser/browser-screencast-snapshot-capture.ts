@@ -22,6 +22,7 @@ type BrowserScreencastSnapshotCaptureDeps = {
   getSeq: () => number
   queueFrame: (frame: PendingScreencastFrame) => void
   applyDeviceMetricsOverride: () => Promise<void>
+  enqueue: (work: () => Promise<void>) => Promise<void>
 }
 
 export type BrowserScreencastSnapshotCapture = {
@@ -58,7 +59,7 @@ export function createBrowserScreencastSnapshotCapture(
     // screencast frame, leaving mobile on the previous page image.
     navigationCaptureTimer = setTimeout(() => {
       navigationCaptureTimer = null
-      void emitSnapshotFrame(false, generation)
+      void deps.enqueue(() => emitSnapshotFrame(false, generation)).catch(() => {})
     }, 250)
   }
 

@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import { withTimeout } from '../../shared/promise-timeout-fallback'
 
 // Why: Quirky attaches its own CDP sessions to a guest's cross-site frames to deliver agent input
 // there (see guest-focused-frame-route.ts). This file owns those sessions: one per frame target,
@@ -14,12 +15,15 @@ export type GuestSessionCdpSender = (
 const PAGE_PROBE_TIMEOUT_MS = 500
 // Why: the target list changes only when frames come and go; one lookup serves a burst of keys.
 const TARGET_LIST_TTL_MS = 1_000
+const PAGE_SESSION_ATTACH_TIMEOUT_MS = 8_000
+const PAGE_SESSION_ATTACH_TIMED_OUT = Symbol('page-session-attach-timed-out')
 
 type FrameSessions = {
   sessionIdByTargetId: Map<string, string>
   ownedSessionIds: Set<string>
   emulatedSessionIds: Set<string>
   attachByTargetId: Map<string, Promise<string | null>>
+  pendingPageAttaches: Map<string, number>
   crossSiteTargets: { ids: Set<string>; at: number } | null
 }
 
@@ -33,6 +37,7 @@ function frameSessionsFor(webContents: WebContents): FrameSessions {
       ownedSessionIds: new Set(),
       emulatedSessionIds: new Set(),
       attachByTargetId: new Map(),
+      pendingPageAttaches: new Map(),
       crossSiteTargets: null
     }
     frameSessionsByGuest.set(webContents, sessions)
@@ -109,7 +114,11 @@ export function isQuirkyFrameSessionTraffic(
     sessions.ownedSessionIds.delete(eventSessionId)
   }
   // Why: Chromium reports Quirky's attach before answering it, while the attach is still in flight.
-  return owned || (targetId !== null && sessions.attachByTargetId.has(targetId))
+  return (
+    owned ||
+    (targetId !== null &&
+      (sessions.attachByTargetId.has(targetId) || sessions.pendingPageAttaches.has(targetId)))
+  )
 }
 
 export function forgetFrameSession(webContents: WebContents, sessionId: string): void {
@@ -211,4 +220,75 @@ export async function sendFrameSessionInput(
     }
   }
   return await send(method, params, sessionId)
+}
+
+export async function attachQuirkyPageSession(
+  webContents: WebContents,
+  send: GuestSessionCdpSender
+): Promise<string> {
+  const info = await withTimeout(
+    send('Target.getTargetInfo', {}),
+    PAGE_SESSION_ATTACH_TIMEOUT_MS,
+    null
+  )
+  const targetId = readString(readRecord(info, 'targetInfo'), 'targetId')
+  if (!targetId) {
+    throw new Error('The page has no CDP target.')
+  }
+  const sessions = frameSessionsFor(webContents)
+  // Chromium emits the attach event before answering the command.
+  sessions.pendingPageAttaches.set(targetId, (sessions.pendingPageAttaches.get(targetId) ?? 0) + 1)
+  const attaching = send('Target.attachToTarget', { targetId, flatten: true })
+    .then((result) => {
+      const sessionId = readString(
+        result !== null && typeof result === 'object'
+          ? Object.fromEntries(Object.entries(result))
+          : null,
+        'sessionId'
+      )
+      if (sessionId) {
+        sessions.ownedSessionIds.add(sessionId)
+      }
+      return sessionId
+    })
+    .catch(() => null)
+    .finally(() => {
+      const count = sessions.pendingPageAttaches.get(targetId) ?? 0
+      if (count <= 1) {
+        sessions.pendingPageAttaches.delete(targetId)
+      } else {
+        sessions.pendingPageAttaches.set(targetId, count - 1)
+      }
+    })
+  const sessionId = await withTimeout<string | null | typeof PAGE_SESSION_ATTACH_TIMED_OUT>(
+    attaching,
+    PAGE_SESSION_ATTACH_TIMEOUT_MS,
+    PAGE_SESSION_ATTACH_TIMED_OUT
+  )
+  if (sessionId === PAGE_SESSION_ATTACH_TIMED_OUT) {
+    void attaching.then((late) => {
+      if (late) {
+        return detachQuirkyPageSession(webContents, send, late)
+      }
+      return undefined
+    })
+    throw new Error('Timed out opening another CDP session for the page.')
+  }
+  if (!sessionId) {
+    throw new Error('The page refused another CDP session.')
+  }
+  return sessionId
+}
+
+export function releaseQuirkyPageSession(webContents: WebContents, sessionId: string): void {
+  frameSessionsByGuest.get(webContents)?.ownedSessionIds.delete(sessionId)
+}
+
+export async function detachQuirkyPageSession(
+  webContents: WebContents,
+  send: GuestSessionCdpSender,
+  sessionId: string
+): Promise<void> {
+  await send('Target.detachFromTarget', { sessionId }).catch(() => {})
+  releaseQuirkyPageSession(webContents, sessionId)
 }

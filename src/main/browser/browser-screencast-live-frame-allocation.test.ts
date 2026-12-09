@@ -2,16 +2,14 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { Debugger } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 import {
   decodeBrowserScreencastFrame,
   type BrowserScreencastFormat
 } from '../../shared/browser-screencast-protocol'
-import { createBrowserScreencastMessageHandler } from './browser-screencast-cdp-events'
+import { createBrowserScreencastFrameHandler } from './browser-screencast-cdp-events'
 import { createBrowserScreencastFramePacer } from './browser-screencast-frame-pacer'
 import type { BrowserScreencastOptions } from './browser-screencast-stream-types'
-import { createMockScreencastWebContents } from './browser-screencast-web-contents-test-double'
 
 function digest(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
@@ -23,17 +21,11 @@ function createLiveFrameRoute(
   minFrameIntervalMs = 0
 ) {
   const acknowledgements: number[] = []
-  const dbg: Debugger = Object.assign(createMockScreencastWebContents().debugger, {
-    isAttached: () => false,
-    attach: () => {},
-    detach: () => {},
-    sendCommand: async (method: string, params?: Record<string, unknown>) => {
-      if (method === 'Page.screencastFrameAck' && typeof params?.sessionId === 'number') {
-        acknowledgements.push(params.sessionId)
-      }
-      return {}
+  const sendCommand = async (method: string, params: Record<string, unknown>): Promise<void> => {
+    if (method === 'Page.screencastFrameAck' && typeof params.sessionId === 'number') {
+      acknowledgements.push(params.sessionId)
     }
-  })
+  }
   const options: BrowserScreencastOptions = {
     format,
     quality: 70,
@@ -46,14 +38,13 @@ function createLiveFrameRoute(
   const isClosed = () => false
   const isStopping = () => false
   const pacer = createBrowserScreencastFramePacer({
-    dbg,
+    sendCommand,
     options,
     isClosed,
     isStopping,
     readZoomFactor: () => 1
   })
-  const handler = createBrowserScreencastMessageHandler({
-    dbg,
+  const handler = createBrowserScreencastFrameHandler({
     options,
     isClosed,
     isStopping,
@@ -64,14 +55,13 @@ function createLiveFrameRoute(
     scheduleNavigationFrameCapture: () => {},
     clearNavigationCaptureTimer: () => {},
     bumpSnapshotGeneration: () => {},
-    observeGuestViewSize: () => false,
-    openDialog: () => null
+    observeGuestViewSize: () => false
   })
   return {
     pacer,
     acknowledgements,
     emit: (data: string, sessionId: number, scrollOffsetY?: number) =>
-      handler({}, 'Page.screencastFrame', {
+      handler({
         data,
         sessionId,
         metadata: { timestamp: sessionId, scrollOffsetY }
