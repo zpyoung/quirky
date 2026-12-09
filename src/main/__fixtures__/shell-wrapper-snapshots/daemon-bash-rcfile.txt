@@ -403,8 +403,6 @@ __quirky_finish_legacy_prompt_dispatch() {
       eval "$__quirky_suffix_part"
     done
   fi
-  trap '__quirky_osc133_preexec' DEBUG
-  unset __quirky_in_legacy_prompt_wrapper
 }
 __quirky_normalize_prompt_command() {
   [[ -z "${__quirky_prompt_command_normalized:-}" ]] || return 0
@@ -426,7 +424,8 @@ __quirky_normalize_prompt_command() {
     __quirky_prompt_status_variable="__quirky_prompt_status_$$"
     __quirky_prompt_status_capture_command="$__quirky_prompt_status_variable=\$?"
     __quirky_prompt_status_value="\${$__quirky_prompt_status_variable}"
-    PROMPT_COMMAND="$__quirky_prompt_status_capture_command; __quirky_prompt_status=$__quirky_prompt_status_value"'; __quirky_prompt_had_functrace=""; if [[ -o functrace ]]; then __quirky_prompt_had_functrace=1; set +T; fi; __quirky_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__quirky_prompt_had_functrace" ]] || set -T; unset __quirky_prompt_had_functrace; __quirky_run_prompt_command_array; __quirky_finish_legacy_prompt_dispatch'
+    # Why: a changed DEBUG trap misses the capture command, and bash <= 4.3 reverts traps set in functions.
+    PROMPT_COMMAND="$__quirky_prompt_status_capture_command; __quirky_in_legacy_prompt_wrapper=1; __quirky_prompt_status=$__quirky_prompt_status_value"'; __quirky_prompt_had_functrace=""; if [[ -o functrace ]]; then __quirky_prompt_had_functrace=1; set +T; fi; __quirky_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__quirky_prompt_had_functrace" ]] || set -T; unset __quirky_prompt_had_functrace; __quirky_run_prompt_command_array; __quirky_finish_legacy_prompt_dispatch; trap __quirky_osc133_preexec DEBUG; unset __quirky_in_legacy_prompt_wrapper'
   fi
 }
 __quirky_prepend_prompt_command() {
