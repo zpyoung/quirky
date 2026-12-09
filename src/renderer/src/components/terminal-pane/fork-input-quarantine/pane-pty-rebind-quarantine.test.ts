@@ -34,6 +34,7 @@ function buildSession(initialIncarnationId: string | null): ConnectPanePtySessio
     transport,
     disposed: false,
     remotePtyIncarnationId: initialIncarnationId,
+    noteBoundProcessIncarnation: vi.fn(),
     canAdoptCapturedDirectSshRetryPty: () => true,
     claimCapturedDirectSshRetryPty: () => true
   }
