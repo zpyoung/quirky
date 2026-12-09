@@ -55,6 +55,6 @@ export type RuntimeBrowserCommandHost = {
   notifyHeadlessBrowserSessionTabsChanged?(worktreeId: string): void
   /** True when a runtime-owned session row for that page existed and was retired. */
   retireRuntimeOwnedBrowserSessionTab?(worktreeId: string, browserPageId: string): boolean | void
-  /** Saved browser tabs on a host with no window; their writes and starts do nothing with one. */
-  serveBrowserTabs?: Pick<ServeBrowserTabs, 'opened' | 'start'>
+  /** Saved tabs on a host with no window; opened and start do nothing with one, hasStartable reads them either way. */
+  serveBrowserTabs?: Pick<ServeBrowserTabs, 'opened' | 'start' | 'hasStartable'>
 }
