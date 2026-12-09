@@ -40,6 +40,7 @@ import {
   type EditorSaveResult,
   type EditorSaveTrigger
 } from './editor-save-disk-precondition'
+import { editorFormatOnSave } from './editor-format-on-save'
 import { withEditorFileWriteLock } from './editor-file-write-lock'
 import {
   editorSaveWriterView,
@@ -141,7 +142,17 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (!isDirty && request.requestedDirty && trigger !== 'overwrite') {
       return nothingToWrite
     }
-    const contentToSave = store.getState().editorDrafts[fileId] ?? request.fallbackContent
+    const worktree = liveFile.worktreeId
+      ? findWorktreeById(state.worktreesByRepo ?? {}, liveFile.worktreeId)
+      : null
+    const fileContext = getEditorFileOperationContext(state, liveFile, worktree?.path ?? null)
+    const buffered = store.getState().editorDrafts[fileId] ?? request.fallbackContent
+    const formatted = editorFormatOnSave(store, liveFile, fileContext, trigger, buffered, () => {
+      if (discarded()) {
+        throw new EditorSaveDiscardedError()
+      }
+    })
+    const contentToSave = formatted ? await formatted : buffered
     if (
       trigger === 'autosave' &&
       hasPendingEditorBufferChange(store.getState(), fileId) &&
@@ -149,10 +160,6 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     ) {
       return 'failed'
     }
-    const worktree = liveFile.worktreeId
-      ? findWorktreeById(state.worktreesByRepo ?? {}, liveFile.worktreeId)
-      : null
-    const fileContext = getEditorFileOperationContext(state, liveFile, worktree?.path ?? null)
     const connectionId = fileContext.connectionId
     const precondition = editorSavePrecondition(liveFile, trigger)
     if (precondition.kind === 'blocked') {

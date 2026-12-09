@@ -60,7 +60,11 @@ function replaceModelContent(
     return
   }
   const fullRange = model.getFullModelRange()
+  const viewState = mode === 'undoable' ? editorInstance.saveViewState() : null
   applyModelEdit(editorInstance, model, { range: fullRange, text: content }, mode, withUndoStops)
+  if (viewState) {
+    editorInstance.restoreViewState(viewState)
+  }
 }
 
 /**

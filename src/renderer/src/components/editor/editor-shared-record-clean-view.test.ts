@@ -87,6 +87,8 @@ function openSharedMarkdown() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: content sync only calls getModel and pushUndoStop.
   const editorA = {
     getModel: () => model,
+    saveViewState: () => null,
+    restoreViewState: () => {},
     pushUndoStop: () => true
   } as unknown as editor.IStandaloneCodeEditor
   const contentRef = { current: viewText(a.id) }
