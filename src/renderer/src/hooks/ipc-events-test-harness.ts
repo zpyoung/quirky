@@ -254,7 +254,8 @@ export async function loadIpcEventsHarness(
           }
         }),
         mobile: createApiNamespaceStub({
-          consumePendingUnpairedDeviceAuthFailure: () => Promise.resolve(false)
+          consumePendingUnpairedDeviceAuthFailure: () => Promise.resolve(false),
+          consumePendingPairingNotifications: () => Promise.resolve([])
         })
       },
       { get: (target, prop: string) => target[prop] ?? createApiNamespaceStub() }
