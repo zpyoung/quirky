@@ -1,5 +1,5 @@
 import {
-  cleanGeneratedCommitMessage,
+  cleanGeneratedText,
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail
 } from '../../shared/commit-message-prompt'
@@ -51,6 +51,7 @@ export function finalizeFromAgentOutput(args: {
   emptyResultName: string
   includeLocalMacDnsHint?: boolean
   includeStdoutDetail?: boolean
+  outputShape?: 'git' | 'prose'
   outputFormat?: 'cursor-text' | 'opencode-json'
 }): InternalTextGenerationResult {
   const { code, stdout, stderr, label, emptyResultName } = args
@@ -79,12 +80,13 @@ export function finalizeFromAgentOutput(args: {
       failureOutput: captureFailureOutput(label, code, stdout, stderr)
     }
   }
-  const cleaned = cleanGeneratedCommitMessage(
+  const cleaned = cleanGeneratedText(
     parsed?.ok
       ? parsed.text
       : args.outputFormat === 'cursor-text'
         ? stripCursorRoutingNotice(stdout)
-        : stdout
+        : stdout,
+    args.outputShape ?? 'git'
   )
   if (cleaned) {
     return { success: true, rawOutput: cleaned, agentLabel: label }

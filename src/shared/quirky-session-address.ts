@@ -3,15 +3,14 @@ import { STRUCTURED_WORKER_HANDLE_PREFIX } from './structured-worker-handle'
 import { QUIRKY_SESSION_ADDRESS_PREFIX } from './quirky-session-address-prefix'
 
 /**
- * The Quirky session id is the id Quirky minted for a structured session (its session record id, the
- * value of `QUIRKY_AGENT_SESSION_ID`), never the provider's own session id. Orchestration stores,
- * bare, the one the agent is addressed by: for a `/clear`ed chat, its lineage root's, not the live
+ * A Quirky session ID is host-minted, never the provider's own session ID. A structured session's
+ * ID is its record ID, the value of `QUIRKY_AGENT_SESSION_ID`. Orchestration stores the bare
+ * address of the chat it targets: for a `/clear`ed chat, its lineage root, not the live
  * session's. Mail addresses the session as `quirky_session_id:<id>`, beside `run:<id>` and `dispatch:<id>`,
  * and derives that spelling here rather than storing it.
  *
- * Where the session runs is not part of the id; it is read from the session record when needed. PTY
- * agents have none today, and never a pane-keyed one: a pane outlives the agent in it, so such an id
- * would be inherited by the pane's next occupant.
+ * `agent send` also addresses Quirky-launched terminal agents by an ID tied to their launch and
+ * process incarnation. It is not a pane address: a pane can outlive the agent in it.
  */
 export { QUIRKY_SESSION_ADDRESS_PREFIX }
 

@@ -1,3 +1,4 @@
+import { isActiveMoveSourcePath } from '@/components/editor/editor-path-move-inflight'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor'
 import type { EditorExternalWatchBatchPathIndex } from '@/components/editor/editor-external-watch-path-index'
@@ -103,6 +104,45 @@ function notificationFor(target: OverflowTarget, file: OpenFile): EditorExternal
     runtimeEnvironmentId: target.runtimeEnvironmentId ?? null,
     ...getLocalWindowsWslAliasOption(target)
   }
+}
+
+export function reconcileEditorFileAfterPoll(
+  target: EditorExternalWatchTarget,
+  file: OpenFile,
+  exists: boolean
+): void {
+  probeGenerationByFileId.delete(file.id)
+  if (!exists && file.mode === 'edit') {
+    if (!isActiveMoveSourcePath(target.worktreeId, target.runtimeEnvironmentId, file.filePath)) {
+      markEditTabDeleted(file)
+    }
+  } else if (file.isDirty) {
+    if (exists) {
+      if (file.externalMutation === 'deleted' || file.externalMutation === 'renamed') {
+        useAppStore.getState().setExternalMutation(file.id, null)
+      }
+      scheduleEditorSelfMoveEchoVerification(target, [file.id], false, true)
+    }
+  } else {
+    reloadCleanEditorFromDisk(file, notificationFor(target, file))
+  }
+}
+
+function markEditTabDeleted(file: OpenFile): void {
+  // Why: keep a rename mark; without watch events a rename and a delete look the same.
+  if (file.externalMutation !== 'deleted' && file.externalMutation !== 'renamed') {
+    useAppStore.getState().setExternalMutation(file.id, 'deleted')
+  }
+}
+
+function reloadCleanEditorFromDisk(
+  file: OpenFile,
+  notification: EditorExternalWatchNotification
+): void {
+  if (file.externalMutation) {
+    useAppStore.getState().setExternalMutation(file.id, null)
+  }
+  scheduleDebouncedEditorExternalReload(notification)
 }
 
 /**
@@ -260,17 +300,10 @@ async function reloadEditTabsUnlessGone(
     if (live.isDirty || live.mode !== 'edit') {
       return
     }
-    const state = useAppStore.getState()
     if (row && 'exists' in row && !row.exists) {
-      // Why: keep a rename mark; without watch events a rename and a delete look the same.
-      if (live.externalMutation !== 'deleted' && live.externalMutation !== 'renamed') {
-        state.setExternalMutation(live.id, 'deleted')
-      }
+      markEditTabDeleted(live)
       return
     }
-    if (live.externalMutation) {
-      state.setExternalMutation(live.id, null)
-    }
-    scheduleDebouncedEditorExternalReload(probe.notification)
+    reloadCleanEditorFromDisk(live, probe.notification)
   })
 }

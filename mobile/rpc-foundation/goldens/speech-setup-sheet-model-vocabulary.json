@@ -38,43 +38,12 @@
         "selectedModelId": "gpt-4o-transcribe"
       }
     },
-    "4f793e38be31": {
+    "5a366f7b9473": {
       "name": "speech.models.list#1",
       "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.list\",\"params\":null}"
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.list\",\"params\":{\"locale\":\"en-US\"}}"
     },
-    "d91e455b7326": {
-      "list": {
-        "dictationMode": "hold",
-        "enabled": true,
-        "models": [
-          {
-            "id": "whisper-small",
-            "label": "Small",
-            "progress": 0.42,
-            "provider": "local",
-            "recommended": true,
-            "sizeBytes": 466862080,
-            "status": "downloading"
-          },
-          {
-            "id": "gpt-4o-transcribe",
-            "label": "OpenAI",
-            "progress": {
-              "$rpc": "null"
-            },
-            "provider": "openai",
-            "recommended": false,
-            "sizeBytes": {
-              "$rpc": "null"
-            },
-            "status": "ready"
-          }
-        ],
-        "selectedModelId": "gpt-4o-transcribe"
-      }
-    },
-    "f4bd63aa8e8f": {
+    "8dbf8d7f7b9e": {
       "name": "speech.models.list#1",
       "ordinal": 1,
       "args": [
@@ -85,7 +54,7 @@
         {
           "name": "params",
           "value": {
-            "$rpc": "null"
+            "locale": "en-US"
           }
         },
         {
@@ -133,6 +102,37 @@
           }
         }
       }
+    },
+    "d91e455b7326": {
+      "list": {
+        "dictationMode": "hold",
+        "enabled": true,
+        "models": [
+          {
+            "id": "whisper-small",
+            "label": "Small",
+            "progress": 0.42,
+            "provider": "local",
+            "recommended": true,
+            "sizeBytes": 466862080,
+            "status": "downloading"
+          },
+          {
+            "id": "gpt-4o-transcribe",
+            "label": "OpenAI",
+            "progress": {
+              "$rpc": "null"
+            },
+            "provider": "openai",
+            "recommended": false,
+            "sizeBytes": {
+              "$rpc": "null"
+            },
+            "status": "ready"
+          }
+        ],
+        "selectedModelId": "gpt-4o-transcribe"
+      }
     }
   },
   "recording": {
@@ -141,8 +141,8 @@
       {
         "id": "settled",
         "observation": {
-          "sender": ["f4bd63aa8e8f"],
-          "payloads": ["4f793e38be31"],
+          "sender": ["8dbf8d7f7b9e"],
+          "payloads": ["5a366f7b9473"],
           "settlements": {
             "list": "430a60866d83"
           },

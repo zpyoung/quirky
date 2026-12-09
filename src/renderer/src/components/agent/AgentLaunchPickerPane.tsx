@@ -2,6 +2,8 @@ import { CircleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { AgentIcon, type AgentCatalogEntry } from '@/lib/agent-catalog'
 import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
+import { useAgentCliUpdateGroup } from '@/runtime/agent-cli-update-state'
+import { AgentCliUpdateRow } from '@/components/status-bar/AgentCliUpdateStatusSegment'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PickerOptionRow, moveRadioFocus } from '@/components/chat/composer/ModelChip'
@@ -121,6 +123,11 @@ export function AgentLaunchPickerPane({
   pickModel,
   selectOption
 }: AgentLaunchPickerPaneProps): React.JSX.Element {
+  const updateGroup = useAgentCliUpdateGroup(
+    target?.kind === 'runtime' ? target.environmentId : null
+  )
+  const cliUpdate =
+    target?.kind !== 'ssh' && updateGroup?.updates.find((row) => row.agent === agent)
   return (
     <div
       data-agent-launch-picker
@@ -245,6 +252,15 @@ export function AgentLaunchPickerPane({
           <p className="px-3 py-1 text-xs text-muted-foreground">
             {disabledReason ?? host.disabledReason}
           </p>
+        )}
+        {!status && updateGroup && cliUpdate && (
+          <ul className="border-b px-3">
+            <AgentCliUpdateRow
+              group={updateGroup}
+              row={cliUpdate}
+              onUpdated={agent && !usingOldHost ? () => void catalogs.load(agent, true) : undefined}
+            />
+          </ul>
         )}
         {status && agent && (
           <div className="space-y-2 px-3 py-4 text-sm">
