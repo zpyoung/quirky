@@ -148,7 +148,8 @@ export function MobileSessionActiveContent({
   ) : activeMarkdownTab ? (
     <View style={styles.markdownFrame}>
       <MarkdownReader
-        documentId={activeMarkdownTab.id}
+        documentId={`${worktreeId}\0${activeMarkdownTab.id}`}
+        hostId={hostId}
         doc={markdownDocs.get(activeMarkdownTab.id)}
         onRefresh={() => void readMarkdownTab(activeMarkdownTab)}
         onChange={(content) => updateMarkdownLocalContent(activeMarkdownTab.id, content)}
