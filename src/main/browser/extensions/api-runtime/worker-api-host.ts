@@ -9,6 +9,7 @@ import {
   type VisibleExtensionMenu
 } from './context-menus'
 import { dispatchCookieCall } from './cookies-api'
+import { ExtensionNotifications } from './notifications-api'
 import type { WorkerCookieStore } from './worker-cookie-store'
 import {
   extensionTabId,
@@ -161,6 +162,7 @@ export type ExtensionCommandResult =
 export class ExtensionWorkerApiHost {
   private readonly grants = new Map<string, WorkerGrant>()
   private readonly events = new Map<string, ExtensionWorkerEvents>()
+  private readonly notifications = new Map<string, ExtensionNotifications>()
   private attached = false
 
   constructor(
@@ -287,10 +289,24 @@ export class ExtensionWorkerApiHost {
         )
       )
     }
+    if (grant.permissions.has('notifications')) {
+      this.notifications.set(
+        extensionId,
+        new ExtensionNotifications(
+          { id: extensionId, path: grant.path },
+          () => this.isLoaded(extensionId, grant),
+          (event, args) => {
+            this.events.get(extensionId)?.emit(event, args)
+          }
+        )
+      )
+    }
   }
 
   revoke(extensionId: string): void {
     this.grants.delete(extensionId)
+    this.notifications.get(extensionId)?.close()
+    this.notifications.delete(extensionId)
     forgetExtensionAction(this.session, extensionId)
     this.events.get(extensionId)?.close()
     this.events.delete(extensionId)
@@ -340,17 +356,31 @@ export class ExtensionWorkerApiHost {
     try {
       if (method === 'events.open') {
         const subscription = z.tuple([workerEventSubscription]).safeParse(args)
-        return subscription.success
-          ? (this.events.get(id)?.open(subscription.data[0], headers) ??
-              new Response(null, { status: 403, headers }))
-          : new Response(null, { status: 400, headers })
+        if (!subscription.success) {
+          return new Response(null, { status: 400, headers })
+        }
+        const { events } = subscription.data[0]
+        const response =
+          this.events.get(id)?.open(subscription.data[0], headers) ??
+          new Response(null, { status: 403, headers })
+        if (response.ok) {
+          this.notifications
+            .get(id)
+            ?.watchPermission(events.includes('notifications.onPermissionLevelChanged'))
+        }
+        return response
       }
       const call = { method, args }
-      const reply = method.startsWith('cookies.')
-        ? await dispatchCookieCall(grant, call, this.tabs, this.cookies, current)
-        : method.startsWith('action.')
-          ? await dispatchExtensionAction(this.session, extension, call, this.tabs)
-          : await dispatch(id, grant, call, this.tabs)
+      const reply = method.startsWith('notifications.')
+        ? await (this.notifications.get(id)?.invoke(call) ?? {
+            ok: false,
+            error: 'The notifications permission is required'
+          })
+        : method.startsWith('cookies.')
+          ? await dispatchCookieCall(grant, call, this.tabs, this.cookies, current)
+          : method.startsWith('action.')
+            ? await dispatchExtensionAction(this.session, extension, call, this.tabs)
+            : await dispatch(id, grant, call, this.tabs)
       return current() ? Response.json(reply, { headers }) : new Response(null, { status: 403 })
     } catch (error) {
       if (!current()) {

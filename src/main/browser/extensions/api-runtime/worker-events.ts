@@ -10,6 +10,10 @@ const event = z.enum([
   'contextMenus.onClicked',
   'commands.onCommand',
   'action.onClicked',
+  'notifications.onClicked',
+  'notifications.onButtonClicked',
+  'notifications.onClosed',
+  'notifications.onPermissionLevelChanged',
   'runtime.onInstalled'
 ])
 export type WorkerEvent = z.infer<typeof event>
@@ -130,6 +134,7 @@ export class ExtensionWorkerEvents {
       events.some(
         (name) =>
           (name === 'contextMenus.onClicked' && !this.grant.permissions.has('contextMenus')) ||
+          (name.startsWith('notifications.') && !this.grant.permissions.has('notifications')) ||
           (name === 'action.onClicked' && !this.grant.action)
       )
     ) {

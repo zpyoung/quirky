@@ -4,6 +4,7 @@ export type ExtensionWorkerBoot = {
   storage: boolean
   cookies?: boolean
   contextMenus?: boolean
+  notifications?: boolean
   action?: boolean
   proofPrefix?: string
 }

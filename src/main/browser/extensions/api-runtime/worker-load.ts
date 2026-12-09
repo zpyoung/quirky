@@ -189,17 +189,25 @@ export async function prepareExtensionLoad(
   )
   const serviceWorker =
     manifest.manifest_version === 3 ? manifest.background?.service_worker : undefined
-  const hasNativeMessaging = [manifest.permissions, manifest.optional_permissions].some(
-    (permissions) => permissions?.includes('nativeMessaging')
-  )
-  if (!serviceWorker && !hasNativeMessaging) {
+  const blockedOptional = (permission: string) =>
+    permission === 'nativeMessaging' || permission === 'notifications'
+  if (
+    !serviceWorker &&
+    !manifest.permissions?.includes('nativeMessaging') &&
+    !manifest.optional_permissions?.some(blockedOptional)
+  ) {
     return { path: source, temporary: false }
   }
-  // Also deny the native Chromium bindings, not just methods on our transport.
-  for (const key of ['permissions', 'optional_permissions'] as const) {
-    if (manifest[key]?.includes('nativeMessaging')) {
-      manifest[key] = manifest[key].filter((permission) => permission !== 'nativeMessaging')
-    }
+  // A worker grant comes from required permissions only; do not allow optional escalation.
+  if (manifest.permissions?.includes('nativeMessaging')) {
+    manifest.permissions = manifest.permissions.filter(
+      (permission) => permission !== 'nativeMessaging'
+    )
+  }
+  if (manifest.optional_permissions?.some(blockedOptional)) {
+    manifest.optional_permissions = manifest.optional_permissions.filter(
+      (permission) => !blockedOptional(permission)
+    )
   }
   const path = await mkdtemp(join(runtimeRoot, 'load-'))
   try {
@@ -256,6 +264,7 @@ export async function prepareExtensionLoad(
         storage: permissions.has('storage'),
         cookies: permissions.has('cookies'),
         contextMenus: permissions.has('contextMenus'),
+        notifications: permissions.has('notifications'),
         action: manifest.action !== undefined
       }),
       { flag: 'wx', mode: 0o600 }
