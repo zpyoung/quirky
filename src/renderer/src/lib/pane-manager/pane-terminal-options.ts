@@ -24,6 +24,10 @@ export function resolveTerminalBoldBrightColors(value: boolean | undefined): boo
   return value !== false
 }
 
+export function resolveTerminalScrollOnUserInput(value: boolean | undefined): boolean {
+  return value !== false
+}
+
 export function resolveTerminalCursorInactiveStyle(
   cursorStyle: TerminalCursorStyle | undefined
 ): TerminalCursorInactiveStyle {
@@ -51,6 +55,7 @@ export function buildDefaultTerminalOptions(): ITerminalOptions {
     // terminal, so a small multiplier keeps row-per-wheel movement familiar.
     scrollSensitivity: DEFAULT_TERMINAL_SCROLL_SENSITIVITY,
     fastScrollSensitivity: DEFAULT_TERMINAL_FAST_SCROLL_SENSITIVITY,
+    scrollOnUserInput: true,
     allowTransparency: false,
     // Initial value only; applyTerminalAppearance re-gates by background luminance (#7934) before any content paints.
     minimumContrastRatio: LIGHT_BG_MIN_CONTRAST,

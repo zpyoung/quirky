@@ -9,6 +9,7 @@ import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/termi
 import { normalizeTerminalTuiMouseWheelMultiplier } from '@/lib/pane-manager/pane-terminal-mouse-wheel'
 import {
   normalizeTerminalFastScrollSensitivity,
+  resolveTerminalScrollOnUserInput,
   normalizeTerminalScrollSensitivity,
   resolveTerminalBoldBrightColors,
   resolveTerminalCursorInactiveStyle
@@ -165,6 +166,9 @@ export function createTerminalPaneManagerOptions(
         ),
         fastScrollSensitivity: normalizeTerminalFastScrollSensitivity(
           currentSettings?.terminalFastScrollSensitivity
+        ),
+        scrollOnUserInput: resolveTerminalScrollOnUserInput(
+          currentSettings?.terminalScrollOnUserInput
         ),
         drawBoldTextInBrightColors: resolveTerminalBoldBrightColors(
           currentSettings?.terminalBoldBrightColors

@@ -17,6 +17,7 @@ import {
 } from '@/lib/pane-manager/pane-metric-options-deferral'
 import {
   normalizeTerminalFastScrollSensitivity,
+  resolveTerminalScrollOnUserInput,
   normalizeTerminalScrollSensitivity,
   resolveTerminalBoldBrightColors,
   resolveTerminalCursorInactiveStyle
@@ -221,6 +222,9 @@ export function applyTerminalAppearance(
     )
     pane.terminal.options.fastScrollSensitivity = normalizeTerminalFastScrollSensitivity(
       settings.terminalFastScrollSensitivity
+    )
+    pane.terminal.options.scrollOnUserInput = resolveTerminalScrollOnUserInput(
+      settings.terminalScrollOnUserInput
     )
     pane.terminal.options.drawBoldTextInBrightColors = resolveTerminalBoldBrightColors(
       settings.terminalBoldBrightColors
