@@ -232,7 +232,7 @@ function previousDesktopFilterCount(t: Toggles): number {
 }
 
 describe('the shared Workspace options evaluator matches the sidebar it replaced', () => {
-  it('keeps the same rows under every toggle combination', () => {
+  it('preserves legacy visibility except for detached main worktrees when hiding defaults', () => {
     let combinations = 0
     for (const t of everyToggleCombination()) {
       combinations += 1
@@ -252,7 +252,11 @@ describe('the shared Workspace options evaluator matches the sidebar it replaced
           worktreeLineageById: {}
         }
       )
-      expect(visible, JSON.stringify(t)).toEqual(previousDesktopFilter(t))
+      const previous = previousDesktopFilter(t)
+      const expected = t.hideDefaultBranchWorkspace
+        ? previous.filter((id) => id !== 'main-detached')
+        : previous
+      expect(visible, JSON.stringify(t)).toEqual(expected)
     }
     expect(combinations).toBe(2 * 3 * 2 ** 5 * 3 * 3)
   })

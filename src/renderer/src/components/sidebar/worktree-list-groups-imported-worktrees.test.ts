@@ -553,7 +553,7 @@ describe('buildRows with pinned worktrees', () => {
     )
   })
 
-  it('suppresses duplicate-mode imported fallback only when a natural anchor renders', () => {
+  it('places one imported notice outside All when expanded and in Pinned when All is collapsed', () => {
     const pinnedWorktree = { ...worktree, id: 'wt-pinned', isPinned: true }
     const imported = new Map([[repo.id, { repo, hiddenWorktrees: [makeDetectedWorktree()] }]])
     const expanded = buildRows(
@@ -591,12 +591,12 @@ describe('buildRows with pinned worktrees', () => {
       imported
     )
 
-    expect(expanded.some((row) => row.type === 'imported-worktrees-card')).toBe(false)
-    expect(collapsedAll).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ type: 'imported-worktrees-card', placement: 'pinned-fallback' })
-      ])
-    )
+    expect(expanded.filter((row) => row.type === 'imported-worktrees-card')).toMatchObject([
+      { placement: 'outside-project', repo: { id: repo.id } }
+    ])
+    expect(collapsedAll.filter((row) => row.type === 'imported-worktrees-card')).toMatchObject([
+      { placement: 'pinned-fallback', repo: { id: repo.id } }
+    ])
   })
 
   it('suppresses pinned imported worktree fallback when the repo has visible unpinned rows', () => {

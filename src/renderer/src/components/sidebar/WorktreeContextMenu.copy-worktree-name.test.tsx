@@ -12,6 +12,7 @@ import WorktreeContextMenu from './WorktreeContextMenu'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const state = {
+  repos: [],
   unifiedTabsByWorktree: {},
   updateWorktreeMeta: vi.fn(),
   setWorktreesPinnedAndReveal: vi.fn(),
@@ -113,15 +114,26 @@ function openMenu(worktree: Worktree): void {
   })
 }
 
-function clickMenuItem(label: string): void {
+function getMenuItem(label: string): HTMLElement {
   const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
     (element) => element.textContent === label
   )
-  expect(item, `menu item "${label}"`).toBeTruthy()
+  if (!item) {
+    throw new Error(`Missing menu item "${label}"`)
+  }
+  return item
+}
+
+async function copyWorktreeName(): Promise<void> {
+  const copy = getMenuItem('Copy')
+  await act(async () => {
+    copy.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }))
+  })
+  const item = getMenuItem('Copy Worktree Name')
   // Why: the menu swallows clicks until a primary pointerdown proves they aren't the opening right-click.
   act(() => {
-    item?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
-    item?.click()
+    item.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    item.click()
   })
 }
 
@@ -135,18 +147,18 @@ describe('WorktreeContextMenu Copy Worktree Name', () => {
     )
   })
 
-  it('copies the workspace display name', () => {
+  it('copies the workspace display name', async () => {
     openMenu(worktreeFixture())
 
-    clickMenuItem('Copy Worktree Name')
+    await copyWorktreeName()
 
     expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith('Fix authentication race')
   })
 
-  it('falls back like every other name read when the custom name is blank', () => {
+  it('falls back like every other name read when the custom name is blank', async () => {
     openMenu(worktreeFixture({ displayName: '' }))
 
-    clickMenuItem('Copy Worktree Name')
+    await copyWorktreeName()
 
     expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith('feature/auth-race')
   })
@@ -154,7 +166,7 @@ describe('WorktreeContextMenu Copy Worktree Name', () => {
   it.each([
     ['its name', 'Refund fix', 'Refund fix'],
     ['the folder name when its name is blank', '', 'platform']
-  ])('copies a non-git folder workspace by %s', (_case, name, expected) => {
+  ])('copies a non-git folder workspace by %s', async (_case, name, expected) => {
     openMenu(
       folderWorkspaceToWorktree({
         id: 'folder-1',
@@ -173,7 +185,7 @@ describe('WorktreeContextMenu Copy Worktree Name', () => {
       })
     )
 
-    clickMenuItem('Copy Worktree Name')
+    await copyWorktreeName()
 
     expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(expected)
   })

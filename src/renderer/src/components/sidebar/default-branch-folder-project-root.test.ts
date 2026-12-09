@@ -123,17 +123,16 @@ describe('"Hide default branch" on folder projects', () => {
     ])
   })
 
-  it('keeps an empty-branch git main visible: detached HEAD, or an SSH row synthesized offline', () => {
+  it('hides folder roots and detached git mains together but keeps offline SSH roots', () => {
+    const folderRepo = makeRepo('notes', '/notes', 'folder')
+    const { root, instance } = folderProjectRows(folderRepo)
     const repo = makeRepo('repo', '/code/repo', 'git')
-    const remoteRepo = makeRepo('remote', '/srv/remote', 'git')
+    const remoteRepo = { ...makeRepo('remote', '/srv/remote', 'git'), connectionId: 'offline' }
     const detached = makeRow(repo, { id: 'repo::/code/repo', branch: '' })
     const sshOffline = makeRow(remoteRepo, { id: 'remote::/srv/remote', branch: '', head: '' })
 
-    expect(isDefaultBranchWorkspace(detached, repo)).toBe(false)
-    expect(isDefaultBranchWorkspace(sshOffline, remoteRepo)).toBe(false)
-    expect(visibleWithHideDefault([repo, remoteRepo], [detached, sshOffline])).toEqual([
-      detached.id,
-      sshOffline.id
-    ])
+    expect(
+      visibleWithHideDefault([folderRepo, repo, remoteRepo], [root, instance, detached, sshOffline])
+    ).toEqual([instance.id, sshOffline.id])
   })
 })
