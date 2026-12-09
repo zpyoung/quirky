@@ -8122,8 +8122,6 @@
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "コマンドテンプレート",
           "7a3a8e431d": "CLI 引数",
-          "2b2f38652b": "カスタムコマンド",
-          "0ffb081b3a": "デフォルトの Agent を使用する",
           "f4310cf63f": "Agent",
           "1cd88d470a": "カスタマイズ",
           "403876bb48": "グローバルを使用する",
@@ -8499,7 +8497,6 @@
           "2576299196": "引数",
           "b3914ecbbc": "破棄",
           "fb09da4345": "コマンドテンプレート",
-          "2cb4bb7e5d": "CLI 引数",
           "0740d30915": "カスタムコマンド",
           "ee0e5c2a48": "デフォルトの Agent を使用する",
           "bf84dea6af": "Quirky にコンテキストを挿入する場合にのみ変数を使用します。通常の Agent 設定に従い、Agent をデフォルトのままにしておきます。",
@@ -13001,8 +12998,6 @@
             "15c5d85706": "Agent",
             "3e8f21954f": "エラー",
             "74168d7ada": "idle",
-            "1d47db9bf0": "有効な Agent がありません",
-            "c7ff8cef11": "Agent を検出中…",
             "013c9ac04a": "保存対象",
             "1bb611240f": "Quirky の既定のプロンプトを使うには、{basePrompt} を指定します。",
             "23280cbab1": "このテンプレートには {basePrompt} が含まれていないため、Agent は Quirky の既定のプロンプトを受け取りません。",
@@ -13028,8 +13023,6 @@
             "1f6fcfb6cf": "コマンドテンプレート",
             "551ffd111b": "--model sonnet",
             "4eab815004": "CLI 引数",
-            "914c8f6ac2": "カスタムコマンド",
-            "cce2cbd01d": "Agent を選択",
             "9c14186dd2": "Agent"
           },
           "activity": {
@@ -14583,15 +14576,10 @@
           "AiCommitPrSettingsCard": {
             "8d4152701a": "例: ollama run llama3.1 {{value0}}",
             "9ee54037a4": "カスタムコマンド",
-            "4b2fc4b80c": "考える努力",
-            "be8917699e": "モデル",
             "4d9b6d84df": "サポートされていません。Claude、Codex、またはカスタムを選択します。",
-            "560d4feb00": "カスタム",
             "29d119fe95": "Agent",
             "f9382b48a1": "AI 著者を有効にする",
-            "1c0cb4fabb": "AI作者",
-            "bd14e9c42a": "未設定",
-            "1f9468c5c9": "{{value0}} はサポートされていません"
+            "1c0cb4fabb": "AI作者"
           },
           "BrowserAnimatedVisual": {
             "46df009982": "無料トライアルを開始する",
@@ -15446,7 +15434,6 @@
           "fa5d096b00": "ズームアウト"
         },
         "ReviewNotesSendMenuContent": {
-          "a49800405b": "新規 Agent",
           "e84705f223": "アクティブな Agent セッション",
           "03378aea75": "メモの送信先",
           "f5096c6e4e": "アクティブな Agent にメモを送信できませんでした。",
@@ -16840,10 +16827,6 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Agent の管理",
-          "986f946354": "ブランクターミナル",
-          "579c768bde": "検索に一致する Agent はありません。",
-          "48c6a5a9b4": "Agent を検索…",
           "9c6b59fe58": "デフォルトとして設定",
           "1b0d6965fa": "現在のデフォルト"
         },
@@ -18755,7 +18738,6 @@
       "untitledSession": "現在のセッション",
       "originalAgent": "元の Agent: {{agent}}",
       "agent": "Agent",
-      "selectAgent": "Agent を選択",
       "detectingAgents": "このワークスペースホストで Agent を検出中…",
       "detectionFailed": "このワークスペースホストで Agent を検出できませんでした。",
       "noAgents": "このワークスペースホストで有効な Agent が検出されませんでした。",
@@ -19135,9 +19117,6 @@
       "hostUpdateRequired": "Jira のタイトルを生成するには、更新された Quirky サーバーが必要です。Jira 接続のホストを更新して、再試行してください。",
       "generating": "タイトルを生成しています。クリックして停止します。",
       "failed": "説明から概要を生成できませんでした。"
-    },
-    "agentCombobox": {
-      "clearSelection": "Agent の選択をクリア"
     },
     "newWorkspace": {
       "agentOptional": "Agent [オプション]",

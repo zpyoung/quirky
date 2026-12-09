@@ -8085,8 +8085,6 @@
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "提示词模板",
           "7a3a8e431d": "CLI 参数",
-          "2b2f38652b": "自定义命令",
-          "0ffb081b3a": "使用默认智能体",
           "f4310cf63f": "智能体",
           "1cd88d470a": "定制",
           "403876bb48": "使用全局",
@@ -8462,7 +8460,6 @@
           "2576299196": "参数",
           "b3914ecbbc": "放弃",
           "fb09da4345": "提示词模板",
-          "2cb4bb7e5d": "CLI 参数",
           "0740d30915": "自定义命令",
           "ee0e5c2a48": "使用默认智能体",
           "bf84dea6af": "仅当您希望 Quirky 注入上下文时才使用变量。将智能体保留为默认值以遵循您的正常智能体偏好。",
@@ -13001,8 +12998,6 @@
             "15c5d85706": "智能体",
             "3e8f21954f": "错误",
             "74168d7ada": "空闲",
-            "1d47db9bf0": "没有启用智能体",
-            "c7ff8cef11": "检测剂...",
             "013c9ac04a": "保存范围",
             "1bb611240f": "使用 {basePrompt} 作为 Quirky 的默认提示词。",
             "23280cbab1": "此模板不包含 {basePrompt}，因此智能体不会收到 Quirky 的默认提示词。",
@@ -13028,8 +13023,6 @@
             "1f6fcfb6cf": "提示词模板",
             "551ffd111b": "--model sonnet",
             "4eab815004": "CLI 参数",
-            "914c8f6ac2": "自定义命令",
-            "cce2cbd01d": "选择智能体",
             "9c14186dd2": "智能体"
           },
           "activity": {
@@ -14583,15 +14576,10 @@
           "AiCommitPrSettingsCard": {
             "8d4152701a": "例如llama 运行 llama3.1 {{value0}}",
             "9ee54037a4": "自定义命令",
-            "4b2fc4b80c": "思考努力",
-            "be8917699e": "模型",
             "4d9b6d84df": "不支持。选择 Claude、Codex 或 Custom。",
-            "560d4feb00": "自定义",
             "29d119fe95": "智能体",
             "f9382b48a1": "启用AI作者",
-            "1c0cb4fabb": "AI 作者",
-            "bd14e9c42a": "未配置",
-            "1f9468c5c9": "{{value0}} 不支持"
+            "1c0cb4fabb": "AI 作者"
           },
           "BrowserAnimatedVisual": {
             "46df009982": "开始免费试用",
@@ -15446,7 +15434,6 @@
           "fa5d096b00": "缩小"
         },
         "ReviewNotesSendMenuContent": {
-          "a49800405b": "新智能体",
           "e84705f223": "活动智能体会话",
           "03378aea75": "发送注释至",
           "f5096c6e4e": "无法向活动智能体发送注释。",
@@ -16840,10 +16827,6 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "管理智能体",
-          "986f946354": "空白终端",
-          "579c768bde": "没有智能体符合您的搜索。",
-          "48c6a5a9b4": "搜索智能体...",
           "9c6b59fe58": "设置为默认值",
           "1b0d6965fa": "当前默认值"
         },
@@ -18720,7 +18703,6 @@
       "untitledSession": "当前会话",
       "originalAgent": "原智能体：{{agent}}",
       "agent": "智能体",
-      "selectAgent": "选择智能体",
       "detectingAgents": "正在此工作区主机上检测智能体…",
       "detectionFailed": "无法检测此工作区主机上的智能体。",
       "noAgents": "未在此工作区主机上检测到已启用的智能体。",
@@ -19135,9 +19117,6 @@
       "hostUpdateRequired": "生成 Jira 标题需要较新版本的 Quirky 服务器。请更新 Jira 连接的主机并重试。",
       "generating": "正在生成标题。点击停止。",
       "failed": "无法根据描述生成摘要。"
-    },
-    "agentCombobox": {
-      "clearSelection": "清除智能体选择"
     },
     "newWorkspace": {
       "agentOptional": "智能体 [可选]",

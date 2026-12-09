@@ -8246,8 +8246,6 @@
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "Modèle de commande",
           "7a3a8e431d": "Arguments CLI",
-          "2b2f38652b": "Commande personnalisée",
-          "0ffb081b3a": "Utiliser l'agent par défaut",
           "f4310cf63f": "Agent",
           "1cd88d470a": "Personnaliser",
           "403876bb48": "Utiliser la valeur globale",
@@ -8623,7 +8621,6 @@
           "2576299196": "args",
           "b3914ecbbc": "Abandonner",
           "fb09da4345": "Modèle de commande",
-          "2cb4bb7e5d": "Arguments CLI",
           "0740d30915": "Commande personnalisée",
           "ee0e5c2a48": "Utiliser l'agent par défaut",
           "bf84dea6af": "Utilisez les variables uniquement si vous voulez qu'Quirky injecte du contexte. Laissez l'agent sur « Par défaut » pour suivre votre préférence d'agent habituelle.",
@@ -13117,8 +13114,6 @@
             "15c5d85706": "Agent",
             "3e8f21954f": "error",
             "74168d7ada": "idle",
-            "1d47db9bf0": "Aucun agent activé",
-            "c7ff8cef11": "Détection des agents...",
             "b0da3a4d3e": "Recette de lancement déjà enregistrée",
             "bff4795a6d": "Modifiez l'agent, les arguments ou le modèle de prompt pour mettre à jour la recette enregistrée.",
             "5c75b24735": "Personnalisez ce que reçoit l'agent avant qu'Quirky ne le démarre.",
@@ -13136,8 +13131,6 @@
             "1f6fcfb6cf": "Modèle de commande",
             "551ffd111b": "--model sonnet",
             "4eab815004": "Arguments CLI",
-            "914c8f6ac2": "Commande personnalisée",
-            "cce2cbd01d": "Choisir un agent",
             "9c14186dd2": "Agent"
           },
           "activity": {
@@ -14691,15 +14684,10 @@
           "AiCommitPrSettingsCard": {
             "8d4152701a": "ex. ollama run llama3.1 {{value0}}",
             "9ee54037a4": "Commande personnalisée",
-            "4b2fc4b80c": "Effort de réflexion",
-            "be8917699e": "Modèle",
             "4d9b6d84df": "non pris en charge. Choisissez Claude, Codex ou Personnalisé.",
-            "560d4feb00": "Personnalisé",
             "29d119fe95": "Agent",
             "f9382b48a1": "Activer l'auteur IA",
-            "1c0cb4fabb": "Auteur IA",
-            "bd14e9c42a": "Non configuré",
-            "1f9468c5c9": "{{value0}} non pris en charge"
+            "1c0cb4fabb": "Auteur IA"
           },
           "BrowserAnimatedVisual": {
             "46df009982": "Démarrer l'essai gratuit",
@@ -15554,7 +15542,6 @@
           "fa5d096b00": "Zoom arrière"
         },
         "ReviewNotesSendMenuContent": {
-          "a49800405b": "Nouvel agent",
           "e84705f223": "Session d'agent active",
           "03378aea75": "Envoyer les notes à",
           "f5096c6e4e": "Impossible d'envoyer les notes à l'agent actif.",
@@ -16948,10 +16935,6 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Gérer les agents",
-          "986f946354": "Terminal vierge",
-          "579c768bde": "Aucun agent ne correspond à votre recherche.",
-          "48c6a5a9b4": "Rechercher des agents...",
           "9c6b59fe58": "Définir par défaut",
           "1b0d6965fa": "Défaut actuel"
         },
@@ -18824,7 +18807,6 @@
       "untitledSession": "Session actuelle",
       "originalAgent": "Agent d'origine : {{agent}}",
       "agent": "Agent",
-      "selectAgent": "Sélectionner un Agent",
       "detectingAgents": "Détection des Agents sur cet hôte d'espace de travail…",
       "detectionFailed": "Impossible de détecter des Agents sur cet hôte d'espace de travail.",
       "noAgents": "Aucun Agent activé n'a été détecté sur cet hôte d'espace de travail.",
@@ -19239,9 +19221,6 @@
       "hostUpdateRequired": "La génération de titres Jira nécessite un serveur Quirky plus récent. Mettez à jour l'hôte de la connexion Jira, puis réessayez.",
       "generating": "Génération du titre. Cliquez pour arrêter.",
       "failed": "Impossible de générer un résumé à partir de la description."
-    },
-    "agentCombobox": {
-      "clearSelection": "Effacer la sélection d'agent"
     },
     "newWorkspace": {
       "agentOptional": "Agent (facultatif)",
