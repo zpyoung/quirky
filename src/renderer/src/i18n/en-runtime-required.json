@@ -3738,8 +3738,7 @@
           "working": "working",
           "workingCount": "{{value0}} working"
         },
-        "tokens": "{{value0}} tokens",
-        "unnamed": "Subagent"
+        "tokens": "{{value0}} tokens"
       },
       "taskList": {
         "added": "Added {{task}}",

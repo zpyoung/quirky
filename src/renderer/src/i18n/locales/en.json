@@ -771,6 +771,30 @@
       }
     },
     "browser": {
+      "extensions": {
+        "title": "Extensions",
+        "description": "Install Chrome Web Store extensions in a browser profile on this computer.",
+        "profile": "Browser profile",
+        "storeLink": "Chrome Web Store link or ID",
+        "review": "Review extension",
+        "invalidLink": "Enter a Chrome Web Store extension link or ID.",
+        "listFailed": "Could not read the installed extensions.",
+        "changeFailed": "Could not complete the extension request. Check the Web Store link or try again.",
+        "empty": "No extensions installed in this profile.",
+        "loadFailed": "Could not start",
+        "retry": "Retry",
+        "enable": "Enable",
+        "disable": "Disable",
+        "installTitle": "Install browser extension?",
+        "installDescription": "This extension can run in the {{profile}} browser profile. Only install extensions you trust.",
+        "siteAccess": "Requested site access",
+        "apiAccess": "Requested browser permissions",
+        "install": "Install",
+        "removeTitle": "Remove browser extension?",
+        "removeDescription": "Remove {{name}} from the {{profile}} browser profile.",
+        "remove": "Remove",
+        "cancel": "Cancel"
+      },
       "clientHostedRemote": {
         "title": "Host remote browser pages on this device",
         "description": "Render remote workspace pages on this desktop; network traffic still goes through the remote host. Applies to new pages only.",
@@ -4161,6 +4185,7 @@
             "copyLinkFailed": "Failed to copy link",
             "downloadOpenWithDefaultApp": "Download & open with default app",
             "downloadOpenFailed": "Failed to download '{{value0}}'.",
+            "openInThisGroup": "Open in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
             "openInNewTab": "Open in new tab",
             "copyFilePath": "Copy file path",
@@ -20697,6 +20722,13 @@
       "label": "Request waiting for your answer"
     },
     "chat": {
+      "reply": {
+        "action": "Reply to message",
+        "toAuthor": "Replying to {{author}}",
+        "toSelf": "Replying to your message",
+        "dismiss": "Remove reply quote",
+        "sentQuote": "Replied to: {{quote}}"
+      },
       "view": {
         "loadingOlderMessages": "Loading older messages",
         "loadOlderMessages": "Load older messages",
@@ -20709,10 +20741,7 @@
         "agentStateFailed": "failed",
         "agentStateStopped": "stopped",
         "agentStateLostContact": "lost contact",
-        "agentSingular": "agent",
-        "agentPlural": "agents",
         "agentTokens": "{{tokens}} tokens",
-        "agentsLabel": "Agents",
         "statusAdded": "Added",
         "statusModified": "Modified",
         "statusDeleted": "Deleted",
@@ -20944,13 +20973,25 @@
         "typesetFailedKatex": "Couldn't typeset: {{reason}}",
         "typesetFailedMath": "Couldn't typeset: {{reason}}"
       },
+      "subagents": {
+        "mainAgent": "Main agent",
+        "backTo": "Back to {{name}}",
+        "prompt": "Prompt",
+        "noTranscript": "No subagent transcript in the loaded history.",
+        "waitingInConversation": "Return to the conversation to answer a pending request.",
+        "workerWaiting": "Needs you",
+        "oneWorker": "1 worker",
+        "workerCount": "{{count}} workers",
+        "oneSubagent": "1 subagent",
+        "subagentCount": "{{count}} subagents",
+        "failedCount": "{{count}} failed",
+        "attentionOne": "1 needs you",
+        "attentionCount": "{{count}} need you",
+        "unavailableCount": "{{count}} not reporting",
+        "dock": "Workers and subagents",
+        "clearFailures": "Clear failures"
+      },
       "panels": {
-        "dockRunningAgents": "Running agents",
-        "dockAgentRunning": "{{total}} agent running",
-        "dockAgentsRunning": "{{total}} agents running",
-        "dockFailed": "· {{total}} failed",
-        "dockNotReporting": "· {{total}} not reporting",
-        "dockAgents": "Agents",
         "planFeedbackLabel": "What should Claude change?",
         "planFeedbackPlaceholder": "What should Claude change?",
         "planSendToClaude": "Send to Claude",

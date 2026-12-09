@@ -264,7 +264,7 @@
         "create": "Créer le bot",
         "danger": "Supprimer",
         "delete": "Supprimer le bot",
-        "deleteConfirm": "Supprimer {{name}} ? Ses éléments ouverts et ses attentes sont annulés et ses discussions restent lisibles. Les workers qu’il a lancés continuent et apparaissent dans Vous attend.",
+        "deleteConfirm": "Supprimer {{name}} ? Les éléments ouverts et les attentes seront annulés. Les discussions de canal avec des personnes externes seront supprimées ; les autres resteront consultables. Les workers qu’il a lancés continuent et apparaissent dans Vous attend.",
         "draftTitle": "Nouveau bot : {{name}}",
         "drafts": "{{count}} brouillons de bot à examiner",
         "empty": "Pas encore de bots. Demandez-en un à l’avatar ou créez-en un ici.",

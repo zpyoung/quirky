@@ -194,12 +194,20 @@ import {
   BotsCreateParams,
   BotsDeleteParams,
   BotsDraftCancelParams,
+  BotsGmailConfigureParams,
+  BotsGmailConnectParams,
+  BotsGmailDisconnectParams,
+  BotsGmailGrantParams,
   BotsItemParams,
   BotsItemResumeParams,
   BotsListParams,
+  BotsMemoryReviewParams,
   BotsMemoryUndoParams,
   BotsSetAllPausedParams,
   BotsSetPausedParams,
+  BotsSlackConfigureParams,
+  BotsSlackConnectParams,
+  BotsSlackDisconnectParams,
   BotsUpdateParams
 } from './bots-params'
 import {
@@ -519,7 +527,8 @@ import {
 import {
   HostedReviewChecks,
   HostedReviewFailures,
-  HostedReviewMerge
+  HostedReviewMerge,
+  HostedReviewMergePinned
 } from './hosted-review-verb-params'
 import {
   DecisionCreateInputSchema,
@@ -1077,15 +1086,23 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.delete': BotsDeleteParams,
   'bots.draftCancel': BotsDraftCancelParams,
   'bots.get': BotsDeleteParams,
+  'bots.gmailConfigure': BotsGmailConfigureParams,
+  'bots.gmailConnect': BotsGmailConnectParams,
+  'bots.gmailDisconnect': BotsGmailDisconnectParams,
+  'bots.gmailGrant': BotsGmailGrantParams,
   'bots.homeChat': BotsDeleteParams,
   'bots.item': BotsItemParams,
   'bots.itemResume': BotsItemResumeParams,
   'bots.list': BotsListParams,
+  'bots.memoryReview': BotsMemoryReviewParams,
   'bots.memoryUndo': BotsMemoryUndoParams,
   'bots.scheduleClear': BotsDeleteParams,
   'bots.scheduleConfirm': BotsDeleteParams,
   'bots.setAllPaused': BotsSetAllPausedParams,
   'bots.setPaused': BotsSetPausedParams,
+  'bots.slackConfigure': BotsSlackConfigureParams,
+  'bots.slackConnect': BotsSlackConnectParams,
+  'bots.slackDisconnect': BotsSlackDisconnectParams,
   'bots.tidyNow': BotsDeleteParams,
   'bots.update': BotsUpdateParams,
   'browser.back': ExpectUrlBrowserTarget,
@@ -1441,6 +1458,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
   'hostedReview.merge': HostedReviewMerge,
+  'hostedReview.mergePinned': HostedReviewMergePinned,
   'hostedReview.show': HostedReviewChecks,
   'issues.claim': IssueClaimInputSchema,
   'issues.comment': IssueCommentInputSchema,

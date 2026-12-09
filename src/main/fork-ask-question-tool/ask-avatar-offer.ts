@@ -8,6 +8,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { offerToAvatar, resolveAvatarItem } from '../avatar/avatar-offer'
 import { askHoldKey, askOfferInput } from '../avatar/avatar-offer-inputs'
+import { BOT_ASK_REQUEST_ID_PREFIX } from '../bots/bot-asks'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { askEndResolution } from '../needs-you/sources/approval'
 import { isApprovalRequestId } from '../runtime/approvals/approval-gate'
@@ -54,13 +55,17 @@ export function offerAsksToAvatar(
     if (requestId === null || !isOfferableAskRequestId(requestId)) {
       return
     }
+    const botItemId = requestId.startsWith(BOT_ASK_REQUEST_ID_PREFIX)
+      ? requestId.slice(BOT_ASK_REQUEST_ID_PREFIX.length, requestId.lastIndexOf(':'))
+      : undefined
     offerToAvatar(
       askOfferInput({
         hostId: LOCAL_EXECUTION_HOST_ID,
         askId: event.askId,
         spec: event.spec,
         worktreeId: event.worktreeId ?? null,
-        paneKey: event.paneKey
+        paneKey: event.paneKey,
+        ...(botItemId ? { botItemId } : {})
       })
     )
   })

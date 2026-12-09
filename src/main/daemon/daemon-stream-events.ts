@@ -2,6 +2,11 @@
 import type { TerminalGitHubPRLink } from '../../shared/terminal-github-pr-link-detector'
 import type { PtyIncarnationId } from '../../shared/pty-incarnation'
 import type { TerminalExitCause } from '../../shared/terminal-exit-cause'
+import type {
+  ProviderRelayAckWantedEvent,
+  ProviderRelayDataEvent,
+  ProviderRelayExitEvent
+} from './daemon-provider-relay-protocol'
 
 export type DataEvent = {
   type: 'event'
@@ -102,3 +107,6 @@ export type DaemonEvent =
   | DataGapEvent
   | TransientFactEvent
   | InputClosedEvent
+  | ProviderRelayDataEvent
+  | ProviderRelayAckWantedEvent
+  | ProviderRelayExitEvent

@@ -162,6 +162,7 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:insertDictationText',
   'browser:publishClientPageMetadata',
   'browser:cancelDownload',
+  'browser:extensions:request',
   'browser:session:listProfiles',
   'browser:session:createProfile',
   'browser:session:deleteProfile',

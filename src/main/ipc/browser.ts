@@ -15,6 +15,7 @@ import {
   resetGrabModeState
 } from '../browser/browser-grab-mode-sequencer'
 import { registerBrowserSessionProfileHandlers } from './browser-session-profile-ipc'
+import { registerBrowserExtensionHandlers } from './browser-extension-ipc'
 import type { BrowserCertificateProceedResult } from '../../shared/browser-workspace-types'
 import {
   cancelBrowserWebAuthnAccountRequests,
@@ -278,4 +279,5 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
   // --- Browser Session Profile IPC ---
 
   registerBrowserSessionProfileHandlers()
+  registerBrowserExtensionHandlers()
 }

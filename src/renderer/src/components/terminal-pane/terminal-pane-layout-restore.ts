@@ -18,9 +18,9 @@ export function restoreTerminalPaneLayout(args: {
   deps: UseTerminalPaneLifecycleDeps
   refs: TerminalPaneLifecycleRefs
   ptyDeps: PtyConnectionDeps
-  initialLayoutHadBuffers: boolean
+  inlineScrollback: Record<string, string> | undefined
 }): Map<string, number> {
-  const { manager, deps, refs, ptyDeps, initialLayoutHadBuffers } = args
+  const { manager, deps, refs, ptyDeps, inlineScrollback } = args
   const { initialLayoutRef, tabId, worktreeId, isActive, managerRef } = deps
   // Read before replay consumes the one-shot park intent.
   const liveAltScreenLeafIds = resolveParkRevealLiveTuiLeafIds(
@@ -43,26 +43,44 @@ export function restoreTerminalPaneLayout(args: {
     refs.restoredViewportBlankingPanesRef,
     liveAltScreenLeafIds
   )
-  const hasScrollbackRefs = Boolean(initialLayoutRef.current.scrollbackRefsByLeafId)
-  if (
-    restoredBuffers &&
-    canReleaseReplayedScrollbackFromStore({
-      hasScrollbackRefs,
-      worktreeId,
-      repos: useAppStore.getState().repos
-    })
-  ) {
-    const layoutWithoutRestoredBuffers = { ...initialLayoutRef.current }
-    delete layoutWithoutRestoredBuffers.buffersByLeafId
-    if (hasScrollbackRefs) {
-      initialLayoutRef.current = layoutWithoutRestoredBuffers
+  if (restoredBuffers) {
+    const { buffersByLeafId: _hydrated, ...layout } = initialLayoutRef.current
+    const scrollbackRefs = layout.scrollbackRefsByLeafId
+    const retainedInline: Record<string, string> = {}
+    for (const leafId of restoredPaneByLeafId.keys()) {
+      const buffer = restoredBuffers[leafId]
+      if (buffer !== undefined && scrollbackRefs?.[leafId] === undefined) {
+        retainedInline[leafId] = buffer
+      }
     }
-    if (initialLayoutHadBuffers) {
-      useAppStore.getState().setTabLayout(tabId, layoutWithoutRestoredBuffers)
-    }
-    // Same release for the local-only home: xterm owns the bytes now and the next park re-captures.
-    if (localOnlyBuffers) {
-      useAppStore.getState().setTabLocalOnlyScrollback(tabId, null)
+    initialLayoutRef.current =
+      Object.keys(retainedInline).length > 0
+        ? { ...layout, buffersByLeafId: retainedInline }
+        : layout
+    const state = useAppStore.getState()
+    if (
+      canReleaseReplayedScrollbackFromStore({
+        hasScrollbackRefs: Boolean(scrollbackRefs),
+        worktreeId,
+        repos: state.repos
+      })
+    ) {
+      // A ref may point to older bytes than an inline capture.
+      const shouldKeep = ([leafId]: [string, string]) =>
+        scrollbackRefs?.[leafId] !== undefined || !restoredPaneByLeafId.has(leafId)
+      if (inlineScrollback) {
+        const buffersByLeafId = Object.fromEntries(
+          Object.entries(inlineScrollback).filter(shouldKeep)
+        )
+        state.setTabLayout(
+          tabId,
+          Object.keys(buffersByLeafId).length > 0 ? { ...layout, buffersByLeafId } : layout
+        )
+      }
+      if (localOnlyBuffers) {
+        const remaining = Object.fromEntries(Object.entries(localOnlyBuffers).filter(shouldKeep))
+        state.setTabLocalOnlyScrollback(tabId, Object.keys(remaining).length > 0 ? remaining : null)
+      }
     }
   }
   const restoredTitles = mapRestoredPaneTitlesByPaneId(

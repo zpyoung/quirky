@@ -168,44 +168,62 @@ export function useBrowserPageWebviewLifecycle({
   )
   // Why: browserTab.url excluded from deps (changes every navigation → would destroy/recreate the webview); URL logic reads browserTabUrlRef.
   useEffect(() => {
-    return attachBrowserPageWebview({
-      browserTabId,
-      browserTabUrl,
-      workspaceId,
-      worktreeId,
-      sessionProfileId,
-      webviewPartition,
-      isActive,
-      isPaintable,
-      inputLockedRef,
-      webviewRef,
-      handleInternalFileDragOverRef,
-      handleInternalFileDropRef,
-      dismissAddressBarSuggestionsRef,
-      isPaintableRef,
-      guestRecoveryPendingRef,
-      browserTabUrlRef,
-      addressBarValueRef,
-      activeLoadFailureRef,
-      recoveryNavigationValidationRef,
-      keepAddressBarFocusRef,
-      viewportPresetIdRef,
-      onUpdatePageStateRef,
-      setGuestRecoveryGeneration,
-      focusAddressBarNow,
-      syncNavigationState,
-      annotationViewportBridge,
-      faviconUrlRef,
-      addressBarInputRef,
-      lastKnownWebviewUrlRef,
-      onSetUrlRef,
-      setAddressBarValue,
-      addBrowserHistoryEntryRef,
-      initialBrowserUrlRef,
-      validateVisibleGuestRegistrationRef,
-      retryGuestRecoveryRef,
-      setFindOpen
-    })
+    const attach = (): (() => void) | undefined =>
+      attachBrowserPageWebview({
+        browserTabId,
+        browserTabUrl: browserTabUrlRef.current,
+        workspaceId,
+        worktreeId,
+        sessionProfileId,
+        webviewPartition,
+        isActive,
+        isPaintable,
+        inputLockedRef,
+        webviewRef,
+        handleInternalFileDragOverRef,
+        handleInternalFileDropRef,
+        dismissAddressBarSuggestionsRef,
+        isPaintableRef,
+        guestRecoveryPendingRef,
+        browserTabUrlRef,
+        addressBarValueRef,
+        activeLoadFailureRef,
+        recoveryNavigationValidationRef,
+        keepAddressBarFocusRef,
+        viewportPresetIdRef,
+        onUpdatePageStateRef,
+        setGuestRecoveryGeneration,
+        focusAddressBarNow,
+        syncNavigationState,
+        annotationViewportBridge,
+        faviconUrlRef,
+        addressBarInputRef,
+        lastKnownWebviewUrlRef,
+        onSetUrlRef,
+        setAddressBarValue,
+        addBrowserHistoryEntryRef,
+        initialBrowserUrlRef,
+        validateVisibleGuestRegistrationRef,
+        retryGuestRecoveryRef,
+        setFindOpen
+      })
+    const request = window.api?.browser?.extensions
+    if (!request) {
+      return attach()
+    }
+    // The first page must not outrun the installed content scripts for its profile.
+    let cancelled = false
+    let detach: (() => void) | undefined
+    const ready = (): void => {
+      if (!cancelled) {
+        detach = attach()
+      }
+    }
+    void request({ kind: 'prepareProfile', partition: webviewPartition }).then(ready, ready)
+    return () => {
+      cancelled = true
+      detach?.()
+    }
     // Why: wire listeners once per tab identity. browserTab.url is excluded (re-running would detach/reattach and cancel navigations; callbacks use refs).
     // webviewPartition IS included: Electron can't change a webview's partition after creation, so a profile switch must recreate it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
