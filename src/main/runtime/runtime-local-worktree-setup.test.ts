@@ -1,16 +1,17 @@
+import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
 import { getDefaultRepoHookSettings } from '../../shared/constants'
+import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 
-const mocks = vi.hoisted(() => ({
-  effectiveHooks: vi.fn(),
-  runHook: vi.fn()
-}))
+const setupCommand = 'pnpm install'
+const approvedSetupHash = createHash('sha256').update(setupCommand).digest('hex')
+
+const runResolvedHook = vi.hoisted(() => vi.fn())
 
 vi.mock('../hooks', () => ({
-  getEffectiveHooks: mocks.effectiveHooks,
-  loadHooks: () => null,
-  runHook: mocks.runHook
+  loadHooks: () => ({ scripts: { setup: setupCommand } }),
+  runResolvedHook
 }))
 
 import { prepareRuntimeLocalWorktreeSetup } from './runtime-local-worktree-setup'
@@ -24,7 +25,9 @@ const askRepo: Repo = {
   hookSettings: { ...getDefaultRepoHookSettings(), setupRunPolicy: 'ask' }
 }
 
-function prepare(request: { setupDecision?: 'run' | 'skip' | 'inherit' } = {}) {
+function prepare(
+  request: Pick<RuntimeManagedWorktreeCreateArgs, 'setupDecision' | 'approvedSetupHash'> = {}
+) {
   return prepareRuntimeLocalWorktreeSetup({
     request: { repoSelector: 'repo-1', name: 'app', ...request },
     repo: askRepo,
@@ -39,22 +42,35 @@ function prepare(request: { setupDecision?: 'run' | 'skip' | 'inherit' } = {}) {
 describe('runtime create setup for a hook the new branch added', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    mocks.runHook.mockResolvedValue({ success: true, output: '' })
-    mocks.effectiveHooks.mockReturnValue({ scripts: { setup: 'pnpm install' } })
+    runResolvedHook.mockResolvedValue({ success: true, output: '' })
   })
 
-  it('skips setup with a warning instead of failing a create that already added the worktree', async () => {
-    const result = await prepare()
+  it('warns when an approved hook still needs a run decision', async () => {
+    const result = await prepare({ approvedSetupHash })
 
     expect(result.shouldRunSetup).toBe(false)
     expect(result.warning).toContain('pass --setup run to run it')
-    expect(mocks.runHook).not.toHaveBeenCalled()
+    expect(runResolvedHook).not.toHaveBeenCalled()
   })
 
-  it('still runs setup when the caller decided to', async () => {
+  it('refuses to run the checked-out command without approval', async () => {
     const result = await prepare({ setupDecision: 'run' })
 
+    expect(result.shouldRunSetup).toBe(false)
+    expect(result.warning).toContain('unapproved commands')
+    expect(runResolvedHook).not.toHaveBeenCalled()
+  })
+
+  it('runs the approved command when the caller decided to', async () => {
+    const result = await prepare({ setupDecision: 'run', approvedSetupHash })
+
     expect(result.shouldRunSetup).toBe(true)
-    expect(mocks.runHook).toHaveBeenCalledOnce()
+    expect(runResolvedHook).toHaveBeenCalledExactlyOnceWith(
+      'setup',
+      '/worktrees/app',
+      askRepo,
+      setupCommand,
+      { portBlock: undefined }
+    )
   })
 })
