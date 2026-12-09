@@ -32,10 +32,12 @@ function mapRetriedPipelineJob(
     web_url?: string
     duration?: number | null
   },
-  fallbackJobId: number
+  fallbackJobId: number,
+  projectRef: ProjectRef
 ): GitLabPipelineJob {
   return {
     id: data.id ?? fallbackJobId,
+    projectRef,
     ...(typeof data.pipeline?.id === 'number' ? { pipelineId: data.pipeline.id } : {}),
     name: data.name ?? '',
     stage: data.stage ?? '',
@@ -119,7 +121,7 @@ export async function retryJob(
         const trimmed = stdout.trim()
         return {
           ok: true,
-          ...(trimmed ? { job: mapRetriedPipelineJob(JSON.parse(trimmed), jobId) } : {})
+          ...(trimmed ? { job: mapRetriedPipelineJob(JSON.parse(trimmed), jobId, projectRef) } : {})
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)

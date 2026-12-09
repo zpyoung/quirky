@@ -64,6 +64,11 @@ export function gitLabPipelineJobsToPRChecks(jobs: GitLabPipelineJob[]): PRCheck
     conclusion: mapGitLabPipelineJobStatusToConclusion(job.status),
     url: job.webUrl || null,
     // Truthiness, not != null: the runtime RPC schema requires a positive int.
-    ...(job.id ? { gitlabJobId: job.id } : {})
+    ...(job.id
+      ? {
+          gitlabJobId: job.id,
+          ...(job.projectRef ? { gitlabJobProjectRef: job.projectRef } : {})
+        }
+      : {})
   }))
 }
