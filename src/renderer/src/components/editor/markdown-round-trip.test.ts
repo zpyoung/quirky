@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/core'
 import { encodeRawMarkdownHtmlForRichEditor } from './raw-markdown-html'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
+import { getMarkdownRichModeUnsupportedReason } from './markdown-rich-mode'
 import type { SlashCommandId } from './rich-markdown-slash-commands'
 import { slashCommands } from './rich-markdown-slash-commands'
 
@@ -509,5 +510,12 @@ describe('rich markdown round trip', () => {
   it('preserves doc links inside fenced code blocks as plain text', () => {
     const input = '```\n[[not-a-link]]\n```\n'
     expect(roundTripMarkdown(input)).toBe('```\n[[not-a-link]]\n```')
+  })
+
+  it('keeps fences indented up to three spaces, as inside a list item', () => {
+    const listFence = '- step\n\n    ```tsx\n    <Image src="a" />\n    ```\n'
+    expect(roundTripMarkdown(listFence)).toBe('- step\n  ```tsx\n  <Image src="a" />\n  ```')
+    expect(getMarkdownRichModeUnsupportedReason(listFence)).toBeNull()
+    expect(roundTripMarkdown('  ```ts\n  const a = 1\n  ```\n')).toBe('```ts\nconst a = 1\n```')
   })
 })
