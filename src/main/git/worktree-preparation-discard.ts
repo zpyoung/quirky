@@ -1,3 +1,4 @@
+import { getGitCurrentBranchName } from '../../shared/git-current-branch'
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
@@ -127,15 +128,10 @@ export async function removeFailedFinalization(
 ): Promise<void> {
   let branchAttached = false
   if (moved) {
-    try {
-      const { stdout } = await gitExecFileAsync(
-        ['symbolic-ref', '--short', 'HEAD'],
-        gitCleanupOptions(cleanupPath, options)
-      )
-      branchAttached = stdout.trim() === branch
-    } catch {
-      // Detached or no longer readable.
-    }
+    branchAttached =
+      (await getGitCurrentBranchName((args) =>
+        gitExecFileAsync(args, gitCleanupOptions(cleanupPath, options))
+      )) === branch
   }
   const removed = await performDiscardPreparedWorktree(
     repoPath,

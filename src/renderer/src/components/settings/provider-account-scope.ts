@@ -61,6 +61,27 @@ export function getProviderAccountScope(
   }
 }
 
+/** Names the host a preflight card's status came from, including when it follows the open workspace. */
+export function getPreflightHostScope(
+  host: { target: RuntimeClientTarget; followsWorkspace: boolean } | null,
+  fallbackScope: ProviderHostScope,
+  hostServerName: string | null = null
+): ProviderHostScope {
+  if (!host) {
+    return fallbackScope
+  }
+  const label = providerHostScopeLabel(host.target, hostServerName)
+  return host.followsWorkspace
+    ? {
+        label,
+        description: translate(
+          'auto.components.settings.cli.source.control.integration.cards.scopeFollowsWorkspace',
+          'Checked with the CLI on the host that runs the open workspace.'
+        )
+      }
+    : { label, description: fallbackScope.description }
+}
+
 export function getProviderRateLimitScope(
   target: RuntimeClientTarget,
   serverName: string | null,

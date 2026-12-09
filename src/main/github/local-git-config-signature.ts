@@ -79,7 +79,8 @@ async function readUncachedLocalGitConfigSignature(repoPath: string): Promise<st
     readConfigPathSignatures(configPaths.commonConfigPath, readBranch),
     readConfigPathSignatures(configPaths.worktreeConfigPath, readBranch)
   ])
-  return signatures.flat().join('\0')
+  // includes are walked concurrently, so a shared include lands under whichever parent reaches it first
+  return signatures.flat().sort().join('\0')
 }
 
 async function readConfigPathSignatures(
@@ -107,7 +108,7 @@ async function readConfigPathSignatures(
   const includedSignatures = await Promise.all(
     includedPaths.map((includedPath) => readConfigPathSignatures(includedPath, readBranch, visited))
   )
-  // HEAD contents distinguish branch switches even on filesystems with coarse timestamps.
+  // HEAD contents distinguish branch switches even on filesystems with coarse timestamps
   const branchSignature = onBranch ? [await readBranch()] : []
   return [ownSignature, ...branchSignature, ...includedSignatures.flat()]
 }
@@ -117,7 +118,7 @@ async function readBranchSignature(headPath: string): Promise<string> {
   if (head.trim() === 'ref: refs/heads/.invalid') {
     throw new Error('Branch-dependent reftable config cannot be signed from loose HEAD')
   }
-  // onbranch never matches detached HEAD, so commits there do not change effective config.
+  // onbranch never matches detached HEAD, so commits there do not change effective config
   return head.startsWith('ref:') ? head : 'detached'
 }
 

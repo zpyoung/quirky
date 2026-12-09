@@ -54,6 +54,7 @@ export function createGitStatusRefreshScheduler(
   }
 ): GitStatusRefreshScheduler {
   let disposed = false
+  let paused = false
   let safetyEnabled = false
   let inFlight = false
   let pendingActivity = false
@@ -116,7 +117,7 @@ export function createGitStatusRefreshScheduler(
   }
 
   const scheduleActivityRun = (minDelayMs: number): void => {
-    if (disposed) {
+    if (disposed || paused) {
       return
     }
     if (inFlight) {
@@ -149,7 +150,7 @@ export function createGitStatusRefreshScheduler(
   }
 
   const startRun = (reason: GitStatusRefreshReason): void => {
-    if (disposed || inFlight) {
+    if (disposed || paused || inFlight) {
       return
     }
     clearActivityTimer()
@@ -185,7 +186,7 @@ export function createGitStatusRefreshScheduler(
           activeController = null
         }
         inFlight = false
-        if (disposed) {
+        if (disposed || paused) {
           return
         }
         if (pendingActivity) {
@@ -204,6 +205,7 @@ export function createGitStatusRefreshScheduler(
       if (disposed) {
         return
       }
+      paused = false
       const wasEnabled = safetyEnabled
       safetyEnabled = true
       if (wasEnabled) {
@@ -219,6 +221,7 @@ export function createGitStatusRefreshScheduler(
       scheduleActivityRun(0)
     },
     pause: () => {
+      paused = true
       safetyEnabled = false
       pendingActivity = false
       clearActivityTimer()
@@ -226,18 +229,19 @@ export function createGitStatusRefreshScheduler(
       activeController?.abort()
     },
     suspendSafety: () => {
+      paused = false
       safetyEnabled = false
       clearSafetyTimer()
     },
     signal: () => {
-      if (disposed) {
+      if (disposed || paused) {
         return
       }
       clearSafetyTimer()
       scheduleActivityRun(options.activityDebounceMs)
     },
     refreshNow: () => {
-      if (disposed) {
+      if (disposed || paused) {
         return
       }
       clearSafetyTimer()

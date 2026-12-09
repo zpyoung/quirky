@@ -252,7 +252,13 @@ describe('the idle edge after a restart, before any orchestration call', () => {
       ensureOrchestrationFederationRelay: vi.fn(),
       scheduleRestoredMessageRepoints: vi.fn(),
       deliverPendingMessagesForHandle: (handle: string) => delivered.push(handle),
-      notifyStructuredSessionJournalActivity: vi.fn()
+      notifyStructuredSessionJournalActivity: vi.fn(),
+      // opening the database starts its maintenance, which asks the full runtime who is live
+      orchestrationRunPartyLiveness: () => ({
+        isLiveHandle: () => true,
+        isLivePane: () => true,
+        waitedMailboxes: () => []
+      })
     })
   }
 

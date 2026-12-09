@@ -26,7 +26,8 @@ export const HostedReviewCreationEligibility = z.object({
   behind: z.number().int().nonnegative().optional(),
   linkedGitHubPR: z.number().int().positive().nullable().optional(),
   fallbackGitHubPR: z.number().int().positive().nullable().optional(),
-  linkedGitLabMR: z.number().int().positive().nullable().optional()
+  linkedGitLabMR: z.number().int().positive().nullable().optional(),
+  currentHeadOid: z.string().nullable().optional()
 })
 
 export const HostedReviewCreate = z.object({

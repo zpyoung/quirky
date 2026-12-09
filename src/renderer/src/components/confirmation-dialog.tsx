@@ -36,6 +36,8 @@ export function ConfirmationDialogProvider({
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const [queue, setQueue] = useState<ConfirmationDialogRequest[]>([])
   const [dontAskAgain, setDontAskAgain] = useState(false)
+  // null until the person toggles it: the request's own default applies
+  const [optionToggled, setOptionToggled] = useState<boolean | null>(null)
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({})
   const activeRequest = queue[0] ?? null
   const activeRequestRef = useRef<ConfirmationDialogRequest | null>(activeRequest)
@@ -79,6 +81,7 @@ export function ConfirmationDialogProvider({
         () => {
           if (activeRequestRef.current?.id === request.id) {
             setDontAskAgain(false)
+            setOptionToggled(null)
             setFieldValues({})
           }
           resolve(false)
@@ -104,9 +107,12 @@ export function ConfirmationDialogProvider({
       }
       if (confirmed) {
         request.options.fields?.onConfirmed(fieldValues)
+        const { option } = request.options
+        option?.onConfirmed(!option.disabled && (optionToggled ?? option.checked === true))
       }
       // Why: queued prompts must not inherit this request's preference or typed values.
       setDontAskAgain(false)
+      setOptionToggled(null)
       setFieldValues({})
       request.resolve(confirmed)
       setQueue((currentQueue) => {
@@ -116,8 +122,9 @@ export function ConfirmationDialogProvider({
         return currentQueue.filter((queuedRequest) => queuedRequest.id !== request.id)
       })
     },
-    [dontAskAgain, fieldValues]
+    [dontAskAgain, fieldValues, optionToggled]
   )
+  const option = displayedRequest?.options.option
 
   return (
     <ConfirmationDialogContext.Provider value={confirm}>
@@ -189,6 +196,23 @@ export function ConfirmationDialogProvider({
                   />
                 </div>
               ))}
+            </div>
+          ) : null}
+          {option ? (
+            <div className={cn('flex items-start gap-2', option.disabled && 'opacity-60')}>
+              <Checkbox
+                id="confirmation-dialog-option"
+                className="mt-0.5"
+                checked={!option.disabled && (optionToggled ?? option.checked === true)}
+                disabled={option.disabled}
+                onCheckedChange={(checked) => setOptionToggled(checked === true)}
+              />
+              <div className="min-w-0 space-y-0.5">
+                <Label htmlFor="confirmation-dialog-option">{option.label}</Label>
+                {option.note ? (
+                  <p className="text-xs leading-relaxed text-muted-foreground">{option.note}</p>
+                ) : null}
+              </div>
             </div>
           ) : null}
           {displayedRequest?.options.dontAskAgain ? (

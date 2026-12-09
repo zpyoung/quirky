@@ -7,7 +7,7 @@ import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { RuntimeTerminalRead, RuntimeTerminalSummary } from '../../../../shared/runtime-types'
 import { getLatestPtyTitle } from '../../runtime-worktree-status-projection'
-import { parsePaneKey } from '../../../../shared/stable-pane-id'
+import { makePaneKey, parsePaneKey } from '../../../../shared/stable-pane-id'
 import {
   ptyHoldsRecordedSurface,
   type PtySurfaceTopology
@@ -20,6 +20,14 @@ import { randomUUID } from 'node:crypto'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/runtime-types'
+import type { OrchestrationMailboxLeaf } from '../../orchestration/mailbox-owner'
+import { ptyMailboxLeaf } from '../../orchestration/pty-mailbox-leaf'
+
+export type PtyLaneMailboxTarget = {
+  leaf: OrchestrationMailboxLeaf
+  pty: RuntimePtyWorktreeRecord
+  handle: string
+}
 
 export type LiveTerminalPty = ReturnType<
   QuirkyRuntimeWithBuildPtyTerminalSummary['getLivePtyForHandle']
@@ -46,10 +54,8 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
 
     const pane = parsePaneKey(pty.paneKey ?? '')
     const orphaned = !ptyHoldsRecordedSurface(pty, this.ptySurfaceTopology())
-    // A restarted host's terminal has no title yet; until it has one, its tab's saved name stands in.
-    const title =
-      getLatestPtyTitle(this.getPtyDisplayRecord(pty)) ??
-      (orphaned ? null : this.getSavedTerminalTabCustomTitle(pty.worktreeId, pty.tabId))
+    const processTitle = getLatestPtyTitle(this.getPtyDisplayRecord(pty))
+    const title = this.getPtyManualTitle(pty, orphaned) ?? processTitle
     const paneTitle =
       orphaned || !pty.tabId || !pane
         ? null
@@ -85,22 +91,22 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
       ...(pty.lastExitCause ? { exitCause: pty.lastExitCause } : {}),
       ...this.terminalExecutionHostField(pty.ptyId, pty.worktreeId),
       ...this.resolvePaneAgentIdentityField(
-        pty.launchAgent,
+        pty.launchAgent ?? pty.launchCommandAgent,
         pty.foregroundAgent,
-        title,
+        processTitle,
         pty.paneKey ?? null
       )
     }
   }
 
-  protected getSavedTerminalTabCustomTitle(
-    worktreeId: string,
-    tabId: string | null
-  ): string | null {
-    const tab = this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree[worktreeId]?.find(
-      (candidate) => candidate.id === tabId
-    )
-    return tab?.customTitle?.trim() || null
+  /** The terminal's manual name: its saved tab's, or the rename's while no saved tab holds it. */
+  protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord, orphaned: boolean): string | null {
+    const tab = orphaned
+      ? undefined
+      : this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[pty.worktreeId]?.find(
+          (candidate) => candidate.id === pty.tabId
+        )
+    return tab ? tab.customTitle?.trim() || null : (pty.manualTitle ?? null)
   }
 
   protected getLiveLeafForHandle(handle: string): {
@@ -125,6 +131,77 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
       throw new Error('terminal_handle_stale')
     }
     return { record, leaf }
+  }
+
+  /** The mailbox pane a handle names: its graph leaf, else its pane-less PTY's (headless serve). */
+  protected getOrchestrationMailboxLeafForHandle(handle: string): OrchestrationMailboxLeaf {
+    this.assertGraphReady()
+    const live = this.getLivePtyForHandle(handle)
+    const target = live && this.getPtyLaneMailboxTargetForPty(live.pty)
+    return target?.handle === handle ? target.leaf : this.getLiveLeafForHandle(handle).leaf
+  }
+
+  /** A pane no window publishes; the graph's leaf, when present, stays authoritative. */
+  protected getPtyLaneMailboxTarget(leafKey: string): PtyLaneMailboxTarget | null {
+    const split = leafKey.indexOf('::')
+    if (split === -1 || !this.servesHeadlessMailboxLane() || this.leaves.has(leafKey)) {
+      return null
+    }
+    const paneKey = makePaneKey(leafKey.slice(0, split), leafKey.slice(split + 2))
+    const target = this.getPtyLaneMailboxTargetForPty(this.getPtyRecordForPaneKey(paneKey))
+    return target && this.getLeafKey(target.leaf.tabId, target.leaf.leafId) === leafKey
+      ? target
+      : null
+  }
+
+  protected getPtyLaneMailboxTargetForPty(
+    pty: RuntimePtyWorktreeRecord | null | undefined
+  ): PtyLaneMailboxTarget | null {
+    if (!pty?.connected || !this.servesHeadlessMailboxLane()) {
+      return null
+    }
+    const pane = parsePaneKey(pty.paneKey ?? '')
+    if (
+      !pane ||
+      // A pane a window retracted before it closed stays an orphan, as the summary reports it.
+      !ptyHoldsRecordedSurface(pty, this.ptySurfaceTopology()) ||
+      this.leaves.has(this.getLeafKey(pane.tabId, pane.leafId)) ||
+      this.getLeavesForPty(pty.ptyId).length > 0
+    ) {
+      return null
+    }
+    // Two live PTYs claiming one pane (a retained predecessor) leave no owner to type into.
+    for (const other of this.ptysById.values()) {
+      if (other !== pty && other.connected && other.paneKey === pty.paneKey) {
+        return null
+      }
+    }
+    const handle = this.handleByPtyId.get(pty.ptyId)
+    if (!handle || this.getLivePtyForHandle(handle)?.pty !== pty) {
+      return null
+    }
+    return { leaf: ptyMailboxLeaf(pane, pty), pty, handle }
+  }
+
+  /** Whether a handle names a terminal; a cancelled promotion clears records the PTY still owns. */
+  protected hasMailboxTerminalHandle(handle: string): boolean {
+    return (
+      this.handles.has(handle) ||
+      (this.servesHeadlessMailboxLane() && this.getLivePtyForHandle(handle) !== null)
+    )
+  }
+
+  /** Off a headless graph the lane has no say; on one, only its single pane owner is typed into. */
+  protected headlessMailboxLaneAdmitsPty(pty: RuntimePtyWorktreeRecord): boolean {
+    return !this.servesHeadlessMailboxLane() || this.getPtyLaneMailboxTargetForPty(pty) !== null
+  }
+
+  /**
+   * Only a ready headless graph lacks leaves by design. A window's empty or unavailable graph
+   * (reload, crash, unmounted pane) must keep failing closed rather than typing into its PTYs.
+   */
+  private servesHeadlessMailboxLane(): boolean {
+    return this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID && this.graphStatus === 'ready'
   }
 
   protected getLivePtyForHandle(handle: string): {

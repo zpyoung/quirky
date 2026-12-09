@@ -99,10 +99,10 @@ describe('automation run command output', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs()
+    process.exitCode = undefined
   })
 
   it.each([
-    { status: 'pending', acknowledgement: `Queued run ${RUN_ID} (pending).` },
     {
       status: 'dispatching',
       acknowledgement: `Accepted run ${RUN_ID}; launch is still in progress (dispatching).`
@@ -148,8 +148,42 @@ describe('automation run command output', () => {
       )
       expect(callMock).toHaveBeenCalledTimes(2)
       expect(callMock).toHaveBeenNthCalledWith(2, 'automation.runNow', { id: AUTOMATION_ID })
+      // A refused launch exits non-zero so scripts see it.
+      const refused = status === 'dispatch_failed' || status.startsWith('skipped_')
+      expect(process.exitCode).toBe(refused ? 1 : undefined)
     }
   )
+
+  it('follows a queued run until the host records its refusal, then exits non-zero', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const refused = run({ status: 'skipped_unavailable', error: 'Project is not set up here.' })
+    queueFixtures(
+      callMock,
+      okFixture('req_owner', { automation: { id: AUTOMATION_ID } }),
+      okFixture('req_run', { run: run({ status: 'pending' }) }),
+      okFixture('req_read', { run: refused })
+    )
+    await main(['automations', 'run', AUTOMATION_ID], '/tmp/repo')
+    expect(callMock).toHaveBeenNthCalledWith(3, 'automation.runs', {
+      automationId: AUTOMATION_ID,
+      runId: RUN_ID
+    })
+    expect(String(log.mock.calls[0]?.[0])).toContain('error: Project is not set up here.')
+    expect(process.exitCode).toBe(1)
+  })
+
+  it('prints a queued run as queued when an older host has no one-row read', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    queueFixtures(
+      callMock,
+      okFixture('req_owner', { automation: { id: AUTOMATION_ID } }),
+      okFixture('req_run', { run: run({ status: 'pending' }) }),
+      okFixture('req_read', { runs: [] })
+    )
+    await main(['automations', 'run', AUTOMATION_ID], '/tmp/repo')
+    expect(String(log.mock.calls[0]?.[0]).split('\n')[0]).toBe(`Queued run ${RUN_ID} (pending).`)
+    expect(process.exitCode).toBeUndefined()
+  })
 
   it('prints workspace and terminal identities only when supplied by the host', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
@@ -220,7 +254,6 @@ describe('automation run command output', () => {
   })
 
   it.each([
-    'pending',
     'dispatching',
     'dispatched',
     'dispatch_failed',

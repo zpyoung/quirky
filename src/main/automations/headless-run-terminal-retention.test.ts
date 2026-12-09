@@ -39,6 +39,8 @@ function harness(runs: AutomationRun[]) {
   const sleepDeclines = new Set<string>()
   const sleepAttempts: string[] = []
   const slept: string[] = []
+  const keptPane = new Set<string>()
+  const keptOnForget: string[] = []
   const lanes = new Map<string, Promise<void>>()
   const retention = createHeadlessRunTerminalRetention({
     inAutomationLane: (automationId, operation) =>
@@ -47,6 +49,7 @@ function harness(runs: AutomationRun[]) {
     terminalClientUse: (run) => use.get(run.id) ?? 'unused',
     // A closed pane is gone for every run on it.
     runTerminalAlive: (run) => !dead.has(run.id) && !closed.includes(run.terminalPaneKey ?? ''),
+    runPaneKept: (run) => keptPane.has(run.id),
     shellAloneAtPrompt: async (run) => idleShell.has(run.id),
     closeRunTerminal: async (run) => {
       closed.push(run.terminalPaneKey ?? '')
@@ -62,11 +65,16 @@ function harness(runs: AutomationRun[]) {
       run.terminalPtyId = null
       return true
     },
-    forgetRunTerminal: async (run) => {
+    forgetRunTerminal: async (run, keepPane) => {
       forgotten.push(run)
+      if (keepPane) {
+        keptOnForget.push(run.id)
+      }
     }
   })
   return {
+    keptPane,
+    keptOnForget,
     retention,
     closed,
     forgotten,
@@ -245,6 +253,17 @@ describe('headless run terminal retention', () => {
     expect(h.forgotten.map((run) => run.id).toSorted()).toEqual(['r0', 'r4'])
   })
 
+  it('keeps a finished run its pane keys while the layout still binds its PTY', async () => {
+    const runs = [makeRun('bound', 0), makeRun('closed', 1)]
+    const h = harness(runs)
+    h.dead.add('bound')
+    h.dead.add('closed')
+    h.keptPane.add('bound')
+    await h.retention.sweep()
+    expect(h.keptOnForget).toEqual(['bound'])
+    expect(h.forgotten.map((run) => run.id).toSorted()).toEqual(['bound', 'closed'])
+  })
+
   it('drains idle failed and exited runs for an update, never a live agent', async () => {
     const runs = [
       makeRun('missing', 0, 'dispatch_failed'),
@@ -323,6 +342,7 @@ describe('headless run terminal retention', () => {
       listRuns: () => runs.filter((run) => !h.forgotten.some((gone) => gone.id === run.id)),
       terminalClientUse: () => 'unused',
       runTerminalAlive: () => true,
+      runPaneKept: () => false,
       shellAloneAtPrompt: async () => false,
       closeRunTerminal,
       runOwnsWorkspace: () => false,

@@ -35,11 +35,19 @@ export type { GitHubPrMutationOutcome } from './github-pr-mutation-outcome'
 export function fetchMergePR(
   client: RpcOperationSender,
   worktreeId: string,
-  args: { prNumber: number; method?: GitHubPRMergeMethod; prRepo?: GitHubPrRepoSlug | null }
+  args: {
+    prNumber: number
+    method?: GitHubPRMergeMethod
+    prRepo?: GitHubPrRepoSlug | null
+    expectedHeadSha?: string | null
+  }
 ): Promise<GitHubPrMutationOutcome> {
   const params: Record<string, unknown> = { prNumber: args.prNumber }
   if (args.method) {
     params.method = args.method
+  }
+  if (args.expectedHeadSha) {
+    params.expectedHeadSha = args.expectedHeadSha
   }
   return settleGithubPrMutation(githubPrMergeRun, () =>
     githubPrMergeRun.request(

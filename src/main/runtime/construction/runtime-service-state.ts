@@ -42,6 +42,8 @@ import { RuntimeTerminalStreamConsumers } from '../runtime-terminal-stream-consu
 import type { RecentPtyOutputBuffer } from '../recent-pty-output-buffer'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
+import { TUI_IDLE_QUIESCENCE_MS } from '../quirky-runtime-postlude'
+import { screenClearsBlockedTail } from '../blocked-tail-screen-clear'
 
 export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntimeWithRuntimeId {
   protected readonly stopRequestedPtyIds = new Set<string>()
@@ -57,6 +59,8 @@ export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntime
     getTrackedPty: (ptyId) => this.ptysById.get(ptyId) ?? null,
     getTabTitle: (tabId) => this.tabs.get(tabId)?.title?.trim() || null,
     getForegroundProcess: (ptyId) => this.ptyController?.getForegroundProcess(ptyId) ?? null,
+    confirmForegroundProcess: (ptyId) =>
+      this.ptyController?.confirmForegroundProcess?.(ptyId) ?? null,
     getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId)
   })
 
@@ -198,6 +202,22 @@ export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntime
     now: () => Date.now()
   })
 
+  /** The settled screen when it proves the tail's blocked text a dialog erased in place (#24187). */
+  protected readScreenClearingBlockedTailForPty(ptyId: string): string | null {
+    const lastOutputAt = this.ptysById.get(ptyId)?.lastOutputAt ?? null
+    // a frame caught mid-paint can drop a dialog row the next chunk restores
+    if (lastOutputAt !== null && Date.now() - lastOutputAt < TUI_IDLE_QUIESCENCE_MS) {
+      return null
+    }
+    const screen = this.readCaughtUpRuledScreen(ptyId)
+    if (!screen || !screenClearsBlockedTail(this.getPaneAgentForTuiIdle(ptyId), screen.lines)) {
+      return null
+    }
+    // our own paste echo ends the quiet, and the tail must not re-block on it
+    this.clearWaitBlockedStamp(ptyId)
+    return screen.lines.join('\n')
+  }
+
   protected readonly terminalAgentStatus = new RuntimeTerminalAgentStatusQuery({
     getController: () => this.ptyController,
     getLivePty: (handle) => this.getLivePtyForHandle(handle),
@@ -207,16 +227,19 @@ export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntime
     getExplicitStatus: (handle) => this.getFreshExplicitAgentStatusForHandle(handle),
     getLifecycleStatus: (ptyId) => this.agentPromptLifecycleByPtyId.get(ptyId),
     isRunning: (handle) => this.isTerminalRunningAgent(handle),
-    getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId)
+    getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
+    flushPendingBlockedStamp: (ptyId) => this.flushPendingWaitBlockedCheck(ptyId),
+    readScreenClearingBlockedTail: (ptyId) => this.readScreenClearingBlockedTailForPty(ptyId)
   })
 
   protected _orchestrationDb: OrchestrationDb | null = null
 
   protected readonly orchestrationMailboxOwner = new OrchestrationMailboxOwner({
     getDb: () => this._orchestrationDb,
-    getLeaf: (leafKey) => this.leaves.get(leafKey),
+    getLeaf: (leafKey) => this.leaves.get(leafKey) ?? this.getPtyLaneMailboxTarget(leafKey)?.leaf,
     getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
-    getTerminalHandleForLeafKey: (leafKey) => this.handleByLeafKey.get(leafKey),
+    getTerminalHandleForLeafKey: (leafKey) =>
+      this.handleByLeafKey.get(leafKey) ?? this.getPtyLaneMailboxTarget(leafKey)?.handle,
     getTerminalProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
     onRoutedMessageTypes: (mailboxHandle, types) =>
       this.messageWaiters.notifyRouted(mailboxHandle, types),
@@ -227,7 +250,7 @@ export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntime
   protected readonly orchestrationMailboxDeliveryTarget = new OrchestrationMailboxDeliveryTarget({
     getDb: () => this._orchestrationDb,
     getTerminalHandleForPaneKey: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
-    hasTerminalHandle: (handle) => this.handles.has(handle),
+    hasTerminalHandle: (handle) => this.hasMailboxTerminalHandle(handle),
     isStructuredSessionOwner: (handle) =>
       isStructuredWorkerHandle(handle) || handle.startsWith(QUIRKY_SESSION_ADDRESS_PREFIX),
     canProbePtyLiveness: () => Boolean(this.ptyController?.probePtyLiveness),
@@ -239,14 +262,15 @@ export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntime
     mailboxOwner: this.orchestrationMailboxOwner,
     deliveryTarget: this.orchestrationMailboxDeliveryTarget,
     getDb: () => this._orchestrationDb,
-    getLeaf: (leafKey) => this.leaves.get(leafKey),
+    getLeaf: (leafKey) => this.leaves.get(leafKey) ?? this.getPtyLaneMailboxTarget(leafKey)?.leaf,
     getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
-    getLiveLeafForHandle: (handle) => this.getLiveLeafForHandle(handle).leaf,
+    getLiveLeafForHandle: (handle) => this.getOrchestrationMailboxLeafForHandle(handle),
     isAgentSettledForDelivery: (leaf) => this.checkDeliverySettledAndArmRecheck(leaf),
+    isPtyAwaitingUserInput: (ptyId) => this.isPtyAwaitingUserInput(ptyId),
     getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
-    getTabTitle: (tabId) => this.tabs.get(tabId)?.title,
     getCliCommand: (terminalHandle) => this.getTerminalOrchestrationCliCommand(terminalHandle),
-    getTerminalHandleForLeafKey: (leafKey) => this.handleByLeafKey.get(leafKey),
+    getTerminalHandleForLeafKey: (leafKey) =>
+      this.handleByLeafKey.get(leafKey) ?? this.getPtyLaneMailboxTarget(leafKey)?.handle,
     resolveSubmitTarget: (leaf, ptyId) => this.resolveOrchestrationPointerSubmitTarget(leaf, ptyId),
     isLeafPtyProvenAbsent: (ptyId) => this.isLeafPtyProvenAbsent(ptyId),
     redriveMailbox: (mailboxHandle, reservedTypes) =>
@@ -287,13 +311,13 @@ export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntime
       pointerDelivery: this.orchestrationMailboxPointerDelivery,
       structuredPointerDelivery: this.orchestrationStructuredMailboxPointerDelivery,
       getDb: () => this._orchestrationDb,
-      getLiveLeafForHandle: (handle) => this.getLiveLeafForHandle(handle).leaf,
+      getLiveLeafForHandle: (handle) => this.getOrchestrationMailboxLeafForHandle(handle),
       getPaneKeyForHandle: (handle) => {
         const record = this.handles.get(handle)
         return record ? `${record.tabId}:${record.leafId}` : undefined
       },
       getMessageWaiters: (mailboxHandle) => this.messageWaiters.get(mailboxHandle),
-      hasTerminalHandle: (handle) => this.handles.has(handle),
+      hasTerminalHandle: (handle) => this.hasMailboxTerminalHandle(handle),
       deliverForHandle: (handle, reservedTypes) =>
         this.deliverPendingMessagesForHandle(handle, reservedTypes),
       notifyMessageArrived: (handle, messageType) => this.notifyMessageArrived(handle, messageType),

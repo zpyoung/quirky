@@ -52,6 +52,56 @@
       "ordinal": 32,
       "value": "The host sent a reply this app could not read (github.updatePRState)"
     },
+    "11bce837958a": {
+      "name": "github.prFileContents#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.prFileContents"
+        },
+        {
+          "name": "params",
+          "value": {
+            "baseSha": "base-sha",
+            "headSha": "a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5",
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "prNumber": 2,
+            "prRepo": {
+              "host": "github.enterprise.test",
+              "owner": "owner",
+              "repo": "repo"
+            },
+            "repo": "id:repo-1",
+            "status": "modified"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 30000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "modified": "b",
+            "modifiedIsBinary": false,
+            "original": "a",
+            "originalIsBinary": false
+          }
+        }
+      }
+    },
     "12580e56c628": {
       "name": "github.updatePRState#1",
       "ordinal": 30,
@@ -231,6 +281,11 @@
       "ordinal": 22,
       "value": true
     },
+    "338a0d36bddb": {
+      "name": "github.prFileContents#1",
+      "ordinal": 5,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"github.prFileContents\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"path\":\"src/index.ts\",\"status\":\"modified\",\"headSha\":\"a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5\",\"baseSha\":\"base-sha\"}}"
+    },
     "383fbfbc5ed2": {
       "name": "projectMutating",
       "ordinal": 14,
@@ -278,11 +333,6 @@
       "ordinal": 15,
       "value": true
     },
-    "62a79bf8d7aa": {
-      "name": "github.prFileContents#1",
-      "ordinal": 5,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"github.prFileContents\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"path\":\"src/index.ts\",\"status\":\"modified\",\"headSha\":\"head-sha\",\"baseSha\":\"base-sha\"}}"
-    },
     "62bb73b50116": {
       "name": "reply-salvage",
       "ordinal": 32,
@@ -292,47 +342,6 @@
         "method": "github.updatePRState",
         "operation": "github.update-pull-request-state",
         "variant": "task-item-mutation"
-      }
-    },
-    "65c6b60b2a1c": {
-      "name": "github.mergePR#1",
-      "ordinal": 17,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.mergePR"
-        },
-        {
-          "name": "params",
-          "value": {
-            "method": "squash",
-            "prNumber": 2,
-            "prRepo": {
-              "host": "github.enterprise.test",
-              "owner": "owner",
-              "repo": "repo"
-            },
-            "repo": "id:repo-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 60000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-3",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
       }
     },
     "662cbccd78cb": {
@@ -378,6 +387,11 @@
         }
       }
     },
+    "6c768011d11e": {
+      "name": "github.mergePR#1",
+      "ordinal": 18,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"github.mergePR\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"method\":\"squash\",\"expectedHeadSha\":\"a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5\"}}"
+    },
     "7002492dd71c": {
       "name": "github.updatePRState#1",
       "ordinal": 30,
@@ -414,37 +428,32 @@
         }
       }
     },
-    "7851b73bc42c": {
-      "name": "github.prFileContents#1",
-      "ordinal": 4,
+    "70d69fa28021": {
+      "name": "github.mergePR#1",
+      "ordinal": 17,
       "args": [
         {
           "name": "method",
-          "value": "github.prFileContents"
+          "value": "github.mergePR"
         },
         {
           "name": "params",
           "value": {
-            "baseSha": "base-sha",
-            "headSha": "head-sha",
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
+            "expectedHeadSha": "a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5",
+            "method": "squash",
             "prNumber": 2,
             "prRepo": {
               "host": "github.enterprise.test",
               "owner": "owner",
               "repo": "repo"
             },
-            "repo": "id:repo-1",
-            "status": "modified"
+            "repo": "id:repo-1"
           }
         },
         {
           "name": "options",
           "value": {
-            "timeoutMs": 30000
+            "timeoutMs": 60000
           }
         }
       ],
@@ -453,13 +462,10 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "id": "frame-1",
+          "id": "frame-3",
           "ok": true,
           "result": {
-            "modified": "b",
-            "modifiedIsBinary": false,
-            "original": "a",
-            "originalIsBinary": false
+            "ok": true
           }
         }
       }
@@ -508,6 +514,58 @@
       "ordinal": 32,
       "value": ""
     },
+    "7e44518eacf1": {
+      "name": "github.addPRReviewComment#1",
+      "ordinal": 10,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.addPRReviewComment"
+        },
+        {
+          "name": "params",
+          "value": {
+            "body": "a review comment",
+            "commitId": "a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5",
+            "line": 12,
+            "path": "src/index.ts",
+            "prNumber": 2,
+            "prRepo": {
+              "host": "github.enterprise.test",
+              "owner": "owner",
+              "repo": "repo"
+            },
+            "repo": "id:repo-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 30000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
+          "ok": true,
+          "result": {
+            "comment": {
+              "author": "You",
+              "body": "a review comment",
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "id": 901,
+              "line": 12,
+              "path": "src/index.ts"
+            },
+            "ok": true
+          }
+        }
+      }
+    },
     "801bda6a9198": {
       "name": "error",
       "ordinal": 29,
@@ -517,6 +575,63 @@
       "name": "mutatingStatus",
       "ordinal": 33,
       "value": false
+    },
+    "82ca24de3361": {
+      "name": "projectRowDetail",
+      "ordinal": 13,
+      "value": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          },
+          {
+            "author": "You",
+            "body": "a review comment",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 901,
+            "line": 12,
+            "path": "src/index.ts"
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
     },
     "83849325358f": {
       "name": "expandedPrFilePath",
@@ -566,63 +681,6 @@
       "ordinal": 32,
       "value": "inner refused"
     },
-    "948edbfc0f6a": {
-      "name": "projectRowDetail",
-      "ordinal": 13,
-      "value": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          },
-          {
-            "author": "You",
-            "body": "a review comment",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 901,
-            "line": 12,
-            "path": "src/index.ts"
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
-    },
     "9bb57f30c113": {
       "name": "mutatingStatus",
       "ordinal": 28,
@@ -671,11 +729,6 @@
         }
       }
     },
-    "a943cc6b7a3c": {
-      "name": "github.mergePR#1",
-      "ordinal": 18,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"github.mergePR\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"method\":\"squash\"}}"
-    },
     "aba945c58a7f": {
       "name": "projectMutating",
       "ordinal": 21,
@@ -685,6 +738,11 @@
       "name": "projectMutating",
       "ordinal": 8,
       "value": true
+    },
+    "b1e29beb4201": {
+      "name": "github.addPRReviewComment#1",
+      "ordinal": 11,
+      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"github.addPRReviewComment\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"commitId\":\"a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5\",\"path\":\"src/index.ts\",\"line\":12,\"body\":\"a review comment\"}}"
     },
     "b6bf910e70a4": {
       "name": "githubProjectTable",
@@ -751,67 +809,10 @@
       "ordinal": 12,
       "value": {}
     },
-    "c0706151fdcc": {
-      "name": "github.addPRReviewComment#1",
-      "ordinal": 11,
-      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"github.addPRReviewComment\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":2,\"prRepo\":{\"owner\":\"owner\",\"repo\":\"repo\",\"host\":\"github.enterprise.test\"},\"commitId\":\"head-sha\",\"path\":\"src/index.ts\",\"line\":12,\"body\":\"a review comment\"}}"
-    },
     "c0bdfd3f9798": {
       "name": "error",
       "ordinal": 32,
       "value": "transport failure"
-    },
-    "c24da637c6f9": {
-      "name": "github.addPRReviewComment#1",
-      "ordinal": 10,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.addPRReviewComment"
-        },
-        {
-          "name": "params",
-          "value": {
-            "body": "a review comment",
-            "commitId": "head-sha",
-            "line": 12,
-            "path": "src/index.ts",
-            "prNumber": 2,
-            "prRepo": {
-              "host": "github.enterprise.test",
-              "owner": "owner",
-              "repo": "repo"
-            },
-            "repo": "id:repo-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 30000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-2",
-          "ok": true,
-          "result": {
-            "comment": {
-              "author": "You",
-              "body": "a review comment",
-              "createdAt": "2020-01-01T00:00:00.000Z",
-              "id": 901,
-              "line": 12,
-              "path": "src/index.ts"
-            },
-            "ok": true
-          }
-        }
-      }
     },
     "c29af82331bb": {
       "name": "projectRowItem",
@@ -1041,8 +1042,8 @@
       {
         "id": "tk-project-row-files-merge.prelude:expand-settled",
         "observation": {
-          "sender": ["7851b73bc42c"],
-          "payloads": ["62a79bf8d7aa"],
+          "sender": ["11bce837958a"],
+          "payloads": ["338a0d36bddb"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "expand-0": "eb79a9b3682a"
@@ -1060,8 +1061,8 @@
       {
         "id": "tk-project-row-files-merge.prelude:file-comment-settled",
         "observation": {
-          "sender": ["7851b73bc42c", "c24da637c6f9"],
-          "payloads": ["62a79bf8d7aa", "c0706151fdcc"],
+          "sender": ["11bce837958a", "7e44518eacf1"],
+          "payloads": ["338a0d36bddb", "b1e29beb4201"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "expand-0": "eb79a9b3682a",
@@ -1077,7 +1078,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2"
           ]
         }
@@ -1085,8 +1086,8 @@
       {
         "id": "tk-project-row-files-merge.prelude:merge-settled",
         "observation": {
-          "sender": ["7851b73bc42c", "c24da637c6f9", "65c6b60b2a1c"],
-          "payloads": ["62a79bf8d7aa", "c0706151fdcc", "a943cc6b7a3c"],
+          "sender": ["11bce837958a", "7e44518eacf1", "70d69fa28021"],
+          "payloads": ["338a0d36bddb", "b1e29beb4201", "6c768011d11e"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "expand-0": "eb79a9b3682a",
@@ -1103,7 +1104,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1116,8 +1117,8 @@
       {
         "id": "tk-project-row-files-merge.prelude:issue-state-settled",
         "observation": {
-          "sender": ["7851b73bc42c", "c24da637c6f9", "65c6b60b2a1c", "a2462ffcc807"],
-          "payloads": ["62a79bf8d7aa", "c0706151fdcc", "a943cc6b7a3c", "a05f949ea04b"],
+          "sender": ["11bce837958a", "7e44518eacf1", "70d69fa28021", "a2462ffcc807"],
+          "payloads": ["338a0d36bddb", "b1e29beb4201", "6c768011d11e", "a05f949ea04b"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "expand-0": "eb79a9b3682a",
@@ -1135,7 +1136,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1153,16 +1154,16 @@
         "id": "tk-project-row-files-merge.prelude:cleanup",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "f69dfe6b9a69"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1184,7 +1185,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1206,16 +1207,16 @@
         "id": "tk-project-row-files-merge.normal:pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "8476f11073be"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1237,7 +1238,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1259,16 +1260,16 @@
         "id": "tk-project-row-files-merge.result-absent:pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "c6e1a6fa07ce"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1290,7 +1291,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1312,16 +1313,16 @@
         "id": "tk-project-row-files-merge.result-null:pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "23b2d6ed7139"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1343,7 +1344,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1365,16 +1366,16 @@
         "id": "tk-project-row-files-merge.inner-ok-missing:pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "0b6ed3c190bf"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1396,7 +1397,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1418,16 +1419,16 @@
         "id": "tk-project-row-files-merge.inner-false-string-error:pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "7a320b5746a0"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1449,7 +1450,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1471,16 +1472,16 @@
         "id": "tk-project-row-files-merge.inner-false-object-error:pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "12580e56c628"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1502,7 +1503,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1525,16 +1526,16 @@
         "id": "tk-project-row-files-merge.outer-refused:pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "25cf13af5cba"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1556,7 +1557,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1578,16 +1579,16 @@
         "id": "tk-project-row-files-merge.outer-refused-no-message:pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "fe0ff7e7269d"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1609,7 +1610,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1631,16 +1632,16 @@
         "id": "tk-project-row-files-merge.method-not-found:pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "e5e99109503e"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1662,7 +1663,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1684,16 +1685,16 @@
         "id": "tk-project-row-files-merge.transport-rejection:pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "7002492dd71c"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1715,7 +1716,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",
@@ -1737,16 +1738,16 @@
         "id": "tk-project-row-files-merge.transport-rejection-no-message:pr-state-settled",
         "observation": {
           "sender": [
-            "7851b73bc42c",
-            "c24da637c6f9",
-            "65c6b60b2a1c",
+            "11bce837958a",
+            "7e44518eacf1",
+            "70d69fa28021",
             "a2462ffcc807",
             "6a8158b48fb7"
           ],
           "payloads": [
-            "62a79bf8d7aa",
-            "c0706151fdcc",
-            "a943cc6b7a3c",
+            "338a0d36bddb",
+            "b1e29beb4201",
+            "6c768011d11e",
             "a05f949ea04b",
             "fd670a2a8a82"
           ],
@@ -1768,7 +1769,7 @@
             "b0f2d0edec6a",
             "44c2e6541ebd",
             "bf640f72c375",
-            "948edbfc0f6a",
+            "82ca24de3361",
             "383fbfbc5ed2",
             "6257568c133a",
             "0dc3824edb1e",

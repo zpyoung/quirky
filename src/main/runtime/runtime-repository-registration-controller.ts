@@ -43,7 +43,7 @@ export class RuntimeRepositoryRegistrationController {
     }
     const gitInfo = kind === 'git' ? await inspectGitRepoForRegistrationAsync(path) : null
     if (gitInfo && !gitInfo.isRepo) {
-      throw new Error(`Not a valid git repository: ${path}`)
+      throw new Error(gitInfo.ownershipError ?? `Not a valid git repository: ${path}`)
     }
     // Why: git lists the main checkout at its resolved toplevel; storing a symlink alias or a
     // subdirectory instead hides that checkout as external, so the project shows no workspaces.

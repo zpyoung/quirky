@@ -24,7 +24,7 @@ function createEnvironmentNameSelector(environmentId: string | null) {
 }
 
 /** The saved server's name, re-derived only when the server catalog changes. */
-function useScopeServerName(target: RuntimeClientTarget): string | null {
+export function useScopeServerName(target: RuntimeClientTarget): string | null {
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const selectServerName = useMemo(
     () => createEnvironmentNameSelector(environmentId),

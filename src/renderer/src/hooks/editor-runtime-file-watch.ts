@@ -6,7 +6,7 @@ import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/runtime-envir
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 
-// a reconnect can refuse the re-watch mid transport swap; without a retry Source Control waits for its 60 s poll
+// A reconnect can refuse the re-watch mid transport swap; without a retry Source Control waits for its 60 s poll.
 const PAIRING_REFUSAL_RETRY_DELAYS_MS = [250, 1_000, 4_000]
 
 export function subscribeEditorRuntimeFileWatch(
@@ -28,7 +28,7 @@ export function subscribeEditorRuntimeFileWatch(
       retryTimer = null
     }
   }
-  const retryAfterPairingRefusal = (error: unknown, failedAttempt: number): boolean => {
+  const retryAfterPairingRefusal = (error: unknown, failedAttempt: number, resync: boolean) => {
     if (retryTimer) {
       return true
     }
@@ -37,11 +37,11 @@ export function subscribeEditorRuntimeFileWatch(
       return false
     }
     pairingRetries += 1
-    // no catalog read per watch: main re-reads the current pairing on every subscribe
+    // No catalog read per watch: main re-reads the current pairing on every subscribe.
     retryTimer = setTimeout(() => {
       retryTimer = null
       if (!disposed && attempt === failedAttempt) {
-        start(true)
+        start(resync)
       }
     }, delayMs)
     return true
@@ -56,6 +56,12 @@ export function subscribeEditorRuntimeFileWatch(
     unsubscribe?.()
     unsubscribe = null
     const isCurrent = (): boolean => !disposed && attempt === currentAttempt
+    const fail = (error: unknown): void => {
+      if (!isCurrent() || retryAfterPairingRefusal(error, currentAttempt, resync)) {
+        return
+      }
+      onError(error)
+    }
     void subscribeRuntimeFileChanges(
       {
         target: runtimeTargetForOwnerEnvironment(target.runtimeEnvironmentId),
@@ -68,11 +74,7 @@ export function subscribeEditorRuntimeFileWatch(
           onPayload(payload)
         }
       },
-      (error) => {
-        if (isCurrent() && !retryAfterPairingRefusal(error, currentAttempt)) {
-          onError(error)
-        }
-      },
+      fail,
       () => {
         if (isCurrent()) {
           pairingRetries = 0
@@ -98,11 +100,7 @@ export function subscribeEditorRuntimeFileWatch(
           })
         }
       })
-      .catch((error: unknown) => {
-        if (isCurrent() && !retryAfterPairingRefusal(error, currentAttempt)) {
-          onError(error)
-        }
-      })
+      .catch(fail)
   }
   const stopContact = subscribeRuntimeHostContactRegained(target.runtimeEnvironmentId, () => {
     pairingRetries = 0

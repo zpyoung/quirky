@@ -89,6 +89,7 @@ export abstract class QuirkyRuntimeWithAdoptTerminalOrphansFromInventory extends
         },
         recordAdoptedSurface: (pty, tabId, paneKey) => {
           recordPtySurface(pty, tabId, paneKey, spawnSurfaceClaimSequence(this.graphSequence))
+          this.followExportedPaneKeys()
           if (claimant === 'client') {
             this.restoreClientSessionOwnership(pty)
           }

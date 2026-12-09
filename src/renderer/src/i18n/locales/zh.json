@@ -2952,7 +2952,8 @@
             "1e4b81d892": "扑通",
             "86af8d938c": "咚",
             "80f7cc95b3": "二音",
-            "017abebfa6": "系统默认值"
+            "017abebfa6": "系统默认值",
+            "silent": "静音"
           }
         }
       },
@@ -5498,6 +5499,7 @@
           "0777de5970": "主工作树（原始克隆目录）",
           "0f33af979b": "部分检出。这些路径之外的文件不在磁盘上。",
           "4f964d5e8c": "稀疏",
+          "notificationsMuted": "通知已静音",
           "7d517f82e2": "主要",
           "4eba2ea99e": "自动命名失败。点击查看详情。",
           "74522ee457": "重命名失败",
@@ -5612,6 +5614,8 @@
           "84cdbb7e30": "移至状态",
           "56cde9e8e6": "将状态移至",
           "f50603c6b2": "标记为未读",
+          "muteNotifications": "静音通知",
+          "unmuteNotifications": "取消静音通知",
           "8dacff1fe0": "标记为已读",
           "3baa7d6507": "固定",
           "697d0f6e1b": "取消固定",
@@ -7698,7 +7702,20 @@
           "2aacdb0517": "跨切换、工作树切换和子智能体工作协调编码智能体。",
           "191ac34567": "智能体编排",
           "nestedWorkerDepthTitle": "嵌套工人深度",
-          "nestedWorkerDepthDescription": "多少代的派遣工可能会产生自己的工人。 1 保持智能体树平坦：协调者调度工人，而那些工人不调度。"
+          "nestedWorkerDepthDescription": "多少代的派遣工可能会产生自己的工人。 1 保持智能体树平坦：协调者调度工人，而那些工人不调度。",
+          "heartbeatTitle": "工作者心跳",
+          "heartbeatDescription": "已分派的工作者每隔几分钟报告一次，让协调者能区分正在工作的智能体和卡住的智能体。关闭后发给协调者的消息会减少，但协调者也不再收到这一报告信号。仅对更改后分派的工作者生效。",
+          "heartbeatKeywordHeartbeat": "心跳",
+          "heartbeatKeywordStalled": "卡住",
+          "heartbeatKeywordInterval": "间隔",
+          "heartbeatIntervalTitle": "心跳间隔",
+          "heartbeatIntervalDescription": "间隔越短，协调者收到报告越频繁，但消息也越多。间隔越长，消息越少，但两次报告之间的空档也越长。仅对更改后分派的工作者生效。",
+          "heartbeatIntervalSuffix": "分钟",
+          "runRetentionTitle": "清除已完成的编排历史",
+          "runRetentionDescription": "在已完成的 Run 最后一次活动一天后，删除它及其消息和工作者记录，使编排数据库保持精简。工作流拥有的 Run 以及打开的终端仍在使用的 Run 会被保留。关闭此项可保留所有 Run。",
+          "runRetentionKeywordHistory": "历史",
+          "runRetentionKeywordDatabase": "数据库",
+          "runRetentionKeywordCleanup": "清理"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "使智能体能够通过 Quirky 传递上下文并协调工作。",
@@ -13577,6 +13594,7 @@
             "prepareSessionResumeFailed": "无法为恢复准备此会话。",
             "sessionDeleted": "会话已删除",
             "sessionDeleteFailed": "无法删除会话",
+            "sessionDeleteCheckingHost": "正在检查 {{value0}}…",
             "resumeInChatConflict": "另一个聊天室已经在进行此对话。",
             "resumeInChatTranscriptMissing": "无法加载此对话的历史记录，因此无法在聊天中恢复。",
             "resumeInChatFailed": "无法在新聊天中恢复此会话。",
@@ -13720,6 +13738,7 @@
             "deleteReasonNonLocalHost": "只能删除此设备上的会话。",
             "deleteReasonSyntheticPath": "此会话无法在 Quirky 中删除。",
             "deleteReasonUnsupportedAgent": "{{value0}} 会话无法在 Quirky 中删除。",
+            "deleteReasonHostUpdateRequired": "请更新 {{value0}}，以便从这里删除其会话。",
             "resumeInNewNativeChat": "在新聊天中恢复",
             "resumeInNewCli": "在新终端中恢复",
             "resumeInNewCliTooltipFork": "使用此对话的副本启动新的终端智能体会话。",
@@ -13728,6 +13747,7 @@
           "AiVaultSessionDeleteDialog": {
             "title": "要删除此会话吗？",
             "description": "“{{value0}}”将被删除。删除后，也将无法通过 {{value1}} 自身的命令行恢复。",
+            "remoteDescription": "“{{value0}}”将从 {{value2}} 删除。删除后，也无法再从 {{value1}} 自己的命令行恢复。",
             "confirm": "删除"
           },
           "FileExplorerNameFilter": {
@@ -13896,12 +13916,13 @@
             "sourceActionsUnavailable": "转录来源不可用。"
           },
           "AiVaultScanProgressStrip": {
+            "agentChecked": "{{agent}}：已检查 {{settled}} / {{total}} 个历史记录候选项",
             "fileCount_one": "{{value0}} 个文件",
             "fileCount_other": "{{value0}} 个文件",
             "databaseCount_one": "{{value0}} 个数据库",
             "databaseCount_other": "{{value0}} 个数据库",
             "scanning": "正在扫描 {{value0}}",
-            "reading": "正在读取 {{value0}} 个文件",
+            "checking": "正在检查 {{value0}}",
             "scanned": "已扫描 {{value0}}"
           }
         }
@@ -17484,6 +17505,10 @@
         "endedBySignal": "ssh 已被停止（信号 {{signal}}）。读完后请关闭此窗口。",
         "cancelled": "此普通 SSH 终端在启动前已被关闭。",
         "terminalUnavailable": "Quirky 无法在此处打开终端。"
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "不检查 head 就合并？",
+        "mergeHeadFenceConfirm": "仍然合并"
       }
     },
     "i18n": {
@@ -17530,6 +17555,9 @@
       "forgeCredentialTarget": {
         "unknownHost": "拥有此存储库的计算机尚不清楚。请重新连接它并重试。",
         "thisComputer": "此计算机"
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "此服务器无法确认 PR head 自加载后未发生变化。"
       }
     },
     "ssh": {
@@ -18888,6 +18916,7 @@
       "install": "安装 {{agent}}",
       "installManaged": "安装 Quirky 的副本",
       "installed": "已安装",
+      "installedByQuirky": "由 Quirky 安装 · {{version}}",
       "notInstalled": "未安装。",
       "progress": "{{agent}} 下载",
       "readFailed": "无法检查此主机上的 {{agent}}。正在重试。",
@@ -19391,8 +19420,12 @@
       "status": "PR #{{number}} 未链接"
     },
     "discard": {
+      "deleteUntrackedFileDescription": "这将永久删除此未跟踪文件。此操作无法撤销。",
+      "deleteUntrackedFilesDescription": "这将永久删除这 {{count}} 个未跟踪文件。此操作无法撤销。",
       "restoreStagedVersionDescription": "这将恢复最后一个暂存版本并放弃删除。此操作无法撤消。",
-      "unstagedChangesDescription": "这将恢复对此文件的未暂存更改。此操作无法撤消。"
+      "unstagedChangesDescription": "这将恢复对此文件的未暂存更改。此操作无法撤消。",
+      "unstagedSelectionIncludingUntrackedDescription": "这将还原未暂存的更改，并永久删除此选择中的任何未跟踪文件。此操作无法撤销。",
+      "unstagedFilesIncludingUntrackedDescription": "这将还原未暂存的更改，并永久删除这 {{count}} 个文件中的任何未跟踪文件。此操作无法撤销。"
     }
   },
   "rendererRecovery": {

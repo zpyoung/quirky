@@ -2952,7 +2952,8 @@
             "1e4b81d892": "ドスン",
             "86af8d938c": "ボン",
             "80f7cc95b3": "ツートーン",
-            "017abebfa6": "システムのデフォルト"
+            "017abebfa6": "システムのデフォルト",
+            "silent": "サイレント"
           }
         }
       },
@@ -5498,6 +5499,7 @@
           "0777de5970": "プライマリワークツリー (元のクローンディレクトリ)",
           "0f33af979b": "部分的なチェックアウト。これらのパスの外にあるファイルはディスク上にありません。",
           "4f964d5e8c": "スパース",
+          "notificationsMuted": "通知はミュート中",
           "7d517f82e2": "プライマリ",
           "4eba2ea99e": "自動名前付けに失敗しました。クリックすると詳細が表示されます。",
           "74522ee457": "名前の変更に失敗しました",
@@ -5612,6 +5614,8 @@
           "84cdbb7e30": "ステータスに移動",
           "56cde9e8e6": "ステータスの移動先",
           "f50603c6b2": "未読としてマークする",
+          "muteNotifications": "通知をミュート",
+          "unmuteNotifications": "通知のミュートを解除",
           "8dacff1fe0": "既読マークを付ける",
           "3baa7d6507": "ピン",
           "697d0f6e1b": "固定を解除する",
@@ -7735,7 +7739,20 @@
           "2aacdb0517": "ハンドオフ、ワークツリーのハンドオーバー、および子 Agent の作業全体にわたってコーディング Agent を調整します。",
           "191ac34567": "Agent オーケストレーション",
           "nestedWorkerDepthTitle": "ネストされたワーカーの深さ",
-          "nestedWorkerDepthDescription": "起動されたワーカーが、さらに自分のワーカーを起動できる世代数です。1 にすると Agent ツリーはフラットになります。コーディネーターがワーカーを起動し、そのワーカーはワーカーを起動しません。"
+          "nestedWorkerDepthDescription": "起動されたワーカーが、さらに自分のワーカーを起動できる世代数です。1 にすると Agent ツリーはフラットになります。コーディネーターがワーカーを起動し、そのワーカーはワーカーを起動しません。",
+          "heartbeatTitle": "ワーカーのハートビート",
+          "heartbeatDescription": "割り当てられたワーカーが数分ごとに状況を知らせるので、コーディネーターは作業中の Agent と応答しなくなった Agent を見分けられます。オフにするとコーディネーターへのメッセージは減りますが、その定期連絡がなくなります。変更後に割り当てられたワーカーに適用されます。",
+          "heartbeatKeywordHeartbeat": "ハートビート",
+          "heartbeatKeywordStalled": "停止",
+          "heartbeatKeywordInterval": "間隔",
+          "heartbeatIntervalTitle": "ハートビートの間隔",
+          "heartbeatIntervalDescription": "間隔を短くするとコーディネーターへの定期連絡が増えますが、メッセージも増えます。長くするとメッセージは減りますが、連絡の間隔が空きます。変更後に割り当てられたワーカーに適用されます。",
+          "heartbeatIntervalSuffix": "分",
+          "runRetentionTitle": "完了したオーケストレーション履歴を消去",
+          "runRetentionDescription": "完了した Run を、そのメッセージやワーカー記録とともに、最後の活動から 1 日後に削除し、オーケストレーションのデータベースを小さく保ちます。ワークストリームが所有する Run と、開いているターミナルがまだ使用している Run は保持されます。すべての Run を残すにはオフにしてください。",
+          "runRetentionKeywordHistory": "履歴",
+          "runRetentionKeywordDatabase": "データベース",
+          "runRetentionKeywordCleanup": "クリーンアップ"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Agent がコンテキストを引き継ぎ、Quirky を通じて作業を調整できるようにします。",
@@ -13577,6 +13594,7 @@
             "prepareSessionResumeFailed": "このセッションを再開用に準備できませんでした。",
             "sessionDeleted": "セッションを削除しました",
             "sessionDeleteFailed": "セッションを削除できませんでした",
+            "sessionDeleteCheckingHost": "{{value0}} を確認しています…",
             "resumeInChatConflict": "別のチャットですでにこの会話が行われています。",
             "resumeInChatTranscriptMissing": "この会話の履歴を読み込めなかったため、チャットで再開できません。",
             "resumeInChatFailed": "新規チャットでこのセッションを再開できませんでした。",
@@ -13720,6 +13738,7 @@
             "deleteReasonNonLocalHost": "このデバイス上のセッションのみ削除できます。",
             "deleteReasonSyntheticPath": "このセッションは Quirky では削除できません。",
             "deleteReasonUnsupportedAgent": "{{value0}} のセッションは Quirky では削除できません。",
+            "deleteReasonHostUpdateRequired": "ここからセッションを削除するには {{value0}} を更新してください。",
             "resumeInNewNativeChat": "新しいチャットで再開",
             "resumeInNewCli": "新しいターミナルで再開",
             "resumeInNewCliTooltipFork": "この会話のコピーを使って、新しいターミナル Agent のセッションを開始します。",
@@ -13728,6 +13747,7 @@
           "AiVaultSessionDeleteDialog": {
             "title": "このセッションを削除しますか?",
             "description": "「{{value0}}」を削除します。削除すると、{{value1}} 自体のコマンドラインからも再開できなくなります。",
+            "remoteDescription": "「{{value0}}」は {{value2}} から削除されます。削除後は {{value1}} 自身のコマンドラインからも再開できなくなります。",
             "confirm": "削除"
           },
           "FileExplorerNameFilter": {
@@ -13896,12 +13916,13 @@
             "sourceActionsUnavailable": "トランスクリプトのソースが利用できません。"
           },
           "AiVaultScanProgressStrip": {
+            "agentChecked": "{{agent}}: 履歴候補 {{total}} 件中 {{settled}} 件を確認済み",
             "fileCount_one": "{{value0}} 個のファイル",
             "fileCount_other": "{{value0}} 個のファイル",
             "databaseCount_one": "{{value0}} 個のデータベース",
             "databaseCount_other": "{{value0}} 個のデータベース",
             "scanning": "{{value0}}をスキャン中",
-            "reading": "{{value0}} ファイルを読み込み中",
+            "checking": "確認中 {{value0}}",
             "scanned": "{{value0}}をスキャン済み"
           }
         }
@@ -17484,6 +17505,10 @@
         "endedBySignal": "ssh が停止されました（シグナル {{signal}}）。読み終えたらこのウィンドウを閉じてください。",
         "cancelled": "このプレーン SSH ターミナルは開始前に閉じられました。",
         "terminalUnavailable": "Quirky はここでターミナルを開けませんでした。"
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "head を確認せずにマージしますか？",
+        "mergeHeadFenceConfirm": "それでもマージ"
       }
     },
     "i18n": {
@@ -17530,6 +17555,9 @@
       "forgeCredentialTarget": {
         "unknownHost": "このリポジトリを所有するマシンはまだ判明していません。再接続して再試行してください。",
         "thisComputer": "このコンピュータ"
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "このサーバーは、読み込み後に PR の head が変わっていないことを確認できません。"
       }
     },
     "ssh": {
@@ -18888,6 +18916,7 @@
       "install": "{{agent}} をインストール",
       "installManaged": "Quirky のコピーをインストール",
       "installed": "インストール済み",
+      "installedByQuirky": "Quirky がインストール済み · {{version}}",
       "notInstalled": "インストールされていません。",
       "progress": "{{agent}} のダウンロード",
       "readFailed": "このホストの {{agent}} を確認できませんでした。再試行しています。",
@@ -19391,8 +19420,12 @@
       "status": "PR #{{number}} のリンクが解除されました"
     },
     "discard": {
+      "deleteUntrackedFileDescription": "この未追跡ファイルは完全に削除されます。この操作は元に戻せません。",
+      "deleteUntrackedFilesDescription": "これらの {{count}} 個の未追跡ファイルは完全に削除されます。この操作は元に戻せません。",
       "restoreStagedVersionDescription": "これにより、最後にステージングされたバージョンが復元され、削除が破棄されます。これを元に戻すことはできません。",
-      "unstagedChangesDescription": "これにより、このファイルに対するステージングされていない変更が元に戻ります。これを元に戻すことはできません。"
+      "unstagedChangesDescription": "これにより、このファイルに対するステージングされていない変更が元に戻ります。これを元に戻すことはできません。",
+      "unstagedSelectionIncludingUntrackedDescription": "ステージングされていない変更を元に戻し、この選択内の未追跡ファイルを完全に削除します。この操作は元に戻せません。",
+      "unstagedFilesIncludingUntrackedDescription": "ステージングされていない変更を元に戻し、これらの {{count}} 個のファイルに含まれる未追跡ファイルを完全に削除します。この操作は元に戻せません。"
     }
   },
   "rendererRecovery": {

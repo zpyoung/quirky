@@ -219,6 +219,7 @@ export abstract class QuirkyRuntimeWithRefreshPtyWorktreeRecordsWithControllerIn
           ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
           agentSessionOwners: session.incarnationId ? (session.agentSessionOwners ?? []) : [],
           ...(worktreeInferredFromCwd ? { worktreeInferredFromCwd: true as const } : {}),
+          spawnPaneKey: session.paneKey ?? null,
           ...(session.wslDistro !== undefined
             ? { isWsl: Boolean(session.wslDistro), wslDistro: session.wslDistro }
             : {}),
@@ -309,6 +310,7 @@ export abstract class QuirkyRuntimeWithRefreshPtyWorktreeRecordsWithControllerIn
       connectionId
     })
     this.pruneDisconnectedPtyRecords()
+    this.followExportedPaneKeys()
     return {
       livePtyIds: targetWorktreeId ? selectedLivePtyIds : allLivePtyIds,
       allLivePtyIds,

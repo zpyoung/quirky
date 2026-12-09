@@ -74,6 +74,8 @@ export type StructuredMailboxPointerHost = {
     expectedRuntimeFence: number
     /** Names its senders as `from`. */
     body: AgentJournalMessageItem
+    /** Hold rather than steer when a turn is running at admission. */
+    holdWhileWorking: boolean
   }) => Promise<StructuredPointerSendOutcome>
   /** Current lease fence; `null` when no record backs the session any more. */
   currentFence: (sessionId: string) => number | null
@@ -228,7 +230,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         )
         while (
           attempt === 'held' &&
-          this.deps.host.hasActionablePromptNow(current.sessionId) === false
+          this.deps.host.hasActionablePromptNow(current.sessionId) === false &&
+          !(outstanding && this.deps.host.isWorking(current.sessionId))
         ) {
           attempt = await this.attempt(
             db,
@@ -349,7 +352,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     })
     if (operation.kind === 'stamp') {
       // A send this lane gave up waiting on ran after all.
-      db.markAsDelivered(staged)
+      db.markAsDelivered(staged, mailboxHandle)
       db.deleteStructuredPointerOperation(mailboxHandle)
       this.sentOperationIds.delete(mailboxHandle)
       return true
@@ -364,7 +367,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       dispatchId: target.dispatchId,
       operationId: operation.operationId,
       expectedRuntimeFence: fence,
-      body
+      body,
+      holdWhileWorking: outstandingDeliveryId !== null
     })
     if (outcome.kind === 'held') {
       return 'held'
@@ -379,7 +383,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       this.retain(mailboxHandle, sessionId, retainReasonForDispatch(outcome.state), reservedTypes)
       return false
     }
-    db.markAsDelivered(staged)
+    db.markAsDelivered(staged, mailboxHandle)
     db.deleteStructuredPointerOperation(mailboxHandle)
     this.sentOperationIds.delete(mailboxHandle)
     return true

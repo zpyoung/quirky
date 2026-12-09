@@ -7,8 +7,13 @@ import type {
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import { getLatestPtyTitle } from '../../runtime-worktree-status-projection'
 import { copySleepingAgentLaunchConfig } from '../../runtime-agent-launch-resolution'
+import type { QuirkyRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../query/pty-terminal-summary'
 
 export abstract class QuirkyRuntimeWithFocusTerminal extends QuirkyRuntimeWithWaitForLeafPtyId {
+  protected abstract getPtyManualTitle(
+    ...args: Parameters<PtyTerminalSummaryMethods['getPtyManualTitle']>
+  ): ReturnType<PtyTerminalSummaryMethods['getPtyManualTitle']>
+
   async focusTerminal(
     handle: string,
     options: { navigateHost?: boolean } = {}
@@ -80,7 +85,9 @@ export abstract class QuirkyRuntimeWithFocusTerminal extends QuirkyRuntimeWithWa
           const parsedPaneKey = parsePaneKey(live.pty.paneKey ?? '')
           const revealed = await notifier.revealTerminalSession(live.pty.worktreeId, {
             ptyId: live.pty.ptyId,
-            title: getLatestPtyTitle(this.getPtyDisplayRecord(live.pty)),
+            title:
+              this.getPtyManualTitle(live.pty, false) ??
+              getLatestPtyTitle(this.getPtyDisplayRecord(live.pty)),
             ...(live.pty.launchConfig
               ? { launchConfig: copySleepingAgentLaunchConfig(live.pty.launchConfig) }
               : {}),

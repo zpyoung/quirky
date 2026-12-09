@@ -429,6 +429,7 @@ export type PipelineStarterKind = 'feature' | 'bug-fix' | 'blank'
 
 export type PipelineListParams = Record<string, never>
 export type PipelineListResult = { pipelines: PipelineLibraryEntry[] }
+export type PipelineStageSkillsResult = { skills: string[] }
 
 export type PipelineGetParams = { id: string }
 export type PipelineGetResult = { pipeline: PipelineLibraryEntry }

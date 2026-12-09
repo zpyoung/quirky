@@ -15,6 +15,9 @@ vi.mock('./runner', () => ({
   translateWslOutputPaths: translateWslOutputPathsMock
 }))
 
+// Keep the ordered runner queues; worktree-checkout-progress-real-git covers the checkout.workers read.
+vi.mock('./checkout-workers-git-args', () => ({ checkoutWorkersGitArgs: async () => [] }))
+
 import { addSparseWorktree, addWorktree, WORKTREE_ADD_TIMEOUT_MS } from './worktree'
 import { registerWorktreeSuiteHooks } from './worktree-test-harness'
 
@@ -65,7 +68,7 @@ describe('addWorktree', () => {
           '/repo-feature',
           'refs/remotes/origin/main'
         ],
-        { cwd: '/repo', timeout: WORKTREE_ADD_TIMEOUT_MS }
+        { cwd: '/repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
       ],
       [
         [
@@ -92,7 +95,7 @@ describe('addWorktree', () => {
     expect(gitExecFileAsyncMock.mock.calls).toEqual([
       [
         ['worktree', 'add', '/repo-feature', 'feature/test'],
-        { cwd: '/repo', timeout: WORKTREE_ADD_TIMEOUT_MS }
+        { cwd: '/repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
       ]
     ])
   })
@@ -113,7 +116,7 @@ describe('addWorktree', () => {
 
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
       ['-c', 'core.longpaths=true', 'worktree', 'add', 'C:\\repo-feature', 'feature/test'],
-      { cwd: 'C:\\repo', timeout: WORKTREE_ADD_TIMEOUT_MS }
+      { cwd: 'C:\\repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
     )
   })
 
@@ -135,7 +138,12 @@ describe('addWorktree', () => {
 
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
       ['-c', 'core.longpaths=true', 'worktree', 'add', 'C:\\repo-feature', 'feature/test'],
-      { cwd: 'C:\\repo', wslDistro: 'Ubuntu', timeout: WORKTREE_ADD_TIMEOUT_MS }
+      {
+        cwd: 'C:\\repo',
+        wslDistro: 'Ubuntu',
+        admissionClass: 'checkout',
+        timeout: WORKTREE_ADD_TIMEOUT_MS
+      }
     )
   })
 
@@ -156,7 +164,12 @@ describe('addWorktree', () => {
 
     expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
       ['worktree', 'add', '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo-feature', 'feature/test'],
-      { cwd: repoPath, wslDistro: 'Ubuntu', timeout: WORKTREE_ADD_TIMEOUT_MS }
+      {
+        cwd: repoPath,
+        wslDistro: 'Ubuntu',
+        admissionClass: 'checkout',
+        timeout: WORKTREE_ADD_TIMEOUT_MS
+      }
     )
   })
 
@@ -172,7 +185,7 @@ describe('addWorktree', () => {
 
       expect(gitExecFileAsyncMock).toHaveBeenCalledWith(
         ['worktree', 'add', '/repo-feature', 'feature/test'],
-        { cwd: '/repo', timeout: WORKTREE_ADD_TIMEOUT_MS }
+        { cwd: '/repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
       )
     }
   )
@@ -217,7 +230,7 @@ describe('addWorktree', () => {
     expect(gitExecFileAsyncMock.mock.calls).toEqual([
       [
         ['worktree', 'add', '--no-track', '-b', 'feature/no-base', '/repo-feature'],
-        { cwd: '/repo', timeout: WORKTREE_ADD_TIMEOUT_MS }
+        { cwd: '/repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
       ],
       [['config', '--get', 'push.autoSetupRemote'], { cwd: '/repo-feature' }]
     ])
@@ -299,7 +312,7 @@ describe('addWorktree', () => {
           '/repo-feature',
           'refs/remotes/origin/main'
         ],
-        { cwd: '/repo', timeout: WORKTREE_ADD_TIMEOUT_MS }
+        { cwd: '/repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
       ],
       [
         [
@@ -337,7 +350,7 @@ describe('addWorktree', () => {
           '/repo-feature',
           'refs/remotes/origin/main'
         ],
-        { cwd: '/repo', timeout: WORKTREE_ADD_TIMEOUT_MS }
+        { cwd: '/repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
       ],
       [
         [
@@ -376,7 +389,7 @@ describe('addWorktree', () => {
           '/repo-feature',
           'refs/remotes/origin/main'
         ],
-        { cwd: '/repo', timeout: WORKTREE_ADD_TIMEOUT_MS }
+        { cwd: '/repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
       ],
       [
         [
@@ -416,7 +429,7 @@ describe('addWorktree', () => {
           '/repo-feature',
           'refs/remotes/origin/main'
         ],
-        { cwd: '/repo', timeout: WORKTREE_ADD_TIMEOUT_MS }
+        { cwd: '/repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
       ]
     ])
   })
@@ -447,7 +460,7 @@ describe('addWorktree', () => {
         '/repo-feature',
         'refs/heads/main'
       ],
-      { cwd: '/repo', timeout: WORKTREE_ADD_TIMEOUT_MS }
+      { cwd: '/repo', admissionClass: 'checkout', timeout: WORKTREE_ADD_TIMEOUT_MS }
     ])
   })
 

@@ -1,6 +1,6 @@
 import { accessSync, constants, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, dirname, isAbsolute, join } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { getSystemCliInstallDirectories } from './system-cli-install-dirs'
 
 type ResolveCommandOptions = {
@@ -29,6 +29,14 @@ function splitPath(
     .split(pathDelimiter)
     .map((entry) => entry.trim())
     .filter(Boolean)
+}
+
+/** Like execvp, relative and empty PATH entries search from the launch cwd. */
+export function pathEnvRelativeTo(pathEnv: string | undefined, cwd: string): string | undefined {
+  return pathEnv
+    ?.split(delimiter)
+    .map((entry) => (isAbsolute(entry) ? entry : resolve(cwd, entry)))
+    .join(delimiter)
 }
 
 function parseVersionSegment(raw: string): number[] {

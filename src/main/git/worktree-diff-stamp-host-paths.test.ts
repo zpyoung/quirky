@@ -35,7 +35,7 @@ describe('readWorktreeDiffStamp on a drvfs-spelled WSL worktree', () => {
     })
     statMock.mockImplementation(async (target: string) =>
       slashed(target) === 'C:/repo/wt/src/a.ts'
-        ? { mtimeMs: 1_000, size: 12, ino: 7 }
+        ? { mtimeMs: 1_000, ctimeMs: 1_000, size: 12, ino: 7 }
         : Promise.reject(missing())
     )
   })
@@ -51,7 +51,7 @@ describe('readWorktreeDiffStamp on a drvfs-spelled WSL worktree', () => {
         'C:/repo/wt/src/a.ts'
       )
       // The working-tree component is what moves when the user edits, so it has to be present.
-      expect(stamp?.newestMtimeMs).toBe(1_000)
+      expect(stamp?.newestTimestampMs).toBe(1_000)
     } finally {
       platformSpy.mockRestore()
     }

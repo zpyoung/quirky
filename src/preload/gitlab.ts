@@ -3,6 +3,7 @@
    conflict on every upstream sync of the much larger central preload
    file. Composed back into `api.gl` from `index.ts`. */
 import { ipcRenderer } from 'electron'
+import type { GitLabMRInvolvement } from '../shared/gitlab-types'
 import type { TaskSourceContext } from '../shared/task-source-context'
 
 type GitLabRepoSelectorArgs = {
@@ -34,6 +35,7 @@ export const glApi = {
       page?: number
       perPage?: number
       query?: string
+      involvement?: GitLabMRInvolvement
     }
   ) => ipcRenderer.invoke('gitlab:listMRs', args),
 
@@ -90,12 +92,14 @@ export const glApi = {
       iid: number
       type: 'issue' | 'mr'
       includeReviewDetails?: boolean
+      projectRef?: unknown
     }
   ) => ipcRenderer.invoke('gitlab:workItemDetails', args),
 
   closeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gitlab:closeMR', args),
@@ -103,6 +107,7 @@ export const glApi = {
   reopenMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gitlab:reopenMR', args),
@@ -110,7 +115,9 @@ export const glApi = {
   mergeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
       method?: 'merge' | 'squash' | 'rebase'
+      expectedHeadSha?: string | null
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gitlab:mergeMR', args),
@@ -118,6 +125,7 @@ export const glApi = {
   updateMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
       updates: unknown
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
@@ -147,6 +155,7 @@ export const glApi = {
       iid: number
       discussionId: string
       resolved: boolean
+      projectRef?: unknown
     }
   ) => ipcRenderer.invoke('gitlab:resolveMRDiscussion', args),
 

@@ -138,6 +138,7 @@ it('writes a pane grid still inside its write burst before the final flush', asy
       getEmulatorBridge: () => null,
       disposeSkillUploadSessions: settled(),
       getRuntimeId: () => undefined,
+      stopOrchestrationDbMaintenance: () => {},
       closeNotificationDismissals: settled(),
       flushPaneGrids: () => paneGrids.promise
     }
@@ -195,6 +196,7 @@ it.each([
         getEmulatorBridge: () => null,
         disposeSkillUploadSessions: settled(),
         getRuntimeId: () => undefined,
+        stopOrchestrationDbMaintenance: () => {},
         closeNotificationDismissals,
         flushPaneGrids: () => null
       },

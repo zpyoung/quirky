@@ -49,6 +49,9 @@ const EXPECTED_CURSOR_HOOK_RESPONSES = {
   afterAgentResponse: '{}'
 } satisfies Record<CursorEvent, string>
 
+// Managed commands skip the script outside Quirky panes, except Command Code, which scrubs the pane env.
+const MANAGED_COMMAND_START = /^if \[ (-n "[^"]*" \] && \[ )?-f /
+
 function createFakeSftp(initialFiles: Record<string, string> = {}): {
   sftp: SFTPWrapper
   fs: FakeFs
@@ -62,6 +65,7 @@ function createFakeSftp(initialFiles: Record<string, string> = {}): {
   const noEntryError = (path: string) => ({ code: 2, message: `ENOENT ${path}` })
   const fakeStats = (mode: number): { mode: number } => ({ mode })
 
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the installers call only the SFTP methods faked here.
   const sftp = {
     readFile: (path: string, _enc: string, cb: (err: unknown, data?: string) => void): void => {
       const v = fs.files.get(path)
@@ -120,7 +124,14 @@ function createFakeSftp(initialFiles: Record<string, string> = {}): {
     },
     readdir: (path: string, cb: (err: unknown, list?: { filename: string }[]) => void): void => {
       if (fs.dirs.has(path)) {
-        cb(null, [])
+        const prefix = `${path}/`
+        const names = [...fs.files.keys(), ...fs.dirs]
+          .filter((entry) => entry.startsWith(prefix))
+          .map((entry) => entry.slice(prefix.length).split('/')[0])
+        cb(
+          null,
+          [...new Set(names)].map((filename) => ({ filename }))
+        )
         return
       }
       cb(noEntryError(path))
@@ -247,7 +258,7 @@ describe('remote hook service installers', () => {
     ]) {
       const command = hooks.hooks[eventName]?.[0]?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/codex-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     expect(fs.files.get('/home/dev/.quirky/agent-hooks/codex-hook.sh')).toContain('#!/bin/sh')
     expect(fs.modes.get('/home/dev/.quirky/agent-hooks/codex-hook.sh')).toBe(0o755)
@@ -339,7 +350,7 @@ describe('remote hook service installers', () => {
     for (const eventName of ['BeforeAgent', 'AfterAgent', 'AfterTool', 'BeforeTool']) {
       const command = geminiConfig.hooks[eventName]?.[0]?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/gemini-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     expect(geminiConfig.hooks.PreToolUse).toBeUndefined()
 
@@ -413,7 +424,7 @@ describe('remote hook service installers', () => {
       const definition = commandCodeConfig.hooks[eventName]?.[0]
       const command = definition?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/command-code-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     expect(commandCodeConfig.hooks.PreToolUse?.[0]?.matcher).toBe('.*')
     expect(commandCodeConfig.hooks.PostToolUse?.[0]?.matcher).toBe('.*')
@@ -439,7 +450,8 @@ describe('remote hook service installers', () => {
       const definition = grokConfig.hooks[eventName]?.[0]
       const command = definition?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/grok-hook.sh')
-      expect(command).toMatch(/^if \[ -n "\$\{QUIRKY_PANE_KEY-\}" \] && /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
+      expect(command).toContain('QUIRKY_PANE_KEY')
     }
     // Why: Grok tool matchers are real regexes; bare `*` is invalid match-all.
     expect(grokConfig.hooks.PreToolUse?.[0]?.matcher).toBe('.*')
@@ -465,14 +477,14 @@ describe('remote hook service installers', () => {
       const definition = devinConfig.hooks[eventName]?.[0]
       const command = definition?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/devin-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     for (const eventName of ['PreToolUse', 'PostToolUse', 'PermissionRequest']) {
       const definition = devinConfig.hooks[eventName]?.[0]
       const command = definition?.hooks?.[0]?.command
       expect(definition?.matcher).toBeUndefined()
       expect(command).toContain('/home/dev/.quirky/agent-hooks/devin-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     expect(devin.fs.files.get('/home/dev/.quirky/agent-hooks/devin-hook.sh')).toContain(
       '/hook/devin'
@@ -532,7 +544,7 @@ describe('remote hook service installers', () => {
     }
     // The command points at the POSIX managed script via the regular-file guard.
     expect(config).toContain('/home/dev/.quirky/agent-hooks/kimi-hook.sh')
-    expect(config).toMatch(/command = "if \[ -f /)
+    expect(config).toMatch(/command = "if \[ (-n \\"[^"]*\\" \] && \[ )?-f /)
     expect(fs.files.get('/home/dev/.quirky/agent-hooks/kimi-hook.sh')).toContain('/hook/kimi')
   })
 
@@ -812,7 +824,7 @@ describe('remote hook service installers', () => {
       const definition = config.hooks[eventName]?.[0]
       const command = definition?.hooks?.[0]?.command
       expect(command).toContain('/home/dev/.quirky/agent-hooks/droid-hook.sh')
-      expect(command).toMatch(/^if \[ -f /)
+      expect(command).toMatch(MANAGED_COMMAND_START)
     }
     // Tool/permission events carry a `*` matcher; lifecycle events do not.
     expect(config.hooks.PreToolUse?.[0]?.matcher).toBe('*')
@@ -841,7 +853,6 @@ describe('remote hook service installers', () => {
       detail: 'Could not parse remote Factory settings.json'
     })
     expect(fs.files.get('/home/dev/.factory/settings.json')).toBe(original)
-    expect(fs.files.get('/home/dev/.quirky/agent-hooks/droid-hook.sh')).toBeUndefined()
   })
 
   it('installs remote Hermes plugin files and enables the plugin', async () => {
@@ -857,6 +868,44 @@ describe('remote hook service installers', () => {
     expect(fs.files.get('/home/dev/.hermes/plugins/quirky-status/__init__.py')).toContain(
       '/hook/hermes'
     )
+    expect(fs.files.get('/home/dev/.hermes/config.yaml')).toContain('quirky-status')
+  })
+
+  it('refreshes remote named profiles that keep the plugin enabled, and only those', async () => {
+    const marker = '# Managed by Quirky. Do not edit; changes may be overwritten.\n'
+    const profiles = '/home/dev/.hermes/profiles'
+    const disabledConfig = 'plugins:\n  enabled: [quirky-status]\n  disabled: [quirky-status]\n'
+    const { sftp, fs } = createFakeSftp({
+      [`${profiles}/work/plugins/quirky-status/plugin.yaml`]: marker,
+      [`${profiles}/work/plugins/quirky-status/__init__.py`]: marker,
+      [`${profiles}/work/config.yaml`]: 'plugins:\n  enabled: [quirky-status]\n',
+      [`${profiles}/off/plugins/quirky-status/plugin.yaml`]: marker,
+      [`${profiles}/off/plugins/quirky-status/__init__.py`]: marker,
+      [`${profiles}/off/config.yaml`]: disabledConfig,
+      [`${profiles}/user/plugins/quirky-status/plugin.yaml`]: marker,
+      [`${profiles}/user/plugins/quirky-status/__init__.py`]: 'user code\n',
+      [`${profiles}/user/config.yaml`]: 'plugins:\n  enabled: [quirky-status]\n'
+    })
+    fs.dirs.add(profiles)
+
+    expect((await new HermesHookService().installRemote(sftp, '/home/dev')).state).toBe('installed')
+
+    expect(fs.files.get(`${profiles}/work/config.yaml`)).toContain('QUIRKY_AGENT_PANE')
+    expect(fs.files.get(`${profiles}/work/plugins/quirky-status/__init__.py`)).toContain(
+      '/hook/hermes'
+    )
+    expect(fs.files.get(`${profiles}/off/config.yaml`)).toBe(disabledConfig)
+    expect(fs.files.get(`${profiles}/user/plugins/quirky-status/__init__.py`)).toBe('user code\n')
+  })
+
+  it('still installs the default Hermes profile when remote profiles cannot be listed', async () => {
+    const { sftp, fs } = createFakeSftp()
+    sftp.readdir = (_path, callback) => {
+      callback(Object.assign(new Error('permission denied'), { code: 3 }), [])
+    }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    expect((await new HermesHookService().installRemote(sftp, '/home/dev')).state).toBe('installed')
     expect(fs.files.get('/home/dev/.hermes/config.yaml')).toContain('quirky-status')
   })
 

@@ -55,6 +55,7 @@ export abstract class AgentHookServerPersistence extends AgentHookServerHydratio
         // rejoin a row to somebody else's terminal.
         terminalHandle: _terminalHandle,
         hostTurnRevision: _hostTurnRevision,
+        statusAdmissionSession: _statusAdmissionSession,
         launchToken,
         ...persistedPayload
       } = enrichedPayload

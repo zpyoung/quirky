@@ -36,13 +36,11 @@ export type PreambleParams = {
   workerKind?: 'prompt-returning-agent' | 'bare-shell'
   // Why gated: advertising a verb the depth cap will reject just burns a turn.
   canDispatchSubWorkers?: boolean
+  // Null when the user turned heartbeats off: the worker is never told to send them.
+  heartbeatIntervalMinutes: number | null
+  // Why: a remote worker has no Dispatch row on its own host to start helpers under.
+  subWorkersInOwnRun?: boolean
 }
-
-// Why: 5 minutes is frequent enough that the coordinator's stale-heartbeat
-// check (threshold 10 min) catches a hung worker within one tick, and
-// infrequent enough to avoid inbox spam on long tasks. One constant so
-// cadence tuning is a single-line change (Q1 in DESIGN_DOC_PREAMBLE_FIX.md).
-const HEARTBEAT_INTERVAL_MIN = 5
 
 /** A session address names a chat worker; any other handle is a terminal. */
 function isSessionHandle(handle: string): boolean {
@@ -74,6 +72,23 @@ export function buildDispatchPreamble(params: PreambleParams): string {
   const cli = params.devMode ? 'quirky-dev' : (params.cliCommand ?? 'quirky')
   const chat = isSessionHandle(params.workerHandle)
   const surface = chat ? 'chat' : 'terminal'
+  const heartbeat =
+    params.heartbeatIntervalMinutes === null
+      ? ''
+      : `  # Send a heartbeat every ${params.heartbeatIntervalMinutes} minutes
+  # while actively working on the task. The coordinator uses this to
+  # distinguish "still thinking" from "hung / crashed." Skip heartbeats only
+  # while blocked inside \`check --wait\` or \`ask\` — those calls are
+  # themselves liveness signals. If a background loop sends them, restart
+  # it if it expires mid-task, and stop it before you send worker_done.
+  #
+  # Include BOTH taskId and dispatchId in the payload: the coordinator
+  # attributes the heartbeat to the specific dispatch context, not just
+  # the task, so a straggler heartbeat from a previously-failed dispatch
+  # cannot mask a hung retry.
+  ${cli} orchestration send --from ${params.workerHandle} --type heartbeat --subject "alive" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --phase "<short: investigating|implementing|reviewing|waiting>"
+
+`
   const postDoneInstructions = buildPostWorkerDoneInstructions({
     cli,
     workerKind: params.workerKind ?? 'prompt-returning-agent',
@@ -110,19 +125,7 @@ Don't post to Slack, GitHub, or other channels during the run; report through th
   # from a failed retry cannot complete the current dispatch.
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 
-  # Send a heartbeat every ${HEARTBEAT_INTERVAL_MIN} minutes
-  # while actively working on the task. The coordinator uses this to
-  # distinguish "still thinking" from "hung / crashed." Skip heartbeats only
-  # while blocked inside \`check --wait\` or \`ask\` — those calls are
-  # themselves liveness signals.
-  #
-  # Include BOTH taskId and dispatchId in the payload: the coordinator
-  # attributes the heartbeat to the specific dispatch context, not just
-  # the task, so a straggler heartbeat from a previously-failed dispatch
-  # cannot mask a hung retry.
-  ${cli} orchestration send --from ${params.workerHandle} --type heartbeat --subject "alive" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --phase "<short: investigating|implementing|reviewing|waiting>"
-
-  # Ask the coordinator a question and block until it answers.
+${heartbeat}  # Ask the coordinator a question and block until it answers.
   #
   # Use this instead of AskUserQuestion: that opens a local prompt the
   # coordinator cannot see or answer, so the task would stall until someone
@@ -143,6 +146,11 @@ Don't post to Slack, GitHub, or other channels during the run; report through th
   # start a new file and after a test run — and once more immediately before
   # you send worker_done, so a redirect lands before the task settles.
   ${cli} orchestration check --terminal ${params.workerHandle} --json
+
+  # After processing every message, ack the returned deliveryId; this also reads
+  # the next batch. Repeat until count is 0, then resume. Unacked batches replay
+  # and hide newer mail.
+  ${cli} orchestration check --terminal ${params.workerHandle} --ack <delivery_id> --json
 \`\`\`
 
 ${postDoneInstructions}`
@@ -155,7 +163,11 @@ ${postDoneInstructions}`
   const drift =
     params.baseDrift && params.baseDrift.behind > 0 ? buildDriftSection(params.baseDrift) : ''
 
-  const subDispatch = params.canDispatchSubWorkers ? buildSubDispatchSection(cli) : ''
+  const subDispatch = params.canDispatchSubWorkers
+    ? params.subWorkersInOwnRun
+      ? buildOwnRunSubDispatchSection(cli)
+      : buildSubDispatchSection(cli, params.workerHandle)
+    : ''
 
   return `${header}${drift}${subDispatch}
 
@@ -171,7 +183,7 @@ export type DispatchPreambleSendOptions = Pick<
 export function dispatchPreambleSendOptions(requestId: string): DispatchPreambleSendOptions {
   // Why: a delayed provider hook must not revoke an accepted Dispatch.
   return {
-    inputKind: 'driving',
+    inputKind: 'orchestration',
     leadLine: QUIRKY_DISPATCH_PROMPT_LEAD_LINE,
     acceptQueued: true,
     observationTimeoutMs: 0,
@@ -236,7 +248,27 @@ ${chat ? CHAT_REDISPATCH_PARAGRAPH : TERMINAL_REDISPATCH_PARAGRAPH}`
 // as a blocker.
 // Why fenced + blank line before the closing `---`: unfenced `<placeholders>` are stripped as raw
 // HTML by the Chat UI, and a rule directly under a paragraph is a setext H2 (giant last sentence).
-function buildSubDispatchSection(cli: string): string {
+function buildSubDispatchSection(cli: string, workerHandle: string): string {
+  return `
+
+=== SUB-DISPATCH ===
+You may start helper workers for this task. They work in this Dispatch's Run and
+report to you: their questions, escalations, and worker_done arrive in your own
+\`check\`, and your coordinator's mail keeps arriving there too.
+
+\`\`\`sh
+  ${cli} orchestration worker-start --from ${workerHandle} --spec "<sub-task>" --worktree current --agent <agent> --json
+  # Answer a helper's question by its message ID:
+  ${cli} orchestration reply --from ${workerHandle} --id <message_id> --body "<answer>"
+\`\`\`
+
+Wait for every helper's worker_done before reporting your own. Nesting is
+capped; your helpers may not be able to start helpers of their own.
+
+---`
+}
+
+function buildOwnRunSubDispatchSection(cli: string): string {
   return `
 
 === SUB-DISPATCH ===

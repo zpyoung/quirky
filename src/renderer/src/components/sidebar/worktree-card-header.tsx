@@ -15,6 +15,7 @@ import { WorktreeCardSshHostControl } from './WorktreeCardSshHostControl'
 import { WorktreeTitleInlineRename } from './WorktreeTitleInlineRename'
 import type { WorktreeCardController } from './use-worktree-card-controller'
 import { WorktreeCardTagChips } from './worktree-tags/WorktreeCardTagChips'
+import { WorktreeCardNotificationsMutedBadge } from './WorktreeCardNotificationsMutedBadge'
 
 // Why: pinned and compact inline project cues share this chip so both read as the same affordance.
 function RepoIdentityChip({
@@ -276,6 +277,8 @@ export function WorktreeCardHeader({
             </TooltipContent>
           </Tooltip>
         )}
+
+        <WorktreeCardNotificationsMutedBadge worktreeId={worktree.id} />
 
         {showTitleRowIndicators && titleRowIndicators}
       </div>

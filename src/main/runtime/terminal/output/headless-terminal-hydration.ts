@@ -1,8 +1,15 @@
-import type { RuntimeHeadlessTerminal } from '../../runtime-terminal-state-records'
+import type {
+  RuntimeHeadlessTerminal,
+  RuntimePtyWorktreeRecord
+} from '../../runtime-terminal-state-records'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status-types'
 import { splitFreebuffScreenUpdates } from '../../../../shared/freebuff-screen-status'
 import { QuirkyRuntimeWithSerializeMainTerminalBuffer } from './terminal-buffer-operations'
 import { observeFreebuffTerminalStatus } from '../../freebuff-terminal-status'
 import { observeCodexCapacityTerminalStatus } from '../../codex-capacity-terminal-status'
+import { TrustDialogStatusObserver } from '../../trust-dialog-status-observer'
+import type { LaunchedAgentForeground } from '../../launched-agent-foreground'
+import type { TuiAgent } from '../../../../shared/tui-agent'
 import { MOBILE_SUBSCRIBE_SCROLLBACK_ROWS } from '../../scrollback-limits'
 import {
   detectAgentStatusFromTitle,
@@ -13,6 +20,29 @@ import { shouldModelAnswerHiddenPtyQueries } from '../../terminal-model-query-au
 export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends QuirkyRuntimeWithSerializeMainTerminalBuffer {
   protected abstract getOrCreateHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal
   protected abstract markPaneLiveTitlesDirty(): void
+  abstract readLaunchedAgentForeground(
+    ptyId: string,
+    agent: TuiAgent
+  ): Promise<LaunchedAgentForeground>
+
+  protected readonly trustDialogStatus = new TrustDialogStatusObserver({
+    getPaneAgent: (ptyId) => this.getPaneAgentForTuiIdle(ptyId),
+    refreshForegroundAgent: (ptyId) => this.ptyForegroundAgent.refresh(ptyId),
+    readLaunchedAgentForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
+    getEmulator: (ptyId) =>
+      this.ptysById.has(ptyId) ? this.headlessTerminals.get(ptyId)?.emulator : undefined,
+    readStatus: (ptyId) => {
+      const pty = this.ptysById.get(ptyId)
+      return pty ? this.readPtyAgentStatusRow(ptyId, pty) : undefined
+    },
+    publish: (ptyId, payload) =>
+      this.emitTerminalAgentStatusEvents(
+        ptyId,
+        { cleanData: '', payloads: [payload], lastPayloadCleanOffset: null },
+        undefined,
+        false
+      )
+  })
 
   // Why: hydrate the runtime headless emulator from the desktop renderer's
   // xterm buffer on the first onPtyData byte after a PTY is taken over by a
@@ -193,18 +223,14 @@ export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends 
         const pty = this.ptysById.get(ptyId)
         if (pty && !pty.connectionId && this.headlessTerminals.get(ptyId) === state) {
           const command = this.terminalSpawnCommandsByPtyId.get(ptyId)
+          this.trustDialogStatus.observe(ptyId, state.emulator, chunk)
           const payload =
             observeCodexCapacityTerminalStatus(
               state.emulator,
               chunk,
               command,
               pty.launchAgent,
-              () => {
-                const paneKey =
-                  this.getLeavesForPty(ptyId).map((leaf) => this.makeRuntimePaneKey(leaf))[0] ??
-                  pty.paneKey
-                return paneKey ? this.getAgentStatusSnapshotForPaneFn?.(paneKey)[0] : undefined
-              },
+              () => this.readPtyAgentStatusRow(ptyId, pty),
               outputObservedAt
             ) ?? observeFreebuffTerminalStatus(state.emulator, chunk, command, pty.launchAgent)
           if (payload) {
@@ -224,5 +250,14 @@ export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends 
       state.outputSequence = outputSequence
     })
     state.writeChain = completion.catch(() => {})
+  }
+
+  private readPtyAgentStatusRow(
+    ptyId: string,
+    pty: RuntimePtyWorktreeRecord
+  ): AgentStatusIpcPayload | undefined {
+    const paneKey =
+      this.getLeavesForPty(ptyId).map((leaf) => this.makeRuntimePaneKey(leaf))[0] ?? pty.paneKey
+    return paneKey ? this.getAgentStatusSnapshotForPaneFn?.(paneKey)[0] : undefined
   }
 }

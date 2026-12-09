@@ -47,6 +47,10 @@ __quirky_osc133_preexec() {
 }
 __quirky_deferred_line_init() {
   builtin emulate -L zsh
+  if [[ "${CONTEXT-}" != start ]]; then
+    (( ${+widgets[__quirky_saved_line_init]} )) && zle __quirky_saved_line_init "$@"
+    return 0
+  fi
   (( ${+functions[__quirky_deferred_init]} )) || return 0
   local __quirky_direct_line_init=0
   [[ "${widgets[zle-line-init]:-}" == user:__quirky_deferred_line_init ]] && __quirky_direct_line_init=1
@@ -64,7 +68,7 @@ __quirky_deferred_sched_init() {
   builtin emulate -L zsh
   (( ${+functions[__quirky_deferred_init]} )) && __quirky_deferred_init
   builtin unset __quirky_deferred_sched_armed
-  builtin unfunction __quirky_deferred_sched_init
+  (( ${+functions[__quirky_deferred_sched_init]} )) && builtin unfunction __quirky_deferred_sched_init
   return $__quirky_prompt_status
 }
 __quirky_arm_deferred_line_init() {
@@ -85,6 +89,8 @@ __quirky_deferred_init() {
   # precmd_functions is fatal, and KSH_ARRAYS makes the 1-based feature lookup
   # drop whichever feature is listed first.
   builtin emulate -L zsh
+  # Startup files can invoke prompt hooks or nested editors before initialization ends.
+  [[ ":$ZSH_EVAL_CONTEXT:" == *:file:* ]] && return 0
   (( $+_quirky_deferred_init_done )) && return 0
   builtin typeset -g _quirky_deferred_init_done=1
   builtin typeset -g precmd_functions
@@ -109,6 +115,12 @@ __quirky_deferred_init() {
       *) export PATH="$QUIRKY_CLI_BIN_DIR${PATH:+:$PATH}" ;;
     esac
   fi
+  if [ -n "${QUIRKY_MANAGED_AGENT_PATH:-}" ]; then
+    case ":${PATH:-}:" in
+      *":$QUIRKY_MANAGED_AGENT_PATH:"*) ;;
+      *) export PATH="${PATH:+$PATH:}$QUIRKY_MANAGED_AGENT_PATH" ;;
+    esac
+  fi
   if __quirky_has_feature overlay; then
     # Why: ~/.zshrc can export the user's default OpenCode config after spawn.
     __quirky_restore_agent_teams_path() {
@@ -128,7 +140,7 @@ __quirky_deferred_init() {
         export OPENCODE_DB="opencode.db"
       fi
     fi
-    [[ -n "${QUIRKY_MIMOCODE_HOME:-}" ]] && export MIMOCODE_HOME="${QUIRKY_MIMOCODE_HOME}"
+    [[ -n "${QUIRKY_MIMOCODE_CONFIG_DIR:-}" ]] && export MIMOCODE_CONFIG_DIR="${QUIRKY_MIMOCODE_CONFIG_DIR}"
     # Why: OMP does not auto-load Quirky's managed status extension; wrap only
     # interactive launch invocations so subcommands such as `omp config` keep
     # their normal argv shape.
@@ -289,7 +301,9 @@ __quirky_deferred_init() {
   # the permanent hook has not run yet and the first prompt would lose its mark.
   __quirky_has_feature markers && __quirky_osc133_precmd
   builtin unset _quirky_shell_features _quirky_histfile
-  (( $+__quirky_deferred_sched_armed )) || builtin unfunction __quirky_deferred_sched_init
+  if (( ! $+__quirky_deferred_sched_armed && ${+functions[__quirky_deferred_sched_init]} )); then
+    builtin unfunction __quirky_deferred_sched_init
+  fi
   builtin unfunction __quirky_deferred_init __quirky_has_feature __quirky_arm_deferred_line_init
 }
 {

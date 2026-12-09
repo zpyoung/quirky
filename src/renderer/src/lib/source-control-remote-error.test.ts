@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { resolveRemoteOperationErrorMessage } from './source-control-remote-error'
+import { normalizeGitErrorMessage } from '../../../shared/git-remote-error'
+import {
+  isNonFastForwardRemoteError,
+  resolveRemoteOperationErrorMessage
+} from './source-control-remote-error'
 
 describe('source-control remote error formatting', () => {
   afterEach(() => {
@@ -107,5 +111,50 @@ describe('source-control remote error formatting', () => {
     )
     expect(usedLineSplit).toBe(false)
     expect(usedCrlfReplace).toBe(false)
+  })
+
+  it.each([
+    { options: { isPush: true }, label: 'Push' },
+    { options: { isForcePush: true }, label: 'Force Push' },
+    { options: { publish: true }, label: 'Publish Branch' },
+    { options: { isSync: true }, label: 'Sync' },
+    { options: { isFetch: true }, label: 'Fetch' },
+    { options: { isFastForward: true }, label: 'Fast-forward' },
+    { options: { isRebase: true }, label: 'Rebase' },
+    { options: undefined, label: 'Pull' }
+  ])('retains normalized authentication guidance for $label', ({ options, label }) => {
+    const normalized = normalizeGitErrorMessage(
+      new Error('fatal: unable to get password from user'),
+      'push'
+    )
+    for (const failure of [
+      new Error(normalized),
+      new Error(`Error invoking remote method 'git:push': Error: ${normalized}`)
+    ]) {
+      expect(resolveRemoteOperationErrorMessage(failure, options)).toBe(
+        `${label} failed. Authentication failed. Check your remote credentials.`
+      )
+    }
+  })
+
+  it('recognizes split colored stale lease markers from remote hosts', () => {
+    const error = new Error(
+      " ! [rejected] main -> main (stale\x1b[31m info\x1b[m)\nerror: failed to push some refs to 'origin'"
+    )
+
+    expect(resolveRemoteOperationErrorMessage(error, { isForcePush: true })).toBe(
+      'Force push rejected — remote changed since last fetch. Fetch first, then try again.'
+    )
+    expect(isNonFastForwardRemoteError(error)).toBe(true)
+  })
+
+  it.each(['fatal', 'remote'])('redacts ANSI-bearing credentials in %s details', (prefix) => {
+    const error = new Error(
+      `git.push failed:\n${prefix}: Access denied to https://user:sec\x1b[1 qret@example.com/repo.git`
+    )
+
+    expect(resolveRemoteOperationErrorMessage(error, { isPush: true })).toBe(
+      'Push failed. Access denied to https://example.com/repo.git. Check your remote access and try again.'
+    )
   })
 })

@@ -187,7 +187,7 @@ async function startFixture(
       },
       onExit: () => {}
     })
-    session.write(fixture.command)
+    session.writeStartupCommand(fixture.command)
     const runningSubprocess = subprocess
     const runningSession = session
     const activeConsoleWarnSpy = consoleWarnSpy

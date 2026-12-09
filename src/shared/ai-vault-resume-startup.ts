@@ -27,6 +27,7 @@ import { findOptionOccurrence } from './command-option-occurrence'
 import { assertOpenCodeCopyUsesLocalStore } from './opencode-launch-command'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from './structured-agent-cli-conversation-adoption'
 import type { GlobalSettings } from './global-settings-types'
+import { managedDataAccountResumeEnv } from './managed-data-account-resume'
 import { parseWslUncPath } from './wsl-paths'
 
 export type AiVaultResumeCommandSession = Pick<
@@ -135,7 +136,10 @@ export function buildAiVaultLocalResumeStartup(
       shell: liveShell,
       agentArgs:
         args.agentArgs ?? resolveTuiAgentLaunchArgs(session.agent, settings?.agentDefaultArgs),
-      agentEnv: resolveTuiAgentLaunchEnv(session.agent, settings?.agentDefaultEnv),
+      agentEnv: {
+        ...resolveTuiAgentLaunchEnv(session.agent, settings?.agentDefaultEnv),
+        ...managedDataAccountResumeEnv(session)
+      },
       resumeInLaunchCwd: true,
       ...(session.agent === 'omp' && resumeFilePath ? { ompResumeFilePath: resumeFilePath } : {})
     })

@@ -3,6 +3,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { AutomationRun } from '../../../../shared/automations-types'
 import { AutomationRunDetailsPage } from './AutomationRunDetailsPage'
 import type { AutomationRunViewState } from './automation-run-view-state'
@@ -40,18 +41,33 @@ const run: AutomationRun = {
 
 function renderPage(viewState: AutomationRunViewState): void {
   render(
-    <AutomationRunDetailsPage
-      automation={null}
-      run={run}
-      relativeNow={1}
-      workspaceDisplay={null}
-      viewState={viewState}
-      canRerun={false}
-      isRerunPending={false}
-      onRerun={() => {}}
-      onOpenWorkspace={() => {}}
-      onBack={() => {}}
-    />
+    <TooltipProvider>
+      <AutomationRunDetailsPage
+        automation={null}
+        run={run}
+        runs={[run]}
+        history={{
+          automationId: null,
+          rowKey: null,
+          ownerKey: null,
+          navigation: null,
+          reloadToken: 0,
+          capturedOwner: null,
+          authority: null,
+          runs: [],
+          notice: null
+        }}
+        relativeNow={1}
+        workspaceDisplay={null}
+        viewState={viewState}
+        canRerun={false}
+        isRerunPending={false}
+        onRerun={() => {}}
+        onOpenWorkspace={() => {}}
+        onSelectRun={() => {}}
+        onBack={() => {}}
+      />
+    </TooltipProvider>
   )
 }
 

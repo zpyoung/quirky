@@ -162,7 +162,7 @@ describe('launchAgentInNewTab paired web runtime', () => {
       activate: true,
       agentSessionKind: 'fresh',
       launchAgent: 'codex',
-      command: "codex '--model' 'gpt-5' '--reasoning-effort' 'high' 'fix the spinner'",
+      command: "codex '--model' 'gpt-5' '--reasoning-effort' 'high' -- 'fix the spinner'",
       env: { CODEX_PROFILE: 'captured' },
       launchConfig: {
         agentCommand: "codex '--model' 'gpt-5' '--reasoning-effort' 'high'",
