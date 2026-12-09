@@ -37,9 +37,6 @@ vi.mock('react-native', () => ({
 vi.mock('lucide-react-native', () => ({ ImagePlus: 'ImagePlus', Mic: 'Mic' }))
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
 vi.mock('../platform/haptics', () => ({ triggerError: () => {} }))
-vi.mock('./use-terminal-live-input-mode-preference', () => ({
-  useTerminalLiveInputModePreference: () => ({ liveInputTerminalHandles: new Set<string>() })
-}))
 // The capture pipeline and the native-chat surface are off this path; the real modules would pull
 // the Expo audio runtime in behind them.
 vi.mock('../hooks/use-mobile-dictation', () => ({

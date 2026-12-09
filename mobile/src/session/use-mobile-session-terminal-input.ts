@@ -1,10 +1,6 @@
 import { reportWorkerTerminalUserInput } from '../terminal/worker-terminal-takeover-report'
 import { useCallback } from 'react'
 import { terminalBufferClear, terminalInputSend } from '../terminal/mobile-terminal-operations'
-import {
-  clearTerminalLiveInputFocusTimer,
-  scheduleTerminalLiveInputFocus
-} from '../terminal/terminal-live-input'
 import { sendMobileTerminalQueryReply } from '../terminal/mobile-terminal-query-reply'
 import {
   buildTerminalSendParams,
@@ -26,8 +22,6 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
   const {
     client,
     connState,
-    toggleTerminalLiveInput,
-    activeHandle,
     ptyModesRef,
     terminalGestureInputBucketsRef,
     terminalGestureInputQueuesRef,
@@ -35,33 +29,15 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
     deviceTokenRef,
     clientRef,
     connStateRef,
-    liveInputRef,
-    liveInputFocusTimerRef,
     terminalUnsubsRef,
     activeHandleRef,
     activeSessionTabTypeRef,
-    clearPendingLiveInputCommit,
-    liveInputTerminalHandlesRef,
     sendLiveInputClick,
-    sendLiveTerminalInputRef,
     showToast,
     getTerminalRef,
     hostQueryReplyInputSupportedRef,
     hostProgramStatusSupportedRef
   } = scope
-  const toggleLiveInput = useCallback(() => {
-    if (!activeHandle) {
-      return
-    }
-    const nextEnabled = toggleTerminalLiveInput(activeHandle)
-    clearPendingLiveInputCommit()
-    if (nextEnabled) {
-      scheduleTerminalLiveInputFocus(liveInputFocusTimerRef, () => liveInputRef.current?.focus())
-    } else {
-      clearTerminalLiveInputFocusTimer(liveInputFocusTimerRef)
-      liveInputRef.current?.blur()
-    }
-  }, [activeHandle, clearPendingLiveInputCommit, toggleTerminalLiveInput])
 
   const allowTerminalGestureInput = useCallback(
     (handle: string, sequenceCount: number): boolean => {
@@ -213,9 +189,7 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
       }
       if (input?.click) {
         // A deliberate click must survive wheel limits and follow text queued for the old cursor.
-        void (liveInputTerminalHandlesRef.current.has(handle)
-          ? sendLiveInputClick(handle, bytes)
-          : sendLiveTerminalInputRef.current(handle, bytes))
+        void sendLiveInputClick(handle, bytes)
         return
       }
       if (!allowTerminalGestureInput(handle, sequenceCount)) {
@@ -253,7 +227,6 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
     }
   }
   return {
-    toggleLiveInput,
     allowTerminalGestureInput,
     flushTerminalGestureInput,
     enqueueTerminalGestureInput,

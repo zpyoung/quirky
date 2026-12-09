@@ -37,7 +37,6 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     closedTabTombstonesRef,
     reconcileBufferedDraftsRef,
     setTerminalsLoaded,
-    defaultTerminalHandlesToLiveInput,
     setActiveHandle,
     setActiveSessionTabId,
     activeSessionTabIdRef,
@@ -98,8 +97,6 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       // Why: subscribe snapshots often repeat identical payloads; skip re-set to avoid a subscription teardown/replay loop.
       setSessionTabs((prev) => (mobileSessionTabsEqual(prev, nextTabs) ? prev : nextTabs))
       const terminalTabs = getTerminalRecordsFromSessionTabs(nextTabs)
-      const terminalTabHandles = terminalTabs.map((terminal) => terminal.handle)
-      defaultTerminalHandlesToLiveInput(terminalTabHandles)
       const mergedTerminalsForActive = mergeTerminalRecordsByCurrentOrder(
         terminalTabs,
         terminalsRef.current
@@ -237,7 +234,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       }
       return outcome
     },
-    [defaultTerminalHandlesToLiveInput, subscribeToTerminal, unsubscribeTerminal]
+    [subscribeToTerminal, unsubscribeTerminal]
   )
   return {
     applySessionTabs

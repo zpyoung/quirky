@@ -218,12 +218,29 @@ export const mobileSessionCommandInputStyles = themedStyleSheet(() => ({
     opacity: 0.45
   },
 
-  liveInputCapture: {
+  stagedCommand: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs
+  },
+  railTerminalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end'
+  },
+  liveInputClip: {
     position: 'absolute',
-    opacity: 0,
-    width: 1,
+    left: 0,
+    right: 0,
+    bottom: 0,
     height: 1,
-    color: colors.textPrimary
+    opacity: 0,
+    overflow: 'hidden'
+  },
+  liveInputCapture: {
+    width: '100%',
+    height: 1,
+    padding: 0,
+    fontSize: TEXT_INPUT_FONT_SIZE
   },
   sendButton: {
     backgroundColor: colors.bgRaised,

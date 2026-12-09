@@ -84,6 +84,8 @@ export function useMobileTerminalPaste({
       return
     }
     if (pasteRunning.current) {
+      onError()
+      showToast('A paste is already in progress.', 1500)
       return
     }
     pasteRunning.current = true
@@ -186,6 +188,8 @@ export function useMobileTerminalPaste({
         showToast('Paste failed (disconnected)', 1500)
       } else if (err.message === 'Clipboard image is too large') {
         showToast('Image too large to paste', 1500)
+      } else if (e instanceof Error && 'reason' in e && e.reason === 'reply-too-large') {
+        showToast('Paste is too large for the clipboard connection.', 1500)
       } else {
         showToast('Paste failed', 1500)
       }

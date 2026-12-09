@@ -50,6 +50,7 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
     getSendCompletionGeneration,
     getLiveInteractionGeneration,
     handleLiveInputAccessoryBytes,
+    flushPendingLiveInputBeforeExternalSend,
     handleLiveInputCompositionEnd,
     handleLiveInputSubmit,
     canSend,
@@ -104,14 +105,14 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
   }
   const bindCommandField = useTerminalTextFieldSubmitBinding(commandInputRef, submitBufferedDraft)
 
-  async function handleSend() {
+  async function handleSend(editedDraft?: string) {
     // Why: the return key still submits while offline; hold the composed text instead of firing a doomed RPC (#6713).
     if (!client || !activeHandle || sendingRef.current || !canSend) {
       return
     }
     sendingRef.current = true
 
-    const draft = bufferedTerminalDraftState.input
+    const draft = editedDraft ?? bufferedTerminalDraftState.input
     const text = normalizeTerminalTextInput(draft)
     const bufferedDraftSend = bufferedTerminalDraftState.beginBufferedTerminalDraftSend(
       activeHandle,
@@ -126,6 +127,16 @@ export function useMobileSessionTerminalSendActions(scope: MobileSessionTerminal
       bufferedTerminalDraftState.restoreRejectedDraft(bufferedDraftSend)
 
     try {
+      if (
+        editedDraft !== undefined &&
+        (!(await flushPendingLiveInputBeforeExternalSend(activeHandle)) ||
+          activeHandleRef.current !== activeHandle ||
+          clientRef.current !== client)
+      ) {
+        restoreRejectedDraft()
+        showToast('Could not send the staged command.')
+        return
+      }
       // Why: fail now and restore the text — a send parked across a reconnect would execute long after the tap.
       const response = await terminalInputSend.request(
         client,

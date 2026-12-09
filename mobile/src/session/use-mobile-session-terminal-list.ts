@@ -19,9 +19,6 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalStreamD
     setTerminals,
     terminalsRef,
     sessionTabsRef,
-    pruneTerminalHandlesFromLiveInput,
-    defaultTerminalHandlesToLiveInput,
-    clearTerminalLiveInputDefault,
     setTerminalKeyboardMetrics,
     setTerminalModes,
     ptyModesRef,
@@ -90,9 +87,7 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalStreamD
             // keeps its subscription across a graph reload, so erasing its live-input
             // preference on the same refresh is the erasure this guard exists to stop.
             const retainedHandles = resolveRetainedTerminalHandles(pruneContext)
-            pruneTerminalHandlesFromLiveInput(retainedHandles)
             bufferedTerminalDraftState.pruneDrafts(retainedHandles)
-            defaultTerminalHandlesToLiveInput([...liveHandles])
             const shouldPrune = createTerminalPrunePredicate(pruneContext)
             for (const handle of Array.from(terminalUnsubsRef.current.keys())) {
               if (!shouldPrune(handle)) {
@@ -101,7 +96,6 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalStreamD
               unsubscribeTerminal(handle)
               terminalRefs.current.delete(handle)
               viewportResubscribeBudgetRef.current.forget(handle)
-              clearTerminalLiveInputDefault(handle)
             }
             for (const cache of [
               ptyModesRef.current,
@@ -162,11 +156,8 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalStreamD
     [
       client,
       worktreeId,
-      clearTerminalLiveInputDefault,
-      defaultTerminalHandlesToLiveInput,
       nativeChatStream,
       bufferedTerminalDraftState.pruneDrafts,
-      pruneTerminalHandlesFromLiveInput,
       terminalInventoryRequest,
       unsubscribeTerminal
     ]

@@ -1,13 +1,13 @@
-import { View, TextInput, Pressable } from 'react-native'
+import { useState } from 'react'
+import { View, Text, TextInput, Pressable } from 'react-native'
 import { hostOs } from '../platform/host-os'
-import { ArrowUp, Keyboard as KeyboardIcon } from 'lucide-react-native'
-import {
-  getTerminalCommandKeyboardType,
-  getTerminalLiveInputKeyboardType
-} from '../terminal/terminal-keyboard-type'
-import { MobileTerminalLiveInputStatus } from './MobileTerminalLiveInputStatus'
+import { Keyboard as KeyboardIcon } from 'lucide-react-native'
+import { getTerminalLiveInputKeyboardType } from '../terminal/terminal-keyboard-type'
+import { TextInputModal } from '../components/TextInputModal'
+import { writeTerminalLiveInputText } from '../terminal/terminal-live-input-text-write'
 import { MobileTerminalInputActions } from './MobileTerminalInputActions'
-import { MobileSessionAccessoryKeys } from './MobileSessionAccessoryKeys'
+import { MobileTerminalToolbar } from './MobileTerminalToolbar'
+import type { TerminalToolbarModifiers } from './use-terminal-toolbar-modifiers'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-session-styles'
@@ -25,166 +25,149 @@ export function sessionCommandDockShown(controller: MobileSessionController): bo
 
 export function MobileSessionCommandDock({
   controller,
-  keysInRail
+  keysInRail,
+  modifiers
 }: {
   controller: MobileSessionController
   keysInRail: boolean
+  modifiers: TerminalToolbarModifiers
 }) {
   useMobileColorScheme()
   const {
-    insets,
+    activeHandle,
     bufferedTerminalDraftState,
-    autocompleteEnabled,
+    handleSend,
+    insets,
     liveInputCapture,
     dictationMode,
+    liveInputRef,
     dictationEnabled,
-    bindCommandField,
     handleLiveInputChange,
     handleLiveInputKeyPress,
+    handleAccessoryKey,
     bindLiveInputField,
     submitLiveInput,
     canSend,
-    canCompose,
-    liveInputEnabled,
     focusLiveInput,
+    dismissSoftwareKeyboard,
     dictation,
     cancelDictation,
     handleDictationToggle,
     handleDictationPressIn,
     handleDictationPressOut,
-    handleSend,
     isAttaching,
     attachImage,
+    keyboardHeight,
     keyboardLift
   } = controller
-  return (
-    sessionCommandDockShown(controller) && (
-      <View
-        style={[
-          styles.commandDock,
-          { paddingBottom: insets.bottom, transform: [{ translateY: -keyboardLift }] }
-        ]}
+  const [draftHandle, setDraftHandle] = useState<string | null>(null)
+  if (!sessionCommandDockShown(controller)) {
+    return null
+  }
+  const trailing = (
+    <>
+      <MobileTerminalInputActions
+        canSend={canSend}
+        isAttaching={isAttaching}
+        dictation={dictation}
+        dictationMode={dictationMode}
+        dictationEnabled={dictationEnabled}
+        buttonStyle={styles.dictationButton}
+        activeButtonStyle={styles.dictationButtonActive}
+        disabledButtonStyle={styles.sendButtonDisabled}
+        onAttachImage={() => void attachImage('library')}
+        onAttachFile={() => void attachImage('files')}
+        onDictationToggle={handleDictationToggle}
+        onDictationPressIn={handleDictationPressIn}
+        onDictationPressOut={handleDictationPressOut}
+        onDictationCancel={cancelDictation}
+      />
+      <Pressable
+        style={[styles.dictationButton, !canSend && styles.sendButtonDisabled]}
+        disabled={!canSend}
+        onPress={keyboardHeight > 0 ? dismissSoftwareKeyboard : focusLiveInput}
+        accessibilityRole="button"
+        accessibilityLabel={keyboardHeight > 0 ? 'Dismiss keyboard' : 'Show terminal keyboard'}
       >
-        {keysInRail ? null : <MobileSessionAccessoryKeys controller={controller} />}
-
-        {/* Input bar */}
-        {liveInputEnabled ? (
-          <View style={[styles.inputBar, styles.liveInputBar]}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.liveInputFocusTarget,
-                pressed && styles.liveInputFocusTargetPressed,
-                !canSend && styles.liveInputFocusTargetDisabled
-              ]}
-              disabled={!canSend}
-              onPress={focusLiveInput}
-              accessibilityRole="button"
-              accessibilityLabel="Show keyboard for live terminal input"
-              accessibilityHint="Typed text is sent directly to the active terminal"
-            >
-              <KeyboardIcon size={16} color={colors.textSecondary} strokeWidth={2} />
-              <MobileTerminalLiveInputStatus
-                dictation={dictation}
-                isAttaching={isAttaching}
-                liveInputText={liveInputCapture}
-              />
-            </Pressable>
-            <MobileTerminalInputActions
-              canSend={canSend}
-              isAttaching={isAttaching}
-              dictation={dictation}
-              dictationMode={dictationMode}
-              dictationEnabled={dictationEnabled}
-              buttonStyle={styles.dictationButton}
-              activeButtonStyle={styles.dictationButtonActive}
-              disabledButtonStyle={styles.sendButtonDisabled}
-              onAttachImage={() => void attachImage('library')}
-              onAttachFile={() => void attachImage('files')}
-              onDictationToggle={handleDictationToggle}
-              onDictationPressIn={handleDictationPressIn}
-              onDictationPressOut={handleDictationPressOut}
-              onDictationCancel={cancelDictation}
-            />
-            <TextInput
-              ref={bindLiveInputField}
-              style={styles.liveInputCapture}
-              value={liveInputCapture}
-              onChange={handleLiveInputChange}
-              onKeyPress={handleLiveInputKeyPress}
-              onSubmitEditing={submitLiveInput}
-              placeholder=""
-              showSoftInputOnFocus
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              smartInsertDelete={false}
-              // Why: iOS textContentType overrides autoComplete and can narrow the keyboard; keep IME switching available.
-              autoComplete="off"
-              keyboardType={getTerminalLiveInputKeyboardType(hostOs())}
-              returnKeyType="default"
-              blurOnSubmit={false}
-              editable={canSend}
-              importantForAutofill="no"
-            />
-          </View>
-        ) : (
-          <View style={styles.inputBar}>
-            <TextInput
-              ref={bindCommandField}
-              // Why: Android caches IME inputType at mount, so toggling autocomplete must remount there; iOS updates in place.
-              key={
-                hostOs() === 'android'
-                  ? autocompleteEnabled
-                    ? 'cmd-input-ac-on'
-                    : 'cmd-input-ac-off'
-                  : 'cmd-input'
+        <KeyboardIcon size={18} color={colors.textPrimary} />
+      </Pressable>
+    </>
+  )
+  return (
+    <View style={[
+      styles.commandDock,
+      { paddingBottom: insets.bottom, transform: [{ translateY: -keyboardLift }] }
+    ]}>
+      {bufferedTerminalDraftState.input.length > 0 && (
+        <Pressable style={styles.stagedCommand} onPress={() => setDraftHandle(activeHandle)}
+          accessibilityRole="button" accessibilityLabel="Review staged command">
+          <Text style={styles.accessoryKeyText}>Review staged command</Text>
+        </Pressable>
+      )}
+      {keysInRail ? <View style={styles.railTerminalActions}>{trailing}</View> : (
+        <MobileTerminalToolbar controller={controller} modifiers={modifiers} trailing={trailing} />
+      )}
+      <View pointerEvents="none" style={styles.liveInputClip}>
+        <TextInput
+          ref={bindLiveInputField}
+          style={styles.liveInputCapture}
+          value={liveInputCapture}
+          onChange={(event) => {
+            const { text } = event.nativeEvent
+            const composing = 'isComposing' in event.nativeEvent && event.nativeEvent.isComposing === true
+            if (!composing && text.startsWith(liveInputCapture)) {
+              const added = text.slice(liveInputCapture.length)
+              if (added.length === 1) {
+                const chord = modifiers.chord(added)
+                if (chord) {
+                  writeTerminalLiveInputText(liveInputRef, liveInputCapture)
+                  void handleAccessoryKey(chord)
+                  return
+                }
               }
-              style={styles.textInput}
-              value={bufferedTerminalDraftState.input}
-              // Why: iOS kills active dictation/IME if JS writes a value differing from native text; store raw, normalize at send.
-              onChangeText={bufferedTerminalDraftState.setInput}
-              placeholder="Type a command…"
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={autocompleteEnabled}
-              spellCheck={autocompleteEnabled}
-              smartInsertDelete={false}
-              // Why: not autofill content, but keyboard must stay default so non-Latin IMEs remain selectable.
-              autoComplete="off"
-              keyboardType={getTerminalCommandKeyboardType(hostOs(), autocompleteEnabled)}
-              returnKeyType="send"
-              blurOnSubmit={false}
-              // Why: composing is local — an outage must not lock the field or discard typed text (#6713).
-              editable={canCompose}
-              onSubmitEditing={() => void handleSend()}
-            />
-            <MobileTerminalInputActions
-              canSend={canSend}
-              isAttaching={isAttaching}
-              dictation={dictation}
-              dictationMode={dictationMode}
-              dictationEnabled={dictationEnabled}
-              buttonStyle={styles.dictationButton}
-              activeButtonStyle={styles.dictationButtonActive}
-              disabledButtonStyle={styles.sendButtonDisabled}
-              onAttachImage={() => void attachImage('library')}
-              onAttachFile={() => void attachImage('files')}
-              onDictationToggle={handleDictationToggle}
-              onDictationPressIn={handleDictationPressIn}
-              onDictationPressOut={handleDictationPressOut}
-              onDictationCancel={cancelDictation}
-            />
-            <Pressable
-              style={[styles.sendButton, !canSend && styles.sendButtonDisabled]}
-              disabled={!canSend}
-              onPress={() => void handleSend()}
-              accessibilityLabel="Send command"
-            >
-              <ArrowUp size={18} color={colors.textSecondary} strokeWidth={2.5} />
-            </Pressable>
-          </View>
-        )}
+            }
+            handleLiveInputChange(event)
+          }}
+          onKeyPress={handleLiveInputKeyPress}
+          onSubmitEditing={() => {
+            const chord = modifiers.chord('enter')
+            if (chord) {
+              void handleAccessoryKey(chord)
+            } else {
+              submitLiveInput()
+            }
+          }}
+          accessibilityLabel="Live terminal input"
+          showSoftInputOnFocus
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          smartInsertDelete={false}
+          autoComplete="off"
+          keyboardType={getTerminalLiveInputKeyboardType(hostOs())}
+          returnKeyType="default"
+          blurOnSubmit={false}
+          editable={canSend}
+          importantForAutofill="no"
+        />
       </View>
-    )
+      <TextInputModal
+        visible={draftHandle !== null && draftHandle === activeHandle}
+        title="Staged terminal command"
+        defaultValue={bufferedTerminalDraftState.input}
+        submitLabel={canSend ? 'Send' : 'Save'}
+        onCancel={() => setDraftHandle(null)}
+        onSubmit={(value) => {
+          setDraftHandle(null)
+          if (draftHandle === activeHandle) {
+            if (canSend) {
+              void handleSend(value)
+            } else {
+              bufferedTerminalDraftState.setInput(value)
+            }
+          }
+        }}
+      />
+    </View>
   )
 }
