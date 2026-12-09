@@ -17,6 +17,12 @@ import {
   stopReleasingWebglCanvasBacking
 } from './terminal-webgl-hidden-canvas-release'
 import { canReleaseHiddenWorktreeWebglBacking } from './hidden-worktree-webgl-budget'
+import {
+  handleTerminalWebglAtlasPage,
+  noteTerminalWebglAtlasChange,
+  trackTerminalWebglAtlasPane,
+  untrackTerminalWebglAtlasPane
+} from './terminal-webgl-atlas-memory-rebuild'
 
 export {
   presentPaneViewport,
@@ -137,6 +143,7 @@ export function disposeWebgl(
 ): void {
   cancelPendingWebglRefresh(pane)
   panesAwaitingWebglAddon.delete(pane)
+  untrackTerminalWebglAtlasPane(pane)
   if (!pane.webglAddon) {
     return
   }
@@ -329,8 +336,11 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
       pane.webglDisabledAfterContextLoss = true
       disposeWebgl(pane, { refreshDimensions: true })
     })
+    addon.onAddTextureAtlasCanvas((page) => handleTerminalWebglAtlasPage(page, pane))
+    addon.onChangeTextureAtlas(() => noteTerminalWebglAtlasChange(pane))
     pane.terminal.loadAddon(addon)
     pane.webglAddon = addon
+    trackTerminalWebglAtlasPane(pane)
     const canvas = getXtermWebglCanvas(addon)
     if (canvas) {
       // Why: the active worktree keeps its backing; hidden ones release GPU surfaces after 30s.
@@ -354,6 +364,7 @@ export function attachWebgl(pane: ManagedPaneInternal): void {
     pane.webglAttachFailedSinceRecovery = true
     // WebGL not available — default DOM renderer is fine, but log it for debugging
     console.warn('[terminal] WebGL unavailable for pane', pane.id, '— using DOM renderer:', err)
+    untrackTerminalWebglAtlasPane(pane)
     try {
       webglAddon?.dispose()
     } catch {

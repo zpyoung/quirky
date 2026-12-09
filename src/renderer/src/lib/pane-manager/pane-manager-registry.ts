@@ -12,9 +12,12 @@ type RegisteredPaneManager = {
   getPanes?: (limit?: number) => { id: number; terminal: unknown }[]
   getPaneCount?: () => number
   isVisibleForAtlasRecovery?: () => boolean
+  containsElement?: (element: Element) => boolean
 }
 
 const liveManagers = new Set<RegisteredPaneManager>()
+// Kept at visibility changes so atlas rebuilds never walk hidden managers.
+const visibleManagers = new Set<RegisteredPaneManager>()
 const managerIds = new WeakMap<RegisteredPaneManager, number>()
 let nextManagerId = 1
 
@@ -23,10 +26,30 @@ export function registerLivePaneManager(manager: RegisteredPaneManager): void {
     managerIds.set(manager, nextManagerId++)
   }
   liveManagers.add(manager)
+  notePaneManagerVisibility(manager)
 }
 
 export function unregisterLivePaneManager(manager: RegisteredPaneManager): void {
   liveManagers.delete(manager)
+  visibleManagers.delete(manager)
+}
+
+export function notePaneManagerVisibility(manager: RegisteredPaneManager): void {
+  if (liveManagers.has(manager) && manager.isVisibleForAtlasRecovery?.() !== false) {
+    visibleManagers.add(manager)
+  } else {
+    visibleManagers.delete(manager)
+  }
+}
+
+/** Whether an element sits inside an on-screen manager; checks only visible managers' roots, never their panes. */
+export function isElementInVisiblePaneManager(element: Element): boolean {
+  for (const manager of visibleManagers) {
+    if (manager.containsElement?.(element)) {
+      return true
+    }
+  }
+  return false
 }
 
 export function resetAndRefreshAllTerminalWebglAtlases(reason?: string): void {

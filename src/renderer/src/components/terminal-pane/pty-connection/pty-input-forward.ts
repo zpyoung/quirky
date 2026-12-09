@@ -26,9 +26,13 @@ import { installTerminalSelectionFitGuard } from '../terminal-selection-fit-guar
 import { initializePaneGeometry, readPaneSize } from './read-pane-size'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-webgl-atlas-rebuild-interaction'
 
 export function installPtyInputForward(session: ConnectPanePtySession): void {
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
+    if (wasUserInput) {
+      noteTerminalWebglAtlasTyping()
+    }
     // Why: replaying recorded PTY bytes makes xterm auto-reply to embedded
     // queries (DA1/DECRQM/OSC 10-11/CPR) via onData; those must not leak into
     // the shell, but keystrokes typed mid-restore must survive. Pointer input

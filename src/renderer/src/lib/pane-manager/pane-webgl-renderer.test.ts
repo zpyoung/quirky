@@ -581,6 +581,8 @@ describe('deferred WebGL addon load', () => {
       return {
         WebglAddon: class {
           onContextLoss(): void {}
+          onAddTextureAtlasCanvas(): void {}
+          onChangeTextureAtlas(): void {}
           clearTextureAtlas(): void {}
           dispose(): void {}
         }
