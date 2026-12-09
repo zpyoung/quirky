@@ -36,7 +36,8 @@ export type SubprocessHandle = {
    *  where a stale cursor row makes the next prompt repaint below a blank gap. */
   clear?(): void
   kill(): void
-  forceKill(): void
+  /** Settles once signals are sent; a rejection means the kernel refused them. */
+  forceKill(): void | Promise<void>
   signal(sig: string): void
   onData(cb: (data: string) => void): void
   onExit(cb: (code: number, cause?: TerminalExitCause) => void): void

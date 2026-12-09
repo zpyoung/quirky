@@ -3,6 +3,7 @@ import type { RecognizedAgentProcess } from '../../../shared/agent-process-recog
 import { readPtySlavePath } from '../../../shared/pty-slave-line-discipline-echo'
 import { forceKillPosixPtyProcessGroups } from '../../pty/posix-pty-process-groups'
 import { signalPosixPtyForegroundGroup } from '../../pty/posix-pty-foreground-group'
+import { PendingPtyGroupSweep } from '../../pty/pending-pty-group-sweep'
 import { readPtsName } from '../../pty/node-pty-pts-name'
 import { isValidPtySize } from '../daemon-pty-size'
 import type { SubprocessHandle } from '../session-subprocess-handle'
@@ -32,6 +33,9 @@ export function createDaemonPtySubprocessHandle(args: {
   const nativeProc: DisposableNativePty = proc
   const events = new PtyPreListenerEvents()
   let dead = false
+  // unlike dead, disposal keeps this false so an in-flight force-kill still lands
+  let exited = false
+  const groupSweep = new PendingPtyGroupSweep()
   // I/O failure is not exit evidence; keep termination and producer flow control available.
   let ioFailed = false
   let disposed = false
@@ -50,6 +54,7 @@ export function createDaemonPtySubprocessHandle(args: {
   proc.onExit(({ exitCode, signal }) => {
     // Exit listeners may re-enter cleanup; retire signal authority before notifying them.
     dead = true
+    exited = true
     foreground.markDead()
     // Why: neutralize kill synchronously so a later async socket-close SIGHUP cannot hit a recycled pid.
     nativeProc.kill = () => {}
@@ -133,21 +138,26 @@ export function createDaemonPtySubprocessHandle(args: {
       // A rejected native kill is not proof of exit; the wrapper stays live for a retry.
       proc.kill()
     },
-    forceKill: () => {
+    forceKill: async () => {
       if (dead) {
         return
       }
-      try {
-        forceKillPosixPtyProcessGroups(proc.pid, () => {
-          process.kill(proc.pid, 'SIGKILL')
+      // a reaped root frees its pid and TTY for reuse, so a table read that outlives it signals nothing
+      await groupSweep.track(
+        forceKillPosixPtyProcessGroups(
+          proc.pid,
+          () => {
+            process.kill(proc.pid, 'SIGKILL')
+          },
+          { ownsRoot: () => !exited }
+        ).catch((signalError: unknown) => {
+          try {
+            proc.kill()
+          } catch {
+            throw signalError
+          }
         })
-      } catch (signalError) {
-        try {
-          proc.kill()
-        } catch {
-          throw signalError
-        }
-      }
+      )
     },
     signal: (sig) => {
       if (dead) {
@@ -170,7 +180,9 @@ export function createDaemonPtySubprocessHandle(args: {
       }
       // SIGWINCH belongs to the tty foreground group; destructive signals keep the root-pid target.
       if (sig === 'SIGWINCH') {
-        signalPosixPtyForegroundGroup(proc.pid, readPtsName(proc), sig, signalRootPid)
+        void signalPosixPtyForegroundGroup(proc.pid, readPtsName(proc), sig, signalRootPid, {
+          ownsRoot: () => !exited
+        })
         return
       }
       signalRootPid()
@@ -186,11 +198,13 @@ export function createDaemonPtySubprocessHandle(args: {
       events.clear()
       // destroy() can asynchronously signal a recycled pid.
       nativeProc.kill = () => {}
-      try {
-        nativeProc.destroy?.()
-      } catch {
-        // Native handle was already torn down.
-      }
+      groupSweep.afterSettled(() => {
+        try {
+          nativeProc.destroy?.()
+        } catch {
+          // Native handle was already torn down.
+        }
+      })
     }
   }
 }

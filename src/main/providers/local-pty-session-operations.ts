@@ -84,7 +84,9 @@ export async function sendLocalPtySignal(id: string, signal: string): Promise<vo
   // Why only SIGWINCH: see posix-pty-foreground-group — a real resize reaches the
   // tty's foreground group, which proc.pid is never a member of.
   if (signal === 'SIGWINCH') {
-    signalPosixPtyForegroundGroup(proc.pid, readPtsName(proc), signal, signalRootPid)
+    await signalPosixPtyForegroundGroup(proc.pid, readPtsName(proc), signal, signalRootPid, {
+      ownsRoot: () => ptyProcesses.get(id) === proc
+    })
     return
   }
   signalRootPid()
