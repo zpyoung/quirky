@@ -7,7 +7,7 @@ import { useHostClient } from '../transport/host-client-hooks'
 import { createBridgeDiagnosticReporter } from './bridge-diagnostic-log'
 import { bridgeDiagnosticLine, frameWithoutHostLine } from './shell-bridge-log-lines'
 import { recordShellLifecycleLine } from './shell-lifecycle-line-recorder'
-import type { BridgeInitRoute } from './bridge/bridge-envelope'
+import { readBridgeClientMessage, type BridgeInitRoute } from './bridge/bridge-envelope'
 import type { BridgeClearableRouteParam } from './bridge/bridge-route-update'
 import type { BridgeSafeAreaInsets } from './bridge/bridge-safe-area-insets'
 import type { BridgeHapticsKind } from './bridge/bridge-haptics-notify'
@@ -47,9 +47,7 @@ export type MobileWebShellBridgeMessageEvent = {
 export type MobileWebShellBridgeView = {
   /**
    * Changing this prop re-enters the native load, so it is derived from the session step alone and
-   * is constant for the life of a mount. A ready session whose client has not arrived yet gets the
-   * channel and no host: there is no honest `init` to answer with, and `ready` is answered every
-   * time it is asked so the page can ask again.
+   * is constant for the life of a mount. An early `ready` waits for the session's host.
    */
   readonly bridgeEnabled: boolean
   readonly viewRef: (handle: QuirkyMobileWebShellViewHandle | null) => void
@@ -147,6 +145,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
   const buildId = ready?.buildId ?? null
   const viewRef = useRef<MountedView | null>(null)
   const hostRef = useRef<MountedHost | null>(null)
+  const pendingReady = useRef<{ sessionId: string; json: string } | null>(null)
   /**
    * The device Back key across a host rebuild, which is the one thing here that outlives a host.
    *
@@ -247,6 +246,11 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     // the retired host's number and the next drop reports the new host's first, so the line falls —
     // which reads as frames coming back rather than as a fresh count.
     latest.onBinaryFramesDropped(0)
+    const pending = pendingReady.current
+    pendingReady.current = null
+    if (pending?.sessionId === sessionId) {
+      host.receive(pending.json)
+    }
     return () => {
       // Read before the teardown and stamped with the session, so a replacement built for this
       // same document takes the key over rather than refusing the first press on it.
@@ -261,6 +265,9 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
     viewRef: useCallback(
       (handle: QuirkyMobileWebShellViewHandle | null) => {
         viewRef.current = handle === null || sessionId === null ? null : { sessionId, handle }
+        if (handle === null && pendingReady.current?.sessionId === sessionId) {
+          pendingReady.current = null
+        }
       },
       [sessionId]
     ),
@@ -268,6 +275,13 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       (event: MobileWebShellBridgeMessageEvent) => {
         const mounted = hostRef.current
         if (mounted === null || mounted.sessionId !== sessionId) {
+          if (sessionId !== null && viewRef.current?.sessionId === sessionId) {
+            const json = event.nativeEvent.json
+            const frame = readBridgeClientMessage(json)
+            if (frame.ok && frame.message.type === 'ready') {
+              pendingReady.current = { sessionId, json }
+            }
+          }
           if (
             mounted === null &&
             sessionId !== null &&
