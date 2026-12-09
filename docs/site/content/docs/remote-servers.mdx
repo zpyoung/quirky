@@ -204,6 +204,17 @@ quirky-ide serve --pairing-address 100.64.1.20
 - Quirky reads them only when its terminal host process starts. That process keeps running when `quirky serve` restarts, so terminals keep their old limits until it restarts too, for example after the server reboots.
 - They have no effect on macOS or Windows.
 
+### Copies of a machine image
+
+Copies of a machine image share the server identity: the pairing key, the paired devices, and the installation id. Revoking a device on one copy leaves it working on the others, and the desktop app treats all copies as one server. Set `QUIRKY_INSTANCE_ID` per instance (for example the cloud-init instance id) in the environment that starts `quirky serve`, or run `quirky serve reset-identity` on each copy.
+
+- With `QUIRKY_INSTANCE_ID` set, Quirky records the value with the server identity. If a later start sees a different value, Quirky creates a new identity and removes all paired devices on that copy, so clients pair with it again.
+- The first value Quirky sees on an existing server is only recorded, so setting the variable later keeps existing pairings. Use a value that stays the same across restarts of one instance; a value that changes on every boot forces a new pairing each time.
+- When `QUIRKY_INSTANCE_ID` is not set, Quirky never changes the identity on its own.
+- If Quirky cannot write the new identity (for example on a full or read-only disk), it keeps serving the current one unchanged, logs an error, and tries again on the next start.
+- `quirky serve reset-identity` does the same reset on demand. Stop Quirky on that machine first; the command asks for confirmation, or pass `--yes`.
+- Each reset moves the replaced files into a new folder under `quirky-identity-backups` in the Quirky data directory (the five most recent are kept). To undo an unwanted reset, stop Quirky and copy the files from that folder back into the data directory.
+
 ### Mobile from a headless server
 
 For the Quirky mobile app, request a mobile-scoped QR code and link:

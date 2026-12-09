@@ -110,6 +110,8 @@ export type QuirkydInstanceLockHooks = QuirkydDataRootPrivacyHooks & {
    * hold Electron's single-instance lock first, which is what lets it reclaim a desktop record.
    */
   role?: 'quirkyd' | 'desktop'
+  /** Tighten and verify data-root permissions; defaults to on for the quirkyd role only. */
+  enforcePrivateDataRoot?: boolean
   machineIdentity?: () => string | null
   /** Whether no other machine can reach the data root, for records that name no machine. */
   dataRootIsOnLocalDisk?: (dataRoot: string) => boolean
@@ -173,7 +175,7 @@ export function acquireQuirkydInstanceLock(
     )
   }
   // The desktop's profile keeps the permissions it was created with; quirkyd tightens its own.
-  if ((hooks.role ?? 'quirkyd') === 'quirkyd') {
+  if (hooks.enforcePrivateDataRoot ?? (hooks.role ?? 'quirkyd') === 'quirkyd') {
     assertQuirkydDataRootIsPrivate(dataRoot, hooks)
   }
 

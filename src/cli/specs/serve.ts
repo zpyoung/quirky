@@ -40,7 +40,8 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       'On macOS, after Quirky serve aborts at startup (it could not register with Launch Services), later runs from the same environment refuse for 30 minutes with exit code 78. Use --force to try anyway.',
       '--supervise is for service managers (launchd, systemd). Quirky serve then restarts the server itself with growing delays instead of exiting when it stops, waits while an update replaces the app, and waits while another Quirky serves this profile. On the quirkyd runtime (the default), a supervised server does not start without its terminal daemon, because terminals outside it would not survive a restart; that counts as a failure. After 6 failures in 15 minutes it gives up and exits with code 0 so the manager stops too, and later supervised runs refuse until a new build is installed or --force is passed. Not available on Windows yet.',
       'Experimental and off by default: set QUIRKY_TERMINAL_PROCESS_CEILING=<n> (64 or more) before the terminal host starts to have the OS cap how many processes each terminal may run (Linux, through a systemd user scope per terminal, which needs a user manager that outlives logout; Windows, through a job per terminal). `quirky serve` reports the ceiling as on or off, with the reason.',
-      'Off by default: set QUIRKY_TERMINAL_MEMORY_MAX=<size> (256M or more) and QUIRKY_TERMINAL_MEMORY_SWAP_MAX=<size> (0 for no swap) before the terminal host starts to cap the memory and swap of each terminal on Linux, through the same per-terminal systemd user scope. A terminal over its limit has its largest process OOM-killed; the host and other terminals keep running. Sizes take K, M, G or T. A limit the host cannot enforce is skipped and logged in the terminal host log. No effect on macOS or Windows.'
+      'Off by default: set QUIRKY_TERMINAL_MEMORY_MAX=<size> (256M or more) and QUIRKY_TERMINAL_MEMORY_SWAP_MAX=<size> (0 for no swap) before the terminal host starts to cap the memory and swap of each terminal on Linux, through the same per-terminal systemd user scope. A terminal over its limit has its largest process OOM-killed; the host and other terminals keep running. Sizes take K, M, G or T. A limit the host cannot enforce is skipped and logged in the terminal host log. No effect on macOS or Windows.',
+      "Copies of a machine image share the server's pairing identity. Set QUIRKY_INSTANCE_ID to a value unique to each instance, or run `quirky serve reset-identity` on each copy."
     ],
     examples: [
       'quirky serve',
@@ -62,6 +63,18 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       'It also lists restores from an older Quirky client that this host refused, with the command that resumes each one.'
     ],
     examples: ['quirky serve restore resume', 'quirky serve restore resume --json']
+  },
+  {
+    path: ['serve', 'reset-identity'],
+    summary: "Give this machine's Quirky server a new pairing identity",
+    usage: 'quirky serve reset-identity [--yes] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'yes'],
+    notes: [
+      'Replaces the pairing key and installation id and removes every paired device, so clients must pair again. Use it on each copy of a machine image that was made after Quirky had run, so the copies stop sharing one identity.',
+      'Asks for confirmation in a terminal; pass --yes to skip it. Stop Quirky (the desktop app or `quirky serve`) for this profile first; the command refuses while it runs.',
+      'To have each copy rotate on its own instead, start `quirky serve` with QUIRKY_INSTANCE_ID set to a value unique to that instance (for example the cloud-init instance id). When the value differs from the one recorded with the current identity, Quirky rotates it at startup. The first value seen is only recorded, and an unset variable never rotates anything.'
+    ],
+    examples: ['quirky serve reset-identity', 'quirky serve reset-identity --yes']
   },
   {
     path: ['serve', 'service', 'install'],
