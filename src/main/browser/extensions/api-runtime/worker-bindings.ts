@@ -4,8 +4,9 @@ type WorkerBoot = { endpoint: string; token: string; storage: boolean }
 function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
   type ApiObject = Record<string, unknown>
   const object = (value: unknown): value is ApiObject => typeof value === 'object' && value !== null
-  const globals: { chrome?: unknown; browser?: unknown } = globalThis
-  const chrome = globals.chrome
+  const callable = (value: unknown): value is (...args: unknown[]) => unknown =>
+    typeof value === 'function'
+  const chrome: unknown = Reflect.get(globalThis, 'chrome')
   if (!object(chrome) || !object(chrome.runtime)) {
     return
   }
@@ -77,10 +78,13 @@ function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
     }
   }
   const method =
-    (name: string, allowCallback: boolean) =>
+    (name: string) =>
     (...args: unknown[]): unknown => {
+      while (args.length && args.at(-1) === undefined) {
+        args.pop()
+      }
       const last = args.at(-1)
-      const callback = allowCallback && typeof last === 'function' ? last : null
+      const callback = callable(last) ? last : null
       if (callback) {
         args.pop()
       }
@@ -100,19 +104,25 @@ function installWorkerBindings({ endpoint, token, storage }: WorkerBoot): void {
       )
       return undefined
     }
-  function expose(root: ApiObject, allowCallback: boolean): void {
+  const queryTabs = method('tabs.query')
+  const getTab = method('tabs.get')
+  const getCurrentTab = method('tabs.getCurrent')
+  const getManagedStorage = storage ? method('storage.managed.get') : null
+  function expose(root: ApiObject): void {
     const tabs = namespace(root, 'tabs')
-    install(tabs, 'query', method('tabs.query', allowCallback))
-    install(tabs, 'get', method('tabs.get', allowCallback))
-    install(tabs, 'getCurrent', method('tabs.getCurrent', allowCallback))
-    if (storage) {
+    install(tabs, 'query', queryTabs)
+    install(tabs, 'get', getTab)
+    install(tabs, 'getCurrent', getCurrentTab)
+    if (getManagedStorage) {
       const managed = namespace(namespace(root, 'storage'), 'managed')
-      install(managed, 'get', method('storage.managed.get', allowCallback))
+      install(managed, 'get', getManagedStorage)
     }
   }
-  expose(chrome, true)
-  if (object(globals.browser) && globals.browser !== chrome) {
-    expose(globals.browser, false)
+  expose(chrome)
+  const browser: unknown = Reflect.get(globalThis, 'browser')
+  if (object(browser) && browser !== chrome) {
+    // Electron may alias the namespace objects even when the roots differ.
+    expose(browser)
   }
 }
 
