@@ -20,9 +20,11 @@ it('counts allocated blocks once across hard links, skips symlinks, and includes
     await link(activeRollout, join(archived, 'rollout-active-alias.jsonl'))
     await symlink(unrelated, join(sessions, 'rollout-link.jsonl'))
     await writeFile(join(sessions, 'metadata.jsonl'), 'metadata')
+    const alias = join(root, 'same-home')
+    await symlink(root, alias)
     const bytes =
       ((await lstat(activeRollout)).blocks + (await lstat(archivedRollout)).blocks) * 512
-    await expect(measureCodexHistoryDiskUsage([root, root])).resolves.toEqual({
+    await expect(measureCodexHistoryDiskUsage([root, alias])).resolves.toEqual({
       bytes,
       complete: true
     })

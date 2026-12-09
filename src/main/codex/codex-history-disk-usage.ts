@@ -1,5 +1,5 @@
-import { lstat, opendir } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { lstat, opendir, realpath } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { CodexHistoryDiskUsage } from '../../shared/codex-history-disk-usage'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { getCodexAccountHomes } from './codex-account-home-discovery'
@@ -68,9 +68,23 @@ export async function measureCodexHistoryDiskUsage(
     return true
   }
 
-  for (const home of new Set(homes.map((path) => resolve(path)))) {
+  const visitedHomes = new Set<string>()
+  for (const home of homes) {
+    if (!withinBudget()) {
+      return { ...usage, complete: false }
+    }
+    const physicalHome = await realpath(home).catch((error: unknown) => {
+      if (!isDefinitiveAbsence(error)) {
+        usage.complete = false
+      }
+      return null
+    })
+    if (physicalHome === null || visitedHomes.has(physicalHome)) {
+      continue
+    }
+    visitedHomes.add(physicalHome)
     for (const name of HISTORY_DIRECTORIES) {
-      if (!withinBudget() || !(await visit(join(home, name), 0))) {
+      if (!withinBudget() || !(await visit(join(physicalHome, name), 0))) {
         return { ...usage, complete: false }
       }
     }

@@ -55,7 +55,14 @@ export function useMacosTccPromptNotice(): void {
               ),
           {
             icon: createElement(FullDiskAccessPromptIllustration, { count: promptCount }),
-            classNames: { icon: 'size-auto', content: 'min-w-0' },
+            classNames: {
+              toast: 'flex-wrap!',
+              icon: 'size-auto!',
+              content: 'min-w-0 flex-1 basis-2/3',
+              actionButton: 'h-auto! min-h-6 bg-primary! text-primary-foreground!',
+              cancelButton: 'h-auto! min-h-6'
+            },
+            closeButton: true,
             description: translate(
               'auto.hooks.useMacosTccPromptNotice.description',
               'Full Disk Access reduces prompts when Quirky or its tools open protected files.'
