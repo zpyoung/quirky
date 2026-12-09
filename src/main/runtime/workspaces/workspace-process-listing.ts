@@ -24,6 +24,7 @@ import { compareWorktreePs } from '../runtime-worktree-status-projection'
 import type { Repo } from '../../../shared/repo-types'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
+import { structuredAgentProxyOverlay } from '../structured-agent-shell-environment'
 import { enrichMissingRepoGitRemoteIdentities } from '../../repo-git-remote-identity-enrichment'
 import {
   ensureStructuredAgentSessionHost as installStructuredAgentSessionHost,
@@ -182,12 +183,12 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
    *  laid over it, as its own launches here carry. */
   protected structuredAgentLaunchEnv(
     agent: StructuredAgentId,
-    settings: Pick<GlobalSettings, 'agentDefaultEnv'>
+    settings: Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl' | 'httpProxyBypassRules'>
   ) {
-    return {
+    return structuredAgentProxyOverlay(settings, {
       ...resolveTuiAgentLaunchEnv(agent, settings.agentDefaultEnv),
       ...this.accounts.hostLaunchEnvFor(agent)
-    }
+    })
   }
 
   /** Whether a terminal agent pane in the workspace is mid-turn, so a chat's file rewind waits. */
@@ -316,10 +317,12 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       resolveAgentFullAccess: (agent) =>
         isTuiAgent(agent) &&
         preModeChatGetsFullAccess(agent, this.requireStore().getSettings(), process.platform),
-      resolveAgentLaunchEnv: (agent) =>
-        isTuiAgent(agent)
-          ? this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
-          : {},
+      resolveAgentLaunchEnv: (agent) => {
+        const settings = this.requireStore().getSettings()
+        return isTuiAgent(agent)
+          ? this.structuredAgentLaunchEnv(agent, settings)
+          : structuredAgentProxyOverlay(settings, {})
+      },
       resolveAgentCommandSettings: () => this.requireStore().getSettings(),
       resolveCodexAccountKind: (home) =>
         resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
