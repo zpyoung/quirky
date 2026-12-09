@@ -177,7 +177,7 @@ describe('createUISlice settings navigation', () => {
       'repo-1',
       '/repo',
       expect.any(Number),
-      'is:issue is:open',
+      'is:pr is:open',
       { sourceContext: null }
     )
     expect(prefetchLinearIssues).not.toHaveBeenCalled()
@@ -227,7 +227,7 @@ describe('createUISlice settings navigation', () => {
       'repo-1',
       '/repo',
       expect.any(Number),
-      'is:issue is:open',
+      'is:pr is:open',
       { sourceContext }
     )
   })

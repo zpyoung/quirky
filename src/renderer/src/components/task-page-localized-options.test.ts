@@ -29,7 +29,7 @@ describe('task-page-localized-options', () => {
       '열기',
       '나에게 할당됨'
     ])
-    expect(getGitHubModeButtons().map((button) => button.label)).toEqual(['이슈', 'PR', '프로젝트'])
+    expect(getGitHubModeButtons().map((button) => button.label)).toEqual(['PR', '이슈', '프로젝트'])
 
     await i18n.changeLanguage('en')
 
