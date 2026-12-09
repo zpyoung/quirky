@@ -1405,7 +1405,7 @@
       "useMacosTccPromptNotice": {
         "titleOne": "macOS에서 파일 접근 권한 요청을 표시했습니다",
         "titleMany": "macOS에서 파일 접근 권한 요청을 {{count}}개 표시했습니다",
-        "description": "전체 디스크 접근을 허용하면 Quirky나 도구가 보호된 파일을 열 때 권한 요청이 줄어듭니다.",
+        "description": "전체 디스크 접근을 허용하면 Quirky 또는 관련 도구가 보호된 파일을 열 때 권한 요청이 줄어듭니다.",
         "openSettings": "전체 디스크 접근 허용",
         "dismiss": "다시 표시하지 않기"
       },
