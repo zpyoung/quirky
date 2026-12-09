@@ -1,8 +1,10 @@
 import { formatBase64PayloadByteCount } from './base64-payload-byte-count'
+import { formatBrowserAnnotationsAsMarkdown } from '../shared/browser-annotation-output'
 import type {
   BrowserProfileListResult,
   BrowserScreenshotResult,
   BrowserSnapshotResult,
+  BrowserTabAnnotationsResult,
   BrowserTabCurrentResult,
   BrowserTabListResult,
   BrowserTabProfileCloneResult,
@@ -62,6 +64,13 @@ export function formatTabShow(result: BrowserTabShowResult | BrowserTabCurrentRe
     `worktree: ${tab.worktreeId ?? 'unknown'}`,
     `profile: ${tab.profileLabel ?? tab.profileId ?? 'unknown'}`
   ].join('\n')
+}
+
+// The same text the tab's Copy button gives, so an agent reads what the user would send.
+export function formatTabAnnotations(result: BrowserTabAnnotationsResult): string {
+  return result.annotations.length > 0
+    ? formatBrowserAnnotationsAsMarkdown(result.annotations)
+    : `No unsent notes on tab ${result.tab.browserPageId}`
 }
 
 export function formatTabProfileShow(result: BrowserTabProfileShowResult): string {

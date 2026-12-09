@@ -24,6 +24,7 @@ type Attachment = {
   pairedDeviceId: string
   /** True when the desktop declared it understands `cancel`; older desktops never receive one. */
   acceptsCancel?: boolean
+  readsTabAnnotations?: boolean
   emit: (event: DesktopBrowserBridgeEvent) => void
 }
 
@@ -55,6 +56,10 @@ export class DesktopBrowserBridgeRegistry {
 
   hasAttachment(): boolean {
     return this.attachments.length > 0
+  }
+
+  newestAttachmentReadsTabAnnotations(): boolean {
+    return this.attachments.at(-1)?.readsTabAnnotations === true
   }
 
   forward(

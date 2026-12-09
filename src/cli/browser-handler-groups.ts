@@ -62,6 +62,7 @@ export const BROWSER_HANDLER_GROUPS: readonly HandlerGroup[] = [
       'open-url',
       'tab list',
       'tab show',
+      'tab annotations',
       'tab current',
       'tab switch',
       'tab create',

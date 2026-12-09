@@ -52,6 +52,7 @@ Browser rules:
 - Browser commands default to the current worktree and its active tab. Use `--worktree all` only intentionally.
 - For concurrent browser work, run `QUIRKY tab list --json`, read `tabs[].browserPageId`, and pass `--page <browserPageId>` on later commands.
 - Use typed tab commands (`QUIRKY tab list/create/close/switch`), not `QUIRKY exec --command "tab ..."`, so Quirky keeps UI state synchronized.
+- When the user says they left notes or comments on a page, read them with `QUIRKY tab annotations --page <browserPageId>` (the current tab without `--page`). It prints the notes they haven't sent, the same text the tab's Copy button gives, and `--json` returns them in `result.annotations`. Notes the user already sent arrive in your chat instead.
 - Prefer `wait --text`, `--url`, `--selector`, or `--load` after async page changes instead of bare timeouts.
 - Anything not listed above goes through `QUIRKY exec --command "<agent-browser command>"`.
 - If `fill` or `type` fails on a custom input, try `QUIRKY focus --element @e1 --json` then `QUIRKY inserttext --text "text" --json`.
