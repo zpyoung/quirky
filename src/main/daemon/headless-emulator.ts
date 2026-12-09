@@ -27,7 +27,6 @@ import type { TerminalOscLinkRange } from '../../shared/terminal-osc-link-ranges
 import type { TerminalCursorContext } from '../../shared/terminal-composer-draft'
 import { readTerminalCursorLineContext } from '../../shared/terminal-cursor-line-context'
 import {
-  readHeadlessTerminalBottomLines,
   readHeadlessTerminalRows,
   readHeadlessTerminalBottomLines,
   readHeadlessTerminalLines,
