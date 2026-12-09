@@ -347,6 +347,7 @@ export function BrowserPagePane({
         worktreeId={worktreeId}
         sessionProfileId={sessionProfileId}
         isActive={isActive}
+        extensionPanelSlot={inputLocked ? null : pageViewportContainer}
         webviewRef={webviewRef}
         addressBarInputRef={addressBarInputRef}
         dismissAddressBarSuggestionsRef={dismissAddressBarSuggestionsRef}

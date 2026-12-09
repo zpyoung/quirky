@@ -7,7 +7,12 @@ import { browserSessionRegistry } from '../browser-session-registry'
 import { BrowserExtensionProfile } from './browser-extension-profile'
 
 const profiles = new Map<string, BrowserExtensionProfile>()
-const sessionOwners = new WeakMap<Session, BrowserExtensionProfile>()
+type BrowserExtensionSessionOwner = {
+  profile: BrowserExtensionProfile
+  partition: string
+  profileLabel: string
+}
+const sessionOwners = new WeakMap<Session, BrowserExtensionSessionOwner>()
 
 function extensionRoot(partition: string): string {
   const key = createHash('sha256').update(partition).digest('hex')
@@ -37,6 +42,12 @@ export function browserExtensionProfileForId(profileId: string): BrowserExtensio
   return profile ? partitionOwner(profile) : null
 }
 
+export function browserExtensionOwnerForSession(
+  browserSession: Session
+): BrowserExtensionSessionOwner | null {
+  return sessionOwners.get(browserSession) ?? null
+}
+
 export async function prepareBrowserExtensionPartition(partition: string): Promise<void> {
   const profile = browserSessionRegistry
     .listProfiles()
@@ -51,12 +62,12 @@ export async function prepareBrowserExtensionPartition(partition: string): Promi
   const owner = partitionOwner(profile)
   await owner.prepare(browserSession)
   if (isCurrentProfile(profile)) {
-    sessionOwners.set(browserSession, owner)
+    sessionOwners.set(browserSession, { profile: owner, partition, profileLabel: profile.label })
   }
 }
 
 export function retainBrowserExtensionGuest(guest: WebContents): void {
-  const release = sessionOwners.get(guest.session)?.retain(guest.session)
+  const release = sessionOwners.get(guest.session)?.profile.retain(guest.session)
   if (release) {
     guest.once('destroyed', release)
   }

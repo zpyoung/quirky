@@ -705,6 +705,9 @@
         "profile": "Browser profile",
         "storeLink": "Chrome Web Store link or ID",
         "review": "Review extension",
+        "storeAdd": "Add to Quirky",
+        "storeError": "Could not install extension",
+        "storeInstalled": "Extension installed",
         "invalidLink": "Enter a Chrome Web Store extension link or ID.",
         "listFailed": "Could not read the installed extensions.",
         "changeFailed": "Could not complete the extension request. Check the Web Store link or try again.",
@@ -721,7 +724,15 @@
         "removeTitle": "Remove browser extension?",
         "removeDescription": "Remove {{name}} from the {{profile}} browser profile.",
         "remove": "Remove",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "actions": {
+          "close": "Close extension",
+          "failed": "Could not open the extension.",
+          "empty": "No extension actions in this browser profile.",
+          "loading": "Loading extensions…",
+          "popup": "Open popup",
+          "panel": "Open side panel"
+        }
       },
       "clientHostedRemote": {
         "title": "Host remote browser pages on this device",

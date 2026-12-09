@@ -6,10 +6,12 @@ import { z } from 'zod'
 import {
   BROWSER_EXTENSIONS_CHANNEL,
   CHROME_EXTENSION_ID_PATTERN,
+  parseChromeWebStoreExtensionId,
   type BrowserExtensionApproval,
   type BrowserExtensionReply
 } from '../../shared/browser-extensions'
 import type { BrowserExtensionProfile } from '../browser/extensions/browser-extension-profile'
+import { getBrowserExtensionPageTarget } from '../browser/extensions/browser-extension-page-target'
 import {
   browserExtensionProfileForId,
   prepareBrowserExtensionPartition
@@ -24,6 +26,7 @@ const requestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('prepareProfile'), partition: z.string().min(1).max(256) }),
   z.object({ kind: z.literal('list'), profileId }),
   z.object({ kind: z.literal('prepareInstall'), profileId, id }),
+  z.object({ kind: z.literal('preparePageInstall'), browserPageId: z.string().min(1).max(256) }),
   z.object({ kind: z.literal('approveInstall'), token }),
   z.object({ kind: z.literal('cancelInstall'), token }),
   z.object({ kind: z.literal('setEnabled'), profileId, id, enabled: z.boolean() }),
@@ -33,6 +36,7 @@ type PendingInstall = {
   approval: BrowserExtensionApproval
   directory: string
   profile: BrowserExtensionProfile
+  stillValid?: () => boolean
   settle: () => void
 }
 
@@ -43,7 +47,8 @@ const INSTALL_TIMEOUT_MS = 5 * 60_000
 async function prepareInstall(
   sender: WebContents,
   profile: BrowserExtensionProfile,
-  extensionId: string
+  extensionId: string,
+  fromPage?: { profileLabel: string; stillValid: () => boolean }
 ): Promise<BrowserExtensionApproval> {
   pendingBySender.get(sender)?.abort()
   const controller = new AbortController()
@@ -87,8 +92,13 @@ async function prepareInstall(
     controller.signal.throwIfAborted()
     const metadata = await prepareWebStoreExtension(extensionId, directory, controller.signal)
     controller.signal.throwIfAborted()
-    const approval = { ...metadata, id: extensionId, token: randomUUID() }
-    pending.install = { approval, directory, profile, settle }
+    const approval: BrowserExtensionApproval = {
+      ...metadata,
+      id: extensionId,
+      token: randomUUID(),
+      ...(fromPage ? { profileLabel: fromPage.profileLabel } : {})
+    }
+    pending.install = { approval, directory, profile, stillValid: fromPage?.stillValid, settle }
     return approval
   } catch (error) {
     settle()
@@ -113,6 +123,20 @@ async function handleRequest(sender: WebContents, raw: unknown): Promise<Browser
     await prepareBrowserExtensionPartition(request.partition)
     return { ok: true }
   }
+  if (request.kind === 'preparePageInstall') {
+    const target = getBrowserExtensionPageTarget(sender, request.browserPageId)
+    const url = target?.guest.getURL()
+    const extensionId = url ? parseChromeWebStoreExtensionId(url) : null
+    if (!target || !extensionId) {
+      return { ok: false }
+    }
+    const { guest, profile, profileLabel } = target
+    const approval = await prepareInstall(sender, profile, extensionId, {
+      profileLabel,
+      stillValid: () => !guest.isDestroyed() && guest.getURL() === url
+    })
+    return { ok: true, approval }
+  }
   if (request.kind === 'approveInstall' || request.kind === 'cancelInstall') {
     const pending = pendingBySender.get(sender)
     const install = pending?.install
@@ -122,7 +146,15 @@ async function handleRequest(sender: WebContents, raw: unknown): Promise<Browser
     install.settle()
     try {
       if (request.kind === 'approveInstall') {
-        const { token: _token, id: extensionId, ...metadata } = install.approval
+        if (install.stillValid && !install.stillValid()) {
+          return { ok: false }
+        }
+        const {
+          token: _token,
+          id: extensionId,
+          profileLabel: _profileLabel,
+          ...metadata
+        } = install.approval
         await install.profile.install(extensionId, install.directory, metadata)
         return { ok: true, entries: await install.profile.list() }
       }

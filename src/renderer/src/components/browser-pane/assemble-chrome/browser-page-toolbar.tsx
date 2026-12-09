@@ -26,6 +26,9 @@ import {
 } from '@/lib/browser-page-conversion-history'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
 import type { GrabIntent } from '../describe-page/browser-page-types'
+import { BrowserExtensionControls } from './browser-extension-controls'
+import { BrowserWebStoreInstallButton } from './browser-web-store-install-button'
+import { parseChromeWebStoreExtensionId } from '../../../../../shared/browser-extensions'
 
 /** Binds the shared browser chrome to a browsing page: an editable address bar and session tools. */
 export function BrowserPageToolbar({
@@ -65,7 +68,8 @@ export function BrowserPageToolbar({
   grabElementShortcut,
   browserAnnotationsLength,
   currentBrowserUrl,
-  externalUrl
+  externalUrl,
+  extensionPanelSlot
 }: {
   browserPageId: string
   workspaceId: string
@@ -106,7 +110,11 @@ export function BrowserPageToolbar({
   browserAnnotationsLength: number
   currentBrowserUrl: string
   externalUrl: string | null
+  extensionPanelSlot: HTMLElement | null
 }): React.JSX.Element {
+  const extensionRequest = window.api?.browser?.extensionSurfaces
+  const installRequest = window.api?.browser?.extensions
+  const storeId = installRequest ? parseChromeWebStoreExtensionId(currentBrowserUrl) : null
   const annotateElementShortcut = useShortcutLabel('browser.annotateElement')
   const browserTourStep = useAppStore((state) =>
     state.activeContextualTourId === 'browser' ? state.activeContextualTourStepIndex : null
@@ -196,6 +204,27 @@ export function BrowserPageToolbar({
           compact={compact}
         />
       )}
+      extensionControl={
+        isActive ? (
+          <>
+            {extensionRequest ? (
+              <BrowserExtensionControls
+                key={browserPageId}
+                browserPageId={browserPageId}
+                request={extensionRequest}
+                sidePanelSlot={extensionPanelSlot}
+              />
+            ) : null}
+            {storeId && installRequest ? (
+              <BrowserWebStoreInstallButton
+                key={storeId}
+                browserPageId={browserPageId}
+                request={installRequest}
+              />
+            ) : null}
+          </>
+        ) : null
+      }
       elementTools={{
         activeIntent: grab.state !== 'idle' ? grabIntent : null,
         onStartIntent: startGrabIntent,

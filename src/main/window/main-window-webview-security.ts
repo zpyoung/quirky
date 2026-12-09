@@ -8,6 +8,10 @@ import { trackBrowserGuestNativeTheme } from '../browser/browser-guest-native-th
 import { browserSessionRegistry } from '../browser/browser-session-registry'
 import { retainBrowserExtensionGuest } from '../browser/extensions/browser-extension-sessions'
 import {
+  attachBrowserExtensionSurface,
+  claimBrowserExtensionSurface
+} from '../browser/extensions/browser-extension-surface-admission'
+import {
   enforceLocalSshWebRtcPolicyForGuest,
   isLocalSshBrowserPartition
 } from '../browser/local-ssh-browser-partitions'
@@ -77,10 +81,14 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     // profile partitions — the renderer owns their URLs, no main-side grants.
     const isLocalSshPartition = isLocalSshBrowserPartition(partition)
     const isDocPreviewAttach = isAdmissibleDocPreviewAttach(partition, src)
+    const isExtensionSurface =
+      (isProfilePartition || isRoutePartition || isLocalSshPartition) &&
+      claimBrowserExtensionSurface({ host: mainWindow.webContents, partition, url: src })
 
     // Why: fail closed — deny any src or partition not in the registry allowlist so a renderer bug can't smuggle preload/Node into an unprivileged guest.
     if (
       !isDocPreviewAttach &&
+      !isExtensionSurface &&
       (!normalizedSrc ||
         (!isProfilePartition && !isRoutePartition && !isLocalSshPartition) ||
         (isRoutePartition && normalizedSrc !== QUIRKY_BROWSER_BLANK_URL))
@@ -91,14 +99,25 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
 
     delete params.preload
     // Why: preload runs in the page's main world before inline scripts can call window.close().
-    webPreferences.preload = isDocPreviewAttach ? docPreviewLinkPreload : browserWindowClosePreload
+    if (isExtensionSurface) {
+      delete params.src
+      delete params.httpreferrer
+      delete params.useragent
+      delete webPreferences.preload
+      webPreferences.webviewTag = false
+      webPreferences.nodeIntegrationInWorker = false
+    } else {
+      webPreferences.preload = isDocPreviewAttach
+        ? docPreviewLinkPreload
+        : browserWindowClosePreload
+    }
     // Why: older Electron builds expose preloadURL alongside preload; delete both so the guest can't inherit the main preload bridge.
     delete (webPreferences as Record<string, unknown>).preloadURL
     // Why delete something Electron does not set: 43 does not pass the embedder's
     // additionalArguments down to a guest, so this clears a key that is absent today. Kept as
     // insurance — if that ever changes, the guest would read this app's browser-host id.
     delete webPreferences.additionalArguments
-    if (!isDocPreviewAttach) {
+    if (!isDocPreviewAttach && !isExtensionSurface) {
       // Why: the guest preload only themes browsing tabs, never the editor's own preview surface.
       webPreferences.additionalArguments = [BROWSER_TAB_SCROLLBARS_ARGUMENT]
     }
@@ -117,6 +136,9 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   })
 
   mainWindow.webContents.on('did-attach-webview', (_event, guest) => {
+    if (attachBrowserExtensionSurface(guest)) {
+      return
+    }
     if (isDocPreviewSession(guest.session)) {
       // Why: preview guests never join browser-tab routing, popups or auth-identity tracking; the
       // workspace-doc profile is what refuses all three. The attach is also the point a live window

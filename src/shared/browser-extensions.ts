@@ -17,12 +17,14 @@ export type BrowserExtensionEntry = BrowserExtensionPackage & {
 export type BrowserExtensionApproval = BrowserExtensionPackage & {
   id: string
   token: string
+  profileLabel?: string
 }
 
 export type BrowserExtensionRequest =
   | { kind: 'prepareProfile'; partition: string }
   | { kind: 'list'; profileId: string }
   | { kind: 'prepareInstall'; profileId: string; id: string }
+  | { kind: 'preparePageInstall'; browserPageId: string }
   | { kind: 'approveInstall' | 'cancelInstall'; token: string }
   | { kind: 'setEnabled'; profileId: string; id: string; enabled: boolean }
   | { kind: 'remove'; profileId: string; id: string }

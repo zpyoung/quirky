@@ -1,0 +1,141 @@
+import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, test } from './helpers/quirky-app'
+import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+
+const PAGE_ID = 'browser-extension-surface-fixture-page'
+
+test('runs an extension popup and panel only in the guest profile', async ({
+  electronApp,
+  quirkyPage
+}) => {
+  await waitForSessionReady(quirkyPage)
+  const worktreeId = await waitForActiveWorktree(quirkyPage)
+  const profile = await quirkyPage.evaluate(() =>
+    window.api.browser.sessionCreateProfile({ scope: 'isolated', label: 'Extension test' })
+  )
+  if (!profile) {
+    throw new Error('Fixture browser profile could not be created')
+  }
+  const userDataPath = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+  const root = join(
+    userDataPath,
+    'Browser Extensions',
+    createHash('sha256').update(profile.partition).digest('hex')
+  )
+  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const key = publicKey.export({ type: 'spki', format: 'der' })
+  const id = [...createHash('sha256').update(key).digest('hex').slice(0, 32)]
+    .map((value) => 'abcdefghijklmnop'[Number.parseInt(value, 16)])
+    .join('')
+  const directory = randomUUID()
+  const packageRoot = join(root, directory)
+  await mkdir(packageRoot, { recursive: true })
+  await Promise.all([
+    writeFile(
+      join(root, 'installed.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        entries: [
+          {
+            id,
+            directory,
+            name: 'Quirky action fixture',
+            version: '1.0',
+            enabled: true,
+            permissions: [],
+            hostPermissions: []
+          }
+        ]
+      })
+    ),
+    writeFile(
+      join(packageRoot, 'manifest.json'),
+      JSON.stringify({
+        manifest_version: 3,
+        name: 'Quirky action fixture',
+        version: '1.0',
+        key: key.toString('base64'),
+        action: { default_popup: 'popup.html' },
+        side_panel: { default_path: 'panel.html' }
+      })
+    ),
+    writeFile(join(packageRoot, 'popup.html'), '<!doctype html><title>Fixture popup</title>Popup'),
+    writeFile(join(packageRoot, 'panel.html'), '<!doctype html><title>Fixture panel</title>Panel')
+  ])
+  await quirkyPage.evaluate(
+    ({ target, partition, profileId, pageId }) => {
+      window.__store?.getState().createBrowserTab(target, 'about:blank', {
+        activate: true,
+        browserPageId: pageId,
+        sessionPartition: partition,
+        sessionProfileId: profileId
+      })
+    },
+    { target: worktreeId, partition: profile.partition, profileId: profile.id, pageId: PAGE_ID }
+  )
+  const actions = quirkyPage.getByRole('button', { name: 'Extensions', exact: true })
+  await expect
+    .poll(() =>
+      quirkyPage.evaluate(async (pageId) => {
+        const list = await window.api.browser.extensionSurfaces?.({
+          kind: 'list',
+          browserPageId: pageId
+        })
+        return list && 'items' in list ? list.items.map(({ name }) => name) : []
+      }, PAGE_ID)
+    )
+    .toContain('Quirky action fixture')
+
+  await actions.click()
+  await quirkyPage.getByRole('button', { name: 'Open popup' }).click()
+  const loadedSurface = (filename: string) =>
+    electronApp.evaluate(
+      async ({ session, webContents }, args) => {
+        const url = `chrome-extension://${args.id}/${args.filename}`
+        const contents = webContents
+          .getAllWebContents()
+          .find((candidate) => candidate.getURL() === url)
+        if (!contents) {
+          return null
+        }
+        return {
+          sameProfile: contents.session === session.fromPartition(args.partition),
+          appSession: contents.session === session.defaultSession,
+          privilegedApi: await contents.executeJavaScript('typeof window.api'),
+          nodeApi: await contents.executeJavaScript('typeof window.require'),
+          tokenExposed: new URL(contents.getURL()).searchParams.has('__quirky_extension_surface')
+        }
+      },
+      { id, filename, partition: profile.partition }
+    )
+  await expect
+    .poll(() => loadedSurface('popup.html'))
+    .toEqual({
+      sameProfile: true,
+      appSession: false,
+      privilegedApi: 'undefined',
+      nodeApi: 'undefined',
+      tokenExposed: false
+    })
+  await quirkyPage.getByRole('button', { name: 'Close extension' }).click()
+  await quirkyPage.getByRole('button', { name: 'Open side panel' }).click()
+  await expect
+    .poll(() => loadedSurface('panel.html'))
+    .toEqual({
+      sameProfile: true,
+      appSession: false,
+      privilegedApi: 'undefined',
+      nodeApi: 'undefined',
+      tokenExposed: false
+    })
+  await test
+    .info()
+    .attach('extension-side-panel', {
+      body: await quirkyPage.screenshot(),
+      contentType: 'image/png'
+    })
+  await quirkyPage.getByRole('button', { name: 'Close extension' }).click()
+  await expect.poll(() => loadedSurface('panel.html')).toBeNull()
+})

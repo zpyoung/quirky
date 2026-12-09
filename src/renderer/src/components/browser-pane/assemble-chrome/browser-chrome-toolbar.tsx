@@ -81,6 +81,7 @@ export function BrowserChromeToolbar({
   reloadControl,
   reloadLabel,
   importControl,
+  extensionControl,
   elementTools,
   markup,
   viewSource,
@@ -95,6 +96,7 @@ export function BrowserChromeToolbar({
   reloadLabel?: string
   /** Cookie import — a browsing session concept; null where there is no session to import into. */
   importControl?: ((compact: boolean) => React.ReactNode) | null
+  extensionControl?: React.ReactNode
   elementTools: BrowserChromeElementTools | null
   markup: BrowserChromeMarkupTool
   viewSource: BrowserChromeToolAction | null
@@ -191,6 +193,8 @@ export function BrowserChromeToolbar({
       showTourAnchors={showTourAnchors}
     >
       {folded.has('import') ? null : importControl?.(folded.has('import-label'))}
+
+      {extensionControl}
 
       {elementTools ? (
         <BrowserChromeElementToolButtons

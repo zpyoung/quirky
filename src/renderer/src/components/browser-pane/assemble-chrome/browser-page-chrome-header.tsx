@@ -33,7 +33,8 @@ export function BrowserPageChromeHeader({
   externalUrl,
   isBlankTab,
   resourceNotice,
-  setResourceNotice
+  setResourceNotice,
+  extensionPanelSlot
 }: {
   chromeHeaderRef: RefObject<HTMLDivElement | null>
   browserTab: BrowserPageState
@@ -41,6 +42,7 @@ export function BrowserPageChromeHeader({
   worktreeId: string
   sessionProfileId: string | null
   isActive: boolean
+  extensionPanelSlot: HTMLElement | null
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
   addressBarInputRef: MutableRefObject<HTMLInputElement | null>
   dismissAddressBarSuggestionsRef: MutableRefObject<(() => void) | null>
@@ -99,6 +101,7 @@ export function BrowserPageChromeHeader({
         browserAnnotationsLength={annotationSend.browserAnnotations.length}
         currentBrowserUrl={currentBrowserUrl}
         externalUrl={externalUrl}
+        extensionPanelSlot={extensionPanelSlot}
       />
       <BrowserPageDownloadList
         visibleDownloads={nav.visibleDownloads}

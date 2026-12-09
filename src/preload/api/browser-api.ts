@@ -78,9 +78,17 @@ import type {
   BrowserExtensionReply,
   BrowserExtensionRequest
 } from '../../shared/browser-extensions'
+import type {
+  BrowserExtensionSurfaceReply,
+  BrowserExtensionSurfaceRequest
+} from '../../shared/browser-extension-surfaces'
 
 export type BrowserApi = {
   extensions?: (request: BrowserExtensionRequest) => Promise<BrowserExtensionReply>
+  extensionSurfaces?: (
+    request: BrowserExtensionSurfaceRequest
+  ) => Promise<BrowserExtensionSurfaceReply>
+  onExtensionSurfaceClosed?: (callback: (token: string) => void) => () => void
   /** Absent wherever this client hosts no guests of its own, which is how the web client reads. */
   readClientHostId?: () => string | null
   onClientPageRendererRequest?: (
