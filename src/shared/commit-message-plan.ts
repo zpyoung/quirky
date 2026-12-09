@@ -40,7 +40,7 @@ export type CommitMessagePlan = {
   label: string
   /** Leading command assignments, applied on the execution host. */
   env?: Record<string, string>
-  outputFormat?: 'opencode-json'
+  outputFormat?: 'cursor-text' | 'opencode-json'
 }
 
 export type CommitMessagePlanResult =
@@ -305,6 +305,7 @@ export function planCommitMessageGeneration(
       args: generationArgs,
       stdinPayload: spec.promptDelivery === 'stdin' ? prompt : null,
       label: spec.label,
+      ...(input.agentId === 'cursor' ? { outputFormat: 'cursor-text' as const } : {}),
       ...(formatOption?.value === 'json' ? { outputFormat: 'opencode-json' as const } : {}),
       ...(command.env ? { env: command.env } : {})
     }
