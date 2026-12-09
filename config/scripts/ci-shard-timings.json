@@ -1604,7 +1604,6 @@
       "src/main/computer/desktop-script-provider-runtime-host-routing.test.ts": 176,
       "src/main/computer/desktop-script-runtime-host.test.ts": 255,
       "src/main/computer/desktop-script-serve-channel.test.ts": 136,
-      "src/main/computer/macos-computer-use-permission-status-cleanup.integration.test.ts": 51,
       "src/main/computer/macos-computer-use-permission-status.test.ts": 5094,
       "src/main/computer/macos-computer-use-permissions.test.ts": 111,
       "src/main/computer/macos-native-provider-client.test.ts": 1242,
