@@ -2745,7 +2745,11 @@
           "4e50c7bc03": "assignee",
           "7bf3a6e5ac": "autor",
           "66256a73b3": "estado",
-          "3ce4d5e96e": "PRs"
+          "3ce4d5e96e": "PRs",
+          "labelCount_one": "{{count}} etiqueta",
+          "labelCount_other": "{{count}} etiquetas",
+          "authorCount_one": "{{count}} autor",
+          "authorCount_other": "{{count}} autores"
         },
         "github": {
           "rate": {

@@ -2854,7 +2854,11 @@
           "4e50c7bc03": "assigné",
           "7bf3a6e5ac": "auteur",
           "66256a73b3": "statut",
-          "3ce4d5e96e": "prs"
+          "3ce4d5e96e": "prs",
+          "labelCount_one": "{{count}} étiquette",
+          "labelCount_other": "{{count}} étiquettes",
+          "authorCount_one": "{{count}} auteur",
+          "authorCount_other": "{{count}} auteurs"
         },
         "github": {
           "rate": {

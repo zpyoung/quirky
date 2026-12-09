@@ -2746,7 +2746,11 @@
           "4e50c7bc03": "负责人",
           "7bf3a6e5ac": "作者",
           "66256a73b3": "状态",
-          "3ce4d5e96e": "PR"
+          "3ce4d5e96e": "PR",
+          "labelCount_one": "{{count}} 个标签",
+          "labelCount_other": "{{count}} 个标签",
+          "authorCount_one": "{{count}} 位作者",
+          "authorCount_other": "{{count}} 位作者"
         },
         "github": {
           "rate": {

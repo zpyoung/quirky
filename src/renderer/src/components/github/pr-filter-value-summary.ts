@@ -9,18 +9,26 @@ function filterValuesSummary(
 
 export function filterLabelsValue(labels: string[]): string | null {
   return filterValuesSummary(labels, (count) =>
-    translate('auto.components.github.PRFilterSections.labelCount', '{{count}} labels', {
-      count,
-      defaultValue_one: '{{count}} label'
-    })
+    count === 1
+      ? translate('auto.components.github.PRFilterSections.labelCount_one', '{{count}} label', {
+          count
+        })
+      : translate('auto.components.github.PRFilterSections.labelCount_other', '{{count}} labels', {
+          count
+        })
   )
 }
 
 export function filterAuthorsValue(authors: string[]): string | null {
   return filterValuesSummary(authors, (count) =>
-    translate('auto.components.github.PRFilterSections.authorCount', '{{count}} authors', {
-      count,
-      defaultValue_one: '{{count}} author'
-    })
+    count === 1
+      ? translate('auto.components.github.PRFilterSections.authorCount_one', '{{count}} author', {
+          count
+        })
+      : translate(
+          'auto.components.github.PRFilterSections.authorCount_other',
+          '{{count}} authors',
+          { count }
+        )
   )
 }

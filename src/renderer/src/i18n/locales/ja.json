@@ -2746,7 +2746,11 @@
           "4e50c7bc03": "担当者",
           "7bf3a6e5ac": "著者",
           "66256a73b3": "状態",
-          "3ce4d5e96e": "PRs"
+          "3ce4d5e96e": "PRs",
+          "labelCount_one": "{{count}} 件のラベル",
+          "labelCount_other": "{{count}} 件のラベル",
+          "authorCount_one": "{{count}} 人の作成者",
+          "authorCount_other": "{{count}} 人の作成者"
         },
         "github": {
           "rate": {

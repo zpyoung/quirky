@@ -2746,7 +2746,11 @@
           "4e50c7bc03": "담당자",
           "7bf3a6e5ac": "작성자",
           "66256a73b3": "상태",
-          "3ce4d5e96e": "PR"
+          "3ce4d5e96e": "PR",
+          "labelCount_one": "레이블 {{count}}개",
+          "labelCount_other": "레이블 {{count}}개",
+          "authorCount_one": "작성자 {{count}}명",
+          "authorCount_other": "작성자 {{count}}명"
         },
         "github": {
           "rate": {
