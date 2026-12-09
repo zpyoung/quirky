@@ -13,6 +13,8 @@ import type { RpcEnvelopeMeta, RpcRequest, RpcResponse } from '../rpc/core'
 import { errorResponse, successResponse } from '../rpc/errors'
 
 const MAX_STAGED_BYTES = 2 * RUNTIME_RPC_MAX_STAGED_REPLY_BYTES
+// Why: one device must not hold the whole pool and starve every other client's large replies.
+const MAX_STAGED_BYTES_PER_DEVICE = RUNTIME_RPC_MAX_STAGED_REPLY_BYTES
 // A client reads parts back to back; an abandoned reply is dropped after this idle time.
 const STAGED_REPLY_IDLE_MS = 60_000
 
@@ -22,16 +24,23 @@ type StagedReply = { deviceId: string; text: string; bytes: number; timer: NodeJ
 export class RuntimeRpcStagedReplies {
   private readonly replies = new Map<string, StagedReply>()
   private stagedBytes = 0
+  private readonly stagedBytesByDevice = new Map<string, number>()
 
   constructor(private readonly runtimeId: () => string) {}
 
   stage(deviceId: string, text: string, bytes: number): RuntimeRpcStagedReplyHandle | null {
-    if (bytes > RUNTIME_RPC_MAX_STAGED_REPLY_BYTES || this.stagedBytes + bytes > MAX_STAGED_BYTES) {
+    const deviceBytes = this.stagedBytesByDevice.get(deviceId) ?? 0
+    if (
+      bytes > RUNTIME_RPC_MAX_STAGED_REPLY_BYTES ||
+      this.stagedBytes + bytes > MAX_STAGED_BYTES ||
+      deviceBytes + bytes > MAX_STAGED_BYTES_PER_DEVICE
+    ) {
       return null
     }
     const replyId = randomUUID()
     this.replies.set(replyId, { deviceId, text, bytes, timer: this.expiry(replyId) })
     this.stagedBytes += bytes
+    this.stagedBytesByDevice.set(deviceId, deviceBytes + bytes)
     return { replyId, length: text.length }
   }
 
@@ -118,6 +127,12 @@ export class RuntimeRpcStagedReplies {
       clearTimeout(reply.timer)
       this.replies.delete(replyId)
       this.stagedBytes -= reply.bytes
+      const deviceBytes = (this.stagedBytesByDevice.get(reply.deviceId) ?? 0) - reply.bytes
+      if (deviceBytes > 0) {
+        this.stagedBytesByDevice.set(reply.deviceId, deviceBytes)
+      } else {
+        this.stagedBytesByDevice.delete(reply.deviceId)
+      }
     }
   }
 }

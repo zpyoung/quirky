@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
 import { readRuntimeRpcStagedReply } from '../../../shared/runtime-rpc-staged-reply-read'
-import { RUNTIME_RPC_STAGED_REPLY_PART_CHARS } from '../../../shared/runtime-rpc-staged-reply'
+import {
+  RUNTIME_RPC_MAX_STAGED_REPLY_BYTES,
+  RUNTIME_RPC_STAGED_REPLY_PART_CHARS
+} from '../../../shared/runtime-rpc-staged-reply'
 
 describe('staged RPC replies', () => {
   it('hands the asking device back the exact reply, and no other device', async () => {
@@ -35,5 +38,18 @@ describe('staged RPC replies', () => {
 
     expect(read).toEqual(original)
     expect(replies.read('phone-a', handle.replyId, 0)).toBeNull()
+  })
+
+  it('caps what one device may hold so it cannot starve other clients', () => {
+    const replies = new RuntimeRpcStagedReplies(() => 'rt')
+    const half = RUNTIME_RPC_MAX_STAGED_REPLY_BYTES / 2
+    const held = replies.stage('phone-a', 'x', half)!
+    expect(replies.stage('phone-a', 'x', half)).not.toBeNull()
+    expect(replies.stage('phone-a', 'x', 1)).toBeNull()
+    expect(replies.stage('phone-b', 'x', half)).not.toBeNull()
+
+    // Reading the last part frees the device's share.
+    expect(replies.read('phone-a', held.replyId, 0)).toBe('x')
+    expect(replies.stage('phone-a', 'x', 1)).not.toBeNull()
   })
 })
