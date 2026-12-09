@@ -75,7 +75,7 @@ export type ImportedWorktreesCardRow = {
   key: string
   repo: Repo
   hiddenWorktrees: DetectedWorktree[]
-  placement: 'repo-group' | 'pinned-fallback'
+  placement: 'repo-group' | 'pinned-fallback' | 'outside-project'
   /** Set only when the row's project is checked out on more than one host. */
   hostContextLabel?: string
   hostContextHostId?: ExecutionHostId

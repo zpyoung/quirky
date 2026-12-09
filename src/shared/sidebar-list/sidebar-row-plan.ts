@@ -33,6 +33,7 @@ import { emitPinnedGroup } from './pinned-group-rows'
 import {
   appendWorktreeRows,
   buildFolderWorkspaceRow,
+  buildImportedWorktreesCardRow,
   buildPendingCreationRow
 } from './row-builders'
 import {
@@ -265,6 +266,25 @@ export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
       noticeHostContextLabelByRepoId,
       mixedWorktreeHostContextLabels
     )
+    const appendUnplacedNotices = (): void => {
+      if (groupBy === 'repo' || importedWorktreesByRepo.size === 0) {
+        return
+      }
+      const placed = new Set(
+        result.flatMap((row) => (row.type === 'imported-worktrees-card' ? [row.repo.id] : []))
+      )
+      for (const candidate of importedWorktreesByRepo.values()) {
+        if (!placed.has(candidate.repo.id)) {
+          result.push(
+            buildImportedWorktreesCardRow(
+              candidate,
+              'outside-project',
+              noticeHostContextLabelByRepoId.get(candidate.repo.id)
+            )
+          )
+        }
+      }
+    }
     if (groupBy === 'none') {
       // Why folder workspaces gate this too: an account with only folder
       // workspaces rendered nothing at all in flat mode before (#15362).
@@ -302,6 +322,7 @@ export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
           }
         }
       }
+      appendUnplacedNotices()
       return result
     }
 
@@ -327,6 +348,7 @@ export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
         sectionContext,
         groupBy === 'repo' ? withRepoSectionDisplayLabels(orderedGroups) : orderedGroups
       )
+      appendUnplacedNotices()
       return result
     }
 

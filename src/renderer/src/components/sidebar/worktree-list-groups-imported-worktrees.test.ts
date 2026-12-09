@@ -143,7 +143,7 @@ describe('buildRows with pinned worktrees', () => {
     expect(rows).toEqual([])
   })
 
-  it('does not emit unpinned imported worktree cards outside repo grouping', () => {
+  it('keeps hidden unpinned worktrees discoverable outside repo grouping', () => {
     const rows = buildRows(
       'workspace-status',
       [worktree],
@@ -162,7 +162,7 @@ describe('buildRows with pinned worktrees', () => {
       new Map([[repo.id, { repo, hiddenWorktrees: [makeDetectedWorktree()] }]])
     )
 
-    expect(rows.some((row) => row.type === 'imported-worktrees-card')).toBe(false)
+    expect(rows.at(-1)).toMatchObject({ type: 'imported-worktrees-card', repo: { id: repo.id } })
   })
 
   it('places non-repo imported fallbacks after each repo last pinned row when expanded', () => {
