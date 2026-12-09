@@ -34,6 +34,10 @@ import {
   installTerminalTestGlobals,
   restoreTerminalTestGlobals
 } from './pty-connection-test-environment'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
+
+const SNAPSHOT_STATE = 'snapshot-state\r\n'
+const SNAPSHOT_REPLAY = `${CURSOR_SHOW_SEQUENCE}${SNAPSHOT_STATE}`
 
 export function registerPtyConnectionReplayPayloadHandlingTests(): void {
   let mockStoreState: StoreState
@@ -97,7 +101,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
       const live = 'visible-after\r\n'
       getMainBufferSnapshot.mockResolvedValue({
-        data: 'snapshot-state\r\n',
+        data: SNAPSHOT_STATE,
         cols: 100,
         rows: 30,
         seq: hidden.length + live.length
@@ -108,7 +112,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       pane.terminal.buffer.active.baseY = 100
       pane.terminal.write.mockImplementation((data: string | Uint8Array, callback?: () => void) => {
         data = terminalWriteText(data)
-        if (data.includes('snapshot-state')) {
+        if (data === SNAPSHOT_REPLAY) {
           pane.terminal.buffer.active.viewportY = 0
         }
         callback?.()
@@ -128,7 +132,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       })
       await flushAsyncTicks(20)
 
-      expect(pane.terminal.write).toHaveBeenCalledWith('snapshot-state\r\n', expect.any(Function))
+      expect(pane.terminal.write).toHaveBeenCalledWith(SNAPSHOT_REPLAY, expect.any(Function))
       expect(pane.terminal.scrollToLine).toHaveBeenCalledWith(42)
       disposable.dispose()
     })
@@ -154,7 +158,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
       const live = 'visible-after\r\n'
       getMainBufferSnapshot.mockResolvedValue({
-        data: 'snapshot-state\r\n',
+        data: SNAPSHOT_STATE,
         cols: 100,
         rows: 30,
         seq: hidden.length + live.length
@@ -176,7 +180,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       })
       await flushAsyncTicks(20)
 
-      expect(writes).toContain('snapshot-state\r\n')
+      expect(writes).toContain(SNAPSHOT_REPLAY)
       expect(isTerminalScrollIntentRebuildInFlight(pane.terminal)).toBe(true)
       pane.terminal.scrollToLine.mockClear()
       disposable.dispose()
@@ -213,7 +217,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
       const live = 'visible-after\r\n'
       getMainBufferSnapshot.mockResolvedValue({
-        data: 'snapshot-state\r\n',
+        data: SNAPSHOT_STATE,
         cols: 100,
         rows: 30,
         seq: hidden.length + live.length
@@ -235,7 +239,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       })
       await flushAsyncTicks(20)
 
-      expect(writes).toContain('snapshot-state\r\n')
+      expect(writes).toContain(SNAPSHOT_REPLAY)
       pane.terminal.buffer.active.viewportY = 200
       pane.terminal.buffer.active.baseY = 200
       markTerminalFollowOutput(pane.terminal)

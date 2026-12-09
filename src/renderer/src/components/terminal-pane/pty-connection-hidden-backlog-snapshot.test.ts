@@ -27,6 +27,7 @@ import {
   installTerminalTestGlobals,
   restoreTerminalTestGlobals
 } from './pty-connection-test-environment'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
 
 const {
   resetAndRefreshAllTerminalWebglAtlases,
@@ -391,7 +392,7 @@ describe('connectPanePty', () => {
 
       expect(getMainBufferSnapshot).not.toHaveBeenCalled()
       expect(pane.terminal.write).not.toHaveBeenCalledWith(
-        'inactive snapshot\r\n',
+        `${CURSOR_SHOW_SEQUENCE}inactive snapshot\r\n`,
         expect.any(Function)
       )
     } finally {
@@ -443,7 +444,7 @@ describe('connectPanePty', () => {
       expect.any(Function)
     )
     expect(pane.terminal.write).not.toHaveBeenCalledWith(
-      'remote recovered snapshot\r\n',
+      `${CURSOR_SHOW_SEQUENCE}remote recovered snapshot\r\n`,
       expect.any(Function)
     )
 
@@ -553,7 +554,10 @@ describe('connectPanePty', () => {
     expect(getMainBufferSnapshot).toHaveBeenCalledWith('pty-id', { scrollbackRows: 5000 })
     expect(pane.terminal.resize).toHaveBeenCalledWith(100, 30)
     expect(pane.terminal.write).toHaveBeenCalledWith(NORMAL_BUFFER_PROLOGUE, expect.any(Function))
-    expect(pane.terminal.write).toHaveBeenCalledWith('snapshot-state\r\n', expect.any(Function))
+    expect(pane.terminal.write).toHaveBeenCalledWith(
+      `${CURSOR_SHOW_SEQUENCE}snapshot-state\r\n`,
+      expect.any(Function)
+    )
     expect(pane.terminal.write).not.toHaveBeenCalledWith(live, expect.any(Function))
     disposable.dispose()
   })
@@ -574,8 +578,10 @@ describe('connectPanePty', () => {
     >
     const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
     const live = 'visible-after-altscreen\r\n'
+    const altFrame = 'altscreen-snapshot\r\n'
+    const altReplay = `${CURSOR_SHOW_SEQUENCE}${altFrame}`
     getMainBufferSnapshot.mockResolvedValue({
-      data: 'altscreen-snapshot\r\n',
+      data: altFrame,
       cols: 100,
       rows: 30,
       seq: hidden.length + live.length,
@@ -623,8 +629,8 @@ describe('connectPanePty', () => {
       writes.indexOf(
         buildSnapshotReplayPrologue({ targetAlternateScreen: true, paneOnAlternateScreen: false })
       )
-    ).toBeLessThan(writes.indexOf('altscreen-snapshot\r\n'))
-    expect(pane.terminal.write).toHaveBeenCalledWith('altscreen-snapshot\r\n', expect.any(Function))
+    ).toBeLessThan(writes.indexOf(altReplay))
+    expect(pane.terminal.write).toHaveBeenCalledWith(altReplay, expect.any(Function))
     disposable.dispose()
   })
 
@@ -724,7 +730,7 @@ describe('connectPanePty', () => {
     await flushAsyncTicks(20)
 
     expect(pane.terminal.write).toHaveBeenCalledWith(
-      'renderer-snapshot-state\r\n',
+      `${CURSOR_SHOW_SEQUENCE}renderer-snapshot-state\r\n`,
       expect.any(Function)
     )
     expect(pane.terminal.write).toHaveBeenCalledWith(live, expect.any(Function))

@@ -15,6 +15,7 @@ import {
   installTerminalTestGlobals,
   restoreTerminalTestGlobals
 } from './pty-connection-test-environment'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
 
 export function registerPtyConnectionHiddenTuiSnapshotReplayTests(): void {
   let mockStoreState: StoreState
@@ -112,7 +113,10 @@ export function registerPtyConnectionHiddenTuiSnapshotReplayTests(): void {
 
       expect(getMainBufferSnapshot).toHaveBeenCalledWith('pty-id', { scrollbackRows: 5000 })
       expect(pane.terminal.resize).toHaveBeenCalledWith(96, 18)
-      expect(pane.terminal.write).toHaveBeenCalledWith(richSnapshot, expect.any(Function))
+      expect(pane.terminal.write).toHaveBeenCalledWith(
+        `${CURSOR_SHOW_SEQUENCE}${richSnapshot}`,
+        expect.any(Function)
+      )
       expect(pane.terminal.write).not.toHaveBeenCalledWith(visibleTrigger, expect.any(Function))
       expect(refresh).toHaveBeenCalledWith(0, 39, true)
       expect(deps.replayingPanesRef.current.size).toBe(0)
