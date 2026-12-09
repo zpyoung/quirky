@@ -58,6 +58,7 @@ type MobileBrowserPaneViewProps = {
   navigateToAddress: () => Promise<void>
   panResponder: PanResponderInstance
   pointerModifiers: BrowserPointerModifier[]
+  proceedCertificate?: () => Promise<void>
   reloadPage: () => void
   renderedFrameSource: { uri: string } | null
   selectBrowserViewMode: (mode: MobileBrowserViewMode) => void
@@ -107,6 +108,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     navigateToAddress,
     panResponder,
     pointerModifiers,
+    proceedCertificate,
     reloadPage,
     renderedFrameSource,
     selectBrowserViewMode,
@@ -272,6 +274,16 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
                 >
                   <Text style={styles.dialogButtonText}>Retry</Text>
                 </Pressable>
+                {proceedCertificate ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={controlsDisabled || busy}
+                    onPress={() => void proceedCertificate()}
+                    style={styles.dialogButton}
+                  >
+                    <Text style={styles.dialogButtonText}>Proceed anyway</Text>
+                  </Pressable>
+                ) : null}
               </>
             ) : null}
           </View>
