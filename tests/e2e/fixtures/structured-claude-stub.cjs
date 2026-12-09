@@ -134,10 +134,84 @@ function startTurn(frame) {
           }
         })
       }
+      if (prompt.includes('Delegate the release notes')) {
+        writeSubagentTurn()
+      }
       finishTurn('Stub reply.')
     },
     slow ? SLOW_TURN_MS : TURN_MS
   )
+}
+
+function writeSubagentTurn() {
+  const toolUseId = `toolu_${randomUUID()}`
+  const taskId = `agent_${randomUUID()}`
+  write({
+    type: 'assistant',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    message: {
+      id: randomUUID(),
+      role: 'assistant',
+      model: 'claude-fake',
+      content: [
+        {
+          type: 'tool_use',
+          id: toolUseId,
+          name: 'Task',
+          input: {
+            description: 'Map release notes',
+            prompt: 'Inspect the changelog.',
+            subagent_type: 'Explore'
+          }
+        }
+      ]
+    }
+  })
+  write({
+    type: 'system',
+    subtype: 'task_started',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    task_id: taskId,
+    tool_use_id: toolUseId,
+    task_type: 'local_agent',
+    subagent_type: 'Explore',
+    description: 'Map release notes'
+  })
+  write({
+    type: 'assistant',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: toolUseId,
+    message: {
+      id: randomUUID(),
+      role: 'assistant',
+      model: 'claude-fake',
+      content: [{ type: 'text', text: 'Subagent inspected the changelog.' }]
+    }
+  })
+  write({
+    type: 'user',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    message: {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: toolUseId, content: 'Done' }]
+    }
+  })
+  write({
+    type: 'system',
+    subtype: 'task_notification',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    task_id: taskId,
+    tool_use_id: toolUseId,
+    status: 'completed',
+    summary: 'Map release notes finished'
+  })
 }
 
 function interruptTurn() {

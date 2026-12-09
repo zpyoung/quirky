@@ -1,4 +1,4 @@
-/* Plan panel, visual panel, rendered view specs and the subagent dock. Colors come from main.css tokens only. */
+/* Plan panel, visual panel and rendered view specs. Colors come from main.css tokens only. */
 
 .native-chat-panel-panel {
   display: flex;
@@ -139,76 +139,6 @@
   margin: 0;
   color: var(--destructive);
   font-size: var(--text-xs);
-}
-
-.native-chat-panel-bad {
-  color: var(--destructive);
-}
-
-.native-chat-panel-dock {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--spacing) * 1);
-  padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--card);
-  color: var(--card-foreground);
-  font-size: var(--text-xs);
-}
-
-.native-chat-panel-dock-head {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--spacing) * 1.5);
-}
-
-.native-chat-panel-dock-count {
-  font-weight: 600;
-}
-
-.native-chat-panel-dock-open {
-  margin-inline-start: auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted-foreground);
-  font: inherit;
-  cursor: pointer;
-}
-
-.native-chat-panel-dock-open:hover {
-  color: var(--foreground);
-}
-
-.native-chat-panel-dock-open:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--ring);
-}
-
-.native-chat-panel-dock-list {
-  display: flex;
-  max-height: calc(var(--spacing) * 24);
-  margin: 0;
-  padding: 0;
-  flex-direction: column;
-  gap: calc(var(--spacing) * 0.5);
-  overflow-y: auto;
-  list-style: none;
-}
-
-.native-chat-panel-dock-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) max-content;
-  align-items: center;
-  gap: calc(var(--spacing) * 2);
-}
-
-.native-chat-panel-dot {
-  width: calc(var(--spacing) * 2);
-  height: calc(var(--spacing) * 2);
-  border-radius: 9999px;
-  background: var(--status-success);
 }
 
 /* rendered view specs */

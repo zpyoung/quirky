@@ -4,7 +4,7 @@ import type {
   AgentJournalRenderItem
 } from '../../../../shared/agent-session-journal-types'
 import { chatBlockRowKind } from './chat-block-row-kind'
-import { FOLD_AT, projectChatTurns } from './chat-turns'
+import { projectChatTurns } from './chat-turns'
 
 let sequence = 0
 
@@ -349,7 +349,10 @@ describe('projectChatTurns', () => {
       row(itemId, {
         kind: 'message',
         role: 'assistant',
-        blocks: [{ type: 'subagent', id, label: id, state: 'working', groupId: 'g1' }]
+        blocks: [
+          { type: 'text', text: `Kicked off subagent ${id}` },
+          { type: 'subagent', id, label: id, state: 'working', groupId: 'g1' }
+        ]
       })
     const task = row('bg', {
       kind: 'message',
@@ -416,10 +419,6 @@ describe('projectChatTurns', () => {
     expect(turns[0]?.blocks.map((block) => block.type)).toEqual(['brainstorm-step', 'prose'])
     const first = turns[0]?.blocks[0]
     expect(first?.type === 'brainstorm-step' ? first.item.body.state : null).toBe('answered')
-  })
-
-  it('exports the fold threshold the agents card shares with the projection', () => {
-    expect(FOLD_AT).toBe(4)
   })
 })
 

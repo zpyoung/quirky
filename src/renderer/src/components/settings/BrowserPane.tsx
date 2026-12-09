@@ -24,6 +24,8 @@ import { BrowserSitePermissionsSetting } from './BrowserSitePermissionsSetting'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
 import { BrowserSessionCookiesSection } from './BrowserSessionCookiesSection'
 import { BrowserNewProfileDialog } from './BrowserNewProfileDialog'
+import { BrowserExtensionsSetting } from './BrowserExtensionsSetting'
+import { getBrowserExtensionsSearchEntry } from './browser-extensions-search'
 import {
   createBrowserHomePageDraftState,
   resolveBrowserHomePageDraftState
@@ -32,6 +34,7 @@ import { buildSidebarHostOptions } from '../sidebar/sidebar-host-options'
 import { getHostDisplayLabelOverrides } from '../../../../shared/host-setting-overrides'
 import {
   getSettingsFocusedExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host'
 import { isMacUserAgent } from '@/components/terminal-pane/pane-helpers'
@@ -75,6 +78,9 @@ export function BrowserPane({
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   const runtimeStatusByEnvironmentId = useAppStore((s) => s.runtimeStatusByEnvironmentId)
+  const localBrowserProfiles = useAppStore(
+    (s) => s.browserSessionProfilesByHostId?.[LOCAL_EXECUTION_HOST_ID]
+  )
   const browserSessionHostIdOverride = useAppStore((s) => s.browserSessionHostIdOverride)
   const setBrowserSessionHostId = useAppStore((s) => s.setBrowserSessionHostId)
   const detectedBrowsers = useAppStore((s) => s.detectedBrowsers)
@@ -126,6 +132,10 @@ export function BrowserPane({
   const showSitePermissions = matchesSettingsSearch(searchQuery, [browserSearchEntries[12]])
   const showMemorySaver = matchesSettingsSearch(searchQuery, [browserSearchEntries[13]])
   const showProfileScope = matchesSettingsSearch(searchQuery, [browserSearchEntries[14]])
+  const extensionRequest = window.api?.browser?.extensions
+  const showBrowserExtensions = matchesSettingsSearch(searchQuery, [
+    getBrowserExtensionsSearchEntry()
+  ])
   const showBrowserUse = matchesSettingsSearch(searchQuery, getBrowserUsePaneSearchEntries())
   const isMac = isMacUserAgent()
   const linkRoutingDescription = getBrowserLinkRoutingDescription(
@@ -328,6 +338,13 @@ export function BrowserPane({
           onSelectHost={selectBrowserSessionHost}
           onSelectDefaultProfile={() => setDefaultBrowserSessionProfileId(null)}
           onSelectProfile={setDefaultBrowserSessionProfileId}
+        />
+      ) : null}
+
+      {showBrowserExtensions && extensionRequest ? (
+        <BrowserExtensionsSetting
+          profiles={localBrowserProfiles ?? []}
+          request={extensionRequest}
         />
       ) : null}
 
