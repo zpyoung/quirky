@@ -257,7 +257,7 @@ describe('AppearancePane', () => {
     mocks.state.settingsSearchQuery = ''
     const container = await renderAppearancePane(getDefaultSettings('/tmp'))
     const languageTrigger = container.querySelector<HTMLButtonElement>(
-      '[data-slot="select-trigger"][aria-label="Language"]'
+      'button[role="combobox"][aria-label="Language"]'
     )
     const advancedTrigger = Array.from(
       container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')
@@ -278,7 +278,7 @@ describe('AppearancePane', () => {
     mocks.state.settingsSearchQuery = 'language'
     const container = await renderAppearancePane(getDefaultSettings('/tmp'))
     const languageTrigger = container.querySelector<HTMLButtonElement>(
-      '[data-slot="select-trigger"][aria-label="Language"]'
+      'button[role="combobox"][aria-label="Language"]'
     )
 
     expect(languageTrigger).not.toBeNull()
@@ -288,7 +288,7 @@ describe('AppearancePane', () => {
     ).toBeNull()
   })
 
-  it('renders the language dropdown with system, english, chinese, korean, japanese, and spanish options', async () => {
+  it('saves a language picked from the searchable list', async () => {
     mocks.state.settingsSearchQuery = 'language'
     const updateSettings = vi.fn()
     const settings = {
@@ -298,21 +298,21 @@ describe('AppearancePane', () => {
 
     const container = await renderAppearancePane(settings, updateSettings)
     const languageTrigger = container.querySelector<HTMLButtonElement>(
-      '[data-slot="select-trigger"][aria-label="Language"]'
+      'button[role="combobox"][aria-label="Language"]'
     )
-    const chineseOption = container.querySelector<HTMLButtonElement>(
-      '[data-slot="select-item"][data-value="zh"]'
-    )
+    expect(languageTrigger?.textContent).toBe('System')
+    await act(async () => {
+      languageTrigger?.click()
+    })
 
-    expect(languageTrigger).not.toBeNull()
-    expect(chineseOption).not.toBeNull()
-    expect(container.textContent).not.toContain('Advanced')
-    expect(container.textContent).toContain('System')
-    expect(container.textContent).toContain('English')
-    expect(container.textContent).toContain('中文（简体）')
-    expect(container.textContent).toContain('한국어')
-    expect(container.textContent).toContain('日本語')
-    expect(container.textContent).toContain('Español')
+    const search = document.body.querySelector<HTMLInputElement>(
+      'input[placeholder="Search languages…"]'
+    )
+    expect(search).not.toBeNull()
+    const chineseOption = document.body.querySelector<HTMLElement>(
+      '[role="option"][data-value="zh"]'
+    )
+    expect(chineseOption?.textContent).toBe('中文（简体）')
 
     await act(async () => {
       chineseOption?.dispatchEvent(new MouseEvent('click', { bubbles: true }))

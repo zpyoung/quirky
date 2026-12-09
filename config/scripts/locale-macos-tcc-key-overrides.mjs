@@ -1,15 +1,21 @@
 export const MACOS_TCC_KEY_OVERRIDES = {
-  'auto.hooks.useMacosTccPromptNotice.title': {
-    es: '¿Ves avisos de “Quirky quiere acceder…”?',
-    ja: '「Quirky がアクセスしようとしています…」という確認が表示されますか？',
-    ko: '“Quirky에서 접근하려고 합니다…” 권한 요청이 표시되나요?',
-    zh: '看到“Quirky 想要访问…”提示？'
+  'auto.hooks.useMacosTccPromptNotice.titleOne': {
+    es: 'macOS mostró un aviso de acceso a archivos',
+    ja: 'macOS がファイルへのアクセス確認を表示しました',
+    ko: 'macOS에서 파일 접근 권한 요청을 표시했습니다',
+    zh: 'macOS 显示了一条文件访问权限提示'
+  },
+  'auto.hooks.useMacosTccPromptNotice.titleMany': {
+    es: 'macOS mostró {{count}} avisos de acceso a archivos',
+    ja: 'macOS がファイルへのアクセス確認を {{count}} 件表示しました',
+    ko: 'macOS에서 파일 접근 권한 요청을 {{count}}개 표시했습니다',
+    zh: 'macOS 显示了 {{count}} 条文件访问权限提示'
   },
   'auto.hooks.useMacosTccPromptNotice.description': {
-    es: 'Los mensajes de permisos de macOS pueden aparecer cuando un agente o una herramienta de terminal que se ejecuta en Quirky intenta acceder a archivos protegidos. Concede acceso total al disco en Ajustes para reducir estos avisos.',
-    ja: 'Quirky で実行中のエージェントやターミナルツールが保護されたファイルにアクセスしようとすると、macOS の権限メッセージが表示されることがあります。これらの確認を減らすには、設定でフルディスクアクセスを許可してください。',
-    ko: 'Quirky에서 실행 중인 에이전트나 터미널 도구가 보호된 파일에 접근하려고 하면 macOS 권한 메시지가 표시될 수 있습니다. 이러한 요청을 줄이려면 설정에서 전체 디스크 접근 권한을 허용하세요.',
-    zh: '当 Quirky 中运行的智能体或终端工具尝试访问受保护的文件时，macOS 可能会显示权限信息。请在“设置”中授予“完全磁盘访问权限”，以减少此类提示。'
+    es: 'El acceso total al disco reduce los avisos cuando Quirky o sus herramientas abren archivos protegidos.',
+    ja: 'フルディスクアクセスを許可すると、Quirky やそのツールが保護されたファイルを開くときの確認が減ります。',
+    ko: '전체 디스크 접근을 허용하면 Quirky나 도구가 보호된 파일을 열 때 권한 요청이 줄어듭니다.',
+    zh: '授予完全磁盘访问权限可减少 Quirky 或其工具打开受保护文件时的提示。'
   },
   'auto.components.settings.DeveloperPermissionsPane.7ca17b62c8': {
     es: 'Cuando los agentes que ejecuta Quirky leen datos de otras apps, macOS muestra el nombre de Quirky porque es el proceso responsable de los comandos de terminal. Concede este permiso a Quirky para reducir esos avisos. Después, cierra y vuelve a abrir Quirky.',
