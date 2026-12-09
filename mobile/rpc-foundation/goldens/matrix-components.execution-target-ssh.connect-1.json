@@ -148,6 +148,7 @@
       "gate": {
         "connectInProgress": false,
         "error": "Unknown method",
+        "needsDesktopServerRecovery": false,
         "requiresConnection": true,
         "status": "error"
       }
@@ -159,6 +160,7 @@
       "gate": {
         "connectInProgress": false,
         "error": "",
+        "needsDesktopServerRecovery": false,
         "requiresConnection": true,
         "status": "error"
       }
@@ -170,6 +172,7 @@
       "gate": {
         "connectInProgress": false,
         "error": "transport failure",
+        "needsDesktopServerRecovery": false,
         "requiresConnection": true,
         "status": "error"
       }
@@ -221,6 +224,7 @@
         "error": {
           "$rpc": "null"
         },
+        "needsDesktopServerRecovery": false,
         "requiresConnection": false,
         "status": "connected"
       }
@@ -339,6 +343,7 @@
       "gate": {
         "connectInProgress": false,
         "error": "outer refused",
+        "needsDesktopServerRecovery": false,
         "requiresConnection": true,
         "status": "error"
       }
@@ -559,6 +564,7 @@
         "error": {
           "$rpc": "null"
         },
+        "needsDesktopServerRecovery": false,
         "requiresConnection": true,
         "status": {
           "$rpc": "null"
@@ -572,6 +578,7 @@
       "gate": {
         "connectInProgress": false,
         "error": "The host sent a reply this app could not read (ssh.connect)",
+        "needsDesktopServerRecovery": false,
         "requiresConnection": true,
         "status": "error"
       }

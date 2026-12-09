@@ -13,6 +13,7 @@
         "error": {
           "$rpc": "null"
         },
+        "needsDesktopServerRecovery": false,
         "requiresConnection": false,
         "status": {
           "$rpc": "null"
@@ -58,6 +59,7 @@
         "error": {
           "$rpc": "null"
         },
+        "needsDesktopServerRecovery": false,
         "requiresConnection": false,
         "status": {
           "$rpc": "null"
@@ -279,6 +281,7 @@
         "error": {
           "$rpc": "null"
         },
+        "needsDesktopServerRecovery": false,
         "requiresConnection": false,
         "status": {
           "$rpc": "null"
