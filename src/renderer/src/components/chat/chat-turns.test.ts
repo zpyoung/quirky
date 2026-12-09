@@ -3,7 +3,8 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session-journal-types'
-import { chatBlockRowKind, FOLD_AT, projectChatTurns } from './chat-turns'
+import { chatBlockRowKind } from './chat-block-row-kind'
+import { projectChatTurns } from './chat-turns'
 
 let sequence = 0
 
@@ -322,7 +323,10 @@ describe('projectChatTurns', () => {
       row(itemId, {
         kind: 'message',
         role: 'assistant',
-        blocks: [{ type: 'subagent', id, label: id, state: 'working', groupId: 'g1' }]
+        blocks: [
+          { type: 'text', text: `Kicked off subagent ${id}` },
+          { type: 'subagent', id, label: id, state: 'working', groupId: 'g1' }
+        ]
       })
     const task = row('bg', {
       kind: 'message',
@@ -389,10 +393,6 @@ describe('projectChatTurns', () => {
     expect(turns[0]?.blocks.map((block) => block.type)).toEqual(['brainstorm-step', 'prose'])
     const first = turns[0]?.blocks[0]
     expect(first?.type === 'brainstorm-step' ? first.item.body.state : null).toBe('answered')
-  })
-
-  it('exports the fold threshold the agents card shares with the projection', () => {
-    expect(FOLD_AT).toBe(4)
   })
 })
 
@@ -765,7 +765,7 @@ describe('projectChatTurns with consults', () => {
       card('pc-1', { askedBy: 'owner', state: 'failed', name: 'neon', finishedAt: 90 }),
       card('pc-2', { askedBy: 'owner', state: 'replied', reply: 'Safe.', finishedAt: 40 })
     ]
-    const [turn] = projectChatTurns(items, options)
+    const turn = projectChatTurns(items, options).at(-1)
     expect(
       turn?.blocks.map((block) =>
         block.type === 'peer-card' ? [block.item.itemId, block.continueToLead] : null
@@ -782,7 +782,7 @@ describe('projectChatTurns with consults', () => {
       card('pc-1', { askedBy: 'owner', state: 'replied', reply: 'Safe.', name: 'neon' }),
       card('pc-2', { askedBy: 'owner', state: 'failed' })
     ]
-    const [turn] = projectChatTurns(items, options)
+    const turn = projectChatTurns(items, options).at(-1)
     expect(
       turn?.blocks.map((block) => (block.type === 'peer-card' ? block.continueToLead : null))
     ).toEqual([false, true])
@@ -805,11 +805,39 @@ describe('projectChatTurns with consults', () => {
       ],
       options
     )
-    for (const [turn] of [resumed, running]) {
+    for (const turn of [resumed.at(-1), running.at(-1)]) {
       expect(turn?.blocks.some((block) => block.type === 'peer-card' && block.continueToLead)).toBe(
         false
       )
     }
+  })
+
+  it('opens a turn at an owner’s @@ cards that their late-journaled words then join', () => {
+    const items = [
+      user('u1'),
+      reply('a1', 'Plan ready.'),
+      card('pc-1', { askedBy: 'owner', state: 'running', name: 'neon' }),
+      card('pc-2', { askedBy: 'owner', state: 'running' }),
+      card('pc-1', { askedBy: 'owner', state: 'replied', name: 'neon' }, { revision: 2 }),
+      card('pc-2', { askedBy: 'owner', state: 'replied' }, { revision: 2 }),
+      user('u2', 'Is the flag safe?'),
+      reply('a2', 'Both agree.')
+    ]
+    const turns = projectChatTurns(items, options)
+    expect(turns.map((turn) => turn.user?.itemId ?? null)).toEqual(['u1', 'u2'])
+    expect(turns[0]?.blocks.map((block) => block.type)).toEqual(['prose'])
+    expect(turns[1]?.blocks.map((block) => block.type)).toEqual(['peer-card', 'peer-card', 'prose'])
+  })
+
+  it('leaves an owner’s message that does not match the waiting cards in a turn of its own', () => {
+    const items = [
+      card('pc-1', { askedBy: 'owner', state: 'running' }),
+      user('u2', 'something else'),
+      reply('a2', 'Sure.')
+    ]
+    const turns = projectChatTurns(items, options)
+    expect(turns.map((turn) => turn.user?.itemId ?? null)).toEqual([null, 'u2'])
+    expect(turns[1]?.blocks.map((block) => block.type)).toEqual(['prose'])
   })
 
   it('never offers Continue to lead on a consult the lead started', () => {

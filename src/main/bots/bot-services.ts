@@ -1,8 +1,17 @@
 import type { RuntimeConstructionServices } from '../runtime/construction/runtime-construction-services'
 import type { BotRuntime } from './bot-runtime'
 import type { BotScheduler } from './bot-scheduler'
+import type { BotSlackService } from './channels/slack-service'
+import type { BotGmailService } from './channels/gmail-service'
 
-export type BotServices = { runtime: BotRuntime; scheduler: BotScheduler }
+export type BotServices = {
+  runtime: BotRuntime
+  scheduler: BotScheduler
+  slack: BotSlackService
+  pickCredentials(title: string): Promise<string | null>
+  gmail: BotGmailService
+  openGmailAuthorization(url: string): Promise<void>
+}
 
 // keyed by the root runtime class so mixin layers below QuirkyRuntimeService can look it up
 const services = new WeakMap<RuntimeConstructionServices, BotServices>()

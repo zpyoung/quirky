@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { SidebarProjectFilterPanel } from './SidebarProjectFilterPanel'
 import type { Repo } from '../../../../shared/repo-types'
+import { visibleProjects } from '../../../../shared/hidden-projects'
 import { translate } from '@/i18n/i18n'
 
 function getProjectFilterVisibilityLabel({
@@ -47,7 +48,11 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
 }: SidebarRepositoryFilterSectionProps) {
   const workspaceFilterRepoIds = useAppStore((s) => s.filterRepoIds)
   const setWorkspaceFilterRepoIds = useAppStore((s) => s.setFilterRepoIds)
-  const repos = useAppStore((s) => s.repos)
+  const allRepos = useAppStore((s) => s.repos)
+  const repos = useMemo(
+    () => (filterRepoIdsProp === undefined ? visibleProjects(allRepos) : allRepos),
+    [allRepos, filterRepoIdsProp]
+  )
   const filterRepoIds = filterRepoIdsProp ?? workspaceFilterRepoIds
   const setFilterRepoIds = setFilterRepoIdsProp ?? setWorkspaceFilterRepoIds
 

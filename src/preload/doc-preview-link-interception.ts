@@ -1,12 +1,10 @@
-/**
- * Decides what a click inside a preview guest means. This is the only way a URL leaves the
- * preview, so it answers for a click the reader really made: navigation the document starts by
- * itself never reaches here, and the guest's navigation policy refuses it outright.
- *
- * Runs in the guest's isolated world and exposes nothing to page script — the document cannot see
- * these listeners, remove them, or call what they call.
- */
-export type DocPreviewExternalLinkReporter = (url: string) => void
+// Runs in the isolated world so page scripts cannot access the link reporter or its listeners.
+import type { DocPreviewLinkModifiers } from '../shared/doc-preview-scheme'
+
+export type DocPreviewExternalLinkReporter = (
+  url: string,
+  modifiers: DocPreviewLinkModifiers
+) => void
 
 /**
  * Why the channel name is written out rather than imported: this module is bundled into a
@@ -126,7 +124,11 @@ export function handleDocPreviewLinkClick(
     return
   }
   event.preventDefault()
-  report(anchor.href)
+  report(anchor.href, {
+    metaKey: 'metaKey' in event && event.metaKey === true,
+    ctrlKey: 'ctrlKey' in event && event.ctrlKey === true,
+    shiftKey: 'shiftKey' in event && event.shiftKey === true
+  })
 }
 
 export function handleDocPreviewLinkAuxClick(event: MouseEvent): void {

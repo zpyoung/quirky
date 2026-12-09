@@ -5,6 +5,7 @@ import { callRuntimeRpc } from '../../../../runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/runtime-worktree-selector'
 import type { RemoveWorktreeOptions } from '../../worktree-removal-options'
+import { warnIfDetachedCommitsNotSaved } from './unsaved-detached-commits-toast'
 import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
 import {
   isWorktreeRemovalReplyLost,
@@ -24,6 +25,7 @@ export async function dispatchWorktreeRemoval(args: {
   hostId: ExecutionHostId | undefined
   force: boolean | undefined
   skipArchive: boolean
+  approvedArchiveHash?: string
   approvedFolderArchiveHash?: string
   get: WorktreeSliceGet
   target: RuntimeClientTarget
@@ -34,6 +36,7 @@ export async function dispatchWorktreeRemoval(args: {
   try {
     const result = await requestWorktreeRemoval(args)
     showNestedWorktreePreservedBranchesToast(result?.nestedPreservedBranches)
+    warnIfDetachedCommitsNotSaved(result)
     return result
   } catch (error) {
     if (args.options?.mode === 'forget-local' || !isWorktreeRemovalReplyLost(error)) {
@@ -76,6 +79,9 @@ async function requestWorktreeRemoval(
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
       allowFailedArchiveHook: options?.allowFailedArchiveHook === true,
       skipArchive,
+      ...(args.approvedArchiveHash !== undefined
+        ? { approvedArchiveHash: args.approvedArchiveHash }
+        : {}),
       ...(args.approvedFolderArchiveHash
         ? { approvedFolderArchiveHash: args.approvedFolderArchiveHash }
         : {}),
@@ -100,6 +106,9 @@ async function requestWorktreeRemoval(
       // Why only when set, unlike the IPC branch: this crosses a version boundary, and a host
       // that predates the gate drops unknown params silently. Send it when it means something.
       ...(options?.allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
+      ...(args.approvedArchiveHash !== undefined
+        ? { approvedArchiveHash: args.approvedArchiveHash }
+        : {}),
       ...(args.approvedFolderArchiveHash
         ? { approvedFolderArchiveHash: args.approvedFolderArchiveHash }
         : {}),

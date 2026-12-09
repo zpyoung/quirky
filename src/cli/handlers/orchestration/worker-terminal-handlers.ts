@@ -20,6 +20,20 @@ const WORKER_TERMINAL_LIST_STATES = [
   'released'
 ] as const
 
+const keepWorkerOpen: CommandHandler = async ({ flags, client, json }) => {
+  // This wire name predates worker-keep-open and still works against older servers.
+  const result = await callOrchestrationMutation<WorkerReleaseReceipt>(
+    client,
+    flags,
+    'orchestration.workerRetain',
+    { dispatch: getRequiredStringFlag(flags, 'dispatch') }
+  )
+  if (result.result.state === 'release_unknown') {
+    process.exitCode = 1
+  }
+  printResult(result, json, formatWorkerRelease)
+}
+
 export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   'orchestration worker-stop': async ({ flags, client, json }) => {
     const result = await callOrchestrationMutation<{
@@ -71,18 +85,8 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
     printResult(result, json, formatWorkerRelease)
   },
 
-  'orchestration worker-retain': async ({ flags, client, json }) => {
-    const result = await callOrchestrationMutation<WorkerReleaseReceipt>(
-      client,
-      flags,
-      'orchestration.workerRetain',
-      { dispatch: getRequiredStringFlag(flags, 'dispatch') }
-    )
-    if (result.result.state === 'release_unknown') {
-      process.exitCode = 1
-    }
-    printResult(result, json, formatWorkerRelease)
-  },
+  'orchestration worker-keep-open': keepWorkerOpen,
+  'orchestration worker-retain': keepWorkerOpen,
 
   'orchestration worker-list': async ({ flags, client, cwd, json }) => {
     const terminalState = getOptionalStringFlag(flags, 'terminal-state')
@@ -144,7 +148,17 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
         'The connected Quirky runtime did not prove support for the requested worker-list flags, so no inventory was printed. Update the connected Quirky runtime and retry.'
       )
     }
-    printResult({ ...result, result: { ...result.result, scope } }, json, (value) => {
+    const output = {
+      ...result,
+      result: {
+        ...result.result,
+        scope,
+        workers: flags.has('full')
+          ? result.result.workers
+          : result.result.workers.map(({ resource: _resource, ...worker }) => worker)
+      }
+    }
+    printResult(output, json, (value) => {
       const rows =
         value.workers.length === 0
           ? 'No workers found.'

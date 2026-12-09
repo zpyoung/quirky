@@ -15,8 +15,12 @@ import {
   type BrowserRouteGuestPopupWindow
 } from './browser-route-guest-popup-window-options'
 import { openPopupWithOriginBar, type PopupChildWindowOptions } from './popup-origin-bar-window'
-import { allowNativeBrowserPopup, isNativeBrowserPopupRequest } from './browser-popup-native-window'
 import { allowPageUnload } from './browser-guest-unload-policy'
+import {
+  buildManagedGuestChildPopupResponse,
+  discardPopupChildWindow,
+  resolveGuestNoOpenerPopup
+} from './browser-guest-noopener-popup'
 
 /** Bounded so a page holding a real gesture stream cannot paper the desktop in windows. */
 export const MAX_BROWSER_ROUTE_GUEST_POPUPS = 4
@@ -58,6 +62,7 @@ export function createBrowserRouteGuestPopupController(input: {
 }): BrowserRouteGuestPopupController {
   const openPopupWindow = input.dependencies.openPopupWindow ?? openPopupWithOriginBar
   const popups = new Set<BrowserRouteGuestPopupWindow>()
+  let pendingDirect = 0
   const gestures = new Set<BrowserGuestInputGesture>()
   const popupWebContentsIds = new Set<number>()
   const openerGesture = trackBrowserGuestInputGesture(input.opener)
@@ -177,10 +182,23 @@ export function createBrowserRouteGuestPopupController(input: {
     return (details) => {
       const clicked = gesture.consume()
       const normalized = normalizeBrowserPopupUrl(details?.url)
+      const request = {
+        url: details?.url ?? normalized ?? '',
+        frameName: details?.frameName ?? '',
+        disposition: details?.disposition ?? '',
+        postBody: details?.postBody
+      }
+      const noOpener = resolveGuestNoOpenerPopup({
+        source,
+        gesture,
+        ...request,
+        features: details?.features
+      })
+      const allowTab = !noOpener.preserveSandbox
       if (
         disposed ||
         !normalized ||
-        popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS ||
+        popups.size + pendingDirect >= MAX_BROWSER_ROUTE_GUEST_POPUPS ||
         !navigationAllowed(normalized) ||
         !clicked
       ) {
@@ -192,37 +210,39 @@ export function createBrowserRouteGuestPopupController(input: {
       }
       const options = {
         ...ROUTE_POPUP_WINDOW_OPTIONS,
-        webPreferences: {
-          ...ROUTE_POPUP_WINDOW_OPTIONS.webPreferences,
-          // Why: the opener's cookie jar AND its fixed SOCKS proxy — egress stays remote even
-          // for contents Chromium creates without an opener relationship.
-          partition: input.partition
+        // Why: the opener's cookie jar AND its fixed SOCKS proxy — egress stays remote even
+        // for contents Chromium creates without an opener relationship.
+        webPreferences: { ...ROUTE_POPUP_WINDOW_OPTIONS.webPreferences, partition: input.partition }
+      }
+      const targetUrl = details?.url ?? normalized
+      return buildManagedGuestChildPopupResponse({
+        guest: source,
+        ...details,
+        url: targetUrl,
+        noOpener,
+        baseOptions: options,
+        hasOwner: () => !disposed && navigationAllowed(QUIRKY_BROWSER_BLANK_URL),
+        onDirectStart: () => void (pendingDirect += 1),
+        onDirectSettled: () => void (pendingDirect = Math.max(0, pendingDirect - 1)),
+        openDirect: (o) =>
+          void (
+            !disposed &&
+            navigationAllowed(normalized) &&
+            (popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS
+              ? reportBlockedPopup(targetUrl)
+              : openPopup(o, targetUrl))
+          ),
+        nativeOpensAsTab: false,
+        createChildWindow: (o) => {
+          if (!o.nativeWindow && popups.size >= MAX_BROWSER_ROUTE_GUEST_POPUPS) {
+            reportBlockedPopup(request.url)
+            return discardPopupChildWindow(o, request.url)
+          }
+          const loadInitialUrl =
+            !o.webContents && allowTab && !details?.postBody && !isBlankBrowserPopupUrl(normalized)
+          return openPopup(o.nativeWindow ? o : { ...o, loadInitialUrl }, targetUrl)
         }
-      }
-      if (isNativeBrowserPopupRequest(details ?? {})) {
-        return allowNativeBrowserPopup({
-          // Electron reports a script-opened child to the contents whose handler answered.
-          opener: source,
-          options,
-          background: details?.disposition === 'background-tab',
-          canPresent: () => !disposed && navigationAllowed(QUIRKY_BROWSER_BLANK_URL),
-          onCreated: (nativeOptions) => openPopup(nativeOptions, details?.url ?? normalized)
-        })
-      }
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: options,
-        createWindow: (options: PopupChildWindowOptions) =>
-          openPopup(
-            {
-              ...options,
-              // Why: a Cmd/Ctrl+Shift-click arrives without a page; reopening a POST would drop its body.
-              loadInitialUrl:
-                !options.webContents && !details?.postBody && !isBlankBrowserPopupUrl(normalized)
-            },
-            details?.url ?? normalized
-          )
-      }
+      })
     }
   }
 

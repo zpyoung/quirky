@@ -69,12 +69,12 @@ export abstract class QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged e
    *  Headless state exists only after the first ingested byte; a snapshot
    *  reconcile in flight implies a spawn-path attach already happened. */
   protected isKnownUnattachedLocalDaemonPty(ptyId: string): boolean {
-    return this.terminalViewSubscribers.isKnownUnattachedLocal(ptyId)
+    return this.mainDaemonAttachments.isKnownUnattachedLocal(ptyId)
   }
 
   /** The local provider lost this PTY's endpoint; main re-attaches it so its output and input resume. */
   notePtyEndpointLoss(ptyId: string): void {
-    this.terminalViewSubscribers.noteEndpointLoss(ptyId)
+    this.mainDaemonAttachments.noteEndpointLoss(ptyId)
   }
 
   /** Input waits, bounded, for main's in-flight re-attach after an endpoint loss instead of being refused. */
@@ -83,7 +83,7 @@ export abstract class QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged e
     signal?: AbortSignal
   ): Promise<void> {
     const reattach =
-      ptyId === undefined ? undefined : this.terminalViewSubscribers.pendingReattach(ptyId)
+      ptyId === undefined ? undefined : this.mainDaemonAttachments.pendingReattach(ptyId)
     if (ptyId === undefined || !reattach) {
       return
     }
@@ -122,12 +122,8 @@ export abstract class QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged e
       if (!settled) {
         return
       }
-      reattach = this.terminalViewSubscribers.pendingReattach(ptyId)
+      reattach = this.mainDaemonAttachments.pendingReattach(ptyId)
     }
-  }
-
-  protected reconcileSubscriberDrivenProviderAttach(ptyId: string): void {
-    this.terminalViewSubscribers.reconcileProviderAttach(ptyId)
   }
 
   /** Mark a raw-output viewer without transferring terminal query authority. */

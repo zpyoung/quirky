@@ -344,7 +344,8 @@ describe('workspace cleanup removal and protection', () => {
 
     await store.getState().removeWorkspaceCleanupCandidates([WORKTREE_ID])
 
-    expect(scan).toHaveBeenCalledWith({
+    expect(scan).toHaveBeenCalledTimes(1)
+    expect(scan.mock.calls[0]?.[0]).toEqual({
       worktreeIds: [WORKTREE_ID],
       scanId: expect.any(String),
       refreshActivity: true

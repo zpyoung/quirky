@@ -24,6 +24,7 @@ import type {
   AgentSessionProcessIdentity,
   AgentSessionRecord
 } from '../../shared/agent-session-record'
+import { restorableAgentSessionRelay } from '../../shared/agent-session-record'
 
 export type AgentSessionReservation = {
   spawnToken: string
@@ -60,6 +61,34 @@ export function reserveAgentSessionOwner(args: {
   reservation: AgentSessionReservation
 }): { record: AgentSessionRecord; disposition: 'reserved' | 'retry-reservation' } {
   const { record, reservation } = args
+  const kept = record.lease.ownerProcess
+  const placement = restorableAgentSessionRelay(record)
+  const proof = args.probe.outcome === 'identity-matched' ? args.probe.relay : undefined
+  if (
+    kept &&
+    placement &&
+    proof &&
+    record.lease.handoffStage === 'recovering' &&
+    proof.daemonInstance === placement.daemonInstance &&
+    proof.relayId === placement.relayId &&
+    proof.protocolVersion === placement.protocolVersion
+  ) {
+    assertFence(record.lease, args.expectedFence)
+    const { runtime: _replacedRuntime, ...process } = kept
+    return {
+      disposition: 'reserved',
+      record: withLease(record, {
+        ...record.lease,
+        ownerProcess: process,
+        reservedSpawnToken: process.spawnToken,
+        leaseDeadlineAt: reservation.now + reservation.leaseTtlMs,
+        handoffStage: 'new-owner-proving',
+        handoffOperationId: reservation.handoffOperationId,
+        claimKeyId: reservation.claimKeyId,
+        claimStatus: 'reserved'
+      })
+    }
+  }
   const decision = evaluateAgentSessionAcquisition({
     lease: record.lease,
     expectedFence: args.expectedFence,
@@ -120,6 +149,7 @@ export function commitAgentSessionProcessIdentity(
   return withLease(record, {
     ...record.lease,
     ownerProcess: args.process,
+    pendingRelay: undefined,
     lastRenewedAt: args.now
   })
 }
@@ -167,7 +197,7 @@ export function proveAgentSessionOwner(args: {
     lease: {
       ...record.lease,
       handoffStage: null,
-      provenHandleLinkId: link && head ? head.linkId : null,
+      provenHandleLinkId: link && head ? head.linkId : record.lease.provenHandleLinkId,
       claimStatus: 'live',
       leaseDeadlineAt: args.now + args.leaseTtlMs,
       lastRenewedAt: args.now,
@@ -265,6 +295,7 @@ function releasedAgentSessionLease(
     runtimeFence,
     handoffStage: null,
     ownerProcess: null,
+    pendingRelay: undefined,
     reservedSpawnToken: null,
     claimStatus: 'released',
     lastRenewedAt: now,

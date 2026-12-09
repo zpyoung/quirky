@@ -1,5 +1,6 @@
 import * as React from 'react'
 import * as SwitchPrimitive from 'radix-ui/switch'
+import { Loader2 } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 
@@ -12,23 +13,38 @@ const compactThumbClassName = 'size-2.5 data-[state=checked]:translate-x-2.5'
 
 type SwitchProps = React.ComponentProps<typeof SwitchPrimitive.Root> & {
   thumbClassName?: string
+  /**
+   * A change waiting to finish: a spinner in the thumb. `turning-on` also shows the track half on,
+   * for a switch shown On before that value is saved.
+   */
+  pending?: 'turning-on' | 'saving'
 }
 
-function Switch({ className, thumbClassName: thumbClasses, ...props }: SwitchProps) {
+function Switch({ className, thumbClassName: thumbClasses, pending, ...props }: SwitchProps) {
   return (
     <SwitchPrimitive.Root
       data-slot="switch"
       className={cn(
         trackClassName,
-        'cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
+        'cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed',
+        !pending && 'aria-disabled:opacity-50',
+        pending === 'turning-on' && 'data-[state=checked]:bg-foreground/45',
         className
       )}
+      aria-busy={pending ? true : undefined}
       {...props}
     >
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
-        className={cn(thumbClassName, thumbClasses)}
-      />
+        className={cn(thumbClassName, pending && 'flex items-center justify-center', thumbClasses)}
+      >
+        {pending ? (
+          <Loader2
+            aria-hidden="true"
+            className="size-2.5 animate-spin text-muted-foreground motion-reduce:animate-none"
+          />
+        ) : null}
+      </SwitchPrimitive.Thumb>
     </SwitchPrimitive.Root>
   )
 }

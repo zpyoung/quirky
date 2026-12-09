@@ -1,5 +1,5 @@
 import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
+import { foldDarwinPrivateTmp, isWindowsAbsolutePathLike } from '../../shared/cross-platform-path'
 import { foldWslUncPathCaseInsensitiveParts } from '../../shared/wsl-paths'
 
 /**
@@ -33,14 +33,7 @@ export function canonicalWorktreePath(pathValue: string, platform = process.plat
 
 // Why: macOS git reports a `/tmp` checkout as `/private/tmp`, the same directory.
 function canonicalPosixPath(pathValue: string, platform: NodeJS.Platform): string {
-  const normalized = posix.normalize(posix.resolve(pathValue))
-  if (platform !== 'darwin') {
-    return normalized
-  }
-  if (normalized === '/private/tmp') {
-    return '/tmp'
-  }
-  return normalized.startsWith('/private/tmp/') ? normalized.slice('/private'.length) : normalized
+  return foldDarwinPrivateTmp(posix.normalize(posix.resolve(pathValue)), platform)
 }
 
 /**

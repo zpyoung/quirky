@@ -46,17 +46,18 @@ export function computeValidatedBranchName(
   settings: BranchPrefixSettings,
   gitUsername: string | null
 ): string {
+  const branch = sanitizedName.replace(/-?\.lock(?=\/|$)/g, '-lock')
   const prefix = getConfiguredBranchPrefix(settings, gitUsername)
   if (prefix === null) {
-    return sanitizedName
+    return branch
   }
   if (getBranchPrefixIssue(prefix) !== null) {
     // Why: git-username can resolve to garbage (e.g. a rate-limited `gh api` JSON body).
     // Skip the prefix rather than blocking every worktree create; custom prefixes still fail loudly.
     if (settings.branchPrefix === 'git-username') {
-      return sanitizedName
+      return branch
     }
     assertBranchPrefixValid(prefix)
   }
-  return `${prefix}/${sanitizedName}`
+  return `${prefix}/${branch}`
 }

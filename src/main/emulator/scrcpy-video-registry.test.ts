@@ -40,6 +40,19 @@ describe('scrcpyVideoRegistry', () => {
     expect(scrcpyVideoRegistry.subscribe('missing', () => {})()).toBeUndefined()
   })
 
+  it('tells live and late subscribers that the session ended', () => {
+    scrcpyVideoRegistry.register('ended', () => {})
+    const live: ScrcpyVideoEvent['type'][] = []
+    scrcpyVideoRegistry.subscribe('ended', (event) => live.push(event.type))
+
+    scrcpyVideoRegistry.stop('ended')
+    expect(live).toEqual(['end'])
+
+    const late: ScrcpyVideoEvent['type'][] = []
+    scrcpyVideoRegistry.subscribe('ended', (event) => late.push(event.type))
+    expect(late).toEqual(['end'])
+  })
+
   it('replays the current GOP (keyframe + following deltas) to late subscribers', () => {
     scrcpyVideoRegistry.register('gop', () => {})
     const tag = (event: ScrcpyVideoEvent): string =>

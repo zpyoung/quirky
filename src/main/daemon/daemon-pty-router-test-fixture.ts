@@ -70,6 +70,7 @@ export function createAdapter(
       }))
     ),
     listSessions: vi.fn(async () => sessions.map((sessionId) => ({ sessionId, isAlive: true }))),
+    countLiveSessions: vi.fn(async () => sessions.length),
     requestIdleRetirement: vi.fn(async () => ({ state: 'retiring' as const })),
     releaseIdleRetirementFence: vi.fn(),
     isIdleRetirementAdmissionClosed: vi.fn(() => false),

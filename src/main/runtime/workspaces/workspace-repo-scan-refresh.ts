@@ -92,7 +92,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
         warnFingerprintUnknownOnce(repo.id, 'probe expired')
         return (
           reuseCached() ??
-          (await this.scanRepoWorktreesForRefresh(repo, projectRuntime, null, scannedAt))
+          (await this.scanRepoWorktreesForRefresh(repo, projectRuntime, null, scannedAt, cached))
         )
       }
       // A known fingerprint that matches proves nothing changed; null means the repo cannot be
@@ -110,7 +110,8 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       repo,
       projectRuntime,
       probe === 'in-flight' ? null : probe,
-      scannedAt
+      scannedAt,
+      cached
     )
   }
 
@@ -118,10 +119,19 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     repo: Repo,
     projectRuntime: ProjectExecutionRuntimeResolution | undefined,
     probe: Promise<string | null> | null,
-    scannedAt: number
+    scannedAt: number,
+    cached: RuntimeWorktreeScanCache | null
   ): Promise<RuntimeWorktreeScanRefresh> {
+    const scan = await this.listRepoWorktreesForResolutionUncached(repo, projectRuntime)
     const result = dropRepeatedWorktreeRows(
-      await this.listRepoWorktreesForResolutionUncached(repo, projectRuntime)
+      !scan.ok && scan.worktrees.length === 0
+        ? {
+            ...scan,
+            worktrees: cached?.result.worktrees.length
+              ? cached.result.worktrees
+              : this.listStoredWorktreesForResolution(repo)
+          }
+        : scan
     )
     return { result, adminFingerprint: null, adminFingerprintProbe: probe, scannedAt }
   }

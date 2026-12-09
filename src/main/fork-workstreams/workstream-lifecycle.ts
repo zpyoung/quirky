@@ -239,8 +239,7 @@ export class WorkstreamLifecycle {
       ...(pipelineRun && currentStage
         ? { pipeline: { name: pipelineRun.definition.name, currentStage } }
         : {}),
-      markReadyAfterQa: record.settings.markReadyAfterQa === true,
-      heartbeatIntervalMinutes: this.ports.heartbeatIntervalMinutes?.()
+      markReadyAfterQa: record.settings.markReadyAfterQa === true
     })
     try {
       await this.ports.launchOrchestrator({

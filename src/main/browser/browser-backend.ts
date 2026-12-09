@@ -21,4 +21,6 @@ export type BrowserBackend = {
   /** Tear down every page this backend owns (process shutdown). Optional —
    *  renderer-hosted backends are torn down with their window. */
   destroyAll?(): void | Promise<void>
+  /** Settles once a page's first load ends; a page that is not loading settles at once. */
+  whenFirstLoadSettled?(browserPageId: string): Promise<void>
 }

@@ -12,7 +12,8 @@ ITEM rowKey=all:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLa
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
-renderedKeys: 15
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
+renderedKeys: 16
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/quirky |quirky-ssh::/quirky-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/w/feat-a 2=quirky::/quirky 3=quirky-ssh::/quirky-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-review@local 8=folder:fw-notes@local 9=folder:fw-remote@ssh:gpu-vm
@@ -31,8 +32,9 @@ ITEM rowKey=all:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLa
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a
-renderedKeys: 14
+renderedKeys: 15
 placeholders: -
 selectionOrder: |quirky::/quirky |quirky-ssh::/quirky-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/quirky 2=quirky-ssh::/quirky-ssh 3=api::/api@runtime:env-1 4=lab::/lab 5=ext::/ext 6=folder:fw-review@local 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm
@@ -53,8 +55,9 @@ ITEM rowKey=all:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLa
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 PREFERRED |quirky::/w/feat-a -> all:|quirky::/w/feat-a
-renderedKeys: 16
+renderedKeys: 17
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/quirky |quirky-ssh::/quirky-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/w/feat-a 2=quirky::/quirky 3=quirky-ssh::/quirky-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-review@local 8=folder:fw-notes@local 9=folder:fw-remote@ssh:gpu-vm
@@ -74,9 +77,10 @@ ITEM rowKey=all:|ext::/ext depth=0 groupDepth=0 lastChild=true children=0 hostLa
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a
 PREFERRED |quirky::/w/feat-a -> all:|quirky::/w/feat-a
-renderedKeys: 15
+renderedKeys: 16
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/quirky |quirky-ssh::/quirky-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/w/feat-a 2=quirky::/quirky 3=quirky-ssh::/quirky-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-review@local 8=folder:fw-notes@local 9=folder:fw-remote@ssh:gpu-vm
@@ -216,8 +220,9 @@ FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
 HEADER key=workspace-status:in-review label="In review" count=1 tone="text-workspace-status-review" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION workspace-status:in-review: -
-renderedKeys: 16
+renderedKeys: 17
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/quirky |quirky-ssh::/quirky-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote local|folder:fw-review
 cmd1-9 mounted: 1=quirky::/w/feat-a 2=quirky::/quirky 3=quirky-ssh::/quirky-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=folder:fw-review@local
@@ -236,9 +241,10 @@ ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 lastChi
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
 HEADER key=workspace-status:in-review label="In review" count=1 tone="text-workspace-status-review" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a
 SECTION workspace-status:in-review: -
-renderedKeys: 13
+renderedKeys: 14
 placeholders: -
 selectionOrder: |quirky::/quirky |quirky-ssh::/quirky-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/quirky 2=quirky-ssh::/quirky-ssh 3=api::/api@runtime:env-1 4=lab::/lab 5=ext::/ext 6=folder:fw-notes@local 7=folder:fw-remote@ssh:gpu-vm
@@ -260,9 +266,10 @@ FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
 HEADER key=workspace-status:in-review label="In review" count=1 tone="text-workspace-status-review" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION workspace-status:in-review: -
 PREFERRED |quirky::/w/feat-a -> workspace-status:in-progress:|quirky::/w/feat-a
-renderedKeys: 17
+renderedKeys: 18
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/quirky |quirky-ssh::/quirky-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote local|folder:fw-review
 cmd1-9 mounted: 1=quirky::/w/feat-a 2=quirky::/quirky 3=quirky-ssh::/quirky-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm 9=folder:fw-review@local
@@ -282,10 +289,11 @@ ITEM rowKey=workspace-status:in-progress:|ext::/ext depth=0 groupDepth=0 lastChi
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
 HEADER key=workspace-status:in-review label="In review" count=1 tone="text-workspace-status-review" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[]} ids=[]
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a
 SECTION workspace-status:in-review: -
 PREFERRED |quirky::/w/feat-a -> workspace-status:in-progress:|quirky::/w/feat-a
-renderedKeys: 14
+renderedKeys: 15
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/quirky |quirky-ssh::/quirky-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/w/feat-a 2=quirky::/quirky 3=quirky-ssh::/quirky-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm
@@ -305,7 +313,8 @@ ITEM rowKey=pr:in-progress:|ext::/ext depth=0 groupDepth=0 lastChild=true childr
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
-renderedKeys: 15
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
+renderedKeys: 16
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/quirky |quirky-ssh::/quirky-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/w/feat-a 2=quirky::/quirky 3=quirky-ssh::/quirky-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-review@local 8=folder:fw-notes@local 9=folder:fw-remote@ssh:gpu-vm
@@ -324,8 +333,9 @@ ITEM rowKey=pr:in-progress:|ext::/ext depth=0 groupDepth=0 lastChild=true childr
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a
-renderedKeys: 14
+renderedKeys: 15
 placeholders: -
 selectionOrder: |quirky::/quirky |quirky-ssh::/quirky-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/quirky 2=quirky-ssh::/quirky-ssh 3=api::/api@runtime:env-1 4=lab::/lab 5=ext::/ext 6=folder:fw-review@local 7=folder:fw-notes@local 8=folder:fw-remote@ssh:gpu-vm
@@ -347,8 +357,9 @@ ITEM rowKey=pr:in-progress:|ext::/ext depth=0 groupDepth=0 lastChild=true childr
 FOLDER key=folder-workspace:local|folder:fw-review projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:local|folder:fw-notes projectGroup=pg-folders depth=0 groupDepth=0
 FOLDER key=folder-workspace:ssh:gpu-vm|folder:fw-remote projectGroup=pg-remote-folders depth=0 groupDepth=0
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 PREFERRED |quirky::/w/feat-a -> pr:in-review:|quirky::/w/feat-a
-renderedKeys: 17
+renderedKeys: 18
 placeholders: -
 selectionOrder: |quirky::/w/feat-a |quirky::/quirky |quirky-ssh::/quirky-ssh runtime:env-1|api::/api |lab::/lab |ext::/ext local|folder:fw-review local|folder:fw-notes ssh:gpu-vm|folder:fw-remote
 cmd1-9 mounted: 1=quirky::/w/feat-a 2=quirky::/quirky 3=quirky-ssh::/quirky-ssh 4=api::/api@runtime:env-1 5=lab::/lab 6=ext::/ext 7=folder:fw-review@local 8=folder:fw-notes@local 9=folder:fw-remote@ssh:gpu-vm
@@ -361,10 +372,11 @@ HEADER key=pinned label="Pinned" count=1 tone="text-foreground" icon=Pin hostCou
 HEADER key=pr:in-review label="In review" count=1 tone="text-workspace-status-review" icon=ConductorReviewIcon hostCounts={local:1} hostIds={local:[quirky::/w/feat-a]} ids=[quirky::/w/feat-a]
 ITEM rowKey=pr:in-review:|quirky::/w/feat-a depth=0 groupDepth=0 lastChild=true children=0 hostLabel="Local Linux" placement=natural owning=project:p-quirky
 HEADER key=pr:in-progress label="In progress" count=8 tone="text-workspace-status-progress" icon=ConductorProgressIcon hostCounts={local:5 ssh:gpu-vm:2 runtime:env-1:1} hostIds={local:[quirky::/quirky,lab::/lab,ext::/ext] ssh:gpu-vm:[quirky-ssh::/quirky-ssh] runtime:env-1:[api::/api]} ids=[quirky::/quirky,quirky-ssh::/quirky-ssh,api::/api,lab::/lab,ext::/ext]
+IMPORTED key=imported-worktrees-card:outside-project:ext repo=ext placement=outside-project hidden=ext::/w/detected-hidden
 SECTION pinned: pinned:|quirky::/w/feat-a
 SECTION pr:in-progress: pr:in-progress:|quirky::/quirky pr:in-progress:|quirky-ssh::/quirky-ssh pr:in-progress:runtime:env-1|api::/api pr:in-progress:|lab::/lab pr:in-progress:|ext::/ext
 PREFERRED |quirky::/w/feat-a -> pr:in-review:|quirky::/w/feat-a
-renderedKeys: 5
+renderedKeys: 6
 placeholders: -
 selectionOrder: |quirky::/w/feat-a
 cmd1-9 mounted: 1=quirky::/w/feat-a

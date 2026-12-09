@@ -48,7 +48,12 @@ const VERSIONED_POST_V6_COLUMNS = [
   { version: 42, table: 'runs', column: 'coordinator_quirky_session_id_generation' },
   { version: 42, table: 'dispatch_contexts', column: 'assignee_quirky_session_id' },
   { version: 42, table: 'dispatch_contexts', column: 'creator_quirky_session_id' },
-  { version: 44, table: 'runs', column: 'workstream_id' }
+  { version: 44, table: 'runs', column: 'workstream_id' },
+  { version: 45, table: 'worker_terminal_resources', column: 'auto_release_at' },
+  { version: 45, table: 'worker_terminal_resources', column: 'auto_release_dispatch_id' },
+  { version: 46, table: 'federated_dispatches', column: 'home_auto_release_at' },
+  { version: 46, table: 'federated_dispatches', column: 'home_auto_release_state' },
+  { version: 47, table: 'dispatch_contexts', column: 'follow_up_of' }
 ] as const
 
 // Why: v34 shipped without these two, so a v34 stamp proves nothing about them; v35 repairs both
@@ -63,7 +68,8 @@ const VERSIONED_POST_V6_INDEX_PREDICATES = [
     version: 35,
     index: 'idx_messages_pending_pointer_enter',
     predicate: 'pointer_enter_pending > 0'
-  }
+  },
+  { version: 47, index: 'idx_dispatch_follow_up_of', predicate: 'follow_up_of IS NOT NULL' }
 ] as const
 
 const POST_V6_INDEXES = [

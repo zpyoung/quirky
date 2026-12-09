@@ -8,6 +8,7 @@ import type { GitRemoteIdentity } from './git-remote-identity'
 import type { RepoSourceControlAiOverrides } from './source-control-ai-types'
 import type { RepoProjectHostSetupMethod } from './project-types'
 import type { JiraProjectReference } from './jira-project-reference'
+import type { RepoWorkspaceCleanupPolicy } from './workspace-cleanup-policy'
 import type { EditorFormatter } from './editor-formatter'
 
 // ─── Repo ────────────────────────────────────────────────────────────
@@ -114,6 +115,7 @@ export type Repo = {
   worktreeVisibilitySourcePreferences?: WorktreeVisibilitySourcePreferences
   /** User permanently opted out of the new-external-worktree inbox for this repo. */
   externalWorktreeDiscoverySuppressedAt?: number
+  hiddenAt?: number
   /** Paths (relative to the primary checkout) that should be APFS clone-copied
    *  on macOS when possible, otherwise symlinked, into newly created worktrees.
    *  Undefined/empty means no shared paths are created for this repo. */
@@ -124,6 +126,8 @@ export type Repo = {
   projectGroupOrder?: number
   /** Repo-specific source-control AI overrides. Missing fields inherit global settings. */
   sourceControlAi?: RepoSourceControlAiOverrides
+  /** Project override of the host's cleanup rules; absent inherits them. */
+  workspaceCleanupPolicy?: RepoWorkspaceCleanupPolicy
   /** Transitional source for ProjectHostSetup.setupMethod while Repo remains compatibility storage. */
   projectHostSetupMethod?: RepoProjectHostSetupMethod
   /** Dictation terms used only in this repo, kept in Quirky (on the repo's host), never in the checkout. */

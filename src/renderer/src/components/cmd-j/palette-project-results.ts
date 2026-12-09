@@ -2,6 +2,8 @@ import { isCmdJPaletteQueryTooLarge } from './palette-results'
 import {
   cmdJPaletteTokenScore,
   isCmdJPaletteQueryOverTokenLimit,
+  isCmdJPaletteShortQueryAllowed,
+  keepShortQueryTitleMatches,
   uniqueCmdJPaletteQueryTokens,
   normalizeCmdJPaletteQuery,
   uniqueNormalizedCmdJPaletteKeywords
@@ -209,19 +211,27 @@ export function searchCmdJProjectResults({
   const normalizedQuery = normalizeCmdJPaletteQuery(query)
   // Why: project/group rows sit after worktree matches, so one-character
   // searches would add broad noisy navigation targets before intent is clear.
-  if (normalizedQuery.length < 2 || isCmdJPaletteQueryOverTokenLimit(normalizedQuery)) {
+  if (
+    (normalizedQuery.length < 2 && !isCmdJPaletteShortQueryAllowed(normalizedQuery)) ||
+    isCmdJPaletteQueryOverTokenLimit(normalizedQuery)
+  ) {
     return []
   }
   const queryTokens = uniqueCmdJPaletteQueryTokens(normalizedQuery)
-  return buildCmdJProjectSearchCandidates({
+  const candidates = buildCmdJProjectSearchCandidates({
     projectGroups,
     repos,
     projects,
     projectHostSetups,
     renderableRepoIds
   })
+  return keepShortQueryTitleMatches(normalizedQuery, candidates)
     .map((candidate) => projectRankingForCandidate(normalizedQuery, queryTokens, candidate))
     .filter((entry): entry is RankedProjectResult => entry !== null)
     .sort(compareProjectRanked)
-    .map((entry) => ({ ...entry.result, qualityClass: projectRuleQualityClass(entry.rule) }))
+    .map((entry) => ({
+      ...entry.result,
+      qualityClass:
+        normalizedQuery.length === 1 ? 'partial-evidence' : projectRuleQualityClass(entry.rule)
+    }))
 }

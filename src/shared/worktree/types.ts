@@ -281,6 +281,7 @@ export type DetectedWorktree = Worktree & {
 
 export type DetectedWorktreeListResult = {
   repoId: string
+  repoKind?: 'git' | 'folder'
   authoritative: boolean
   source: DetectedWorktreeListSource
   worktrees: DetectedWorktree[]

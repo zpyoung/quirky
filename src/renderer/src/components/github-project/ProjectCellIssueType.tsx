@@ -109,7 +109,11 @@ export function ProjectIssueTypeCell({
           {trigger}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1" align="start">
+      <PopoverContent
+        className="popover-scroll-content scrollbar-sleek w-64 p-1"
+        align="start"
+        wheelScroll
+      >
         {!owner || !repo ? (
           <ProjectIssueTypeMessage
             message={translate(

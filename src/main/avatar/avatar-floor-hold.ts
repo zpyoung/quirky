@@ -25,7 +25,8 @@ export const AVATAR_FLOOR_REASON_VALUES = [
   'approved-action',
   'user-talking',
   'settings',
-  'unsolicited'
+  'unsolicited',
+  'outsider'
 ] as const
 export type AvatarFloorReason = (typeof AVATAR_FLOOR_REASON_VALUES)[number]
 
@@ -44,7 +45,8 @@ const REASON_TEXT: Record<AvatarFloorReason, string> = {
   'user-talking': 'You are talking to that agent right now.',
   settings: 'It changes your settings.',
   unsolicited:
-    "It acts on something outside what this turn is about, after reading an agent's output."
+    "It acts on something outside what this turn is about, after reading an agent's output.",
+  outsider: 'This chat is under the outsider floor.'
 }
 
 export type AvatarFloorCommand = { command: string; repo: string | null }
@@ -60,6 +62,8 @@ export type AvatarFloorHoldInput = {
   prompts: string[]
   /** The verbatim words of the item that led to the call, when one did. */
   originalText: string | null
+  outsiderSender?: string
+  actionDetails?: string[]
   worktreeId: string | null
   /**
    * Marks a hold your client must be able to show exactly: the host-built lines of what would run,
@@ -92,6 +96,12 @@ export function isBotFloorRequestId(requestId: string): boolean {
 function describeHold(input: AvatarFloorHoldInput): string {
   const lines = [`${input.botName ?? 'The avatar'} wants to: ${input.summary}`, '']
   lines.push(...input.reasons.map((reason) => REASON_TEXT[reason]))
+  if (input.outsiderSender !== undefined) {
+    lines.push(`Started by ${input.outsiderSender} · outsider floor`)
+  }
+  if (input.actionDetails !== undefined) {
+    lines.push('', 'Exact action:', ...input.actionDetails)
+  }
   if (input.commands.length > 0) {
     lines.push('', 'Commands it would run:')
     for (const { command, repo } of input.commands) {
@@ -102,7 +112,16 @@ function describeHold(input: AvatarFloorHoldInput): string {
     lines.push('', 'Prompt it would give the agent, verbatim:', prompt)
   }
   if (input.originalText !== null) {
-    lines.push('', 'What led to this, verbatim:', input.originalText)
+    if (input.outsiderSender === undefined) {
+      lines.push('', 'What led to this, verbatim:', input.originalText)
+    } else {
+      let width = 3
+      for (const [run] of input.originalText.matchAll(/`{3,}/g)) {
+        width = Math.max(width, run.length + 1)
+      }
+      const fence = '`'.repeat(width)
+      lines.push('', 'What led to this, verbatim:', fence, input.originalText, fence)
+    }
   }
   if (input.verified !== undefined) {
     lines.push('', ...input.verified.display, AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE)

@@ -1,4 +1,5 @@
 import type { AvatarSettings } from './avatar/avatar-types'
+import type { BrowserProfileScope } from './browser-profile-scope'
 import type { GlobalSettingsBase } from './global-settings-base'
 import type { TierCandidate } from './fork-workstreams/workstream-pipeline-types'
 import type { ExecutionHostId } from './execution-host'
@@ -48,6 +49,7 @@ import type {
   TaskViewPresetId
 } from './ui-chrome-types'
 import type { WorktreeVisibilityDefaults } from './repo-types'
+import type { WorkspaceCleanupRules } from './workspace-cleanup-policy'
 import type { ApprovalCategory } from './public-rpc/public-method-spec'
 import type { SavedPeer } from './consult/consult-saved-peer'
 
@@ -68,6 +70,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   workspaceDir: string
   /** Host-owned defaults used when a repository has no explicit visibility override. */
   worktreeVisibilityDefaults?: WorktreeVisibilityDefaults
+  /** Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy. */
+  workspaceCleanupPolicy?: WorkspaceCleanupRules
+  /** Host-owned, off by default: trash the Claude Code transcripts of workspaces that no longer exist. */
+  deleteAgentTranscriptsWithWorkspace?: boolean
   /** Per-host overrides keyed by ExecutionHostId. Effective value for a
    *  host-varying setting is `host override ?? client default`. */
   hostSettingOverrides?: Partial<Record<ExecutionHostId, HostSettingOverrides>>
@@ -309,6 +315,10 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  Renderer-writable only: omitted from the SettingsUpdate RPC schema so a worker
    *  cannot raise its own cap via `quirky settings update`. */
   nestedWorkerMaxDepth?: number
+  /** Release a settled worker after its grace period unless kept open. */
+  orchestrationWorkerAutoReleaseEnabled?: boolean
+  /** User opt-in for an attested coordinator to answer scoped worker approvals. */
+  orchestrationCoordinatorWorkerApprovals?: boolean
   /** Settings > Peers. Renderer-writable only, like `nestedWorkerMaxDepth`, so an agent cannot
    *  add a peer through `quirky settings update`. */
   consultPeers?: SavedPeer[]
@@ -331,6 +341,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   floatingTerminalEnabled: boolean
   /** Main-side new-page kill switch for paired Electron client-hosted browser placement. */
   browserClientHostedRemoteEnabled?: boolean
+  /** Browser profile new tabs in a workspace use; missing = 'shared' (the Default profile). */
+  browserProfileScope?: BrowserProfileScope
+  /** Profile new tabs use per browser host when no repo/workspace profile applies; missing = Default. */
+  browserDefaultProfileIdByHostId?: Partial<Record<ExecutionHostId, string>>
   /** Routes SSH-workspace browser pages through the workspace's SSH host; off = plain local browsing. */
   browserSshWorkspaceRoutingEnabled?: boolean
   /** Per-target opt-outs recorded from the routing error card's "Browse from this device instead". */
@@ -383,6 +397,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalHiddenWorktreeRetentionBudget?: boolean
   /** Kill switch for the browser-guest worktree retention budget: destroys the least-recently-activated hidden worktrees' webview guests beyond an LRU count budget. */
   browserGuestWorktreeRetentionBudget?: boolean
+  /** Hours a hidden browser page goes unviewed before Memory Saver frees it; 1-168, default 4. */
+  browserMemorySaverHours?: number
   /** Kill switch for main-process PTY side-effect authority; on (default) = title/bell/agent facts via pty:sideEffect channel, not renderer byte parsing. */
   terminalMainSideEffectAuthority?: boolean
   /** Kill switch for main's hidden-delivery gate (Phase 4): drops PTY bytes to hidden views after model ingestion; requires terminalMainSideEffectAuthority. */

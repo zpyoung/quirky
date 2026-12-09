@@ -1,5 +1,6 @@
 import type { AgentSessionAttachmentClipboardTarget } from '../../shared/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
+import { historySwipeUiApi } from './ui-history-swipe-api'
 import {
   richMarkdownContextMenuCommandChannel,
   richMarkdownContextMenuTargetChannel,
@@ -206,5 +207,6 @@ export const uiClipboardAndWindowControlsApi = {
   },
   notifyWindowRevealed: (): void => {
     ipcRenderer.send('ui:window-revealed')
-  }
+  },
+  ...historySwipeUiApi
 } satisfies Partial<PreloadApi['ui']>

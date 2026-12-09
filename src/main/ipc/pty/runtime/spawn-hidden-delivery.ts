@@ -1,7 +1,8 @@
 import { markRuntimeOwnedHiddenRendererPty } from '../../pty-hidden-delivery-gate'
-import { visibleRendererPtys } from '../delivery/visibility-state'
+import { isRendererViewShowingPty } from '../delivery/visibility-state'
 import { closeStartupQueryAuthorityForPty } from '../provider/registry'
 import type { RuntimePtySpawnState } from './spawn-state'
+import type { PtyRuntimeControllerDeps } from './controller-deps'
 
 // Why: a background runtime spawn has no renderer view until the user opens its tab, so nothing
 // answers CPR/DA1 unless main owns the PTY as hidden (terminal-query-authority: main answers iff
@@ -36,7 +37,7 @@ export function commitRuntimeSpawnHiddenDelivery(ctx: RuntimePtySpawnState): voi
     return
   }
   // Why: a view that mounted visible during spawn already unmarked; re-marking would drop its output.
-  if (visibleRendererPtys.has(id)) {
+  if (isRendererViewShowingPty(id)) {
     releaseRuntimeSpawnPreSpawnHiddenMark(ctx)
     ctx.deps.syncPtyBackgroundedDelivery?.(id, 'spawn')
     return
@@ -59,7 +60,15 @@ export function releaseRuntimeSpawnPreSpawnHiddenMark(ctx: RuntimePtySpawnState)
 }
 
 function markRuntimeSpawnHidden(ctx: RuntimePtySpawnState, id: string): void {
-  const transition = ctx.deps.transitionSpawnHiddenRendererPtyDeliveryState
+  hideRuntimeOwnedRendererDelivery(ctx.deps, id)
+}
+
+/** Main-held streams with no view drop renderer bytes until a pane reveals them. */
+export function hideRuntimeOwnedRendererDelivery(
+  deps: Pick<PtyRuntimeControllerDeps, 'transitionSpawnHiddenRendererPtyDeliveryState'>,
+  id: string
+): void {
+  const transition = deps.transitionSpawnHiddenRendererPtyDeliveryState
   if (!transition) {
     return
   }

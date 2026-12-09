@@ -98,12 +98,10 @@ export function registerDocPreviewGrantHandlers(): void {
       authorizeDocPreviewDirectory(grantId, relativePath)
   )
 
-  // Why no trusted-renderer check here: the sender is a preview guest rendering a workspace
-  // document, which is exactly the untrusted side. `reportDocPreviewLinkClick` is the gate — a
-  // live bound grant and a web URL — and it drops everything else silently.
-  ipcMain.on(DOC_PREVIEW_LINK_CLICK_CHANNEL, (event, url: unknown) => {
+  // Guest senders are untrusted; the policy checks a live bound grant and web URL.
+  ipcMain.on(DOC_PREVIEW_LINK_CLICK_CHANNEL, (event, url: unknown, modifiers?: unknown) => {
     if (typeof url === 'string') {
-      reportDocPreviewLinkClick(event.sender, url)
+      reportDocPreviewLinkClick(event.sender, url, modifiers)
     }
   })
 }

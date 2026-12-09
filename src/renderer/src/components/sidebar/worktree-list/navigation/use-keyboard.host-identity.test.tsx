@@ -14,10 +14,18 @@ vi.mock('@/lib/worktree-activation', () => ({
   activateAndRevealWorktree: (...args: unknown[]) => activateAndRevealWorktree(...args)
 }))
 
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: { keybindings: undefined }) => unknown) =>
-    selector({ keybindings: undefined })
-}))
+vi.mock('@/store', () => {
+  const state = {
+    keybindings: undefined,
+    worktreeNavHistory: [],
+    worktreeNavHistoryIndex: -1
+  }
+  return {
+    useAppStore: Object.assign((selector: (value: typeof state) => unknown) => selector(state), {
+      getState: () => state
+    })
+  }
+})
 
 const { useWorktreeListKeyboardNavigation } = await import('./use-keyboard')
 

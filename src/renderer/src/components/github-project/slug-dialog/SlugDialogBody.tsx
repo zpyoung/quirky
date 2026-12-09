@@ -14,6 +14,7 @@ import { LabelsEditor } from './LabelsEditor'
 import { AssigneesEditor } from './AssigneesEditor'
 import { CommentsList, NewCommentForm } from './Comments'
 import { translate } from '@/i18n/i18n'
+import { errorMessage } from '../../../../../shared/error-message'
 
 export function SlugDialogBody({
   projectOrigin,
@@ -100,42 +101,65 @@ export function SlugDialogBody({
   const [editingTitle, setEditingTitle] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
 
+  const [titleSaving, setTitleSaving] = useState(false)
+  const titleSaveInFlightRef = useRef(false)
+
   const commitTitle = useCallback(async () => {
-    const next = titleDraft.trim()
-    setEditingTitle(false)
-    if (!next || next === title) {
+    // Why: a click-away blur during an in-flight Enter save must not send a second patch.
+    if (titleSaveInFlightRef.current) {
       return
     }
+    const next = titleDraft.trim()
     // Why: without a row id we can't address the project item — the helper
     // would just return "Row not found" and toast-spam the user. The title
     // button is also disabled in this case (see render below).
-    if (!row) {
+    if (!next || next === title || !row) {
+      setEditingTitle(false)
       return
     }
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { title: next })
-    if (!res.ok) {
-      toast.error(res.error.message)
+    titleSaveInFlightRef.current = true
+    setTitleSaving(true)
+    try {
+      const res = await patchProjectIssueOrPr(cacheKey, row.id, { title: next })
+      if (res.ok) {
+        setEditingTitle(false)
+      } else {
+        toast.error(res.error.message)
+      }
+    } catch (err) {
+      toast.error(errorMessage(err))
     }
+    titleSaveInFlightRef.current = false
+    setTitleSaving(false)
   }, [titleDraft, title, patchProjectIssueOrPr, cacheKey, row])
 
   const [editingBody, setEditingBody] = useState(false)
   const [bodyDraft, setBodyDraft] = useState('')
+  const [bodySaving, setBodySaving] = useState(false)
   const body = details?.body ?? ''
   const commitBody = useCallback(async () => {
-    setEditingBody(false)
-    if (bodyDraft === body) {
-      return
-    }
     // Why: same reason as commitTitle — bail rather than ask the helper to
     // patch a missing row. The body button is also disabled when row is null.
-    if (!row) {
+    if (bodyDraft === body || !row) {
+      setEditingBody(false)
       return
     }
-    const res = await patchProjectIssueOrPr(cacheKey, row.id, { body: bodyDraft })
+    setBodySaving(true)
+    const res = await patchProjectIssueOrPr(cacheKey, row.id, { body: bodyDraft }).catch(
+      (err: unknown) => {
+        toast.error(errorMessage(err))
+        return null
+      }
+    )
+    setBodySaving(false)
+    if (!res) {
+      return
+    }
     if (!res.ok) {
       toast.error(res.error.message)
       return
     }
+    setEditingBody(false)
     setDetails((prev) => (prev ? { ...prev, body: bodyDraft } : prev))
   }, [bodyDraft, body, patchProjectIssueOrPr, cacheKey, row])
 
@@ -156,6 +180,8 @@ export function SlugDialogBody({
             {editingTitle ? (
               <Input
                 autoFocus
+                data-project-item-title-editor
+                readOnly={titleSaving}
                 value={titleDraft}
                 onChange={(e) => setTitleDraft(e.target.value)}
                 onBlur={() => void commitTitle()}
@@ -165,7 +191,9 @@ export function SlugDialogBody({
                     void commitTitle()
                   } else if (e.key === 'Escape') {
                     e.preventDefault()
-                    setEditingTitle(false)
+                    if (!titleSaving) {
+                      setEditingTitle(false)
+                    }
                   }
                 }}
                 className="mt-1 h-8"
@@ -281,18 +309,24 @@ export function SlugDialogBody({
                 <div className="flex flex-col gap-2">
                   <textarea
                     autoFocus
+                    disabled={bodySaving}
                     value={bodyDraft}
                     onChange={(e) => setBodyDraft(e.target.value)}
                     className="min-h-[140px] w-full rounded border border-border/50 bg-background p-2 text-sm"
                   />
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={() => void commitBody()}>
+                    <Button size="sm" disabled={bodySaving} onClick={() => void commitBody()}>
                       {translate(
                         'auto.components.github.project.slug.dialog.SlugDialogBody.e64f6c3eff',
                         'Save'
                       )}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditingBody(false)}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={bodySaving}
+                      onClick={() => setEditingBody(false)}
+                    >
                       {translate(
                         'auto.components.github.project.slug.dialog.SlugDialogBody.a91735d19f',
                         'Cancel'
@@ -342,7 +376,9 @@ export function SlugDialogBody({
                 host={host}
                 comments={details.comments}
                 sourceTarget={sourceTarget}
-                onChange={(next) => setDetails((d) => (d ? { ...d, comments: next } : d))}
+                onChange={(update) =>
+                  setDetails((d) => (d ? { ...d, comments: update(d.comments) } : d))
+                }
               />
               <NewCommentForm
                 owner={owner}

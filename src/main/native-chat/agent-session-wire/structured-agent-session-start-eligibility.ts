@@ -10,6 +10,8 @@ import { terminalOwnerRefusalMessage } from '../../../shared/agent-session-legac
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
 import { hostCanStartRecord } from './structured-agent-session-provider-support'
+import { attachParamsForRecord } from './structured-agent-session-conversation-open'
+import { restorableAgentSessionRelay } from '../../../shared/agent-session-record'
 import {
   structuredAgentSessionResumeOperationId,
   structuredAgentSessionResumeParams
@@ -43,11 +45,20 @@ export function structuredAgentSessionStartParams(
       'This execution host cannot resume the requested structured agent session.'
     )
   }
-  const params = structuredAgentSessionResumeParams(
-    record,
-    structuredAgentSessionResumeOperationId(context.now()),
-    context.sessions.get(sessionId)?.lastEndedChild
-  )
+  const operationId = structuredAgentSessionResumeOperationId(context.now())
+  const params =
+    !record.lease.unreconciled &&
+    record.lease.handoffStage === 'recovering' &&
+    restorableAgentSessionRelay(record)
+      ? attachParamsForRecord(record, {
+          clientOperationId: operationId,
+          expectedRuntimeFence: record.lease.runtimeFence
+        })
+      : structuredAgentSessionResumeParams(
+          record,
+          operationId,
+          context.sessions.get(sessionId)?.lastEndedChild
+        )
   if (!params) {
     return record.lease.unreconciled
       ? refusedStructuredAgentSessionStart(

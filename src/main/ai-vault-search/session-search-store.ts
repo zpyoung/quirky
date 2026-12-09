@@ -406,6 +406,24 @@ export class SessionSearchStore {
     }
   }
 
+  purgeClaudeTranscripts(sessionIds: string[], paths: string[]): void {
+    const sources = new Set(paths)
+    const rows = this.db
+      .prepare(
+        `SELECT files.path FROM files JOIN sessions ON sessions.id = files.session_row_id
+       WHERE sessions.agent = 'claude' AND sessions.session_id IN (SELECT value FROM json_each(?))`
+      )
+      .all(JSON.stringify(sessionIds))
+    for (const row of rows) {
+      if (typeof row.path === 'string') {
+        sources.add(row.path)
+      }
+    }
+    for (const path of sources) {
+      this.writer.removeFile(path)
+    }
+  }
+
   /** Cuts expired sessions loose at once, then reclaims their rows in resumable batches. */
   async purgeOlderThan(cutoffMs: number | null, signal?: AbortSignal): Promise<void> {
     try {

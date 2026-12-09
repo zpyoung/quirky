@@ -31,10 +31,6 @@ export abstract class QuirkyRuntimeWithHasTerminalsForWorktree extends QuirkyRun
     ...args: Parameters<ResolveWaiterMethods['rejectAllWaiters']>
   ): ReturnType<ResolveWaiterMethods['rejectAllWaiters']>
 
-  protected abstract rejectWaitersForHandle(
-    ...args: Parameters<ResolveWaiterMethods['rejectWaitersForHandle']>
-  ): ReturnType<ResolveWaiterMethods['rejectWaitersForHandle']>
-
   protected abstract rememberDetachedPreAllocatedLeaves(
     ...args: Parameters<BindPtyIncarnationHandleMethods['rememberDetachedPreAllocatedLeaves']>
   ): ReturnType<BindPtyIncarnationHandleMethods['rememberDetachedPreAllocatedLeaves']>
@@ -57,7 +53,7 @@ export abstract class QuirkyRuntimeWithHasTerminalsForWorktree extends QuirkyRun
 
   async hasTerminalsForWorktree(worktreeSelector: string): Promise<boolean> {
     const graphEpoch = this.captureReadyGraphEpoch()
-    const worktree = await this.resolveWorktreeSelector(worktreeSelector)
+    const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
     this.assertStableReadyGraph(graphEpoch)
     for (const leaf of this.leaves.values()) {
       if (leaf.worktreeId === worktree.id && leaf.ptyId) {
@@ -103,6 +99,11 @@ export abstract class QuirkyRuntimeWithHasTerminalsForWorktree extends QuirkyRun
     // Why: the rebuilt graph decides whether an incarnation survived; do not stale proven process identities before that comparison.
     this.rendererGraphEpoch += 1
     this.graphStatus = 'reloading'
+    for (const leaf of this.leaves.values()) {
+      if (leaf.ptyId) {
+        this.orchestrationMailboxPointerDelivery.markPointerPaneUnpublished(leaf.ptyId)
+      }
+    }
     const revision = this.graphReloadLifecycle.begin(windowId)
     this.setTerminalSideEffectConsumerAvailable(false)
     this.rememberDetachedPreAllocatedLeaves()
@@ -110,15 +111,6 @@ export abstract class QuirkyRuntimeWithHasTerminalsForWorktree extends QuirkyRun
     for (const [ptyId, retained] of this.handleByPtyIncarnation) {
       if (retained.incarnationId === null) {
         this.invalidatePtyIncarnationHandle(ptyId)
-      }
-    }
-    const retainedHandles = new Set([
-      ...this.handleByPtyId.values(),
-      ...[...this.handleByPtyIncarnation.values()].map((record) => record.handle)
-    ])
-    for (const handle of this.terminalWaiters.handles()) {
-      if (!retainedHandles.has(handle)) {
-        this.rejectWaitersForHandle(handle, 'terminal_handle_stale')
       }
     }
     this.handles.clear()

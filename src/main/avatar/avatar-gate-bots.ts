@@ -3,6 +3,8 @@ import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { BotSessionRole } from '../../shared/bots/bot-types'
 import type { AvatarTurnContext } from './avatar-gate-contract'
 
+export type BotGmailSendPlan = { recipient: string; details: string[]; send(): Promise<unknown> }
+
 /**
  * The gate's session registry for bots, and what a bot's verbs run against. Only sessions the bot
  * runtime launched with a bot's tool profile are listed, so no other session gets a bot role.
@@ -16,6 +18,7 @@ export type GateBotPort = {
   /** Whether the bot started this target, so steering it needs no hold. */
   ownsTarget(botId: string, target: AvatarTarget): boolean
   touchTarget(botId: string, target: AvatarTarget): void
+  prepareGmailSend?(role: BotSessionRole & { sessionId: string }, id: string): BotGmailSendPlan
   /** Runs a `bot_*` verb once the gate passed it. */
   run(verb: string, args: unknown, role: BotSessionRole & { sessionId: string }): Promise<unknown>
 }

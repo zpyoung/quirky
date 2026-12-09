@@ -280,6 +280,7 @@ describe('QuirkyRuntimeService', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This isolated recovery path reaches only the supplied planner and missing-terminal settlement methods.
     runtime.setOrchestrationDb({
       reconcileMissingWorkerTerminal: vi.fn(),
+      getDispatchContextById: () => undefined,
       listLegacyWorkerTerminalRecoveryRows: () => [
         {
           dispatch_id: 'dispatch-exited',

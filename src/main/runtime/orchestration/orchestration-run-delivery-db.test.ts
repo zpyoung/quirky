@@ -269,7 +269,7 @@ describe('OrchestrationDb Run state', () => {
       expect(d.getRun(parent.id)?.coordinator_handle).toBe('term_coord')
     })
 
-    it('binds creation to one pane and fences that pane when it creates another Run', () => {
+    it('keeps existing Run authority when the same pane creates another Run', () => {
       const d = createDb()
       const first = d.createRun({
         objective: 'First objective',
@@ -286,10 +286,19 @@ describe('OrchestrationDb Run state', () => {
         coordinatorHandle: 'term_second',
         coordinatorPaneKey: 'tab_b:11111111-1111-4111-8111-111111111111'
       })
-      expect(d.getRun(first.id)).toMatchObject({
-        coordinator_handle: null,
-        coordinator_pane_key: null,
-        consumer_generation: 2
+      expect(
+        d.getCoordinatedRun(
+          {
+            terminalHandle: 'term_second',
+            paneKey: 'tab_b:11111111-1111-4111-8111-111111111111',
+            quirkySessionId: null
+          },
+          first.id
+        )
+      ).toMatchObject({
+        coordinator_handle: 'term_first',
+        coordinator_pane_key: 'tab_a:11111111-1111-4111-8111-111111111111',
+        consumer_generation: 1
       })
       expect(d.getCurrentRunForPane('tab_b:11111111-1111-4111-8111-111111111111')?.id).toBe(
         second.id
