@@ -19,11 +19,15 @@ export type SettingsRenderContext = {
   view: SettingsViewModel
 }
 
-/** Name of the remote host Settings is scoped to, or null when scoped to this computer. */
-export function getSettingsHostServerName(model: LoadedSettingsStoreModel): string | null {
+export function getSettingsHostServerName(
+  model: Pick<LoadedSettingsStoreModel, 'settingsHostScope' | 'runtimeEnvironments'>
+): string | null {
   const { target } = model.settingsHostScope
-  return target.kind === 'environment'
-    ? (model.runtimeEnvironments.find((entry) => entry.id === target.environmentId)?.name ??
-        translate('components.settings.hostScope.fallbackServerName', 'this server'))
-    : null
+  if (target.kind !== 'environment') {
+    return null
+  }
+  return (
+    model.runtimeEnvironments.find((entry) => entry.id === target.environmentId)?.name ??
+    translate('components.settings.notifications.server.fallbackHost', 'this server')
+  )
 }

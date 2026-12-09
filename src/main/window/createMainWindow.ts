@@ -89,8 +89,9 @@ export function createMainWindow(
 
   const settings = store?.getSettings()
   browserManager.setDictationShortcutForwardingPredicate(() => {
-    // Why: webview guests expose no safe transcript insertion target; let Cmd/Ctrl+E reach the page instead of dropping dictation text.
-    return false
+    const voice = store?.getSettings().voice
+    // Guests forward only keydown, so Hold's release can't reach the renderer; the page keeps the key then.
+    return voice?.enabled === true && voice.dictationMode !== 'hold'
   })
   const blur = settings?.windowBackgroundBlur ?? false
   // Why: only Windows acrylic is ever visible; macOS vibrancy+transparent sat behind our opaque background yet

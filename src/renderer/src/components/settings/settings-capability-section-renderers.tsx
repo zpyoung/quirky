@@ -4,7 +4,7 @@ import { ComputerUsePane } from './ComputerUsePane'
 import { LinearAgentSkillPane } from './LinearAgentSkillPane'
 import { OrchestrationPane } from './OrchestrationPane'
 import { PeersPane } from './PeersPane'
-import { VoicePane } from './VoicePane'
+import { VoicePane } from './voice/VoicePane'
 import { SettingsSection } from './SettingsSection'
 import { SettingsHostScopeUnavailableNotice } from './SettingsHostScopePicker'
 import { LOCAL_SETTINGS_HOST_SCOPE } from './settings-host-scope'
@@ -148,7 +148,7 @@ export function renderLinearSettingsSection(
 export function renderDesktopCapabilitySettingsSections(
   context: SettingsRenderContext
 ): React.JSX.Element | null {
-  const { model, navigation, view } = context
+  const { interactions, model, navigation, view } = context
   const serverName = getSettingsHostServerName(model)
   return model.showDesktopOnlySettings ? (
     <>
@@ -170,19 +170,24 @@ export function renderDesktopCapabilitySettingsSections(
         description={
           serverName === null
             ? translate(
-                'auto.components.settings.Settings.eb1176a14e',
-                'Local speech-to-text dictation with on-device models.'
+                'components.settings.voice.pageDescription',
+                'Talk instead of typing in any pane.'
               )
             : translate(
                 'components.settings.voice.localOnlyNotice',
-                'Local speech-to-text dictation with on-device models. These settings apply to this computer only; {{host}} keeps its own.',
+                'Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own.',
                 { host: serverName }
               )
         }
         searchEntries={navigation.getSectionSearchEntries('voice')}
+        bodyClassName="rounded-none border-0 bg-transparent p-0 shadow-none"
       >
         {view.isSectionMounted('voice') ? (
-          <VoicePane settings={model.settings} updateSettings={model.updateSettings} />
+          <VoicePane
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+            writeSourceControlAiSettings={interactions.writeSourceControlAiSettingsOrThrow}
+          />
         ) : null}
       </SettingsSection>
     </>

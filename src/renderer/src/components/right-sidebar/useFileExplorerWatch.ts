@@ -195,6 +195,15 @@ export function useFileExplorerWatch({
     let disposed = false
 
     const handleFsChanged = (payload: FsChangedPayload): void => {
+      if (
+        payload.watchStillDown &&
+        (disposed ||
+          payload.events.length === 0 ||
+          payload.connectionId ||
+          getFileExplorerOperationOwner(currentWorktreeId).kind !== 'local')
+      ) {
+        return
+      }
       if (disposed) {
         if (
           normalizeRuntimePathForComparison(payload.worktreePath) ===

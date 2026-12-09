@@ -350,6 +350,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./handlers/agent-models.js')).AGENT_MODEL_HANDLERS
   },
   {
+    name: 'agent-send-wait',
+    keys: ['agent send', 'agent wait'],
+    load: async () => (await import('./handlers/agent-send-wait.js')).AGENT_SEND_WAIT_HANDLERS
+  },
+  {
     name: 'profile-state',
     keys: ['profile state exports', 'profile state rollback'],
     load: async () => (await import('./handlers/profile-state.js')).PROFILE_STATE_HANDLERS

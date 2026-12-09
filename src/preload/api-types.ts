@@ -73,7 +73,7 @@ type ImportFromOrcaApi = {
   run: (args: { mode: ImportFromOrcaMode }) => Promise<ImportReport>
 }
 import type { ShellApi } from './api/shell-api'
-import type { SpeechApi } from './api/speech-api'
+import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh-api'
 import type { PlainSshTerminalApi } from './api/plain-ssh-terminal-bridge'
 import type { LegacyRelayBridgeApi } from './api/legacy-relay-bridge-api'

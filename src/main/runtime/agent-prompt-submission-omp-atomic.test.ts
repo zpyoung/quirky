@@ -254,7 +254,7 @@ describe('OMP agent prompt submission', () => {
       })
     ).resolves.toMatchObject({
       prompt: {
-        stages: ['input_accepted'],
+        stages: ['input_accepted', 'turn_started'],
         baselineWorkingSequence: 0
       }
     })

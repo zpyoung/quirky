@@ -27,7 +27,6 @@ vi.mock('./serve-quirkyd-launch', async (importOriginal) => ({
 }))
 
 import { serveQuirkyApp } from './launch'
-import { speechRecognizerPackageName } from '../../shared/speech-recognizer-package'
 
 class FakeChildProcess extends EventEmitter {
   stdout = new EventEmitter()
@@ -103,13 +102,17 @@ describe('quirky serve host selection', () => {
 
   // #30100: the slot carries no browser client, so quirkyd must be handed the app's.
   it("serves on quirkyd by default, handing it the app's browser client", async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.spyOn(process, 'arch', 'get').mockReturnValue('arm64')
     const appRoot = await mkdtemp(join(tmpdir(), 'quirky-serve-quirkyd-web-'))
     try {
       await mkdir(join(appRoot, 'out', 'web'), { recursive: true })
       await writeFile(join(appRoot, 'out', 'web', 'web-index.html'), '<html></html>')
-      const recognizer = speechRecognizerPackageName(process.platform, process.arch)
-      await mkdir(join(appRoot, 'node_modules', recognizer), { recursive: true })
-      await writeFile(join(appRoot, 'node_modules', recognizer, 'sherpa-onnx.node'), '')
+      const nativeEngine = '@transcribe-cpp/darwin-arm64-metal'
+      await mkdir(join(appRoot, 'node_modules', 'transcribe-cpp'), { recursive: true })
+      await writeFile(join(appRoot, 'node_modules', 'transcribe-cpp', 'package.json'), '{}')
+      await mkdir(join(appRoot, 'node_modules', nativeEngine), { recursive: true })
+      await writeFile(join(appRoot, 'node_modules', nativeEngine, 'contract.json'), '{}')
       process.env.QUIRKY_SERVE_SUPERVISOR_APP_ROOT = appRoot
       const selection = {
         kind: 'quirkyd',
@@ -128,7 +131,7 @@ describe('quirky serve host selection', () => {
         expect.not.objectContaining({ ELECTRON_RUN_AS_NODE: expect.anything() }),
         join(appRoot, 'out', 'web'),
         // #31174: and the app's speech recognizer.
-        process.platform === 'win32' ? undefined : join(appRoot, 'node_modules', recognizer)
+        join(appRoot, 'node_modules')
       )
       expect(spawnMock).not.toHaveBeenCalled()
       expect(stderr.join('')).toContain('[serve] running on quirkyd 1')

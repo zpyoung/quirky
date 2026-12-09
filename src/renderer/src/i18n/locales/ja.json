@@ -1,4 +1,26 @@
 {
+  "agentCliUpdate": {
+    "title": "Agent CLI の更新",
+    "updating": "Agent CLI を更新中",
+    "updatingAgent": "{{agent}} を更新中…",
+    "thisComputer": "このコンピューター",
+    "offline": "オフライン",
+    "none": "利用可能な Agent CLI の更新はありません。",
+    "update": "更新",
+    "running": "更新中…",
+    "retry": "再試行",
+    "instructions": "手順",
+    "copy": "コピー",
+    "copyFailed": "更新コマンドをコピーできませんでした。",
+    "timedOut": "制限時間内に更新が完了しませんでした。",
+    "unverified": "更新後のバージョンを確認できませんでした。",
+    "busy": "このホストでは別の CLI を更新中です。",
+    "unavailable": "ここではこの CLI を更新できなくなりました。インストールを確認してください。",
+    "failed": "CLI の更新を完了できませんでした。",
+    "updated": "{{host}} の {{agent}} は最新です",
+    "updatedVersion": "{{host}} の {{agent}} を更新しました",
+    "failedOnHost": "{{host}} の {{agent}} の更新が完了しませんでした"
+  },
   "scmBranch": {
     "changing": "ブランチを切り替え中…",
     "create": "ブランチ {{branch}} を作成",
@@ -7828,23 +7850,23 @@
           "d3756cf5bc": "無効"
         },
         "OpenAiTranscriptionKeyDialog": {
-          "fa83512e48": "キーの保存",
-          "07b26f2742": "クリアキー",
           "d246b2bdb3": "ローカルランタイムキーは、利用可能な場合は Electron 暗号化ストレージを使用して ~/.quirky に保存されます。",
           "c3380e4ca5": "sk-...",
           "2f797018f0": "APIキーが設定されました",
-          "16015322f9": "APIキー",
           "07ed3e512e": "音声は、OpenAI 音声モデルが選択されている場合にのみ OpenAI に送信されます。",
-          "439e91879e": "OpenAI 文字起こし"
+          "bce1b6d18a": "キーの保存",
+          "be6c3f2eba": "クリアキー",
+          "bf1ff9c891": "OpenAI 文字起こし",
+          "c3dfb3840e": "APIキー"
         },
         "OpenAiTranscriptionSettingsRow": {
           "85c589cd61": "APIキーを追加",
           "ae2df8f511": "OpenAI APIキーの切断",
           "a622bc3b37": "キーを交換する",
           "3b0ab3fc0b": "接続済み",
-          "27e0cb656d": "OpenAI 文字起こし",
           "893790e13b": "クラウド音声テキスト変換モデルを選択する前に、OpenAI API キーを追加します。",
-          "b59b9b2b51": "クラウド音声テキスト変換モデル用に構成された API キー。"
+          "b59b9b2b51": "クラウド音声テキスト変換モデル用に構成された API キー。",
+          "ff28e99b54": "OpenAI 文字起こし"
         },
         "OpenInMenuSetting": {
           "03b00b1f64": "カスタムアプリ",
@@ -9018,33 +9040,25 @@
         },
         "VoicePane": {
           "68de13f72c": "モデルの削除に失敗しました。",
-          "1ba81c0ff0": "推奨",
           "cfde55c7b0": "モデルのダウンロードに失敗しました。",
-          "43fd4f454b": "音声モデル",
           "ba4a900d1d": "ディクテーションモード",
-          "0121960365": "音声ディクテーションを有効にする",
           "62d2a84d31": "OpenAI APIキーのクリアに失敗しました",
           "37aba8bb63": "OpenAI APIキーがクリアされました",
           "8572bbb537": "OpenAI APIキーの保存に失敗しました",
           "506df81ba6": "OpenAI API キーが保存されました",
           "91980ce124": "{{value0}} MB",
           "61a16c8141": "抽出中…",
-          "b6536a1d12": "抽出する",
-          "8f4d2a51d7": "オフライン",
-          "d504ab05f0": "ストリーミング",
-          "fbe5990716": "モデルの選択",
-          "e24f7d43d2": "音声モデルを選択します。ローカルモデルはオフラインで実行されます。クラウドモデルには API キーが必要です。",
           "174da92062": "ホールド",
           "118b3c2dee": "トグル",
-          "901985625d": "トグル",
           "ad5d036ecc": "マイクの許可を要求できませんでした。音声ディクテーションが有効になっていませんでした。",
           "f9a9cf6928": "音声ディクテーションを有効にする前に、マイクの許可が必要です。",
           "1eac933202": "macOS のプライバシーとセキュリティを開きました。アクセスを許可した後、ディクテーションを再度有効にします。",
           "cd9fe37556": "マイクの許可が与えられました",
           "6fa734ed95": "{{value0}} を削除",
           "openAiKeyName": "OpenAI 転写キー",
-          "dictationShortcutDescription": "{{shortcut}} を押すと、フォーカスされているペインにテキストを音声入力できます。",
-          "dictationModesDescription": "トグル: {{shortcut}} を1回押すと開始し、もう一度押すと停止します。ホールド: {{shortcut}} を押している間、音声入力します。"
+          "c5ea32143e": "音声モデル",
+          "dictationModeAuto": "自動",
+          "speechGpuLabel": "GPU を使用"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "{{value0}} を削除",
@@ -10868,26 +10882,49 @@
               "080202facb": "モデル",
               "7640ed9848": "声",
               "56defcd6c3": "ディクテーションに使用するローカルまたはクラウドの音声テキスト変換モデルを選択します。",
-              "7e62cd7c41": "音声モデル",
               "931b1a9e53": "押して話をする",
               "064a9bd94a": "所有",
               "6fa48bcd41": "トグル",
               "d86f5600da": "モード",
               "089d31a45b": "口述筆記",
               "748b33e531": "ディクテーション動作を切り替えたり、押し続けたりします。",
-              "6a3abb4338": "ディクテーションモード",
               "e360027a65": "マイクロフォン",
               "698376a38d": "音声ディクテーション機能のマスター切り替え。",
-              "20574cbc72": "音声ディクテーションを有効にする",
               "322d457a0d": "転写",
               "dcc7846641": "クラウド音声テキスト変換モデルに使用される OpenAI API キーを構成します。",
-              "ebfd0b32e5": "OpenAI 文字起こし",
               "microphoneTitle": "マイクロフォン",
               "microphoneDescription": "音声ディクテーションが使用する入力デバイスを選択します。",
               "micInput": "入力",
               "micDevice": "デバイス",
               "micAirpods": "エアポッド",
-              "micDefault": "システムのデフォルト"
+              "micDefault": "システムのデフォルト",
+              "7f5a2416a6": "音声モデル",
+              "9d83747eae": "音声入力の言語",
+              "c7a7eaa0da": "フィラーを削除",
+              "cleanupDescription": "テキストが入力される前に、Agent で句読点、数字、口頭での訂正を修正します。",
+              "cleanupKeyword": "訂正語",
+              "cleanupScratchKeyword": "取り消し",
+              "d0c230c061": "ディクテーションモード",
+              "dictationLanguageDescription": "話す言語を音声モデルに伝えます。",
+              "dictationLanguageKeyword": "言語",
+              "dictationTitle": "音声入力",
+              "ffaa3efe7c": "OpenAI 文字起こし",
+              "fillerWordsDescription": "「えーと」「うーん」などのつなぎ言葉を音声入力のテキストから取り除きます。",
+              "fillerWordsKeyword": "フィラー",
+              "gpuKeyword": "グラフィックカード",
+              "keepLoadedTitle": "モデルを読み込んだままにする",
+              "modelMemoryKeyword": "メモリ",
+              "modelUnloadDescription": "ローカル音声モデルをメモリから解放するタイミングを選びます。",
+              "modelUnloadKeyword": "解放",
+              "shortcutDescription": "音声入力を開始するキー。",
+              "shortcutKeyword": "キーボード",
+              "shortcutTitle": "ショートカット",
+              "silenceStopDescription": "話すのをやめた後、音声入力が聞き取りを続ける時間を選びます。",
+              "silenceStopKeyword": "無音",
+              "silenceStopTitle": "無音で停止",
+              "vocabularyDescription": "音声入力が自分の書き方で表記する名前やコード用語。個人用またはリポジトリ用。",
+              "vocabularyKeyword": "辞書",
+              "vocabularyTitle": "語彙"
             }
           }
         },
@@ -11925,7 +11962,6 @@
           "systemDefault": "システムのデフォルト",
           "unavailable": "利用不可",
           "label": "マイクロフォン",
-          "description": "音声ディクテーションに使用される入力デバイス。システムのデフォルトは OS のマイク設定に従います。",
           "accessHint": "リスト入力デバイスへのマイクのアクセスを許可します。",
           "allowAccess": "アクセスを許可する",
           "noMicrophoneFound": "マイクが見つかりませんでした。 1 つ接続してから、再試行してください。",
@@ -12516,6 +12552,10 @@
           "tailscale": "Tailscale · {{address}}",
           "lan": "ローカルネットワーク · {{address}}",
           "loopback": "このコンピューター · {{address}}"
+        },
+        "SettingsSearchableSelect": {
+          "noMatches": "一致する項目がありません。",
+          "searchLanguages": "言語を検索…"
         }
       },
       "right": {
@@ -15955,21 +15995,41 @@
       "dictation": {
         "DictationController": {
           "de136f1199": "音声エラー: {{value0}}",
-          "7afff43472": "ディクテーションは終了しましたが、テキストフィールドにフォーカスがありませんでした。",
           "55127a3706": "ディクテーションが失敗しました: {{value0}}",
           "bb7f599ee7": "設定を開く",
           "2d5b9fabf9": "マイクへのアクセスが拒否されました。システム設定でアクセスを許可し、Quirky を再起動。",
           "5d2c3e7ae3": "音声が検出されませんでした。",
           "micFallback": "選択したマイクが使用できません。システムのデフォルトを使用します。",
-          "micDisconnected": "マイクが接続されていません。ディクテーションが停止しました。"
+          "micDisconnected": "マイクが接続されていません。ディクテーションが停止しました。",
+          "cloudLimitReached": "クラウドの10分の上限に達したため、ディクテーションが停止しました。",
+          "disabled": "音声ディクテーションは無効です。設定 > 音声 で有効にしてください。",
+          "modelNeedsUpdate": "音声モデルを引き続き使うには更新が必要です。設定 > 音声 で高速版に更新してください。",
+          "noModel": "音声モデルが選択されていません。設定 > 音声 からダウンロードしてください。",
+          "notReady": "音声モデルの準備ができていません。設定 > 音声 からダウンロードしてください。",
+          "retryUnmatched": "再試行で入力済みの語句を特定できなかったため、すべて挿入しました。",
+          "unknownModel": "選択したモデルは使用できなくなりました。設定 > 音声 で別のモデルを選択してください。"
         },
         "DictationIndicator": {
-          "335e1bc6cb": "ディクテーションを停止する",
-          "7f3660a7ba": "マイクを起動中…",
-          "f082d0cb9d": "処理中…",
-          "3de5a129e7": "聞き取り中",
           "4977162383": "音量が大きすぎます",
-          "25f2b7a6a5": "発話中"
+          "cancel": "キャンセル",
+          "entersWhenLanded": "テキストの入力後に Enter を押します",
+          "finish": "完了",
+          "finishing": "仕上げ中…",
+          "listening": "聞き取り中…",
+          "oneMinuteLeft": "残り1分です。",
+          "sendsWhenLanded": "テキストの入力後に送信します"
+        },
+        "DictationPillFailure": {
+          "discard": "録音を破棄",
+          "modelFailed": "音声モデルを読み込めません。",
+          "openSettings": "設定を開く",
+          "retry": "再試行",
+          "transcribeFailed": "文字起こしに失敗。録音は保持しました。"
+        },
+        "dictation-transcript-delivery": {
+          "copiedAfterFailedInsert": "音声入力を挿入できなかったため、クリップボードにコピーしました。",
+          "copiedWithoutTarget": "テキストフィールドにフォーカスがなかったため、音声入力をクリップボードにコピーしました。",
+          "lost": "音声入力を挿入もコピーもできませんでした。"
         }
       },
       "dashboard": {
@@ -18952,9 +19012,6 @@
         "navDescription": "チャットが相談やディベートに使える名前付きモデルです。",
         "namePlaceholder": "レビュアー"
       },
-      "voice": {
-        "localOnlyNotice": "オンデバイスモデルによるローカル音声入力です。この設定はこのコンピュータにのみ適用され、{{host}} は独自の設定を保持します。"
-      },
       "hostScope": {
         "fallbackServerName": "このサーバー",
         "loadFailed": "このホストの設定を読み込めませんでした。"
@@ -18965,6 +19022,211 @@
         "loadFailed": "{{host}} からこの設定を読み込めませんでした。",
         "loading": "{{host}} から読み込み中…",
         "gitUsernamePrefix": "{{host}} に設定されている Git ユーザー名を使用します。"
+      },
+      "notifications": {
+        "server": {
+          "fallbackHost": "このサーバー"
+        }
+      },
+      "voice": {
+        "advanced": {
+          "title": "詳細設定"
+        },
+        "cleanup": {
+          "agent": "Agent とモデル",
+          "agentDescription": "このコンピュータ上で実行されます。小さく高速なモデルを使うと待ち時間が短くなります。",
+          "anAgent": "AI Agent",
+          "consent": {
+            "cancel": "キャンセル",
+            "confirm": "オンにする",
+            "description": "音声入力のたびに、Quirky はテキストを {{agent}} に送信し、入力される前に整えます。",
+            "goesToAgent": "このコンピュータの {{agent}} がプロンプトを送信するよう設定されている送信先。",
+            "goesToKnown": "{{company}}（このコンピュータの {{agent}} 経由）。{{plan}} プランの使用量に含まれます。",
+            "goesToLabel": "送信先",
+            "history": "Agent が文字起こしを自身の履歴に保存する場合があります。",
+            "notSent": "音声、ファイル、画面に表示されている内容。",
+            "notSentLabel": "送信されないもの",
+            "sent": "音声入力したテキスト、登録した語彙、指示。",
+            "sentLabel": "送信されるもの",
+            "title": "AI クリーンアップをオンにしますか?",
+            "wait": "テキストは数秒遅れて入力されます。",
+            "waitLabel": "待ち時間"
+          },
+          "correctionWord": "訂正ワード",
+          "correctionWordDescription": "直前に言ったことを取り消すときに言います: 「4 時に、{{word}}、5 時に」。",
+          "correctionWordOff": "なし",
+          "description": "テキストが入力される前に、句読点、数字、口頭での言い直しを修正します。{{agent}} に送信するのはテキストのみで、音声は送信しません。",
+          "instructions": {
+            "builtIn": "組み込み: 句読点、数字、言い直しを修正します。言い回しはそのまま残します。",
+            "cancel": "キャンセル",
+            "custom": "独自の指示を使用します。",
+            "edit": "編集",
+            "emptyHint": "組み込みの指示を使う場合は空欄のままにしてください。",
+            "label": "指示",
+            "reset": "リセット",
+            "save": "保存"
+          },
+          "label": "AI クリーンアップ",
+          "noAgent": "AI クリーンアップを実行できる Agent がありません。以下から選択してください。",
+          "saveFailed": "AI クリーンアップを保存できませんでした。",
+          "title": "クリーンアップ",
+          "recipeDescription": "音声入力されたテキストの句読点、数字、言い直しを整えます。"
+        },
+        "dictation": {
+          "downloading": "{{model}} のダウンロードが終わると使えます。",
+          "label": "音声入力",
+          "needsUpdate": "音声入力を続けるには、下で {{model}} を更新してください。",
+          "noModel": "下の音声モデルをダウンロードして始めましょう。このコンピューター上で動くので、音声は外に出ません。",
+          "off": "オンにすると、どのペインでも {{shortcut}} で音声入力できます。",
+          "ready": "どのペインでも {{shortcut}} を押します。"
+        },
+        "dictationLanguage": {
+          "alwaysUses": "話す言語。{{model}} は常に{{language}}を使います。",
+          "auto": "自動検出",
+          "detectsItself": "話す言語。{{model}} は自動で判別します。",
+          "rated": "話す言語。品質はこの言語で評価されます。",
+          "unsupported": "{{model}} は{{language}}に対応していないため、言語を自動で判定します。"
+        },
+        "fillerWords": {
+          "0134406785": "フィラーを削除",
+          "short": "「えーと」「うーん」を取り除きます。"
+        },
+        "gpu": {
+          "description": "音声入力でコンピューターがフリーズする場合はオフにしてください。"
+        },
+        "input": {
+          "changeShortcut": "変更",
+          "description": "選ばない限り、システムの設定に従います。",
+          "missing": "{{microphone}} が接続されていません。戻るまでシステムの既定を使います。",
+          "shortcut": "ショートカット",
+          "title": "入力"
+        },
+        "keepLoaded": {
+          "always": "常に",
+          "description": "読み込まれている間は、音声入力がすぐに始まります。",
+          "label": "モデルを読み込んだままにする",
+          "never": "しない"
+        },
+        "language": {
+          "title": "言語"
+        },
+        "localOnlyNotice": "どのペインでも、入力する代わりに話せます。これらの設定はこのコンピュータにのみ適用され、{{host}} は独自の設定を保持します。",
+        "micTest": {
+          "afterCleanup": "クリーンアップ後 · {{agent}}、{{model}} · {{seconds}} 秒",
+          "cleaningUp": "クリーンアップ中…",
+          "cleanupFailed": "クリーンアップに失敗しました: {{reason}}",
+          "cleanupOff": "AI クリーンアップはオフです。",
+          "cleanupTimedOut": "クリーンアップに時間がかかりすぎました。",
+          "heardFailed": "{{model}} は録音を文字起こしできませんでした。",
+          "heardLabel": "{{model}} の認識結果",
+          "heardNothing": "言葉は認識されませんでした。もう少し大きな声で話してください。",
+          "hint": "いつも音声入力するように一文話してください。",
+          "levelGood": "音量は良好です",
+          "levelQuiet": "音量がとても小さいです。マイクを確認するか、近づいてください。",
+          "listening": "{{model}} も聞き取っています…",
+          "playAgain": "もう一度再生",
+          "playing": "再生中 {{elapsed}}",
+          "recording": "録音中 {{elapsed}} / {{limit}}",
+          "skip": "スキップ",
+          "stop": "停止",
+          "test": "テスト",
+          "testAgain": "もう一度テスト",
+          "tryCleanup": "クリーンアップを試す"
+        },
+        "mode": {
+          "auto": "{{shortcut}} をタップして開始・停止、または話す間押し続けます。",
+          "hold": "{{shortcut}} を押している間だけ話します。",
+          "label": "モード",
+          "toggle": "{{shortcut}} を押して開始、もう一度押して停止します。"
+        },
+        "modelUnload": {
+          "cloud": "クラウドモデルはプロバイダーのサーバーで動くため、ここには何も読み込まれません。"
+        },
+        "models": {
+          "about": {
+            "nemotron": "アラビア語、ヒンディー語、日本語を含む {{languages}} 言語。",
+            "parakeetUnifiedEn": "英語のみ。話すそばから文字が表示されます。",
+            "parakeetV2": "高速。英語専用で、英語では最も正確です。",
+            "parakeetV3": "高速。ヨーロッパの {{languages}} 言語。",
+            "senseVoice": "高速。中国語、日本語、韓国語向け。",
+            "whisperTiny": "最小のダウンロード。音声入力のお試しに。",
+            "whisperTurbo": "最多の約 100 言語。GPU がないと低速です。"
+          },
+          "cloud": "クラウド",
+          "columnModel": "モデル",
+          "columnQuality": "品質",
+          "columnSize": "サイズ",
+          "delete": "削除",
+          "download": "ダウンロード",
+          "downloadingProgress": "ダウンロード中、{{done}} / {{total}} MB（{{percent}}%）",
+          "inUse": "使用中",
+          "local": "このコンピューター",
+          "needsUpdate": "高速エンジン用に一度だけダウンロードが必要です。",
+          "recommended": "おすすめ",
+          "retired": "提供終了。削除すると空き容量が増えます。",
+          "sendsToCompatible": "音声を設定したサービスに送信します。",
+          "sendsToOpenAi": "音声を OpenAI に送信します。",
+          "setUpCloud": "設定",
+          "use": "使用",
+          "where": "モデルの実行場所"
+        },
+        "openAiCompatible": {
+          "apiKey": "APIキー",
+          "baseUrl": "ベース URL",
+          "baseUrlPlaceholder": "https://api.groq.com/openai/v1",
+          "description": "音声は、OpenAI 互換モデルが選択されている間だけこのサービスに送信されます。Groq、Mistral、OpenAI、ローカルサーバーで動作します。",
+          "edit": "編集",
+          "keyOptional": "ローカルサーバーでは任意",
+          "keySaved": "保存済みのキーを保持",
+          "model": "モデル",
+          "modelPlaceholder": "whisper-large-v3-turbo",
+          "removeLabel": "OpenAI 互換プロバイダーを削除",
+          "rowConfigured": "OpenAI 互換モデルのベース URL とモデルを保存済みです。",
+          "rowMissing": "OpenAI 互換モデルを選択する前に、ベース URL とモデルを追加してください。",
+          "save": "保存",
+          "setUp": "セットアップ",
+          "title": "OpenAI 互換プロバイダー",
+          "updateFailed": "プロバイダーを更新できませんでした"
+        },
+        "pageDescription": "どのペインでも、入力の代わりに話せます。",
+        "quality": {
+          "excellent": "非常に優秀",
+          "fair": "まずまず",
+          "good": "良い",
+          "poor": "低い",
+          "unmeasured": "未測定",
+          "unsupported": "お使いの言語に非対応",
+          "veryGood": "とても良い"
+        },
+        "setup": {
+          "savedMicrophone": "選択したマイク"
+        },
+        "silenceStop": {
+          "label": "無音で停止",
+          "off": "オフ",
+          "short": "話し終えると音声入力を終了します。"
+        },
+        "vocabulary": {
+          "add": "追加",
+          "description": "名前やコード用語を自分の書き方で入力します。モデルが繰り返し聞き間違える場合は、聞き取られる言い方も追加してください。",
+          "heardAs": "聞き取られ方（任意）",
+          "heardAsChip": "← {{heardAs}}",
+          "heardAsLabel": "聞き取られ方",
+          "personal": "個人 · {{total}}",
+          "personalScope": "すべてのリポジトリで使います。",
+          "remove": "{{term}} を削除",
+          "repo": "{{repo}} · {{total}}",
+          "repoNameHint": "リポジトリ名をヒントとして使う",
+          "repoNameHintDescription": "リポジトリ名を認識しやすくします。",
+          "repoSaveFailed": "リポジトリの用語を保存できませんでした。このリポジトリのホストで Quirky の更新が必要かもしれません。",
+          "repoScope": "{{repo}} で音声入力するときだけ使います。",
+          "scope": "用語の対象",
+          "term": "単語またはフレーズ",
+          "title": "語彙"
+        },
+        "words": {
+          "title": "単語"
+        }
       }
     },
     "agentChildRow": {
@@ -19186,6 +19448,18 @@
         "peerWaiting": "{{agent}} は 1 件のピアを待っています",
         "peersWaiting": "{{agent}} は {{n}} 件のピアを待っています"
       }
+    },
+    "dictation": {
+      "DictationIndicator": {
+        "cleaningUp": "クリーンアップ中…",
+        "skipCleanup": "整形をスキップ"
+      },
+      "cleanupNotice": {
+        "dismiss": "閉じる",
+        "failed": "クリーンアップに失敗しました。聞き取ったまま挿入しました。",
+        "timedOut": "クリーンアップに時間がかかりすぎました。聞き取ったまま挿入しました。"
+      },
+      "stoppedAfterSilenceSeconds": "{{seconds}} 秒間無音だったため停止しました"
     }
   },
   "dashboardPopout": {
@@ -19485,16 +19759,17 @@
       "enableError": "チャットモードを有効にできませんでした。"
     },
     "voice": {
-      "demoPrompt": "特殊なケースについてはこの差分を確認し、見つかったものについてはテストを追加してください。",
-      "startDictation": "ディクテーションを開始する",
-      "agentPromptTitle": "Agent プロンプト",
-      "listening": "リスニング…",
       "focusPaneInstruction": "ターミナル、エディター、または Agent のプロンプトにフォーカスして、 を押します。",
       "startInstruction": "音声ディクテーションを開始します。プレス",
       "stopInstruction": "再び停止します。",
       "unassignedInstruction": "フォーカスされたペインで音声ディクテーションを開始する前に、ディクテーションショートカットを割り当てます。",
       "settingsInstruction": "いつでもモデル、ディクテーションモード、ショートカットを変更できます。",
-      "settingsLink": "設定→音声"
+      "settingsLink": "設定→音声",
+      "demoFirstPhrase": "小さい画面でチェックアウトボタンがフッターに重なっています。",
+      "demoReply": "フッターに決済バッジを追加しました。",
+      "demoSecondPhrase": "テストも追加できる？",
+      "demoTabTitle": "チェックアウトのフッター",
+      "demoUserPrompt": "決済バッジを追加して"
     },
     "sessionSearch": {
       "ageHours": "2時間前",
@@ -20270,5 +20545,25 @@
   },
   "chatProvider": {
     "tabTitle": "チャット"
+  },
+  "speechModelUpdate": {
+    "cancel": "キャンセル",
+    "pill": {
+      "cancelDownload": "ダウンロードをキャンセル",
+      "deleteFailed": "{{model}} を削除できませんでした。",
+      "deleteOld": "古いモデルを削除",
+      "dismiss": "閉じる",
+      "downloading": "音声入力を準備中",
+      "downloadingTooltip": "{{done}} / {{size}} MB",
+      "failed": "ダウンロードが停止しました。接続を確認してください。",
+      "install": "インストール",
+      "installTooltip": "1 回のみのダウンロード · {{size}} MB",
+      "ready": "音声入力の準備ができました。<kbd></kbd> を押してください",
+      "readyNoShortcut": "音声入力の準備ができました。",
+      "retiredNotice": "音声入力はより高速な音声モデルに移行しました",
+      "tryAgain": "再試行",
+      "updateNotice": "より高速な音声入力をインストールできます"
+    },
+    "update": "更新"
   }
 }

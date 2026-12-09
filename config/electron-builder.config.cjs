@@ -20,9 +20,12 @@ const {
   assertPackagedNativeVariantsInstalled,
   assertProcessHostOutputBuilt,
   createPackagedRuntimeNodeModuleResources,
+  normalizeElectronArchitecture,
   prunePackagedRuntimeNodeModules,
+  readPackage,
   verifyPackagedMainRuntimeDeps
 } = require('./packaged-runtime-node-modules.cjs')
+const { copyPackagedTranscribeCpp } = require('./packaged-transcribe-cpp.cjs')
 const { writeMacBuildCompatibility } = require('./scripts/mac-build-compatibility.cjs')
 const {
   MOBILE_WEB_BUNDLE_DIR,
@@ -104,12 +107,6 @@ const commonExtraResources = [
   nativeChatVisualsResource,
   emojiShortcodeDatasetResource
 ]
-// Why: native speech addons must be real files outside app.asar; copy only the
-// package matching the artifact target instead of every optional variant.
-const macSpeechNativeResource = {
-  from: 'node_modules/sherpa-onnx-darwin-${arch}',
-  to: 'node_modules/sherpa-onnx-darwin-${arch}'
-}
 // Why mirrored, not imported: this config is CJS loaded by electron-builder outside the TS build.
 // Keep in sync with isOsOpenedDocumentName() in src/main/startup/os-opened-documents.ts.
 const MARKDOWN_FILE_EXTENSIONS = ['md', 'markdown', 'mdx']
@@ -223,10 +220,12 @@ module.exports = {
     // Why: bundled plugins ship via extraResources to resources/plugins/launch;
     // packing the source tree into app.asar would duplicate those exact bytes.
     '!resources/plugins/launch/**',
-    // Why: speech packages are copied selectively through the platform
-    // extraResources entry below; keeping them in app.asar would ship every
-    // native variant (and duplicate the selected one).
-    '!node_modules/sherpa-onnx*{,/**/*}'
+    // Why: afterPack copies the speech engine and its FFI into Resources/node_modules, where
+    // koffi can dlopen it; app.asar would carry a second, unloadable copy.
+    '!node_modules/transcribe-cpp{,/**/*}',
+    '!node_modules/@transcribe-cpp{,/**/*}',
+    '!node_modules/koffi{,/**/*}',
+    '!node_modules/@koromix{,/**/*}'
   ],
   // Why: the CLI entry-point lives in out/cli/ but imports shared modules
   // from out/shared/ and local hook mutators from out/main/. These paths must be
@@ -345,6 +344,12 @@ module.exports = {
       writeMacBuildCompatibility(resourcesDir, { version, commit, architecture })
     }
     stampPackagedCliVersion(resourcesDir, context.packager.appInfo.version)
+    copyPackagedTranscribeCpp(
+      readPackage,
+      resourcesDir,
+      context.electronPlatformName,
+      normalizeElectronArchitecture(context.arch)
+    )
     prunePackagedRuntimeNodeModules(resourcesDir, context.electronPlatformName, context.arch)
     verifyPackagedMainRuntimeDeps(resourcesDir)
     // Why: boot the packaged daemon-entry under plain Node, but only for the
@@ -424,6 +429,15 @@ module.exports = {
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
     }
   },
+  afterSign: (context) => {
+    if (
+      context.electronPlatformName === 'darwin' &&
+      process.env.QUIRKY_VERIFY_PACKAGED_SPEECH === '1'
+    ) {
+      const { verifyPackagedMacSpeech } = require('./scripts/verify-packaged-mac-speech.cjs')
+      verifyPackagedMacSpeech(context.appOutDir, context.packager.appInfo.productFilename)
+    }
+  },
   mac: {
     // Why rank Alternate: Quirky joins Finder's "Open With" list without claiming
     // LSHandlerRank ownership, so whichever editor the user already prefers stays the default.
@@ -444,6 +458,8 @@ module.exports = {
         rank: 'Alternate'
       }))
     ],
+    // transcribe-cpp and Electron's own floor; the update-manifest gate reads this from Info.plist.
+    minimumSystemVersion: '13.4',
     icon: 'resources/build/icon.icns',
     entitlements: 'resources/build/entitlements.mac.plist',
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
@@ -466,7 +482,6 @@ module.exports = {
     extraResources: [
       ...commonExtraResources,
       ...createPackagedRuntimeNodeModuleResources('darwin'),
-      macSpeechNativeResource,
       {
         from: 'resources/darwin/bin/quirky',
         to: 'bin/quirky'

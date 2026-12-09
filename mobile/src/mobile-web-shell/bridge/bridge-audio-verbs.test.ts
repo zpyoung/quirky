@@ -10,9 +10,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { MobileWebBundleRouteSchema } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
-import { MOBILE_DICTATION_MAX_PENDING_AUDIO_BYTES } from '../../hooks/mobile-dictation-pending-audio-budget'
+import { MAX_DICTATION_AUDIO_CHUNK_BYTES } from '../../../../src/shared/rpc-contract/speech/speech-params'
 import { BridgeNativeVerbRefusedError } from '../bridge-host-errors'
-import { createNativeAudioCapture, type NativeAudioEngine } from '../../platform/native-audio'
+import {
+  createNativeAudioCapture,
+  type NativeAudioEngine
+} from '../../platform/audio-capture/native-audio'
 import {
   BRIDGE_AUDIO_READ_MAX_BASE64_CHARS,
   BRIDGE_AUDIO_RING_MAX_BYTES,
@@ -60,6 +63,7 @@ function createTestEngine(
         }
       }
     },
+    feedSpeech: () => {},
     onInterruption: (handler) => {
       interruptions.push(handler)
       return {
@@ -146,8 +150,8 @@ describe('what the audio schemas refuse', () => {
     expect(audioStartParamsSchema.safeParse({ sampleRate: 16_000 }).success).toBe(true)
   })
 
-  it("holds a read to the ring, which is the page's own pending-audio budget", () => {
-    expect(BRIDGE_AUDIO_RING_MAX_BYTES).toBe(MOBILE_DICTATION_MAX_PENDING_AUDIO_BYTES)
+  it('holds a read to the ring, which is the largest audio chunk the host takes', () => {
+    expect(BRIDGE_AUDIO_RING_MAX_BYTES).toBe(MAX_DICTATION_AUDIO_CHUNK_BYTES)
     expect(audioReadParamsSchema.safeParse({ maxBytes: 0 }).success).toBe(false)
     expect(
       audioReadParamsSchema.safeParse({ maxBytes: BRIDGE_AUDIO_RING_MAX_BYTES + 1 }).success
@@ -428,34 +432,24 @@ describe('the shell capture', () => {
     prompt.release()
     await expect(pending).resolves.toMatchObject({ started: false })
     expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
-    // And the device is left torn down. The open succeeded — on a phone that is `initialize()`
-    // bringing the audio session up — so a start that simply returned here would leave it up with
-    // nothing holding it: the local end is a no-op with no capture, and nobody else will call one.
-    expect(log).toContain('end')
+    // starts queue behind the shared device, so a start that runs after dispose never opens it
+    expect(log).not.toContain('end')
   })
 
-  it('tears the device down for a start that lost the race after opening', async () => {
-    const prompt: { release: () => void } = { release: () => {} }
-    const gate = new Promise<void>((resolve) => {
-      prompt.release = resolve
-    })
-    // The race lost after the permission, inside the open itself, which is the longer of the two.
+  it('never opens the device for a start queued behind the session ending', async () => {
+    let opens = 0
     const { engine, log, liveListeners } = createTestEngine({
       open: async (sampleRate) => {
-        await gate
+        opens += 1
         return { opened: true, sampleRate }
       }
     })
     const capture = createNativeAudioCapture(engine)
     const pending = capture.serve('native.audio.start', { sampleRate: 16_000 })
     capture.dispose()
-    prompt.release()
-    await expect(pending).resolves.toEqual({
-      started: false,
-      sampleRate: 16_000,
-      permission: 'granted'
-    })
-    expect(log.filter((entry) => entry === 'end')).toHaveLength(1)
+    await expect(pending).resolves.toMatchObject({ started: false, sampleRate: 16_000 })
+    expect(opens).toBe(0)
+    expect(log).not.toContain('end')
     expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
   })
 

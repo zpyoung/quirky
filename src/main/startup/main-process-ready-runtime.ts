@@ -101,6 +101,34 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
       console.warn('[quirkyd-artifacts] Failed to bound the slot cache:', error)
     })
   }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
+  // Load the dictation model after first paint only when voice dictation is enabled.
+  runAfterFirstWindowShown(() => {
+    let warmupStarted = false
+    const startWarmupOnce = (): void => {
+      if (warmupStarted) {
+        return
+      }
+      const voice = store.getSettings().voice
+      if (!voice?.enabled || !voice.sttModel) {
+        return
+      }
+      warmupStarted = true
+      void import('../speech/speech-model-warmup')
+        .then(({ startSpeechModelWarmup }) => {
+          app.on('browser-window-focus', startSpeechModelWarmup(store))
+        })
+        .catch((error: unknown) => {
+          warmupStarted = false
+          console.warn('[speech] Could not load speech model warmup:', error)
+        })
+    }
+    store.onSettingsChanged((updates) => {
+      if ('voice' in updates) {
+        startWarmupOnce()
+      }
+    })
+    startWarmupOnce()
+  }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
   nativeTheme.themeSource = store.getSettings().theme ?? 'system'
   nativeTheme.on('updated', () => {
     const theme = store.getSettings().theme ?? 'system'

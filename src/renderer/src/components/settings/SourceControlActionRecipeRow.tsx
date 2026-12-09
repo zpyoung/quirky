@@ -64,9 +64,13 @@ function resolveAgentArgsPlaceholderAgent(
 }
 
 function getActionLabel(actionId: AiActionId): string {
-  return actionId === 'conversationName'
-    ? translate('settings.chat.names.recipe', 'Chat name')
-    : SOURCE_CONTROL_ACTION_LABELS[actionId]
+  if (actionId === 'conversationName') {
+    return translate('settings.chat.names.recipe', 'Chat name')
+  }
+  if (actionId === 'dictationCleanup') {
+    return translate('components.settings.voice.cleanup.label', 'AI cleanup')
+  }
+  return SOURCE_CONTROL_ACTION_LABELS[actionId]
 }
 
 export function SourceControlActionRecipeRow<ActionId extends AiActionId>({

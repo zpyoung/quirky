@@ -18,6 +18,7 @@ export async function runQueueableStructuredAgentSessionSend(
     options?: Readonly<Record<string, string>>
     userSend?: true
     personsMessage?: true
+    beforeRun?: () => void
   },
   immediate: () => Promise<TurnOutcome<AgentSessionSendResult>>
 ): Promise<TurnOutcome<AgentSessionSendResult>> {
