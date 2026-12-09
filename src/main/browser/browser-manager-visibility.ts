@@ -15,7 +15,6 @@ import {
 } from './browser-route-guest-popup-ownership'
 import {
   browserViewerWithPrintCredit,
-  creditBrowserViewerInput,
   withdrawBrowserPrintCredit
 } from './browser-page-input-credit'
 import { printForBrowserViewer } from './browser-print-viewers'
@@ -70,6 +69,7 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
       run: (execute) =>
         lease.run(() => {
           const currentGuestId = this.webContentsIdByTabId.get(browserPageId) ?? guestId
+          this.leadAgent(resolveBrowserRouteGuestPopupOpener(currentGuestId) ?? currentGuestId)
           const root = this.resolvePopupOwnerContext(currentGuestId)
           const rootGuest = root && webContents.fromId(root.rootGuestWebContentsId)
           if (rootGuest) {
@@ -120,17 +120,15 @@ export abstract class BrowserManagerVisibility extends BrowserManagerState {
     )
   }
 
-  creditPageViewerInput(guest: Electron.WebContents): void {
-    const owner = this.resolvePopupOwnerContext(guest.id)
-    const root =
-      owner && this.isListedAsServerPage(guest.id)
-        ? (webContents.fromId(owner.rootGuestWebContentsId) ?? null)
-        : null
-    creditBrowserViewerInput(
-      guest,
-      root,
-      root !== null && owner !== null && !this.agentExecutingInPrintTab(owner.browserTabId)
-    )
+  protected resolvePrintCreditTarget(
+    guestId: number
+  ): { root: Electron.WebContents; printable: boolean } | null {
+    const owner = this.resolvePopupOwnerContext(guestId)
+    if (!owner || !this.isListedAsServerPage(guestId)) {
+      return null
+    }
+    const root = webContents.fromId(owner.rootGuestWebContentsId)
+    return root ? { root, printable: !this.agentExecutingInPrintTab(owner.browserTabId) } : null
   }
 
   private agentExecutingInPrintTab(tabId: string): boolean {

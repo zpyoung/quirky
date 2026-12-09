@@ -2,6 +2,7 @@ import type { WebContents } from 'electron'
 import { BrowserError } from './browser-error'
 import { withAgentInputInjection } from './agent-input-injection'
 import { readRemoteCliAdmittedPage, trackRemoteCliInput } from './remote-cli-page-admission'
+import { creditBrowserViewerPrintInput } from './browser-page-input-credit'
 
 // Why: Chromium resizes the page's view for these without checking the view still exists
 // (WebContentsImpl::SetDeviceEmulationSize). A crashed renderer takes its view with it until the
@@ -40,13 +41,22 @@ export function sendGuestCdpCommand(
         )
       )
     }
-    return trackRemoteCliInput(guest.id, method, params, () =>
-      Promise.resolve(
+    return trackRemoteCliInput(guest.id, method, params, () => {
+      const type = params?.type
+      if (
+        (method === 'Input.dispatchMouseEvent' &&
+          (type === 'mousePressed' || type === 'mouseReleased')) ||
+        (method === 'Input.dispatchKeyEvent' && (type === 'keyDown' || type === 'rawKeyDown')) ||
+        (method === 'Input.dispatchTouchEvent' && (type === 'touchStart' || type === 'touchEnd'))
+      ) {
+        creditBrowserViewerPrintInput(guest)
+      }
+      return Promise.resolve(
         sessionId === undefined
           ? guest.debugger.sendCommand(method, params)
           : guest.debugger.sendCommand(method, params, sessionId)
       )
-    )
+    })
   }
   // Why: only a host's own work carries its scope; desktop-owned sends are never refused here.
   // Why inputs are checked only as sent: a press that landed counts even if the host is revoked

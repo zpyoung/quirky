@@ -20,14 +20,21 @@ import {
   buildManagedGuestChildPopupResponse,
   resolveGuestNoOpenerPopup
 } from './browser-guest-noopener-popup'
-import { takeBrowserViewerInputCredit } from './browser-page-input-credit'
+import {
+  creditBrowserViewerInput,
+  takeBrowserViewerInputCredit,
+  watchBrowserPrintInput
+} from './browser-page-input-credit'
 
 export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavigation {
   protected installGuestPopupPolicy(guest: Electron.WebContents): () => void {
+    const stopPrintInput = watchBrowserPrintInput(guest, () =>
+      this.resolvePrintCreditTarget(guest.id)
+    )
     // Why: a fresh input marks a click, which bypasses the page-initiated tab budget.
     const gesture = trackBrowserGuestInputGesture(guest, undefined, {
       onActivatingInput: (byAgent) => {
-        this.creditPageViewerInput(guest)
+        creditBrowserViewerInput(guest)
         if (!byAgent) {
           this.releaseAgentLead(guest.id)
         }
@@ -111,6 +118,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     })
 
     return () => {
+      stopPrintInput()
       gesture.dispose()
       try {
         guest.off('did-create-window', handleDidCreateWindow)
