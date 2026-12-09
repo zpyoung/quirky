@@ -12,6 +12,7 @@ import type {
   BrowserProfileImportFromBrowserResult
 } from '../../../shared/runtime-types'
 import { BrowserError } from '../../browser/browser-error'
+import type { BrowserSessionProfile } from '../../../shared/browser-workspace-types'
 import { browserSessionRegistry } from '../../browser/browser-session-registry'
 import { browserManager } from '../../browser/browser-manager'
 import { randomUUID } from 'node:crypto'
@@ -29,6 +30,17 @@ import type {
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from './browser-tab-catalog'
 import type { RuntimeBrowserClientPlacement } from '../../../shared/runtime-browser-placement'
+
+function requireBrowserProfile(profileId: string): BrowserSessionProfile {
+  // Why: 'default' is a synthetic id; fall back to the registry's default profile when not registered.
+  const profile =
+    browserSessionRegistry.getProfile(profileId) ??
+    (profileId === 'default' ? browserSessionRegistry.getDefaultProfile() : null)
+  if (!profile) {
+    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+  }
+  return profile
+}
 
 export class RuntimeBrowserProfiles {
   constructor(
@@ -55,16 +67,7 @@ export class RuntimeBrowserProfiles {
       profileId: string
     } & BrowserCommandTargetParams
   ): Promise<BrowserTabSetProfileResult> {
-    // Why: 'default' is a synthetic id; fall back to the registry's default profile when not registered.
-    const profile =
-      browserSessionRegistry.getProfile(params.profileId) ??
-      (params.profileId === 'default' ? browserSessionRegistry.getDefaultProfile() : null)
-    if (!profile) {
-      throw new BrowserError(
-        'invalid_argument',
-        `Browser profile ${params.profileId} was not found`
-      )
-    }
+    const profile = requireBrowserProfile(params.profileId)
 
     // Why first: the server-local target path cannot resolve folder workspaces or remote guests.
     const clientPage = await this.catalog.resolveClientHostedBrowserPage(params)
@@ -86,6 +89,8 @@ export class RuntimeBrowserProfiles {
           )
         this.host.notifyHeadlessBrowserSessionTabsChanged?.(clientPage.workspaceId)
       }
+      // Deleted while the target resolved: the client would rebuild the page in a retired profile.
+      requireBrowserProfile(profile.id)
       const placement = await authority.switchClientPageProfile(
         {
           authorityRuntimeId: authority.authorityRuntimeId,
@@ -121,6 +126,8 @@ export class RuntimeBrowserProfiles {
       }
     }
 
+    // Deleted while the target resolved: the renderer would remount the page in a retired partition.
+    requireBrowserProfile(profile.id)
     const win = this.host.getAuthoritativeWindow()
     const requestId = randomUUID()
     await new Promise<void>((resolve, reject) => {
