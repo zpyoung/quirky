@@ -436,6 +436,32 @@ describe('SourceControl compare summary', () => {
     ).toBe(false)
     expect(
       shouldRefreshBranchCompareForStatusHead(
+        { baseRef: 'origin/main', statusHead: null, worktreeId: 'wt-1' },
+        { baseRef: 'origin/main', statusHead: 'head', worktreeId: 'wt-1' }
+      )
+    ).toBe(false)
+    expect(
+      shouldRefreshBranchCompareForRemoteStatus(
+        {
+          ahead: null,
+          baseRef: 'origin/main',
+          behind: null,
+          hasUpstream: null,
+          upstreamName: null,
+          worktreeId: 'wt-1'
+        },
+        {
+          ahead: 0,
+          baseRef: 'origin/main',
+          behind: 0,
+          hasUpstream: true,
+          upstreamName: 'origin/main',
+          worktreeId: 'wt-1'
+        }
+      )
+    ).toBe(false)
+    expect(
+      shouldRefreshBranchCompareForStatusHead(
         { baseRef: 'origin/main', statusHead: 'old-head', worktreeId: 'wt-1' },
         { baseRef: 'origin/main', statusHead: 'new-head', worktreeId: 'wt-2' }
       )

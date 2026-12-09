@@ -1,6 +1,10 @@
 import { BrowserWindow, powerMonitor } from 'electron'
 import { recordCrashBreadcrumb } from './crash-reporting/crash-breadcrumb-store'
-import { publishSystemResume, publishSystemSuspend } from './system-power-lifecycle'
+import {
+  declareSystemPowerPublisher,
+  publishSystemResume,
+  publishSystemSuspend
+} from './system-power-lifecycle'
 
 export const SYSTEM_RESUMED_CHANNEL = 'system:resumed'
 
@@ -63,6 +67,7 @@ export function registerSystemResumeBroadcast(
     }
   }
 
+  declareSystemPowerPublisher()
   resumeSource.on('suspend', onSuspend)
   resumeSource.on('resume', onResume)
   return () => {

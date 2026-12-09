@@ -127,7 +127,9 @@ describe('QuirkyRuntimeService', () => {
       25,
       'origin',
       'ambiguous selector',
-      'ssh-1'
+      'ssh-1',
+      {},
+      { involvement: undefined }
     )
     expect(listGitLabWorkItemsMock).toHaveBeenCalledWith(
       '/remote/repo',
@@ -234,7 +236,8 @@ describe('QuirkyRuntimeService', () => {
       'squash',
       'origin',
       'ssh-1',
-      undefined
+      undefined,
+      null
     )
     expect(closeGitLabMRMock).toHaveBeenCalledWith('/remote/repo', 8, 'origin', 'ssh-1', undefined)
     expect(reopenGitLabMRMock).toHaveBeenCalledWith('/remote/repo', 8, 'origin', 'ssh-1', undefined)
@@ -328,7 +331,8 @@ describe('QuirkyRuntimeService', () => {
       undefined,
       undefined,
       null,
-      localGitOptions
+      localGitOptions,
+      { involvement: undefined }
     )
     expect(listGitLabWorkItemsMock).toHaveBeenCalledWith(
       TEST_REPO_PATH,
@@ -536,6 +540,7 @@ describe('QuirkyRuntimeService', () => {
       undefined,
       null,
       undefined,
+      null,
       localGitOptions
     )
     expect(closeGitLabMRMock).toHaveBeenCalledWith(

@@ -6,13 +6,26 @@ import { readBranchCompareHead } from '../../../shared/git-branch-compare-head'
 import { resolveWorktreeAddBaseRef } from '../../../shared/worktree/base-ref'
 import type { GitRuntimeOptions } from '../git-runtime-options'
 import { resolveWorktreeBaseCommitOid } from '../worktree-base-ref-probe'
-import { loadBranchChanges } from './branch-change-entries'
+import { loadBranchChangesThroughCache } from './branch-change-list-cache'
+import {
+  commitPairDivergences,
+  commitPairMergeBases,
+  readCommitPairScope,
+  rememberCommitPair
+} from './commit-pair-cache'
 import {
   countCompareDivergence,
   resolveCompareRef,
   resolveMergeBase,
   resolveRefOid
 } from './compare-ref-oids'
+
+const BRANCH_COMPARE_FAILED_MESSAGE = 'Failed to load branch compare'
+
+// `rev-parse --verify --quiet` exits 1 only for a missing ref; git's own failures exit 128.
+function isMissingRefExit(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
+}
 
 export async function getBranchCompare(
   worktreePath: string,
@@ -29,6 +42,8 @@ export async function getBranchCompare(
     status: 'loading'
   }
 
+  // Never rejects; read alongside ref resolution so cache hits add no latency.
+  const pairScopePromise = readCommitPairScope(worktreePath, options)
   // The base-ref probe peels to a commit. Only branch refs are guaranteed to store
   // commits; remote-tracking refs may store annotated tags whose raw oid must be preserved.
   const reusableProbedOidByRef = new Map<string, string>()
@@ -59,6 +74,14 @@ export async function getBranchCompare(
     headOid = headOidResult.oid
     summary.headOid = headOid
   } else {
+    if (!isMissingRefExit(headOidResult.error)) {
+      summary.status = 'error'
+      summary.errorMessage =
+        headOidResult.error instanceof Error
+          ? headOidResult.error.message
+          : BRANCH_COMPARE_FAILED_MESSAGE
+      return { summary, entries: [] }
+    }
     if (baseOidResult.ok) {
       baseOid = baseOidResult.oid
       summary.baseOid = baseOid
@@ -84,9 +107,19 @@ export async function getBranchCompare(
     return { summary, entries: [] }
   }
 
+  // Polls re-resolve only the refs; history walks rerun when a tip moves.
+  const pairScope = await pairScopePromise
+  const rereadPairScope = (): Promise<string | null> => readCommitPairScope(worktreePath, options)
   let mergeBase = ''
   try {
-    mergeBase = await resolveMergeBase(worktreePath, baseOid, headOid, options)
+    mergeBase = await rememberCommitPair(
+      commitPairMergeBases,
+      pairScope,
+      rereadPairScope,
+      baseOid,
+      headOid,
+      () => resolveMergeBase(worktreePath, baseOid, headOid, options)
+    )
     summary.mergeBase = mergeBase
   } catch {
     summary.status = 'no-merge-base'
@@ -105,8 +138,17 @@ export async function getBranchCompare(
     }
 
     const [entries, divergence] = await Promise.all([
-      loadBranchChanges(worktreePath, mergeBase, headOid, options),
-      countCompareDivergence(worktreePath, baseOid, headOid, options)
+      loadBranchChangesThroughCache(
+        worktreePath,
+        pairScope,
+        rereadPairScope,
+        mergeBase,
+        headOid,
+        options
+      ),
+      rememberCommitPair(commitPairDivergences, pairScope, rereadPairScope, baseOid, headOid, () =>
+        countCompareDivergence(worktreePath, baseOid, headOid, options)
+      )
     ])
     summary.changedFiles = entries.length
     summary.commitsAhead = divergence.ahead
@@ -115,7 +157,7 @@ export async function getBranchCompare(
     return { summary, entries }
   } catch (error) {
     summary.status = 'error'
-    summary.errorMessage = error instanceof Error ? error.message : 'Failed to load branch compare'
+    summary.errorMessage = error instanceof Error ? error.message : BRANCH_COMPARE_FAILED_MESSAGE
     return { summary, entries: [] }
   }
 }

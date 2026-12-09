@@ -28,9 +28,11 @@ import {
 import {
   assertAutomationDestination,
   assertAutomationOwnerFence,
+  assertAutomationWorkspaceModePrecondition,
   assertExecutionTargetMatchesDestination,
   type AutomationDestination,
-  type AutomationOwnerPrecondition
+  type AutomationOwnerPrecondition,
+  type AutomationUpdatePreconditions
 } from '../../../shared/automation-owner-precondition'
 import {
   getAutomationContextsForRepo,
@@ -147,7 +149,7 @@ export function updateAutomation(
   operations: AutomationDefinitionOperations,
   id: string,
   updates: AutomationUpdateInput,
-  options?: { expectedOwner?: AutomationOwnerPrecondition; destination?: AutomationDestination }
+  options?: AutomationUpdatePreconditions
 ): Automation {
   const index = (operations.state.automations ?? []).findIndex((entry) => entry.id === id)
   if (index === -1) {
@@ -168,6 +170,7 @@ export function updateAutomation(
   if (options?.destination) {
     assertAutomationDestination(options.destination, projectionContext)
   }
+  assertAutomationWorkspaceModePrecondition(current, options?.expectedWorkspaceMode)
   // Why: the renderer forwards a Partial verbatim, so `{ enabled: undefined }` survives structuredClone
   // and would blank the stored value in the spread below. Explicit clears go through the `null` branches.
   const definedUpdates = Object.fromEntries(

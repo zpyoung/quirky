@@ -170,7 +170,7 @@ async function branchOnlyCommitsArePatchEquivalent(
   targetOid: string,
   branchRef: string
 ): Promise<boolean> {
-  const stdout = await readOptionalGitStdout(runGit, ['cherry', '-v', targetOid, branchRef])
+  const stdout = await readOptionalGitStdout(runGit, ['cherry', targetOid, branchRef])
   if (stdout === null) {
     return false
   }
@@ -239,7 +239,12 @@ async function branchNetPatchMatchesTargetSquashCommit(
   for (const commitOid of commits) {
     const commitPatchId = await computeStablePatchId(
       runGit,
-      await readOptionalGitRawStdout(runGit, ['show', '--format=', commitOid])
+      await readOptionalGitRawStdout(runGit, [
+        'show',
+        '--no-show-signature',
+        '--format=',
+        commitOid
+      ])
     )
     // Why: a matching patch-id identifies a possible squash commit, but the
     // tree merge proves the branch contributes no additional changes there.
@@ -251,6 +256,20 @@ async function branchNetPatchMatchesTargetSquashCommit(
     }
   }
   return false
+}
+
+async function branchHasNetFileChanges(
+  runGit: GitBranchCleanupExec,
+  targetOid: string,
+  branchRef: string
+): Promise<boolean> {
+  const mergeBase = await readOptionalGitStdout(runGit, ['merge-base', targetOid, branchRef])
+  if (!mergeBase) {
+    return true
+  }
+  return Boolean(
+    await readOptionalGitRawStdout(runGit, ['diff', '--name-only', mergeBase, branchRef])
+  )
 }
 
 export async function branchHasNoUnmergedChangesOnAnyTarget(
@@ -265,6 +284,14 @@ export async function branchHasNoUnmergedChangesOnAnyTarget(
     const targetOid = await resolveCommitOid(runGit, targetRef)
     if (!targetOid) {
       continue
+    }
+    if (!(await branchHasNetFileChanges(runGit, targetOid, branchRef))) {
+      // An unchanged tree does not prove empty or reverted commits were merged.
+      try {
+        await runGit(['merge-base', '--is-ancestor', branchRef, targetOid])
+      } catch {
+        continue
+      }
     }
     if (await branchMergesWithoutTreeChanges(runGit, targetOid, branchRef, capabilities)) {
       return true

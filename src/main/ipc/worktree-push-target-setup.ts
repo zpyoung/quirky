@@ -4,6 +4,7 @@
 // remote-reuse / unique-naming / fetch behavior is unit-testable without a real
 // repo. The store-aware ownership decision stays with the caller via a predicate.
 
+import { getGitCurrentBranchName } from '../../shared/git-current-branch'
 import type { GitPushTarget } from '../../shared/worktree/types'
 import { findGitRemoteNameByFetchUrl } from '../../shared/git-remote-url-index'
 import { sameGitHubRemoteUrl, type GitRemoteExec } from './worktree-push-target-cleanup'
@@ -56,14 +57,8 @@ export async function resolveCheckedOutBranchName(
   execGit: GitRemoteExec,
   repoPath: string
 ): Promise<string | null> {
-  try {
-    const { stdout } = await execGit(['symbolic-ref', '--short', 'HEAD'], repoPath)
-    const branch = stdout.trim()
-    return branch.length > 0 ? branch : null
-  } catch {
-    // Detached HEAD or an unreadable ref -- nothing to point upstream.
-    return null
-  }
+  // Detached HEAD or an unreadable ref yields null: nothing to point upstream.
+  return getGitCurrentBranchName((args) => execGit(args, repoPath))
 }
 
 export async function ensureUniqueRemoteName(

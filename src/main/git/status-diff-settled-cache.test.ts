@@ -51,6 +51,7 @@ const { readFileMock, statMock, accessMock } = vi.hoisted(() => {
         isFile: () => true,
         size: file.content.byteLength,
         mtimeMs: file.mtimeMs,
+        ctimeMs: file.mtimeMs,
         ino: file.ino
       }
     }),
@@ -361,7 +362,7 @@ describe('settled diff cache', () => {
     gitExecFileAsyncBufferMock.mockImplementation(async (args: string[]) => {
       const stderr = args.some((arg) => arg.startsWith(':'))
         ? "fatal: path 'src/file.ts' exists on disk, but not in the index"
-        : "fatal: path 'src/file.ts' exists on disk, but not in 'HEAD'"
+        : "fatal: path 'src/file.ts' exists on disk, but not in 'HEAD^{tree}'"
       throw Object.assign(new Error(stderr), { code: 128, stderr: Buffer.from(stderr) })
     })
 

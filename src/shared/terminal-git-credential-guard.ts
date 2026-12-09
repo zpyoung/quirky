@@ -1,8 +1,6 @@
 import { recognizeAgentLaunchCommand } from './agent-command-line-intent'
 import { gitCredentialPromptGuardEnv } from './git-credential-prompt-env'
 
-const GIT_CONFIG_PROTOCOL_KEY_RE = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/
-
 export const TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV =
   'QUIRKY_INTERNAL_TERMINAL_GIT_CREDENTIAL_GUARD_POLICY'
 
@@ -37,11 +35,11 @@ export function applyTerminalGitCredentialPromptGuard(
     return true
   }
 
-  // Why: the daemon must append indexed config after merging its own inherited
-  // environment; the sparse wire carries only the guard decision and scalars.
+  // Why: the daemon reapplies the guard after merging its inherited environment;
+  // the sparse wire carries only the guard decision and scalars.
   env[TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV] = 'guard'
   for (const [key, value] of Object.entries(guarded)) {
-    if (typeof value !== 'string' || GIT_CONFIG_PROTOCOL_KEY_RE.test(key)) {
+    if (typeof value !== 'string') {
       continue
     }
     if (key === 'WSLENV') {

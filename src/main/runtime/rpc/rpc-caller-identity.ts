@@ -22,9 +22,9 @@ export type RpcCallerIdentity =
 
 export const DESKTOP_RPC_CALLER: RpcCallerIdentity = { kind: 'desktop' }
 
-/** The quirky CLI agents run, locally or forwarded from a remote host; relayed devices are people. */
+/** The quirky CLI agents run, locally or forwarded from a remote host, and in-process agents; relayed devices are people. */
 export function isAgentRpcCaller(caller: RpcCallerIdentity | undefined): boolean {
-  return caller?.kind === 'local-cli'
+  return caller?.kind === 'local-cli' || caller?.kind === 'avatar'
 }
 
 /**

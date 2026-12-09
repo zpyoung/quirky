@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { BrowserError } from './cdp-bridge'
+import { browserGuestHasNothingToReload } from '../../shared/browser-guest-reloadability'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../shared/clipboard-text'
 import { withTimeout } from '../../shared/promise-timeout-fallback'
 import {
@@ -204,6 +205,12 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
       if (!wc) {
         throw new BrowserError('browser_no_tab', 'Tab is no longer available')
       }
+      if (browserGuestHasNothingToReload({ url: wc.getURL(), loading: wc.isLoading() })) {
+        throw new BrowserError(
+          'browser_error',
+          'Nothing to reload: this page never finished loading. Navigate to its URL instead.'
+        )
+      }
       wc.reload()
       await new Promise<void>((resolve) => {
         let settled = false
@@ -233,6 +240,14 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
           fallbackTimer.unref()
         }
       })
+      // did-fail-load also ends the wait; the page then shows an error document, not a reload.
+      const loadError = this.browserManager.getBrowserPageLoadError(target.browserPageId)
+      if (loadError) {
+        throw new BrowserError(
+          'browser_error',
+          `Reload failed: ${loadError.description} (${loadError.code})`
+        )
+      }
       return { url: wc.getURL(), title: wc.getTitle() }
     })
   }

@@ -39,6 +39,7 @@ export async function getHostedReviewForBranch(
      */
     active?: boolean
     force?: boolean
+    requireFreshAbsence?: boolean
   } & HostedReviewExecutionOptions
 ): Promise<HostedReviewInfo | null> {
   const branchName = input.branch.replace(/^refs\/heads\//, '')
@@ -61,7 +62,8 @@ export async function getHostedReviewForBranch(
     {
       headOid,
       ...(input.active === true ? { active: true } : {}),
-      ...(input.force === true ? { force: true } : {})
+      ...(input.force === true ? { force: true } : {}),
+      ...(input.requireFreshAbsence === true ? { requireFreshAbsence: true } : {})
     },
     async () => {
       const provider = await getForgeProviderForRepository({

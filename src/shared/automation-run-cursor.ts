@@ -23,6 +23,11 @@ function decodeAutomationRunCursor(cursor: string | undefined): AutomationRunCur
   return Number.isFinite(createdAt) && id ? { kind: 'key', createdAt, id } : null
 }
 
+/** The keyset cursor that resumes after `run`. */
+export function automationRunCursor(run: Pick<AutomationRun, 'createdAt' | 'id'>): string {
+  return `${run.createdAt}:${run.id}`
+}
+
 /** The single total order pages and cursors agree on. Ties on `createdAt` fall
  *  back to `id`, so a pruned boundary cannot take the runs tied with it. */
 export function compareAutomationRunsNewestFirst(
@@ -70,6 +75,6 @@ export function paginateAutomationRuns(
   const last = page.at(-1)
   return {
     runs: page,
-    nextCursor: last && start + page.length < runs.length ? `${last.createdAt}:${last.id}` : null
+    nextCursor: last && start + page.length < runs.length ? automationRunCursor(last) : null
   }
 }

@@ -4,6 +4,7 @@ import type { ExecutionHostId } from '../../../shared/execution-host'
 import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../../shared/execution-host'
 import { QUIRKY_BROWSER_PARTITION } from '../../../shared/constants'
 import { getQuirkyProfileBrowserDefaultPartition } from '../../../shared/quirky-profiles'
+import { resolveNewBrowserTabProfile } from '@/store/slices/browser/browser-new-tab-profile'
 
 function createPartitionResolver(
   state: AppState,
@@ -32,12 +33,16 @@ function createPartitionResolver(
 
 export function resolveBrowserLinkSession(
   state: AppState,
+  worktreeId: string,
   hostId: ExecutionHostId
 ): { sessionProfileId: string | null; sessionPartition: string | null } {
-  const sessionProfileId = state.defaultBrowserSessionProfileIdByHostId[hostId] ?? null
+  const profile = resolveNewBrowserTabProfile(state, worktreeId, hostId)
   return {
-    sessionProfileId,
-    sessionPartition: createPartitionResolver(state, hostId)(sessionProfileId, undefined)
+    sessionProfileId: profile.sessionProfileId,
+    sessionPartition: createPartitionResolver(state, hostId)(
+      profile.sessionProfileId,
+      profile.sessionPartition
+    )
   }
 }
 

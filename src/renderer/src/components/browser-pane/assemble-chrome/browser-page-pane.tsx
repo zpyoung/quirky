@@ -386,6 +386,7 @@ export function BrowserPagePane({
                 whileWindowHidden: isMobileDriven || isRemotelyViewed
               }}
               isBlankTab={isBlankTab}
+              navigateToUrl={nav.navigateToUrl}
               containerRef={containerRef}
               markupPortalContainer={pageViewport?.content ?? null}
               // Why: a preset page box keeps its size, so a footer below it can take pane height without relayout.

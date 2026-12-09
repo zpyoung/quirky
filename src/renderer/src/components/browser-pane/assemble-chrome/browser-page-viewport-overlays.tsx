@@ -46,6 +46,7 @@ export function BrowserPageViewportOverlays({
   sshRouted,
   autoRetry,
   isBlankTab,
+  navigateToUrl,
   containerRef,
   markupPortalContainer,
   markupControlsContainer,
@@ -70,6 +71,7 @@ export function BrowserPageViewportOverlays({
   sshRouted: boolean
   autoRetry: Omit<BrowserLoadFailureAutoRetry, 'loading'>
   isBlankTab: boolean
+  navigateToUrl: (url: string) => void
   containerRef: RefObject<HTMLDivElement | null>
   markupPortalContainer: HTMLDivElement | null
   markupControlsContainer: HTMLDivElement | null
@@ -98,7 +100,12 @@ export function BrowserPageViewportOverlays({
         currentUrl={browserTab.url}
       />
       <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
-      <BrowserFind isOpen={findOpen} onClose={() => setFindOpen(false)} webviewRef={webviewRef} />
+      <BrowserFind
+        browserPageId={browserTab.id}
+        isOpen={findOpen}
+        onClose={() => setFindOpen(false)}
+        webviewRef={webviewRef}
+      />
       <BrowserLinkStatusBubble browserPageId={browserTab.id} />
       {showFailureOverlay && browserTab.loadError ? (
         <BrowserPageLoadFailure

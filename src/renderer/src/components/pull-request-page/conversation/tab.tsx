@@ -225,7 +225,7 @@ export function ConversationTab({
         comment,
         replyBody,
         onCommentAdded,
-        onReplied: () => setReplyingTo(null)
+        onReplied: () => setReplyingTo((current) => (current === comment.id ? null : current))
       }),
     [canUseRepoMutationContext, item, onCommentAdded, prRepo, repoPath, sourceContext]
   )
@@ -234,6 +234,7 @@ export function ConversationTab({
     item.type === 'pr' ? (
       <div className="flex h-fit flex-col gap-5 xl:sticky xl:top-4">
         <PRActionsPanel
+          headSha={headSha}
           item={item}
           repoPath={repoPath}
           repoId={item.repoId}

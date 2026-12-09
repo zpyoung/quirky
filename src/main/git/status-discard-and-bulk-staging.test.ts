@@ -60,6 +60,11 @@ import {
   isWithinWorktree
 } from './status'
 
+// One `git ls-files --stage` record for a stage-0 entry holding non-empty content.
+function stageRecord(filePath: string): string {
+  return `100644 ${'a'.repeat(40)} 0\t${filePath}`
+}
+
 describe('discardChanges', () => {
   beforeEach(() => {
     gitExecFileAsyncMock.mockReset()
@@ -73,14 +78,14 @@ describe('discardChanges', () => {
   })
 
   it('restores tracked files from the index', async () => {
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: 'src/file.ts\n' })
+    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: `${stageRecord('src/file.ts')}\0` })
     gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' })
 
     await discardChanges('/repo', 'src/file.ts')
 
     expect(gitExecFileAsyncMock).toHaveBeenNthCalledWith(
       1,
-      ['ls-files', '--error-unmatch', '--', ':(literal)src/file.ts'],
+      ['ls-files', '--stage', '-z', '--', ':(literal)src/file.ts'],
       {
         cwd: '/repo'
       }
@@ -96,7 +101,7 @@ describe('discardChanges', () => {
   })
 
   it('removes untracked files from disk', async () => {
-    gitExecFileAsyncMock.mockRejectedValueOnce(new Error('not tracked'))
+    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '' })
 
     await discardChanges('/repo', 'src/new-file.ts')
 
@@ -167,7 +172,9 @@ describe('bulk git helpers', () => {
 
   it('discards tracked and untracked paths in bulk', async () => {
     gitExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: 'src/file.ts\0docs/readme.md\0' })
+      .mockResolvedValueOnce({
+        stdout: `${stageRecord('src/file.ts')}\0${stageRecord('docs/readme.md')}\0`
+      })
       .mockResolvedValueOnce({ stdout: '' })
 
     await bulkDiscardChanges('/repo', ['src/file.ts', 'src/new-file.ts', 'docs', 'scratch'])
@@ -176,6 +183,7 @@ describe('bulk git helpers', () => {
       1,
       [
         'ls-files',
+        '--stage',
         '-z',
         '--',
         ':(literal)src/file.ts',
@@ -183,11 +191,7 @@ describe('bulk git helpers', () => {
         ':(literal)docs',
         ':(literal)scratch'
       ],
-      {
-        cwd: '/repo',
-        // Why: this read buffers, so it fences the WSL login shell's rc banner off its first NUL record.
-        captureWslLoginShellOutput: true
-      }
+      { cwd: '/repo' }
     )
     // Why: a pathspec is tracked if git reports either the exact path or a
     // tracked descendant, which keeps directory pathspecs on the restore path.
@@ -212,13 +216,15 @@ describe('bulk git helpers', () => {
   it('preserves bulk discard action selection and original path order for path edges', async () => {
     const filePaths = ['new', 'docs\\', '[ab].txt', 'docs///', 'new', 'src/file', 'docs\\']
     gitExecFileAsyncMock
-      .mockResolvedValueOnce({ stdout: 'docs/readme\0src/file-extra\0[ab].txt\0' })
+      .mockResolvedValueOnce({
+        stdout: `${['docs/readme', 'src/file-extra', '[ab].txt'].map(stageRecord).join('\0')}\0`
+      })
       .mockResolvedValue({ stdout: '' })
 
     await bulkDiscardChanges('/repo', filePaths)
 
     expect(gitExecFileAsyncMock.mock.calls.map(([args]) => args)).toEqual([
-      ['ls-files', '-z', '--', ...filePaths.map((filePath) => `:(literal)${filePath}`)],
+      ['ls-files', '--stage', '-z', '--', ...filePaths.map((filePath) => `:(literal)${filePath}`)],
       ['restore', '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'],
       ['clean', '-ffdx', '--', ':(literal)new', ':(literal)new', ':(literal)src/file']
     ])
@@ -229,7 +235,9 @@ describe('bulk git helpers', () => {
   })
 
   it('handles large tracked path lists during bulk discard classification', async () => {
-    const trackedStdout = Array.from({ length: 150_000 }, (_, index) => `docs/file-${index}.ts`)
+    const trackedStdout = Array.from({ length: 150_000 }, (_, index) =>
+      stageRecord(`docs/file-${index}.ts`)
+    )
       .join('\0')
       .concat('\0')
     gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: trackedStdout }).mockResolvedValueOnce({

@@ -2550,6 +2550,25 @@ html.native-shell .app-layout {
   opacity: 0.92;
 }
 
+/* Why: a new or deleted file keeps one line tint. The character tint would stack on it, and the empty
+   side's lone blank line is not a real removal or addition. */
+.quirky-diff-whole-file-added
+  .monaco-diff-editor
+  :is(.monaco-editor, .diff-review)
+  :is(.char-insert, .char-delete, .line-delete, .gutter-delete, .inline-deleted-margin-view-zone),
+.quirky-diff-whole-file-deleted
+  .monaco-diff-editor
+  :is(.monaco-editor, .diff-review)
+  :is(.char-delete, .char-insert, .line-insert, .gutter-insert, .inline-added-margin-view-zone) {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.quirky-diff-whole-file-added .monaco-diff-editor .delete-sign,
+.quirky-diff-whole-file-deleted .monaco-diff-editor .insert-sign {
+  visibility: hidden;
+}
+
 /* Why: Monaco's find-widget button tooltips (Close, Find in Selection, etc.)
    render inside a `.context-view` wrapper → `.workbench-hover-container` →
    `.workbench-hover.compact`, positioned above the target button. The wrapper's

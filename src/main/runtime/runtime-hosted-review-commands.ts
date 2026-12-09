@@ -148,6 +148,7 @@ export class RuntimeHostedReviewCommands {
       linkedGitHubPR: args.linkedGitHubPR ?? null,
       fallbackGitHubPR: args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null,
       linkedGitLabMR: args.linkedGitLabMR ?? null,
+      currentHeadOid: args.currentHeadOid ?? null,
       ...executionOptions
     })
   }

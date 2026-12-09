@@ -1,4 +1,5 @@
 // On first agent work in a fresh workspace, replace the auto-generated creature branch (e.g. `you/Nautilus`) with a short work-derived name.
+import { getGitCurrentBranchName } from '../../shared/git-current-branch'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { Repo } from '../../shared/repo-types'
 import { isFolderRepo } from '../../shared/repo-kind'
@@ -196,9 +197,9 @@ async function runAutoRename(
   }
   const exec: GitExec = (args) => gitExecFileAsync(args, { cwd: worktreePath })
 
-  const currentBranch = (await exec(['rev-parse', '--abbrev-ref', 'HEAD'])).stdout.trim()
-  if (!currentBranch || currentBranch === 'HEAD') {
-    return retry(`no checked-out branch (${currentBranch || 'empty'})`)
+  const currentBranch = await getGitCurrentBranchName(exec)
+  if (!currentBranch) {
+    return retry('no checked-out branch')
   }
   if (!deps.canRenameQuirkyCreatedBranch(worktreeId)) {
     return stop(`worktree is not eligible for auto-rename`, true)
@@ -257,9 +258,11 @@ async function runAutoRename(
   }
 
   // Re-validate after generation (takes seconds): bail if the branch changed or was published meanwhile.
-  const branchNow = (await exec(['rev-parse', '--abbrev-ref', 'HEAD'])).stdout.trim()
+  const branchNow = await getGitCurrentBranchName(exec)
   if (branchNow !== currentBranch) {
-    return retry(`branch changed during generation (${currentBranch} -> ${branchNow})`)
+    return retry(
+      `branch changed during generation (${currentBranch} -> ${branchNow ?? 'detached HEAD'})`
+    )
   }
   const postGenerationProbe = await probeBranchUpstream(exec)
   if (postGenerationProbe.outcome !== 'no-upstream') {

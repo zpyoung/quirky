@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusState } from '../../shared/agent-status-types'
 import type { AutomationRun } from '../../shared/automations-types'
+import { AUTOMATION_AGENT_INTERRUPTED_ERROR } from '../../shared/automation-run-interrupted'
 import { AGENT_START_GRACE_MS } from './automation-run-agent-evidence'
 import {
   createRuntimeAutomationRunTerminalObserver,
@@ -16,10 +17,17 @@ type StatusRow = {
   receivedAt: number
   stateStartedAt: number
   sessionBoundary?: boolean
+  interrupted?: boolean
 }
 
 /** A pane where idle is idle whatever painted it: a ready shell prompt satisfies tui-idle too. */
-function createPane(initial: { idle: boolean; tail: string[]; idleEdgeOnly?: boolean }) {
+function createPane(initial: {
+  idle: boolean
+  tail: string[]
+  idleEdgeOnly?: boolean
+  /** Model status cleanup landing while the observer reads the screen. */
+  clearRowsOnRead?: boolean
+}) {
   let idle = initial.idle
   // The real runtime may settle tui-idle once per idle edge: an already-idle shell only times out.
   let edgeSpent = false
@@ -28,7 +36,12 @@ function createPane(initial: { idle: boolean; tail: string[]; idleEdgeOnly?: boo
   const waiters = new Set<() => void>()
   const runtime: AutomationRunTerminalHost = {
     getTerminalHandleForPaneKey: () => HANDLE,
-    readTerminal: async () => ({ tail }),
+    readTerminal: async () => {
+      if (initial.clearRowsOnRead) {
+        rows = []
+      }
+      return { tail }
+    },
     waitForTerminal: (_handle, options) => {
       if (options?.signal?.aborted) {
         return Promise.reject(new Error('request_aborted'))
@@ -133,6 +146,44 @@ describe('observing a run with agent evidence', () => {
     pane.becomeIdle()
     await run.promise
     expect(run.settled).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }))
+  })
+
+  // Why: headless runs have no renderer writer, so the observer must fail a cut-off turn (STA-12638).
+  it.each([
+    { name: 'on its idle edge', becomeIdle: true },
+    { name: 'from a held done on a pane that never reads idle', becomeIdle: false }
+  ])('fails a run whose agent reported its turn interrupted, $name', async ({ becomeIdle }) => {
+    const pane = createPane({ idle: false, tail: ['working'] })
+    const run = observe(pane)
+    await vi.advanceTimersByTimeAsync(1_000)
+    pane.report({ interrupted: true })
+    if (becomeIdle) {
+      pane.becomeIdle()
+    } else {
+      await vi.advanceTimersByTimeAsync(90_000)
+    }
+    await run.promise
+    expect(run.settled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'dispatch_failed',
+        error: AUTOMATION_AGENT_INTERRUPTED_ERROR
+      })
+    )
+  })
+
+  it('keeps a held interrupted verdict when its row is cleared during the screen read', async () => {
+    const pane = createPane({ idle: false, tail: ['working'], clearRowsOnRead: true })
+    const run = observe(pane)
+    await vi.advanceTimersByTimeAsync(AGENT_START_GRACE_MS)
+    pane.report({ interrupted: true })
+    await vi.advanceTimersByTimeAsync(90_000)
+    await run.promise
+    expect(run.settled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'dispatch_failed',
+        error: AUTOMATION_AGENT_INTERRUPTED_ERROR
+      })
+    )
   })
 
   it("waits out a reused pane's previous done until this run's turn is done", async () => {
@@ -267,6 +318,20 @@ describe('observing a run with agent evidence', () => {
 
     pane.report()
     pane.becomeIdle()
+    await run.promise
+    expect(run.settled).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }))
+  })
+
+  it("completes on the agent's own done when the screen never reads idle (#34064)", async () => {
+    // A finished pane whose title and screen lost their rest evidence, e.g. after a stream gap.
+    const pane = createPane({ idle: false, tail: ['done', '❯'] })
+    const run = observe(pane)
+    await vi.advanceTimersByTimeAsync(5_000)
+    pane.report()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(run.settled).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(60_000)
     await run.promise
     expect(run.settled).toHaveBeenCalledWith(expect.objectContaining({ status: 'completed' }))
   })

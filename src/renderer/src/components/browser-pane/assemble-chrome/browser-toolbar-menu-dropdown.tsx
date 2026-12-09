@@ -24,6 +24,11 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
+import {
+  BrowserToolbarImportCookiesItem,
+  type BrowserToolbarImportCookiesProps
+} from './browser-toolbar-import-cookies-item'
+import { BrowserCookieImportPicker } from './browser-cookie-import-picker'
 import { formatOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
 import type { BrowserViewportPresetId } from '../../../../../shared/browser-workspace-types'
 import type {
@@ -56,7 +61,10 @@ type BrowserToolbarMenuDropdownProps = {
   browserPageId: string
   menuOpen: boolean
   onMenuOpenChange: (open: boolean) => void
-  profile: BrowserToolbarProfileSubProps
+  /** The page's host's profiles; null where that host can't switch this page. */
+  profile: BrowserToolbarProfileSubProps | null
+  /** Null where another machine's browser renders the page, so this desktop can't import into its jar. */
+  cookieImport: BrowserToolbarImportCookiesProps | null
   pageActions: BrowserToolbarPageActions
   viewportPresetId: BrowserViewportPresetId | null
   onApplyViewportPreset: (nextId: BrowserViewportPresetId | null) => void
@@ -71,6 +79,7 @@ export function BrowserToolbarMenuDropdown({
   menuOpen,
   onMenuOpenChange,
   profile,
+  cookieImport,
   pageActions,
   viewportPresetId,
   onApplyViewportPreset,
@@ -88,135 +97,156 @@ export function BrowserToolbarMenuDropdown({
     'Browser menu'
   )
   return (
-    <DropdownMenu modal={false} open={menuOpen} onOpenChange={onMenuOpenChange}>
-      <DropdownMenuTrigger asChild>
-        <Button
-          ref={overflow.triggerRef}
-          size="icon"
-          variant="ghost"
-          className="h-7 w-7"
-          title={menuLabel}
-          aria-label={menuLabel}
+    <>
+      <DropdownMenu modal={false} open={menuOpen} onOpenChange={onMenuOpenChange}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={overflow.triggerRef}
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7"
+            title={menuLabel}
+            aria-label={menuLabel}
+          >
+            <Ellipsis className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-60"
+          data-browser-page-menu-id={browserPageId}
+          onCloseAutoFocus={overflow.onMenuCloseAutoFocus}
         >
-          <Ellipsis className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="w-60"
-        data-browser-page-menu-id={browserPageId}
-        onCloseAutoFocus={overflow.onMenuCloseAutoFocus}
-      >
-        <DropdownMenuItem
-          // Why deferred: focus returning to the ⋯ trigger would pull it out of the find field.
-          onSelect={() => overflow.deferUntilClose(pageActions.onFind)}
-        >
-          <Search className="mr-2 size-3.5" />
-          {translate('browser.toolbar.findOnPage', 'Find on page')}
-          {findShortcut ? <DropdownMenuShortcut>{findShortcut}</DropdownMenuShortcut> : null}
-        </DropdownMenuItem>
-        <BrowserToolbarZoomRow display={siteDisplay} onZoom={onZoomPage} />
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            <Monitor className="mr-2 size-3.5" />
-            {translate(
-              'auto.components.browser.pane.BrowserToolbarMenu.e5d31de1a9',
-              'Viewport Size'
-            )}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuPortal>
-            <DropdownMenuSubContent data-browser-page-menu-id={browserPageId}>
-              {/* Why: Viewport is a "pick one of N" control, so use a radio group
-                  for proper a11y semantics (role="menuitemradio", aria-checked).
-                  The "Default" option represents a null preset (no override),
-                  encoded as the sentinel string 'default' because
-                  DropdownMenuRadioGroup values must be strings. */}
-              <DropdownMenuRadioGroup
-                value={viewportPresetId ?? 'default'}
-                onValueChange={(v) =>
-                  onApplyViewportPreset(v === 'default' ? null : (v as BrowserViewportPresetId))
-                }
-              >
-                <DropdownMenuRadioItem value="default">
-                  {translate(
-                    'auto.components.browser.pane.BrowserToolbarMenu.ed8f54509d',
-                    'Default'
-                  )}
-                </DropdownMenuRadioItem>
-                <DropdownMenuSeparator />
-                {BROWSER_VIEWPORT_PRESETS.map((preset) => (
-                  <DropdownMenuRadioItem key={preset.id} value={preset.id}>
-                    <span className="truncate">{preset.label}</span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuSubContent>
-          </DropdownMenuPortal>
-        </DropdownMenuSub>
-        <BrowserToolbarAppearanceSub
-          browserPageId={browserPageId}
-          display={siteDisplay}
-          onSetColorScheme={onSetSiteColorScheme}
-        />
-
-        <DropdownMenuSeparator />
-
-        <DropdownMenuItem onSelect={pageActions.onHardReload}>
-          <RotateCcw className="mr-2 size-3.5" />
-          {translate('auto.components.browser.pane.BrowserPane.a1f3c2e4b5', 'Hard Reload')}
-          {hardReloadShortcut ? (
-            <DropdownMenuShortcut>{hardReloadShortcut}</DropdownMenuShortcut>
+          {/* Logins first: without cookies or the right profile, most sites are unusable. */}
+          {cookieImport ? (
+            <BrowserToolbarImportCookiesItem
+              effectiveProfileId={cookieImport.effectiveProfileId}
+              browserSessionImportState={cookieImport.browserSessionImportState}
+              onFetchDetectedBrowsers={cookieImport.onFetchDetectedBrowsers}
+              onPickerOpenChange={cookieImport.onPickerOpenChange}
+              deferUntilClose={overflow.deferUntilClose}
+            />
           ) : null}
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={pageActions.onOpenDevTools}>
-          <SquareCode className="mr-2 size-3.5" />
-          {translate(
-            'auto.components.browser.pane.BrowserPane.ec75d0c412',
-            'Open browser devtools'
-          )}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={!pageActions.onOpenExternal}
-          onSelect={() => pageActions.onOpenExternal?.()}
-        >
-          <ExternalLink className="mr-2 size-3.5" />
-          {translate(
-            'auto.components.browser.pane.BrowserPane.0f41bf80c7',
-            'Open in default browser'
-          )}
-        </DropdownMenuItem>
+          {profile ? <BrowserToolbarProfileSub {...profile} /> : null}
+          {cookieImport || profile ? <DropdownMenuSeparator /> : null}
+          <DropdownMenuItem
+            // Why deferred: focus returning to the ⋯ trigger would pull it out of the find field.
+            onSelect={() => overflow.deferUntilClose(pageActions.onFind)}
+          >
+            <Search className="mr-2 size-3.5" />
+            {translate('browser.toolbar.findOnPage', 'Find on page')}
+            {findShortcut ? <DropdownMenuShortcut>{findShortcut}</DropdownMenuShortcut> : null}
+          </DropdownMenuItem>
+          <BrowserToolbarZoomRow display={siteDisplay} onZoom={onZoomPage} />
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Monitor className="mr-2 size-3.5" />
+              {translate(
+                'auto.components.browser.pane.BrowserToolbarMenu.e5d31de1a9',
+                'Viewport Size'
+              )}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent data-browser-page-menu-id={browserPageId}>
+                {/* Radix radio values must be strings, so the null preset is encoded as 'default'. */}
+                <DropdownMenuRadioGroup
+                  value={viewportPresetId ?? 'default'}
+                  onValueChange={(v) =>
+                    onApplyViewportPreset(v === 'default' ? null : (v as BrowserViewportPresetId))
+                  }
+                >
+                  <DropdownMenuRadioItem value="default">
+                    {translate(
+                      'auto.components.browser.pane.BrowserToolbarMenu.ed8f54509d',
+                      'Default'
+                    )}
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuSeparator />
+                  {BROWSER_VIEWPORT_PRESETS.map((preset) => (
+                    <DropdownMenuRadioItem key={preset.id} value={preset.id}>
+                      <span className="truncate">{preset.label}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
+          <BrowserToolbarAppearanceSub
+            browserPageId={browserPageId}
+            display={siteDisplay}
+            onSetColorScheme={onSetSiteColorScheme}
+          />
 
-        <DropdownMenuSeparator />
+          <DropdownMenuSeparator />
 
-        <BrowserToolbarProfileSub {...profile} />
+          <DropdownMenuItem onSelect={pageActions.onHardReload}>
+            <RotateCcw className="mr-2 size-3.5" />
+            {translate('auto.components.browser.pane.BrowserPane.a1f3c2e4b5', 'Hard Reload')}
+            {hardReloadShortcut ? (
+              <DropdownMenuShortcut>{hardReloadShortcut}</DropdownMenuShortcut>
+            ) : null}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={pageActions.onOpenDevTools}>
+            <SquareCode className="mr-2 size-3.5" />
+            {translate(
+              'auto.components.browser.pane.BrowserPane.ec75d0c412',
+              'Open browser devtools'
+            )}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!pageActions.onOpenExternal}
+            onSelect={() => pageActions.onOpenExternal?.()}
+          >
+            <ExternalLink className="mr-2 size-3.5" />
+            {translate(
+              'auto.components.browser.pane.BrowserPane.0f41bf80c7',
+              'Open in default browser'
+            )}
+          </DropdownMenuItem>
 
-        <DropdownMenuSeparator />
+          <DropdownMenuSeparator />
 
-        <DropdownMenuItem
-          // Why deferred: focus returning to the ⋯ trigger would otherwise close the dialog at once.
-          onSelect={() =>
-            overflow.deferUntilClose(() =>
-              useAppStore.getState().setBrowserHistoryPageId(browserPageId)
-            )
-          }
-        >
-          <History className="mr-2 size-3.5" />
-          {translate('browser.history.menuItem', 'History')}
-          {historyShortcut ? <DropdownMenuShortcut>{historyShortcut}</DropdownMenuShortcut> : null}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => {
-            useAppStore.getState().openSettingsTarget({ pane: 'browser', repoId: null })
-            useAppStore.getState().openSettingsPage()
-          }}
-        >
-          <Settings className="mr-2 size-3.5" />
-          {translate(
-            'auto.components.browser.pane.BrowserToolbarMenu.a771c2b6c8',
-            'Browser Settings…'
-          )}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <DropdownMenuItem
+            // Why deferred: focus returning to the ⋯ trigger would otherwise close the dialog at once.
+            onSelect={() =>
+              overflow.deferUntilClose(() =>
+                useAppStore.getState().setBrowserHistoryPageId(browserPageId)
+              )
+            }
+          >
+            <History className="mr-2 size-3.5" />
+            {translate('browser.history.menuItem', 'History')}
+            {historyShortcut ? (
+              <DropdownMenuShortcut>{historyShortcut}</DropdownMenuShortcut>
+            ) : null}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              useAppStore.getState().openSettingsTarget({ pane: 'browser', repoId: null })
+              useAppStore.getState().openSettingsPage()
+            }}
+          >
+            <Settings className="mr-2 size-3.5" />
+            {translate(
+              'auto.components.browser.pane.BrowserToolbarMenu.a771c2b6c8',
+              'Browser Settings…'
+            )}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {cookieImport ? (
+        <BrowserCookieImportPicker
+          open={cookieImport.pickerOpen}
+          onOpenChange={cookieImport.onPickerOpenChange}
+          anchorRef={overflow.triggerRef}
+          browserPageId={cookieImport.browserPageId}
+          detectedBrowsers={cookieImport.detectedBrowsers}
+          detectedBrowsersLoaded={cookieImport.detectedBrowsersLoaded}
+          pageRoute={cookieImport.pageRoute}
+          onImportFromBrowser={cookieImport.onImportFromBrowser}
+          onImportFromFile={cookieImport.onImportFromFile}
+        />
+      ) : null}
+    </>
   )
 }

@@ -6,6 +6,7 @@ import {
   GITHUB_MARK_PR_READY_UPDATE_REQUIRED_MESSAGE
 } from '../../../../shared/protocol-version'
 import { assertRuntimeEnvironmentCapability, callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { mergeHeadFenceWarning } from '@/runtime/merge-head-fence-warning'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 
 type GitHubPRRepo = PRInfo['prRepo']
@@ -19,11 +20,16 @@ function getGitHubActionTarget(repo: Repo): RuntimeClientTarget {
     : { kind: 'local' }
 }
 
+export function getGitHubMergeHeadFenceWarning(repo: Repo): Promise<string | null> {
+  return mergeHeadFenceWarning(getGitHubActionTarget(repo))
+}
+
 export async function mergeGitHubHostedReview(args: {
   repo: Repo
   prNumber: number
   method: GitHubPRMergeMethod
   prRepo?: GitHubPRRepo | null
+  expectedHeadSha: string | null
 }): Promise<Awaited<ReturnType<typeof window.api.gh.mergePR>>> {
   const target = getGitHubActionTarget(args.repo)
   if (target.kind === 'environment') {
@@ -34,7 +40,8 @@ export async function mergeGitHubHostedReview(args: {
         repo: args.repo.id,
         prNumber: args.prNumber,
         method: args.method,
-        prRepo: args.prRepo ?? null
+        prRepo: args.prRepo ?? null,
+        expectedHeadSha: args.expectedHeadSha
       },
       // Why: GitHub stack merges can run asynchronously for several minutes.
       { timeoutMs: 4 * 60_000 }
@@ -45,7 +52,8 @@ export async function mergeGitHubHostedReview(args: {
     repoId: args.repo.id,
     prNumber: args.prNumber,
     method: args.method,
-    prRepo: args.prRepo ?? null
+    prRepo: args.prRepo ?? null,
+    expectedHeadSha: args.expectedHeadSha
   })
 }
 
@@ -55,6 +63,7 @@ export async function setGitHubHostedReviewAutoMerge(args: {
   enabled: boolean
   method?: GitHubPRMergeMethod
   prRepo?: GitHubPRRepo | null
+  expectedHeadSha?: string | null
 }): Promise<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>> {
   const target = getGitHubActionTarget(args.repo)
   if (target.kind === 'environment') {
@@ -66,7 +75,8 @@ export async function setGitHubHostedReviewAutoMerge(args: {
         prNumber: args.prNumber,
         enabled: args.enabled,
         method: args.method,
-        prRepo: args.prRepo ?? null
+        prRepo: args.prRepo ?? null,
+        expectedHeadSha: args.expectedHeadSha ?? null
       },
       { timeoutMs: 30_000 }
     )
@@ -77,7 +87,8 @@ export async function setGitHubHostedReviewAutoMerge(args: {
     prNumber: args.prNumber,
     enabled: args.enabled,
     method: args.method,
-    prRepo: args.prRepo ?? null
+    prRepo: args.prRepo ?? null,
+    expectedHeadSha: args.expectedHeadSha ?? null
   })
 }
 

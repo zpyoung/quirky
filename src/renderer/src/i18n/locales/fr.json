@@ -59,12 +59,16 @@
       "title": "Page du navigateur arrêtée",
       "failed": "La page du navigateur s'est arrêtée de manière inattendue. Réessayez pour la restaurer."
     },
+    "loadStall": {
+      "waitingForHost": "En attente de {{host}}…"
+    },
     "clientHosted": {
       "preparationFailed": "Impossible de démarrer le navigateur distant sur ce bureau. Vérifiez la connexion couplée et réessayez.",
-      "unavailableTitle": "Navigateur hébergé par le client indisponible",
-      "unavailableDescription": "Cette page n'est pas disponible sur ce bureau pour le moment.",
-      "unavailableOtherDesktopDescription": "Cette page est ouverte sur un autre bureau.",
-      "unavailableHostOfflineDescription": "{{host}} est hors ligne. Cette page se rechargera ici dès sa reconnexion.",
+      "runsOnServerTitle": "Cet onglet s’exécute sur votre serveur",
+      "runsOnServerBody": "Ouvrez-le là-bas pour continuer.",
+      "details": "Détails",
+      "noBrowserTitle": "Impossible d’ouvrir cet onglet ici",
+      "noBrowserBody": "Ce serveur n’a pas de navigateur.",
       "download": {
         "started": "Téléchargement de {{filename}}…",
         "completed": "Téléchargé {{filename}}",
@@ -90,9 +94,9 @@
       "reload": "Recharger"
     },
     "reopenOnServer": {
-      "action": "Réouvrir sur le serveur",
-      "pending": "Réouverture…",
-      "caveat": "Cela ouvre une nouvelle page sur l'hôte distant à la dernière adresse de cette page. L'état de la page connectée et celui des autres pages transitoires peuvent différer, et une page provenant d'une soumission de formulaire s'ouvre en blanc.",
+      "action": "Ouvrir sur le serveur",
+      "pending": "Ouverture…",
+      "caveat": "S’ouvre sur le serveur à la dernière adresse de cette page. L’état de connexion peut différer.",
       "failed": "Impossible d'ouvrir cette page sur l'hôte distant. Vérifiez la connexion et réessayez."
     },
     "sshRoute": {
@@ -1118,8 +1122,6 @@
         "cookie": {
           "import": {
             "toast": {
-              "restartFallbackUnavailableNone": "Aucun des {{value0}} cookies n'a pu être chargé, et la solution de repli par redémarrage était indisponible. Les cookies précédents de ce profil ont été remplacés. Réessayez l'importation.",
-              "restartFallbackUnavailablePartial": "{{value0}} cookies sur {{value1}} ont été importés. Le reste n'a pas pu être chargé, et la solution de repli par redémarrage était indisponible. Réessayez l'importation.",
               "googleCookiesSkipped": "Les cookies Google n'ont pas été importés. Ouvrez un navigateur dans Quirky sur {{value0}} avec ce profil, puis connectez-vous à Google.",
               "undecryptableAppBound": "Quirky ne peut pas déchiffrer {{value0}} cookies de ce navigateur car ils utilisent un chiffrement lié à l'application. Vous pouvez importer des cookies depuis un fichier avec « Depuis un fichier… ».",
               "undecryptableAppBoundMixed": "Quirky ne peut pas déchiffrer {{value0}} cookies de ce navigateur car ils utilisent un chiffrement lié à l'application ; {{value1}} autres n'ont pas pu être déchiffrés pour une autre raison. Vous pouvez importer des cookies depuis un fichier avec « Depuis un fichier… ».",
@@ -1128,7 +1130,8 @@
               "undecryptableUnknown": "{{value0}} cookies n'ont pas pu être déchiffrés et ont été ignorés. Fermez complètement le navigateur source, puis réessayez l'importation.",
               "unrecognizedWarning": "L'importation des cookies s'est terminée avec un avertissement que cette version d'Quirky ne reconnaît pas. Mettez Quirky à jour pour voir les détails, puis vérifiez ce profil avant de vous fier à ses cookies.",
               "undecryptableUnrecognizedReason": "{{value0}} cookies n'ont pas pu être déchiffrés et ont été ignorés pour une raison que cette version d'Quirky ne reconnaît pas. Mettez Quirky à jour pour voir les détails, puis réessayez l'importation.",
-              "partitionSkippedBreakdown": "Cookies dont la partition de site est illisible : {{value0}}. Cookies associés non importés pour protéger les sessions existantes : {{value1}}. Les cookies existants de ces sites n’ont pas été modifiés. Vérifiez ces sites dans ce profil avant de vous reconnecter.",
+              "cookiesSkipped": "{{value0}} cookies ignorés.",
+              "partitionSkippedCounts": "Cookies dont la partition de site est illisible : {{value0}}. Cookies associés également ignorés : {{value1}}. Vérifiez ces sites dans ce profil avant de vous reconnecter.",
               "partitionSkipped": "{{value0}} cookies n'ont pas été importés car leur partition de site n'a pas pu être lue. Connectez-vous à nouveau à ces sites dans Quirky.",
               "locationClientHosted": "Lire à partir de cet appareil et stocké ici pour l'espace de travail {{value0}}.",
               "locationRemoteHost": "Lire à partir des navigateurs sur {{value0}} et y être stockée.",
@@ -17535,6 +17538,10 @@
           "running": "Importation...",
           "import": "Importer depuis Orca Dev"
         }
+      },
+      "useHostedReviewActions": {
+        "mergeHeadFenceTitle": "Fusionner sans vérifier le head ?",
+        "mergeHeadFenceConfirm": "Fusionner quand même"
       }
     },
     "i18n": {
@@ -17580,6 +17587,9 @@
       "forgeCredentialTarget": {
         "unknownHost": "La machine qui possède ce dépôt n'est pas encore connue. Reconnectez-la et réessayez.",
         "thisComputer": "cet ordinateur"
+      },
+      "mergeHeadFenceWarning": {
+        "unsupported": "Ce serveur ne peut pas confirmer que le head de la PR n'a pas changé depuis son chargement."
       }
     },
     "ssh": {
@@ -19312,8 +19322,12 @@
       "status": "PR #{{number}} non lié"
     },
     "discard": {
+      "deleteUntrackedFileDescription": "Cela supprimera définitivement ce fichier non suivi. Cette action est irréversible.",
+      "deleteUntrackedFilesDescription": "Cela supprimera définitivement ces {{count}} fichiers non suivis. Cette action est irréversible.",
       "restoreStagedVersionDescription": "Cela restaurera la dernière version intermédiaire et annulera la suppression. Cela ne peut pas être annulé.",
-      "unstagedChangesDescription": "Cela annulera les modifications non planifiées apportées à ce fichier. Cela ne peut pas être annulé."
+      "unstagedChangesDescription": "Cela annulera les modifications non planifiées apportées à ce fichier. Cela ne peut pas être annulé.",
+      "unstagedSelectionIncludingUntrackedDescription": "Cela annulera les modifications non indexées et supprimera définitivement tous les fichiers non suivis de cette sélection. Cette action est irréversible.",
+      "unstagedFilesIncludingUntrackedDescription": "Cela annulera les modifications non indexées et supprimera définitivement tous les fichiers non suivis parmi ces {{count}} fichiers. Cette action est irréversible."
     }
   },
   "agentsSidebarIntro": {

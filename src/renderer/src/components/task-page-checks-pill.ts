@@ -1,4 +1,8 @@
-import { getProviderChecksLabel } from '../../../shared/provider-check-summary'
+import { translate } from '@/i18n/i18n'
+import {
+  getProviderChecksLabel,
+  getProviderChecksOutcome
+} from '../../../shared/provider-check-summary'
 import type { ProviderCheckSummary } from '../../../shared/github/pull-request-types'
 
 type ChecksPillItem = { checksSummary?: ProviderCheckSummary }
@@ -8,11 +12,13 @@ type ChecksPillItem = { checksSummary?: ProviderCheckSummary }
  * contradict its own colour — a green pill used to read "1 unresolved" whenever neutral > 0.
  */
 export function getChecksLabel(item: ChecksPillItem): string {
-  return getProviderChecksLabel(item.checksSummary)
+  return getProviderChecksOutcome(item.checksSummary) === 'cancelled'
+    ? translate('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')
+    : getProviderChecksLabel(item.checksSummary)
 }
 
 export function getChecksPillTone(item: ChecksPillItem): string {
-  const state = item.checksSummary?.state
+  const state = getProviderChecksOutcome(item.checksSummary)
   if (state === 'success') {
     return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200'
   }

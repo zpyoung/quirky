@@ -140,7 +140,10 @@ export type BrowserTabProfileCloneResult = {
   profileLabel: string | null
 }
 
-export type BrowserProfileListResult = { profiles: BrowserSessionProfile[] }
+export type BrowserProfileListResult = {
+  profiles: BrowserSessionProfile[]
+  executorRuntimeId?: string
+}
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }
 export type BrowserProfileDeleteResult = { deleted: boolean; profileId: string }
 export type BrowserDetectedProfileInfo = { name: string; directory: string }
@@ -153,7 +156,9 @@ export type BrowserDetectedInfo = {
 }
 
 export type BrowserDetectProfilesResult = { browsers: BrowserDetectedInfo[] }
-export type BrowserProfileImportFromBrowserResult = BrowserCookieImportResult
+export type BrowserProfileImportFromBrowserResult = BrowserCookieImportResult & {
+  executorRuntimeId?: string
+}
 export type BrowserProfileClearDefaultCookiesResult = { cleared: boolean }
 export type BrowserHoverResult = { hovered: string }
 export type BrowserDragResult = { dragged: { from: string; to: string } }
