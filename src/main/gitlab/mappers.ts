@@ -91,6 +91,8 @@ type GitLabMRRaw = {
   updatedAt?: string
   sha?: string
   has_conflicts?: boolean
+  /** Absent from list responses; null until GitLab persists a diff with commits. */
+  changes_count?: string | null
   detailed_merge_status?: string
   /** Deprecated since GitLab 15.6, but the only merge signal older instances return. */
   merge_status?: string
@@ -136,7 +138,9 @@ function settleManualPipelineStatus(data: GitLabMRRaw, pipelineStatus: CheckStat
 }
 
 function deriveMergeable(data: GitLabMRRaw): MRInfo['mergeable'] {
-  if (data.has_conflicts === true) {
+  // Why: GitLab marks merge requests without commits unmergeable (has_conflicts, broken_status), but with no diff there is nothing to conflict.
+  const noDiff = data.changes_count === null
+  if (data.has_conflicts === true && !noDiff) {
     return 'CONFLICTING'
   }
   // Why: detailed_merge_status is GitLab's richest signal. Treat
@@ -146,7 +150,10 @@ function deriveMergeable(data: GitLabMRRaw): MRInfo['mergeable'] {
   if (data.detailed_merge_status === 'mergeable') {
     return 'MERGEABLE'
   }
-  if (data.detailed_merge_status === 'broken_status' || data.detailed_merge_status === 'conflict') {
+  if (
+    (data.detailed_merge_status === 'broken_status' || data.detailed_merge_status === 'conflict') &&
+    !noDiff
+  ) {
     return 'CONFLICTING'
   }
   // Why: `detailed_merge_status` only exists from GitLab 15.6. Without this fallback an older
@@ -235,6 +242,7 @@ type GitLabMRRawForWorkItem = {
   source_project_id?: number
   target_project_id?: number
   has_conflicts?: boolean
+  changes_count?: string | null
   detailed_merge_status?: string
 }
 
