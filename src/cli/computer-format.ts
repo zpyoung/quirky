@@ -76,7 +76,7 @@ export function prepareComputerCliJsonResult<TResult>(
     return response
   }
   try {
-    const extension = screenshot.format === 'png' ? 'png' : 'img'
+    const extension = screenshot.format === 'jpeg' ? 'jpg' : screenshot.format === 'png' ? 'png' : 'img'
     const outputDir = computerScreenshotTempDir()
     cleanupComputerScreenshots(outputDir)
     const outputPath = join(outputDir, `${safeCliFileStem(response.id)}-screenshot.${extension}`)
