@@ -3,6 +3,7 @@ import { BROWSER_HANDLER_GROUPS } from './browser-handler-groups'
 import { JIRA_HANDLER_GROUP } from './jira-handler-group'
 import { LINEAR_HANDLER_GROUP } from './linear-handler-group'
 import { REFERENCE_HANDLER_GROUP } from './reference-handler-group'
+import { SERVE_PAIRING_HANDLER_GROUPS } from './serve-pairing-handler-groups'
 import { TAG_HANDLER_GROUP } from './tag-handler-group'
 import { REVIEW_HANDLER_GROUP } from './review-handler-group'
 import { AVATAR_HANDLER_GROUP } from './avatar-handler-group'
@@ -54,11 +55,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: ['consult', 'consult wait', 'consult open-point'],
     load: async () => (await import('./consult/handlers.js')).CONSULT_HANDLERS
   },
-  {
-    name: 'serve-restore',
-    keys: ['serve restore resume'],
-    load: async () => (await import('./handlers/serve-restore.js')).SERVE_RESTORE_HANDLERS
-  },
+  ...SERVE_PAIRING_HANDLER_GROUPS,
   {
     name: 'serve-service',
     keys: ['serve service install', 'serve service status', 'serve service uninstall'],

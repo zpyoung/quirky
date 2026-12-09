@@ -1,8 +1,14 @@
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from '../network-exposure-guidance'
+import { createOwnerPairingOffer } from '../pairing-offer-requests'
+import type { PairingOffersRpcContext } from '../rpc/core'
 import { RuntimeRpcPairing } from './runtime-rpc-pairing'
 import { pairingUnavailable, type MobilePairingOffer } from './runtime-rpc-pairing-types'
 
 export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
+  protected override ownerPairingOffers(): PairingOffersRpcContext {
+    return { create: (params) => createOwnerPairingOffer(this, params) }
+  }
+
   async createMobilePairingOffer(args: {
     address?: string | null
     name?: string

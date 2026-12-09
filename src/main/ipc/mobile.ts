@@ -1,16 +1,16 @@
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import type { RuntimeAccessGrant } from '../../shared/runtime-access-grants'
-import { classifyRemotePairingHostname } from '../../shared/remote-pairing-address'
 import type { RuntimePairingReach } from '../../shared/runtime-pairing-reach'
 import type { DeviceEntry } from '../runtime/device-registry'
-import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from '../runtime/network-exposure-guidance'
 import {
-  getDefaultPairingAddress,
+  requestMobilePairingOffer,
+  requestRuntimePairingOffer
+} from '../runtime/pairing-offer-requests'
+import {
   getPairingNetworkInterfaces,
   type DefaultRouteInterfaceLookup,
   type NetworkInterface
 } from '../runtime/pairing-network-interfaces'
-import { resolveAdvertisedPairingHostname } from '../runtime/pairing-endpoint'
 import type { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
 import { encodeMobilePairingQr, type MobilePairingQrResult } from '../runtime/mobile-pairing-qr'
 import { getWindowsDefaultRouteInterfaceNames } from '../runtime/windows-default-route-interfaces'
@@ -20,18 +20,6 @@ import {
   repairWindowsMobileFirewall,
   type WindowsMobileFirewallEnvironment
 } from '../runtime/windows-mobile-firewall'
-
-// Why: only an explicit "This computer only" pick skips the one-way widen, and only when the address it
-// advertises really is loopback — a mismatch (a LAN address under a this-computer reach) would otherwise
-// mint a link with no listener behind it. Every other reach, including a loopback-looking Custom address
-// that fronts an SSH tunnel or reverse proxy, still opts in.
-function servesThisComputerOnly(reach: RuntimePairingReach | undefined, address: string): boolean {
-  if (reach !== 'this-computer') {
-    return false
-  }
-  const hostname = resolveAdvertisedPairingHostname(address)
-  return hostname !== null && classifyRemotePairingHostname(hostname) === 'loopback'
-}
 
 function toRuntimeAccessGrant(device: DeviceEntry): RuntimeAccessGrant {
   return {
@@ -82,31 +70,14 @@ export function registerMobileHandlers(
         rotate?: boolean
       }
     ) => {
-      // Why: allow the caller to specify which network interface address to
-      // embed in the QR code. This supports overlay networks (Tailscale,
-      // ZeroTier) where the default LAN IP isn't reachable from the phone.
-      const ip = args?.address ?? (await getDefaultPairingAddress(getDefaultRouteInterfaceNames))
-      if (!ip) {
-        return {
-          available: false as const,
-          reason: 'invalid_advertised_endpoint',
-          guidance:
-            'No reachable network address is available for pairing. Connect to Wi‑Fi or Tailscale, or pick an address manually.'
-        }
-      }
-
-      // Why: coalesce repeated QR regenerations onto a single never-scanned
-      // pending token so the copy-button flow doesn't accumulate orphaned
-      // device credentials forever. The token graduates to a real entry when
-      // a phone actually connects (lastSeenAt > 0). When the caller passes
-      // `rotate: true` (explicit "Regenerate" intent because the prior token
-      // may have been exposed), we discard any pending token and mint a fresh
-      // one so the new QR carries a different credential.
-      const offer = await rpcServer.createMobilePairingOffer({
-        address: ip,
-        rotate: args?.rotate,
-        name: `Mobile ${new Date().toLocaleDateString()}`
-      })
+      const offer = await requestMobilePairingOffer(
+        rpcServer,
+        {
+          address: args?.address,
+          rotate: args?.rotate
+        },
+        getDefaultRouteInterfaceNames
+      )
       if (!offer.available) {
         return {
           available: false as const,
@@ -132,48 +103,19 @@ export function registerMobileHandlers(
   ipcMain.handle(
     'mobile:getRuntimePairingUrl',
     async (_event, args?: { address?: string; rotate?: boolean; reach?: RuntimePairingReach }) => {
-      const ip = args?.address ?? (await getDefaultPairingAddress(getDefaultRouteInterfaceNames))
-      if (!ip) {
-        return { available: false as const }
-      }
-
-      // Why: STA-2370 — generating a runtime pairing offer is the user's explicit opt-in to remote
-      // reach, so widen the loopback listener before advertising its LAN endpoint. If the widen fails the
-      // listener stays on loopback, so report unavailable rather than advertise a dead LAN endpoint.
-      // "This computer only" is the opposite opt-in: the loopback listener already serves it, and the widen
-      // never narrows back, so that pick alone must not expose the runtime off-host.
-      const thisComputerOnly = servesThisComputerOnly(args?.reach, ip)
-      if (!thisComputerOnly) {
-        try {
-          await rpcServer.ensureNetworkExposure()
-        } catch (error) {
-          console.error(
-            '[mobile] Network exposure failed while creating a runtime pairing offer:',
-            error
-          )
-          // Why: STA-2370 — carry the specific reason/guidance to the renderer (mirrors the mobile-QR path) so
-          // a widen failure is distinguishable from a missing address, not collapsed into a bare unavailable.
-          return {
-            available: false as const,
-            reason: 'network_exposure_failed' as const,
-            guidance: NETWORK_EXPOSURE_FAILED_GUIDANCE
-          }
-        }
-      }
-
-      // Why: web/desktop runtime clients need full runtime access, not the
-      // mobile allowlist used by phone QR pairing.
-      const offer = rpcServer.createPairingOffer({
-        address: ip,
-        rotate: args?.rotate,
-        name: `Runtime ${new Date().toLocaleDateString()}`,
-        scope: 'runtime',
-        // Why: a grant that only ever pointed at loopback must not make the next launch bind every
-        // interface when its local client reconnects (that would restore the exposure one restart later).
-        reach: thisComputerOnly ? 'this-computer' : 'network'
-      })
+      const offer = await requestRuntimePairingOffer(
+        rpcServer,
+        {
+          address: args?.address,
+          rotate: args?.rotate,
+          reach: args?.reach
+        },
+        getDefaultRouteInterfaceNames
+      )
       if (!offer.available) {
-        return { available: false as const }
+        return offer.reason === 'network_exposure_failed'
+          ? { available: false as const, reason: offer.reason, guidance: offer.guidance }
+          : { available: false as const }
       }
 
       return {

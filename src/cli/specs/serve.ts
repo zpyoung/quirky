@@ -26,7 +26,8 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       '--pairing-address changes only the client-advertised address; use a reachable LAN, Tailscale, SSH-forward, or reverse-proxy endpoint.',
       '--bind controls the interface the runtime listens on; it accepts a literal IP such as 127.0.0.1, a Tailscale address, or 0.0.0.0. --mobile-pairing needs no --bind or --bind 0.0.0.0.',
       'Use --recipe-json with --project-root from VM recipes to print the recipe result JSON and leave the server running.',
-      'Use --mobile-pairing to print a mobile-scoped pairing QR/link instead of the default runtime-environment pairing link.',
+      'Use --mobile-pairing to print a mobile-scoped pairing QR/link instead of the default runtime-environment pairing link. To pair later without restarting, run `quirky pair`.',
+      'On a packaged macOS app serve runs Electron, which needs a desktop login; over SSH with nobody logged in, set QUIRKY_SERVE_RUNTIME=quirkyd to run the Node server instead (it has no in-app updater).',
       "A paired client cannot drive this machine's desktop (quirky computer) unless the offer was created with --grant-desktop-control.",
       'When the web client bundle is available, the server also prints a browser URL with the pairing data embedded.',
       'Exits with code 3, without starting anything, when another Quirky already serves this profile or cannot be shown to have stopped.',
@@ -63,7 +64,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'port', 'bind', 'pairing-address', 'command', 'dry-run'],
     notes: [
       'macOS writes a LaunchAgent; Linux writes a systemd user unit. Both run `quirky serve --supervise --no-pairing` for this profile, so the server restarts with growing delays and gives up after repeated failures instead of looping.',
-      'The service never prints a pairing link to its log. Pair clients from the desktop app, or with `quirky serve` in a terminal while the service is stopped.',
+      'The service never prints a pairing link to its log. Pair clients with `quirky pair` while it runs, or from the desktop app.',
       'On Linux the service stops at logout unless lingering is on (`loginctl enable-linger`); install reports it.',
       "Reinstalling replaces the unit and clears a previous give-up. --command defaults to the installed Quirky app's `quirky` command on PATH (`quirky-ide` on Linux) and must not be a launcher tied to one Quirky version. --dry-run prints the unit without installing it.",
       "Needs the Quirky app installed on this machine. The `quirky` command in an Quirky terminal on an SSH host belongs to that connection's server and cannot install a service.",
