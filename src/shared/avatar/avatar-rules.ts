@@ -22,6 +22,7 @@ import { getRepoIdFromWorktreeId } from '../worktree/id'
 /** Where a call or item sits, for matching rule scopes. Unknown parts are null. */
 export type AvatarRuleContext = {
   workstreamId: string | null
+  recipient?: string
   repoId: string | null
   projectId: string | null
   /** The bot whose session makes the call; absent for the avatar, so bot rules never bind it. */
@@ -134,7 +135,12 @@ export function effectiveActionRule(
   let best: AvatarRule | null = null
   for (const rule of rules) {
     const action = rule.kind === 'action' ? rule.action : null
-    if (action === null || action.verb !== verb || !ruleApplies(rule, context)) {
+    if (
+      action === null ||
+      action.verb !== verb ||
+      !ruleApplies(rule, context) ||
+      (action.recipient !== undefined && action.recipient !== context.recipient)
+    ) {
       continue
     }
     if (action.effect === 'addIrreversible' || action.effect === 'allowFloor') {

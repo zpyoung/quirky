@@ -1,5 +1,5 @@
 import type { PairingOffer } from './pairing'
-import type { KnownRuntimeEnvironment } from './runtime-environments'
+import { getQuirkydSshDeployment, type KnownRuntimeEnvironment } from './runtime-environments'
 
 /**
  * The saved server holding this host key. Why the key: it is the server's persisted identity,
@@ -33,4 +33,23 @@ export function savedHostKeySpelling(
     environment.endpoints.find((endpoint) => canonicalHostKeyB64(endpoint.publicKeyB64) === key)
       ?.publicKeyB64 ?? offer.publicKeyB64
   )
+}
+
+/** Another saved entry that manages the same server over SSH: one machine saved under a second alias. */
+export function findManagedSshTwin<
+  T extends Pick<KnownRuntimeEnvironment, 'id' | 'endpoints' | 'quirkydDeployment'>
+>(environments: readonly T[], environment: T): T | undefined {
+  if (!getQuirkydSshDeployment(environment)) {
+    return undefined
+  }
+  const others = environments.filter(
+    (other) => other.id !== environment.id && getQuirkydSshDeployment(other) !== undefined
+  )
+  for (const endpoint of environment.endpoints) {
+    const twin = findEnvironmentWithHostKey(others, endpoint.publicKeyB64)
+    if (twin) {
+      return twin
+    }
+  }
+  return undefined
 }

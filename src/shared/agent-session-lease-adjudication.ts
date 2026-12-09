@@ -13,7 +13,8 @@ import { nextAgentSessionFence } from './agent-session-next-fence'
 import type {
   AgentSessionDeathEvidence,
   AgentSessionHandoffStage,
-  AgentSessionLease
+  AgentSessionLease,
+  AgentSessionRelayPlacement
 } from './agent-session-record'
 import type {
   AgentSessionOwnerVerdict,
@@ -25,7 +26,10 @@ export type AgentSessionProcessIdentityField = 'process-start-time' | 'spawn-tok
 
 /** `held-child`: this runtime still holds the child at the record's fence and has not seen it exit.
  *  Only lease renewal in that runtime asserts it; restart and recovery probes never can. */
-export type AgentSessionIdentityMatchField = AgentSessionProcessIdentityField | 'held-child'
+export type AgentSessionIdentityMatchField =
+  | AgentSessionProcessIdentityField
+  | 'held-child'
+  | 'provider-relay'
 
 export type AgentSessionOwnerProbe =
   /** Quirky watched this exact process exit. */
@@ -34,8 +38,12 @@ export type AgentSessionOwnerProbe =
   | { outcome: 'pid-absent' }
   /** The pid is present but is a different process. */
   | { outcome: 'identity-mismatch'; field: AgentSessionProcessIdentityField | 'command-line' }
-  /** The pid is present and at least one identity element was verified. */
-  | { outcome: 'identity-matched'; matchedOn: readonly AgentSessionIdentityMatchField[] }
+  /** At least one PID-reuse-safe identity element matched, or its daemon still holds its output. */
+  | {
+      outcome: 'identity-matched'
+      matchedOn: readonly AgentSessionIdentityMatchField[]
+      relay?: AgentSessionRelayPlacement
+    }
   /** No process carries the reserved spawn token and the provider saw no activity after it. */
   | { outcome: 'reservation-unused' }
   /** The host could not answer — restricted container, no start time, no token echo. */
@@ -236,6 +244,13 @@ export function adjudicateAgentSessionRestart(args: {
 }): AgentSessionRestartAdjudication {
   const { lease, probe, observedAt } = args
   if (lease.ownerProcess === null) {
+    if (lease.pendingRelay && probe.outcome !== 'reservation-unused') {
+      return {
+        disposition: 'recovering',
+        stage: 'recovering',
+        reason: 'relay spawn was not confirmed'
+      }
+    }
     if (lease.reservedSpawnToken === null && lease.claimStatus === 'released') {
       // Why: the spawn token is minted before the child and is the only thing a child could be
       // carrying. With no owner and no token nothing can hold this lease, so it is already free —

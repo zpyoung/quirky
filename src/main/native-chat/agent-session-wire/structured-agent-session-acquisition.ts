@@ -8,6 +8,10 @@ import {
   AgentSessionPreSpawnError,
   isAgentSessionPreSpawnError
 } from './structured-agent-session-adapter'
+import {
+  AgentSessionAcquisitionExitUnprovenError,
+  AgentSessionRelayAdoptionError
+} from './structured-agent-session-acquisition-errors'
 import { rethrowAfterAgentSessionAcquisitionCleanup } from './structured-agent-session-provider-exit-proof'
 import { journalIdentityFor } from './structured-agent-session-attach'
 import type { AttachFlowInput } from './structured-agent-session-attach-flow'
@@ -66,6 +70,12 @@ export async function acquireOwner(
       ...(input.recordPhase ? { recordPhase: input.recordPhase } : {}),
       onSpawned: async (process) => {
         progress?.spawned()
+        if (record.lease.ownerProcess?.relay) {
+          if (!sameOwnerProcess(record.lease.ownerProcess, process)) {
+            throw new Error('agent_session_ownership_unknown')
+          }
+          return
+        }
         record = await input.store.commitProcessIdentity({
           sessionId: record.sessionId,
           fence,
@@ -93,6 +103,12 @@ export async function acquireOwner(
     })
     return { record: proved, acquisitionGeneration: acquired.acquisitionGeneration }
   } catch (error) {
+    if (
+      record.lease.ownerProcess?.relay &&
+      (isAgentSessionPreSpawnError(error) || error instanceof AgentSessionRelayAdoptionError)
+    ) {
+      throw new AgentSessionAcquisitionExitUnprovenError(error)
+    }
     if (isAgentSessionPreSpawnError(error)) {
       throw error
     }

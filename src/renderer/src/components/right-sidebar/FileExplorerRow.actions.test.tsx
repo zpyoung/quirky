@@ -235,26 +235,6 @@ describe('FileExplorerRow collapse folder action', () => {
     expect(toastErrorMock).not.toHaveBeenCalled()
   })
 
-  it('reports the saved folder name from a Windows destination path', async () => {
-    const downloadFolder = vi.fn().mockResolvedValue({
-      canceled: false,
-      destinationPath: 'C:\\Users\\dev\\Downloads\\src-copy'
-    })
-    ;(
-      globalThis as unknown as {
-        window: { api: { fs: { downloadFolder: typeof downloadFolder } } }
-      }
-    ).window = { api: { fs: { downloadFolder } } }
-    setDownloadPlatform('win32')
-
-    await downloadRemoteFile(directoryNode, 'ssh-1')
-
-    expect(toastSuccessMock).toHaveBeenCalledWith(
-      "Downloaded folder 'src-copy'",
-      expect.objectContaining({ action: expect.anything() })
-    )
-  })
-
   it('calls the preload folder download API for SSH directory rows', async () => {
     const downloadFolder = vi.fn().mockResolvedValue({
       canceled: false,

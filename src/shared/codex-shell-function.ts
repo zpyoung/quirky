@@ -1,3 +1,8 @@
+import {
+  CODEX_REMOTE_VIEWER_SSH_CONNECTION,
+  REMOTE_VIEWER_CLIPBOARD_ENV
+} from './remote-viewer-clipboard-env'
+
 // Quirky's `codex` shell function for every shell family: runs launch prep and adds
 // --no-daemon. Pure text, so any host that writes a shell script can embed it.
 // Why --no-daemon: Codex 0.156+ otherwise shares one server per CODEX_HOME that runs every tab's
@@ -42,6 +47,9 @@ if [[ -n "\${__quirky_codex_binary:-}" && -x "\${__quirky_codex_binary}" ]]; the
   function codex {
     # Why local: zsh's warn_create_global warns for each global a function creates.
     local __quirky_codex_arg __quirky_codex_isolate="\${QUIRKY_CODEX_ISOLATE:-1}" __quirky_codex_identity="\${QUIRKY_CODEX_ISOLATE:-1}"
+    if [[ "\${${REMOTE_VIEWER_CLIPBOARD_ENV}:-}" == 1 && -z "\${SSH_CONNECTION+x}" && -z "\${SSH_TTY+x}" ]]; then
+      local -x SSH_CONNECTION='${CODEX_REMOTE_VIEWER_SSH_CONNECTION}'
+    fi
     if [[ -n "\${QUIRKY_CODEX_LAUNCH_PREFLIGHT:-}" && -x "\${QUIRKY_CODEX_LAUNCH_PREFLIGHT}" ]]; then
       "\${QUIRKY_CODEX_LAUNCH_PREFLIGHT}" agent hooks prepare-codex >/dev/null 2>&1 || :
     fi
@@ -81,7 +89,12 @@ ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      test -n "$${key}"; and not
     if test "$QUIRKY_CODEX_ISOLATE" != 0; and not string match -qr -- '${CODEX_NO_DAEMON_SKIP_ARG_PATTERN}' $argv; and command codex --help 2>/dev/null </dev/null | string match -q -- '*--no-daemon*'
       set argv --no-daemon $argv
     end
-    command codex $argv
+    if test "$${REMOTE_VIEWER_CLIPBOARD_ENV}" = 1; and not set -q SSH_CONNECTION; and not set -q SSH_TTY
+      set -lx SSH_CONNECTION '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}'
+      command codex $argv
+    else
+      command codex $argv
+    end
   end
 end
 set -e __quirky_codex_type`

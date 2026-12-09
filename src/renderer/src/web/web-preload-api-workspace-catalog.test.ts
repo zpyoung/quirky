@@ -144,13 +144,21 @@ describe('web repos preload API', () => {
     ['/', '/quirky/projects'],
     ['C:\\', 'C:\\quirky\\projects']
   ])(
-    'resolves the default create-project parent from runtime host home %s',
+    'falls back to runtime host home %s for a server without repo.defaultCreateParent',
     async (resolvedPath, expectedParent) => {
       const runtimeCalls: { method: string; params: unknown }[] = []
       vi.doMock('./web-runtime-client', () => ({
         WebRuntimeClient: class {
           call(method: string, params?: unknown): Promise<RuntimeRpcResponse<unknown>> {
             runtimeCalls.push({ method, params })
+            if (method === 'repo.defaultCreateParent') {
+              return Promise.resolve({
+                id: method,
+                ok: false,
+                error: { code: 'method_not_found', message: 'Unknown method' },
+                _meta: { runtimeId: 'runtime-1' }
+              })
+            }
             return Promise.resolve({
               id: method,
               ok: true,
@@ -171,9 +179,41 @@ describe('web repos preload API', () => {
       await expect(globals.window.api.repos.getDefaultCreateProjectParent()).resolves.toBe(
         expectedParent
       )
-      expect(runtimeCalls).toEqual([{ method: 'files.browseServerDir', params: { path: '~' } }])
+      expect(runtimeCalls).toEqual([
+        { method: 'repo.defaultCreateParent', params: undefined },
+        { method: 'files.browseServerDir', params: { path: '~' } }
+      ])
     }
   )
+
+  it("uses the runtime host's own suggested create-project parent", async () => {
+    const runtimeCalls: { method: string; params: unknown }[] = []
+    vi.doMock('./web-runtime-client', () => ({
+      WebRuntimeClient: class {
+        call(method: string, params?: unknown): Promise<RuntimeRpcResponse<unknown>> {
+          runtimeCalls.push({ method, params })
+          return Promise.resolve({
+            id: method,
+            ok: true,
+            result: { parentPath: '/srv/work' },
+            _meta: { runtimeId: 'runtime-1' }
+          })
+        }
+
+        close(): void {}
+      }
+    }))
+
+    const globals = installBrowserGlobals('Linux')
+    writeStoredRuntimeEnvironment(globals.storage)
+    const { installWebPreloadApi } = await import('./web-preload-api')
+    installWebPreloadApi()
+
+    await expect(globals.window.api.repos.getDefaultCreateProjectParent()).resolves.toBe(
+      '/srv/work'
+    )
+    expect(runtimeCalls).toEqual([{ method: 'repo.defaultCreateParent', params: undefined }])
+  })
 })
 
 describe('web worktree preload API', () => {

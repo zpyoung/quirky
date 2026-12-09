@@ -14,6 +14,10 @@ import {
   ensureQuirkydManagedTunnel,
   rebuildQuirkydManagedTunnel
 } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
+import {
+  getManagedQuirkydCrashLoopBrake,
+  QuirkydCrashLoopError
+} from '../../managed-server/lifecycle/quirkyd-managed-crash-loop'
 import { verifyQuirkydManagedServing } from '../../managed-server/lifecycle/quirkyd-managed-serving-verify'
 import {
   MANAGED_QUIRKYD_NOT_ACTIVATED_DETAIL,
@@ -28,6 +32,7 @@ import { getSshHostServerStatus, setSshHostServerStatus } from '../../ssh/ssh-ho
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { connectionManager, getCurrentMainWindow } from '../ssh/ssh-ipc-context'
 import { broadcastSshState } from '../ssh/ssh-renderer-broadcast'
+import { restoreManagedHostPortForwards } from '../ssh/ssh-managed-port-forward-restore'
 
 export async function resolveManagedRuntimeEnvironment(
   userDataPath: string,
@@ -35,7 +40,7 @@ export async function resolveManagedRuntimeEnvironment(
 ): Promise<ReturnType<typeof resolveEnvironment>> {
   const environment = resolveEnvironment(userDataPath, selector)
   const host = classifyRuntimeEnvironmentHost(environment)
-  if (host.kind === 'network') {
+  if (host.kind === 'network' || host.kind === 'ssh') {
     await prepareNetworkServerForCall(userDataPath, environment)
   }
   return resolveEnvironment(userDataPath, environment.id)
@@ -46,8 +51,17 @@ async function prepareNetworkServerForCall(
   environment: KnownRuntimeEnvironment
 ): Promise<void> {
   await ensureQuirkydManagedTunnel(userDataPath, environment.id)
+  restoreForwardsOverTunnel(environment)
   // Why: a server that stopped (idle, killed, host rebooted) starts before the call that needs it.
   const serving = await verifyQuirkydManagedServing(userDataPath, environment.id)
+  const crashLoop =
+    serving.state === 'unverifiable'
+      ? getManagedQuirkydCrashLoopBrake().detail(environment.id)
+      : null
+  if (crashLoop) {
+    // Fail with the reason instead of waiting out the status timeout against a stopped server.
+    throw new QuirkydCrashLoopError(crashLoop)
+  }
   const createDeps = () => ({
     ...managedServerUpdateDeps(userDataPath),
     target: () => {
@@ -84,6 +98,14 @@ async function prepareNetworkServerForCall(
 }
 
 /** This session relaunched the server, so a cached "launch session ended" verdict is stale. */
+// The tunnel proves the host served even when no update check or start publishes its status.
+function restoreForwardsOverTunnel(environment: KnownRuntimeEnvironment): void {
+  const targetId = getQuirkydSshDeployment(environment)?.sshTargetId
+  if (targetId) {
+    void restoreManagedHostPortForwards(targetId, { tunnelUp: true })
+  }
+}
+
 async function forgetLaunchSessionVerdictLazily(targetId: string): Promise<void> {
   // Why lazy: the note module publishes through this one.
   const { forgetLaunchSessionVerdict } = await import('../ssh/ssh-host-launch-session-note')

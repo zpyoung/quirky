@@ -1,8 +1,4 @@
-import {
-  BrowserNetworkTunnelEvent,
-  type BrowserHostLeaseAuthority
-} from '../../shared/browser-client-host-protocol'
-import type { BrowserNetworkExecutionHost } from '../../shared/browser-network-execution-host'
+import { BrowserNetworkTunnelEvent } from '../../shared/browser-client-host-protocol'
 import type { PairedRuntimeConnection } from '../../shared/paired-runtime-connection'
 import {
   subscribeRemoteRuntimeRequest,
@@ -11,8 +7,6 @@ import {
 import type { RemoteRuntimeSubscriptionOptions } from '../../shared/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '../../shared/remote-runtime-client-error'
 import {
-  BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY
 } from '../../shared/browser-runtime-capabilities'
@@ -26,10 +20,18 @@ import {
 const BROWSER_TUNNEL_WS_SOFT_CAP_BYTES = 1024 * 1024
 const BROWSER_TUNNEL_WS_MAX_QUEUED_BYTES = 7 * 1024 * 1024
 
+/** The streaming method that carries tunnel frames, and what the host must see to admit it. */
+export type PairedRuntimeTunnelAttach = {
+  method: string
+  params: unknown
+  clientCapabilities: readonly string[]
+  /** Replies from any other runtime are refused; omitted when the caller pins no runtime. */
+  expectedRuntimeId?: string
+}
+
 type PairedRuntimeBrowserNetworkTransportOptions = {
   connection: PairedRuntimeConnection
-  lease: BrowserHostLeaseAuthority
-  executionHost: BrowserNetworkExecutionHost
+  attach: PairedRuntimeTunnelAttach
   timeoutMs: number
   subscription?: RemoteRuntimeSubscriptionOptions
   outboundMemory: BrowserNetworkTunnelOutboundMemoryLease
@@ -98,16 +100,17 @@ export class PairedRuntimeBrowserNetworkTransport {
     this.rejectReady = rejectReady
     let readyTimeout: ReturnType<typeof setTimeout> | null = null
     try {
+      const clientCapabilities = [...(this.options.subscription?.clientCapabilities ?? [])]
+      for (const capability of this.options.attach.clientCapabilities) {
+        clientCapabilities.push(capability)
+        if (capability === BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY) {
+          clientCapabilities.push(BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY)
+        }
+      }
       const subscription = await subscribeRemoteRuntimeRequest(
         this.options.connection,
-        'network.browserTunnel',
-        {
-          authorityRuntimeId: this.options.lease.authorityRuntimeId,
-          authorityEpoch: this.options.lease.authorityEpoch,
-          browserHostClientId: this.options.lease.browserHostClientId,
-          browserHostGeneration: this.options.lease.browserHostGeneration,
-          executionHost: this.options.executionHost
-        },
+        this.options.attach.method,
+        this.options.attach.params,
         this.options.timeoutMs,
         {
           onResponse: (response) => {
@@ -122,9 +125,10 @@ export class PairedRuntimeBrowserNetworkTransport {
               return
             }
             const parsed = BrowserNetworkTunnelEvent.safeParse(response.result)
+            const { expectedRuntimeId } = this.options.attach
             if (
               !parsed.success ||
-              response._meta.runtimeId !== this.options.lease.authorityRuntimeId
+              (expectedRuntimeId !== undefined && response._meta.runtimeId !== expectedRuntimeId)
             ) {
               this.fail(new Error('Invalid browser network route response'), rejectReady)
               return
@@ -174,15 +178,7 @@ export class PairedRuntimeBrowserNetworkTransport {
             maxDrainFramesPerTurn: 4
           },
           outboundMemoryBudget: this.options.outboundMemory,
-          clientCapabilities: [
-            ...(this.options.subscription?.clientCapabilities ?? []),
-            BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-            BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
-            BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY,
-            ...(this.options.executionHost.kind === 'native'
-              ? []
-              : [BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY])
-          ]
+          clientCapabilities
         }
       )
       if (this.closed) {

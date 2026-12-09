@@ -246,6 +246,27 @@ export class BotSideStore {
       ? parseJson(Reflect.get(row, 'value_json'))
       : undefined
   }
+  listSettings(prefix: string): { key: string; value: unknown }[] {
+    return this.database
+      .connection()
+      .prepare('SELECT key, value_json FROM bot_settings WHERE substr(key, 1, length(?)) = ?')
+      .all(prefix, prefix)
+      .flatMap((row) => {
+        if (
+          row === null ||
+          typeof row !== 'object' ||
+          !('key' in row) ||
+          typeof row.key !== 'string'
+        ) {
+          return []
+        }
+        return [{ key: row.key, value: parseJson(Reflect.get(row, 'value_json')) }]
+      })
+  }
+
+  deleteSetting(key: string): void {
+    this.database.write((db) => db.prepare('DELETE FROM bot_settings WHERE key = ?').run(key))
+  }
 
   setSetting(key: string, value: unknown): void {
     this.database.write((db) =>

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyRemoteViewerClipboardEnv,
   CODEX_REMOTE_VIEWER_SSH_CONNECTION,
+  REMOTE_VIEWER_CLIPBOARD_ENV
+} from '../../../../shared/remote-viewer-clipboard-env'
+import {
+  applyRemoteViewerClipboardEnv,
   PI_CLIPBOARD_OSC52_ENV
 } from './remote-viewer-clipboard-env'
 
@@ -41,6 +44,7 @@ describe('applyRemoteViewerClipboardEnv', () => {
       inheritedEnv: {}
     })
     expect(env.SSH_CONNECTION).toBe(CODEX_REMOTE_VIEWER_SSH_CONNECTION)
+    expect(env[REMOTE_VIEWER_CLIPBOARD_ENV]).toBe('1')
   })
 
   it('leaves a local Codex launch alone', () => {
@@ -51,13 +55,18 @@ describe('applyRemoteViewerClipboardEnv', () => {
       inheritedEnv: {}
     })
     expect(env.SSH_CONNECTION).toBeUndefined()
+    expect(env[REMOTE_VIEWER_CLIPBOARD_ENV]).toBeUndefined()
   })
 
-  it.each([undefined, 'claude'] as const)('leaves a %s launch alone', (launchAgent) => {
-    const env: Record<string, string> = {}
-    applyRemoteViewerClipboardEnv(env, { launchAgent, viewerIsRemote: true, inheritedEnv: {} })
-    expect(env.SSH_CONNECTION).toBeUndefined()
-  })
+  it.each([undefined, 'claude'] as const)(
+    'marks a remote %s pane for Codex started by hand without making it an SSH session',
+    (launchAgent) => {
+      const env: Record<string, string> = {}
+      applyRemoteViewerClipboardEnv(env, { launchAgent, viewerIsRemote: true, inheritedEnv: {} })
+      expect(env.SSH_CONNECTION).toBeUndefined()
+      expect(env[REMOTE_VIEWER_CLIPBOARD_ENV]).toBe('1')
+    }
+  )
 
   it('never overrides an SSH session the launch already carries', () => {
     const env: Record<string, string> = { SSH_CONNECTION: '10.0.0.1 5000 10.0.0.2 22' }

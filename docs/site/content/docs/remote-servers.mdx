@@ -151,11 +151,23 @@ quirky-ide serve --pairing-address 100.64.1.20
 The command:
 
 - starts the Quirky runtime without opening the desktop window;
+- on macOS, stays out of the Dock and the Cmd-Tab switcher until you open a desktop window from it;
 - runs in the foreground until you press `Ctrl-C`;
 - prints the bound endpoint and a runtime pairing URL;
 - uses `--pairing-address` only for the address clients should dial.
 
 Paste the printed pairing URL into **Settings → Remote Quirky Servers → Add Server** on the client.
+
+`quirky serve` accepts clients from localhost, LAN and Tailscale addresses, including addresses on one of the server's own network prefixes (for example a same-network global IPv6 address). It refuses other public internet addresses unless:
+
+- you pass `--allow-public`;
+- `--pairing-address` is a hostname or a public IP;
+- a paired client has already connected from a public address; or
+- clients paired before this check was added are still paired.
+
+The startup log says which rule applies, and the first refused public address each hour is logged. Pass `--refuse-public` to refuse public addresses in every case, for example on a server whose older pairings would otherwise keep them accepted.
+
+Clients and the server encrypt with E2EE v2 when both support it. Once a client has signed in over v2 with its own credential, the server refuses that client over the older framing, which has no replay protection. Pass `--require-e2ee-v2` to refuse the older framing for every client; clients and apps released before E2EE v2 can then no longer connect.
 
 Add `--port 6768` when a firewall, tunnel, or service definition requires a fixed port:
 
@@ -164,6 +176,14 @@ quirky serve --port 6768 --pairing-address 100.64.1.20
 # Linux
 quirky-ide serve --port 6768 --pairing-address 100.64.1.20
 ```
+
+Use `--bind <literal-ip>` to choose the interface that accepts runtime connections. For a server reached through an SSH tunnel or reverse proxy, bind locally; use a Tailscale or LAN IP when the client should connect directly. `--pairing-address` still controls only the address embedded in pairing links. Without `--bind`, the server listens on loopback only. `--mobile-pairing` needs all interfaces, so on its own it binds `0.0.0.0`; don't combine it with a narrower `--bind`.
+
+```bash
+quirky serve --bind 127.0.0.1 --pairing-address 127.0.0.1
+```
+
+To pair another client later without restarting a running server (or its service), run `quirky pair` on that machine. It prints an access link, or a QR code and link with `--mobile`.
 
 Use only one host mode at a time. If the Quirky desktop app is already sharing that computer, do not start a second `quirky serve` process for the same setup.
 
@@ -185,6 +205,17 @@ quirky-ide serve --pairing-address 100.64.1.20
 - They need systemd with cgroup v2 and a user manager that outlives logout (`loginctl enable-linger <user>`). If the host can't enforce a limit, Quirky skips it, logs `terminal-memory-limits` in the terminal host log, and starts terminals without it.
 - Quirky reads them only when its terminal host process starts. That process keeps running when `quirky serve` restarts, so terminals keep their old limits until it restarts too, for example after the server reboots.
 - They have no effect on macOS or Windows.
+
+### Copies of a machine image
+
+Copies of a machine image share the server identity: the pairing key, the paired devices, and the installation id. Revoking a device on one copy leaves it working on the others, and the desktop app treats all copies as one server. Set `QUIRKY_INSTANCE_ID` per instance (for example the cloud-init instance id) in the environment that starts `quirky serve`, or run `quirky serve reset-identity` on each copy.
+
+- With `QUIRKY_INSTANCE_ID` set, Quirky records the value with the server identity. If a later start sees a different value, Quirky creates a new identity and removes all paired devices on that copy, so clients pair with it again.
+- The first value Quirky sees on an existing server is only recorded, so setting the variable later keeps existing pairings. Use a value that stays the same across restarts of one instance; a value that changes on every boot forces a new pairing each time.
+- When `QUIRKY_INSTANCE_ID` is not set, Quirky never changes the identity on its own.
+- If Quirky cannot write the new identity (for example on a full or read-only disk), it keeps serving the current one unchanged, logs an error, and tries again on the next start.
+- `quirky serve reset-identity` does the same reset on demand. Stop Quirky on that machine first; the command asks for confirmation, or pass `--yes`.
+- Each reset moves the replaced files into a new folder under `quirky-identity-backups` in the Quirky data directory (the five most recent are kept). To undo an unwanted reset, stop Quirky and copy the files from that folder back into the data directory.
 
 ### Mobile from a headless server
 
