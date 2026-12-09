@@ -14,7 +14,7 @@ vi.mock('../syntax-highlighting/oniguruma', () => ({ loadOniguruma: loadNodeOnig
 type Factory = Parameters<typeof Monaco.languages.registerTokensProviderFactory>[1]
 
 describe('Zig lazy provider activation', () => {
-  it('loads once on demand, preserves tokenizer state, and bounds long lines', async () => {
+  it('loads once on demand, preserves tokenizer state, and skips long lines without losing state', async () => {
     const registered: Monaco.languages.ILanguageExtensionPoint[] = []
     let tokensFactory: Factory | undefined
     const languages = {
@@ -63,8 +63,8 @@ describe('Zig lazy provider activation', () => {
     const tail = provider.tokenize('pub fn after() void {}', skipped.endState)
     expect(performance.now() - started).toBeLessThan(1000)
     expect(skipped.tokens).toEqual([{ startIndex: 0, scopes: 'source.zig' }])
-    expect(tail.tokens).toEqual(skipped.tokens)
-    expect(tail.endState.equals(skipped.endState)).toBe(true)
-    expect(after.endState.equals(skipped.endState)).toBe(false)
+    // an unscanned long line keeps the state before it, so the next line still highlights
+    expect(skipped.endState.equals(provider.getInitialState())).toBe(true)
+    expect(tail.tokens).toEqual(after.tokens)
   })
 })
