@@ -15,7 +15,6 @@ import { createDaemonPtySubprocessHandle } from './pty-subprocess/subprocess-han
 
 const SESSION_ID = 'wt-1::/project@@sleep-cwd'
 
-// verify-15b: a WSL host pane (quirkyd on Linux) woke in the project root after `cd deep`.
 describe('a real bash slept and woken by the daemon', () => {
   let nodePty: typeof pty
   let harness: DaemonAdapterHarness | null = null

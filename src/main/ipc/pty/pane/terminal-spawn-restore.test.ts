@@ -1,4 +1,3 @@
-// verify-15b: a WSL host pane's wake joined the new prompt onto the restored one.
 import { Terminal } from '@xterm/headless'
 import { describe, expect, it, vi } from 'vitest'
 import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
