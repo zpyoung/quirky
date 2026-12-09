@@ -134,6 +134,7 @@ export async function startLocalWorker(args: {
   }
   const workstream =
     creationSource && boundRun ? getWorkstreamWorkerHooks().workstreamForRun(boundRun.id) : null
+  let workstreamWorktree: { workstreamId: string; hostId: string; branch: string } | undefined
   if (workstream && creationSource) {
     const repo = await runtime.showRepo(creationSource.repoSelector)
     const hostId = getRepoExecutionHostId(repo)
