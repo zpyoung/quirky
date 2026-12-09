@@ -112,10 +112,14 @@ function retain(): () => void {
   }
 }
 
+export function useBotsAvailable(): boolean {
+  useEffect(retain, [])
+  return useBotsStore((s) => s.available)
+}
+
 /** Bots on this machine's host, polled while any caller is mounted. */
 export function useBots(): BotsDesktopData {
-  useEffect(() => retain(), [])
-  const available = useBotsStore((s) => s.available)
+  const available = useBotsAvailable()
   const list = useBotsStore((s) => s.list)
   const selectedBotId = useBotsStore((s) => s.selectedBotId)
   const detail = useBotsStore((s) => s.detail)
