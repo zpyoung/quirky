@@ -7,6 +7,7 @@ import {
   claudeKnowsHookEvent,
   claudeKnowsStatusLine,
   parseClaudeCliVersion,
+  parseClaudeCliVersionOutput,
   UNRESOLVED_CLAUDE_VERSION,
   type ClaudeHookEventName
 } from './claude-hook-event-versions'
@@ -107,5 +108,17 @@ describe('parseClaudeCliVersion', () => {
   it('extracts Claude Code version output', () => {
     expect(parseClaudeCliVersion('2.1.261 (Claude Code)')).toBe('2.1.261')
     expect(parseClaudeCliVersion('unknown')).toBeNull()
+  })
+})
+
+describe('parseClaudeCliVersionOutput', () => {
+  it.each([
+    ['2.1.221 (Claude Code)\r\n', '2.1.221'],
+    ['launcher 0.1.0\n2.1.310 (Claude Code)', '2.1.310'],
+    ['launcher 11.17.0\n1.0.64 (Claude Code)', '1.0.64'],
+    ['11.17.0', null],
+    [undefined, null]
+  ] as const)('reads only the identified Claude line: %s', (output, expected) => {
+    expect(parseClaudeCliVersionOutput(output)).toBe(expected)
   })
 })
