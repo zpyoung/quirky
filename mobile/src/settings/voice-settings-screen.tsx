@@ -8,6 +8,11 @@ import { colors, spacing } from '../theme/mobile-theme'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
 import { VoiceModelList } from '../components/VoiceModelList'
+import {
+  dictationShortcutMode,
+  dictationShortcutModeSettings
+} from '../../../src/shared/speech/dictation/dictation-shortcut-mode'
+import { VoiceTranscribeOnSection } from './voice-transcribe-on-section'
 import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller'
 import {
   isModelInFlight,
@@ -20,6 +25,13 @@ const POLL_INTERVAL_MS = 1500
 const DICTATION_MODES = [
   { value: 'toggle', label: 'Toggle' },
   { value: 'hold', label: 'Hold' }
+] as const
+
+// Auto is Toggle plus hold-to-record on the computer; older computers don't report it.
+const DICTATION_MODES_WITH_AUTO = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'hold', label: 'Hold' },
+  { value: 'toggle', label: 'Toggle' }
 ] as const
 
 type ModelBusyAction = { modelId: string; type: 'download' | 'select' | 'delete' }
@@ -81,13 +93,16 @@ export default function VoiceSettingsScreen({
       requestEpoch.current += 1
       setError(null)
       // Optimistic flip so the control responds instantly; reconcile below.
-      const { enabled, dictationMode } = params
+      const { enabled, dictationMode, dictationHoldToRecord } = params
       setSetup((prev) =>
         prev
           ? {
               ...prev,
               ...(enabled === undefined ? {} : { enabled }),
-              ...(dictationMode === undefined ? {} : { dictationMode })
+              ...(dictationMode === undefined ? {} : { dictationMode }),
+              ...(dictationHoldToRecord === undefined || prev.dictationHoldToRecord === undefined
+                ? {}
+                : { dictationHoldToRecord })
             }
           : prev
       )
@@ -230,12 +245,21 @@ export default function VoiceSettingsScreen({
                   Toggle: press once to start, again to stop. Hold: dictate while held.
                 </Text>
               </View>
-              <MobileSegmentedControl
-                segments={DICTATION_MODES}
-                selected={setup.dictationMode}
-                onSelect={(dictationMode) => void configure({ dictationMode })}
-                testIDPrefix="voice-mode-"
-              />
+              {setup.dictationHoldToRecord === undefined ? (
+                <MobileSegmentedControl
+                  segments={DICTATION_MODES}
+                  selected={setup.dictationMode}
+                  onSelect={(dictationMode) => void configure({ dictationMode })}
+                  testIDPrefix="voice-mode-"
+                />
+              ) : (
+                <MobileSegmentedControl
+                  segments={DICTATION_MODES_WITH_AUTO}
+                  selected={dictationShortcutMode(setup)}
+                  onSelect={(mode) => void configure(dictationShortcutModeSettings(mode))}
+                  testIDPrefix="voice-mode-"
+                />
+              )}
             </View>
           </View>
 
@@ -260,6 +284,8 @@ export default function VoiceSettingsScreen({
               <ChevronRight size={18} color={colors.textMuted} />
             </Pressable>
           </View>
+
+          <VoiceTranscribeOnSection />
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
         </ScrollView>

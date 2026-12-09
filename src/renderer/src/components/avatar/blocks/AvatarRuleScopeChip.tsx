@@ -16,7 +16,8 @@ const SPECIFICITY: Record<RuleScope['kind'], number> = {
   global: 0,
   project: 1,
   repo: 2,
-  workstream: 3
+  workstream: 3,
+  bot: 4
 }
 
 const scopeKey = (scope: RuleScope): string => `${scope.kind}:${scope.id ?? ''}`
@@ -55,6 +56,10 @@ function scopeLabel(scope: RuleScope, names: ReturnType<typeof useScopeNames>): 
     case 'workstream':
       return translate('components.avatar.blocks.scope.workstream', 'workstream: {{name}}', {
         name: names.workstream(id) ?? id
+      })
+    case 'bot':
+      return translate('components.avatar.blocks.scope.bot', 'bot: {{name}}', {
+        name: id
       })
   }
 }

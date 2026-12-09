@@ -27,11 +27,12 @@ import {
   outdentRichMarkdownListItem
 } from './rich-markdown-list-indent'
 import {
-  outdentRichMarkdownCodeBlock,
-  RICH_MARKDOWN_CODE_BLOCK_INDENT
+  indentRichMarkdownCodeBlock,
+  outdentRichMarkdownCodeBlock
 } from './rich-markdown-code-block-indent'
 import { handleRichMarkdownCitationKey } from './rich-markdown-citation-keyboard'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from './rich-markdown-html-superscript-link-context'
+import { getRichMarkdownSelectionLinkBubble } from './rich-markdown-selected-link-actions'
 import { handleRichMarkdownLinkShortcut } from './rich-markdown-link-shortcut'
 import { handleRichMarkdownSaveShortcut } from './rich-markdown-save-shortcut'
 import { flushPendingProseMirrorSelection } from './rich-markdown-selection-flush'
@@ -56,7 +57,8 @@ export type KeyHandlerContext = {
   handleLocalImagePickRef: MutableRefObject<() => void>
   handleEmojiPickRef: MutableRefObject<(menu: SlashMenuState) => void>
   typedEmptyOrderedListMarkerRef: MutableRefObject<boolean>
-  flushPendingSerialization: () => void
+  /** Returns true when the pending edit was rejected instead of committed. */
+  flushPendingSerialization: () => boolean
   openSearchRef: MutableRefObject<() => void>
   openAnnotationPopoverRef: MutableRefObject<(requireLiveSelection?: boolean) => boolean>
   setIsEditingLink: (editing: boolean) => void
@@ -98,7 +100,20 @@ export function createRichMarkdownKeyHandler(
         editor: ctx.editorRef.current,
         event,
         linkBubbleOwnerId: ctx.linkBubbleOwnerId,
-        onOpen: ctx.openSelectedHtmlSuperscriptLink
+        onOpen: ctx.openSelectedHtmlSuperscriptLink,
+        onOpenBubble: () => {
+          const ed = ctx.editorRef.current
+          if (!ed) {
+            return false
+          }
+          const bubble = getRichMarkdownSelectionLinkBubble(ed, ctx.rootRef.current)
+          if (!bubble) {
+            return false
+          }
+          ctx.setIsEditingLink(false)
+          ctx.setLinkBubble(bubble)
+          return true
+        }
       })
     ) {
       return true
@@ -130,7 +145,6 @@ export function createRichMarkdownKeyHandler(
       handleRichMarkdownLinkShortcut({
         editor: ctx.editorRef.current,
         event,
-        htmlSuperscriptLinkContext: ctx.htmlSuperscriptLinkContext,
         isEditing: ctx.isEditingLinkRef.current,
         isMac: ctx.isMac,
         root: ctx.rootRef.current,
@@ -168,6 +182,10 @@ export function createRichMarkdownKeyHandler(
       }
     }
 
+    // Only a slash menu with matches owns Enter/Tab; an empty one ("No blocks found") passes them to table handling.
+    const slashMenuOwnsKeys =
+      ctx.slashMenuRef.current !== null && ctx.filteredSlashCommandsRef.current.length > 0
+
     if (event.key === 'Enter') {
       const ed = ctx.editorRef.current
       if (
@@ -184,26 +202,21 @@ export function createRichMarkdownKeyHandler(
         event.preventDefault()
         return true
       }
-      // Why: table Enter (cell below / add row) must run before ProseMirror
-      // inserts an in-cell paragraph that GFM serialization cannot keep — but
-      // the slash/doc-link menus own Enter while open (their blocks run later).
+      // Table Enter must precede unserializable in-cell paragraph insertion; the doc-link menu and a non-empty slash menu keep Enter.
       if (
         ed &&
-        !ctx.slashMenuRef.current &&
+        !slashMenuOwnsKeys &&
         !ctx.docLinkMenuRef.current &&
         !isComposingMarkdownInput(event, ed) &&
-        handleRichMarkdownTableEnter(ed)
+        handleRichMarkdownTableEnter(ed, event, mod)
       ) {
         event.preventDefault()
         return true
       }
     }
 
-    // Tab/Shift-Tab: table cell nav first, then list indent/outdent, code-block
-    // spaces, and prevent focus escaping the editor.
-    // When the slash menu or doc-link menu is open, Tab selects a row instead
-    // (handled in the menu blocks below).
-    if (event.key === 'Tab' && !ctx.slashMenuRef.current && !ctx.docLinkMenuRef.current) {
+    // The doc-link menu and a non-empty slash menu own Tab; otherwise navigate table cells before list/code indentation and prevent focus escape.
+    if (event.key === 'Tab' && !slashMenuOwnsKeys && !ctx.docLinkMenuRef.current) {
       event.preventDefault()
       const ed = ctx.editorRef.current
       if (!ed) {
@@ -225,7 +238,7 @@ export function createRichMarkdownKeyHandler(
       }
 
       if (ed.isActive('codeBlock')) {
-        ed.commands.insertContent(RICH_MARKDOWN_CODE_BLOCK_INDENT)
+        indentRichMarkdownCodeBlock(ed)
         return true
       }
 

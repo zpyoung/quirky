@@ -19,6 +19,7 @@ import type { OrchestrationMailboxPointerSubmitTarget } from '../mailbox-pointer
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { mainPaneVerdict } from '../../terminal/surface/main-pane-verdict'
+import { terminalAgentSessionId } from '../../terminal/identity/terminal-agent-session-id'
 
 export abstract class QuirkyRuntimeWithWriteOrchestrationPointerPty extends QuirkyRuntimeWithRefreshFloatingWorkspacePtyLiveness {
   protected abstract issueHandle(leaf: RuntimeLeafRecord): string
@@ -118,6 +119,8 @@ export abstract class QuirkyRuntimeWithWriteOrchestrationPointerPty extends Quir
       handle: this.issueHandle(leaf),
       ptyId: leaf.ptyId,
       incarnationId: pty?.incarnationId ?? null,
+      quirkySessionId:
+        provenAbsent || mainPane?.hasStatus ? undefined : terminalAgentSessionId(pty),
       orphaned: false,
       worktreeId: leaf.worktreeId,
       worktreePath: worktree?.path ?? '',

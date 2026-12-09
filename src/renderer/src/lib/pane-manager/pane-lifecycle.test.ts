@@ -32,6 +32,8 @@ vi.mock('@xterm/addon-webgl', () => ({
       onContextLoss: vi.fn((handler: () => void) => {
         webglMock.contextLossHandler = handler
       }),
+      onAddTextureAtlasCanvas: vi.fn(),
+      onChangeTextureAtlas: vi.fn(),
       clearTextureAtlas: webglMock.clearTextureAtlas,
       dispose: webglMock.dispose
     }

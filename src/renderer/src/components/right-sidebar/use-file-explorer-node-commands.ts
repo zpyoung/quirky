@@ -8,11 +8,6 @@ import {
   buildAddProjectFromFolderModalData,
   canShowAddAsProjectAction
 } from './file-explorer-add-project-action'
-import {
-  isRenameHotspotTarget,
-  resolveDirToggleTiming,
-  type DirToggleTiming
-} from './file-explorer-dir-toggle-timing'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { FileExplorerSelectionMode } from './file-explorer-selection'
 import { folderRelativePathToIncludeGlob } from './file-search-include-pattern'
@@ -20,6 +15,7 @@ import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from './file-explorer-types'
 import { useFileDuplicate } from './useFileDuplicate'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
+import type { OpenExplorerSearchOptions } from './file-explorer-search-shortcut'
 
 type UseFileExplorerNodeCommandsParams = {
   activeWorktreeId: string | null
@@ -41,9 +37,10 @@ type UseFileExplorerNodeCommandsParams = {
   requestDelete: (node: TreeNode) => void
   requestDeleteAll: (nodes: TreeNode[]) => void
   refreshDir: (dirPath: string) => Promise<void>
-  handleClick: (node: TreeNode, dirToggle?: DirToggleTiming) => void
+  handleClick: (node: TreeNode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
+  onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
 }
 
 type UseFileExplorerNodeCommandsResult = {
@@ -76,7 +73,8 @@ export function useFileExplorerNodeCommands({
   refreshDir,
   handleClick,
   toggleDir,
-  scrollToIndex
+  scrollToIndex,
+  onOpenSearch
 }: UseFileExplorerNodeCommandsParams): UseFileExplorerNodeCommandsResult {
   const collapseDirSubtree = useAppStore((s) => s.collapseDirSubtree)
   const openModal = useAppStore((s) => s.openModal)
@@ -111,6 +109,7 @@ export function useFileExplorerNodeCommands({
     requestDelete,
     requestDeleteAll,
     scrollToIndex,
+    onOpenSearch,
     activeWorktreeId
   })
 
@@ -131,11 +130,7 @@ export function useFileExplorerNodeCommands({
   const handleDuplicate = useFileDuplicate({ activeWorktreeId, worktreePath, refreshDir })
   const handleRowClick = useCallback(
     (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => {
-      const dirToggle = resolveDirToggleTiming({
-        fromRenameHotspot: isRenameHotspotTarget(event.target),
-        clickCount: event.detail
-      })
-      selectRowWithModifiers(node, event, (target) => handleClick(target, dirToggle))
+      selectRowWithModifiers(node, event, handleClick)
     },
     [handleClick, selectRowWithModifiers]
   )

@@ -2,9 +2,11 @@ import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import type { ActiveRightSidebarTab } from '@/store/slices/editor'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-manifest'
+import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 
 const FileExplorer = lazy(() => import('./FileExplorer'))
 const SourceControl = lazy(() => import('./SourceControl'))
+const FolderSourceControl = lazy(() => import('./folder-source-control-panel'))
 const ChecksPanel = lazy(() => import('./ChecksPanel'))
 const PortsPanel = lazy(() => import('./PortsPanel'))
 const AiVaultSidebarPanel = lazy(() => import('./AiVaultSidebarPanel'))
@@ -15,22 +17,31 @@ const FolderWorkspacePrChecksPanel = lazy(() => import('./FolderWorkspacePrCheck
 const IssuesPanel = lazy(() => import('./IssuesPanel'))
 const PluginPanel = lazy(() => import('./PluginPanel'))
 const AvatarPane = lazy(() => import('../avatar/AvatarPane'))
+const BotHomePanel = lazy(() => import('../bots/BotHomePanel'))
 const NeedsYouPanel = lazy(() => import('../needs-you/NeedsYouPanel'))
 
 type RightSidebarPanelContentProps = {
   effectiveTab: ActiveRightSidebarTab
   rightSidebarOpen: boolean
+  activeFolderWorkspaceKey?: string | null
 }
 
 export function RightSidebarPanelContent({
   effectiveTab,
-  rightSidebarOpen
+  rightSidebarOpen,
+  activeFolderWorkspaceKey
 }: RightSidebarPanelContentProps): React.JSX.Element {
+  const scope = activeFolderWorkspaceKey ? parseWorkspaceKey(activeFolderWorkspaceKey) : null
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <Suspense fallback={null}>
         {effectiveTab === 'explorer' && <FileExplorer />}
-        {effectiveTab === 'source-control' && <SourceControl />}
+        {effectiveTab === 'source-control' &&
+          (scope?.type === 'folder' ? (
+            <FolderSourceControl folderWorkspaceId={scope.folderWorkspaceId} />
+          ) : (
+            <SourceControl />
+          ))}
         {effectiveTab === 'checks' && <ChecksPanel />}
         {/* Why: SSH port forwarding still depends on the raw ports.detect data,
             which the workspace-scoped status bar popover intentionally does not
@@ -43,6 +54,7 @@ export function RightSidebarPanelContent({
         {effectiveTab === 'needs-you' && <NeedsYouPanel />}
         {effectiveTab === 'workstream' && <WorkstreamPanel />}
         {effectiveTab === 'avatar' && <AvatarPane sidebarOpen={rightSidebarOpen} />}
+        {effectiveTab === 'bots' && <BotHomePanel />}
         {effectiveTab === 'workspaces' && <FolderWorkspaceWorktreesPanel />}
         {effectiveTab === 'pr-checks' && (
           <FolderWorkspacePrChecksPanel

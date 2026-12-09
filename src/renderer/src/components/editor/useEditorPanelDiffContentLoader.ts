@@ -176,12 +176,14 @@ export function useEditorPanelDiffContentLoader({
         if (diffReadGenerationRef.current[file.id] !== generation) {
           return
         }
+        const message = `Error loading diff: ${String(err)}`
         setDiffContents((prev) => ({
           ...prev,
           [file.id]: {
             kind: 'text',
             originalContent: '',
-            modifiedContent: `Error loading diff: ${String(err)}`,
+            modifiedContent: message,
+            loadError: message,
             originalIsBinary: false,
             modifiedIsBinary: false
           }

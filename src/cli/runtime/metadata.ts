@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import {
@@ -6,6 +5,7 @@ import {
   getRuntimeMetadataPath,
   type RuntimeMetadata
 } from '../../shared/runtime-bootstrap'
+import { resolveRuntimeHome } from '../../shared/runtime-home'
 import { RuntimeClientError } from './types'
 
 export function readMetadata(userDataPath: string): RuntimeMetadata {
@@ -41,7 +41,7 @@ export function tryReadMetadata(userDataPath: string): RuntimeMetadata | null {
 
 export function getDefaultUserDataPath(
   platform: NodeJS.Platform = process.platform,
-  homeDir = homedir()
+  homeDir = resolveRuntimeHome()
 ): string {
   // Why: in dev mode (and for parallel Quirky instances), the Electron app writes
   // runtime metadata to a separate userData directory (e.g. `quirky-dev`) to avoid
@@ -56,7 +56,7 @@ export function getDefaultUserDataPath(
 /** The packaged app's own default profile, ignoring any CLI override. */
 export function getPlatformUserDataPath(
   platform: NodeJS.Platform = process.platform,
-  homeDir = homedir()
+  homeDir = resolveRuntimeHome()
 ): string {
   if (platform === 'darwin') {
     return join(homeDir, 'Library', 'Application Support', 'quirky')

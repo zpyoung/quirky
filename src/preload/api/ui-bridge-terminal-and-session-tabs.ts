@@ -154,6 +154,7 @@ export const uiTerminalAndSessionTabsApi = {
       worktreeId?: string
       sourceLeafId?: string
       newLeafId?: string
+      activate?: false
     }) => void
   ): (() => void) => {
     const listener = (
@@ -166,6 +167,7 @@ export const uiTerminalAndSessionTabsApi = {
         worktreeId?: string
         sourceLeafId?: string
         newLeafId?: string
+        activate?: false
       }
     ) => callback(data)
     ipcRenderer.on('ui:splitTerminal', listener)

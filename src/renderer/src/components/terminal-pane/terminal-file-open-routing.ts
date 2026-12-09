@@ -58,7 +58,7 @@ type TerminalFileOpenDeps = {
   onOpenFailure?: (failure: FileOpenFailure) => void
   /** The tab that owns the link; editor opens place themselves relative to its group. */
   sourceTabId?: string | null
-  /** "Open in this group": pins the source tab's group at activation, or refuses. */
+  /** "Open in new tab": pins the source tab's group at activation, or refuses. */
   openInSourceGroup?: boolean
 }
 
@@ -90,6 +90,13 @@ export function shouldOpenTerminalFileWithSystemDefault(fileContext: TerminalFil
 }
 
 let latestOpenDetectedFilePathRequestId = 0
+
+/** Supersedes earlier opens now, for a click still deciding what to open; true until a later open. */
+export function reserveDetectedFilePathOpenTurn(): () => boolean {
+  const requestId = ++latestOpenDetectedFilePathRequestId
+  cancelPendingEditorLineRevealFrames()
+  return () => requestId === latestOpenDetectedFilePathRequestId
+}
 
 export function openDetectedFilePath(
   filePath: string,
@@ -131,6 +138,7 @@ export function openDetectedFilePath(
     const sourceRuntimeOwnerId = runtimeTargetEnvironmentId(fileContext.target)
     let hostWorkspaceFile: HostWorkspaceFile | null = null
     let hostGrantId: string | null = null
+    let hostGrantReadOnly = false
     let clientLocal = false
     if (!fileContext.sourceHostResolved) {
       // Why: with no owner the host is unknown — refuse rather than touch this machine's files.
@@ -171,6 +179,7 @@ export function openDetectedFilePath(
       )
       if (linkOwner?.kind === 'grant') {
         hostGrantId = linkOwner.grantId
+        hostGrantReadOnly = linkOwner.readOnly === true
         mappedFilePath = linkOwner.absolutePath
         statResult = { isDirectory: false, escapesWorktree: true }
       } else if (linkOwner?.kind === 'client') {
@@ -209,9 +218,11 @@ export function openDetectedFilePath(
     if (openWithSystemDefault && canOpenWithSystemDefault) {
       // Why: Shift+Cmd/Ctrl mirrors URL links by escaping Quirky and honoring the
       // user's OS file associations without adding editor-specific settings.
+      const location = line === null ? undefined : { line, column: column ?? undefined }
       const openedWithSystemDefault = await window.api.shell.openFilePath(
         mappedFilePath,
-        LOCAL_EXECUTION_HOST_ID
+        LOCAL_EXECUTION_HOST_ID,
+        location
       )
       if (openedWithSystemDefault || statResult.isDirectory) {
         return
@@ -238,7 +249,8 @@ export function openDetectedFilePath(
 
     // Why: local HTML files render in Quirky's browser for ordinary Cmd/Ctrl-click,
     // and remain the fallback if Shift+Cmd/Ctrl cannot launch the OS default.
-    if (isHtmlFilePath(mappedFilePath) && hostGrantId === null) {
+    // Why: a read-only grant comes from a host that re-grants only to the printing terminal, so preview reads would fail.
+    if (isHtmlFilePath(mappedFilePath) && !hostGrantReadOnly) {
       if (canOpenWithSystemDefault) {
         // Why: Quirky's browser has no group placement in v1.
         if (refuseExplicitNonEditorRoute()) {
@@ -279,6 +291,8 @@ export function openDetectedFilePath(
     } else if (
       hostGrantId === null &&
       !isFloatingWorkspaceId(worktreeId) &&
+      // a local file opens in the workspace it was clicked in, even if another holds it open
+      targetExecutionHostId !== LOCAL_EXECUTION_HOST_ID &&
       store.openFiles.some(
         (openFile) => openFile.filePath === mappedFilePath && openFile.worktreeId !== worktreeId
       )

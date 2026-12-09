@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   areLocalWindowsWslPathAliases,
+  getRuntimePathBasename,
   isCaseInsensitiveRuntimeRoot,
   isPathInsideOrEqual,
   isRuntimePathAbsolute,
@@ -262,5 +263,14 @@ describe('cross-platform path containment', () => {
     )
     expect(resolveRuntimePath('C:\\Repos\\app\\repo', 'D:\\worktrees')).toBe('D:/worktrees')
     expect(isRuntimePathAbsolute('/remote/worktrees', 'windows')).toBe(true)
+  })
+})
+
+describe('getRuntimePathBasename', () => {
+  it('keeps backslashes in absolute POSIX names but splits them in Windows and relative paths', () => {
+    expect(getRuntimePathBasename('/home/u/report\\draft.txt')).toBe('report\\draft.txt')
+    expect(getRuntimePathBasename('/home/u/dir\\/')).toBe('dir\\')
+    expect(getRuntimePathBasename('\\\\wsl.localhost\\Ubuntu\\home\\a.txt')).toBe('a.txt')
+    expect(getRuntimePathBasename('docs\\a.txt')).toBe('a.txt')
   })
 })

@@ -1,12 +1,24 @@
 import { fork, type ChildProcess } from 'node:child_process'
+import { spawnProcess } from '@quirky/process-host'
 import { writeFileSync } from 'node:fs'
+import {
+  BUN_STANDALONE_INTERPRETER_ARGS,
+  isBunCompiledExecutable
+} from '../../shared/bun-compiled-executable'
 import {
   createWatcherCanaryDirectory,
   removeWatcherCanaryDirectory
 } from './parcel-watcher-canary-directory'
 import { reserveWatcherChild, WatcherChildCapacityError } from './parcel-watcher-child-registry'
 import { registerWatcherChildPhysicalExit } from './parcel-watcher-child-termination'
+import { watcherProcessEntryExists } from './parcel-watcher-entry-path'
 import type { WatcherToHostMessage } from './parcel-watcher-process-protocol'
+import {
+  WatcherSidecarTransport,
+  type WatcherChildGone,
+  type WatcherChildMessage
+} from './parcel-watcher-sidecar-transport'
+import { recordRustSidecarSpawnFailure } from './rust-sidecar-discovery'
 
 export type LaunchedWatcherChild = {
   child: ChildProcess
@@ -16,8 +28,9 @@ export type LaunchedWatcherChild = {
 export function launchWatcherChild(
   entryPath: string,
   currentCanaryDir: string | null,
-  onMessage: (child: ChildProcess, message: WatcherToHostMessage) => void,
-  onGone: (child: ChildProcess, code?: number | null, signal?: NodeJS.Signals | null) => void
+  onMessage: WatcherChildMessage,
+  onGone: WatcherChildGone,
+  sidecarPath: string | null = null
 ): LaunchedWatcherChild | null {
   const releaseReservation = reserveWatcherChild()
   if (!releaseReservation) {
@@ -27,17 +40,40 @@ export function launchWatcherChild(
     throw new WatcherChildCapacityError()
   }
   const canaryDir = currentCanaryDir ?? createWatcherCanaryDirectory()
+  let nativeChild: ChildProcess | undefined
   let child: ChildProcess
   try {
-    child = fork(entryPath, [], {
-      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-      env: {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: '1',
-        ...(canaryDir ? { QUIRKY_WATCHER_CANARY_DIR: canaryDir } : {})
-      },
-      ...(process.platform === 'win32' ? { windowsHide: true } : {})
-    })
+    if (sidecarPath) {
+      try {
+        nativeChild = spawnProcess({
+          program: sidecarPath,
+          args: ['watch'],
+          stdio: 'pipe',
+          env: {
+            ...process.env,
+            QUIRKY_WATCHER_CANARY_DIR: canaryDir ?? undefined,
+            QUIRKY_WATCHER_CANARY_STATUS: canaryDir ? undefined : 'failed'
+          }
+        })
+      } catch (error) {
+        recordRustSidecarSpawnFailure(error)
+        if (!watcherProcessEntryExists(entryPath)) {
+          throw error
+        }
+      }
+    }
+    const standalone = !nativeChild && isBunCompiledExecutable()
+    child =
+      nativeChild ??
+      fork(entryPath, [], {
+        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+        ...(standalone ? { execArgv: [...BUN_STANDALONE_INTERPRETER_ARGS] } : {}),
+        env: {
+          ...process.env,
+          ...(standalone ? { BUN_BE_BUN: '1' } : { ELECTRON_RUN_AS_NODE: '1' }),
+          ...(canaryDir ? { QUIRKY_WATCHER_CANARY_DIR: canaryDir } : {})
+        }
+      })
   } catch (error) {
     releaseReservation()
     removeWatcherCanaryDirectory(canaryDir)
@@ -57,7 +93,7 @@ export function launchWatcherChild(
   child.stderr?.on('data', (chunk: Buffer) => {
     console.error('[parcel-watcher-process]', String(chunk).trimEnd())
   })
-  child.on('message', (message) => onMessage(child, message as WatcherToHostMessage))
+  child.stderr?.on('error', () => undefined)
   const signalPhysicalExit = registerWatcherChildPhysicalExit(child)
   let finalized = false
   const finalizePhysicalExit = (): void => {
@@ -68,6 +104,12 @@ export function launchWatcherChild(
     signalPhysicalExit()
     releaseReservation()
   }
+  if (nativeChild) {
+    new WatcherSidecarTransport(nativeChild, onMessage, onGone, finalizePhysicalExit)
+    return { child, canaryDir }
+  }
+  // SAFETY: the forked entry is built from the same WatcherToHostMessage protocol.
+  child.on('message', (message) => onMessage(child, message as WatcherToHostMessage))
   // Why: Node can close IPC before emitting exit. Recover at disconnect so a
   // concurrent subscribe cannot replace the child without restoring old roots.
   child.on('disconnect', () => onGone(child))

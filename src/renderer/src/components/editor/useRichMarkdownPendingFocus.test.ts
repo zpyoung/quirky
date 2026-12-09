@@ -61,11 +61,14 @@ function createEditorFixture(destroyed = false): EditorFixture {
   }
 }
 
-function pendingRequest(overrides: Partial<PendingEditorFocusRequest> = {}) {
+function pendingRequest(
+  overrides: Partial<PendingEditorFocusRequest> = {}
+): PendingEditorFocusRequest {
   return {
     fileId: 'file-1',
     worktreeId: 'worktree-1',
     viewStateId: 'view-1',
+    focusedAtOpen: null,
     expiresAt: Date.now() + 30_000,
     token: 7,
     ...overrides

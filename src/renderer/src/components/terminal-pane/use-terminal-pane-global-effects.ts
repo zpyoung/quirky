@@ -16,6 +16,8 @@ import { useAppStore } from '@/store'
 import { useTerminalScrollVisibilityMemory } from './use-terminal-scroll-visibility-memory'
 import { useTerminalContainerFitSync } from './use-terminal-container-fit-sync'
 import { handleTerminalProgrammaticTextPaste } from './terminal-programmatic-text-paste'
+import { registerDictationTerminalTarget } from '@/components/dictation/dictation-insertion-target'
+import { AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS } from '../../../../shared/agent-prompt-injection'
 import {
   hideTerminalVisibility,
   resumeTerminalVisibility,
@@ -26,6 +28,10 @@ import {
   releaseRendererPtyVisibilityClaim,
   setRendererPtyVisibilityClaim
 } from './pty-renderer-delivery-claims'
+import {
+  forgetHiddenWorktreeSurface,
+  noteWorktreeSurfaceVisibility
+} from '@/lib/pane-manager/hidden-worktree-webgl-budget'
 import { activePaneIsCoveredByNativeChat } from './native-chat-covered-pane'
 
 type UseTerminalPaneGlobalEffectsArgs = {
@@ -141,6 +147,10 @@ export function useTerminalPaneGlobalEffects({
       return
     }
     manager.setAtlasRecoveryVisible?.(rendererVisible)
+    // Why: the active worktree stays warm; hidden ones release GPU backing after 30s.
+    const container = containerRef.current
+    container?.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    noteWorktreeSurfaceVisibility(container, isWorktreeActive)
     const wasVisible = wasVisibleRef.current
     const wasWorktreeActive = wasWorktreeActiveRef.current
     isActiveRef.current = isActive
@@ -184,6 +194,11 @@ export function useTerminalPaneGlobalEffects({
 
     wasVisibleRef.current = false
     wasWorktreeActiveRef.current = isWorktreeActive
+    return () => {
+      if (container && !container.isConnected) {
+        forgetHiddenWorktreeSurface(container)
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive, isChatViewMode, isWorktreeActive, rendererVisible])
 
@@ -253,40 +268,33 @@ export function useTerminalPaneGlobalEffects({
     return () => window.removeEventListener(PASTE_TERMINAL_TEXT_EVENT, onPasteText)
   }, [tabId, managerRef, paneTransportsRef])
 
-  // Why: dictation events are dispatched globally; gate on isActiveRef so only
-  // the foreground terminal pane consumes the inserted text — otherwise text
-  // would be duplicated across all mounted but inactive tabs.
-  useEffect(() => {
-    if (typeof document === 'undefined') {
-      return
-    }
-    const onDictationInsert = (event: Event): void => {
-      if (!isActiveRef.current) {
-        return
-      }
-      const detail = (
-        event as CustomEvent<string | { text?: string; tabId?: string; paneId?: number }>
-      ).detail
-      const text = typeof detail === 'string' ? detail : detail?.text
-      if (!text) {
-        return
-      }
-      if (typeof detail === 'object' && detail.tabId && detail.tabId !== tabId) {
-        return
-      }
-      const requestedPaneId = typeof detail === 'object' ? detail.paneId : undefined
-      handleTerminalProgrammaticTextPaste({
-        detail: {
-          tabId,
-          text,
-          ...(typeof requestedPaneId === 'number' ? { paneId: requestedPaneId } : {})
-        },
-        tabId,
-        getManager: () => managerRef.current,
-        getPaneTransports: () => paneTransportsRef.current
-      })
-    }
-    document.addEventListener('dictation:insertText', onDictationInsert)
-    return () => document.removeEventListener('dictation:insertText', onDictationInsert)
-  }, [isActiveRef, managerRef, paneTransportsRef, tabId])
+  // Dictation finishes into the pane it started in, even if this tab was switched away meanwhile.
+  useEffect(
+    () =>
+      registerDictationTerminalTarget(tabId, {
+        insert: (text, paneId) =>
+          handleTerminalProgrammaticTextPaste({
+            detail: { tabId, text, paneId },
+            tabId,
+            getManager: () => managerRef.current,
+            getPaneTransports: () => paneTransportsRef.current,
+            // A hidden tab's terminal must not take focus from where the user went.
+            focusAfterPaste: () => isActiveRef.current
+          }),
+        pressEnter: async (paneId, stillQueued) => {
+          // Like an agent prompt paste: the TUI must see the bracketed paste end before Enter.
+          await new Promise((resolve) =>
+            window.setTimeout(resolve, AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS)
+          )
+          if (!stillQueued()) {
+            return
+          }
+          managerRef.current
+            ?.getPanes()
+            .find((pane) => pane.id === paneId)
+            ?.terminal.input('\r')
+        }
+      }),
+    [isActiveRef, managerRef, paneTransportsRef, tabId]
+  )
 }

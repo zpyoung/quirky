@@ -433,6 +433,28 @@ describe('subscriber-driven daemon attach (never-activated tab)', () => {
     await vi.waitFor(() => expect(outputText(harness)).toContain('after inventory'))
   })
 
+  it('restores a daemon stream after another endpoint loss during reattach, without a view', async () => {
+    const { runtime, model, handle } = setupNeverAttachedDaemonSession({ snapshotCapable: false })
+    await internals(runtime).refreshPtyWorktreeRecordsWithControllerInventory([], null)
+    await vi.waitFor(() => expect(model.emitData(PTY_ID, 'before loss\r\n')).toBe(true))
+
+    const session = model.sessions.get(PTY_ID)!
+    session.attached = false
+    const finishFirstReattach = model.deferNextAttach(true)
+    runtime.notePtyEndpointLoss(PTY_ID)
+    await vi.waitFor(() => expect(model.attachCalls).toEqual([PTY_ID, PTY_ID]))
+    runtime.notePtyEndpointLoss(PTY_ID)
+    expect(model.emitData(PTY_ID, 'not delivered\r\n')).toBe(false)
+    expect(model.attachCalls).toEqual([PTY_ID, PTY_ID])
+
+    finishFirstReattach()
+    await vi.waitFor(() => expect(model.attachCalls).toEqual([PTY_ID, PTY_ID, PTY_ID]))
+    expect(model.emitData(PTY_ID, 'after reattach\r\n')).toBe(true)
+    await expect(runtime.readTerminal(handle)).resolves.toMatchObject({
+      tail: expect.arrayContaining(['before loss', 'after reattach'])
+    })
+  })
+
   it('does not subscriber-attach or provider-read a session this app already spawned', async () => {
     const { runtime, model, handle } = setupNeverAttachedDaemonSession({
       snapshotCapable: true,

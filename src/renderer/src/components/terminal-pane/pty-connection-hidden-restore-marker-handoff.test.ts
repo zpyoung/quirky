@@ -339,7 +339,7 @@ describe('hidden-output restore marker handoff (STA-4869 R6)', () => {
     const retiring = await connectPane(false)
     retiring.deliver(HIDDEN_CHUNK, HIDDEN_CHUNK.length)
     await dropHiddenBytesInMain()
-    expect(vi.mocked(window.api.pty.setHiddenRendererPty)).toHaveBeenCalledWith(PTY_ID, true)
+    expect(vi.mocked(window.api.pty.setHiddenRendererPty)).toHaveBeenCalledWith(PTY_ID, true, true)
 
     // The pane retires (tab remount / recovery): releasing the last hidden claim
     // unhides the PTY in main, which answers with the one restore marker.

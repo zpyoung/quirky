@@ -168,6 +168,9 @@ const NODE_RUNTIME_INCLUDE = [
   'src/shared/remote-runtime-shared-control-connection.test.ts',
   'src/main/ipc/filesystem-watcher-ignore-real.test.ts',
   'src/main/ipc/runtime-environments/runtime-environment-preference.test.ts',
+  // Real fs.watch file bindings; Bun's watcher is not the one Electron runs.
+  'src/main/ipc/rebinding-file-watch.test.ts',
+  'src/main/ipc/parcel-watcher-shallow-file-subscription.test.ts',
   'src/main/ipc/runtime-environments/runtime-environment-transport-routing-tailscale-hint.test.ts',
   'src/renderer/src/components/emulator-pane/emulator-device-frame-visibility.test.tsx',
   'src/main/claude/claude-agent-sdk-contract-pins.test.ts',

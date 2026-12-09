@@ -2,9 +2,10 @@ import type { AvatarSettings } from './avatar/avatar-types'
 import type { GlobalSettingsBase } from './global-settings-base'
 import type { TierCandidate } from './fork-workstreams/workstream-pipeline-types'
 import type { ExecutionHostId } from './execution-host'
+import type { EditorEndOfLine } from './editor-end-of-line'
 import type { QuirkyWorkspaceLayout } from './quirky-workspace-layout'
 import type { GitHubProjectSettings } from './github/project-types'
-import type { VoiceSettings } from './speech-types'
+import type { VoiceSettings } from './speech/speech-types'
 import type { AiVaultSearchSettings } from './ai-vault-search-settings'
 import type { GitLabProjectSettings } from './gitlab-types'
 import type { TaskProvider } from './task-providers'
@@ -97,14 +98,21 @@ export type GlobalSettings = GlobalSettingsBase & {
   appIcon: AppIconId
   appFontFamily: string
   editorAutoSave: boolean
+  editorFormatOnSave?: boolean
+  editorInsertFinalNewline?: boolean
+  /** Line ending for files with no line breaks yet; absent means auto. */
+  editorEndOfLine?: EditorEndOfLine
   editorAutoSaveDelayMs: number
   editorMinimapEnabled: boolean
   /** Opt-in code-editor font; empty (the default) keeps following `terminalFontFamily`. */
   editorFontFamily?: string
   /** Defaults on for profiles saved before file-editor wrapping became configurable. */
   editorWordWrap?: boolean
+  inlineGitBlame?: boolean
   /** Persisted opt-out for browser spellcheck noise in rich Markdown editing surfaces. */
   richMarkdownSpellcheckEnabled?: boolean
+  /** View newly opened Markdown files start in (see markdown-default-view-mode.ts); absent = Rich. */
+  markdownDefaultViewMode?: 'source' | 'rich'
   /** Whether local markdown review note controls and the review panel are shown. */
   markdownReviewToolsEnabled: boolean
   /** Why: mirrors terminal selection-paste muscle memory without mutating the
@@ -146,6 +154,10 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  canvas layers are only created once a pane actually receives an image, so
    *  idle panes retain parser/decoder setup but no decoded image storage. */
   terminalInlineImages: boolean
+  /** Show recent local pasted or dropped images as chips in the pane header; on unless false. */
+  terminalDroppedImagesPreview?: boolean
+  /** Draw bold text in the bright ANSI palette (xterm default). Unset reads as true. */
+  terminalBoldBrightColors?: boolean
   terminalCursorStyle: 'bar' | 'block' | 'underline'
   /** One-shot migration guard for moving inherited cursor defaults to block. */
   terminalCursorStyleDefaultedToBlock?: boolean
@@ -380,6 +392,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalHiddenDeliveryGate?: boolean
   /** Kill switch for main's model query responder (Phase 5); active only when both Phase-4 gates are also on. */
   terminalModelQueryAuthority?: boolean
+  /** Kill switch for replaying hidden output on reveal instead of restoring a snapshot. */
+  terminalHiddenOutputTailReplay?: boolean
   /** Which agent to pre-select in the new-workspace composer.
    *  - null: auto (first detected agent)
    *  - 'blank': blank terminal (no agent launched)
@@ -562,6 +576,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   tabSwitchKeybindingSeed?: 'pending' | 'done'
   /** Local voice/dictation config. Optional for pre-voice profiles; getDefaultSettings() hydrates defaults via the persistence merge. */
   voice?: VoiceSettings
+  /** One-shot migration flag for the Auto dictation-mode default; after migration an explicit Toggle sticks. */
+  voiceDictationModeDefaultedToAuto?: boolean
   /** Transcript full-text search consent + retention. Absent means off; nothing indexes until the user opts in. */
   aiVaultSearch?: AiVaultSearchSettings
   /** Per category, whether a public-API call from an agent runs directly or waits for the user's approval. */

@@ -10,7 +10,7 @@ import type {
 } from '../../../shared/public-rpc/public-method-spec'
 import { publicSpecForMethod } from '../../../shared/public-rpc/public-methods'
 import type { OrchestrationSessionCaller } from '../orchestration/orchestration-caller-identity'
-import { isAvatarSession } from '../../avatar/avatar-session-identity'
+import { isGatedSession } from '../../avatar/avatar-session-identity'
 import { getWorkstreamWorkerHooks } from '../orchestration/workstream-worker-hooks'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcContext, RpcMethod, RpcRequest, RpcStreamingMethod } from './core'
@@ -66,7 +66,7 @@ export function readCallerHint(raw: unknown): CallerHint {
 
 /** Admission refuses a hint naming the avatar; this keeps any other path from labeling a call as it. */
 function withoutAvatarSession(hint: CallerHint): CallerHint {
-  if (hint.agentSessionId === undefined || !isAvatarSession(hint.agentSessionId)) {
+  if (hint.agentSessionId === undefined || !isGatedSession(hint.agentSessionId)) {
     return hint
   }
   const { agentSessionId: _avatarSessionId, ...unattributed } = hint
@@ -236,7 +236,8 @@ function isRefusal(result: unknown): boolean {
 function bindPublicCall(
   method: RpcMethod | RpcStreamingMethod,
   publicCaller: AttributedCaller,
-  onSettled: ((result: unknown) => void) | null
+  onSettled: ((result: unknown) => void) | null,
+  approvedAgentSendWorktree?: string
 ): RpcMethod | RpcStreamingMethod {
   const settle = (result: unknown): void => {
     try {
@@ -257,7 +258,11 @@ function bindPublicCall(
   return {
     ...method,
     handler: async (params, ctx) => {
-      const result = await method.handler(params, { ...ctx, publicCaller })
+      const result = await method.handler(params, {
+        ...ctx,
+        publicCaller,
+        approvedAgentSendWorktree
+      })
       settle(result)
       return result
     }
@@ -339,6 +344,8 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
   const boundaryTarget = boundary
     ? await resolveBoundaryTarget(runtime, request.method, params)
     : undefined
+  const approvedAgentSendWorktree =
+    request.method === 'agent.send' ? boundaryTarget?.worktreeId : undefined
   // a target on another host has no local workspace to show
   const resolvedTarget = boundary
     ? boundaryTarget?.hostId === LOCAL_EXECUTION_HOST_ID
@@ -398,9 +405,9 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
         })
       }
     : null
-  if (!optedIn && !onSettled) {
+  if (!optedIn && !onSettled && approvedAgentSendWorktree === undefined) {
     return method
   }
   // SAFETY: bindPublicCall keeps the unary or streaming shape of the method it is given.
-  return bindPublicCall(method, publicCaller, onSettled) as M
+  return bindPublicCall(method, publicCaller, onSettled, approvedAgentSendWorktree) as M
 }

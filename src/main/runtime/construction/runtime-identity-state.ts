@@ -58,9 +58,12 @@ import type { PtyLivenessVerdict } from '../../../shared/pty-liveness-verdict'
 import type { TerminalDockPaneState } from '../../../shared/fork-terminal-dock/terminal-dock-pane-state'
 import type { HostScopedWorktreeKey } from '../../../shared/worktree/host-qualified-identity'
 
+import type { TerminalCursorContext } from '../../../shared/terminal-composer-draft'
 import { RuntimeConstructionServices } from './runtime-construction-services'
 
 export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServices {
+  protected abstract claimIdleShellPromptForPty(ptyId: string): Promise<boolean>
+  protected abstract readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null
   protected readonly runtimeId = randomUUID()
 
   protected readonly startedAt = Date.now()
@@ -335,7 +338,8 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
     (ptyId) => this.getPtyAgent(ptyId),
     (ptyId, data, inputKind) =>
       this.ptyController?.writeWithSettlement?.(ptyId, data, inputKind) ??
-      writeRefused('provider_cannot_settle')
+      writeRefused('provider_cannot_settle'),
+    (ptyId) => this.claimIdleShellPromptForPty(ptyId)
   )
 
   // Why one source: every tui-idle site must read the same evidence, or they rank one pane differently.
@@ -348,6 +352,7 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
     getHookTurn: (ptyId, agent) => this.readTuiIdleHookTurnForPty(ptyId, agent),
     readScreenLines: (ptyId) => this.readLiveTerminalScreenLines(ptyId),
     readRuledScreen: (ptyId) => this.readRuledScreen(ptyId),
+    readCursorLineContext: (ptyId, rows) => this.readCaughtUpCursor(ptyId, rows),
     readScreenClearingBlockedTail: (ptyId) => this.readScreenClearingBlockedTailForPty(ptyId),
     getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId)
   }

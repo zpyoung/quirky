@@ -4,6 +4,7 @@ import { requestNativeChatCoverPaste } from './native-chat-cover-paste'
 import { getConnectionId } from '@/lib/connection-context'
 import { getShortcutPlatform } from '@/lib/shortcut-platform'
 import { pasteTerminalClipboard } from './terminal-clipboard-paste'
+import { createTerminalClipboardCopiedFiles } from './terminal-clipboard-copied-files'
 import type { TerminalPasteSource, TerminalPasteTextOptions } from './terminal-paste-model'
 import { formatTerminalPasteExecutionError } from './terminal-paste-errors'
 import {
@@ -11,6 +12,7 @@ import {
   resolveTerminalPasteRuntimeEnvironmentId
 } from './terminal-paste-runtime'
 import { isTerminalPanePasteTargetCurrent } from './terminal-paste-target-state'
+import { recordRecentTerminalImage } from './recent-terminal-images'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
 import { scheduleImagePasteWebglAtlasRecovery } from './terminal-webgl-atlas-recovery'
 import { useAppStore } from '@/store'
@@ -23,6 +25,7 @@ export type TerminalPaneMenuPasteContext = {
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   tabId: string
   worktreeId: string
+  cwd?: string
   forceBracketedMultilineTextPaste: boolean
   onPasteError: (message: string) => void
 }
@@ -106,8 +109,17 @@ export const pasteTerminalPaneMenuClipboard = async (
   const result = await pasteTerminalClipboard({
     readClipboardText: window.api.ui.readClipboardText,
     saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
+    copiedFiles: createTerminalClipboardCopiedFiles({
+      managerRef: context.managerRef,
+      paneTransportsRef: context.paneTransportsRef,
+      worktreeId,
+      tabId,
+      cwd: context.cwd,
+      pane
+    }),
     connectionId,
     runtimeEnvironmentId,
+    onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
     protectedMultilineTextPasteOptions: resolveProtectedMultilinePasteOptionsForPane({
       isWindowsClient: forceBracketedMultilineTextPaste,
       hostPlatform: resolveTerminalInputHostPlatform({

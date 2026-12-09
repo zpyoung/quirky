@@ -18,6 +18,10 @@ on:
         required: false
         default: false
         type: boolean
+      standalone_only:
+        description: Qualify only the signed standalone server; requires qualification_only
+        type: boolean
+        default: false
       javascript_source_sha:
         description: Commit of the shared JavaScript artifact; empty keeps the legacy build
         required: false
@@ -36,7 +40,7 @@ concurrency:
 
 jobs:
   qualification-template:
-    if: inputs.qualification_only
+    if: inputs.qualification_only && !inputs.standalone_only
     permissions:
       contents: read
       actions: read
@@ -46,7 +50,7 @@ jobs:
 
   build-mac:
     needs: qualification-template
-    if: ${{ !cancelled() && (!inputs.qualification_only || needs.qualification-template.result == 'success') && github.repository == 'zpyoung/quirky' }}
+    if: ${{ !cancelled() && !inputs.standalone_only && (!inputs.qualification_only || needs.qualification-template.result == 'success') && github.repository == 'zpyoung/quirky' }}
     # GitHub-hosted macOS runner. Signs + notarizes with Apple Developer ID secrets.
     runs-on: macos-15
     # One ~40min notarization on a new Developer ID team. Builds are arm64-only
@@ -272,13 +276,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QUIRKY_REQUIRE_QUIRKYD_TEMPLATE: '1'
+          QUIRKY_VERIFY_PACKAGED_SPEECH: '1'
           QUIRKY_MAC_PUBLISH: ${{ inputs.qualification_only && 'never' || 'always' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-
       - name: Verify release remains draft after artifact upload
         if: ${{ !inputs.qualification_only }}
         # Why: re-draft immediately if electron-builder flipped the GitHub
@@ -302,3 +306,71 @@ jobs:
             dist/*.yml
           if-no-files-found: error
           retention-days: 7
+
+  standalone-quirkyd:
+    # Run alongside desktop notarization; a slow optional server cannot serialize the two submissions.
+    if: ${{ github.repository == 'zpyoung/quirky' && (!inputs.standalone_only || inputs.qualification_only) }}
+    runs-on: macos-15
+    continue-on-error: ${{ !inputs.qualification_only }}
+    timeout-minutes: 100
+    env:
+      QUIRKY_BACKGROUND_LAUNCH: '1'
+      QUIRKYD_OMIT_AGENT_BROWSER: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.qualification_only && github.sha || format('refs/tags/{0}', inputs.tag) }}
+          persist-credentials: false
+      - name: Check the release tag supports standalone quirkyd
+        id: support
+        run: |
+          # A patch release can build an older tag using the current workflow.
+          if [ -f config/scripts/pack-quirkyd-standalone.mjs ]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          elif [ "$QUALIFICATION_ONLY" = true ]; then
+            echo 'The selected ref does not support standalone quirkyd' >&2
+            exit 1
+          fi
+        env:
+          QUALIFICATION_ONLY: ${{ inputs.qualification_only }}
+      - name: Build standalone quirkyd
+        id: standalone-build
+        if: steps.support.outputs.enabled == 'true'
+        continue-on-error: ${{ !inputs.qualification_only }}
+        uses: ./.github/actions/build-standalone-quirkyd
+      - name: Sign and notarize standalone quirkyd
+        id: standalone-notary
+        if: steps.standalone-build.outcome == 'success'
+        continue-on-error: ${{ !inputs.qualification_only }}
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERTS }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash config/scripts/notarize-standalone-quirkyd.sh
+      - name: Smoke the signed standalone quirkyd archive
+        id: standalone-smoke
+        if: steps.standalone-notary.outcome == 'success'
+        continue-on-error: ${{ !inputs.qualification_only }}
+        run: node config/scripts/verify-standalone-quirkyd.mjs
+      - name: Upload signed standalone quirkyd to the draft
+        if: ${{ !inputs.qualification_only && steps.standalone-smoke.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          PARENT_RUN: ${{ inputs.release_run_id }}
+        run: |
+          set -euo pipefail
+          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PARENT_RUN" --jq '.conclusion // empty')"
+          case "$conclusion" in cancelled|failure|timed_out) exit 1;; esac
+          node config/scripts/assert-github-release-is-draft.mjs "$TAG"
+          gh release upload "$TAG" dist/quirkyd-darwin-arm64.tar.gz --clobber
+      - name: Upload standalone qualification archive
+        if: ${{ inputs.qualification_only && steps.standalone-smoke.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: signed-standalone-quirkyd
+          path: dist/quirkyd-darwin-arm64.tar.gz
+          if-no-files-found: error

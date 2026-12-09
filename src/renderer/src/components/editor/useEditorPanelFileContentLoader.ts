@@ -3,11 +3,11 @@ import type { OpenFile } from '@/store/slices/editor'
 import { getConnectionIdForFile, isWorktreeConnectionResolved } from '@/lib/connection-context'
 import { useAppStore } from '@/store'
 import { getRuntimeFileReadScope } from '@/runtime/runtime-file-routing'
+import type { RuntimeFileReadArgs } from '@/runtime/runtime-file-client-types'
 import { readEditorCsvFileContent } from './csv/csv-file-content'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { requireRuntimeTargetForFileOwner } from '@/lib/file-owner-runtime-target'
-import { findWorkspaceFileRoute } from '@/lib/runtime-workspace-file-route'
 import { selectWorktreeHostConnectionPhase } from '@/lib/worktree-host-connection-phase'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -20,11 +20,13 @@ import {
   type InFlightContentRead
 } from './editor-panel-content-types'
 import type { EditorPanelContentLoadOptions } from './useEditorPanelExternalContentEvents'
-import { migrateRestoredEditorFileOwner } from './migrate-restored-editor-file-owner'
+import {
+  findAbsoluteTabOwnerRoute,
+  migrateRestoredEditorFileOwner
+} from './migrate-restored-editor-file-owner'
 import { findRestoredEditorWorkspaceRuntimeOwner } from './restored-editor-workspace-runtime-owner'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/runtime-workspace-file-route'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/local-file-access'
-import { isFloatingWorkspaceId } from '../../../../shared/floating-workspace-worktree'
 import { chatScratchFileAddress } from '@/runtime/runtime-chat-scratch-file-address'
 import { stampCleanTabDiskBaseline } from './editor-clean-tab-disk-baseline'
 import { applyEditorFileLoadFailure } from './editor-deleted-file-reload'
@@ -160,10 +162,12 @@ export function useEditorPanelFileContentLoader({
               : runtimeEnvironmentId
                 ? toRuntimeExecutionHostId(runtimeEnvironmentId)
                 : LOCAL_EXECUTION_HOST_ID
-            // Floating files stay in their panel even when a project also contains the path.
-            const route = isFloatingWorkspaceId(worktreeId)
-              ? null
-              : findWorkspaceFileRoute(currentState, executionHostId, filePath)
+            const route = findAbsoluteTabOwnerRoute(
+              currentState,
+              worktreeId,
+              restoredOpenFile,
+              executionHostId
+            )
             if (route && route.worktreeId !== worktreeId) {
               await reownRestoredFile(route, runtimeEnvironmentId ?? null)
               return
@@ -202,23 +206,21 @@ export function useEditorPanelFileContentLoader({
           // started before the external change landed.
           inFlightFileReads.delete(key)
         }
+        const readArgs: RuntimeFileReadArgs = {
+          target: readTarget,
+          filePath,
+          relativePath: readRelativePath,
+          worktreeId: readWorktreeId,
+          connectionId: readConnectionId,
+          expectedExternalSshTargetId: restoredOpenFile?.externalSshTargetId,
+          includeLocalLogMetadata: isLiveTailLogTab,
+          access,
+          terminalArtifactGrantId: restoredOpenFile?.terminalArtifactGrantId,
+          pageOversizedBinary: true
+        }
         let pending = inFlightFileReads.get(key)
         if (!pending) {
-          const promise = readEditorCsvFileContent(
-            {
-              target: readTarget,
-              filePath,
-              relativePath: readRelativePath,
-              worktreeId: readWorktreeId,
-              connectionId: readConnectionId,
-              expectedExternalSshTargetId: restoredOpenFile?.externalSshTargetId,
-              includeLocalLogMetadata: isLiveTailLogTab,
-              access,
-              terminalArtifactGrantId: restoredOpenFile?.terminalArtifactGrantId,
-              pageOversizedBinary: true
-            },
-            allowPagedPreview
-          )
+          const promise = readEditorCsvFileContent(readArgs, allowPagedPreview)
           pending = { externalEventGeneration: options?.externalEventGeneration, promise }
           inFlightFileReads.set(key, pending)
           queueMicrotask(() => {
@@ -240,7 +242,8 @@ export function useEditorPanelFileContentLoader({
           useAppStore.getState().setCsvPreviewOnly(id, Boolean(result.csvPreview))
         }
         delete fileLoadRetryAttemptsRef.current[id]
-        setFileContents((prev) => ({ ...prev, [id]: result }))
+        const loaded = result.isBinary ? { ...result, byteSource: readArgs } : result
+        setFileContents((prev) => ({ ...prev, [id]: loaded }))
         stampCleanTabDiskBaseline(id, result)
       } catch (err) {
         if (fileReadGenerationRef.current[id] !== generation) {

@@ -1,4 +1,5 @@
 import { classifyFilesystemDirectoryEntries } from '../filesystem-symlink-directory-entries'
+import { findSymlinkBelowRoot } from './filesystem-symlink-ancestor'
 import { markdownDocumentsFromRelativePaths } from '../../../shared/markdown-document-paths'
 import {
   capturePathExistence,
@@ -8,6 +9,7 @@ import {
 import { ipcMain } from 'electron'
 import { readdir, stat } from 'node:fs/promises'
 import type { DirEntry, MarkdownDocument } from '../../../shared/filesystem-entry-types'
+import type { PathStat } from '../../../shared/path-stat'
 import { sortDirEntries } from '../../../shared/file-name-sort'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import { resolveRegisteredWorktreePath } from '../registered-worktree-roots-cache'
@@ -16,14 +18,16 @@ import {
   resolveDesktopAuthorizedPath,
   resolveLocalFileRequestPath
 } from '../local-file-access-resolution'
-import { isENOENT } from '../filesystem-path-containment'
+import { isPathAbsentError } from '../filesystem-path-containment'
 import { listMarkdownDocuments } from '../markdown-documents'
 import { getLocalGitOptionsForRegisteredWorktree } from '../local-worktree-runtime-options'
 import { recordCrashBreadcrumb } from '../../crash-reporting/crash-breadcrumb-store'
 import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from '../readdir-error-diagnostics'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
 import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-handler'
-import { readMediaPreview } from '../../media/media-preview-protocol'
+import { grantRemoteFilePreview, readLocalFilePreview } from '../../media/media-preview-protocol'
+import { readPreviewGrantRange } from '../../media/preview-grant-range-read'
+import { parseRemoteFilePreviewAddress } from '../../../shared/remote-file-preview-address'
 import {
   readLocalFileContent,
   readLocalLogSnapshot,
@@ -81,13 +85,17 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
         connectionId?: string
         includeLocalLogMetadata?: boolean
         access?: LocalFileAccess
+        /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
+        rangePreview?: boolean
       }
     ): Promise<LocalFileContent> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
       const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
-      const media = readMediaPreview(event, args, store)
+      const media = await readLocalFilePreview(event, args, store, {
+        documents: args.rangePreview === true
+      })
       if (media) {
         return media
       }
@@ -96,6 +104,20 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
         : readLocalFileContent(filePath)
     }
   )
+
+  ipcMain.handle(
+    'fs:readPreviewRange',
+    (event, args: { url: string; offset: number; length: number }) =>
+      readPreviewGrantRange(event.sender, String(args?.url), args?.offset, args?.length)
+  )
+
+  ipcMain.handle('fs:grantRuntimeFilePreview', (event, args: unknown) => {
+    const remote = parseRemoteFilePreviewAddress(args)
+    if (!remote) {
+      throw new Error('Invalid preview path')
+    }
+    return grantRemoteFilePreview(event, remote, store)
+  })
 
   ipcMain.handle(
     'fs:listMarkdownDocuments',
@@ -130,13 +152,34 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
     async (
       _event,
       args: { filePath: string; connectionId?: string; access?: LocalFileAccess }
-    ): Promise<{ size: number; isDirectory: boolean; mtime: number }> => {
+    ): Promise<PathStat> => {
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
       const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
       const stats = await stat(filePath)
-      return { size: stats.size, isDirectory: stats.isDirectory(), mtime: stats.mtimeMs }
+      return {
+        size: stats.size,
+        isDirectory: stats.isDirectory(),
+        mtime: stats.mtimeMs,
+        mode: stats.mode & 0o777
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'fs:findSymlinkBelowRoot',
+    async (
+      _event,
+      args: { rootPath: string; path: string; which: 'first' | 'deepest' }
+    ): Promise<string | null> => {
+      // Why the root: the walk only lstats the segments of a path lexically below it, never lists or reads.
+      await resolveDesktopAuthorizedPath(args.rootPath, store)
+      return findSymlinkBelowRoot(
+        args.rootPath,
+        args.path,
+        args.which === 'first' ? 'first' : 'deepest'
+      )
     }
   )
 
@@ -157,7 +200,7 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
               await stat(await resolveDesktopAuthorizedPath(filePath, store))
               return true
             } catch (error) {
-              if (isENOENT(error)) {
+              if (isPathAbsentError(error)) {
                 return false
               }
               throw error
@@ -182,7 +225,7 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
         await stat(filePath)
         return true
       } catch (error) {
-        if (isENOENT(error)) {
+        if (isPathAbsentError(error)) {
           return false
         }
         throw error

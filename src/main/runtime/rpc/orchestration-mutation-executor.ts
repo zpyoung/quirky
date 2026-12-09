@@ -7,6 +7,7 @@ import type { QuirkySessionId } from '../../../shared/quirky-session-address'
 import { OrchestrationError } from '../orchestration/orchestration-error'
 import type { RpcRequest } from './core'
 import {
+  agentSendCallerFingerprint,
   attachMutationReceipt,
   EFFECT_FREE_WORKER_DONE_CHECKPOINT,
   getPendingWorkerStartRecovery,
@@ -30,6 +31,8 @@ export type DurableMutationInvocation = {
   markWorkerDoneEffectFree: () => void
   markEffectPossible: () => void
   replayedReceipt?: unknown
+  checkpointAgentSend?: (checkpoint: unknown) => void
+  pendingAgentSend?: string
 }
 
 type InFlightMutation = {
@@ -55,12 +58,48 @@ export class OrchestrationMutationExecutor {
     if (!requestId || !isDurableMutation(request.method, params)) {
       return await invoke()
     }
-    const callerFingerprint =
+    const transportFingerprint =
       callerFingerprintOverride ?? this.getLocalAuthenticatedCallerFingerprint()
+    const isAgentSend = request.method === 'agent.send'
+    const callerFingerprint = isAgentSend
+      ? agentSendCallerFingerprint(transportFingerprint, callerQuirkySessionId)
+      : transportFingerprint
+    let replayOnly = false
+    if (
+      isAgentSend &&
+      typeof params === 'object' &&
+      params !== null &&
+      'replayOnly' in params &&
+      params.replayOnly === true
+    ) {
+      const { replayOnly: _replayOnly, ...sendParams } = params
+      params = sendParams
+      replayOnly = true
+    }
     const stableParams = replayStableCallerParams(this.runtime, params, callerQuirkySessionId)
     const basePayloadHash = hashCanonical({ method: request.method, params: stableParams })
     const key = `${callerFingerprint}:${requestId}`
     const db = this.runtime.getOrchestrationDb()
+    const replayedAgentSend = replayOnly
+      ? db.getMutationReceipt(callerFingerprint, requestId)
+      : undefined
+    if (replayOnly && !replayedAgentSend) {
+      throw new OrchestrationError(
+        'receipt_unavailable',
+        `No receipt for agent send ${requestId} on this host for this caller. This retry sent nothing.`,
+        { requestId }
+      )
+    }
+    if (
+      replayedAgentSend &&
+      (replayedAgentSend.method !== request.method ||
+        replayedAgentSend.payload_hash !== basePayloadHash)
+    ) {
+      throw new OrchestrationError(
+        'request_mismatch',
+        `Mutation request ${requestId} was already used with different input.`
+      )
+    }
     const isPromptMutation = isTerminalPromptMutation(request.method, params)
     const existingPromptReceipt = isPromptMutation
       ? db.getMutationReceipt(callerFingerprint, requestId)
@@ -109,8 +148,9 @@ export class OrchestrationMutationExecutor {
         return attachMutationReceipt(await active.promise, requestId, true)
       }
     }
-    const begun = existingPromptReceipt
-      ? { disposition: existingPromptReceipt.state, row: existingPromptReceipt }
+    const existingReceipt = replayedAgentSend ?? existingPromptReceipt
+    const begun = existingReceipt
+      ? { disposition: existingReceipt.state, row: existingReceipt }
       : atomicWorkerAcceptance
         ? (() => {
             const row = db.getMutationReceipt(callerFingerprint, requestId)
@@ -129,9 +169,13 @@ export class OrchestrationMutationExecutor {
     const resumedPendingWorkerDone =
       begun.disposition === 'pending' &&
       isResumablePendingWorkerDone(request.method, params, begun.row.receipt)
+    const pendingAgentSend =
+      isAgentSend && begun.disposition === 'pending' ? (begun.row.receipt ?? undefined) : undefined
     const resumedPendingMutation =
       begun.disposition === 'pending' &&
-      (request.method === 'orchestration.workerRelease' || resumedPendingWorkerDone)
+      (request.method === 'orchestration.workerRelease' ||
+        resumedPendingWorkerDone ||
+        pendingAgentSend !== undefined)
 
     if (begun.disposition === 'completed') {
       const active = this.inFlight.get(key)
@@ -189,7 +233,7 @@ export class OrchestrationMutationExecutor {
           { requestId }
         )
       }
-      if (request.method !== 'orchestration.workerRelease' && !resumedPendingWorkerDone) {
+      if (!resumedPendingMutation) {
         const recovery = getPendingWorkerStartRecovery(request.method, begun.row.receipt)
         throw new OrchestrationError(
           'operation_unknown',
@@ -215,7 +259,7 @@ export class OrchestrationMutationExecutor {
       // Keep completed receipts when post-commit notification fails; retries replay the durable effect.
       effectPossible = true
     }
-    let effectPossible = false
+    let effectPossible = pendingAgentSend !== undefined
     const active = Promise.resolve().then(() =>
       invoke({
         identity,
@@ -226,6 +270,17 @@ export class OrchestrationMutationExecutor {
             receipt: EFFECT_FREE_WORKER_DONE_CHECKPOINT
           })
         },
+        ...(isAgentSend
+          ? {
+              pendingAgentSend,
+              checkpointAgentSend: (checkpoint: unknown) => {
+                db.checkpointPendingMutationReceipt({
+                  ...identity,
+                  receipt: JSON.stringify(checkpoint)
+                })
+              }
+            }
+          : {}),
         markEffectPossible: () => {
           effectPossible = true
         }
@@ -239,7 +294,7 @@ export class OrchestrationMutationExecutor {
       return receipted
     } catch (error) {
       if (
-        (!isPromptMutation || !effectPossible) &&
+        ((!isPromptMutation && !isAgentSend) || !effectPossible) &&
         !(error instanceof OrchestrationError && error.code === 'operation_unknown')
       ) {
         db.discardPendingMutationReceipt(callerFingerprint, requestId)

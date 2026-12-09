@@ -2,6 +2,7 @@ import { useAppMenuPaste } from '@/hooks/useAppMenuPaste'
 import { useAppMenuSelectionActions } from '@/hooks/useAppMenuSelectionActions'
 import { AgentKanbanBoard } from './AgentKanbanBoard'
 import { useDashboardSnapshot } from './useDashboardSnapshot'
+import { useDashboardPopoutCloseShortcut } from './use-dashboard-popout-close-shortcut'
 
 /**
  * Root of the pop-out dashboard window. Subscribes to the live snapshot relayed
@@ -12,6 +13,7 @@ export function DashboardPopoutRoot(): React.JSX.Element {
   // Edit-menu IPC into the ownership events the terminal preview claims.
   useAppMenuPaste()
   useAppMenuSelectionActions()
+  useDashboardPopoutCloseShortcut()
   const snapshot = useDashboardSnapshot()
   return <AgentKanbanBoard snapshot={snapshot} />
 }

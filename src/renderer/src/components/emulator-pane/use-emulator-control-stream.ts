@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/emulator-touch-frame'
 
 const RECONNECT_DELAY_MS = 750
-const KEYBOARD_FRAME_DELAY_MS = 4
+export const KEYBOARD_FRAME_DELAY_MS = 4
 
 export type EmulatorControlStream = {
   cancelKeyboardFrames: () => void

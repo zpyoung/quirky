@@ -13,6 +13,7 @@ import { PublicRpcError } from './public-rpc-error'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../../shared/orchestration-session-caller-codes'
 import { computerUseErrorRecoveryData } from '../../../shared/computer-use-error-recovery'
 import { COMPUTER_ERROR_CODES } from '../../../shared/runtime-types'
+import { TerminalSplitOutcomeError } from '../../../shared/terminal-split-outcome'
 import { LINEAR_ERROR_CODES } from '../../../shared/linear/agent-access'
 import { AGENT_SESSION_RPC_ERROR_CODES } from '../../../shared/agent-session-host-authority'
 import { LedgerError } from '../../../shared/ledger'
@@ -156,6 +157,13 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'worker_cannot_coordinate_own_run',
   'worker_cannot_take_over_run',
   'request_mismatch',
+  'receipt_unavailable',
+  'agent_send_unkeyed',
+  'agent_unavailable',
+  'agent_terminal_handle',
+  'agent_provider_id',
+  'agent_invalid_id',
+  'agent_unknown',
   'mutation_ledger_full',
   'legacy_read_only',
   'orchestration_migration_required',
@@ -204,6 +212,10 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   }
   if (isAgentSessionRefusalError(error)) {
     return agentSessionRefusalErrorResponse(id, meta, error)
+  }
+  if (error instanceof TerminalSplitOutcomeError) {
+    // Keeps the code callers already match; the split's id rides in `data` for scripts.
+    return errorResponse(id, meta, 'runtime_error', message, error.data)
   }
   if (
     error instanceof Error &&

@@ -14,6 +14,19 @@ describe('resolveTerminalFileUrlTarget', () => {
     })
   })
 
+  it('keeps percent-encoded colons in the file name and reads a literal suffix as a location', () => {
+    expect(resolveTerminalFileUrlTarget(new URL('file:///tmp/report%3A12'))).toEqual({
+      filePath: '/tmp/report:12',
+      line: null,
+      column: null
+    })
+    expect(resolveTerminalFileUrlTarget(new URL('file:///tmp/report:12:3'))).toEqual({
+      filePath: '/tmp/report',
+      line: 12,
+      column: 3
+    })
+  })
+
   it('returns null for malformed file URL escapes', () => {
     expect(resolveTerminalFileUrlTarget(new URL('file:///tmp/%E0%A4%A.txt'))).toBeNull()
   })

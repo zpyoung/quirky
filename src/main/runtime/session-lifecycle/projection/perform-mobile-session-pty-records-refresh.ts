@@ -9,6 +9,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import type { RuntimeNavigationTarget } from '../../../../shared/runtime-navigation'
 import type { TabActivationIntent } from '../../../../shared/tab-activation-intent'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/runtime-types'
+import type { RuntimeMobileSessionTabActivationResult } from '../../../../shared/runtime-session-contracts'
 import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
 import { includeTargetResolvedWorktree } from '../../runtime-worktree-path-identity'
 import { parseExecutionHostId } from '../../../../shared/execution-host'
@@ -126,7 +127,7 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
       navigation?: RuntimeNavigationTarget
       intent?: TabActivationIntent
     } = {}
-  ): Promise<RuntimeMobileSessionTabsResult> {
+  ): Promise<RuntimeMobileSessionTabActivationResult> {
     const navigation = opts.navigation ?? (opts.notifyClients === false ? 'caller' : 'all')
     const targetsHost = navigationTargetsHost(navigation)
     const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
@@ -187,6 +188,7 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
           group.tabOrder.includes(tab.parentTabId)
         )?.id
         const trigger = { automatic, targetsHost, targetGroupId }
+        let startupCwdFallback: RuntimeMobileSessionTabActivationResult['startupCwdFallback']
         try {
           // Switch point: a pane main holds starts through main's one starter.
           if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
@@ -198,11 +200,12 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
             if (started === null) {
               throw new Error('tab_not_found')
             }
+            startupCwdFallback = started.startupCwdFallback
           } else {
             await this.materializePendingMobileSessionTerminal(worktreeId, tab, {
               ...trigger,
               sessionId: tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? undefined
-            })
+            }).then((created) => (startupCwdFallback = created.startupCwdFallback))
           }
         } catch (err) {
           if (automatic && isWorktreeTerminalsSleepingError(err)) {
@@ -216,12 +219,13 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
           }
           throw err
         }
-        return this.applyMobileSessionTabNavigation(
+        const activated = this.applyMobileSessionTabNavigation(
           this.getMobileSessionTabsForWorktree(worktreeId),
           tab.id,
           navigation,
           opts.clientNavigationId
         )
+        return startupCwdFallback ? { ...activated, startupCwdFallback } : activated
       }
       const callerSnapshot = this.getMobileSessionTabsForWorktree(
         worktreeId,

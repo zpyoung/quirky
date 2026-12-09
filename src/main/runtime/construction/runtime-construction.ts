@@ -111,6 +111,8 @@ export abstract class QuirkyRuntimeWithStateFields extends QuirkyRuntimeWithLine
     // oxlint-disable-next-line typescript/no-this-alias -- SAFETY: Preserve the constructor receiver captured by callbacks.
     const runtime: this = this
     installRuntimeFileCommandSurface(runtime, this.fileCommands)
+    // Host start: drop what a crashed run's staged saves left in the staging folder.
+    this.fileCommands.stagedFileSaves.sweepOrphans()
     installRuntimeGitCommandSurface(runtime, this.gitCommands)
     installRuntimeRepositoryCommandSurface(runtime, {
       projectHostSetups: this.projectHostSetups,
@@ -146,8 +148,7 @@ export abstract class QuirkyRuntimeWithStateFields extends QuirkyRuntimeWithLine
       subscriptions: this.subscriptions,
       mobileNotifications: this.mobileNotifications,
       accounts: this.accounts,
-      mobileSpeech: this.mobileSpeech,
-      mobileDictation: this.mobileDictation,
+      mobileSpeechOwners: this.mobileSpeechOwners,
       browserDrivers: this.browserDrivers,
       messageWaiters: this.messageWaiters
     })

@@ -163,6 +163,10 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'editor.save': uiOnly('Save the active file.', EDITOR_LOCAL),
   'editor.markdownPreview': uiOnly('Show the markdown preview.', EDITOR_LOCAL),
   'editor.toggleWordWrap': uiOnly('Toggle word wrap in the editor.', EDITOR_LOCAL),
+  'editor.toggleChangesView': uiOnly(
+    'Toggle the active file between Edit and Changes.',
+    EDITOR_LOCAL
+  ),
   'editor.copyContext': uiOnly('Copy the editor selection with its file context.', EDITOR_LOCAL),
   'editor.previousChange': uiOnly('Go to the previous change in the editor.', EDITOR_LOCAL),
   'editor.nextChange': uiOnly('Go to the next change in the editor.', EDITOR_LOCAL),
@@ -191,6 +195,16 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
     { destructive: { category: 'file-overwrite-delete' } }
   ),
 
+  'fileExplorer.toggleDotfiles': uiOnly(
+    'Show or hide dotfiles in the file explorer.',
+    'focus-local to the file explorer; use `quirky file ...`'
+  ),
+
+  'fileExplorer.search': uiOnly(
+    'Search file names and contents in the workspace.',
+    'focus-local to the right panel; use `quirky file ...`'
+  ),
+
   'settings.search': uiOnly(
     'Search settings.',
     'focus-local to the Settings page; use `quirky settings ...`'
@@ -207,6 +221,7 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'terminal.expandPane': uiOnly('Expand or collapse the active terminal pane.', TERMINAL_PANE),
   'terminal.setTitle': uiOnly('Set the title of the active terminal pane.', TERMINAL_PANE),
   'terminal.clearPaneTitle': uiOnly('Clear the active pane title.', TERMINAL_PANE),
+  'terminal.copySessionId': uiOnly('Copy the active pane agent session ID.', TERMINAL_PANE),
   'terminal.closePane': uiOnly('Close the active terminal pane.', TERMINAL_PANE),
   'terminal.splitRight': uiOnly('Split the active terminal pane to the right.', TERMINAL_PANE),
   'terminal.splitDown': uiOnly('Split the active terminal pane downward.', TERMINAL_PANE),

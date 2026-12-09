@@ -4,6 +4,7 @@ import { assertLocalFilesystemFallbackAllowed, getRemoteFileArgs } from './runti
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
 import type { LocalFileAccess } from '../../../shared/local-file-access'
+import type { PathStat } from '../../../shared/path-stat'
 import { localAccess } from './runtime-file-read-client'
 
 export async function listRuntimeMarkdownDocuments(
@@ -29,7 +30,7 @@ export async function statRuntimePath(
   context: RuntimeFileOperationArgs,
   absolutePath: string,
   access?: LocalFileAccess
-): Promise<{ size: number; isDirectory: boolean; mtime: number }> {
+): Promise<PathStat> {
   const remoteArgs = getRemoteFileArgs(context, absolutePath)
   if (!remoteArgs) {
     assertLocalFilesystemFallbackAllowed(context)
@@ -39,7 +40,7 @@ export async function statRuntimePath(
       ...localAccess(context.connectionId, access)
     })
   }
-  return callRuntimeRpc<{ size: number; isDirectory: boolean; mtime: number }>(
+  return callRuntimeRpc<PathStat>(
     remoteArgs.target,
     'files.stat',
     { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
@@ -50,7 +51,12 @@ export async function statRuntimePath(
 export function isMissingRuntimePathError(error: unknown): boolean {
   const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase()
   return (
-    message.includes('enoent') || message.includes('not found') || message.includes('no such file')
+    message.includes('enoent') ||
+    message.includes('not found') ||
+    message.includes('no such file') ||
+    // Why: older hosts reject a path under a file (`a.txt/b.txt`) with ENOTDIR; it is just as absent.
+    // The full errno text, so a file merely named `enotdir…` is not read as absence.
+    message.includes('enotdir: not a directory')
   )
 }
 

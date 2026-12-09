@@ -5,6 +5,7 @@ import { loadWorkspaceLayout } from './workspace-layout-load'
 import { checkWorkspaceLayoutModelRules } from './workspace-layout-model-rules'
 import { checkWorkspaceLayoutRules } from './workspace-layout-rules'
 import { saveWorkspaceLayout } from './workspace-layout-save'
+import { checkLayoutRoundTrip } from './workspace-layout-round-trip-check'
 import {
   localDesktopSession,
   WORKSPACE_LAYOUT_PROFILES
@@ -66,6 +67,18 @@ describe('workspace layout Loader and Serializer', () => {
       expect(checkWorkspaceLayoutModelRules([loaded.layout])).toEqual([])
     }
   )
+
+  it('keeps the untitled flags out of the model, since no layout command clears them', () => {
+    const stored = localDesktopSession()
+    const [file] = stored.openFilesByWorktree?.['repo-1::/Users/dev/quirky'] ?? []
+    Object.assign(file!, { isUntitled: true, deleteUntouchedOnClose: false })
+    const { loaded, saved } = roundTrip(LOCAL_EXECUTION_HOST_ID, stored)
+    expect(JSON.stringify(loaded.layout)).not.toContain('Untitled')
+    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/quirky']?.[0]).not.toHaveProperty(
+      'isUntitled'
+    )
+    expect(checkLayoutRoundTrip(LOCAL_EXECUTION_HOST_ID, stored).findings).toEqual([])
+  })
 
   it('keeps one record per tab and per-view state out of the model', () => {
     const { loaded } = roundTrip(LOCAL_EXECUTION_HOST_ID, localDesktopSession())

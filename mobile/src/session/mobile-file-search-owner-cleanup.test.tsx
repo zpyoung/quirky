@@ -8,7 +8,15 @@ import { useMobileNativeChatFileSearch } from './use-mobile-native-chat-file-sea
 vi.mock('react-native', async () => {
   const React = await import('react')
   return {
+    AccessibilityInfo: {
+      isReduceMotionEnabled: async () => false,
+      addEventListener: () => ({ remove: () => {} })
+    },
     ActivityIndicator: 'ActivityIndicator',
+    AppState: {
+      currentState: 'active',
+      addEventListener: () => ({ remove: () => {} })
+    },
     Image: 'Image',
     Text: 'Text',
     TextInput: 'TextInput',
@@ -26,12 +34,16 @@ vi.mock('lucide-react-native', () => ({
   ChevronDown: 'ChevronDown',
   ChevronLeft: 'ChevronLeft',
   ChevronRight: 'ChevronRight',
+  CircleAlert: 'CircleAlert',
   FileText: 'FileText',
   ImagePlus: 'ImagePlus',
+  Laptop: 'Laptop',
   Mic: 'Mic',
   Package: 'Package',
   Plus: 'Plus',
+  RotateCcw: 'RotateCcw',
   ShieldAlert: 'ShieldAlert',
+  Smartphone: 'Smartphone',
   Terminal: 'Terminal',
   Square: 'Square',
   X: 'X'

@@ -81,7 +81,7 @@ describe('SessionProducerPause stream stall watchdog', () => {
   it('leaves an unattached session unarmed — nothing is consuming it', () => {
     vi.useFakeTimers()
     const { producer, subprocess, onStreamStall } = createProducer()
-    producer.pause('stream', false, onStreamStall)
+    producer.pause('stream', 'detached', onStreamStall)
     vi.advanceTimersByTime(STREAM_BACKPRESSURE_STALL_WATCHDOG_MS * 2)
     expect(onStreamStall).not.toHaveBeenCalled()
     expect(subprocess.pause).not.toHaveBeenCalled()

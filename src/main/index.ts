@@ -6,6 +6,7 @@ import {
   focusExistingWindow as focusExistingWindowAction,
   setMainWindowOpener
 } from './startup/main-window-actions'
+import type { MainWindowOpenOptions } from './window/main-window-contracts'
 import { openMainWindow as openMainWindowController } from './startup/main-window-controller'
 import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
@@ -27,7 +28,7 @@ import {
 } from './persistence/profile-state/profile-state-startup-recovery-dialog'
 import { profileStateDesktopRecoveryArgs } from './startup/profile-state-recovery-preflight'
 
-function openMainWindow(options: { revealOnDidFinishLoad?: boolean } = {}): BrowserWindow {
+function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWindow {
   return openMainWindowController(options)
 }
 

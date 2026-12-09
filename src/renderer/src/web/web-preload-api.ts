@@ -51,6 +51,7 @@ import {
 } from './preload-api/web-runtime-session'
 import { createWebSettingsApi } from './preload-api/web-settings-api'
 import { createShellApi } from './preload-api/web-shell-api'
+import { createWebSpeechApi } from './preload-api/web-speech-api'
 import { createPtyApi, createSshApi } from './preload-api/web-terminal-api'
 import { createWebUiApi } from './preload-api/web-ui-api'
 import { createUpdaterApi } from './preload-api/web-updater-api'
@@ -67,7 +68,9 @@ export function installWebPreloadApi(): void {
   window.api = withFallback(createWebPreloadApi(), []) as PreloadApi
 }
 
-function createWebPreloadApi(): Partial<PreloadApi> {
+function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'speech'> & {
+  speech: Partial<PreloadApi['speech']>
+} {
   return {
     ledger: createWebLedgerApi({
       selectEnvironment: (environmentId) =>
@@ -90,6 +93,7 @@ function createWebPreloadApi(): Partial<PreloadApi> {
     ...createWebGithubCacheApi(),
     runtime: createWebRuntimeApi(),
     nativeChat: createWebNativeChatApi(),
+    speech: createWebSpeechApi(),
     runtimeEnvironments: createRuntimeEnvironmentsApi(),
     repos: createReposApi(),
     worktrees: createWorktreesApi(),
@@ -113,7 +117,10 @@ function createWebPreloadApi(): Partial<PreloadApi> {
         }))
     },
     memory: {
-      getSnapshot: () => Promise.resolve(createEmptyMemorySnapshot())
+      getSnapshot: () => Promise.resolve(createEmptyMemorySnapshot()),
+      // Browser pages have no native-window veto; document visibility owns admission.
+      resourceWindowVisible: () => Promise.resolve(true),
+      onResourceWindowVisibility: () => () => {}
     },
     aiVault: createWebAiVaultApi(),
     preflight: createPreflightApi(),

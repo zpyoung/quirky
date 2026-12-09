@@ -118,37 +118,37 @@ describe('handleOscLink', () => {
     })
   })
 
-  it('opens a sibling folder-workspace path under its owning host and workspace', async () => {
+  it('opens a local file another workspace holds open in the clicked workspace', async () => {
     const filePath = '/sibling/docs/SKILL.md'
     storeState.openFiles = [{ filePath, worktreeId: 'folder:notes' }]
-    findWorkspaceFileRouteMock.mockReturnValueOnce({
+    findWorkspaceFileRouteMock.mockReturnValue({
       worktreeId: 'folder:notes',
       relativePath: 'docs/SKILL.md',
       executionHostId: 'local'
     })
     openFileMock.mockImplementationOnce(() => {
-      storeState.activeFileIdByWorktree['folder:notes'] = 'owned-skill'
+      storeState.activeFileIdByWorktree['wt-1'] = 'clicked-skill'
     })
 
     openDetectedFilePath(filePath, 12, null, deps)
     await flushAsyncWork()
     await flushDoubleRaf()
 
-    expect(activateAndRevealWorkspace).toHaveBeenCalledWith('folder:notes', {
+    // Why: switching to the owner pulled the user out of the workspace they clicked in.
+    expect(findWorkspaceFileRouteMock).not.toHaveBeenCalled()
+    expect(activateAndRevealWorkspace).not.toHaveBeenCalledWith('folder:notes', expect.anything())
+    expect(activateAndRevealWorkspace).toHaveBeenCalledWith('wt-1', {
       providesInitialSurface: true,
       executionHostId: 'local'
     })
     expect(openFileMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filePath,
-        relativePath: 'docs/SKILL.md',
-        worktreeId: 'folder:notes'
-      }),
+      expect.objectContaining({ filePath, relativePath: filePath, worktreeId: 'wt-1' }),
       { forceContentReload: true }
     )
     expect(setPendingEditorRevealMock).toHaveBeenLastCalledWith(
-      expect.objectContaining({ fileId: 'owned-skill' })
+      expect.objectContaining({ fileId: 'clicked-skill' })
     )
+    findWorkspaceFileRouteMock.mockReset()
   })
 
   it('leaves ordinary external ownership lookup to the editor loader', async () => {
@@ -242,7 +242,10 @@ describe('handleOscLink', () => {
     })
     await flushAsyncWork()
 
-    expect(openFilePathMock).toHaveBeenCalledWith('/tmp/src/main.ts', 'local')
+    expect(openFilePathMock).toHaveBeenCalledWith('/tmp/src/main.ts', 'local', {
+      line: 42,
+      column: 7
+    })
     expect(openFileMock).not.toHaveBeenCalled()
     expect(setPendingEditorRevealMock).not.toHaveBeenCalled()
   })
@@ -258,7 +261,10 @@ describe('handleOscLink', () => {
     await flushAsyncWork()
     await flushDoubleRaf()
 
-    expect(openFilePathMock).toHaveBeenCalledWith('/tmp/src/main.ts', 'local')
+    expect(openFilePathMock).toHaveBeenCalledWith('/tmp/src/main.ts', 'local', {
+      line: 42,
+      column: 7
+    })
     expect(openFileMock).toHaveBeenCalledWith(
       expect.objectContaining({ filePath: '/tmp/src/main.ts' }),
       { forceContentReload: true }

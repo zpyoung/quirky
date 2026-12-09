@@ -2,6 +2,10 @@ import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  BUN_STANDALONE_INTERPRETER_ARGS,
+  isBunCompiledExecutable
+} from '../../shared/bun-compiled-executable'
+import {
   PLUGIN_WORKER_INVOKE_TIMEOUT_MS,
   PLUGIN_WORKER_READY_TIMEOUT_MS,
   pluginWorkerChildMessageSchema,
@@ -92,7 +96,7 @@ export async function startPluginWorker(
     env: buildPluginWorkerEnv(),
     // Why: inspector/loader flags from Quirky's own launch must never execute
     // inside third-party plugin workers.
-    execArgv: [],
+    execArgv: isBunCompiledExecutable() ? [...BUN_STANDALONE_INTERPRETER_ARGS] : [],
     // Why: the protocol permits structured-clone values. Node's default JSON
     // fork serialization rejects BigInt, cycles, maps, and typed arrays.
     serialization: 'advanced',

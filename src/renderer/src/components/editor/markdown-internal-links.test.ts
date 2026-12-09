@@ -178,11 +178,78 @@ describe('resolveMarkdownLinkTarget', () => {
   })
 
   it('returns null for malformed percent-encoded file URL paths', () => {
-    expect(resolveMarkdownLinkTarget('file:///repo/docs/%zz.md', SOURCE, ROOT)).toBeNull()
+    expect(resolveMarkdownLinkTarget('file:///repo/docs/%E0%A4.md', SOURCE, ROOT)).toBeNull()
   })
 
   it('returns null for empty href', () => {
     expect(resolveMarkdownLinkTarget('', SOURCE, ROOT)).toBeNull()
     expect(resolveMarkdownLinkTarget(undefined, SOURCE, ROOT)).toBeNull()
+  })
+})
+
+it('opens a link with a line-range fragment at its first line', () => {
+  expect(resolveMarkdownLinkTarget('src/a.ts#L10-L20', '/repo/README.md', '/repo')).toEqual({
+    kind: 'file',
+    uri: 'file:///repo/src/a.ts',
+    absolutePath: '/repo/src/a.ts',
+    relativePath: 'src/a.ts',
+    line: 10,
+    column: undefined
+  })
+  expect(resolveMarkdownLinkTarget('docs/b.md#L5C3-9', '/repo/README.md', '/repo')).toEqual({
+    kind: 'markdown',
+    absolutePath: '/repo/docs/b.md',
+    relativePath: 'docs/b.md',
+    line: 5,
+    column: 3
+  })
+  expect(resolveMarkdownLinkTarget('docs/b.md#L10-install', '/repo/README.md', '/repo')).toEqual({
+    kind: 'markdown',
+    absolutePath: '/repo/docs/b.md',
+    relativePath: 'docs/b.md',
+    line: undefined,
+    column: undefined,
+    anchor: 'L10-install'
+  })
+})
+
+it('reads a bare % in a link path as a literal', () => {
+  expect(resolveMarkdownLinkTarget('100%.md', '/repo/README.md', '/repo')).toEqual({
+    kind: 'markdown',
+    absolutePath: '/repo/100%.md',
+    relativePath: '100%.md',
+    line: undefined,
+    column: undefined
+  })
+  expect(resolveMarkdownLinkTarget('growth-50%.png', '/repo/README.md', '/repo')).toEqual({
+    kind: 'file',
+    uri: 'file:///repo/growth-50%25.png',
+    absolutePath: '/repo/growth-50%.png',
+    relativePath: 'growth-50%.png',
+    line: undefined,
+    column: undefined
+  })
+})
+
+describe('refuses trailing :line links that leave no file name', () => {
+  it.each([
+    [':30#L5', '/repo/README.md', '/repo'],
+    [':30', '/repo/README.md', '/repo'],
+    [':30:5', '/repo/README.md', '/repo'],
+    ['docs/:30#L5', '/repo/README.md', '/repo'],
+    ['docs/:30', '/repo/README.md', '/repo']
+  ])('returns null for %s', (href, source, root) => {
+    expect(resolveMarkdownLinkTarget(href, source, root)).toBeNull()
+  })
+
+  it('keeps normal :line links that name a file', () => {
+    expect(resolveMarkdownLinkTarget('src/a.ts:30', '/repo/README.md', '/repo')).toEqual({
+      kind: 'file',
+      uri: 'file:///repo/src/a.ts',
+      absolutePath: '/repo/src/a.ts',
+      relativePath: 'src/a.ts',
+      line: 30,
+      column: undefined
+    })
   })
 })

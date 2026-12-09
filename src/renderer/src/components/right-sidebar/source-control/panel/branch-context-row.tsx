@@ -1,5 +1,5 @@
 import React from 'react'
-import { ExternalLink, Loader2, RefreshCw } from 'lucide-react'
+import { ExternalLink, GitPullRequestArrow, Loader2, RefreshCw } from 'lucide-react'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git-diff-compare-types'
 import type { GitBranchLineTotal } from '../../../../../../shared/git-status-types'
 import { cn } from '@/lib/utils'
@@ -212,6 +212,7 @@ function BaseLine({
 // without truncating both sides of a single-line head→base pair.
 function StackedCompareFlow({
   headDisplay,
+  headControl,
   baseRef,
   baseLabel,
   onChangeBaseRef,
@@ -221,6 +222,7 @@ function StackedCompareFlow({
   headTrailing
 }: {
   headDisplay: WorktreeGitIdentityDisplay | null
+  headControl?: React.ReactNode
   baseRef: string
   baseLabel: string
   onChangeBaseRef: () => void
@@ -258,7 +260,7 @@ function StackedCompareFlow({
           counts reads as part of the branch name. */}
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex min-w-0 flex-1 items-center">
-          <HeadIdentity display={headDisplay} />
+          {headControl ?? <HeadIdentity display={headDisplay} />}
         </span>
         {headTrailing}
       </div>
@@ -280,30 +282,37 @@ export function SourceControlBranchContextRow({
   summary,
   compareBaseRef,
   headDisplay = null,
+  headControl,
   manualReviewUrl,
   branchLineTotal,
   onChangeBaseRef,
-  onRetry
+  onRetry,
+  headActions,
+  onRebaseFromBase
 }: {
   summary: GitBranchCompareSummary | null
   compareBaseRef: string | null
   headDisplay?: WorktreeGitIdentityDisplay | null
+  headControl?: React.ReactNode
   manualReviewUrl?: string | null
   branchLineTotal?: GitBranchLineTotal | null
   onChangeBaseRef: () => void
   onRetry: () => void
+  headActions?: React.ReactNode
+  onRebaseFromBase?: () => void
 }): React.JSX.Element | null {
   const displayedBaseRef = resolveSourceControlDisplayedBaseRef(summary, compareBaseRef)
 
   // Why: no base → still show HEAD identity so branch/detached never vanish when
   // compare isn't configured (replaces the separate identity row from #10215).
   if (!displayedBaseRef) {
-    if (!headDisplay) {
+    if (!headDisplay && !headActions) {
       return null
     }
     return (
-      <div className="min-w-0 text-[11px] text-muted-foreground">
-        <HeadIdentity display={headDisplay} />
+      <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        {headControl ?? (headDisplay && <HeadIdentity display={headDisplay} />)}
+        {headActions}
       </div>
     )
   }
@@ -332,12 +341,14 @@ export function SourceControlBranchContextRow({
       >
         <StackedCompareFlow
           headDisplay={headDisplay}
+          headControl={headControl}
           baseRef={displayedBaseRef}
           baseLabel={baseLabel}
           onChangeBaseRef={onChangeBaseRef}
           changeBaseTitle={changeBaseTitle}
           leading={<Loader2 className="size-3 shrink-0 animate-spin" aria-hidden="true" />}
           trailing={<ManualReviewLinkButton url={manualReviewUrl} />}
+          headTrailing={headActions}
         />
         <span className="sr-only">
           {translate('auto.components.right.sidebar.SourceControl.11b5dd8e41', 'Comparing against')}
@@ -354,6 +365,7 @@ export function SourceControlBranchContextRow({
       >
         <StackedCompareFlow
           headDisplay={headDisplay}
+          headControl={headControl}
           baseRef={displayedBaseRef}
           baseLabel={baseLabel}
           onChangeBaseRef={onChangeBaseRef}
@@ -368,6 +380,7 @@ export function SourceControlBranchContextRow({
               />
             </>
           }
+          headTrailing={headActions}
         />
         {/* Why: pl-4 under the base line so the error reads as compare state, not HEAD. */}
         <span
@@ -392,6 +405,7 @@ export function SourceControlBranchContextRow({
     <CompareFlowGroup flowLabel={flowLabel} className="min-w-0 text-[11px] text-muted-foreground">
       <StackedCompareFlow
         headDisplay={headDisplay}
+        headControl={headControl}
         baseRef={displayedBaseRef}
         baseLabel={baseLabel}
         onChangeBaseRef={onChangeBaseRef}
@@ -400,9 +414,21 @@ export function SourceControlBranchContextRow({
           <>
             {compareStatNodes}
             <ManualReviewLinkButton url={manualReviewUrl} />
+            {onRebaseFromBase && (
+              <SourceControlHeaderIconButton
+                icon={GitPullRequestArrow}
+                label={`Rebase onto ${baseLabel}`}
+                onClick={onRebaseFromBase}
+              />
+            )}
           </>
         }
-        headTrailing={<SourceControlBranchLineTotalChip branchLineTotal={branchLineTotal} />}
+        headTrailing={
+          <>
+            <SourceControlBranchLineTotalChip branchLineTotal={branchLineTotal} />
+            {headActions}
+          </>
+        }
       />
     </CompareFlowGroup>
   )

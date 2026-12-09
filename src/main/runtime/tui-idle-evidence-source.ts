@@ -2,6 +2,7 @@
 import type { AgentStatus } from '../../shared/agent-detection'
 import type { RuntimeTerminalWaitBlockedReason } from '../../shared/runtime-types'
 import type { TuiAgent } from '../../shared/tui-agent'
+import type { TerminalCursorContext } from '../../shared/terminal-composer-draft'
 import type { RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import {
   detectTerminalWaitBlockedReason,
@@ -30,6 +31,8 @@ export type TuiIdleEvidenceSource = {
   /** The hook server's fresh row for the pane's main agent; absent on a host with no store. */
   getHookTurn?(ptyId: string, agent: TuiAgent): TuiIdleHookTurn | null
   readScreenLines(ptyId: string | null | undefined): readonly string[] | null
+  /** The rows around the cursor of a screen model caught up on every PTY chunk; null when unknown. */
+  readCursorLineContext?(ptyId: string, rowsAroundCursor: number): TerminalCursorContext | null
   /** The painted grid on the PTY's own size, which only agents whose rules read the trusted
    *  screen, and screen vetoes, use. Absent, they have no trustworthy screen. */
   readRuledScreen?(ptyId: string | null | undefined): RuledScreen | null
@@ -162,7 +165,13 @@ export function ptyTuiIdleEvidence(
         agent !== 'qoder-cn' &&
         agent !== 'hermes' &&
         source.getAdoptedPtyIdleStatus(pty) === 'idle') ||
-      isKnownReadyPromptBody(waitText(), agent, readScreen, record.lastOutputAt !== null),
+      isKnownReadyPromptBody(
+        waitText(),
+        agent,
+        readScreen,
+        record.lastOutputAt !== null,
+        (rowsAroundCursor) => source.readCursorLineContext?.(pty.ptyId, rowsAroundCursor) ?? null
+      ),
     readQuietReadyBodyEvidence: () => isQuietReadyScreenBody(waitText(), agent, readScreen),
     readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, waitText),
     readScreenInputVeto: screenInputVetoReader(source, agent, pty.ptyId),

@@ -1,4 +1,158 @@
 {
+  "agentCliUpdate": {
+    "title": "Mises à jour des CLI d’agents",
+    "updating": "Mise à jour des CLI d’agents",
+    "updatingAgent": "Mise à jour de {{agent}}…",
+    "thisComputer": "Cet ordinateur",
+    "offline": "Hors ligne",
+    "none": "Aucune mise à jour disponible pour les CLI d’agents.",
+    "update": "Mettre à jour",
+    "running": "Mise à jour…",
+    "retry": "Réessayer",
+    "instructions": "Instructions",
+    "copy": "Copier",
+    "copyFailed": "Impossible de copier la commande de mise à jour.",
+    "timedOut": "La mise à jour n’a pas abouti à temps.",
+    "unverified": "Impossible de vérifier la version installée après la mise à jour.",
+    "busy": "Une autre CLI est en cours de mise à jour sur cet hôte.",
+    "unavailable": "Cette CLI ne peut plus être mise à jour ici. Vérifiez son installation.",
+    "failed": "La mise à jour de la CLI n’a pas abouti.",
+    "updated": "{{agent}} est à jour sur {{host}}",
+    "updatedVersion": "{{agent}} a été mis à jour sur {{host}}",
+    "failedOnHost": "La mise à jour de {{agent}} n’a pas abouti sur {{host}}"
+  },
+  "scmBranch": {
+    "changing": "Changement de branche…",
+    "create": "Créer la branche {{branch}}",
+    "current": "Branche actuelle",
+    "detached": "HEAD détachée",
+    "empty": "Aucune branche correspondante.",
+    "loading": "Chargement des branches…",
+    "local": "Branches locales",
+    "remote": "Branches distantes",
+    "search": "Rechercher ou saisir une nouvelle branche",
+    "switch": "Changer de branche : {{branch}}",
+    "updateHost": "Mettez à jour l’hôte de l’espace de travail pour changer de branche sans risque."
+  },
+  "scmFolder": {
+    "allRepositories": "Tous les dépôts",
+    "attachmentChanged": "Cet arbre de travail n’est plus rattaché au dossier.",
+    "changeCount": "Modifications : {{total}}",
+    "commit": "Créer un commit",
+    "commitMessage": "Message de commit",
+    "detection": "Recherche de dépôts Git…",
+    "empty": "Aucun dépôt Git ni arbre de travail rattaché.",
+    "hostUnresolved": "Impossible d’identifier l’hôte de cet espace de travail.",
+    "loadingChanges": "Chargement des modifications…",
+    "operationInProgress": "Opération Git en cours : {{operation}}",
+    "refreshRepositories": "Actualiser les dépôts",
+    "refreshRepository": "Actualiser le dépôt",
+    "removeFromParent": "Détacher du dossier parent",
+    "repositoryCommitMessage": "Message de commit pour {{repository}}",
+    "revertHint": "Après avoir indexé les résolutions, exécutez git revert --continue dans le terminal du dépôt. Pour annuler, exécutez git revert --abort.",
+    "selectRepository": "Sélectionner un dépôt",
+    "sourceControl": "Contrôle de code source du dossier",
+    "stage": "Indexer",
+    "staged": "Indexé",
+    "unavailable": "Cet espace de travail est indisponible.",
+    "unstage": "Retirer de l’index"
+  },
+  "scmGraph": {
+    "actions": "Actions sur le commit",
+    "allRefs": "Toutes les références",
+    "binaryFile": "Le fichier binaire a changé.",
+    "branches": "Branches",
+    "cancel": "Annuler",
+    "cherryPick": "Appliquer le commit avec cherry-pick",
+    "cherryPickDescription": "Appliquer ce commit à la branche indiquée ci-dessous.",
+    "cherryPickTitle": "Appliquer le commit avec cherry-pick ?",
+    "commits": "Commits",
+    "currentBranch": "Branche actuelle : {{branch}}",
+    "detach": "Basculer sur ce commit",
+    "detachDescription": "HEAD sera détachée sans déplacer la branche.",
+    "detachTitle": "Basculer sur ce commit ?",
+    "detachedAt": "HEAD détachée : {{revision}}",
+    "details": "Détails du commit",
+    "empty": "Aucun commit dans cet historique.",
+    "filterByRef": "Filtrer le graphe Git par référence",
+    "headChanged": "HEAD a changé. Actualisez le contrôle de code source avant de réessayer.",
+    "headReadChanged": "HEAD a changé pendant sa lecture. Actualisez et réessayez.",
+    "history": "Historique des commits",
+    "historyLimit": "Cette vue a atteint sa limite d’historique. Sélectionnez une référence pour réduire les résultats.",
+    "hostUnresolved": "Impossible d’identifier l’hôte de cet espace de travail pour le graphe Git.",
+    "loading": "Chargement des commits…",
+    "loadingDiff": "Chargement du diff…",
+    "loadingFiles": "Chargement des fichiers modifiés…",
+    "noFiles": "Aucun fichier modifié.",
+    "noOptions": "Aucun résultat.",
+    "oldHostHistory": "Sur les hôtes anciens, seul l’historique de la branche actuelle est disponible.",
+    "open": "Ouvrir le graphe Git",
+    "refresh": "Actualiser",
+    "refreshGraph": "Actualiser le graphe Git",
+    "remoteBranches": "Branches distantes",
+    "repositoryTitle": "Graphe Git · {{repository}}",
+    "revert": "Annuler le commit",
+    "revertDescription": "Créer sur la branche ci-dessous un commit qui annule ces modifications.",
+    "revertTitle": "Annuler le commit ?",
+    "running": "En cours…",
+    "searchOptions": "Rechercher…",
+    "snapshotExpired": "Cet instantané du graphe Git a expiré. Actualisez le graphe pour continuer.",
+    "tags": "Étiquettes",
+    "title": "Graphe Git",
+    "updateHost": "Mettez à jour l’hôte de l’espace de travail pour utiliser cette action de contrôle de code source."
+  },
+  "scmPaused": {
+    "abortCherryPick": "Abandonner le cherry-pick",
+    "abortCherryPickTitle": "Abandonner le cherry-pick ?",
+    "abortMerge": "Abandonner la fusion",
+    "abortMergeTitle": "Abandonner la fusion ?",
+    "abortRebase": "Abandonner le rebasage",
+    "abortRebaseTitle": "Abandonner le rebasage ?",
+    "abortRevert": "Abandonner la réversion",
+    "abortRevertTitle": "Abandonner la réversion ?",
+    "abortWarning": "L’abandon peut effacer les résolutions de conflits effectuées pendant cette opération.",
+    "acceptDeletion": "Accepter la suppression",
+    "acceptDeletionTitle": "Accepter la suppression ?",
+    "acceptDeletionWarning": "Le fichier {{path}} sera supprimé, sa suppression sera indexée et ses modifications seront perdues.",
+    "actionBusy": "Opération en cours…",
+    "actionFailed": "Échec de l’action Git",
+    "actions": "Actions de l’opération en pause",
+    "bisectHint": "Exécutez git bisect reset dans le terminal pour terminer la recherche dichotomique.",
+    "bisectInProgress": "Recherche dichotomique en cours",
+    "bisectName": "Recherche dichotomique",
+    "cherryPickName": "Cherry-pick",
+    "cherryPickPaused": "Cherry-pick en pause",
+    "cherryPicking": "Cherry-pick en cours",
+    "completeMerge": "Terminer la fusion",
+    "continueCherryPick": "Poursuivre le cherry-pick",
+    "continueRebase": "Poursuivre le rebasage",
+    "continueRevert": "Poursuivre la réversion",
+    "edited": "Le fichier de travail diffère de la version modifiée dans Git. Conservez le fichier ou résolvez le conflit dans le terminal.",
+    "keepFile": "Conserver le fichier",
+    "legacyAbortWarning": "Cet hôte ne peut abandonner que l’opération en cours. Cet abandon peut effacer les résolutions de conflits.",
+    "mergeName": "Fusion",
+    "mergePaused": "Fusion en pause",
+    "merging": "Fusion en cours",
+    "multiplePaths": "Un seul fichier en conflit peut être résolu à la fois.",
+    "notDeleteModify": "Ce fichier n’est plus en conflit de suppression et de modification.",
+    "operationChanged": "L’opération Git a changé. Vérifiez son état actuel avant de réessayer.",
+    "rebaseName": "Rebasage",
+    "rebasePaused": "Rebasage en pause",
+    "rebasing": "Rebasage en cours",
+    "replaced": "Le chemin en conflit a été remplacé. Résolvez ce conflit directement dans Git.",
+    "resolveWithAi": "Résoudre avec l’IA",
+    "revertName": "Réversion",
+    "revertPaused": "Réversion en pause",
+    "reverting": "Réversion en cours",
+    "reviewConflicts": "Examiner les conflits",
+    "sequencerHint": "Exécutez git status dans le terminal pour voir la commande permettant de poursuivre ou d’abandonner.",
+    "sequencerInProgress": "Séquence Git en cours",
+    "sequencerName": "Séquence Git",
+    "submodule": "Résolvez les conflits de sous-modules directement dans Git.",
+    "unresolved": "Résolvez les conflits restants et indexez les résolutions avant de poursuivre.",
+    "unresolvedCount": "Non résolus : {{total}}",
+    "unsupportedHost": "Cet hôte ne prend pas en charge cette action. Utilisez Git dans le terminal de l’espace de travail."
+  },
   "app": {
     "saving": {
       "delayedTitle": "Le stockage du profil prend plus de temps que d’habitude",
@@ -208,6 +362,10 @@
         "runAdministratorHelp": "Guide de l'administrateur",
         "standardStatus": "Utilisateur standard",
         "unknownAdministrator": "Impossible de déterminer"
+      },
+      "wordSeparators": {
+        "description": "Caractères traités comme limites de mot pour la sélection par double-clic, espace compris.",
+        "noSpaceHint": "Aucun espace inclus : le double-clic sélectionnera à travers les espaces."
       }
     },
     "appearance": {
@@ -837,7 +995,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "Impossible de lancer {{value0}} dans un nouveau terminal.",
-                "a5a1f7033f": "Votre {{value0}} n'a pas été envoyé — collez-le dès que l'agent est prêt."
+                "a5a1f7033f": "Votre {{value0}} n'a pas été envoyé — collez-le dès que l'agent est prêt.",
+                "agentExited": "L'agent s'est arrêté avant l'envoi de votre prompt.",
+                "copy": "Copier"
               }
             }
           },
@@ -1141,7 +1301,6 @@
       },
       "file": {
         "preview": {
-          "pairedOutsideWorktree": "Les fichiers en dehors de l'espace de travail ne peuvent pas encore être prévisualisés sur un serveur couplé.",
           "webClientUnavailable": "Les aperçus de documents ne sont pas disponibles dans le client web."
         }
       },
@@ -1231,7 +1390,9 @@
         "nativeDropUnresolvedPaths": "Quirky n'a pas pu lire le chemin des fichiers supprimés.",
         "nativeDropTempCopyFailed": "Quirky n'a pas pu copier {{count}} fichiers déposés.",
         "nativeDropTempCopyFailed_one": "Quirky n'a pas pu copier {{count}} fichier déposé.",
-        "nativeDropTempCopyFailed_other": "Quirky n'a pas pu copier {{count}} fichiers déposés."
+        "nativeDropTempCopyFailed_other": "Quirky n'a pas pu copier {{count}} fichiers déposés.",
+        "hostMismatch": "Cet éditeur se trouve sur un autre hôte. Ouvrez le fichier depuis son espace de travail d'origine.",
+        "workspaceOpenFailed": "Impossible d'ouvrir {{fileName}}. Ouvrez-le depuis son espace de travail d'origine et réessayez."
       },
       "useIpcEvents": {
         "0e3cf53060": "Onglet de navigateur {{value0}} introuvable",
@@ -3351,6 +3512,7 @@
             "retry": "Réessayer",
             "retrying": "Nouvelle tentative…",
             "retryUnavailable": "Réessayez mais impossible de vous reconnecter pour l'instant. Réessayez sous peu.",
+            "copyErrorDetails": "Copier les détails de l'erreur",
             "openNewTerminal": "Ouvrir un nouveau terminal",
             "ownerUnknown": "Quirky n'a pas pu vérifier le propriétaire de ce terminal.",
             "42b283ecfc": "Quirky n'a pas pu reconnecter ce terminal en toute sécurité car l'hôte n'a pas pu vérifier sa session enregistrée. Quirky a laissé la session enregistrée inchangée. Cliquez sur Réessayer pour essayer de vous reconnecter maintenant. S'il ne parvient toujours pas à se reconnecter, ouvrez un nouveau terminal.",
@@ -3393,8 +3555,11 @@
             "copyLinkFailed": "Échec de la copie du lien",
             "downloadOpenWithDefaultApp": "Téléchargez et ouvrez avec l'application par défaut",
             "downloadOpenFailed": "Échec du téléchargement de « {{value0}} ».",
-            "openInThisGroup": "Ouvrir dans ce groupe",
-            "openInThisGroupRefused": "Impossible d'ouvrir {{value0}} dans ce groupe"
+            "openInThisGroupRefused": "Impossible d'ouvrir {{value0}} dans ce groupe",
+            "openInNewTab": "Ouvrir dans un nouvel onglet",
+            "copyFilePath": "Copier le chemin du fichier",
+            "copiedFilePath": "Chemin du fichier copié",
+            "copyFilePathFailed": "Impossible de copier le chemin du fichier"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Ouvrir l'Analyseur d'espace disque",
@@ -5816,14 +5981,14 @@
           "sshTargetNotFoundDetail": "Actualisez les espaces de travail ou reconnectez l'hôte, puis réessayez.",
           "sshTargetInvalid": "La configuration de l'hôte SSH est incomplète.",
           "sshTargetInvalidDetail": "Modifiez l'hôte SSH ou reconnectez-le, puis réessayez.",
-          "sshAliasRequired": "VS Code a besoin d'un alias de config SSH pour cet hôte.",
+          "sshAliasRequired": "Cet éditeur a besoin d'un alias de config SSH pour cet hôte.",
           "sshAliasRequiredDetail": "Ajoutez un alias Host pour {{host}}:{{port}} dans votre config SSH locale, reconnectez l'espace de travail, puis réessayez.",
           "remoteEditorUnsupported": "Cette application ne peut pas ouvrir les espaces de travail SSH.",
-          "remoteEditorUnsupportedDetail": "Choisissez VS Code ou utilisez l'application localement.",
+          "remoteEditorUnsupportedDetail": "Choisissez VS Code, Cursor ou Zed, ou utilisez l'application en local.",
           "remotePathInvalid": "Le chemin n'est pas valide pour l'hôte SSH.",
           "remotePathInvalidDetail": "Actualisez l'espace de travail avant de réessayer.",
-          "remoteLaunchFailed": "Impossible d'ouvrir le chemin dans VS Code.",
-          "remoteLaunchFailedDetail": "Vérifiez la commande VS Code configurée sur cette machine.",
+          "remoteLaunchFailed": "Impossible d'ouvrir le chemin dans l'éditeur.",
+          "remoteLaunchFailedDetail": "Vérifiez la commande de l'éditeur configurée sur cette machine.",
           "1417fd8380": "Personnaliser les applications...",
           "8009ab69a6": "Ouvrir dans",
           "bd0e8159f8": "Vérifiez la commande de l'éditeur ou la configuration du gestionnaire de fichiers sur cette machine.",
@@ -5832,7 +5997,8 @@
           "3921d3d9a5": "Le dossier de l'espace de travail est introuvable.",
           "f387af445b": "Le chemin de l'espace de travail n'est pas un chemin local valide.",
           "3ec372b664": "file-manager",
-          "wsl": "WSL"
+          "wsl": "WSL",
+          "remoteEditorHint": "Seuls VS Code, Cursor et Zed peuvent ouvrir des dossiers sur un hôte SSH."
         },
         "WorktreeTitleInlineRename": {
           "2f42ae024f": "Non lus :",
@@ -7764,23 +7930,23 @@
           "d3756cf5bc": "désactivé"
         },
         "OpenAiTranscriptionKeyDialog": {
-          "fa83512e48": "Enregistrer la clé",
-          "07b26f2742": "Effacer la clé",
           "d246b2bdb3": "Les clés locales d'exécution sont stockées dans ~/.quirky via le stockage chiffré d'Electron quand celui-ci est disponible.",
           "c3380e4ca5": "sk-...",
           "2f797018f0": "Clé API configurée",
-          "16015322f9": "Clé API",
           "07ed3e512e": "L'audio n'est envoyé à OpenAI que lorsqu'un modèle vocal OpenAI est sélectionné.",
-          "439e91879e": "Transcription OpenAI"
+          "bce1b6d18a": "Enregistrer la clé",
+          "be6c3f2eba": "Effacer la clé",
+          "bf1ff9c891": "Transcription OpenAI",
+          "c3dfb3840e": "Clé API"
         },
         "OpenAiTranscriptionSettingsRow": {
           "85c589cd61": "Ajouter une clé API",
           "ae2df8f511": "Déconnecter la clé API OpenAI",
           "a622bc3b37": "Remplacer la clé",
           "3b0ab3fc0b": "Connecté",
-          "27e0cb656d": "Transcription OpenAI",
           "893790e13b": "Ajoutez une clé API OpenAI avant de sélectionner des modèles de transcription vocale cloud.",
-          "b59b9b2b51": "Clé API configurée pour les modèles de transcription vocale cloud."
+          "b59b9b2b51": "Clé API configurée pour les modèles de transcription vocale cloud.",
+          "ff28e99b54": "Transcription OpenAI"
         },
         "OpenInMenuSetting": {
           "03b00b1f64": "App personnalisée",
@@ -8739,7 +8905,6 @@
           "a016ffbeed": "Auto utilise Windows PowerShell pour le moment et bascule vers PowerShell 7+ une fois installé.",
           "5ed5c95344": "Choisissez entre Windows PowerShell et PowerShell 7+ pour les nouveaux volets de terminal.",
           "3d88af864d": "Choisissez si l'option de shell PowerShell lance Windows PowerShell ou PowerShell 7+ pour les nouveaux volets de terminal.",
-          "8a956cc91e": "Caractères traités comme séparateurs de mots pour la sélection par double-clic.",
           "4bebcc2b2c": "Séparateurs de mots",
           "12e06178fa": "lignes",
           "907b0b9d3e": "Personnalisé",
@@ -8765,7 +8930,7 @@
           "902f5dee1f": "Copie à la sélection",
           "9129b7e805": "Survoler un volet de terminal l'active sans avoir à cliquer.",
           "8eefeaa3da": "Le focus suit la souris",
-          "96fe15def8": "Comportement souris et presse-papiers des volets de terminal.",
+          "96fe15def8": "Comportement du défilement, de la souris et du presse-papiers des volets de terminal.",
           "45721f3e67": "Interaction avec le terminal",
           "9c0b1c1792": "Activé",
           "c1fc9e9444": "Accélération GPU",
@@ -8953,32 +9118,24 @@
         "VoicePane": {
           "6fa734ed95": "Supprimer {{value0}}",
           "68de13f72c": "Échec de la suppression du modèle.",
-          "1ba81c0ff0": "recommandé",
           "cfde55c7b0": "Échec du téléchargement du modèle.",
-          "43fd4f454b": "Modèle vocal",
           "ba4a900d1d": "Mode de dictée",
-          "0121960365": "Activer la dictée vocale",
           "62d2a84d31": "Échec de l'effacement de la clé API OpenAI",
           "37aba8bb63": "Clé API OpenAI effacée",
           "8572bbb537": "Échec de l'enregistrement de la clé API OpenAI",
           "506df81ba6": "Clé API OpenAI enregistrée",
           "91980ce124": "{{value0}} Mo",
           "61a16c8141": "Extraction...",
-          "b6536a1d12": "extraction",
-          "8f4d2a51d7": "hors ligne",
-          "d504ab05f0": "streaming",
-          "fbe5990716": "Sélectionner un modèle",
-          "e24f7d43d2": "Sélectionnez un modèle vocal. Les modèles locaux fonctionnent hors ligne ; les modèles cloud nécessitent une clé API.",
           "174da92062": "Maintien",
           "118b3c2dee": "Bascule",
-          "901985625d": "bascule",
           "ad5d036ecc": "Impossible de demander l'autorisation d'accès au micro. La dictée vocale n'a pas été activée.",
           "f9a9cf6928": "L'autorisation d'accès au micro est requise avant d'activer la dictée vocale.",
           "1eac933202": "Panneau Confidentialité et sécurité de macOS ouvert. Réactivez la dictée après avoir accordé l'accès.",
           "cd9fe37556": "Autorisation d'accès au micro accordée",
           "openAiKeyName": "Votre clé de transcription OpenAI",
-          "dictationShortcutDescription": "Appuyez sur {{shortcut}} pour dicter du texte dans n'importe quel volet actif.",
-          "dictationModesDescription": "Bascule : appuyez une fois sur {{shortcut}} pour démarrer, puis à nouveau pour arrêter. Maintien : dictez tant que {{shortcut}} est maintenu."
+          "c5ea32143e": "Modèle vocal",
+          "dictationModeAuto": "Auto",
+          "speechGpuLabel": "Utiliser le GPU"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "Supprimer {{value0}}",
@@ -10799,26 +10956,49 @@
               "080202facb": "model",
               "7640ed9848": "voix",
               "56defcd6c3": "Sélectionnez un modèle de reconnaissance vocale local ou cloud à utiliser pour la dictée.",
-              "7e62cd7c41": "Modèle vocal",
               "931b1a9e53": "push-to-talk",
               "064a9bd94a": "conserver",
               "6fa48bcd41": "bascule",
               "d86f5600da": "mode",
               "089d31a45b": "dictée",
               "748b33e531": "Comportement de dictée : bascule ou maintien pour parler.",
-              "6a3abb4338": "Mode de dictée",
               "e360027a65": "micro",
               "698376a38d": "Interrupteur principal des fonctions de dictée vocale.",
-              "20574cbc72": "Activer la dictée vocale",
               "322d457a0d": "transcription",
               "dcc7846641": "Configurez la clé d'API OpenAI utilisée pour les modèles de reconnaissance vocale dans le cloud.",
-              "ebfd0b32e5": "Transcription OpenAI",
               "microphoneTitle": "Microphone",
               "microphoneDescription": "Choisissez le périphérique d'entrée utilisé par la dictée vocale.",
               "micInput": "entrée",
               "micDevice": "appareil",
               "micAirpods": "airpods",
-              "micDefault": "système par défaut"
+              "micDefault": "système par défaut",
+              "7f5a2416a6": "Modèle vocal",
+              "9d83747eae": "Langue de dictée",
+              "c7a7eaa0da": "Supprimer les hésitations",
+              "cleanupDescription": "Corrigez la ponctuation, les nombres et les rectifications orales avec votre agent avant l’insertion du texte.",
+              "cleanupKeyword": "mot de correction",
+              "cleanupScratchKeyword": "annule ça",
+              "d0c230c061": "Mode de dictée",
+              "dictationLanguageDescription": "Indiquez au modèle vocal la langue que vous parlez.",
+              "dictationLanguageKeyword": "langue",
+              "dictationTitle": "Dictée",
+              "ffaa3efe7c": "Transcription OpenAI",
+              "fillerWordsDescription": "Supprime « euh », « hum » et les sons similaires du texte dicté.",
+              "fillerWordsKeyword": "hésitations",
+              "gpuKeyword": "carte graphique",
+              "keepLoadedTitle": "Garder le modèle chargé",
+              "modelMemoryKeyword": "mémoire",
+              "modelUnloadDescription": "Choisissez quand le modèle vocal local est déchargé de la mémoire.",
+              "modelUnloadKeyword": "décharger",
+              "shortcutDescription": "La touche qui lance la dictée.",
+              "shortcutKeyword": "clavier",
+              "shortcutTitle": "Raccourci",
+              "silenceStopDescription": "Choisissez combien de temps la dictée continue d’écouter quand vous ne parlez plus.",
+              "silenceStopKeyword": "silence",
+              "silenceStopTitle": "Arrêter après un silence",
+              "vocabularyDescription": "Noms et termes de code que la dictée écrit à votre façon, pour vous ou pour un dépôt.",
+              "vocabularyKeyword": "dictionnaire",
+              "vocabularyTitle": "Vocabulaire"
             }
           }
         },
@@ -11801,7 +11981,6 @@
           "systemDefault": "Valeur par défaut du système",
           "unavailable": "indisponible",
           "label": "Microphone",
-          "description": "Périphérique d'entrée utilisé pour la dictée vocale. Le défaut système suit le réglage du micro de l'OS.",
           "accessHint": "Autorisez l'accès au microphone pour lister les périphériques d'entrée.",
           "allowAccess": "Autoriser l'accès",
           "noMicrophoneFound": "Aucun microphone n'a été trouvé. Connectez-en un, puis réessayez.",
@@ -12392,6 +12571,10 @@
           "tailscale": "Tailscale · {{address}}",
           "lan": "Réseau local · {{address}}",
           "loopback": "Cet ordinateur · {{address}}"
+        },
+        "SettingsSearchableSelect": {
+          "noMatches": "Aucun résultat.",
+          "searchLanguages": "Rechercher des langues…"
         }
       },
       "right": {
@@ -12493,8 +12676,7 @@
           "FileExplorer": {
             "79b1537dd3": "Sélectionnez un espace de travail pour parcourir les fichiers",
             "4da4d89845": "Retour à l'explorateur",
-            "6ed5ce817b": "Recherche",
-            "2f4483d6c4": "Aucun fichier ne correspond à ce filtre"
+            "6ed5ce817b": "Recherche"
           },
           "FileExplorerBackgroundMenu": {
             "3b5e2dcb8d": "Nouveau dossier",
@@ -12542,8 +12724,7 @@
             "31b4c3195d": "Plus d'actions de l'explorateur",
             "d95e30fe28": "Actualiser l'explorateur",
             "6026b16950": "Tout réduire",
-            "693cbeadd0": "Recherche",
-            "c1f3f3ec70": "Rechercher dans le contenu des fichiers"
+            "693cbeadd0": "Recherche"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "Aucun fichier dans cet espace de travail",
@@ -12661,16 +12842,6 @@
             "1004af16ab": "Copier {{value0}}",
             "153d3a8026": "Hôte de l'espace de travail inconnu"
           },
-          "Search": {
-            "1abfb25a66": "Saisissez pour rechercher dans les fichiers",
-            "d56d140747": "Appuyez sur Entrée pour rechercher",
-            "0b8104eaf2": "fichier",
-            "4107975b3a": "dans",
-            "6aeda362ed": "résultat",
-            "98c8435e36": "Sélectionnez un espace de travail pour rechercher",
-            "1ec640c9c7": "correspondance",
-            "dcc294f28d": "(résultats tronqués)"
-          },
           "SearchFilters": {
             "01e4671ccf": "fichiers à exclure (ex. *.min.js, dist/**)",
             "0a6412a895": "Fichiers à exclure",
@@ -12781,7 +12952,6 @@
             "812cb992ee": "Ouvrir sur {{value0}}",
             "eef5446523": "{{value0}} #{{value1}} est déjà ouvert",
             "0453ca3a9a": "Création de {{value0}} effectuée, mais Quirky n'a pas encore pu l'actualiser.",
-            "f99560ab29": "Échec de l'abandon de {{value0}}",
             "eae7a1da5f": "Échec de l'effacement des notes.",
             "657e0c90ad": "{{value0}} note{{value1}}",
             "df5040e3c3": "Déstager",
@@ -13756,16 +13926,6 @@
             "description": "« {{value0}} » sera supprimée. Une fois supprimée, elle ne pourra plus être reprise depuis la ligne de commande de {{value1}} non plus.",
             "remoteDescription": "« {{value0}} » sera supprimée de {{value2}}. Une fois supprimée, elle ne pourra plus être reprise depuis la ligne de commande de {{value1}} non plus.",
             "confirm": "Supprimer"
-          },
-          "FileExplorerNameFilter": {
-            "26fb73c6e3": "Rechercher des fichiers",
-            "4d5a6b2a49": "Effacer le filtre de fichiers",
-            "7a9fb1e6aa": "Contenu"
-          },
-          "FileExplorerViewSwitch": {
-            "c4e9a2b713": "Noms",
-            "b3c8f1a902": "Filtrer les fichiers par nom",
-            "f8a2c4d1e0": "Mode de recherche de l'explorateur"
           },
           "GitHistoryCommitFiles": {
             "a1b2c3d4e5": "Chargement des fichiers…",
@@ -15060,7 +15220,6 @@
           },
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "Le collage est trop volumineux pour la saisie clavier de l'émulateur.",
-            "unsupportedPasteText": "Le collage via le clavier de l'émulateur prend uniquement en charge le texte de clavier US.",
             "pasteTargetUnavailable": "Le collage via le clavier de l'émulateur a échoué car l'appareil n'est pas prêt."
           }
         }
@@ -15244,16 +15403,9 @@
         },
         "ImageViewer": {
           "3c9217f5a6": "Zoom avant",
-          "6c89c73d9f": "Réinitialiser le zoom",
           "be27304574": "Zoom arrière",
-          "77bfc9b35a": "Ouvrir l'image dans une fenêtre indépendante",
           "3ef9551ba2": "Chargement de l'aperçu...",
           "d9d2944855": "Échec du chargement de l'aperçu du fichier"
-        },
-        "ImageViewerPopup": {
-          "0ef78475e7": "Appuyez sur Échap pour fermer",
-          "535f4e2b56": "Fermer",
-          "9e27b2ecaf": "Aperçu de l'image en taille réelle"
         },
         "IpynbViewer": {
           "859bf9fc21": "Exécuter la cellule",
@@ -15373,7 +15525,8 @@
         },
         "MermaidBlock": {
           "dcc132e691": "Erreur de diagramme :",
-          "expand": "Agrandir le diagramme"
+          "expand": "Agrandir le diagramme",
+          "invalidSyntax": "Syntaxe Mermaid invalide"
         },
         "MonacoEditor": {
           "68cb83f4a7": "Ajouter une note sur le texte sélectionné",
@@ -15445,7 +15598,7 @@
           "13822cdfda": "Texte brut"
         },
         "RichMarkdownDocLinkMenu": {
-          "e17b987473": "↑↓ naviguer&nbsp;&nbsp;↵ sélectionner&nbsp;&nbsp;esc fermer",
+          "e17b987473": "↑↓ naviguer  ↵ sélectionner  esc fermer",
           "90c5f0e1e4": "sur",
           "2aaf7d9678": "Affichage de",
           "63ced7cb9b": "Aucun document trouvé",
@@ -15460,7 +15613,6 @@
         "RichMarkdownLinkBubble": {
           "1c99b726e0": "Supprimer le lien",
           "cdfe166f6f": "Modifier le lien",
-          "bfc813e909": "Ouvrir le lien",
           "7b0b945fdc": "Collez ou saisissez un lien…",
           "copyLink": "Copier le lien"
         },
@@ -15697,6 +15849,9 @@
             }
           }
         },
+        "staleViewEdit": {
+          "rejected": "Votre saisie récente dans cette vue a été abandonnée, car le fichier a été modifié dans une autre vue."
+        },
         "richMarkdownLargeTextPaste": {
           "tooLarge": "Le collage est trop volumineux.",
           "stopped": "La grosse pâte s'est arrêtée avant d'avoir fini.",
@@ -15742,6 +15897,15 @@
         },
         "editor": {
           "save": {
+            "notUtf8": {
+              "notice": "L’enregistrement automatique est suspendu pour {{name}}, car ce n’est pas du texte UTF-8. L’enregistrer vous-même le réécrit en UTF-8 et remplace les caractères qui ne sont pas de l’UTF-8 valide.",
+              "refused": "Ce fichier n’est pas du texte UTF-8, il n’a donc pas été enregistré.",
+              "confirm": {
+                "title": "Enregistrer {{name}} en UTF-8 ?",
+                "description": "Ce fichier n’est pas du texte UTF-8. L’enregistrer en UTF-8 remplace par � les caractères qui ne sont pas de l’UTF-8 valide, et les octets d’origine ne pourront pas être récupérés.",
+                "action": "Enregistrer en UTF-8"
+              }
+            },
             "failure": {
               "notice": {
                 "8c59ce5075": "Échec de l'enregistrement du fichier. Veuillez réessayer."
@@ -15846,21 +16010,41 @@
       "dictation": {
         "DictationController": {
           "de136f1199": "Erreur vocale : {{value0}}",
-          "7afff43472": "La dictée est terminée, mais aucun champ de texte n'avait le focus.",
           "55127a3706": "Échec de la dictée : {{value0}}",
           "bb7f599ee7": "Ouvrir les paramètres",
           "2d5b9fabf9": "Accès au micro refusé. Accordez l'autorisation dans les réglages système, puis redémarrez Quirky.",
           "5d2c3e7ae3": "Aucune parole détectée.",
           "micFallback": "Micro sélectionné indisponible. Utilisation du micro par défaut du système.",
-          "micDisconnected": "Micro déconnecté. Dictée arrêtée."
+          "micDisconnected": "Micro déconnecté. Dictée arrêtée.",
+          "cloudLimitReached": "Dictée arrêtée à la limite cloud de 10 minutes.",
+          "disabled": "La dictée vocale est désactivée. Activez-la dans Paramètres > Voix.",
+          "modelNeedsUpdate": "Votre modèle vocal doit être mis à jour pour continuer à fonctionner. Passez à la version plus rapide dans Paramètres > Voix.",
+          "noModel": "Aucun modèle vocal sélectionné. Téléchargez-en un dans Paramètres > Voix.",
+          "notReady": "Le modèle vocal n'est pas prêt. Téléchargez-le dans Paramètres > Voix.",
+          "retryUnmatched": "La nouvelle tentative n'a pas pu repérer les mots déjà saisis, ils ont donc tous été insérés.",
+          "unknownModel": "Le modèle sélectionné n'est plus disponible. Choisissez-en un autre dans Paramètres > Voix."
         },
         "DictationIndicator": {
-          "335e1bc6cb": "Arrêter la dictée",
-          "7f3660a7ba": "Démarrage du micro…",
-          "f082d0cb9d": "Traitement…",
-          "3de5a129e7": "Écoute en cours",
           "4977162383": "Trop fort",
-          "25f2b7a6a5": "Vous parlez"
+          "cancel": "Annuler",
+          "entersWhenLanded": "Entrée dès que le texte arrive",
+          "finish": "Terminer",
+          "finishing": "Finalisation…",
+          "listening": "Écoute…",
+          "oneMinuteLeft": "Plus qu’une minute.",
+          "sendsWhenLanded": "Envoi dès que le texte arrive"
+        },
+        "DictationPillFailure": {
+          "discard": "Supprimer l'enregistrement",
+          "modelFailed": "Modèle non chargé.",
+          "openSettings": "Paramètres",
+          "retry": "Réessayer",
+          "transcribeFailed": "Échec de la transcription. Enregistrement conservé."
+        },
+        "dictation-transcript-delivery": {
+          "copiedAfterFailedInsert": "La dictée n'a pas pu être insérée, elle a donc été copiée dans le presse-papiers.",
+          "copiedWithoutTarget": "Aucun champ de texte n'avait le focus, la dictée a donc été copiée dans le presse-papiers.",
+          "lost": "La dictée n'a pu être ni insérée ni copiée."
         }
       },
       "dashboard": {
@@ -17494,6 +17678,9 @@
           "import": "Importer depuis Orca Dev"
         }
       },
+      "railPage": {
+        "closeSearch": "Fermer la recherche"
+      },
       "useHostedReviewActions": {
         "mergeHeadFenceTitle": "Fusionner sans vérifier le head ?",
         "mergeHeadFenceConfirm": "Fusionner quand même"
@@ -18721,14 +18908,17 @@
       "TerminalContextMenu": {
         "copySessionId": "Copier l'ID de session",
         "copySessionIdSuccess": "ID de session copié",
-        "copySessionIdError": "Impossible de copier l'ID de session"
+        "copySessionIdError": "Impossible de copier l'ID de session",
+        "copySessionIdUnavailable": "Aucun ID de session à copier"
       }
     },
     "settings": {
       "TerminalInteraction": {
         "copyTrimsGutter": "Couper la gouttière lors de la copie",
         "copyTrimsGutterDescription": "Déposez la sortie de l'agent de gouttière gauche qui est peinte derrière, donc le texte copié n'est pas en retrait. Seul le retrait de chaque partage de ligne sélectionnée est supprimé.",
-        "copyOnSelectDescription": "Copier automatiquement vers le presse-papiers le texte sélectionné dans un terminal ou un chat."
+        "copyOnSelectDescription": "Copier automatiquement vers le presse-papiers le texte sélectionné dans un terminal ou un chat.",
+        "scrollOnUserInput": "Défiler vers le bas lors de la saisie",
+        "scrollOnUserInputDescription": "Taper ou coller pendant que le volet est défilé vers le haut ramène à la dernière sortie. Désactivez pour conserver votre position."
       },
       "terminal": {
         "clipboard": {
@@ -18743,6 +18933,18 @@
             "highlight": "surligner",
             "chat": "chat"
           }
+        },
+        "search": {
+          "bold": "gras",
+          "bright": "vif",
+          "ansi": "ansi",
+          "typing": "saisie",
+          "input": "entrée",
+          "jump": "sauter",
+          "bottom": "bas",
+          "scrollback": "historique",
+          "snap": "aligner",
+          "position": "position"
         }
       },
       "nativeChat": {
@@ -18816,6 +19018,215 @@
         "navTitle": "Pairs",
         "navDescription": "Modèles nommés qu’un chat peut consulter ou avec lesquels il peut débattre.",
         "namePlaceholder": "relecteur"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "Texte en gras avec couleurs vives",
+        "boldBrightDescription": "Affiche le texte en gras avec la variante vive des huit couleurs ANSI de base. Désactivez pour conserver leurs couleurs normales."
+      },
+      "notifications": {
+        "server": {
+          "fallbackHost": "ce serveur"
+        }
+      },
+      "voice": {
+        "advanced": {
+          "title": "Avancé"
+        },
+        "cleanup": {
+          "agent": "Agent et modèle",
+          "agentDescription": "S’exécute sur cet ordinateur. Un modèle petit et rapide réduit l’attente.",
+          "anAgent": "un agent IA",
+          "consent": {
+            "cancel": "Annuler",
+            "confirm": "Activer",
+            "description": "Après chaque dictée, Quirky envoie le texte à {{agent}} pour le corriger avant son insertion.",
+            "goesToAgent": "À la destination configurée pour l’envoi des requêtes de {{agent}} sur cet ordinateur.",
+            "goesToKnown": "À {{company}}, via {{agent}} sur cet ordinateur. Est comptabilisé dans votre forfait {{plan}}.",
+            "goesToLabel": "Destination",
+            "history": "L’agent peut conserver la transcription dans son propre historique.",
+            "notSent": "L’audio, les fichiers ou le contenu de l’écran.",
+            "notSentLabel": "Non envoyé",
+            "sent": "Le texte dicté, votre vocabulaire et vos instructions.",
+            "sentLabel": "Envoyé",
+            "title": "Activer la correction par IA ?",
+            "wait": "Le texte est inséré quelques secondes plus tard.",
+            "waitLabel": "Attente"
+          },
+          "correctionWord": "Mot de correction",
+          "correctionWordDescription": "Dites-le pour rectifier ce que vous venez de dire : « à quatre heures, {{word}}, à cinq heures ».",
+          "correctionWordOff": "Aucun",
+          "description": "Corrige la ponctuation, les nombres et les rectifications orales avant l’insertion du texte. Envoie le texte à {{agent}}, jamais l’audio.",
+          "instructions": {
+            "builtIn": "Intégrées : corriger la ponctuation, les nombres et les rectifications. Conserver ma formulation.",
+            "cancel": "Annuler",
+            "custom": "Vos propres instructions.",
+            "edit": "Modifier",
+            "emptyHint": "Laissez le champ vide pour utiliser les instructions intégrées.",
+            "label": "Instructions",
+            "reset": "Réinitialiser",
+            "save": "Enregistrer"
+          },
+          "label": "Correction par IA",
+          "noAgent": "Aucun agent ne peut exécuter la correction par IA. Choisissez-en un ci-dessous.",
+          "saveFailed": "Impossible d’enregistrer la correction par IA.",
+          "title": "Correction",
+          "recipeDescription": "Corrige la ponctuation, les nombres et les corrections dictées dans le texte."
+        },
+        "dictation": {
+          "downloading": "Fonctionnera une fois {{model}} téléchargé.",
+          "label": "Dictée",
+          "needsUpdate": "Mettez à jour {{model}} ci-dessous pour continuer à dicter.",
+          "noModel": "Téléchargez un modèle vocal ci-dessous pour commencer. Il tourne sur cet ordinateur, votre audio reste ici.",
+          "off": "Activez-la pour dicter avec {{shortcut}} dans n’importe quel volet.",
+          "ready": "Appuyez sur {{shortcut}} dans n’importe quel volet."
+        },
+        "dictationLanguage": {
+          "alwaysUses": "La langue que vous parlez. {{model}} utilise toujours {{language}}.",
+          "auto": "Détection automatique",
+          "detectsItself": "La langue que vous parlez. {{model}} la détecte seul.",
+          "rated": "La langue que vous parlez. La qualité est évaluée pour elle.",
+          "unsupported": "{{model}} ne prend pas en charge {{language}} et détecte donc la langue lui-même."
+        },
+        "fillerWords": {
+          "0134406785": "Supprimer les hésitations",
+          "short": "Supprime « euh » et « hum »."
+        },
+        "gpu": {
+          "description": "Désactivez-le si la dictée fige votre ordinateur."
+        },
+        "input": {
+          "changeShortcut": "Modifier",
+          "description": "Suit le réglage du système, sauf si vous en choisissez un.",
+          "missing": "{{microphone}} n’est pas connecté. Le micro par défaut du système est utilisé jusqu’à son retour.",
+          "shortcut": "Raccourci",
+          "title": "Entrée"
+        },
+        "keepLoaded": {
+          "always": "Toujours",
+          "description": "La dictée démarre aussitôt tant qu’il est chargé.",
+          "label": "Garder le modèle chargé",
+          "never": "Jamais"
+        },
+        "language": {
+          "title": "Langue"
+        },
+        "localOnlyNotice": "Parlez au lieu de taper dans n'importe quel volet. Ces paramètres s'appliquent uniquement à cet ordinateur ; {{host}} conserve les siens.",
+        "micTest": {
+          "afterCleanup": "Après correction · {{agent}}, {{model}} · {{seconds}} s",
+          "cleaningUp": "Correction en cours…",
+          "cleanupFailed": "Échec de la correction : {{reason}}",
+          "cleanupOff": "La correction par IA est désactivée.",
+          "cleanupTimedOut": "La correction a pris trop de temps.",
+          "heardFailed": "{{model}} n’a pas pu transcrire l’enregistrement.",
+          "heardLabel": "{{model}} a entendu",
+          "heardNothing": "Aucun mot. Essayez de parler plus fort.",
+          "hint": "Dites une phrase comme vous dictez d’habitude.",
+          "levelGood": "Le niveau est bon",
+          "levelQuiet": "Très faible. Vérifiez le micro ou rapprochez-vous.",
+          "listening": "{{model}} écoute aussi…",
+          "playAgain": "Réécouter",
+          "playing": "Lecture {{elapsed}}",
+          "recording": "Enregistrement {{elapsed}} sur {{limit}}",
+          "skip": "Passer",
+          "stop": "Arrêter",
+          "test": "Tester",
+          "testAgain": "Tester à nouveau",
+          "tryCleanup": "Essayer la correction"
+        },
+        "mode": {
+          "auto": "Touchez {{shortcut}} pour démarrer et arrêter, ou maintenez-le pendant que vous parlez.",
+          "hold": "Parlez tant que vous maintenez {{shortcut}}.",
+          "label": "Mode",
+          "toggle": "Appuyez sur {{shortcut}} pour démarrer, puis à nouveau pour arrêter."
+        },
+        "modelUnload": {
+          "cloud": "Les modèles cloud tournent sur les serveurs du fournisseur, donc rien ne reste chargé ici."
+        },
+        "models": {
+          "about": {
+            "nemotron": "{{languages}} langues, dont l’arabe, l’hindi et le japonais.",
+            "parakeetUnifiedEn": "Anglais uniquement. Les mots s’affichent à mesure que vous parlez.",
+            "parakeetV2": "Rapide. Anglais uniquement, et le plus précis en anglais.",
+            "parakeetV3": "Rapide. {{languages}} langues européennes.",
+            "senseVoice": "Rapide. Pour le chinois, le japonais et le coréen.",
+            "whisperTiny": "Le plus petit téléchargement. Idéal pour essayer la dictée.",
+            "whisperTurbo": "Le plus de langues, environ 100. Lent sans GPU."
+          },
+          "cloud": "Cloud",
+          "columnModel": "Modèle",
+          "columnQuality": "Qualité",
+          "columnSize": "Taille",
+          "delete": "Supprimer",
+          "download": "Télécharger",
+          "downloadingProgress": "Téléchargement, {{done}} sur {{total}} Mo ({{percent}} %)",
+          "inUse": "Utilisé",
+          "local": "Sur cet ordinateur",
+          "needsUpdate": "Nécessite un téléchargement unique pour le moteur plus rapide.",
+          "recommended": "Recommandé",
+          "retired": "N’est plus proposé. Supprimez-le pour libérer de l’espace.",
+          "sendsToCompatible": "Envoie votre audio au service que vous avez configuré.",
+          "sendsToOpenAi": "Envoie votre audio à OpenAI.",
+          "setUpCloud": "Configurer",
+          "use": "Utiliser",
+          "where": "Où les modèles tournent"
+        },
+        "openAiCompatible": {
+          "apiKey": "Clé API",
+          "baseUrl": "URL de base",
+          "baseUrlPlaceholder": "https://api.groq.com/openai/v1",
+          "description": "L'audio n'est envoyé à ce service que lorsque le modèle compatible OpenAI est sélectionné. Fonctionne avec Groq, Mistral, OpenAI et les serveurs locaux.",
+          "edit": "Modifier",
+          "keyOptional": "Facultative pour les serveurs locaux",
+          "keySaved": "Clé enregistrée conservée",
+          "model": "Modèle",
+          "modelPlaceholder": "whisper-large-v3-turbo",
+          "removeLabel": "Supprimer le fournisseur compatible OpenAI",
+          "rowConfigured": "URL de base et modèle enregistrés pour le modèle compatible OpenAI.",
+          "rowMissing": "Ajoutez une URL de base et un modèle avant de sélectionner le modèle compatible OpenAI.",
+          "save": "Enregistrer",
+          "setUp": "Configurer",
+          "title": "Fournisseur compatible OpenAI",
+          "updateFailed": "Impossible de mettre à jour le fournisseur"
+        },
+        "pageDescription": "Parlez au lieu de taper, dans n’importe quel volet.",
+        "quality": {
+          "excellent": "Excellente",
+          "fair": "Passable",
+          "good": "Bonne",
+          "poor": "Faible",
+          "unmeasured": "Non mesuré",
+          "unsupported": "Ne prend pas en charge votre langue",
+          "veryGood": "Très bonne"
+        },
+        "setup": {
+          "savedMicrophone": "Votre micro"
+        },
+        "silenceStop": {
+          "label": "Arrêt après un silence",
+          "off": "Désactivé",
+          "short": "Arrête la dictée quand vous cessez de parler."
+        },
+        "vocabulary": {
+          "add": "Ajouter",
+          "description": "Noms et termes de code à écrire à votre façon. Ajoutez ce que le modèle entend à la place s’il se trompe toujours.",
+          "heardAs": "Entendu comme (facultatif)",
+          "heardAsChip": "← {{heardAs}}",
+          "heardAsLabel": "Entendu comme",
+          "personal": "Personnel · {{total}}",
+          "personalScope": "Utilisé dans tous les dépôts.",
+          "remove": "Retirer {{term}}",
+          "repo": "{{repo}} · {{total}}",
+          "repoNameHint": "Utiliser le nom du dépôt comme indice",
+          "repoNameHintDescription": "Aide à reconnaître le nom du dépôt.",
+          "repoSaveFailed": "Impossible d’enregistrer les termes du dépôt. L’hôte de ce dépôt doit peut-être mettre Quirky à jour.",
+          "repoScope": "Utilisé seulement quand vous dictez dans {{repo}}.",
+          "scope": "Termes pour",
+          "term": "Mot ou expression",
+          "title": "Vocabulaire"
+        },
+        "words": {
+          "title": "Mots"
+        }
       }
     },
     "agentChildRow": {
@@ -19037,6 +19448,22 @@
         "peerWaiting": "{{agent}} attend 1 pair",
         "peersWaiting": "{{agent}} attend {{n}} pairs"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "Action requise",
+      "failed": "Échec"
+    },
+    "dictation": {
+      "DictationIndicator": {
+        "cleaningUp": "Correction en cours…",
+        "skipCleanup": "Passer la correction"
+      },
+      "cleanupNotice": {
+        "dismiss": "Fermer",
+        "failed": "La correction a échoué. Le texte a été inséré tel qu’entendu.",
+        "timedOut": "La correction a pris trop de temps. Le texte a été inséré tel qu’entendu."
+      },
+      "stoppedAfterSilenceSeconds": "Arrêté après {{seconds}} secondes de silence"
     }
   },
   "dashboardPopout": {
@@ -19159,16 +19586,17 @@
       "enableError": "Impossible d'activer le mode chat."
     },
     "voice": {
-      "demoPrompt": "Relisez ce diff à la recherche de cas limites et ajoutez des tests pour tout ce que vous trouvez.",
-      "startDictation": "Démarrer la dictée",
-      "agentPromptTitle": "Prompt d'agent",
-      "listening": "Écoute...",
       "focusPaneInstruction": "Placez le focus sur un terminal, un éditeur ou un prompt d'agent, puis appuyez sur",
       "startInstruction": "pour lancer la dictée vocale. Appuyez de nouveau sur",
       "stopInstruction": "pour arrêter.",
       "unassignedInstruction": "Assignez un raccourci de dictée avant de lancer la dictée vocale dans un volet actif.",
       "settingsInstruction": "Modifiez le modèle, le mode de dictée ou le raccourci à tout moment dans",
-      "settingsLink": "Paramètres → Voix"
+      "settingsLink": "Paramètres → Voix",
+      "demoFirstPhrase": "Le bouton de paiement masque le pied de page sur petit écran.",
+      "demoReply": "Logos de paiement ajoutés au pied du checkout.",
+      "demoSecondPhrase": "Tu ajoutes un test ?",
+      "demoTabTitle": "Pied du checkout",
+      "demoUserPrompt": "Ajoute les logos de paiement"
     },
     "sessionSearch": {
       "ageHours": "2 h",
@@ -19256,6 +19684,26 @@
       "searching": "Recherche…",
       "searchFailed": "La recherche n’a pas pu aboutir. Réessayez.",
       "refreshFailed": "La mise à jour de l’aperçu a échoué. La version précédente est affichée ; ouvrez la source pour voir le contenu actuel."
+    },
+    "reloadFromDisk": {
+      "tooltipPaused": "Recharger depuis le disque · rechargement automatique en pause",
+      "ariaLabelPaused": "Recharger depuis le disque, rechargement automatique en pause",
+      "noChanges": "Aucune modification sur le disque",
+      "readFailed": "Impossible de lire {{value0}}",
+      "retry": "Réessayer",
+      "fileDeleted": "Fichier supprimé du disque",
+      "cannotCheckDirty": "Impossible de comparer avec le disque tant que des modifications ne sont pas enregistrées",
+      "changedOnDisk": "Modifié sur le disque",
+      "editsKept": "Les modifications non enregistrées de {{value0}} sont conservées",
+      "openTab": "Ouvrir l'onglet",
+      "paletteTitle": "Recharger le fichier depuis le disque",
+      "paletteDescription": "Lit le fichier actif depuis le disque et le recharge s'il a changé.",
+      "verbs": {
+        "reloadFile": "recharger le fichier",
+        "reloadFromDisk": "recharger depuis le disque",
+        "refreshFile": "actualiser le fichier",
+        "revertFile": "rétablir le fichier"
+      }
     }
   },
   "checksPanel": {
@@ -19270,10 +19718,10 @@
       "status": "PR #{{number}} non lié"
     },
     "discard": {
-      "deleteUntrackedFileDescription": "Cela supprimera définitivement ce fichier non suivi. Cette action est irréversible.",
-      "deleteUntrackedFilesDescription": "Cela supprimera définitivement ces {{count}} fichiers non suivis. Cette action est irréversible.",
       "restoreStagedVersionDescription": "Cela restaurera la dernière version intermédiaire et annulera la suppression. Cela ne peut pas être annulé.",
       "unstagedChangesDescription": "Cela annulera les modifications non planifiées apportées à ce fichier. Cela ne peut pas être annulé.",
+      "deleteUntrackedFileDescription": "Cela supprimera définitivement ce fichier non suivi. Cette action est irréversible.",
+      "deleteUntrackedFilesDescription": "Cela supprimera définitivement ces {{count}} fichiers non suivis. Cette action est irréversible.",
       "unstagedSelectionIncludingUntrackedDescription": "Cela annulera les modifications non indexées et supprimera définitivement tous les fichiers non suivis de cette sélection. Cette action est irréversible.",
       "unstagedFilesIncludingUntrackedDescription": "Cela annulera les modifications non indexées et supprimera définitivement tous les fichiers non suivis parmi ces {{count}} fichiers. Cette action est irréversible."
     }
@@ -19417,17 +19865,51 @@
       "full": "Racine du dépôt",
       "viewing": "Vue : {{path}}",
       "back": "Revenir à {{path}}",
-      "searchScope": "Portée : fichiers de l’espace de travail",
       "retry": "Réessayer",
       "omittedFiles": "Les fichiers exclus par le checkout partiel ne sont pas recherchés.",
       "viewOnly": "Checkout partiel · Changer de vue ne modifie pas les fichiers extraits.",
       "sparseStatus": "Extraction partielle",
       "scopeDetails": "À propos de la portée de l’extraction partielle",
       "scopeExplanation": "Le sélecteur de dossiers change l’affichage, pas les fichiers extraits. La racine du dépôt inclut les fichiers extraits à la racine et dans les dossiers parents.",
-      "searchExplanation": "Noms filtre le dossier affiché. Contenu recherche dans tout l’espace de travail. Les fichiers exclus de l’extraction partielle ne sont pas recherchés.",
-      "findInFolder": "Rechercher dans {{path}}",
       "folderLoadError": "Impossible de charger ce dossier :",
-      "emptyFolder": "Aucun fichier dans ce dossier"
+      "emptyFolder": "Aucun fichier dans ce dossier",
+      "combinedSearchExplanation": "La recherche porte sur les fichiers présents sur le disque."
+    },
+    "trashFailed": {
+      "titleTrash": "Impossible de déplacer « {{name}} » vers la Corbeille. Le supprimer définitivement ?",
+      "description": "Cette action est irréversible.",
+      "confirm": "Supprimer définitivement"
+    },
+    "combinedSearch": {
+      "files": "Fichiers",
+      "filesIn": "Fichiers dans {{path}}",
+      "text": "Texte",
+      "textInWorkspace": "Texte dans l’espace de travail",
+      "showAll": "Afficher les {{count}}",
+      "noResults": "Aucun résultat",
+      "refine": "Trop de correspondances",
+      "searching": "Recherche…",
+      "noFiles": "Aucun fichier",
+      "noMatches": "Aucune correspondance",
+      "textMatchCountTruncated": "{{count}}+ correspondances de texte",
+      "textMatchCount_one": "{{count}} correspondance de texte",
+      "textMatchCount_other": "{{count}} correspondances de texte",
+      "textMatchCount": "{{count}} correspondances de texte",
+      "searchTextFor": "Rechercher « {{query}} » dans le texte",
+      "searchFailed": "Échec de la recherche",
+      "fileOptionCollapsed_one": "{{name}}, {{count}} correspondance, réduit",
+      "fileOptionCollapsed_other": "{{name}}, {{count}} correspondances, réduit",
+      "fileOptionCollapsed": "{{name}}, {{count}} correspondances, réduit",
+      "fileOptionCollapsedWithFolder_one": "{{name}}, {{folder}}, {{count}} correspondance, réduit",
+      "fileOptionCollapsedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondances, réduit",
+      "fileOptionCollapsedWithFolder": "{{name}}, {{folder}}, {{count}} correspondances, réduit",
+      "fileOptionExpanded_one": "{{name}}, {{count}} correspondance, développé",
+      "fileOptionExpanded_other": "{{name}}, {{count}} correspondances, développé",
+      "fileOptionExpanded": "{{name}}, {{count}} correspondances, développé",
+      "fileOptionExpandedWithFolder_one": "{{name}}, {{folder}}, {{count}} correspondance, développé",
+      "fileOptionExpandedWithFolder_other": "{{name}}, {{folder}}, {{count}} correspondances, développé",
+      "fileOptionExpandedWithFolder": "{{name}}, {{folder}}, {{count}} correspondances, développé",
+      "matchOption": "Ligne {{line}} : {{preview}}"
     }
   },
   "sparsePreset": {
@@ -19658,10 +20140,38 @@
       "body": "Le travail en arrière-plan sur cet ordinateur est bloqué. La saisie et les nouveaux terminaux peuvent ne pas fonctionner. Le redémarrage du service de terminal met fin à ses terminaux et commandes en cours d'exécution.",
       "review": "Vérifier les options de redémarrage",
       "title": "Le service de terminal doit peut-être être redémarré"
+    },
+    "recentImages": {
+      "setting": "Aperçus des images collées et déposées",
+      "settingDescription": "Affiche les images locales récentes dans l'en-tête du volet après un collage ou un dépôt.",
+      "pasted": "Image collée",
+      "open": "Ouvrir l'aperçu",
+      "copyPath": "Copier le chemin",
+      "copied": "Copié"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "Le téléversement est terminé, mais les chemins n'ont pas pu être collés dans le terminal.",
+      "copyUploadedPaths": "Copier les chemins",
+      "copyUploadedPathsFailed": "Impossible de copier les chemins téléversés."
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "Dimensionné pour une autre fenêtre",
+      "fitHere": "Ajuster ici"
     }
   },
   "fileSearch": {
-    "failed": "La recherche a échoué. Essayer à nouveau."
+    "failed": "La recherche a échoué. Essayer à nouveau.",
+    "filters": {
+      "toggle": "Afficher ou masquer les détails de la recherche",
+      "active": "{{count}} actifs",
+      "includeSummary": "Inclure : {{patterns}}",
+      "excludeSummary": "Exclure : {{patterns}}"
+    },
+    "includePatternTooLong": "Le motif d’inclusion est trop long",
+    "excludePatternTooLong": "Le motif d’exclusion est trop long",
+    "textTooLong": "Le texte recherché est trop long",
+    "unavailable": "Indisponible ici",
+    "textTimedOut": "Délai de recherche dépassé"
   },
   "csv": {
     "detectingDelimiter": "Détection du délimiteur…",
@@ -19713,9 +20223,7 @@
     }
   },
   "mediaPreview": {
-    "unavailable": "Impossible de lire ce fichier multimédia. Le fichier peut être indisponible ou utiliser un codec non pris en charge.",
-    "openFailed": "Impossible d’ouvrir ce fichier dans l’application par défaut.",
-    "openDefault": "Ouvrir dans l’application par défaut"
+    "unavailable": "Impossible de lire ce fichier multimédia. Le fichier peut être indisponible ou utiliser un codec non pris en charge."
   },
   "projectBoard": {
     "noColumnField": "Cette vue Board n'a pas de champ à sélection unique ni d'itération pour regrouper les éléments ; Quirky les affiche donc sous forme de liste.",
@@ -19957,5 +20465,83 @@
   },
   "chatProvider": {
     "tabTitle": "Chat"
+  },
+  "resourceManager": {
+    "pty": {
+      "bound": "Avec onglet",
+      "unbound": "Sans onglet",
+      "unavailable": "Indisponible",
+      "ownerPresent": "Présent",
+      "ownerAbsent": "Absent",
+      "ownerUnknown": "Inconnu",
+      "sessionId": "ID de session Quirky",
+      "incarnation": "Incarnation",
+      "workspace": "Espace de travail",
+      "cwd": "Dernier cwd signalé",
+      "binding": "Onglet",
+      "agentOwnership": "Preuve de propriété de l'agent",
+      "observationTime": "Heure d'observation",
+      "pid": "PID",
+      "idCopied": "ID de session Quirky copié",
+      "copyFailed": "Impossible de copier l'ID de session Quirky",
+      "detailsNamed": "Détails de {{terminal}}",
+      "goToTerminal": "Aller au terminal",
+      "copyId": "Copier l'ID de session Quirky",
+      "refreshBeforeEnd": "Terminer est indisponible tant que les PTY ne sont pas actualisés.",
+      "endUnsupported": "Terminer est indisponible pour ce terminal. Son hôte ne prend pas en charge les contrôles de sécurité requis. Fermez-le depuis son onglet ou sur son hôte.",
+      "checkingTabs": "Vérification des onglets…",
+      "endTitle": "Terminer {{terminal}} ?",
+      "endDescription": "Cela termine le terminal et ses processus enfants. Le travail non enregistré peut être perdu.",
+      "lastProcess": "Dernier processus vu : {{process}}",
+      "cancel": "Annuler",
+      "ending": "Arrêt en cours…",
+      "end": "Terminer le terminal",
+      "unassigned": "Non attribué",
+      "thisComputer": "Cet ordinateur",
+      "localOwnedCount_one": "{{count}} PTY Quirky sur cet ordinateur",
+      "localOwnedCount_other": "{{count}} PTY Quirky sur cet ordinateur",
+      "withoutTab": "{{count}} sans onglet",
+      "observedTime": "Dernière observation : {{time}}",
+      "failed": "Non vérifiable : les terminaux locaux n'ont pas pu être actualisés. Les derniers terminaux observés sont affichés.",
+      "retry": "Réessayer",
+      "loading": "Chargement des terminaux…",
+      "noLocalPtys": "Aucun PTY Quirky local",
+      "openNamed": "Ouvrir {{terminal}}",
+      "endNamed": "Terminer {{terminal}}",
+      "endShort": "Terminer",
+      "endHint": "Termine ce terminal et ses processus enfants.",
+      "claimed": "Un agent possède désormais ce terminal. Actualisez avant de réessayer.",
+      "attached": "Un client est désormais attaché à ce terminal. Actualisez avant de réessayer.",
+      "unverifiableEnd": "Non vérifiable : l'hôte n'a pas pu confirmer le résultat. Le terminal est peut-être toujours en cours d'exécution."
+    },
+    "resources": "Ressources",
+    "ptys": "PTY",
+    "localDaemonScope": "Cela concerne les terminaux de cet ordinateur.",
+    "countUnavailable": "nombre de terminaux indisponible",
+    "openToObserve": "Ouvrez Ressources pour observer les sessions de terminal.",
+    "refresh": "Actualiser",
+    "restartLocal": "Redémarrer le daemon local",
+    "killAllLocal": "Tuer toutes les sessions locales",
+    "killFailed": "Le terminal n'a pas pu être terminé. Les dernières sessions observées sont conservées."
+  },
+  "speechModelUpdate": {
+    "cancel": "Annuler",
+    "pill": {
+      "cancelDownload": "Annuler le téléchargement",
+      "deleteFailed": "Impossible de supprimer {{model}}.",
+      "deleteOld": "Supprimer l'ancien modèle",
+      "dismiss": "Ignorer",
+      "downloading": "Configuration de la dictée",
+      "downloadingTooltip": "{{done}} sur {{size}} Mo",
+      "failed": "Téléchargement interrompu. Vérifiez votre connexion.",
+      "install": "Installer",
+      "installTooltip": "Téléchargement unique · {{size}} Mo",
+      "ready": "La dictée est prête. Appuyez sur <kbd></kbd>",
+      "readyNoShortcut": "La dictée est prête.",
+      "retiredNotice": "La dictée utilise désormais un modèle vocal plus rapide",
+      "tryAgain": "Réessayer",
+      "updateNotice": "Une dictée plus rapide est prête à être installée"
+    },
+    "update": "Mettre à jour"
   }
 }

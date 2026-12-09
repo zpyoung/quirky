@@ -67,6 +67,7 @@ const activeFile: OpenFile = {
 
 const baseProps = {
   activeFile,
+  viewStateId: 'tab-1',
   copiedPathVisible: false,
   isSingleDiff: false,
   isDiffSurface: true,

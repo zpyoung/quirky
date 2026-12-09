@@ -10,6 +10,8 @@ const fixture = vi.hoisted(() => {
   function createEditor() {
     const disposals = new Set<() => void>()
     const modifiedEditor = {
+      getModel: () => null,
+      onDidChangeModel: () => ({ dispose: vi.fn() }),
       onDidDispose: (callback: () => void) => {
         disposals.add(callback)
         return { dispose: () => disposals.delete(callback) }
@@ -17,7 +19,7 @@ const fixture = vi.hoisted(() => {
     }
     const disposeUpdate = vi.fn()
     const editor = {
-      getOriginalEditor: () => ({}),
+      getOriginalEditor: () => ({ getModel: () => null }),
       getModifiedEditor: () => modifiedEditor,
       onDidDispose: vi.fn(() => ({ dispose: vi.fn() })),
       onDidUpdateDiff: () => ({ dispose: disposeUpdate }),

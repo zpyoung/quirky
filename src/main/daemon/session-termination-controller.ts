@@ -1,7 +1,6 @@
-import { killWithDescendantSweep } from '../pty-descendant-termination'
 import { PhysicalExitTracker } from '../../shared/physical-exit-tracker'
 import type { SubprocessHandle } from './session-subprocess-handle'
-import type { TuiAgent } from '../../shared/tui-agent'
+import { isProvenProcessExit } from '../../shared/terminal-exit-cause'
 import {
   IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS,
   SESSION_FORCE_KILL_RETRY_MS
@@ -13,20 +12,22 @@ const SESSION_FORCE_KILL_MAX_ATTEMPTS = 2
 
 export type SessionTerminationControllerDeps = {
   sessionId: string
-  subprocess: SubprocessHandle
-  launchAgent: TuiAgent | null
+  subprocess: Pick<SubprocessHandle, 'kill' | 'forceKill' | 'signal' | 'dispose'>
   isExited(): boolean
-  releaseProducerPause(opts: { resume: boolean }): void
+  releaseProducerPause(opts: { resume: boolean; reason: 'released' | 'terminating' }): void
 }
 
 /** Owns a session's termination claim and every escalation past it: graceful signal, the bounded
  *  force-kill fallback, and the one-shot release of the native PTY handle. */
 export class SessionTerminationController {
   private _isTerminating = false
+  // Termination gave up on a live child: it still reserves the id, but its producer may be paused again.
+  private gaveUp = false
   private killTimer: ReturnType<typeof setTimeout> | null = null
-  private forceKillSent = false
+  private forceKillRequest: Promise<void> | null = null
   private subprocessDisposed = false
-  private readonly physicalExit = new PhysicalExitTracker()
+  private readonly exitNotice = new PhysicalExitTracker()
+  private exitCode: number | undefined
 
   constructor(private readonly deps: SessionTerminationControllerDeps) {}
 
@@ -34,8 +35,21 @@ export class SessionTerminationController {
     return this._isTerminating
   }
 
-  markPhysicalExit(): void {
-    this.physicalExit.markExited()
+  /** How a stream pause request is answered: terminating blocks it unless termination gave up; no viewer declines it. */
+  streamPauseAnswer(hasViewer: boolean): true | 'terminating' | 'detached' {
+    if (this.blocksProducerPause) {
+      return 'terminating'
+    }
+    return hasViewer || 'detached'
+  }
+
+  private get blocksProducerPause(): boolean {
+    return this._isTerminating && !this.gaveUp
+  }
+
+  recordExitNotice(code: number): void {
+    this.exitCode = code
+    this.exitNotice.markExited()
   }
 
   clearTerminating(): void {
@@ -48,39 +62,8 @@ export class SessionTerminationController {
     if (this.deps.isExited() || this._isTerminating) {
       return false
     }
-    this._isTerminating = true
-    // Why: a paused child can be blocked inside write(); resume before any async snapshot so it handles termination promptly.
-    this.deps.releaseProducerPause({ resume: true })
+    this.claimProducer()
     return true
-  }
-
-  kill(): void {
-    if (!this.beginTermination()) {
-      return
-    }
-    if (!this.deps.launchAgent) {
-      this.signalTerminationRoot()
-    } else {
-      // Why: agent tool children live in detached process groups a dying shell's SIGHUP never reaches, so sweep them.
-      void Promise.resolve(
-        killWithDescendantSweep(
-          this.deps.subprocess.pid,
-          () => {
-            this.signalTerminationRoot()
-          },
-          {
-            // Why: if the root exits during ps its PID can be recycled; never apply that stale snapshot to a different process tree.
-            ownsRoot: () => !this.deps.isExited()
-          }
-        )
-      ).catch((error) => {
-        if (!this.deps.isExited()) {
-          this.resetTerminationAfterSignalFailure()
-        }
-        console.warn('[Session] descendant-aware graceful kill failed:', error)
-      })
-    }
-    this.scheduleForceDisposeFallback()
   }
 
   /** Signals a root whose descendant snapshot has completed. */
@@ -116,14 +99,17 @@ export class SessionTerminationController {
     timeoutMs = IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS
   ): Promise<void> {
     if (this.deps.isExited()) {
+      this.assertExitVerified()
       return
     }
-    if (!this._isTerminating) {
-      this._isTerminating = true
-      this.deps.releaseProducerPause({ resume: true })
+    if (!this.blocksProducerPause) {
+      this.claimProducer()
     }
     // Why: escalate a graceful termination now; waiting for the 5s timer would spend most of the physical-exit budget.
-    await this.requestForceKillWithRetry()
+    await this.requestForceKillWithRetry().catch((error: unknown) => {
+      this.giveUpProducer()
+      throw error
+    })
     await this.waitForPhysicalExit(timeoutMs)
   }
 
@@ -132,6 +118,11 @@ export class SessionTerminationController {
       return
     }
     this.deps.subprocess.signal(sig)
+  }
+
+  /** Joins any in-flight request so disposal never starts a second process-group sweep. */
+  forceKillDuringDispose(): Promise<void> {
+    return this.requestForceKill()
   }
 
   disposeSubprocessHandle(): void {
@@ -147,53 +138,79 @@ export class SessionTerminationController {
     }
   }
 
+  private claimProducer(): void {
+    this._isTerminating = true
+    this.gaveUp = false
+    // Why: a paused child can be blocked inside write(); resume before any async snapshot so it handles termination promptly.
+    this.deps.releaseProducerPause({ resume: true, reason: 'terminating' })
+  }
+
+  /** Every force-kill attempt was refused; the child lives on, so its stream owner may pause it again. */
+  private giveUpProducer(): void {
+    if (!this.gaveUp && this._isTerminating && !this.deps.isExited()) {
+      this.gaveUp = true
+      this.deps.releaseProducerPause({ resume: false, reason: 'released' })
+    }
+  }
+
   private resetTerminationAfterSignalFailure(): void {
     this._isTerminating = false
     this.cancelForceKillFallback()
+    // The producer lives on; let its stream owner pause it again.
+    this.deps.releaseProducerPause({ resume: false, reason: 'released' })
   }
 
   private armForceKillFallback(delayMs: number, attemptsRemaining: number): void {
     this.killTimer = setTimeout(() => {
       this.killTimer = null
       if (!this.deps.isExited()) {
-        try {
-          this.requestForceKill()
-        } catch (error) {
+        this.requestForceKill().catch((error: unknown) => {
           console.warn('[Session] failed to force-kill terminating subprocess:', error)
           // Why: a transient SIGKILL rejection must not consume the only fallback owner after graceful shutdown returned.
           if (attemptsRemaining > 1) {
             this.armForceKillFallback(SESSION_FORCE_KILL_RETRY_MS, attemptsRemaining - 1)
+          } else {
+            this.giveUpProducer()
           }
-        }
+        })
       }
     }, delayMs)
   }
 
-  private requestForceKill(): void {
-    if (this.deps.isExited() || this.forceKillSent) {
-      return
+  /** Joiners await the in-flight request so their exit budget starts after signals are sent. */
+  private requestForceKill(): Promise<void> {
+    if (this.deps.isExited()) {
+      return Promise.resolve()
     }
-    this.forceKillSent = true
-    try {
-      this.deps.subprocess.forceKill()
-    } catch (error) {
-      this.forceKillSent = false
-      throw error
+    if (!this.forceKillRequest) {
+      const request = this.sendForceKill()
+      this.forceKillRequest = request
+      // A refused signal releases the claim so a retry can send again.
+      request.catch(() => {
+        if (this.forceKillRequest === request) {
+          this.forceKillRequest = null
+        }
+      })
     }
+    return this.forceKillRequest
+  }
+
+  private async sendForceKill(): Promise<void> {
+    await this.deps.subprocess.forceKill()
   }
 
   private async requestForceKillWithRetry(): Promise<void> {
     let lastError: unknown
     for (let attempt = 0; attempt < SESSION_FORCE_KILL_MAX_ATTEMPTS; attempt++) {
       try {
-        this.requestForceKill()
+        await this.requestForceKill()
         return
       } catch (error) {
         lastError = error
       }
       if (attempt + 1 < SESSION_FORCE_KILL_MAX_ATTEMPTS) {
         try {
-          await this.physicalExit.waitForExit(
+          await this.exitNotice.waitForExit(
             SESSION_FORCE_KILL_RETRY_MS,
             () => new Error(`Retrying force-kill for PTY ${this.deps.sessionId}`)
           )
@@ -206,11 +223,17 @@ export class SessionTerminationController {
     throw lastError
   }
 
-  private waitForPhysicalExit(timeoutMs: number): Promise<void> {
-    // Why: timed-out destructive retries must detach from an unkillable child, else each retry stays retained until it exits.
-    return this.physicalExit.waitForExit(
+  private async waitForPhysicalExit(timeoutMs: number): Promise<void> {
+    await this.exitNotice.waitForExit(
       timeoutMs,
       () => new Error(`Timed out waiting for PTY process exit: ${this.deps.sessionId}`)
     )
+    this.assertExitVerified()
+  }
+
+  private assertExitVerified(): void {
+    if (this.exitCode !== undefined && !isProvenProcessExit(this.exitCode)) {
+      throw new Error(`Unverified PTY process exit: ${this.deps.sessionId}`)
+    }
   }
 }

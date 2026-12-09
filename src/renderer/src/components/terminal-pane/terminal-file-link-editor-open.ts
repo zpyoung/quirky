@@ -7,6 +7,7 @@ import type {
   EditorOpenLinkIntent,
   EditorOpenResult
 } from '@/store/slices/editor/types/editor-open-link-intent'
+import { flashRevealedEditorView } from '@/components/tab-group/editor-reveal-flash'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 
 /** An explicit group request may only end in an editor in the scope it was captured from. */
@@ -46,6 +47,10 @@ export function openLinkedFileInEditor(
   const opened = useAppStore
     .getState()
     .openFileForLink({ ...file, language, mode: 'edit' }, { forceContentReload: true }, intent)
+  // a link to an already-active tab otherwise changes nothing on screen
+  if (opened && isCurrentRequest()) {
+    flashRevealedEditorView(opened.viewStateId)
+  }
   if (!opened || position.line === null) {
     return opened
   }

@@ -70,6 +70,8 @@ export const browserGuestRegistrationAndDownloadsApi = {
     ipcRenderer.invoke('browser:respondPagePrompt', response),
   openDevTools: (args: { browserPageId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:openDevTools', args),
+  insertDictationText: (args: { browserPageId: string; text: string }): Promise<boolean> =>
+    ipcRenderer.invoke('browser:insertDictationText', args),
   setViewportOverride: (args: {
     browserPageId: string
     override: BrowserViewportOverride | null

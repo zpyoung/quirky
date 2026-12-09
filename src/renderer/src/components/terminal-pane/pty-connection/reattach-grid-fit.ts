@@ -1,6 +1,8 @@
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
 import { safeFitAndThen } from '@/lib/pane-manager/pane-tree-ops'
 import { getFitOverrideForPty } from '@/lib/pane-manager/mobile-fit-overrides'
+import { resolvePositiveTerminalDimensions } from '../terminal-snapshot-replay-paint'
 
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import type { ReattachPayloadSession } from './reattach-payload-session'
@@ -17,11 +19,33 @@ export function noteReattachAltFrameSkip(
   return skip
 }
 
+function resolvePaintedSnapshotDimensions(
+  ctx: ReattachPayloadContext
+): { cols: number; rows: number } | null {
+  if (!ctx.reattachPayloadApplied || ctx.skippedAltFrameCaptureCols !== null) {
+    return null
+  }
+  if (ctx.connectResult?.snapshot) {
+    return resolvePositiveTerminalDimensions(
+      ctx.connectResult.snapshotCols,
+      ctx.connectResult.snapshotRows
+    )
+  }
+  if (ctx.revealFollowsTerminalPark && ctx.prefetchedParkModelSnapshot) {
+    return resolvePositiveTerminalDimensions(
+      ctx.prefetchedParkModelSnapshot.cols,
+      ctx.prefetchedParkModelSnapshot.rows
+    )
+  }
+  return null
+}
+
 /** Fits a reattached pane and pushes the resulting grid to its PTY. */
 export async function fitReattachedPaneToGrid(
   session: ReattachPayloadSession,
   ctx: ReattachPayloadContext
 ): Promise<void> {
+  const paintedSnapshotDimensions = resolvePaintedSnapshotDimensions(ctx)
   if (!ctx.isCurrentReattachPayload()) {
     return
   }
@@ -35,7 +59,9 @@ export async function fitReattachedPaneToGrid(
     }
     return
   }
-  const gridPush = session.createReattachGridPush(ctx.attemptGeneration, reattachPtyId)
+  const gridPush = session.createReattachGridPush(ctx.attemptGeneration, reattachPtyId, {
+    paintedSnapshotDimensions
+  })
   const continuation = (): void => {
     gridPush.continuation()
     // Why: a fit that lands back on the capture grid sends only a same-size SIGWINCH, which apps like OpenTUI ignore; the model still holds the omitted frame.
@@ -64,4 +90,18 @@ export async function fitReattachedPaneToGrid(
       session.pendingReattachFit = null
     }
   }
+}
+
+/** The visible destination rows, which a fresh shell's start must cover even when history uses a shorter grid. */
+export function readColdRestoreDestinationRows(pane: ManagedPane): number {
+  const rows = pane.terminal.rows
+  try {
+    const proposedRows = pane.fitAddon.proposeDimensions()?.rows
+    if (proposedRows !== undefined && Number.isFinite(proposedRows)) {
+      return Math.max(rows, proposedRows)
+    }
+  } catch {
+    // keep the current grid when the pane cannot be measured
+  }
+  return rows
 }

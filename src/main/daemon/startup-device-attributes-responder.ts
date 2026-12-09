@@ -12,10 +12,9 @@
  *   subprocess, past the queue, or the deadlock remains.
  */
 import type { Terminal } from '@xterm/headless'
+import { PRIMARY_DEVICE_ATTRIBUTES_QUERY_SEQUENCES } from '../../shared/terminal-reply-query-extraction'
 
 type DeviceAttributesParser = Pick<Terminal['parser'], 'registerCsiHandler'>
-
-const PRIMARY_DEVICE_ATTRIBUTES_QUERIES = ['\x1b[c', '\x1b[0c'] as const
 
 /** Matches what the renderer's xterm answers for xterm-* TERMs, so consuming the
  *  query upstream cannot change the capabilities a TUI sees. */
@@ -38,7 +37,7 @@ export class StartupDeviceAttributesQueryFilter {
         break
       }
       output += input.slice(offset, candidate)
-      const query = PRIMARY_DEVICE_ATTRIBUTES_QUERIES.find((value) =>
+      const query = PRIMARY_DEVICE_ATTRIBUTES_QUERY_SEQUENCES.find((value) =>
         input.startsWith(value, candidate)
       )
       if (query) {
@@ -46,7 +45,7 @@ export class StartupDeviceAttributesQueryFilter {
         continue
       }
       const tail = input.slice(candidate)
-      if (PRIMARY_DEVICE_ATTRIBUTES_QUERIES.some((value) => value.startsWith(tail))) {
+      if (PRIMARY_DEVICE_ATTRIBUTES_QUERY_SEQUENCES.some((value) => value.startsWith(tail))) {
         this.pending = tail
         break
       }

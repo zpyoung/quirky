@@ -107,7 +107,8 @@
           "narrow": "适用于",
           "project": "项目：{{name}}",
           "repo": "仓库：{{name}}",
-          "workstream": "工作流：{{name}}"
+          "workstream": "工作流：{{name}}",
+          "bot": "机器人：{{name}}"
         },
         "settled": {
           "reopen": "重新打开",
@@ -226,7 +227,8 @@
         "shownWithLiaison": "展示给化身和联络员",
         "suggested": "{{day}} 提出的建议",
         "title": "规则",
-        "youSaid": "你在 {{day}} 说的"
+        "youSaid": "你在 {{day}} 说的",
+        "scopeBot": "机器人：{{name}}"
       },
       "settings": {
         "description": "一个始终在线的代理聊天，连接 Quirky 中正在运行的一切。",
@@ -248,6 +250,75 @@
         "offAria": "化身已关闭。点击打开。",
         "stopped": "化身已停止",
         "stoppedAria": "化身未在运行；{{count}} 项正在直接联系你。点击打开。"
+      },
+      "bots": {
+        "activity": "活动",
+        "agent": "代理和工具",
+        "agentLine": "Claude · 只有一个工具:Quirky,机器人角色。不能用 shell、文件或网络,这些交给工作代理。",
+        "alsoInAvatar": "也在头像的批次和“需要你”中;在任意处回答都会清除。",
+        "back": "返回主页",
+        "cancel": "取消",
+        "channels": "渠道",
+        "clearSchedule": "移除",
+        "confirmSchedule": "确认计划",
+        "create": "创建机器人",
+        "danger": "删除",
+        "delete": "删除机器人",
+        "deleteConfirm": "删除 {{name}}?它未完成的事项和等待会被取消,聊天仍可阅读。它启动的工作代理会继续运行,并显示在“需要你”中。",
+        "draftTitle": "新机器人:{{name}}",
+        "drafts": "{{count}} 个机器人草稿待审核",
+        "empty": "还没有机器人。请头像帮你建一个,或在这里新建。",
+        "firstScreen": "{{name}} 正在熟悉你的环境。在它的主页聊天里告诉它你需要什么;它的工作会以事项显示在这里。",
+        "firstScreenSchedule": "在设置中确认它的计划,让它自行运行。",
+        "instructions": "指令",
+        "item": {
+          "canceled": "已取消",
+          "done": "已完成",
+          "needsYou": "需要你",
+          "planned": "已计划",
+          "snoozed": "已推迟",
+          "waiting": "等待中",
+          "working": "进行中"
+        },
+        "itemHeader": "事项 {{number}} · {{status}}",
+        "loading": "加载中…",
+        "memory": "记忆",
+        "name": "名称",
+        "new": "新机器人",
+        "newBlank": "从空白新建机器人",
+        "noSchedule": "没有定期运行。",
+        "options": "机器人选项",
+        "pause": "暂停",
+        "pauseAll": "暂停所有机器人",
+        "paused": "已暂停。重新开启前不会运行任何内容。",
+        "pick": "在侧边栏选择一个机器人以查看其主页。",
+        "resume": "继续",
+        "resumeAll": "继续所有机器人",
+        "resumeItem": "以新限额继续",
+        "schedule": "计划",
+        "settings": "机器人设置",
+        "soul": "灵魂",
+        "status": {
+          "idle": "没有未完成事项",
+          "needsYou": "{{count}} 项需要你",
+          "paused": "已暂停"
+        },
+        "templateSchedule": "建议按 {{summary}} 运行;等待你在设置中确认。",
+        "tidyNow": "立即整理",
+        "title": "机器人",
+        "undo": "撤销",
+        "undone": "已撤销",
+        "upcoming": {
+          "proposed": "需要你确认",
+          "reminder": "提醒:{{note}}",
+          "tidy": "每晚 03:00 后整理记忆",
+          "title": "即将进行",
+          "wait": "等待:{{note}}"
+        },
+        "usage": "{{turns}} 轮 · {{wakes}} 次唤醒",
+        "waitingOn": "等待至 {{what}}",
+        "whoMayAsk": "谁可以提出请求",
+        "youOnly": "仅你"
       }
     }
   }

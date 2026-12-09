@@ -1,3 +1,4 @@
+import { isActiveMoveSourcePath } from '@/components/editor/editor-path-move-inflight'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor'
 import type { EditorExternalWatchBatchPathIndex } from '@/components/editor/editor-external-watch-path-index'
@@ -12,7 +13,6 @@ import {
   PATH_EXISTENCE_BATCH_MAX,
   type PathExistenceResult
 } from '../../../shared/path-existence-batch'
-import { requestRestoredTabReverification } from '@/components/editor/editor-restored-tab-conflict-scan'
 import {
   getLocalWindowsWslAliasOption,
   getOpenFileRuntimeOwner,
@@ -20,6 +20,8 @@ import {
 } from './editor-external-watch-targets'
 import {
   scheduleDebouncedEditorExternalReload,
+  scheduleEditorSelfMoveEchoVerification,
+  scheduleEditorChangedOnDiskMark,
   type EditorExternalWatchNotification
 } from './editor-external-watch-disk-verification'
 
@@ -46,6 +48,9 @@ export function supersedeOverflowProbesForBatch(
     return
   }
   const touched = new Set(batchPaths.deletedOpenEditors.map(({ file }) => file.id))
+  for (const { file } of batchPaths.openEditorsBelowDeletedFolders) {
+    touched.add(file.id)
+  }
   for (const change of batchPaths.changes) {
     for (const file of batchPaths.matchingOpenFiles(change)) {
       touched.add(file.id)
@@ -78,10 +83,72 @@ type EditTabProbe = {
   notification: EditorExternalWatchNotification
 }
 
+function claimEditTabProbe(
+  file: OpenFile,
+  notification: EditorExternalWatchNotification
+): EditTabProbe {
+  return {
+    fileId: file.id,
+    generation: claimProbeGeneration(file.id),
+    filePath: file.filePath,
+    runtimeEnvironmentId: file.runtimeEnvironmentId,
+    notification
+  }
+}
+
+function notificationFor(target: OverflowTarget, file: OpenFile): EditorExternalWatchNotification {
+  return {
+    worktreeId: target.worktreeId,
+    worktreePath: target.worktreePath,
+    relativePath: file.relativePath,
+    runtimeEnvironmentId: target.runtimeEnvironmentId ?? null,
+    ...getLocalWindowsWslAliasOption(target)
+  }
+}
+
+export function reconcileEditorFileAfterPoll(
+  target: EditorExternalWatchTarget,
+  file: OpenFile,
+  exists: boolean
+): void {
+  probeGenerationByFileId.delete(file.id)
+  if (!exists && file.mode === 'edit') {
+    if (!isActiveMoveSourcePath(target.worktreeId, target.runtimeEnvironmentId, file.filePath)) {
+      markEditTabDeleted(file)
+    }
+  } else if (file.isDirty) {
+    if (exists) {
+      if (file.externalMutation === 'deleted' || file.externalMutation === 'renamed') {
+        useAppStore.getState().setExternalMutation(file.id, null)
+      }
+      scheduleEditorSelfMoveEchoVerification(target, [file.id], false, true)
+    }
+  } else {
+    reloadCleanEditorFromDisk(file, notificationFor(target, file))
+  }
+}
+
+function markEditTabDeleted(file: OpenFile): void {
+  // Why: keep a rename mark; without watch events a rename and a delete look the same.
+  if (file.externalMutation !== 'deleted' && file.externalMutation !== 'renamed') {
+    useAppStore.getState().setExternalMutation(file.id, 'deleted')
+  }
+}
+
+function reloadCleanEditorFromDisk(
+  file: OpenFile,
+  notification: EditorExternalWatchNotification
+): void {
+  if (file.externalMutation) {
+    useAppStore.getState().setExternalMutation(file.id, null)
+  }
+  scheduleDebouncedEditorExternalReload(notification)
+}
+
 /**
  * An overflow names no paths, so every clean tab of the workspace reloads.
- * A resync (the watch was down) also probes clean edit tabs for deletion and gives dirty tabs the restored-tab
- * disk check; an event-storm overflow skips both so it never pauses autosave or fans out per-tab probes.
+ * A resync (the watch was down) also probes clean edit tabs for deletion; an event-storm overflow
+ * skips that so it never fans out per-tab probes.
  */
 export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync: boolean): void {
   if (resync) {
@@ -98,29 +165,23 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
     ) {
       continue
     }
+    // Why: compare dirty tabs asynchronously; autosave stays free to run its own guarded check.
     if (file.isDirty) {
-      if (!resync) {
-        continue
-      }
-      // Why: a dirty tab is never reloaded; the restored-tab scan shows the changed-on-disk banner if disk moved.
-      // Mirrors the scan's eligibility so it always resolves the flag.
-      if (
-        file.lastKnownDiskSignature &&
-        file.externalMutation !== 'changed' &&
-        canAutoSaveOpenFile(file)
-      ) {
-        requestRestoredTabReverification(file.id)
-        state.setPendingDiskBaselineVerification(file.id, true)
+      if (resync) {
+        scheduleEditorSelfMoveEchoVerification(
+          {
+            ...target,
+            connectionId: target.connectionId,
+            runtimeEnvironmentId: target.runtimeEnvironmentId ?? null
+          },
+          [file.id],
+          false,
+          true
+        )
       }
       continue
     }
-    const notification: EditorExternalWatchNotification = {
-      worktreeId: target.worktreeId,
-      worktreePath: target.worktreePath,
-      relativePath: file.relativePath,
-      runtimeEnvironmentId: target.runtimeEnvironmentId ?? null,
-      ...getLocalWindowsWslAliasOption(target)
-    }
+    const notification = notificationFor(target, file)
     if (file.mode !== 'edit' || !resync) {
       // Why: this reload is newer than any pending resync probe for the tab.
       probeGenerationByFileId.delete(file.id)
@@ -130,13 +191,7 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
       scheduleDebouncedEditorExternalReload(notification)
       continue
     }
-    probes.push({
-      fileId: file.id,
-      generation: claimProbeGeneration(file.id),
-      filePath: file.filePath,
-      runtimeEnvironmentId: file.runtimeEnvironmentId,
-      notification
-    })
+    probes.push(claimEditTabProbe(file, notification))
   }
   if (probes.length > 0) {
     void reloadEditTabsUnlessGone(target, probes)
@@ -181,33 +236,74 @@ async function probeEditTabs(
   }
 }
 
-// Why: reloading a file deleted while unwatched would swap the last content for a read error; mark it deleted as a watch event would.
-async function reloadEditTabsUnlessGone(
+/** Hands each probe answer to `settle` unless a newer probe or watch event for that tab superseded it. */
+async function settleEditTabProbes(
   target: OverflowTarget,
-  probes: readonly EditTabProbe[]
+  probes: readonly EditTabProbe[],
+  settle: (live: OpenFile, row: PathExistenceResult | undefined, probe: EditTabProbe) => void
 ): Promise<void> {
   const results = await probeEditTabs(target, probes)
-  const state = useAppStore.getState()
+  const openFiles = useAppStore.getState().openFiles
   probes.forEach((probe, index) => {
     if (probeGenerationByFileId.get(probe.fileId) !== probe.generation) {
       return
     }
     probeGenerationByFileId.delete(probe.fileId)
-    const live = state.openFiles.find((file) => file.id === probe.fileId)
-    if (!live || live.isDirty || live.mode !== 'edit') {
+    const live = openFiles.find((file) => file.id === probe.fileId)
+    if (live) {
+      settle(live, results?.[index], probe)
+    }
+  })
+}
+
+export function hasPendingEditTabProbe(fileId: string): boolean {
+  return probeGenerationByFileId.has(fileId)
+}
+
+/** Settles tabs below a deleted or created folder from disk: watchers report a moved folder only by its own path. */
+export function settleTabsBelowChangedFolder(
+  target: EditorExternalWatchTarget,
+  files: readonly OpenFile[]
+): void {
+  const probes = files.map((file) => claimEditTabProbe(file, notificationFor(target, file)))
+  void settleEditTabProbes(target, probes, (live, row, probe) => {
+    // Why: without a per-path answer (older runtime, failed probe) the tab keeps what its own path's events said.
+    if (!row || !('exists' in row)) {
       return
     }
-    const row = results?.[index]
-    if (row && 'exists' in row && !row.exists) {
-      // Why: keep a rename mark; without watch events a rename and a delete look the same.
-      if (live.externalMutation !== 'deleted' && live.externalMutation !== 'renamed') {
+    const state = useAppStore.getState()
+    const isMarkedGone = live.externalMutation === 'deleted' || live.externalMutation === 'renamed'
+    if (!row.exists) {
+      if (!isMarkedGone && live.mode === 'edit') {
         state.setExternalMutation(live.id, 'deleted')
       }
       return
     }
-    if (live.externalMutation) {
+    if (isMarkedGone) {
       state.setExternalMutation(live.id, null)
     }
-    scheduleDebouncedEditorExternalReload(probe.notification)
+    // Why: a different version may have moved into place; dirty tabs need the same disk check a file create gets.
+    if (!live.isDirty) {
+      scheduleDebouncedEditorExternalReload(probe.notification)
+    } else if (canAutoSaveOpenFile(live)) {
+      scheduleEditorChangedOnDiskMark(target, probe.notification, [live.id])
+    }
+  })
+}
+
+// Mark confirmed deletions instead of replacing last-known content with read errors.
+async function reloadEditTabsUnlessGone(
+  target: OverflowTarget,
+  probes: readonly EditTabProbe[]
+): Promise<void> {
+  await settleEditTabProbes(target, probes, (live, row, probe) => {
+    if (live.isDirty || live.mode !== 'edit') {
+      return
+    }
+    if (row && 'exists' in row && !row.exists) {
+      markEditTabDeleted(live)
+      return
+    }
+    reloadCleanEditorFromDisk(live, probe.notification)
   })
 }

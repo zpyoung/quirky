@@ -1,4 +1,5 @@
 import type { GitDiffResult } from '../../../../shared/git-diff-compare-types'
+import type { RuntimeFileReadArgs } from '@/runtime/runtime-file-client-types'
 import type { CsvFilePreview } from './csv/csv-file-content'
 
 /**
@@ -49,12 +50,19 @@ export const WORKTREE_HOST_UNRESOLVED_ERROR =
 
 export type FileContent = {
   mediaUrl?: string
+  size?: number
   csvPreview?: CsvFilePreview
   content: string
   isBinary: boolean
   isImage?: boolean
   mimeType?: string
   fileIdentity?: string
+  /** The grant that served a host file outside every workspace. */
+  terminalArtifactGrantId?: string
+  /** This copy can't be saved where it was read from, such as a file larger than its grant saves. */
+  readOnly?: true
+  /** How a binary file was read, so the "cannot display" view can hand it to the OS default app. */
+  byteSource?: RuntimeFileReadArgs
   loadError?: string
   /** Machine code from a runtime RPC failure; `loadError` alone may be prose (#21041). */
   loadErrorCode?: string
@@ -63,6 +71,8 @@ export type FileContent = {
 }
 
 export type DiffContent = GitDiffResult & {
+  /** Set when the diff read failed; the cache must not keep it. */
+  loadError?: string
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean
 }

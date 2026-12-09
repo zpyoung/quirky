@@ -1,3 +1,4 @@
+import type { DictationTerm } from './speech/dictation/dictation-dictionary'
 import type { RepoIcon } from './repo-icon'
 import type { GhAccountBinding } from './github/account-binding'
 import type { GitHubRepositoryIdentity } from './github/pull-request-types'
@@ -7,6 +8,7 @@ import type { GitRemoteIdentity } from './git-remote-identity'
 import type { RepoSourceControlAiOverrides } from './source-control-ai-types'
 import type { RepoProjectHostSetupMethod } from './project-types'
 import type { JiraProjectReference } from './jira-project-reference'
+import type { EditorFormatter } from './editor-formatter'
 
 // ─── Repo ────────────────────────────────────────────────────────────
 export type RepoKind = 'git' | 'folder'
@@ -70,6 +72,7 @@ export type Repo = {
   /** Optional repo-scoped workspace root override. Relative paths resolve from `path`. */
   worktreeBasePath?: string
   hookSettings?: RepoHookSettings
+  editorFormatter?: EditorFormatter
   /** SSH target ID for remote repos. null/undefined = local. */
   connectionId?: string | null
   /**
@@ -123,6 +126,8 @@ export type Repo = {
   sourceControlAi?: RepoSourceControlAiOverrides
   /** Transitional source for ProjectHostSetup.setupMethod while Repo remains compatibility storage. */
   projectHostSetupMethod?: RepoProjectHostSetupMethod
+  /** Dictation terms used only in this repo, kept in Quirky (on the repo's host), never in the checkout. */
+  dictationTerms?: DictationTerm[]
 }
 
 /**

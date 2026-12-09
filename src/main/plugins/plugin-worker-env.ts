@@ -4,6 +4,7 @@
  * shell, CI credentials); plugins must not inherit it. This intentionally
  * diverges from the sidecar precedent, which spreads the full process.env.
  */
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 
 export const WORKER_ENV_ALLOWLIST = [
   'PATH',
@@ -47,6 +48,10 @@ export function buildPluginWorkerEnv(
       env[key === 'SYSTEMROOT' ? 'SystemRoot' : key] = value
     }
   }
-  env.ELECTRON_RUN_AS_NODE = '1'
+  if (isBunCompiledExecutable()) {
+    env.BUN_BE_BUN = '1'
+  } else {
+    env.ELECTRON_RUN_AS_NODE = '1'
+  }
   return env
 }

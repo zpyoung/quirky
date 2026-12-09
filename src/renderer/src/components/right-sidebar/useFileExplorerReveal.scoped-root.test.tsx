@@ -73,6 +73,8 @@ it('does not enqueue auto-reveal for an editor file outside scope', () => {
   renderHook(() =>
     useFileExplorerAutoReveal({
       ...args,
+      hasNameFilterQuery: false,
+      selectedPath: null,
       pendingExplorerReveal: null,
       activeFileId: 'readme',
       openFiles: [

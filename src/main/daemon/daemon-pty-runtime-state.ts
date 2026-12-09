@@ -1,4 +1,5 @@
 import { DaemonClient } from './client'
+import { DaemonPtyInputClosedIncarnations } from './daemon-pty-input-closed-incarnations'
 import type {
   DaemonAuditContext,
   DaemonAuditObservation,
@@ -29,6 +30,7 @@ import {
 import { HistoryReader } from './history-reader'
 import type { PtyBackgroundStreamEvent } from '../providers/pty-provider-contract'
 import type { DaemonPtyRouterDataEvent, DaemonPtyRouterExitEvent } from './daemon-pty-router-events'
+import { isProvenProcessExit } from '../../shared/terminal-exit-cause'
 
 export type PendingDaemonSpawnOperation = {
   exitsBySessionId: Map<string, { code: number; incarnationId?: string }[]>
@@ -110,6 +112,7 @@ export abstract class DaemonPtyRuntimeState {
   protected removeEventListener: (() => void) | null = null
   protected initialCwds = new Map<string, string>()
   protected wslDistrosBySessionId = new Map<string, string>()
+  protected sleepShellCwds = new Map<string, string>()
   protected killedSessionTombstones = new Map<string, number>()
   protected sleepRestoreSessionIds = new Set<string>()
   protected coldRestoreCache = new ColdRestorePayloadCache(undefined, (sessionId) => {
@@ -119,6 +122,7 @@ export abstract class DaemonPtyRuntimeState {
   protected getSizeUnsupported = false
   protected sessionsAwaitingDaemonRecovery = new Set<string>()
   protected sessionIncarnations = new Map<string, string>()
+  protected inputClosedIncarnations = new DaemonPtyInputClosedIncarnations()
   protected pendingSpawnOperationsBySessionId = new Map<string, Set<PendingDaemonSpawnOperation>>()
   protected pendingClaimSpawnOperations = new Set<PendingDaemonSpawnOperation>()
   protected historySpawnLocks = new Map<string, Promise<void>>()
@@ -169,6 +173,7 @@ export abstract class DaemonPtyRuntimeState {
       return
     }
     this.activeSessionIds.delete(sessionId)
+    this.inputClosedIncarnations.delete(sessionId)
     this.clearSessionAwaitingDaemonRecovery(sessionId)
     this.dirtySessionVersions.delete(sessionId)
     this.pausedProducerSessionIds.delete(sessionId)
@@ -186,9 +191,13 @@ export abstract class DaemonPtyRuntimeState {
     this.lastFullCheckpointAt.delete(sessionId)
     this.stopCheckpointTimerIfIdle()
     if (this.historyManager) {
-      void this.historyManager
-        .closeSession(sessionId, exitCode)
-        .catch((error) => console.warn('[history] closeSession failed:', sessionId, error))
+      if (isProvenProcessExit(exitCode)) {
+        void this.historyManager
+          .closeSession(sessionId, exitCode)
+          .catch((error) => console.warn('[history] closeSession failed:', sessionId, error))
+      } else {
+        this.historyManager.suspendSession(sessionId)
+      }
     }
     this.initialCwds.delete(sessionId)
     this.wslDistrosBySessionId.delete(sessionId)

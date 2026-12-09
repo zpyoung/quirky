@@ -4,23 +4,15 @@ import { getConnectionIdForFile } from '@/lib/connection-context'
 import { detectLanguage } from '@/lib/language-detect'
 import { isLocalPathOpenBlocked, showLocalPathOpenBlockedToast } from '@/lib/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/link-source-local-open-owner'
-import { openHttpLink } from '@/lib/http-link-routing'
 import { translate } from '@/i18n/i18n'
 import { requireRuntimeTargetForFileOwner } from '@/lib/file-owner-runtime-target'
 import { statRuntimePath } from '@/runtime/runtime-file-metadata-client'
 import { useAppStore } from '@/store'
+import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { relativePathInsideRoot } from '../../../../shared/cross-platform-path'
+import { openMarkdownExternalUrl } from './markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from './markdown-internal-links'
-import {
-  fileUrlToAbsolutePath,
-  resolveMarkdownPreviewHref,
-  resolveMarkdownPreviewHttpOpenOptions
-} from './markdown-preview-links'
-import {
-  cancelMarkdownPreviewEditorRevealFrames,
-  parseMarkdownPreviewLineTarget,
-  requestMarkdownPreviewEditorRevealFrame
-} from './markdown-preview-editor-reveal'
+import { fileUrlToAbsolutePath, resolveMarkdownPreviewHref } from './markdown-preview-links'
 import {
   findMarkdownPreviewOpenedEditFileId,
   findMarkdownPreviewTargetWorktree
@@ -42,10 +34,46 @@ export type MarkdownPreviewLinkContext = Pick<
   | 'openFile'
   | 'openMarkdownPreview'
   | 'setMarkdownViewMode'
-  | 'pendingEditorRevealFrameIdsRef'
-  | 'setPendingEditorReveal'
 > &
   Pick<MarkdownPreviewViewport, 'scrollToAnchor'>
+
+export function isMarkdownPreviewExternalHttpHref(
+  href: string | undefined,
+  filePath: string
+): boolean {
+  if (!href) {
+    return false
+  }
+  const target = resolveMarkdownPreviewHref(href, filePath)
+  return target?.protocol === 'http:' || target?.protocol === 'https:'
+}
+
+export function handleMarkdownPreviewLinkAuxClick({
+  event,
+  href,
+  filePath,
+  context
+}: {
+  event: React.MouseEvent<HTMLAnchorElement>
+  href: string | undefined
+  filePath: string
+  context: Pick<MarkdownPreviewLinkContext, 'sourceOwner' | 'sourceRoutingWorktreeId'>
+}): void {
+  if (event.defaultPrevented || event.button !== 1 || !href) {
+    return
+  }
+  const target = resolveMarkdownPreviewHref(href, filePath)
+  if (!target || (target.protocol !== 'http:' && target.protocol !== 'https:')) {
+    return
+  }
+  event.preventDefault()
+  openMarkdownExternalUrl(target.toString(), {
+    state: useAppStore.getState(),
+    worktreeId: context.sourceRoutingWorktreeId,
+    sourceOwner: context.sourceOwner,
+    destination: 'system'
+  })
+}
 
 export async function handleMarkdownPreviewLinkClick({
   event,
@@ -65,7 +93,6 @@ export async function handleMarkdownPreviewLinkClick({
   event.preventDefault()
 
   const {
-    isMac,
     sourceOwner,
     sourceRoutingWorktreeId,
     resolvedSourceRuntimeEnvironmentId,
@@ -76,8 +103,6 @@ export async function handleMarkdownPreviewLinkClick({
     openFile,
     openMarkdownPreview,
     setMarkdownViewMode,
-    pendingEditorRevealFrameIdsRef,
-    setPendingEditorReveal,
     scrollToAnchor
   } = context
 
@@ -96,10 +121,11 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   if (target.protocol === 'http:' || target.protocol === 'https:') {
-    openHttpLink(
-      target.toString(),
-      resolveMarkdownPreviewHttpOpenOptions(event, isMac, sourceRoutingWorktreeId, sourceOwner)
-    )
+    openMarkdownExternalUrl(target.toString(), {
+      state: useAppStore.getState(),
+      worktreeId: sourceRoutingWorktreeId,
+      sourceOwner
+    })
     return
   }
 
@@ -117,7 +143,7 @@ export async function handleMarkdownPreviewLinkClick({
   const lineTarget =
     classifiedFileTarget?.line !== undefined
       ? { line: classifiedFileTarget.line, column: classifiedFileTarget.column }
-      : parseMarkdownPreviewLineTarget(target.hash)
+      : null
 
   // Why: same-file anchors need no ownership resolution.
   if (absolutePath === filePath && target.hash && !lineTarget) {
@@ -219,19 +245,13 @@ export async function handleMarkdownPreviewLinkClick({
     if (language === 'markdown') {
       setMarkdownViewMode(targetFileId, 'source')
     }
-    cancelMarkdownPreviewEditorRevealFrames(pendingEditorRevealFrameIdsRef)
-    setPendingEditorReveal(null)
-    requestMarkdownPreviewEditorRevealFrame(pendingEditorRevealFrameIdsRef, () => {
-      requestMarkdownPreviewEditorRevealFrame(pendingEditorRevealFrameIdsRef, () => {
-        setPendingEditorReveal({
-          filePath: absolutePath,
-          fileId: targetFileId,
-          line: lineTarget.line,
-          column: lineTarget.column ?? 1,
-          matchLength: 0
-        })
-      })
-    })
+    scheduleEditorLineReveal(
+      useAppStore.getState,
+      absolutePath,
+      lineTarget.line,
+      lineTarget.column,
+      targetFileId
+    )
     return
   }
 

@@ -1,10 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Store } from '../persistence'
-import {
-  pathMatchesFileNameFilterTokens,
-  splitFileNameFilterTokens
-} from '../../shared/file-name-filter-tokens'
+import { splitFileNameFilterTokens } from '../../shared/file-name-filter-tokens'
 
 const { spawnMock } = vi.hoisted(() => ({
   spawnMock: vi.fn()
@@ -26,9 +23,8 @@ function makeStore(repoPath: string): Store {
   } as unknown as Store
 }
 
-function nameFilter(query: string): (relativePath: string) => boolean {
-  const tokens = splitFileNameFilterTokens(query)
-  return (relativePath) => pathMatchesFileNameFilterTokens(relativePath, tokens)
+function nameFilter(query: string): readonly string[] {
+  return splitFileNameFilterTokens(query)
 }
 
 function fakeRipgrep(

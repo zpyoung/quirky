@@ -51,10 +51,9 @@ impl TestSidecar {
         thread::spawn(move || {
             let reader = BufReader::new(stdout);
             for line in reader.lines().map_while(Result::ok) {
-                if let Ok(val) = serde_json::from_str::<Value>(&line) {
-                    if tx.send(val).is_err() {
-                        break;
-                    }
+                let val = serde_json::from_str::<Value>(&line).expect("valid stdout frame");
+                if tx.send(val).is_err() {
+                    break;
                 }
             }
         });
@@ -139,6 +138,34 @@ fn has_event(msg: &Value, id: u64, suffix: &str, kind: Option<&str>) -> bool {
         let kind_ok = kind.is_none_or(|k| e["type"] == k);
         path_ok && kind_ok
     })
+}
+
+#[test]
+fn hello_is_first_and_ping_works_without_subscriptions() {
+    let mut sidecar = TestSidecar::spawn();
+    let timeout = Duration::from_secs(5);
+    assert_eq!(
+        sidecar.wait_for("first stdout frame", timeout, |_| true),
+        json!({"op": "hello", "version": 1}),
+    );
+
+    for id in [
+        json!(0),
+        json!(-1),
+        json!(1.5),
+        json!(null),
+        json!(9_007_199_254_740_992_u64),
+    ] {
+        sidecar.send(json!({"op": "ping", "id": id}));
+    }
+    for id in [1_u64, 9_007_199_254_740_991] {
+        sidecar.send(json!({"op": "ping", "id": id}));
+        assert_eq!(
+            sidecar.wait_for("pong", timeout, |msg| msg["op"] == "pong"),
+            json!({"op": "pong", "id": id}),
+        );
+    }
+    sidecar.shutdown();
 }
 
 #[test]
@@ -321,6 +348,11 @@ fn delivery_canary_proves_healthy_when_configured() {
 
     let canary_str = canary_dir.to_string_lossy().into_owned();
     let mut sidecar = TestSidecar::spawn_with_env(&[("QUIRKY_WATCHER_CANARY_DIR", &canary_str)]);
+
+    assert_eq!(
+        sidecar.wait_for("first stdout frame", Duration::from_secs(5), |_| true),
+        json!({"op": "hello", "version": 1}),
+    );
 
     // Without active subscriptions, the canary stays idle and does not emit healthy early.
     assert!(

@@ -29,17 +29,31 @@ vi.mock('@/i18n/i18n', () => ({
       fallback
     )
 }))
-vi.mock('@/store', () => ({
-  useAppStore: {
-    getState: () => ({
-      settings: { activeRuntimeEnvironmentId: null },
-      repos: [{ id: 'repo1', connectionId: null, executionHostId: 'local' }],
-      worktreesByRepo: { repo1: [{ id: 'wt-1', repoId: 'repo1', hostId: 'local', path: '/repo' }] },
-      detectedWorktreesByRepo: {},
-      folderWorkspaces: [],
-      sshConnectionStates: new Map()
+vi.mock('@/store', () => {
+  const state = {
+    settings: { activeRuntimeEnvironmentId: null },
+    repos: [{ id: 'repo1', connectionId: null, executionHostId: 'local' }],
+    worktreesByRepo: { repo1: [{ id: 'wt-1', repoId: 'repo1', hostId: 'local', path: '/repo' }] },
+    detectedWorktreesByRepo: {},
+    folderWorkspaces: [],
+    sshConnectionStates: new Map()
+  }
+  return {
+    useAppStore: Object.assign(<T,>(selector: (value: typeof state) => T): T => selector(state), {
+      getState: () => state
     })
   }
+})
+vi.mock('./PaneHeaderStatus', () => ({
+  PaneHeaderLead: () => null,
+  PaneHeaderAttentionPill: () => null
+}))
+vi.mock('./TerminalRecentImages', () => ({
+  TerminalPaneRecentImages: ({
+    renderHeader
+  }: {
+    renderHeader: (chips: null) => React.JSX.Element | null
+  }) => renderHeader(null)
 }))
 vi.mock('./terminal-input-activity', () => ({ recordTerminalUserInputForLeaf: vi.fn() }))
 vi.mock('./TerminalPaneResumeInChatButton', () => ({

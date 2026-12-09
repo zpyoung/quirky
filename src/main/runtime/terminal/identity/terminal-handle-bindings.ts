@@ -5,9 +5,27 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../../runtime-terminal-state-records'
 import { randomUUID } from 'node:crypto'
+import { terminalAgentSessionId } from './terminal-agent-session-id'
 
 export abstract class QuirkyRuntimeWithBindPtyIncarnationHandle extends QuirkyRuntimeWithBuildPtyTerminalSummary {
   protected abstract getLeafKey(tabId: string, leafId: string): string
+
+  resolveTerminalAgentSession(id: string): { handle: string; worktreeId: string } | null {
+    for (const pty of this.ptysById.values()) {
+      if (terminalAgentSessionId(pty) === id) {
+        return { handle: this.issuePtyHandle(pty), worktreeId: pty.worktreeId }
+      }
+    }
+    return null
+  }
+
+  matchesTerminalAgentSession(handle: string, id: string): boolean {
+    try {
+      return terminalAgentSessionId(this.getTerminalPtyForHandle(handle).pty) === id
+    } catch {
+      return false
+    }
+  }
 
   protected bindPtyIncarnationHandle(
     retained: PtyIncarnationHandleRecord,

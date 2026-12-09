@@ -148,24 +148,37 @@ export function isRuntimePathAbsolute(
   return value.startsWith('/')
 }
 
-export function resolveRuntimePath(basePath: string, targetPath: string): string {
-  const pathFlavor =
-    isWindowsPathFlavor(basePath) || isWindowsPathFlavor(targetPath) ? 'windows' : 'posix'
+export function resolveRuntimePath(
+  basePath: string,
+  targetPath: string,
+  pathFlavor: 'posix' | 'windows' = isWindowsPathFlavor(basePath) || isWindowsPathFlavor(targetPath)
+    ? 'windows'
+    : 'posix'
+): string {
   if (isRuntimePathAbsolute(targetPath, pathFlavor)) {
     return normalizeRuntimePathDots(targetPath, pathFlavor)
   }
+  const normalizedBase =
+    pathFlavor === 'windows' ? normalizeRuntimePathSeparators(basePath) : basePath
   return normalizeRuntimePathDots(
-    `${trimRuntimePathTrailingSlash(normalizeRuntimePathSeparators(basePath))}/${targetPath}`,
+    `${trimRuntimePathTrailingSlash(normalizedBase)}/${targetPath}`,
     pathFlavor
   )
 }
 
+/** One leading slash only: `//server/share` and WSL UNC are Windows roots. Backslash is a literal name character here; relative paths stay ambiguous. */
+export function isPosixAbsolutePath(value: string): boolean {
+  return value.startsWith('/') && !value.startsWith('//')
+}
+
 export function getRuntimePathBasename(value: string): string {
-  const trimmed = value.replace(/[\\/]+$/g, '')
+  const separators = isPosixAbsolutePath(value) ? /\/+$/g : /[\\/]+$/g
+  const trimmed = value.replace(separators, '')
   if (!trimmed) {
     return ''
   }
-  const separator = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
+  const slash = trimmed.lastIndexOf('/')
+  const separator = isPosixAbsolutePath(value) ? slash : Math.max(slash, trimmed.lastIndexOf('\\'))
   return trimmed.slice(separator + 1)
 }
 
@@ -268,7 +281,7 @@ function isWindowsPathFlavor(value: string): boolean {
 }
 
 function normalizeRuntimePathDots(value: string, pathFlavor: 'posix' | 'windows'): string {
-  const normalized = normalizeRuntimePathSeparators(value)
+  const normalized = pathFlavor === 'windows' ? normalizeRuntimePathSeparators(value) : value
   const { root, rest } = splitRuntimePathRoot(normalized, pathFlavor)
   const segments: string[] = []
   for (const segment of rest.split('/')) {

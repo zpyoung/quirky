@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { DiffTooLargeNotice } from './DiffTooLargeNotice'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { editor } from 'monaco-editor'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { AlertCircle, RefreshCw } from 'lucide-react'
@@ -19,6 +20,7 @@ import {
 import { monacoFindOptions } from './monaco-find-options'
 import { installDiffEditorShiftWheelScroll } from './diff-editor-shift-wheel-scroll'
 import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
+import { installCombinedDiffCursorReveal } from './combined-diff-cursor-reveal'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
 
 const ImageDiffViewer = lazy(() => import('./ImageDiffViewer'))
@@ -69,14 +71,40 @@ export function DiffSectionBody({
   const wordWrapOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const wordWrapMountFrameRef = useRef(0)
   const diffWordWrapRef = useRef(diffWordWrap)
+  // Why: @monaco-editor/react calls updateOptions whenever this object's identity changes.
+  const editorOptions = useMemo<editor.IDiffEditorConstructionOptions>(
+    () => ({
+      dropIntoEditor: { enabled: false },
+      // Native EditContext focus scrolls its hidden input into the combined viewport.
+      editContext: false,
+      readOnly: !isEditable,
+      originalEditable: false,
+      renderSideBySide: sideBySide,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      fontSize: diffEditorFontSize,
+      fontFamily: editorFontFamily || 'monospace',
+      lineNumbers: 'on',
+      ...buildDiffEditorWordWrapOptions(diffWordWrap),
+      ...buildDiffEditorWhitespaceOptions(diffShowWhitespace),
+      automaticLayout: true,
+      renderOverviewRuler: false,
+      scrollbar: combinedDiffSectionScrollbarOptions,
+      hideUnchangedRegions: { enabled: true },
+      find: monacoFindOptions
+    }),
+    [isEditable, sideBySide, diffEditorFontSize, editorFontFamily, diffWordWrap, diffShowWhitespace]
+  )
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap
   }, [diffWordWrap])
   const handleEditorMount: DiffOnMount = (diffEditor, monaco) => {
     diffEditorRef.current = diffEditor
     const cleanupShiftWheelScroll = installDiffEditorShiftWheelScroll(diffEditor)
+    const cleanupCursorReveal = installCombinedDiffCursorReveal(diffEditor)
     diffEditor.getModifiedEditor().onDidDispose(() => {
       cleanupShiftWheelScroll()
+      cleanupCursorReveal()
       if (diffEditorRef.current !== diffEditor) {
         return
       }
@@ -154,15 +182,21 @@ export function DiffSectionBody({
           </Button>
         </div>
       ) : section.diffResult?.kind === 'binary' ? (
-        section.diffResult.isImage ? (
-          <ImageDiffViewer
-            originalContent={section.diffResult.originalContent}
-            modifiedContent={section.diffResult.modifiedContent}
-            filePath={section.path}
-            mimeType={section.diffResult.mimeType}
-            sideBySide={sideBySide}
-            layout={useIntrinsicImageHeight ? 'intrinsic' : 'fill'}
-          />
+        section.diffResult.tooLarge ? (
+          <DiffTooLargeNotice />
+        ) : section.diffResult.isImage ? (
+          // Why: without a row-local boundary the chunk load hides the whole virtualized list, which
+          // then drops this overscan row, un-suspends, re-shows it, and loops into React #185.
+          <Suspense fallback={null}>
+            <ImageDiffViewer
+              originalContent={section.diffResult.originalContent}
+              modifiedContent={section.diffResult.modifiedContent}
+              filePath={section.path}
+              mimeType={section.diffResult.mimeType}
+              sideBySide={sideBySide}
+              layout={useIntrinsicImageHeight ? 'intrinsic' : 'fill'}
+            />
+          </Suspense>
         ) : (
           <div className="flex h-full items-center justify-center px-6 text-center">
             <div className="space-y-2">
@@ -218,26 +252,7 @@ export function DiffSectionBody({
           modifiedModelPath={`${modelPathBase}:modified`}
           keepCurrentOriginalModel
           keepCurrentModifiedModel
-          options={{
-            dropIntoEditor: { enabled: false },
-            // Native EditContext focus scrolls its hidden input into the combined viewport.
-            editContext: false,
-            readOnly: !isEditable,
-            originalEditable: false,
-            renderSideBySide: sideBySide,
-            minimap: { enabled: false },
-            scrollBeyondLastLine: false,
-            fontSize: diffEditorFontSize,
-            fontFamily: editorFontFamily || 'monospace',
-            lineNumbers: 'on',
-            ...buildDiffEditorWordWrapOptions(diffWordWrap),
-            ...buildDiffEditorWhitespaceOptions(diffShowWhitespace),
-            automaticLayout: true,
-            renderOverviewRuler: false,
-            scrollbar: combinedDiffSectionScrollbarOptions,
-            hideUnchangedRegions: { enabled: true },
-            find: monacoFindOptions
-          }}
+          options={editorOptions}
         />
       )}
     </div>

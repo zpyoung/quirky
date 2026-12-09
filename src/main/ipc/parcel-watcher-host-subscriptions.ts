@@ -1,4 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
+import { isWatcherChildConnected } from './parcel-watcher-child-messaging'
 import {
   resetPendingSubscribeAttempt,
   takePendingSubscribe
@@ -25,7 +26,7 @@ const hostSubscriptions = new WeakMap<
 export function handleWatcherHostMessage(
   message: Exclude<
     WatcherToHostMessage,
-    { op: 'subscribe-started' } | { op: 'cancel-requires-restart' }
+    { op: 'subscribe-started' } | { op: 'cancel-requires-restart' } | { op: 'delivery-health' }
   >,
   records: Map<number, WatcherProcessSubscriptionRecord>,
   pendingUnsubscribes: Map<number, PendingWatcherUnsubscribe>,
@@ -164,7 +165,7 @@ export function createHostWatcherSubscription({
       return killWatcherChildIfIdle()
     }
     const child = getChild()
-    if (!child?.connected) {
+    if (!isWatcherChildConnected(child)) {
       return terminateUnavailableChild(child)
     }
     return new Promise((resolve, reject) => {

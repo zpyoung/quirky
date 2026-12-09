@@ -1,7 +1,7 @@
 import { isValidPtySize } from './daemon-pty-size'
 import type { SessionOutputPlane, AttachedClient } from './session-output-plane'
 import { createSessionOutputPipeline } from './session-output-pipeline'
-import { SessionProducerPause } from './session-producer-pause'
+import { SessionProducerPause, type StreamStallHandler } from './session-producer-pause'
 import { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { TerminalShellRecoveryBarrier } from './terminal-shell-recovery-barrier'
 import { SessionTerminationController } from './session-termination-controller'
@@ -15,7 +15,8 @@ import type {
   SessionState,
   ShellReadyState,
   TakePendingOutputResult,
-  TerminalSnapshot
+  TerminalSnapshot,
+  TerminalVisibleProjectionSnapshot
 } from './types'
 import type { TerminalExitCause } from '../../shared/terminal-exit-cause'
 
@@ -26,6 +27,7 @@ export class Session {
   readonly launchAgent: TuiAgent | null
   readonly wslDistro: string | null
   readonly processNameIsSpawnFile: boolean
+  readonly shellIsRootChild: boolean
   private _state: SessionState = 'running'
   private _exitCode: number | null = null
   private _disposed = false
@@ -46,6 +48,7 @@ export class Session {
     this.wslDistro = opts.wslDistro ?? null
     this.subprocess = opts.subprocess
     this.processNameIsSpawnFile = opts.subprocess.processNameIsSpawnFile === true
+    this.shellIsRootChild = opts.subprocess.shellIsRootChild === true
     this.onSessionExit = opts.onExit
     const pipeline = createSessionOutputPipeline({
       cols: opts.cols,
@@ -53,6 +56,7 @@ export class Session {
       scrollback: opts.scrollback,
       wslDistro: opts.wslDistro,
       historySeedChunks: opts.historySeedChunks,
+      historySeedAfterContent: opts.historySeedAfterContent,
       subprocess: this.subprocess,
       isAlive: () => !this._disposed && this._state !== 'exited'
     })
@@ -62,7 +66,6 @@ export class Session {
     this.termination = new SessionTerminationController({
       sessionId: this.sessionId,
       subprocess: this.subprocess,
-      launchAgent: this.launchAgent,
       isExited: () => this._state === 'exited',
       releaseProducerPause: (pauseOpts) => this.producerPause.release(pauseOpts)
     })
@@ -102,6 +105,10 @@ export class Session {
     return this.shellReady.state
   }
 
+  get historySeedShellPosition(): string | undefined {
+    return this.output.historySeedShellPosition
+  }
+
   get historySeeded(): boolean | undefined {
     return this.output.historySeeded
   }
@@ -135,6 +142,9 @@ export class Session {
 
   write(data: string): void {
     // Why: human input must reach rc-file readers while automatic startup commands wait for readiness.
+    if (this.isAlive && !this._disposed) {
+      this.producerPause.noteInput(data)
+    }
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
       this.subprocess.write(data)
     }
@@ -158,19 +168,14 @@ export class Session {
   /** Producer-side flow control: stop reading the PTY fd so a flooding child blocks on write.
    *  Arms the lost-resume failsafe; re-pausing re-arms it. onStreamStall bounds a stream pause whose
    *  consumer never drains and never closes. */
-  pauseProducer(source?: 'stream', onStreamStall?: () => void): void {
-    if (this._state === 'exited' || this._disposed) {
-      return
-    }
-    this.producerPause.pause(source, this.hasAttachedClients && !this.isTerminating, onStreamStall)
+  pauseProducer(source?: 'stream', onStall?: StreamStallHandler) {
+    const exited = this._state === 'exited' || this._disposed
+    const canPause = this.termination.streamPauseAnswer(this.hasAttachedClients)
+    return exited ? 'exited' : this.producerPause.pause(source, canPause, onStall)
   }
 
   resumeProducer(source?: 'stream'): void {
     this.producerPause.resumeClient(source)
-  }
-
-  kill(): void {
-    this.termination.kill()
   }
 
   /** Signals a root whose descendant snapshot has completed. */
@@ -192,25 +197,33 @@ export class Session {
   }
 
   attachClient(client: Omit<AttachedClient, 'token'>): symbol {
-    return this.output.attachClient(client)
+    const firstViewer = !this.output.hasAttachedClients
+    const token = this.output.attachClient(client)
+    this.producerPause.noteViewerAttached(firstViewer)
+    return token
   }
 
   detachClient(token: symbol): void {
     this.output.detachClient(token)
     // Why: with no attached client nobody will send resumePty, so a paused shell would wedge until the failsafe; resume eagerly.
     if (!this.output.hasAttachedClients) {
-      this.producerPause.release({ resume: true })
+      this.producerPause.release({ resume: true, reason: 'released' })
     }
   }
 
   detachAllClients(): void {
     this.output.clearClients()
-    this.producerPause.release({ resume: true })
+    this.producerPause.release({ resume: true, reason: 'released' })
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
     this.startupIngress.snapshotBarrier()
     return this.output.getSnapshot(opts)
+  }
+
+  getVisibleProjection(): TerminalVisibleProjectionSnapshot | null {
+    this.startupIngress.snapshotBarrier()
+    return this.output.getVisibleProjection()
   }
 
   getPartialEscapeTailAnsi(): string {
@@ -243,7 +256,7 @@ export class Session {
     return this.subprocess.inspectChildProcesses?.(fresh, ignoreDetached) ?? 'unverifiable'
   }
 
-  getForegroundProcess(options?: { rawFallback?: boolean }): string | null {
+  getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null {
     return this.subprocess.getForegroundProcess(options)
   }
 
@@ -295,11 +308,7 @@ export class Session {
     const wasTerminating = this.termination.isTerminating && this._state !== 'exited'
     const clientsToNotify = wasTerminating ? this.output.snapshotClients() : []
     if (wasTerminating) {
-      try {
-        this.subprocess.forceKill()
-      } catch {
-        /* child may already be gone */
-      }
+      this.termination.forceKillDuringDispose().catch(() => {})
       this._exitCode = -1
       this.termination.clearTerminating()
     }
@@ -343,14 +352,17 @@ export class Session {
     this._disposed = true
     this.output.markDisposed()
     // Why: never leave a paused fd behind on teardown; the handle's dead-guard makes this a no-op once the child is reaped.
-    this.producerPause.release({ resume: true })
+    this.producerPause.release({ resume: true, reason: 'exited' })
     this.termination.cancelForceKillFallback()
     this.shellReady.dispose()
     this.termination.disposeSubprocessHandle()
   }
 
   private handleSubprocessExit(code: number, cause?: TerminalExitCause): void {
-    this.termination.markPhysicalExit()
+    if (this.termination.isTerminating) {
+      cause = { kind: 'operator_close' }
+    }
+    this.termination.recordExitNotice(code)
     if (this._disposed) {
       return
     }
@@ -367,8 +379,8 @@ export class Session {
     this._exitCode = code
     this._state = 'exited'
     this.termination.clearTerminating()
-    // Why resume:false — the child is reaped (nothing to unblock); only the failsafe timer must not outlive the session.
-    this.producerPause.release({ resume: false })
+    // The PTY no longer accepts commands even if the child exit was unverified.
+    this.producerPause.release({ resume: false, reason: 'exited' })
 
     this.termination.cancelForceKillFallback()
     this.shellReady.clearReadyTimer()

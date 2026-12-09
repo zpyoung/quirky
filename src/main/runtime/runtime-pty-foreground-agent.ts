@@ -17,6 +17,7 @@ type Dependencies = {
   finishDelayedSnapshot(ptyId: string, changed: boolean): void
 }
 
+// Native Claude's process name is its versions/<semver> binary, so only a process-table scan reads its argv.
 const NATIVE_CLAUDE_VERSION_NAME = /^\d+\.\d+\.\d+$/
 
 export class RuntimePtyForegroundAgent {
@@ -29,6 +30,8 @@ export class RuntimePtyForegroundAgent {
     string,
     { foregroundName: string; agent: TerminalAgent }
   >()
+  // A refresh or forget() can supersede a scan; a dialog query cannot cancel a running refresh.
+  private readonly foregroundEpochs = new Map<string, object>()
 
   constructor(private readonly deps: Dependencies) {}
 
@@ -81,14 +84,22 @@ export class RuntimePtyForegroundAgent {
     }
     const entry: PtyForegroundAgentRefresh = {
       promise: Promise.resolve(false),
-      startedAfterTitleObservation: afterTitle,
+      fallbackAfterTitleObservation: 0,
       requestedAfterTitleObservation: afterTitle
     }
     entry.promise = (async () => {
+      let changed = false
       while (true) {
-        entry.startedAfterTitleObservation = entry.requestedAfterTitleObservation
-        const changed = await this.load(ptyId, entry.startedAfterTitleObservation)
-        if (changed || entry.requestedAfterTitleObservation <= entry.startedAfterTitleObservation) {
+        const after = Math.max(
+          entry.requestedAfterTitleObservation,
+          entry.fallbackAfterTitleObservation
+        )
+        const updated = await this.load(ptyId, after)
+        changed ||= updated
+        if (
+          entry.requestedAfterTitleObservation <= after &&
+          (updated || entry.fallbackAfterTitleObservation <= after)
+        ) {
           return changed
         }
       }
@@ -127,8 +138,16 @@ export class RuntimePtyForegroundAgent {
     )
   }
 
-  getPending(ptyId: string, afterTitle: number): Promise<boolean> | undefined {
-    return this.refreshes.has(ptyId) ? this.refresh(ptyId, afterTitle) : undefined
+  coalesceTitle(ptyId: string, afterTitle: number): Promise<boolean> | undefined {
+    const pending = this.refreshes.get(ptyId)
+    if (!pending) {
+      return undefined
+    }
+    pending.fallbackAfterTitleObservation = Math.max(
+      pending.fallbackAfterTitleObservation,
+      afterTitle
+    )
+    return pending.promise
   }
 
   getReads(): ReadonlyMap<string, PtyForegroundProcessReadEntry> {
@@ -153,6 +172,7 @@ export class RuntimePtyForegroundAgent {
   forget(ptyId: string): void {
     this.delayedTitles.delete(ptyId)
     this.confirmedByPtyId.delete(ptyId)
+    this.foregroundEpochs.delete(ptyId)
   }
 
   /** The agent now in the PTY's foreground, whoever launched it. */
@@ -167,16 +187,70 @@ export class RuntimePtyForegroundAgent {
       return false
     }
     const result = await this.read(ptyId, afterTitle)
-    if (!result || result.controller !== this.deps.getController() || !result.available) {
+    if (
+      !result?.available ||
+      result.controller !== this.deps.getController() ||
+      this.deps.getPty(ptyId) !== pty ||
+      !pty.connected
+    ) {
       return false
     }
-    const agent = result.process ? (recognizeAgentProcess(result.process)?.agent ?? null) : null
-    if (pty.foregroundAgent === agent) {
+    const { agent, superseded } = await this.agentOfRead(pty, result, { supersedesScan: true })
+    // the confirm scan awaits: a launch, disconnect or newer read in the meantime owns the pane instead
+    if (
+      superseded ||
+      result.controller !== this.deps.getController() ||
+      this.deps.getPty(ptyId) !== pty ||
+      !pty.connected ||
+      pty.launchAgent ||
+      pty.foregroundAgent === agent
+    ) {
       return false
     }
     pty.foregroundAgent = agent
     this.deps.touchSnapshot(ptyId)
     return true
+  }
+
+  /** The agent a foreground read names; a version-named native Claude is confirmed by one scan. */
+  private async agentOfRead(
+    pty: RuntimePtyWorktreeRecord,
+    result: PtyForegroundProcessRead,
+    { supersedesScan }: { supersedesScan: boolean }
+  ): Promise<{ agent: TerminalAgent | null; superseded: boolean }> {
+    const { ptyId } = pty
+    const foregroundName = result.process
+    const agent = recognizeAgentProcess(foregroundName)?.agent ?? null
+    const confirmed = this.confirmedByPtyId.get(ptyId)
+    if (agent || !foregroundName || !NATIVE_CLAUDE_VERSION_NAME.test(foregroundName)) {
+      // the tracker names claude for a second after a scan; that agrees with the scan, not replaces it
+      if (!agent || agent !== confirmed?.agent) {
+        this.confirmedByPtyId.delete(ptyId)
+        if (supersedesScan) {
+          this.foregroundEpochs.delete(ptyId)
+        }
+      }
+      return { agent, superseded: false }
+    }
+    if (confirmed?.foregroundName === foregroundName) {
+      return { agent: confirmed.agent, superseded: false }
+    }
+    const epoch = this.foregroundEpochs.get(ptyId) ?? {}
+    this.foregroundEpochs.set(ptyId, epoch)
+    const confirmedAgent =
+      recognizeAgentProcess(await this.confirm(result.controller, ptyId))?.agent ?? null
+    const superseded =
+      this.foregroundEpochs.get(ptyId) !== epoch ||
+      this.deps.getPty(ptyId) !== pty ||
+      !pty.connected
+    if (result.controller !== this.deps.getController()) {
+      return { agent: null, superseded }
+    }
+    // only a recognized agent is kept, so a "not an agent" verdict is rescanned next time
+    if (confirmedAgent && !superseded) {
+      this.confirmedByPtyId.set(ptyId, { foregroundName, agent: confirmedAgent })
+    }
+    return { agent: confirmedAgent, superseded }
   }
 
   private async identify(ptyId: string): Promise<TerminalAgent | null> {
@@ -189,31 +263,13 @@ export class RuntimePtyForegroundAgent {
     if (
       !result?.available ||
       result.controller !== this.deps.getController() ||
-      this.deps.getPty(ptyId) !== pty
+      this.deps.getPty(ptyId) !== pty ||
+      !pty.connected
     ) {
       return null
     }
-    const foregroundName = result.process
-    const agent = recognizeAgentProcess(foregroundName)?.agent ?? null
-    // Native Claude's p_comm is its versions/<semver> binary; only a process-table scan reads its argv.
-    if (agent || !foregroundName || !NATIVE_CLAUDE_VERSION_NAME.test(foregroundName)) {
-      this.confirmedByPtyId.delete(ptyId)
-      return agent
-    }
-    const confirmed = this.confirmedByPtyId.get(ptyId)
-    if (confirmed?.foregroundName === foregroundName) {
-      return confirmed.agent
-    }
-    const confirmedAgent =
-      recognizeAgentProcess(await this.confirm(result.controller, ptyId))?.agent ?? null
-    if (result.controller !== this.deps.getController() || this.deps.getPty(ptyId) !== pty) {
-      return null
-    }
-    // Only a recognized agent is kept, so a "not an agent" verdict is rescanned on the next dialog.
-    if (confirmedAgent) {
-      this.confirmedByPtyId.set(ptyId, { foregroundName, agent: confirmedAgent })
-    }
-    return confirmedAgent
+    const { agent, superseded } = await this.agentOfRead(pty, result, { supersedesScan: false })
+    return superseded ? null : agent
   }
 
   private async confirm(controller: RuntimePtyController, ptyId: string): Promise<string | null> {

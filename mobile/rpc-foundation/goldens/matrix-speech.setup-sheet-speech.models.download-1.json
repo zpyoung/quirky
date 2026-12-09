@@ -33,11 +33,6 @@
         "selectedModelId": "whisper-small"
       }
     },
-    "0e61f11d0307": {
-      "name": "speech.models.delete#1",
-      "ordinal": 6,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.delete\",\"params\":{\"modelId\":\"whisper-small\"}}"
-    },
     "238d27d62c33": {
       "name": "speech.models.download#1",
       "ordinal": 3,
@@ -186,7 +181,7 @@
         }
       }
     },
-    "38ccf3e1658f": {
+    "3c5a9ef6b251": {
       "name": "speech.dictation.setup#1",
       "ordinal": 7,
       "args": [
@@ -198,6 +193,7 @@
           "name": "params",
           "value": {
             "enabled": true,
+            "locale": "en-US",
             "modelId": "whisper-small"
           }
         },
@@ -263,10 +259,15 @@
         }
       }
     },
-    "4f793e38be31": {
+    "5a366f7b9473": {
       "name": "speech.models.list#1",
       "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.list\",\"params\":null}"
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.list\",\"params\":{\"locale\":\"en-US\"}}"
+    },
+    "5cb97c1dcba7": {
+      "name": "speech.models.delete#1",
+      "ordinal": 6,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"speech.models.delete\",\"params\":{\"modelId\":\"whisper-small\",\"locale\":\"en-US\"}}"
     },
     "62939d22b365": {
       "name": "speech.models.download#1",
@@ -340,48 +341,6 @@
         }
       }
     },
-    "6c40f11805ec": {
-      "name": "speech.models.list#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "speech.models.list"
-        },
-        {
-          "name": "params",
-          "value": {
-            "$rpc": "null"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "enabled": true,
-            "models": [
-              {
-                "id": "whisper-small",
-                "name": "Small",
-                "status": "ready"
-              }
-            ],
-            "selectedModelId": "whisper-small"
-          }
-        }
-      }
-    },
     "7c5b27891a8f": {
       "configure": {
         "enabled": true,
@@ -446,6 +405,11 @@
           "ok": false
         }
       }
+    },
+    "9e9e6f88aa38": {
+      "name": "speech.dictation.setup#1",
+      "ordinal": 8,
+      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"speech.dictation.setup\",\"params\":{\"enabled\":true,\"modelId\":\"whisper-small\",\"locale\":\"en-US\"}}"
     },
     "a09b81bbb55b": {
       "name": "speech.models.download#1",
@@ -593,17 +557,7 @@
         "isRpcDeliveryUnknown": true
       }
     },
-    "d1b9d465d73d": {
-      "status": "rejected",
-      "startedAt": 0,
-      "settledAt": 0,
-      "error": {
-        "category": "Error",
-        "message": "Failed to start download",
-        "isRpcDeliveryUnknown": false
-      }
-    },
-    "d8c329a93e43": {
+    "c821c61e6c0a": {
       "name": "speech.models.delete#1",
       "ordinal": 5,
       "args": [
@@ -614,6 +568,7 @@
         {
           "name": "params",
           "value": {
+            "locale": "en-US",
             "modelId": "whisper-small"
           }
         },
@@ -639,6 +594,58 @@
         }
       }
     },
+    "cdbd82bd2885": {
+      "name": "speech.models.list#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "speech.models.list"
+        },
+        {
+          "name": "params",
+          "value": {
+            "locale": "en-US"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "enabled": true,
+            "models": [
+              {
+                "id": "whisper-small",
+                "name": "Small",
+                "status": "ready"
+              }
+            ],
+            "selectedModelId": "whisper-small"
+          }
+        }
+      }
+    },
+    "d1b9d465d73d": {
+      "status": "rejected",
+      "startedAt": 0,
+      "settledAt": 0,
+      "error": {
+        "category": "Error",
+        "message": "Failed to start download",
+        "isRpcDeliveryUnknown": false
+      }
+    },
     "eb79a9b3682a": {
       "status": "fulfilled",
       "startedAt": 0,
@@ -646,11 +653,6 @@
       "value": {
         "$rpc": "undefined"
       }
-    },
-    "fba26d61d9d2": {
-      "name": "speech.dictation.setup#1",
-      "ordinal": 8,
-      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"speech.dictation.setup\",\"params\":{\"enabled\":true,\"modelId\":\"whisper-small\"}}"
     },
     "fc5fb77f49bb": {
       "status": "fulfilled",
@@ -669,8 +671,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.normal:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "adbb96fcc08c", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "adbb96fcc08c", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -684,8 +686,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.result-absent:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "a09b81bbb55b", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "a09b81bbb55b", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -699,8 +701,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.result-null:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "40061f83193f", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "40061f83193f", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -714,8 +716,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.inner-ok-missing:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "273871a777c6", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "273871a777c6", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -729,8 +731,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.inner-false-string-error:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "62939d22b365", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "62939d22b365", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -744,8 +746,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.inner-false-object-error:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "288bd5088b94", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "288bd5088b94", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "eb79a9b3682a",
@@ -759,8 +761,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.outer-refused:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "9b4b6ad36654", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "9b4b6ad36654", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "32a7c0ae7918",
@@ -774,8 +776,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.outer-refused-no-message:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "238d27d62c33", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "238d27d62c33", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "d1b9d465d73d",
@@ -789,8 +791,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.method-not-found:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "ad8e9584c002", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "ad8e9584c002", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "b948e8307e81",
@@ -804,8 +806,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.transport-rejection:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "36a61053608b", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "36a61053608b", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "a947768bc0ed",
@@ -819,8 +821,8 @@
       {
         "id": "speech-setup-sheet-fulfilled.transport-rejection-no-message:settled",
         "observation": {
-          "sender": ["6c40f11805ec", "6bcda3258415", "d8c329a93e43", "38ccf3e1658f"],
-          "payloads": ["4f793e38be31", "694b34cbeee9", "0e61f11d0307", "fba26d61d9d2"],
+          "sender": ["cdbd82bd2885", "6bcda3258415", "c821c61e6c0a", "3c5a9ef6b251"],
+          "payloads": ["5a366f7b9473", "694b34cbeee9", "5cb97c1dcba7", "9e9e6f88aa38"],
           "settlements": {
             "list": "a2879fd6371d",
             "download": "c7584e82c72f",

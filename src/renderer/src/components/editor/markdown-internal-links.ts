@@ -1,8 +1,10 @@
 import {
+  escapeLiteralPercent,
   filesystemPathHrefToFileUri,
   filesystemPathToFileUri,
   fileUriToFilesystemPath
 } from '../../../../shared/file-uri-path'
+import { parseLineHashFragment } from '../../../../shared/file-link-location'
 import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
@@ -24,6 +26,7 @@ export type MarkdownLinkTarget =
       relativePath: string
       line?: number
       column?: number
+      anchor?: string
     }
   | {
       kind: 'file'
@@ -79,21 +82,8 @@ function extractTrailingLineCol(path: string): { path: string; line?: number; co
   }
 }
 
-// Parse `#L10` / `#L10C5` anchor (case-insensitive). Non-matching fragments
-// (e.g., `#heading`) return undefined so they flow through as normal links.
-function extractHashLineCol(hash: string): { line?: number; column?: number } {
-  if (!hash) {
-    return {}
-  }
-  const trimmed = hash.startsWith('#') ? hash.slice(1) : hash
-  const match = /^L(\d+)(?:C(\d+))?$/i.exec(trimmed)
-  if (!match) {
-    return {}
-  }
-  return {
-    line: Number(match[1]),
-    column: match[2] ? Number(match[2]) : undefined
-  }
+function hasEmptyBasename(path: string): boolean {
+  return path === '' || path.endsWith('/') || path.endsWith('\\') || /^[A-Za-z]:$/.test(path)
 }
 
 function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL | null {
@@ -143,11 +133,16 @@ export function resolveMarkdownLinkTarget(
     return null
   }
 
-  // Why: hash-based line anchor takes precedence; fall back to trailing
-  // `:line:col` syntax only if no hash anchor was found.
-  const hashParsed = extractHashLineCol(resolved.hash)
-  let line = hashParsed.line
-  let column = hashParsed.column
+  // Leave non-line fragments such as heading anchors available to normal link handling.
+  const hashParsed = parseLineHashFragment(resolved.hash)
+  let line = hashParsed?.line ?? undefined
+  let column = hashParsed?.column ?? undefined
+
+  // A trailing :line with no file name before it is not a file link, even beside a #L anchor.
+  const trailingLine = extractTrailingLineCol(rawAbsolutePath)
+  if (trailingLine.line !== undefined && hasEmptyBasename(trailingLine.path)) {
+    return null
+  }
 
   let pathForClassification = rawAbsolutePath
   if (line === undefined) {
@@ -170,7 +165,12 @@ export function resolveMarkdownLinkTarget(
       absolutePath: pathForClassification,
       relativePath,
       line,
-      column
+      column,
+      // Why: a heading fragment such as #install; a #L line fragment is already in line/column.
+      anchor:
+        hashParsed?.line !== undefined || resolved.hash.length < 2
+          ? undefined
+          : resolved.hash.slice(1)
     }
   }
 
@@ -179,6 +179,8 @@ export function resolveMarkdownLinkTarget(
       ? computeRelativePath(pathForClassification, worktreeRoot)
       : undefined
 
+  // URL keeps a bare % from hrefs like 100%.md; the OS handoff needs it as %25.
+  resolved.pathname = escapeLiteralPercent(resolved.pathname)
   // Rebuild a file: URI without the line anchor so the OS handler gets a
   // clean path. Use the original resolved URL minus the hash as an
   // approximation; for trailing-colon paths there's no clean URL form,

@@ -15,7 +15,7 @@ import {
   tuiIdleNeedsVisibleScreenProbe
 } from '../../terminal-wait-detection'
 import { readsTrustedScreen } from '../../agent-state-rules/agent-state-rules-engine'
-import { restoreProjectedComposerDraft } from '../../quirky-runtime-terminal-projection'
+import { restoreProjectedComposerDraft } from '../../../daemon/terminal-screen-projection'
 import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitBlockedReason

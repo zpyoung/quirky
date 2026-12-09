@@ -22,6 +22,15 @@ export type GitBlobReadResult = {
    * it produces is indistinguishable from a genuinely new file.
    */
   failed?: boolean
+  /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
+  tooLarge?: boolean
+}
+
+const TOO_LARGE_BLOB: GitBlobReadResult = {
+  content: '',
+  isBinary: true,
+  exists: true,
+  tooLarge: true
 }
 
 /**
@@ -74,6 +83,15 @@ export function readGitBlobAtOidPath(
   return readGitBlob(worktreePath, oid, filePath, options, conversion)
 }
 
+export function readRawGitBlobAtOidPath(
+  worktreePath: string,
+  oid: string,
+  filePath: string,
+  options: GitRuntimeOptions
+): Promise<GitBlobReadResult> {
+  return readGitBlob(worktreePath, oid, filePath, options, 'raw')
+}
+
 /** For fixed commit and branch diffs: an unreadable side throws instead of showing an empty file. */
 export async function readComparedBlobAtOidPath(
   worktreePath: string,
@@ -123,7 +141,7 @@ async function readGitBlob(
   oid: string | undefined,
   filePath: string,
   options: GitRuntimeOptions,
-  conversion: BlobConversion | undefined
+  conversion: BlobConversion | 'raw' | undefined
 ): Promise<GitBlobReadResult> {
   // A backslash is an ordinary file-name character on POSIX hosts.
   const gitPath = gitReportedPath(filePath, options)
@@ -134,7 +152,8 @@ async function readGitBlob(
     ...gitReadOptionsForWorktree(worktreePath, options),
     maxBuffer: MAX_GIT_SHOW_BYTES
   }
-  const { mode, hasDriver } = conversion ?? blobConversion(worktreePath, filePath, options)
+  const driver =
+    conversion === 'raw' ? null : (conversion ?? blobConversion(worktreePath, filePath, options))
   let raw: Buffer
   try {
     // cat-file, unlike `git show`, never treats a glob path as a pathspec that falls back to the HEAD commit.
@@ -143,7 +162,7 @@ async function readGitBlob(
   } catch (error) {
     options.signal?.throwIfAborted()
     if (isMaxBufferOverflowError(error)) {
-      return { content: '', isBinary: true, exists: true }
+      return TOO_LARGE_BLOB
     }
     return {
       content: '',
@@ -152,19 +171,19 @@ async function readGitBlob(
       failed: !(await verifyMissingBlobPath(error, worktreePath, gitPath, options, rev))
     }
   }
-  if (!(await hasDriver)) {
+  if (!driver || !(await driver.hasDriver)) {
     return { ...bufferToBlob(raw, filePath), exists: true }
   }
   try {
     const { stdout } = await gitExecFileAsyncBuffer(
-      ['cat-file', mode === 'checkout' ? '--filters' : '--textconv', '--', spec],
+      ['cat-file', driver.mode === 'checkout' ? '--filters' : '--textconv', '--', spec],
       readOptions
     )
     return { ...bufferToBlob(stdout, filePath), exists: true }
   } catch (error) {
     options.signal?.throwIfAborted()
     if (isMaxBufferOverflowError(error)) {
-      return { content: '', isBinary: true, exists: true }
+      return TOO_LARGE_BLOB
     }
     // A driver or filter missing from this host's PATH, or failing, must not hide the stored blob.
     return { ...bufferToBlob(raw, filePath), exists: true }
@@ -239,7 +258,7 @@ export async function readWorkingTreeFile(filePath: string): Promise<GitBlobRead
   }
   if (fileStat.size > MAX_GIT_SHOW_BYTES) {
     // Why: mirror git's maxBuffer cap for working-tree reads so readFile can't pull in huge assets.
-    return { content: '', isBinary: true, exists: true }
+    return TOO_LARGE_BLOB
   }
   try {
     const buffer = await readFile(filePath)

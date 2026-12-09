@@ -1,4 +1,4 @@
-import type { Page } from '@stablyai/playwright-test'
+import type { Locator, Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
 
 /** Open the right sidebar file explorer and wait for store state to match. */
@@ -27,6 +27,16 @@ export async function openFileExplorer(page: Page): Promise<void> {
       { timeout: 3_000 }
     )
     .toBe(true)
+}
+
+/** Reveal the Files search field behind the toolbar search icon and return it. */
+export async function openFileExplorerSearch(page: Page): Promise<Locator> {
+  const input = page.getByRole('combobox', { name: 'Search files', exact: true })
+  if (!(await input.isVisible())) {
+    await page.getByRole('button', { name: 'Search files', exact: true }).click()
+  }
+  await expect(input).toBeVisible({ timeout: 10_000 })
+  return input
 }
 
 /**

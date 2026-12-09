@@ -50,6 +50,9 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'git.discard': destructive('file-overwrite-delete'),
   'git.bulkDiscard': destructive('file-overwrite-delete'),
   'git.push': destructive('file-overwrite-delete'),
+  'git.scmMutate': destructive('file-overwrite-delete'),
+  'git.switchLocalBranch': destructive('file-overwrite-delete'),
+  'git.updatePausedOperation': destructive('file-overwrite-delete'),
 
   'agentSession.rewind': destructive('chat-discard-rewind'),
   'agentSession.respondToApproval': destructive('permission-answers'),
@@ -176,9 +179,11 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'worktreeTag.': legacy('worktree'),
 
   // Desktop and mobile plumbing an agent has no reason to call.
+  'agentCliUpdate.': internal('desktop agent CLI maintenance'),
   'agentSessionAttachment.': internal('chat attachment upload for desktop and mobile clients'),
   'avatar.': internal('avatar state for the desktop, phone and quirky avatar commands'),
   'avatarInbox.': internal('avatar inbox mirroring between paired desktops'),
+  'bots.': internal('the Bots section, bot settings and items for the desktop and phone'),
   'needsYou.': internal('the Needs you list for the desktop and phone'),
   'desktopBrowserBridge.': internal('desktop browser bridge handshake'),
   'layout.': internal('window layout stream and commands'),

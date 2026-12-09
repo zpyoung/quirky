@@ -1,4 +1,7 @@
-import type { PtyProviderBufferSnapshot } from '../../../providers/pty-provider-contract'
+import type {
+  PtyProviderBufferSnapshot,
+  PtyProviderBufferSnapshotOptions
+} from '../../../providers/pty-provider-contract'
 import type {
   HeadlessSeedMetadata,
   RuntimeHeadlessTerminal
@@ -60,7 +63,7 @@ export abstract class QuirkyRuntimeWithSerializeMainTerminalBuffer extends Quirk
   } | null>
   protected abstract serializeProviderTerminalBuffer(
     ptyId: string,
-    opts?: { scrollbackRows?: number },
+    opts?: PtyProviderBufferSnapshotOptions,
     wait?: { timeoutMs?: number; retireOnTimeout?: boolean }
   ): Promise<PtyProviderBufferSnapshot | null>
   abstract resolveLeafForHandle(handle: string): { ptyId: string | null } | null

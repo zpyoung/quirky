@@ -24,16 +24,19 @@ export type AvatarRuleContext = {
   workstreamId: string | null
   repoId: string | null
   projectId: string | null
+  /** The bot whose session makes the call; absent for the avatar, so bot rules never bind it. */
+  botId?: string | null
 }
 
 const SCOPE_SPECIFICITY: Record<RuleScope['kind'], number> = {
+  bot: 4,
   workstream: 3,
   repo: 2,
   project: 1,
   global: 0
 }
 
-/** Higher is narrower: workstream, then repo, then project, then global. */
+/** Higher is narrower: bot, then workstream, then repo, then project, then global. */
 export function scopeSpecificity(scope: RuleScope): number {
   return SCOPE_SPECIFICITY[scope.kind]
 }
@@ -48,6 +51,8 @@ function scopeMatches(scope: RuleScope, context: AvatarRuleContext): boolean {
       return scope.id !== null && scope.id === context.repoId
     case 'workstream':
       return scope.id !== null && scope.id === context.workstreamId
+    case 'bot':
+      return scope.id !== null && scope.id === (context.botId ?? null)
   }
 }
 

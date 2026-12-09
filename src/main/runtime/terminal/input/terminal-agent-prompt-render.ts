@@ -8,9 +8,18 @@ import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitCondition
 } from '../../../../shared/runtime-types'
+import type { TerminalCursorContext } from '../../../../shared/terminal-composer-draft'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
 export abstract class QuirkyRuntimeWithCreateAgentPromptRenderGate extends QuirkyRuntimeWithWriteTerminalAgentPrompt {
+  /** The rows around the cursor of a screen model that has caught up on every PTY chunk; null when unknown. */
+  protected readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null {
+    const state = this.readWholeScreenModel(ptyId)
+    return state && state.outputSequence === this.getPtyOutputSequence(ptyId)
+      ? state.emulator.getCursorLineContext(rows)
+      : null
+  }
+
   protected createAgentPromptRenderGate(
     ptyId: string,
     pasteIngestMs: number

@@ -29,6 +29,10 @@ export type ForkSpec = {
   stdio?: NodeSpawnOptions['stdio']
   /** Run a different Node/Electron binary — e.g. a relocated executable image. */
   execPath?: string
+  /** Replaces the inherited process.execArgv (Node/V8 flags placed before the module path). */
+  execArgv?: readonly string[]
+  /** 'advanced' sends structured clones, so typed arrays survive IPC. */
+  serialization?: ForkOptions['serialization']
 }
 
 export function forkProcess(spec: ForkSpec): SpawnedProcess {
@@ -39,7 +43,9 @@ export function forkProcess(spec: ForkSpec): SpawnedProcess {
     stdio: spec.stdio,
     // Why conditional rather than `execPath: spec.execPath`: an explicit `undefined` is not the
     // same as absent to Node, which reads the key to decide whether to override its own binary.
-    ...(spec.execPath ? { execPath: spec.execPath } : {})
+    ...(spec.execPath ? { execPath: spec.execPath } : {}),
+    ...(spec.execArgv ? { execArgv: [...spec.execArgv] } : {}),
+    ...(spec.serialization ? { serialization: spec.serialization } : {})
   }
   // Node forwards this undocumented fork option to spawn, preventing console flashes on Windows.
   return nodeFork(
