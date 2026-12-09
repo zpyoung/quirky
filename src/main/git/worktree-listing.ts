@@ -343,7 +343,7 @@ export async function describeCreatedWorktree(
     }
   }
   let registeredPath = created.topLevel
-  if (process.platform === 'darwin' && !options.wslDistro && /[^\x00-\x7f]/.test(registeredPath)) {
+  if (process.platform === 'darwin' && !options.wslDistro && /\P{ASCII}/u.test(registeredPath)) {
     try {
       const backlink = await readFile(join(created.gitDir, 'gitdir'), 'utf8')
       const marker = backlink.replace(/\r?\n$/, '')

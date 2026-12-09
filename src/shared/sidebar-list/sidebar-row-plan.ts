@@ -279,7 +279,7 @@ export function planSidebarRows(rawInputs: SidebarRowPlanInputs) {
             buildImportedWorktreesCardRow(
               candidate,
               'outside-project',
-              noticeHostContextLabelByRepoId.get(candidate.repo.id)
+              noticeHostContextLabelByRepoId?.get(candidate.repo.id)
             )
           )
         }

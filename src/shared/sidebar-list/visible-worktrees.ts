@@ -109,7 +109,6 @@ function addVisibleLineageAncestors(
       !isInHiddenProject?.(parent) &&
       (!selectedRepoIds || selectedRepoIds.has(parent.repoId))
     ) {
-      ;[invalid]
       addWithAncestors(parent)
     }
     if (!included.has(identity)) {

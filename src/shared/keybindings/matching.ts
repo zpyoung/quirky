@@ -2,10 +2,9 @@ import type {
   KeybindingActionId,
   KeybindingInput,
   KeybindingOverrides,
-  KeybindingMatchOptions,
-  ParsedKeybinding
+  KeybindingMatchOptions
 } from './types'
-import { DEFINITIONS_BY_ID, isDigitIndexActionId } from './definitions'
+import { DEFINITIONS_BY_ID, DIGIT_INDEX_KEY_PATTERN } from './definitions'
 import { canonicalizeParsedKeybinding, parseKeybinding } from './parser'
 import {
   modifierStateMatches,

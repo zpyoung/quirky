@@ -81,7 +81,7 @@ export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JS
       <PopoverContent side="bottom" align="end" sideOffset={6} className="w-72 text-xs">
         <div className="space-y-1">
           <div className="font-medium">{title}</div>
-          <pre className="max-h-36 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-xs text-muted-foreground">
+          <pre className="scrollbar-sleek max-h-36 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-xs text-muted-foreground">
             {failureMessage}
           </pre>
           <div className="text-muted-foreground">

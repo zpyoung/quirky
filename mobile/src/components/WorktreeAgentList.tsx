@@ -11,9 +11,10 @@ import {
   collapsedChildrenSignalState,
   isDisclosureOpen,
   partitionIdleChildren,
-  toggleDisclosure
+  toggleDisclosure,
+  type ChildDotState
 } from '../worktree/agent-child-disclosure'
-import { agentDotState, type AgentDotState } from '../worktree/agent-row-display'
+import { agentDotState } from '../worktree/agent-row-display'
 import { WorktreeAgentChildToggle, WorktreeAgentIdleGroupRow } from './WorktreeAgentChildDisclosure'
 import { WorktreeAgentRow } from './WorktreeAgentRow'
 import { WorktreeAgentSummary } from './WorktreeAgentSummary'
@@ -32,8 +33,8 @@ type Props = {
 
 // A parent's direct children: its sub-agent rows, then its spawned lineage agents.
 type ChildItem =
-  | { kind: 'subagent'; key: string; dotState: AgentDotState; childRow: AgentChildRowModel }
-  | { kind: 'agent'; key: string; dotState: AgentDotState; node: AgentRowNode }
+  | { kind: 'subagent'; key: string; dotState: ChildDotState; childRow: AgentChildRowModel }
+  | { kind: 'agent'; key: string; dotState: ChildDotState; node: AgentRowNode }
 
 // Pane keys are globally unique, so disclosure keys need no worktree prefix.
 const parentDisclosureKey = (paneKey: string) => `parent:${paneKey}`

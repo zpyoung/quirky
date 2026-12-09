@@ -1,4 +1,4 @@
-const LATIN_RUN = /[\u00c0-\u024f\u0300-\u036f\u1e00-\u1eff\ufb00-\ufb06]+/g
+const LATIN_RUN = /(?:[\u00c0-\u024f\u1e00-\u1eff\ufb00-\ufb06]|[\u0300-\u036f])+/g
 const MARKS = /[\u0300-\u036f]+/g
 const UNSPLIT: Readonly<Record<string, string>> = {
   ß: 'ss',

@@ -25,7 +25,7 @@ export function adoptUnicodeWorktreeIdentities(
     process.platform !== 'darwin' ||
     isFolderRepo(repo) ||
     getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
-    !rows.some(({ path }) => /[^\x00-\x7f]/.test(path))
+    !rows.some(({ path }) => /\P{ASCII}/u.test(path))
   ) {
     return false
   }

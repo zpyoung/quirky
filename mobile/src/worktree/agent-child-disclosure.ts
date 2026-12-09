@@ -1,9 +1,12 @@
 import type { AgentDotState } from './agent-row-display'
 
+/** A child row's dot: an agent dot state, or a sub-agent whose host lost contact. */
+export type ChildDotState = AgentDotState | 'unverifiable'
+
 // Mirrors desktop worktree-card-idle-child-agents: a lone idle child costs the same row as its group.
 const MIN_IDLE_CHILDREN_TO_GROUP = 2
 
-export function partitionIdleChildren<T extends { dotState: AgentDotState }>(
+export function partitionIdleChildren<T extends { dotState: ChildDotState }>(
   children: readonly T[]
 ): { activeChildren: T[]; idleChildren: T[] } {
   const idleChildren = children.filter((child) => child.dotState === 'idle')
@@ -29,7 +32,7 @@ const SIGNAL_STATE_ORDER: readonly AgentDotState[] = [
 
 /** The most urgent non-quiet child state, so a collapsed parent still shows live sub-agent work. */
 export function collapsedChildrenSignalState(
-  children: readonly { dotState: AgentDotState }[]
+  children: readonly { dotState: ChildDotState }[]
 ): AgentDotState | undefined {
   return SIGNAL_STATE_ORDER.find((state) => children.some((child) => child.dotState === state))
 }
