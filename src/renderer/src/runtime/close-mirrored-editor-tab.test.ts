@@ -82,6 +82,24 @@ describe('notifyHostOfMirroredEditorClose', () => {
     ).toBe(true)
   })
 
+  it('closes only the named view when a file has several host tabs', async () => {
+    const state = buildState({
+      unifiedTabsByWorktree: {
+        'wt-1': [
+          { id: 'host-tab-1', entityId: 'file-1', contentType: 'editor' },
+          { id: 'host-tab-2', entityId: 'file-1', contentType: 'editor' }
+        ]
+      } as unknown as MirroredEditorCloseState['unifiedTabsByWorktree']
+    })
+
+    expect(notifyHostOfMirroredEditorClose(state, 'wt-1', 'file-1', 'host-tab-2')).toBe(true)
+
+    await vi.waitFor(() => expect(closeWebRuntimeSessionTabMock).toHaveBeenCalledTimes(1))
+    expect(closeWebRuntimeSessionTabMock).toHaveBeenCalledWith(
+      expect.objectContaining({ tabId: toHostSessionTabId('host-tab-2') })
+    )
+  })
+
   it('closes the mirrored editor tab on the host using the host tab id', async () => {
     const handled = notifyHostOfMirroredEditorClose(buildState(), 'wt-1', 'file-1')
 
