@@ -26,9 +26,11 @@ test('runs an extension popup and panel only in the guest profile', async ({
   )
   const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const key = publicKey.export({ type: 'spki', format: 'der' })
-  const id = [...createHash('sha256').update(key).digest('hex').slice(0, 32)]
-    .map((value) => 'abcdefghijklmnop'[Number.parseInt(value, 16)])
-    .join('')
+  const id = createHash('sha256')
+    .update(key)
+    .digest('hex')
+    .slice(0, 32)
+    .replace(/[0-9a-f]/g, (digit) => String.fromCharCode(97 + Number.parseInt(digit, 16)))
   const directory = randomUUID()
   const packageRoot = join(root, directory)
   await mkdir(packageRoot, { recursive: true })
@@ -130,12 +132,10 @@ test('runs an extension popup and panel only in the guest profile', async ({
       nodeApi: 'undefined',
       tokenExposed: false
     })
-  await test
-    .info()
-    .attach('extension-side-panel', {
-      body: await quirkyPage.screenshot(),
-      contentType: 'image/png'
-    })
+  await test.info().attach('extension-side-panel', {
+    body: await quirkyPage.screenshot(),
+    contentType: 'image/png'
+  })
   await quirkyPage.getByRole('button', { name: 'Close extension' }).click()
   await expect.poll(() => loadedSurface('panel.html')).toBeNull()
 })
