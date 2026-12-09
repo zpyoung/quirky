@@ -110,7 +110,7 @@ export async function listMergeRequests(
         perPage,
         totalCount: 0,
         totalPages: 0,
-        error: classifyListFetchError(err)
+        error: classifyListFetchError(err, 'merge requests')
       }
     } finally {
       release()
@@ -152,7 +152,7 @@ export async function listMergeRequests(
       perPage,
       totalCount: 0,
       totalPages: 0,
-      error: classifyListFetchError(err)
+      error: classifyListFetchError(err, 'merge requests')
     }
   } finally {
     release()
