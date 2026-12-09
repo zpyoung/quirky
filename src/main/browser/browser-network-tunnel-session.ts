@@ -304,6 +304,7 @@ export class BrowserNetworkTunnelSession {
   }
 
   private retireStream(stream: BrowserNetworkTunnelStream): void {
+    this.frameSender.discardWindowUpdate(stream.id)
     this.frameReceiver.connectionCredit.forget(stream)
     retireBrowserNetworkTunnelStream(stream, (bytes) =>
       this.resourceBudget.releaseRetainedBytes(bytes)
