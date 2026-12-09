@@ -19,6 +19,7 @@ import { makeTab } from '@/store/slices/store-test-helpers'
 import { makeCandidate } from './workspace-cleanup-presentation-fixtures'
 import { useWorkspaceCleanupRemoval } from './use-workspace-cleanup-removal'
 import { useWorkspaceCleanupDialogLifecycle } from './use-workspace-cleanup-dialog-lifecycle'
+import { useWorkspaceCleanupRunStore } from './workspace-cleanup-run-store'
 
 const initialState = useAppStore.getInitialState()
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
@@ -100,6 +101,7 @@ function renderAtConfirm(candidates: WorkspaceCleanupCandidate[]) {
 describe('workspace cleanup removal of workspaces with a running agent', () => {
   beforeEach(() => {
     useAppStore.setState(initialState, true)
+    useWorkspaceCleanupRunStore.setState({ run: null })
     Object.assign(window, { api: { workspaceCleanup: {} } })
   })
 

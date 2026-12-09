@@ -2,20 +2,27 @@ import { toast } from 'sonner'
 import type {
   WorkspaceCleanupFailure,
   WorkspaceCleanupRemoveResult
-} from '@/store/slices/workspace-cleanup'
+} from '@/store/slices/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
-import { showPreservedBranchBatchToast } from '../sidebar/preserved-branch-batch-toast'
+import { showPreservedBranchBatchToast } from '@/components/sidebar/preserved-branch-batch-toast'
+import { getWorkspaceCleanupFailureIdentity } from './workspace-cleanup-run-reporter'
 
 export function showWorkspaceCleanupRemovalResultToasts(
   result: WorkspaceCleanupRemoveResult,
-  pendingSettlementFailures?: ReadonlySet<WorkspaceCleanupFailure>
+  pendingSettlementFailures?: ReadonlySet<WorkspaceCleanupFailure>,
+  canReportFailure?: (identity: string) => boolean
 ): void {
   if (result.preservedBranches && result.preservedBranches.length > 0) {
     showPreservedBranchBatchToast(result.removedIds.length, result.preservedBranches)
   }
-  const definitiveFailures = pendingSettlementFailures
-    ? result.failures.filter((failure) => !pendingSettlementFailures.has(failure))
+  const failures = canReportFailure
+    ? result.failures.filter((failure) =>
+        canReportFailure(getWorkspaceCleanupFailureIdentity(failure))
+      )
     : result.failures
+  const definitiveFailures = pendingSettlementFailures
+    ? failures.filter((failure) => !pendingSettlementFailures.has(failure))
+    : failures
   if (definitiveFailures.length > 0) {
     toast.error(
       translate(
@@ -26,10 +33,9 @@ export function showWorkspaceCleanupRemovalResultToasts(
       { description: definitiveFailures.map((failure) => failure.message).join('; ') }
     )
   }
-  const stillRemovingCount = result.failures.length - definitiveFailures.length
+  const stillRemovingCount = failures.length - definitiveFailures.length
   if (stillRemovingCount > 0) {
-    // Why: rows past the deadline are still removing; an error toast here would
-    // contradict the authoritative outcome reported when they settle.
+    // Timed-out rows still remove; definitive error toasts would contradict later authoritative outcomes.
     toast.info(
       translate(
         'auto.components.workspace.cleanup.backgroundRemoval.stillRemoving',

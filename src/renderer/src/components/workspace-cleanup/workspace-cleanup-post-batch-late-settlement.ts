@@ -3,7 +3,7 @@ import type {
   WorkspaceCleanupFailure,
   WorkspaceCleanupRemoveOptions,
   WorkspaceCleanupRemoveResult
-} from '@/store/slices/workspace-cleanup'
+} from '@/store/slices/workspace-cleanup-removal'
 import {
   getSkippedAncestorMessage,
   isStrictWorkspaceCleanupDescendant,
@@ -31,10 +31,12 @@ type PostBatchLateSettlementState = {
   skippedAncestors: SkippedWorkspaceCleanupAncestor[]
   failedCandidates: WorkspaceCleanupCandidate[]
   failures: WorkspaceCleanupFailure[]
+  supersededTimeouts: WeakSet<WorkspaceCleanupFailure>
   provisionallyBlocked: Set<WorkspaceCleanupCandidate>
   removeCandidates: WorkspaceCleanupRemoveCandidates | null
   removalTimeoutMs: number
   removalSettlementGraceMs: number
+  onRowStarted: ((candidate: WorkspaceCleanupCandidate) => void) | undefined
 }
 
 export type PostBatchLateSettlementResultReporter = (
@@ -53,7 +55,8 @@ export function createPostBatchLateSettlementReporter({
   removeCandidates,
   removalTimeoutMs,
   removalSettlementGraceMs,
-  reportResult
+  reportResult,
+  onRowStarted
 }: {
   skippedAncestors: readonly SkippedWorkspaceCleanupAncestor[]
   failedCandidates: readonly WorkspaceCleanupCandidate[]
@@ -62,9 +65,10 @@ export function createPostBatchLateSettlementReporter({
   removalTimeoutMs: number
   removalSettlementGraceMs: number
   reportResult: PostBatchLateSettlementResultReporter
+  /** Fires when an unblocked ancestor's automatic delete starts, so its row starts a new generation. */
+  onRowStarted?: (candidate: WorkspaceCleanupCandidate) => void
 }): PostBatchLateSettlementReporterSelector {
-  // Why: detached IPC promises can outlive the dialog; retain only unresolved
-  // blockers and provisional skips, not the completed batch's result arrays.
+  // Detached IPC may outlive the dialog; retain unresolved blockers/skips, never completed result arrays.
   const retainedSkippedAncestors = skippedAncestors
     .filter((entry) => entry.provisional)
     .map((entry) => ({ ...entry, failure: { ...entry.failure } }))
@@ -82,15 +86,16 @@ export function createPostBatchLateSettlementReporter({
     skippedAncestors: retainedSkippedAncestors,
     failedCandidates: retainedCandidates,
     failures: retainedSkippedAncestors.map((entry) => entry.failure),
+    supersededTimeouts: new WeakSet(),
     provisionallyBlocked: new Set(retainedCandidates),
     removeCandidates,
     removalTimeoutMs,
-    removalSettlementGraceMs
+    removalSettlementGraceMs,
+    onRowStarted
   }
   let reconcileChain: Promise<void> = Promise.resolve()
   const reportLateSettlement: WorkspaceCleanupLateSettlementReporter = (candidate, result) => {
-    // Why: queue reconciliation before reporting so a presentation-layer error
-    // cannot suppress ancestor retries; the report still runs synchronously.
+    // Queue reconciliation before synchronous reporting so presentation errors cannot suppress ancestor retries.
     reconcileChain = reconcileChain
       .then(async () => {
         const reconciled = await reconcilePostBatchLateSettlement(
@@ -99,8 +104,11 @@ export function createPostBatchLateSettlementReporter({
           result,
           reportLateSettlement
         )
-        if (reconciled.result.removedIds.length > 0 || reconciled.result.failures.length > 0) {
-          reportResult(reconciled.result, reconciled.pendingSettlementFailures)
+        const failures = reconciled.result.failures.filter(
+          (failure) => !state.supersededTimeouts.has(failure)
+        )
+        if (reconciled.result.removedIds.length > 0 || failures.length > 0) {
+          reportResult({ ...reconciled.result, failures }, reconciled.pendingSettlementFailures)
         }
       })
       .catch((error: unknown) => {
@@ -163,8 +171,7 @@ async function reconcilePostBatchLateSettlement(
   })
   lateFailures.push(...updatedFailures)
 
-  // Why: deepest descendants first so a failed parent re-blocks its ancestors
-  // before those ancestors are retried.
+  // Retry deepest descendants first so failed parents block ancestors before their retries.
   unblocked.sort((a, b) => b.path.length - a.path.length)
   for (const ancestor of unblocked) {
     const blockers = findBlockingDescendants(ancestor)
@@ -174,6 +181,7 @@ async function reconcilePostBatchLateSettlement(
         worktreeId: ancestor.worktreeId,
         executionHostId: getWorkspaceCleanupCandidateHostId(ancestor),
         displayName: ancestor.displayName,
+        provisional,
         message: getSkippedAncestorMessage(provisional)
       }
       if (provisional) {
@@ -192,6 +200,7 @@ async function reconcilePostBatchLateSettlement(
     }
     let removal: Promise<WorkspaceCleanupRemoveResult>
     try {
+      state.onRowStarted?.(ancestor)
       removal = removeCandidates([ancestor.worktreeId], {
         approvedCandidates: [ancestor]
       })
@@ -217,7 +226,11 @@ async function reconcilePostBatchLateSettlement(
       lateFailures.push(timeoutFailure)
       pendingSettlementFailures.add(timeoutFailure)
       const tracker = trackWorkspaceCleanupLateSettlement(outcome.settlement, ancestor, () => {})
-      tracker.detach(reportLateSettlement)
+      tracker.detach((candidate, result) => {
+        // This result can reach Browse before an accumulated timeout from the same retry.
+        state.supersededTimeouts.add(timeoutFailure)
+        reportLateSettlement(candidate, result)
+      })
       continue
     }
     const result =
@@ -256,13 +269,13 @@ function releaseSettledPostBatchState(state: PostBatchLateSettlementState): void
   if (state.skippedAncestors.some((entry) => entry.provisional)) {
     return
   }
-  // Why: once no provisional ancestor can change, remaining late settlements
-  // only report themselves and must not pin removal or candidate state.
+  // Once ancestor state cannot change, remaining settlements report independently without retaining batch/candidate state.
   state.skippedAncestors.length = 0
   state.failedCandidates.length = 0
   state.failures.length = 0
   state.provisionallyBlocked.clear()
   state.removeCandidates = null
+  state.onRowStarted = undefined
 }
 
 function removeArrayEntry<T>(entries: T[], entry: T): void {

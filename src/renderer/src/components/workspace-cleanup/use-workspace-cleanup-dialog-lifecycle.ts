@@ -4,6 +4,11 @@ import {
   useWorkspaceCleanupRemoval,
   type WorkspaceCleanupRemovalController
 } from './use-workspace-cleanup-removal'
+import {
+  getWorkspaceCleanupRunPhase,
+  useWorkspaceCleanupRunStore
+} from './workspace-cleanup-run-store'
+import { WORKSPACE_CLEANUP_RUN_VIEW_MODAL_DATA } from './workspace-cleanup-run-view'
 import { useWorkspaceCleanupScanLifecycle } from './use-workspace-cleanup-scan-lifecycle'
 
 const WORKSPACE_CLEANUP_CLOSE_LINGER_MS = 300
@@ -47,8 +52,18 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
   const { removalInFlightRef, resetForReopen, resetRowFailures } = removal
 
   const onFreshOpen = useCallback(() => {
-    // Why: resetForReopen keeps an in-flight batch's view itself; an open agent-stop step must still drop.
+    // Reopening preserves in-flight batch progress but must drop stale agent-stop confirmation.
     resetForReopen()
+    // A finished run stays until dismissed, but only the card's Show reopens it; a fresh open starts clean.
+    const { run, dismissRun } = useWorkspaceCleanupRunStore.getState()
+    if (
+      run &&
+      getWorkspaceCleanupRunPhase(run) === 'finished' &&
+      useAppStore.getState().modalData[WORKSPACE_CLEANUP_RUN_VIEW_MODAL_DATA.key] !==
+        WORKSPACE_CLEANUP_RUN_VIEW_MODAL_DATA.value
+    ) {
+      dismissRun()
+    }
     if (!removalInFlightRef.current) {
       setSelectedIds(new Set())
     }

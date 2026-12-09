@@ -7,7 +7,7 @@ import {
 } from '../../../../shared/workspace-cleanup-policy'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { ipcOrRuntimeTargetForHostId } from '@/runtime/runtime-client-target'
+import { getProjectSetupRuntimeTarget } from '@/store/projects/project-host-routing'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
 import { SearchableSetting } from './SearchableSetting'
@@ -38,7 +38,7 @@ export function RepositoryWorkspaceCleanupSection({
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const settings = useAppStore((state) => state.settings)
   const updateSettings = useAppStore((state) => state.updateSettingsOrThrow)
-  const owner = ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(repo)) ?? { kind: 'local' }
+  const owner = getProjectSetupRuntimeTarget(getRepoExecutionHostId(repo))
   const { hostRules } = useWorkspaceCleanupHostRules(owner, settings, updateSettings)
   const [saving, setSaving] = useState(false)
   const entry = getRepositoryWorkspaceCleanupSearchEntry(repo)
