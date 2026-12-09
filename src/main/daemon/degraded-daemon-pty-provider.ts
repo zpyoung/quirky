@@ -1,3 +1,4 @@
+import { runKeyedSerializedOperation } from '../cli/keyed-promise-queue'
 import { shutdownRoutedDegradedSession } from './daemon-routed-session-shutdown'
 import { terminateResolvedDaemonSession } from './daemon-fenced-termination'
 import type { PtyFencedTerminationRequest } from '../../shared/pty-fenced-termination'
@@ -33,6 +34,7 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   /** Runs terminals in this process, so they die with it. */
   readonly fallback: IPtyProvider
   private sessionProviders = new Map<string, IPtyProvider>()
+  private readonly sessionLifecycles = new Map<string, Promise<void>>()
   private freshSpawns: DegradedDaemonFreshSpawnRouter
   private ownerRecovery: DegradedDaemonOwnerRecovery
   private unsubscribers: (() => void)[] = []
@@ -89,7 +91,12 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
   canProvideAuthoritativeBufferSnapshot = (id: string): boolean =>
     this.freshSpawns.canProvideSnapshot(id)
 
-  spawn = (opts: PtySpawnOptions): Promise<PtySpawnResult> => this.ownerRecovery.spawn(opts)
+  spawn = (opts: PtySpawnOptions): Promise<PtySpawnResult> =>
+    opts.sessionId
+      ? runKeyedSerializedOperation(this.sessionLifecycles, opts.sessionId, () =>
+          this.ownerRecovery.spawn(opts)
+        )
+      : this.ownerRecovery.spawn(opts)
 
   // Why refuse the fallback route (unknown ids resolve to it): see attachDaemonOwnedSession.
   attach = (id: string): ReturnType<IPtyProvider['attach']> =>
@@ -116,8 +123,10 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
     this.sessionProviders.get(id)?.supportsFencedTermination?.(id) === true
 
   killFenced = (request: PtyFencedTerminationRequest) =>
-    terminateResolvedDaemonSession(request, () =>
-      this.ownerRecovery.resolveFencedOwner(request.id, request.expectedIncarnationId)
+    runKeyedSerializedOperation(this.sessionLifecycles, request.id, () =>
+      terminateResolvedDaemonSession(request, () =>
+        this.ownerRecovery.resolveFencedOwner(request.id, request.expectedIncarnationId)
+      )
     )
 
   write(id: string, data: string): boolean | void {
