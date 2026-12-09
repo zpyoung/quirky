@@ -107,7 +107,8 @@
           "narrow": "适用于",
           "project": "项目：{{name}}",
           "repo": "仓库：{{name}}",
-          "workstream": "工作流：{{name}}"
+          "workstream": "工作流：{{name}}",
+          "bot": "机器人：{{name}}"
         },
         "settled": {
           "reopen": "重新打开",
@@ -226,7 +227,8 @@
         "shownWithLiaison": "展示给化身和联络员",
         "suggested": "{{day}} 提出的建议",
         "title": "规则",
-        "youSaid": "你在 {{day}} 说的"
+        "youSaid": "你在 {{day}} 说的",
+        "scopeBot": "机器人：{{name}}"
       },
       "settings": {
         "description": "一个始终在线的代理聊天，连接 Quirky 中正在运行的一切。",

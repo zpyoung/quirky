@@ -107,7 +107,8 @@
           "narrow": "S’applique à",
           "project": "projet : {{name}}",
           "repo": "dépôt : {{name}}",
-          "workstream": "flux de travail : {{name}}"
+          "workstream": "flux de travail : {{name}}",
+          "bot": "bot : {{name}}"
         },
         "settled": {
           "reopen": "Rouvrir",
@@ -226,7 +227,8 @@
         "shownWithLiaison": "Montrée à l’avatar et à l’agent de liaison",
         "suggested": "Suggérée le {{day}}",
         "title": "Règles",
-        "youSaid": "Vous l’avez dit le {{day}}"
+        "youSaid": "Vous l’avez dit le {{day}}",
+        "scopeBot": "bot : {{name}}"
       },
       "settings": {
         "description": "Un chat d’agent toujours actif qui ouvre sur tout ce qui tourne dans Quirky.",

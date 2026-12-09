@@ -107,7 +107,8 @@
           "narrow": "적용 대상",
           "project": "프로젝트: {{name}}",
           "repo": "저장소: {{name}}",
-          "workstream": "워크스트림: {{name}}"
+          "workstream": "워크스트림: {{name}}",
+          "bot": "봇: {{name}}"
         },
         "settled": {
           "reopen": "다시 열기",
@@ -226,7 +227,8 @@
         "shownWithLiaison": "아바타와 연락 담당에게 표시",
         "suggested": "{{day}}에 제안됨",
         "title": "규칙",
-        "youSaid": "{{day}}에 직접 지정"
+        "youSaid": "{{day}}에 직접 지정",
+        "scopeBot": "봇: {{name}}"
       },
       "settings": {
         "description": "Quirky에서 실행 중인 모든 것으로 연결되는 상시 에이전트 채팅입니다.",

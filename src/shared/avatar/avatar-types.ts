@@ -50,7 +50,7 @@ export const AVATAR_TARGET_KIND_VALUES = [
   'automation',
   'repo'
 ] as const
-export const RULE_SCOPE_KIND_VALUES = ['global', 'project', 'repo', 'workstream'] as const
+export const RULE_SCOPE_KIND_VALUES = ['global', 'project', 'repo', 'workstream', 'bot'] as const
 export const AVATAR_RULE_KIND_VALUES = ['action', 'judgment'] as const
 export const ACTION_RULE_EFFECT_VALUES = [
   'allow',

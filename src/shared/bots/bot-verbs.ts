@@ -1,0 +1,201 @@
+import { z } from 'zod'
+import { AVATAR_VERBS } from '../avatar/avatar-verbs'
+import { inHostVerb, type AvatarVerb } from '../avatar/avatar-verb-definition'
+import { NonEmpty } from '../avatar/avatar-verb-arg-schemas'
+import { BOT_TEXT_MAX } from './bot-limits'
+
+/**
+ * The avatar catalog's verbs a bot may use, by name. A bot reads, starts and steers its workers,
+ * and may merge under a rule. It never removes worktrees, edits automations, answers asks, writes
+ * rules or talks to the avatar's own chat; those stay the avatar's or yours.
+ */
+const BOT_RPC_VERB_NAMES: ReadonlySet<string> = new Set([
+  'status.get',
+  'repo.list',
+  'project.list',
+  'worktree.list',
+  'worktree.show',
+  'git.status',
+  'workstream.list',
+  'workstream.get',
+  'loops:list',
+  'loops:get',
+  'loops:iterations',
+  'heimdall:list',
+  'heimdall:detail',
+  'heimdall:objectiveDetail',
+  'heimdall:ledger',
+  'automation.list',
+  'automation.show',
+  'ask.snapshot',
+  'hostedReview.forBranch',
+  'hostedReview.show',
+  'hostedReview.checks',
+  'hostedReview.failures',
+  'avatar.rules',
+  'agent.list',
+  'agent.read',
+  'issue.list',
+  'issue.show',
+  'worktree.create',
+  'agent.launch',
+  'loops:create',
+  'heimdall:enroll',
+  'loops:pause',
+  'loops:resume',
+  'loops:stop',
+  'loops:steer',
+  'loops:edit',
+  'heimdall:command',
+  'agent.interrupt',
+  'hostedReview.merge',
+  'issue.file',
+  'issue.comment'
+])
+
+const Title = z.string().trim().min(1).max(BOT_TEXT_MAX)
+const Note = z.string().trim().min(1).max(BOT_TEXT_MAX)
+const When = z.iso.datetime({ offset: true })
+
+/** Verbs only a bot has: its items, waits, memory, reports and questions. Each runs in this host. */
+export const BOT_IN_HOST_VERBS = [
+  inHostVerb({
+    name: 'bot_item_open',
+    tier: 'core',
+    summary: 'Open an item for a unit of work, in this chat',
+    effect: 'mutate',
+    authority: 'free',
+    args: z.object({ title: Title, status: z.enum(['planned', 'working']).optional() }).strict()
+  }),
+  inHostVerb({
+    name: 'bot_item_update',
+    tier: 'core',
+    summary: 'Move an open item to planned, working or waiting, with what it waits on',
+    effect: 'mutate',
+    authority: 'free',
+    args: z
+      .object({
+        itemId: NonEmpty,
+        status: z.enum(['planned', 'working', 'waiting']),
+        waitingOn: Note.optional(),
+        note: Note.optional()
+      })
+      .strict()
+  }),
+  inHostVerb({
+    name: 'bot_item_close',
+    tier: 'core',
+    summary:
+      'Close an item as done or canceled with one line on the outcome; Quirky writes the journal',
+    effect: 'mutate',
+    authority: 'free',
+    args: z.object({ itemId: NonEmpty, outcome: z.enum(['done', 'canceled']), note: Note }).strict()
+  }),
+  inHostVerb({
+    name: 'bot_item_list',
+    tier: 'core',
+    summary: 'List your open items, or one item with its activity',
+    effect: 'read',
+    authority: 'free',
+    args: z.object({ itemId: NonEmpty.optional() }).strict()
+  }),
+  inHostVerb({
+    name: 'bot_ask',
+    tier: 'core',
+    summary:
+      "Ask your owner a question about an item; it goes to the avatar's inbox, or to Needs you when the avatar is off",
+    effect: 'mutate',
+    authority: 'free',
+    args: z
+      .object({
+        itemId: NonEmpty,
+        question: z.string().trim().min(1).max(2000),
+        options: z.array(Note).max(4).optional()
+      })
+      .strict()
+  }),
+  inHostVerb({
+    name: 'bot_wait',
+    tier: 'core',
+    summary:
+      'Set a one-shot wait on an item: Quirky wakes this chat at `at`, or after 7 days if you name no time',
+    effect: 'mutate',
+    authority: 'free',
+    args: z.object({ itemId: NonEmpty, note: Note, at: When.optional() }).strict()
+  }),
+  inHostVerb({
+    name: 'bot_remind',
+    tier: 'core',
+    summary: 'Set a one-shot reminder that wakes this chat at a time',
+    effect: 'mutate',
+    authority: 'free',
+    args: z.object({ note: Note, at: When, itemId: NonEmpty.optional() }).strict()
+  }),
+  inHostVerb({
+    name: 'bot_wait_cancel',
+    tier: 'core',
+    summary: 'Cancel one of your pending waits or reminders',
+    effect: 'mutate',
+    authority: 'free',
+    args: z.object({ waitId: NonEmpty }).strict()
+  }),
+  inHostVerb({
+    name: 'bot_schedule_propose',
+    tier: 'core',
+    summary:
+      'Propose a recurring run (RRULE with FREQ=HOURLY|DAILY|WEEKLY); nothing runs until your owner confirms it',
+    effect: 'mutate',
+    authority: 'free',
+    args: z
+      .object({
+        rrule: z.string().trim().min(1).max(200),
+        summary: Note,
+        timezone: NonEmpty.optional()
+      })
+      .strict()
+  }),
+  inHostVerb({
+    name: 'bot_remember',
+    tier: 'core',
+    summary: 'Add one line your owner stated to MEMORY.md; work state belongs in items, not memory',
+    effect: 'mutate',
+    authority: 'free',
+    args: z.object({ fact: z.string().trim().min(1).max(300) }).strict()
+  }),
+  inHostVerb({
+    name: 'bot_forget',
+    tier: 'core',
+    summary: 'Remove a line from MEMORY.md by its words',
+    effect: 'mutate',
+    authority: 'free',
+    args: z.object({ fact: z.string().trim().min(1).max(300) }).strict()
+  }),
+  inHostVerb({
+    name: 'bot_report',
+    tier: 'core',
+    summary: "Add a short update to the avatar's log without waking it",
+    effect: 'mutate',
+    authority: 'free',
+    args: z
+      .object({ text: z.string().trim().min(1).max(500), itemId: NonEmpty.optional() })
+      .strict()
+  })
+] as const
+
+/** A bot's whole role policy: what isn't listed doesn't exist for a bot session. */
+export const BOT_VERBS: readonly AvatarVerb[] = [
+  ...AVATAR_VERBS.filter((verb) => BOT_RPC_VERB_NAMES.has(verb.name)),
+  ...BOT_IN_HOST_VERBS
+]
+
+const BOT_VERBS_BY_NAME: ReadonlyMap<string, AvatarVerb> = new Map(
+  BOT_VERBS.map((verb) => [verb.name, verb])
+)
+
+export function findBotVerb(name: string): AvatarVerb | undefined {
+  return BOT_VERBS_BY_NAME.get(name)
+}
+
+export function isBotInHostVerb(name: string): boolean {
+  return name.startsWith('bot_')
+}

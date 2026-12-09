@@ -107,7 +107,8 @@
           "narrow": "Applies to",
           "project": "project: {{name}}",
           "repo": "repo: {{name}}",
-          "workstream": "workstream: {{name}}"
+          "workstream": "workstream: {{name}}",
+          "bot": "bot: {{name}}"
         },
         "settled": {
           "reopen": "Reopen",
@@ -227,7 +228,8 @@
         "shownWithLiaison": "Shown to the avatar and liaison",
         "suggested": "Suggested {{day}}",
         "title": "Rules",
-        "youSaid": "You said this {{day}}"
+        "youSaid": "You said this {{day}}",
+        "scopeBot": "bot: {{name}}"
       },
       "settings": {
         "description": "One always-on agent chat into everything running in Quirky.",

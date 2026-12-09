@@ -107,7 +107,8 @@
           "narrow": "適用先",
           "project": "プロジェクト: {{name}}",
           "repo": "リポジトリ: {{name}}",
-          "workstream": "ワークストリーム: {{name}}"
+          "workstream": "ワークストリーム: {{name}}",
+          "bot": "ボット: {{name}}"
         },
         "settled": {
           "reopen": "再オープン",
@@ -226,7 +227,8 @@
         "shownWithLiaison": "アバターとリエゾンに表示",
         "suggested": "{{day}} に提案",
         "title": "ルール",
-        "youSaid": "{{day}} にあなたが指定"
+        "youSaid": "{{day}} にあなたが指定",
+        "scopeBot": "ボット: {{name}}"
       },
       "settings": {
         "description": "Quirky で動いているすべてにつながる、常時稼働の Agent チャット。",
