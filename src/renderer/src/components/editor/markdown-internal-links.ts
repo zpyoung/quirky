@@ -168,7 +168,7 @@ export function resolveMarkdownLinkTarget(
       column,
       // Why: a heading fragment such as #install; a #L line fragment is already in line/column.
       anchor:
-        hashParsed.line !== undefined || resolved.hash.length < 2
+        hashParsed?.line !== undefined || resolved.hash.length < 2
           ? undefined
           : resolved.hash.slice(1)
     }

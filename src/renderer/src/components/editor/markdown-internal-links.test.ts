@@ -208,7 +208,8 @@ it('opens a link with a line-range fragment at its first line', () => {
     absolutePath: '/repo/docs/b.md',
     relativePath: 'docs/b.md',
     line: undefined,
-    column: undefined
+    column: undefined,
+    anchor: 'L10-install'
   })
 })
 
