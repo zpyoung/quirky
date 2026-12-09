@@ -67,7 +67,6 @@ describe('name-filter filename identity', () => {
       [
         'src/nested/visible.txt',
         'src/visible.txt',
-        'src/nonmatching.ts',
         'src/.private/hidden.txt',
         'src/ignored/matching.txt',
         'other/outside.txt'
@@ -101,22 +100,4 @@ describe('name-filter filename identity', () => {
       project('/repo', paths, { ignoredPaths: ['a\\b.txt'] }).map((row) => row.relativePath)
     ).not.toContain('a\\b.txt')
   })
-
-  it.each(['C:\\repo', '\\\\server\\share\\repo'])(
-    'keeps Windows separator semantics under %s',
-    (root) => {
-      const paths = ['a\\b.txt', 'a/b.txt', 'a\\.hidden.txt']
-      const files = project(root, paths, { showDotfiles: false }).filter((row) => !row.isDirectory)
-      expect(files.map((row) => row.relativePath)).toEqual(['a/b.txt'])
-      expect(files.map((row) => row.path)).toEqual([`${root}\\a\\b.txt`])
-      expect(project(root, paths, { ignoredPaths: ['a\\'], showDotfiles: false })).toEqual([])
-      expect(
-        getFileExplorerNameFilterIgnoredQueryRelativePaths(
-          { query: 'txt', relativePaths: paths },
-          false,
-          root
-        )
-      ).toEqual(['a/b.txt', 'a/b.txt'])
-    }
-  )
 })

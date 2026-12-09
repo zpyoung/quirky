@@ -5,9 +5,15 @@ import {
   type RuntimeFileListState
 } from '@/components/quick-open-file-list'
 import {
+  getFileExplorerNameFilterTokens,
   isFileExplorerNameFilterQueryTooLarge,
   type FileExplorerNameFilterProjectionSource
 } from './file-explorer-name-filter-projection'
+import { normalizeRelativePath } from '@/lib/path'
+import {
+  createFileNameFilterMatcher,
+  prepareFileNameFilterPaths
+} from '../../../../shared/file-name-filter-tokens'
 
 type UseFileExplorerNameFilterResult = {
   nameFilterQuery: string
@@ -24,10 +30,12 @@ type UseFileExplorerNameFilterResult = {
 /** Files-view name-filter query state and the projection source derived from it. */
 export function useFileExplorerNameFilter({
   isFilesViewActive,
-  activeWorktreeId
+  activeWorktreeId,
+  worktreePath
 }: {
   isFilesViewActive: boolean
   activeWorktreeId: string | null
+  worktreePath: string | null
 }): UseFileExplorerNameFilterResult {
   const [nameFilterQuery, setNameFilterQuery] = useState('')
   const [nameFilterCollapsedPaths, setNameFilterCollapsedPaths] = useState<Set<string>>(
@@ -50,6 +58,23 @@ export function useFileExplorerNameFilter({
     query: nameFilterQuery,
     hostFilterWhenCapped: true
   })
+  const searchablePaths = useMemo(
+    () =>
+      prepareFileNameFilterPaths(
+        nameFilterFiles.files.map((path) => normalizeRelativePath(path, worktreePath))
+      ),
+    [nameFilterFiles.files, worktreePath]
+  )
+  const matchingPaths = useMemo(() => {
+    const tokens = getFileExplorerNameFilterTokens(nameFilterQuery)
+    if (tokens.length === 0) {
+      return []
+    }
+    const { matches } = createFileNameFilterMatcher(tokens)
+    return searchablePaths
+      .filter(({ lowerPath, composedPath }) => matches(lowerPath, composedPath))
+      .map(({ path }) => path)
+  }, [nameFilterQuery, searchablePaths])
   const nameFilterSource = useMemo(
     () =>
       hasNameFilter
@@ -60,12 +85,12 @@ export function useFileExplorerNameFilter({
               ? []
               : nameFilterFiles.loading
                 ? null
-                : nameFilterFiles.files
+                : matchingPaths
           }
         : null,
     [
       hasNameFilter,
-      nameFilterFiles.files,
+      matchingPaths,
       nameFilterFiles.loading,
       nameFilterFiles.operationOwner,
       nameFilterQuery,

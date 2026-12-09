@@ -95,7 +95,9 @@ async function settle(): Promise<void> {
 }
 
 function renderNameFilter(activeWorktreeId: string) {
-  return renderHook(() => useFileExplorerNameFilter({ isFilesViewActive: true, activeWorktreeId }))
+  return renderHook(() =>
+    useFileExplorerNameFilter({ isFilesViewActive: true, activeWorktreeId, worktreePath: null })
+  )
 }
 
 beforeEach(() => {
@@ -123,10 +125,7 @@ describe('useFileExplorerNameFilter over the real runtime listing', () => {
     await settle()
 
     expect(listRuntimeFilesMock).toHaveBeenCalledTimes(1)
-    expect(result.current.nameFilterSource?.relativePaths).toEqual([
-      'packages/app/package.json',
-      'src/main.ts'
-    ])
+    expect(result.current.nameFilterSource?.relativePaths).toEqual(['packages/app/package.json'])
   })
 
   it('keeps the local listing across query edits without refetching it', async () => {
@@ -142,10 +141,7 @@ describe('useFileExplorerNameFilter over the real runtime listing', () => {
     await settle()
 
     expect(listRuntimeFilesMock).toHaveBeenCalledTimes(1)
-    expect(result.current.nameFilterSource?.relativePaths).toEqual([
-      'packages/app/package.json',
-      'src/main.ts'
-    ])
+    expect(result.current.nameFilterSource?.relativePaths).toEqual(['packages/app/package.json'])
   })
 
   // The host answers one query at a time, so the previous answer must never be shown as the

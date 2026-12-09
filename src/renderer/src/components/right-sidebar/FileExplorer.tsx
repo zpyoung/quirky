@@ -114,7 +114,11 @@ function FileExplorerFiles(): React.JSX.Element {
     nameFilterFiles,
     nameFilterSource,
     handleClearNameFilter
-  } = useFileExplorerNameFilter({ isFilesViewActive, activeWorktreeId })
+  } = useFileExplorerNameFilter({
+    isFilesViewActive,
+    activeWorktreeId,
+    worktreePath: visibleFilesWorktreePath
+  })
 
   const handleSelectExplorerView = useCallback(
     (view: RightSidebarExplorerView) => {

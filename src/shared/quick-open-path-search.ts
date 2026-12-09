@@ -130,7 +130,7 @@ export class QuickOpenPathRanker {
   }
 }
 
-const NON_ASCII = /[\u0080-\u{10ffff}]/u
+export const NON_ASCII = /[\u0080-\u{10ffff}]/u
 
 // macOS often stores names decomposed (NFD) while keyboards type composed (NFC); recompose after
 // lowercasing too, since case mapping can leave a sequence decomposed (J\u030c becomes j\u030c, not ǰ).
