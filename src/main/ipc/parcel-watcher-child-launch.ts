@@ -1,6 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@quirky/process-host'
-import type { PipedChildProcess } from '@quirky/process-host/process-spec'
 import { writeFileSync } from 'node:fs'
 import {
   createWatcherCanaryDirectory,
@@ -37,7 +36,7 @@ export function launchWatcherChild(
     throw new WatcherChildCapacityError()
   }
   const canaryDir = currentCanaryDir ?? createWatcherCanaryDirectory()
-  let nativeChild: PipedChildProcess | undefined
+  let nativeChild: ChildProcess | undefined
   let child: ChildProcess
   try {
     if (sidecarPath) {

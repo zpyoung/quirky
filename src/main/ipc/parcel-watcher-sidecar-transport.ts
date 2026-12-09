@@ -1,5 +1,4 @@
 import type { ChildProcess } from 'node:child_process'
-import type { PipedChildProcess } from '@quirky/process-host/process-spec'
 import { registerRustWatcherSend } from './parcel-watcher-child-messaging'
 import { wasWatcherChildSignalled } from './parcel-watcher-child-termination'
 import type { HostToWatcherMessage, WatcherToHostMessage } from './parcel-watcher-process-protocol'
@@ -41,16 +40,16 @@ export class WatcherSidecarTransport {
   private drainTimer: NodeJS.Timeout | undefined
 
   constructor(
-    private readonly child: PipedChildProcess,
+    private readonly child: ChildProcess,
     private readonly onMessage: WatcherChildMessage,
     private readonly onGone: WatcherChildGone,
     private readonly finalizePhysicalExit: () => void
   ) {
     registerRustWatcherSend(child, (message) => this.write(message))
     // Let exit classify EPIPE races; if the process stays alive, the watchdog owns recovery.
-    child.stdin.on('error', () => undefined)
-    child.stdout.on('error', () => undefined)
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => this.receive(chunk))
+    child.stdin?.on('error', () => undefined)
+    child.stdout?.on('error', () => undefined)
+    child.stdout?.setEncoding('utf8').on('data', (chunk: string) => this.receive(chunk))
     child.on('error', (error) => {
       if (!this.stopped && !wasWatcherChildSignalled(child)) {
         this.stopWriting()
@@ -70,8 +69,8 @@ export class WatcherSidecarTransport {
       this.finalizePhysicalExit()
       // Drain terminal replies before replay, unless another process keeps a pipe open.
       this.drainTimer = setTimeout(() => {
-        child.stdout.destroy()
-        child.stderr.destroy()
+        child.stdout?.destroy()
+        child.stderr?.destroy()
         this.finish(code, signal)
       }, PIPE_DRAIN_TIMEOUT_MS)
       this.drainTimer.unref()
@@ -126,17 +125,18 @@ export class WatcherSidecarTransport {
   }
 
   private write(message: HostToWatcherMessage | RustWatcherPing): void {
-    if (this.stopped) {
+    const { stdin } = this.child
+    if (this.stopped || !stdin) {
       return
     }
     const line = `${JSON.stringify(message)}\n`
     const bytes = Buffer.byteLength(line)
-    if (this.queuedBytes + this.child.stdin.writableLength + bytes > MAX_STDIN_BYTES) {
+    if (this.queuedBytes + stdin.writableLength + bytes > MAX_STDIN_BYTES) {
       this.fail('quirky-sidecar command backlog exceeded its limit')
       return
     }
     if (this.ready) {
-      this.child.stdin.write(line)
+      stdin.write(line)
     } else {
       this.queuedFrames.push(line)
       this.queuedBytes += bytes
@@ -161,7 +161,7 @@ export class WatcherSidecarTransport {
         }
         this.ready = true
         for (const queued of this.queuedFrames) {
-          this.child.stdin.write(queued)
+          this.child.stdin?.write(queued)
         }
         this.queuedFrames = []
         this.queuedBytes = 0

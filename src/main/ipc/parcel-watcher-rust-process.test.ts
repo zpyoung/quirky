@@ -198,15 +198,21 @@ describe('native watcher supervision', () => {
   it.each(['ENOENT', 'EACCES', 'ENOEXEC'])(
     'falls back after a permanent %s launch error',
     async (code) => {
-      const child = new Sidecar()
+      const child = Object.assign(new EventEmitter(), {
+        stdin: null,
+        stdout: null,
+        stderr: null,
+        exitCode: null,
+        signalCode: null,
+        kill: vi.fn(() => false)
+      })
       const fallback = new FakeWatcherChild()
       spawnMock.mockReturnValueOnce(child)
       forkMock.mockReturnValueOnce(fallback)
       const pending = supervisor.subscribe('/root', vi.fn(), {})
 
-      child.kill.mockReturnValueOnce(false)
       child.emit('error', Object.assign(new Error('sidecar could not start'), { code }))
-      child.close()
+      child.emit('close', -2, null)
       await vi.waitFor(() =>
         expect(fallback.sent[0]).toMatchObject({ op: 'subscribe', dir: '/root' })
       )
