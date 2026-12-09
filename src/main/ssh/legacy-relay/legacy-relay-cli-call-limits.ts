@@ -93,10 +93,9 @@ export function isExactLegacyRelayCliReplay(
   call: LegacyRelayCliCall
 ): boolean {
   const receipt = runtime.getOrchestrationDb().getMutationReceipt(fingerprint, requestId)
-  // the declared type keeps the registry's literal union out of the schema call
-  const method: RpcAnyMethodDeclaration | undefined = ALL_RPC_METHODS.find(
-    (entry) => entry.name === call.method
-  )
+  // the registry's erased view: the full union of every method's params is too large for tsc here
+  const methods: readonly RpcAnyMethodDeclaration[] = ALL_RPC_METHODS
+  const method = methods.find((entry) => entry.name === call.method)
   if (
     receipt?.state !== 'completed' ||
     receipt.method !== call.method ||

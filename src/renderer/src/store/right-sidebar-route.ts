@@ -53,6 +53,7 @@ export function normalizeRightSidebarRoute(
     tab === 'workstream' ||
     tab === 'avatar' ||
     tab === 'needs-you' ||
+    tab === 'bots' ||
     tab === 'ask'
   ) {
     // Why: Issues replaced Ledger and Needs you replaced Questions; persisted selections land on them.
