@@ -71,7 +71,7 @@ export async function listWorktreesUnshared(
  * The two failures where an empty listing is the repo's true answer, not a broken scan: the repo
  * path is gone, or it is not a Git repo. Every other failure means the scan could not read Git.
  */
-async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown): Promise<boolean> {
+export async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown): Promise<boolean> {
   if (getErrorCode(err) === 'ENOENT') {
     try {
       await stat(repoPath)
