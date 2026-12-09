@@ -1,4 +1,5 @@
 import { recognizeAgentProcess } from '../../shared/agent-process-recognition'
+import type { TerminalAgent } from '../../shared/terminal-agent'
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import type {
   PtyForegroundAgentRefresh,
@@ -115,6 +116,20 @@ export class RuntimePtyForegroundAgent {
 
   clearDelayedSnapshot(ptyId: string): void {
     this.delayedTitles.delete(ptyId)
+  }
+
+  /** The agent now in the PTY's foreground, whoever launched it. */
+  async identifyForeground(ptyId: string): Promise<TerminalAgent | null> {
+    const controller = this.deps.getController()
+    const pty = this.deps.getPty(ptyId)
+    if (!controller || !pty?.connected) {
+      return null
+    }
+    const result = await this.read(ptyId)
+    if (!result || result.controller !== this.deps.getController() || !result.available) {
+      return null
+    }
+    return result.process ? (recognizeAgentProcess(result.process)?.agent ?? null) : null
   }
 
   private async load(ptyId: string, afterTitle: number): Promise<boolean> {

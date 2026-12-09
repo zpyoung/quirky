@@ -233,8 +233,7 @@ describe('agent-read text about an Quirky session ID', () => {
               dispatchId: 'ctx_1',
               taskSpec: 'do it',
               coordinatorHandle,
-              workerHandle,
-              heartbeatIntervalMinutes: 5
+              workerHandle
             })
           )
         )

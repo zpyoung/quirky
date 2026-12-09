@@ -32,6 +32,7 @@
         "teamTitle": "チーム",
         "teamOpen": "開く",
         "teamEmpty": "ワーカーはまだいません。",
+        "teamStalled": "進行停止",
         "deliveryTitle": "デリバリー",
         "deliveryEmpty": "リポジトリはまだありません。",
         "deliveryNoPr": "PR なし",

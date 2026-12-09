@@ -128,21 +128,13 @@ export abstract class QuirkyRuntimeWithSerializeAgentPromptSubmission extends Qu
     current.lastAgentStatus = restoredStatus
     if (restoredStatus === 'idle') {
       this.resolvePtyTuiIdleWaiters(current, ptyId)
+      // Restored idle from a name-only title still needs settlement evidence before delivery.
+      this.deliverPendingMessagesForPty(ptyId)
     }
     for (const leaf of this.getLeavesForPty(ptyId)) {
       // Why the clear too: a stale-working clear leaves the native status, not the neutral one.
-      if (leaf.lastAgentStatus !== null && !current.titleDisplayClear) {
-        continue
-      }
-      // Why: the live agent disproved the neutral title's exit signal; keep runtime delivery state aligned with the restored tracker.
-      leaf.lastAgentStatus = restoredStatus
-      if (restoredStatus === 'idle') {
-        this.resolveTuiIdleWaiters(leaf)
-        // Why gated like every other delivery edge: a neutral-title restoration can
-        // reinstate `idle` from a name-only title, which is not evidence a turn ended.
-        if (this.checkDeliverySettledAndArmRecheck(leaf)) {
-          this.deliverPendingMessagesForLeaf(leaf)
-        }
+      if (leaf.lastAgentStatus === null || current.titleDisplayClear) {
+        leaf.lastAgentStatus = restoredStatus
       }
     }
   }

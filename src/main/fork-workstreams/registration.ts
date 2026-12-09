@@ -22,6 +22,7 @@ import { sendToTrustedUIRenderer } from '../ipc/ui'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { Store } from '../persistence'
 import { getSshFilesystemProvider } from '../providers/ssh-filesystem-dispatch'
+import { WORKSTREAMS_CHANGED_CHANNEL } from '../../shared/fork-workstreams/workstreams-bridge-contract'
 import { countLiveWorkstreamDispatches } from '../runtime/orchestration/db/dispatch-depth'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import { lookupQuirkyAgentSession } from '../runtime/orchestration/structured-session-mail-address'
@@ -54,7 +55,7 @@ import { fetchTrackerBrief } from './workstream-tracker-brief'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import type { TerminalWorkerWait, WorkstreamAgentRole } from './workstream-service-ports'
 import type { OrchestratorRuntime } from './workstream-supervisor'
-import { listQuietDispatches } from '../runtime/orchestration/db/dispatch-context/dispatch-heartbeat-interval'
+import { listStalledWorkers, onWorkerStallChange } from '../runtime/orchestration/worker-stall'
 import { registerWorkstreamPipelines } from './pipeline-registration'
 import { workspaceKeyForSession } from './pipeline-registration-ports'
 import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-store'
@@ -380,13 +381,7 @@ function createWorkstreamPorts(
     },
     releaseWorkers: (runId, workspaceKeys) => releaseLiveWorkers(runtime, runId, workspaceKeys),
     terminalWorkersWaiting: (runId) => readTerminalWorkerWaits(runtime, runId),
-    quietWorkers: (runId, missedHeartbeats) =>
-      listQuietDispatches(runtime.getOrchestrationDb(), {
-        runId,
-        currentMinutes: runtime.getOrchestrationHeartbeatMinutes(),
-        missedHeartbeats
-      }).map((row) => ({ dispatchId: row.id, handle: row.handle, quietMinutes: row.quietMinutes })),
-    heartbeatIntervalMinutes: () => runtime.getOrchestrationHeartbeatMinutes()
+    quietWorkers: (runId) => listStalledWorkers(runtime.getOrchestrationDb(), runId)
   }
 }
 
@@ -430,6 +425,15 @@ export function startWorkstreams(
   forwardWorkstreamChanges(service, {
     ...(isServeMode ? {} : { send: sendToTrustedUIRenderer }),
     notifyRemoteClients: () => runtime.notifyReposChangedForRemoteClients()
+  })
+  onWorkerStallChange((db, runId) => {
+    const id = db.getRun(runId)?.workstream_id
+    if (id && runtime.getOrchestrationDb() === db) {
+      if (!isServeMode) {
+        sendToTrustedUIRenderer(WORKSTREAMS_CHANGED_CHANNEL, { id })
+      }
+      runtime.notifyReposChangedForRemoteClients()
+    }
   })
   registerWorkstreamPipelines({
     runtime,

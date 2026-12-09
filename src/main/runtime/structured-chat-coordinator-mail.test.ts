@@ -78,10 +78,11 @@ describe('a worker result reaches the structured chat that coordinates it', () =
       () => expect(db.getUndeliveredUnreadMessages(`run:${runId}`, undefined, {})).toEqual([]),
       WAIT
     )
-    // The turn reads its batch and ends without `--ack`, so the Delivery stays outstanding.
-    const checked = await call('orchestration.check', {}, { sessionId: COORDINATOR })
-    const deliveryId = String(checked.deliveryId)
-    expect(db.hasOutstandingMailboxDelivery(`run:${runId}`)).toBe(true)
+    // An older app left this batch outstanding, before check marked batches handled.
+    const deliveryId = db.getOrCreateRunDelivery({
+      runId,
+      consumerGeneration: db.getRun(runId)!.consumer_generation
+    })!.delivery.id
 
     // A workstream wake, as the supervisor enqueues a liaison directive.
     const directive = db.insertMessage({
@@ -103,7 +104,11 @@ describe('a worker result reaches the structured chat that coordinates it', () =
       WAIT
     )
     expect(chat.turns).toHaveLength(2)
-    const next = await call('orchestration.check', { ack: deliveryId }, { sessionId: COORDINATOR })
+    const next = await call(
+      'orchestration.check',
+      { ack: deliveryId, unread: true },
+      { sessionId: COORDINATOR }
+    )
     expect(next).toMatchObject({
       count: 1,
       messages: [{ id: directive.id, type: 'workstream_signal' }]

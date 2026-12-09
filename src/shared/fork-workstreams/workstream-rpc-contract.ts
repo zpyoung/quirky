@@ -172,7 +172,17 @@ export const workstreamListResult = z.object({ workstreams: z.array(workstreamSu
 export const workstreamGetParams = z.object({ id: optionalIdParam })
 export const workstreamGetResult = z.object({
   workstream: workstreamSchema,
-  liveWorkerCount: z.number().int().min(0)
+  liveWorkerCount: z.number().int().min(0),
+  stalledWorkers: z
+    .array(
+      z.object({
+        dispatchId: z.string(),
+        paneKey: z.string().nullable(),
+        quietMinutes: z.number().int().min(0),
+        handle: z.string().nullable()
+      })
+    )
+    .optional()
 })
 
 export const workstreamReadDocParams = z.object({

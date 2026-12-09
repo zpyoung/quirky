@@ -6,10 +6,21 @@ import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { QuirkyRuntimeWithIssues as QuirkyRuntimeWithMigrationCatalog } from './quirky-runtime-issues'
 import { getRuntimeDesktopSurface } from './runtime-desktop-surface'
 import type { AgentStatusStoreView } from './sidebar-inputs/workspace-activity-facts-producer'
+import { TerminalWorkerTurnStops } from './orchestration/terminal-worker-turn-stops'
+import type { WorkerTerminalResourceRow } from './orchestration/worker-terminal-ownership'
+import { resolveStructuredWorkerIdentity } from './structured-worker-authority'
+import { chatStatusInTurn, terminalPhaseInTurn } from './orchestration/worker-auto-release-activity'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
 } from './terminal-agent-phone-push'
+
+function unrefTimer(run: () => void, delayMs: number): { cancel: () => void } {
+  const timer = setTimeout(run, delayMs)
+  timer.unref?.()
+  return { cancel: () => clearTimeout(timer) }
+}
 
 /**
  * Owns the runtime's agent transition detector, and the phone push it drives while no window
@@ -36,18 +47,43 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
     translate: (key, fallback) =>
       getRuntimeDesktopSurface().translateNotification?.(key, fallback) ?? fallback,
     dispatch: (event) => this.mobileNotifications.dispatch(event),
-    setTimer: (run, delayMs) => {
-      // A pending finish must never hold the process open at quit.
-      const timer = setTimeout(run, delayMs)
-      timer.unref?.()
-      return { cancel: () => clearTimeout(timer) }
-    },
+    setTimer: unrefTimer,
     now: Date.now
+  })
+  // The execution host observes its own panes, so local, SSH and paired-server workers are all seen.
+  private readonly terminalWorkerTurnStops = new TerminalWorkerTurnStops({
+    ...this.workerTurnStopReportDeps,
+    readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
+    setTimer: unrefTimer,
+    getHandle: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
+    getProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
+    readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 15 })
   })
 
   constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithMigrationCatalog>) {
     super(...args)
     this.agentTransitions.subscribe((change) => this.terminalAgentPhonePush.observe(change))
+    this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
+    this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
+  }
+
+  /** Whether a worker's agent is in a turn now, working or waiting on the user; an automatic close never takes one. */
+  isWorkerAgentInTurn(
+    resource: Pick<WorkerTerminalResourceRow, 'pane_key' | 'terminal_handle'>
+  ): boolean {
+    const structured = resolveStructuredWorkerIdentity(
+      resource.terminal_handle,
+      this._orchestrationDb
+    )
+    if (structured) {
+      return chatStatusInTurn(
+        getStructuredAgentSessionHost()?.readStatusSummary(structured.sessionId)?.status
+      )
+    }
+    return (
+      resource.pane_key !== null &&
+      terminalPhaseInTurn(this.agentTransitions.phaseOf(resource.pane_key))
+    )
   }
 
   /** Attaches the detector; layers above subscribe their readers first. */

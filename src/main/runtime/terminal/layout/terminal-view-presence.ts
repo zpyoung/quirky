@@ -61,11 +61,7 @@ export abstract class QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged e
    *  Headless state exists only after the first ingested byte; a snapshot
    *  reconcile in flight implies a spawn-path attach already happened. */
   protected isKnownUnattachedLocalDaemonPty(ptyId: string): boolean {
-    return this.terminalViewSubscribers.isKnownUnattachedLocal(ptyId)
-  }
-
-  protected reconcileSubscriberDrivenProviderAttach(ptyId: string): void {
-    this.terminalViewSubscribers.reconcileProviderAttach(ptyId)
+    return this.mainDaemonAttachments.isKnownUnattachedLocal(ptyId)
   }
 
   /** Mark a raw-output viewer without transferring terminal query authority. */

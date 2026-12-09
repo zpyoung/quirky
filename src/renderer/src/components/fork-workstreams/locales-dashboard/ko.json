@@ -32,6 +32,7 @@
         "teamTitle": "팀",
         "teamOpen": "열기",
         "teamEmpty": "아직 작업자가 없습니다.",
+        "teamStalled": "멈춤",
         "deliveryTitle": "전달",
         "deliveryEmpty": "아직 저장소가 없습니다.",
         "deliveryNoPr": "아직 PR 없음",

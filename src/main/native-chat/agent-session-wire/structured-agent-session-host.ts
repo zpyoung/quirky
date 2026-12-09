@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import type { AgentSessionRewindParams } from '../../../shared/agent-session-rewind'
 import type {
   AgentSessionSwitchHarnessParams,
@@ -337,8 +338,8 @@ export class StructuredAgentSessionHost {
   }
   /** Releases a session's resources without ending the conversation; see the lifetime's close.
    *  `user-close` makes a turn it cuts short the user's cancellation; an `evict` leaves it news. */
-  close: lifetime.StructuredAgentSessionConversationLifetime['close'] = (sessionId, cause) =>
-    endClosedChatTabSession(this, sessionId, cause, this.lifetime.close)
+  close: lifetime.StructuredAgentSessionConversationLifetime['close'] = (sessionId, cause, admit) =>
+    endClosedChatTabSession(this, sessionId, cause, this.lifetime.close, admit)
 
   /** One bounded host-owned snapshot; a tab need not be visible for its child to be stopped. */
   sleepWorkspace = (workspaceId: string, markAsleep?: boolean) =>
@@ -526,6 +527,22 @@ export class StructuredAgentSessionHost {
    *  revised or tombstoned in place, so an item's ABSENCE from a bounded page proves nothing. */
   journalSnapshot = async (sessionId: string) =>
     (await this.lifetime.conversation(sessionId)).journal.snapshot()
+
+  readTurnProgress = (sessionId: string): { turnId: string; providerActivityAt: number } | null => {
+    const journal = this.sessions.get(sessionId)?.journal
+    const running = journal?.runningTurn()
+    if (!journal || !running) {
+      return null
+    }
+    const fence = journal.itemFence(running.item.itemId)
+    const turn = readAgentJournalTurn(running.item.body)
+    const providerActivityAt =
+      fence === undefined ? undefined : journal.lastProviderActivityAt(fence)
+    const start = turn?.requestedAt ?? turn?.startedAt
+    return providerActivityAt !== undefined && start !== undefined
+      ? { turnId: running.turnId, providerActivityAt: Math.max(start, providerActivityAt) }
+      : null
+  }
 
   /** Whether the chat's own agent is working (a running turn or a send it owes); a closed chat
    *  is opened to read it. */

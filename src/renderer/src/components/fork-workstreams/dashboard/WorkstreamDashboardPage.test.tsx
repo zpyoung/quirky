@@ -233,6 +233,7 @@ function setState(ws: Workstream | null, extra: Record<string, unknown> = {}): v
   mocks.state = {
     activeWorkstreamDashboardId: ws ? ws.id : 'gone',
     workstreamsById: ws ? { [ws.id]: ws } : {},
+    stalledWorkersById: {},
     workstreamDashboardTab: 'dashboard',
     setWorkstreamDashboardTab: mocks.setWorkstreamDashboardTab,
     runtimeStatusByEnvironmentId: new Map(),

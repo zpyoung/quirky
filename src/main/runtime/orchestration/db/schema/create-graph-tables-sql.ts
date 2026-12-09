@@ -155,6 +155,7 @@ CREATE TABLE IF NOT EXISTS dispatch_contexts (
   capability_revoked_at TEXT,
   -- R1 identity facts; nullable when legacy provenance was never proven.
   retry_of_dispatch_id TEXT,
+  follow_up_of        TEXT REFERENCES dispatch_contexts(id) ON DELETE SET NULL,
   creator_dispatch_id TEXT,
   -- Who created this row. A row whose creator is its own assignee is bookkeeping, not delegation,
   -- so it must not count as a nesting parent. Null on rows written before v37 and for Quirky's loop.

@@ -23,4 +23,5 @@ export const CURRENT_CONTRACT_VERSION = ORCHESTRATION_CONTRACT_VERSION
 // v44: `runs.workstream_id` and the `workstream_signal` message type.
 // v45: settled worker terminal auto-release deadlines.
 // v46: federated home auto-release deadlines.
-export const SCHEMA_VERSION = 46
+// v47: a settled Dispatch can nominate one follow-up.
+export const SCHEMA_VERSION = 47

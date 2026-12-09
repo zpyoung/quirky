@@ -32,6 +32,7 @@
         "teamTitle": "团队",
         "teamOpen": "打开",
         "teamEmpty": "暂无工作者。",
+        "teamStalled": "已卡住",
         "deliveryTitle": "交付",
         "deliveryEmpty": "暂无仓库。",
         "deliveryNoPr": "暂无 PR",

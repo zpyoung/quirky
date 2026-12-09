@@ -45,6 +45,7 @@ export function DashboardOverviewTab({
   const { id } = workstream
   const rollup = useAppStore((s) => selectWorkstreamRollup(s, id))
   const sessions = useAppStore((s) => selectWorkstreamMemberSessions(s, id))
+  const stalledWorkers = useAppStore((s) => s.stalledWorkersById[id])
   const decisions = useAppStore((s) => selectWorkstreamDecisions(s, id))
   const waitingCount = useAppStore((s) => selectWaitingDecisionCount(s, id))
   const liaisonState = useAppStore((s) => selectLiaisonState(s, id))
@@ -256,6 +257,7 @@ export function DashboardOverviewTab({
             <TeamCard
               orchestratorState={workstream.orchestrator.state}
               workers={workers}
+              stalledWorkers={stalledWorkers}
               onOpenOrchestrator={() => setDashboardTab('orchestrator')}
             />
             <DeliveryCard rows={deliveryRows} />

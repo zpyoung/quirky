@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { preserveTerminalRetirementProofs } from '../mobile-session-terminal-retirement-proof'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import type { TerminalAgent } from '../../../shared/terminal-agent'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
 import type { RuntimeStore } from '../runtime-store-contract'
 import type { RuntimeClientSettingsController } from '../runtime-client-settings'
@@ -274,19 +275,18 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
   protected pendingMobileSessionPtyAggregateInventoryRefresh: Promise<PtyControllerInventory | null> | null =
     null
 
-  /** The agent Quirky believes owns this pane, for tui-idle evidence ranking. Launch
-   *  authority first; the live foreground agent covers panes Quirky did not launch. */
+  /** Rank launch authority first, then foreground evidence for agents Quirky did not launch. */
+  protected getPaneTerminalAgent(ptyId: string | null | undefined): TerminalAgent | null {
+    const pty = ptyId ? this.ptysById.get(ptyId) : undefined
+    return pty?.launchAgent ?? pty?.foregroundAgent ?? null
+  }
+
   protected getPaneAgentForTuiIdle(ptyId: string | null | undefined): TuiAgent | null {
-    if (!ptyId) {
-      return null
-    }
-    const pty = this.ptysById.get(ptyId)
-    const agent = pty?.launchAgent ?? pty?.foregroundAgent ?? null
+    const agent = this.getPaneTerminalAgent(ptyId)
     return isTuiAgent(agent) ? agent : null
   }
 
-  /** One-shot delivery retries, keyed by leaf. See checkDeliverySettledAndArmRecheck. */
-  protected deliveryRecheckTimersByLeafKey = new Map<string, ReturnType<typeof setTimeout>>()
+  protected deliveryRecheckTimersByPtyId = new Map<string, ReturnType<typeof setTimeout>>()
 
   // Why: counts authoritative graph statements so a PTY's recorded surface can be told apart
   // from one the graph has simply not published yet (pty-recorded-surface-topology.ts).
@@ -341,7 +341,6 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
   // Why one source: every tui-idle site must read the same evidence, or they rank one pane differently.
   protected readonly tuiIdleEvidenceSource: TuiIdleEvidenceSource = {
     quiescenceMs: TUI_IDLE_QUIESCENCE_MS,
-    getTabTitle: (tabId) => this.tabs.get(tabId)?.title ?? null,
     getAdoptedPtyIdleStatus: (pty) => this.getAdoptedPtyExplicitIdleStatus(pty),
     getPaneAgent: (ptyId) => this.getPaneAgentForTuiIdle(ptyId),
     getFirstPartyAgentStatus: (ptyId) =>
@@ -349,8 +348,7 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
     getHookTurn: (ptyId, agent) => this.readTuiIdleHookTurnForPty(ptyId, agent),
     readScreenLines: (ptyId) => this.readLiveTerminalScreenLines(ptyId),
     readRuledScreen: (ptyId) => this.readRuledScreen(ptyId),
-    getTitleObservedAtEpochMs: (ptyId) =>
-      (ptyId ? this.ptysById.get(ptyId)?.lastOscTitleEpochMs : null) ?? null
+    getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId)
   }
 
   protected readonly terminalIdlePolls = new RuntimeTerminalIdlePolls({
@@ -368,7 +366,6 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
             (screen) => screen?.lines.join('\n') ?? null
           )
         : null,
-    getLiveLeaf: (leaf) => this.leaves.get(this.getLeafKey(leaf.tabId, leaf.leafId)) ?? leaf,
     resolve: (waiter, result) => this.terminalWaiters.resolve(waiter, result)
   })
 
@@ -376,8 +373,7 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
     {
       ...this.tuiIdleEvidenceSource,
       defaultTimeoutMs: TUI_IDLE_DEFAULT_TIMEOUT_MS,
-      getLivePty: (handle) => this.getLivePtyForHandle(handle),
-      getLiveLeaf: (handle) => this.getLiveLeafForHandle(handle),
+      getTerminalPty: (handle) => this.getTerminalPtyForHandle(handle),
       startVisibleReadProbe: (waiter, waiterTimeoutMs, agent) =>
         this.startTuiIdleVisibleReadProbe(waiter, waiterTimeoutMs, agent)
     },

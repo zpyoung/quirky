@@ -32,6 +32,7 @@
         "teamTitle": "Equipo",
         "teamOpen": "Abrir",
         "teamEmpty": "Aún no hay trabajadores.",
+        "teamStalled": "Atascado",
         "deliveryTitle": "Entrega",
         "deliveryEmpty": "Aún no hay repositorios.",
         "deliveryNoPr": "aún sin PR",

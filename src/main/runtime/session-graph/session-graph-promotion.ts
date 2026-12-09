@@ -58,10 +58,6 @@ export abstract class QuirkyRuntimeWithAttachWindow extends QuirkyRuntimeWithNot
     ...args: Parameters<BindPtyIncarnationHandleMethods['adoptPreAllocatedHandle']>
   ): ReturnType<BindPtyIncarnationHandleMethods['adoptPreAllocatedHandle']>
 
-  protected abstract checkDeliverySettledAndArmRecheck(
-    ...args: Parameters<ResolveExitWaitersMethods['checkDeliverySettledAndArmRecheck']>
-  ): ReturnType<ResolveExitWaitersMethods['checkDeliverySettledAndArmRecheck']>
-
   protected abstract collectMobileVisibleGraphChangedWorktrees(
     ...args: Parameters<
       CollectMobileVisibleGraphChangedWorktreesMethods['collectMobileVisibleGraphChangedWorktrees']
@@ -70,9 +66,9 @@ export abstract class QuirkyRuntimeWithAttachWindow extends QuirkyRuntimeWithNot
     CollectMobileVisibleGraphChangedWorktreesMethods['collectMobileVisibleGraphChangedWorktrees']
   >
 
-  protected abstract deliverPendingMessagesForLeaf(
-    ...args: Parameters<GetPtyRecordForPaneKeyMethods['deliverPendingMessagesForLeaf']>
-  ): ReturnType<GetPtyRecordForPaneKeyMethods['deliverPendingMessagesForLeaf']>
+  protected abstract deliverPendingMessagesForPty(
+    ...args: Parameters<ResolveExitWaitersMethods['deliverPendingMessagesForPty']>
+  ): ReturnType<ResolveExitWaitersMethods['deliverPendingMessagesForPty']>
 
   protected abstract getLeafKey(
     ...args: Parameters<ResolveWaiterMethods['getLeafKey']>

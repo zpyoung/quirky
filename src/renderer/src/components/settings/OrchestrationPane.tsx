@@ -20,7 +20,10 @@ import { buildSkillCommandForRuntime } from './CliSkillRuntimeSetup'
 import { OrchestrationSkillAgentCoverage } from './OrchestrationSkillAgentCoverage'
 import { SkillUsageExamplesSection } from './SkillUsageExamplesSection'
 import { OrchestrationSkillPromptDialog } from './OrchestrationSkillPromptDialog'
-import { OrchestrationHeartbeatSetting } from './OrchestrationHeartbeatSetting'
+import {
+  getWorkerAutoReleaseDescription,
+  getWorkerAutoReleaseTitle
+} from './worker-auto-release-copy'
 import { translate } from '@/i18n/i18n'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { resolveNestedWorkerMaxDepth } from '../../../../shared/nested-worker-depth'
@@ -176,7 +179,18 @@ export function OrchestrationPane({
       ) : null}
 
       {showLocalRuntimeSettings ? (
-        <OrchestrationHeartbeatSetting settings={settings} updateSettings={updateSettings} />
+        <SettingsSwitchRow
+          label={getWorkerAutoReleaseTitle()}
+          description={getWorkerAutoReleaseDescription()}
+          checked={settings.orchestrationWorkerAutoReleaseEnabled !== false}
+          ariaLabel={getWorkerAutoReleaseTitle()}
+          onChange={() => {
+            void updateSettings({
+              orchestrationWorkerAutoReleaseEnabled:
+                settings.orchestrationWorkerAutoReleaseEnabled === false
+            })
+          }}
+        />
       ) : null}
 
       {showLocalRuntimeSettings ? (

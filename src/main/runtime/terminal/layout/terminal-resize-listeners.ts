@@ -22,6 +22,7 @@ import { parseWorkerTerminalHostScope } from '../../../../shared/worker-terminal
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../shared/orchestration-task-display'
 import { dispatchReportMailbox } from '../../orchestration/dispatch-report-mailbox'
+import { reportWorkerTurnStop } from '../../orchestration/worker-turn-stop-report'
 import { LOCAL_EXECUTION_HOST_ID, toSshExecutionHostId } from '../../../../shared/execution-host'
 
 export abstract class QuirkyRuntimeWithSubscribeToTerminalResize extends QuirkyRuntimeWithApplyMobileDisplayMode {
@@ -71,6 +72,9 @@ export abstract class QuirkyRuntimeWithSubscribeToTerminalResize extends QuirkyR
       paneKey ?? undefined
     )
     if (!dispatch) {
+      if (paneKey) {
+        this.reportRemoteWorkerExit(handle, paneKey, describeTerminalExitCause(cause))
+      }
       return
     }
     // A process that dies while we are stopping it is that stop succeeding, not a failure:
@@ -143,6 +147,36 @@ export abstract class QuirkyRuntimeWithSubscribeToTerminalResize extends QuirkyR
         error
       })
     }
+  }
+
+  /** A paired server's worker has no local Dispatch; any exit it did not report reaches the Run home through the stop relay. */
+  private reportRemoteWorkerExit(handle: string, paneKey: string, exitCause: string): void {
+    const db = this._orchestrationDb
+    const attachment = db?.findActiveRemoteAttachmentForPane(paneKey)
+    const processIncarnation = this.getTerminalProcessIncarnation(handle)
+    if (
+      !db ||
+      !attachment ||
+      !db.isRemoteAttachmentProcessCurrent({
+        dispatchId: attachment.dispatch_id,
+        paneKey,
+        processIncarnation
+      })
+    ) {
+      return
+    }
+    reportWorkerTurnStop(
+      db,
+      { kind: 'remote', attachment },
+      {
+        from: handle,
+        stopKey: `exit:${processIncarnation}`,
+        reason: 'exited',
+        lastOutput: undefined,
+        exitCause
+      },
+      this.workerTurnStopReportDeps
+    )
   }
 
   async listTerminals(

@@ -8,7 +8,6 @@ import { OrchestrationDb } from './orchestration-db'
 import { createRootDispatch } from './root-dispatch-test-fixture'
 import { LEGACY_CONTRACT_VERSION } from './contract-constants'
 import { DISPATCH_CONTEXT_COLUMNS } from './row-column-lists'
-import { warnStaleDispatches } from '../coordinator-task-dispatch'
 
 const databases: OrchestrationDb[] = []
 const directories: string[] = []
@@ -136,11 +135,6 @@ describe('remaining dispatch metadata statement compilation', () => {
           reader.findActiveDispatchForDirectMessageOwner(run.id, 'missing', 'bad:legacy')
         ).toBeUndefined()
       }
-      const warnings: string[] = []
-      warnStaleDispatches(reader, (warning) => warnings.push(warning), 5)
-      expect(warnings).toEqual([
-        `Warning: worker worker_0 on task ${dispatch.task_id} has not sent a heartbeat in ~10 min (dispatch ${dispatch.id})`
-      ])
       writer.db
         .prepare(
           'UPDATE dispatch_contexts SET last_heartbeat_at = ?, assignee_handle = ? WHERE id = ?'

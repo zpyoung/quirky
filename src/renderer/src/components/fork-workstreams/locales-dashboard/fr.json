@@ -32,6 +32,7 @@
         "teamTitle": "Équipe",
         "teamOpen": "Ouvrir",
         "teamEmpty": "Aucun worker pour l’instant.",
+        "teamStalled": "Bloqué",
         "deliveryTitle": "Livraison",
         "deliveryEmpty": "Aucun dépôt pour l’instant.",
         "deliveryNoPr": "pas encore de PR",
