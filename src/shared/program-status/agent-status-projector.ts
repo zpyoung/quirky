@@ -145,11 +145,17 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
       case 'error':
         return { state: 'done', outcome: 'failure' }
       case 'idle':
-        // Why no cancellation verdict: idle also follows startup work (Codex reports a working blip
-        // while it boots), so it only proves the program is at rest. Quirky infers a user's cancel
-        // from the interrupt keystroke itself. Idle after a finished turn keeps the unseen `done`.
-        return !newInvocation && lastRoot?.state === 'done' && lastRoot.sessionBoundary !== true
-          ? lastRoot
+        if (newInvocation || lastRoot === null || lastRoot.sessionBoundary === true) {
+          return { state: 'done', sessionBoundary: true }
+        }
+        // Keep unseen done results when the same invocation rests.
+        if (lastRoot.state === 'done') {
+          return lastRoot
+        }
+        // OpenCode ends every turn with idle, never done, so its idle after work is a turn end with no verdict.
+        // Others' idle may follow startup work (Codex), so it proves rest; interrupt keystrokes own cancellation.
+        return root.app === 'opencode'
+          ? { state: 'done' }
           : { state: 'done', sessionBoundary: true }
     }
   }

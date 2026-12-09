@@ -316,3 +316,27 @@ describe('createProgramStatusProjector', () => {
     }
   })
 })
+
+describe('OpenCode idle', () => {
+  it('ends an OpenCode turn on idle but not its startup', () => {
+    // Captured from OpenCode 2.2.5, which never reports done.
+    const session = 'ses_e57cc6093ffeU9dbfhOFmwKNgt'
+    const { feed } = projector()
+    const lastRootState = (data: string) => {
+      const last = feed(data).at(-1)
+      return last && { state: last.state, sessionBoundary: last.sessionBoundary }
+    }
+    expect(lastRootState(osc('state=idle:app=opencode'))).toEqual({
+      state: 'done',
+      sessionBoundary: true
+    })
+    expect(
+      lastRootState(
+        osc('state=working:app=opencode') + osc(`state=working:id=${session}:app=opencode`)
+      )
+    ).toEqual({ state: 'working', sessionBoundary: undefined })
+    expect(
+      lastRootState(osc(`state=clear:id=${session}`) + osc('state=idle:app=opencode'))
+    ).toEqual({ state: 'done', sessionBoundary: undefined })
+  })
+})
