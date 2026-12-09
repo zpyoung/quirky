@@ -2,7 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { quirkydStandaloneMachOs } from '../../src/shared/quirkyd-artifacts.ts'
+import { randomUUID } from 'node:crypto'
+import {
+  QUIRKYD_STANDALONE_FILENAME,
+  quirkydStandaloneMachOs
+} from '../../src/shared/quirkyd-artifacts.ts'
 import { currentTarget } from './server-build-target.mjs'
 
 const target = currentTarget()
@@ -26,6 +30,10 @@ try {
       console.log(assessment)
     }
   }
+  run(join(slot, QUIRKYD_STANDALONE_FILENAME), ['--quirkyd-profile-preflight', randomUUID()], {
+    cwd: isolated,
+    env: { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }
+  })
   run(
     process.execPath,
     [
