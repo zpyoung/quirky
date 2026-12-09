@@ -6,7 +6,8 @@ import {
   useIntegrationCommandRowClass,
   useIntegrationSubordinateRowClass
 } from './integration-card-presentation'
-import { getProviderAccountScope } from './provider-account-scope'
+import { useProviderAccountScope } from './use-provider-host-scope'
+import { defaultScopeHost } from '@/lib/default-creation-host'
 import { ProviderHostScopeControl } from './ProviderHostScopeControl'
 import { usePreflightCardStatuses } from './source-control-preflight-card-status'
 import { translate } from '@/i18n/i18n'
@@ -46,7 +47,7 @@ function ProviderAccountScopeDetails({
   children?: React.ReactNode
 }): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
-  const accountScope = getProviderAccountScope(settings)
+  const accountScope = useProviderAccountScope(defaultScopeHost(settings))
   const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
 
   return (

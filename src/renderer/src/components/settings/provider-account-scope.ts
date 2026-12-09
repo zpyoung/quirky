@@ -1,7 +1,5 @@
 import { translate } from '@/i18n/i18n'
 import { getLocalExecutionHostLabel } from '../../../../shared/execution-host'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import { defaultScopeHost } from '@/lib/default-creation-host'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 
 /** Which host a provider card or budget belongs to, and how to change it. */
@@ -10,33 +8,33 @@ export type ProviderHostScope = {
   description: string
 }
 
-function remoteServerScopeLabel(name: string): string {
-  return translate(
-    'auto.components.settings.providerAccountScope.remoteServer',
-    'Remote server: {{value0}}',
-    { value0: name }
-  )
+/** Unloaded or removed servers get a bare label: the environment ID is a UUID, not a name. */
+function remoteServerScopeLabel(serverName: string | null): string {
+  const name = serverName?.trim()
+  return name
+    ? translate(
+        'auto.components.settings.providerAccountScope.remoteServer',
+        'Remote server: {{value0}}',
+        {
+          value0: name
+        }
+      )
+    : translate(
+        'auto.components.settings.AccountsPane.accountScopeRemoteServerUnnamed',
+        'Remote server'
+      )
 }
 
-function providerHostScopeLabel(target: RuntimeClientTarget): string {
+function providerHostScopeLabel(target: RuntimeClientTarget, serverName: string | null): string {
   return target.kind === 'environment'
-    ? remoteServerScopeLabel(target.environmentId)
+    ? remoteServerScopeLabel(serverName)
     : getLocalExecutionHostLabel()
 }
 
 /** Accounts-pane scope while a remote server owns the roster (#8186). */
 export function getRemoteAccountsPaneScope(serverName: string | null): ProviderHostScope {
-  const name = serverName?.trim()
   return {
-    // Why: the saved-server list is still empty on first paint, and the generic
-    // fallback is already a noun phrase — interpolating it would render
-    // "Remote server: the remote server".
-    label: name
-      ? remoteServerScopeLabel(name)
-      : translate(
-          'auto.components.settings.AccountsPane.accountScopeRemoteServerUnnamed',
-          'Remote server'
-        ),
+    label: remoteServerScopeLabel(serverName),
     description: translate(
       'auto.components.settings.AccountsPane.remoteScopeLocalAccountsKeptHostPicker',
       'Accounts managed on this desktop are unchanged. Choose this computer in the Host menu at the top of Settings to view them.'
@@ -45,11 +43,11 @@ export function getRemoteAccountsPaneScope(serverName: string | null): ProviderH
 }
 
 export function getProviderAccountScope(
-  settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null | undefined
+  target: RuntimeClientTarget,
+  serverName: string | null
 ): ProviderHostScope {
-  const target = defaultScopeHost(settings)
   return {
-    label: providerHostScopeLabel(target),
+    label: providerHostScopeLabel(target, serverName),
     description:
       target.kind === 'environment'
         ? translate(
@@ -65,10 +63,11 @@ export function getProviderAccountScope(
 
 export function getProviderRateLimitScope(
   target: RuntimeClientTarget,
+  serverName: string | null,
   providerLabel: string
 ): ProviderHostScope {
   return {
-    label: providerHostScopeLabel(target),
+    label: providerHostScopeLabel(target, serverName),
     description:
       target.kind === 'environment'
         ? translate(

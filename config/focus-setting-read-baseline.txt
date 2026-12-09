@@ -112,7 +112,6 @@
 3 src/renderer/src/components/settings/cli-source-control-integration-cards.tsx
 3 src/renderer/src/components/settings/jira-integration-card.tsx
 1 src/renderer/src/components/settings/linear-agent-skill-install-cta.tsx
-1 src/renderer/src/components/settings/provider-account-scope.ts
 1 src/renderer/src/components/settings/settings-persistence-test-fixture.ts
 2 src/renderer/src/components/settings/settings-setup-guide-progress.ts
 1 src/renderer/src/components/settings/source-control-preflight-card-status.ts
