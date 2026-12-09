@@ -2,115 +2,146 @@ import { createHash, generateKeyPairSync } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
-import { app, BrowserWindow, protocol, session, webFrameMain } from 'electron'
+import { setTimeout as delay } from 'node:timers/promises'
+import { app, BrowserWindow, protocol, session, type WebContents } from 'electron'
+import { BROWSER_EXTENSION_ACTION_CAPABILITY } from '../../../../shared/browser-extension-surfaces'
 import { applyBackgroundActivationPolicy } from '../../../window/foreground-activation-policy'
 import { BrowserExtensionProfile } from '../browser-extension-profile'
-import { observeExtensionNavigation } from './web-navigation'
+import { readContextMenuTarget } from './context-menus'
+import {
+  attachBrowserExtensionSurface,
+  claimBrowserExtensionSurface,
+  grantBrowserExtensionSurface
+} from '../browser-extension-surface-admission'
 import {
   EXTENSION_WORKER_CALL,
   EXTENSION_WORKER_CUSTOM_SCHEME,
-  EXTENSION_WORKER_SCHEME
+  EXTENSION_WORKER_SCHEME,
+  WORKER_EVENT_PROOF_PREFIX
 } from './worker-protocol'
 
 const root = __dirname
 const output = join(root, 'result.json')
 const reportPrefix = 'QUIRKY_WORKER_RESULT '
+const actionPreload = join(root, 'action-preload.cjs')
+const capabilityType = `typeof globalThis[${JSON.stringify(BROWSER_EXTENSION_ACTION_CAPABILITY)}]`
 
 protocol.registerSchemesAsPrivileged([EXTENSION_WORKER_CUSTOM_SCHEME])
 applyBackgroundActivationPolicy()
 // The fixture opens and destroys two independent hidden windows in sequence.
 app.on('window-all-closed', () => {})
 
-type FixtureIdentity = { publicKey: Buffer; id: string }
-
-function fixtureIdentity(): FixtureIdentity {
-  const { publicKey } = generateKeyPairSync('rsa', {
-    modulusLength: 2048,
-    publicKeyEncoding: { type: 'spki', format: 'der' },
-    privateKeyEncoding: { type: 'pkcs8', format: 'pem' }
-  })
-  const hex = createHash('sha256').update(publicKey).digest('hex').slice(0, 32)
-  return {
-    publicKey,
-    id: [...hex].map((digit) => String.fromCharCode(97 + Number.parseInt(digit, 16))).join('')
-  }
-}
-
-async function installTarget(
-  profile: BrowserExtensionProfile,
-  directory: string,
-  target: FixtureIdentity,
-  name: string
-): Promise<void> {
-  const metadata = { name, version: '1.0', permissions: [], hostPermissions: [] }
-  await mkdir(directory)
-  await writeFile(
-    join(directory, 'manifest.json'),
-    JSON.stringify({
-      manifest_version: 3,
-      key: target.publicKey.toString('base64'),
-      name: metadata.name,
-      version: metadata.version,
-      description: `${name} description`
+async function exerciseActionSurface(
+  page: WebContents,
+  extension: Electron.Extension,
+  partition: string
+) {
+  const host = new BrowserWindow({ show: false, webPreferences: { webviewTag: true } })
+  try {
+    const attached = Promise.withResolvers<WebContents>()
+    host.webContents.on('will-attach-webview', (event, prefs, params) => {
+      if (
+        !claimBrowserExtensionSurface({
+          host: host.webContents,
+          partition: prefs.partition ?? '',
+          url: params.src
+        })
+      ) {
+        event.preventDefault()
+        return
+      }
+      delete params.src
+      prefs.preload = actionPreload
+      prefs.sandbox = true
+      prefs.contextIsolation = true
     })
-  )
-  await profile.install(target.id, directory, metadata)
+    host.webContents.on('did-attach-webview', (_event, guest) => {
+      if (attachBrowserExtensionSurface(guest, () => ({ currentWindowId: null, tabs: [] }))) {
+        attached.resolve(guest)
+      }
+    })
+    await host.loadURL('data:text/html,<!doctype html><body></body>')
+    const ready = Promise.withResolvers<boolean>()
+    const surface = grantBrowserExtensionSurface({
+      host: host.webContents,
+      page,
+      extension,
+      partition,
+      url: `chrome-extension://${extension.id}/regular.html`,
+      onResult: ready.resolve
+    })
+    const wrongHost = claimBrowserExtensionSurface({ ...surface, host: page })
+    const wrongPartition = claimBrowserExtensionSurface({
+      ...surface,
+      host: host.webContents,
+      partition: 'persist:other-profile'
+    })
+    await host.webContents.executeJavaScript(`(() => {
+      const guest = document.createElement('webview');
+      guest.setAttribute('partition', ${JSON.stringify(surface.partition)});
+      guest.setAttribute('src', ${JSON.stringify(surface.url)});
+      document.body.appendChild(guest);
+    })()`)
+    if (!(await ready.promise)) {
+      throw new Error('The extension action grant did not load')
+    }
+    const guest = await attached.promise
+    const action: unknown = await guest.executeJavaScript(`(async () => {
+      const title = await chrome.action.getTitle();
+      const result = Promise.withResolvers();
+      chrome.action.getPopup(result.resolve);
+      const popup = await result.promise;
+      await chrome.action.setTitle({ title: 'Document title' });
+      return {title, popup, updated: await chrome.action.getTitle(),
+        shell: typeof window.api, node: typeof window.require};
+    })()`)
+    const reuse = claimBrowserExtensionSurface({ ...surface, host: host.webContents })
+    return { wrongHost, wrongPartition, reuse, action, sameSession: guest.session === page.session }
+  } finally {
+    host.destroy()
+  }
 }
 
 async function exercise(
   type: 'classic' | 'module',
   key: Buffer,
   id: string,
-  target: FixtureIdentity,
+  tabId: number,
   webOrigin: string
 ) {
   const origin = `chrome-extension://${id}`
-  const ses = session.fromPartition(`persist:worker-probe-${type}`)
-  const otherSession = session.fromPartition(`persist:worker-foreign-${type}`)
-  const profile = new BrowserExtensionProfile(
-    join(root, `profile-${type}`),
-    () => true,
-    () => ses
-  )
-  const otherProfile = new BrowserExtensionProfile(
-    join(root, `foreign-${type}`),
-    () => true,
-    () => otherSession
-  )
-  const page = new BrowserWindow({ show: false, webPreferences: { session: ses, sandbox: true } })
-  const local = new BrowserWindow({ show: false, webPreferences: { session: ses, sandbox: true } })
-  const foreign = new BrowserWindow({
-    show: false,
-    webPreferences: { session: otherSession, sandbox: true }
-  })
-  const guest = page.webContents
-  await Promise.all([page.loadURL(`${webOrigin}/initial`), foreign.loadURL(`${webOrigin}/foreign`)])
-  const localPath = join(root, 'private.html')
-  await writeFile(localPath, '<html lang="de"><title>Private local document</title></html>')
-  await local.loadFile(localPath)
-  observeExtensionNavigation(
-    guest,
-    (process, routing) => webFrameMain.fromId(process, routing),
-    (event) => profile.deliverNavigation(guest, event)
-  )
+  const partition = `persist:worker-probe-${type}`
+  const ses = session.fromPartition(partition)
   const directory = join(root, type)
   await mkdir(join(directory, 'scripts'), { recursive: true, mode: 0o700 })
   const report = Promise.withResolvers<unknown>()
+  const proofs: string[] = []
+  const protocolStatuses: number[] = []
+  const handleProtocol = ses.protocol.handle.bind(ses.protocol)
+  ses.protocol.handle = (scheme, handler) =>
+    handleProtocol(scheme, async (request) => {
+      const response = await handler(request)
+      protocolStatuses.push(response.status)
+      return response
+    })
+  const menuReady = Promise.withResolvers<void>()
   ses.serviceWorkers.on('console-message', (_event, details) => {
+    if (details.message.startsWith(WORKER_EVENT_PROOF_PREFIX)) {
+      proofs.push(`${details.source}: ${details.sourceUrl}`)
+    }
+    if (details.message === 'QUIRKY_MENU_READY') {
+      menuReady.resolve()
+    }
     if (details.message.startsWith(reportPrefix)) {
       const value: unknown = JSON.parse(details.message.slice(reportPrefix.length))
       report.resolve(value)
-    } else if (details.message === 'QUIRKY_WORKER_SAME_DOCUMENT') {
-      void guest.executeJavaScript(
-        `history.pushState({}, '', location.href); location.hash = 'fragment';`
-      )
     }
   })
   const metadata = {
     name: `Worker ${type}`,
     version: '1.0',
-    permissions: ['storage', 'nativeMessaging', 'webNavigation', 'management'],
-    hostPermissions: ['http://127.0.0.1/*']
+    permissions: ['storage', 'contextMenus', 'nativeMessaging'],
+    hostPermissions: ['https://example.test/*']
   }
   await writeFile(
     join(directory, 'manifest.json'),
@@ -121,6 +152,13 @@ async function exercise(
       key: key.toString('base64'),
       permissions: metadata.permissions,
       host_permissions: metadata.hostPermissions,
+      action: { default_title: 'Manifest title', default_popup: '/regular.html' },
+      commands: {
+        toggle: {
+          suggested_key: { default: 'Alt+Shift+Period', mac: 'Option+Shift+Period' },
+          description: 'Toggle page mode'
+        }
+      },
       background: {
         service_worker: 'scripts/background.js',
         ...(type === 'module' ? { type } : {})
@@ -144,6 +182,24 @@ async function exercise(
         : 'importScripts("./dependency.js");'
     }
   (async () => {
+    const command = Promise.withResolvers();
+    chrome.commands.onCommand.addListener((name, tab) => command.resolve({ name, tab }));
+    const click = Promise.withResolvers();
+    chrome.contextMenus.onClicked.addListener((info, tab) => click.resolve({ info, tab }));
+    const menu = Promise.withResolvers();
+    let returnedId;
+    chrome.runtime.onInstalled.addListener(({ reason }) => {
+      if (reason !== 'install') return;
+      returnedId = chrome.contextMenus.create({
+        id: 'selection', type: 'checkbox', title: 'Find %s', contexts: ['selection'],
+        documentUrlPatterns: ['https://example.test/*']
+      }, () => {
+        const error = chrome.runtime.lastError?.message;
+        if (error) menu.reject(new Error(error));
+        else { console.log('QUIRKY_MENU_READY'); menu.resolve(); }
+      });
+    });
+    await menu.promise;
     const manifest = chrome.runtime.getManifest();
     const defaults = { nested: [fixtureDependency] };
     const callback = Promise.withResolvers();
@@ -153,69 +209,8 @@ async function exercise(
     const tabs = await chrome.tabs.query({active: true, currentWindow: true});
     const invalid = Promise.withResolvers();
     chrome.tabs.get(999, () => invalid.resolve(chrome.runtime.lastError?.message));
-    const tabId = ${guest.id};
-    const foreignId = ${foreign.webContents.id};
-    const localId = ${local.webContents.id};
-    const targetId = ${JSON.stringify(target.id)};
-    const nav = chrome.webNavigation;
-    const failure = (promise) => promise.then(() => null, (error) => error.message);
-    const waitFor = (event, filter) => {
-      const deferred = Promise.withResolvers();
-      const listener = (details) => {
-        if (details.tabId === tabId && details.frameId === 0) {
-          event.removeListener(listener);
-          deferred.resolve(details);
-        }
-      };
-      event.addListener(listener, {url: [filter]});
-      return deferred.promise;
-    };
-    const frames = await nav.getAllFrames({tabId});
-    const main = frames.find((frame) => frame.frameId === 0);
-    const child = frames.find((frame) => frame.frameId !== 0);
-    const childById = await nav.getFrame({tabId, frameId: child.frameId});
-    const childByDocument = await nav.getFrame({documentId: child.documentId});
-    const wrongTab = await nav.getFrame({tabId: foreignId, documentId: child.documentId});
-    const fileFrames = await nav.getAllFrames({tabId: localId});
-    const foreignFrames = await nav.getAllFrames({tabId: foreignId});
-    const fileLanguage = await failure(chrome.tabs.detectLanguage(localId));
-    const invalidUpdate = await failure(chrome.tabs.update(tabId, {url: 'javascript:document.title="Unsafe"'}));
-    const foreignUpdate = await failure(chrome.tabs.update(foreignId, {muted: true}));
-    const wrongHistory = await failure(chrome.tabs.goBack(tabId));
-    const language = await chrome.tabs.detectLanguage(tabId);
-    let wrongFilterEvents = 0;
-    const wrongFilter = () => wrongFilterEvents++;
-    nav.onCompleted.addListener(wrongFilter, {url: [{hostEquals: 'never.test'}]});
-    const before = waitFor(nav.onBeforeNavigate, {pathEquals: '/navigate'});
-    const committed = waitFor(nav.onCommitted, {pathEquals: '/navigate'});
-    const dom = waitFor(nav.onDOMContentLoaded, {pathEquals: '/navigate'});
-    const done = waitFor(nav.onCompleted, {originAndPathMatches: '^http://127[.]0[.]0[.]1:[0-9]+/navigate$'});
-    await chrome.tabs.update(undefined, {url: ${JSON.stringify(`${webOrigin}/navigate`)}, muted: true, selected: true});
-    const [started, navigated, domReady, complete] = await Promise.all([before, committed, dom, done]);
-    const staleDocument = await nav.getFrame({documentId: main.documentId});
-    const muted = (await chrome.tabs.get(tabId)).mutedInfo.muted;
-    const back = waitFor(nav.onCompleted, {pathEquals: '/initial'});
-    await chrome.tabs.goBack(tabId);
-    await back;
-    const forward = waitFor(nav.onCompleted, {pathEquals: '/navigate'});
-    await chrome.tabs.goForward();
-    await forward;
-    const reload = waitFor(nav.onCompleted, {pathEquals: '/navigate'});
-    await chrome.tabs.reload(undefined, {bypassCache: true});
-    const reloaded = await reload;
-    const history = waitFor(nav.onHistoryStateUpdated, {pathEquals: '/navigate'});
-    const fragment = waitFor(nav.onReferenceFragmentUpdated, {pathEquals: '/navigate'});
-    console.log('QUIRKY_WORKER_SAME_DOCUMENT');
-    const [sameUrl, fragmentUrl] = await Promise.all([history, fragment]);
-    nav.onCompleted.removeListener(wrongFilter);
-
-    const self = await chrome.management.getSelf();
-    const managed = await chrome.management.get(targetId);
-    await chrome.management.setEnabled(targetId, false);
-    const all = await chrome.management.getAll();
-    const enableRefused = await failure(chrome.management.setEnabled(targetId, true));
-    const selfDisableRefused = await failure(chrome.management.setEnabled(self.id, false));
-    const uninstallRefused = await failure(chrome.management.uninstallSelf({showConfirmDialog: false}));
+    const actionTitle = await chrome.action.getTitle();
+    await chrome.action.setTitle({title: 'Worker title', tabId: null});
     console.log(${JSON.stringify(reportPrefix)} + JSON.stringify({
       workerUrl: location.href,
       workerManifestPath: manifest.background.service_worker,
@@ -226,34 +221,36 @@ async function exercise(
       current: (await chrome.tabs.getCurrent()) ?? null,
       invalid: await invalid.promise,
       lastErrorCleared: chrome.runtime.lastError === undefined,
+      actionTitle,
       shellPreload: typeof globalThis.api,
-      node: typeof globalThis.require,
-      navigation: {
-        main, child, childById, childByDocument, wrongTab, fileFrames, foreignFrames,
-        started, navigated, domReady, complete, staleDocument, reloaded, sameUrl, fragmentUrl, wrongFilterEvents
-      },
-      operations: { muted, language, fileLanguage, invalidUpdate, foreignUpdate, wrongHistory },
-      management: { self, managed, all, enableRefused, selfDisableRefused, uninstallRefused }
+      commands: await chrome.commands.getAll(),
+      returnedId,
+      command: await command.promise,
+      click: await click.promise,
+      node: typeof globalThis.require
     }));
   })().catch((error) => console.log(${JSON.stringify(reportPrefix)} + JSON.stringify({ error: String(error.stack || error) })));`
   )
-  const tabs = [page, local].map((window, index) => ({
-    id: window.webContents.id,
-    windowId: page.id,
-    index,
-    active: index === 0,
-    status: 'complete' as const,
-    audible: false,
-    get muted() {
-      return window.webContents.isAudioMuted()
-    },
-    contents: window.webContents,
-    guest: window.webContents
+  const profile = new BrowserExtensionProfile(
+    join(root, `profile-${type}`),
+    () => true,
+    () => ses
+  )
+  await profile.prepare(ses, () => ({
+    currentWindowId: 3,
+    tabs: [
+      {
+        id: tabId,
+        windowId: 3,
+        index: 0,
+        active: true,
+        status: 'complete',
+        audible: false,
+        muted: false,
+        contents: { getURL: () => `https://example.test/${type}`, getTitle: () => type }
+      }
+    ]
   }))
-  await profile.prepare(ses, () => ({ currentWindowId: page.id, tabs }))
-  await otherProfile.prepare(otherSession, () => ({ currentWindowId: null, tabs: [] }))
-  await installTarget(profile, join(root, `${type}-target`), target, 'Managed target')
-  await installTarget(otherProfile, join(root, `${type}-foreign-target`), target, 'Foreign target')
   await profile.install(id, directory, metadata)
   const extension = ses.extensions.getExtension(id)
   if (!extension) {
@@ -261,8 +258,69 @@ async function exercise(
       `Chromium did not load ${type} extension: ${JSON.stringify(await profile.list())}`
     )
   }
+  const api = profile.apiForRuntime(ses)
+  if (!api) {
+    throw new Error('Extension API host is not available')
+  }
+  const target = readContextMenuTarget(
+    {
+      frameURL: '',
+      linkURL: '',
+      srcURL: '',
+      mediaType: 'none',
+      formControlType: 'none',
+      selectionText: 'selected words',
+      isEditable: false
+    },
+    `https://example.test/${type}`,
+    0
+  )
+  if (!target) {
+    throw new Error('Fixture context is not eligible')
+  }
+  const deadline = Date.now() + 4_000
+  let sent = false
+  const input = {
+    type: 'keyDown',
+    key: '˘',
+    code: 'Period',
+    alt: true,
+    shift: true,
+    control: false,
+    meta: false,
+    isAutoRepeat: false,
+    isComposing: false,
+    location: 0,
+    modifiers: []
+  }
+  while (Date.now() < deadline) {
+    if (api.command(tabId, input)?.kind === 'event') {
+      sent = true
+      break
+    }
+    await delay(10)
+  }
+  if (!sent) {
+    throw new Error(
+      `Command event stream missing (${proofs.join(', ')}); requests ${protocolStatuses.join(', ')}; workers ${JSON.stringify(ses.serviceWorkers.getAllRunning())}`
+    )
+  }
+  await Promise.race([
+    menuReady.promise,
+    delay(2_000).then(() => {
+      throw new Error('Context menu was not registered')
+    })
+  ])
+  const [group] = api.contextMenus(tabId, target)
+  if (group?.rows[0]?.title !== 'Find selected words') {
+    throw new Error('Extension selection menu missing')
+  }
+  group.click(group.rows[0])
   const result = await report.promise
-  const window = new BrowserWindow({ show: false, webPreferences: { session: ses, sandbox: true } })
+  const window = new BrowserWindow({
+    show: false,
+    webPreferences: { session: ses, sandbox: true, preload: actionPreload }
+  })
   try {
     const rewritten = await readFile(join(extension.path, 'scripts', 'background.js'), 'utf8')
     const shim = /\/(quirky-extension-[\da-f-]+)\/api\.js/.exec(rewritten)?.[0]
@@ -286,9 +344,22 @@ async function exercise(
       `fetch(${path}).then(r => r.ok, () => false)`
     )
     const allowed: unknown = await window.webContents.executeJavaScript(fetchApi)
+    const ungranted: unknown = await window.webContents.executeJavaScript(
+      `chrome.action.getTitle().then(() => false, () => true)`
+    )
+    const actionSurface = await exerciseActionSurface(window.webContents, extension, partition)
+    const forged = JSON.stringify({
+      token,
+      method: 'events.open',
+      args: [{ nonce: 'f'.repeat(64), events: ['commands.onCommand'] }]
+    })
+    const documentEvents: unknown = await window.webContents.executeJavaScript(
+      `fetch(${JSON.stringify(EXTENSION_WORKER_CALL)}, {method: 'POST', body: ${JSON.stringify(forged)}}).then(r => r.status)`
+    )
     await window.loadURL(`${origin}/sandbox.html`)
     const opaque: unknown = await window.webContents.executeJavaScript(`(async () => ({
       origin: self.origin,
+      capability: ${capabilityType},
       result: await ${fetchApi}
     }))()`)
     await window.loadURL(webOrigin)
@@ -299,45 +370,40 @@ async function exercise(
       `fetch(${path}).then(r => r.ok, () => false)`
     )
     const externalApi: unknown = await window.webContents.executeJavaScript(fetchApi)
+    const externalCapability: unknown = await window.webContents.executeJavaScript(capabilityType)
     return {
       result,
-      tabId: guest.id,
-      targetId: target.id,
-      foreignUnchanged:
-        foreign.webContents.getURL() === `${webOrigin}/foreign` &&
-        !foreign.webContents.isAudioMuted() &&
-        otherSession.extensions.getExtension(target.id)?.name === 'Foreign target',
       extensionCanReadShim,
       allowed,
+      documentEvents,
       externalCanReadPublic,
       externalCanReadShim,
       externalApi,
+      externalCapability,
+      actionSurface,
+      ungranted,
       opaque,
-      hidden: [page, local, foreign, window].every((surface) => !surface.isVisible())
+      hidden: !window.isVisible()
     }
   } finally {
     window.destroy()
-    page.destroy()
-    local.destroy()
-    foreign.destroy()
-    await otherProfile.retire()
     await profile.retire()
   }
 }
 
 async function run(): Promise<void> {
   await app.whenReady()
-  const { publicKey, id } = fixtureIdentity()
-  const target = fixtureIdentity()
-  const ready = Promise.withResolvers<void>()
-  const server = createServer((request, response) => {
-    response.setHeader('content-type', 'text/html')
-    response.end(
-      request.url === '/initial'
-        ? '<!doctype html><html lang="en-US"><title>Initial</title><iframe src="/child"></iframe>'
-        : '<!doctype html><html lang="fr"><title>Web</title>'
-    )
+  const { publicKey } = generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'der' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'der' }
   })
+  const hex = createHash('sha256').update(publicKey).digest('hex').slice(0, 32)
+  const id = [...hex].map((digit) => String.fromCharCode(97 + Number.parseInt(digit, 16))).join('')
+  const ready = Promise.withResolvers<void>()
+  const server = createServer((_request, response) =>
+    response.end('<!doctype html><title>Web</title>')
+  )
   server.once('error', ready.reject)
   server.listen(0, '127.0.0.1', ready.resolve)
   await ready.promise
@@ -346,13 +412,12 @@ async function run(): Promise<void> {
     throw new Error('Worker probe HTTP server did not bind')
   }
   const webOrigin = `http://127.0.0.1:${address.port}`
-  const classic = await exercise('classic', publicKey, id, target, webOrigin)
-  const module = await exercise('module', publicKey, id, target, webOrigin)
+  const classic = await exercise('classic', publicKey, id, 17, webOrigin)
+  const module = await exercise('module', publicKey, id, 18, webOrigin)
   await writeFile(
     output,
     JSON.stringify({
       id,
-      webOrigin,
       classic,
       module,
       defaultHandler: session.defaultSession.protocol.isProtocolHandled(EXTENSION_WORKER_SCHEME)

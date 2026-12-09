@@ -30,7 +30,9 @@ import { QUIRKYD_WSL_HOST_ENV } from '../../ipc/wsl-guest-windows-drive-path'
 import {
   assertPosixQuirkydHost as assertPosixHost,
   QUIRKYD_LOG_FILENAME,
+  QUIRKYD_LAUNCH_MACHINE_COMMAND,
   QUIRKYD_PID_FILENAME,
+  QUIRKYD_PID_MACHINE_FILENAME,
   QUIRKYD_READINESS_FILENAME,
   QUIRKYD_READINESS_MAX_BYTES,
   posixProcessAliveShellFunction
@@ -85,6 +87,9 @@ export type QuirkydLaunchDetach = 'nohup' | 'setsid'
 
 const QUIRKYD_SETSID_PID_WAIT_TRIES = 100
 
+/** Halving V8's 16 MB semi-spaces saves ~30 MB idle RSS; a CLI flag because the heap cannot be resized later. */
+export const QUIRKYD_RUNTIME_V8_FLAGS = '--max-semi-space-size=8'
+
 /**
  * Launch the candidate detached and echo its PID.
  *
@@ -105,7 +110,8 @@ export function quirkydLaunchCommand(
   const readiness = quotePosixShell(QUIRKYD_READINESS_FILENAME)
   const log = quotePosixShell(QUIRKYD_LOG_FILENAME)
   // Absolute: a nohup launch backgrounds the whole list, `cd` included, then writes this outside it.
-  const pidFile = quotePosixShell(joinRemotePath(host, spec.remoteInstallDir, QUIRKYD_PID_FILENAME))
+  // Named once: the path is long, and every byte counts against the sent-command budget.
+  const pidFile = '"$quirkyd_pid"'
   // Absolute: liveness matches the runtime's args against this path.
   const entry = quotePosixShell(
     joinRemotePath(host, spec.remoteInstallDir, QUIRKYD_LAUNCHER_FILENAME)
@@ -124,6 +130,9 @@ export function quirkydLaunchCommand(
     ...quirkydManagedLaunchEnv(spec).map(([name, value]) => `${name}=${quotePosixShell(value)}`)
   ]
   return [
+    `quirkyd_pid=${quotePosixShell(joinRemotePath(host, spec.remoteInstallDir, QUIRKYD_PID_FILENAME))};`,
+    // In the launching shell, so on the launched process's machine; empty where there is no boot id.
+    `{ ${QUIRKYD_LAUNCH_MACHINE_COMMAND};}>"$quirkyd_pid${QUIRKYD_PID_MACHINE_FILENAME.slice(QUIRKYD_PID_FILENAME.length)}" 2>/dev/null;`,
     ...(recordSession ? [captureQuirkydLaunchSshSessionCommand()] : []),
     // The daemon gets this back: the git, terminals and agents it spawns create the user's files.
     'quirkyd_login_umask=$(umask);',
@@ -131,6 +140,8 @@ export function quirkydLaunchCommand(
     // so every file this launch creates must be owner-only from birth. Why `;`: a nohup launch
     // backgrounds the `&&` list below, and the PID file is written outside it.
     'umask 077;',
+    // not in the && chain: nohup backgrounds that whole chain, where this would race the PID write
+    `rm -f ${pidFile};`,
     // Best effort: directories and files an earlier build left 0755/0644 keep their old modes.
     `{ chmod 700 ${privateDirs.map(quotePosixShell).join(' ')} 2>/dev/null || :; } &&`,
     `cd ${dir} &&`,
@@ -143,7 +154,6 @@ export function quirkydLaunchCommand(
     `{ chmod 600 ${pidFile} ${log} 2>/dev/null || :; } &&`,
     // A stop request the previous process never consumed must not stop this one.
     `rm -f ${quotePosixShell(QUIRKYD_STOP_REQUEST_FILENAME)} &&`,
-    ...(detach === 'setsid' ? [`rm -f ${pidFile} &&`] : []),
     ...(detach === 'setsid'
       ? setsidLaunchTail(entry, spec, readiness, log, pidFile, launchEnv, hostEnv)
       : [
@@ -152,7 +162,7 @@ export function quirkydLaunchCommand(
           ...launchEnv,
           // Keep $! equal to the runtime PID rather than a waiting shell's PID.
           // Older clients identify the live PID by quirkyd.js; the pinned launcher loads the body in-place.
-          `exec nohup "$quirkyd_runtime" ${entry}`,
+          `exec nohup "$quirkyd_runtime" ${QUIRKYD_RUNTIME_V8_FLAGS} ${entry}`,
           `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)};`,
           `} > ${readiness} 2>> ${log} < /dev/null &`,
           `echo $! > ${pidFile} &&`,
@@ -188,7 +198,7 @@ function setsidLaunchTail(
     // The PID file is written under 077 before the daemon gets the login umask back.
     `sh -c 'echo $$ > "$1" && umask "$2" && shift 2 && exec "$@"' quirkyd-launch ${pidFile}`,
     '"$quirkyd_login_umask"',
-    `"$quirkyd_runtime" ${entry}`,
+    `"$quirkyd_runtime" ${QUIRKYD_RUNTIME_V8_FLAGS} ${entry}`,
     `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)}`,
     `> ${readiness} 2>> ${log} < /dev/null &&`,
     `quirkyd_wait=0; while [ ! -s ${pidFile} ] && [ "$quirkyd_wait" -lt ${QUIRKYD_SETSID_PID_WAIT_TRIES} ];`,

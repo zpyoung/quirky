@@ -22,6 +22,9 @@ import {
 import { browserExtensionWorkerSource } from './worker-bindings'
 import { EXTENSION_WORKER_CALL, EXTENSION_WORKER_SCHEME } from './worker-protocol'
 
+import { readExtensionCommands, type ExtensionCommand } from './commands'
+import { ExtensionContextMenus } from './context-menus'
+
 const manifestSchema = z.looseObject({
   manifest_version: z.union([z.literal(2), z.literal(3)]),
   background: z
@@ -31,7 +34,9 @@ const manifestSchema = z.looseObject({
   optional_permissions: z.array(z.string()).optional(),
   host_permissions: z.array(z.string()).optional(),
   content_security_policy: z.unknown().optional(),
-  web_accessible_resources: z.unknown().optional()
+  web_accessible_resources: z.unknown().optional(),
+  commands: z.unknown().optional(),
+  action: z.looseObject({ default_popup: z.string().optional() }).optional()
 })
 const resourceSchema = z.array(z.looseObject({ resources: z.array(z.string()) }))
 
@@ -41,6 +46,12 @@ export type WorkerGrant = {
   token: string
   permissions: ReadonlySet<string>
   hosts: readonly ExtensionUrlMatch[]
+  scriptPath: string
+  shimPath: string
+  commands?: ExtensionCommand[]
+  action?: { default_popup?: string }
+  menus?: ExtensionContextMenus
+  installation?: { marker: string; pending?: Promise<void> }
 }
 export type PreparedExtensionLoad = { path: string; temporary: boolean; worker?: WorkerGrant }
 
@@ -170,7 +181,8 @@ async function restrictPublicResources(manifest: Manifest, folder: string): Prom
 /** The signed package stays untouched; every Electron load gets a distinct worker and credential. */
 export async function prepareExtensionLoad(
   source: string,
-  runtimeRoot: string
+  runtimeRoot: string,
+  stateFile?: string
 ): Promise<PreparedExtensionLoad> {
   const manifest = manifestSchema.parse(
     JSON.parse(await readFile(join(source, 'manifest.json'), 'utf8'))
@@ -222,7 +234,20 @@ export async function prepareExtensionLoad(
       const pattern = compileExtensionUrlPattern(host, 'host')
       return pattern ? [pattern] : []
     })
-    const worker: WorkerGrant = { path, token, permissions, hosts }
+    const worker: WorkerGrant = {
+      path,
+      token,
+      permissions,
+      hosts,
+      scriptPath,
+      shimPath: shim.slice(1),
+      commands: readExtensionCommands(manifest.commands, manifest.action !== undefined),
+      action: manifest.action,
+      installation: stateFile ? { marker: `${stateFile}.installed` } : undefined,
+      ...(permissions.has('contextMenus')
+        ? { menus: await ExtensionContextMenus.open(stateFile) }
+        : {})
+    }
     await writeFile(
       join(privateRoot, 'api.js'),
       browserExtensionWorkerSource({
@@ -230,7 +255,10 @@ export async function prepareExtensionLoad(
         token,
         storage: permissions.has('storage'),
         management: permissions.has('management'),
-        webNavigation: permissions.has('webNavigation')
+        webNavigation: permissions.has('webNavigation'),
+        cookies: permissions.has('cookies'),
+        contextMenus: permissions.has('contextMenus'),
+        action: manifest.action !== undefined
       }),
       { flag: 'wx', mode: 0o600 }
     )

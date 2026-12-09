@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SshManagedServerUpdateNote } from '../../../shared/ssh-types'
 import { sshConnectFailureText, sshHostServerStatusLine } from './ssh-host-server-status-copy'
 
@@ -295,6 +295,71 @@ describe('SSH host server status line', () => {
     }
     expect(sshConnectFailureText(state, 'raw')).toContain('install an older version of Quirky')
     expect(sshConnectFailureText(undefined, 'raw')).toBe('raw')
+  })
+
+  it('names what refuses the move, in the status line and the connect toast', () => {
+    const detail =
+      'This host’s Quirky server already holds different saved state for something this desktop is moving, so nothing was moved and this desktop keeps its projects. Retrying won’t clear it. (quirkyd_migration_client_state_conflict:ui:workspaceHostScope)'
+    const state = {
+      managedServer: { kind: 'relay' as const, reason: 'refused' as const, detail }
+    }
+    const line = sshHostServerStatusLine(plain, state)
+    expect(line).toMatchObject({ tone: 'destructive', detail })
+    expect(line?.text).toContain('workspaceHostScope')
+    expect(line?.text).not.toContain('something on the host stops the move')
+    expect(sshConnectFailureText(state, 'raw')).toContain('already holds different saved state')
+  })
+
+  it('caps a long refusal in the Settings row, but not where there is no Details', () => {
+    const detail = `This SSH host cannot move yet: ${'saved tabs and panes (a); '.repeat(60)}then connect again.`
+    const state = { managedServer: { kind: 'relay' as const, reason: 'refused' as const, detail } }
+    const line = sshHostServerStatusLine(plain, state)
+    expect(line?.detail).toBe(detail)
+    expect(line?.text.length).toBeLessThan(400)
+    expect(line?.text).toContain('This SSH host cannot move yet')
+    expect(sshConnectFailureText(state, 'raw')).toContain('then connect again.')
+  })
+
+  it('says what stays on this computer when Move anyway clears the refusal', () => {
+    const state = {
+      managedServer: {
+        kind: 'relay' as const,
+        reason: 'refused' as const,
+        canLeaveBehind: true as const,
+        detail: 'This SSH host cannot move yet: automations (1), automation runs (4).'
+      }
+    }
+    const line = sshHostServerStatusLine(plain, state)
+    expect(line).toMatchObject({ tone: 'warning' })
+    expect(line?.text).toBe(
+      'Some saved items for this host can’t move to its Quirky server: automations (1), automation runs (4). Move anyway connects the host and keeps them on this computer.'
+    )
+    expect(sshConnectFailureText(state, 'raw')).toBe(line?.text)
+  })
+
+  it('keeps main’s reason on a web client, which can’t move the host', () => {
+    vi.stubGlobal('window', { __QUIRKY_WEB_CLIENT__: true })
+    try {
+      const line = sshHostServerStatusLine(plain, {
+        managedServer: {
+          kind: 'relay',
+          reason: 'refused',
+          canLeaveBehind: true,
+          detail: 'This SSH host cannot move yet: automations (1).'
+        }
+      })
+      expect(line?.text).toBe(
+        'Quirky isn’t set up on this host yet. This SSH host cannot move yet: automations (1).'
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps the plain refusal line when main named no reason', () => {
+    expect(
+      sshHostServerStatusLine(plain, { managedServer: { kind: 'relay', reason: 'refused' } })?.text
+    ).toContain('Quirky isn’t set up on this host yet')
   })
 
   it('says a host an older Quirky changed is blocked until moved, not served by the relay', () => {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
   attachMainWindowServicesMock,
+  holdLaunchReconnectOptOutsMock,
   initTccPromptNoticeMock,
   preserveAgentAuthBeforeRestartMock,
   registerCoreHandlersMock,
@@ -11,10 +12,12 @@ const {
   const store = {
     flushPendingOrThrowAsync: vi.fn(async () => {}),
     writeLatestProfileStateJsonExportAsync: vi.fn(async () => {}),
-    getSettings: vi.fn(() => ({}))
+    getSettings: vi.fn(() => ({})),
+    getSshTargets: vi.fn(() => [{ id: 'ssh-1', reconnectOnLaunch: false }])
   }
   return {
     attachMainWindowServicesMock: vi.fn(),
+    holdLaunchReconnectOptOutsMock: vi.fn(),
     initTccPromptNoticeMock: vi.fn(),
     preserveAgentAuthBeforeRestartMock: vi.fn(() => Promise.resolve()),
     registerCoreHandlersMock: vi.fn(),
@@ -48,6 +51,9 @@ const {
 
 vi.mock('../ipc/register-core-handlers/register-core-handlers', () => ({
   registerCoreHandlers: registerCoreHandlersMock
+}))
+vi.mock('../ipc/ssh/ssh-host-user-disconnect', () => ({
+  holdLaunchReconnectOptOuts: holdLaunchReconnectOptOutsMock
 }))
 vi.mock('../window/attach-main-window-services', () => ({
   attachMainWindowServices: attachMainWindowServicesMock
@@ -122,4 +128,22 @@ describe('main window profile-state update preparation', () => {
       expect(options).toHaveProperty('onBeforeUpdateQuitFailure', 'abort')
     }
   )
+})
+
+describe('main window launch reconnect opt-outs', () => {
+  it('holds opted-out SSH hosts before core handlers start server status probes', () => {
+    vi.clearAllMocks()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mocked BrowserWindow only needs webContents for this composition-root wiring test.
+    attachMainWindowCoreServices({ webContents: { id: 17 } } as never, {
+      markExpectedRendererReload: vi.fn(),
+      recordRendererReload: vi.fn()
+    })
+
+    expect(holdLaunchReconnectOptOutsMock).toHaveBeenCalledWith([
+      { id: 'ssh-1', reconnectOnLaunch: false }
+    ])
+    expect(holdLaunchReconnectOptOutsMock.mock.invocationCallOrder[0]).toBeLessThan(
+      registerCoreHandlersMock.mock.invocationCallOrder[0]
+    )
+  })
 })

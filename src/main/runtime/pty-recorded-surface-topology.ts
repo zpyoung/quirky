@@ -11,6 +11,7 @@ import { parsePaneKey } from '../../shared/stable-pane-id'
 
 export type RecordedPtySurface = {
   ptyId: string
+  worktreeInferredFromCwd?: true
   tabId: string | null
   paneKey: string | null
   /** Value of `graphSequence` when this surface was last written. */
@@ -55,6 +56,8 @@ export function recordPtySurface(
   paneKey: string,
   graphSequence: number
 ): void {
+  // Why: a pane is a binding, so worktree stops and sleep act on it even if a cwd guess filed it.
+  delete pty.worktreeInferredFromCwd
   pty.tabId = tabId
   recordPtySurfaceClaim(pty, paneKey, graphSequence)
 }

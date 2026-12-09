@@ -22,6 +22,9 @@ import { verifyRuntimePairingIdentity } from '../../runtime/runtime-environment-
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { quirkydBoundPort } from './quirkyd-managed-bound-port'
 import { tunneledQuirkydPairingCode } from '../../ssh/quirkyd-tunneled-pairing'
+import { QuirkydManagedPairingRepairFailedError } from './quirkyd-managed-pairing-repair-failure'
+import { quotePosixShellUnlessPlain } from '../../../shared/shell-argument-quoting'
+import { RUNTIME_SERVER_REPLACED_STATUS_CODE } from '../../../shared/runtime-host-status'
 
 /**
  * `unreachable` means nothing answered; it is never evidence about which server holds the port.
@@ -33,15 +36,56 @@ export type QuirkydTunnelIdentity =
 
 export const QUIRKYD_IDENTITY_MISMATCH_CODE = 'quirkyd_identity_mismatch'
 
+/** `foreign-port`: another process answered; `replaced-server`: the host's own slot serves another key. */
+export type QuirkydIdentityMismatchKind = 'foreign-port' | 'replaced-server'
+
 export class QuirkydManagedIdentityError extends Error {
   readonly code = QUIRKYD_IDENTITY_MISMATCH_CODE
-  constructor(remotePort: number, detail: string) {
-    super(
-      `${QUIRKYD_IDENTITY_MISMATCH_CODE}: the server on remote port ${remotePort} is not this ` +
-        `host’s Quirky server (another Quirky may be using that port): ${detail}`
-    )
+  private constructor(
+    readonly kind: QuirkydIdentityMismatchKind,
+    explanation: string,
+    detail: string
+  ) {
+    super(`${QUIRKYD_IDENTITY_MISMATCH_CODE}: ${explanation}: ${detail}`)
     this.name = 'QuirkydManagedIdentityError'
   }
+
+  static foreignPort(remotePort: number, detail: string): QuirkydManagedIdentityError {
+    return new QuirkydManagedIdentityError(
+      'foreign-port',
+      `the server on remote port ${remotePort} is not this host’s Quirky server ` +
+        '(another Quirky may be using that port)',
+      detail
+    )
+  }
+
+  /** SSH access alone can't re-pin a different server key, so only the user can re-pair. */
+  static replacedServer(
+    environment: { id: string; name: string },
+    detail: string
+  ): QuirkydManagedIdentityError {
+    const environmentName = environment.name
+    // a name is free text, so pasting it into a shell could expand or pick another server
+    const selector = quotePosixShellUnlessPlain(environment.id)
+    return new QuirkydManagedIdentityError(
+      'replaced-server',
+      `${environmentName} is not the Quirky server this desktop paired with (Quirky now connects ` +
+        'to the host as a different SSH user, or the server was reinstalled), so reconnecting ' +
+        `won’t restore access. To pair with the host’s current server, open the ⋯ menu on ` +
+        `${environmentName} in Settings › Remote Quirky Servers and choose Forget… (or run ` +
+        `\`quirky environment forget --environment ${selector} --yes\`), then click ` +
+        'Connect on the SSH host',
+      detail
+    )
+  }
+}
+
+/** Status code of a refusal automatic retries can't clear (the pairing must change); null otherwise. */
+export function managedQuirkydRefusalNeedingUserCode(error: unknown): string | null {
+  if (error instanceof QuirkydManagedIdentityError && error.kind === 'replaced-server') {
+    return RUNTIME_SERVER_REPLACED_STATUS_CODE
+  }
+  return error instanceof QuirkydManagedPairingRepairFailedError ? 'unauthorized' : null
 }
 
 export const QUIRKYD_PAIRING_REJECTED_CODE = 'quirkyd_pairing_rejected'
@@ -66,7 +110,7 @@ export function quirkydIdentityRefusal(
 ): Error {
   return identity.verdict === 'unpaired'
     ? new QuirkydManagedPairingRejectedError(identity.detail)
-    : new QuirkydManagedIdentityError(remotePort, identity.detail)
+    : QuirkydManagedIdentityError.foreignPort(remotePort, identity.detail)
 }
 
 // Why 4001/4003: a runtime that rejects our keys closes the socket rather than replying.

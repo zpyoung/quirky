@@ -62,6 +62,7 @@ let zoomPage = vi.fn(async (): Promise<BrowserPageSiteDisplay | null> => null)
 let proceedCertificate = vi.fn(async () => ({ ok: true as const }))
 let openUrl = vi.fn(async () => {})
 let writeClipboardText = vi.fn(async () => {})
+const selectExtensionContextMenuItem = vi.fn(async () => true)
 
 beforeEach(() => {
   Object.defineProperty(navigator, 'userAgent', { configurable: true, value: MAC_USER_AGENT })
@@ -88,6 +89,7 @@ beforeEach(() => {
     browser: {
       onContextMenuRequested: contextMenu.subscribe,
       onContextMenuDismissed: contextMenuDismissed.subscribe,
+      selectExtensionContextMenuItem,
       onPermissionDenied: permissionDenied.subscribe,
       openDevTools,
       copyImageAt,
@@ -114,6 +116,48 @@ afterEach(() => {
 })
 
 describe('ClientHostedBrowserPagePane chrome parity', () => {
+  it('selects a checkbox in an extension submenu using the issued page capability', () => {
+    renderPane()
+    const id = 'bd058957-ac6b-4c7e-9915-c5c5016d10fe'
+    act(() =>
+      contextMenu.emit(
+        contextMenuEvent({
+          extensionMenu: {
+            id,
+            rows: [
+              {
+                title: 'Example extension',
+                enabled: true,
+                type: 'normal',
+                checked: false,
+                children: [
+                  {
+                    title: 'Enabled',
+                    type: 'checkbox',
+                    checked: true,
+                    enabled: true,
+                    command: 0,
+                    children: []
+                  }
+                ]
+              }
+            ]
+          }
+        })
+      )
+    )
+    const submenu = screen.getByRole('menuitem', { name: 'Example extension' })
+    submenu.focus()
+    fireEvent.keyDown(submenu, { key: 'ArrowRight' })
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Enabled', checked: true }))
+    expect(selectExtensionContextMenuItem).toHaveBeenCalledWith({
+      browserPageId: 'page-a',
+      id,
+      command: 0
+    })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('opens the shared context menu for its own page and acts on the retained guest', () => {
     const { webview } = renderPane()
 

@@ -7,6 +7,7 @@ import {
   type TypeCyclableTab
 } from '@/components/terminal/tab-type-cycle'
 import { sanitizeRecentTabIds } from '../store/slices/tab-group-state'
+import { activateCycledTabOnOwner } from '@/lib/cycled-tab-owner-activation'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -100,6 +101,7 @@ export function activateCyclableTab(store: AppStoreState, next: TypeCyclableTab)
     }
     store.setActiveTabType('editor', worktreeId)
   }
+  activateCycledTabOnOwner(worktreeId, next)
 }
 
 /**
@@ -367,6 +369,7 @@ export function handleSwitchTerminalTab(direction: number): boolean {
   const { store, worktreeId, next } = resolved
   store.setActiveTab(next.id)
   store.setActiveTabType('terminal', worktreeId)
+  activateCycledTabOnOwner(worktreeId, next)
   return true
 }
 

@@ -16,6 +16,8 @@ import {
 import { QUIRKYD_EXIT_CONFIGURATION } from './quirkyd-configuration-exit'
 
 export type NativePreflightHooks = {
+  /** The slot's last launch on this unchanged host passed this probe (startup qualification). */
+  qualified?: boolean
   check?: () => NodePtyPreconditionVerdict
   toolchainHints?: (platform: NodeJS.Platform) => string[]
   warn?: (message: string) => void
@@ -31,6 +33,17 @@ export type NativePreflightHooks = {
  * sentence printed here.
  */
 export function runQuirkydNativePreflight(hooks: NativePreflightHooks = {}): boolean {
+  return runQuirkydNativePreflightVerdict(hooks) !== 'blocked'
+}
+
+/** As runQuirkydNativePreflight, reporting the verdict: only an 'ok' may qualify the slot. */
+export function runQuirkydNativePreflightVerdict(
+  hooks: NativePreflightHooks = {}
+): NodePtyPreconditionVerdict['status'] {
+  if (hooks.qualified) {
+    setRuntimeTerminalUnavailableCause(null)
+    return 'ok'
+  }
   const check = hooks.check ?? checkNodePtyPrecondition
   const warn = hooks.warn ?? ((message: string) => console.warn(message))
   const fail = hooks.fail ?? ((message: string) => console.error(message))
@@ -41,7 +54,7 @@ export function runQuirkydNativePreflight(hooks: NativePreflightHooks = {}): boo
     // Why clear rather than leave alone: a previous run in this process may have recorded
     // a cause, and status.get must not keep reporting a degradation that no longer holds.
     setRuntimeTerminalUnavailableCause(null)
-    return true
+    return 'ok'
   }
 
   const reason = verdict.reason ?? 'unknown'
@@ -55,12 +68,12 @@ export function runQuirkydNativePreflight(hooks: NativePreflightHooks = {}): boo
     const hints = (hooks.toolchainHints ?? probeLocalBuildToolchainHints)(verdict.abi.platform)
     fail(`quirkyd: ${formatNodePtyPreconditionReport(verdict, message, hints)}`)
     exit(QUIRKYD_EXIT_CONFIGURATION)
-    return false
+    return 'blocked'
   }
 
   // `degraded` and `unverifiable` both boot. The first is a proven spawn-time fault the
   // host can still serve around; the second established nothing, and refusing to boot on
   // an inconclusive probe would take down hosts that work.
   warn(`quirkyd: ${formatNodePtyPreconditionReport(verdict, message)}`)
-  return true
+  return verdict.status
 }

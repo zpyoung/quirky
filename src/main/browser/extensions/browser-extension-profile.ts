@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
@@ -13,6 +13,7 @@ import {
   ExtensionWorkerApiHost,
   type ExtensionProtocolSession
 } from './api-runtime/worker-api-host'
+import type { WorkerCookieStore } from './api-runtime/worker-cookie-store'
 import { prepareExtensionLoad, type PreparedExtensionLoad } from './api-runtime/worker-load'
 
 const IDLE_TIMEOUT_MS = 60_000
@@ -61,10 +62,11 @@ export class BrowserExtensionProfile {
     )
   }
 
-  prepare(
-    runtime: Runtime,
+  prepare<RuntimeSession extends Runtime>(
+    runtime: RuntimeSession,
     readTabs: () => ExtensionTabSnapshot,
     route?: RouteAdmission,
+    cookieStore?: (session: RuntimeSession) => WorkerCookieStore,
     lifecycle?: BrowserTabLifecycle
   ): Promise<void> {
     return this.enqueue(async () => {
@@ -91,6 +93,7 @@ export class BrowserExtensionProfile {
           runtime,
           () => this.isCurrentRuntime(runtime, state),
           readTabs,
+          cookieStore?.(runtime),
           {
             list: () => this.list(),
             disable: (id, authorized) => this.changeEnabled(id, false, authorized)
@@ -111,7 +114,12 @@ export class BrowserExtensionProfile {
   }
 
   deliverNavigation(guest: Electron.WebContents, event: NavigationEvent): void {
-    this.runtimes.get(guest.session)?.api.deliverNavigation(guest, event)
+    this.apiForRuntime(guest.session)?.deliverNavigation(guest, event)
+  }
+
+  apiForRuntime(runtime: Runtime): ExtensionWorkerApiHost | undefined {
+    const state = this.runtimes.get(runtime)
+    return state && this.isCurrentRuntime(runtime, state) ? state.api : undefined
   }
 
   async detach(runtime: Runtime): Promise<void> {
@@ -291,7 +299,14 @@ export class BrowserExtensionProfile {
         await mkdir(root, { recursive: true, mode: 0o700 })
         this.runtimeRootReady = true
       }
-      prepared = await prepareExtensionLoad(join(this.root, entry.directory), root)
+      const menuPartition = state.route
+        ? createHash('sha256').update(state.route.partition).digest('hex')
+        : 'primary'
+      prepared = await prepareExtensionLoad(
+        join(this.root, entry.directory),
+        root,
+        join(this.root, '.menus', entry.directory, `${menuPartition}.json`)
+      )
       if (!this.isCurrentRuntime(runtime, state)) {
         throw new Error('Browser extension profile was retired during preparation')
       }
@@ -317,6 +332,10 @@ export class BrowserExtensionProfile {
     } catch {
       state.api.revoke(entry.id)
       this.failures.add(entry.id)
+      await Promise.allSettled([
+        prepared?.worker?.installation?.pending,
+        prepared?.worker?.menus?.flush()
+      ])
       if (prepared?.temporary) {
         await rm(prepared.path, { recursive: true, force: true })
       }
@@ -339,6 +358,7 @@ export class BrowserExtensionProfile {
       runtime.extensions.removeExtension(id)
     }
     state.loads.delete(id)
+    await Promise.allSettled([load.worker?.installation?.pending, load.worker?.menus?.flush()])
     if (load.temporary) {
       await rm(load.path, { recursive: true, force: true })
     }
@@ -367,6 +387,7 @@ export class BrowserExtensionProfile {
       }
     }
     await rm(join(this.root, entry.directory), { recursive: true, force: true })
+    await rm(join(this.root, '.menus', entry.directory), { recursive: true, force: true })
     if (storageStillOpen) {
       return false
     }

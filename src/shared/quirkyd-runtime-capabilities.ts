@@ -1,5 +1,10 @@
 // Why: older hosts answer quirkyd.terminalCensus with method-not-found, so a client asks only when
 // this is advertised and otherwise treats the census as unverifiable, never as zero.
+// Why: older quirkyds reject `--reclaim-stale-lock` as an unknown argument; a client offers to run it
+// on a host only when this is advertised, and otherwise shows the manual instruction.
+export const QUIRKYD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY =
+  'quirkyd.stale-lock-reclaim.v1' as const
+
 export const QUIRKYD_TERMINAL_CENSUS_RUNTIME_CAPABILITY = 'quirkyd.terminal-census.v1' as const
 
 // Why: an older host answers quirkyd.migration.* with method-not-found; a client stages, commits or
@@ -27,6 +32,7 @@ export const QUIRKYD_MIGRATION_BLOB_CHANNEL_RUNTIME_CAPABILITY =
 export const HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY = 'accounts.host-launch-env.v1' as const
 
 export const QUIRKYD_RUNTIME_CAPABILITIES = [
+  QUIRKYD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY,
   QUIRKYD_TERMINAL_CENSUS_RUNTIME_CAPABILITY,
   QUIRKYD_MIGRATION_CATALOG_RUNTIME_CAPABILITY,
   QUIRKYD_MIGRATION_CATALOG_ABORT_BY_REFERENCE_RUNTIME_CAPABILITY,

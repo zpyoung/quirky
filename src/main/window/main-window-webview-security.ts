@@ -6,6 +6,7 @@ import { normalizeBrowserNavigationUrl } from '../../shared/browser-url'
 import { browserManager } from '../browser/browser-manager'
 import { trackBrowserGuestNativeTheme } from '../browser/browser-guest-native-theme'
 import { browserSessionRegistry } from '../browser/browser-session-registry'
+import { snapshotExtensionTabs } from '../browser/extensions/api-runtime/browser-tabs'
 import { retainBrowserExtensionGuest } from '../browser/extensions/browser-extension-sessions'
 import {
   attachBrowserExtensionSurface,
@@ -70,6 +71,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   // one only decides what a click on a link means, and it is pinned here so no renderer-supplied
   // value can reach a preview guest and no other attach path can acquire it.
   const docPreviewLinkPreload = join(__dirname, 'doc-preview-link-preload.js')
+  const extensionActionPreload = join(__dirname, 'browser-extension-action-preload.js')
   mainWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
     const src = typeof params.src === 'string' ? params.src : ''
     const normalizedSrc = normalizeBrowserNavigationUrl(src)
@@ -103,7 +105,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       delete params.src
       delete params.httpreferrer
       delete params.useragent
-      delete webPreferences.preload
+      webPreferences.preload = extensionActionPreload
       webPreferences.webviewTag = false
       webPreferences.nodeIntegrationInWorker = false
     } else {
@@ -136,7 +138,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
   })
 
   mainWindow.webContents.on('did-attach-webview', (_event, guest) => {
-    if (attachBrowserExtensionSurface(guest)) {
+    if (attachBrowserExtensionSurface(guest, snapshotExtensionTabs)) {
       return
     }
     if (isDocPreviewSession(guest.session)) {

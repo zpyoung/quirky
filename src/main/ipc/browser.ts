@@ -18,6 +18,7 @@ import { registerBrowserSessionProfileHandlers } from './browser-session-profile
 import { registerBrowserExtensionHandlers } from './browser-extension-ipc'
 import { recordExtensionTabActivation } from '../browser/extensions/api-runtime/browser-tabs'
 import { registerBrowserExtensionSurfaceHandlers } from './browser-extension-surface-ipc'
+import { registerBrowserExtensionContextMenuHandler } from './browser-extension-context-menu-ipc'
 import type { BrowserCertificateProceedResult } from '../../shared/browser-workspace-types'
 import {
   cancelBrowserWebAuthnAccountRequests,
@@ -277,4 +278,5 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
   registerBrowserSessionProfileHandlers()
   registerBrowserExtensionHandlers()
   registerBrowserExtensionSurfaceHandlers()
+  registerBrowserExtensionContextMenuHandler()
 }

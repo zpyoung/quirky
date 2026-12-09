@@ -11,7 +11,6 @@ import {
   assertTerminalArtifactContentUnchanged,
   assertTerminalFileGrantFresh,
   canonicalPathForArtifactComparison,
-  localTerminalArtifactRoots,
   readFileHandleBufferBounded
 } from './artifact-integrity'
 import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../../shared/binary-buffer'
@@ -19,7 +18,6 @@ import type {
   RuntimeFilePreviewResult,
   RuntimeFileReadChunkResult
 } from '../../../../shared/runtime-types'
-import { isPathInsideOrEqual } from '../../../../shared/cross-platform-path'
 import { FONT_FILE_MIME_TYPES } from '../../../../shared/font-file-extensions'
 import {
   assertFileReadRange,
@@ -129,20 +127,12 @@ export async function openLocalTerminalArtifactGrant(
 ): Promise<FileHandle> {
   await assertLocalTerminalArtifactPathStillCanonical(grant.absolutePath)
   try {
-    return await open(grant.absolutePath, flags | OPEN_NOFOLLOW)
+    // Why: a path swapped for a FIFO would otherwise block a host threadpool thread.
+    return await open(grant.absolutePath, flags | OPEN_NOFOLLOW | (constants.O_NONBLOCK ?? 0))
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ELOOP') {
       throw new Error('terminal_file_grant_stale')
     }
     throw error
   }
-}
-
-export async function resolveAllowedLocalTerminalArtifactPath(
-  absolutePath: string,
-  worktreePath: string
-): Promise<string | null> {
-  const roots = await localTerminalArtifactRoots(worktreePath)
-  const canonicalPath = await canonicalPathForArtifactComparison(absolutePath)
-  return roots.some((root) => isPathInsideOrEqual(root, canonicalPath)) ? canonicalPath : null
 }

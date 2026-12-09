@@ -1,13 +1,21 @@
-import { ipcMain, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron'
 import { z } from 'zod'
 import { CHROME_EXTENSION_ID_PATTERN } from '../../shared/browser-extensions'
 import {
+  BROWSER_EXTENSION_ACTIONS_CHANGED_CHANNEL,
+  BROWSER_EXTENSION_POPUP_CHANNEL,
   BROWSER_EXTENSION_SURFACE_CHANNEL,
   resolveExtensionDocument,
   type BrowserExtensionActionItem,
+  type BrowserExtensionPopupRequest,
   type BrowserExtensionSurfaceKind,
   type BrowserExtensionSurfaceReply
 } from '../../shared/browser-extension-surfaces'
+import {
+  readExtensionAction,
+  registerExtensionActionUI
+} from '../browser/extensions/api-runtime/action-api'
+import { getActiveExtensionPageId } from '../browser/extensions/api-runtime/browser-tabs'
 import { getBrowserExtensionPageTarget } from '../browser/extensions/browser-extension-page-target'
 import {
   closeBrowserExtensionSurface,
@@ -27,33 +35,15 @@ const requestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('close'), token: z.uuid() })
 ])
 
-const actionManifestSchema = z.object({ default_popup: z.string().optional() }).optional()
-const extensionManifestSchema = z.object({
-  action: actionManifestSchema,
-  browser_action: actionManifestSchema,
-  page_action: actionManifestSchema,
-  side_panel: z.object({ default_path: z.string().optional() }).optional()
+const sidePanelManifest = z.object({
+  side_panel: z.object({ default_path: z.string() })
 })
 
-function extensionSurfaces(
-  extension: Electron.Extension
-): Partial<Record<BrowserExtensionSurfaceKind, string>> {
-  const result = extensionManifestSchema.safeParse(extension.manifest)
-  if (!result.success) {
-    return {}
-  }
-  const {
-    action,
-    browser_action: browserAction,
-    page_action: pageAction,
-    side_panel: sidePanel
-  } = result.data
-  const popup = resolveExtensionDocument(
+function resolveSidePanel(extension: Electron.Extension): string | null {
+  return resolveExtensionDocument(
     extension.id,
-    (action ?? browserAction ?? pageAction)?.default_popup
+    sidePanelManifest.safeParse(extension.manifest).data?.side_panel.default_path
   )
-  const panel = resolveExtensionDocument(extension.id, sidePanel?.default_path)
-  return { ...(popup ? { popup } : {}), ...(panel ? { sidePanel: panel } : {}) }
 }
 
 async function handleRequest(
@@ -88,16 +78,21 @@ async function handleRequest(
       if (!extension) {
         continue
       }
-      const surfaces = extensionSurfaces(extension)
+      const action = readExtensionAction(page.session, extension, page)
       const kinds: BrowserExtensionSurfaceKind[] = []
-      if (surfaces.popup) {
+      if (action.popup) {
         kinds.push('popup')
       }
-      if (surfaces.sidePanel) {
+      if (resolveSidePanel(extension)) {
         kinds.push('sidePanel')
       }
       if (kinds.length) {
-        items.push({ id: extension.id, name: extension.name, surfaces: kinds })
+        items.push({
+          id: extension.id,
+          name: extension.name,
+          title: action.title || extension.name,
+          surfaces: kinds
+        })
       }
     }
     return { items }
@@ -108,7 +103,11 @@ async function handleRequest(
   const extension = configuredEntry
     ? page.session.extensions.getExtension(configuredEntry.id)
     : null
-  const url = extension ? extensionSurfaces(extension)[request.surface] : null
+  const url = extension
+    ? request.surface === 'popup'
+      ? readExtensionAction(page.session, extension, page).popup
+      : resolveSidePanel(extension)
+    : null
   if (!url || !extension) {
     return null
   }
@@ -117,13 +116,72 @@ async function handleRequest(
       host,
       page,
       partition: owner.partition,
-      extensionId: extension.id,
+      extension,
       url
     })
   }
 }
 
 export function registerBrowserExtensionSurfaceHandlers(): void {
+  registerExtensionActionUI(
+    async ({ session, extension, tabId, windowId, url }) => {
+      const page = webContents.fromId(tabId)
+      const host = page && !page.isDestroyed() ? page.hostWebContents : null
+      const window = host ? BrowserWindow.fromWebContents(host) : null
+      if (!page || !host || !window || page.session !== session || window.id !== windowId) {
+        return false
+      }
+      const browserPageId = getActiveExtensionPageId(host)
+      if (!browserPageId) {
+        return false
+      }
+      const target = getBrowserExtensionPageTarget(host, browserPageId)
+      const isTargetCurrent = () =>
+        !window.isDestroyed() &&
+        window.isVisible() &&
+        !window.isMinimized() &&
+        isTrustedBrowserRenderer(host) &&
+        getActiveExtensionPageId(host) === browserPageId &&
+        getBrowserExtensionPageTarget(host, browserPageId)?.guest === page
+      if (target?.guest !== page || !isTargetCurrent()) {
+        return false
+      }
+      const result = Promise.withResolvers<boolean>()
+      const surface = grantBrowserExtensionSurface({
+        host,
+        page,
+        partition: target.partition,
+        extension,
+        url,
+        isTargetCurrent,
+        onResult: result.resolve
+      })
+      const message: BrowserExtensionPopupRequest = {
+        browserPageId,
+        name: readExtensionAction(session, extension, page).title || extension.name,
+        surface
+      }
+      try {
+        host.send(BROWSER_EXTENSION_POPUP_CHANNEL, message)
+      } catch {
+        closeBrowserExtensionSurface(host, surface.token)
+      }
+      return result.promise
+    },
+    (session) => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        const host = window.webContents
+        const pageId = getActiveExtensionPageId(host)
+        if (
+          pageId &&
+          isTrustedBrowserRenderer(host) &&
+          getBrowserExtensionPageTarget(host, pageId)?.guest.session === session
+        ) {
+          host.send(BROWSER_EXTENSION_ACTIONS_CHANGED_CHANNEL, pageId)
+        }
+      }
+    }
+  )
   ipcMain.removeHandler(BROWSER_EXTENSION_SURFACE_CHANNEL)
   ipcMain.handle(
     BROWSER_EXTENSION_SURFACE_CHANNEL,
