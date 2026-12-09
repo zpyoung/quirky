@@ -32,12 +32,12 @@ import { createAutomationRunWriter, type AutomationRunWriter } from './automatio
 import { reportAutomationScheduleDrift } from './schedule-drift-report'
 import {
   describeScheduledRefusal,
-  missedBeyondGrace,
   recordMissedRun,
   recordRefusedAutomationRun,
   recordUnevaluableAutomation,
   WSL_MOVE_OWNED_BY_HOST
 } from './dispatch-refusal'
+import { AutomationWakeGate } from './automation-wake-settle'
 import type {
   AutomationsChangedPayload,
   PublishAutomationsChanged
@@ -70,6 +70,7 @@ export class AutomationService {
    *  runtime servers. Quirky's own automation traffic parks queued external
    *  probes behind this lease, whichever transport carried it. */
   externalProbePriority: (<T>(run: () => T) => T) | null = null
+  readonly wakeGate = new AutomationWakeGate(() => this.store)
 
   constructor(
     store: Store,
@@ -247,7 +248,8 @@ export class AutomationService {
   }
 
   private async evaluateDueRuns(): Promise<void> {
-    if (this.evaluating || this.stopped) {
+    // A run started in a dark wake is cut off by the next sleep.
+    if (this.evaluating || this.stopped || !this.wakeGate.admits(this.store, this.tickMs)) {
       return
     }
     this.evaluating = true
@@ -278,6 +280,7 @@ export class AutomationService {
       }
     } finally {
       this.evaluating = false
+      this.wakeGate.clear()
     }
   }
 
@@ -289,7 +292,7 @@ export class AutomationService {
       await this.runs.advanceNextRun(automation.id, now)
       return
     }
-    if (missedBeyondGrace({ automation, scheduledFor, now, tickMs: this.tickMs })) {
+    if (this.wakeGate.missedBeyondGrace({ automation, scheduledFor, now, tickMs: this.tickMs })) {
       await recordMissedRun({ runs: this.runs, automation, scheduledFor })
       await this.runs.advanceNextRun(automation.id, now)
       return

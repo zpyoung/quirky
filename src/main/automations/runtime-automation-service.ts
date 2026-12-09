@@ -19,6 +19,7 @@ import {
   createRuntimeAutomationRunTerminalObserver
 } from './runtime-terminal-run-observer'
 import { closeEarlierHookReviewRunTerminals } from './hook-review-blocked-run-terminals'
+import { automationSystemSettled } from './automation-wake-settle'
 
 const MAX_REMEMBERED_LAUNCHES = 256
 
@@ -82,6 +83,7 @@ export function createRuntimeAutomationService(input: {
         }
       : undefined
   })
+  service.wakeGate.settled = () => automationSystemSettled()
   runtime.setAutomationService(service)
   if (input.headless) {
     bindHeadlessRunTerminalRetention(service, store, runtime)
