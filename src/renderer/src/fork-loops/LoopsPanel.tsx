@@ -41,7 +41,7 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
     }
     const owner = runtimeEnvironmentIdForWorkspaceOwner(state, {
       workspaceId: worktreeId,
-      executionHostId: state.activeWorkspaceExecutionHostId ?? undefined
+      hostId: state.activeWorkspaceExecutionHostId ?? undefined
     })
     return owner.kind === 'resolved' ? owner.environmentId : undefined
   })
