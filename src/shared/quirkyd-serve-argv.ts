@@ -1,3 +1,7 @@
+import { QUIRKYD_LOOPBACK_BIND_HOST } from './quirkyd-bind-address'
+
+const ALL_INTERFACES_BIND_HOST = '0.0.0.0'
+
 /**
  * The argv `quirky serve` hands a serve host: Electron as `--serve-*`, quirkyd as plain flags. Shared so
  * quirkyd's own tests run the exact command line the CLI builds (#30120 dropped one across it).
@@ -38,11 +42,12 @@ export function serveOptionArgs(args: ServeQuirkyAppArgs, prefix: '--' | '--serv
   ]
 }
 
-/** `bindHost` exists for tests, which must not listen on every interface. */
+// Why loopback: quirkyd pins its bind, so a wide default would expose every unattended host.
+// `--bind` widens it, and `--mobile-pairing` is itself the opt-in to LAN reach.
 export function quirkydServeArgs(
   args: ServeQuirkyAppArgs,
   webClientRoot?: string,
-  bindHost = '0.0.0.0'
+  bindHost = args.mobilePairing ? ALL_INTERFACES_BIND_HOST : QUIRKYD_LOOPBACK_BIND_HOST
 ): string[] {
   const { bind, ...options } = args
   return [

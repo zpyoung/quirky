@@ -175,7 +175,7 @@ quirky serve --port 6768 --pairing-address 100.64.1.20
 quirky-ide serve --port 6768 --pairing-address 100.64.1.20
 ```
 
-Use `--bind <literal-ip>` to choose the interface that accepts runtime connections. For a server reached through an SSH tunnel or reverse proxy, bind locally; use a Tailscale or LAN IP when the client should connect directly. `--pairing-address` still controls only the address embedded in pairing links. `--mobile-pairing` needs all interfaces, so use it without `--bind` or with `--bind 0.0.0.0`.
+Use `--bind <literal-ip>` to choose the interface that accepts runtime connections. For a server reached through an SSH tunnel or reverse proxy, bind locally; use a Tailscale or LAN IP when the client should connect directly. `--pairing-address` still controls only the address embedded in pairing links. Without `--bind`, the server listens on loopback only. `--mobile-pairing` needs all interfaces, so on its own it binds `0.0.0.0`; don't combine it with a narrower `--bind`.
 
 ```bash
 quirky serve --bind 127.0.0.1 --pairing-address 127.0.0.1

@@ -74,32 +74,36 @@ describe('quirky serve asking the app which host to run', () => {
     })
   })
 
-  it('forwards every desktop serve flag, binding wide as Electron serve does', () => {
+  it('forwards every desktop serve flag and binds loopback unless --bind widens it', () => {
     expect(
       quirkydServeArgs({
         json: true,
         port: '6768',
         pairingAddress: '10.0.0.5',
         noPairing: true,
-        mobilePairing: true,
         recipeJson: true,
         projectRoot: '/work/app'
       })
     ).toEqual([
       '--bind',
-      '0.0.0.0',
+      '127.0.0.1',
       '--json',
       '--port',
       '6768',
       '--pairing-address',
       '10.0.0.5',
       '--no-pairing',
-      '--mobile-pairing',
       '--recipe-json',
       '--project-root',
       '/work/app'
     ])
-    expect(quirkydServeArgs({})).toEqual(['--bind', '0.0.0.0'])
+    expect(quirkydServeArgs({})).toEqual(['--bind', '127.0.0.1'])
+    expect(quirkydServeArgs({ bind: '0.0.0.0' })).toEqual(['--bind', '0.0.0.0'])
+    expect(quirkydServeArgs({ mobilePairing: true })).toEqual([
+      '--bind',
+      '0.0.0.0',
+      '--mobile-pairing'
+    ])
   })
 
   // #30100: the slot carries no browser client, so without this quirkyd served no web page.
@@ -108,7 +112,7 @@ describe('quirky serve asking the app which host to run', () => {
       quirkydServeArgs({ port: '6768' }, '/opt/Quirky/resources/app.asar.unpacked/out/web')
     ).toEqual([
       '--bind',
-      '0.0.0.0',
+      '127.0.0.1',
       '--port',
       '6768',
       '--web-client-root',
