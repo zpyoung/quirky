@@ -9,6 +9,12 @@ __quirky_ready_marker=""
 __quirky_has_feature ready && __quirky_ready_marker=1
 unset _quirky_shell_features
 unset -f __quirky_has_feature
+# A system bashrc may already run ble.sh; it never exports this state, so exported copies are inherited.
+for __quirky_ble_var in _ble_attached _ble_decode_bind_state; do
+  [[ -n "${!__quirky_ble_var+set}" ]] || continue
+  case "$(declare -p "$__quirky_ble_var" 2>/dev/null)" in "declare -x"*) unset "$__quirky_ble_var" ;; esac
+done
+unset __quirky_ble_var
 [[ -f /etc/profile ]] && source /etc/profile
 if [[ -f "$HOME/.bash_profile" ]]; then
   source "$HOME/.bash_profile"
@@ -252,8 +258,17 @@ __quirky_osc133_epilogue() {
   trap '__quirky_osc133_preexec' DEBUG
   # Readline renders PS1 after entering raw mode; prompt hooks still run in cooked mode.
   if [[ -n "$__quirky_ready_marker" ]]; then
-    PS1="${PS1-}"'\[\e]777;quirky-shell-ready\a\]'
-    __quirky_ready_marker=""
+    # Attached ble.sh (0.3+) discards Bash's own prompt output and owns the TTY, so print directly.
+    if [[ -n "${_ble_attached-}" ]]; then
+      # Its first render runs this before the key decoder attaches; wait for a later prompt.
+      if [[ "${_ble_decode_bind_state:-none}" != none ]]; then
+        printf "\033]777;quirky-shell-ready\007"
+        __quirky_ready_marker=""
+      fi
+    else
+      PS1="${PS1-}"'\[\e]777;quirky-shell-ready\a\]'
+      __quirky_ready_marker=""
+    fi
   fi
 }
 # Finish bash-preexec's deferred install now; composing PROMPT_COMMAND would strand its install string.
