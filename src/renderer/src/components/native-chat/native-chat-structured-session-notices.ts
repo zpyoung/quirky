@@ -20,6 +20,7 @@ function nativeChatLaunchNotice({
   lifecycle,
   failure = null,
   agentLabel,
+  hostLabel,
   onRetry,
   claudeSignIn = null
 }: {
@@ -27,6 +28,7 @@ function nativeChatLaunchNotice({
   failure?: StructuredLaunchFailure | null
   /** Names the agent in a start failure's words. */
   agentLabel?: string
+  hostLabel?: string
   onRetry: () => void
   /** Offered instead of Retry until it signs in, when the start failed for want of a sign-in. */
   claudeSignIn?: NativeChatClaudeSignIn | null
@@ -44,12 +46,26 @@ function nativeChatLaunchNotice({
           'auto.components.native.chat.NativeChatLaunchRetry.unknown',
           'Chat connection could not be confirmed.'
         )
+  const versionProblem =
+    failure?.code === 'agent_session_operation_invalid'
+      ? failure.details?.codexInstallation
+      : undefined
   const cause =
     lifecycle === 'failed' && failure
       ? (failure.causeText ??
-        agentSessionWriteNoticeText(
-          agentSessionRefusalCauseParts(failure, agentLabel ? { agentName: agentLabel } : {})
-        ))
+        (hostLabel && versionProblem?.installedVersion
+          ? translate(
+              'components.native-chat.failureWords.codexCliTooOldOnHost',
+              'Codex on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.',
+              {
+                host: hostLabel,
+                installedVersion: versionProblem.installedVersion,
+                minimumVersion: versionProblem.minimumVersion
+              }
+            )
+          : agentSessionWriteNoticeText(
+              agentSessionRefusalCauseParts(failure, agentLabel ? { agentName: agentLabel } : {})
+            )))
       : ''
   // An argument problem already says the start failed; the generic lead would repeat it.
   const saysStartFailure =
@@ -80,6 +96,7 @@ function nativeChatLaunchNotice({
 export function structuredSessionNotices({
   launch,
   agentLabel,
+  hostLabel,
   sessionError,
   composerError,
   claudeSignIn = null,
@@ -92,6 +109,7 @@ export function structuredSessionNotices({
     retry: () => void
   }
   agentLabel: string
+  hostLabel?: string
   sessionError: string | null
   composerError: (NativeChatComposerNoticeContent & { onDismiss: () => void }) | null
   claudeSignIn?: NativeChatClaudeSignIn | null
@@ -105,6 +123,7 @@ export function structuredSessionNotices({
     lifecycle: hostPermission ? null : launch.lifecycle,
     failure: launch.failure,
     agentLabel,
+    hostLabel,
     onRetry: launch.retry,
     claudeSignIn
   })

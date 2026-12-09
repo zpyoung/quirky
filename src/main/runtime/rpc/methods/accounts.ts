@@ -16,6 +16,8 @@ import {
 } from '../../../../shared/rpc-contract/accounts-params'
 import { HostAccountLaunchEnvParams } from '../../../../shared/host-account-launch-env'
 import { withTimeout } from '../../../../shared/promise-timeout-fallback'
+import { readHostCodexHistoryDiskUsage } from '../../../codex/codex-history-disk-usage'
+import { resolveHostCodexSessionSourceHome } from '../../../codex/codex-session-source-home'
 
 // Why: monotonically increasing per-process counter avoids the Date.now()
 // collision that fired when two near-simultaneous accounts.subscribe calls
@@ -125,6 +127,15 @@ export const ACCOUNT_METHODS = [
       }
       return runtime.getAccountsSnapshot()
     }
+  }),
+  defineMethod({
+    name: 'accounts.codexHistoryDiskUsage',
+    permission: 'accounts-admin',
+    params: null,
+    handler: async (_params, { runtime }) =>
+      readHostCodexHistoryDiskUsage(
+        resolveHostCodexSessionSourceHome(runtime.requireStore().getSettings())
+      )
   }),
   defineMethod({
     name: 'accounts.selectClaude',
