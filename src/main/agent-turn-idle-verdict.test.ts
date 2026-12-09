@@ -16,7 +16,10 @@ function judge(rows: AgentTurnStatusRow[], tail: string[] = [], now = SENT_AT + 
 
 describe('judgeIdleAgentTurn', () => {
   it('completes on a done reached since the turn was sent', () => {
-    expect(judge([{ state: 'done', stateStartedAt: SENT_AT }])).toEqual({ kind: 'completed' })
+    expect(judge([{ state: 'done', stateStartedAt: SENT_AT }])).toEqual({
+      kind: 'completed',
+      interrupted: false
+    })
   })
 
   it('waits past a previous turn, a connect-time or a resume-only done', () => {
@@ -37,7 +40,10 @@ describe('judgeIdleAgentTurn', () => {
   })
 
   it('believes an idle pane only for an agent that never reported, after the grace', () => {
-    expect(judge([], [], SENT_AT + AGENT_START_GRACE_MS)).toEqual({ kind: 'completed' })
+    expect(judge([], [], SENT_AT + AGENT_START_GRACE_MS)).toEqual({
+      kind: 'completed',
+      interrupted: false
+    })
     expect(judge([], [], SENT_AT + AGENT_START_GRACE_MS - 1)).toEqual({ kind: 'wait' })
     expect(judge([{ state: 'working', stateStartedAt: SENT_AT }], [], SENT_AT * 100)).toEqual({
       kind: 'wait'
