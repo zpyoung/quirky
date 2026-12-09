@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat-types'
@@ -81,7 +81,8 @@ function Chat({
   )
 }
 
-const dock = (): HTMLElement | null => screen.queryByRole('region', { name: 'Running agents' })
+const dock = (): HTMLElement | null =>
+  screen.queryByRole('region', { name: 'Workers and subagents' })
 
 beforeEach(() => {
   vi.stubGlobal('IntersectionObserver', FakeObserver)
@@ -120,6 +121,10 @@ describe('useAgentsCardsOnScreen with the agent dock', () => {
     expect(dock()).not.toBeNull()
 
     rerender(<Chat agents={two} cardIds={['a', 'b']} />)
+    expect(dock()).not.toBeNull()
+    expect(screen.queryByText('Explore')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Kicked off 2 subagents/ }))
+    expect(screen.getByText('Explore')).toBeTruthy()
     expect(dock()).toBeNull()
   })
 })
