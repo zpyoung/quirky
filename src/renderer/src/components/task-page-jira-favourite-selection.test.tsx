@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { UNRESOLVED_OWNER_HOST_ID } from '../../../shared/execution-host'
+import { clearJiraProjectOverrides } from './jira-project-override-session'
 import {
   favouriteTransport as transport,
   favourite,
@@ -12,9 +13,13 @@ import {
   type FavouriteFixtureProps
 } from './__mocks__/task-page-jira-favourite-fixture'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  clearJiraProjectOverrides()
+})
 beforeEach(() => {
   localStorage.clear()
+  clearJiraProjectOverrides()
   resetFavouriteTransport()
 })
 

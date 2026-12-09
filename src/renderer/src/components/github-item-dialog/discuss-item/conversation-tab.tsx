@@ -160,7 +160,7 @@ export function ConversationTab({
         sourceContext,
         projectOrigin,
         body: resolvedBodyDraft,
-        parsedSlug: bodySlug
+        parsedSlug: prRepo
       })
       onBodyUpdated(resolvedBodyDraft)
       setBodyEditing(false)
@@ -184,9 +184,9 @@ export function ConversationTab({
     bodyChanged,
     resolvedBodyDraft,
     bodySaving,
-    bodySlug,
     item,
     onBodyUpdated,
+    prRepo,
     projectOrigin,
     repoPath,
     sourceContext

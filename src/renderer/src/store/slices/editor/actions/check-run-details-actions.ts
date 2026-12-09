@@ -6,9 +6,9 @@ import {
   createCheckRunDetailsRequestId,
   getCheckRunDetailsTabLabel,
   isSameGitHubRepository,
-  isSameGitLabProjectRef,
   type CheckRunDetailsTabPatch
 } from '@/components/editor/check-run-details-tab'
+import { isSameGitLabProjectRef } from '../../../../../../shared/gitlab-project-ref'
 import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor-tab-view-types'
 import { loadGitLabJobLogDetails } from '@/runtime/gitlab-job-trace-client'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/forge-credential-target'
