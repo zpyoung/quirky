@@ -6,7 +6,7 @@ import { afterAll, beforeAll, vi } from 'vitest'
 import type { JsonCacheWrite, JsonCacheWriteResult } from './keyed-json-row-cache'
 import type * as CacheWorker from './keyed-json-row-cache-worker'
 
-export function useKeyedJsonCacheTestWorker(): (
+export function registerKeyedJsonCacheTestWorker(): (
   write: JsonCacheWrite
 ) => Promise<JsonCacheWriteResult> {
   let directory: string

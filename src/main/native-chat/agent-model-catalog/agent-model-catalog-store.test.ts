@@ -20,9 +20,9 @@ import {
   type AgentModelCatalogSessionAccess,
   type AgentModelCatalogSuccess
 } from './agent-model-catalog-store'
-import { useKeyedJsonCacheTestWorker } from '../../sqlite/keyed-json-cache-test-worker'
+import { registerKeyedJsonCacheTestWorker } from '../../sqlite/keyed-json-cache-test-worker'
 
-const writeCache = useKeyedJsonCacheTestWorker()
+const writeCache = registerKeyedJsonCacheTestWorker()
 vi.mock('../../sqlite/keyed-json-row-cache-worker', () => ({
   writeKeyedJsonRowsInBackground: (...args: Parameters<typeof writeCache>) => writeCache(...args)
 }))

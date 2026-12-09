@@ -6,10 +6,10 @@ import type * as NodeFs from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { useKeyedJsonCacheTestWorker } from './sqlite/keyed-json-cache-test-worker'
+import { registerKeyedJsonCacheTestWorker } from './sqlite/keyed-json-cache-test-worker'
 import { readKeyedJsonRows } from './sqlite/keyed-json-row-cache'
 
-const writeCache = useKeyedJsonCacheTestWorker()
+const writeCache = registerKeyedJsonCacheTestWorker()
 vi.mock('./sqlite/keyed-json-row-cache-worker', () => ({
   writeKeyedJsonRowsInBackground: (...args: Parameters<typeof writeCache>) => writeCache(...args)
 }))

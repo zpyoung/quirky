@@ -22,10 +22,10 @@ import { getDefaultPersistedState, getDefaultWorkspaceSession } from '../shared/
 import type { WorkspaceSessionState } from '../shared/workspace-session-state-types'
 import { _resetTracerForTests, setActiveSink } from './observability/tracer'
 import { _resetPtyBindingSpanSamplingForTests } from './persistence/loading-store/pty-binding-span'
-import { useKeyedJsonCacheTestWorker } from './sqlite/keyed-json-cache-test-worker'
+import { registerKeyedJsonCacheTestWorker } from './sqlite/keyed-json-cache-test-worker'
 import { readKeyedJsonRows } from './sqlite/keyed-json-row-cache'
 
-const writeCache = useKeyedJsonCacheTestWorker()
+const writeCache = registerKeyedJsonCacheTestWorker()
 vi.mock('./sqlite/keyed-json-row-cache-worker', () => ({
   writeKeyedJsonRowsInBackground: (...args: Parameters<typeof writeCache>) => writeCache(...args)
 }))
