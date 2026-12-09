@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => {
     // Real `app` always carries this; preflight reads it to decide the Linux keyring backend.
     commandLine: { hasSwitch: vi.fn(() => false), appendSwitch: vi.fn() },
     getVersion: vi.fn(() => '1.0.0'),
+    getAppPath: vi.fn(() => '/app'),
     getPath: vi.fn(() => '/canonical-user-data'),
     get userAgentFallback(): string {
       events.push('read-user-agent')
@@ -174,9 +175,6 @@ vi.mock('../persistence/profile-state/profile-state-active-location', () => ({
   getActiveProfileStateLocation: () => ({ profileId: 'active-profile' })
 }))
 vi.mock('../stats/collector')
-vi.mock('../claude-usage/store')
-vi.mock('../codex-usage/store')
-vi.mock('../opencode-usage/store')
 vi.mock('../browser/doc-preview-protocol')
 vi.mock('../crash-reporting/crashpad-capture')
 vi.mock('../crash-reporting/crash-report-store')

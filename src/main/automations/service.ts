@@ -12,8 +12,7 @@ import {
   type AutomationPrecheckResult,
   type AutomationRun
 } from '../../shared/automations-types'
-import type { ClaudeUsageStore } from '../claude-usage/store'
-import type { CodexUsageStore } from '../codex-usage/store'
+import type { AutomationUsageClient } from '../usage/usage-service-protocol'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import {
   captureLegacyRunTarget,
@@ -60,8 +59,8 @@ export class AutomationService {
   private readonly duePasses = createCoalescingKeyedRunner<void>()
   private stopped = false
   private dispatchGeneration = 0
-  private readonly claudeUsage: ClaudeUsageStore | null
-  private readonly codexUsage: CodexUsageStore | null
+  private readonly claudeUsage: AutomationUsageClient | null
+  private readonly codexUsage: AutomationUsageClient | null
   private readonly allowRemoteHostScheduling: boolean
   private readonly headlessDispatcher: HeadlessAutomationDispatcher | null
   private readonly automationLanes = new Map<string, Promise<void>>()
@@ -80,8 +79,8 @@ export class AutomationService {
     store: Store,
     opts: {
       tickMs?: number
-      claudeUsage?: ClaudeUsageStore
-      codexUsage?: CodexUsageStore
+      claudeUsage?: AutomationUsageClient
+      codexUsage?: AutomationUsageClient
       allowRemoteHostScheduling?: boolean
       headlessDispatcher?: HeadlessAutomationDispatcher
       terminalObserver?: AutomationRunTerminalObserver

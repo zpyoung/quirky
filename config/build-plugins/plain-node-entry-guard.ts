@@ -46,6 +46,7 @@ const PLAIN_NODE_ENTRY_NAMES = [
   // Utility process on desktop, forked child in quirkyd.
   'stt-worker',
   'session-scanner-service-entry',
+  'usage-service-entry',
   'computer-sidecar',
   'wsl-transcript-fs-process-entry',
   'quirkyd/quirkyd-local-serve-selection-entry',

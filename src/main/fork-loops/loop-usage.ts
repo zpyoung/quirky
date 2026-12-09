@@ -1,8 +1,7 @@
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { ProviderRateLimits, RateLimitState } from '../../shared/rate-limit-types'
 import type { UsageTotals } from '../../shared/fork-loops/loop-types'
-import type { ClaudeUsageStore } from '../claude-usage/store'
-import type { CodexUsageStore } from '../codex-usage/store'
+import type { AutomationUsageClient } from '../usage/usage-service-protocol'
 
 export type LoopUsageProvider = 'claude' | 'codex'
 
@@ -148,8 +147,8 @@ export function readUsageLimit(
  * The lookup window is pushed past every session so only the pinned session id can match.
  */
 export function createLoopSessionTotalsReader(stores: {
-  claudeUsage: ClaudeUsageStore | null
-  codexUsage: CodexUsageStore | null
+  claudeUsage: AutomationUsageClient | null
+  codexUsage: AutomationUsageClient | null
 }): LoopUsageDeps['readSessionTotals'] {
   return async ({ provider, sessionId, worktreeId }) => {
     const store = provider === 'claude' ? stores.claudeUsage : stores.codexUsage

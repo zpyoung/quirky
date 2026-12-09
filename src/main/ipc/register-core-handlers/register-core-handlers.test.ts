@@ -505,10 +505,7 @@ describe('registerCoreHandlers', () => {
       closeNotificationDismissals: vi.fn(async () => {})
     }
     const stats = { marker: 'stats' }
-    const claudeUsage = { marker: 'claudeUsage' }
-    const codexUsage = { marker: 'codexUsage' }
-    const openCodeUsage = { marker: 'openCodeUsage' }
-    const museUsage = { marker: 'museUsage' }
+    const usage = { call: vi.fn(), stop: vi.fn() }
     const codexAccounts = { marker: 'codexAccounts', runtimeHomeService: { marker: 'runtimeHome' } }
     const claudeAccounts = { marker: 'claudeAccounts' }
     const rateLimits = { marker: 'rateLimits' }
@@ -520,11 +517,7 @@ describe('registerCoreHandlers', () => {
       store as never,
       runtime as never,
       stats as never,
-      claudeUsage as never,
-      codexUsage as never,
-      openCodeUsage as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration only forwards this marker to the mocked usage registrar.
-      museUsage as never,
+      usage,
       codexAccounts as never,
       claudeAccounts as never,
       rateLimits as never,
@@ -548,12 +541,7 @@ describe('registerCoreHandlers', () => {
       result: { sessions: 'bad-shape' }
     })
 
-    expect(registerUsageProviderHandlersMock).toHaveBeenCalledWith({
-      claudeUsage,
-      codexUsage,
-      openCodeUsage,
-      museUsage
-    })
+    expect(registerUsageProviderHandlersMock).toHaveBeenCalledWith(usage)
     expect(registerAppHandlersMock).toHaveBeenCalledWith(store, {
       quitResumeRecordsFor: expect.any(Function),
       onBeforeRelaunch,
@@ -742,10 +730,7 @@ describe('registerCoreHandlers', () => {
     const store2 = { marker: 'store2' }
     const runtime2 = { marker: 'runtime2', getAgentBrowserBridge: () => null }
     const stats2 = { marker: 'stats2' }
-    const claudeUsage2 = { marker: 'claudeUsage2' }
-    const codexUsage2 = { marker: 'codexUsage2' }
-    const openCodeUsage2 = { marker: 'openCodeUsage2' }
-    const museUsage2 = { marker: 'museUsage2' }
+    const usage2 = { call: vi.fn(), stop: vi.fn() }
     const codexAccounts2 = { marker: 'codexAccounts2' }
     const claudeAccounts2 = { marker: 'claudeAccounts2' }
     const rateLimits2 = { marker: 'rateLimits2' }
@@ -754,11 +739,7 @@ describe('registerCoreHandlers', () => {
       store2 as never,
       runtime2 as never,
       stats2 as never,
-      claudeUsage2 as never,
-      codexUsage2 as never,
-      openCodeUsage2 as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration only forwards this marker to the mocked usage registrar.
-      museUsage2 as never,
+      usage2,
       codexAccounts2 as never,
       claudeAccounts2 as never,
       rateLimits2 as never,

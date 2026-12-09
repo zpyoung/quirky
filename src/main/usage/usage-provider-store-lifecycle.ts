@@ -17,6 +17,9 @@ const STALE_MS = 5 * 60_000
 // Keep large cache parsing on the worker; small reports retain synchronous reads.
 const MAIN_THREAD_PARSE_MAX_BYTES = 8 * 1024 * 1024
 
+type UsageWorktreeStore = Pick<Store, 'getRepos' | 'getAllWorktreeMeta'>
+export type UsageWorktreeSource = UsageWorktreeStore | (() => Promise<UsageWorktreeStore>)
+
 type UsageProviderScanState = {
   enabled: boolean
   lastScanStartedAt: number | null
@@ -71,11 +74,12 @@ export abstract class UsageProviderStoreLifecycle<
   private readonly loaded: Promise<void>
   private readonly schemaVersion: number
   private scanPromise: Promise<void> | null = null
+  private acceptingScans = true
   private readonly writer: UsageCacheSnapshotWriter
   private readonly inlineCache = new UsageInlineCachePreservation()
 
   constructor(
-    private readonly store: Pick<Store, 'getRepos' | 'getAllWorktreeMeta'>,
+    private readonly source: UsageWorktreeSource,
     private readonly config: UsageProviderStoreLifecycleConfig<SourceKey, State, DataPresenceKey>
   ) {
     this.writer = new UsageCacheSnapshotWriter(config.logTag, config.resolveCacheFile)
@@ -106,6 +110,10 @@ export abstract class UsageProviderStoreLifecycle<
     await this.writer.flush()
   }
 
+  stopScanAdmission(): void {
+    this.acceptingScans = false
+  }
+
   async setEnabled(enabled: boolean): Promise<PublicUsageProviderScanState<DataPresenceKey>> {
     await this.loaded
     this.state.scanState.enabled = enabled
@@ -115,17 +123,31 @@ export abstract class UsageProviderStoreLifecycle<
 
   async refresh(force = false): Promise<PublicUsageProviderScanState<DataPresenceKey>> {
     await this.loaded
-    if (!this.state.scanState.enabled) {
+    if (!this.acceptingScans || !this.state.scanState.enabled) {
       return this.getScanState()
     }
-    const currentWorktreeFingerprint = await this.getCurrentWorktreeFingerprint()
+    if (this.scanPromise) {
+      await this.scanPromise
+      return this.getScanState()
+    }
+    const store = typeof this.source === 'function' ? await this.source() : this.source
+    const repos = store.getRepos()
+    const worktreesByRepo = loadKnownUsageWorktreesByRepo(store, repos)
+    const fingerprint = getUsageWorktreeFingerprint(worktreesByRepo)
+    if (!this.acceptingScans || !this.state.scanState.enabled) {
+      return this.getScanState()
+    }
+    if (this.scanPromise) {
+      await this.scanPromise
+      return this.getScanState()
+    }
     if (!force && this.state.scanState.lastScanCompletedAt) {
       const ageMs = Date.now() - this.state.scanState.lastScanCompletedAt
-      if (ageMs < STALE_MS && this.state.worktreeFingerprint === currentWorktreeFingerprint) {
+      if (ageMs < STALE_MS && this.state.worktreeFingerprint === fingerprint) {
         return this.getScanState()
       }
     }
-    await this.runScan()
+    await this.runScan(createWorktreeRefs(repos, worktreesByRepo), fingerprint)
     return this.getScanState()
   }
 
@@ -236,22 +258,17 @@ export abstract class UsageProviderStoreLifecycle<
     })
   }
 
-  private async runScan(): Promise<void> {
-    if (this.scanPromise) {
-      await this.scanPromise
-      return
-    }
-
+  private async runScan(
+    worktrees: UsageScanWorktreeRef[],
+    worktreeFingerprint: string
+  ): Promise<void> {
     this.state.scanState.lastScanStartedAt = Date.now()
     this.state.scanState.lastScanError = null
 
     // Assign before yielding so concurrent refreshes share one scan.
     this.scanPromise = (async () => {
       try {
-        const repos = this.store.getRepos()
-        const worktreesByRepo = loadKnownUsageWorktreesByRepo(this.store, repos)
-        const worktreeFingerprint = getUsageWorktreeFingerprint(worktreesByRepo)
-        const result = await this.config.scan(createWorktreeRefs(repos, worktreesByRepo), {
+        const result = await this.config.scan(worktrees, {
           path: usageSourceCachePath(this.config.resolveCacheFile()),
           schemaVersion: this.schemaVersion,
           worktreeFingerprint,
@@ -275,11 +292,6 @@ export abstract class UsageProviderStoreLifecycle<
     })()
 
     await this.scanPromise
-  }
-
-  private async getCurrentWorktreeFingerprint(): Promise<string> {
-    const repos = this.store.getRepos()
-    return getUsageWorktreeFingerprint(loadKnownUsageWorktreesByRepo(this.store, repos))
   }
 }
 
