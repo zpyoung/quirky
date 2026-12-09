@@ -2256,6 +2256,9 @@
         "SetupScriptPromptCard": {
           "dcaa645da5": "ok"
         },
+        "SetupScriptPromptCardViews": {
+          "96a7f4198c": "Save local setup"
+        },
         "SidebarFilter": {
           "638a2d221d": "Hide sleeping"
         },
