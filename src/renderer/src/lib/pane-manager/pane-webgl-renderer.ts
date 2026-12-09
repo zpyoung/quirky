@@ -26,10 +26,7 @@ import {
 import { requestAtlasChangeIntegrityCheck } from './terminal-webgl-atlas-change-hints'
 import { verifyPaneWebglAtlasIntegrity } from './terminal-webgl-atlas-integrity'
 
-export {
-  presentPaneViewport,
-  presentPaneViewportPreservingSynchronizedOutput
-} from './pane-viewport-present'
+export { presentPaneViewport } from './pane-viewport-present'
 import {
   getTerminalWebglAddonConstructor,
   primeTerminalWebglAddon,
