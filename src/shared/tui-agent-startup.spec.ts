@@ -774,7 +774,7 @@ describe('tui agent startup plans', () => {
         launchCwd
       })?.launchCommand
 
-    expect(resume('/repo/pkg', '/repo')).toBe("cd '/repo/pkg' && claude '--resume' 's1'")
+    expect(resume('/repo/pkg', '/repo')).toBe("cd '/repo/pkg' 2>/dev/null; claude '--resume' 's1'")
     expect(resume('/repo/', '/repo')).toBe("claude '--resume' 's1'")
   })
 

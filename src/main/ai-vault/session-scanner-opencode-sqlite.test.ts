@@ -415,7 +415,9 @@ describe('parseOpenCodeSqliteSession', () => {
     expect(session!.messageCount).toBe(2)
     expect(session!.createdAt).toBe(new Date(1_777_634_000_000).toISOString())
     expect(session!.updatedAt).toBe(new Date(1_777_634_001_000).toISOString())
-    expect(session!.resumeCommand).toBe("cd '/tmp/opencode' && opencode --session 'ses_1'")
+    expect(session!.resumeCommand).toBe(
+      "cd '/tmp/opencode' 2>/dev/null; opencode --session 'ses_1'"
+    )
     expect(session!.previewMessages).toHaveLength(2)
     expect(session!.previewMessages[0].text).toBe('Plan the work')
     expect(session!.previewMessages[0].role).toBe('user')

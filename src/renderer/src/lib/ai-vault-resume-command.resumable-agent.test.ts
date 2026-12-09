@@ -57,7 +57,7 @@ describe('AI Vault resume for Kimi', () => {
         session: KIMI_SESSION
       })
     ).toBe(
-      "cd '/Users/ada/repo/packages/api' && kimi '--yolo' '--session' 'session_431324d7-2165-42f0-9ecd-9f93437b3201'"
+      "cd '/Users/ada/repo/packages/api' 2>/dev/null; kimi '--yolo' '--session' 'session_431324d7-2165-42f0-9ecd-9f93437b3201'"
     )
   })
 
