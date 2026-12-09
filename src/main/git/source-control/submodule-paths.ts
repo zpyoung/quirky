@@ -105,21 +105,20 @@ export async function listSubmodulePaths(
   let paths: string[] = []
   try {
     const { stdout } = await gitExecFileAsync(
-      ['config', '--file', '.gitmodules', '--get-regexp', '^submodule\\..*\\.path$'],
+      ['config', '-z', '--file', '.gitmodules', '--get-regexp', '^submodule\\..*\\.path$'],
       { ...gitOptionsForWorktree(worktreePath, options), env: gitOptionalLocksDisabledEnv() }
     )
-    paths = stdout
-      .split(/\r?\n/)
-      .map((line) => {
-        const spaceIndex = line.indexOf(' ')
-        return spaceIndex === -1
-          ? ''
-          : line
-              .slice(spaceIndex + 1)
-              .trim()
-              .replace(/\/+$/, '')
-      })
-      .filter((value) => value.length > 0)
+    // `-z` records are `<key>\n<value>`, so a path with spaces stays whole.
+    for (const record of iterateNulDelimitedFields(stdout)) {
+      const separator = record.indexOf('\n')
+      if (separator === -1) {
+        continue
+      }
+      const submodulePath = record.slice(separator + 1).replace(/\/+$/, '')
+      if (submodulePath) {
+        paths.push(submodulePath)
+      }
+    }
   } catch {
     options.signal?.throwIfAborted()
     // No .gitmodules (or ordinary git config failure) — treat as a repo without submodules.

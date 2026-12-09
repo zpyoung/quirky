@@ -20,13 +20,13 @@ import { resolveGitDir } from './resolve-git-dir'
 export type WorktreeDiffStamp = {
   /** Opaque; compare for equality only. */
   value: string
-  /** Newest mtime any component reported, or -Infinity when every one was absent. */
-  newestMtimeMs: number
+  /** Newest file timestamp (mtime or ctime) any component reported, or -Infinity when every one was absent. */
+  newestTimestampMs: number
   capturedAtMs: number
 }
 
 /**
- * How long after a component's mtime the stamp has to be taken before a later
+ * How long after a component's timestamp (mtime or ctime) the stamp has to be taken before a later
  * write is guaranteed to move that mtime.
  *
  * Why 2s: FAT/exFAT truncate mtime to a 2s bucket, the coarsest granularity a
@@ -36,9 +36,9 @@ export type WorktreeDiffStamp = {
 export const DIFF_STAMP_RACY_WRITE_MARGIN_MS = 2_000
 
 const MISSING = '-'
-const ABSENT: StampComponent = { text: MISSING, mtimeMs: Number.NEGATIVE_INFINITY }
+const ABSENT: StampComponent = { text: MISSING, timestampMs: Number.NEGATIVE_INFINITY }
 
-type StampComponent = { text: string; mtimeMs: number }
+type StampComponent = { text: string; timestampMs: number }
 
 /**
  * A write that lands in the same timestamp bucket as the stamp is invisible, so
@@ -51,7 +51,7 @@ type StampComponent = { text: string; mtimeMs: number }
  * separates that from an honestly-too-fresh file so the caller can count it.
  */
 export function canProveUnchangedByStamp(stamp: WorktreeDiffStamp): boolean {
-  return stamp.capturedAtMs - stamp.newestMtimeMs >= DIFF_STAMP_RACY_WRITE_MARGIN_MS
+  return stamp.capturedAtMs - stamp.newestTimestampMs >= DIFF_STAMP_RACY_WRITE_MARGIN_MS
 }
 
 /**
@@ -60,7 +60,7 @@ export function canProveUnchangedByStamp(stamp: WorktreeDiffStamp): boolean {
  * refusing to store until the clocks converge.
  */
 export function isDiffStampClockSkewed(stamp: WorktreeDiffStamp): boolean {
-  return Number.isFinite(stamp.newestMtimeMs) && stamp.newestMtimeMs > stamp.capturedAtMs
+  return Number.isFinite(stamp.newestTimestampMs) && stamp.newestTimestampMs > stamp.capturedAtMs
 }
 
 /**
@@ -109,7 +109,7 @@ export async function readWorktreeDiffStamp(
         filePath,
         ...components.map((component) => component.text)
       ]),
-      newestMtimeMs: Math.max(...components.map((component) => component.mtimeMs)),
+      newestTimestampMs: Math.max(...components.map((component) => component.timestampMs)),
       capturedAtMs
     }
   } catch {
@@ -138,7 +138,7 @@ async function readHeadComponent(gitDir: string): Promise<StampComponent | null>
   const refName = head.match(/^ref:\s*(.+?)\s*$/)?.[1]
   if (!refName || !isSafeRefName(refName)) {
     // Detached HEAD already holds the object id; an unrecognized HEAD is covered by its own text.
-    return { text: head, mtimeMs: Number.NEGATIVE_INFINITY }
+    return { text: head, timestampMs: Number.NEGATIVE_INFINITY }
   }
   // Per-worktree refs (`refs/bisect`, `refs/worktree`) live beside the checkout; branches are shared.
   const [perWorktreeTip, sharedTip] = await Promise.all([
@@ -150,7 +150,7 @@ async function readHeadComponent(gitDir: string): Promise<StampComponent | null>
     // A loose ref shadows any packed entry, so its bytes settle the tip on their own.
     return {
       text: JSON.stringify([head, 'loose', perWorktreeTip ? 'worktree' : 'common', looseTip]),
-      mtimeMs: Number.NEGATIVE_INFINITY
+      timestampMs: Number.NEGATIVE_INFINITY
     }
   }
   const [packedRefs, reftable] = await Promise.all([
@@ -159,7 +159,7 @@ async function readHeadComponent(gitDir: string): Promise<StampComponent | null>
   ])
   return {
     text: JSON.stringify([head, 'packed', packedRefs.text, reftable.text]),
-    mtimeMs: Math.max(packedRefs.mtimeMs, reftable.mtimeMs)
+    timestampMs: Math.max(packedRefs.timestampMs, reftable.timestampMs)
   }
 }
 
@@ -189,7 +189,10 @@ async function readTrimmedFile(filePath: string): Promise<string | null> {
 async function readFileStampComponent(filePath: string): Promise<StampComponent> {
   try {
     const stats = await stat(filePath)
-    return { text: `${requireMtimeMs(stats.mtimeMs)}:${stats.size}`, mtimeMs: stats.mtimeMs }
+    return {
+      text: `${requireTimestampMs(stats.mtimeMs)}:${stats.size}`,
+      timestampMs: stats.mtimeMs
+    }
   } catch (error) {
     if (isMissingEntryError(error)) {
       return ABSENT
@@ -207,9 +210,12 @@ async function readWorkingTreeComponent(filePath: string): Promise<StampComponen
     // the stamp never hit on exactly the host this cache exists for. Fold it in only when
     // the filesystem gives a real one.
     const inode = isUsableInode(stats.ino) ? String(stats.ino) : MISSING
+    const mtimeMs = requireTimestampMs(stats.mtimeMs)
+    // An in-place rewrite can preserve mtime, size and inode while changing ctime.
+    const ctimeMs = requireTimestampMs(stats.ctimeMs)
     return {
-      text: `${requireMtimeMs(stats.mtimeMs)}:${stats.size}:${inode}`,
-      mtimeMs: stats.mtimeMs
+      text: `${mtimeMs}:${ctimeMs}:${stats.size}:${inode}`,
+      timestampMs: Math.max(mtimeMs, ctimeMs)
     }
   } catch (error) {
     if (isMissingEntryError(error)) {
@@ -223,12 +229,12 @@ function isUsableInode(ino: unknown): boolean {
   return typeof ino === 'number' && Number.isFinite(ino) && ino !== 0
 }
 
-/** A filesystem (or a stub) that reports no usable mtime cannot prove anything unchanged. */
-function requireMtimeMs(mtimeMs: unknown): number {
-  if (typeof mtimeMs !== 'number' || !Number.isFinite(mtimeMs)) {
-    throw new Error('stat reported no usable mtime')
+/** A filesystem (or a stub) that reports no usable timestamp cannot prove anything unchanged. */
+function requireTimestampMs(timestampMs: unknown): number {
+  if (typeof timestampMs !== 'number' || !Number.isFinite(timestampMs)) {
+    throw new Error('stat reported no usable timestamp')
   }
-  return mtimeMs
+  return timestampMs
 }
 
 function isMissingEntryError(error: unknown): boolean {

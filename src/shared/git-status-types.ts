@@ -16,6 +16,8 @@ export type GitSubmoduleStatus = {
   commitChanged: boolean
   trackedChanges: boolean
   untrackedChanges: boolean
+  // Effective submodule.recurse makes parent restore reset the checkout; older hosts omit it.
+  restoreRecurses?: boolean
 }
 
 // Compatibility note for non-upgraded consumers:

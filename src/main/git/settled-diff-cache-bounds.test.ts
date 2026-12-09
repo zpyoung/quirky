@@ -10,7 +10,7 @@ import type { WorktreeDiffStamp } from './source-control/worktree-diff-stamp'
 
 function settledStamp(value: string): WorktreeDiffStamp {
   // Old enough that the racy-write margin is satisfied.
-  return { value, newestMtimeMs: Date.now() - 60_000, capturedAtMs: Date.now() }
+  return { value, newestTimestampMs: Date.now() - 60_000, capturedAtMs: Date.now() }
 }
 
 function diffOfSize(characters: number): GitDiffResult {
@@ -120,14 +120,14 @@ describe('settled diff cache clock skew', () => {
     // Honestly fresh: written just now, margin not yet satisfied.
     cache.set(
       'fresh',
-      { value: 'a', newestMtimeMs: now, capturedAtMs: now },
+      { value: 'a', newestTimestampMs: now, capturedAtMs: now },
       result,
       cache.beginRead()
     )
     // Skewed: mtime in this host's future, which no local write can produce.
     cache.set(
       'skewed',
-      { value: 'b', newestMtimeMs: now + 60_000, capturedAtMs: now },
+      { value: 'b', newestTimestampMs: now + 60_000, capturedAtMs: now },
       result,
       cache.beginRead()
     )
@@ -144,7 +144,7 @@ describe('settled diff cache clock skew', () => {
 
     cache.set(
       'absent',
-      { value: 'c', newestMtimeMs: Number.NEGATIVE_INFINITY, capturedAtMs: now },
+      { value: 'c', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: now },
       result,
       cache.beginRead()
     )

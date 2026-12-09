@@ -83,7 +83,7 @@ describe('submodule diff routing', () => {
         // Only the parent worktree declares the submodule; the recursion into the
         // submodule worktree must see no nested submodules.
         return Promise.resolve({
-          stdout: options?.cwd === PARENT ? 'submodule.flutter_mine.path flutter_mine\n' : ''
+          stdout: options?.cwd === PARENT ? 'submodule.flutter_mine.path\nflutter_mine\0' : ''
         })
       }
       if (args[0] === 'ls-files') {
@@ -110,10 +110,10 @@ describe('submodule diff routing', () => {
   it('diffs inner files across the two commits when the gitlink moved', async () => {
     gitExecFileAsyncBufferMock.mockImplementation((args: string[]) => {
       const spec = String(args.at(-1))
-      if (spec.startsWith(`${OLD_OID}:`)) {
+      if (spec.startsWith(`${OLD_OID}^{tree}:`)) {
         return Promise.resolve({ stdout: Buffer.from('v1\n') })
       }
-      if (spec.startsWith(`${NEW_OID}:`)) {
+      if (spec.startsWith(`${NEW_OID}^{tree}:`)) {
         return Promise.resolve({ stdout: Buffer.from('v2\n') })
       }
       return Promise.resolve({ stdout: Buffer.from('') })
@@ -122,11 +122,11 @@ describe('submodule diff routing', () => {
     const result = await getDiff(PARENT, 'flutter_mine/lib/main.dart', false)
 
     expect(gitExecFileAsyncBufferMock).toHaveBeenCalledWith(
-      ['show', '--end-of-options', `${OLD_OID}:lib/main.dart`],
+      ['cat-file', 'blob', '--', `${OLD_OID}^{tree}:lib/main.dart`],
       { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024, preferWslDirectGit: true }
     )
     expect(gitExecFileAsyncBufferMock).toHaveBeenCalledWith(
-      ['show', '--end-of-options', `${NEW_OID}:lib/main.dart`],
+      ['cat-file', 'blob', '--', `${NEW_OID}^{tree}:lib/main.dart`],
       { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024, preferWslDirectGit: true }
     )
     expect(result.kind).toBe('text')
@@ -138,7 +138,7 @@ describe('submodule diff routing', () => {
     gitExecFileAsyncMock.mockImplementation((args: string[], options?: { cwd?: string }) => {
       if (args[0] === 'config' && args.includes('.gitmodules')) {
         return Promise.resolve({
-          stdout: options?.cwd === PARENT ? 'submodule.flutter_mine.path flutter_mine\n' : ''
+          stdout: options?.cwd === PARENT ? 'submodule.flutter_mine.path\nflutter_mine\0' : ''
         })
       }
       if (args[0] === 'ls-files') {
@@ -154,10 +154,10 @@ describe('submodule diff routing', () => {
     })
     gitExecFileAsyncBufferMock.mockImplementation((args: string[]) => {
       const spec = String(args.at(-1))
-      if (spec.startsWith(`${OLD_OID}:`)) {
+      if (spec.startsWith(`${OLD_OID}^{tree}:`)) {
         return Promise.resolve({ stdout: Buffer.from('v1\n') })
       }
-      if (spec.startsWith(`${NEW_OID}:`)) {
+      if (spec.startsWith(`${NEW_OID}^{tree}:`)) {
         return Promise.resolve({ stdout: Buffer.from('v2\n') })
       }
       return Promise.resolve({ stdout: Buffer.from('') })
@@ -166,11 +166,11 @@ describe('submodule diff routing', () => {
     const result = await getDiff(PARENT, 'flutter_mine/lib/main.dart', true)
 
     expect(gitExecFileAsyncBufferMock).toHaveBeenCalledWith(
-      ['show', '--end-of-options', `${OLD_OID}:lib/main.dart`],
+      ['cat-file', 'blob', '--', `${OLD_OID}^{tree}:lib/main.dart`],
       { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024, preferWslDirectGit: true }
     )
     expect(gitExecFileAsyncBufferMock).toHaveBeenCalledWith(
-      ['show', '--end-of-options', `${NEW_OID}:lib/main.dart`],
+      ['cat-file', 'blob', '--', `${NEW_OID}^{tree}:lib/main.dart`],
       { cwd: SUBMODULE, maxBuffer: 10 * 1024 * 1024, preferWslDirectGit: true }
     )
     expect(result.kind).toBe('text')
@@ -184,7 +184,7 @@ describe('submodule diff routing', () => {
     gitExecFileAsyncMock.mockImplementation((args: string[], options?: { cwd?: string }) => {
       if (args[0] === 'config' && args.includes('.gitmodules')) {
         return Promise.resolve({
-          stdout: options?.cwd === PARENT ? 'submodule.flutter_mine.path flutter_mine\n' : ''
+          stdout: options?.cwd === PARENT ? 'submodule.flutter_mine.path\nflutter_mine\0' : ''
         })
       }
       if (args[0] === 'ls-files') {
@@ -200,11 +200,14 @@ describe('submodule diff routing', () => {
 
     const result = await getDiff(PARENT, 'flutter_mine/lib/main.dart', false)
 
-    expect(gitExecFileAsyncBufferMock).toHaveBeenCalledWith(['show', ':lib/main.dart'], {
-      cwd: SUBMODULE,
-      maxBuffer: 10 * 1024 * 1024,
-      preferWslDirectGit: true
-    })
+    expect(gitExecFileAsyncBufferMock).toHaveBeenCalledWith(
+      ['cat-file', 'blob', '--', ':lib/main.dart'],
+      {
+        cwd: SUBMODULE,
+        maxBuffer: 10 * 1024 * 1024,
+        preferWslDirectGit: true
+      }
+    )
     expect(readFileMock).toHaveBeenCalledWith(path.join(SUBMODULE, 'lib/main.dart'))
     expect(result.kind).toBe('text')
     expect(result.originalContent).toBe('old\n')
@@ -217,7 +220,7 @@ describe('submodule diff routing', () => {
     gitExecFileAsyncMock.mockImplementation((args: string[], options?: { cwd?: string }) => {
       if (args[0] === 'config' && args.includes('.gitmodules')) {
         return Promise.resolve({
-          stdout: options?.cwd === PARENT ? 'submodule.evil.path ../evil\n' : ''
+          stdout: options?.cwd === PARENT ? 'submodule.evil.path\n../evil\0' : ''
         })
       }
       return Promise.resolve({ stdout: '' })
@@ -230,7 +233,7 @@ describe('submodule diff routing', () => {
     gitExecFileAsyncMock.mockImplementation((args: string[], options?: { cwd?: string }) => {
       if (args[0] === 'config' && args.includes('.gitmodules')) {
         return Promise.resolve({
-          stdout: options?.cwd === PARENT ? 'submodule.evil.path ../evil\n' : ''
+          stdout: options?.cwd === PARENT ? 'submodule.evil.path\n../evil\0' : ''
         })
       }
       return Promise.resolve({ stdout: '' })
@@ -266,8 +269,8 @@ describe('listSubmodulePaths', () => {
       Promise.resolve({
         stdout:
           options?.wslDistro === 'debian'
-            ? 'submodule.lib.path debian-lib\n'
-            : 'submodule.lib.path ubuntu-lib\n'
+            ? 'submodule.lib.path\ndebian-lib\0'
+            : 'submodule.lib.path\nubuntu-lib\0'
       })
     )
 
