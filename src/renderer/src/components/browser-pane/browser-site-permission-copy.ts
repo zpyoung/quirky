@@ -43,7 +43,7 @@ export function browserSitePermissionLabel(permission: BrowserSitePermission): s
 /** A remembered external-app answer's name, e.g. in Settings → Browser → Site permissions. */
 export function browserExternalAppPermissionLabel(
   scheme: string,
-  t: Translate = translate
+  t: typeof translate = translate
 ): string {
   return t(
     'auto.components.browserPane.sitePermission.label.externalApp',

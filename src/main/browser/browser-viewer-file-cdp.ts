@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import { BrowserError } from './browser-error'
 import { withTimeout } from './cdp-screenshot'
 import { acquireElectronDebugger } from './electron-debugger-lease'
 import { sendGuestCdpCommand } from './guest-cdp-command'

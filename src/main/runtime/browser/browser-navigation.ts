@@ -123,7 +123,9 @@ export class RuntimeBrowserNavigation {
       target.browserPageId
     )
     webContents.setAudioMuted(params.muted)
-    this.host.notifyHeadlessBrowserSessionTabsChanged?.(target.worktreeId)
+    if (target.worktreeId) {
+      this.host.notifyHeadlessBrowserSessionTabsChanged?.(target.worktreeId)
+    }
     return { muted: params.muted }
   }
 

@@ -79,8 +79,8 @@ export async function uploadRemoteBrowserFiles(
     filename: string
     expected: StagedRuntimeUploadFileIdentity
   }[] = []
-  const skipped = []
-  const failed = []
+  const skipped: { reason: string }[] = []
+  const failed: { reason: string }[] = []
   for (const source of sources) {
     if (source.status === 'skipped') {
       skipped.push(source)

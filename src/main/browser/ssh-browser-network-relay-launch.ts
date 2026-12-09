@@ -75,7 +75,7 @@ async function startRelay(
 ): Promise<RelayStart> {
   const channel = await connection.exec(command, { signal })
   return new Promise((resolve, reject) => {
-    let prelude = Buffer.alloc(0)
+    let prelude: Buffer = Buffer.alloc(0)
     const cleanup = (): void => {
       clearTimeout(timer)
       signal.removeEventListener('abort', abort)

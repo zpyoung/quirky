@@ -1,4 +1,5 @@
 import type { BrowserScreencastResult, RuntimeBrowserDriverState } from '../../shared/runtime-types'
+import type { RuntimeCapability } from '../../shared/protocol-version'
 import { runWithRequestedPageUrl } from '../browser/browser-expected-page-url'
 import type { RuntimeBrowserCommandHost } from './browser/browser-command-contracts'
 import type { RuntimeBrowserCommands } from './browser/browser-commands'
@@ -16,6 +17,7 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
       connectionId?: string
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
+      clientCapabilities?: readonly RuntimeCapability[]
       sendBinary?: RpcBinarySender
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
