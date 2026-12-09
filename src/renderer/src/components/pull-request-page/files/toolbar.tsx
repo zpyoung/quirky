@@ -86,7 +86,9 @@ export function PRFilesDiffToolbar({
           <DropdownMenuRadioGroup
             value={sideBySide ? 'split' : 'inline'}
             onValueChange={(value) => {
-              if ((value === 'split') !== sideBySide) onToggleSideBySide()
+              if ((value === 'split') !== sideBySide) {
+                onToggleSideBySide()
+              }
             }}
           >
             <DropdownMenuRadioItem value="inline">{inlineLabel}</DropdownMenuRadioItem>

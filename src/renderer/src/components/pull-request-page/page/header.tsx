@@ -80,16 +80,14 @@ export function PullRequestPageHeader({
           <ChevronLeft className="size-4" />
         </Button>
         {ownerRepo ? (
-          <>
-            <span
-              className="max-w-44 min-w-0 truncate text-xs"
-              title={`${ownerRepo.owner}/${ownerRepo.repo}`}
-            >
-              <span className="text-muted-foreground">{ownerRepo.owner}</span>
-              <span className="mx-1 text-muted-foreground/40">/</span>
-              <span className="font-medium text-foreground">{ownerRepo.repo}</span>
-            </span>
-          </>
+          <span
+            className="max-w-44 min-w-0 truncate text-xs"
+            title={`${ownerRepo.owner}/${ownerRepo.repo}`}
+          >
+            <span className="text-muted-foreground">{ownerRepo.owner}</span>
+            <span className="mx-1 text-muted-foreground/40">/</span>
+            <span className="font-medium text-foreground">{ownerRepo.repo}</span>
+          </span>
         ) : null}
         <span className="shrink-0 font-mono text-xs text-muted-foreground">#{workItem.number}</span>
         <h1

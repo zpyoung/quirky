@@ -1,13 +1,5 @@
 import React from 'react'
-import {
-  LoaderCircle,
-  MessageSquare,
-  Plus,
-  SendHorizontal,
-  SlidersHorizontal,
-  Sparkles,
-  X
-} from 'lucide-react'
+import { MessageSquare, Plus, SendHorizontal, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
