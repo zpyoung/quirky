@@ -14,6 +14,7 @@ import type {
 } from '../../shared/runtime-types'
 import { BrowserError } from './cdp-bridge'
 import { parseShellArgs, stripAgentBrowserTargetArgs } from './agent-browser-bridge-process'
+import { resolveCallerPassthroughPaths } from './agent-browser-passthrough-paths'
 import { AgentBrowserBridgeInteractionCommands } from './agent-browser-bridge-interaction-commands'
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import { deleteBrowserCookiesByName } from './browser-cookie-delete-by-name'
@@ -292,12 +293,18 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
 
   // ── Generic passthrough ──
 
-  async exec(command: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
+  async exec(
+    command: string,
+    worktreeId?: string,
+    browserPageId?: string,
+    cwd?: string
+  ): Promise<unknown> {
     // Why: strip target/session flags from passthrough so a caller can't override Quirky's selected page or CDP proxy.
     const args = stripAgentBrowserTargetArgs(parseShellArgs(command.trim()))
     if (args[0] === '') {
       throw new BrowserError('invalid_argument', 'Put the browser command first.')
     }
+    resolveCallerPassthroughPaths(args, cwd)
     return this.enqueueTargetedCommand(
       worktreeId,
       browserPageId,

@@ -186,7 +186,8 @@ export const Highlight = BrowserTarget.extend({
 })
 
 export const Exec = BrowserTarget.extend({
-  command: requiredString('Missing required --command')
+  command: requiredString('Missing required --command'),
+  cwd: OptionalString
 })
 
 export const Get = BrowserTarget.extend({
