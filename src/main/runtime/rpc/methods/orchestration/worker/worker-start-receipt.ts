@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import type { WorkerDispatchRow } from '../../../../orchestration/types'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { tearDownFailedWorkerStart } from './failed-worker-start-teardown'
 import {
   isUnknownWorkerStartOutcome,
@@ -12,7 +12,7 @@ import type { WorkerStartModeReceipt } from '../../orchestration-worker-start-mo
 import { isStructuredWorkerHandle } from '../../../../../../shared/structured-worker-handle'
 
 type WorkerStartFailureArgs = {
-  runtime: OrcaRuntimeService
+  runtime: QuirkyRuntimeService
   structuredSession: Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
   db: OrchestrationDb
   runId: string
