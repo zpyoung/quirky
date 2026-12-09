@@ -140,7 +140,10 @@ export function composeQuickOpenText(text: string): string {
 
 function normalizeQuickOpenQuery(query: string): readonly string[] {
   const lowerQuery = composeQuickOpenText(query.trim().replace(/\\/g, '/').toLowerCase())
-  return [...new Set(lowerQuery.split(/\s+/))].filter(Boolean).sort()
+  // `./x` names the same file as `x` (compiler and grep output); a bare `./` keeps matching as typed.
+  return [...new Set(lowerQuery.split(/\s+/).map((term) => term.replace(/^(?:\.\/)+(?!$)/, '')))]
+    .filter(Boolean)
+    .sort()
 }
 
 function scoreQuickOpenTerms(terms: readonly string[], file: QuickOpenIndexedFile): number | null {

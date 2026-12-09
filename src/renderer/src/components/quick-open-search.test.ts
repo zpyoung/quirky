@@ -232,6 +232,23 @@ describe('quick-open-search', () => {
       'src/components/ButtonGroup.tsx'
     ])
   })
+
+  it('ranks a ./-prefixed query like the same path without it', () => {
+    const files = prepareQuickOpenFiles([
+      'main.go',
+      'cmd/server/main.go',
+      'src/foo.ts',
+      '.github/workflows/ci.yml'
+    ])
+    const cases = [
+      ['./main.go', ['main.go', 'cmd/server/main.go']],
+      ['.\\src\\foo.ts', ['src/foo.ts']],
+      ['././.github/workflows', ['.github/workflows/ci.yml']]
+    ] as const
+    for (const [query, expected] of cases) {
+      expect(rankQuickOpenFiles(query, files).map((item) => item.path)).toEqual(expected)
+    }
+  })
 })
 
 it('matches independent unique terms in either order in streaming and indexed searches', () => {
