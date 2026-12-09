@@ -1,6 +1,4 @@
 import { translate } from '@/i18n/i18n'
-import { ClipboardList } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import {
   AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
   type AgentSessionInteractionMode
@@ -44,6 +42,7 @@ import { ImageChip } from './ImageChip'
 import { useFileSearch } from './Mentions'
 import { QueuedList } from './QueuedList'
 import { ModeChip } from './ModeChip'
+import { InteractionModeButton } from './InteractionModeButton'
 import { ModelChip } from './ModelChip'
 import { usePickerNotices } from './picker-notice'
 import { skillMenuNotes } from './skill-menu-notes'
@@ -705,33 +704,12 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               </>
             ) : null}
             {chat && interaction ? (
-              <Button
-                type="button"
-                variant={planning ? 'secondary' : 'ghost'}
-                size="xs"
-                className="shrink-0"
-                aria-label={translate('components.chat.composer.planMode', 'Plan mode')}
-                aria-pressed={planning}
-                title={
-                  interaction.description
-                    ? translate(
-                        'components.chat.composer.interactionModeUpdateHost',
-                        'Update the host to change Build or Plan mode.'
-                      )
-                    : undefined
-                }
+              <InteractionModeButton
+                planning={planning}
+                updateRequired={Boolean(interaction.description)}
                 disabled={!interactionAvailable}
-                onClick={() => void pickInteractionMode(planning ? 'default' : 'plan')}
-              >
-                <ClipboardList className="size-3.5" />
-                <span className="hidden @md/toolbar:inline">
-                  {interaction.description
-                    ? translate('components.chat.composer.buildPlanUpdate', 'Plan (update host)')
-                    : planning
-                      ? translate('components.chat.composer.plan', 'Plan')
-                      : translate('components.chat.composer.build', 'Build')}
-                </span>
-              </Button>
+                onToggle={() => void pickInteractionMode(planning ? 'default' : 'plan')}
+              />
             ) : null}
             {chat && debate ? <DebateButton disabled={disabled} onOpen={debate.open} /> : null}
             <span className="flex-1" />
