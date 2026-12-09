@@ -158,7 +158,6 @@ describe('a paired client launching into an existing workspace', () => {
 
   it('still tells a caller that shows the tab itself that its folder was gone', async () => {
     const runtime = selectionRuntime({
-      settings: {},
       terminalPaneKey: PANE_KEY,
       terminalWarning: REVEAL_WARNING,
       terminalStartupCwdFallback: true
