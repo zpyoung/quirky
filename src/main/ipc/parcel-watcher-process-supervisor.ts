@@ -148,7 +148,8 @@ export class WatcherProcessSupervisor {
   disposeAndWait = (): Promise<void> => this.ownedChildren.disposeAndWait(() => this.dispose())
 
   private ensureWatcherProcess(
-    entryPath = this.options.entryPath ?? getWatcherProcessEntryPath()
+    entryPath = this.options.entryPath ?? getWatcherProcessEntryPath(),
+    useParcel = false
   ): ChildProcess | null {
     if (this.shutdown.requested || this.slot.terminating) {
       return null
@@ -160,7 +161,7 @@ export class WatcherProcessSupervisor {
     if (this.crashFuse.isOpen()) {
       return null
     }
-    const sidecarPath = resolveRustSidecarPath()
+    const sidecarPath = useParcel ? null : resolveRustSidecarPath()
     if (!sidecarPath && !watcherProcessEntryExists(entryPath)) {
       return null
     }
@@ -172,7 +173,7 @@ export class WatcherProcessSupervisor {
           this.handleChildMessage(message)
         }
       },
-      (child, code, signal) => this.handleChildGone(child, code, signal),
+      (child, code, signal, fallback) => this.handleChildGone(child, code, signal, fallback),
       sidecarPath
     )
     if (!launched) {
@@ -216,18 +217,22 @@ export class WatcherProcessSupervisor {
       killWatcherChildIfIdle: () =>
         termination.ignoreWatcherTermination(this.killWatcherChildIfIdle())
     })
+    if (message.op === 'subscribed' && this.slot.child === child && this.records.has(message.id)) {
+      this.deliveryHealth.subscriptionReady()
+    }
   }
 
   private handleChildGone(
     proc: ChildProcess,
     code?: number | null,
-    signal?: NodeJS.Signals | null
+    signal?: NodeJS.Signals | null,
+    useParcel = false
   ): void {
     if (this.slot.child !== proc) {
       return
     }
     if (code === undefined) {
-      this.terminateUnavailableChild(proc)
+      this.terminateUnavailableChild(proc, useParcel)
       return
     }
     this.slot.child = null
@@ -246,7 +251,10 @@ export class WatcherProcessSupervisor {
     )
   }
 
-  private terminateUnavailableChild(requestedChild: ChildProcess | null): Promise<void> {
+  private terminateUnavailableChild(
+    requestedChild: ChildProcess | null,
+    useParcel = false
+  ): Promise<void> {
     const currentTermination = this.terminationQueue.getCurrent()
     if (currentTermination) {
       return currentTermination
@@ -272,7 +280,7 @@ export class WatcherProcessSupervisor {
           }
           return !this.shutdown.requested
         },
-        () => this.ensureWatcherProcess(),
+        () => this.ensureWatcherProcess(undefined, useParcel),
         sendWatcherSubscribe,
         () => this.slot.removeCanary()
       )

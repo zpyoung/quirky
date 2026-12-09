@@ -5,13 +5,17 @@ import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environme
 import { currentWorkerEntryLayout } from '../worker-thread-entry-path'
 
 const SIDECAR = 'quirky-sidecar'
+const SIDECAR_FAILURE_WINDOW_MS = 60_000
 let discoveredPath: string | null | undefined
 let probe: Promise<void> | undefined
 let disabledAfterFailure = false
+let lastFailureAt: number | undefined
 
 function explicitSidecarPath(): string | null {
   const path = process.env.QUIRKY_SIDECAR_BIN
-  return path && isAbsolute(path) ? path : null
+  return path && isAbsolute(path) && hasAppEnvironment() && !getAppEnvironment().isPackaged()
+    ? path
+    : null
 }
 
 function rustWatcherEnabled(): boolean {
@@ -69,12 +73,39 @@ export function resolveRustSidecarPath(): string | null {
     : null
 }
 
-export function disableRustSidecarAfterFailure(): void {
-  disabledAfterFailure = true
+export function recordRustSidecarFailure(reason: string, permanent = false): boolean {
+  if (disabledAfterFailure) {
+    return true
+  }
+  const now = Date.now()
+  if (
+    permanent ||
+    (lastFailureAt !== undefined && now - lastFailureAt < SIDECAR_FAILURE_WINDOW_MS)
+  ) {
+    disabledAfterFailure = true
+    console.warn(`[parcel-watcher-process] using Parcel for this session: ${reason}`)
+  }
+  lastFailureAt = now
+  return disabledAfterFailure
+}
+
+export function recordRustSidecarSpawnFailure(error: unknown): void {
+  const code = error instanceof Error && 'code' in error ? error.code : undefined
+  const reason = error instanceof Error ? error.message : String(error)
+  recordRustSidecarFailure(
+    `could not start quirky-sidecar (${reason})`,
+    code === 'ENOENT' ||
+      code === 'ENOTDIR' ||
+      code === 'EACCES' ||
+      code === 'EPERM' ||
+      code === 'ENOEXEC' ||
+      code === 'EBADARCH'
+  )
 }
 
 export function resetRustSidecarForTest(): void {
   disabledAfterFailure = false
+  lastFailureAt = undefined
   discoveredPath = undefined
   probe = undefined
 }

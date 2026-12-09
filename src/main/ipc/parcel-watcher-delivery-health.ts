@@ -49,6 +49,12 @@ export class WatcherDeliveryHealthMonitor {
     }
   }
 
+  subscriptionReady(): void {
+    if (this.stalled && this.timer === null) {
+      this.schedule(CANARY_STALL_BACKOFF_INITIAL_MS)
+    }
+  }
+
   /** The child is gone; crash recovery resyncs records through onInterruption. */
   reset(): void {
     this.stalled = false
@@ -66,11 +72,7 @@ export class WatcherDeliveryHealthMonitor {
   private schedule(delayMs: number): void {
     this.timer = setTimeout(() => {
       this.timer = null
-      if (this.rescanLive() === 0) {
-        this.reset()
-        return
-      }
-      if (this.stalled) {
+      if (this.rescanLive() > 0 && this.stalled) {
         this.schedule(Math.min(delayMs * 2, CANARY_STALL_BACKOFF_MAX_MS))
       }
     }, delayMs)
