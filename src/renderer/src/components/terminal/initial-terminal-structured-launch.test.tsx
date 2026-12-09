@@ -7,10 +7,12 @@ import {
   claimEmptyWorkspaceDefaultSurface,
   releaseEmptyWorkspaceDefaultSurface
 } from '@/lib/empty-workspace-default-surface-claims'
+import type { PendingWorktreeCreation } from '@/lib/pending-worktree-creation'
 
 const mocks = vi.hoisted(() => {
   const storeTabsByWorktree: Record<string, unknown[]> = {}
   const storeClosedRecords: Record<string, { worktreeId: string; closedAt: number }> = {}
+  const pendingWorktreeCreations: Record<string, PendingWorktreeCreation> = {}
   return {
     gate: vi.fn(),
     resume: vi.fn(),
@@ -18,18 +20,25 @@ const mocks = vi.hoisted(() => {
     launchStatus: vi.fn((_worktreeId: string, _provider: string): string => 'idle'),
     createTab: vi.fn(),
     storeTabsByWorktree,
-    storeClosedRecords
+    storeClosedRecords,
+    pendingWorktreeCreations
   }
 })
-vi.mock('@/store', () => ({
-  useAppStore: Object.assign(() => mocks.authority, {
-    getState: () => ({
-      activeWorktreeId: 'wt-1',
-      tabsByWorktree: mocks.storeTabsByWorktree,
-      closedTerminalTabTombstonesByTabId: mocks.storeClosedRecords
-    })
+vi.mock('@/store', () => {
+  const getState = () => ({
+    activeWorktreeId: 'wt-1',
+    activeWorkspaceExecutionHostId: 'local',
+    tabsByWorktree: mocks.storeTabsByWorktree,
+    closedTerminalTabTombstonesByTabId: mocks.storeClosedRecords,
+    pendingWorktreeCreations: mocks.pendingWorktreeCreations
   })
-}))
+  return {
+    useAppStore: Object.assign(
+      (selector: (state: ReturnType<typeof getState>) => unknown) => selector(getState()),
+      { getState }
+    )
+  }
+})
 vi.mock('@/lib/worktree-agent-activation-gate', () => ({
   gateWorktreeAgentActivation: mocks.gate
 }))
@@ -41,7 +50,7 @@ vi.mock('@/lib/resume-sleeping-agent-session', () => ({
   resumeSleepingAgentSessionsForWorktree: mocks.resume
 }))
 vi.mock('@/lib/workspace-terminal-host-authority', () => ({
-  createWorkspaceTerminalHostAuthoritySelector: () => () => 'none'
+  createWorkspaceTerminalHostAuthoritySelector: () => () => mocks.authority
 }))
 vi.mock('../terminal-pane/terminal-parked-tab-watchers', () => ({
   pruneParkedTerminalWatchers: vi.fn(),
@@ -60,6 +69,7 @@ afterEach(async () => {
   mocks.authority = 'none'
   mocks.storeTabsByWorktree = {}
   mocks.storeClosedRecords = {}
+  mocks.pendingWorktreeCreations = {}
 })
 
 function Watcher({ restored = true, hydrated = false, worktreeId = 'wt-1' } = {}): null {
@@ -141,6 +151,39 @@ function deferredGate(): (outcome: 'empty' | 'blocked') => Promise<void> {
 }
 
 describe('passive terminal seeding retries until a decision applies', () => {
+  it('leaves the first terminal to the pending creation, then seeds if completion leaves none', async () => {
+    mocks.gate.mockResolvedValue('empty')
+    mocks.pendingWorktreeCreations = {
+      'creation-1': {
+        creationId: 'creation-1',
+        worktreeId: 'wt-1',
+        phase: 'creating',
+        status: 'creating',
+        startedAt: 1,
+        indeterminate: false,
+        loaderVisible: true,
+        request: {
+          repoId: 'repo-1',
+          name: 'feature',
+          setupDecision: 'inherit',
+          agent: null,
+          pendingFirstAgentMessageRename: false,
+          note: '',
+          startupPlan: null,
+          quickPrompt: '',
+          quickTelemetry: null
+        }
+      }
+    }
+    root = createRoot(document.createElement('div'))
+    await act(async () => root?.render(<Watcher />))
+    expect(mocks.createTab).not.toHaveBeenCalled()
+
+    mocks.pendingWorktreeCreations = {}
+    await act(async () => root?.render(<Watcher />))
+    expect(mocks.createTab).toHaveBeenCalledTimes(1)
+  })
+
   it('seeds once after a StrictMode double run', async () => {
     const finishGate = deferredGate()
     const renderStrict = () =>

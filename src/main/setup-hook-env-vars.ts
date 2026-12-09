@@ -14,14 +14,16 @@ export const SETUP_RUNNER_PATH_ENV_KEYS = [
 ] as const
 
 export function getSetupEnvVars(
-  repo: Repo,
+  repo: Pick<Repo, 'path'>,
   worktreePath: string,
-  portBlock?: WorktreePortBlock | null
+  portBlock?: WorktreePortBlock | null,
+  workspace?: { id: string; name: string; path: string }
 ): Record<string, string> {
   return {
     QUIRKY_ROOT_PATH: repo.path,
-    QUIRKY_WORKTREE_PATH: worktreePath,
-    QUIRKY_WORKSPACE_NAME: getRuntimePathBasename(worktreePath),
+    QUIRKY_WORKTREE_PATH: workspace?.path ?? worktreePath,
+    QUIRKY_WORKSPACE_NAME: workspace?.name ?? getRuntimePathBasename(worktreePath),
+    ...(workspace ? { QUIRKY_WORKTREE_ID: workspace.id, QUIRKY_WORKSPACE_ID: workspace.id } : {}),
     // Compat with conductor.json users
     CONDUCTOR_ROOT_PATH: repo.path,
     GHOSTX_ROOT_PATH: repo.path,
@@ -30,12 +32,13 @@ export function getSetupEnvVars(
 }
 
 export function getSetupRunnerEnvVars(
-  repo: Repo,
+  repo: Pick<Repo, 'path'>,
   worktreePath: string,
-  portBlock?: WorktreePortBlock | null
+  portBlock?: WorktreePortBlock | null,
+  workspace?: { id: string; name: string; path: string }
 ): Record<string, string> {
   return {
-    ...getSetupEnvVars(repo, worktreePath, portBlock),
+    ...getSetupEnvVars(repo, worktreePath, portBlock, workspace),
     // Why: the Setup terminal is unattended automation, so force the credential guard regardless of user opt-out.
     [TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV]: 'guard'
   }

@@ -17,6 +17,7 @@ import {
 } from './left-sidebar-appearance'
 import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from './source-control-group-order'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from './terminal-scrollback-policy'
+import { getDefaultWorkspaceCleanupRules } from './workspace-cleanup-policy'
 import {
   CONSULT_BUDGET_PER_MESSAGE_DEFAULT,
   DEBATE_DEFAULT_ROUNDS_DEFAULT
@@ -41,6 +42,7 @@ export function buildDefaultSettings(args: {
   return {
     workspaceDir: args.workspaceDir,
     worktreeVisibilityDefaults: { external: 'hide' },
+    workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules(),
     nestWorkspaces: true,
     workspaceDirHistory: [],
     refreshLocalBaseRefOnWorktreeCreate: false,

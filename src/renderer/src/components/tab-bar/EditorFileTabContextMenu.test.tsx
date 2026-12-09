@@ -291,7 +291,7 @@ describe('EditorFileTabContextMenu close-all shortcut', () => {
   })
 
   it.each(['editor-view-1', 'editor-view-2'])(
-    'copies the individual editor view ID %s',
+    'copies the individual editor view ID %s with its file path',
     async (unifiedTabId) => {
       const writeClipboardText = vi.fn().mockResolvedValue(undefined)
       const onActivate = vi.fn()
@@ -305,7 +305,9 @@ describe('EditorFileTabContextMenu close-all shortcut', () => {
         throw new Error('Missing Copy Tab ID action')
       }
       onSelect()
-      expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(`quirkyTabId: ${unifiedTabId}`)
+      expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(
+        `quirkyTabId: ${unifiedTabId}\ntabKind: editor\nfilePath: /repo/foo.ts`
+      )
       expect(onActivate).not.toHaveBeenCalled()
     }
   )

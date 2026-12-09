@@ -12,7 +12,7 @@ export type SummaryAgentGroup = {
   agents: DashboardAgentRowData[]
 }
 
-const SUMMARY_STATE_ORDER: AgentDotState[] = [
+export const SUMMARY_STATE_ORDER: readonly AgentDotState[] = [
   'waiting',
   'blocked',
   // Why: a failed main agent outranks live work; a pending question still comes first.

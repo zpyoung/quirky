@@ -113,4 +113,30 @@ describe('presentGitLabMRMergeState', () => {
       directMergeAvailable: true
     })
   })
+
+  it('maps newer GitLab detailed_merge_status values to their blocker', () => {
+    const labelFor = (mergeStateStatus: string): string =>
+      presentGitLabMRMergeState({
+        state: 'open',
+        status: 'success',
+        mergeable: 'UNKNOWN',
+        mergeStateStatus
+      }).label
+    const reasons = [
+      'merge_request_blocked',
+      'status_checks_must_pass',
+      'commits_status',
+      'merge_time',
+      'security_policy_pipeline_check',
+      'approvals_syncing'
+    ]
+    expect(reasons.map(labelFor)).toEqual([
+      'Blocked',
+      'Blocked',
+      'Blocked',
+      'Blocked',
+      'Checks must pass',
+      'Checking'
+    ])
+  })
 })

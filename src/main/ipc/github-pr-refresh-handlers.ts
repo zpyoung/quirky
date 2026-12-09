@@ -97,6 +97,7 @@ export function registerGitHubPRRefreshHandlers(
         repoPath: string
         branch: string
         linkedPRNumber?: number | null
+        linkedPRUrl?: string
         fallbackPRNumber?: number | null
         acceptMergedFallbackPR?: boolean
         currentHeadOid?: string | null
@@ -113,7 +114,9 @@ export function registerGitHubPRRefreshHandlers(
           : null
       const lookupOptions: GitHubPRBranchLookupOptions | undefined = hostedReviewOptions
         ? { ...hostedReviewOptions }
-        : args.acceptMergedFallbackPR === true || currentHeadOid !== null
+        : args.acceptMergedFallbackPR === true ||
+            currentHeadOid !== null ||
+            args.linkedPRUrl !== undefined
           ? {}
           : undefined
       if (lookupOptions && args.acceptMergedFallbackPR === true) {
@@ -121,6 +124,9 @@ export function registerGitHubPRRefreshHandlers(
       }
       if (lookupOptions && currentHeadOid !== null) {
         lookupOptions.currentHeadOid = currentHeadOid
+      }
+      if (lookupOptions && args.linkedPRUrl !== undefined) {
+        lookupOptions.linkedPRUrl = args.linkedPRUrl
       }
       const lookupOptionArgs: [] | [GitHubPRBranchLookupOptions] = lookupOptions
         ? [lookupOptions]

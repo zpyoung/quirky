@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from '@/lib/worktree-activation'
 import { pickSpaceWindowState, spaceWindowStateChanged } from './space-window-state'
 import { revealWorkspaceSpaceChange } from '../status-bar/workspace-space-open-change'
+import { refreshLinkedIssueForWorktree } from '../status-bar/workspace-space-issue-freshness'
 
 export function SpaceWindowStatePublisher(): null {
   useEffect(() => {
@@ -52,6 +53,9 @@ export function SpaceWindowStatePublisher(): null {
     const offRefresh = api.onWorktreeRefreshRequested?.(() => {
       void useAppStore.getState().fetchAllWorktrees()
     })
+    const offIssueRefresh = api.onIssueRefreshRequested?.((worktreeId, executionHostId) => {
+      refreshLinkedIssueForWorktree(worktreeId, executionHostId)
+    })
     const offAnalysis = api.onWindowAnalysis?.((analysis) => {
       if (typeof analysis.scannedAt === 'number') {
         useAppStore.setState({ workspaceSpaceAnalysis: analysis })
@@ -66,6 +70,7 @@ export function SpaceWindowStatePublisher(): null {
       offClose?.()
       offReveal?.()
       offRefresh?.()
+      offIssueRefresh?.()
       offAnalysis?.()
     }
   }, [])

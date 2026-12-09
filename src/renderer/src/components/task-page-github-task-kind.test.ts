@@ -49,9 +49,9 @@ describe('isPRFocusedTaskView', () => {
 
 describe('normalizeGitHubTaskPreset', () => {
   const cases = [
-    { input: null, expected: 'issues' },
-    { input: undefined, expected: 'issues' },
-    { input: 'all' as const, expected: 'issues' },
+    { input: null, expected: 'prs' },
+    { input: undefined, expected: 'prs' },
+    { input: 'all' as const, expected: 'prs' },
     { input: 'issues' as const, expected: 'issues' },
     { input: 'my-issues' as const, expected: 'my-issues' },
     { input: 'prs' as const, expected: 'prs' },

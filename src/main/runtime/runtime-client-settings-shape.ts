@@ -2,6 +2,7 @@
 
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { ExecutionHostId } from '../../shared/execution-host'
+import type { WorkspaceCleanupRules } from '../../shared/workspace-cleanup-policy'
 import type { SourceControlAiActionDefaults } from '../../shared/source-control-ai-actions'
 
 export type RuntimeClientSettings = Pick<
@@ -38,6 +39,10 @@ export type RuntimeClientSettings = Pick<
   | 'consultBudgetPerMessage'
   | 'debateDefaultRounds'
 > & {
+  /** Always set; older hosts omit it, so clients must not write it to them (settings.update is strict). */
+  workspaceCleanupPolicy: WorkspaceCleanupRules
+  /** Always set by hosts that sweep chat history; older hosts omit it. */
+  deleteAgentTranscriptsWithWorkspace?: boolean
   /** Older clients still read these; none is persisted or accepted as an update. */
   experimentalNativeChat?: boolean
   openAgentTabsInChatByDefault?: boolean
@@ -77,6 +82,8 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
+  | 'workspaceCleanupPolicy'
+  | 'deleteAgentTranscriptsWithWorkspace'
   | 'nativeChatUnsharedSkills'
   | 'defaultAgentOpensChat'
   | 'debateDefaultRounds'

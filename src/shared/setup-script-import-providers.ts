@@ -3,6 +3,10 @@ export const SETUP_SCRIPT_IMPORT_PROVIDERS = [
   'conductor',
   'codex',
   'cmux',
+  'devcontainer',
+  'cursor',
+  'copilot',
+  'capy',
   'package-manager'
 ] as const
 

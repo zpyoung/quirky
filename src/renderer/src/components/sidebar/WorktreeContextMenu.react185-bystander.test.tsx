@@ -22,6 +22,7 @@ import WorktreeContextMenu from './WorktreeContextMenu'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const state = {
+  repos: [],
   unifiedTabsByWorktree: {},
   updateWorktreeMeta: vi.fn(),
   setWorktreesPinnedAndReveal: vi.fn(),
@@ -156,7 +157,10 @@ describe('WorktreeContextMenu and React #185', () => {
       capture
     )
 
-    const scope = container.querySelector('[data-worktree-context-menu-scope]') as HTMLElement
+    const scope = container.querySelector('[data-worktree-context-menu-scope]')
+    if (!scope) {
+      throw new Error('Worktree context menu did not mount', { cause: capture.errors[0] })
+    }
     act(() => {
       scope.dispatchEvent(
         new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
@@ -213,7 +217,10 @@ describe('WorktreeContextMenu and React #185', () => {
       const depthErrors = capture.errors.filter((error) =>
         error.message.includes('Maximum update depth exceeded')
       )
-      expect(depthErrors.length).toBeGreaterThan(0)
+      expect(
+        depthErrors.length,
+        capture.errors.map((error) => error.message).join('\n')
+      ).toBeGreaterThan(0)
       blamedFrames.push(capture.componentStacks[0]?.split('\n')[1]?.trim() ?? '')
     }
     consoleError.mockRestore()

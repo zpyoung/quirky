@@ -6,6 +6,22 @@ export function isWindowsAbsolutePathLike(value: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('\\\\') || value.startsWith('//')
 }
 
+/** macOS spells one folder `/tmp/x` and `/private/tmp/x`; comparison keys use the short form. */
+export function foldDarwinPrivateTmp(
+  normalizedPosixPath: string,
+  platform: NodeJS.Platform
+): string {
+  if (platform !== 'darwin') {
+    return normalizedPosixPath
+  }
+  if (normalizedPosixPath === '/private/tmp') {
+    return '/tmp'
+  }
+  return normalizedPosixPath.startsWith('/private/tmp/')
+    ? normalizedPosixPath.slice('/private'.length)
+    : normalizedPosixPath
+}
+
 /**
  * Whether names under `rootPath` compare case-insensitively.
  *

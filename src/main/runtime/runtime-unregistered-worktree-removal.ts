@@ -1,4 +1,5 @@
 import type { GitPushTarget, GitWorktreeInfo } from '../../shared/worktree/types'
+import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
 import type { Repo } from '../../shared/repo-types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
 import type { LocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
@@ -12,6 +13,7 @@ import {
   toLocalWorktreeRuntimePath
 } from '../local-worktree-filesystem'
 import { cleanupUnusedWorktreePushTargetRemote } from '../ipc/worktree-remote'
+import { getEffectiveHooks } from '../hooks'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   canCleanupUnregisteredQuirkyWorktreeDirectory,
@@ -41,7 +43,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   acquireWatcherRemoval: (path: string) => Promise<RemovalGate>
   stopPtys: (worktreeId: string, allow: boolean) => Promise<void>
   finishRemoval: () => void
-}): Promise<{}> {
+}): Promise<RemoveWorktreeResult> {
   const { repo, target, registeredWorktrees, removedMeta, route } = args
   const removalHome = resolveWorktreeRemovalHome(route)
   let canCleanOrphanedDirectory = false
@@ -64,7 +66,9 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     }
     await deleteUnregisteredDirectory(args)
     args.finishRemoval()
-    return {}
+    return getEffectiveHooks(repo)?.scripts.archive
+      ? { archiveHookSkipped: { reason: 'not-attempted' } }
+      : {}
   }
   if (await isLocalRuntimeWorktreePathMissing(target.path, args.localOptions)) {
     if (!args.force && !removedMeta) {
@@ -72,7 +76,9 @@ export async function removeRuntimeUnregisteredWorktree(args: {
     }
     await cleanupPushTarget(args)
     args.finishRemoval()
-    return {}
+    return getEffectiveHooks(repo)?.scripts.archive
+      ? { archiveHookSkipped: { reason: 'checkout-missing' } }
+      : {}
   }
   throw new Error(`Refusing to delete unregistered worktree path: ${target.path}`)
 }

@@ -4,7 +4,7 @@ import { lookupGitHubWorkItemDetailsForSource } from '@/lib/github-work-item-sou
 import { canUseGitHubRepoContext } from '@/lib/github-source-runtime-context'
 import {
   normalizeItemDialogTab,
-  parseOwnerRepoFromItemUrl,
+  resolveGitHubItemUrlRepository,
   type ItemDialogTab
 } from '@/components/github/github-work-item-identity'
 import type { PRComment } from '../../../../../shared/github/comment-types'
@@ -65,7 +65,7 @@ export function useGitHubItemDialogDetails({
   const issueRepository = useMemo(
     () =>
       workItem?.type === 'issue'
-        ? (projectOrigin ?? parseOwnerRepoFromItemUrl(workItem.url))
+        ? (projectOrigin ?? resolveGitHubItemUrlRepository(workItem))
         : null,
     [projectOrigin, workItem]
   )

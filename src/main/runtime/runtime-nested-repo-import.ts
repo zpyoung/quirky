@@ -16,6 +16,7 @@ import {
   resolveNestedRepoSelection
 } from '../project-groups/nested-repo-import'
 import { createNestedRepoImportTargetResolver } from '../project-groups/nested-repo-import-target'
+import { resolveCreatePathAlias } from '../worktree-create-in-flight'
 import type { RuntimeStore } from './runtime-store-contract'
 
 type RuntimeNestedRepoImportDependencies = {
@@ -85,6 +86,9 @@ export class RuntimeNestedRepoImport {
         }
         const importRepoPath = await importTargetResolver.resolveLocal(repoPath)
         const normalizedImportRepoPath = normalizeRuntimePathForComparison(importRepoPath)
+        const canonicalPath = normalizeRuntimePathForComparison(
+          await resolveCreatePathAlias(importRepoPath)
+        )
         const alreadyImportedProjectId = importedProjectIdsByRepoPath.get(normalizedImportRepoPath)
         if (alreadyImportedProjectId) {
           results.push({
@@ -96,13 +100,13 @@ export class RuntimeNestedRepoImport {
         }
         // Why not SSH: an SSH row can sit at the same path, and this import adds native rows. A
         // paired host stamps its native rows `runtime:<env>`, so those still match.
-        const existing = store
-          .getRepos()
-          .find(
-            (repo) =>
-              getSshTargetIdForExecutionHost(getRepoExecutionHostId(repo)) === null &&
-              normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath
+        const existing = store.getRepos().find((repo) => {
+          const pathKey = normalizeRuntimePathForComparison(repo.path)
+          return (
+            getSshTargetIdForExecutionHost(getRepoExecutionHostId(repo)) === null &&
+            (pathKey === normalizedImportRepoPath || pathKey === canonicalPath)
           )
+        })
         const group = groupResolver.getGroupForRepo(repoPath)
         if (existing) {
           if (group) {

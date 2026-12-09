@@ -84,7 +84,7 @@ describe('terminal tab id hydration', () => {
 
     expect(result.unifiedTabsByWorktree.w1.map((tab) => tab.id)).toEqual([GOOD_TAB_ID])
     expect(result.groupsByWorktree.w1[0]).toMatchObject({
-      activeTabId: null,
+      activeTabId: GOOD_TAB_ID,
       tabOrder: [GOOD_TAB_ID]
     })
   })

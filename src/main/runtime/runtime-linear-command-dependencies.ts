@@ -6,9 +6,13 @@ export { resolve } from 'node:path'
 export type { RuntimeClientEvent } from '../../shared/runtime-client-events'
 export type {
   LinearCurrentIssueContextHints,
+  LinearAttachRequest,
   LinearAttachResult,
+  LinearCommentAddRequest,
   LinearCommentAddResult,
+  LinearCommentDeleteRequest,
   LinearCommentDeleteResult,
+  LinearCommentEditRequest,
   LinearCommentEditResult,
   LinearCreateResult,
   LinearErrorCode,
@@ -88,7 +92,8 @@ export {
   classifyLinearError,
   linearError,
   linearMessage,
-  sanitizeLinearErrorMessage
+  sanitizeLinearErrorMessage,
+  toLinearAccessError
 } from '../linear/issue-context-errors'
 export { listMcpIssues } from '../linear/mcp-issue-list'
 export { writeIssueRelation } from '../linear/issue-relation-write'

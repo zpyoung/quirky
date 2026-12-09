@@ -110,6 +110,10 @@ export function getLockedWorktreeRemovalReason(error: string): string | null {
 export const SUBMODULE_DIRTY_REMOVAL_DETAIL =
   'Worktree has uncommitted or untracked changes, and it contains submodules.'
 
+// Carries Git's own refusal text so every client version classifies it as the submodule Force Delete reason.
+export const SUBMODULE_REMOVAL_REFUSAL =
+  'This checkout contains submodule repositories, and Git refuses to remove it without force (working trees containing submodules cannot be moved or removed). Force also deletes anything in those submodules that was never pushed: commits, local branches and stashes.'
+
 // Why: non-force `git worktree remove` refuses any checkout with an initialized submodule, clean or
 // not; only --force deletes it, and with it the submodule's never-pushed history. Git output is
 // pinned to English on every host, and the renderer classifies, so older hosts get this too.

@@ -226,6 +226,7 @@ export function LinearIssueTextEditor({
       {fields !== 'title' ? (
         <div className="relative">
           <LinearIssueMarkdownDescriptionEditor
+            key={issue.id}
             value={descriptionDraft}
             imageUrls={issue.descriptionImageUrls}
             onChange={updateDescriptionDraft}

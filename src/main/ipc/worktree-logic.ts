@@ -9,6 +9,7 @@ import {
   setEmojiShortcodeDatasetLoader
 } from '../../shared/emoji-shortcode-catalog'
 import { requireEmojiShortcodeDataset } from './deferred-emoji-shortcode-dataset'
+import { foldLatinAccents } from '../../shared/latin-accent-folding'
 
 setEmojiShortcodeDatasetLoader(requireEmojiShortcodeDataset)
 
@@ -25,31 +26,46 @@ type WorktreeBasePathRepo = Pick<Repo, 'path' | 'worktreeBasePath'>
  * Strips unsafe characters and collapses runs of special chars to a single hyphen.
  */
 export function sanitizeWorktreeName(input: string): string {
-  // Why: keep Unicode letters/numbers (CJK, accented Latin, etc.) so users can
-  // name workspaces in their own language. Git ref-format permits non-ASCII
-  // bytes, and modern filesystems handle UTF-8 paths. Only strip characters
-  // git or the filesystem actually rejects.
-  const sanitized = replaceKnownEmojiWithShortcodes(input)
-    .trim()
-    .replace(/[^\p{L}\p{N}._-]+/gu, '-')
-    .replace(/-+/g, '-')
-    // Why: git check-ref-format rejects any ref containing `..`, so a prompt
-    // like "../../foo" that survives slugification as `..-..-foo` would
-    // produce a branch name git refuses to create. Collapse runs of dots
-    // to a single dot before the leading/trailing trim so internal `..`
-    // sequences can't reach git.
-    .replace(/\.{2,}/g, '.')
-    .replace(/^[.-]+|[.-]+$/g, '')
+  const sanitized = sanitizeWorktreeNameSegment(
+    replaceKnownEmojiWithShortcodes(foldLatinAccents(input))
+  )
 
   if (!sanitized && containsEmoji(input)) {
     return 'workspace'
   }
-
-  if (!sanitized || sanitized === '.' || sanitized === '..') {
+  if (!sanitized) {
     throw new Error('Invalid worktree name')
   }
-
   return sanitized
+}
+
+export function sanitizeWorktreeBranchName(input: string, fallback: string): string {
+  if (!input.includes('/')) {
+    return fallback
+  }
+  return (
+    replaceKnownEmojiWithShortcodes(foldLatinAccents(input))
+      .split('/')
+      .map(sanitizeWorktreeNameSegment)
+      .filter(Boolean)
+      .join('/') || fallback
+  )
+}
+
+function sanitizeWorktreeNameSegment(input: string): string {
+  return (
+    input
+      .trim()
+      .replace(/[^\p{L}\p{N}._-]+/gu, '-')
+      .replace(/-+/g, '-')
+      // Why: git check-ref-format rejects any ref containing `..`, so a prompt
+      // like "../../foo" that survives slugification as `..-..-foo` would
+      // produce a branch name git refuses to create. Collapse runs of dots
+      // to a single dot before the leading/trailing trim so internal `..`
+      // sequences can't reach git.
+      .replace(/\.{2,}/g, '.')
+      .replace(/^[.-]+|[.-]+$/g, '')
+  )
 }
 
 function containsEmoji(input: string): boolean {

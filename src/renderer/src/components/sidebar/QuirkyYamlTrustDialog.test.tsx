@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import QuirkyYamlTrustDialog from './QuirkyYamlTrustDialog'
 
 const mocks = vi.hoisted(() => ({
   state: {
@@ -40,12 +41,6 @@ vi.mock('@/components/ui/button', () => ({
   )
 }))
 
-// Why: fall back to English defaults so this test doesn't depend on locale files
-// being loaded; the bug is missing JSX whitespace around those fragments.
-vi.mock('@/i18n/i18n', () => ({
-  translate: (_key: string, fallback: string) => fallback
-}))
-
 function decodeHtml(html: string): string {
   return html
     .replace(/&#x27;/g, "'")
@@ -65,34 +60,44 @@ describe('QuirkyYamlTrustDialog', () => {
       scriptKind: 'setup',
       scriptContent: 'node config/scripts/run-internal-dev-setup.mjs\npnpm install',
       contentHash: 'hash-1',
+      allowRepoWide: true,
       previouslyApproved: false
     }
   })
 
-  it('keeps spaces around quirky.yaml and the repo name in the first-run copy', async () => {
-    const { default: QuirkyYamlTrustDialog } = await import('./QuirkyYamlTrustDialog')
+  it('keeps spaces around quirky.yaml and the repo name in the first-run copy', () => {
     const text = decodeHtml(renderToStaticMarkup(<QuirkyYamlTrustDialog />)).replace(/<[^>]+>/g, '')
 
     expect(text).toContain("This repository's quirky.yaml runs on your machine")
     expect(text).toContain('Only run if you trust quirky.')
-    expect(text).toContain('Always trust quirky.yaml in quirky')
+    expect(text).toContain('Trust future versions of quirky.yaml in quirky')
     expect(text).not.toContain("repository'squirky.yaml")
     expect(text).not.toContain('trustquirky')
-    expect(text).not.toContain('trustquirky.yaml')
-    expect(text).not.toContain('inquirky')
   })
 
-  it('keeps spaces around quirky.yaml when the script changed since last approval', async () => {
+  it('keeps spaces around quirky.yaml when the script changed since last approval', () => {
     mocks.state.modalData = {
       ...mocks.state.modalData,
       previouslyApproved: true
     }
-    const { default: QuirkyYamlTrustDialog } = await import('./QuirkyYamlTrustDialog')
     const text = decodeHtml(renderToStaticMarkup(<QuirkyYamlTrustDialog />)).replace(/<[^>]+>/g, '')
 
     expect(text).toContain('quirky.yaml changed since you last approved')
-    expect(text).toContain('Always trust quirky.yaml in quirky')
-    expect(text).not.toContain('Always trustquirky.yaml')
-    expect(text).not.toContain('inquirky')
+    expect(text).toContain('Trust future versions of quirky.yaml in quirky')
+  })
+
+  it('warns about shared-folder archives without offering repository-wide trust', () => {
+    mocks.state.modalData = {
+      repoName: 'Shared Notes',
+      scriptKind: 'archive',
+      scriptContent: 'echo archive',
+      localFolderArchive: true
+    }
+    const markup = renderToStaticMarkup(<QuirkyYamlTrustDialog />)
+
+    expect(markup).toContain(
+      'This script runs in a shared folder. Removing the workspace does not delete the folder.'
+    )
+    expect(markup).not.toContain('type="checkbox"')
   })
 })

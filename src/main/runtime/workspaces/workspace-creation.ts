@@ -130,6 +130,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
           createTerminal: (selector, options) => this.createTerminal(selector, options),
           pasteDraft: (handle, draft) => this.pasteStartupDraftWhenReady(handle, draft),
           sendFollowup: (handle, followup) => this.sendStartupFollowupWhenReady(handle, followup),
+          provision: (options) => this.provisionManagedWorktreeTerminals(options),
           invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),
           notifyWorktreesChanged: (repoId) => this.notifyWorktreesChanged(repoId),
           emitCreated: (event) => this.emitWorktreeLifecycle(event),
@@ -180,6 +181,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
     } = localCreate
     const settings = createSettings
     const { lineage, workspaceLineage, warnings: lineageWarnings } = metadataResult
+    const savedApprovals = store.getUI?.().trustedQuirkyHooks
 
     let {
       setup,
@@ -199,7 +201,12 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
         this.authoritativeWindowId !== null ||
         Boolean(effectiveStartup) ||
         Boolean(this.ptyController?.spawn),
-      warning: includeCopyWarning,
+      warning:
+        [localCreate.staleBaseWarning, includeCopyWarning].filter(Boolean).join(' ') || undefined,
+      trusted:
+        savedApprovals && store.getRepos().filter((row) => row.id === repo.id).length === 1
+          ? savedApprovals
+          : undefined,
       portBlock: worktree.portBlock
     })
 

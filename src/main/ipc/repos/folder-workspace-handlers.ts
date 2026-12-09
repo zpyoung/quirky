@@ -6,12 +6,14 @@ import type { FolderWorkspacePathStatusRequest } from '../../../shared/folder-wo
 import {
   assertFolderWorkspacePathUsable,
   getFolderWorkspacePathStatus,
-  getFolderWorkspacePathStatusForPath
+  getFolderWorkspacePathStatusForPath,
+  inferFolderWorkspacePathConnection
 } from '../../project-groups/folder-workspace-path-status'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
 import { notifyReposChanged } from './repos-changed-notification'
 import { folderWorkspaceKey } from '../../../shared/workspace-scope'
 import { ensureFolderWorkspacePortBlock } from '../../ports/workspace-port-block-assignment'
+import { startProjectGroupFolderSetup } from '../../project-groups/project-group-folder-hooks'
 import {
   FolderWorkspaceCreateArgs,
   FolderWorkspacePathStatusArgs,
@@ -30,7 +32,12 @@ export function registerFolderWorkspaceHandlers(
   store: Store,
   runtime: Pick<QuirkyRuntimeService, 'deleteFolderWorkspace'> &
     Partial<
-      Pick<QuirkyRuntimeService, 'sleepManagedWorktree' | 'notifyReposChangedForRemoteClients'>
+      Pick<
+        QuirkyRuntimeService,
+        | 'sleepManagedWorktree'
+        | 'notifyReposChangedForRemoteClients'
+        | 'provisionManagedWorktreeTerminals'
+      >
     >
 ): void {
   ipcMain.handle('folderWorkspaces:list', (): FolderWorkspace[] => visibleFolderWorkspaces(store))
@@ -76,6 +83,19 @@ export function registerFolderWorkspaceHandlers(
       ensureFolderWorkspacePortBlock(store, created.id)
       const workspace = store.getFolderWorkspace(created.id) ?? created
       notifyReposChanged(mainWindow)
+      const provision = runtime.provisionManagedWorktreeTerminals?.bind(runtime)
+      if (group.folderScripts?.setup.trim() && provision) {
+        const connection = inferFolderWorkspacePathConnection({
+          folderPath,
+          projectGroupId: group.id,
+          connectionId: workspace.connectionId ?? null,
+          projectGroups,
+          repos: store.getRepos()
+        })
+        if (connection.kind === 'local') {
+          await startProjectGroupFolderSetup(group, workspace, null, provision)
+        }
+      }
       return workspace
     }
   )
@@ -147,13 +167,14 @@ export function registerFolderWorkspaceHandlers(
     }
   )
 
-  ipcMain.handle('folderWorkspaces:delete', async (_event, rawArgs: unknown): Promise<boolean> => {
+  ipcMain.handle('folderWorkspaces:delete', async (_event, rawArgs: unknown) => {
     const args = parseProjectGroupIpcArgs(
       FolderWorkspaceSelectorArgs,
       rawArgs,
       'invalid_folder_workspace_delete_args'
     )
     // Why: the runtime owns PTY/browser/session teardown and notifies on success.
-    return (await runtime.deleteFolderWorkspace(args.folderWorkspaceId)).deleted
+    const result = await runtime.deleteFolderWorkspace(args.folderWorkspaceId, args)
+    return args.includeArchiveResult ? result : result.deleted
   })
 }

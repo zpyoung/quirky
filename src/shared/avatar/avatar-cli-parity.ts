@@ -209,6 +209,8 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   viewport: { excluded: 'gui' },
   'vm *': { excluded: 'local-admin' },
   wait: { excluded: 'gui' },
+  // bulk deletion stays a user decision
+  'workspace *': { excluded: 'user-only' },
   'workstream *': { excluded: 'user-only' },
   'workstream attach-file': { excluded: 'files' },
   'workstream decision list': { verb: 'workstream.decisionList' },
