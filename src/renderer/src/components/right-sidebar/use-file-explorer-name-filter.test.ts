@@ -21,7 +21,7 @@ const emptyState: RuntimeFileListState = {
 describe('useFileExplorerNameFilter', () => {
   beforeEach(() => {
     useRuntimeFileListForWorktreeMock.mockReset().mockReturnValue(emptyState)
-    useAppStore.setState({ activeWorktreeId: 'worktree-1', worktreePath: null })
+    useAppStore.setState({ activeWorktreeId: 'worktree-1' })
   })
 
   afterEach(() => {
