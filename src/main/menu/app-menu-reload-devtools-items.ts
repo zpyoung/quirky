@@ -5,8 +5,11 @@ import { translateMain } from '../i18n/main-i18n'
 export function createAppMenuReloadAndDevToolsItems(options: {
   forceReloadShortcutLabel: string
   onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void
-  /** False when the focused contents belong to no browser page. */
-  toggleFocusedPageDevTools?: (focused: Electron.WebContents) => boolean
+  /** False when the focused contents belong to no managed browser page. */
+  toggleFocusedPageDevTools?: (
+    focused: Electron.WebContents,
+    window: Electron.BrowserWindow | null
+  ) => boolean
 }): Electron.MenuItemConstructorOptions[] {
   const reloadFocusedWindow = (ignoreCache: boolean): void => {
     const webContents = BrowserWindow.getFocusedWindow()?.webContents
@@ -41,7 +44,9 @@ export function createAppMenuReloadAndDevToolsItems(options: {
       accelerator: 'Alt+Command+I',
       click: () => {
         const focused = webContents.getFocusedWebContents()
-        if (focused && options.toggleFocusedPageDevTools?.(focused)) {
+        const invokingWindow =
+          window instanceof BrowserWindow ? window : BrowserWindow.getFocusedWindow()
+        if (focused && options.toggleFocusedPageDevTools?.(focused, invokingWindow)) {
           return
         }
         BrowserWindow.getFocusedWindow()?.webContents.toggleDevTools()

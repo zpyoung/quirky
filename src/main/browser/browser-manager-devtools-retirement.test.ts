@@ -151,7 +151,7 @@ describe('pending page DevTools retirement', () => {
   it('toggles a pending first open closed before a frontend exists', async () => {
     const { manager, guest, children } = createFixture()
     const opened = manager.openDevTools('page')
-    expect(manager.toggleDevToolsOfFocusedPage(asGuest(guest))).toBe(true)
+    expect(manager.toggleDevToolsOfFocusedPage(asGuest(guest), null)).toBe(true)
 
     await expect(opened).resolves.toBe(false)
     expect(native.views).toHaveLength(0)
@@ -302,7 +302,7 @@ describe('pending page DevTools retirement', () => {
       if (action === 'close') {
         manager.closeDevTools('page')
       } else {
-        expect(manager.toggleDevToolsOfFocusedPage(asGuest(guest))).toBe(true)
+        expect(manager.toggleDevToolsOfFocusedPage(asGuest(guest), null)).toBe(true)
       }
       expect(native.views).toHaveLength(1)
       native.views[0].release()
