@@ -19,6 +19,9 @@ import {
   type ServeSupervisorBrake
 } from './serve-supervisor-brake'
 import type { ServeInstallEvidence } from './serve-install-hold'
+import { resolveQuirkydExitCode } from '../../main/quirkyd/quirkyd-exit-code'
+import { QuirkydInstanceLockError } from '../../main/quirkyd/quirkyd-data-root-privacy'
+import { QuirkydTerminalsNotDurableError } from '../../main/quirkyd/quirkyd-serve-supervision'
 
 /** Virtual clock: timers fire in order as soon as the loop awaits them. */
 function harness(overrides: Partial<SupervisedServeOptions> & { userDataPath: string }) {
@@ -98,6 +101,15 @@ describe('superviseServeService', () => {
     await expect(superviseServeService(again.options)).resolves.toBe(0)
     expect(rerun).toBe(0)
     expect(again.logs.join('\n')).toContain('--force')
+  })
+
+  it('names a missing terminal daemon as the reason it gave up', async () => {
+    const exitCode = resolveQuirkydExitCode(new QuirkydTerminalsNotDurableError('spawn failed'))
+    const h = harness({ userDataPath, runOnce: async () => exitCode })
+    await expect(superviseServeService(h.options)).resolves.toBe(0)
+    expect(readServeSupervisorBrake(userDataPath)?.gaveUp?.reason).toContain(
+      'the terminal daemon did not start'
+    )
   })
 
   it('starts over for a new build or with --force', async () => {
@@ -214,6 +226,27 @@ describe('superviseServeService', () => {
     expect(runs).toBe(20)
     expect(readServeSupervisorBrake(userDataPath)).toBeNull()
     expect(Math.max(...h.sleeps)).toBe(60_000)
+  })
+
+  // #32177: a lock this machine cannot judge (a shared home) is a peer, not a fault to give up on.
+  it('waits on a lock holder it cannot judge, without giving up', async () => {
+    const holderUnverifiable = resolveQuirkydExitCode(
+      new QuirkydInstanceLockError('quirkyd_instance_lock_holder_unverifiable', 'shared home')
+    )
+    let runs = 0
+    const h = harness({
+      userDataPath,
+      runOnce: async () => {
+        runs++
+        if (runs === 10) {
+          h.stop()
+        }
+        return holderUnverifiable
+      }
+    })
+    await expect(superviseServeService(h.options)).resolves.toBe(0)
+    expect(runs).toBe(10)
+    expect(readServeSupervisorBrake(userDataPath)).toBeNull()
   })
 
   it('counts a thrown child failure and keeps supervising', async () => {

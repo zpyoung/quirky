@@ -1,4 +1,5 @@
 import { activateAndRevealWorktree } from '@/lib/worktree-activation'
+import { portSystemBrowserOpener } from './server-port-forward-open'
 import type { useAppStore } from '@/store'
 import { assertRuntimeEnvironmentCapability, callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
@@ -131,9 +132,17 @@ export async function openWorkspacePortInBrowser(args: {
     runtimeTarget: args.runtimeTarget,
     localhostLabelRoute: args.localhostLabelRoute
   })
-  if (args.openInQuirkyBrowser === false && args.runtimeTarget.kind === 'local') {
+  const openInSystemBrowser =
+    args.openInQuirkyBrowser === false
+      ? portSystemBrowserOpener(
+          url,
+          args.runtimeTarget,
+          args.port.kind === 'workspace' ? args.port.owner.worktreeId : null
+        )
+      : null
+  if (openInSystemBrowser) {
     try {
-      await window.api.shell.openUrl(url)
+      await openInSystemBrowser()
       return { ok: true }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

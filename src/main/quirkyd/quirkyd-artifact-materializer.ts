@@ -23,6 +23,7 @@ import { pinnedNodeRuntimeAsset, type NodeRuntimeTarget } from '../../shared/nod
 import { findQuirkydCachePath } from '../node-runtime/quirkyd-cache-path'
 import type { PinnedRuntimeMaterializeOptions } from '../node-runtime/pinned-runtime-materializer'
 import { readQuirkydArtifactVerificationRecord } from './quirkyd-artifact-verification-record'
+import { quirkydArtifactSlotName } from './quirkyd-artifact-slot-name'
 import {
   isCompleteArtifact,
   rememberVerification,
@@ -111,7 +112,7 @@ export async function assembleQuirkydArtifact(args: {
       : null
   let slotFromRecord = false
   const cached = await findQuirkydCachePath(
-    (attempt) => join(targetRoot, `${fullVersion}${attempt ? `.repair-${attempt}` : ''}`),
+    (attempt) => join(targetRoot, quirkydArtifactSlotName(fullVersion, attempt)),
     async (path) => {
       slotFromRecord = await slotMatchesRecord(path, fullVersion, sources, recordedSlot, nowMs)
       return slotFromRecord || isCompleteArtifact(path, fullVersion, sources, sourceHashes)

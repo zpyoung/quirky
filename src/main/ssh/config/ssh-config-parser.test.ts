@@ -221,6 +221,8 @@ Host repeated
   ProxyCommand ssh -W %h:%p second-bastion
   ProxyUseFdpass yes
   ProxyUseFdpass no
+
+Host repeated-jump
   ProxyJump first-jump
   ProxyJump second-jump
 
@@ -239,10 +241,10 @@ Host repeated-disabled
       identityAgent: testHomePath('.ssh', 'first-agent.sock'),
       identitiesOnly: true,
       proxyCommand: 'ssh -W %h:%p first-bastion',
-      proxyUseFdpass: true,
-      proxyJump: 'first-jump'
+      proxyUseFdpass: true
     })
-    expect(hosts[1]).toEqual({
+    expect(hosts[1]).toEqual({ host: 'repeated-jump', proxyJump: 'first-jump' })
+    expect(hosts[2]).toEqual({
       host: 'repeated-disabled',
       identitiesOnly: false,
       proxyUseFdpass: false
@@ -255,12 +257,14 @@ Host internal
   HostName 10.0.0.5
   ProxyCommand ssh -W %h:%p bastion
   ProxyUseFdpass yes
+
+Host jumped
   ProxyJump bastion.example.com
 `
     const hosts = parseSshConfig(config)
     expect(hosts[0].proxyCommand).toBe('ssh -W %h:%p bastion')
     expect(hosts[0].proxyUseFdpass).toBe(true)
-    expect(hosts[0].proxyJump).toBe('bastion.example.com')
+    expect(hosts[1].proxyJump).toBe('bastion.example.com')
   })
 
   it('preserves ProxyCommand as the rest of the line', () => {
@@ -682,5 +686,68 @@ describe('parseSshGOutput', () => {
     expect(noneResult.controlMaster).toBe('no')
     expect(noneResult.controlPath).toBeUndefined()
     expect(noneResult.controlPersist).toBe('no')
+  })
+})
+
+describe('parseSshConfig OpenSSH semantics', () => {
+  it('merges settings for an alias named in several Host blocks, first value winning', () => {
+    const hosts = parseSshConfig(`
+Host web1
+  HostName web1.example.com
+Host web1 web2 !web2
+  User deploy
+  Port 2200
+Host web1
+  User other
+`)
+    expect(hosts).toEqual([
+      { host: 'web1', hostname: 'web1.example.com', user: 'deploy', port: 2200 }
+    ])
+  })
+
+  it('skips a block for an alias matched by one of its negated patterns', () => {
+    expect(parseSshConfig('Host a b !b\n  User u\n')).toEqual([{ host: 'a', user: 'u' }])
+  })
+
+  it('expands %h and %% in HostName', () => {
+    const [dev] = parseSshConfig('Host Dev1\n  HostName %h.corp.example.com\n')
+    expect(dev.hostname).toBe('dev1.corp.example.com')
+  })
+
+  it('reads true as yes for flag options', () => {
+    const [host] = parseSshConfig('Host a\n  IdentitiesOnly TRUE\n  GSSAPIAuthentication true\n')
+    expect(host.identitiesOnly).toBe(true)
+    expect(host.gssapiAuthentication).toBe(true)
+  })
+
+  it('ignores IdentityFile none, keeps the first real path, and records an explicit none', () => {
+    const [first, none] = parseSshConfig(
+      'Host a\n  IdentityFile ~/.ssh/one\n  IdentityFile ~/.ssh/two\nHost b\n  IdentityFile none\n'
+    )
+    expect(first.identityFile).toBe(testHomePath('.ssh', 'one'))
+    expect(none.identityFile).toBeUndefined()
+    expect(none.identityFileNone).toBe(true)
+  })
+
+  it('reads single-quoted and escaped-space paths like OpenSSH', () => {
+    const hosts = parseSshConfig(
+      "Host a\n  IdentityFile '/keys/my key'\nHost b\n  IdentityFile /keys/my\\ key\nHost team#1\n"
+    )
+    expect(hosts.map((host) => host.identityFile)).toEqual([
+      '/keys/my key',
+      '/keys/my key',
+      undefined
+    ])
+    expect(hosts[2].host).toBe('team#1')
+  })
+
+  it('imports ProxyJump none and ProxyCommand none as no proxy', () => {
+    const [target] = sshConfigHostsToTargets(
+      parseSshConfig(
+        'Host a\n  ProxyJump none\n  ProxyJump bastion\nHost b\n  ProxyCommand NONE\n'
+      ),
+      new Set()
+    )
+    expect(target.jumpHost).toBeUndefined()
   })
 })

@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger
 } from '../ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
+import { floatingWorkspaceUnavailableReason } from '@/lib/floating-workspace-availability'
 
 function openFailureMessage(reason: string): string {
   switch (reason) {
@@ -68,6 +69,12 @@ export function KeybindingsFileActions(): React.JSX.Element {
   }
 
   const editKeybindingsInQuirky = async (): Promise<void> => {
+    // The editor opens in the floating workspace, which a browser tab cannot host.
+    const unavailable = floatingWorkspaceUnavailableReason()
+    if (unavailable) {
+      toast.info(unavailable)
+      return
+    }
     try {
       const filePath = await prepareKeybindingsPath()
       if (!filePath) {

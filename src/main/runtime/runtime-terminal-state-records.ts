@@ -57,6 +57,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   ptyId: string
   incarnationId: PtyIncarnationId | null
   worktreeId: string
+  /** Set only when no binding named the workspace; worktree-scoped stops never act on a cwd guess. */
+  worktreeInferredFromCwd?: true
   connectionId: string | null
   runtimeSessionOwned: boolean
   isWsl: boolean | null

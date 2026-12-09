@@ -1,17 +1,24 @@
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import type { DesktopPairingNotification } from '../../shared/desktop-pairing-notification'
 import type { RuntimeAccessGrant } from '../../shared/runtime-access-grants'
-import { classifyRemotePairingHostname } from '../../shared/remote-pairing-address'
 import type { RuntimePairingReach } from '../../shared/runtime-pairing-reach'
 import type { DeviceEntry } from '../runtime/device-registry'
-import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from '../runtime/network-exposure-guidance'
 import {
-  getDefaultPairingAddress,
   getPairingNetworkInterfaces,
   type DefaultRouteInterfaceLookup,
   type NetworkInterface
 } from '../runtime/pairing-network-interfaces'
-import { resolveAdvertisedPairingHostname } from '../runtime/pairing-endpoint'
+import {
+  requestMobilePairingOffer,
+  requestRuntimePairingOffer
+} from '../runtime/pairing-offer-requests'
+import { usesLegacyE2EE } from '../runtime/device-sighting'
+import { usesOlderPairingMethod } from '../runtime/pairing-ticket-exchange'
 import type { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
+import {
+  MOBILE_PAIRING_OFFER_TTL_MS,
+  RUNTIME_PAIRING_OFFER_TTL_MS
+} from '../runtime/pairing-offer-expiry'
 import { encodeMobilePairingQr, type MobilePairingQrResult } from '../runtime/mobile-pairing-qr'
 import { getWindowsDefaultRouteInterfaceNames } from '../runtime/windows-default-route-interfaces'
 import {
@@ -21,24 +28,17 @@ import {
   type WindowsMobileFirewallEnvironment
 } from '../runtime/windows-mobile-firewall'
 
-// Why: only an explicit "This computer only" pick skips the one-way widen, and only when the address it
-// advertises really is loopback — a mismatch (a LAN address under a this-computer reach) would otherwise
-// mint a link with no listener behind it. Every other reach, including a loopback-looking Custom address
-// that fronts an SSH tunnel or reverse proxy, still opts in.
-function servesThisComputerOnly(reach: RuntimePairingReach | undefined, address: string): boolean {
-  if (reach !== 'this-computer') {
-    return false
-  }
-  const hostname = resolveAdvertisedPairingHostname(address)
-  return hostname !== null && classifyRemotePairingHostname(hostname) === 'loopback'
-}
-
-function toRuntimeAccessGrant(device: DeviceEntry): RuntimeAccessGrant {
+function toRuntimeAccessGrant(
+  device: DeviceEntry,
+  devices: readonly DeviceEntry[]
+): RuntimeAccessGrant {
   return {
     deviceId: device.deviceId,
     name: device.name,
     createdAt: device.pairedAt,
-    lastSeenAt: device.lastSeenAt > 0 ? device.lastSeenAt : null
+    lastSeenAt: device.lastSeenAt > 0 ? device.lastSeenAt : null,
+    usesLegacyEncryption: usesLegacyE2EE(device),
+    ...(usesOlderPairingMethod(device, devices) ? { olderPairingMethod: true as const } : {})
   }
 }
 
@@ -50,6 +50,7 @@ export type MobileHandlerDependencies = {
   firewallEnvironment?: WindowsMobileFirewallEnvironment
   openWindowsNetworkSettings?: () => Promise<void>
   consumePendingUnpairedDeviceAuthFailure?: (webContentsId: number) => boolean
+  consumePendingPairingNotifications?: (webContentsId: number) => DesktopPairingNotification[]
   encodePairingQr?: (pairingUrl: string) => Promise<MobilePairingQrResult>
   getDefaultRouteInterfaceNames?: DefaultRouteInterfaceLookup
 }
@@ -69,7 +70,10 @@ export function registerMobileHandlers(
   ipcMain.handle(
     'mobile:listNetworkInterfaces',
     async (): Promise<{ interfaces: NetworkInterface[] }> => ({
-      interfaces: await getPairingNetworkInterfaces(getDefaultRouteInterfaceNames)
+      interfaces: await getPairingNetworkInterfaces(
+        rpcServer.getNetworkExposureBindHost(),
+        getDefaultRouteInterfaceNames
+      )
     })
   )
 
@@ -82,31 +86,18 @@ export function registerMobileHandlers(
         rotate?: boolean
       }
     ) => {
-      // Why: allow the caller to specify which network interface address to
-      // embed in the QR code. This supports overlay networks (Tailscale,
-      // ZeroTier) where the default LAN IP isn't reachable from the phone.
-      const ip = args?.address ?? (await getDefaultPairingAddress(getDefaultRouteInterfaceNames))
-      if (!ip) {
-        return {
-          available: false as const,
-          reason: 'invalid_advertised_endpoint',
-          guidance:
-            'No reachable network address is available for pairing. Connect to Wi‑Fi or Tailscale, or pick an address manually.'
-        }
-      }
-
-      // Why: coalesce repeated QR regenerations onto a single never-scanned
-      // pending token so the copy-button flow doesn't accumulate orphaned
-      // device credentials forever. The token graduates to a real entry when
-      // a phone actually connects (lastSeenAt > 0). When the caller passes
-      // `rotate: true` (explicit "Regenerate" intent because the prior token
-      // may have been exposed), we discard any pending token and mint a fresh
-      // one so the new QR carries a different credential.
-      const offer = await rpcServer.createMobilePairingOffer({
-        address: ip,
-        rotate: args?.rotate,
-        name: `Mobile ${new Date().toLocaleDateString()}`
-      })
+      // Why: coalesce repeated QR regenerations onto a single never-scanned pending token so the
+      // copy-button flow doesn't accumulate orphaned device credentials; `rotate: true` is the explicit
+      // "Regenerate" intent (the prior token may have been exposed) and mints a fresh credential.
+      const offer = await requestMobilePairingOffer(
+        rpcServer,
+        {
+          address: args?.address,
+          rotate: args?.rotate,
+          offerTtlMs: MOBILE_PAIRING_OFFER_TTL_MS
+        },
+        getDefaultRouteInterfaceNames
+      )
       if (!offer.available) {
         return {
           available: false as const,
@@ -124,7 +115,8 @@ export function registerMobileHandlers(
         ...(!qr.ok ? { qrError: qr.reason } : {}),
         pairingUrl: offer.pairingUrl,
         endpoint: offer.endpoint,
-        deviceId: offer.deviceId
+        deviceId: offer.deviceId,
+        expiresAt: offer.offerExpiresAt
       }
     }
   )
@@ -132,48 +124,21 @@ export function registerMobileHandlers(
   ipcMain.handle(
     'mobile:getRuntimePairingUrl',
     async (_event, args?: { address?: string; rotate?: boolean; reach?: RuntimePairingReach }) => {
-      const ip = args?.address ?? (await getDefaultPairingAddress(getDefaultRouteInterfaceNames))
-      if (!ip) {
-        return { available: false as const }
-      }
-
-      // Why: STA-2370 — generating a runtime pairing offer is the user's explicit opt-in to remote
-      // reach, so widen the loopback listener before advertising its LAN endpoint. If the widen fails the
-      // listener stays on loopback, so report unavailable rather than advertise a dead LAN endpoint.
-      // "This computer only" is the opposite opt-in: the loopback listener already serves it, and the widen
-      // never narrows back, so that pick alone must not expose the runtime off-host.
-      const thisComputerOnly = servesThisComputerOnly(args?.reach, ip)
-      if (!thisComputerOnly) {
-        try {
-          await rpcServer.ensureNetworkExposure()
-        } catch (error) {
-          console.error(
-            '[mobile] Network exposure failed while creating a runtime pairing offer:',
-            error
-          )
-          // Why: STA-2370 — carry the specific reason/guidance to the renderer (mirrors the mobile-QR path) so
-          // a widen failure is distinguishable from a missing address, not collapsed into a bare unavailable.
-          return {
-            available: false as const,
-            reason: 'network_exposure_failed' as const,
-            guidance: NETWORK_EXPOSURE_FAILED_GUIDANCE
-          }
-        }
-      }
-
-      // Why: web/desktop runtime clients need full runtime access, not the
-      // mobile allowlist used by phone QR pairing.
-      const offer = rpcServer.createPairingOffer({
-        address: ip,
-        rotate: args?.rotate,
-        name: `Runtime ${new Date().toLocaleDateString()}`,
-        scope: 'runtime',
-        // Why: a grant that only ever pointed at loopback must not make the next launch bind every
-        // interface when its local client reconnects (that would restore the exposure one restart later).
-        reach: thisComputerOnly ? 'this-computer' : 'network'
-      })
+      const offer = await requestRuntimePairingOffer(
+        rpcServer,
+        {
+          address: args?.address,
+          rotate: args?.rotate,
+          reach: args?.reach,
+          offerTtlMs: RUNTIME_PAIRING_OFFER_TTL_MS
+        },
+        getDefaultRouteInterfaceNames
+      )
       if (!offer.available) {
-        return { available: false as const }
+        // Why: STA-2370 — carry the specific reason/guidance for a widen failure so it stays distinguishable from a missing address.
+        return offer.reason === 'network_exposure_failed'
+          ? { available: false as const, reason: offer.reason, guidance: offer.guidance }
+          : { available: false as const }
       }
 
       return {
@@ -181,7 +146,8 @@ export function registerMobileHandlers(
         pairingUrl: offer.pairingUrl,
         webClientUrl: offer.webClientUrl,
         endpoint: offer.endpoint,
-        deviceId: offer.deviceId
+        deviceId: offer.deviceId,
+        expiresAt: offer.offerExpiresAt
       }
     }
   )
@@ -194,15 +160,17 @@ export function registerMobileHandlers(
     // Why: devices with lastSeenAt === 0 were created during QR generation
     // but never actually scanned/connected. Showing them as "paired" is
     // misleading, so we filter them out.
+    const all = registry.listDevices()
     return {
-      devices: registry
-        .listDevices()
+      devices: all
         .filter((d) => d.scope === 'mobile' && d.lastSeenAt > 0)
         .map((d) => ({
           deviceId: d.deviceId,
           name: d.name,
           pairedAt: d.pairedAt,
-          lastSeenAt: d.lastSeenAt
+          lastSeenAt: d.lastSeenAt,
+          usesLegacyEncryption: usesLegacyE2EE(d),
+          ...(usesOlderPairingMethod(d, all) ? { olderPairingMethod: true as const } : {})
         }))
     }
   })
@@ -214,12 +182,12 @@ export function registerMobileHandlers(
     }
     // Why: generated web/runtime links are bearer credentials even before a
     // client first connects, so pending runtime grants must stay revocable.
+    const all = registry.listDevices({ fresh: true })
     return {
-      grants: registry
-        .listDevices()
+      grants: all
         .filter((d) => d.scope === 'runtime')
         .sort((a, b) => b.pairedAt - a.pairedAt)
-        .map(toRuntimeAccessGrant)
+        .map((d) => toRuntimeAccessGrant(d, all))
     }
   })
 
@@ -228,7 +196,12 @@ export function registerMobileHandlers(
     if (!registry) {
       return { revoked: false }
     }
-    return { revoked: await rpcServer.revokeMobileDevice(args.deviceId) }
+    const revoked = await rpcServer.revokeMobileDevice(args.deviceId)
+    // Why: a toast's Revoke can race a Settings revoke; a readable registry without the row means it is already gone.
+    if (!revoked && registry.lookupDeviceKey(args.deviceId).kind === 'unknown') {
+      return { revoked: false, alreadyRevoked: true }
+    }
+    return { revoked }
   })
 
   ipcMain.handle('mobile:revokeRuntimeAccess', (_event, args: { deviceId: string }) => {
@@ -236,7 +209,12 @@ export function registerMobileHandlers(
     if (!registry) {
       return { revoked: false }
     }
-    return { revoked: rpcServer.revokeRuntimeAccess(args.deviceId) }
+    const revoked = rpcServer.revokeRuntimeAccess(args.deviceId)
+    // Why: a toast's Revoke can race a Settings revoke; a readable registry without the row means it is already gone.
+    if (!revoked && registry.lookupDeviceKey(args.deviceId).kind === 'unknown') {
+      return { revoked: false, alreadyRevoked: true }
+    }
+    return { revoked }
   })
 
   ipcMain.handle('mobile:isWebSocketReady', () => {
@@ -276,6 +254,13 @@ export function registerMobileHandlers(
       return false
     }
     return dependencies.consumePendingUnpairedDeviceAuthFailure?.(event.sender.id) ?? false
+  })
+
+  ipcMain.handle('mobile:consumePendingPairingNotifications', (event) => {
+    if (!isWindowRenderer(event)) {
+      return []
+    }
+    return dependencies.consumePendingPairingNotifications?.(event.sender.id) ?? []
   })
 }
 

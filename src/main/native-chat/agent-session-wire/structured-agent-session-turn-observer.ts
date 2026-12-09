@@ -27,11 +27,11 @@ import {
   type WorkspaceTreeSnapshot
 } from '../../git/turn-tree-snapshot'
 import type { JournalItemLinkageVisitor } from '../agent-session-journal/journal-store-contracts'
-import { deriveTestResult } from '../agent-session-timeline/test-result-derivation'
+import { TurnToolResults } from './turn-tool-results'
+import { ChatReviewCards } from '../agent-session-timeline/chat-review-cards'
 import {
   editToolTurnChanges,
   gitTreeTurnChanges,
-  testResultIdentity,
   turnChangesIdentity
 } from '../agent-session-timeline/turn-changes-item'
 import { editedPathsOfItem, editToolFiles } from '../agent-session-timeline/turn-edit-tool-paths'
@@ -82,6 +82,7 @@ export type StructuredAgentSessionTurnObserverDeps = {
   snapshot?: typeof snapshotWorkspaceTree
   changes?: typeof listTreeChanges
   turnListener?: TurnObserverListener
+  reviewCards?: Pick<ChatReviewCards, 'record'>
 }
 
 type TurnBefore =
@@ -99,7 +100,7 @@ type SessionState = {
   sequence: number
   turns: Map<string, WatchedTurn>
   unstartedTurns: Map<string, string>
-  tests: Map<string, AgentJournalTurnScope>
+  tools: TurnToolResults
 }
 const MAX_OBSERVED_SESSIONS = 64
 
@@ -161,14 +162,25 @@ export class StructuredAgentSessionTurnObserver {
           }
         })
       }
-      this.remember(sessionId, {
-        journalRef: new WeakRef(journal),
+      const journalRef = new WeakRef(journal)
+      const next: SessionState = {
+        journalRef,
         epoch: cursor.epoch,
         sequence: cursor.sequence,
         turns: new Map(),
         unstartedTurns,
-        tests: new Map()
-      })
+        tools: new TurnToolResults({
+          sessionId,
+          reviewCards: this.deps.reviewCards,
+          read: (itemId) => journalRef.deref()?.itemBody(itemId) ?? null,
+          current: () =>
+            this.deps.canWrite?.() !== false && journalRef.deref()?.cursor().epoch === next.epoch,
+          workspace: () => this.deps.workspace(sessionId),
+          publish: (identity, body, scope) => this.append(sessionId, next, identity, body, scope),
+          track: (work) => this.track(work)
+        })
+      }
+      this.remember(sessionId, next)
       return
     }
     this.settleWatched(sessionId, state, journal)
@@ -236,16 +248,7 @@ export class StructuredAgentSessionTurnObserver {
         )
       }
     }
-    for (const [toolItemId, scope] of state.tests) {
-      const body = journal.itemBody(toolItemId)
-      if (body?.kind === 'tool-call' && body.state === 'running') {
-        continue
-      }
-      state.tests.delete(toolItemId)
-      if (body) {
-        this.writeTestResult(sessionId, state, toolItemId, body, scope)
-      }
-    }
+    state.tools.settle()
   }
 
   private observeNewItem(
@@ -274,29 +277,8 @@ export class StructuredAgentSessionTurnObserver {
       return
     }
     if (body.kind === 'tool-call') {
-      const scope = turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
-      if (this.writeTestResult(sessionId, state, itemId, body, scope) === 'running') {
-        state.tests.set(itemId, scope)
-      }
+      state.tools.observe(itemId, body, turnScope ?? AGENT_JOURNAL_THREAD_SCOPE)
     }
-  }
-
-  private writeTestResult(
-    sessionId: string,
-    state: SessionState,
-    toolItemId: string,
-    body: AgentJournalItemBody,
-    turnScope: AgentJournalTurnScope
-  ): 'running' | 'final' | 'none' {
-    if (body.kind !== 'tool-call') {
-      return 'none'
-    }
-    const result = deriveTestResult(body, body.callId ?? toolItemId)
-    if (!result) {
-      return 'none'
-    }
-    this.track(this.append(sessionId, state, testResultIdentity(toolItemId), result, turnScope))
-    return result.state === 'running' ? 'running' : 'final'
   }
 
   private snapshotBefore(sessionId: string, turnId: string): Promise<TurnBefore> {
@@ -530,6 +512,7 @@ export function createHostTurnObserver(
     },
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,
+    reviewCards: new ChatReviewCards(),
     get logger() {
       return deps().logger
     },

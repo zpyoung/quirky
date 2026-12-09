@@ -23,6 +23,7 @@ type StoreState = {
   checkLinearConnection: (force?: boolean) => Promise<void>
   testLinearConnection: (workspaceId: string) => Promise<{ ok: boolean; error?: string }>
   settings: { activeRuntimeEnvironmentId: string | null }
+  runtimeEnvironments: { id: string; name: string }[]
   openSettingsPage: () => void
   openSettingsTarget: (target: { pane: string; repoId: string | null }) => void
 }
@@ -76,6 +77,7 @@ function installStore(
     checkLinearConnection: vi.fn(async () => {}),
     testLinearConnection: vi.fn(async () => ({ ok: true })),
     settings,
+    runtimeEnvironments: [{ id: 'runtime-1', name: 'Build box' }],
     openSettingsPage: vi.fn(),
     openSettingsTarget: vi.fn()
   }
@@ -180,7 +182,7 @@ describe('LinearIntegrationCard account scope', () => {
 
     const rendered = await renderCard()
 
-    expect(rendered.textContent).toContain('Account scope: Remote server: runtime-1')
+    expect(rendered.textContent).toContain('Account scope: Remote server: Build box')
     expect(rendered.textContent).toContain(
       'Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Quirky Servers > New projects open on.'
     )

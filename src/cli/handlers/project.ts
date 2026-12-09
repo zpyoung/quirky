@@ -31,6 +31,7 @@ import {
 } from '../execution-host-flag'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../flags'
 import { findProjectSetups, resolveProjectIdSelector } from '../project-selector'
+import { findProjectHostSetup } from '../../shared/project-host-setup-target'
 import { resolveRepoPathArgument } from '../repo-path-arguments'
 import { RuntimeClientError, type RuntimeRpcSuccess } from '../runtime-client'
 
@@ -114,6 +115,34 @@ async function getOptionalSetupHostId(
   return await getRequiredHostId(flags, client)
 }
 
+function resolveSetupPathArgument(
+  rawPath: string,
+  cwd: string,
+  client: HandlerContext['client'],
+  hostId: ExecutionHostId | undefined,
+  subject: string
+): string {
+  // SSH paths belong to the target filesystem, even when the runtime connection itself is local.
+  const pathIsOffClient = client.isRemote || getSshTargetIdForExecutionHost(hostId) !== null
+  return resolveRepoPathArgument(rawPath, cwd, pathIsOffClient, subject)
+}
+
+// Without --host the server updates the first setup with this id, so that setup's host owns --path.
+async function getSetupUpdatePathHostId(
+  client: HandlerContext['client'],
+  setupId: string,
+  hostId: ExecutionHostId | undefined
+): Promise<ExecutionHostId | undefined> {
+  if (hostId !== undefined || client.isRemote) {
+    return hostId
+  }
+  const { result } = await callProjectHostSetup<{ setups: ProjectHostSetup[] }>(
+    client,
+    'projectHostSetup.list'
+  )
+  return findProjectHostSetup(result.setups, { setupId })?.hostId
+}
+
 function getOptionalRepoKind(flags: Map<string, string | boolean>): RepoKind | undefined {
   const kind = getOptionalStringFlag(flags, 'kind')
   if (kind === undefined) {
@@ -151,10 +180,9 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
     const hostId = await getRequiredHostId(flags, client)
     // An SSH host's filesystem is not the CLI's, so resolving a relative path against the client
     // cwd would register a path that names the wrong machine.
-    const pathIsOffClient = client.isRemote || getSshTargetIdForExecutionHost(hostId) !== null
     const args: ProjectHostSetupExistingFolderArgs = {
       hostId,
-      path: resolveRepoPathArgument(rawPath, cwd, pathIsOffClient, 'Remote project setup'),
+      path: resolveSetupPathArgument(rawPath, cwd, client, hostId, 'Remote project setup'),
       kind: getOptionalRepoKind(flags),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       // Last, so a bad local flag fails before the name lookup reaches the server.
@@ -190,18 +218,19 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   },
   'project setup-create': async ({ flags, client, cwd, json }) => {
     const path = getOptionalStringFlag(flags, 'path')
+    // Why: unlike the setup paths below, the runtime does not reject `ssh:` here — this records
+    // independent metadata — so an unknown target would persist a row pointing at a machine
+    // that does not exist. Resolving catches that. `local` and `runtime:` pass through
+    // untouched, because this is also the provisioning path and a runtime host legitimately
+    // may not exist yet when its metadata is written.
+    const hostId = await getResolvedHostId(flags, client)
     const args: ProjectHostSetupCreateArgs = {
-      // Why: unlike the setup paths below, the runtime does not reject `ssh:` here — this records
-      // independent metadata — so an unknown target would persist a row pointing at a machine
-      // that does not exist. Resolving catches that. `local` and `runtime:` pass through
-      // untouched, because this is also the provisioning path and a runtime host legitimately
-      // may not exist yet when its metadata is written.
-      hostId: await getResolvedHostId(flags, client),
+      hostId,
       setupId: getOptionalStringFlag(flags, 'setup-id'),
       path:
         path === undefined
           ? undefined
-          : resolveRepoPathArgument(path, cwd, client.isRemote, 'Project setup create'),
+          : resolveSetupPathArgument(path, cwd, client, hostId, 'Project setup create'),
       kind: getOptionalRepoKind(flags),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       worktreeBasePath: getOptionalStringFlag(flags, 'worktree-base-path'),
@@ -219,15 +248,23 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   },
   'project setup-update': async ({ flags, client, cwd, json }) => {
     const path = getOptionalStringFlag(flags, 'path')
+    const setupId = getRequiredStringFlag(flags, 'setup')
+    const hostId = await getOptionalSetupHostId(flags, client)
     const args: ProjectHostSetupUpdateArgs = {
-      setupId: getRequiredStringFlag(flags, 'setup'),
-      hostId: await getOptionalSetupHostId(flags, client),
+      setupId,
+      hostId,
       updates: {
         displayName: getOptionalStringFlag(flags, 'display-name'),
         path:
           path === undefined
             ? undefined
-            : resolveRepoPathArgument(path, cwd, client.isRemote, 'Project setup update'),
+            : resolveSetupPathArgument(
+                path,
+                cwd,
+                client,
+                await getSetupUpdatePathHostId(client, setupId, hostId),
+                'Project setup update'
+              ),
         worktreeBasePath: getOptionalStringFlag(flags, 'worktree-base-path'),
         gitUsername: getOptionalStringFlag(flags, 'git-username'),
         kind: getOptionalRepoKind(flags),

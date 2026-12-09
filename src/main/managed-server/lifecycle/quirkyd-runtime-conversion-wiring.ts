@@ -16,6 +16,7 @@ import {
 } from '../../ssh/quirkyd-migration-catalog-client'
 import { abortRemoteQuirkydMigrationCatalogByReference } from '../../ssh/quirkyd-migration-catalog-reference-client'
 import { censusHostRelayTerminalsFor } from '../../ssh/legacy-relay/ssh-host-relay-census-for-target'
+import { isBridgeableLease } from '../../ssh/legacy-relay/legacy-relay-bridge-leases'
 import type { QuirkydManagedConversionArgs } from './quirkyd-runtime-conversion'
 import type { QuirkydServerRepository } from '../../ssh/quirkyd-migration-repository-link'
 import {
@@ -68,6 +69,7 @@ export function conversionCollaborators(): Pick<
   | 'serverRepositoriesFor'
   | 'serverFolderCatalogFor'
   | 'censusHost'
+  | 'isBridgedPaneLease'
   | 'releaseDirectSession'
 > {
   return {
@@ -75,6 +77,7 @@ export function conversionCollaborators(): Pick<
     serverRepositoriesFor: quirkydServerRepositoriesFor,
     serverFolderCatalogFor: quirkydServerFolderCatalogFor,
     censusHost: (target) => censusHostRelayTerminalsFor(target)(),
+    isBridgedPaneLease: isBridgeableLease,
     releaseDirectSession: disconnectRegisteredSshTarget
   }
 }

@@ -1,5 +1,7 @@
 import { WebSocketServer, type WebSocket } from 'ws'
 import { createServer, type Server } from 'node:http'
+import { randomBytes } from 'node:crypto'
+import { reserveQuirkyListenerWhileOpen } from './browser-network-tunnel-destination-policy'
 import type { WebContents } from 'electron'
 import { CdpClientResponseWriter } from './cdp-client-response-writer'
 import { CdpSyntheticSessionRegistry } from './cdp-synthetic-session-registry'
@@ -11,7 +13,7 @@ import { CdpPageCaptureCommands } from './cdp-page-capture-commands'
 import type { CapturePaintHold } from './cdp-screenshot'
 import type { AgentInputFocusGuard } from './agent-input-focus-guard'
 import { CdpPageInputCommands } from './cdp-page-input-commands'
-import { isTrustedCdpLoopbackRequest } from './cdp-loopback-request-guard'
+import { admitCdpProxyRequest, verifyCdpProxyUpgrade } from './cdp-loopback-request-guard'
 import {
   assertRemoteCliPageAccess,
   runUnderRemoteCliPageAdmission
@@ -23,6 +25,7 @@ export class CdpWsProxy {
   private client: WebSocket | null = null
   private detachClientListeners: (() => void) | null = null
   private port = 0
+  private readonly token = randomBytes(32).toString('hex')
   private readonly responder = new CdpClientResponseWriter(() => this.client)
   private readonly sessions = new CdpSyntheticSessionRegistry()
   private readonly discovery: CdpTargetDiscovery
@@ -37,11 +40,8 @@ export class CdpWsProxy {
     holdPaint: CapturePaintHold,
     guardFocus: AgentInputFocusGuard = async () => () => {}
   ) {
-    this.discovery = new CdpTargetDiscovery(
-      webContents,
-      this.responder,
-      this.sessions,
-      () => this.port
+    this.discovery = new CdpTargetDiscovery(webContents, this.responder, this.sessions, () =>
+      this.getEndpoint()
     )
     this.debuggerChannel = new CdpDebuggerChannel(
       webContents,
@@ -71,16 +71,17 @@ export class CdpWsProxy {
     await this.debuggerChannel.attachDebugger()
     return new Promise<string>((resolve, reject) => {
       this.httpServer = createServer((req, res) => {
-        if (!isTrustedCdpLoopbackRequest(req, this.port)) {
-          res.writeHead(403)
+        const admission = admitCdpProxyRequest(req, this.port, this.token)
+        if ('status' in admission) {
+          res.writeHead(admission.status)
           res.end()
           return
         }
-        this.discovery.handleHttpRequest(req, res)
+        this.discovery.handleHttpRequest(admission.path, res)
       })
       this.wss = new WebSocketServer({
         server: this.httpServer,
-        verifyClient: ({ req }, done) => done(isTrustedCdpLoopbackRequest(req, this.port), 403)
+        verifyClient: ({ req }, done) => verifyCdpProxyUpgrade(req, this.port, this.token, done)
       })
       const failStart = (error: Error): void => {
         this.httpServer?.removeListener('error', onListenError)
@@ -122,12 +123,13 @@ export class CdpWsProxy {
         ws.on('message', onMessage)
         ws.on('close', onClose)
       })
+      reserveQuirkyListenerWhileOpen(this.httpServer)
       this.httpServer.listen(0, '127.0.0.1', () => {
         this.httpServer?.removeListener('error', onListenError)
         const addr = this.httpServer!.address()
         if (typeof addr === 'object' && addr) {
           this.port = addr.port
-          resolve(`ws://127.0.0.1:${this.port}`)
+          resolve(this.getEndpoint())
         } else {
           failStart(new Error('Failed to bind proxy server'))
         }
@@ -151,6 +153,10 @@ export class CdpWsProxy {
 
   getPort(): number {
     return this.port
+  }
+
+  getEndpoint(): string {
+    return `ws://127.0.0.1:${this.port}/${this.token}`
   }
 
   private closeClient(): void {
