@@ -6,15 +6,11 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     closeTaskPage,
     activeModal,
     linearStatusContextKey,
-    preflightStatusChecked,
-    preflightStatusContextKey,
     checkLinearConnection,
     refreshPreflightStatus,
-    expectedPreflightContextKey,
     jiraStatusContextKey,
     checkJiraConnection,
     providerRuntimeContextKey,
-    preflightStatusCurrent,
     linearStatusReady,
     jiraStatusReady,
     tasksLoading,
@@ -86,9 +82,10 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     selectedJiraIssue
   ])
   useEffect(() => {
-    if (!preflightStatusCurrent || !preflightStatusChecked) {
-      void refreshPreflightStatus()
-    }
+    // Why: the host owns freshness, so reopening Tasks can pick up an external install or sign-in.
+    void refreshPreflightStatus()
+  }, [expectedPreflightContextKey, refreshPreflightStatus])
+  useEffect(() => {
     if (!linearStatusReady) {
       void checkLinearConnection()
     }
@@ -103,11 +100,7 @@ export function useTaskPageGlobalEffects(model: TaskPageJiraSummaryGenerationMod
     jiraStatusReady,
     linearStatusContextKey,
     linearStatusReady,
-    providerRuntimeContextKey,
-    preflightStatusContextKey,
-    preflightStatusChecked,
-    preflightStatusCurrent,
-    refreshPreflightStatus
+    providerRuntimeContextKey
   ])
 
   // Why: debounce the Linear search input so we don't fire a request per keystroke (300ms, matching GitHub search).
