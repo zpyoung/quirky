@@ -35,6 +35,7 @@ export type AgentLaunchSettingsSource = Partial<
     | 'agentCmdOverrides'
     | 'agentDefaultArgs'
     | 'agentDefaultEnv'
+    | 'codexShareHistoryAcrossAccounts'
     | 'nativeChatPermissionMode'
     | 'agentNativeChatPermissionModes'
   >
@@ -47,6 +48,8 @@ export type AgentLaunchSettings = {
   agentCmdOverrides: NonNullable<GlobalSettings['agentCmdOverrides']>
   agentDefaultArgs: NonNullable<GlobalSettings['agentDefaultArgs']>
   environmentNames: Partial<Record<TuiAgent, string[]>>
+  /** Absent only on older runtime hosts. */
+  codexShareHistoryAcrossAccounts?: boolean
   permissionMode: Exclude<AgentPermissionMode, 'auto'>
   autoPermissionMode?: true
   /** With Auto on: the combined mode of agents Auto doesn't cover. Absent from older hosts. */
@@ -56,6 +59,7 @@ export type AgentLaunchSettings = {
 export type AgentLaunchSettingsMutation =
   | { type: 'default'; agent: GlobalSettings['defaultTuiAgent']; setupOnly?: boolean }
   | { type: 'availability'; agent: TuiAgent; enabled: boolean }
+  | { type: 'codex-history-sharing'; enabled: boolean }
   | {
       type: 'permissions'
       mode: Exclude<AgentPermissionMode, 'mixed'>
@@ -79,6 +83,7 @@ export function projectAgentLaunchSettings(
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
     agentCmdOverrides: { ...settings.agentCmdOverrides },
     agentDefaultArgs: normalizeTuiAgentArgsRecord(settings.agentDefaultArgs),
+    codexShareHistoryAcrossAccounts: settings.codexShareHistoryAcrossAccounts !== false,
     environmentNames: Object.fromEntries(
       Object.entries(settings.agentDefaultEnv ?? {}).map(([agent, env]) => [
         agent,
@@ -135,6 +140,8 @@ export function agentLaunchSettingsMutationUpdates(
         mutation.agent,
         mutation.enabled
       )
+    case 'codex-history-sharing':
+      return { codexShareHistoryAcrossAccounts: mutation.enabled }
     case 'permissions': {
       const nativeMode =
         mutation.mode === 'yolo' ? 'full-access' : mutation.mode === 'auto' ? 'auto' : 'ask'

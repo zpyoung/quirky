@@ -21,6 +21,8 @@ import { AgentDetectionCatalog } from './AgentDetectionCatalog'
 import type { AgentCatalogRowProps } from './AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from './HostAgentEnvironmentEditor'
 import { buildCodexSessionSourceHomeControl } from './codex-session-source-home-control'
+import { SearchableSetting } from './SearchableSetting'
+import { SettingsSwitchRow } from './SettingsFormControls'
 import { translate } from '@/i18n/i18n'
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode
@@ -136,6 +138,21 @@ export function AgentLaunchSettingsCatalog({
         ? buildCodexSessionSourceHomeControl(local.settings, local.updateSettings)
         : undefined
   })
+  const historySharing = settings.codexShareHistoryAcrossAccounts
+  const historyLabel = translate(
+    'settings.agents.codexHistorySharing.title',
+    'Share Codex history across accounts'
+  )
+  const historyDescription =
+    historySharing === undefined
+      ? translate(
+          'settings.agents.codexHistorySharing.updateHost',
+          'Update this host to change how it shares Codex history.'
+        )
+      : translate(
+          'settings.agents.codexHistorySharing.description',
+          'Makes conversations resumable from other Codex accounts on this host. Turning it off leaves existing history in place.'
+        )
   return (
     <>
       <AgentDefaultSetting
@@ -159,6 +176,20 @@ export function AgentLaunchSettingsCatalog({
         }
         onSetDefault={setDefaultAgent}
       />
+      <SearchableSetting
+        id="codex-history-sharing"
+        title={historyLabel}
+        description={historyDescription}
+        keywords={['Codex', 'history', 'share', 'accounts']}
+      >
+        <SettingsSwitchRow
+          label={historyLabel}
+          description={historyDescription}
+          checked={historySharing === true}
+          disabled={historySharing === undefined}
+          onChange={(enabled) => save({ type: 'codex-history-sharing', enabled })}
+        />
+      </SearchableSetting>
       {renderPermissions({
         mode: permissions.globalMode,
         nonAutoMode: settings.nonAutoPermissionMode,
