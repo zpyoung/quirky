@@ -187,8 +187,8 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
       if (prevStatus !== agentStatus) {
         foregroundRefresh = this.ptyForegroundAgent.refresh(ptyId, observedAt)
       } else if (shouldDelayMobileSnapshot) {
-        // Delay the snapshot behind the current probe without re-probing on spinner churn.
-        foregroundRefresh = this.ptyForegroundAgent.getPending(ptyId)
+        // Retry after the newest same-status title only if the pending probe finds no owner.
+        foregroundRefresh = this.ptyForegroundAgent.coalesceTitle(ptyId, observedAt)
       }
       if (foregroundRefresh && shouldDelayMobileSnapshot) {
         // Why: report "unchanged" so the per-chunk batch skips the mobile

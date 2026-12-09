@@ -84,17 +84,25 @@ export class RuntimePtyForegroundAgent {
     }
     const entry: PtyForegroundAgentRefresh = {
       promise: Promise.resolve(false),
-      startedAfterTitleObservation: afterTitle,
+      fallbackAfterTitleObservation: 0,
       requestedAfterTitleObservation: afterTitle
     }
     entry.promise = (async () => {
       let changed = false
-      // a title after this load started can name a newer foreground, even when this load changed it
-      do {
-        entry.startedAfterTitleObservation = entry.requestedAfterTitleObservation
-        changed = (await this.load(ptyId, entry.startedAfterTitleObservation)) || changed
-      } while (entry.requestedAfterTitleObservation > entry.startedAfterTitleObservation)
-      return changed
+      while (true) {
+        const after = Math.max(
+          entry.requestedAfterTitleObservation,
+          entry.fallbackAfterTitleObservation
+        )
+        const updated = await this.load(ptyId, after)
+        changed ||= updated
+        if (
+          entry.requestedAfterTitleObservation <= after &&
+          (updated || entry.fallbackAfterTitleObservation <= after)
+        ) {
+          return changed
+        }
+      }
     })().finally(() => {
       if (this.refreshes.get(ptyId) === entry) {
         this.refreshes.delete(ptyId)
@@ -130,8 +138,16 @@ export class RuntimePtyForegroundAgent {
     )
   }
 
-  getPending(ptyId: string): Promise<boolean> | undefined {
-    return this.refreshes.get(ptyId)?.promise
+  coalesceTitle(ptyId: string, afterTitle: number): Promise<boolean> | undefined {
+    const pending = this.refreshes.get(ptyId)
+    if (!pending) {
+      return undefined
+    }
+    pending.fallbackAfterTitleObservation = Math.max(
+      pending.fallbackAfterTitleObservation,
+      afterTitle
+    )
+    return pending.promise
   }
 
   getReads(): ReadonlyMap<string, PtyForegroundProcessReadEntry> {
