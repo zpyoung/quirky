@@ -66,9 +66,9 @@ describe('DaemonClient', () => {
     closeOnConnect?: boolean
     closeOnHello?: boolean
     onControlMessage?: (msg: unknown) => string | null
-    onHello?: (msg: HelloMessage) => void
+    onHello?: (msg: HelloMessage, socket: Socket) => void
     rejectVersion?: boolean
-    suppressHelloResponse?: boolean
+    suppressHelloResponse?: boolean | 'stream'
     omitHelloIdentity?: boolean
     helloIdentity?: (role: 'control' | 'stream') => {
       pid: number
@@ -101,12 +101,15 @@ describe('DaemonClient', () => {
 
             if (msg.type === 'hello') {
               const hello = msg as HelloMessage
-              opts?.onHello?.(hello)
+              opts?.onHello?.(hello, socket)
               if (opts?.closeOnHello) {
                 socket.destroy()
                 return
               }
-              if (opts?.suppressHelloResponse) {
+              if (
+                opts?.suppressHelloResponse === true ||
+                (opts?.suppressHelloResponse === 'stream' && hello.role === 'stream')
+              ) {
                 return
               }
               if (opts?.rejectVersion) {
@@ -188,6 +191,25 @@ describe('DaemonClient', () => {
         'Daemon identity changed during connection'
       )
       expect(client.getDaemonIdentity()).toBeNull()
+    })
+
+    it('fails the connection when control closes before the stream hello replies', async () => {
+      let control: Socket | undefined
+      await startMockDaemon({
+        suppressHelloResponse: 'stream',
+        onHello: (hello, socket) => {
+          if (hello.role === 'control') {
+            control = socket
+          } else {
+            control?.destroy()
+          }
+        }
+      })
+      client = new DaemonClient({ socketPath, tokenPath })
+      await expect(client.ensureConnected()).rejects.toThrow(
+        'Control socket closed during connection'
+      )
+      expect(client.isConnected()).toBe(false)
     })
 
     it('removes socket startup listeners after connecting', async () => {

@@ -46,7 +46,12 @@ export function parseDaemonPidFile(contents: string): ParsedDaemonPid | null {
   const trimmed = contents.trim()
   try {
     const parsed = JSON.parse(trimmed)
-    if (isRecord(parsed) && typeof parsed.pid === 'number' && Number.isFinite(parsed.pid)) {
+    if (
+      isRecord(parsed) &&
+      typeof parsed.pid === 'number' &&
+      Number.isSafeInteger(parsed.pid) &&
+      parsed.pid > 0
+    ) {
       return {
         pid: parsed.pid,
         startedAtMs:
@@ -68,7 +73,7 @@ export function parseDaemonPidFile(contents: string): ParsedDaemonPid | null {
   }
 
   const pid = Number(trimmed)
-  return Number.isFinite(pid)
+  return Number.isSafeInteger(pid) && pid > 0
     ? {
         pid,
         startedAtMs: null,

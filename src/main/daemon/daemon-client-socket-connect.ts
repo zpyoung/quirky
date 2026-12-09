@@ -33,6 +33,31 @@ export function connectDaemonSocket(socketPath: string, timeoutMs: number): Prom
   })
 }
 
+export function watchControlSocketBootstrap(control: Socket) {
+  const failure = Promise.withResolvers<never>()
+  const onClose = (): void =>
+    failure.reject(new DaemonProtocolError('Control socket closed during connection'))
+  control.on('error', failure.reject)
+  control.on('close', onClose)
+  const race = <T>(step: Promise<T>): Promise<T> => Promise.race([failure.promise, step])
+  return {
+    race,
+    connect(connecting: Promise<Socket>): Promise<Socket> {
+      return race(connecting).catch((error: unknown) => {
+        void connecting.then(
+          (late) => late.destroy(),
+          () => {}
+        )
+        throw error
+      })
+    },
+    stop(): void {
+      control.off('error', failure.reject)
+      control.off('close', onClose)
+    }
+  }
+}
+
 // Why: capture both sockets by value — the fields they came from are nulled on teardown,
 // so a cleanup reading them back would unhook nothing.
 export function armDaemonSocketCloseHandlers(

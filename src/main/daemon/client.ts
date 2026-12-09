@@ -13,7 +13,8 @@ import { writeRefused, type WriteSettlement } from '../../shared/pty-write-settl
 import {
   armDaemonSocketCloseHandlers,
   connectDaemonSocket,
-  waitForDaemonConnectionAttempt
+  waitForDaemonConnectionAttempt,
+  watchControlSocketBootstrap
 } from './daemon-client-socket-connect'
 import { DaemonClientListeners } from './daemon-client-listener-registry'
 import { sameDaemonIdentity, sendDaemonHello } from './daemon-client-hello-handshake'
@@ -163,10 +164,16 @@ export class DaemonClient {
         )
       )
 
-      const pendingStreamSocket = await connectDaemonSocket(this.socketPath, remainingMs())
+      const bootstrap = watchControlSocketBootstrap(this.controlSocket)
+      pendingListenerCleanups.push(bootstrap.stop)
+      const pendingStreamSocket = await bootstrap.connect(
+        connectDaemonSocket(this.socketPath, remainingMs())
+      )
       this.assertConnectionAttemptCurrent(attemptGeneration, pendingStreamSocket)
       this.streamSocket = pendingStreamSocket
-      const streamHello = await this.sendHello(this.streamSocket, token, 'stream', remainingMs())
+      const streamHello = await bootstrap.race(
+        this.sendHello(this.streamSocket, token, 'stream', remainingMs())
+      )
       this.assertConnectionAttemptCurrent(attemptGeneration, this.streamSocket)
       if (!sameDaemonIdentity(controlIdentity, streamHello.identity)) {
         throw new DaemonProtocolError('Daemon identity changed during connection')
@@ -193,6 +200,7 @@ export class DaemonClient {
           streamReader.drainBuffered
         )
       )
+      bootstrap.stop()
       this.cleanupSocketListeners = cleanupPendingListeners
     } catch (error) {
       cleanupPendingListeners()
