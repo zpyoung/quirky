@@ -4,7 +4,7 @@
 // illusion a reader can catch us on: the document names itself and its owning machine instead of
 // showing the internal preview scheme, Back/Forward really drive the guest's history, and the chip
 // hands over the path the owner spells rather than the one the grant was minted with.
-import { act } from 'react'
+import { act } from '@testing-library/react'
 import type { BrowserPage, BrowserWorkspace } from '../../../../../shared/browser-workspace-types'
 import type * as WebviewRegistryModule from '../host-guest/webview-registry'
 import { createRoot, type Root } from 'react-dom/client'
@@ -12,6 +12,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { acquireWebviewsDragPassthrough } from '@/components/browser-pane/host-guest/webview-drag-passthrough'
+import { destroyWorktreeBrowserGuests } from '@/store/slices/browser-webview-cleanup'
+import { HtmlDocPreview } from './HtmlDocPreview'
+import { hasLiveBrowserGuest, webviewRegistry } from '../host-guest/webview-registry'
+import {
+  worktreeHoldsLiveBrowserGuests,
+  selectBrowserGuestEvictionWorktreeIds
+} from '../host-guest/browser-guest-worktree-retention'
 
 const confirmExternalLink = async (): Promise<boolean> => false
 
@@ -144,7 +151,6 @@ async function renderPreview(
   root: Root,
   options: { holdsGuestFocus?: boolean; isActive?: boolean } = {}
 ): Promise<StubWebview> {
-  const { HtmlDocPreview } = await import('./HtmlDocPreview')
   await act(async () => {
     root.render(
       <ConfirmationDialogContext.Provider value={confirmExternalLink}>
@@ -262,10 +268,6 @@ describe('HtmlDocPreview browser chrome', () => {
   })
 
   it('counts document guests in the workspace budget and restores only on activation', async () => {
-    const { hasLiveBrowserGuest, webviewRegistry } = await import('../host-guest/webview-registry')
-    const { worktreeHoldsLiveBrowserGuests, selectBrowserGuestEvictionWorktreeIds } =
-      await import('../host-guest/browser-guest-worktree-retention')
-    const { destroyWorktreeBrowserGuests } = await import('@/store/slices/browser-webview-cleanup')
     const guest = await renderPreview(container, root)
     expect(hasLiveBrowserGuest('preview-1')).toBe(true)
     expect(await renderPreview(container, root, { isActive: false })).toBe(guest)

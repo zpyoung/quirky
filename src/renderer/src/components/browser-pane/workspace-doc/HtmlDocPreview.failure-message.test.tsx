@@ -8,13 +8,14 @@
 // text by every owner, so it fails only as too-large (a host-reported truncation) or unreadable (a
 // read error or a revoked grant); 'unsupported-asset' comes from a subresource whose format the
 // host declined to send — a font, say — and never from the document itself.
-import { act } from 'react'
+import { act } from '@testing-library/react'
 import type * as WebviewRegistryModule from '../host-guest/webview-registry'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { DocPreviewFailure } from '../../../../../shared/doc-preview-scheme'
+import { HtmlDocPreview } from './HtmlDocPreview'
 
 const confirmExternalLink = async (): Promise<boolean> => false
 
@@ -101,7 +102,6 @@ function emitFailure(payload: DocPreviewFailure): void {
 }
 
 async function renderPreview(container: HTMLDivElement, root: Root): Promise<void> {
-  const { HtmlDocPreview } = await import('./HtmlDocPreview')
   await act(async () => {
     root.render(
       <ConfirmationDialogContext.Provider value={confirmExternalLink}>

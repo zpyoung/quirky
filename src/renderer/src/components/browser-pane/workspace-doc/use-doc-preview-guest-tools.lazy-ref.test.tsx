@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useDocPreviewGuestTools } from './use-doc-preview-guest-tools'
 
 const browserUuidCalls = vi.hoisted(() => ({ count: 0 }))
 
@@ -19,6 +20,7 @@ vi.mock('@/lib/browser-uuid', () => ({
 }))
 
 const cancelMarkup = vi.hoisted(() => vi.fn())
+const cancelGrab = vi.hoisted(() => vi.fn())
 
 vi.mock('@/hooks/useShortcutLabel', () => ({ useShortcutLabel: () => 'Cmd+G' }))
 vi.mock('@/components/browser-pane/annotate/guest-annotation-viewport-bridge', () => ({
@@ -28,7 +30,10 @@ vi.mock('@/components/browser-pane/annotate/use-browser-page-annotation-send', (
   useBrowserPageAnnotationSend: () => ({ browserAnnotations: [] })
 }))
 vi.mock('@/components/browser-pane/annotate/use-browser-page-grab-annotations', () => ({
-  useBrowserPageGrabAnnotations: () => ({ pendingAnnotationPayload: null })
+  useBrowserPageGrabAnnotations: () => ({
+    pendingAnnotationPayload: null,
+    cancelPendingBrowserCapture: cancelGrab
+  })
 }))
 vi.mock('@/components/browser-pane/annotate/use-browser-page-markup-capture', () => ({
   useBrowserPageMarkupCapture: () => ({ isActive: false, cancel: cancelMarkup })
@@ -36,8 +41,6 @@ vi.mock('@/components/browser-pane/annotate/use-browser-page-markup-capture', ()
 vi.mock('@/components/browser-pane/annotate/useGrabMode', () => ({
   useGrabMode: () => ({ state: 'idle', selectedPayloads: [] })
 }))
-
-const { useDocPreviewGuestTools } = await import('./use-doc-preview-guest-tools')
 
 let bumpRender: (() => void) | null = null
 
@@ -64,13 +67,14 @@ afterEach(() => {
 
 describe('useDocPreviewGuestTools annotation bridge token', () => {
   it('mints the bridge token once per mount, not once per render', () => {
+    const countBeforeMount = browserUuidCalls.count
     render(<Host />)
-    expect(browserUuidCalls.count).toBe(1)
+    expect(browserUuidCalls.count - countBeforeMount).toBe(1)
 
     for (let i = 0; i < 20; i += 1) {
       act(() => bumpRender?.())
     }
 
-    expect(browserUuidCalls.count).toBe(1)
+    expect(browserUuidCalls.count - countBeforeMount).toBe(1)
   })
 })
