@@ -10,6 +10,11 @@ import {
 import { resolveQuirkydInstallRoot } from '../quirkyd/quirkyd-app-paths'
 import { removeChromiumDisabledSessionBus } from '../pty/chromium-session-bus-env'
 import { buildDurableDaemonScopeCommand } from './daemon-cgroup-scope'
+import {
+  BUN_INTERPRETER_ENV,
+  stripDaemonLaunchEnvironment,
+  TERMINAL_HOST_BIN_ENV
+} from './daemon-child-environment'
 import { daemonLogArgs } from './daemon-launch-paths'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from './terminal-spawn-gate'
 
@@ -76,14 +81,19 @@ export function spawnDaemonChildProcess(
   const standalone = isBunCompiledExecutable()
   const daemonEnv: NodeJS.ProcessEnv = {
     ...process.env,
-    ...(standalone
-      ? {
-          BUN_BE_BUN: '1',
-          QUIRKY_TERMINAL_HOST_BIN: join(resolveQuirkydInstallRoot(), 'bin', 'quirky-terminal-host')
-        }
-      : { ELECTRON_RUN_AS_NODE: '1' }),
     // The detached daemon has no AppEnvironment, but shell rcfiles must live outside swept tmp.
     QUIRKY_USER_DATA_PATH: userDataPath
+  }
+  stripDaemonLaunchEnvironment(daemonEnv)
+  if (standalone) {
+    daemonEnv[BUN_INTERPRETER_ENV] = '1'
+    daemonEnv[TERMINAL_HOST_BIN_ENV] = join(
+      resolveQuirkydInstallRoot(),
+      'bin',
+      'quirky-terminal-host'
+    )
+  } else {
+    daemonEnv.ELECTRON_RUN_AS_NODE = '1'
   }
   // Why: this env becomes the daemon's, and so every PTY's (#21119).
   removeChromiumDisabledSessionBus(daemonEnv)

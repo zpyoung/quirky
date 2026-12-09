@@ -1,10 +1,17 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
+import type * as ProcessHost from '@quirky/process-host'
+import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../shared/terminal-exit-cause'
+import { TerminalHost } from '../terminal-host'
+import { createDaemonPtySubprocessHandle } from './subprocess-handle'
 import { spawnRustDaemonPty } from './rust-pty-host-client'
 
 const { spawnProcess } = vi.hoisted(() => ({ spawnProcess: vi.fn() }))
-vi.mock('@quirky/process-host', () => ({ spawnProcess }))
+vi.mock('@quirky/process-host', async (importOriginal) => ({
+  ...(await importOriginal<typeof ProcessHost>()),
+  spawnProcess
+}))
 
 const hostPath = '/slot/bin/quirky-terminal-host'
 const options = { cwd: '/slot', cols: 80, rows: 24, name: 'xterm-256color', env: {} }
@@ -14,13 +21,17 @@ type TestBridge = EventEmitter & {
   stdout: PassThrough
   stderr: PassThrough
   requests: Buffer[]
+  kill(signal: NodeJS.Signals): void
 }
 
-let child: TestBridge | undefined
+const bridges = new Set<TestBridge>()
 
 afterEach(() => {
-  child?.emit('close', 0, null)
-  child = undefined
+  for (const host of bridges) {
+    host.emit('close', 0, null)
+  }
+  bridges.clear()
+  vi.unstubAllEnvs()
   spawnProcess.mockReset()
 })
 
@@ -29,13 +40,18 @@ function bridge(): TestBridge {
   const stdout = new PassThrough()
   const requests: Buffer[] = []
   stdin.on('data', (frame: Buffer) => requests.push(frame))
-  const transport = Object.assign(new EventEmitter(), {
+  const emitter = new EventEmitter()
+  const transport = Object.assign(emitter, {
     stdin,
     stdout,
     stderr: new PassThrough(),
-    requests
+    requests,
+    kill(signal: NodeJS.Signals) {
+      stdin.emit('error', new Error('broken pipe'))
+      emitter.emit('exit', null, signal)
+    }
   })
-  child = transport
+  bridges.add(transport)
   spawnProcess.mockReturnValue(transport)
   return transport
 }
@@ -81,6 +97,9 @@ it('delivers split UTF-8 output before an exit received alongside the spawn repl
 })
 
 it('disposes a cancelled pending PTY without disturbing its neighbor on the bridge', async () => {
+  vi.stubEnv('BUN_BE_BUN', '1')
+  vi.stubEnv('QUIRKY_TERMINAL_HOST_BIN', hostPath)
+  vi.stubEnv('QUIRKY_USER_DATA_PATH', '/profile')
   const host = bridge()
   const controller = new AbortController()
   const cancelled = spawnRustDaemonPty(hostPath, '/bin/sh', [], {
@@ -93,6 +112,10 @@ it('disposes a cancelled pending PTY without disturbing its neighbor on the brid
   })
   controller.abort(new Error('cancelled'))
   await expect(cancelled).rejects.toThrow('cancelled')
+  const hostEnv = spawnProcess.mock.calls[0]?.[0].env
+  expect(hostEnv).toHaveProperty('QUIRKY_USER_DATA_PATH', '/profile')
+  expect(hostEnv).not.toHaveProperty('BUN_BE_BUN')
+  expect(hostEnv).not.toHaveProperty('QUIRKY_TERMINAL_HOST_BIN')
   const [, neighborSpawn, dispose] = host.requests
   expect(JSON.parse(neighborSpawn.toString('utf8', 5)).env).toEqual([['HOME', '/profile']])
   expect(JSON.parse(dispose.toString('utf8', 5))).toEqual({ op: 'dispose', ptyId: 1 })
@@ -114,4 +137,90 @@ it('disposes a cancelled pending PTY without disturbing its neighbor on the brid
   expect(frame.subarray(9)).toEqual(Buffer.from([0, 0xff]))
   pty.destroy()
   expect(host.stdin.writableEnded).toBe(true)
+})
+
+it('recovers from a killed shared host without overwriting a buffered verified exit', async () => {
+  const original = bridge()
+  const terminal = new TerminalHost({
+    spawnSubprocess: async ({ sessionId }) =>
+      createDaemonPtySubprocessHandle({
+        process: await spawnRustDaemonPty(hostPath, '/bin/sh', [], options),
+        sessionId,
+        shellPath: '/bin/sh',
+        spawnCwd: options.cwd,
+        env: options.env,
+        startupCommandDeliveredInShellArgs: false,
+        reportsChildExitStatus: true,
+        startupAgentRecognition: null
+      })
+  })
+  const lost = {
+    sessionId: 'lost',
+    cols: 80,
+    rows: 24,
+    streamClient: { onData: vi.fn(), onExit: vi.fn() }
+  }
+  const verified = {
+    ...lost,
+    sessionId: 'verified',
+    streamClient: { onData: vi.fn(), onExit: vi.fn() }
+  }
+  const fresh = { ...lost, sessionId: 'fresh' }
+  try {
+    const openLost = terminal.createOrAttach(lost)
+    const openVerified = terminal.createOrAttach(verified)
+    original.stdout.write(hostJson({ id: 1, ok: true, payload: { pid: 1234 } }))
+    original.stdout.write(hostJson({ id: 2, ok: true, payload: { pid: 1235 } }))
+    const [lostSession, verifiedSession] = await Promise.all([openLost, openVerified])
+    const pending = expect(terminal.createOrAttach(fresh)).rejects.toThrow('broken pipe')
+
+    original.kill('SIGKILL')
+    const replacement = bridge()
+    const openFresh = terminal.createOrAttach({ ...fresh, sessionId: 'fresh-during-drain' })
+    expect(replacement.requests[0]).toBeDefined()
+    replacement.stdout.write(hostJson({ id: 1, ok: true, payload: { pid: 2234 } }))
+
+    // The OS can report the broken input pipe before delivering stdout already in flight.
+    original.stdout.write(hostJson({ event: 'exit', ptyId: 2, exitCode: 7 }))
+    original.stdout.end()
+    await pending
+    original.emit('close', null, 'SIGKILL')
+    expect(await openFresh).toMatchObject({ isNew: true, pid: 2234 })
+    expect(verified.streamClient.onExit.mock.calls).toEqual([
+      [7, verifiedSession.incarnationId, { kind: 'exited', exitCode: 7 }]
+    ])
+    expect(lost.streamClient.onExit.mock.calls).toEqual([
+      [
+        UNVERIFIED_PROCESS_EXIT_CODE,
+        lostSession.incarnationId,
+        { kind: 'unknown', reason: 'stop_unverified' }
+      ]
+    ])
+    await expect(
+      terminal.inspectProcess(lost.sessionId, { expectedIncarnationId: lostSession.incarnationId })
+    ).resolves.toMatchObject({
+      childProcessEvidence: 'unverifiable',
+      foregroundProcessEvidence: { verdict: 'unverifiable' }
+    })
+    await expect(terminal.createOrAttach({ ...lost, attachOnly: true })).rejects.toThrow(
+      'Session not found'
+    )
+
+    const reopen = terminal.createOrAttach(lost)
+    replacement.stdout.write(hostJson({ id: 2, ok: true, payload: { pid: 2235 } }))
+    const reopened = await reopen
+    expect(reopened).toMatchObject({ isNew: true, pid: 2235 })
+    expect(reopened.incarnationId).not.toBe(lostSession.incarnationId)
+    const viewer = { onData: vi.fn(), onExit: vi.fn() }
+    await expect(
+      terminal.createOrAttach({ ...lost, streamClient: viewer, attachOnly: true })
+    ).resolves.toMatchObject({ isNew: false, incarnationId: reopened.incarnationId })
+    replacement.stdout.write(hostData(2, Buffer.from('replacement output')))
+    expect(viewer.onData.mock.calls.map(([data]) => data).join('')).toBe('replacement output')
+  } finally {
+    for (const host of bridges) {
+      host.emit('close', 0, null)
+    }
+    await terminal.dispose()
+  }
 })

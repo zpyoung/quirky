@@ -2,9 +2,13 @@ import { spawnProcess } from '@quirky/process-host'
 import type { PipedChildProcess } from '@quirky/process-host/process-spec'
 import { dirname } from 'node:path'
 import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../shared/terminal-exit-cause'
+import {
+  BUN_INTERPRETER_ENV,
+  stripDaemonLaunchEnvironment,
+  TERMINAL_HOST_BIN_ENV
+} from '../daemon-child-environment'
 import { RustPtyHandle, rustPtyDimension } from './rust-pty-handle'
 import { encodeCommand, encodeWrite, RustPtyFrameReader, WRITE_PREFIX_BYTES } from './rust-pty-wire'
-import { TERMINAL_HOST_BIN_ENV } from './standalone-terminal-host-path'
 
 const SPAWN_TIMEOUT_MS = 10_000
 const HOST_EXIT_GRACE_MS = 2_000
@@ -47,22 +51,24 @@ class RustPtyHostClient {
   private readonly pending = new Map<number, PendingSpawn>()
   private readonly handles = new Map<number, RustPtyHandle>()
   private nextPtyId = 1
-  private closed = false
+  private state: 'open' | 'draining' | 'closed' = 'open'
   private warnedAboutInput = false
 
   constructor(path: string) {
-    const child = spawnProcess({ program: path, cwd: dirname(path), stdio: 'pipe' })
+    const env = { ...process.env }
+    stripDaemonLaunchEnvironment(env)
+    const child = spawnProcess({ program: path, cwd: dirname(path), env, stdio: 'pipe' })
     this.child = child
     const fail = (error: Error): void => this.fail(error)
     child.on('error', fail)
-    child.stdin.on('error', fail)
+    child.stdin.on('error', (error) => this.drain(error))
     child.stdout.on('error', fail)
-    child.stderr.on('error', fail)
+    child.stderr.on('error', () => {})
     child.stderr.on('data', (chunk: Buffer) => {
       console.warn(`[quirky-terminal-host] ${chunk.toString('utf8').trimEnd()}`)
     })
     child.stdout.on('data', (chunk: Buffer) => {
-      if (this.closed) {
+      if (this.state === 'closed') {
         return
       }
       try {
@@ -75,7 +81,11 @@ class RustPtyHostClient {
         fail(error instanceof Error ? error : new Error(String(error)))
       }
     })
-    child.stdin.on('close', () => fail(new Error('quirky-terminal-host input closed')))
+    child.stdin.on('close', () => this.drain(new Error('quirky-terminal-host input closed')))
+    child.on('exit', (code, signal) => {
+      this.drain(new Error(`quirky-terminal-host exited (code ${code}, signal ${signal})`))
+    })
+    child.stdout.on('end', () => fail(new Error('quirky-terminal-host output closed')))
     child.on('close', (code, signal) => {
       fail(new Error(`quirky-terminal-host closed (code ${code}, signal ${signal})`))
     })
@@ -141,7 +151,7 @@ class RustPtyHostClient {
       const env: [string, string][] = []
       for (const key in options.env) {
         if (
-          key !== 'BUN_BE_BUN' &&
+          key !== BUN_INTERPRETER_ENV &&
           key !== TERMINAL_HOST_BIN_ENV &&
           Object.hasOwn(options.env, key)
         ) {
@@ -158,14 +168,14 @@ class RustPtyHostClient {
   }
 
   command(op: string, ptyId: number, fields?: object): void {
-    if (!this.closed) {
+    if (this.state === 'open') {
       this.child.stdin.write(encodeCommand({ op, ptyId, ...fields }))
     }
   }
 
   write(ptyId: number, data: string | Buffer): void {
     const size = typeof data === 'string' ? Buffer.byteLength(data) : data.length
-    if (this.closed || size === 0) {
+    if (this.state !== 'open' || size === 0) {
       return
     }
     const stdin = this.child.stdin
@@ -219,13 +229,26 @@ class RustPtyHostClient {
   }
 
   private retireIfIdle(): void {
-    if (!this.closed && this.pending.size === 0 && this.handles.size === 0) {
+    if (this.state === 'open' && this.pending.size === 0 && this.handles.size === 0) {
       this.close(false)
     }
   }
 
+  private drain(error: Error): void {
+    if (this.state !== 'open') {
+      return
+    }
+    // Input can disappear before stdout delivers the last verified exits.
+    this.state = 'draining'
+    this.releaseSharedHost()
+    this.child.stdin.destroy()
+    for (const spawn of this.pending.values()) {
+      spawn.fail(error)
+    }
+  }
+
   private fail(error: Error): void {
-    if (this.closed) {
+    if (this.state === 'closed') {
       return
     }
     this.close(true)
@@ -241,8 +264,8 @@ class RustPtyHostClient {
   }
 
   private close(failed: boolean): void {
-    this.closed = true
-    sharedHost = undefined
+    this.state = 'closed'
+    this.releaseSharedHost()
     this.reader.clear()
     const child = this.child
     if (failed) {
@@ -251,6 +274,14 @@ class RustPtyHostClient {
       // Finish queued dispose commands and let the Rust host reap children on EOF.
       child.stdin.end()
     }
+  }
+
+  private releaseSharedHost(): void {
+    if (sharedHost !== this) {
+      return
+    }
+    sharedHost = undefined
+    const child = this.child
     if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
       const timer = setTimeout(() => child.kill('SIGKILL'), HOST_EXIT_GRACE_MS)
       timer.unref()

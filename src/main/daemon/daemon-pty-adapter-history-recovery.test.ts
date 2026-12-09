@@ -35,6 +35,7 @@ import type { HistoryReader } from './history-reader'
 import type { DaemonFileLog } from './daemon-file-log'
 import type * as DaemonHealthModule from './daemon-health'
 import { getDaemonSocketPath } from './daemon-spawner'
+import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../shared/terminal-exit-cause'
 
 const { getMacDaemonSystemResolverHealthMock } = vi.hoisted(() => ({
   getMacDaemonSystemResolverHealthMock: vi.fn(async () => 'unknown')
@@ -123,6 +124,23 @@ describe('DaemonPtyAdapter history recovery', () => {
     adapter?.dispose()
     await server?.shutdown()
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('keeps a lost PTY history eligible for cold restore after the adapter disconnects', async () => {
+    historyAdapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath: historyDir })
+    const { id } = await historyAdapter.spawn({ cols: 80, rows: 24, sessionId: 'lost-host' })
+    const exited = Promise.withResolvers<number>()
+    historyAdapter.onExit(({ code }) => exited.resolve(code))
+
+    lastSubprocess._simulateExit(UNVERIFIED_PROCESS_EXIT_CODE)
+    expect(await exited.promise).toBe(UNVERIFIED_PROCESS_EXIT_CODE)
+    historyAdapter.dispose()
+
+    const metaPath = join(historyDir, getHistorySessionDirName(id), 'meta.json')
+    expect(JSON.parse(readFileSync(metaPath, 'utf-8'))).toMatchObject({
+      endedAt: null,
+      exitCode: null
+    })
   })
 
   it('suspends history when keepHistory cannot read its final checkpoint', async () => {

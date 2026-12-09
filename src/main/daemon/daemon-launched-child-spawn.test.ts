@@ -24,6 +24,7 @@ const options = {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   vi.clearAllMocks()
 })
 
@@ -69,9 +70,13 @@ describe('daemon launch environment', () => {
     "never hands Chromium's disabled: bus marker to the daemon (scoped=%s)",
     (scoped) => {
       process.env.DBUS_SESSION_BUS_ADDRESS = 'disabled:'
+      vi.stubEnv('BUN_BE_BUN', '1')
+      vi.stubEnv('QUIRKY_TERMINAL_HOST_BIN', '/stale/quirky-terminal-host')
       spawnDaemonChildProcess(options, scoped)
       const spec = (scoped ? spawn : fork).mock.calls[0]?.[0]
       expect(spec.env).not.toHaveProperty('DBUS_SESSION_BUS_ADDRESS')
+      expect(spec.env).not.toHaveProperty('BUN_BE_BUN')
+      expect(spec.env).not.toHaveProperty('QUIRKY_TERMINAL_HOST_BIN')
       expect(spec.env.ELECTRON_RUN_AS_NODE).toBe('1')
     }
   )
@@ -79,6 +84,7 @@ describe('daemon launch environment', () => {
   it('uses embedded Bun to run the detached child against its own terminal host', () => {
     vi.spyOn(process, 'versions', 'get').mockReturnValue({ ...process.versions, bun: '1.3.0' })
     vi.spyOn(process, 'argv', 'get').mockReturnValue([process.execPath, '/$bunfs/root/quirkyd.js'])
+    vi.stubEnv('QUIRKY_TERMINAL_HOST_BIN', '/stale/quirky-terminal-host')
     spawnDaemonChildProcess(options, false)
     expect(fork).toHaveBeenCalledWith(
       expect.objectContaining({

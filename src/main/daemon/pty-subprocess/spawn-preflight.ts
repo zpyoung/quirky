@@ -13,6 +13,7 @@ import { resolveSafePtyDefaultCwd } from '../../providers/pty-default-cwd'
 import { TerminalAttachCanceledError } from '../daemon-errors'
 import { DaemonProtocolError } from '../types'
 import { checkDaemonAsyncIo } from '../daemon-async-io-probe'
+import { stripDaemonLaunchEnvironment } from '../daemon-child-environment'
 import { spawnRustDaemonPty } from './rust-pty-host-client'
 import {
   requireExecutableTerminalHost,
@@ -207,6 +208,7 @@ export async function runPtySpawnHealthProbe(
         env[key] = value
       }
     }
+    stripDaemonLaunchEnvironment(env)
     const options = {
       name: 'xterm-256color',
       cols: 2,

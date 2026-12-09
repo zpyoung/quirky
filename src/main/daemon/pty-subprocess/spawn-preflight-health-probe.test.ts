@@ -69,11 +69,15 @@ describe('PTY spawn health probe teardown', () => {
 
   it('leaves a cleanly exited POSIX probe alone', async () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    vi.stubEnv('BUN_BE_BUN', '1')
+    vi.stubEnv('QUIRKY_TERMINAL_HOST_BIN', '/stale/quirky-terminal-host')
     const proc = exitingPty(0)
 
     await expect(runPtySpawnHealthProbe()).resolves.toBeUndefined()
 
     expect(nodePty.spawn.mock.calls[0]![2]).not.toHaveProperty('useConptyDll')
+    expect(nodePty.spawn.mock.calls[0]![2].env).not.toHaveProperty('BUN_BE_BUN')
+    expect(nodePty.spawn.mock.calls[0]![2].env).not.toHaveProperty('QUIRKY_TERMINAL_HOST_BIN')
     expect(proc.kill).not.toHaveBeenCalled()
   })
 
@@ -84,8 +88,16 @@ describe('PTY spawn health probe teardown', () => {
     vi.stubEnv('BUN_BE_BUN', '1')
     vi.stubEnv('QUIRKY_TERMINAL_HOST_BIN', host)
     exitingPty(0)
+    // Isolate one-time daemon startup state from the other probes.
+    vi.resetModules()
+    const { consumeStandaloneTerminalHostEnvironment } =
+      await import('./standalone-terminal-host-path')
+    const { runPtySpawnHealthProbe: runDetachedProbe } = await import('./spawn-preflight')
+    consumeStandaloneTerminalHostEnvironment()
+    expect(process.env.BUN_BE_BUN).toBeUndefined()
+    expect(process.env.QUIRKY_TERMINAL_HOST_BIN).toBeUndefined()
 
-    await expect(runPtySpawnHealthProbe()).rejects.toThrow(
+    await expect(runDetachedProbe()).rejects.toThrow(
       `Standalone quirkyd requires an executable terminal host at ${host}`
     )
   })
