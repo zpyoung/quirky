@@ -22,6 +22,7 @@ import {
   getRequiredStringFlag
 } from '../flags'
 import { getBrowserCommandTarget } from './browser-command-target'
+import { getFlagOrStdinPayload } from '../flag-or-stdin-payload'
 
 const checkHandler =
   (checked: boolean): CommandHandler =>
@@ -51,7 +52,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
   },
   fill: async ({ flags, client, cwd, json }) => {
     const element = getRequiredStringFlag(flags, 'element')
-    const value = getRequiredStringFlag(flags, 'value')
+    const value = await getFlagOrStdinPayload(flags, 'value', { trimTrailingNewline: true })
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<BrowserFillResult>('browser.fill', {
       element,
