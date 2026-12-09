@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { posix } from 'node:path'
 import { isVsCodeLauncherExecutable } from '../shared/vscode-remote-ssh-launcher'
 import { resolveCliCommand } from './codex-cli/command'
+import { findInstalledVsCodeCli } from './vscode-cli-install-paths'
 import {
   getLauncherBaseName,
   hasMatchingOuterQuotes,
@@ -78,6 +79,17 @@ function buildShellLaunchSpec(command: string, pathValue: string): ExternalEdito
   }
 }
 
+function resolveEditorCliCommand(
+  command: string,
+  platform: NodeJS.Platform,
+  fileExists: (path: string) => boolean
+): string {
+  const resolved = resolveCliCommand(command, { platform })
+  return resolved === command
+    ? (findInstalledVsCodeCli(command, platform, fileExists) ?? command)
+    : resolved
+}
+
 export function resolveExternalEditorLaunchSpec(
   command: string | undefined,
   pathValue: string,
@@ -95,7 +107,10 @@ export function resolveExternalEditorLaunchSpec(
     return buildShellLaunchSpec(trimmed, pathValue)
   }
 
-  return buildExecutableLaunchSpec(resolveCliCommand(trimmed, { platform }), pathValue)
+  return buildExecutableLaunchSpec(
+    resolveEditorCliCommand(trimmed, platform, fileExists),
+    pathValue
+  )
 }
 
 export function resolveVsCodeRemoteSshLaunchSpec(
@@ -115,7 +130,7 @@ export function resolveVsCodeRemoteSshLaunchSpec(
     if (isCompoundShellCommand(trimmed)) {
       return null
     }
-    editorCommand = resolveCliCommand(trimmed, { platform })
+    editorCommand = resolveEditorCliCommand(trimmed, platform, fileExists)
   }
 
   if (!isVsCodeLauncherExecutable(editorCommand)) {
