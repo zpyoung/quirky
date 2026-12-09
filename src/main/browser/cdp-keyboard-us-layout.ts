@@ -250,6 +250,38 @@ export function parseCdpKeyEvent(raw: string): CdpKeyEvent | null {
   return { keyCode, key, code, modifiers, location, selfModifier, text }
 }
 
+export function isPasteChord(value: unknown): boolean {
+  if (typeof value !== 'string') {
+    return false
+  }
+  const event = parseCdpKeyEvent(value)
+  const pasteModifiers = CDP_MODIFIER_BITS.ctrl | CDP_MODIFIER_BITS.meta
+  const shift = CDP_MODIFIER_BITS.shift
+  if (event) {
+    return (
+      (event.code === 'KeyV' && (event.modifiers & pasteModifiers) !== 0) ||
+      (event.code === 'Insert' && (event.modifiers & shift) !== 0)
+    )
+  }
+  // Why: the raw driver accepts modifier names after the key as well.
+  let key: string | undefined
+  let modifiers = 0
+  for (const part of value.toLowerCase().split('+')) {
+    const name = part.trim()
+    if (Object.hasOwn(CDP_MODIFIER_BITS, name)) {
+      modifiers |= CDP_MODIFIER_BITS[name]
+    } else if (key === undefined) {
+      key = name
+    } else {
+      return false
+    }
+  }
+  return (
+    (key === 'v' && (modifiers & pasteModifiers) !== 0) ||
+    ((key === 'insert' || key === 'ins') && (modifiers & shift) !== 0)
+  )
+}
+
 /** The key a person presses to type one character, or null when no key types it. */
 function typedCharacterKeyEvent(char: string): CdpKeyEvent | null {
   if (char === '\n') {

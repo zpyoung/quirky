@@ -121,6 +121,7 @@ type PartitionPolicyInstaller = (
     downloads?: 'route' | 'deny'
     permissions?: 'browser' | 'deny'
     sitePermissions?: 'saved' | 'session'
+    clipboardRead?: boolean
   }
 ) => void
 
@@ -403,6 +404,25 @@ describe('partition permission policy', () => {
 
     expect(check('persist:desktop-default')).toBe(true)
     expect(check('persist:paired-default')).toBe(false)
+  })
+
+  it('rejects programmatic clipboard reads even when the paired session had allowed them', async () => {
+    const install = await loadInstaller()
+    const { sessionBrowserSitePermissions } = await import('./browser-site-permission-prompt')
+    const partition = 'persist:paired-no-clipboard'
+    sessionBrowserSitePermissions(partition).set('https://a.test', ['clipboard'], 'allow')
+    install(profileFor(partition), { sitePermissions: 'session', clipboardRead: false })
+    const session = sessionsByPartition.get(partition)
+    if (!session) {
+      throw new Error('Expected the paired session')
+    }
+    const guest = { id: 1, getURL: () => 'https://a.test/' }
+    const result = vi.fn()
+    const request = session.setPermissionRequestHandler.mock.calls[0]?.[0]
+    const check = session.setPermissionCheckHandler.mock.calls[0]?.[0]
+    request(guest, 'clipboard-read', result, { requestingUrl: 'https://a.test/' })
+    expect(result).toHaveBeenCalledWith(false)
+    expect(check(guest, 'clipboard-read', 'https://a.test')).toBe(false)
   })
 
   it("keeps a paired partition's answers after its last page closes and it reopens", async () => {

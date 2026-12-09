@@ -83,6 +83,26 @@ describe('runtime browser client automation routing', () => {
     expect(fixture.command).toBeUndefined()
   })
 
+  it.each([
+    ['browser.cookie.get', {}, 'browser_client_cookies_unsupported'],
+    ['browser.cookie.set', {}, 'browser_client_cookies_unsupported'],
+    ['browser.cookie.delete', {}, 'browser_client_cookies_unsupported'],
+    ['browser.clipboardRead', {}, 'browser_client_clipboard_unsupported'],
+    ['browser.clipboardWrite', {}, 'browser_client_clipboard_unsupported'],
+    ['browser.keypress', { key: 'v+Meta' }, 'browser_client_clipboard_unsupported']
+  ])('keeps %s away from the paired desktop', async (method, params, code) => {
+    const fixture = await createFixture({ automation: false })
+    await expect(
+      routeRuntimeBrowserClientAutomation({
+        method,
+        params: { ...params, page: 'page-a' },
+        pages: fixture.pages,
+        leases: fixture.leases,
+        resolveWorkspace: fixture.resolveWorkspace
+      })
+    ).rejects.toMatchObject({ code })
+  })
+
   it('surfaces missing host capability and exact client execution failures', async () => {
     const legacy = await createFixture({ automation: false })
     await expect(

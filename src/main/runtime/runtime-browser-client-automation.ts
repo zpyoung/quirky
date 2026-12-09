@@ -2,6 +2,7 @@ import { isAbsolute } from 'node:path'
 import { BrowserClientAutomationMethod } from '../../shared/browser-client-automation-protocol'
 import { browserExpectedUrlMismatchError } from '../browser/browser-expected-page-url'
 import { BrowserError } from '../browser/browser-error'
+import { browserClientPageDesktopDataRefusal } from '../browser/browser-client-page-desktop-data-refusal'
 import {
   AGENT_DOWNLOAD_REPLY_DEADLINE_MS,
   AGENT_DOWNLOAD_START_TIMEOUT_MS
@@ -40,6 +41,10 @@ export async function routeRuntimeBrowserClientAutomation(
   const page = await resolveTargetPage(options.params, options.pages, options.resolveWorkspace)
   if (!page) {
     return { handled: false }
+  }
+  const dataRefusal = browserClientPageDesktopDataRefusal(method.data, options.params)
+  if (dataRefusal) {
+    throw new BrowserError(dataRefusal.code, dataRefusal.message)
   }
   if (method.data === 'browser.exec') {
     throw new BrowserError(
