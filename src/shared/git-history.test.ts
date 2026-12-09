@@ -144,6 +144,19 @@ describe('git history parsing', () => {
     ])
   })
 
+  it('keeps commas inside branch names in legacy %D decorations', () => {
+    const stdout = logRecord({
+      hash: HEAD_OID,
+      decorations: `%(decorate:prefix=,suffix=,separator=${DECORATION_SEPARATOR})`,
+      legacyDecorations: 'HEAD -> refs/heads/feat,one, refs/heads/master',
+      message: 'initial'
+    })
+
+    const [item] = parseGitHistoryLog(stdout)
+
+    expect(item?.references?.map((ref) => ref.name)).toEqual(['feat,one', 'master'])
+  })
+
   it('keeps a comma inside a lone decoration, which carries no separator', () => {
     // Why: a lone decoration carries no separator, so sniffing for \x1f split it in two.
     const stdout = logRecord({

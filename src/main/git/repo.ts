@@ -94,6 +94,7 @@ export async function getRecentDriftSubjects(
         'log',
         '--no-show-signature',
         '--no-color',
+        '--encoding=UTF-8',
         '--format=%s',
         '-n',
         String(limit),
