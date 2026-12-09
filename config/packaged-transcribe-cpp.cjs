@@ -24,13 +24,24 @@ function transcribeCppRuntimePackages(readPackage, electronPlatformName, archite
 }
 
 /** Copy transcribe-cpp into the slice's resources/node_modules, outside asar where koffi can dlopen it. */
-function copyPackagedTranscribeCpp(readPackage, resourcesDir, electronPlatformName, architecture) {
-  // beforePack's assertPackagedNativeVariantsInstalled already failed any real build missing these;
-  // only an afterPack driven without it (packaging tests) gets here without them.
-  if (missingTranscribeCppPackages(readPackage, electronPlatformName, architecture).length > 0) {
-    return
+function copyPackagedTranscribeCpp(
+  readPackage,
+  resourcesDir,
+  electronPlatformName,
+  architecture,
+  { allowMissingForTests = false } = {}
+) {
+  let packages
+  try {
+    packages = transcribeCppRuntimePackages(readPackage, electronPlatformName, architecture)
+  } catch (error) {
+    if (allowMissingForTests) {
+      return
+    }
+    throw new Error(`Cannot package transcribe-cpp for ${electronPlatformName}-${architecture}`, {
+      cause: error
+    })
   }
-  const packages = transcribeCppRuntimePackages(readPackage, electronPlatformName, architecture)
   if (!packages) {
     return
   }

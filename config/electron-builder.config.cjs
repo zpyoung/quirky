@@ -422,6 +422,15 @@ module.exports = {
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
     }
   },
+  afterSign: (context) => {
+    if (
+      context.electronPlatformName === 'darwin' &&
+      process.env.QUIRKY_VERIFY_PACKAGED_SPEECH === '1'
+    ) {
+      const { verifyPackagedMacSpeech } = require('./scripts/verify-packaged-mac-speech.cjs')
+      verifyPackagedMacSpeech(context.appOutDir, context.packager.appInfo.productFilename)
+    }
+  },
   mac: {
     // Why rank Alternate: Quirky joins Finder's "Open With" list without claiming
     // LSHandlerRank ownership, so whichever editor the user already prefers stays the default.
