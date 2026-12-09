@@ -70,6 +70,12 @@ async function mountIpcEvents(): Promise<Mounted> {
   )
   const api = new Proxy(
     {
+      runtimeEnvironments: new Proxy(
+        { portForwards: autoStubNamespace } as Record<string, unknown>,
+        {
+          get: (target, prop: string) => target[prop] ?? autoStubNamespace[prop]
+        }
+      ),
       automations: new Proxy(
         {
           onChanged: (listener: ChangedListener) => {

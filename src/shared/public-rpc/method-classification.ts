@@ -130,6 +130,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'plugins.setEnabled': UNSTABLE,
 
   'network.browserTunnel': internal('browser network tunnel between the host and a client'),
+  'network.portForward': internal("paired desktop forwards of this host's loopback ports"),
 
   'notifications.registerPush': internal('mobile push registration'),
   'notifications.unregisterPush': internal('mobile push registration'),

@@ -36,6 +36,7 @@ describe('runtime host catalog refresh on reposChanged', () => {
         fetchRepos: vi.fn(() => Promise.resolve()),
         fetchRuntimeEnvironmentRepos,
         fetchProjectGroups,
+        fetchHostWorkspaceStatuses: vi.fn(),
         fetchFolderWorkspaces,
         fetchWorktrees: vi.fn(() => Promise.resolve()),
         fetchWorktreeLineage: vi.fn(() => Promise.resolve())
@@ -133,6 +134,7 @@ describe('runtime host catalog refresh on reposChanged', () => {
         fetchRepos: vi.fn(() => Promise.resolve()),
         fetchRuntimeEnvironmentRepos,
         fetchProjectGroups,
+        fetchHostWorkspaceStatuses: vi.fn(),
         fetchFolderWorkspaces,
         fetchWorktrees,
         fetchWorktreeLineage
@@ -159,9 +161,19 @@ describe('runtime host catalog refresh on reposChanged', () => {
             }
         }
       )
-      const api = new Proxy({} as Record<string, unknown>, {
-        get: (target, prop: string) => target[prop] ?? autoStubNamespace
-      })
+      const api = new Proxy(
+        {
+          runtimeEnvironments: new Proxy(
+            { portForwards: autoStubNamespace } as Record<string, unknown>,
+            {
+              get: (target, prop: string) => target[prop] ?? autoStubNamespace[prop]
+            }
+          )
+        } as Record<string, unknown>,
+        {
+          get: (target, prop: string) => target[prop] ?? autoStubNamespace
+        }
+      )
       vi.stubGlobal('window', { api })
 
       const { useIpcEvents } = await import('./useIpcEvents')
@@ -198,6 +210,7 @@ describe('repo catalog refresh on repos:changed', () => {
       remountTerminalTabForRecovery,
       fetchRepos,
       fetchProjectGroups,
+      fetchHostWorkspaceStatuses: vi.fn(),
       fetchFolderWorkspaces
     }
 
@@ -224,6 +237,12 @@ describe('repo catalog refresh on repos:changed', () => {
     )
     const api = new Proxy(
       {
+        runtimeEnvironments: new Proxy(
+          { portForwards: autoStubNamespace } as Record<string, unknown>,
+          {
+            get: (target, prop: string) => target[prop] ?? autoStubNamespace[prop]
+          }
+        ),
         repos: {
           onChanged: (listener: () => void) => {
             reposChangedListener = listener

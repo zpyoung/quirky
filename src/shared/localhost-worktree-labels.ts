@@ -7,9 +7,7 @@ export function normalizeLocalhostHostname(hostname: string): string {
   return hostname.replace(/^\[|\]$/g, '').toLowerCase()
 }
 
-// Why: only http(s) loopback URLs with an explicit port can be attributed to a
-// scanned workspace port and labeled; everything else stays as-is.
-export function parseLoopbackUrlWithPort(rawUrl: string): URL | null {
+function parseLoopbackHttpUrl(rawUrl: string): URL | null {
   let url: URL
   try {
     url = new URL(rawUrl)
@@ -19,10 +17,18 @@ export function parseLoopbackUrlWithPort(rawUrl: string): URL | null {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return null
   }
-  if (!url.port || !LOOPBACK_LOCALHOST_HOSTS.has(normalizeLocalhostHostname(url.hostname))) {
-    return null
-  }
-  return url
+  return LOOPBACK_LOCALHOST_HOSTS.has(normalizeLocalhostHostname(url.hostname)) ? url : null
+}
+
+export function isLoopbackHttpUrl(rawUrl: string): boolean {
+  return parseLoopbackHttpUrl(rawUrl) !== null
+}
+
+// Why: only http(s) loopback URLs with an explicit port can be attributed to a
+// scanned workspace port and labeled; everything else stays as-is.
+export function parseLoopbackUrlWithPort(rawUrl: string): URL | null {
+  const url = parseLoopbackHttpUrl(rawUrl)
+  return url?.port ? url : null
 }
 
 // Why: 0.0.0.0 and :: are wildcard bind addresses, not connectable

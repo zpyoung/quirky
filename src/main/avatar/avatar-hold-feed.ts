@@ -18,13 +18,21 @@ export class AvatarHoldFeed {
   private readonly recent: Change[] = []
   private readonly subscribers = new Set<(change: Change) => void>()
   private readonly stopListening: () => void
+  private readonly stopPurge: () => void
 
   constructor(private readonly hold: AvatarHold) {
     this.stopListening = hold.onItem((item) => this.record(item))
+    this.stopPurge = hold.onPurge((matches, removed) => {
+      if (removed || this.recent.some((change) => matches(change.item))) {
+        this.recent.length = 0
+        this.seq += 1
+      }
+    })
   }
 
   dispose(): void {
     this.stopListening()
+    this.stopPurge()
     this.subscribers.clear()
   }
 

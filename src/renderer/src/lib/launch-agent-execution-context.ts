@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import type { AgentStartupShell } from '../../../shared/tui-agent-startup-shell'
+import { launchHostIsRemote } from '../../../shared/agent-launch-remote'
 import { getConnectionIdFromState } from '@/lib/connection-context'
 import {
   refineLocalLaunchPlatform,
@@ -47,8 +48,7 @@ export function peekAgentLaunchExecutionContext(
     context: {
       worktreeSshConnectionId,
       resolvedLaunchPlatform: launchHost.platform,
-      // Why: SSH remotes deploy the shim as plain `quirky`, so skip the Linux-only `quirky-ide` rename for remote launches.
-      isRemote: Boolean(worktreeSshConnectionId),
+      isRemote: launchHostIsRemote(launchHost.hostKind, workspacePath),
       queuedShell: resolveExecutionHostAgentStartupShell(
         launchHost,
         store.settings?.terminalWindowsShell

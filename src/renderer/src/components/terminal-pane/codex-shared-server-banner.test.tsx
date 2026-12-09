@@ -397,6 +397,7 @@ describe('CodexSharedServerBanner', () => {
     })
 
     it('reveals the floating panel and opens a floating terminal', async () => {
+      routing.revealFloatingWorkspacePanel.mockReturnValue(true)
       const openNewTerminal = await clickOpenNewTerminal(FLOATING_TERMINAL_WORKTREE_ID)
       expect(routing.revealFloatingWorkspacePanel).toHaveBeenCalledTimes(1)
       expect(routing.createFloatingWorkspaceTerminalTab).toHaveBeenCalledTimes(1)

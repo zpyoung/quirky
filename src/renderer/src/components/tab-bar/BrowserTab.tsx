@@ -36,6 +36,7 @@ import {
 } from './drop-indicator'
 import { preventMiddleButtonDefault } from './middle-button-default-guard'
 import { translate } from '@/i18n/i18n'
+import { openPageInSystemBrowser } from '../browser-pane/describe-page/open-page-in-system-browser'
 import { TAB_LABEL_WIDTH_CLASSES } from './tab-width-rules'
 import { useTabStripSlotProps } from './use-tab-strip-slot-props'
 import { TabWorkspaceLayoutMenuSection } from './TabWorkspaceLayoutMenuSection'
@@ -365,7 +366,9 @@ export default function BrowserTab({
           </DropdownMenuItem>
           <CloseSplitPaneMenuItem onCloseSplitPane={onCloseSplitPane} />
           <DropdownMenuItem
-            onSelect={() => void window.api.shell.openUrl(openInBrowserUrl)}
+            onSelect={() =>
+              openPageInSystemBrowser(openInBrowserUrl, { worktreeId: tab.worktreeId })
+            }
             disabled={!isHttpUrl}
           >
             <ExternalLink className="size-3.5" />

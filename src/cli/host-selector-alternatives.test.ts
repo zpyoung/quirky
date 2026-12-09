@@ -9,6 +9,7 @@ import {
   resolveSshHostTargetId
 } from './host-selector-alternatives'
 import type { RuntimeClient } from './runtime-client'
+import { RuntimeClientError } from './runtime/types'
 
 const SSH_TARGETS = [{ id: 'ssh-1755000000000-a1b2c3', label: 'openclaw' }]
 const ENVIRONMENTS = [{ id: '03ef704c-b180-4b10-998d-e28fbd5de9a3', name: 'awin' }]
@@ -71,7 +72,7 @@ describe('crossKindNextSteps', () => {
 describe('resolveSshHostTargetId', () => {
   it('resolves a label to the target id', async () => {
     await expect(
-      resolveSshHostTargetId(clientReturning(SSH_TARGETS), 'openclaw', ENVIRONMENTS)
+      resolveSshHostTargetId(clientReturning(SSH_TARGETS), 'openclaw', async () => ENVIRONMENTS)
     ).resolves.toBe('ssh-1755000000000-a1b2c3')
   })
 
@@ -79,13 +80,13 @@ describe('resolveSshHostTargetId', () => {
   // that unknown runtime ids gave before they were rejected.
   it('rejects an unknown target instead of letting it filter to nothing', async () => {
     await expect(
-      resolveSshHostTargetId(clientReturning(SSH_TARGETS), 'nowhere', ENVIRONMENTS)
+      resolveSshHostTargetId(clientReturning(SSH_TARGETS), 'nowhere', async () => ENVIRONMENTS)
     ).rejects.toThrow('no SSH target named or with id nowhere')
   })
 
   it('names the paired server when an SSH target was asked for by a server name', async () => {
     await expect(
-      resolveSshHostTargetId(clientReturning(SSH_TARGETS), 'awin', ENVIRONMENTS)
+      resolveSshHostTargetId(clientReturning(SSH_TARGETS), 'awin', async () => ENVIRONMENTS)
     ).rejects.toMatchObject({
       data: {
         nextSteps: expect.arrayContaining([expect.stringContaining('--environment awin')])
@@ -95,7 +96,7 @@ describe('resolveSshHostTargetId', () => {
 
   it('says so plainly when the host has no SSH targets at all', async () => {
     await expect(
-      resolveSshHostTargetId(clientReturning([]), 'openclaw', ENVIRONMENTS)
+      resolveSshHostTargetId(clientReturning([]), 'openclaw', async () => ENVIRONMENTS)
     ).rejects.toMatchObject({
       data: {
         nextSteps: expect.arrayContaining(['This Quirky host has no SSH targets registered.'])
@@ -186,7 +187,7 @@ describe('ambiguous names never resolve silently', () => {
 
   it('names both candidates when an ssh label is ambiguous', async () => {
     await expect(
-      resolveSshHostTargetId(clientReturning(twoOpenclaw), 'openclaw', ENVIRONMENTS)
+      resolveSshHostTargetId(clientReturning(twoOpenclaw), 'openclaw', async () => ENVIRONMENTS)
     ).rejects.toMatchObject({
       data: {
         nextSteps: expect.arrayContaining([
@@ -194,6 +195,22 @@ describe('ambiguous names never resolve silently', () => {
           expect.stringContaining('ssh-2-b')
         ])
       }
+    })
+  })
+})
+
+describe('resolveSshHostTargetId with an unreachable host', () => {
+  it('reports the connection failure instead of an unknown SSH target', async () => {
+    const unreachable = {
+      call: vi.fn(async () => {
+        throw new RuntimeClientError('runtime_unavailable', 'Could not reach the Quirky runtime.')
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver only calls client.call.
+    const client = unreachable as unknown as RuntimeClient
+
+    await expect(resolveSshHostTargetId(client, 'box', async () => [])).rejects.toMatchObject({
+      code: 'runtime_unavailable'
     })
   })
 })

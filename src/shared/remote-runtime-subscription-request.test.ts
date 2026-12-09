@@ -296,7 +296,13 @@ async function createServer(options: ServerOptions = {}): Promise<{
     ws.on('message', (data) => {
       const frame = Buffer.from(data as Buffer).toString('utf8')
       if (!sharedKey) {
-        const hello = JSON.parse(frame) as { publicKeyB64: string }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test server's first frame is the client hello JSON.
+        const hello = JSON.parse(frame) as { publicKeyB64?: string }
+        if (!hello.publicKeyB64) {
+          // Legacy-only host: refuses a v2 hello the way hosts before v2 do.
+          ws.close(4001, 'Invalid e2ee_hello')
+          return
+        }
         sharedKey = deriveSharedKey(keyPair.secretKey, publicKeyFromBase64(hello.publicKeyB64))
         ws.send(JSON.stringify({ type: 'e2ee_ready' }))
         return

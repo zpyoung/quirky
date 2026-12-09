@@ -42,8 +42,8 @@ const RESOLVED_METHOD_ESCAPED = 'serverRequest\\/resolved'
 /** The envelope keys that decide how a line is handled; a repeat of any other key is irrelevant. */
 const ROUTING_KEYS = new Set(['id', 'method', 'type', 'request_id', 'result', 'error'])
 
-/** A client line longer than this is forwarded but not classified, so it can't grow without bound. */
-const MAX_CLIENT_LINE_CHARS = 256 * 1024 * 1024
+/** Codex sends one complete line per app write, which the channel caps at 32 Mi chars. */
+const MAX_CLIENT_LINE_CHARS = 32 * 1024 * 1024
 /** JSON may spell a key or method with escapes (`"m\u0065thod"`, `\u002f`); such lines take the slow path. */
 const ESCAPED_LETTER = /\\u00[2-7][0-9a-fA-F]/
 
@@ -208,7 +208,10 @@ export class ProviderRelayPendingRequests {
     let start = 0
     let newline = data.indexOf('\n')
     while (newline !== -1) {
-      if (!this.skippingClientLine) {
+      if (
+        !this.skippingClientLine &&
+        this.clientLinePartial.length + (newline - start) <= MAX_CLIENT_LINE_CHARS
+      ) {
         const key = this.observeClientLine(this.clientLinePartial + data.slice(start, newline))
         const record = key ? this.pending.get(key) : undefined
         if (key && record) {
@@ -221,10 +224,11 @@ export class ProviderRelayPendingRequests {
       newline = data.indexOf('\n', start)
     }
     if (start < data.length && !this.skippingClientLine) {
-      this.clientLinePartial += data.slice(start)
-      if (this.clientLinePartial.length > MAX_CLIENT_LINE_CHARS) {
+      if (this.clientLinePartial.length + (data.length - start) > MAX_CLIENT_LINE_CHARS) {
         this.clientLinePartial = ''
         this.skippingClientLine = true
+      } else {
+        this.clientLinePartial += data.slice(start)
       }
     }
     return answered

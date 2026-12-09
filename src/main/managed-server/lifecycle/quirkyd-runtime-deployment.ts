@@ -69,7 +69,8 @@ export async function createManagedQuirkydEnvironment(
     const { connectionManager, targetStore, claims } = requireManagedQuirkydInfrastructure()
     const environmentId =
       getManagedQuirkydFenceEnvironmentId(targetStore.getTarget(args.sshTargetId)) ?? randomUUID()
-    const environments = listEnvironments(userDataPath)
+    // Duplicate/name checks before an add: a crash-zeroed list must read as empty here.
+    const environments = listEnvironments(userDataPath, { recoverBlankStore: true })
     const registered = environments.find((entry) => entry.id === environmentId)
     if (registered) {
       assertRuntimeEnvironmentNotReconciling(registered)

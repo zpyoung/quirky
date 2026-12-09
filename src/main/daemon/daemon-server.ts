@@ -272,6 +272,7 @@ export class DaemonServer {
     await this.lifecycle.start((socket) => this.connections.accept(socket))
     // Why after start: only the daemon that won the endpoint may judge or rewrite the marker.
     this.automaticWork.start()
+    void this.relays.sweepDeadOwnerSpools()
   }
 
   shutdown(): Promise<void> {

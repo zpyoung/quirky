@@ -132,7 +132,7 @@ function settleFailedLease(
   ) {
     throw new Error('agent_session_ownership_unknown')
   }
-  if (args.exitProof === 'unproven' && record.lease.ownerProcess) {
+  if (args.exitProof === 'unproven' && (record.lease.ownerProcess || record.lease.pendingRelay)) {
     // Parking in recovery proves nothing alive, so `lastRenewedAt` keeps the spawn's proof.
     return {
       ...withLease(record, {
@@ -151,6 +151,7 @@ function settleFailedLease(
     handoffStage: null,
     ownerProcess: null,
     reservedSpawnToken: null,
+    pendingRelay: undefined,
     claimStatus: 'released',
     lastRenewedAt: args.now,
     handoffOperationId: null,

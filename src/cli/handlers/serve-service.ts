@@ -5,6 +5,7 @@ import { runProcess } from '@quirky/process-host'
 import type { CommandHandler } from '../dispatch'
 import { RuntimeClientError } from '../runtime/types'
 import { getOptionalServePort } from '../runtime/serve-port-flag'
+import { getOptionalServeBind, resolveServeBindValue } from '../runtime/serve-bind-flag'
 import { formatServeServiceInstall, formatServeServiceStatus } from './serve-service-format'
 import { resolveLaunchUserDataPath } from '../runtime/launch-user-data-path'
 import { getPlatformUserDataPath } from '../runtime/metadata'
@@ -59,7 +60,15 @@ function requireManager(platform: NodeJS.Platform): void {
 
 function serviceSpec(
   deps: ServeServiceDeps,
-  options: { command: string; port?: string | null; pairingAddress?: string | null }
+  options: {
+    command: string
+    port?: string | null
+    bind?: string | null
+    pairingAddress?: string | null
+    allowPublic?: boolean
+    refusePublic?: boolean
+    requireE2EEV2?: boolean
+  }
 ): ServeServiceSpec {
   return renderServeService({
     platform: deps.platform,
@@ -69,7 +78,11 @@ function serviceSpec(
     defaultUserDataPath: getPlatformUserDataPath(deps.platform, deps.homeDir),
     path: deps.env.PATH ?? '/usr/bin:/bin',
     port: options.port,
-    pairingAddress: options.pairingAddress
+    bind: options.bind ? resolveServeBindValue(options.bind) : null,
+    pairingAddress: options.pairingAddress,
+    allowPublic: options.allowPublic,
+    refusePublic: options.refusePublic,
+    requireE2EEV2: options.requireE2EEV2
   })
 }
 
@@ -98,7 +111,11 @@ export async function installServeService(
   options: {
     command: string | null
     port?: string | null
+    bind?: string | null
     pairingAddress?: string | null
+    allowPublic?: boolean
+    refusePublic?: boolean
+    requireE2EEV2?: boolean
     dryRun: boolean
   },
   deps: ServeServiceDeps = defaultDeps()
@@ -239,11 +256,21 @@ function optionalString(value: unknown): string | null {
 
 export const SERVE_SERVICE_HANDLERS: Record<string, CommandHandler> = {
   'serve service install': async ({ flags, json }) => {
+    if (flags.get('allow-public') === true && flags.get('refuse-public') === true) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use either --allow-public or --refuse-public, not both.'
+      )
+    }
     const result = await installServeService({
       command: optionalString(flags.get('command')),
       // Why validate here: a bad value fails before the supervisor's brake and launchd would loop.
       port: getOptionalServePort(flags),
+      bind: getOptionalServeBind(flags),
       pairingAddress: optionalString(flags.get('pairing-address')),
+      allowPublic: flags.get('allow-public') === true,
+      refusePublic: flags.get('refuse-public') === true,
+      requireE2EEV2: flags.get('require-e2ee-v2') === true,
       dryRun: flags.get('dry-run') === true
     })
     emit(result, json, formatServeServiceInstall)

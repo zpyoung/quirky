@@ -26,6 +26,21 @@ export function hasTerminalHandleRetirementProof(
   )
 }
 
+/** The host's newest close record for this pane surface; proofs are appended oldest first. */
+export function latestTerminalRetirementProof(
+  snapshot: Pick<RuntimeMobileSessionTabsResult, 'retiredTerminalSurfaces'>,
+  surface: { tabId: string; leafId: string }
+): NonNullable<RuntimeMobileSessionTabsResult['retiredTerminalSurfaces']>[number] | null {
+  const proofs = snapshot.retiredTerminalSurfaces ?? []
+  for (let index = proofs.length - 1; index >= 0; index -= 1) {
+    const proof = proofs[index]
+    if (proof.parentTabId === surface.tabId && proof.leafId === surface.leafId) {
+      return proof
+    }
+  }
+  return null
+}
+
 export function isRemovedSnapshot(snapshot: RuntimeMobileSessionTabsResult): boolean {
   return 'removed' in snapshot && snapshot.removed === true
 }

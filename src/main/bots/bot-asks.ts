@@ -100,6 +100,13 @@ export class BotAsks implements BotAskPort {
       { paneKey: null, worktreeId: null },
       { requestId: `${BOT_ASK_REQUEST_ID_PREFIX}${input.item.id}:${randomUUID()}` }
     )
+    if (
+      input.item.askedBy === 'outsider' &&
+      this.runtime.store.getItem(input.item.id)?.chatId == null
+    ) {
+      this.registry().cancel(askId, 'agent')
+      return { askId }
+    }
     const pending: PendingAsk = { botId: input.bot.id, itemId: input.item.id, reason: input.reason }
     const { store } = this.runtime
     store.setSetting(`${ASK_KEY_PREFIX}${askId}`, pending)
@@ -120,7 +127,7 @@ export class BotAsks implements BotAskPort {
   cancelForItem(itemId: string): void {
     const { store } = this.runtime
     for (const askId of this.openAsks(itemId)) {
-      store.setSetting(`${ASK_KEY_PREFIX}${askId}`, null)
+      store.deleteSetting(`${ASK_KEY_PREFIX}${askId}`)
       try {
         this.registry().cancel(askId, 'agent')
       } catch (error) {
@@ -130,7 +137,7 @@ export class BotAsks implements BotAskPort {
         })
       }
     }
-    store.setSetting(`${ITEM_ASKS_KEY_PREFIX}${itemId}`, [])
+    store.deleteSetting(`${ITEM_ASKS_KEY_PREFIX}${itemId}`)
   }
 
   private forget(askId: string, itemId: string): void {

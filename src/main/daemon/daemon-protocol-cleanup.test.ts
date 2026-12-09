@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => {
   const state: {
     identityPid: number
+    providerRelayKeep: boolean
     connectError: Error | null
     request: ReturnType<typeof vi.fn>
     killStaleDaemon: ReturnType<typeof vi.fn>
   } = {
     identityPid: 4288,
+    providerRelayKeep: false,
     connectError: null,
     request: vi.fn(async () => ({ sessions: [] })),
     killStaleDaemon: vi.fn(async () => ({ killed: true, liveOwnerSurvived: false }))
@@ -25,7 +27,12 @@ vi.mock('./client', () => ({
       }
     }
     getDaemonIdentity() {
-      return { pid: mocks.identityPid, startedAtMs: 1, launchNonce: 'n' }
+      return {
+        pid: mocks.identityPid,
+        startedAtMs: 1,
+        launchNonce: 'n',
+        ...(mocks.providerRelayKeep ? { providerRelayKeep: true } : {})
+      }
     }
     request = mocks.request
     disconnect(): void {}
@@ -36,6 +43,7 @@ import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 
 afterEach(() => {
   mocks.identityPid = 4288
+  mocks.providerRelayKeep = false
   mocks.connectError = null
   vi.clearAllMocks()
 })
@@ -61,6 +69,20 @@ it.each([
   const result = await cleanupDaemonForProtocol('/runtime', 1, 4288)
   expect(result).toMatchObject({ cleaned: true, killedCount: 1 })
   expect(result.killedRelayCount).toBe(killedRelayCount)
+})
+
+it('keeps a daemon that started a chat after the idle census', async () => {
+  mocks.providerRelayKeep = true
+  mocks.request.mockResolvedValueOnce({ sessions: [], liveRelays: 0 })
+  mocks.request.mockResolvedValueOnce({ relaysKept: true })
+
+  await expect(
+    cleanupDaemonForProtocol('/runtime', 52, undefined, { relayPolicy: 'keep-known' })
+  ).resolves.toEqual({ cleaned: false, killedCount: 0, preservedLiveRelays: true })
+  expect(mocks.request).toHaveBeenCalledWith('shutdown', {
+    killSessions: true
+  })
+  expect(mocks.killStaleDaemon).not.toHaveBeenCalled()
 })
 
 describe('cleanupDaemonForProtocol with an expected owner', () => {

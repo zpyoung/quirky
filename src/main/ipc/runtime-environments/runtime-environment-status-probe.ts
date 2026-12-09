@@ -6,6 +6,7 @@ import {
   type KnownRuntimeEnvironment
 } from '../../../shared/runtime-environments'
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
+import { noteRemoteRuntimeHostStatus } from '../../../shared/remote-runtime-client-framing'
 import type { RuntimeStatus } from '../../../shared/runtime-types'
 import { getRuntimeEnvironmentCapabilityIncarnation } from './runtime-environment-capability-evidence'
 import { getRuntimeEnvironmentStatusOwner } from './runtime-environment-request-connections'
@@ -45,12 +46,10 @@ export async function getRuntimeEnvironmentStatus(
       ? getRuntimeEnvironmentStatus(userDataPath, environment.id, timeoutMs, options, false)
       : runtimeEnvironmentChangedFailure(environment, 'status.get')
   }
+  const connection = getPreferredPairedRuntimeConnection(environment)
+  noteRemoteRuntimeHostStatus(connection.hostPublicKeyB64, response)
   return attachRemoteControlDiagnostics(
-    withTailscaleHintForResponse(
-      response,
-      getPreferredPairedRuntimeConnection(environment).endpoint,
-      environment
-    ),
+    withTailscaleHintForResponse(response, connection.endpoint, environment),
     environment.id
   )
 }

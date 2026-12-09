@@ -165,6 +165,8 @@ describe('spawnSystemSsh', () => {
     stdout: { on: ReturnType<typeof vi.fn> }
     stderr: { on: ReturnType<typeof vi.fn> }
     pid: number
+    exitCode: number | null
+    signalCode: NodeJS.Signals | null
     on: ReturnType<typeof vi.fn>
     kill: ReturnType<typeof vi.fn>
   }
@@ -178,6 +180,8 @@ describe('spawnSystemSsh', () => {
       stdout: { on: vi.fn() },
       stderr: { on: vi.fn() },
       pid: 12345,
+      exitCode: null,
+      signalCode: null,
       on: vi.fn(),
       kill: vi.fn()
     }
@@ -529,13 +533,13 @@ describe('spawnSystemSsh', () => {
     expect(mockProc.stdin.end).toHaveBeenCalledWith('contents')
   })
 
-  it('marks a system command channel when local teardown is requested', () => {
+  it('marks a system command channel when local teardown is requested', async () => {
     const channel = spawnSystemSshCommand(createTarget(), 'npm install')
 
     channel.close()
 
     expect(channel._closeRequested).toBe(true)
-    expect(mockProc.kill).toHaveBeenCalledWith('SIGTERM')
+    await vi.waitFor(() => expect(mockProc.kill).toHaveBeenCalledWith('SIGTERM'))
   })
 
   it('removes wrapped process listeners after command close', () => {

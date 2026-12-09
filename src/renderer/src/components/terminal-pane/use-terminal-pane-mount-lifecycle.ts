@@ -258,7 +258,8 @@ function mountTerminalPane(
       showPaneTitle: deps.showPaneTitle,
       persistLayoutSnapshot: deps.persistLayoutSnapshot,
       syncCanExpandState: preparation.syncCanExpandState,
-      queueResizeAll
+      queueResizeAll,
+      detachPaneToNewTab: deps.detachPaneToNewTab
     },
     ptyDeps
   })

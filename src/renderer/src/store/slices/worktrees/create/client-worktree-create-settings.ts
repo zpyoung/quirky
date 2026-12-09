@@ -23,3 +23,11 @@ export function pickClientWorktreeCreateSettings(
   }
   return picked
 }
+
+/** What a host that owns its create settings still takes from this client: its own choices win. */
+export function dropHostOwnedCreateSettings(
+  settings: ClientWorktreeCreateSettings
+): ClientWorktreeCreateSettings {
+  const { nestWorkspaces: _nest, refreshLocalBaseRefOnWorktreeCreate: _refresh, ...rest } = settings
+  return rest
+}

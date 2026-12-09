@@ -1,5 +1,6 @@
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 import { useEffect, useRef } from 'react'
+import { syncPaneOutputCadences } from './terminal-pane-lifecycle-primitives'
 import {
   FOCUS_TERMINAL_PANE_EVENT,
   PASTE_TERMINAL_TEXT_EVENT,
@@ -137,6 +138,12 @@ export function useTerminalPaneGlobalEffects({
     isVisibleRef,
     panePtyBindingsRef
   })
+
+  useEffect(() => {
+    if (terminalManager && panePtyBindingsRef) {
+      syncPaneOutputCadences(panePtyBindingsRef.current)
+    }
+  }, [isActive, panePtyBindingsRef, terminalManager])
 
   useEffect(() => {
     if (!terminalManager) {
