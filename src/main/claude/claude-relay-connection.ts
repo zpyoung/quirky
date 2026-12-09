@@ -15,6 +15,7 @@ import { createClaudeKeptRelayProtocol } from './claude-kept-relay-protocol'
 import type { ClaudeRelaySdkChild } from './claude-relay-sdk-child'
 import { ClaudeRelayTransport } from './claude-relay-transport'
 import type {
+  ClaudeChildExitVerdict,
   ClaudeStreamJsonConnection,
   ClaudeStreamJsonConnectionHandlers
 } from './claude-stream-json-connection'
@@ -57,7 +58,7 @@ function relayConnection(
     get closed() {
       return relay.closeRequested || !relay.reachable
     },
-    get exitVerdict() {
+    get exitVerdict(): ClaudeChildExitVerdict {
       const root = relay.exited ? 'exited' : relay.reachable ? 'live' : 'unverifiable'
       return { root, tree: root === 'live' ? 'live' : 'unverifiable' }
     },

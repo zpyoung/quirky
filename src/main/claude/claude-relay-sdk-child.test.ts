@@ -88,16 +88,16 @@ describe('Claude SDK relay child', () => {
     const reader = createInterface({ input: bridge.spawned.stdout })
     const lines = reader[Symbol.asyncIterator]()
     try {
-      expect(JSON.parse((await lines.next()).value)).toEqual(first)
-      expect(JSON.parse((await lines.next()).value)).toEqual({ type: 'keep_alive' })
+      expect((await lines.next()).value).toBe(JSON.stringify(first))
+      expect((await lines.next()).value).toBe('{ "type": "keep_alive" }')
       expect(taken).not.toHaveBeenCalled()
       bridge.handled({ uuid: first.message.uuid })
       expect(taken).not.toHaveBeenCalled()
       bridge.handled(first)
       expect(taken.mock.calls).toEqual([[2]])
 
-      expect(JSON.parse((await lines.next()).value)).toEqual(unknown)
-      expect(JSON.parse((await lines.next()).value)).toEqual(later)
+      expect((await lines.next()).value).toBe(JSON.stringify(unknown))
+      expect((await lines.next()).value).toBe(JSON.stringify(later))
       bridge.handled(later)
       expect(taken.mock.calls).toEqual([[2]])
     } finally {

@@ -350,7 +350,7 @@ export function createClaudeKeptRelayProtocol({
             outbound.delete(reply.request_id)
             settle?.({ reply })
           }
-          return
+          break
         }
         case 'keep_alive':
         case 'transcript_mirror':
