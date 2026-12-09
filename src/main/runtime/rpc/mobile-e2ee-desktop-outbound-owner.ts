@@ -14,6 +14,8 @@ import {
   type MobileE2EEOutboundSocketMemory
 } from './mobile-e2ee-outbound-memory-budget'
 import type { RpcBinarySendOptions } from './rpc-binary-sender'
+import type { RuntimeCapability } from '../../../shared/protocol-version'
+import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
 
 export class MobileE2EEDesktopOutboundOwner {
   private readonly memoryBudget: MobileE2EEOutboundMemoryBudget
@@ -64,6 +66,7 @@ export class MobileE2EEDesktopOutboundOwner {
   enqueueV2(
     item: DesktopMobileE2EEV2OutboundItem,
     session: DesktopMobileE2EEV2Session,
+    capabilities: readonly RuntimeCapability[],
     options?: RpcBinarySendOptions
   ): boolean | 'backlogged' {
     if (!this.socketMemory) {
@@ -83,7 +86,7 @@ export class MobileE2EEDesktopOutboundOwner {
     ) {
       return 'backlogged'
     }
-    return this.v2Queue.enqueue(item)
+    return this.v2Queue.enqueue(compressMobileE2EEV2Item(item, capabilities, options))
   }
 
   private legacy(): WsOutboundBackpressureQueue<string | Buffer> | null {

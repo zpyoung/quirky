@@ -302,7 +302,7 @@ export class E2EEChannel {
       this.closeForOutboundBudget()
       return false
     }
-    return this.outbound.enqueueV2(item, this.v2Session, options)
+    return this.outbound.enqueueV2(item, this.v2Session, this.clientCapabilities, options)
   }
 
   // Why: this close kills the whole remote session, whether a producer emitted something too big
