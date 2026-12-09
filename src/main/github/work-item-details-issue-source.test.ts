@@ -62,7 +62,8 @@ vi.mock('./rate-limit', () => ({
 }))
 
 vi.mock('../git/remote-name-listing', () => ({
-  shouldProbeGitRemote: vi.fn().mockResolvedValue(true)
+  shouldProbeGitRemote: vi.fn().mockResolvedValue(true),
+  listCachedRemoteNames: async () => null
 }))
 
 import { getWorkItemDetails } from './work-item-details'

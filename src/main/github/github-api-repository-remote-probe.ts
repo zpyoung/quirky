@@ -4,6 +4,7 @@ import {
   type GitHubRemoteIdentityProbeOptions,
   type LocalGitExecOptions
 } from './gh-utils'
+import { resolveOriginWithStandIn } from '../git/origin-stand-in-remote'
 import {
   getEnterpriseGitHubRepoSlug,
   getEnterpriseGitHubRepoSlugForRemote
@@ -123,10 +124,14 @@ export async function getGitHubApiRepositoryForRemote(
   }
 }
 
+/** The repo origin names; a project whose origin is missing or a local path reads its stand-in remote. */
 export async function getOriginGitHubApiRepository(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubApiRepository | null> {
-  return getGitHubApiRepositoryForRemote(repoPath, 'origin', connectionId, localGitOptions)
+  return resolveOriginWithStandIn(repoPath, connectionId, localGitOptions, (name) =>
+    getGitHubApiRepositoryForRemote(repoPath, name, connectionId, localGitOptions, probeOptions)
+  )
 }
