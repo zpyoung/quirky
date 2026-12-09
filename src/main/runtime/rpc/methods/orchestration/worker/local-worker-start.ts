@@ -132,7 +132,6 @@ export async function startLocalWorker(args: {
       existingPlacement: 'current or an exact existing folder workspace'
     })
   }
-  const workstream = creationSource ? getWorkstreamWorkerHooks().workstreamForRun(run.id) : null
   const workstream =
     creationSource && boundRun ? getWorkstreamWorkerHooks().workstreamForRun(boundRun.id) : null
   if (workstream && creationSource) {

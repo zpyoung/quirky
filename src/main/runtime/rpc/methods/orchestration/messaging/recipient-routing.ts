@@ -23,7 +23,7 @@ const ACTIVE_DISPATCH_STATUSES: readonly DispatchStatus[] = ['pending', 'dispatc
  * happen. Federated targets keep their own liveness check.
  */
 export function assertDispatchMailboxDeliverable(
-  runtime: QuirkyRuntimeService,
+  _runtime: QuirkyRuntimeService,
   db: OrchestrationDb,
   dispatchId: string
 ): void {
@@ -31,7 +31,6 @@ export function assertDispatchMailboxDeliverable(
   if (!dispatch || ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
     return
   }
-  const recipientRun = currentDispatchAssigneeRun(runtime, db, dispatch)?.id ?? dispatch.run_id
   throw new OrchestrationError(
     'dispatch_inactive',
     `Dispatch ${dispatchId} is ${dispatch.status}; that mailbox cannot receive a reply. For new work, send to dispatch:${dispatchId}; if it cannot be reopened, start a new worker.`

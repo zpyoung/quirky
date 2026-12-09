@@ -135,28 +135,32 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     }
     const effects = value.effects ?? []
     const terminal = effects.find(
-      (effect) =>
+      (effect): effect is { id: string } =>
         typeof effect === 'object' &&
         effect !== null &&
         'kind' in effect &&
         effect.kind === 'terminal' &&
         'role' in effect &&
-        effect.role === 'agent'
+        effect.role === 'agent' &&
+        'id' in effect &&
+        typeof effect.id === 'string'
     )
     const workspace = effects.find(
-      (effect) =>
+      (effect): effect is { id: string } =>
         typeof effect === 'object' &&
         effect !== null &&
         'kind' in effect &&
-        effect.kind === 'worktree'
+        effect.kind === 'worktree' &&
+        'id' in effect &&
+        typeof effect.id === 'string'
     )
     const compact = {
       dispatchId: value.dispatchId,
       taskId: value.taskId,
       runId: value.runId,
       state: value.state,
-      terminal: terminal && 'id' in terminal ? terminal.id : undefined,
-      workspace: workspace && 'id' in workspace ? workspace.id : undefined,
+      terminal: terminal?.id,
+      workspace: workspace?.id,
       mode: value.mode,
       warning: value.warning,
       workstreamMembership: value.workstreamMembership,

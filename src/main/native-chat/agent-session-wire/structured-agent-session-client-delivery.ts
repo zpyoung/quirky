@@ -1,6 +1,7 @@
 import { AT_REST_COMMANDS_READ_BUDGET_MS } from './at-rest-command-catalog'
 import type { StructuredAgentSessionSharedSkills } from './structured-agent-session-shared-skills'
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session-wire'
+import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import { AgentSessionRefusalError } from '../../../shared/agent-session-wire-refusals'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../shared/agent-status-child-work-view'
@@ -137,6 +138,34 @@ export class StructuredAgentSessionClientDelivery {
     }
     await this.sharedSkills.viewReady(sessionId, AT_REST_COMMANDS_READ_BUDGET_MS)
     return this.sharedSkills.mergeCommands(sessionId, commands)
+  }
+
+  readTurnProgress = (sessionId: string): { turnId: string; providerActivityAt: number } | null => {
+    const journal = this.sessions.get(sessionId)?.journal
+    const running = journal?.runningTurn()
+    if (!journal || !running) {
+      return null
+    }
+    const fence = journal.itemFence(running.item.itemId)
+    const turn = readAgentJournalTurn(running.item.body)
+    const providerActivityAt =
+      fence === undefined ? undefined : journal.lastProviderActivityAt(fence)
+    const start = turn?.requestedAt ?? turn?.startedAt
+    return providerActivityAt !== undefined && start !== undefined
+      ? { turnId: running.turnId, providerActivityAt: Math.max(start, providerActivityAt) }
+      : null
+  }
+
+  /** A prompt from the currently owned child; historical or timed-out prompts cannot be answered. */
+  readCurrentApproval = (sessionId: string, itemId: string) => {
+    const item = this.sessions.get(sessionId)?.journal.item(itemId)
+    const fence = this.deps().store.getRecord(sessionId)?.lease.runtimeFence
+    return item?.body.kind === 'approval' &&
+      item.body.resolution.state === 'pending' &&
+      fence !== undefined &&
+      this.readCurrentWork(sessionId)?.isCurrentItem(itemId)
+      ? { body: item.body, revision: item.revision, fence }
+      : null
   }
 
   publishStatus = (sessionId: string): void => this.statusFeed.publish(sessionId)
