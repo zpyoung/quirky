@@ -14,6 +14,7 @@ import {
 } from '../../skills/skill-delete/request-service'
 import { resolveSkillDiscoveryTarget } from '../../skills/skill-discovery-target'
 import { handleMainWindowSkillIpc } from '../skill-ipc-main-window'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 /**
  * Local only. A remote runtime is reached straight from the renderer through
@@ -21,7 +22,11 @@ import { handleMainWindowSkillIpc } from '../skill-ipc-main-window'
  * main-process remote branch here, unlike install and remove, because a
  * main-side capability check on one transport never runs on the other.
  */
-export function registerSkillDeleteIpcHandlers(store: Store, runtime?: QuirkyRuntimeService): void {
+export function registerSkillDeleteIpcHandlers(
+  store: Store,
+  runtime?: QuirkyRuntimeService,
+  ipc?: IpcHandleRegistrar
+): void {
   const dependencies: SkillDeleteRequestDependencies = {
     repos: () => store.getRepos(),
     ...(runtime
@@ -47,7 +52,8 @@ export function registerSkillDeleteIpcHandlers(store: Store, runtime?: QuirkyRun
     async (_event, value: unknown): Promise<SkillDeletePlan> => {
       const { request, target } = resolve(value)
       return previewSkillDeleteRequest(request, target, dependencies)
-    }
+    },
+    ipc
   )
 
   handleMainWindowSkillIpc(
@@ -55,6 +61,7 @@ export function registerSkillDeleteIpcHandlers(store: Store, runtime?: QuirkyRun
     async (_event, value: unknown): Promise<SkillDeleteResult> => {
       const { request, target } = resolve(value)
       return runSkillDeleteRequest(request, target, dependencies)
-    }
+    },
+    ipc
   )
 }
