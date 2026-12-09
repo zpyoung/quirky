@@ -5,6 +5,7 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../../shared/worktree/host-qualified-identity'
+import { worktreeWorkspaceKey } from '../../../shared/workspace-scope'
 import { SESSION_FIELDS_PRUNED_BY_OWNER_KEY } from '../../quirky-profiles/profile-project-session-field-disposition'
 
 /**
@@ -98,7 +99,11 @@ export function deleteOwnerKeyedSessionFields(
       }
     }
   }
-  if (next.activeWorkspaceKey === ownerKey) {
+  // worktree owners are raw ids but the active key stores the canonical worktree: form
+  if (
+    next.activeWorkspaceKey === ownerKey ||
+    next.activeWorkspaceKey === worktreeWorkspaceKey(ownerKey)
+  ) {
     next.activeWorkspaceKey = null
   }
   if (next.activeWorktreeId === ownerKey) {

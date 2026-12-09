@@ -358,7 +358,12 @@ describe('QuirkyRuntimeService', () => {
     vi.mocked(listWorktrees).mockRejectedValueOnce(new Error('git unavailable'))
     const runtime = new QuirkyRuntimeService(runtimeStore as never)
 
-    await expect(runtime.showManagedWorktree(`id:${childId}`)).rejects.toThrow('selector_not_found')
+    await expect(runtime.showManagedWorktree(`id:${childId}`)).resolves.toMatchObject({
+      id: childId,
+      instanceId: 'child-instance',
+      parentWorktreeId: parentId,
+      lineage: lineageById[childId]
+    })
 
     expect(removeWorktreeLineage).not.toHaveBeenCalled()
     expect(runtimeStore.setWorktreeMeta).not.toHaveBeenCalled()
@@ -376,13 +381,16 @@ describe('QuirkyRuntimeService', () => {
     vi.mocked(listWorktrees).mockRejectedValueOnce(new Error('git unavailable'))
     const runtime = new QuirkyRuntimeService(runtimeStore as never)
 
-    await expect(runtime.listDetectedManagedWorktrees(`id:${TEST_REPO_ID}`)).resolves.toEqual({
-      repoId: TEST_REPO_ID,
-      authoritative: false,
-      source: 'metadata-fallback',
-      catalogVersion: anyCatalogVersion,
-      worktrees: []
-    })
+    await expect(runtime.listDetectedManagedWorktrees(`id:${TEST_REPO_ID}`)).resolves.toMatchObject(
+      {
+        repoId: TEST_REPO_ID,
+        repoKind: 'git',
+        authoritative: false,
+        source: 'metadata-fallback',
+        catalogVersion: anyCatalogVersion,
+        worktrees: [{ id: TEST_WORKTREE_ID, branch: '', head: '', ownership: 'unknown-legacy' }]
+      }
+    )
 
     expect(removeWorktreeLineage).not.toHaveBeenCalled()
   })

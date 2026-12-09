@@ -445,18 +445,29 @@ describe('addWorktree', () => {
     })
   })
 
-  it('still suggests nothing but keeps the warning when the local base ref exists and diverged', async () => {
-    queueBehindInspection({ counts: { stdout: '2\t3\n' } }) // rev-list: 2 local-only commits
+  it('warns without rewriting a diverged local base ref', async () => {
+    queueBehindInspection({ counts: { stdout: '2\t3\n' } }).mockResolvedValueOnce({
+      stdout: 'false\n'
+    }) // rev-parse --is-shallow-repository
 
     const result = await addWorktree('/repo', '/repo-feature', 'my-feature', 'origin/main', true)
 
-    // Local main exists with local-only commits: real divergence must still warn.
+    expect(result.localBaseRefUpdateSuggestion).toBeUndefined()
     expect(result.localBaseRefRefresh).toEqual({
       status: 'skipped_not_fast_forward',
       baseRef: 'origin/main',
-      localBranch: 'main'
+      localBranch: 'main',
+      localOnly: {
+        ahead: 2,
+        localOid: 'old-main',
+        remoteOid: 'remote-main',
+        remoteTrackingRef: 'refs/remotes/origin/main'
+      }
     })
-    expect(refreshGitMock.mock.calls).toHaveLength(4)
+    const commands = gitExecFileAsyncMock.mock.calls.flatMap(([args]) => args)
+    expect(commands).not.toContain('merge')
+    expect(commands).not.toContain('update-ref')
+    expect(commands).not.toContain('reset')
   })
 
   it('reports not-fast-forward when local gained a commit after the inspection', async () => {

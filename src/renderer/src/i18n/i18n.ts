@@ -9,7 +9,10 @@ import { initReactI18next } from 'react-i18next'
 import enRuntimeRequired from './en-runtime-required.json'
 import { registerForkLocalizationCatalogs } from './fork-localization-catalogs'
 import { isPseudoLocalizationLocale, pseudoLocalizeString } from './pseudo-localization'
-import { advanceTranslationResourceVersion } from './translation-resource-version'
+import {
+  advanceTranslationResourceVersion,
+  getTranslationResourceVersion
+} from './translation-resource-version'
 import { DEFAULT_LOCALE, resolveUiLocale } from './supported-languages'
 import type { SupportedUiLocale } from '../../../shared/ui-locale'
 import { isPluginUiLanguage, type UiLanguage } from '../../../shared/ui-language'
@@ -90,9 +93,36 @@ i18n.store.on('removed', advanceTranslationResourceVersion)
 
 registerForkLocalizationCatalogs(i18n)
 
-export function translate(key: string, fallback: string, options?: TOptions): string {
+// Re-rendered chrome resolves hundreds of option-free strings per workspace switch; they only change with language or resources.
+const PLAIN_TRANSLATION_CACHE_LIMIT = 5000
+const plainTranslationCache = new Map<string, string>()
+let plainTranslationCacheScope = ''
+
+function translateUncached(key: string, fallback: string, options?: TOptions): string {
   const value = i18n.t(key, { defaultValue: fallback, ...options })
   return isPseudoLocalizationLocale(i18n.language) ? pseudoLocalizeString(value) : value
+}
+
+export function translate(key: string, fallback: string, options?: TOptions): string {
+  if (options !== undefined) {
+    return translateUncached(key, fallback, options)
+  }
+  const scope = `${i18n.isInitialized}\0${i18n.language}\0${getTranslationResourceVersion()}`
+  if (
+    scope !== plainTranslationCacheScope ||
+    plainTranslationCache.size >= PLAIN_TRANSLATION_CACHE_LIMIT
+  ) {
+    plainTranslationCache.clear()
+    plainTranslationCacheScope = scope
+  }
+  const cacheKey = `${key}\0${fallback}`
+  const cached = plainTranslationCache.get(cacheKey)
+  if (cached !== undefined) {
+    return cached
+  }
+  const value = translateUncached(key, fallback)
+  plainTranslationCache.set(cacheKey, value)
+  return value
 }
 
 export async function setRendererUiLanguage(language: UiLanguage): Promise<void> {

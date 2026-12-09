@@ -171,6 +171,9 @@ export const WORKTREE_METHODS = [
       const archiveWarnings: WorktreeArchiveWarningCode[] = []
       const worktree = await runtime.updateManagedWorktreeMeta(params.worktree, {
         displayName: params.displayName,
+        ...(params.firstAgentMessageRenameError === null
+          ? { firstAgentMessageRenameError: null }
+          : {}),
         ...(params.displayName !== undefined
           ? { displayNameIsPinned: displayNameUpdatePinsLabel(params.displayName) }
           : {}),
@@ -309,6 +312,7 @@ export const WORKTREE_METHODS = [
       const result = await runtime.removeManagedWorktree(params.worktree, {
         force: params.force === true,
         runHooks: params.runHooks === true,
+        approvedArchiveHash: params.approvedArchiveHash,
         approvedFolderArchiveHash: params.approvedFolderArchiveHash,
         allowUnverifiedPtyStop: params.allowUnverifiedPtyStop === true,
         allowFailedArchiveHook: params.allowFailedArchiveHook === true,

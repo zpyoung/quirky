@@ -1,9 +1,9 @@
 import { useAppStore } from '@/store'
 import { getWorktreeOnHostFromState } from '@/store/selectors'
 import {
-  isPathInsideOrEqual,
-  normalizeRuntimePathForComparison
-} from '../../../../shared/cross-platform-path'
+  sortWorkspaceDescendantsFirst,
+  StrictDescendantPathIndex
+} from '@/lib/strict-descendant-path-index'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import {
@@ -20,13 +20,6 @@ import type { PreservedBranchCleanup } from '@/lib/preserved-branch-cleanup'
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
-
-function isStrictDescendantPath(parentPath: string, childPath: string): boolean {
-  return (
-    normalizeRuntimePathForComparison(parentPath) !==
-      normalizeRuntimePathForComparison(childPath) && isPathInsideOrEqual(parentPath, childPath)
-  )
-}
 
 function clearWorktreeDeleteTargetState(target: Pick<Worktree, 'id' | 'hostId'>): void {
   const state = useAppStore.getState()
@@ -64,10 +57,13 @@ export async function runWorktreeDeletesInParallel(
     }
   }
   for (const group of groups.values()) {
-    // Children must leave first or Git rejects their registered ancestor.
-    group.sort((a, b) => b.path.length - a.path.length)
+    sortWorkspaceDescendantsFirst(group)
   }
   const preservedBranches: PreservedBranchCleanup[] = []
+  const onPreservedBranch = (branch: PreservedBranchCleanup): void => {
+    preservedBranches.push(branch)
+    options.onPreservedBranch?.(branch)
+  }
   const aggregatePreservedBranches = uniqueTargets.length > 1
   let listChanged = false
   const pendingSnapshotPruneBatch =
@@ -102,22 +98,26 @@ export async function runWorktreeDeletesInParallel(
     groupResults = await Promise.all(
       Array.from(groups.values()).map(async (group) => {
         const deletedInGroup: WorktreeRemovalTarget[] = []
-        const failedInGroup: (typeof group)[number][] = []
-        const started: [(typeof group)[number], Promise<void>][] = []
+        const blockers = new StrictDescendantPathIndex<(typeof group)[number]>()
+        const started = new StrictDescendantPathIndex<{ path: string; settled: Promise<void> }>()
+        const repoTails = new Map<string, Promise<void>>()
+        const pending: Promise<void>[] = []
         // Local hosts own per-repo cleanup locks and delete limits; SSH and older paired hosts
         // still need same-repo serialization here to avoid racing ref locks (#2259).
         const serialized = (group[0]?.hostId ?? LOCAL_EXECUTION_HOST_ID) !== LOCAL_EXECUTION_HOST_ID
         for (const target of group) {
-          const repoTail = serialized
-            ? started.findLast(([earlier]) => earlier.repoId === target.repoId)
-            : undefined
-          const dependencies = started.filter(
-            (entry) => entry === repoTail || isStrictDescendantPath(target.path, entry[0].path)
-          )
+          const repoTail = serialized ? repoTails.get(target.repoId) : undefined
+          const dependencies = new Set<Promise<void>>()
+          if (repoTail) {
+            dependencies.add(repoTail)
+          }
+          for (const descendant of started.find(target.path) ?? []) {
+            dependencies.add(descendant.settled)
+          }
           const settled = runInWorktreeDeleteTurn(target.id, async () => {
             // Wait inside the operation so unrelated repositories can still start.
-            if (dependencies.length > 0) {
-              await Promise.all(dependencies.map(([, earlier]) => earlier))
+            if (dependencies.size > 0) {
+              await Promise.all(dependencies)
             }
             // A queued target may be recreated while an earlier repo sibling is deleting.
             // Why by host (STA-4343): the id-keyed map keeps ONE row per `repoId::path`,
@@ -129,11 +129,12 @@ export async function runWorktreeDeletesInParallel(
               target.hostId
             )
             if (!currentTarget || currentTarget.instanceId !== target.instanceId) {
+              blockers.add(target)
               clearWorktreeDeleteTargetState(target)
               listChanged = true
               return
             }
-            if (failedInGroup.some((failed) => isStrictDescendantPath(target.path, failed.path))) {
+            if (blockers.find(target.path)) {
               clearWorktreeDeleteTargetState(target)
               return
             }
@@ -144,22 +145,23 @@ export async function runWorktreeDeletesInParallel(
                 ...options,
                 suppressPreservedBranchToast: aggregatePreservedBranches,
                 ...(snapshotPruneBatch ? { snapshotPruneBatchId: snapshotPruneBatch.batchId } : {}),
-                onPreservedBranch: (branch) => {
-                  preservedBranches.push(branch)
-                  options.onPreservedBranch?.(branch)
-                }
+                onPreservedBranch
               }
             )
             if (deleted) {
               deletedInGroup.push(toWorktreeRemovalTarget(target))
             } else {
               // A failed child makes deleting its ancestor unsafe because the child lives below it.
-              failedInGroup.push(target)
+              blockers.add(target)
             }
           })
-          started.push([target, settled])
+          started.add({ path: target.path, settled })
+          if (serialized) {
+            repoTails.set(target.repoId, settled)
+          }
+          pending.push(settled)
         }
-        await Promise.all(started.map(([, settled]) => settled))
+        await Promise.all(pending)
         return deletedInGroup
       })
     )

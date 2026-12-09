@@ -52,7 +52,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 async function review(): Promise<void> {
-  fireEvent.click(screen.getByRole('button', { name: 'Delete with nested worktrees…' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Delete all' }))
   await screen.findByText(plan[0].path)
 }
 
@@ -159,7 +159,7 @@ describe('nested deletion confirmation', () => {
     render(
       <DeleteNestedWorktreesDialog target={target} worktreeName="parent" dismissToast={vi.fn()} />
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Delete with nested worktrees…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await act(async () => {
       finish(plan)

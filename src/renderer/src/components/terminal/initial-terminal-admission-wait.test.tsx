@@ -14,19 +14,24 @@ const mocks = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/store', () => ({
-  useAppStore: Object.assign(() => 'none', {
-    getState: () => ({
-      activeWorktreeId: 'wt-1',
-      tabsByWorktree: {},
-      closedTerminalTabTombstonesByTabId: {},
-      unifiedTabsByWorktree: {},
-      activeGroupIdByWorktree: {},
-      createUnifiedTab: mocks.createUnifiedTab,
-      setActiveTabType: vi.fn()
-    })
+vi.mock('@/store', () => {
+  const getState = () => ({
+    activeWorktreeId: 'wt-1',
+    pendingWorktreeCreations: {},
+    tabsByWorktree: {},
+    closedTerminalTabTombstonesByTabId: {},
+    unifiedTabsByWorktree: {},
+    activeGroupIdByWorktree: {},
+    createUnifiedTab: mocks.createUnifiedTab,
+    setActiveTabType: vi.fn()
   })
-}))
+  return {
+    useAppStore: Object.assign(
+      (selector: (state: ReturnType<typeof getState>) => unknown) => selector(getState()),
+      { getState }
+    )
+  }
+})
 vi.mock('@/lib/worktree-agent-activation-gate', () => ({ gateWorktreeAgentActivation: mocks.gate }))
 vi.mock('@/lib/resume-sleeping-agent-session', () => ({
   resumeSleepingAgentSessionsForWorktree: vi.fn()

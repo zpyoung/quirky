@@ -75,6 +75,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         baseBranch: args.baseBranch,
         compareBaseRef: args.compareBaseRef,
         branchNameOverride: args.branchNameOverride,
+        ...(args.branchIntent ? { branchIntent: args.branchIntent } : {}),
         linkedIssue: args.linkedIssue,
         linkedPR: args.linkedPR,
         ...(args.linkedItems !== undefined ? { linkedItems: args.linkedItems } : {}),
@@ -87,6 +88,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         sparseCheckout: args.sparseCheckout,
         pushTarget: args.pushTarget,
         setupDecision: args.setupDecision,
+        ...(args.approvedSetupHash ? { approvedSetupHash: args.approvedSetupHash } : {}),
         createdWithAgent: args.createdWithAgent,
         pendingFirstAgentMessageRename: args.pendingFirstAgentMessageRename,
         ...(args.startup
@@ -145,7 +147,16 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         targetBranch,
         isCrossRepository
       }),
-    remove: async ({ worktreeId, hostId, force, allowUnverifiedPtyStop, skipArchive }) => {
+    remove: async ({
+      worktreeId,
+      hostId,
+      force,
+      allowUnverifiedPtyStop,
+      allowFailedArchiveHook,
+      skipArchive,
+      approvedArchiveHash,
+      approvedFolderArchiveHash
+    }) => {
       invalidateRuntimeWorktreeCaches()
       return callRuntimeResult<RemoveWorktreeResult>(
         'worktree.rm',
@@ -156,6 +167,9 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
           // Why (#11960): the web client renders the same Force Delete affordances, so
           // dropping this field here would leave paired clients permanently wedged.
           allowUnverifiedPtyStop,
+          ...(allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
+          ...(approvedArchiveHash !== undefined ? { approvedArchiveHash } : {}),
+          ...(approvedFolderArchiveHash ? { approvedFolderArchiveHash } : {}),
           runHooks: skipArchive !== true
         },
         // Why: the host replies once Git has deleted the checkout, past the default 30 s budget.

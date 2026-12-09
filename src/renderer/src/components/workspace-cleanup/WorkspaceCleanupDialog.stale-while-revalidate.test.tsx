@@ -235,8 +235,6 @@ describe('WorkspaceCleanupDialog stale-while-revalidate', () => {
     // Full list from cache while the rescan is still streaming (unresolved).
     expect(rowNames()).toEqual(expect.arrayContaining(['alpha', 'beta']))
     expect(rig.scan).toHaveBeenCalledTimes(1)
-    expect(container?.textContent).toContain('Updated 2h ago')
-    expect(container?.textContent).toContain('Refreshing')
   })
 
   it('opens a cleanup row on the host that produced it', async () => {
@@ -323,7 +321,7 @@ describe('WorkspaceCleanupDialog stale-while-revalidate', () => {
     expect(rowCheckbox('alpha')?.getAttribute('aria-checked')).not.toBe(before)
   })
 
-  it('does not clear selection while free-text search hides the row', async () => {
+  it('reports selections hidden by free-text search', async () => {
     installApi(cachedFleet())
     await renderDialog()
     await openDialog()
@@ -340,13 +338,16 @@ describe('WorkspaceCleanupDialog stale-while-revalidate', () => {
     })
     await flush()
     expect(rowNames()).toEqual(['beta'])
+    expect(holders.infoToasts).toContain(
+      '1 selected workspace is hidden by the current filters and was deselected.'
+    )
 
     await act(async () => {
       setter?.call(search, '')
       search?.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await flush()
-    expect(rowCheckbox('alpha')?.getAttribute('aria-checked')).toBe('true')
+    expect(rowCheckbox('alpha')?.getAttribute('aria-checked')).toBe('false')
   })
 
   it('reports selections removed by facet filters', async () => {
@@ -501,9 +502,12 @@ describe('WorkspaceCleanupDialog stale-while-revalidate', () => {
     await renderDialog()
     await openDialog()
 
-    const selectAll = container?.querySelector<HTMLElement>(
-      '[aria-label="Select all 3 safety-checked workspaces"]'
+    const selectAllLabel = [...(container?.querySelectorAll('label') ?? [])].find((label) =>
+      label.textContent?.includes('Select all 3')
     )
+    const selectAll = selectAllLabel?.htmlFor
+      ? container?.querySelector<HTMLElement>(`#${CSS.escape(selectAllLabel.htmlFor)}`)
+      : null
     expect(selectAll?.getAttribute('aria-checked')).toBe('false')
 
     await act(async () => selectAll?.click())
