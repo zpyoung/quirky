@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '../store'
 import { applyTerminalColdActivation } from './terminal-cold-activation'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
-import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import {
   isActivationAdmissionEligible,
   pickNextActivationDeferredTabId

@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import { tabHasLivePty } from '../../../../shared/tab-has-live-pty'
 
 export type UnboundRestoredTabState = Pick<
