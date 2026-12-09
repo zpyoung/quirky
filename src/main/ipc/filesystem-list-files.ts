@@ -92,7 +92,6 @@ export async function listQuickOpenFiles(
         killSpawnedRipgrepProcess(child)
         finish(error)
       }, Boolean(wslDistroForOutput))
-      let buf = ''
       let done = false
       let parseablePathCount = 0
       let processErrorObserved = false
@@ -130,7 +129,6 @@ export async function listQuickOpenFiles(
         try {
           inventoryBudget?.record(relPath)
         } catch (error) {
-          buf = ''
           files.clear()
           killSurvivors(error instanceof Error ? error : new FileInventoryCapacityError())
           return true
@@ -158,13 +156,7 @@ export async function listQuickOpenFiles(
         if (decoded === null) {
           return
         }
-        const trailing = readListingFilenameChunk(
-          buf + decoded,
-          nameMatcher?.usesUnicode === true,
-          processLine
-        )
-        buf = trailing ?? ''
-        if (trailing === null) {
+        if (readListingFilenameChunk(decoded, nameMatcher?.usesUnicode === true, processLine)) {
           killSurvivors()
         }
       }
@@ -173,9 +165,6 @@ export async function listQuickOpenFiles(
       }
       const handleError = (error: NodeJS.ErrnoException): void => {
         processErrorObserved = true
-        // Why: treat spawn errors like an abnormal exit — discard residual
-        // buffer so a truncated final byte sequence cannot leak as a path.
-        buf = ''
         // Why: fd/process pressure is not a broken install; say so instead of blaming the bundled binary.
         if (isTransientRipgrepSpawnError(error)) {
           finish(new Error(`rg could not start (${error.code}); try again`))
@@ -204,7 +193,6 @@ export async function listQuickOpenFiles(
         // Why first: this code is above rg's own 0/1/2, so the unavailable check would otherwise
         // read an unreachable workspace as a broken install and tell the user to reinstall Quirky.
         if (isRipgrepMissingCwdExit(code)) {
-          buf = ''
           finish(ripgrepMissingCwdError(authorizedRootPath))
           return
         }
@@ -214,7 +202,6 @@ export async function listQuickOpenFiles(
           })
         ) {
           unavailableExitObserved = true
-          buf = ''
           finish(new RipgrepUnavailableError())
           return
         }
@@ -222,15 +209,14 @@ export async function listQuickOpenFiles(
           // Why: a signal exit means timeout/OOM/external kill. Returning the
           // already-streamed prefix would recreate the false-empty bug this
           // path is meant to avoid.
-          buf = ''
           finish(new Error(`rg killed by ${signal}`))
           return
         }
-        if (!filenameDecoder.finish()) {
+        const lastName = filenameDecoder.finish()
+        if (lastName === null) {
           return
         }
-        if (buf && processLine(buf)) {
-          buf = ''
+        if (lastName && processLine(lastName)) {
           killSurvivors()
           return
         }
@@ -266,7 +252,6 @@ export async function listQuickOpenFiles(
         }
       }
       const handleAbort = (): void => {
-        buf = ''
         killSpawnedRipgrepProcess(child)
         finish(fileListingCancellationError(signal))
       }
@@ -278,9 +263,6 @@ export async function listQuickOpenFiles(
       child.once('error', handleError)
       child.once('close', handleClose)
       timer = setTimeout(() => {
-        // Why: on timeout, the buffer is likely truncated mid-path. Discard
-        // it so Quick Open never displays a malformed entry.
-        buf = ''
         killSpawnedRipgrepProcess(child)
         finish(new Error('rg list timed out'))
       }, 10000)
