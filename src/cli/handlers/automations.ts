@@ -44,15 +44,18 @@ import {
   resolveProjectCreateTarget
 } from '../worktree-project-target'
 import {
+  getBaseBranchFlag,
   getEnabledFlag,
+  getOptionalPromptFlag,
   getOptionalProviderFlag,
-  getPrecheckFlag,
+  getPromptFlag,
   getProviderFlag,
   getReuseSessionFlag,
   getScheduleFlag,
   getSourceContextFlag,
   getWorkspaceModeFlag
 } from './automation-handler-flags'
+import { getPrecheckFlag, readPrecheckFlags, resolvePrecheck } from './automation-precheck-flag'
 import { getExtraAgentArgsFlag } from './automation-extra-agent-args-flag'
 import { assertAutomationFieldsSupported } from './automation-host-support'
 import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-setup-flag'
@@ -201,7 +204,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // Built before the destination read so a contradictory flag still fails without a runtime call.
     const create = {
       name: getRequiredStringFlag(flags, 'name'),
-      prompt: getRequiredStringFlag(flags, 'prompt'),
+      prompt: getPromptFlag(flags),
       precheck: getPrecheckFlag(flags),
       agentId,
       extraAgentArgs: getExtraAgentArgsFlag(flags),
@@ -212,7 +215,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       repo: target.repo,
       workspace: target.workspace,
       workspaceMode,
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch: getBaseBranchFlag(flags) ?? undefined,
       reuseSession: getReuseSessionFlag(flags),
       timezone: getOptionalStringFlag(flags, 'timezone'),
       enabled: getEnabledFlag(flags),
@@ -236,10 +239,10 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const id = getRequiredStringFlag(flags, 'id')
     const agentId = getOptionalProviderFlag(flags)
     // Built before the owner read so a contradictory flag still fails without a runtime call.
+    const precheckFlags = readPrecheckFlags(flags)
     const updates = {
       name: getOptionalStringFlag(flags, 'name'),
-      prompt: getOptionalStringFlag(flags, 'prompt'),
-      precheck: getPrecheckFlag(flags),
+      prompt: getOptionalPromptFlag(flags),
       agentId,
       extraAgentArgs: getExtraAgentArgsFlag(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),
@@ -248,7 +251,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       repo: target.repo,
       workspace: target.workspace,
       workspaceMode: getWorkspaceModeFlag(flags),
-      baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      baseBranch: getBaseBranchFlag(flags),
       reuseSession: getReuseSessionFlag(flags),
       timezone: getOptionalStringFlag(flags, 'timezone'),
       enabled: getEnabledFlag(flags),
@@ -288,6 +291,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
         : resetOverrides
     }
     const { owner: expectedOwner, automation: saved } = await showAutomation()
+    const precheck = resolvePrecheck(precheckFlags, saved.precheck)
     assertAutomationSetupMode(
       setupDecision,
       updates.workspaceMode ?? (target.workspace ? 'existing' : saved.workspaceMode)
@@ -302,6 +306,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...(setupDecision && !updates.workspaceMode ? { expectedWorkspaceMode: 'new_per_run' } : {}),
       updates: {
         ...updates,
+        ...(precheck !== undefined ? { precheck } : {}),
         ...(launchOverrides !== undefined ? { launchOverrides } : {})
       } satisfies AutomationUpdateParams
     })

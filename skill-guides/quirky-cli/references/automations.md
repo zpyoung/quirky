@@ -18,5 +18,9 @@ Schedules accept `hourly`, `daily`, `weekdays`, `weekly`, 5-field cron, or RRULE
 
 Use `--repo <selector>` for a new worktree per run, or `--workspace <selector>` / `--workspace-mode existing` for an existing Quirky worktree. `--repo` and `--workspace` are mutually exclusive. Use `--reuse-session` only for existing-workspace automations; if the previous terminal is gone, Quirky falls back to a fresh session. Prefer `--disabled` while testing setup.
 
+On `quirky automations edit`, `--precheck <command>` keeps the saved timeout unless you also pass `--precheck-timeout`, and `--precheck-timeout <seconds>` alone retimes the saved command.
+
+On edit, `--base-branch=` clears the saved base branch so new-per-run automations use the repository default; omit the flag to keep it.
+
 Use `--setup run|skip` on create or edit to choose whether each new-per-run worktree runs the repository's setup script; an explicit choice overrides the repository setup policy. Omitted on create, no choice is saved; omitted on edit, the saved choice is kept. `--setup` is refused for existing-workspace automations, including a create with no target run from inside a Quirky worktree (pass `--workspace-mode new-per-run` or omit `--setup`), and on hosts whose Quirky is too old to keep it. Text output shows the saved choice as `setup: run`, `setup: skip`, or `setup: not set`.
 Use `--extra-agent-args="--model opus --effort high --add-dir docs"` to add arguments after the host's default agent Arguments on every fresh run (always pass it with `=`, since the value starts with `--`). Only model and effort options, plus Claude's `--add-dir`, are accepted, for `claude`, `codex`, `codebuddy`, `cursor`, `grok`, and `omp`. Model or effort in the extras replaces the default's. Extras can't be combined with `--reuse-session`. `--extra-agent-args=` on edit clears them.

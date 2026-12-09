@@ -97,7 +97,9 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     ],
     positionalArgs: ['id'],
     notes: [
-      'Use --setup run|skip only for new-per-run automations. Omit it to preserve the saved setup choice.'
+      'Use --setup run|skip only for new-per-run automations. Omit it to preserve the saved setup choice.',
+      'Omit --precheck to keep the saved precheck and its timeout; pass --precheck-timeout alone to retime the saved command, or --precheck "" to remove the precheck.',
+      'Omit --base-branch to keep the saved base branch; pass --base-branch= or --base-branch "" to go back to the repository default base.'
     ],
     examples: [
       'quirky automations edit 2f9e... --disabled',

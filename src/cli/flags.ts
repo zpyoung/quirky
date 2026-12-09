@@ -23,6 +23,16 @@ export function getRequiredStringFlagAllowingEmpty(
   throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
 }
 
+// Clearing flags (e.g. `--base-branch=`) must keep the empty value instead of dropping it.
+export function getOptionalStringFlagAllowingEmpty(
+  flags: Map<string, string | boolean>,
+  name: string
+): string | undefined {
+  const value = flags.get(name)
+  rejectValuelessFlag(value, name)
+  return typeof value === 'string' ? value : undefined
+}
+
 export function getOptionalStringFlag(
   flags: Map<string, string | boolean>,
   name: string
