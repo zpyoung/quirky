@@ -163,7 +163,7 @@ describe('parseKimiSessionFile', () => {
     const { file } = await writeKimiSession({})
     const session = await parseKimiSessionFile(file, 'darwin')
     expect(session?.resumeCommand).toBe(
-      `cd '/private/tmp/kimi-test-proj' && kimi --session '${SESSION_ID}'`
+      `cd '/private/tmp/kimi-test-proj' 2>/dev/null; kimi --session '${SESSION_ID}'`
     )
   })
 

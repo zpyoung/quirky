@@ -222,7 +222,8 @@ describe('planCommitMessageGeneration', () => {
           'PROMPT'
         ],
         stdinPayload: null,
-        label: 'Cursor'
+        label: 'Cursor',
+        outputFormat: 'cursor-text'
       }
     })
   })

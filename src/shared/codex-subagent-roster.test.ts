@@ -6,6 +6,7 @@ import {
   finishCodexSubagent,
   setCodexSubagentModel,
   upsertCodexSubagent,
+  upsertCodexSubagentFromParentActivity,
   type CodexSubagentRoster
 } from './codex-subagent-roster'
 
@@ -106,5 +107,29 @@ describe('Codex subagent roster', () => {
 
       expect(roster.get('child-1')?.model).toHaveLength(AGENT_MODEL_MAX_LENGTH)
     })
+  })
+})
+
+describe('parent transcript activity against a child waiting on a hook', () => {
+  const waitingChild = (): CodexSubagentRoster => {
+    const roster: CodexSubagentRoster = new Map()
+    upsertCodexSubagent(roster, 'child-1', { state: 'waiting', fromHook: true }, 1_000)
+    return roster
+  }
+
+  it.each([
+    ['at the hook time', 1_000],
+    ['before the hook', 500],
+    ['with no timestamp', undefined]
+  ])('keeps the child waiting for activity %s', (_label, occurredAt) => {
+    const roster = waitingChild()
+    upsertCodexSubagentFromParentActivity(roster, 'child-1', { occurredAt }, 100)
+    expect(roster.get('child-1')?.state).toBe('waiting')
+  })
+
+  it('lets activity newer than the hook move the child back to working', () => {
+    const roster = waitingChild()
+    upsertCodexSubagentFromParentActivity(roster, 'child-1', { occurredAt: 2_000 }, 100)
+    expect(roster.get('child-1')?.state).toBe('working')
   })
 })

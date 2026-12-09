@@ -112,14 +112,13 @@ describe('session parsers that stop consuming a gated transcript early', () => {
     expectStreamTornDown()
   })
 
-  it('destroys the chat_history stream when the Grok parse swallows the failure', async () => {
+  it('destroys the chat_history stream when the Grok parse fails mid-transcript', async () => {
     mocks.readFile.mockResolvedValue(JSON.stringify({ info: { id: 'ses-1' } }))
 
-    // Grok degrades to a summary-only session on a non-gate failure, so the
-    // teardown has no rejection to ride out on.
+    // only a missing transcript lists summary-only; any other failure propagates so the cache retries
     await expect(
       parseGrokSessionFile(file('/w/.grok/sessions/ses-1/session.json'))
-    ).resolves.toBeTruthy()
+    ).rejects.toThrow(PARSE_FAILURE)
 
     expect(lastOpened().path).toContain('chat_history.jsonl')
     expectStreamTornDown()

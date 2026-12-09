@@ -37,6 +37,8 @@ const fsAllowances: Record<string, readonly string[]> = {
     'unlinkSync'
   ],
   'claude-accounts/claude-profile-paths.ts': ['mkdirSync', 'writeFileAtomically'],
+  // Quirky's own list of Claude config folders seen in hook transcript paths; no credentials.
+  'claude-accounts/claude-observed-config-dirs.ts': ['writeFileAtomically'],
   // The which-account file.
   'claude-accounts/claude-profile-router.ts': ['mkdirSync', 'rmSync', 'writeFileAtomically'],
   // Removing an account deletes its folder, links first.

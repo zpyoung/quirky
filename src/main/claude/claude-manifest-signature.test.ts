@@ -1,0 +1,116 @@
+import { expect, it } from 'vitest'
+import { isClaudeManifestSignatureValid } from './claude-manifest-signature'
+
+// Claude Code 2.1.340's published manifest and detached signature.
+const MANIFEST = `{
+  "version": "2.1.340",
+  "manifestSignatureEnforcement": "flag",
+  "commit": "4272beda8b52e7390826f4992aac9cb4dd467778",
+  "buildDate": "2026-12-08T04:48:23Z",
+  "platforms": {
+    "darwin-arm64": {
+      "binary": "claude",
+      "checksum": "20acc3551e32efebaca0a3baba9902a3215545fe0b50fa692de593b3fb31b91f",
+      "size": 309636336
+    },
+    "darwin-x64": {
+      "binary": "claude",
+      "checksum": "1f8059727bce5863fa1d7119081cb21389cf46890afbb22b33080a97926c03ce",
+      "size": 289832048
+    },
+    "linux-arm64": {
+      "binary": "claude",
+      "checksum": "1b4d58966e975d11ad2c7d93ff9bb534d827ebe6ea0e14567089e45804a8fb2a",
+      "size": 317777664
+    },
+    "linux-x64": {
+      "binary": "claude",
+      "checksum": "cbb5466c580f0d0dbff671571eba215867736d43af8e7b894446fd4393aac5b4",
+      "size": 296764264
+    },
+    "linux-arm64-musl": {
+      "binary": "claude",
+      "checksum": "fe6cbde9daf42ad49b6bbcb0c45ebfb915e2aa784ae94e17a3783b81989a5579",
+      "size": 313422120
+    },
+    "linux-x64-musl": {
+      "binary": "claude",
+      "checksum": "8337137ea962c5988e34ac3bcd0f1008b4fc0930b004c01137dd36600172218c",
+      "size": 292131280
+    },
+    "win32-x64": {
+      "binary": "claude.exe",
+      "checksum": "6466721a0dc2f6829ae84018084f825e8ea91c24b6a98b22e64fd85cbbaa2a6b",
+      "size": 300651168
+    },
+    "win32-arm64": {
+      "binary": "claude.exe",
+      "checksum": "cb3197008c119357fad0905402be01eb0b50c81dc30a53053015ba8524a69bcd",
+      "size": 321226912
+    }
+  },
+  "sdkCompat": {
+    "testedWrapperVersions": [
+      "0.3.307",
+      "0.3.308",
+      "0.3.309",
+      "0.3.310",
+      "0.3.311",
+      "0.3.312",
+      "0.3.314",
+      "0.3.315",
+      "0.3.316",
+      "0.3.317",
+      "0.3.318",
+      "0.3.319",
+      "0.3.321",
+      "0.3.322",
+      "0.3.323",
+      "0.3.324",
+      "0.3.325",
+      "0.3.326",
+      "0.3.327",
+      "0.3.328",
+      "0.3.329",
+      "0.3.330",
+      "0.3.331",
+      "0.3.332",
+      "0.3.333",
+      "0.3.334",
+      "0.3.335",
+      "0.3.336",
+      "0.3.337",
+      "0.3.339"
+    ],
+    "harnessSchema": 1
+  }
+}
+`
+const SIGNATURE = `-----BEGIN PGP SIGNATURE-----
+
+iQIzBAABCgAdFiEEMd3eJN36tnn0LXvSuqkp/xp+ys4FAmsXje0ACgkQuqkp/xp+
+ys6XDg//UL1jcD1yKTFfqAqKB6b7AAuWVnwBbIiltmcYrGIBTTItZgN3fBuM2Jbz
+aa5ueQOq4Op7XBzxy+l/WfLA0CTsUIEmJHtQdFH09ffQxNF0J0KgWiKV5PVQ13y9
+6YAO29Cyi54hmLH5ZxOZot0de+kcpd2KXZThE/Hvhps7wtpC+vjb6rji5oZRnYqR
+FSFcWA6E1yias+KPtLfuQDmEfQOQmteD8Xh0k5WEPk7Nql58RwGuxAgKeAcoHnxY
+XzFr4qhYwR9vt2Fo1WCibjFLY3NozFJE3nVq+R+wY0ZAvSdXr8RBlHVK4k6rhhWK
+IFwEIF7GmmNTmOWs42kEQR2Ad4sVKloZn0n15RcMa2wOy6CSEoUVl7OuoDjPbihQ
+NDjCCIjI7tjAUdqw29kv0qvC0d+QvEFmNtAtEVwdFTMurbsSu3AJZDyfZcLsWjqH
+1A4vist17uCi+MmMyAsvmJboCjye2DPE8LkPPCTluHI4d/dlnwy2RvtI1hG4HDU8
+UCO/78q8fkKnkN2A6ChwSot3EnzIt6IeJCu4pikJRktiDC1K1vutYcjCin9rpqhJ
+u6yRwrmf65iNVdQbTZR+h4p0BVVa+WBdzy25eA7AI3KeSuv1ID/ZJgOV/jCSkgAw
+BrQMSWg6DEnH/49IuqfKofmMi1ob1LBPk/WEJLkT04inSxhIH0g=
+=R9Eq
+-----END PGP SIGNATURE-----
+`
+
+it('accepts the manifest Anthropic signed', () => {
+  expect(isClaudeManifestSignatureValid(Buffer.from(MANIFEST), SIGNATURE)).toBe(true)
+})
+
+it('rejects an altered manifest and an unusable signature', () => {
+  const altered = MANIFEST.replace('"size": ', '"size": 1')
+  expect(altered).not.toBe(MANIFEST)
+  expect(isClaudeManifestSignatureValid(Buffer.from(altered), SIGNATURE)).toBe(false)
+  expect(isClaudeManifestSignatureValid(Buffer.from(MANIFEST), 'not a signature')).toBe(false)
+})

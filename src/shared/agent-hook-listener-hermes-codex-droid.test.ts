@@ -42,6 +42,30 @@ describe('shared agent-hook-listener', () => {
     expect(event!.payload.agentType).toBe('hermes')
   })
 
+  it('takes the Hermes resume session only from root hooks, keeping helper sessions for admission', () => {
+    const post = (payload: Record<string, unknown>) =>
+      normalizeHookPayload(
+        state,
+        'hermes',
+        {
+          paneKey: PANE_KEY,
+          tabId: 'tab-1',
+          worktreeId: 'wt',
+          env: 'production',
+          version: '1',
+          payload: { session_id: 'helper-1', ...payload }
+        },
+        'production'
+      )
+    expect(
+      post({ hook_event_name: 'pre_llm_call', platform: 'cli', user_message: 'go' })
+        ?.providerSession?.id
+    ).toBe('helper-1')
+    const tool = post({ hook_event_name: 'pre_tool_call', tool_name: 'terminal' })
+    expect(tool?.providerSession).toBeUndefined()
+    expect(tool?.statusAdmissionSession).toBe('helper-1')
+  })
+
   it('normalizes Hermes tool calls and approval hooks', () => {
     normalizeHookPayload(
       state,

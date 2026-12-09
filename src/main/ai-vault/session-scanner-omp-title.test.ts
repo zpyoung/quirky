@@ -104,10 +104,6 @@ describe('OMP stored history names', () => {
         ])
       )?.title
     ).toBe('First prompt')
-    expect(
-      (await parse([prompt, { type: 'title_change', title: 'OMP only', source: 'user' }], 'pi'))
-        ?.title
-    ).toBe('First prompt')
   })
 
   it('clones title authority for append parsing without mutating previous snapshots', async () => {

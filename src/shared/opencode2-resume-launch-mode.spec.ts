@@ -131,6 +131,6 @@ describe('OpenCode 2 session-history launch mode', () => {
         cwd: '/repo/folder',
         platform: 'linux'
       })
-    ).toBe("cd '/repo/folder' && opencode --session 'ses_resume'")
+    ).toBe("cd '/repo/folder' 2>/dev/null; opencode --session 'ses_resume'")
   })
 })

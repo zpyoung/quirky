@@ -2917,7 +2917,8 @@
             "1e4b81d892": "扑通",
             "86af8d938c": "咚",
             "80f7cc95b3": "二音",
-            "017abebfa6": "系统默认值"
+            "017abebfa6": "系统默认值",
+            "silent": "静音"
           }
         }
       },
@@ -5450,6 +5451,7 @@
           "0777de5970": "主工作树（原始克隆目录）",
           "0f33af979b": "部分检出。这些路径之外的文件不在磁盘上。",
           "4f964d5e8c": "稀疏",
+          "notificationsMuted": "通知已静音",
           "7d517f82e2": "主要",
           "4eba2ea99e": "自动命名失败。点击查看详情。",
           "74522ee457": "重命名失败",
@@ -5564,6 +5566,8 @@
           "84cdbb7e30": "移至状态",
           "56cde9e8e6": "将状态移至",
           "f50603c6b2": "标记为未读",
+          "muteNotifications": "静音通知",
+          "unmuteNotifications": "取消静音通知",
           "8dacff1fe0": "标记为已读",
           "3baa7d6507": "固定",
           "697d0f6e1b": "取消固定",
@@ -13483,6 +13487,7 @@
             "prepareSessionResumeFailed": "无法为恢复准备此会话。",
             "sessionDeleted": "会话已删除",
             "sessionDeleteFailed": "无法删除会话",
+            "sessionDeleteCheckingHost": "正在检查 {{value0}}…",
             "resumeInChatConflict": "另一个聊天室已经在进行此对话。",
             "resumeInChatTranscriptMissing": "无法加载此对话的历史记录，因此无法在聊天中恢复。",
             "resumeInChatFailed": "无法在新聊天中恢复此会话。",
@@ -13626,6 +13631,7 @@
             "deleteReasonNonLocalHost": "只能删除此设备上的会话。",
             "deleteReasonSyntheticPath": "此会话无法在 Quirky 中删除。",
             "deleteReasonUnsupportedAgent": "{{value0}} 会话无法在 Quirky 中删除。",
+            "deleteReasonHostUpdateRequired": "请更新 {{value0}}，以便从这里删除其会话。",
             "resumeInNewNativeChat": "在新聊天中恢复",
             "resumeInNewCli": "在新终端中恢复",
             "resumeInNewCliTooltipFork": "使用此对话的副本启动新的终端智能体会话。",
@@ -13634,6 +13640,7 @@
           "AiVaultSessionDeleteDialog": {
             "title": "要删除此会话吗？",
             "description": "“{{value0}}”将被删除。删除后，也将无法通过 {{value1}} 自身的命令行恢复。",
+            "remoteDescription": "“{{value0}}”将从 {{value2}} 删除。删除后，也无法再从 {{value1}} 自己的命令行恢复。",
             "confirm": "删除"
           },
           "GitHistoryCommitFiles": {
@@ -13792,12 +13799,13 @@
             "sourceActionsUnavailable": "转录来源不可用。"
           },
           "AiVaultScanProgressStrip": {
+            "agentChecked": "{{agent}}：已检查 {{settled}} / {{total}} 个历史记录候选项",
             "fileCount_one": "{{value0}} 个文件",
             "fileCount_other": "{{value0}} 个文件",
             "databaseCount_one": "{{value0}} 个数据库",
             "databaseCount_other": "{{value0}} 个数据库",
             "scanning": "正在扫描 {{value0}}",
-            "reading": "正在读取 {{value0}} 个文件",
+            "checking": "正在检查 {{value0}}",
             "scanned": "已扫描 {{value0}}"
           }
         }
@@ -18766,6 +18774,7 @@
       "install": "安装 {{agent}}",
       "installManaged": "安装 Quirky 的副本",
       "installed": "已安装",
+      "installedByQuirky": "由 Quirky 安装 · {{version}}",
       "notInstalled": "未安装。",
       "progress": "{{agent}} 下载",
       "readFailed": "无法检查此主机上的 {{agent}}。正在重试。",

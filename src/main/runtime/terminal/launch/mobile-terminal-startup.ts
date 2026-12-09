@@ -83,7 +83,8 @@ export abstract class QuirkyRuntimeWithResolveMobileSessionTerminalCommand exten
       ...resolveResumeLaunchRecipe(launchConfig),
       platform: launchRuntime.platform,
       shell: agentLaunchQuotingShell(launchRuntime),
-      isRemote: Boolean(workspace.connectionId)
+      isRemote: Boolean(workspace.connectionId),
+      launchCwd: workspace.path
     })
     if (!startupPlan) {
       return null

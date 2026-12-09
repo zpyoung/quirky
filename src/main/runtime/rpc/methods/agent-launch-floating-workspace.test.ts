@@ -84,6 +84,10 @@ describe('agent.launch with the real floating workspace resolver', () => {
   describe.each([true, false])('chat requested %s', (structuredPreference) => {
     it.each(selectors)('routes %s by the request, not by workspace kind', async (selector) => {
       const runtime = new QuirkyRuntimeService()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch gate reads only getSettings().disabledTuiAgents from the store.
+      vi.spyOn(runtime, 'requireStore').mockReturnValue({
+        getSettings: () => ({ disabledTuiAgents: [] })
+      } as unknown as ReturnType<QuirkyRuntimeService['requireStore']>)
       const scope = vi.spyOn(runtime, 'showTerminalWorkspaceLaunchScope')
       const createSupport = vi.spyOn(runtime, 'getStructuredAgentSessionCreateSupport')
       const structuredHost = vi.spyOn(runtime, 'ensureStructuredAgentSessionHost')

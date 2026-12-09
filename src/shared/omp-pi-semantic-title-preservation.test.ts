@@ -14,10 +14,9 @@
  *   "Pi"  — `normalizeTerminalTitle` collapsing our own extension's output to a hardcoded
  *           literal, discarding the session name and cwd along with it (#16093).
  *
- * The fix removes both: the agent owns the title it animates (`synthesizeWorkingTitle: false`
- * — not the stronger `synthesizeTerminalTitle: false`, because terminal-state frames still
- * carry the pane's agent identity downstream), and the normalizer canonicalizes only the
- * rotating braille frame so consecutive frames dedupe while the label survives.
+ * The fix removes both: OMP disables terminal-title synthesis so its session titles survive every
+ * state, and the normalizer canonicalizes only the rotating braille frame so consecutive frames
+ * dedupe while the label survives.
  */
 import { describe, expect, it } from 'vitest'
 import { detectAgentStatusFromTitle, normalizeTerminalTitle } from './agent-title-status'
@@ -86,7 +85,10 @@ describe('detectAgentStatusFromTitle reads the π state separator', () => {
     ['π > fixing the sidebar', 'idle'],
     ['π ⠋ fixing the sidebar', 'working'],
     ['⠋ π - fixing the sidebar - quirky', 'working'],
-    ['π: fixing the sidebar', 'idle']
+    ['π: fixing the sidebar', 'idle'],
+    // Session names are free text; only the synthetic label means permission.
+    ['π - fix action required banner - quirky', 'idle'],
+    ['OMP - fix action required banner - quirky', 'idle']
   ])('classifies %s as %s', (title, expected) => {
     expect(detectAgentStatusFromTitle(title)).toBe(expected)
   })
@@ -123,12 +125,12 @@ describe('Quirky stops writing over the working title it does not own', () => {
     expect(shouldDriveSyntheticAgentTitleFromHook(agent, 'working')).toBe(false)
   })
 
-  // Why NOT terminal states: the synthetic frame is also how the pane's agent identity reaches
-  // downstream consumers, and both agents are quiet at rest so nothing churns.
-  it.each(['omp', 'pi'] as const)('still synthesizes terminal states for %s', (agent) => {
+  it('synthesizes no terminal states for omp, and keeps them for pi', () => {
     for (const state of ['done', 'waiting', 'blocked'] as const) {
-      expect(getSyntheticAgentTerminalTitle(agent, state)).not.toBeNull()
-      expect(shouldDriveSyntheticAgentTitleFromHook(agent, state)).toBe(true)
+      expect(getSyntheticAgentTerminalTitle('omp', state)).toBeNull()
+      expect(shouldDriveSyntheticAgentTitleFromHook('omp', state)).toBe(false)
+      expect(getSyntheticAgentTerminalTitle('pi', state)).not.toBeNull()
+      expect(shouldDriveSyntheticAgentTitleFromHook('pi', state)).toBe(true)
     }
   })
 

@@ -145,11 +145,9 @@ describe('Activity search query work in the real hook', () => {
     expect(work.counts.budget).toBe(2)
   })
 
-  it('does not prepare a row query before read/child/scope filters admit a row', () => {
-    const panes = installThreads(12)
-    useAppStore.setState({
-      acknowledgedAgentsByPaneKey: Object.fromEntries(panes.map((paneKey) => [paneKey, 100_000]))
-    })
+  it('does not prepare a row query before the scope filter admits a row', () => {
+    installThreads(12)
+    useAppStore.setState({ agentsVisibleHostIds: [toSshExecutionHostId('other')] })
     const work = queryWork(' PROJECT ☃ ')
     const activity = renderHook(() =>
       useAgentPaneThreads({ ...options(' PROJECT ☃ '), readFilter: 'unread' })

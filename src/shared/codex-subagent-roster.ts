@@ -20,6 +20,9 @@ type TrackedCodexSubagent = {
   model?: string
   state: 'working' | 'waiting'
   startedAt: number
+  /** Last hook-driven state and timestamp; older parent activity must not clear waiting. */
+  hookState?: 'working' | 'waiting'
+  hookStateAt?: number
 }
 
 export function upsertCodexSubagent(
@@ -30,6 +33,7 @@ export function upsertCodexSubagent(
     description?: string
     model?: string
     state: 'working' | 'waiting'
+    fromHook?: true
   },
   now: number
 ): void {
@@ -46,6 +50,10 @@ export function upsertCodexSubagent(
     existing.description = description ?? existing.description
     existing.model = model ?? existing.model
     existing.state = fields.state
+    if (fields.fromHook) {
+      existing.hookState = fields.state
+      existing.hookStateAt = now
+    }
     return
   }
   roster.set(normalizedId, {
@@ -53,8 +61,30 @@ export function upsertCodexSubagent(
     description,
     model,
     state: fields.state,
-    startedAt: now
+    startedAt: now,
+    ...(fields.fromHook ? { hookState: fields.state, hookStateAt: now } : {})
   })
+}
+
+/** Upserts parent-transcript activity without letting an older record overwrite a child's waiting hook state. */
+export function upsertCodexSubagentFromParentActivity(
+  roster: CodexSubagentRoster,
+  id: string,
+  fields: { description?: string; occurredAt?: number },
+  startedAt: number
+): void {
+  const existing = roster.get(id.trim())
+  const preserveWaiting =
+    existing?.state === 'waiting' &&
+    existing.hookState === 'waiting' &&
+    existing.hookStateAt !== undefined &&
+    (fields.occurredAt === undefined || fields.occurredAt <= existing.hookStateAt)
+  upsertCodexSubagent(
+    roster,
+    id,
+    { description: fields.description, state: preserveWaiting ? 'waiting' : 'working' },
+    startedAt
+  )
 }
 
 export function finishCodexSubagent(roster: CodexSubagentRoster, id: string): void {

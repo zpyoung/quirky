@@ -7,7 +7,7 @@ type EnrichedListener = (event: Parameters<typeof driveSyntheticTitleFromHookSta
 
 const hooks = vi.hoisted(() => {
   const enriched: EnrichedListener[] = []
-  return { enriched, ingest: vi.fn() }
+  return { enriched, ingest: vi.fn(), trackedTitle: vi.fn((): string | null => null) }
 })
 
 vi.mock('../ipc/pty/pane/key-state', () => ({
@@ -38,11 +38,13 @@ function hermesStatus(state: 'working' | 'done'): Parameters<EnrichedListener>[0
 beforeEach(() => {
   hooks.enriched.length = 0
   hooks.ingest.mockReset()
+  hooks.trackedTitle.mockReset()
   mainProcessState.mainWindow = null
   mainProcessState.store = null
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sendSyntheticTitle reads only ingestSyntheticTitleFrame from the runtime.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the producer reads only these two members of the runtime.
   mainProcessState.runtime = {
-    ingestSyntheticTitleFrame: hooks.ingest
+    ingestSyntheticTitleFrame: hooks.ingest,
+    getTrackedPtyTitle: hooks.trackedTitle
   } as unknown as typeof mainProcessState.runtime
 })
 
@@ -74,4 +76,39 @@ describe('synthetic agent titles without a window', () => {
 
     expect(hooks.ingest).not.toHaveBeenCalled()
   })
+
+  it('rings the waiting bell once per distinct prompt, not per hook restatement', () => {
+    const waiting = (toolInput: string): Parameters<EnrichedListener>[0] => ({
+      paneKey: 'pane-1',
+      payload: { state: 'waiting', agentType: 'hermes', toolName: 'Bash', toolInput }
+    })
+    const rings = (): number =>
+      hooks.ingest.mock.calls.filter(([, frame]) => String(frame).endsWith('\x07\x07')).length
+
+    driveSyntheticTitleFromHookStatus(waiting('ls'))
+    driveSyntheticTitleFromHookStatus(waiting('ls'))
+    expect(rings()).toBe(1)
+    driveSyntheticTitleFromHookStatus(waiting('rm'))
+    expect(rings()).toBe(2)
+  })
+
+  // Codex leaves working titles to itself, so a Codex that paints none kept "ready" all turn.
+  it.each([
+    { title: 'Codex ready', retracted: true },
+    { title: 'Codex - action required', retracted: true },
+    { title: '⠋ Fix the build | quirky', retracted: false }
+  ])(
+    'retracts only its own rest label when Codex starts a turn ($title)',
+    ({ title, retracted }) => {
+      hooks.trackedTitle.mockReturnValue(title)
+      driveSyntheticTitleFromHookStatus({
+        paneKey: 'pane-1',
+        payload: { state: 'working', agentType: 'codex' }
+      })
+
+      expect(hooks.ingest.mock.calls.map(([, frame]) => frame)).toEqual(
+        retracted ? ['\x1b]0;⠋ Codex\x07'] : []
+      )
+    }
+  )
 })
