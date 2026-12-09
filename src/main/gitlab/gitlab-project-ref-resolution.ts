@@ -1,5 +1,6 @@
 import { glabExecFileAsync } from '../git/runner'
 import type { GitAdmissionTier } from '../git/command-runner/git-exec-options'
+import { foldComparableGitHubHost } from '../../shared/git-remote-host-alias'
 import { isTransientGitProbeError, readRemoteUrl } from '../git/remote-url-probe'
 import { NEGATIVE_ENTRY_TTL_MS } from '../git/remote-ref-probe-cache'
 import { clearProjectRefInFlight, runProjectRefProbeOnce } from './project-ref-inflight'
@@ -131,12 +132,17 @@ async function resolveProjectRefForRemote(
     if (stdout === null) {
       return null
     }
+    // Why: a stray glab host entry for github.com must not claim its remotes; match the real host only, so an scp alias named `github` is unaffected.
+    const remoteCandidate = parseRemoteProjectRefCandidate(stdout)
+    if (remoteCandidate && foldComparableGitHubHost(remoteCandidate.host) === 'github.com') {
+      publish(null)
+      return null
+    }
     const result = parseGitLabProjectRef(stdout, knownHosts)
     if (result) {
       publish(result)
       return result
     }
-    const remoteCandidate = parseRemoteProjectRefCandidate(stdout)
     if (
       remoteCandidate &&
       (await isGlabConfiguredForRemoteHost(
