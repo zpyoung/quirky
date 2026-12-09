@@ -9,8 +9,6 @@ import type {
   PathSource,
   ShellHydrationFailureReason
 } from '../../shared/shell-path-hydration-types'
-import { buildLocalPreflightEnv } from '../ipc/preflight-local-env'
-import { withConfiguredProxyEnv } from '../network/configured-proxy-child-env'
 import { hydrateShellPath, mergePathSegments } from '../startup/hydrate-shell-path'
 import { _resetKnownHostsCache } from '../gitlab/gl-utils'
 import type { PreflightRuntimeContext } from '../ipc/preflight-runtime-target'
@@ -146,7 +144,9 @@ export async function refreshShellPathAndDetectAgents(
 // host is not what PATH would resolve (#22975).
 async function isGhAuthenticated(probe: CommandRuntime): Promise<boolean> {
   try {
-    await execLocalPreflightCommandOrThrow(probe.binary ?? 'gh', ['auth', 'status'])
+    await execLocalPreflightCommandOrThrow(probe.binary ?? 'gh', ['auth', 'status'], {
+      configuredProxy: true
+    })
     // Why: for plain-text `gh auth status`, exit 0 means gh did not detect any
     // authentication issues for the checked hosts/accounts.
     return true
@@ -166,8 +166,7 @@ async function isGhAuthenticated(probe: CommandRuntime): Promise<boolean> {
 async function isGlabAuthenticated(probe: CommandRuntime): Promise<boolean> {
   try {
     await execLocalPreflightCommandOrThrow(probe.binary ?? 'glab', ['auth', 'status'], {
-      // `auth status` calls the GitLab API, so it needs the Settings proxy too.
-      env: withConfiguredProxyEnv(buildLocalPreflightEnv())
+      configuredProxy: true
     })
     return true
   } catch (error) {

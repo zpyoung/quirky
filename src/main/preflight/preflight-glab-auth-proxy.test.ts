@@ -14,30 +14,19 @@ vi.mock('../ipc/agent-detection-shell-path', () => ({
   hydrateShellPathForAgentDetection: async () => {}
 }))
 
-import { setNetworkProxySettingsSource } from '../browser/browser-network-proxy-settings-source'
 import { _resetPreflightCache, runPreflightCheck } from './agent-detection'
-import { PROXY_ENV_KEYS } from '../../shared/network-proxy'
 
 afterEach(() => {
-  setNetworkProxySettingsSource(null)
   _resetPreflightCache()
   mocks.exec.mockReset()
-  vi.unstubAllEnvs()
 })
 
-it('runs the glab auth probe through the Settings proxy', async () => {
-  setNetworkProxySettingsSource(() => ({
-    httpProxyUrl: 'http://proxy.example:3128',
-    httpProxyBypassRules: ''
-  }))
-  for (const key of PROXY_ENV_KEYS) {
-    vi.stubEnv(key, '')
-  }
+it('asks the glab auth probe to run through the Settings proxy', async () => {
   mocks.exec.mockResolvedValue({ stdout: '', stderr: '' })
 
   const status = await runPreflightCheck(true)
 
   const glabCall = mocks.exec.mock.calls.find(([binary]) => binary === '/bin/glab')
-  expect(glabCall?.[2]?.env).toMatchObject({ HTTPS_PROXY: 'http://proxy.example:3128' })
+  expect(glabCall?.[2]).toMatchObject({ configuredProxy: true })
   expect(status.glab).toEqual({ installed: true, authenticated: true })
 })

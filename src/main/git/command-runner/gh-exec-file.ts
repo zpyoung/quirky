@@ -11,6 +11,7 @@ import {
 } from '../gh-rate-limit-breaker'
 import { extractExecError, parseRetryAfterMs } from '../exec-error'
 import { execFileCaptureToTermination } from './exec-file-capture'
+import { withConfiguredProxyEnv } from '../../network/configured-proxy-child-env'
 import { logHostedCliDeadlineKill } from './hosted-cli-deadline-log'
 import type { GitExecOptions } from './git-exec-options'
 import { argsLookIdempotent } from './gh-idempotency'
@@ -171,7 +172,7 @@ export async function ghExecFileWithScopeAsync(
           maxBuffer: options.maxBuffer,
           // Why: bound gh so one stuck child fails visibly instead of wedging the IPC lane.
           timeout: timeoutMs,
-          env: nonInteractiveGhEnv(boundEnv ?? options.env),
+          env: nonInteractiveGhEnv(withConfiguredProxyEnv(boundEnv ?? options.env)),
           signal: options.signal,
           onChildTerminated: lifetime?.capture(),
           onDeadlineKill: () => logHostedCliDeadlineKill('gh', resolved.binary, args, timeoutMs)
