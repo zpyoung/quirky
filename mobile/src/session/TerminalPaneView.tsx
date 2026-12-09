@@ -57,10 +57,6 @@ export function TerminalPaneView({
   onTextScaleChange,
   onCellBoxChange
 }: TerminalPaneViewProps) {
-  const [visited, setVisited] = useState(active)
-  if (active && !visited) {
-    setVisited(true)
-  }
   const [routeFocused, setRouteFocused] = useState(false)
   useFocusEffect(
     useCallback(() => {
@@ -81,10 +77,11 @@ export function TerminalPaneView({
     },
     [handle, onRef]
   )
-
-  if (!active && !visited) {
-    return null
-  }
+  useEffect(() => {
+    if (active) {
+      onCellBoxChange(handle)
+    }
+  }, [active, handle, onCellBoxChange])
 
   return (
     <View
@@ -118,7 +115,11 @@ export function TerminalPaneView({
         onFileTap={(pathText, line, column) => onFileTap(handle, pathText, line, column)}
         onOpenUrl={(url) => onOpenUrl(handle, url)}
         onTextScaleChange={onTextScaleChange}
-        onCellBoxChange={() => onCellBoxChange(handle)}
+        onCellBoxChange={() => {
+          if (active) {
+            onCellBoxChange(handle)
+          }
+        }}
       />
     </View>
   )

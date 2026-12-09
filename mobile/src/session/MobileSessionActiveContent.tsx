@@ -2,7 +2,7 @@ import { Animated, View, Text, Pressable, ActivityIndicator } from 'react-native
 import { saveTerminalTextScale } from '../storage/preferences'
 import { MobileBrowserPane } from '../browser/MobileBrowserPane'
 import { TerminalPaneView } from './TerminalPaneView'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
 import { openMobilePeerSessionTab } from './mobile-native-chat-peer-session-tab'
 import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibility'
@@ -95,6 +95,16 @@ export function MobileSessionActiveContent({
   } = controller
   const { sessionTabsRef, fetchSessionTabs, switchSessionTab } = controller
   const activeTab = controller.activeSessionTab
+  const [visitedTerminals, setVisitedTerminals] = useState<readonly string[]>([])
+  let mountedTerminals = visitedTerminals
+  if (activeHandle && visitedTerminals[0] !== activeHandle) {
+    mountedTerminals = [
+      activeHandle,
+      ...visitedTerminals.filter((handle) => handle !== activeHandle &&
+        terminals.some((terminal) => terminal.handle === handle))
+    ].slice(0, 3)
+    setVisitedTerminals(mountedTerminals)
+  }
   useReportAgentFocus({
     client: client ?? null,
     sessionId: activeTab?.type === 'agent-session' ? (activeTab.sessionId ?? null) : null,
@@ -234,7 +244,7 @@ export function MobileSessionActiveContent({
     </View>
   ) : (
     <View style={styles.terminalFrame}>
-      {terminals.map((terminal) => (
+      {terminals.filter((terminal) => mountedTerminals.includes(terminal.handle)).map((terminal) => (
         <TerminalPaneView
           key={terminal.handle}
           handle={terminal.handle}
