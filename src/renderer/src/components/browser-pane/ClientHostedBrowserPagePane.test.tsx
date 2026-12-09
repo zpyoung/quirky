@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   attach: vi.fn(),
   publishMetadata: vi.fn(),
   createBrowserTab: vi.fn(async () => true),
+  restoredPageUnrecovered: false,
   addressBar: {
     current: null as {
       value: string
@@ -36,6 +37,10 @@ vi.mock('./browser-client-page-renderer-installation', () => ({
   attachBrowserClientPageToViewport: mocks.attach
 }))
 
+vi.mock('./restored-client-hosted-recovery-window', () => ({
+  useRestoredClientHostedRecoveryWindow: () => mocks.restoredPageUnrecovered
+}))
+
 vi.mock('./assemble-chrome/BrowserAddressBar', () => ({
   // Suggestions and select-on-focus are the shared bar's own suites; what matters here is that
   // the pane hands it the ref the chrome focus rules aim at.
@@ -62,6 +67,7 @@ function render(ui: React.ReactElement) {
 describe('ClientHostedBrowserPagePane', () => {
   beforeEach(() => {
     mocks.attach.mockReset()
+    mocks.restoredPageUnrecovered = false
     mocks.publishMetadata.mockReset().mockResolvedValue({ status: 'published', accepted: true })
     // Download, popup and permission notices subscribe on mount; each has its own suite.
     installClientHostedPaneApi({ browser: { publishClientPageMetadata: mocks.publishMetadata } })
@@ -259,6 +265,47 @@ describe('ClientHostedBrowserPagePane', () => {
     act(() => screen.getByText('Retry').click())
     expect(webview.reload).not.toHaveBeenCalled()
     expect(webview.src).toBe(normalizeBrowserNavigationUrl(loadError.validatedUrl))
+  })
+
+  it('offers Open on server without a stale load-failure surface until the restored page attaches', () => {
+    mocks.restoredPageUnrecovered = true
+    const browserTab = {
+      ...page(),
+      url: 'https://remote.internal/failed',
+      loadError: {
+        code: -120,
+        description: 'ERR_SOCKS_CONNECTION_FAILED',
+        validatedUrl: 'https://remote.internal/failed'
+      }
+    }
+    const pane = (placement: typeof PLACEMENT | null) => (
+      <ClientHostedBrowserPagePane
+        browserTab={browserTab}
+        workspaceId="workspace-a"
+        chromeShortcutScope="focused"
+        runtimeEnvironmentId="environment-a"
+        worktreeId="worktree-a"
+        placement={placement}
+        isActive
+        onUpdatePageState={vi.fn()}
+        onSetUrl={vi.fn()}
+      />
+    )
+    const view = render(pane(null))
+
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Open on server' }).disabled).toBe(
+      false
+    )
+    expect(screen.queryByText('Retry', { selector: 'button' })).toBeNull()
+
+    const { webview, setUrl } = createWebview()
+    setUrl(browserTab.url)
+    mocks.attach.mockReturnValue(retainedAttachment(webview))
+    mocks.restoredPageUnrecovered = false
+    view.rerender(pane(PLACEMENT))
+
+    expect(screen.queryByRole('button', { name: 'Open on server' })).toBeNull()
+    expect(screen.getByText('Retry', { selector: 'button' })).toBeTruthy()
   })
 
   it('shows exact-generation unavailability without creating a fallback guest', () => {
