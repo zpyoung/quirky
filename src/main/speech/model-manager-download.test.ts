@@ -48,14 +48,14 @@ const { model, modelFile, legacyFile, modelBytes, legacyBytes, pausePromotion } 
   }
 )
 
-vi.mock('./model-catalog', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./model-catalog')>()),
+vi.mock(import('./model-catalog'), async (importOriginal) => ({
+  ...(await importOriginal()),
   SPEECH_MODEL_CATALOG: [model],
   getCatalogModel: (id: string) => (id === model.id ? model : undefined)
 }))
 
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const fs = await importOriginal<typeof import('node:fs/promises')>()
+vi.mock(import('node:fs/promises'), async (importOriginal) => {
+  const fs = await importOriginal()
   const rename: typeof fs.rename = async (source, target) => {
     if (typeof source === 'string' && source.endsWith('.partial')) {
       await pausePromotion()
