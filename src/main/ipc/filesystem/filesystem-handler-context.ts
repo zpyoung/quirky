@@ -3,7 +3,7 @@ import type { FileHandle } from 'node:fs/promises'
 import type { Store } from '../../persistence'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/commit-message-agent-environment'
 import type { SenderScopedRequestCancellations } from '../sender-scoped-request-cancellation'
-import { cleanupLocalTransferPath } from './filesystem-download-promotion'
+import { cleanupLocalTransferPath, syncAndCloseDownloadFile } from './filesystem-download-promotion'
 
 export type DownloadSession = {
   destinationPath: string
@@ -49,10 +49,17 @@ export function createFilesystemHandlerContext(
     downloadSessions.delete(transferId)
     session.disposeRendererLifetime()
     clearTimeout(session.cleanupTimer)
-    await session.handle.close().catch(() => {})
-    if (cleanupTemp) {
-      await cleanupLocalTransferPath(session.tempPath)
+    if (!cleanupTemp) {
+      try {
+        await syncAndCloseDownloadFile(session.handle)
+      } catch (error) {
+        await cleanupLocalTransferPath(session.tempPath)
+        throw error
+      }
+      return session
     }
+    await session.handle.close().catch(() => {})
+    await cleanupLocalTransferPath(session.tempPath)
     return session
   }
 
