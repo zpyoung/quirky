@@ -23,7 +23,7 @@ describe('buildAgentStartupPlan', () => {
       })
     ).toEqual({
       agent: 'claude',
-      launchCommand: "claude 'Fix the bug'",
+      launchCommand: "claude -- 'Fix the bug'",
       expectedProcess: 'claude',
       followupPrompt: null,
       launchConfig: emptyLaunchConfig('claude')
