@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readdir, unlink } from 'node:fs/promises'
+import { lstat, mkdir, opendir, unlink } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import type { ProviderOwnershipJournal } from '../../provider-process/provider-ownership-journal'
 import type { spawnRelayProviderProcess } from '../../provider-process/relay-provider-process'
@@ -9,6 +9,7 @@ import type {
   ProviderRelaySpawnResult,
   ProviderRelaySpawnSpec
 } from '../daemon-provider-relay-protocol'
+import { inspectProcessSignal } from '../daemon-process-inspection'
 import { ProviderRelay } from './provider-relay'
 import type { ProviderRelayStream } from './provider-relay-attachment'
 import { waitAtMost } from './provider-relay-bounded-wait'
@@ -19,12 +20,23 @@ type PreparedRelayHost = {
   spawn: typeof spawnRelayProviderProcess
 }
 
+type LaunchReceipt = {
+  outcome: Promise<ProviderRelaySpawnResult>
+  settled: boolean
+  expiresAt: number
+}
+
 const MAX_CHAT_KEY_CHARS = 1024
+const MAX_RELAYS = 64
+const MAX_LAUNCH_RECEIPTS = 256
+// Cover both 30s RPC attempts, including a retry whose first launch just ended.
+const LAUNCH_RECEIPT_RETENTION_MS = 90_000
 /** An ended relay nobody collects is dropped after this, so it never holds the daemon or its spool forever. */
 const ENDED_RELAY_RETENTION_MS = 24 * 60 * 60 * 1000
 /** Relay cleanup is disk work; shutdown waits for it only this long. */
 const DISPOSE_WAIT_MS = 3000
-const RELAY_SPOOL_NAME = /^r-(\d+)-[0-9a-f-]{36}\.ndjson(?:\.line|\.compact)?$/
+const RELAY_SPOOL_NAME =
+  /^r-([1-9]\d*)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.ndjson(?:\.line|\.compact)?$/
 
 type RelayHostOptions = {
   /** `<daemon runtime dir>`; spools and the ownership journal live under its `chat-relay/`. */
@@ -59,9 +71,16 @@ function validSpec(spec: ProviderRelaySpawnSpec | undefined): spec is ProviderRe
   )
 }
 
-/** Agents this daemon owns for chats; nothing here runs until a client's first `relaySpawn`. */
+async function privateRelayDirectory(directory: string): Promise<boolean> {
+  const info = await lstat(directory)
+  return info.isDirectory() && (info.mode & 0o077) === 0 && info.uid === process.getuid?.()
+}
+
+/** Agents this daemon owns for chats. Provider setup is deferred to the first launch. */
 export class ProviderRelayHost {
   private readonly relays = new Map<string, ProviderRelay>()
+  private readonly starting = new Set<string>()
+  private readonly launchReceipts = new Map<string, LaunchReceipt>()
   private readonly expiries = new Map<ProviderRelay, ReturnType<typeof setTimeout>>()
   private ready: Promise<PreparedRelayHost> | null = null
   private disposed = false
@@ -77,9 +96,9 @@ export class ProviderRelayHost {
     return this.daemonInstance !== null
   }
 
-  /** Running agents plus ended ones whose output no client has acked yet (bounded by expiry). */
+  /** Includes launches that are in flight and ended agents whose output remains. */
   get liveCount(): number {
-    return this.relays.size
+    return this.relays.size + this.starting.size
   }
 
   get runningCount(): number {
@@ -92,22 +111,68 @@ export class ProviderRelayHost {
 
   async spawn(
     spec: ProviderRelaySpawnSpec | undefined,
-    chatKey: unknown
+    chatKey: unknown,
+    clientStillConnected: () => boolean,
+    retry = false
   ): Promise<ProviderRelaySpawnResult> {
-    if (!this.supported || this.disposed || !this.options.acceptsWork()) {
+    const previous = typeof chatKey === 'string' ? this.launchReceipts.get(chatKey) : undefined
+    if (previous && previous.expiresAt > performance.now()) {
+      return previous.outcome
+    }
+    // A replay that arrives after expiry can't safely start a new provider.
+    if (retry) {
+      return {
+        spawnError: {
+          code: 'RELAY_LAUNCH_UNKNOWN',
+          message: 'Original relay launch is no longer known'
+        }
+      }
+    }
+    if (
+      !this.supported ||
+      this.disposed ||
+      !this.options.acceptsWork() ||
+      !clientStillConnected()
+    ) {
       return { refused: 'unavailable' }
     }
-    if (!validSpec(spec) || typeof chatKey !== 'string' || chatKey.length > MAX_CHAT_KEY_CHARS) {
+    if (typeof chatKey !== 'string' || chatKey.length > MAX_CHAT_KEY_CHARS || !validSpec(spec)) {
       throw new Error('Invalid relay launch')
     }
     if (this.staleFor(spec)) {
       return { refused: 'stale-bundle' }
     }
-    const { directory, journal, spawn } = await this.prepare()
-    if (this.disposed || !this.options.acceptsWork()) {
+    if (this.liveCount >= MAX_RELAYS || !this.hasReceiptCapacity()) {
       return { refused: 'unavailable' }
     }
     const relayId = `r-${process.pid}-${randomUUID()}`
+    this.starting.add(chatKey)
+    const receipt: LaunchReceipt = {
+      outcome: this.spawnReserved(spec, chatKey, relayId, clientStillConnected).finally(() => {
+        receipt.settled = true
+        if (this.starting.delete(chatKey)) {
+          this.retainReceipt(receipt)
+          this.options.onLiveCountChanged()
+        }
+      }),
+      settled: false,
+      expiresAt: Infinity
+    }
+    this.launchReceipts.set(chatKey, receipt)
+    this.options.onLiveCountChanged()
+    return receipt.outcome
+  }
+
+  private async spawnReserved(
+    spec: ProviderRelaySpawnSpec,
+    chatKey: string,
+    relayId: string,
+    clientStillConnected: () => boolean
+  ): Promise<ProviderRelaySpawnResult> {
+    const { directory, journal, spawn } = await this.prepare()
+    if (this.disposed || !this.options.acceptsWork() || !clientStillConnected()) {
+      return { refused: 'unavailable' }
+    }
     const { managed, started } = spawn(
       { command: spec.command, args: spec.args, cwd: spec.cwd, env: spec.env },
       journal
@@ -126,15 +191,23 @@ export class ProviderRelayHost {
       onDetached: () => this.expireWhenAbandoned(relay)
     })
     this.relays.set(relayId, relay)
+    this.starting.delete(chatKey)
     this.options.onLiveCountChanged()
     const result = await started
     // Shutdown during the launch closes this agent; the caller must not be told it runs.
-    if (this.disposed || !this.options.acceptsWork()) {
-      this.remove(relay)
-      return { refused: 'unavailable' }
+    if (
+      this.disposed ||
+      !this.options.acceptsWork() ||
+      !clientStillConnected() ||
+      !this.registered(relay)
+    ) {
+      if (this.registered(relay)) {
+        await this.close(relayId, undefined)
+      }
+      return { spawnError: { code: 'RELAY_LAUNCH_ENDED', message: 'Relay stopped during startup' } }
     }
     if ('spawnError' in result) {
-      this.remove(relay)
+      await this.close(relayId, undefined)
       return result
     }
     const { pid } = result
@@ -192,7 +265,28 @@ export class ProviderRelayHost {
   }
 
   list(): ProviderRelayListResult {
-    return { relays: [...this.relays.values()].map((relay) => relay.info()) }
+    return {
+      relays: Array.from(this.relays.values(), (relay) => relay.info()),
+      pendingChatKeys: Array.from(this.starting)
+    }
+  }
+
+  private hasReceiptCapacity(): boolean {
+    if (this.launchReceipts.size < MAX_LAUNCH_RECEIPTS) {
+      return true
+    }
+    const now = performance.now()
+    for (const [chatKey, receipt] of this.launchReceipts) {
+      if (receipt.expiresAt <= now) {
+        this.launchReceipts.delete(chatKey)
+      }
+    }
+    // Never evict a receipt that a delayed retry can still need.
+    return this.launchReceipts.size < MAX_LAUNCH_RECEIPTS
+  }
+
+  private retainReceipt(receipt: LaunchReceipt): void {
+    receipt.expiresAt = performance.now() + LAUNCH_RECEIPT_RETENTION_MS
   }
 
   /** Every caller waits for the same cleanup, so a second shutdown path can't overtake the first. */
@@ -250,6 +344,13 @@ export class ProviderRelayHost {
     this.clearExpiry(relay)
     if (this.registered(relay)) {
       this.relays.delete(relay.relayId)
+      const receipt = this.launchReceipts.get(relay.chatKey)
+      if (receipt?.settled) {
+        this.retainReceipt(receipt)
+      } else {
+        // A close can remove the relay before its launch outcome settles.
+        this.starting.add(relay.chatKey)
+      }
       void relay.dispose()
       this.options.onLiveCountChanged()
     }
@@ -292,31 +393,35 @@ export class ProviderRelayHost {
     const directory = join(this.options.runtimeDir, 'chat-relay')
     const journal = join(directory, 'provider-processes')
     await mkdir(directory, { recursive: true, mode: 0o700 })
-    const info = await lstat(directory)
-    if (!info.isDirectory() || (info.mode & 0o077) !== 0 || info.uid !== process.getuid?.()) {
+    if (!(await privateRelayDirectory(directory))) {
       throw new Error('Relay directory is not private')
     }
-    const [{ spawnRelayProviderProcess }, { ProviderOwnershipJournal, providerProcessAbsent }] =
-      await Promise.all([
-        import('../../provider-process/relay-provider-process'),
-        import('../../provider-process/provider-ownership-journal')
-      ])
+    const [{ spawnRelayProviderProcess }, { ProviderOwnershipJournal }] = await Promise.all([
+      import('../../provider-process/relay-provider-process'),
+      import('../../provider-process/provider-ownership-journal')
+    ])
     const ownership = await ProviderOwnershipJournal.open(journal)
-    await this.removeDeadOwnersSpools(directory, providerProcessAbsent)
     return { directory, journal: ownership, spawn: spawnRelayProviderProcess }
   }
 
-  /** A spool only its creating daemon can read; once that daemon is proven gone, nobody can. */
-  private async removeDeadOwnersSpools(
-    directory: string,
-    ownerProvenGone: (pid: number) => boolean
-  ): Promise<void> {
-    const names = await readdir(directory).catch(() => [])
-    for (const name of names) {
-      const owner = RELAY_SPOOL_NAME.exec(name)?.[1]
-      if (owner && Number(owner) !== process.pid && ownerProvenGone(Number(owner))) {
-        await unlink(join(directory, name)).catch(() => {})
+  async sweepDeadOwnerSpools(): Promise<void> {
+    const directory = join(this.options.runtimeDir, 'chat-relay')
+    try {
+      if (!(await privateRelayDirectory(directory))) {
+        return
       }
+      const entries = await opendir(directory)
+      for await (const entry of entries) {
+        if (!entry.isFile()) {
+          continue
+        }
+        const pid = Number(RELAY_SPOOL_NAME.exec(entry.name)?.[1])
+        if (pid <= 0x7fffffff && pid !== process.pid && inspectProcessSignal(pid) === 'missing') {
+          await unlink(join(directory, entry.name)).catch(() => {})
+        }
+      }
+    } catch {
+      // Missing or inaccessible directories are normal; the sweep must not delay startup.
     }
   }
 }

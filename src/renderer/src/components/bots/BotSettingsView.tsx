@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { BotsGetResult } from '../../../../shared/rpc-contract/bots-params'
+import { BotGmailSettings } from './BotGmailSettings'
 import { BotSlackSettings } from './BotSlackSettings'
 import {
   clearBotSchedule,
@@ -34,7 +35,23 @@ function Group(props: {
 export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JSX.Element {
   const { bot } = detail
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [tidyResult, setTidyResult] = useState<string | null>(null)
+
+  async function confirmDelete(): Promise<void> {
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteBot(bot.id)
+      selectBot(null)
+    } catch (error) {
+      setDeleteError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4 px-2 text-xs" data-testid="bot-settings">
       <Group title={translate('components.avatar.bots.agent', 'Agent and tools')}>
@@ -138,25 +155,42 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
       {detail.slack === undefined ? null : (
         <BotSlackSettings key={bot.id} botId={bot.id} settings={detail.slack} />
       )}
+      {detail.gmail === undefined ? null : (
+        <BotGmailSettings key={`gmail:${bot.id}`} botId={bot.id} settings={detail.gmail} />
+      )}
       <Group title={translate('components.avatar.bots.danger', 'Delete')}>
         {confirmingDelete ? (
           <div className="flex flex-col gap-2">
             <p>
               {translate(
                 'components.avatar.bots.deleteConfirm',
-                'Delete {{name}}? Its open items and waits are canceled and its chats stay readable. Workers it launched keep running and show in Needs you.',
+                'Delete {{name}}? Its open items and waits are canceled. Outsider channel chats are removed; its other chats stay readable. Workers it launched keep running and show in Needs you.',
                 { name: bot.name }
               )}
             </p>
+            {deleteError === null ? null : (
+              <p role="alert" className="text-destructive">
+                {deleteError}
+              </p>
+            )}
             <div className="flex gap-2">
               <Button
                 size="xs"
                 variant="destructive"
-                onClick={() => void deleteBot(bot.id).then(() => selectBot(null))}
+                disabled={deleting}
+                onClick={() => void confirmDelete()}
               >
                 {translate('components.avatar.bots.delete', 'Delete bot')}
               </Button>
-              <Button size="xs" variant="ghost" onClick={() => setConfirmingDelete(false)}>
+              <Button
+                size="xs"
+                variant="ghost"
+                disabled={deleting}
+                onClick={() => {
+                  setDeleteError(null)
+                  setConfirmingDelete(false)
+                }}
+              >
                 {translate('components.avatar.bots.cancel', 'Cancel')}
               </Button>
             </div>

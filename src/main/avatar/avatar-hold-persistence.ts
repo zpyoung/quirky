@@ -33,6 +33,7 @@ export function createInboxStoreHoldPersistence(inbox: AvatarInboxStore): Avatar
     findByHoldKey: (holdKey, states) => inbox.findByHoldKey(holdKey, states),
     listByState: (states) => inbox.listByState(states),
     transition: (ids, from, change) => inbox.transition(ids, from, change),
+    deleteItems: (ids) => inbox.deleteItems(ids),
     lease: () => lease,
     saveLease: (next) => {
       lease = next
@@ -137,6 +138,16 @@ export class AvatarHeldItemsFile implements AvatarHoldPersistence, AvatarDeliver
     return changed
   }
 
+  deleteItems(ids: readonly string[]): void {
+    const current = this.state()
+    const next = { ...current, items: new Map(current.items), receipts: new Map(current.receipts) }
+    for (const id of ids) {
+      next.items.delete(id)
+    }
+    this.flush(next)
+    this.loaded = next
+  }
+
   lease(): AvatarPresenceLease | null {
     return this.state().lease
   }
@@ -201,8 +212,7 @@ export class AvatarHeldItemsFile implements AvatarHoldPersistence, AvatarDeliver
   }
 
   /** Drops resolved and settled items a week old, and receipts whose item is gone, then writes. */
-  private flush(): void {
-    const state = this.state()
+  private flush(state = this.state()): void {
     const cutoff = this.now() - AVATAR_RESOLVED_ITEM_RETENTION_MS
     for (const [id, item] of state.items) {
       if (PRUNABLE_STATES.includes(item.state) && item.updatedAt < cutoff) {

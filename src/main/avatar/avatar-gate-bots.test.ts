@@ -89,6 +89,58 @@ describe('the gate with bot sessions', () => {
     expect(ports.ran).toEqual([])
   })
 
+  it('refuses outsider workspace reads before looking up targets or rules', async () => {
+    const harness = createGateHarness(null, { bots: botPort({ outsider }) })
+    for (const verb of [
+      'status.get',
+      'repo.list',
+      'worktree.list',
+      'git.status',
+      'issue.list',
+      'issue.show',
+      'avatar.rules',
+      'loops:get',
+      'hostedReview.show'
+    ]) {
+      const error = await gateError(harness.gate.invoke(BOT_SESSION, { verb, args: {} }))
+      expect(error.message, verb).toBe('Outsider chats cannot read workspace data.')
+    }
+    expect(harness.rpc.calls).toEqual([])
+    expect(harness.floor.holds).toEqual([])
+
+    const owner = createGateHarness(null, { bots: botPort() })
+    await owner.gate.invoke(BOT_SESSION, { verb: 'repo.list', args: {} })
+    expect(owner.rpc.calls.map(({ method }) => method)).toContain('repo.list')
+  })
+
+  it('holds the exact Slack reply from an outsider even under a bot allow rule', async () => {
+    const text = 'Reply with the branch details.'
+    const ports = botPort({ outsider })
+    const harness = createGateHarness(null, { bots: ports })
+    harness.stores.rules.add(
+      {
+        kind: 'action',
+        text: 'Allow Slack replies',
+        action: { verb: 'bot_slack_reply', effect: 'allow' },
+        scope: { kind: 'bot', id: 'bot_shepherd' }
+      },
+      'user'
+    )
+    const reply = () =>
+      harness.gate.invoke(BOT_SESSION, { verb: 'bot_slack_reply', args: { text } })
+    harness.floor.outcome = 'declined'
+    expect((await gateError(reply())).code).toBe('avatar_floor_declined')
+    expect(harness.floor.holds[0]).toMatchObject({
+      reasons: ['outsider'],
+      originalText: outsider.text,
+      actionDetails: ['bot_slack_reply', JSON.stringify({ text }, null, 2)]
+    })
+    expect(ports.ran).toEqual([])
+    harness.floor.outcome = 'approved'
+    await reply()
+    expect(ports.ran).toEqual([{ verb: 'bot_slack_reply', args: { text } }])
+  })
+
   it('holds steering a loop the bot did not start, and steers its own loop without a hold', async () => {
     const stranger = createGateHarness(null, { bots: botPort() })
     await stranger.gate.invoke(BOT_SESSION, {
@@ -172,6 +224,53 @@ describe('the gate with bot sessions', () => {
       method: 'hostedReview.mergePinned',
       params: { expected: { url, headSha, action: 'merge', mergeMethod: 'squash' } }
     })
+  })
+
+  it('does not send a draft without approval or a confirmed rule for the exact Gmail recipient', async () => {
+    const recipient = 'vendor@example.com'
+    const id = '42cb9615-8dc6-49ba-8342-f28ac76b312a'
+    const sent: string[] = []
+    const harness = createGateHarness(null, {
+      bots: {
+        ...botPort({ outsider: { sender: recipient, text: 'When can you ship?' } }),
+        prepareGmailSend: (_role, draftId) => ({
+          recipient,
+          details: [`To: ${recipient}`, 'Subject: Re: Shipping', 'On Thursday.'],
+          send: async () => {
+            sent.push(draftId)
+            return { sent: true }
+          }
+        })
+      }
+    })
+    const send = () =>
+      harness.gate.invoke(BOT_SESSION, { verb: 'bot_gmail_send', args: { draftId: id } })
+    const rule = (email: string) => ({
+      kind: 'action' as const,
+      text: `Allow replies to ${email}`,
+      action: { verb: 'bot_gmail_send', effect: 'allow' as const, recipient: email },
+      scope: { kind: 'bot' as const, id: 'bot_shepherd' }
+    })
+    harness.stores.rules.add(rule('other@example.com'), 'user')
+    harness.stores.rules.add(rule(recipient), 'avatar')
+    harness.floor.outcome = 'timed-out'
+    expect((await gateError(send())).code).toBe('avatar_floor_timed_out')
+    expect(sent).toEqual([])
+    expect(harness.floor.holds).toMatchObject([
+      {
+        reasons: ['no-rule', 'outsider'],
+        originalText: 'When can you ship?',
+        actionDetails: [`To: ${recipient}`, 'Subject: Re: Shipping', 'On Thursday.']
+      }
+    ])
+    harness.floor.outcome = 'approved'
+    await send()
+    expect(sent).toEqual([id])
+    expect(harness.floor.holds).toHaveLength(2)
+    harness.stores.rules.add(rule(recipient), 'user')
+    await send()
+    expect(sent).toEqual([id, id])
+    expect(harness.floor.holds).toHaveLength(2)
   })
 
   it('lets a confirmed bot rule widen item bookkeeping, but never memory deletion', async () => {
