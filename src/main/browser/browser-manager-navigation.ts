@@ -297,9 +297,10 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
       this.attachGuestPolicies(contents, owner)
       return true
     })
+    const opened = Boolean(options.webContents || options.nativeWindow || options.loadInitialUrl)
     this.forwardOrQueuePopupEvent(openerGuest.id, {
       origin: safeOrigin(targetUrl),
-      action: options.webContents || options.nativeWindow ? 'opened-in-quirky' : 'blocked'
+      action: opened ? 'opened-in-quirky' : 'blocked'
     })
     // Why: match Electron's child-window lifecycle so closing the owning tab doesn't orphan session-bearing popups.
     const closePopupWithOpener = (): void => popup.close()
