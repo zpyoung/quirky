@@ -21,6 +21,7 @@ import {
   superviseForegroundServe
 } from './serve-update-supervisor'
 import { RuntimeClientError } from './types'
+import { BACKGROUND_OPEN_ARG } from '../../shared/background-open-argv'
 import {
   getExecutableAppArgs,
   resolveAppRoot,
@@ -72,7 +73,7 @@ export function launchQuirkyApp(): void {
   const overrideExecutable = process.env.QUIRKY_APP_EXECUTABLE
   if (typeof overrideExecutable === 'string' && overrideExecutable.trim().length > 0) {
     const pinned = pinLaunchUserDataPath(
-      getExecutableAppArgs(overrideExecutable),
+      [...getExecutableAppArgs(overrideExecutable), BACKGROUND_OPEN_ARG],
       stripElectronRunAsNode(process.env),
       userDataPath
     )
@@ -98,7 +99,7 @@ export function launchQuirkyApp(): void {
     }
 
     const pinned = pinLaunchUserDataPath(
-      getExecutableAppArgs(process.execPath),
+      [...getExecutableAppArgs(process.execPath), BACKGROUND_OPEN_ARG],
       stripElectronRunAsNode(process.env),
       userDataPath
     )

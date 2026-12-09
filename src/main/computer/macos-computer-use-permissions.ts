@@ -30,9 +30,10 @@ let setupGeneration = 0
 let resetInProgress: Promise<unknown> | null = null
 
 export function openComputerUsePermissions(
-  permissionId?: ComputerUsePermissionId
+  permissionId?: ComputerUsePermissionId,
+  options: { skipGranted?: boolean } = {}
 ): Promise<ComputerUsePermissionSetupResult> {
-  return openComputerUsePermissionsAsync(permissionId, ++setupRequestSeq, setupGeneration)
+  return openComputerUsePermissionsAsync(permissionId, options, ++setupRequestSeq, setupGeneration)
 }
 
 function cancelPendingSetupLaunches(): void {
@@ -123,6 +124,7 @@ function launchSetupHelper(request: SetupLaunchRequest): void {
 
 async function openComputerUsePermissionsAsync(
   permissionId: ComputerUsePermissionId | undefined,
+  { skipGranted }: { skipGranted?: boolean },
   seq: number,
   generation: number
 ): Promise<ComputerUsePermissionSetupResult> {
@@ -162,7 +164,13 @@ async function openComputerUsePermissionsAsync(
     )
   }
 
-  if (!permissionId && !nextStep) {
+  const alreadyGranted = permissionId
+    ? skipGranted === true &&
+      status.permissions.some(
+        (permission) => permission.id === permissionId && permission.status === 'granted'
+      )
+    : !nextStep
+  if (alreadyGranted) {
     return {
       platform: process.platform,
       helperAppPath,

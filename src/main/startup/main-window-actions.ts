@@ -24,18 +24,19 @@ import {
   type RendererRecoveryPromptFailure
 } from '../window/renderer-recovery-prompt'
 import { probeRendererLaunchCapacity } from '../window/renderer-launch-failure-probe'
+import type { MainWindowOpenOptions } from '../window/main-window-contracts'
+import type { DesktopActivationRequest } from './serve-desktop-activation'
 
 // The window module injects this callback to avoid a cycle between actions and lifecycle code.
-let openWindow: (options?: { revealOnDidFinishLoad?: boolean }) => BrowserWindow
-export function setMainWindowOpener(
-  opener: (options?: { revealOnDidFinishLoad?: boolean }) => BrowserWindow
-): void {
+let openWindow: (options?: MainWindowOpenOptions) => BrowserWindow
+export function setMainWindowOpener(opener: (options?: MainWindowOpenOptions) => BrowserWindow): void {
   openWindow = opener
 }
 
-export function focusExistingWindow(): void {
+export function focusExistingWindow(request: DesktopActivationRequest = {}): void {
   focusExistingMainWindow({
     app,
+    background: request.background === true,
     getWindow: () => state.mainWindow,
     openWindow,
     // Why: a 20s blank launch invites a second double-click, and the repair is rewriting

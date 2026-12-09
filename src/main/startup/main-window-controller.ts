@@ -1,5 +1,7 @@
 import { app, type BrowserWindow } from 'electron'
 import { createMainWindow, loadMainWindow } from '../window/createMainWindow'
+import type { MainWindowOpenOptions } from '../window/main-window-contracts'
+import { argvRequestsBackgroundOpen } from '../../shared/background-open-argv'
 import {
   recordCrashBreadcrumb,
   recordCoalescedCrashBreadcrumb
@@ -34,8 +36,12 @@ import { recordRendererLaunchFailureProbe } from '../window/renderer-launch-fail
 const TRAY_CREATE_FALLBACK_MS = 12_000
 const AGENT_STATE_CRASH_BREADCRUMB_MIN_INTERVAL_MS = 30_000
 
-export function openMainWindow(options: { revealOnDidFinishLoad?: boolean } = {}): BrowserWindow {
+export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWindow {
   logStartupMilestone('open-main-window-start')
+  // The launch's first window honours the background request `quirky open` put on its argv.
+  const revealInBackground =
+    options.revealInBackground ??
+    (!state.hasOpenedMainWindow && argvRequestsBackgroundOpen(process.argv))
   const { store, keybindings } = requireMainWindowServices({
     store: state.store,
     runtime: state.runtime,
@@ -103,6 +109,8 @@ export function openMainWindow(options: { revealOnDidFinishLoad?: boolean } = {}
     },
     deferLoad: true,
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
+    revealInBackground,
+    revealInBackground,
     title: state.devInstanceIdentity?.name ?? app.name,
     getKeybindings: () => keybindings.getOverrides(),
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
@@ -152,6 +160,7 @@ export function openMainWindow(options: { revealOnDidFinishLoad?: boolean } = {}
       recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
   })
   state.mainWindow = window
+  state.hasOpenedMainWindow = true
   window.on('show', resumeSyntheticTitleSpinnerTimer)
   window.on('restore', resumeSyntheticTitleSpinnerTimer)
   window.on('hide', stopSyntheticTitleSpinnerTimer)

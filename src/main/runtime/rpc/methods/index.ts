@@ -1,4 +1,5 @@
 import { STATUS_METHODS } from './status'
+import { DESKTOP_WINDOW_METHODS } from './desktop-window'
 import { SIDEBAR_INPUT_METHODS } from './sidebar-inputs'
 import { QUIRKYD_TERMINAL_CENSUS_METHODS } from './quirkyd-terminal-census'
 import { QUIRKYD_MIGRATION_METHODS } from './quirkyd-migration'
@@ -92,6 +93,7 @@ import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-inputs
 // auditing the security boundary or wiring new CLI commands.
 export const ALL_RPC_METHODS = [
   ...STATUS_METHODS,
+  ...DESKTOP_WINDOW_METHODS,
   ...QUIRKYD_TERMINAL_CENSUS_METHODS,
   ...QUIRKYD_MIGRATION_METHODS,
   ...AI_VAULT_METHODS,
