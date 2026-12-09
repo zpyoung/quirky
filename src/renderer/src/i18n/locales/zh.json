@@ -8183,6 +8183,7 @@
           "localLink": "仅本地链接",
           "localLinkHelp": "此链接仅在运行于此计算机上的浏览器或 Quirky 客户端中有效。",
           "noExternalAddress": "未找到其他设备的地址。将此计算机连接到 LAN 或 Tailscale，刷新，或选择“自定义地址”。",
+          "interfaceDisconnected": "{{address}} 已断开连接。请重新连接并刷新，或选择其他地址来创建链接。",
           "staleAddress": "连接地址已更改。为 {{address}} 生成新链接。",
           "customInvalid": "请输入有效的主机、主机:端口、IPv6 地址或 ws(s):// URL。",
           "thisComputer": "此电脑",

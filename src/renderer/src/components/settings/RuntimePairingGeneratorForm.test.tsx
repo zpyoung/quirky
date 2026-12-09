@@ -21,6 +21,7 @@ function renderForm(
         intent={intent}
         loopbackAddress="127.0.0.1"
         networkInterfaces={[{ name: 'tailscale0', address: '100.76.32.125' }]}
+        disconnectedInterface={null}
         selectedAddress={selectedAddress}
         refreshingNetworkInterfaces={false}
         isGeneratingPairing={false}

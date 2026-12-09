@@ -8193,6 +8193,7 @@
           "localLink": "Enlace solo local",
           "localLinkHelp": "Este enlace solo funciona en un navegador o cliente Quirky que se ejecute en este equipo.",
           "noExternalAddress": "No se encontró una dirección para otro dispositivo. Conecta este equipo a una LAN o a Tailscale, actualiza o elige Dirección personalizada.",
+          "interfaceDisconnected": "{{address}} está desconectada. Vuelve a conectarla y actualiza, o elige otra dirección para crear un enlace.",
           "staleAddress": "La dirección de conexión cambió. Genera un enlace nuevo para {{address}}.",
           "customInvalid": "Introduce un host, host:puerto, dirección IPv6 o URL ws(s):// válidos.",
           "thisComputer": "Este equipo",

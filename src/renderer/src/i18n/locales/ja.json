@@ -8220,6 +8220,7 @@
           "localLink": "ローカル専用リンク",
           "localLinkHelp": "このリンクは、このコンピュータで実行中のブラウザまたは Quirky クライアントでのみ使えます。",
           "noExternalAddress": "別のデバイス用のアドレスが見つかりません。このコンピュータを LAN または Tailscale に接続して更新するか、カスタムアドレスを選んでください。",
+          "interfaceDisconnected": "{{address}} は切断されています。再接続して更新するか、別のアドレスを選んでリンクを作成してください。",
           "staleAddress": "接続アドレスが変更されました。{{address}} 用の新規リンクを生成してください。",
           "customInvalid": "有効なホスト、ホスト:ポート、IPv6 アドレス、または ws(s):// URL を入力してください。",
           "thisComputer": "このコンピューター",

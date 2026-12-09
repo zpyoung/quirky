@@ -8344,6 +8344,7 @@
           "localLink": "Lien local uniquement",
           "localLinkHelp": "Ce lien ne fonctionne que dans un navigateur ou un client Quirky exécuté sur cet ordinateur.",
           "noExternalAddress": "Aucune adresse pour un autre appareil n'a été trouvée. Connectez cet ordinateur à un LAN ou à Tailscale, actualisez, ou choisissez « Adresse personnalisée ».",
+          "interfaceDisconnected": "{{address}} est déconnectée. Reconnectez-la et actualisez, ou choisissez une autre adresse pour créer un lien.",
           "staleAddress": "L'adresse de connexion a changé. Générez un nouveau lien pour {{address}}.",
           "customInvalid": "Saisissez un hôte, un hôte:port, une adresse IPv6 ou une URL ws(s):// valide.",
           "thisComputer": "Cet ordinateur",
