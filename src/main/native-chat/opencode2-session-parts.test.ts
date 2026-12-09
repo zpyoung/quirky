@@ -31,7 +31,7 @@ afterEach(async () => {
 })
 
 /** One conversation as OpenCode 2.3 (parts inline) or 2.4+ (parts in session_part) stores it. */
-async function writeSession(shape: '2.3' | '2.4'): Promise<string> {
+async function writeSession(storageVersion: '2.3' | '2.4'): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'opencode2-parts-'))
   roots.push(root)
   const path = join(root, 'opencode.db')
@@ -61,10 +61,10 @@ async function writeSession(shape: '2.3' | '2.4'): Promise<string> {
     3,
     3,
     3,
-    JSON.stringify({ content: shape === '2.3' ? PARTS : [] })
+    JSON.stringify({ content: storageVersion === '2.3' ? PARTS : [] })
   )
   message.run('msg_i', SESSION, 'idle', 4, 4, 4, JSON.stringify({ outcome: 'succeeded' }))
-  if (shape === '2.4') {
+  if (storageVersion === '2.4') {
     db.exec(`CREATE TABLE session_part (message_id TEXT NOT NULL, session_id TEXT NOT NULL,
       ordinal INTEGER NOT NULL, type TEXT NOT NULL, call_id TEXT, time_created INTEGER NOT NULL,
       time_updated INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (message_id, ordinal))`)
@@ -123,10 +123,10 @@ it('reads 2.4 session_part rows exactly as 2.3 inline parts, and never shows sys
   expect(readPage(await writeSession('2.4'))).toEqual(EXPECTED_PAGE)
 })
 
-it('gives Session History the same assistant text from both shapes', async () => {
-  for (const shape of ['2.3', '2.4'] as const) {
+it('gives Session History the same assistant text from both storage versions', async () => {
+  for (const storageVersion of ['2.3', '2.4'] as const) {
     const { messages } = await captureOpenCode2SqliteSession({
-      dbPath: await writeSession(shape),
+      dbPath: await writeSession(storageVersion),
       sessionId: SESSION,
       platform: 'darwin'
     })
