@@ -2,6 +2,7 @@ import type { SettingsSearchEntry } from './settings-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from './settings-search-keywords'
 import { getBrowserUserAgentSearchEntry } from './browser-user-agent-search'
+import { getBrowserProfileScopeSearchEntry } from './browser-profile-scope-search'
 import {
   getBrowserLinkRoutingDescription,
   getLinkRoutingBackgroundSearchEntry,
@@ -298,6 +299,7 @@ export function getBrowserPaneSearchEntries(
       ]
     },
     getBrowserUserAgentSearchEntry(),
-    getLinkRoutingBackgroundSearchEntry()
+    getLinkRoutingBackgroundSearchEntry(),
+    getBrowserProfileScopeSearchEntry()
   ]
 }

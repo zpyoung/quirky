@@ -221,7 +221,8 @@ class BrowserSessionRegistry {
 
   async createProfile(
     scope: BrowserSessionProfileScope,
-    label: string
+    label: string,
+    owner?: BrowserSessionProfile['owner']
   ): Promise<BrowserSessionProfile | null> {
     // Why: the registry is also an IPC boundary, so runtime types alone cannot keep invalid values out of persisted metadata.
     if (scope !== 'isolated' && scope !== 'imported') {
@@ -235,7 +236,8 @@ class BrowserSessionRegistry {
       scope,
       partition,
       label,
-      source: null
+      source: null,
+      owner
     }
     try {
       await installBrowserSessionPartitionPolicies(profile)
