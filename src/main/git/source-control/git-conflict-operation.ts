@@ -14,28 +14,19 @@ export async function detectConflictOperation(
   options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
 ): Promise<GitConflictOperation> {
   const gitDir = await resolveGitDir(worktreePath, options)
-  const mergeHead = path.join(gitDir, 'MERGE_HEAD')
-  const cherryPickHead = path.join(gitDir, 'CHERRY_PICK_HEAD')
-  const rebaseMergeDir = path.join(gitDir, 'rebase-merge')
-  const rebaseApplyDir = path.join(gitDir, 'rebase-apply')
-
-  // Why async and concurrent: this runs on every status poll, and on a WSL/UNC git dir each
-  // probe is a 9p round trip — four of them synchronously blocked the Electron main thread.
-  const [hasMergeHead, hasCherryPickHead, hasRebaseMergeDir, hasRebaseApplyDir] = await Promise.all(
-    [mergeHead, cherryPickHead, rebaseMergeDir, rebaseApplyDir].map(pathExists)
+  const markers = [
+    ['rebase', 'rebase-merge'],
+    ['rebase', 'rebase-apply'],
+    ['merge', 'MERGE_HEAD'],
+    ['cherry-pick', 'CHERRY_PICK_HEAD'],
+    ['revert', 'REVERT_HEAD'],
+    ['sequencer', 'sequencer'],
+    ['bisect', 'BISECT_START']
+  ] as const
+  const present = await Promise.all(
+    markers.map(([, marker]) => pathExists(path.join(gitDir, marker)))
   )
-  const hasRebaseDir = hasRebaseMergeDir || hasRebaseApplyDir
-
-  if (hasMergeHead) {
-    return 'merge'
-  }
-  if (hasRebaseDir) {
-    return 'rebase'
-  }
-  if (hasCherryPickHead) {
-    return 'cherry-pick'
-  }
-  return 'unknown'
+  return markers.find((_, index) => present[index])?.[0] ?? 'unknown'
 }
 
 /** Mirrors existsSync: any failure to reach the path reads as absent, never as a throw. */

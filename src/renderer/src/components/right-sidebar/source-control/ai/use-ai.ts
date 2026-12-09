@@ -57,7 +57,7 @@ export function useSourceControlAi({
   openSettingsPage,
   getStoreState = useAppStore.getState
 }: SourceControlAiControllerParams) {
-  const [resolveConflictsComposerOpen, setResolveConflictsComposerOpen] = useState(false)
+  const [resolveConflictsTarget, setResolveConflictsTarget] = useState<string | null>(null)
   const [commitGenerationDialogOpen, setCommitGenerationDialogOpen] = useState(false)
   const [pullRequestGenerationDialogOpen, setPullRequestGenerationDialogOpen] = useState(false)
 
@@ -157,11 +157,26 @@ export function useSourceControlAi({
       }),
     [conflictOperation, unresolvedConflicts, worktreePath]
   )
+  const recoveryTarget =
+    activeWorktreeId && (conflictOperation !== 'unknown' || unresolvedConflicts.length > 0)
+      ? JSON.stringify([
+          sourceControlAiDiscoveryHostKey,
+          activeWorktreeId,
+          worktreePath,
+          conflictOperation
+        ])
+      : null
+  if (resolveConflictsTarget !== null && resolveConflictsTarget !== recoveryTarget) {
+    setResolveConflictsTarget(null)
+  }
+  const resolveConflictsComposerOpen =
+    recoveryTarget !== null && recoveryTarget === resolveConflictsTarget
+  const setResolveConflictsComposerOpen = useCallback(
+    (open: boolean) => setResolveConflictsTarget(open ? recoveryTarget : null),
+    [recoveryTarget]
+  )
   const handleResolveConflictsWithAI = useCallback((): void => {
-    if (!activeWorktreeId) {
-      return
-    }
-    if (unresolvedConflicts.length === 0) {
+    if (!recoveryTarget) {
       toast.message(
         translate(
           'auto.components.right.sidebar.use.source.control.ai.cfafa92509',
@@ -171,7 +186,7 @@ export function useSourceControlAi({
       return
     }
     setResolveConflictsComposerOpen(true)
-  }, [activeWorktreeId, unresolvedConflicts.length])
+  }, [recoveryTarget, setResolveConflictsComposerOpen])
 
   const {
     isLaunchingCommitFailureAgent,

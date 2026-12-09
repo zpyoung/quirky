@@ -120,7 +120,36 @@ export function buildGitHistoryViewModels(
   addOutgoingChanges?: boolean,
   mergeBase?: string
 ): GitHistoryItemViewModel[] {
-  let colorIndex = -1
+  const { rows } = appendGitHistoryViewModels(
+    historyItems,
+    { colorIndex: -1, frontier: [] },
+    colorMap,
+    currentRef,
+    remoteRef,
+    baseRef
+  )
+  addIncomingOutgoingChangesHistoryItems(
+    rows,
+    currentRef,
+    remoteRef,
+    addIncomingChanges,
+    addOutgoingChanges,
+    mergeBase
+  )
+  return rows
+}
+
+export type GitHistoryGraphFrontier = { colorIndex: number; frontier: GitHistoryGraphNode[] }
+
+export function appendGitHistoryViewModels(
+  historyItems: GitHistoryItem[],
+  previous: GitHistoryGraphFrontier,
+  colorMap: Map<string, GitHistoryGraphColorId | undefined>,
+  currentRef?: GitHistoryItemRef,
+  remoteRef?: GitHistoryItemRef,
+  baseRef?: GitHistoryItemRef
+): { rows: GitHistoryItemViewModel[]; next: GitHistoryGraphFrontier } {
+  let colorIndex = previous.colorIndex
   const viewModels: GitHistoryItemViewModel[] = []
   let historyItemsById: Map<string, GitHistoryItem> | undefined
 
@@ -128,7 +157,7 @@ export function buildGitHistoryViewModels(
     const historyItemId = historyItem.id
     const firstParentId = historyItem.parentIds[0]
     const kind = historyItemId === currentRef?.revision ? 'HEAD' : 'node'
-    const inputSwimlanes = (viewModels.at(-1)?.outputSwimlanes ?? []).map(cloneNode)
+    const inputSwimlanes = viewModels.at(-1)?.outputSwimlanes ?? previous.frontier
     const outputSwimlanes: GitHistoryGraphNode[] = []
     let firstParentAdded = false
 
@@ -200,16 +229,10 @@ export function buildGitHistoryViewModels(
     })
   }
 
-  addIncomingOutgoingChangesHistoryItems(
-    viewModels,
-    currentRef,
-    remoteRef,
-    addIncomingChanges,
-    addOutgoingChanges,
-    mergeBase
-  )
-
-  return viewModels
+  return {
+    rows: viewModels,
+    next: { colorIndex, frontier: viewModels.at(-1)?.outputSwimlanes ?? previous.frontier }
+  }
 }
 
 export function getGitHistoryItemColor(viewModel: GitHistoryItemViewModel): GitHistoryGraphColorId {

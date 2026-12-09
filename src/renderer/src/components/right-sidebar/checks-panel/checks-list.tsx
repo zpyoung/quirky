@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
+import { ReviewLoading } from '../../pull-request-page/presentation/review-loading'
 import { CHECK_COLOR, CHECK_ICON } from './check-presentation'
 import { CheckRunDetails } from './check-run-details'
 import { CheckRunTime } from './check-run-time'
@@ -121,9 +122,7 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
       {pipelineCheck && checks.length === 0 && !checksError ? null : checksLoading &&
         checks.length === 0 &&
         !pipelineCheck ? (
-        <div className="flex items-center justify-center py-8">
-          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-        </div>
+        <ReviewLoading section="checks" />
       ) : checks.length === 0 && checksError ? (
         <div role="alert" className="px-4 py-8 text-[11px] break-words text-destructive">
           {checksError}

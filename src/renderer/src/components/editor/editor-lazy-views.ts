@@ -5,6 +5,7 @@ import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 export const MonacoEditor = lazy(() => import('./MonacoEditor'))
 export const DiffViewer = lazy(() => import('./DiffViewer'))
 export const CombinedDiffViewer = lazy(() => import('./combined-diff/CombinedDiffViewer'))
+export const GitGraphTab = lazy(() => import('./git-graph/git-graph-tab'))
 export const RichMarkdownEditor = lazy(() => import('./RichMarkdownEditor'), {
   reloadKey: 'rich-markdown-editor'
 })
