@@ -108,7 +108,10 @@ describe('detectConflictOperation', () => {
     ['MERGE_HEAD', 'merge'],
     ['rebase-merge', 'rebase'],
     ['rebase-apply', 'rebase'],
-    ['CHERRY_PICK_HEAD', 'cherry-pick']
+    ['CHERRY_PICK_HEAD', 'cherry-pick'],
+    ['REVERT_HEAD', 'revert'],
+    ['BISECT_START', 'bisect'],
+    ['sequencer', 'sequencer']
   ])('reports %s as %s', async (marker, expected) => {
     readFileMock.mockResolvedValue('gitdir: /repo/.git/worktrees/feature\n')
     accessMock.mockImplementation(async (target: string) => {
@@ -121,8 +124,7 @@ describe('detectConflictOperation', () => {
     await expect(detectConflictOperation('/repo')).resolves.toBe(expected)
   })
 
-  // The four markers are independent, so serializing them costs four round trips
-  // on a UNC git dir for something one wave answers.
+  // Keep marker probes in a single wave for remote metadata directories.
   it('probes every marker concurrently', async () => {
     readFileMock.mockResolvedValue('gitdir: /repo/.git/worktrees/feature\n')
     let concurrent = 0
@@ -137,8 +139,8 @@ describe('detectConflictOperation', () => {
 
     await detectConflictOperation('/repo')
 
-    expect(accessMock).toHaveBeenCalledTimes(4)
-    expect(peakConcurrent).toBe(4)
+    expect(accessMock).toHaveBeenCalledTimes(7)
+    expect(peakConcurrent).toBe(7)
   })
 
   it('reads as unknown when the git dir cannot be reached at all', async () => {
@@ -162,7 +164,7 @@ describe('detectConflictOperation', () => {
       for (const [target] of accessMock.mock.calls) {
         expect(target).toContain(String.raw`C:\Users\me\repo\.git\worktrees\feature`)
       }
-      expect(accessMock).toHaveBeenCalledTimes(4)
+      expect(accessMock).toHaveBeenCalledTimes(7)
     } finally {
       platformSpy.mockRestore()
     }
@@ -201,7 +203,7 @@ describe('detectConflictOperation', () => {
       for (const [target] of accessMock.mock.calls) {
         expect(target).toContain(String.raw`\\wsl.localhost\Ubuntu\home\me\repo\feature`)
       }
-      expect(accessMock).toHaveBeenCalledTimes(4)
+      expect(accessMock).toHaveBeenCalledTimes(7)
     } finally {
       platformSpy.mockRestore()
     }
@@ -219,7 +221,7 @@ describe('detectConflictOperation', () => {
       for (const [target] of accessMock.mock.calls) {
         expect(target).toContain(String.raw`C:\Users\me\repo\.git\worktrees\feature`)
       }
-      expect(accessMock).toHaveBeenCalledTimes(4)
+      expect(accessMock).toHaveBeenCalledTimes(7)
     } finally {
       platformSpy.mockRestore()
     }

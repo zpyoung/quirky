@@ -2,6 +2,7 @@ import React from 'react'
 import type { GitConflictOperation } from '../../../../shared/git-status-types'
 import type { CheckStatus } from '../../../../shared/github/pull-request-types'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
+import { translate } from '@/i18n/i18n'
 
 // ── Pure helper functions ────────────────────────────────────────────
 
@@ -22,10 +23,23 @@ export function checksLabel(status: CheckStatus): string {
   }
 }
 
-export const CONFLICT_OPERATION_LABELS: Record<Exclude<GitConflictOperation, 'unknown'>, string> = {
-  merge: 'Merging',
-  rebase: 'Rebasing',
-  'cherry-pick': 'Cherry-picking'
+export function conflictOperationBadge(
+  operation: Exclude<GitConflictOperation, 'unknown'>
+): string {
+  switch (operation) {
+    case 'merge':
+      return translate('scmPaused.merging', 'Merging')
+    case 'rebase':
+      return translate('scmPaused.rebasing', 'Rebasing')
+    case 'cherry-pick':
+      return translate('scmPaused.cherryPicking', 'Cherry-picking')
+    case 'revert':
+      return translate('scmPaused.reverting', 'Reverting')
+    case 'bisect':
+      return translate('scmPaused.bisectInProgress', 'Bisect in progress')
+    case 'sequencer':
+      return translate('scmPaused.sequencerInProgress', 'Git sequence in progress')
+  }
 }
 
 // ── Stable empty arrays for tabs fallback ────────────────────────────

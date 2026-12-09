@@ -3,8 +3,11 @@ import { requireGitOwnerTarget } from '../../worktree-git-owner-target'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
-import { getConnectionId } from '@/lib/connection-context'
-import { abortRuntimeGitMerge, abortRuntimeGitRebase } from '@/runtime/runtime-git-sync-client'
+import {
+  confirmAndAbortPausedOperation,
+  pausedOperationErrorMessage
+} from './paused-operation-client'
+import { pausedAbortConfirmation } from './paused-operation-copy'
 import type { GitConflictOperation } from '../../../../../../shared/git-status-types'
 import type { AbortConflictOperation } from '../listing/operation-target'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
@@ -52,44 +55,20 @@ export function useSourceControlConflictAbort({
       }
 
       const isRebase = requestedOperation === 'rebase'
-      const label = isRebase ? 'rebase' : 'merge'
-      const title = isRebase ? 'Abort rebase?' : 'Abort merge?'
-      const description = isRebase
-        ? 'This cancels the rebase in progress and can discard conflict resolutions made during this rebase.'
-        : 'This cancels the merge in progress and can discard conflict resolutions made during this merge.'
-      const confirmed = await confirmAction({
-        title,
-        description,
-        confirmLabel: `Abort ${label}`,
-        confirmVariant: 'destructive'
-      })
-      if (!confirmed) {
-        return
-      }
-
-      const connectionId = getConnectionId(activeWorktreeId) ?? undefined
       setAbortOperationInFlightByWorktree((prev) => ({ ...prev, [activeWorktreeId]: true }))
       setRemoteActionErrors((prev) => ({ ...prev, [activeWorktreeId]: null }))
       try {
-        const context = {
-          // Why: route the abort by the repo OWNER host, not the focused runtime.
-          target: requireGitOwnerTarget(activeRepoTarget),
-          worktreeId: activeWorktreeId,
-          worktreePath,
-          connectionId
-        }
-        const abortGitOperation = isRebase ? abortRuntimeGitRebase : abortRuntimeGitMerge
-        await abortGitOperation(context)
-      } catch (error) {
-        const message = error instanceof Error ? error.message : `Failed to abort ${label}`
-        toast.error(
-          translate(
-            'auto.components.right.sidebar.SourceControl.f99560ab29',
-            'Abort {{value0}} failed',
-            { value0: label }
-          ),
-          { description: message }
+        await confirmAndAbortPausedOperation(
+          requireGitOwnerTarget(activeRepoTarget),
+          activeWorktreeId,
+          requestedOperation,
+          (legacy) => confirmAction(pausedAbortConfirmation(requestedOperation, legacy))
         )
+      } catch (error) {
+        const message = pausedOperationErrorMessage(error)
+        toast.error(translate('scmPaused.actionFailed', 'Git action failed'), {
+          description: message
+        })
         setRemoteActionErrors((prev) => ({
           ...prev,
           [activeWorktreeId]: {

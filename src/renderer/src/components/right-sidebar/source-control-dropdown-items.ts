@@ -6,6 +6,7 @@ import { deriveDropdownActionContext } from './source-control-dropdown-action-co
 import { buildCommitDropdownItems } from './source-control-dropdown-commit-items'
 import { buildRemoteDropdownItems } from './source-control-dropdown-remote-items'
 import { buildHostedReviewDropdownItems } from './source-control-dropdown-review-items'
+import { pausedOperationCopy } from './source-control/sync/paused-operation-copy'
 
 /**
  * Resolve the chevron dropdown items. Every row is always rendered — disabled with a
@@ -37,13 +38,15 @@ export function resolveDropdownItems(inputs: DropdownActionInputs): DropdownEntr
   ]
   if (conflictOperation === 'merge' || conflictOperation === 'rebase') {
     const isRebase = conflictOperation === 'rebase'
-    const label = isRebase ? 'Abort rebase' : 'Abort merge'
+    const { abortLabel } = pausedOperationCopy(conflictOperation)
     entries.push(
       { kind: 'separator', id: 'before-abort' },
       {
         kind: isRebase ? 'abort_rebase' : 'abort_merge',
-        label,
-        title: globalBusy ? 'Operation in progress…' : `Abort the ${conflictOperation} in progress`,
+        label: abortLabel,
+        title: globalBusy
+          ? translate('scmPaused.actionBusy', 'Operation in progress…')
+          : abortLabel,
         disabled: globalBusy,
         variant: 'destructive'
       }

@@ -22,6 +22,7 @@ import { NativeChatResumeStatusSegment } from './NativeChatResumeStatusSegment'
 import { AvatarStatusSegment } from '../avatar/AvatarStatusSegment'
 import { CaffeinateStatusSegment } from './CaffeinateStatusSegment'
 import { RemoteServerUpdateStatusSegment } from './RemoteServerUpdateStatusSegment'
+import { GitBlameStatusSegment } from './GitBlameStatusSegment'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/lib/floating-terminal'
 import { FloatingTerminalIconContextMenu } from '@/components/floating-terminal/FloatingTerminalIconContextMenu'
 import { ClaudeSwitcherMenu } from './ClaudeSwitcherMenu'
@@ -303,6 +304,7 @@ export function StatusBarSurface({
           <NativeChatResumeStatusSegment iconOnly={segmentsIconOnly} />
           <AvatarStatusSegment iconOnly={segmentsIconOnly} />
           <UpdateStatusSegment compact={compact} iconOnly={segmentsIconOnly} />
+          <GitBlameStatusSegment iconOnly={segmentsIconOnly} />
           <React.Suspense fallback={null}>
             {petEnabled ? <PetStatusSegment /> : null}
             {showResourceUsage ? (

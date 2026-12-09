@@ -50,8 +50,7 @@ export function useRightSidebarActivityItems({
   const checksShortcut = useShortcutLabel('sidebar.checks.toggle')
   const portsShortcut = useShortcutLabel('sidebar.ports.toggle')
   const activeWorktreeId = useAppStore((s) => (rightSidebarOpen ? s.activeWorktreeId : null))
-  // Why: source control and checks are meaningless for non-git folders.
-  // Hide those tabs so the activity bar only shows relevant actions.
+  // Plain folder projects have no Git, but a folder workspace can aggregate many repos.
   const activeWorktree = useAppStore((s) =>
     activeWorktreeId ? (s.getKnownWorktreeById(activeWorktreeId) ?? null) : null
   )
@@ -151,7 +150,7 @@ export function useRightSidebarActivityItems({
         title: translate('auto.components.right.sidebar.index.0314901467', 'Source Control'),
         shortcut: sourceControlShortcut === 'Unassigned' ? '' : sourceControlShortcut,
         ...sourceControlDirtyItemOverride,
-        gitOnly: true
+        gitOnly: !isFolderWorkspace
       },
       {
         id: 'checks',
@@ -183,6 +182,7 @@ export function useRightSidebarActivityItems({
       checksShortcut,
       explorerShortcut,
       issuesTriageCount,
+      isFolderWorkspace,
       needsYouActivityItems,
       pluginPanelErrors,
       visiblePluginPanels,

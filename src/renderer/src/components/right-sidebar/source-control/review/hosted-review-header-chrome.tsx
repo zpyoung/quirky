@@ -2,14 +2,14 @@ import React from 'react'
 import { GitMerge, GitPullRequestClosed, GitPullRequestDraft } from 'lucide-react'
 import type { HostedReviewInfo } from '../../../../../../shared/hosted-review'
 import { cn } from '@/lib/utils'
-import { PullRequestIcon } from '../../checks-panel/check-presentation'
+import { CHECK_COLOR, PullRequestIcon } from '../../checks-panel/check-presentation'
 
 function hostedReviewStateClass(review: HostedReviewInfo): string {
   if (review.state === 'merged') {
     return 'text-purple-500/80'
   }
   if (review.state === 'open') {
-    return 'text-emerald-500/80'
+    return CHECK_COLOR[review.status] ?? 'text-muted-foreground'
   }
   if (review.state === 'closed') {
     return 'text-muted-foreground/60'

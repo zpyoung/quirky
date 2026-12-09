@@ -159,9 +159,8 @@ export function GitHistoryGraphSvg({
   return (
     <svg
       aria-hidden="true"
-      className="shrink-0 overflow-visible"
-      width={width}
-      height={SWIMLANE_HEIGHT}
+      className="size-auto shrink-0 overflow-visible"
+      style={{ width, height: SWIMLANE_HEIGHT }}
       viewBox={`0 0 ${width} ${SWIMLANE_HEIGHT}`}
     >
       {paths}

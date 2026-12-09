@@ -266,6 +266,19 @@ export const getStatusBarToggles = createLocalizedCatalog(
         'settings.appearance.statusBar.portsToggleDescription',
         'Show live workspace ports. Click it for workspace-scoped ports and external listeners.'
       )
+    },
+    {
+      id: 'git-blame',
+      title: translate('editor.gitBlame.statusTitle', 'Git blame'),
+      description: translate(
+        'editor.gitBlame.statusDescription',
+        'Show who last changed the cursor line in the status bar.'
+      ),
+      keywords: ['git', 'blame', 'author', 'commit'],
+      toggleDescription: translate(
+        'editor.gitBlame.statusDescription',
+        'Show who last changed the cursor line in the status bar.'
+      )
     }
   ]
 )
