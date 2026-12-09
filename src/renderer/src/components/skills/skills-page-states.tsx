@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { SKILLS_PAGE_COLUMN } from './skills-page-column'
+import { RailPageError, RailPageNotice } from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 
 const SKELETON_ROWS = [0, 1, 2, 3, 4, 5, 6, 7]
 
@@ -80,6 +82,19 @@ export function SkillsScanErrorBand({
   disabled: boolean
   onRetry: () => void
 }): React.JSX.Element {
+  const railPage = useRailPageMode()
+  if (railPage) {
+    const title = translate('auto.components.skills.SkillsPage.ea72d6185b', 'Could not scan skills')
+    return (
+      <RailPageNotice>
+        <RailPageError
+          message={detail ? `${title}\n${detail}` : title}
+          onRetry={onRetry}
+          busy={disabled}
+        />
+      </RailPageNotice>
+    )
+  }
   return (
     <div className="border-b border-destructive/30 bg-destructive/10">
       <div

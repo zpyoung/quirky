@@ -31,6 +31,7 @@ export type ScopedExternalAutomationsView = {
   managers: readonly ScopedExternalAutomationManager[]
   /** Scopes that answered with neither a manager nor a denial. */
   failures: readonly ScopedExternalAutomationFailure[]
+  loading: boolean
   /** Reloads every in-view scope; safe to call from the page's refresh path. */
   reload: () => Promise<void>
   runExternalAction: (
@@ -49,6 +50,7 @@ export function useScopedExternalAutomations({
   scopeEntries
 }: ScopedExternalAutomationsInput): ScopedExternalAutomationsView {
   const [result, setResult] = useState(EMPTY_VIEW)
+  const [loading, setLoading] = useState(false)
   useExternalAutomationScopeRetention(scopeEntries)
 
   const scopes = useMemo(() => externalAutomationScopes(scopeEntries), [scopeEntries])
@@ -69,11 +71,17 @@ export function useScopedExternalAutomations({
   const reload = useCallback(async (): Promise<void> => {
     const token = ++loadTokenRef.current
     loadedSignatureRef.current = signatureRef.current
-    const next = await listScopedExternalAutomationManagers(scopesRef.current)
-    if (token !== loadTokenRef.current) {
-      return
+    setLoading(scopesRef.current.length > 0)
+    try {
+      const next = await listScopedExternalAutomationManagers(scopesRef.current)
+      if (token === loadTokenRef.current) {
+        setResult({ managers: next.managers, failures: next.failures })
+      }
+    } finally {
+      if (token === loadTokenRef.current) {
+        setLoading(false)
+      }
     }
-    setResult({ managers: next.managers, failures: next.failures })
   }, [])
 
   // The scope set is the query: when it changes, what is on screen is another host's answer.
@@ -90,6 +98,7 @@ export function useScopedExternalAutomations({
   return {
     managers: result.managers,
     failures: result.failures,
+    loading,
     reload,
     runExternalAction: useCallback(
       async (scope, jobId, action) => await runScopedExternalAutomationAction(scope, jobId, action),

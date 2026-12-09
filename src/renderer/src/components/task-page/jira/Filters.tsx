@@ -1,3 +1,5 @@
+import { RailPageToolbar } from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import { TaskPageJiraStatusFilters } from '../../TaskPageJiraStatusFilters'
 import { TaskPageJiraSavedFilters } from '../../TaskPageJiraSavedFilters'
 import { TaskPageJiraFavouriteFilters } from '../../TaskPageJiraFavouriteFilters'
@@ -18,6 +20,8 @@ export function TaskPageJiraFilters({
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
+  const railPage = useRailPageMode()
+  const Toolbar = railPage ? RailPageToolbar : 'div'
   const {
     jiraSavedFilters,
     jiraActiveSavedFilterId,
@@ -53,7 +57,13 @@ export function TaskPageJiraFilters({
     sortedAvailableJiraProjects
   } = model
   return (
-    <div className="rounded-md rounded-b-none border border-border/50 bg-muted/50 px-3 pt-2 pb-0 shadow-sm">
+    <Toolbar
+      className={
+        railPage
+          ? 'block py-2'
+          : 'rounded-md rounded-b-none border border-border/50 bg-muted/50 px-3 pt-2 pb-0 shadow-sm'
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-2">
           <div className="min-w-0 max-w-64">
@@ -200,8 +210,8 @@ export function TaskPageJiraFilters({
         </p>
       ) : null}
       <TaskPageJiraStatusFilters model={model} />
-      <div className="mt-3 flex items-center gap-3">
-        <div className="relative min-w-[320px] flex-1">
+      <div className={cn('mt-3 flex items-center gap-3', railPage && 'flex-wrap')}>
+        <div className={cn('relative flex-1', railPage ? 'min-w-40' : 'min-w-[320px]')}>
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={jiraSearchInput}
@@ -267,6 +277,6 @@ export function TaskPageJiraFilters({
           ) : null}
         </div>
       </div>
-    </div>
+    </Toolbar>
   )
 }

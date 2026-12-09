@@ -1,6 +1,8 @@
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { useAppStore } from '@/store'
 import { cn } from '@/lib/utils'
+import { RailPageError, RailPageNotice } from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import {
   GITHUB_TASK_HEADER_SURFACE_CLASS,
   GITHUB_TASK_STICKY_ID_HEADER_CLASS,
@@ -19,6 +21,7 @@ export function TaskPageGitHubList({
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
+  const railPage = useRailPageMode()
   const {
     selectedRepos,
     githubEmptyState,
@@ -41,6 +44,7 @@ export function TaskPageGitHubList({
     unresolvedSourceRepos,
     retryingSourceKeys,
     handleRetryIssuesFetch,
+    handleRefreshGithubTasks,
     activeGithubTaskKind,
     filteredWorkItems,
     softHiddenVisibleCount,
@@ -51,9 +55,14 @@ export function TaskPageGitHubList({
     handleLoadNextPage
   } = model
   return (
-    // Why: bottom of the joined GitHub list card — flush under the filter
-    // chrome (no gap, no top border/radius) so toolbar + table read as one.
-    <div className="flex min-h-0 min-w-0 max-h-full flex-col overflow-hidden rounded-md rounded-t-none border border-t-0 border-border/50 bg-background shadow-sm">
+    <div
+      className={cn(
+        'flex min-h-0 min-w-0 max-h-full flex-col overflow-hidden bg-background',
+        railPage
+          ? 'flex-1'
+          : 'rounded-md rounded-t-none border border-t-0 border-border/50 shadow-sm'
+      )}
+    >
       <div
         ref={githubListScrollRef}
         data-task-list-scroll="github"
@@ -117,9 +126,19 @@ export function TaskPageGitHubList({
         </div>
 
         {tasksError ? (
-          <div className="border-b border-border px-4 py-4 text-sm text-destructive">
-            {tasksError}
-          </div>
+          railPage ? (
+            <RailPageNotice>
+              <RailPageError
+                message={tasksError}
+                onRetry={handleRefreshGithubTasks}
+                busy={tasksLoading}
+              />
+            </RailPageNotice>
+          ) : (
+            <div className="border-b border-border px-4 py-4 text-sm text-destructive">
+              {tasksError}
+            </div>
+          )
         ) : null}
 
         {!tasksError && githubUnavailable ? (

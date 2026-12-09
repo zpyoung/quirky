@@ -13,6 +13,7 @@ import {
   usePairedMobileDevices
 } from './paired-mobile-devices'
 import { translate } from '@/i18n/i18n'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 
 export function useMobilePagePairedDevices({
   stepIdx,
@@ -22,6 +23,9 @@ export function useMobilePagePairedDevices({
   setStepIdx: Dispatch<SetStateAction<StepIndex>>
 }): {
   devices: readonly PairedDevice[]
+  deviceLoadError: boolean
+  devicesLoading: boolean
+  retryDeviceLoad: () => void
   stage: FlowStage | null
   revokingDeviceIds: readonly string[]
   enterFlow: () => void
@@ -30,6 +34,7 @@ export function useMobilePagePairedDevices({
   revokeDevice: (deviceId: string) => Promise<void>
   showPairedDevices: (deviceCount: number) => void
 } {
+  const railPage = useRailPageMode()
   // Why: stage starts unresolved so we don't flash the intro before we know
   // whether any devices are already paired.
   const [stage, setStage] = useState<FlowStage | null>(null)
@@ -38,7 +43,12 @@ export function useMobilePagePairedDevices({
   const mountedRef = useMountedRef()
   const stageRef = useRef<FlowStage | null>(null)
   const deviceCountAtPairStartRef = useRef<number | null>(null)
-  const { devices, refresh: refreshDevices } = usePairedMobileDevices({ refreshOnMount: false })
+  const {
+    devices,
+    loading: devicesLoading,
+    error: deviceLoadError,
+    refresh: refreshDevices
+  } = usePairedMobileDevices({ refreshOnMount: false })
 
   const setPairingDeviceBaseline = useCallback(
     (count: number | null): void => {
@@ -119,6 +129,18 @@ export function useMobilePagePairedDevices({
       cancelled = true
     }
   }, [loadDevices, showPairedDevices, showStage])
+
+  useEffect(() => {
+    if (
+      railPage &&
+      stage === 'intro' &&
+      devices.length > 0 &&
+      !devicesLoading &&
+      !deviceLoadError
+    ) {
+      showPairedDevices(devices.length)
+    }
+  }, [deviceLoadError, devices.length, devicesLoading, railPage, showPairedDevices, stage])
 
   const revokeDevice = useCallback(
     async (deviceId: string) => {
@@ -217,6 +239,9 @@ export function useMobilePagePairedDevices({
 
   return {
     devices,
+    deviceLoadError,
+    devicesLoading,
+    retryDeviceLoad: () => void loadDevices({ force: true }),
     stage,
     revokingDeviceIds,
     enterFlow,
