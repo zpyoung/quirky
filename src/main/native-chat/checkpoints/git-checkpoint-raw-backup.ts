@@ -26,7 +26,6 @@ type EntryLocation = {
   hostBaseDir: string
   relPath: string
   hostPath: string
-  wslDistro?: string | null
   commitOid?: string
   expectedBlobOid?: string
   blockingAncestor?: boolean
@@ -65,13 +64,12 @@ export class RawWorkspaceBackup {
   async capturePath(
     baseDir: string,
     relPath: string,
-    wslDistro?: string | null,
     expectedBlobOid?: string,
     commitOid?: string,
     blockingAncestor = false,
     approvedDirectories?: ReadonlyMap<string, ApprovedDirectorySnapshot>
   ): Promise<void> {
-    const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
+    const resolved = resolveContainedHostTarget(baseDir, relPath)
     if (!resolved) {
       throw new Error(`Unsafe or out-of-workspace path during restore backup: ${relPath}`)
     }
@@ -84,14 +82,13 @@ export class RawWorkspaceBackup {
       hostBaseDir,
       relPath,
       hostPath,
-      wslDistro,
       ...(commitOid ? { commitOid } : {})
     }
     const extra = {
       ...(expectedBlobOid ? { expectedBlobOid } : {}),
       ...(blockingAncestor ? { blockingAncestor: true } : {})
     }
-    if (!blockingAncestor && (await this.captureBlockingAncestor(baseDir, relPath, wslDistro))) {
+    if (!blockingAncestor && (await this.captureBlockingAncestor(baseDir, relPath))) {
       this.entries.set(hostPath, {
         ...loc,
         kind: 'absent',
@@ -104,7 +101,7 @@ export class RawWorkspaceBackup {
       info = await lstat(hostPath, { bigint: true })
     } catch (error) {
       if (isAbsentFsError(error)) {
-        await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
+        await this.captureBlockingAncestor(baseDir, relPath)
       }
       this.entries.set(hostPath, {
         ...loc,
@@ -124,14 +121,7 @@ export class RawWorkspaceBackup {
       if (!approved || approved.rootIdentity !== `${info.dev}:${info.ino}`) {
         throw new Error(`Refused to replace unverified directory during restore: ${relPath}`)
       }
-      const moved = await this.moveOutPath(
-        baseDir,
-        relPath,
-        wslDistro,
-        expectedBlobOid,
-        commitOid,
-        approved
-      )
+      const moved = await this.moveOutPath(baseDir, relPath, expectedBlobOid, commitOid, approved)
       if (moved !== 'moved') {
         throw new Error(`Could not move directory before restore: ${relPath}`)
       }
@@ -155,23 +145,19 @@ export class RawWorkspaceBackup {
     throw new Error(`Unsupported filesystem entry during restore backup: ${relPath}`)
   }
 
-  private async captureBlockingAncestor(
-    baseDir: string,
-    relPath: string,
-    wslDistro?: string | null
-  ): Promise<boolean> {
+  private async captureBlockingAncestor(baseDir: string, relPath: string): Promise<boolean> {
     const segments = relPath.replace(/\/+$/, '').split('/')
     let current = ''
     for (let i = 0; i + 1 < segments.length; i++) {
       current = current ? `${current}/${segments[i]}` : segments[i]!
-      const ancestor = resolveContainedHostTarget(baseDir, current, wslDistro)
+      const ancestor = resolveContainedHostTarget(baseDir, current)
       if (!ancestor) {
         throw new Error(`Unsafe or out-of-workspace ancestor path during restore: ${current}`)
       }
       try {
         const info = await lstat(ancestor.hostPath)
         if (!info.isDirectory()) {
-          await this.capturePath(baseDir, current, wslDistro, undefined, undefined, true)
+          await this.capturePath(baseDir, current, undefined, undefined, true)
           return true
         }
       } catch {
@@ -185,12 +171,11 @@ export class RawWorkspaceBackup {
   async moveOutPath(
     baseDir: string,
     relPath: string,
-    wslDistro?: string | null,
     expectedBlobOid?: string,
     commitOid?: string,
     approvedDir?: ApprovedDirectorySnapshot
   ): Promise<'moved' | 'missing' | 'invalid'> {
-    const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
+    const resolved = resolveContainedHostTarget(baseDir, relPath)
     if (!resolved) {
       return 'invalid'
     }
@@ -222,7 +207,6 @@ export class RawWorkspaceBackup {
         hostBaseDir,
         relPath,
         hostPath,
-        wslDistro,
         kind: 'moved',
         backupPath,
         ...(commitOid ? { commitOid } : {}),

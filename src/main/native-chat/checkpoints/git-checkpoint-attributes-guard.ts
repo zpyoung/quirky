@@ -1,18 +1,14 @@
 import { lstat, readlink, realpath } from 'node:fs/promises'
 import path from 'node:path'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/wsl-paths'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
 import { isCaseVariantGitAttributesPath, isGitAttributesPath } from './git-checkpoint-lfs-filters'
 import {
   isHostPathContainedIn,
-  isSafeWslHostPosixPath,
-  resolveContainedHostTarget,
-  toHostFsPath
+  resolveContainedHostTarget
 } from './git-checkpoint-path-containment'
 import { resolveCheckpointGitCommonDir } from './git-checkpoint-repo-probe'
 
 export const MAX_SYMLINK_EXPANSIONS = 40
-const PATH_SEP_RE = process.platform === 'win32' ? /[\\/]+/ : /\/+/
 
 export type WorktreeRootBounds = {
   realTopLevel: string
@@ -81,8 +77,7 @@ async function isAliasOfGitDir(
 /** True for `.gitattributes`, or a case-variant (e.g. `.GitAttributes`) only when both names share the same inode on a case-insensitive filesystem. */
 export async function isEffectiveGitAttributesPath(
   baseDir: string,
-  relPath: string,
-  wslDistro: string | undefined
+  relPath: string
 ): Promise<boolean> {
   if (isGitAttributesPath(relPath)) {
     return true
@@ -91,23 +86,13 @@ export async function isEffectiveGitAttributesPath(
     return false
   }
   const indexPath = canonicalGitAttributesIndexPath(relPath)
-  const resolved = resolveContainedHostTarget(baseDir, relPath, wslDistro)
-  const canonicalResolved = resolveContainedHostTarget(baseDir, indexPath, wslDistro)
+  const resolved = resolveContainedHostTarget(baseDir, relPath)
+  const canonicalResolved = resolveContainedHostTarget(baseDir, indexPath)
   return Boolean(
     resolved &&
     canonicalResolved &&
     (await isSameInode(resolved.hostPath, canonicalResolved.hostPath))
   )
-}
-
-export const isRoundTripSafeWslPosixPath = (linuxPath: string, wslDistro: string): boolean =>
-  isSafeWslHostPosixPath(linuxPath) &&
-  parseWslUncPath(toWindowsWslUncPath(linuxPath, wslDistro))?.linuxPath === linuxPath
-
-export function assertSafeWslPosixPath(linuxPath: string, wslDistro: string, label: string): void {
-  if (!isRoundTripSafeWslPosixPath(linuxPath, wslDistro)) {
-    throw new Error(`Cannot restore checkpoint: unsafe WSL ${label} path "${linuxPath}".`)
-  }
 }
 
 async function canonicalizeParent(hostPath: string): Promise<string> {
@@ -118,7 +103,6 @@ async function canonicalizeParent(hostPath: string): Promise<string> {
 /** Walk path segments hop-by-hop (without lexically collapsing `symlink/..`) so every intermediate symlink hop is inspected. */
 export async function inspectSymlinkChain(
   hostPath: string,
-  wslDistro: string | undefined,
   options: InspectSymlinkChainOptions = {}
 ): Promise<SymlinkChainInfo> {
   const maxExpansions = options.maxExpansions ?? MAX_SYMLINK_EXPANSIONS
@@ -130,9 +114,8 @@ export async function inspectSymlinkChain(
   let resolvedSegments: string[] = []
   let lastResolvedIsDir = true
   const splitTargetParts = (raw: string, sliceStart: number): string[] => {
-    const parts = raw.slice(sliceStart).split(PATH_SEP_RE).filter(Boolean)
-    const endsWithSep = raw.endsWith('/') || (process.platform === 'win32' && raw.endsWith('\\'))
-    if (endsWithSep && parts.length > 0) {
+    const parts = raw.slice(sliceStart).split(/\/+/).filter(Boolean)
+    if (raw.endsWith('/') && parts.length > 0) {
       parts.push('.')
     }
     return parts
@@ -203,18 +186,8 @@ export async function inspectSymlinkChain(
       }
       symlinkHops.push(path.join(await canonicalizeParent(prefix), segment))
       const rawTarget = await readlink(prefix)
-      let targetRoot: string | null = null
-      let targetParts: string[]
-      if (wslDistro && process.platform === 'win32' && rawTarget.startsWith('/')) {
-        assertSafeWslPosixPath(rawTarget, wslDistro, 'attributes symlink target')
-        const uncTarget = toWindowsWslUncPath(rawTarget, wslDistro)
-        targetRoot = path.parse(uncTarget).root
-        targetParts = splitTargetParts(uncTarget, targetRoot.length)
-      } else {
-        const parsedTarget = path.parse(rawTarget)
-        targetRoot = parsedTarget.root || null
-        targetParts = splitTargetParts(rawTarget, targetRoot ? targetRoot.length : 0)
-      }
+      const targetRoot = path.parse(rawTarget).root || null
+      const targetParts = splitTargetParts(rawTarget, targetRoot ? targetRoot.length : 0)
       if (targetRoot !== null) {
         root = targetRoot
         resolvedSegments = []
@@ -272,32 +245,22 @@ export function isPathInAnyMutableWorktree(
 export async function guardGitInfoAttributes(input: {
   topTarget: CheckpointGitTarget
   realTopLevel: string
-  wslDistro: string | undefined
   localCommonDir: string | null
   extraWorktreeRoots?: readonly WorktreeRootBounds[]
 }): Promise<{ realCommonDir: string | null; policyFiles: string[] }> {
-  const gitCommonDir = input.wslDistro
-    ? await resolveCheckpointGitCommonDir(input.topTarget)
-    : (input.localCommonDir ?? (await resolveCheckpointGitCommonDir(input.topTarget)))
+  const gitCommonDir =
+    input.localCommonDir ?? (await resolveCheckpointGitCommonDir(input.topTarget))
   if (!gitCommonDir) {
     return { realCommonDir: null, policyFiles: [] }
   }
-  const infoAttrsGitPath = input.wslDistro
-    ? path.posix.join(gitCommonDir, 'info', 'attributes')
-    : path.join(gitCommonDir, 'info', 'attributes')
-  if (input.wslDistro) {
-    assertSafeWslPosixPath(gitCommonDir, input.wslDistro, '.git common dir')
-    assertSafeWslPosixPath(infoAttrsGitPath, input.wslDistro, '.git/info/attributes')
-  }
-  const commonDirHost = toHostFsPath(gitCommonDir, input.wslDistro)
-  const infoAttrsHost = toHostFsPath(infoAttrsGitPath, input.wslDistro)
-  const realCommonDir = await realpath(commonDirHost).catch((error) => {
+  const infoAttrsHost = path.join(gitCommonDir, 'info', 'attributes')
+  const realCommonDir = await realpath(gitCommonDir).catch((error) => {
     if (isAbsentFsError(error)) {
-      return path.resolve(commonDirHost)
+      return path.resolve(gitCommonDir)
     }
     throw error
   })
-  const chain = await inspectSymlinkChain(infoAttrsHost, input.wslDistro)
+  const chain = await inspectSymlinkChain(infoAttrsHost)
   const allRoots: WorktreeRootBounds[] = [
     { realTopLevel: input.realTopLevel, realCommonDir },
     ...(input.extraWorktreeRoots ?? [])

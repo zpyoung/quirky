@@ -102,14 +102,13 @@ export async function captureIndexFingerprint(input: {
 /** Find embedded repositories with an unborn HEAD so `git add -A` can exclude them cleanly. */
 export async function listUnbornNestedRepoExclusions(
   target: CheckpointGitTarget,
-  longPaths: readonly string[],
   env: NodeJS.ProcessEnv,
   maxBuffer: number,
   maxCandidates: number
 ): Promise<string[]> {
   const untracked = await runCheckpointGit(
     target,
-    [...longPaths, 'ls-files', '--others', '--exclude-standard', '-z', '--', '.'],
+    ['ls-files', '--others', '--exclude-standard', '-z', '--', '.'],
     { env, maxBuffer }
   )
   const candidates = untracked.stdout.split('\0').filter((entry) => entry.endsWith('/'))

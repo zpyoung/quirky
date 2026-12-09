@@ -257,14 +257,12 @@ export async function listUnionLfsFilteredPaths(input: {
 export async function readLiveIndexGitAttributes(
   topTarget: CheckpointGitTarget,
   cwdPrefix: string,
-  ancestors: ReadonlySet<string>,
-  longPaths: readonly string[] = []
+  ancestors: ReadonlySet<string>
 ): Promise<{ indexInfoRecords: string[]; attrPaths: string[] }> {
   const lsResult = await runCheckpointGit(
     topTarget,
     [
       ...CHECKPOINT_INDEX_CONFIG,
-      ...longPaths,
       '-c',
       'advice.sparseIndexExpanded=false',
       'ls-files',

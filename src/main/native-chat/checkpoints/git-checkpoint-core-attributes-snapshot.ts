@@ -4,7 +4,6 @@ import path from 'node:path'
 import { fsErrorCode, isAbsentFsError } from './git-checkpoint-attributes-guard'
 import { readCommitBlob, type CommitTreeEntry } from './git-checkpoint-commit-attributes-io'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
-import { toHostFsPath } from './git-checkpoint-path-containment'
 
 export const MAX_CORE_ATTRIBUTES_BYTES = 16 * 1024 * 1024
 const COPY_CHUNK_BYTES = 64 * 1024
@@ -122,7 +121,6 @@ export async function copyBoundedCoreAttributes(
 export async function writeCommitAttributesBlob(input: {
   topTarget: CheckpointGitTarget
   entry: CommitTreeEntry
-  wslDistro: string | undefined
   checkpointCoreAttrsPath: string
   exemptPaths: Set<string>
 }): Promise<{ gitArgs: readonly string[]; exemptPaths: ReadonlySet<string> }> {
@@ -132,15 +130,8 @@ export async function writeCommitAttributesBlob(input: {
       `Cannot restore checkpoint: checkpoint core.attributesFile exceeds ${MAX_CORE_ATTRIBUTES_BYTES} bytes.`
     )
   }
-  const blob = await readCommitBlob(
-    input.topTarget,
-    input.entry.oid,
-    input.wslDistro,
-    MAX_CORE_ATTRIBUTES_BYTES
-  )
-  await writeFile(toHostFsPath(input.checkpointCoreAttrsPath, input.wslDistro), blob, {
-    mode: 0o600
-  })
+  const blob = await readCommitBlob(input.topTarget, input.entry.oid, MAX_CORE_ATTRIBUTES_BYTES)
+  await writeFile(input.checkpointCoreAttrsPath, blob, { mode: 0o600 })
   input.exemptPaths.add(input.entry.path)
   return {
     gitArgs: ['-c', `core.attributesFile=${input.checkpointCoreAttrsPath}`],
@@ -148,11 +139,10 @@ export async function writeCommitAttributesBlob(input: {
   }
 }
 
-/** Allocate private per-restore scratch index and attributes snapshot paths with paired host-aware cleanup. */
+/** Allocate private per-restore scratch index and attributes snapshot paths with paired cleanup. */
 export function createRestoreScratchPaths(
   baseDir: string,
-  token: string,
-  wslDistro: string | undefined
+  token: string
 ): {
   tempIndex: string
   liveAttrsIndex: string
@@ -160,18 +150,16 @@ export function createRestoreScratchPaths(
   checkpointCoreAttrsPath: string
   cleanup: () => Promise<void>
 } {
-  const makePath = (name: string) =>
-    wslDistro ? `/tmp/${name}-${token}` : path.join(baseDir, `${name}-${token}`)
+  const makePath = (name: string) => path.join(baseDir, `${name}-${token}`)
   const tempIndex = makePath('quirky-restore-index')
   const liveAttrsIndex = makePath('quirky-restore-attrs')
   const liveCoreAttrsPath = makePath('quirky-restore-core-attrs')
   const checkpointCoreAttrsPath = makePath('quirky-restore-ckpt-core-attrs')
   const cleanup = async () => {
-    const host = (filePath: string) => toHostFsPath(filePath, wslDistro)
     const files = [
-      ...[tempIndex, liveAttrsIndex].flatMap((p) => [host(p), `${host(p)}.lock`]),
-      host(liveCoreAttrsPath),
-      host(checkpointCoreAttrsPath)
+      ...[tempIndex, liveAttrsIndex].flatMap((p) => [p, `${p}.lock`]),
+      liveCoreAttrsPath,
+      checkpointCoreAttrsPath
     ]
     await Promise.all(files.map((file) => rm(file, { force: true }).catch(() => {})))
   }

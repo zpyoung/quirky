@@ -1,17 +1,10 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
 import { fsErrorCode } from './git-checkpoint-attributes-guard'
-import {
-  checkpointWslDistro,
-  runCheckpointGit,
-  type CheckpointGitTarget
-} from './git-checkpoint-env'
+import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import { snapshotDirectoryTree, snapshotPolicyFilesForPath } from './git-checkpoint-file-identity'
 import { chunkPathspecs, listUnionLfsFilteredPaths } from './git-checkpoint-lfs-filters'
-import {
-  isSafeWslHostPosixPath,
-  resolveContainedHostTarget
-} from './git-checkpoint-path-containment'
+import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 import type { ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
 import {
@@ -48,15 +41,13 @@ async function hasGitEntry(hostDirPath: string): Promise<boolean> {
 }
 
 /**
- * Validate path safety (including WSL host-path aliasing) and refuse before mutation if any
+ * Validate path safety and refuse before mutation if any
  * checkpoint file path is currently occupied by a directory holding ignored files, nested repos, or LFS files.
  */
 export async function preflightRestoreTargets(input: {
   target: CheckpointGitTarget
   topLevel: string
   relPaths: readonly string[]
-  wslDistro: string | undefined
-  longPaths: readonly string[]
   scratchEnv: NodeJS.ProcessEnv
   lfsFilters: readonly string[]
   liveAttrsEnv?: NodeJS.ProcessEnv
@@ -74,7 +65,7 @@ export async function preflightRestoreTargets(input: {
       continue
     }
     seen.add(relPath)
-    const resolved = resolveContainedHostTarget(input.topLevel, relPath, input.wslDistro)
+    const resolved = resolveContainedHostTarget(input.topLevel, relPath)
     if (!resolved) {
       throw new Error(`Cannot restore checkpoint: unsafe or out-of-workspace path "${relPath}".`)
     }
@@ -87,7 +78,7 @@ export async function preflightRestoreTargets(input: {
         let prefix = ''
         for (let i = 0; i + 1 < segments.length; i++) {
           prefix = prefix ? `${prefix}/${segments[i]}` : segments[i]!
-          const anc = resolveContainedHostTarget(input.topLevel, prefix, input.wslDistro)
+          const anc = resolveContainedHostTarget(input.topLevel, prefix)
           if (!anc) {
             continue
           }
@@ -132,8 +123,7 @@ export async function preflightRestoreTargets(input: {
   }
   const topTarget: CheckpointGitTarget = {
     ...input.target,
-    cwd: input.topLevel,
-    ...(input.wslDistro ? { wslDistro: input.wslDistro } : {})
+    cwd: input.topLevel
   }
   const checkLfs = (paths: readonly string[]) =>
     listUnionLfsFilteredPaths({
@@ -192,7 +182,6 @@ export async function preflightRestoreTargets(input: {
     const ignored = await runCheckpointGit(
       topTarget,
       [
-        ...input.longPaths,
         'ls-files',
         '--others',
         '--ignored',
@@ -219,7 +208,7 @@ export async function preflightRestoreTargets(input: {
     }
     const untracked = await runCheckpointGit(
       topTarget,
-      [...input.longPaths, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...pathspecs],
+      ['ls-files', '--others', '--exclude-standard', '-z', '--', ...pathspecs],
       { env: input.scratchEnv, allowNonZeroExit: true, maxBuffer: LIST_MAX_BUFFER }
     )
     if (untracked.exitCode !== 0) {
@@ -276,13 +265,12 @@ export async function preflightRestoreTargets(input: {
   return approvedDirs
 }
 
-/** Preflight every expected submodule checkpoint ref and WSL path safety before mutating any parent files. */
+/** Preflight every expected submodule checkpoint ref before mutating any parent files. */
 export async function preflightSubmoduleCheckpoints(
   target: CheckpointGitTarget,
   commitOid: string,
   checkpointRef: string
 ): Promise<{ cwd: string; required: boolean; commitOid: string }[]> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   const [submodules, expectedGitlinks] = await Promise.all([
     listPopulatedSubmodules(target),
     listCheckpointGitlinkPaths(target, commitOid)
@@ -290,9 +278,6 @@ export async function preflightSubmoduleCheckpoints(
   const allSubmodules = new Set([...submodules, ...expectedGitlinks])
   const submodulesToRestore: { cwd: string; required: boolean; commitOid: string }[] = []
   for (const subCwd of allSubmodules) {
-    if (wslDistro && subCwd.startsWith('/') && !isSafeWslHostPosixPath(subCwd)) {
-      throw new Error(`Cannot restore checkpoint: unsafe WSL submodule path "${subCwd}".`)
-    }
     const required = expectedGitlinks.has(subCwd)
     const subCommitOid = await resolveCheckpointCommit(
       { ...target, cwd: subCwd },

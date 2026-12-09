@@ -57,9 +57,7 @@ export function createLiveGitAttributesTracker(input: {
   topTarget: CheckpointGitTarget
   topLevel: string
   cwdPrefix: string
-  wslDistro: string | undefined
   localCommonDir: string | null
-  longPaths: readonly string[]
   lfsFilters: readonly string[]
   indexPath: string
   coreAttrsPath: string
@@ -89,15 +87,7 @@ export function createLiveGitAttributesTracker(input: {
     if (batchable.length > 0) {
       const hashed = await runCheckpointGit(
         input.topTarget,
-        [
-          ...input.longPaths,
-          '-c',
-          'core.autocrlf=false',
-          'hash-object',
-          '-w',
-          '--no-filters',
-          '--stdin-paths'
-        ],
+        ['-c', 'core.autocrlf=false', 'hash-object', '-w', '--no-filters', '--stdin-paths'],
         {
           env,
           stdin: `${batchable.map((attr) => attr.relPath).join('\n')}\n`,
@@ -119,16 +109,7 @@ export function createLiveGitAttributesTracker(input: {
     for (const attr of singletons) {
       const hashed = await runCheckpointGit(
         input.topTarget,
-        [
-          ...input.longPaths,
-          '-c',
-          'core.autocrlf=false',
-          'hash-object',
-          '-w',
-          '--no-filters',
-          '--',
-          attr.relPath
-        ],
+        ['-c', 'core.autocrlf=false', 'hash-object', '-w', '--no-filters', '--', attr.relPath],
         { env, terminationBarrier: true }
       )
       const oid = hashed.stdout.trim()
@@ -166,18 +147,14 @@ export function createLiveGitAttributesTracker(input: {
       if (syncedIndexPaths.has(indexPath)) {
         continue
       }
-      const resolved = resolveContainedHostTarget(input.topLevel, relPath, input.wslDistro)
+      const resolved = resolveContainedHostTarget(input.topLevel, relPath)
       if (!resolved) {
         throw new Error(`Cannot inspect .gitattributes path outside workspace: ${relPath}`)
       }
       const info = await statIfPresent(resolved.hostPath)
       if (relPath !== indexPath) {
         // Case-variant names (e.g. `.GitAttributes`) only act as `.gitattributes` on case-insensitive filesystems where both names share one inode.
-        const canonicalResolved = resolveContainedHostTarget(
-          input.topLevel,
-          indexPath,
-          input.wslDistro
-        )
+        const canonicalResolved = resolveContainedHostTarget(input.topLevel, indexPath)
         const canonicalInfo = canonicalResolved
           ? await statIfPresent(canonicalResolved.hostPath)
           : null
@@ -240,7 +217,6 @@ export function createLiveGitAttributesTracker(input: {
     const coreAttrs = await snapshotLiveCoreAttributes({
       topTarget: input.topTarget,
       topLevel: input.topLevel,
-      wslDistro: input.wslDistro,
       localCommonDir: input.localCommonDir,
       coreAttrsPath: input.coreAttrsPath,
       extraWorktreeRoots: input.extraWorktreeRoots
@@ -254,8 +230,7 @@ export function createLiveGitAttributesTracker(input: {
     const { indexInfoRecords, attrPaths } = await readLiveIndexGitAttributes(
       input.topTarget,
       input.cwdPrefix,
-      new Set(ancestors),
-      input.longPaths
+      new Set(ancestors)
     )
     if (indexInfoRecords.length > 0) {
       initialized = true
@@ -293,8 +268,6 @@ export function createLiveGitAttributesTracker(input: {
           worktreeRoot,
           extraWorktreeRoots: input.extraWorktreeRoots,
           inExtraWorktree: coreAttrsInExtraWorktree,
-          longPaths: input.longPaths,
-          wslDistro: input.wslDistro,
           checkpointCoreAttrsPath: input.checkpointCoreAttrsPath,
           liveAttrsGitArgs: getGitArgs()
         })

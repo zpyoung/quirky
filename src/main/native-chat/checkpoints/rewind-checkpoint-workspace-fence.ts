@@ -2,10 +2,8 @@ import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
 import {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
   ACTIVE_RESTORE_WAIT_TIMEOUT_MS,
-  canReuseCachedScope,
   createRestoreFenceDeadline,
   isWorkspaceRestoreWaitTimeoutError,
-  normalizeWorkspaceWslDistro,
   resolveWorkspaceScope,
   WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
   workspaceScopesOverlap,
@@ -17,7 +15,6 @@ export {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
   ACTIVE_RESTORE_WAIT_TIMEOUT_MS,
   isWorkspaceRestoreWaitTimeoutError,
-  normalizeWorkspaceWslDistro,
   resolveWorkspaceScope,
   WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
   workspaceScopesOverlap,
@@ -39,7 +36,6 @@ type ActiveWorkspaceRestore = {
 
 export type WorkspaceRestoreFenceOptions = {
   scope?: WorkspaceScope | null
-  scopeHasWslRealPath?: boolean
   timeoutMs?: number
   onScope?: (scope: WorkspaceScope) => void
 }
@@ -95,22 +91,17 @@ export class WorkspaceLockMap {
 
   private resolveScopeBounded(
     cwd: string,
-    wslDistro: string | null,
     signal: AbortSignal,
     options?: WorkspaceRestoreFenceOptions
   ): Promise<WorkspaceScope> {
-    if (canReuseCachedScope(options?.scope, true, options?.scopeHasWslRealPath)) {
+    if (options?.scope) {
       return Promise.resolve(options.scope)
     }
-    return waitForPromiseWithSignal(
-      resolveWorkspaceScope(cwd, wslDistro, { resolveWslRealPath: true, signal }),
-      signal
-    )
+    return waitForPromiseWithSignal(resolveWorkspaceScope(cwd, { signal }), signal)
   }
 
   async hasOverlappingActiveRestore(
     cwd: string,
-    wslDistro: string | null,
     excludingSessionId?: string,
     options?: WorkspaceOverlapCheckOptions
   ): Promise<boolean> {
@@ -129,7 +120,7 @@ export class WorkspaceLockMap {
     )
     let scope: WorkspaceScope
     try {
-      scope = await this.resolveScopeBounded(cwd, wslDistro, budget.signal, options)
+      scope = await this.resolveScopeBounded(cwd, budget.signal, options)
       options?.onScope?.(scope)
     } catch (error) {
       if (options?.signal?.aborted) {
@@ -151,7 +142,6 @@ export class WorkspaceLockMap {
 
   async waitForActiveRestore(
     cwd: string | null,
-    wslDistro: string | null,
     signal?: AbortSignal,
     excludingSessionId?: string,
     workspaceId?: string,
@@ -168,7 +158,7 @@ export class WorkspaceLockMap {
       let scope: WorkspaceScope | null = null
       if (cwd !== null) {
         try {
-          scope = await this.resolveScopeBounded(cwd, wslDistro, budget.signal, options)
+          scope = await this.resolveScopeBounded(cwd, budget.signal, options)
           options?.onScope?.(scope)
         } catch (error) {
           if (signal?.aborted) {
@@ -217,14 +207,10 @@ export class WorkspaceLockMap {
 
   async runRestore<T>(
     cwd: string,
-    wslDistro: string | null,
     task: () => Promise<T>,
     options?: { sessionId?: string; workspaceId?: string }
   ): Promise<T> {
-    const scope = await resolveWorkspaceScope(cwd, wslDistro, {
-      resolveWslTopLevel: true,
-      resolveWslRealPath: true
-    })
+    const scope = await resolveWorkspaceScope(cwd)
     const deferred = Promise.withResolvers<void>()
     const entry: ActiveWorkspaceRestore = {
       scope,
@@ -244,7 +230,6 @@ export class WorkspaceLockMap {
 
   async run<T>(
     cwd: string,
-    wslDistro: string | null,
     task: () => Promise<T>,
     waitSignal?: AbortSignal,
     options?: { scope?: WorkspaceScope | null; onScope?: (scope: WorkspaceScope) => void }
@@ -255,11 +240,8 @@ export class WorkspaceLockMap {
     const scope =
       options?.scope ??
       (await (waitSignal
-        ? waitForPromiseWithSignal(
-            resolveWorkspaceScope(cwd, wslDistro, { signal: waitSignal }),
-            waitSignal
-          )
-        : resolveWorkspaceScope(cwd, wslDistro)))
+        ? waitForPromiseWithSignal(resolveWorkspaceScope(cwd, { signal: waitSignal }), waitSignal)
+        : resolveWorkspaceScope(cwd)))
     options?.onScope?.(scope)
     if (waitSignal?.aborted) {
       throw waitSignal.reason ?? new Error('aborted')

@@ -22,7 +22,7 @@ import {
   writeCommitAttributesBlob
 } from './git-checkpoint-core-attributes-snapshot'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
-import { resolveContainedHostTarget, toHostFsPath } from './git-checkpoint-path-containment'
+import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 
 export type CheckpointCoreAttributesResult = {
   gitArgs: readonly string[]
@@ -37,8 +37,6 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
   worktreeRoot: WorktreeRootBounds | null
   extraWorktreeRoots?: readonly WorktreeRootBounds[]
   inExtraWorktree: boolean
-  longPaths: readonly string[]
-  wslDistro: string | undefined
   checkpointCoreAttrsPath: string
   liveAttrsGitArgs: readonly string[]
 }): Promise<CheckpointCoreAttributesResult> {
@@ -78,7 +76,7 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
   const escapeToHost = async (
     hostTarget: string
   ): Promise<CheckpointCoreAttributesResult | null> => {
-    const chain = await inspectSymlinkChain(hostTarget, input.wslDistro, {
+    const chain = await inspectSymlinkChain(hostTarget, {
       entryRoot: ownRoot,
       stopAtEntryRoot: true,
       maxExpansions: MAX_SYMLINK_EXPANSIONS - expansions
@@ -102,7 +100,7 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
     }
     const copied = await copyBoundedCoreAttributes(
       chain.exists ? chain.finalPath : hostTarget,
-      toHostFsPath(input.checkpointCoreAttrsPath, input.wslDistro)
+      input.checkpointCoreAttrsPath
     )
     return copied ? checkpointArgResult() : fallbackResult()
   }
@@ -122,18 +120,17 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
     if (!rawTarget) {
       return fallbackResult()
     }
-    if (isAbsoluteSymlinkTarget(rawTarget, input.wslDistro)) {
+    if (isAbsoluteSymlinkTarget(rawTarget)) {
       return escapeToHost(
         buildEscapedHostPath({
           ownRoot,
-          wslDistro: input.wslDistro,
           absoluteTarget: rawTarget,
           relativeSegments: trailingPending
         })
       )
     }
     resolved = parentSegments
-    pending = [...splitRelativeSymlinkTarget(rawTarget, input.wslDistro), ...trailingPending]
+    pending = [...splitRelativeSymlinkTarget(rawTarget), ...trailingPending]
     return null
   }
 
@@ -151,7 +148,7 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
           : [...resolved, segment, ...pending].join('/')
       )
     }
-    const hostTarget = resolveContainedHostTarget(ownRoot.realTopLevel, stepPath, input.wslDistro)
+    const hostTarget = resolveContainedHostTarget(ownRoot.realTopLevel, stepPath)
     if (!hostTarget) {
       throw new Error(
         `Cannot restore checkpoint: unsafe or out-of-workspace historical core.attributesFile path "${stepPath}".`
@@ -182,7 +179,7 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
     }
     const copied = await copyBoundedCoreAttributes(
       hostTarget.hostPath,
-      toHostFsPath(input.checkpointCoreAttrsPath, input.wslDistro)
+      input.checkpointCoreAttrsPath
     )
     return copied ? checkpointArgResult() : fallbackResult()
   }
@@ -200,7 +197,7 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
     }
     if (entry.mode === '120000' && entry.type === 'blob') {
       exemptPaths.add(entry.path)
-      const rawTarget = await readCommitSymlinkTarget(input.topTarget, entry, input.wslDistro)
+      const rawTarget = await readCommitSymlinkTarget(input.topTarget, entry)
       return expandSymlinkTarget(rawTarget, entry.path, parentSegments, trailingPending)
     }
     if (allowTreeStep && entry.mode === '040000' && entry.type === 'tree') {
@@ -215,7 +212,6 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
       return writeCommitAttributesBlob({
         topTarget: input.topTarget,
         entry,
-        wslDistro: input.wslDistro,
         checkpointCoreAttrsPath: input.checkpointCoreAttrsPath,
         exemptPaths
       })
@@ -230,12 +226,7 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
     if (canTryDirect) {
       const fullPath = [...resolved, ...pending].join('/')
       if (!missingTreePaths.has(fullPath)) {
-        const direct = await lookupCommitTreeEntry(
-          input.topTarget,
-          input.commitOid,
-          input.longPaths,
-          fullPath
-        )
+        const direct = await lookupCommitTreeEntry(input.topTarget, input.commitOid, fullPath)
         if (direct) {
           const done = await handleTreeEntry(
             direct,
@@ -267,7 +258,6 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
       const done = await escapeToHost(
         buildEscapedHostPath({
           ownRoot,
-          wslDistro: input.wslDistro,
           relativeSegments: [isGitDirEscape ? '.git' : segment, ...pending]
         })
       )
@@ -280,14 +270,13 @@ export async function prepareCheckpointCoreAttributesArgs(input: {
     const stepPath = [...resolved, segment].join('/')
     let entry = missingTreePaths.has(stepPath)
       ? null
-      : await lookupCommitTreeEntry(input.topTarget, input.commitOid, input.longPaths, stepPath)
+      : await lookupCommitTreeEntry(input.topTarget, input.commitOid, stepPath)
     if (!entry) {
       missingTreePaths.add(stepPath)
       if (await isRepoCaseInsensitive()) {
         entry = await lookupCommitTreeEntryCaseInsensitive(
           input.topTarget,
           input.commitOid,
-          input.longPaths,
           resolved,
           segment
         )

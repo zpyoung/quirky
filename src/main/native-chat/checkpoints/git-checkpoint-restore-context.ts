@@ -1,16 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import {
-  isAbsentFsError,
-  isRoundTripSafeWslPosixPath,
-  type WorktreeRootBounds
-} from './git-checkpoint-attributes-guard'
+import { isAbsentFsError, type WorktreeRootBounds } from './git-checkpoint-attributes-guard'
 import { createRestoreScratchPaths } from './git-checkpoint-core-attributes-snapshot'
 import {
   buildCheckpointEnv,
-  checkpointLongPathsArgs,
-  checkpointWslDistro,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
@@ -21,15 +15,12 @@ import {
   createLiveGitAttributesTracker,
   type LiveGitAttributesTracker
 } from './git-checkpoint-live-attributes'
-import { toHostFsPath } from './git-checkpoint-path-containment'
 import {
   resolveCheckpointGitCommonDir,
   resolveLocalGitCommonDir
 } from './git-checkpoint-repo-probe'
 
 export type SeededRestoreContext = {
-  wslDistro: string | undefined
-  longPaths: readonly string[]
   token: string
   localCommonDir: string | null
   scratch: ReturnType<typeof createRestoreScratchPaths>
@@ -51,46 +42,24 @@ function resolveGitCommonDirFromRevParse(input: {
   rawCommonDir: string
   localCommonDir: string | null
   targetCwd: string
-  topLevel: string
-  cwdPrefix: string
-  wslDistro: string | undefined
 }): string | null {
-  if (!input.wslDistro) {
-    if (input.localCommonDir) {
-      return input.localCommonDir
-    }
-    if (!input.rawCommonDir) {
-      return null
-    }
-    return path.isAbsolute(input.rawCommonDir)
-      ? input.rawCommonDir
-      : path.resolve(input.targetCwd, input.rawCommonDir)
+  if (input.localCommonDir) {
+    return input.localCommonDir
   }
   if (!input.rawCommonDir) {
     return null
   }
-  if (input.rawCommonDir.startsWith('/')) {
-    return path.posix.resolve(input.rawCommonDir)
-  }
-  const baseDir = input.cwdPrefix
-    ? path.posix.join(input.topLevel, input.cwdPrefix)
-    : input.topLevel
-  return path.posix.resolve(baseDir, input.rawCommonDir)
+  return path.isAbsolute(input.rawCommonDir)
+    ? input.rawCommonDir
+    : path.resolve(input.targetCwd, input.rawCommonDir)
 }
 
 /** Detect `<gitCommonDir>/lfs` (including symlinks) to keep LFS guards active after `git lfs uninstall`, failing safe on errors. */
-async function hasGitLfsDirectory(
-  gitCommonDir: string | null,
-  wslDistro: string | undefined
-): Promise<boolean> {
+async function hasGitLfsDirectory(gitCommonDir: string | null): Promise<boolean> {
   if (!gitCommonDir) {
     return false
   }
-  const lfsDir = wslDistro ? path.posix.join(gitCommonDir, 'lfs') : path.join(gitCommonDir, 'lfs')
-  if (wslDistro && !isRoundTripSafeWslPosixPath(lfsDir, wslDistro)) {
-    return true
-  }
-  const hostLfsDir = toHostFsPath(lfsDir, wslDistro)
+  const hostLfsDir = path.join(gitCommonDir, 'lfs')
   try {
     return (await stat(hostLfsDir)).isDirectory()
   } catch (error) {
@@ -110,15 +79,10 @@ async function resolveWorktreeRootBounds(ctx: SeededRestoreContext): Promise<Wor
   if (existing) {
     return existing
   }
-  const hostTop = toHostFsPath(ctx.topLevel, ctx.wslDistro)
-  const realTopLevel = await realpath(hostTop).catch(() => path.resolve(hostTop))
-  const commonDir = ctx.wslDistro
-    ? await resolveCheckpointGitCommonDir(ctx.topTarget)
-    : (ctx.localCommonDir ?? (await resolveCheckpointGitCommonDir(ctx.topTarget)))
+  const realTopLevel = await realpath(ctx.topLevel).catch(() => path.resolve(ctx.topLevel))
+  const commonDir = ctx.localCommonDir ?? (await resolveCheckpointGitCommonDir(ctx.topTarget))
   const realCommonDir = commonDir
-    ? await realpath(toHostFsPath(commonDir, ctx.wslDistro)).catch(() =>
-        path.resolve(toHostFsPath(commonDir, ctx.wslDistro))
-      )
+    ? await realpath(commonDir).catch(() => path.resolve(commonDir))
     : null
   return { realTopLevel, realCommonDir }
 }
@@ -131,11 +95,9 @@ export async function prepareSeededRestoreContext(
     extraWorktreeRoots?: readonly WorktreeRootBounds[]
   } = {}
 ): Promise<SeededRestoreContext> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
-  const longPaths = checkpointLongPathsArgs(wslDistro)
   const token = randomUUID()
-  const localCommonDir = wslDistro ? null : await resolveLocalGitCommonDir(target.cwd)
-  const scratch = createRestoreScratchPaths(localCommonDir ?? target.cwd, token, wslDistro)
+  const localCommonDir = await resolveLocalGitCommonDir(target.cwd)
+  const scratch = createRestoreScratchPaths(localCommonDir ?? target.cwd, token)
   try {
     const [topLevelResult, lfsFilterConfig, capturedLfsFilters] = await Promise.all([
       runCheckpointGit(target, [
@@ -153,33 +115,27 @@ export async function prepareSeededRestoreContext(
     const resolvedCommonDir = resolveGitCommonDirFromRevParse({
       rawCommonDir,
       localCommonDir,
-      targetCwd: target.cwd,
-      topLevel,
-      cwdPrefix,
-      wslDistro
+      targetCwd: target.cwd
     })
     // Keep capture-time LFS filters guarded even if later removed or reconfigured as non-LFS, since capture omitted their paths.
     const mergedLfsFilters = new Set([...lfsFilterConfig.lfsFilters, ...capturedLfsFilters])
     if (
       lfsFilterConfig.lfsFilters.length === 0 &&
       !mergedLfsFilters.has('lfs') &&
-      (await hasGitLfsDirectory(resolvedCommonDir, wslDistro))
+      (await hasGitLfsDirectory(resolvedCommonDir))
     ) {
       mergedLfsFilters.add('lfs')
     }
     const lfsFilters = [...mergedLfsFilters]
     const topTarget: CheckpointGitTarget = {
       ...target,
-      cwd: topLevel,
-      ...(wslDistro ? { wslDistro } : {})
+      cwd: topLevel
     }
     const liveAttrsTracker = createLiveGitAttributesTracker({
       topTarget,
       topLevel,
       cwdPrefix,
-      wslDistro,
       localCommonDir,
-      longPaths,
       lfsFilters,
       indexPath: scratch.liveAttrsIndex,
       coreAttrsPath: scratch.liveCoreAttrsPath,
@@ -188,8 +144,6 @@ export async function prepareSeededRestoreContext(
     })
     await liveAttrsTracker.seedFromLiveIndex()
     return {
-      wslDistro,
-      longPaths,
       token,
       localCommonDir,
       scratch,

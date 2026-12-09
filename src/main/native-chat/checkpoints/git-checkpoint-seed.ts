@@ -4,7 +4,6 @@ import {
   buildCheckpointEnv,
   CHECKPOINT_IDENTITY_ENV,
   CHECKPOINT_INDEX_CONFIG,
-  checkpointWslDistro,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
@@ -24,7 +23,6 @@ export type CleanHeadCapture = {
 export async function resolveCleanHead(
   target: CheckpointGitTarget
 ): Promise<CleanHeadCapture | null> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   const config = await runCheckpointGit(
     target,
     [
@@ -57,7 +55,6 @@ export async function resolveCleanHead(
       ],
       {
         cwd: target.cwd,
-        ...(wslDistro ? { wslDistro } : {}),
         ...(target.signal ? { signal: target.signal } : {}),
         ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
         env: buildCheckpointEnv({ GIT_OPTIONAL_LOCKS: '0' }),

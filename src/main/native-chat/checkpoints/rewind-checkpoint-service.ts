@@ -58,31 +58,26 @@ export class RewindCheckpointService {
     sessionId: string
     itemId: string
     cwd: string
-    wslDistro: string | null
     workspaceId?: string
     signal?: AbortSignal
   }): Promise<void> {
-    const { sessionId, itemId, cwd, wslDistro, workspaceId, signal } = input
+    const { sessionId, itemId, cwd, workspaceId, signal } = input
     if (signal?.aborted) {
       return
     }
     let resolvedScope: WorkspaceScope | null = null
-    let resolvedScopeHasWslRealPath = false
-    const recordResolvedScope = (scope: WorkspaceScope, hasWslRealPath: boolean): void => {
-      if (!resolvedScope || (hasWslRealPath && !resolvedScopeHasWslRealPath)) {
-        resolvedScope = scope
-        resolvedScopeHasWslRealPath = hasWslRealPath
-      }
+    const recordResolvedScope = (scope: WorkspaceScope): void => {
+      resolvedScope ??= scope
     }
-    await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId, workspaceId, {
-      onScope: (scope) => recordResolvedScope(scope, true)
+    await this.waitForWorkspaceRestore(cwd, signal, sessionId, workspaceId, {
+      onScope: recordResolvedScope
     })
     if (this.storage.readOnly || this.storage.isClosed || signal?.aborted) {
       return
     }
     const budget = combineCheckpointSignals(signal, BASELINE_CAPTURE_BUDGET_MS)
     const checkpointRef = turnCheckpointRef(sessionId, itemId)
-    const lockKey = workspaceLockKey(cwd, wslDistro)
+    const lockKey = workspaceLockKey(cwd)
     const now = this.now()
     let fenceTimedOut = false
     const baseRow: Omit<RewindCheckpointRow, 'status'> = {
@@ -90,7 +85,6 @@ export class RewindCheckpointService {
       itemId,
       checkpointRef,
       cwd,
-      wslDistro,
       gitCommonDir: null,
       capturedAt: now
     }
@@ -118,7 +112,6 @@ export class RewindCheckpointService {
       }
       await this.workspaceLocks.run(
         cwd,
-        wslDistro,
         () =>
           executeRewindCheckpointCapture({
             storage: this.storage,
@@ -126,7 +119,6 @@ export class RewindCheckpointService {
             timeouts: this.timeouts,
             sessionId,
             cwd,
-            wslDistro,
             checkpointRef,
             lockKey,
             baseRow,
@@ -135,7 +127,7 @@ export class RewindCheckpointService {
         budget.signal,
         {
           scope: resolvedScope,
-          onScope: (scope) => recordResolvedScope(scope, false)
+          onScope: recordResolvedScope
         }
       )
       this.cleaner.scheduleExcessPrune(sessionId)
@@ -146,18 +138,12 @@ export class RewindCheckpointService {
       let blockedByRestore = false
       if (budget.timedOut()) {
         try {
-          blockedByRestore = await this.workspaceLocks.hasOverlappingActiveRestore(
-            cwd,
-            wslDistro,
-            sessionId,
-            {
-              signal,
-              workspaceId,
-              scope: resolvedScope,
-              scopeHasWslRealPath: resolvedScopeHasWslRealPath,
-              onScope: (scope) => recordResolvedScope(scope, true)
-            }
-          )
+          blockedByRestore = await this.workspaceLocks.hasOverlappingActiveRestore(cwd, sessionId, {
+            signal,
+            workspaceId,
+            scope: resolvedScope,
+            onScope: recordResolvedScope
+          })
         } catch (fenceError) {
           if (isWorkspaceRestoreWaitTimeoutError(fenceError)) {
             fenceTimedOut = true
@@ -197,9 +183,8 @@ export class RewindCheckpointService {
       budget.cleanup()
       // Re-fence on every non-aborted exit (cap, backoff, timeout, or capture) against restores started mid-flight.
       if (!signal?.aborted && !fenceTimedOut) {
-        await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId, workspaceId, {
-          scope: resolvedScope,
-          scopeHasWslRealPath: resolvedScopeHasWslRealPath
+        await this.waitForWorkspaceRestore(cwd, signal, sessionId, workspaceId, {
+          scope: resolvedScope
         })
       }
     }
@@ -227,7 +212,7 @@ export class RewindCheckpointService {
     if (row.status !== 'ready') {
       return { canRestoreFiles: false, reason: unavailableReasonForCheckpointStatus(row.status) }
     }
-    if (await input.isWorkspaceBusy(row.cwd, row.wslDistro, input.sessionId, input.signal)) {
+    if (await input.isWorkspaceBusy(row.cwd, input.sessionId, input.signal)) {
       return { canRestoreFiles: false, reason: 'workspace-busy' }
     }
     if (input.signal?.aborted) {
@@ -236,7 +221,6 @@ export class RewindCheckpointService {
     const exists = await hasGitCheckpointRef(
       {
         cwd: row.cwd,
-        wslDistro: row.wslDistro,
         ...(input.signal ? { signal: input.signal } : {}),
         timeoutMs: CLEANUP_TIMEOUT_MS
       },
@@ -272,8 +256,8 @@ export class RewindCheckpointService {
         this.logger.warn('blocking send while file rewind restore fence wait timed out', {
           scope: 'rewind-checkpoint-restore-fence',
           cwd: args[0],
-          sessionId: args[3],
-          workspaceId: args[4],
+          sessionId: args[2],
+          workspaceId: args[3],
           error
         })
       }
@@ -300,7 +284,6 @@ export class RewindCheckpointService {
     }
     return this.workspaceLocks.runRestore(
       row.cwd,
-      row.wslDistro,
       () => executeRewindCheckpointRestore({ ...input, row, logger: this.logger }),
       {
         sessionId: input.sessionId,

@@ -11,7 +11,6 @@ export type RewindCheckpointRow = {
   itemId: string
   checkpointRef: string
   cwd: string
-  wslDistro: string | null
   gitCommonDir: string | null
   status: RewindCheckpointStatus
   capturedAt: number
@@ -19,7 +18,7 @@ export type RewindCheckpointRow = {
 
 export type RewindCheckpointRead =
   | { kind: 'lookup'; sessionId: string; itemId: string }
-  | { kind: 'latest-ready'; sessionId: string; cwd: string; wslDistro: string | null }
+  | { kind: 'latest-ready'; sessionId: string; cwd: string }
   | { kind: 'list-session'; sessionId: string }
   | { kind: 'count-session'; sessionId: string }
   | { kind: 'list-deleting'; limit: number }

@@ -45,7 +45,7 @@ async function git(cwd: string, args: string[]): Promise<string> {
     cwd,
     env: {
       ...cleanEnv,
-      GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+      GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_AUTHOR_NAME: 'Test',
       GIT_AUTHOR_EMAIL: 'test@example.com',
@@ -57,7 +57,7 @@ async function git(cwd: string, args: string[]): Promise<string> {
 }
 
 function isolateProcessGitConfig(): void {
-  vi.stubEnv('GIT_CONFIG_GLOBAL', process.platform === 'win32' ? 'NUL' : '/dev/null')
+  vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null')
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
 }
 

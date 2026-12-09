@@ -103,8 +103,7 @@ describe('RewindCheckpointService', () => {
     await service.captureTurnBaseline({
       sessionId: 'sess-1',
       itemId: 'quirky:send:m1',
-      cwd: repo,
-      wslDistro: null
+      cwd: repo
     })
     expect(await git(repo, ['rev-parse', 'HEAD'])).toBe(headBefore)
 
@@ -123,8 +122,7 @@ describe('RewindCheckpointService', () => {
     await service.captureTurnBaseline({
       sessionId: 'sess-1',
       itemId: 'quirky:send:m2',
-      cwd: repo,
-      wslDistro: null
+      cwd: repo
     })
     expect(await git(repo, ['diff', '--cached', '--name-only'])).toBe(stagedBefore)
 
@@ -132,8 +130,7 @@ describe('RewindCheckpointService', () => {
     await service.captureTurnBaseline({
       sessionId: 'sess-1',
       itemId: 'quirky:send:m3',
-      cwd: repo,
-      wslDistro: null
+      cwd: repo
     })
     expect(
       await hasGitCheckpointRef({ cwd: repo }, turnCheckpointRef('sess-1', 'quirky:send:m3'))
@@ -183,8 +180,7 @@ describe('RewindCheckpointService', () => {
     await service.captureTurnBaseline({
       sessionId: 'sess-wt',
       itemId: 'quirky:send:w1',
-      cwd: worktree,
-      wslDistro: null
+      cwd: worktree
     })
 
     // Agent edits file during turn 1 and replaces a tracked file with a directory
@@ -222,8 +218,7 @@ describe('RewindCheckpointService', () => {
     await service.captureTurnBaseline({
       sessionId: 'sess-ng',
       itemId: 'quirky:send:m1',
-      cwd: folder,
-      wslDistro: null
+      cwd: folder
     })
     expect(
       await service.checkRewindCheckpoint({
@@ -237,8 +232,7 @@ describe('RewindCheckpointService', () => {
     await service.captureTurnBaseline({
       sessionId: 'sess-busy',
       itemId: 'quirky:send:m1',
-      cwd: repo,
-      wslDistro: null
+      cwd: repo
     })
     await writeFile(path.join(repo, 'tracked.txt'), 'active-edit\n', 'utf8')
     const busy = async () => true
@@ -273,15 +267,13 @@ describe('RewindCheckpointService', () => {
     await service.captureTurnBaseline({
       sessionId: 'sess-alias',
       itemId: 'quirky:send:c1',
-      cwd: repo,
-      wslDistro: null
+      cwd: repo
     })
     await writeFile(path.join(repo, 'tracked.txt'), 'dirty-2\n', 'utf8')
     await service.captureTurnBaseline({
       sessionId: 'sess-alias',
       itemId: 'quirky:send:c2',
-      cwd: repo,
-      wslDistro: null
+      cwd: repo
     })
 
     // Seed a leftover ref in the same session scope to prove session deletion sweeps the full prefix

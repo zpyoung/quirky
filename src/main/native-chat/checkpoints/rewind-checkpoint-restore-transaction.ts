@@ -1,13 +1,8 @@
 import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session-rewind'
-import { toWindowsWslUncPath } from '../../../shared/wsl-paths'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
-import {
-  checkpointWslDistro,
-  isGitIndexLockedError,
-  type CheckpointGitTarget
-} from './git-checkpoint-env'
+import { isGitIndexLockedError, type CheckpointGitTarget } from './git-checkpoint-env'
 import { resolveLocalGitCommonDir } from './git-checkpoint-repo-probe'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 import { hasGitCheckpointRef, restoreGitCheckpoint } from './git-checkpoint-restore'
@@ -19,21 +14,12 @@ import {
 import type { RewindCheckpointRow } from './rewind-checkpoint-storage'
 
 async function resolveSameDeviceBackupRoot(row: RewindCheckpointRow): Promise<string> {
-  const wslDistro = checkpointWslDistro(row.cwd, row.wslDistro)
-  const toHostWsl = (p: string): string =>
-    wslDistro && process.platform === 'win32' && p.startsWith('/')
-      ? toWindowsWslUncPath(p, wslDistro)
-      : p
-  const hostCwd = toHostWsl(row.cwd)
-  const localCommon = wslDistro ? null : await resolveLocalGitCommonDir(row.cwd)
-  const rawCandidates = wslDistro
-    ? [row.gitCommonDir ? toHostWsl(row.gitCommonDir) : null, toHostWsl('/tmp'), tmpdir()]
-    : [localCommon, row.gitCommonDir, tmpdir()]
-  const candidates = rawCandidates.filter(
+  const localCommon = await resolveLocalGitCommonDir(row.cwd)
+  const candidates = [localCommon, row.gitCommonDir, tmpdir()].filter(
     (candidate): candidate is string => typeof candidate === 'string' && candidate.length > 0
   )
   try {
-    const cwdDev = (await stat(hostCwd, { bigint: true })).dev
+    const cwdDev = (await stat(row.cwd, { bigint: true })).dev
     for (const candidate of candidates) {
       try {
         if ((await stat(candidate, { bigint: true })).dev === cwdDev) {
@@ -59,12 +45,11 @@ export async function executeRewindCheckpointRestore(input: {
   logger: StructuredAgentSessionLogger
 }): Promise<RewindFileRestoreOutcome> {
   const { row, logger } = input
-  if (await input.isWorkspaceBusy(row.cwd, row.wslDistro, input.sessionId)) {
+  if (await input.isWorkspaceBusy(row.cwd, input.sessionId)) {
     return { ok: false, reason: 'workspace-busy' }
   }
   const target: CheckpointGitTarget = {
     cwd: row.cwd,
-    wslDistro: row.wslDistro,
     timeoutMs: RESTORE_MUTATION_TIMEOUT_MS
   }
   if (!(await hasGitCheckpointRef(target, row.checkpointRef).catch(() => false))) {

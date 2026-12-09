@@ -28,7 +28,7 @@ export async function filterNonLfsPointerRestoreCandidates(input: {
   diffEntries: readonly DiffFileEntry[]
   manualEntries: readonly DiffFileEntry[]
   exemptPaths: ReadonlySet<string>
-  noLfsFilterConfigured?: { wslDistro: string | undefined }
+  noLfsFilterConfigured?: boolean
 }): Promise<{
   diffEntries: DiffFileEntry[]
   manualEntries: DiffFileEntry[]
@@ -80,7 +80,6 @@ export async function filterNonLfsPointerRestoreCandidates(input: {
     pointerOids.has(entry.expectedBlobOid)
   const restorablePointerPaths = new Set<string>()
   if (input.noLfsFilterConfigured) {
-    const { wslDistro } = input.noLfsFilterConfigured
     const pointerPaths = [
       ...new Set(
         [...input.diffEntries, ...input.manualEntries]
@@ -91,7 +90,7 @@ export async function filterNonLfsPointerRestoreCandidates(input: {
     for (let start = 0; start < pointerPaths.length; start += WORKTREE_PROBE_CONCURRENCY) {
       const chunk = pointerPaths.slice(start, start + WORKTREE_PROBE_CONCURRENCY)
       const restorable = await Promise.all(
-        chunk.map((relPath) => worktreeHoldsNoLfsPayload(input.topTarget.cwd, relPath, wslDistro))
+        chunk.map((relPath) => worktreeHoldsNoLfsPayload(input.topTarget.cwd, relPath))
       )
       for (const [i, relPath] of chunk.entries()) {
         if (restorable[i]) {
@@ -162,7 +161,6 @@ export async function selectNonLfsRestoreCandidates(input: {
   topTarget: CheckpointGitTarget
   rawEntries: readonly DiffFileEntry[]
   sparseCheckout: boolean
-  wslDistro: string | undefined
   configuredLfsFilters: readonly string[]
   scratchEnv: NodeJS.ProcessEnv
   checkpointCoreAttrs: { gitArgs: readonly string[]; exemptPaths: ReadonlySet<string> }
@@ -171,10 +169,9 @@ export async function selectNonLfsRestoreCandidates(input: {
   manualEntries: DiffFileEntry[]
   detectedPointerPaths: string[]
 }> {
-  const rawManualEntries =
-    input.sparseCheckout && !input.wslDistro
-      ? await listManualSparseSkipWorktreeEntries(input.target, input.scratchEnv)
-      : []
+  const rawManualEntries = input.sparseCheckout
+    ? await listManualSparseSkipWorktreeEntries(input.target, input.scratchEnv)
+    : []
   let { diffEntries, manualEntries } = await filterRestoreCandidatesByCheckpointAttributes({
     topTarget: input.topTarget,
     diffEntries: input.rawEntries,
@@ -190,9 +187,7 @@ export async function selectNonLfsRestoreCandidates(input: {
       diffEntries,
       manualEntries,
       exemptPaths: input.checkpointCoreAttrs.exemptPaths,
-      ...(input.configuredLfsFilters.length === 0
-        ? { noLfsFilterConfigured: { wslDistro: input.wslDistro } }
-        : {})
+      ...(input.configuredLfsFilters.length === 0 ? { noLfsFilterConfigured: true } : {})
     })
     diffEntries = filtered.diffEntries
     manualEntries = filtered.manualEntries
@@ -208,7 +203,6 @@ export async function resolveRestoreCandidatesWithFallbackLfs(input: {
   commitOid: string
   rawEntries: readonly DiffFileEntry[]
   sparseCheckout: boolean
-  wslDistro: string | undefined
   lfsFilters: readonly string[]
   lfsFilterConfig: LfsFilterConfig
   scratchEnv: NodeJS.ProcessEnv

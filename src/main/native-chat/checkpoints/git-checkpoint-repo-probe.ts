@@ -1,11 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
-import {
-  checkpointWslDistro,
-  runCheckpointGit,
-  type CheckpointGitTarget
-} from './git-checkpoint-env'
+import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 export { readCaptureConfig } from './git-checkpoint-capture-config'
 
 /** Resolve the repository root containing .git for a local directory without spawning Git. */
@@ -71,22 +67,11 @@ export async function resolveLocalGitCommonDir(cwd: string): Promise<string | nu
   }
 }
 
-/** Resolve gitCommonDir for local or WSL targets before publishing any checkpoint ref. */
+/** Resolve gitCommonDir before publishing any checkpoint ref. */
 export async function resolveCheckpointGitCommonDir(
   target: CheckpointGitTarget
 ): Promise<string | null> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
-  if (!wslDistro) {
-    return resolveLocalGitCommonDir(target.cwd)
-  }
-  const result = await runCheckpointGit(target, ['rev-parse', '--git-common-dir'], {
-    allowNonZeroExit: true
-  })
-  const raw = result.exitCode === 0 ? result.stdout.replace(/\r?\n$/, '') : ''
-  if (!raw) {
-    return null
-  }
-  return raw.startsWith('/') ? raw : path.posix.resolve(target.cwd, raw)
+  return resolveLocalGitCommonDir(target.cwd)
 }
 
 /** Resolve the index file path for a local repo or linked worktree without spawning Git. */
@@ -96,13 +81,7 @@ export async function resolveLocalGitIndexPath(cwd: string): Promise<string | nu
 }
 
 /** Fast check for an active .git/index.lock without spawning Git. */
-export async function isLocalGitIndexLocked(
-  cwd: string,
-  wslDistro?: string | null
-): Promise<boolean> {
-  if (checkpointWslDistro(cwd, wslDistro)) {
-    return false
-  }
+export async function isLocalGitIndexLocked(cwd: string): Promise<boolean> {
   const indexPath = await resolveLocalGitIndexPath(cwd)
   if (!indexPath) {
     return false
@@ -116,8 +95,7 @@ export async function isLocalGitIndexLocked(
 }
 
 export async function isGitCheckpointRepository(target: CheckpointGitTarget): Promise<boolean> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
-  if (!wslDistro && (await resolveLocalGitTopLevel(target.cwd)) === null) {
+  if ((await resolveLocalGitTopLevel(target.cwd)) === null) {
     return false
   }
   const result = await runCheckpointGit(target, ['rev-parse', '--is-inside-work-tree'], {
@@ -247,28 +225,24 @@ function setUnflaggedCache(key: string, statSig: string): void {
 }
 
 export async function hasFlaggedIndexEntries(target: CheckpointGitTarget): Promise<boolean> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
-  const cacheKey = `${wslDistro ?? ''}\0${target.cwd}`
+  const cacheKey = target.cwd
   let indexStat: string | null = null
-  if (!wslDistro) {
-    try {
-      const indexPath = await resolveLocalGitIndexPath(target.cwd)
-      if (indexPath) {
-        const info = await stat(indexPath)
-        indexStat = `${info.mtimeMs}:${info.size}`
-        if (unflaggedIndexes.get(cacheKey) === indexStat) {
-          return false
-        }
+  try {
+    const indexPath = await resolveLocalGitIndexPath(target.cwd)
+    if (indexPath) {
+      const info = await stat(indexPath)
+      indexStat = `${info.mtimeMs}:${info.size}`
+      if (unflaggedIndexes.get(cacheKey) === indexStat) {
+        return false
       }
-    } catch {
-      // Missing or unreadable index falls through to stream scan.
     }
+  } catch {
+    // Missing or unreadable index falls through to stream scan.
   }
   let flagged = false
   let recordStart = true
   await gitStreamStdout(['ls-files', '-v', '-z'], {
     cwd: target.cwd,
-    ...(wslDistro ? { wslDistro } : {}),
     ...(target.signal ? { signal: target.signal } : {}),
     ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
     admissionTier: 'interactive',

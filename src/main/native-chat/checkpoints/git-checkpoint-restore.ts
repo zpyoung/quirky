@@ -56,8 +56,6 @@ async function restoreGitCheckpointWithContext(
   try {
     const ctx = preseeded ?? (ownedCtx = await prepareSeededRestoreContext(target, { commitOid }))
     const {
-      wslDistro,
-      longPaths,
       token,
       localCommonDir,
       scratchEnv,
@@ -70,8 +68,7 @@ async function restoreGitCheckpointWithContext(
     let effectiveLfsFilters: readonly string[] = ctx.lfsFilters
     // Pre-seed every submodule's live attributes, checkpoint blob validation, and info/attributes guards before the superproject mutates disk.
     seededSubmodules = await preseedSubmoduleRestoreContexts(target, ctx, submodulesToRestore)
-    const recreateWorkspace = async () =>
-      wslDistro ? undefined : mkdir(target.cwd, { recursive: true })
+    const recreateWorkspace = async () => mkdir(target.cwd, { recursive: true })
     const hasTracked = await hasTrackedFilesInCheckpoint(target, commitOid)
     const sparseCheckout =
       hasTracked &&
@@ -93,7 +90,6 @@ async function restoreGitCheckpointWithContext(
       const worktreeArgsFor = (filters: readonly string[]) => [
         ...CHECKPOINT_INDEX_CONFIG,
         ...disableLfsFilterConfigArgs(disableableFiltersFor(filters)),
-        ...longPaths,
         '-c',
         'core.autocrlf=false',
         '-c',
@@ -144,7 +140,6 @@ async function restoreGitCheckpointWithContext(
         commitOid,
         rawEntries,
         sparseCheckout,
-        wslDistro,
         lfsFilters: effectiveLfsFilters,
         lfsFilterConfig,
         scratchEnv,
@@ -165,8 +160,6 @@ async function restoreGitCheckpointWithContext(
         target,
         topLevel,
         relPaths: allRestorePaths,
-        wslDistro,
-        longPaths,
         scratchEnv,
         lfsFilters: effectiveLfsFilters,
         liveAttrsEnv: liveAttrsTracker.getEnv(),
@@ -178,11 +171,8 @@ async function restoreGitCheckpointWithContext(
       await preflightCleanAndSeedLiveLfs({
         target,
         topLevel,
-        longPaths,
         env: scratchEnv,
-        wslDistro,
         lfsFilters: effectiveLfsFilters,
-        hasBackup: Boolean(options.backup),
         allRestorePaths,
         cwdPrefix,
         protectedLfsPaths,
@@ -193,7 +183,6 @@ async function restoreGitCheckpointWithContext(
           await options.backup.capturePath(
             topLevel,
             entry.relFromTop,
-            wslDistro,
             entry.expectedBlobOid,
             commitOid,
             false,
@@ -237,7 +226,6 @@ async function restoreGitCheckpointWithContext(
               await options.backup.capturePath(
                 topLevel,
                 entry.relFromTop,
-                wslDistro,
                 entry.expectedBlobOid,
                 commitOid,
                 false,
@@ -258,7 +246,6 @@ async function restoreGitCheckpointWithContext(
           topLevel,
           relPaths: allRestorePaths,
           approvedDirs,
-          wslDistro,
           backupParent: localCommonDir ?? target.cwd,
           commitOid,
           token
@@ -268,9 +255,7 @@ async function restoreGitCheckpointWithContext(
     }
     await runRestoreCleanPasses({
       target,
-      longPaths,
       env: scratchEnv,
-      wslDistro,
       lfsFilters: effectiveLfsFilters,
       protectedLfsPaths,
       getLiveAttrsEnv: liveAttrsTracker.getEnv,

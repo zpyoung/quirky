@@ -1,10 +1,6 @@
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import {
-  checkpointWslDistro,
-  runCheckpointGit,
-  type CheckpointGitTarget
-} from './git-checkpoint-env'
+import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import {
   isWorkspaceIgnored,
   readCaptureConfig,
@@ -27,9 +23,6 @@ export async function copyGitCheckpointRefIfUnchanged(
   toCheckpointRef: string,
   includeSubmodules = true
 ): Promise<boolean> {
-  if (checkpointWslDistro(target.cwd, target.wslDistro)) {
-    return false
-  }
   const resolved = await runCheckpointGit(
     target,
     [
@@ -125,40 +118,18 @@ export async function deleteGitCheckpointRefs(
     includeSubmodules?: boolean
   } = {}
 ): Promise<void> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   let gitTarget = target
   let gitDirArgs: string[] = []
   let resolvedCommonDir = options.gitCommonDir ?? null
-  if (!wslDistro) {
-    const cwdExists = await pathExists(target.cwd)
-    if (!cwdExists) {
-      if (!resolvedCommonDir || !(await pathExists(resolvedCommonDir))) {
-        return
-      }
-      gitTarget = { ...target, cwd: resolvedCommonDir }
-      gitDirArgs = ['--git-dir', resolvedCommonDir]
-    } else if (!resolvedCommonDir) {
-      resolvedCommonDir = await resolveLocalGitCommonDir(target.cwd)
+  const cwdExists = await pathExists(target.cwd)
+  if (!cwdExists) {
+    if (!resolvedCommonDir || !(await pathExists(resolvedCommonDir))) {
+      return
     }
-  } else {
-    const probe = await runCheckpointGit(target, ['rev-parse', '--git-common-dir'], {
-      allowNonZeroExit: true
-    })
-    if (probe.exitCode !== 0) {
-      if (!resolvedCommonDir) {
-        return
-      }
-      gitTarget = { ...target, cwd: resolvedCommonDir }
-      gitDirArgs = ['--git-dir', resolvedCommonDir]
-      const commonCheck = await runCheckpointGit(
-        gitTarget,
-        [...gitDirArgs, 'rev-parse', '--is-inside-git-dir'],
-        { allowNonZeroExit: true }
-      )
-      if (commonCheck.exitCode !== 0) {
-        return
-      }
-    }
+    gitTarget = { ...target, cwd: resolvedCommonDir }
+    gitDirArgs = ['--git-dir', resolvedCommonDir]
+  } else if (!resolvedCommonDir) {
+    resolvedCommonDir = await resolveLocalGitCommonDir(target.cwd)
   }
   const refs = new Set(checkpointRefs)
   if (options.sweepScopePrefix) {
@@ -179,22 +150,15 @@ export async function deleteGitCheckpointRefs(
     const stdin = [...refs].map((ref) => `delete ${ref}\0\0`).join('')
     await runCheckpointGit(gitTarget, [...gitDirArgs, 'update-ref', '--stdin', '-z'], { stdin })
   }
-  if (
-    options.removeScopeIndexes &&
-    options.removeScopeIndexes.length > 0 &&
-    !wslDistro &&
-    resolvedCommonDir
-  ) {
+  if (options.removeScopeIndexes && options.removeScopeIndexes.length > 0 && resolvedCommonDir) {
     await removeCaptureIndexesForScopes(resolvedCommonDir, options.removeScopeIndexes)
   }
   if (options.includeSubmodules === false || gitDirArgs.length > 0) {
     return
   }
-  if (!wslDistro) {
-    const modulesRoot = (await resolveLocalGitTopLevel(target.cwd)) ?? target.cwd
-    if (!(await pathExists(path.join(modulesRoot, '.gitmodules')))) {
-      return
-    }
+  const modulesRoot = (await resolveLocalGitTopLevel(target.cwd)) ?? target.cwd
+  if (!(await pathExists(path.join(modulesRoot, '.gitmodules')))) {
+    return
   }
   // Git 2.25+ safe gitlink check (avoids ls-files --format from Git 2.38+).
   const hasGitlinks = await runCheckpointGit(target, ['ls-files', '--stage', '-z'], {

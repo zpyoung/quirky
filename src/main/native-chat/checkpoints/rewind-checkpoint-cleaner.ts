@@ -95,7 +95,7 @@ export class RewindCheckpointCleaner {
       }
       const bySession = new Map<string, RewindCheckpointRow[]>()
       for (const row of pending) {
-        const wsKey = workspaceLockKey(row.cwd, row.wslDistro)
+        const wsKey = workspaceLockKey(row.cwd)
         if (this.isBackedOff(row.sessionId) || this.isBackedOff(wsKey)) {
           continue
         }
@@ -147,7 +147,7 @@ export class RewindCheckpointCleaner {
   ): Promise<void> {
     const rowsByItemId = new Map(rows.map((row) => [row.itemId, row]))
     for (const group of groupCheckpointRefsByWorkspace(rows)) {
-      const wsKey = workspaceLockKey(group.cwd, group.wslDistro)
+      const wsKey = workspaceLockKey(group.cwd)
       if (this.isBackedOff(wsKey)) {
         await this.storage
           .write({
@@ -167,7 +167,6 @@ export class RewindCheckpointCleaner {
       try {
         await this.workspaceLocks.run(
           group.cwd,
-          group.wslDistro,
           async () => {
             if (this.isBackedOff(wsKey) || this.isBackedOff(sessionId)) {
               skippedBackoff = true
@@ -193,7 +192,6 @@ export class RewindCheckpointCleaner {
               await deleteGitCheckpointRefs(
                 {
                   cwd: group.cwd,
-                  wslDistro: group.wslDistro,
                   signal: budget.signal,
                   timeoutMs: CLEANUP_TIMEOUT_MS
                 },

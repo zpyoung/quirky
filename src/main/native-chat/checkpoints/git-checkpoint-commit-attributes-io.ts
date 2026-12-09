@@ -1,8 +1,6 @@
 import path from 'node:path'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/wsl-paths'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import {
-  assertSafeWslPosixPath,
   isPathInAnyMutableWorktree,
   type WorktreeRootBounds
 } from './git-checkpoint-attributes-guard'
@@ -35,12 +33,11 @@ function parseLsTreeRecord(record: string): CommitTreeEntry | null {
 export async function lookupCommitTreeEntry(
   topTarget: CheckpointGitTarget,
   commitOid: string,
-  longPaths: readonly string[],
   relPath: string
 ): Promise<CommitTreeEntry | null> {
   const lsResult = await runCheckpointGit(
     topTarget,
-    ['--literal-pathspecs', ...longPaths, 'ls-tree', '-l', '-z', commitOid, '--', relPath],
+    ['--literal-pathspecs', 'ls-tree', '-l', '-z', commitOid, '--', relPath],
     { allowNonZeroExit: true }
   )
   if (lsResult.exitCode !== 0) {
@@ -63,14 +60,12 @@ export async function lookupCommitTreeEntry(
 export async function lookupCommitTreeEntryCaseInsensitive(
   topTarget: CheckpointGitTarget,
   commitOid: string,
-  longPaths: readonly string[],
   parentSegments: readonly string[],
   targetSegment: string
 ): Promise<CommitTreeEntry | null> {
   const parentPrefix = parentSegments.length > 0 ? `${parentSegments.join('/')}/` : ''
   const args = [
     '--literal-pathspecs',
-    ...longPaths,
     'ls-tree',
     '-l',
     '-z',
@@ -113,12 +108,10 @@ export async function lookupCommitTreeEntryCaseInsensitive(
 export async function readCommitBlob(
   topTarget: CheckpointGitTarget,
   oid: string,
-  wslDistro: string | undefined,
   maxBytes: number
 ): Promise<Buffer> {
   const blob = await gitExecFileAsyncBuffer(['cat-file', 'blob', oid], {
     cwd: topTarget.cwd,
-    ...(wslDistro ? { wslDistro } : {}),
     ...(topTarget.signal ? { signal: topTarget.signal } : {}),
     ...(topTarget.timeoutMs !== undefined ? { timeout: topTarget.timeoutMs } : {}),
     maxBuffer: maxBytes + 1024,
@@ -129,8 +122,7 @@ export async function readCommitBlob(
 
 export async function readCommitSymlinkTarget(
   topTarget: CheckpointGitTarget,
-  entry: CommitTreeEntry,
-  wslDistro: string | undefined
+  entry: CommitTreeEntry
 ): Promise<string> {
   const size = Number(entry.rawSize)
   if (!Number.isFinite(size) || size < 0 || size > MAX_SYMLINK_TARGET_BYTES) {
@@ -138,7 +130,7 @@ export async function readCommitSymlinkTarget(
       `Cannot restore checkpoint: historical core.attributesFile symlink target exceeds ${MAX_SYMLINK_TARGET_BYTES} bytes.`
     )
   }
-  const buf = await readCommitBlob(topTarget, entry.oid, wslDistro, MAX_SYMLINK_TARGET_BYTES)
+  const buf = await readCommitBlob(topTarget, entry.oid, MAX_SYMLINK_TARGET_BYTES)
   if (buf.length > MAX_SYMLINK_TARGET_BYTES) {
     throw new Error(
       `Cannot restore checkpoint: historical core.attributesFile symlink target exceeds ${MAX_SYMLINK_TARGET_BYTES} bytes.`
@@ -158,94 +150,42 @@ export async function readCommitSymlinkTarget(
   return decoded
 }
 
-export function isAbsoluteSymlinkTarget(rawTarget: string, wslDistro: string | undefined): boolean {
-  if (rawTarget.startsWith('/')) {
-    return true
-  }
-  return process.platform === 'win32' && !wslDistro && Boolean(path.win32.parse(rawTarget).root)
+export function isAbsoluteSymlinkTarget(rawTarget: string): boolean {
+  return rawTarget.startsWith('/')
 }
 
-export function splitRelativeSymlinkTarget(
-  rawTarget: string,
-  wslDistro: string | undefined
-): string[] {
-  const isNativeWin32 = process.platform === 'win32' && !wslDistro
-  const sepRe = isNativeWin32 ? /[\\/]+/ : /\/+/
-  const parts = rawTarget.split(sepRe).filter((segment) => segment.length > 0)
-  const hasTrailingSep = rawTarget.endsWith('/') || (isNativeWin32 && rawTarget.endsWith('\\'))
-  if (hasTrailingSep && parts.length > 0) {
+export function splitRelativeSymlinkTarget(rawTarget: string): string[] {
+  const parts = rawTarget.split(/\/+/).filter((segment) => segment.length > 0)
+  if (rawTarget.endsWith('/') && parts.length > 0) {
     parts.push('.')
   }
   return parts
 }
 
-function appendRawHostSegments(base: string, segments: readonly string[], sep: string): string {
+function appendRawHostSegments(base: string, segments: readonly string[]): string {
   if (segments.length === 0) {
     return base
   }
-  return `${base.endsWith(sep) ? base : `${base}${sep}`}${segments.join(sep)}`
-}
-
-function assertSafeWslTrailingSegments(segments: readonly string[], wslDistro: string): void {
-  for (const segment of segments) {
-    if (segment === '.' || segment === '..') {
-      continue
-    }
-    assertSafeWslPosixPath(`/${segment}`, wslDistro, 'historical core.attributesFile')
-  }
+  return `${base.endsWith(path.sep) ? base : `${base}${path.sep}`}${segments.join(path.sep)}`
 }
 
 export function buildEscapedHostPath(input: {
   ownRoot: WorktreeRootBounds
-  wslDistro: string | undefined
   absoluteTarget?: string
   relativeSegments?: readonly string[]
 }): string {
   const trailing = input.relativeSegments ?? []
   if (input.absoluteTarget !== undefined) {
-    if (input.wslDistro) {
-      assertSafeWslPosixPath(
-        input.absoluteTarget,
-        input.wslDistro,
-        'historical core.attributesFile symlink target'
-      )
-      assertSafeWslTrailingSegments(trailing, input.wslDistro)
-      if (process.platform === 'win32') {
-        return appendRawHostSegments(
-          toWindowsWslUncPath(input.absoluteTarget, input.wslDistro),
-          trailing,
-          '\\'
-        )
-      }
-      return appendRawHostSegments(input.absoluteTarget, trailing, '/')
-    }
-    return appendRawHostSegments(input.absoluteTarget, trailing, path.sep)
+    return appendRawHostSegments(input.absoluteTarget, trailing)
   }
   const remaining = [...trailing]
-  const isWsl = Boolean(input.wslDistro)
-  let base =
-    isWsl && process.platform === 'win32'
-      ? parseWslUncPath(input.ownRoot.realTopLevel)?.linuxPath
-      : input.ownRoot.realTopLevel
-  if (!base) {
-    throw new Error(
-      'Cannot restore checkpoint: could not map WSL worktree root for historical core.attributesFile.'
-    )
-  }
-  const dirnameFn = isWsl ? path.posix.dirname : path.dirname
+  let base = input.ownRoot.realTopLevel
   while (remaining.length > 0 && (remaining[0] === '.' || remaining[0] === '..')) {
     if (remaining.shift() === '..') {
-      base = dirnameFn(base)
+      base = path.dirname(base)
     }
   }
-  if (input.wslDistro) {
-    assertSafeWslPosixPath(base, input.wslDistro, 'historical core.attributesFile')
-    assertSafeWslTrailingSegments(remaining, input.wslDistro)
-    return process.platform === 'win32'
-      ? appendRawHostSegments(toWindowsWslUncPath(base, input.wslDistro), remaining, '\\')
-      : appendRawHostSegments(base, remaining, '/')
-  }
-  return appendRawHostSegments(base, remaining, path.sep)
+  return appendRawHostSegments(base, remaining)
 }
 
 export function assertNotInExtraWorktree(

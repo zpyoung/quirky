@@ -3,7 +3,6 @@ import path from 'node:path'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import {
   CHECKPOINT_INDEX_CONFIG,
-  checkpointWslDistro,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
@@ -22,12 +21,10 @@ type DirtyStatusEntry = {
 
 async function streamDirtyStatusEntries(input: {
   target: CheckpointGitTarget
-  longPaths: readonly string[]
   lfsFilters: readonly string[]
   env: NodeJS.ProcessEnv
   includeUntracked: boolean
 }): Promise<DirtyStatusEntry[]> {
-  const wslDistro = checkpointWslDistro(input.target.cwd, input.target.wslDistro)
   const entries: DirtyStatusEntry[] = []
   let buffer = ''
   const consume = (record: string) => {
@@ -49,7 +46,6 @@ async function streamDirtyStatusEntries(input: {
   await gitStreamStdout(
     [
       ...CHECKPOINT_INDEX_CONFIG,
-      ...input.longPaths,
       '-c',
       'core.autocrlf=false',
       '-c',
@@ -66,7 +62,6 @@ async function streamDirtyStatusEntries(input: {
     ],
     {
       cwd: input.target.cwd,
-      ...(wslDistro ? { wslDistro } : {}),
       ...(input.target.signal ? { signal: input.target.signal } : {}),
       ...(input.target.timeoutMs !== undefined ? { timeoutMs: input.target.timeoutMs } : {}),
       env: input.env,
@@ -105,7 +100,6 @@ function isUnmatchedPathspecError(error: unknown): boolean {
 export async function stageCheckpointFilesLfsSafe(input: {
   target: CheckpointGitTarget
   topLevel: string
-  longPaths: readonly string[]
   privateLfs: string
   sparseCheckout: boolean
   updateOnly: boolean
@@ -122,7 +116,6 @@ export async function stageCheckpointFilesLfsSafe(input: {
   if (input.lfsFilters.length === 0) {
     const baseArgs = [
       ...CHECKPOINT_INDEX_CONFIG,
-      ...input.longPaths,
       '-c',
       'core.autocrlf=false',
       '-c',
@@ -144,15 +137,12 @@ export async function stageCheckpointFilesLfsSafe(input: {
     })
     return
   }
-  const wslDistro = checkpointWslDistro(input.target.cwd, input.target.wslDistro)
   const topTarget: CheckpointGitTarget = {
     ...input.target,
-    cwd: input.topLevel,
-    ...(wslDistro ? { wslDistro } : {})
+    cwd: input.topLevel
   }
   const noLfsArgs = [
     ...CHECKPOINT_INDEX_CONFIG,
-    ...input.longPaths,
     '-c',
     'core.autocrlf=false',
     '-c',
@@ -164,7 +154,6 @@ export async function stageCheckpointFilesLfsSafe(input: {
   for (let attempt = 0; attempt < 2; attempt++) {
     const dirty = await streamDirtyStatusEntries({
       target: input.target,
-      longPaths: input.longPaths,
       lfsFilters: input.lfsFilters,
       env: input.env,
       includeUntracked: !input.updateOnly
@@ -219,7 +208,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
     const indexRemovals: string[] = []
     const stagePaths: string[] = []
     for (const entry of payloadEntries) {
-      const resolved = resolveContainedHostTarget(input.topLevel, entry.relFromTop, wslDistro)
+      const resolved = resolveContainedHostTarget(input.topLevel, entry.relFromTop)
       const isDir = resolved
         ? await lstat(resolved.hostPath)
             .then((info) => info.isDirectory())

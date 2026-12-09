@@ -31,7 +31,6 @@ export function unavailableReasonForCheckpointStatus(
 
 export type RewindCheckpointWorkspaceBusyCheck = (
   cwd: string,
-  wslDistro: string | null,
   excludingSessionId: string,
   signal?: AbortSignal
 ) => Promise<boolean>
@@ -53,8 +52,8 @@ export function turnCheckpointRef(sessionId: string, itemId: string): string {
   return `${checkpointScopeRefPrefix(sessionId)}turn-${itemHash}`
 }
 
-export function workspaceLockKey(cwd: string, wslDistro: string | null): string {
-  return `${wslDistro ?? ''}\0${wslDistro ? cwd : path.resolve(cwd)}`
+export function workspaceLockKey(cwd: string): string {
+  return path.resolve(cwd)
 }
 
 export function isCheckpointTimeoutError(error: unknown): boolean {
@@ -102,7 +101,6 @@ export {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
   ACTIVE_RESTORE_WAIT_TIMEOUT_MS,
   isWorkspaceRestoreWaitTimeoutError,
-  normalizeWorkspaceWslDistro,
   resolveWorkspaceScope,
   WORKSPACE_RESTORE_WAIT_TIMEOUT_MESSAGE,
   WorkspaceLockMap,
@@ -147,7 +145,6 @@ export class CheckpointTimeoutTracker {
 
 export type GroupedCheckpointRefs = {
   cwd: string
-  wslDistro: string | null
   gitCommonDir: string | null
   refs: string[]
   itemIds: string[]
@@ -158,17 +155,15 @@ export function groupCheckpointRefsByWorkspace(
     itemId: string
     status: string
     cwd: string
-    wslDistro: string | null
     gitCommonDir: string | null
     checkpointRef: string
   }[]
 ): GroupedCheckpointRefs[] {
   const groups = new Map<string, GroupedCheckpointRefs>()
   for (const row of rows) {
-    const key = workspaceLockKey(row.cwd, row.wslDistro)
+    const key = workspaceLockKey(row.cwd)
     const entry = groups.get(key) ?? {
       cwd: row.cwd,
-      wslDistro: row.wslDistro,
       gitCommonDir: row.gitCommonDir,
       refs: [],
       itemIds: []

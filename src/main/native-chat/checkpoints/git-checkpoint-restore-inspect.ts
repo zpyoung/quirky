@@ -1,51 +1,28 @@
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import { toWindowsWslUncPath } from '../../../shared/wsl-paths'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import {
   buildCheckpointEnv,
-  checkpointWslDistro,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
-import { isSafeWslHostPosixPath } from './git-checkpoint-file-identity'
 
-export function isPathWithinCheckpointRoot(
-  root: string,
-  candidate: string,
-  isPosix: boolean
-): boolean {
-  const rel = isPosix ? path.posix.relative(root, candidate) : path.relative(root, candidate)
-  const sep = isPosix ? '/' : path.sep
-  return (
-    rel === '' ||
-    (!(isPosix ? path.posix.isAbsolute(rel) : path.isAbsolute(rel)) &&
-      rel !== '..' &&
-      !rel.startsWith(`..${sep}`))
-  )
+export function isPathWithinCheckpointRoot(root: string, candidate: string): boolean {
+  const rel = path.relative(root, candidate)
+  return rel === '' || (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`))
 }
 
 export async function listPopulatedSubmodules(target: CheckpointGitTarget): Promise<string[]> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   const result = await runCheckpointGit(target, ['submodule', 'status', '--recursive'], {
     allowNonZeroExit: true
   })
   if (result.exitCode !== 0 || !result.stdout.trim()) {
     return []
   }
-  const isPosix = Boolean(wslDistro && target.cwd.startsWith('/'))
-  const baseRoot = isPosix ? path.posix.resolve(target.cwd) : path.resolve(target.cwd)
-  const resolveSubPath = (rel: string): string =>
-    isPosix ? path.posix.resolve(baseRoot, rel) : path.resolve(baseRoot, rel)
+  const baseRoot = path.resolve(target.cwd)
+  const resolveSubPath = (rel: string): string => path.resolve(baseRoot, rel)
   const pathExistsOnHost = async (candidate: string): Promise<boolean> => {
-    if (wslDistro && candidate.startsWith('/') && !isSafeWslHostPosixPath(candidate)) {
-      return false
-    }
-    const hostPath =
-      wslDistro && process.platform === 'win32' && candidate.startsWith('/')
-        ? toWindowsWslUncPath(candidate, wslDistro)
-        : candidate
-    return stat(hostPath).then(
+    return stat(candidate).then(
       () => true,
       () => false
     )
@@ -63,7 +40,7 @@ export async function listPopulatedSubmodules(target: CheckpointGitTarget): Prom
     if (stripped !== raw && !(await pathExistsOnHost(resolved))) {
       resolved = resolveSubPath(stripped)
     }
-    if (isPathWithinCheckpointRoot(baseRoot, resolved, isPosix)) {
+    if (isPathWithinCheckpointRoot(baseRoot, resolved)) {
       paths.push(resolved)
     }
   }
@@ -75,11 +52,9 @@ export async function hasTrackedFilesInCheckpoint(
   target: CheckpointGitTarget,
   commitOid: string
 ): Promise<boolean> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   let found = false
   await gitStreamStdout(['ls-tree', '-r', '--name-only', '-z', commitOid, '--', '.'], {
     cwd: target.cwd,
-    ...(wslDistro ? { wslDistro } : {}),
     ...(target.signal ? { signal: target.signal } : {}),
     ...(target.timeoutMs !== undefined ? { timeoutMs: target.timeoutMs } : {}),
     env: buildCheckpointEnv(),
@@ -167,7 +142,6 @@ export async function listCheckpointGitlinkPaths(
   target: CheckpointGitTarget,
   commitOid: string
 ): Promise<Set<string>> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   const result = await runCheckpointGit(target, ['ls-tree', '-r', '-z', commitOid, '--', '.'], {
     allowNonZeroExit: true
   })
@@ -175,8 +149,7 @@ export async function listCheckpointGitlinkPaths(
   if (result.exitCode !== 0 || !result.stdout) {
     return gitlinks
   }
-  const isPosix = Boolean(wslDistro && target.cwd.startsWith('/'))
-  const baseRoot = isPosix ? path.posix.resolve(target.cwd) : path.resolve(target.cwd)
+  const baseRoot = path.resolve(target.cwd)
   for (const record of result.stdout.split('\0')) {
     if (!record.startsWith('160000 ')) {
       continue
@@ -184,9 +157,7 @@ export async function listCheckpointGitlinkPaths(
     const tab = record.indexOf('\t')
     if (tab !== -1) {
       const subPath = record.slice(tab + 1)
-      gitlinks.add(
-        isPosix ? path.posix.resolve(baseRoot, subPath) : path.resolve(baseRoot, subPath)
-      )
+      gitlinks.add(path.resolve(baseRoot, subPath))
     }
   }
   return gitlinks

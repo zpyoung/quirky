@@ -3,9 +3,8 @@ import { createHash } from 'node:crypto'
 import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
-import { checkpointWslDistro, runCheckpointGit } from './git-checkpoint-env'
+import { runCheckpointGit } from './git-checkpoint-env'
 export {
-  isSafeWslHostPosixPath,
   resolveContainedHostTarget,
   snapshotDirectoryTree,
   snapshotPolicyFilesForPath
@@ -160,7 +159,7 @@ async function streamFileSha256(hostPath: string): Promise<string | null> {
 
 /** Hash a disk file off Electron main using raw `--no-filters` Git hashing, or hash a small symlink target directly. */
 export async function hashDiskAsGitBlob(
-  input: { baseDir: string; relPath: string; hostPath: string; wslDistro?: string | null },
+  input: { baseDir: string; relPath: string; hostPath: string },
   oidLength: number
 ): Promise<string | null> {
   try {
@@ -174,7 +173,7 @@ export async function hashDiskAsGitBlob(
       return null
     }
     const hashed = await runCheckpointGit(
-      { cwd: input.baseDir, wslDistro: input.wslDistro },
+      { cwd: input.baseDir },
       ['hash-object', '--no-filters', '--', input.relPath],
       { allowNonZeroExit: true }
     )
@@ -194,14 +193,12 @@ export async function matchesExpectedCheckoutBytes(input: {
   relPath: string
   hostPath: string
   commitOid: string
-  wslDistro?: string | null
 }): Promise<boolean> {
   try {
     const diskHash = await streamFileSha256(input.hostPath)
     if (!diskHash) {
       return false
     }
-    const wslDistro = checkpointWslDistro(input.baseDir, input.wslDistro)
     const expectedHash = createHash('sha256')
     await gitStreamStdout(
       [
@@ -215,7 +212,6 @@ export async function matchesExpectedCheckoutBytes(input: {
       ],
       {
         cwd: input.baseDir,
-        ...(wslDistro ? { wslDistro } : {}),
         admissionTier: 'interactive',
         onStdout: (chunk) => {
           expectedHash.update(chunk)
@@ -252,7 +248,6 @@ export type RollbackCandidateEntry = {
   baseDir: string
   relPath: string
   hostPath: string
-  wslDistro?: string | null
   commitOid?: string
   expectedBlobOid?: string
   blockingAncestor?: boolean

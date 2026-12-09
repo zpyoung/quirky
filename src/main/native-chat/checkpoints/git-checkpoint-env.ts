@@ -1,5 +1,4 @@
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { parseWslPath } from '../../wsl'
 
 export const CHECKPOINT_REFS_PREFIX = 'refs/quirky/checkpoints'
 export const GIT_INDEX_LOCKED_DETAIL =
@@ -34,7 +33,6 @@ const CHECKPOINT_PATHSPEC_ENV: NodeJS.ProcessEnv = {
 
 export type CheckpointGitTarget = {
   cwd: string
-  wslDistro?: string | null
   signal?: AbortSignal
   timeoutMs?: number
 }
@@ -43,14 +41,6 @@ export type CheckpointGitResult = {
   exitCode: number
   stdout: string
   stderr: string
-}
-
-export function checkpointLongPathsArgs(wslDistro?: string | null): readonly string[] {
-  return process.platform === 'win32' && !wslDistro ? ['-c', 'core.longpaths=true'] : []
-}
-
-export function checkpointWslDistro(cwd: string, wslDistro?: string | null): string | undefined {
-  return parseWslPath(cwd)?.distro ?? wslDistro ?? undefined
 }
 
 export function isGitIndexLockedError(error: unknown): boolean {
@@ -64,7 +54,7 @@ export function isGitIndexLockedError(error: unknown): boolean {
   )
 }
 
-/** Run Git through Quirky's command runner so admission, WSL routing, and timeouts apply uniformly. */
+/** Run Git through Quirky's command runner so admission and timeouts apply uniformly. */
 export async function runCheckpointGit(
   target: CheckpointGitTarget,
   args: readonly string[],
@@ -76,11 +66,9 @@ export async function runCheckpointGit(
     terminationBarrier?: boolean
   } = {}
 ): Promise<CheckpointGitResult> {
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   try {
     const result = await gitExecFileAsync([...args], {
       cwd: target.cwd,
-      ...(wslDistro ? { wslDistro } : {}),
       ...(target.signal ? { signal: target.signal } : {}),
       ...(target.timeoutMs !== undefined ? { timeout: target.timeoutMs } : {}),
       env: options.env ?? buildCheckpointEnv(),

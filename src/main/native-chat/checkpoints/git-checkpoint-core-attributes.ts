@@ -1,7 +1,6 @@
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 import {
-  assertSafeWslPosixPath,
   guardGitInfoAttributes,
   inspectSymlinkChain,
   isPathInAnyMutableWorktree,
@@ -9,7 +8,6 @@ import {
 } from './git-checkpoint-attributes-guard'
 import { copyBoundedCoreAttributes } from './git-checkpoint-core-attributes-snapshot'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
-import { isSafeWslHostPosixPath, toHostFsPath } from './git-checkpoint-path-containment'
 export {
   prepareCheckpointCoreAttributesArgs,
   type CheckpointCoreAttributesResult
@@ -20,14 +18,9 @@ function readNulValue(stdout: string): string {
   return nul === -1 ? stdout : stdout.slice(0, nul)
 }
 
-async function resolveWslGuestXdgConfigHome(_distro: string): Promise<string | null> {
-  return process.env.XDG_CONFIG_HOME || null
-}
-
 async function resolveCoreAttributesCandidate(input: {
   topTarget: CheckpointGitTarget
   topLevel: string
-  wslDistro: string | undefined
 }): Promise<{ hostPath: string; isExplicit: boolean } | null> {
   const configResult = await runCheckpointGit(
     input.topTarget,
@@ -44,52 +37,13 @@ async function resolveCoreAttributesCandidate(input: {
     if (!raw) {
       return null
     }
-    if (input.wslDistro) {
-      const resolvedPosix = path.posix.resolve(input.topLevel, raw)
-      assertSafeWslPosixPath(resolvedPosix, input.wslDistro, 'core.attributesFile')
-      return { hostPath: toHostFsPath(resolvedPosix, input.wslDistro), isExplicit: true }
-    }
     return {
       hostPath: path.isAbsolute(raw) ? raw : `${input.topLevel}${path.sep}${raw}`,
       isExplicit: true
     }
   }
-  if (input.wslDistro) {
-    const guestXdg = await resolveWslGuestXdgConfigHome(input.wslDistro)
-    let resolvedPosix = guestXdg
-      ? path.posix.resolve(input.topLevel, guestXdg, 'git', 'attributes')
-      : ''
-    if (!resolvedPosix) {
-      const defaultResult = await runCheckpointGit(
-        input.topTarget,
-        [
-          'config',
-          '--null',
-          '--type=path',
-          '--default',
-          '~/.config/git/attributes',
-          '--get',
-          'core.attributesFile'
-        ],
-        { allowNonZeroExit: true }
-      )
-      const raw = defaultResult.exitCode === 0 ? readNulValue(defaultResult.stdout) : ''
-      resolvedPosix = raw ? path.posix.resolve(input.topLevel, raw) : ''
-    }
-    if (!resolvedPosix) {
-      return null
-    }
-    if (!isSafeWslHostPosixPath(resolvedPosix)) {
-      const rel = path.posix.relative(path.posix.resolve(input.topLevel), resolvedPosix)
-      if (rel === '' || (!rel.startsWith('../') && rel !== '..' && !path.posix.isAbsolute(rel))) {
-        assertSafeWslPosixPath(resolvedPosix, input.wslDistro, 'default attributes file')
-      }
-      return null
-    }
-    return { hostPath: toHostFsPath(resolvedPosix, input.wslDistro), isExplicit: false }
-  }
   const xdg = process.env.XDG_CONFIG_HOME
-  const home = process.env.HOME || (process.platform === 'win32' ? process.env.USERPROFILE : '')
+  const home = process.env.HOME
   const xdgBase = xdg ? (path.isAbsolute(xdg) ? xdg : `${input.topLevel}${path.sep}${xdg}`) : null
   const hostPath = xdgBase
     ? `${xdgBase}${path.sep}git${path.sep}attributes`
@@ -111,19 +65,14 @@ export type LiveCoreAttributesSnapshot = {
 export async function snapshotLiveCoreAttributes(input: {
   topTarget: CheckpointGitTarget
   topLevel: string
-  wslDistro: string | undefined
   localCommonDir: string | null
   coreAttrsPath: string
   extraWorktreeRoots?: readonly WorktreeRootBounds[]
 }): Promise<LiveCoreAttributesSnapshot> {
-  if (input.wslDistro) {
-    assertSafeWslPosixPath(input.topLevel, input.wslDistro, 'workspace root')
-  }
-  const realTopLevel = await realpath(toHostFsPath(input.topLevel, input.wslDistro))
+  const realTopLevel = await realpath(input.topLevel)
   const { realCommonDir, policyFiles } = await guardGitInfoAttributes({
     topTarget: input.topTarget,
     realTopLevel,
-    wslDistro: input.wslDistro,
     localCommonDir: input.localCommonDir,
     extraWorktreeRoots: input.extraWorktreeRoots
   })
@@ -139,9 +88,7 @@ export async function snapshotLiveCoreAttributes(input: {
   if (!candidate) {
     return empty
   }
-  const chain = await inspectSymlinkChain(candidate.hostPath, input.wslDistro, {
-    entryRoot: ownRoot
-  })
+  const chain = await inspectSymlinkChain(candidate.hostPath, { entryRoot: ownRoot })
   const extraRoots = input.extraWorktreeRoots ?? []
   const allRoots: WorktreeRootBounds[] = [ownRoot, ...extraRoots]
   const checkedPaths = [...chain.symlinkHops, chain.finalPath]
@@ -161,7 +108,7 @@ export async function snapshotLiveCoreAttributes(input: {
   ]
   const hasSnapshot = await copyBoundedCoreAttributes(
     chain.exists ? chain.finalPath : candidate.hostPath,
-    toHostFsPath(input.coreAttrsPath, input.wslDistro)
+    input.coreAttrsPath
   )
   return {
     hasSnapshot,

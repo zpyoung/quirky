@@ -3,7 +3,6 @@ import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { isAbsentFsError } from './git-checkpoint-attributes-guard'
 import {
   buildCheckpointEnv,
-  checkpointWslDistro,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
@@ -230,14 +229,12 @@ export async function findGitLfsPointerBlobOids(
     return new Set()
   }
 
-  const wslDistro = checkpointWslDistro(topTarget.cwd, topTarget.wslDistro)
   const pointerOids = new Set<string>()
   for (let start = 0; start < smallBlobOids.length; start += CAT_FILE_BATCH_CONTENT_CHUNK_SIZE) {
     const chunk = smallBlobOids.slice(start, start + CAT_FILE_BATCH_CONTENT_CHUNK_SIZE)
     const stdin = `${chunk.join('\n')}\n`
     const { stdout } = await gitExecFileAsyncBuffer(['cat-file', '--batch'], {
       cwd: topTarget.cwd,
-      ...(wslDistro ? { wslDistro } : {}),
       ...(topTarget.signal ? { signal: topTarget.signal } : {}),
       ...(topTarget.timeoutMs !== undefined ? { timeout: topTarget.timeoutMs } : {}),
       env: buildCheckpointEnv(),
@@ -253,10 +250,9 @@ export async function findGitLfsPointerBlobOids(
 /** True when the worktree path is absent or already holds pointer text, so writing a pointer blob there loses no payload. */
 export async function worktreeHoldsNoLfsPayload(
   topLevel: string,
-  relPath: string,
-  wslDistro: string | undefined
+  relPath: string
 ): Promise<boolean> {
-  const resolved = resolveContainedHostTarget(topLevel, relPath, wslDistro)
+  const resolved = resolveContainedHostTarget(topLevel, relPath)
   if (!resolved) {
     return false
   }

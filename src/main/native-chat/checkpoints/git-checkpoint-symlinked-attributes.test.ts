@@ -46,7 +46,7 @@ async function git(cwd: string, args: string[], envOverrides?: NodeJS.ProcessEnv
     cwd,
     env: {
       ...cleanEnv,
-      GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+      GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_AUTHOR_NAME: 'Test',
       GIT_AUTHOR_EMAIL: 'test@example.com',
@@ -602,25 +602,6 @@ describe('git-checkpoint symlinked core.attributesFile rewind safety (STA-23486)
     expect(await restoreGitCheckpoint({ cwd: repo }, ref4)).toBe(true)
     expect(await readFile(path.join(repo, 'model.bin'), 'utf8')).toBe('edited-dotgit-payload')
     expect(await readFile(path.join(repo, 'code.ts'), 'utf8')).toBe('v4-must-not-mutate\n')
-
-    // Case 5: WSL unsafe path in historical ignored target fails closed before mutation
-    await writeFile(path.join(repo, '.gitignore'), 'bad:attrs\n', 'utf8')
-    await rm(path.join(repo, 'tracked-entry'))
-    await symlink('bad:attrs', path.join(repo, 'tracked-entry'))
-    await git(repo, ['add', '.gitignore', 'tracked-entry'])
-    await git(repo, ['commit', '-m', 'point tracked-entry to unsafe wsl name'])
-
-    const ref5 = 'refs/quirky/checkpoints/sta23486/wsl-unsafe-ignored'
-    await captureGitCheckpoint({ cwd: repo }, ref5)
-
-    await rm(path.join(repo, 'tracked-entry'))
-    await symlink('rules-empty.attrs', path.join(repo, 'tracked-entry'))
-    await writeFile(path.join(repo, 'code.ts'), 'v6-wsl-must-not-mutate\n', 'utf8')
-
-    await expect(restoreGitCheckpoint({ cwd: repo, wslDistro: 'Ubuntu' }, ref5)).rejects.toThrow(
-      /unsafe or out-of-workspace/i
-    )
-    expect(await readFile(path.join(repo, 'code.ts'), 'utf8')).toBe('v6-wsl-must-not-mutate\n')
 
     // Case 6: core.ignorecase=true resolves case-variant historical symlink target even on Linux
     const icRepo = await createTempRepo()

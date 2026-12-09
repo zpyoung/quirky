@@ -20,7 +20,6 @@ CREATE TABLE IF NOT EXISTS journal_rewind_checkpoints (
   item_id TEXT NOT NULL,
   checkpoint_ref TEXT NOT NULL,
   cwd TEXT NOT NULL,
-  wsl_distro TEXT,
   git_common_dir TEXT,
   status TEXT NOT NULL,
   captured_at INTEGER NOT NULL,
@@ -45,7 +44,7 @@ export function ensureRewindCheckpointsTable(db: Database.Database): void {
 }
 
 const SELECT_COLUMNS =
-  'session_id, item_id, checkpoint_ref, cwd, wsl_distro, git_common_dir, status, captured_at'
+  'session_id, item_id, checkpoint_ref, cwd, git_common_dir, status, captured_at'
 
 function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {
   const status = String(raw.status)
@@ -63,8 +62,6 @@ function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {
     itemId: String(raw.item_id),
     checkpointRef: String(raw.checkpoint_ref),
     cwd: String(raw.cwd),
-    wslDistro:
-      raw.wsl_distro === null || raw.wsl_distro === undefined ? null : String(raw.wsl_distro),
     gitCommonDir:
       raw.git_common_dir === null || raw.git_common_dir === undefined
         ? null
@@ -171,22 +168,13 @@ export function readRewindCheckpointStorage(
     case 'lookup':
       return lookupCheckpoint(db, operation.sessionId, operation.itemId, providerItemIdOf)
     case 'latest-ready': {
-      const row =
-        operation.wslDistro === null
-          ? db
-              .prepare(
-                `SELECT ${SELECT_COLUMNS} FROM journal_rewind_checkpoints
-                 WHERE session_id=? AND cwd=? AND wsl_distro IS NULL AND status='ready'
-                 ORDER BY captured_at DESC LIMIT 1`
-              )
-              .get(operation.sessionId, operation.cwd)
-          : db
-              .prepare(
-                `SELECT ${SELECT_COLUMNS} FROM journal_rewind_checkpoints
-                 WHERE session_id=? AND cwd=? AND wsl_distro=? AND status='ready'
-                 ORDER BY captured_at DESC LIMIT 1`
-              )
-              .get(operation.sessionId, operation.cwd, operation.wslDistro)
+      const row = db
+        .prepare(
+          `SELECT ${SELECT_COLUMNS} FROM journal_rewind_checkpoints
+           WHERE session_id=? AND cwd=? AND status='ready'
+           ORDER BY captured_at DESC LIMIT 1`
+        )
+        .get(operation.sessionId, operation.cwd)
       return row ? decodeRow(row) : null
     }
     case 'list-session':
@@ -229,12 +217,11 @@ export function applyRewindCheckpointStorage(
       const { row } = operation
       db.prepare(
         `INSERT INTO journal_rewind_checkpoints
-           (session_id, item_id, checkpoint_ref, cwd, wsl_distro, git_common_dir, status, captured_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           (session_id, item_id, checkpoint_ref, cwd, git_common_dir, status, captured_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(session_id, item_id) DO UPDATE SET
            checkpoint_ref=excluded.checkpoint_ref,
            cwd=excluded.cwd,
-           wsl_distro=excluded.wsl_distro,
            git_common_dir=excluded.git_common_dir,
            status=excluded.status,
            captured_at=excluded.captured_at`
@@ -243,7 +230,6 @@ export function applyRewindCheckpointStorage(
         row.itemId,
         row.checkpointRef,
         row.cwd,
-        row.wslDistro,
         row.gitCommonDir,
         row.status,
         row.capturedAt

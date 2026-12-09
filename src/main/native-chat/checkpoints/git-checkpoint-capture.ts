@@ -5,8 +5,6 @@ import {
   buildCheckpointEnv,
   CHECKPOINT_IDENTITY_ENV,
   CHECKPOINT_INDEX_CONFIG,
-  checkpointLongPathsArgs,
-  checkpointWslDistro,
   gitConfigEnv,
   quoteGitAlternatePath,
   runCheckpointGit,
@@ -61,14 +59,11 @@ async function capturePopulatedSubmodules(
   if (options.includeSubmodules === false) {
     return
   }
-  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
-  if (!wslDistro) {
-    const modulesRoot = topLevel ?? (await resolveLocalGitTopLevel(target.cwd)) ?? target.cwd
-    try {
-      await stat(path.join(modulesRoot, '.gitmodules'))
-    } catch {
-      return
-    }
+  const modulesRoot = topLevel ?? (await resolveLocalGitTopLevel(target.cwd)) ?? target.cwd
+  try {
+    await stat(path.join(modulesRoot, '.gitmodules'))
+  } catch {
+    return
   }
   const submodules = await listPopulatedSubmodules(target)
   for (const subCwd of submodules) {
@@ -104,7 +99,6 @@ async function captureOnce(
       ? quotedObjects
       : `"${quotedObjects}"`
   })
-  const longPaths = checkpointLongPathsArgs(target.wslDistro)
   try {
     const config = await readCaptureConfig(target)
     const lfsFilters = listLfsFilterNames(config.stdout)
@@ -178,7 +172,6 @@ async function captureOnce(
       stageCheckpointFilesLfsSafe({
         target,
         topLevel: topLevel ?? target.cwd,
-        longPaths,
         privateLfs,
         sparseCheckout,
         updateOnly: workspaceIgnored,
@@ -194,7 +187,6 @@ async function captureOnce(
       }
       const exclusions = await listUnbornNestedRepoExclusions(
         target,
-        longPaths,
         commitEnv,
         WORKSPACE_FILES_MAX_BUFFER,
         CHECKPOINT_RECOVERY_MAX_CANDIDATES
@@ -263,9 +255,6 @@ export async function captureGitCheckpoint(
   checkpointRef: string,
   options: CaptureGitCheckpointOptions = {}
 ): Promise<CaptureGitCheckpointResult> {
-  if (checkpointWslDistro(target.cwd, target.wslDistro)) {
-    throw new Error('Rewind checkpoints do not support WSL workspaces.')
-  }
   const cleanHead = await resolveCleanHead(target)
   if (cleanHead !== null) {
     const commitOid = await captureHeadCheckpoint(

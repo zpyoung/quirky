@@ -60,7 +60,7 @@ async function git(cwd: string, args: string[], envOverrides?: NodeJS.ProcessEnv
     cwd,
     env: {
       ...cleanEnv,
-      GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+      GIT_CONFIG_GLOBAL: '/dev/null',
       GIT_CONFIG_NOSYSTEM: '1',
       GIT_AUTHOR_NAME: 'Test',
       GIT_AUTHOR_EMAIL: 'test@example.com',
@@ -123,7 +123,7 @@ async function installMockLfsFilter(
 }
 
 function isolateProcessGitConfig(): void {
-  vi.stubEnv('GIT_CONFIG_GLOBAL', process.platform === 'win32' ? 'NUL' : '/dev/null')
+  vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null')
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
 }
 
@@ -591,7 +591,6 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
       topTarget: { cwd: sparseRepo },
       rawEntries: [],
       sparseCheckout: true,
-      wslDistro: undefined,
       configuredLfsFilters: [],
       scratchEnv: buildCheckpointEnv(),
       checkpointCoreAttrs: { gitArgs: [], exemptPaths: new Set() }
@@ -802,7 +801,6 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
           { relFromTop: 'code.ts', expectedBlobOid: codeOid, srcMode: '100644' }
         ],
         sparseCheckout: false,
-        wslDistro: undefined,
         lfsFilters: ctx.lfsFilters,
         lfsFilterConfig: ctx.lfsFilterConfig,
         scratchEnv: ctx.scratchEnv,

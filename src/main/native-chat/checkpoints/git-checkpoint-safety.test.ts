@@ -6,7 +6,6 @@ import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import { captureGitCheckpoint } from './git-checkpoint-capture'
 import { selectCleanDirectoryTargets } from './git-checkpoint-clean-discovery'
-import { resolveContainedHostTarget } from './git-checkpoint-file-identity'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 import { copyGitCheckpointRefIfUnchanged, restoreGitCheckpoint } from './git-checkpoint-restore'
@@ -228,70 +227,6 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23197-link')
     await expect(restoreGitCheckpoint({ cwd: repo }, ref, { backup })).rejects.toThrow(/ignored/i)
     await backup.cleanup()
-  })
-
-  it('STA-23199: rejects WSL guest paths with backslashes or Windows-aliasing segments', async () => {
-    const wslRoots = [
-      { baseDir: '/home/user/repo', wslDistro: 'Ubuntu' as const },
-      { baseDir: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo', wslDistro: null }
-    ]
-    const unsafePaths = [
-      'src\\secret.env',
-      '..\\outside',
-      'a/b\\c',
-      'trailing\\',
-      'src\uF05Csecret.env',
-      'secret.env.',
-      'secret.env ',
-      'dir./file.txt',
-      'secret.env:ads',
-      'CON',
-      'sub/nul.txt',
-      'sub/COM\u00b9.txt'
-    ]
-    for (const root of wslRoots) {
-      for (const rel of unsafePaths) {
-        expect(resolveContainedHostTarget(root.baseDir, rel, root.wslDistro)).toBeNull()
-      }
-      expect(
-        resolveContainedHostTarget(root.baseDir, 'src/secret.env', root.wslDistro)
-      ).not.toBeNull()
-      expect(resolveContainedHostTarget(root.baseDir, '.gitignore', root.wslDistro)).not.toBeNull()
-    }
-
-    // Fail-closed in RawWorkspaceBackup: capturePath throws and moveOutPath returns 'invalid'
-    const dir = await createTempRepo()
-    const backup = await RawWorkspaceBackup.create(path.join(dir, '.git'), 'sta23199-backup')
-    await expect(
-      backup.capturePath('/home/user/repo', 'src\\secret.env', 'Ubuntu')
-    ).rejects.toThrow(/unsafe|workspace/i)
-    expect(await backup.moveOutPath('/home/user/repo', 'src\\secret.env', 'Ubuntu')).toBe('invalid')
-    await backup.cleanup()
-  })
-
-  it('STA-23199: end-to-end WSL restore refuses a literal-backslash untracked path without touching sibling file', async () => {
-    const repo = await createTempRepo()
-    await mkdir(path.join(repo, 'src'), { recursive: true })
-    await writeFile(path.join(repo, 'src', 'secret.env'), 'ORIGINAL_SECRET\n', 'utf8')
-    await writeFile(path.join(repo, 'tracked.txt'), 'v1\n', 'utf8')
-    await git(repo, ['add', '.'])
-    await git(repo, ['commit', '-m', 'init'])
-
-    const ref = 'refs/quirky/checkpoints/wsl/t1'
-    await captureGitCheckpoint({ cwd: repo }, ref)
-
-    // Create an untracked file literally named `src\secret.env` alongside tracked `src/secret.env`
-    await writeFile(path.join(repo, 'tracked.txt'), 'v2\n', 'utf8')
-    await writeFile(path.join(repo, 'src\\secret.env'), 'DECOY\n', 'utf8')
-
-    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23199-e2e')
-    await expect(
-      restoreGitCheckpoint({ cwd: repo, wslDistro: 'Ubuntu' }, ref, { backup })
-    ).rejects.toThrow(/Could not move untracked path/i)
-    await backup.cleanup()
-
-    expect(await readFile(path.join(repo, 'src', 'secret.env'), 'utf8')).toBe('ORIGINAL_SECRET\n')
-    expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('v2\n')
   })
 
   it('STA-23200: checkpoint capture never writes to .git/lfs/objects and restore preserves LFS-filtered files', async () => {
@@ -598,35 +533,6 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     }
   )
 
-  it('STA-23280: WSL preflight carries live LFS protections through restore without deleting live-LFS payloads', async () => {
-    const repo = await createTempRepo()
-    await installMockLfsFilter(repo)
-    await writeFile(path.join(repo, '.gitattributes'), '', 'utf8')
-    await git(repo, ['add', '.'])
-    await git(repo, ['commit', '-m', 'init'])
-
-    const ref = 'refs/quirky/checkpoints/sta23280/wsl'
-    await captureGitCheckpoint({ cwd: repo }, ref)
-
-    await writeFile(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
-    await writeFile(path.join(repo, 'wsl-payload.bin'), 'keep-on-wsl\n', 'utf8')
-    await mkdir(path.join(repo, 'wsl-mixed'), { recursive: true })
-    await writeFile(path.join(repo, 'wsl-mixed', 'keep.bin'), 'keep-mixed-wsl\n', 'utf8')
-    await writeFile(path.join(repo, 'wsl-mixed', 'drop.txt'), 'drop-mixed-wsl\n', 'utf8')
-
-    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-wsl')
-    expect(await restoreGitCheckpoint({ cwd: repo, wslDistro: 'Ubuntu' }, ref, { backup })).toBe(
-      true
-    )
-    await backup.cleanup()
-
-    expect(await readFile(path.join(repo, 'wsl-payload.bin'), 'utf8')).toBe('keep-on-wsl\n')
-    expect(await readFile(path.join(repo, 'wsl-mixed', 'keep.bin'), 'utf8')).toBe(
-      'keep-mixed-wsl\n'
-    )
-    expect(await pathExists(path.join(repo, 'wsl-mixed', 'drop.txt'))).toBe(false)
-  })
-
   it('STA-23280: preserves untracked LFS files protected only by live-index .gitattributes after unstaged deletion', async () => {
     const repo = await createTempRepo()
     const { filterLogPath } = await installMockLfsFilter(repo)
@@ -744,37 +650,6 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     )
     expect(await pathExists(path.join(noAttrRepo, 'drop.txt'))).toBe(false)
     expect(await readFile(filterLogPath, 'utf8')).toBe('')
-  })
-
-  it('STA-23280: WSL preflight and clean preserve untracked LFS files under live-index-only .gitattributes', async () => {
-    const repo = await createTempRepo()
-    await installMockLfsFilter(repo)
-    await writeFile(path.join(repo, '.gitattributes'), '', 'utf8')
-    await git(repo, ['add', '.'])
-    await git(repo, ['commit', '-m', 'init'])
-
-    const ref = 'refs/quirky/checkpoints/sta23280/wsl-live-index'
-    await captureGitCheckpoint({ cwd: repo }, ref)
-
-    await writeFile(path.join(repo, '.gitattributes'), '*.bin filter=lfs\n', 'utf8')
-    await git(repo, ['add', '.gitattributes'])
-    await rm(path.join(repo, '.gitattributes'))
-    await writeFile(path.join(repo, 'wsl-idx-payload.bin'), 'keep-wsl-idx\n', 'utf8')
-    await mkdir(path.join(repo, 'wsl-idx-mixed'), { recursive: true })
-    await writeFile(path.join(repo, 'wsl-idx-mixed', 'keep.bin'), 'keep-wsl-idx-mixed\n', 'utf8')
-    await writeFile(path.join(repo, 'wsl-idx-mixed', 'drop.txt'), 'drop-wsl-idx-mixed\n', 'utf8')
-
-    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'sta23280-wsl-idx')
-    expect(await restoreGitCheckpoint({ cwd: repo, wslDistro: 'Ubuntu' }, ref, { backup })).toBe(
-      true
-    )
-    await backup.cleanup()
-
-    expect(await readFile(path.join(repo, 'wsl-idx-payload.bin'), 'utf8')).toBe('keep-wsl-idx\n')
-    expect(await readFile(path.join(repo, 'wsl-idx-mixed', 'keep.bin'), 'utf8')).toBe(
-      'keep-wsl-idx-mixed\n'
-    )
-    expect(await pathExists(path.join(repo, 'wsl-idx-mixed', 'drop.txt'))).toBe(false)
   })
 
   it('STA-23283: selects mixed-LFS directory clean targets linearly with exact prefix boundaries', () => {

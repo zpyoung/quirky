@@ -16,13 +16,11 @@ const LIST_MAX_BUFFER = 16 * 1024 * 1024
 
 export async function listCleanDryRunCandidates(
   target: CheckpointGitTarget,
-  longPaths: readonly string[],
-  env: NodeJS.ProcessEnv,
-  wslDistro?: string
+  env: NodeJS.ProcessEnv
 ): Promise<string[]> {
   const dryRun = await runCheckpointGit(
     target,
-    [...longPaths, '-c', 'core.quotepath=false', 'clean', '-fdn', '--', '.'],
+    ['-c', 'core.quotepath=false', 'clean', '-fdn', '--', '.'],
     { env: { ...env, LC_ALL: 'C' }, allowNonZeroExit: true, maxBuffer: LIST_MAX_BUFFER }
   )
   if (dryRun.exitCode !== 0) {
@@ -46,7 +44,7 @@ export async function listCleanDryRunCandidates(
     }
     if (hadDotSlash && !stripped.endsWith('/')) {
       // In wholly untracked subdirectories, git emits `./sub` without a trailing `/` for directories.
-      const resolved = resolveContainedHostTarget(target.cwd, stripped, wslDistro)
+      const resolved = resolveContainedHostTarget(target.cwd, stripped)
       if (resolved) {
         try {
           if ((await lstat(resolved.hostPath)).isDirectory()) {
@@ -69,7 +67,6 @@ export async function listCleanDryRunCandidates(
 
 async function listUntrackedFilesInDirectories(
   target: CheckpointGitTarget,
-  longPaths: readonly string[],
   env: NodeJS.ProcessEnv,
   dirCandidates: readonly string[]
 ): Promise<string[]> {
@@ -82,7 +79,7 @@ async function listUntrackedFilesInDirectories(
   for (const chunk of chunks) {
     const result = await runCheckpointGit(
       target,
-      [...longPaths, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...chunk],
+      ['ls-files', '--others', '--exclude-standard', '-z', '--', ...chunk],
       { env, allowNonZeroExit: true, maxBuffer: LIST_MAX_BUFFER }
     )
     if (result.exitCode !== 0) {
@@ -101,15 +98,11 @@ async function listUntrackedFilesInDirectories(
 
 async function collectEffectiveAttrPaths(
   cwd: string,
-  paths: readonly string[],
-  wslDistro: string | undefined
+  paths: readonly string[]
 ): Promise<Set<string>> {
   const effective = new Set<string>()
   for (const file of paths) {
-    if (
-      isCaseVariantGitAttributesPath(file) &&
-      (await isEffectiveGitAttributesPath(cwd, file, wslDistro))
-    ) {
+    if (isCaseVariantGitAttributesPath(file) && (await isEffectiveGitAttributesPath(cwd, file))) {
       effective.add(file)
     }
   }
@@ -144,9 +137,7 @@ async function listProtectedLfsPaths(
 /** Discover untracked paths to clean while validating path safety (when moving on host) and preserving LFS-filtered files. */
 export async function discoverCleanTargetsPreservingLfs(input: {
   target: CheckpointGitTarget
-  longPaths: readonly string[]
   env: NodeJS.ProcessEnv
-  wslDistro: string | undefined
   lfsFilters: readonly string[]
   protectedLfsPaths?: Set<string>
   liveAttrsEnv?: NodeJS.ProcessEnv
@@ -154,26 +145,16 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   validateHostPaths?: boolean
 }): Promise<{ targets: string[]; skippedLfs: boolean; attrPaths: string[] }> {
-  let candidates = await listCleanDryRunCandidates(
-    input.target,
-    input.longPaths,
-    input.env,
-    input.wslDistro
-  )
+  let candidates = await listCleanDryRunCandidates(input.target, input.env)
   if (candidates.includes('./')) {
     // Expand root marker (e.g. Git 2.25 in wholly untracked subdirs) into contained files before host-path validation.
-    const expanded = await listUntrackedFilesInDirectories(
-      input.target,
-      input.longPaths,
-      input.env,
-      ['.']
-    )
+    const expanded = await listUntrackedFilesInDirectories(input.target, input.env, ['.'])
     candidates = [...new Set(expanded)]
   }
   const shouldValidate = input.validateHostPaths !== false
   if (shouldValidate) {
     for (const candidate of candidates) {
-      if (!resolveContainedHostTarget(input.target.cwd, candidate, input.wslDistro)) {
+      if (!resolveContainedHostTarget(input.target.cwd, candidate)) {
         throw new Error(`Could not move untracked path during restore: ${candidate}`)
       }
     }
@@ -194,11 +175,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   const targets: string[] = []
   const attrPaths: string[] = []
   let skippedLfs = false
-  const fileAttrs = await collectEffectiveAttrPaths(
-    input.target.cwd,
-    fileCandidates,
-    input.wslDistro
-  )
+  const fileAttrs = await collectEffectiveAttrPaths(input.target.cwd, fileCandidates)
   const lfsFiles = await listProtectedLfsPaths(
     input.target,
     fileCandidates,
@@ -221,13 +198,8 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     }
   }
   if (dirCandidates.length > 0) {
-    const dirFiles = await listUntrackedFilesInDirectories(
-      input.target,
-      input.longPaths,
-      input.env,
-      dirCandidates
-    )
-    const dirAttrs = await collectEffectiveAttrPaths(input.target.cwd, dirFiles, input.wslDistro)
+    const dirFiles = await listUntrackedFilesInDirectories(input.target, input.env, dirCandidates)
+    const dirAttrs = await collectEffectiveAttrPaths(input.target.cwd, dirFiles)
     for (const file of dirAttrs) {
       attrPaths.push(file)
     }
@@ -267,10 +239,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
         targets.push(dir)
       }
       for (const file of mixedFiles) {
-        if (
-          shouldValidate &&
-          !resolveContainedHostTarget(input.target.cwd, file, input.wslDistro)
-        ) {
+        if (shouldValidate && !resolveContainedHostTarget(input.target.cwd, file)) {
           throw new Error(`Could not move untracked path during restore: ${file}`)
         }
         targets.push(file)

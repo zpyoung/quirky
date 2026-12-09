@@ -47,14 +47,12 @@ export async function executeRewindCheckpointCapture(input: {
   timeouts: CheckpointTimeoutTracker
   sessionId: string
   cwd: string
-  wslDistro: string | null
   checkpointRef: string
   lockKey: string
   baseRow: Omit<RewindCheckpointRow, 'status'>
   signal: AbortSignal
 }): Promise<void> {
-  const { storage, logger, timeouts, sessionId, cwd, wslDistro, checkpointRef, lockKey, baseRow } =
-    input
+  const { storage, logger, timeouts, sessionId, cwd, checkpointRef, lockKey, baseRow } = input
   const saveRow = (row: RewindCheckpointRow, rowSignal?: AbortSignal) =>
     saveRewindCheckpointRow(storage, logger, row, rowSignal)
   if (input.signal.aborted) {
@@ -62,7 +60,6 @@ export async function executeRewindCheckpointCapture(input: {
   }
   const target: CheckpointGitTarget = {
     cwd,
-    wslDistro,
     signal: input.signal,
     timeoutMs: BASELINE_CAPTURE_BUDGET_MS
   }
@@ -76,7 +73,7 @@ export async function executeRewindCheckpointCapture(input: {
     return
   }
   const latest = await storage
-    .read({ kind: 'latest-ready', sessionId, cwd, wslDistro }, input.signal)
+    .read({ kind: 'latest-ready', sessionId, cwd }, input.signal)
     .catch(() => null)
   if (
     latest &&

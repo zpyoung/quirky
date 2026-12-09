@@ -15,7 +15,6 @@ import { RewindCheckpointService, type RewindFileRestoreOutcome } from './rewind
 import {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
   createRestoreFenceDeadline,
-  normalizeWorkspaceWslDistro,
   resolveWorkspaceScope,
   WorkspaceRestoreWaitTimeoutError,
   workspaceScopesOverlap,
@@ -83,7 +82,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
     sessionId: string,
     signal?: AbortSignal,
     failClosedOnRestoreTimeout = false
-  ): Promise<{ cwd: string; wslDistro: string | null } | null> => {
+  ): Promise<{ cwd: string } | null> => {
     if (signal?.aborted) {
       return null
     }
@@ -92,9 +91,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
     if (!record) {
       return null
     }
-    const wslDistro = record.location.wslDistro ?? null
     if (record.launchDirectory) {
-      return { cwd: record.launchDirectory, wslDistro }
+      return { cwd: record.launchDirectory }
     }
     if (!deps.resolveWorkspacePath) {
       return null
@@ -106,7 +104,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
       const resolved = deps.resolveWorkspacePath(record.location.workspaceId)
       const waitSignal = deadline?.signal ?? signal
       const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
-      return cwd ? { cwd, wslDistro } : null
+      return cwd ? { cwd } : null
     } catch {
       if (deadline?.timedOut() && !signal?.aborted && service?.hasActiveRestore(sessionId)) {
         throw new WorkspaceRestoreWaitTimeoutError()
@@ -119,7 +117,6 @@ export function createStructuredAgentSessionRewindCheckpoints(
 
   const isWorkspaceBusy = async (
     cwd: string,
-    wslDistro: string | null,
     excludingSessionId: string,
     signal?: AbortSignal
   ): Promise<boolean> => {
@@ -129,7 +126,6 @@ export function createStructuredAgentSessionRewindCheckpoints(
     const { deps, sessions, conversationDelivery, runtimeState, clientDelivery } = readHost()
     const targetRecord = deps.store.getRecord(excludingSessionId)
     const targetWorkspaceId = targetRecord?.location.workspaceId
-    const targetDistro = normalizeWorkspaceWslDistro(cwd, wslDistro)
     let targetScope: WorkspaceScope | null = null
     const candidateSessionIds = new Set<string>(sessions.keys())
     for (const otherId of candidateSessionIds) {
@@ -151,21 +147,12 @@ export function createStructuredAgentSessionRewindCheckpoints(
         if (!otherDir) {
           continue
         }
-        if (normalizeWorkspaceWslDistro(otherDir.cwd, otherDir.wslDistro) !== targetDistro) {
-          continue
-        }
         if (otherDir.cwd === cwd) {
           overlaps = true
         } else {
-          targetScope ??= await resolveWorkspaceScope(cwd, wslDistro, {
-            resolveWslTopLevel: true,
-            resolveWslRealPath: true,
-            ...(signal ? { signal } : {})
-          })
-          const otherScope = await resolveWorkspaceScope(otherDir.cwd, otherDir.wslDistro, {
-            resolveWslRealPath: true,
-            ...(signal ? { signal } : {})
-          })
+          const scopeOptions = signal ? { signal } : {}
+          targetScope ??= await resolveWorkspaceScope(cwd, scopeOptions)
+          const otherScope = await resolveWorkspaceScope(otherDir.cwd, scopeOptions)
           overlaps = workspaceScopesOverlap(targetScope, otherScope)
         }
       }
@@ -201,13 +188,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
           if (signal?.aborted) {
             return
           }
-          await service.waitForWorkspaceRestore(
-            dir?.cwd ?? null,
-            dir?.wslDistro ?? null,
-            signal,
-            sessionId,
-            workspaceId
-          )
+          await service.waitForWorkspaceRestore(dir?.cwd ?? null, signal, sessionId, workspaceId)
         }
         return
       }
@@ -221,7 +202,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
       }
       if (!dir) {
         if (service?.hasActiveRestore(sessionId) && workspaceId !== undefined) {
-          await service.waitForWorkspaceRestore(null, null, signal, sessionId, workspaceId)
+          await service.waitForWorkspaceRestore(null, signal, sessionId, workspaceId)
         }
         return
       }
@@ -229,7 +210,6 @@ export function createStructuredAgentSessionRewindCheckpoints(
         sessionId,
         itemId: agentJournalSubmissionKey(clientMessageId),
         cwd: dir.cwd,
-        wslDistro: dir.wslDistro,
         ...(workspaceId !== undefined ? { workspaceId } : {}),
         signal
       })

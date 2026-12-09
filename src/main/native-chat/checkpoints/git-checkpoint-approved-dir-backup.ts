@@ -1,4 +1,3 @@
-import { toWindowsWslUncPath } from '../../../shared/wsl-paths'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 import { RawWorkspaceBackup, type ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
 
@@ -12,7 +11,6 @@ export async function runWithTempApprovedDirBackup<T>(
     topLevel: string
     relPaths: readonly string[]
     approvedDirs: ReadonlyMap<string, ApprovedDirectorySnapshot>
-    wslDistro: string | undefined
     backupParent: string
     commitOid: string
     token: string
@@ -22,19 +20,17 @@ export async function runWithTempApprovedDirBackup<T>(
   if (input.hasBackup || input.approvedDirs.size === 0) {
     return fn()
   }
-  const parent =
-    input.wslDistro && process.platform === 'win32'
-      ? toWindowsWslUncPath('/tmp', input.wslDistro)
-      : input.backupParent
-  const tempBackup = await RawWorkspaceBackup.create(parent, `dir-${input.token.slice(0, 8)}`)
+  const tempBackup = await RawWorkspaceBackup.create(
+    input.backupParent,
+    `dir-${input.token.slice(0, 8)}`
+  )
   try {
     for (const relPath of input.relPaths) {
-      const resolved = resolveContainedHostTarget(input.topLevel, relPath, input.wslDistro)
+      const resolved = resolveContainedHostTarget(input.topLevel, relPath)
       if (resolved && input.approvedDirs.has(resolved.hostPath)) {
         await tempBackup.capturePath(
           input.topLevel,
           relPath,
-          input.wslDistro,
           undefined,
           input.commitOid,
           false,
