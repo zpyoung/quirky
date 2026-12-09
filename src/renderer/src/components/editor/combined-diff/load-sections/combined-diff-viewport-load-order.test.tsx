@@ -137,7 +137,7 @@ it('drops an automatic reload that leaves the viewport while queued, then refres
   const hook = renderHook(useReview, { initialProps: { count: 8, rendered: [6] } })
   await act(async () => {})
   await reads.settle('6.ts')
-  expect(reads.started).toEqual(['6.ts', '0.ts'])
+  expect(reads.started).toEqual(['6.ts', '0.ts', '1.ts', '2.ts'])
   act(() => hook.result.current.retry.requestSectionReload(6))
   await act(async () => vi.advanceTimersByTime(300))
   hook.rerender({ count: 8, rendered: [7] })
