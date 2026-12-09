@@ -3,7 +3,6 @@ import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@quirky/process-host'
 import { existsSync } from 'node:fs'
 import { posix } from 'node:path'
-import { isVsCodeLauncherExecutable } from '../shared/remote-ssh-editor-launcher'
 import { resolveCliCommand } from './codex-cli/command'
 import { findBundledEditorCli } from './editor-bundled-cli-paths'
 import {

@@ -4,13 +4,11 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getFormatOnSaveSearchEntry } from './EditorFormatOnSaveSetting'
 import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
 import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
-import { getInsertFinalNewlineSearchEntry } from './EditorInsertFinalNewlineSetting'
 
 export const getGeneralEditorSearchEntries = createLocalizedCatalog(() => [
   getFormatOnSaveSearchEntry(),
   getInsertFinalNewlineSearchEntry(),
   getEndOfLineSearchEntry(),
-  getInsertFinalNewlineSearchEntry(),
   {
     title: translate('auto.components.settings.general.search.ae21e806ce', 'Auto Save Files'),
     description: translate(
