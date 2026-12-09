@@ -169,6 +169,10 @@ export function createRichMarkdownKeyHandler(
       }
     }
 
+    // Only a slash menu with matches owns Enter/Tab; an empty one ("No blocks found") passes them to table handling.
+    const slashMenuOwnsKeys =
+      ctx.slashMenuRef.current !== null && ctx.filteredSlashCommandsRef.current.length > 0
+
     if (event.key === 'Enter') {
       const ed = ctx.editorRef.current
       if (
@@ -185,12 +189,10 @@ export function createRichMarkdownKeyHandler(
         event.preventDefault()
         return true
       }
-      // Why: table Enter (cell below / add row) must run before ProseMirror
-      // inserts an in-cell paragraph that GFM serialization cannot keep — but
-      // the slash/doc-link menus own Enter while open (their blocks run later).
+      // Table Enter must precede unserializable in-cell paragraph insertion; the doc-link menu and a non-empty slash menu keep Enter.
       if (
         ed &&
-        !ctx.slashMenuRef.current &&
+        !slashMenuOwnsKeys &&
         !ctx.docLinkMenuRef.current &&
         !isComposingMarkdownInput(event, ed) &&
         handleRichMarkdownTableEnter(ed, event, mod)
@@ -200,11 +202,8 @@ export function createRichMarkdownKeyHandler(
       }
     }
 
-    // Tab/Shift-Tab: table cell nav first, then list indent/outdent, code-block
-    // spaces, and prevent focus escaping the editor.
-    // When the slash menu or doc-link menu is open, Tab selects a row instead
-    // (handled in the menu blocks below).
-    if (event.key === 'Tab' && !ctx.slashMenuRef.current && !ctx.docLinkMenuRef.current) {
+    // The doc-link menu and a non-empty slash menu own Tab; otherwise navigate table cells before list/code indentation and prevent focus escape.
+    if (event.key === 'Tab' && !slashMenuOwnsKeys && !ctx.docLinkMenuRef.current) {
       event.preventDefault()
       const ed = ctx.editorRef.current
       if (!ed) {

@@ -11,6 +11,9 @@ export type {
   SlashMenuState
 } from './rich-markdown-slash-command-catalog'
 
+// A slash query has no spaces and block names are short, so longer text cannot be one.
+const MAX_SLASH_QUERY_LENGTH = 64
+
 /**
  * Executes a slash command by first deleting the typed slash text, then
  * delegating to the command's run method. Image is special-cased because
@@ -65,8 +68,15 @@ export function syncSlashMenu(
     return
   }
 
+  // Checked before reading the block text so long paragraphs stay O(1) per keystroke.
+  if ($from.parentOffset > MAX_SLASH_QUERY_LENGTH + 1) {
+    setSlashMenu(null)
+    return
+  }
+
   const blockTextBeforeCursor = $from.parent.textBetween(0, $from.parentOffset, '\0', '\0')
-  const slashMatch = blockTextBeforeCursor.match(/^\s*\/([a-z0-9-]*)$/i)
+  // Letters of any script, so a query can match the translated command names.
+  const slashMatch = blockTextBeforeCursor.match(/^\s*\/([\p{L}\p{M}\p{N}-]*)$/u)
   if (!slashMatch) {
     setSlashMenu(null)
     return
