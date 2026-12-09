@@ -1,6 +1,9 @@
 import { quotePosixShell } from '../../shared/shell-argument-quoting'
 import { QUIRKY_SCRUB_SAFE_PANE_ENV } from '../../shared/agent-hook-scrub-safe-env'
-import { POSIX_HOOK_STDIN_DRAIN_COMMAND } from './hook-stdin-contract'
+import {
+  POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND,
+  POSIX_HOOK_STDIN_DRAIN_COMMAND
+} from './hook-stdin-contract'
 
 // Global hooks also fire outside Quirky, where only the drain runs; the alias covers agents that scrub the key.
 // Default-form variables survive Grok prechecks.
@@ -11,7 +14,7 @@ export function wrapPosixHookCommand(
   scriptPath: string,
   env: Record<string, string> = {},
   // Why: silence is a hard deny on gate events (Antigravity PreToolUse, #2426); those callers need the guard to still answer.
-  options: { fallbackStdout?: string; skipPaneGuard?: boolean } = {}
+  options: { fallbackStdout?: string; skipPaneGuard?: boolean; stdinMayStayOpen?: boolean } = {}
 ): string {
   // Why: single-quote escape so $, `, ", \ in scriptPath stay literal — avoids shell injection from an arbitrary path.
   const quoted = quotePosixShell(scriptPath)
@@ -19,10 +22,13 @@ export function wrapPosixHookCommand(
     .map(([key, value]) => `${key}=${quotePosixShell(value)}`)
     .join(' ')
   const invocation = envPrefix ? `${envPrefix} /bin/sh ${quoted}` : `/bin/sh ${quoted}`
+  const drain = options.stdinMayStayOpen
+    ? POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND
+    : POSIX_HOOK_STDIN_DRAIN_COMMAND
   const fallback =
     options.fallbackStdout === undefined
-      ? POSIX_HOOK_STDIN_DRAIN_COMMAND
-      : `printf '%s\\n' ${quotePosixShell(options.fallbackStdout)}; ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`
+      ? drain
+      : `printf '%s\\n' ${quotePosixShell(options.fallbackStdout)}; ${drain}`
   // Why: default form avoids Grok rejecting unset vars or splicing values into shell quotes at load
   // time; the child shell checks the current pane env before spawning the managed script.
   const guards = [

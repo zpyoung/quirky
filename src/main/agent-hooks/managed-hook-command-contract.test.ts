@@ -59,7 +59,9 @@ function antigravityPosixCommands(path: string): string[] {
     wrapPosixHookCommand(
       path,
       { QUIRKY_ANTIGRAVITY_EVENT: event.eventName },
-      event.eventName === 'PreToolUse' ? { fallbackStdout: ANTIGRAVITY_PRE_TOOL_USE_DECISION } : {}
+      event.eventName === 'PreToolUse'
+        ? { fallbackStdout: ANTIGRAVITY_PRE_TOOL_USE_DECISION, stdinMayStayOpen: true }
+        : { stdinMayStayOpen: true }
     )
   )
 }

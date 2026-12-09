@@ -6,6 +6,8 @@ export type PosixHookEmptyPayloadPolicy = 'exit' | 'empty-object'
 // (NixOS) and ignores a worktree-local `cat` that could capture the payload.
 export const POSIX_HOOK_STDIN_READER = '{ command -p cat 2>/dev/null || cat; }'
 export const POSIX_HOOK_STDIN_DRAIN_COMMAND = `${POSIX_HOOK_STDIN_READER} >/dev/null 2>&1 || :`
+/** For writers that may hold stdin open: drain in the background so the hook still returns at once. */
+export const POSIX_HOOK_STDIN_BACKGROUND_DRAIN_COMMAND = `{ exec 3<&0; { ${POSIX_HOOK_STDIN_READER} <&3 || :; } >/dev/null 2>&1 & }`
 
 /** Seconds the JSON reader waits for the writer's first byte before giving up.
  *  Comfortably inside Grok's 10s hook timeout, and far enough above process

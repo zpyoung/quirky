@@ -38,6 +38,8 @@ import { wrapRuntimeHomeHookCommand } from './runtime-home-hook-command'
 import { findBareHookCommandVariables } from './managed-hook-command-env.test-fixture'
 
 const PANE_GUARD = '[ -n "${QUIRKY_PANE_KEY-}${QUIRKY_AGENT_PANE-}" ]'
+// managed hooks run only inside a Quirky pane, which CI's shell is not
+const IN_PANE_ENV = { ...process.env, QUIRKY_PANE_KEY: 'tab-1:leaf-1' }
 
 let tmpDir: string
 let configPath: string
@@ -548,7 +550,7 @@ describe('wrapPosixHookCommand', () => {
       const scriptPath = join(tmpDir, 'present-hook.sh')
       writeFileSync(scriptPath, "#!/bin/sh\nprintf 'from-script\\n'\n", { mode: 0o755 })
       const cmd = wrapPosixHookCommand(scriptPath, {}, { fallbackStdout: '{"a":"b"}' })
-      const result = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8' })
+      const result = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: IN_PANE_ENV })
       expect(result.stdout).toBe('from-script\n')
     }
   )
@@ -593,7 +595,7 @@ describe('wrapPosixHookCommand', () => {
       writeFileSync(scriptPath, '#!/bin/sh\nexit 7\n', 'utf-8')
       chmodSync(scriptPath, 0o755)
       const cmd = wrapPosixHookCommand(scriptPath)
-      const result = spawnSync('/bin/sh', ['-c', cmd])
+      const result = spawnSync('/bin/sh', ['-c', cmd], { env: IN_PANE_ENV })
       expect(result.status).toBe(7)
     }
   )
@@ -765,7 +767,7 @@ describe('wrapRuntimeHomeHookCommand', () => {
         : '/bin/sh'
     const result = spawnSync(shell, ['-c', wrapRuntimeHomeHookCommand('claude-hook')], {
       env: {
-        ...process.env,
+        ...IN_PANE_ENV,
         HOME: destinationHome.replaceAll('\\', '/'),
         USERPROFILE: destinationHome
       }
