@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
+import SyncDatabase from '../../sqlite/sync-database'
 import { redactBrowserMetadata } from '../../../shared/browser-metadata-redaction'
 import type { BrowserHistoryEntry } from '../../../shared/browser-workspace-types'
 import {
@@ -64,14 +64,16 @@ export function readBrowserHistoryDatabase(
       return { status: 'missing' }
     }
     // Read a consistent SQLite snapshot without copying private rows to a temporary file.
-    const db = new DatabaseSync(dbPath, { readOnly: true, readBigInts: true, timeout: 500 })
+    const db = new SyncDatabase(dbPath, { readonly: true, timeout: 500 })
     try {
       db.exec('PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY')
       const entries: BrowserHistoryEntry[] = []
       const seen = new Set<string>()
       let skippedCount = 0
       const now = Date.now()
-      for (const row of db.prepare(QUERIES[format]).iterate(MAX_BROWSER_HISTORY_ENTRIES * 2)) {
+      const query = db.prepare(QUERIES[format])
+      query.setReadBigInts(true)
+      for (const row of query.iterate(MAX_BROWSER_HISTORY_ENTRIES * 2)) {
         const url = safeHistoryUrl(row.url)
         const visited = timestamp(row.visited, format)
         if (!url || !Number.isFinite(visited) || visited <= 0) {
