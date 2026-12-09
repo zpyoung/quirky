@@ -203,20 +203,6 @@ jobs:
         with:
           bun-version-file: config/.bun-version
 
-      - name: TEMP re-record RPC goldens (port-voice, revert before merge)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        env:
-          QUIRKY_BACKGROUND_LAUNCH: '1'
-        run: pnpm run rpc:record --prune
-
-      - name: TEMP upload re-recorded goldens (port-voice, revert before merge)
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: port-voice-rpc-goldens
-          path: mobile/rpc-foundation/goldens
-
       - name: Test
         if: steps.test-scope.outputs.should_run != 'false'
         env:
