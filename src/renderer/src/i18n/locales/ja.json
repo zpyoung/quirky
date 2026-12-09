@@ -20004,7 +20004,7 @@
       "workspace": "ワークスペース",
       "cwd": "最後に報告された cwd",
       "binding": "タブ",
-      "agentOwnership": "エージェント所有の証拠",
+      "agentOwnership": "Agent 所有の証拠",
       "observationTime": "観測時刻",
       "pid": "PID",
       "idCopied": "Quirky セッション ID をコピーしました",
@@ -20035,7 +20035,7 @@
       "endNamed": "{{terminal}} を終了",
       "endShort": "終了",
       "endHint": "このターミナルとその子プロセスを終了します。",
-      "claimed": "エージェントがこのターミナルを所有しました。更新してからやり直してください。",
+      "claimed": "Agent がこのターミナルを所有しました。更新してからやり直してください。",
       "attached": "クライアントがこのターミナルに接続しました。更新してからやり直してください。",
       "unverifiableEnd": "確認不可: ホストが結果を確認できませんでした。ターミナルはまだ実行中の可能性があります。"
     },
