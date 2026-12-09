@@ -20,7 +20,7 @@ import {
 import { PROTOCOL_VERSION, type DaemonSessionInfo, type SessionInfo } from './types'
 import type { DaemonIdleRetirementResult } from './daemon-pty-runtime-state'
 import { countLiveDaemonSessionsAcrossAdapters } from './daemon-router-retirement'
-import { bindDaemonTerminalAdmission } from './desktop-daemon-retirement-fence'
+import { bindDaemonTerminalAdmission } from './daemon-installed-admission-fence'
 
 let spawner: DaemonSpawner | null = null
 let adapter: DaemonProvider | null = null

@@ -5,7 +5,7 @@ import {
   type AgentSessionProcessIdentity,
   type AgentSessionRecord
 } from '../../shared/agent-session-record'
-import { isDaemonTerminalAdmissionClosed } from '../daemon/desktop-daemon-retirement-fence'
+import { isDaemonTerminalAdmissionClosed } from '../daemon/daemon-installed-admission-fence'
 import type { ProviderRelayInfo } from '../daemon/daemon-provider-relay-protocol'
 import { endpointIsProvenDead, probeSocketConnect } from '../daemon/daemon-endpoint-probe'
 import { getDaemonRuntimeDir } from '../daemon/daemon-launch-paths'
