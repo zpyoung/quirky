@@ -133,7 +133,7 @@ export async function startQuirkydWithLifecycle<T extends object>(
 export async function startQuirkydWithHost<T extends object>(
   userDataPath: string,
   start: (registerCleanup: (cleanup: QuirkydRuntimeCleanup) => void) => Promise<T>,
-  runQuitHandlers: () => void
+  runQuitHandlers: () => void | Promise<void>
 ): Promise<T & { stop(): Promise<void>; instance: QuirkydManagedStopInstance }> {
   const instanceLock = acquireQuirkydInstanceLock(userDataPath)
   const { pid, startedAtMs, nonce } = instanceLock.record

@@ -8,6 +8,7 @@ import { createLocalFileSink, type LocalFileSink } from './local-file-sink'
 import { getTraceFilePath } from './logs-directory'
 import { setActiveSink, startSpan } from './tracer'
 import { setSecurePathHardeningReporter } from '../../shared/secure-path-hardening-report'
+import { withTimeout } from '../../shared/promise-timeout-fallback'
 
 const CI_ENV_VARS = [
   'CI',
@@ -56,6 +57,8 @@ export function resolveObservabilityConsent(): ObservabilityConsent {
 export { getTraceFilePath } from './logs-directory'
 
 // ── Module-level state ───────────────────────────────────────────────────
+
+const SHUTDOWN_FLUSH_TIMEOUT_MS = 500
 
 let sink: LocalFileSink | null = null
 
@@ -110,13 +113,9 @@ function installSecurePathHardeningReporter(): void {
   })
 }
 
-/** Writes buffered lines now, for an exit that runs no shutdown. */
-export function flushObservability(): void {
-  try {
-    sink?.flush()
-  } catch {
-    // Nothing is left to report to.
-  }
+/** For exits that bypass shutdown. */
+export function closeObservabilityOnExit(): void {
+  sink?.close()
 }
 
 export async function shutdownObservability(): Promise<void> {
@@ -125,7 +124,9 @@ export async function shutdownObservability(): Promise<void> {
   // is closing and flushing buffered lines.
   setActiveSink(null)
   if (sink) {
-    sink.close()
+    // keep an orderly quit's in-flight batch; a stalled disk costs quit this long, never a hang
+    await withTimeout(sink.flushAsync(), SHUTDOWN_FLUSH_TIMEOUT_MS, undefined)
+    sink?.close()
     sink = null
   }
 }
