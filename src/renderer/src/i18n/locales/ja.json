@@ -19579,8 +19579,8 @@
     },
     "agentSummary": {
       "idleChildCount": "{{count}} 件待機中",
-      "hideIdleChildren": "待機中の子エージェント {{count}} 件を非表示",
-      "showIdleChildren": "待機中の子エージェント {{count}} 件を表示"
+      "hideIdleChildren": "待機中の子 Agent {{count}} 件を非表示",
+      "showIdleChildren": "待機中の子 Agent {{count}} 件を表示"
     }
   },
   "editor": {
