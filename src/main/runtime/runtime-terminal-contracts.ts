@@ -153,7 +153,7 @@ export type AgentSessionCreateOperation = {
 
 export type PtyForegroundAgentRefresh = {
   promise: Promise<boolean>
-  startedAfterTitleObservation: number
+  fallbackAfterTitleObservation: number
   requestedAfterTitleObservation: number
 }
 

@@ -25,8 +25,9 @@ type CachedAgentForeground = { processName: string; pid: number | null; refreshe
 export type PtyForegroundProcessTracker = {
   markDead(): void
   /** `rawFallback`: node-pty's own name only, with no identity cache and no background
-   *  process-table refresh -- the cheap-tier tick must not fork a full `ps` as a side effect. */
-  getForegroundProcess(options?: { rawFallback?: boolean }): string | null
+   *  process-table refresh -- the cheap-tier tick must not fork a full `ps` as a side effect.
+   *  `cachedOnly`: the last recognized name while fresh, never reading the process or scheduling inspection. */
+  getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null
   confirmForegroundProcess(): Promise<string | null>
   confirmShellForeground(): Promise<boolean>
 }
@@ -144,6 +145,12 @@ export function createPtyForegroundProcessTracker(args: {
     getForegroundProcess: (options) => {
       if (args.isDead()) {
         return null
+      }
+      if (options?.cachedOnly === true) {
+        return cachedAgentForeground &&
+          Date.now() - cachedAgentForeground.refreshedAt <= FOREGROUND_AGENT_CACHE_TTL_MS
+          ? cachedAgentForeground.processName
+          : null
       }
       if (options?.rawFallback === true) {
         return getFallbackProcess()

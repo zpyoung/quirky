@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
 import type { AgentSessionOwnerBinding } from '../../shared/agent-session-host-authority'
+import type { PtyDataEvent } from '../providers/pty-provider-events'
 import { registerPtyHandlers } from './pty/register-handlers'
 import { setLocalPtyProvider } from './pty/provider/registry'
 import { makeDisposable } from './pty-ipc-test-constants'
@@ -12,6 +13,8 @@ export type MockPtyProcess = {
   emitExit: (exitCode?: number) => void
 }
 
+type DaemonTestDataMetadata = Pick<PtyDataEvent, 'sequenceChars' | 'transformed'>
+
 /** Daemon provider double whose stream handlers stay reachable through emitters. */
 export type ObservableDaemonProviderDouble = {
   spawn: Mock
@@ -21,7 +24,7 @@ export type ObservableDaemonProviderDouble = {
   setPtyBackgrounded: Mock
   shutdown: Mock
   getBufferSnapshot: Mock
-  emitData: (id: string, data: string) => void
+  emitData: (id: string, data: string, metadata?: DaemonTestDataMetadata) => void
   emitExit: (id: string, code?: number) => void
   emitDataGap: (id: string, droppedChars: number) => void
 }
@@ -124,7 +127,7 @@ export function createPtyIpcProviderFixtures(ctx: { mainWindow: unknown }) {
     const resumeProducer = vi.fn()
     const setPtyBackgrounded = vi.fn()
     const shutdown = vi.fn()
-    let dataHandler: ((payload: { id: string; data: string }) => void) | null = null
+    let dataHandler: ((payload: PtyDataEvent) => void) | null = null
     let exitHandler: ((payload: { id: string; code: number }) => void) | null = null
     let backgroundStreamHandler:
       | ((payload: { id: string; kind: 'dataGap'; droppedChars: number }) => void)
@@ -142,14 +145,15 @@ export function createPtyIpcProviderFixtures(ctx: { mainWindow: unknown }) {
       sendSignal: vi.fn(),
       getCwd: vi.fn(),
       getInitialCwd: vi.fn(),
-      clearBuffer: vi.fn(),
+      clearBuffer: vi.fn(async () => {}),
+      resetInputModes: vi.fn(async () => {}),
       acknowledgeDataEvent: vi.fn(),
       hasChildProcesses: vi.fn(),
       getForegroundProcess: vi.fn(),
       confirmForegroundProcess: vi.fn(),
       serialize: vi.fn(),
       revive: vi.fn(),
-      onData: vi.fn((handler: (payload: { id: string; data: string }) => void) => {
+      onData: vi.fn((handler: (payload: PtyDataEvent) => void) => {
         dataHandler = handler
         return () => {}
       }),
@@ -178,7 +182,7 @@ export function createPtyIpcProviderFixtures(ctx: { mainWindow: unknown }) {
       setPtyBackgrounded,
       shutdown,
       getBufferSnapshot,
-      emitData: (id: string, data: string) => dataHandler?.({ id, data }),
+      emitData: (id, data, metadata) => dataHandler?.({ id, data, ...metadata }),
       emitExit: (id: string, code = 0) => exitHandler?.({ id, code }),
       emitDataGap: (id: string, droppedChars: number) =>
         backgroundStreamHandler?.({ id, kind: 'dataGap', droppedChars })

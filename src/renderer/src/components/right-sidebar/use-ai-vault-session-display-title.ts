@@ -6,6 +6,7 @@ import {
 import { useAppStore } from '@/store'
 import { structuredChatTabBySessionId } from '@/lib/structured-chat-tab-index'
 import { useStructuredConversationName } from '@/runtime/structured-conversation-name'
+import { terminalSessionNameKey, useTerminalSessionName } from '@/lib/terminal-session-names'
 
 /** A Claude or Codex chat's row reads the same name as the chat's tab; the host's row title is the
  *  fallback for a chat its host has not published this run, such as one closed before a restart.
@@ -26,6 +27,13 @@ export function useAiVaultSessionDisplayTitle(session: AiVaultSession): string {
       : undefined
   })
   const conversationName = useStructuredConversationName(session.executionHostId, owner?.sessionId)
+  // a name the person gave a terminal tab for this session outlives the tab
+  const savedTerminalName = useTerminalSessionName(
+    terminalSessionNameKey(session.executionHostId, session.agent, session.sessionId)
+  )
+  if (savedTerminalName && !owner) {
+    return savedTerminalName
+  }
   return owner
     ? structuredChatDisplayName(customLabel, conversationName, session.title)
     : session.title

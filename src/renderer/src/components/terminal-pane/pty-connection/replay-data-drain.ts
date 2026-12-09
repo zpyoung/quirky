@@ -26,6 +26,7 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
     expectedStreamGeneration = session.transportStreamGeneration
   ): void => {
     const scheduledGeneration = session.reattachReplayPayloadSignalGeneration
+    const imageTitle: string | undefined = session.reattachReplayImageTitle
     void waitForTerminalOutputParsed(session.pane.terminal).then(() => {
       const currentPtyId = session.transport.getPtyId()
       if (
@@ -46,7 +47,7 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       // cursor-agent screen and no status/title corroborates, downgrade to
       // the plain-shell behavior (drop focus reporting, skip focus-in).
       if (
-        !session.hasLiveAgentReattachStatusOrTitleSignal() &&
+        !session.hasLiveAgentReattachStatusOrTitleSignal(imageTitle) &&
         session.reattachReplayPayloadHasCursorAgentSignal
       ) {
         if (parsedViewportShowsParkedCursorAgentScreen(session.pane.terminal) === false) {
@@ -64,7 +65,7 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       // cursor anchors the IME/caret to the wrong cell. Gated on ?1004h so a
       // bare shell never receives a stray \x1b[I.
       const sendFocusMode = terminalHasFocusReportingEnabled(session.pane.terminal)
-      if (!session.shouldSendFocusedAgentReattachFocusIn() || !sendFocusMode) {
+      if (!session.shouldSendFocusedAgentReattachFocusIn(imageTitle) || !sendFocusMode) {
         return
       }
       session.transport.sendInput(TERMINAL_FOCUS_IN_SEQUENCE, 'query-reply')
@@ -103,6 +104,7 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
         pendingEscapeTailAnsi,
         alternateScreen,
         terminalOwner,
+        lastTitle,
         snapshotCols,
         snapshotRows,
         carriesNormalBuffer,
@@ -173,7 +175,10 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       if (clearBeforeReplay || data.length > 0) {
         // Why: an empty clearing frame is still an authoritative repaint and
         // must clear a stale agent signal from an earlier payload.
-        session.rememberReattachPayloadAgentSignal(data, { fullScreenReplay: clearBeforeReplay })
+        session.rememberReattachPayloadAgentSignal(data, {
+          fullScreenReplay: clearBeforeReplay,
+          imageTitle: lastTitle
+        })
       }
       // Why: replayed application bytes carry the live TUI's kitty keyboard
       // negotiation; the mirror must re-arm from them after a reload. Replay
@@ -186,7 +191,7 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       }
       if (clearBeforeReplay || data.length > 0) {
         await session.writeReplayEpilogue(
-          session.chooseReattachReplayReset(data, false, alternateScreen, terminalOwner),
+          session.chooseReattachReplayReset(data, false, alternateScreen, terminalOwner, lastTitle),
           session.writeReplayDataAsync
         )
         if (!isCurrentPayload()) {
@@ -205,10 +210,6 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
       if (!isCurrentPayload()) {
         continue
       }
-      // Why: remote-runtime snapshots can arrive after WebGL attached to an
-      // empty buffer; rebuilding after replay parses seeds the glyph atlas
-      // from the now-populated xterm state.
-      session.manager.rebuildPaneWebgl(session.pane.id)
       appliedCurrentPayload = true
     }
     return appliedCurrentPayload
@@ -257,6 +258,11 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
   }
 
   session.scheduleReplayDataDrain = (): void => {
+    if (session.disposed) {
+      // a disposed coordinator skips the drain, so this payload would keep requeuing itself
+      session.pendingReplayData = null
+      return
+    }
     if (replayDrainQueued) {
       return
     }

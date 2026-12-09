@@ -32,6 +32,7 @@ import { installTerminalNativeCopyGutterTrim } from '@/components/terminal-pane/
 import { isWindowsUserAgent } from '@/components/terminal-pane/pane-helpers'
 import type { TerminalPreviewDataPayload } from '../../../../shared/terminal-preview'
 import { terminalPreviewApiFor } from './terminal-preview-api'
+import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-webgl-atlas-rebuild-interaction'
 
 const PREVIEW_SCROLLBACK_ROWS = 24
 // Preview snapshots bound history; pane scrollback would only cost memory.
@@ -240,6 +241,7 @@ export function AgentTerminalPreview({
         const signaledUserInput = pendingUserInputSignals > 0
         if (signaledUserInput) {
           pendingUserInputSignals--
+          noteTerminalWebglAtlasTyping()
         }
         // Why: core's signal distinguishes real input from parser replies, so typing survives live replay without forwarding synthetic CPR/DA bytes.
         if (userInputDisposable ? !signaledUserInput : replayDepth > 0) {

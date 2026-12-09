@@ -7,11 +7,13 @@ import type { PaneWebglCanvasDprRepairState } from '@/lib/pane-manager/terminal-
 const {
   recoverVisibleTerminalWindowWakeMock,
   repairPaneWebglCanvasDprMock,
-  presentPaneViewportMock
+  presentPaneViewportMock,
+  requestStablePaneFitMock
 } = vi.hoisted(() => ({
   recoverVisibleTerminalWindowWakeMock: vi.fn(),
   repairPaneWebglCanvasDprMock: vi.fn<() => PaneWebglCanvasDprRepairState>(() => 'current'),
-  presentPaneViewportMock: vi.fn()
+  presentPaneViewportMock: vi.fn(),
+  requestStablePaneFitMock: vi.fn()
 }))
 
 vi.mock('./terminal-visibility-resume', () => ({
@@ -24,6 +26,10 @@ vi.mock('@/lib/pane-manager/terminal-canvas-dpr-repair', () => ({
 
 vi.mock('@/lib/pane-manager/pane-webgl-renderer', () => ({
   presentPaneViewport: presentPaneViewportMock
+}))
+
+vi.mock('@/lib/pane-manager/pane-fit-resize-observer', () => ({
+  requestStablePaneFit: requestStablePaneFitMock
 }))
 
 import { useTerminalWindowWakeRecovery } from './use-terminal-window-wake-recovery'
@@ -48,6 +54,7 @@ describe('useTerminalWindowWakeRecovery', () => {
     recoverVisibleTerminalWindowWakeMock.mockClear()
     repairPaneWebglCanvasDprMock.mockClear()
     presentPaneViewportMock.mockClear()
+    requestStablePaneFitMock.mockClear()
     repairPaneWebglCanvasDprMock.mockReturnValue('current')
     unsubscribeSystemResumed.mockClear()
     onSystemResumed.mockClear()
@@ -264,6 +271,8 @@ describe('useTerminalWindowWakeRecovery', () => {
 
     expect(repairPaneWebglCanvasDprMock).toHaveBeenCalledWith(pane)
     expect(presentPaneViewportMock).toHaveBeenCalledWith(pane)
+    // A DPR change moves cell metrics without a box change, so the grid needs its own fit.
+    expect(requestStablePaneFitMock).toHaveBeenCalledWith(pane)
     expect(recoverVisibleTerminalWindowWakeMock).not.toHaveBeenCalled()
 
     unmount()

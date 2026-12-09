@@ -5,6 +5,10 @@ type TerminalOutputAckTarget = ForegroundTerminalOutputTarget
 
 const inFlightAckCompletions = new WeakMap<TerminalOutputAckTarget, Set<() => void>>()
 
+export function hasInFlightTerminalOutputAckCredits(terminal: TerminalOutputAckTarget): boolean {
+  return inFlightAckCompletions.has(terminal)
+}
+
 /** Tracks credits after submission to xterm so pane disposal can treat its
  * unparsed write buffer as discarded instead of leaking main's ACK window. */
 export function registerTerminalOutputAckCredits(

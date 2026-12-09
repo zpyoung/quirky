@@ -5,11 +5,12 @@ import { readFileSync } from 'node:fs'
 // main-side consumers (tui-idle waiters, worktree ps, mobile titles) drift
 // from what the renderer shows. This harness feeds identical byte fixtures
 // through the renderer `createPtyOutputProcessor` and through main's
-// consumption shape (OSC 9999 strip → shared title tracker) and asserts the
+// consumption shape (OSC 9999 strip → title scan carry → shared title tracker) and asserts the
 // event sequences match.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAgentStatusOscProcessor } from '../../../../shared/agent-status-osc'
 import { createCommandCodeOutputStatusDetector } from '../../../../shared/command-code-output-status'
+import { extractOscTitleScanTail } from '../../../../shared/osc-title-scan-tail'
 import { createTerminalGitHubPRLinkDetector } from '../../../../shared/terminal-github-pr-link-detector'
 import { createTerminalTitleTracker } from '../../../../shared/terminal-output-side-effects'
 import { createPtyOutputProcessor } from './pty-output-processor'
@@ -62,9 +63,9 @@ function createRendererPath(initialTitle?: string, deferDrain = false): TitleFac
 
 function createMainPath(initialTitle?: string): TitleFactPath {
   const events: TitleFactEvent[] = []
-  // Why: mirrors QuirkyRuntimeService.onPtyData — the per-PTY OSC 9999
-  // processor strips status payloads before the title tracker sees the chunk.
+  // Why: mirrors onPtyData, stripping OSC 9999 before carrying unfinished title bytes.
   const processAgentStatusChunk = createAgentStatusOscProcessor()
+  let titleScanTail = ''
   const tracker = createTerminalTitleTracker(
     {
       onTitle: (normalized, raw) => events.push({ kind: 'title', normalized, raw }),
@@ -78,7 +79,10 @@ function createMainPath(initialTitle?: string): TitleFactPath {
   return {
     events,
     feed(chunk: string): void {
-      tracker.handleChunk(processAgentStatusChunk(chunk).cleanData)
+      const { cleanData } = processAgentStatusChunk(chunk)
+      const titleScanData = titleScanTail ? `${titleScanTail}${cleanData}` : cleanData
+      titleScanTail = extractOscTitleScanTail(titleScanData)
+      tracker.handleChunk(cleanData, { titleScanData })
     },
     // Why: main applies every title inline, so there is nothing to defer.
     flush: () => {}
@@ -292,12 +296,19 @@ describe('main title tracker parity with the renderer transport processor', () =
     expect(paths.main.events.at(-1)).toEqual({ kind: 'became-idle', title: 'Codex' })
   })
 
-  it('ignores a title split across chunk boundaries in both paths', () => {
-    feedBoth(paths, `${ESC}]0;split-ti`)
-    feedBoth(paths, `tle${BEL}`)
+  it.each([
+    ['BEL', `${ESC}]0;split-ti`, `tle${BEL}`],
+    ['ST', `${ESC}]0;split-title${ESC}`, '\\']
+  ] as const)('emits a split title only once its %s terminator completes', (_label, start, end) => {
+    feedBoth(paths, start)
+    expect(paths.main.events).toEqual([])
+    expect(paths.renderer.events).toEqual([])
+    feedBoth(paths, end)
 
     expect(paths.main.events).toEqual(paths.renderer.events)
-    expect(paths.main.events).toEqual([])
+    expect(paths.main.events).toEqual([
+      { kind: 'title', normalized: 'split-title', raw: 'split-title' }
+    ])
   })
 
   it('orders a real BEL after the same chunk titles in both paths', () => {
@@ -320,10 +331,16 @@ describe('main title tracker parity with the renderer transport processor', () =
     expect(paths.main.events.filter((event) => event.kind === 'bell')).toEqual([])
   })
 
-  it('treats a BEL after a CAN-cancelled OSC as a real bell in both paths', () => {
-    // ECMA-48 CAN aborts the in-progress OSC; the next BEL is a real bell.
+  it.each([
+    ['CAN', [`\x18${BEL}`]],
+    ['SUB', [`\x1a${BEL}`]],
+    // Trimming a long scan tail must not leave an apparently open title by dropping its CAN.
+    ['CAN before long output', [`\x18${'x'.repeat(8_192)}`, BEL]]
+  ] as const)('reports only the bell after OSC title cancellation (%s)', (_label, chunks) => {
     feedBoth(paths, `${ESC}]0;truncated`)
-    feedBoth(paths, `\x18${BEL}`)
+    for (const chunk of chunks) {
+      feedBoth(paths, chunk)
+    }
 
     expect(paths.main.events).toEqual(paths.renderer.events)
     expect(paths.main.events).toEqual([{ kind: 'bell' }])
@@ -490,12 +507,7 @@ describe('main Command Code scrape parity with the renderer byte detector', () =
     ])
   })
 
-  it('recovers prompt capture from interleaved OSC 9999 payloads (main improvement)', () => {
-    // Deliberate divergence, not drift: the renderer's raw byte path lets an
-    // OSC 9999 payload leak partial text into the scrape window (its ANSI
-    // strip consumes only the ESC] introducer), which breaks the prompt-echo
-    // line match. Main feeds the OSC 9999-stripped cleanData, so the prompt
-    // (and therefore the done settle hint) survives an adjacent payload.
+  it('captures the same prompt and completion with interleaved OSC 9999 payloads', () => {
     const payloadThenPrompt = [
       '# Command Code v0.27.3\r\n',
       `${ESC}]9999;{"state":"working","agentType":"command-code"}${BEL}`,
@@ -506,7 +518,7 @@ describe('main Command Code scrape parity with the renderer byte detector', () =
       feedBoth(paths, chunk)
     }
 
-    expect(paths.renderer.events).toEqual([['working', '']])
+    expect(paths.main.events).toEqual(paths.renderer.events)
     expect(paths.main.events).toEqual([
       ['working', 'say hi'],
       ['done', 'say hi']

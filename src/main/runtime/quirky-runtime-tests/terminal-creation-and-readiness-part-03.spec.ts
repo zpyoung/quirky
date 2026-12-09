@@ -328,7 +328,8 @@ describe('QuirkyRuntimeService', () => {
       worktreeId: FLOATING_TERMINAL_WORKTREE_ID
     })
     expect(spawnedPtyEnv(spawnCall).QUIRKY_WORKTREE_ID).toBe(FLOATING_TERMINAL_WORKTREE_ID)
-    expect(spawnCall?.env?.QUIRKY_WORKSPACE_ID).toBeUndefined()
+    // the window's floating panes carry the sentinel as their workspace id too
+    expect(spawnCall?.env?.QUIRKY_WORKSPACE_ID).toBe(FLOATING_TERMINAL_WORKTREE_ID)
     expect(spawnCall?.env?.QUIRKY_PROJECT_GROUP_ID).toBeUndefined()
     expect(spawnCall?.env?.QUIRKY_WORKSPACE_ROOT).toBeUndefined()
   })

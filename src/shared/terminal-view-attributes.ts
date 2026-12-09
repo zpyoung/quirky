@@ -10,6 +10,16 @@ import type { TerminalOscColorQueryReplyColors } from './terminal-osc-color-repl
  *  stores internally (`color.toColorRGB`). */
 export type TerminalViewRgb = [number, number, number]
 
+export type TerminalOscSpecialColorSlot = 'foreground' | 'background' | 'cursor'
+
+/** OSC 4/10/11/12 state since the last theme push: an rgb is a set, null a reset; absent slots are unknown. */
+export type TerminalColorState = {
+  /** An OSC 104 without indexes ran before every `ansi` entry. */
+  ansiReset: boolean
+  ansi: [number, TerminalViewRgb | null][]
+  special: [TerminalOscSpecialColorSlot, TerminalViewRgb | null][]
+}
+
 export const TERMINAL_VIEW_ANSI_COLOR_COUNT = 256
 
 export type TerminalViewCursorStyle = 'bar' | 'block' | 'underline'

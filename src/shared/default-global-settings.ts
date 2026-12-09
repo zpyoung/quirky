@@ -90,6 +90,7 @@ export function buildDefaultSettings(args: {
     // Why on: the addon is lazy-loaded off the critical path and only creates
     // canvas layers once a pane receives an image; parser/decoder setup still has overhead.
     terminalInlineImages: true,
+    terminalDroppedImagesPreview: true,
     terminalCursorStyle: 'block',
     terminalCursorStyleDefaultedToBlock: true,
     terminalCursorBlink: true,
@@ -120,6 +121,8 @@ export function buildDefaultSettings(args: {
     terminalQuickCommands: getDefaultTerminalQuickCommands(),
     // Why: opt-in only, matching Ghostty's default (upgrades never enable it unexpectedly).
     terminalFocusFollowsMouse: false,
+    // xterm's default; turning it off keeps a scrolled-up reading position while typing
+    terminalScrollOnUserInput: true,
     windowBackgroundBlur: false,
     minimizeToTrayOnClose: false,
     // Why: default-on everywhere so it round-trips across platforms; only darwin acts on it.
@@ -216,6 +219,7 @@ export function buildDefaultSettings(args: {
     terminalMainSideEffectAuthority: true,
     terminalHiddenDeliveryGate: true,
     terminalModelQueryAuthority: true,
+    terminalHiddenOutputTailReplay: true,
     defaultTuiAgent: null,
     pipelineTierOverrides: {},
     disabledTuiAgents: [...DEFAULT_DISABLED_TUI_AGENTS],

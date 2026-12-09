@@ -24,6 +24,25 @@ export function readHeadlessTerminalLines(terminal: Terminal, limit?: number): s
   return lines
 }
 
+/** Reads the viewport up from its bottom row, stopping once `maxNonBlank` rows hold text or after `maxRows` rows. */
+export function readHeadlessTerminalBottomLines(
+  terminal: Terminal,
+  maxNonBlank: number,
+  maxRows: number
+): string[] {
+  const { buffer, start, end } = terminalRowRange(terminal)
+  const lowest = Math.max(start, end - maxRows)
+  const lines: string[] = []
+  let nonBlank = 0
+  for (let row = end - 1; row >= lowest && nonBlank < maxNonBlank; row -= 1) {
+    // cells past the grid width survive a shrink until a repaint, so cut at the edge
+    const text = buffer.getLine(row)?.translateToString(false, 0, terminal.cols).trimEnd() ?? ''
+    nonBlank += text.trim().length > 0 ? 1 : 0
+    lines.push(text)
+  }
+  return lines.toReversed()
+}
+
 export function readHeadlessTerminalRows(
   terminal: Terminal,
   limit?: number

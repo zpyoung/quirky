@@ -1,6 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { setupPtyIpcSuite } from './pty-ipc-test-harness'
 import { registerPtyHandlers } from './pty/register-handlers'
+import type { GlobalSettings } from '../../shared/global-settings-types'
+import type { RuntimePtyController } from '../runtime/runtime-pty-controller-contract'
+import { onMock, spawnMock } from './pty-ipc-mock-registry'
+import { HIDDEN_TAIL_MAX_CHARS, HIDDEN_TAIL_MAX_TOTAL_CHARS } from './pty/delivery/constants'
+import { clearProviderPtyState } from './pty/provider/state-cleanup'
+import { deletePtyOwnership } from './pty/provider/ownership-state'
 
 // STA-4869 — main's hidden-delivery drop latch retires on the renderer's
 // applied-ack, never on serving the snapshot. Serving proves only that main
@@ -51,6 +57,11 @@ describe('registerPtyHandlers hidden-output restore ack', () => {
   const {
     handlers,
     mainWindow,
+    mainWindowIpcEvent,
+    createMockProc,
+    getMainFrameNavigationListener,
+    getPtyResizeListener,
+    getPtySetDeliveryInterestListener,
     installObservableDaemonTestProvider,
     getPtySetHiddenRendererPtyListener,
     getPtyHiddenOutputRestoreAppliedListener
@@ -65,6 +76,7 @@ describe('registerPtyHandlers hidden-output restore ack', () => {
       onPtyExit: vi.fn(),
       onPtyData: vi.fn(() => 42),
       getPtyOutputSequence: vi.fn(() => 42),
+      readHeadlessTerminalColorState: () => undefined,
       hasRemoteTerminalViewSubscriber: vi.fn(() => false),
       createPreAllocatedTerminalHandle: vi.fn(() => 'terminal-handle-1'),
       registerPreAllocatedHandleForPty: vi.fn(),
@@ -81,6 +93,10 @@ describe('registerPtyHandlers hidden-output restore ack', () => {
   async function registerAndSpawnDaemonPty(runtime: Record<string, unknown>): Promise<string> {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the suite's mock window and this runtime stub implement every member the spawn path touches.
     registerPtyHandlers(mainWindow as never, runtime as never)
+    return spawnPty({ sessionId: 'daemon-session' })
+  }
+
+  async function spawnPty(args: { sessionId?: string; cwd?: string }): Promise<string> {
     const spawn = handlers.get('pty:spawn')
     if (!spawn) {
       throw new Error('missing pty:spawn handler')
@@ -88,7 +104,7 @@ describe('registerPtyHandlers hidden-output restore ack', () => {
     const result: unknown = await spawn(null, {
       cols: 80,
       rows: 24,
-      sessionId: 'daemon-session'
+      ...args
     })
     if (
       !result ||
@@ -162,7 +178,9 @@ describe('registerPtyHandlers hidden-output restore ack', () => {
 
       // Serving the snapshot proves only that main answered — the asking pane
       // can still die before it paints.
-      await getSnapshot(null, { id })
+      await expect(getSnapshot(null, { id })).resolves.toMatchObject({
+        data: 'retained while hidden'
+      })
       setHidden(null, { id, hidden: false })
       expect(restoreMarkers()).toBe(4)
 
@@ -267,5 +285,391 @@ describe('registerPtyHandlers hidden-output restore ack', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  describe('mounted hidden-output tail', () => {
+    function registerTailRuntime(settings: Partial<GlobalSettings> = {}, hasRemoteView = false) {
+      vi.useFakeTimers()
+      const output = new Map<string, number>()
+      const getPtyOutputSequence = (id: string) => output.get(id) ?? 0
+      const advance = (id: string, chars: number): number => {
+        const seq = getPtyOutputSequence(id) + chars
+        output.set(id, seq)
+        return seq
+      }
+      const setPtyController = vi.fn<(controller: RuntimePtyController) => void>()
+      const runtime = {
+        ...buildRuntime(),
+        setPtyController,
+        onPtyData: (id: string, _data: string, _at: number, chars: number) => advance(id, chars),
+        getPtyOutputSequence,
+        notePtyDataGap: advance,
+        onPtyExit: (id: string) => output.delete(id),
+        hasRemoteTerminalViewSubscriber: () => hasRemoteView,
+        isResizeSuppressed: () => false,
+        getDriver: () => ({ kind: 'desktop' }),
+        onExternalPtyResize: vi.fn(),
+        clearHeadlessTerminalBuffer: async () => {},
+        resetHeadlessTerminalInputModes: async () => {},
+        preAllocateHandleForPty: () => 'terminal-handle-1'
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these IPC doubles provide the window, settings, and runtime members the tested paths read.
+      registerPtyHandlers(
+        mainWindow as never,
+        runtime as never,
+        undefined,
+        (() => settings) as never
+      )
+      return setPtyController.mock.calls[0][0]
+    }
+
+    function setHidden(id: string, hidden: boolean, retainTail = true): void {
+      getPtySetHiddenRendererPtyListener()(
+        mainWindowIpcEvent,
+        hidden ? { id, hidden, retainTail } : { id, hidden }
+      )
+    }
+
+    function restoreMarkers(): unknown[] {
+      return mainWindow.webContents.send.mock.calls
+        .filter(([channel]) => channel === 'pty:modelRestoreNeeded')
+        .map(([, payload]) => payload)
+    }
+
+    function expectPlainReveal(id: string): void {
+      const hiddenDropEpisode = lastMarkerEpisode()
+      setHidden(id, false)
+      expect(restoreMarkers().at(-1)).toEqual({
+        id,
+        reason: 'unhide',
+        markerSeq: expect.any(Number),
+        hiddenDropEpisode
+      })
+    }
+
+    function cleanupPtyAfterTest(id: string): void {
+      onTestFinished(() => {
+        clearProviderPtyState(id)
+        deletePtyOwnership(id)
+      })
+    }
+
+    async function createDaemonPane(settings?: Partial<GlobalSettings>, hasRemoteView = false) {
+      const daemon = installObservableDaemonTestProvider()
+      const controller = registerTailRuntime(settings, hasRemoteView)
+      const id = await spawnPty({ sessionId: 'tail-reveal-session' })
+      cleanupPtyAfterTest(id)
+      mainWindow.webContents.send.mockClear()
+      return { id, daemon, controller }
+    }
+
+    it('offers contiguous bytes and the grid only once, but keeps the episode until painted ACK', async () => {
+      const { id, daemon } = await createDaemonPane()
+      const visible = 'visible\r\n'
+      const hidden = 'tick 1\r\n\x1b[32mtick 2\x1b[0m\r\n'
+      daemon.emitData(id, visible)
+      vi.advanceTimersByTime(50)
+      setHidden(id, true)
+      daemon.emitData(id, hidden.slice(0, 10))
+      daemon.emitData(id, hidden.slice(10))
+      vi.advanceTimersByTime(50)
+      expect(restoreMarkers()).toEqual([])
+      expect(
+        mainWindow.webContents.send.mock.calls.filter(([channel]) => channel === 'pty:data')
+      ).toEqual([['pty:data', expect.objectContaining({ id, data: visible, seq: visible.length })]])
+
+      setHidden(id, false)
+      expect(restoreMarkers()).toEqual([
+        {
+          id,
+          reason: 'unhide',
+          markerSeq: visible.length + hidden.length,
+          hiddenDropEpisode: expect.any(Number),
+          hiddenTail: {
+            data: hidden,
+            startSeq: visible.length,
+            endSeq: visible.length + hidden.length,
+            cols: 80,
+            rows: 24
+          }
+        }
+      ])
+      expectPlainReveal(id)
+      getPtyHiddenOutputRestoreAppliedListener()(mainWindowIpcEvent, {
+        id,
+        hiddenDropEpisode: lastMarkerEpisode()
+      })
+      setHidden(id, false)
+      expect(restoreMarkers()).toHaveLength(2)
+    })
+
+    it.each([
+      ['an oversized append', 'x'.repeat(HIDDEN_TAIL_MAX_CHARS), undefined],
+      ['a transformed span', 'filtered', { transformed: true }],
+      ['a raw-length mismatch', 'shortened', { sequenceChars: 15 }],
+      ['a query copy', '\x1b[6n', { sequenceChars: 0 }]
+    ] as const)('releases the withheld marker on %s', async (_name, data, metadata) => {
+      const { id, daemon } = await createDaemonPane()
+      setHidden(id, true)
+      daemon.emitData(id, 'small')
+      expect(restoreMarkers()).toEqual([])
+
+      daemon.emitData(id, data, metadata)
+      expect(restoreMarkers()).toEqual([
+        {
+          id,
+          reason: 'hidden-drop',
+          markerSeq:
+            'small'.length +
+            (metadata && 'sequenceChars' in metadata ? metadata.sequenceChars : data.length),
+          hiddenDropEpisode: expect.any(Number)
+        }
+      ])
+      expectPlainReveal(id)
+    })
+
+    it('uses the existing gap marker to release the withheld episode before the kept provider span', async () => {
+      const { id, daemon } = await createDaemonPane()
+      setHidden(id, true)
+      daemon.emitData(id, 'small')
+      daemon.emitDataGap(id, 20)
+      daemon.emitData(id, 'kept')
+
+      expect(restoreMarkers()).toEqual([
+        {
+          id,
+          reason: 'hidden-drop',
+          markerSeq: 25,
+          hiddenDropEpisode: expect.any(Number)
+        }
+      ])
+      expectPlainReveal(id)
+    })
+
+    it('does not treat queued pre-hide bytes as a replayable part of the episode', async () => {
+      const { id, daemon } = await createDaemonPane()
+      daemon.emitData(id, 'queued')
+      setHidden(id, true)
+      daemon.emitData(id, 'hidden')
+      expect(restoreMarkers()).toEqual([
+        {
+          id,
+          reason: 'hidden-drop',
+          markerSeq: 'queued'.length,
+          hiddenDropEpisode: expect.any(Number)
+        }
+      ])
+      expectPlainReveal(id)
+    })
+
+    it('releases the marker before delivering subsequent live bytes to a sidecar', async () => {
+      const { id, daemon } = await createDaemonPane()
+      setHidden(id, true)
+      daemon.emitData(id, 'hidden')
+      getPtySetDeliveryInterestListener()(mainWindowIpcEvent, { id, interested: true })
+      daemon.emitData(id, 'live')
+      vi.advanceTimersByTime(50)
+
+      expect(mainWindow.webContents.send.mock.calls).toEqual([
+        [
+          'pty:modelRestoreNeeded',
+          {
+            id,
+            reason: 'hidden-drop',
+            markerSeq: 'hidden'.length,
+            hiddenDropEpisode: expect.any(Number)
+          }
+        ],
+        ['pty:data', expect.objectContaining({ id, data: 'live' })]
+      ])
+      expectPlainReveal(id)
+    })
+
+    it.each(['pane', 'runtime'] as const)(
+      'invalidates an A→B→A resize from the %s',
+      async (source) => {
+        const { id, daemon, controller } = await createDaemonPane()
+        const resize = (cols: number, rows: number) =>
+          source === 'pane'
+            ? getPtyResizeListener()(mainWindowIpcEvent, { id, cols, rows })
+            : controller.resize?.(id, cols, rows)
+        setHidden(id, true)
+        daemon.emitData(id, 'pre-resize')
+        resize(100, 30)
+        resize(80, 24)
+        expect(restoreMarkers()).toEqual([expect.objectContaining({ reason: 'hidden-drop' })])
+        expectPlainReveal(id)
+      }
+    )
+
+    it.each([
+      ['pane', 'clearBuffer'],
+      ['pane', 'resetInputModes'],
+      ['runtime', 'clearBuffer'],
+      ['runtime', 'resetInputModes']
+    ] as const)('invalidates %s %s', async (source, operation) => {
+      const { id, daemon, controller } = await createDaemonPane()
+      setHidden(id, true)
+      daemon.emitData(id, 'pre-reset')
+      if (source === 'pane') {
+        const listener: unknown = onMock.mock.calls.find(
+          ([channel]) => channel === `pty:${operation}`
+        )?.[1]
+        if (typeof listener !== 'function') {
+          throw new Error(`missing pty:${operation} listener`)
+        }
+        listener(mainWindowIpcEvent, { id })
+      } else {
+        await controller[operation]?.(id)
+      }
+      expect(restoreMarkers()).toEqual([expect.objectContaining({ reason: 'hidden-drop' })])
+      expectPlainReveal(id)
+    })
+
+    it('does not ground a partial escape when clearing scrollback', async () => {
+      const { id, daemon, controller } = await createDaemonPane()
+      daemon.emitData(id, '\x1b[')
+      vi.advanceTimersByTime(50)
+      setHidden(id, true)
+      await controller.clearBuffer?.(id)
+      daemon.emitData(id, '32mprompt')
+      expect(restoreMarkers()).toEqual([expect.objectContaining({ reason: 'hidden-drop' })])
+      expectPlainReveal(id)
+    })
+
+    it('reports a withheld episode when the mounted hidden claim becomes parked', async () => {
+      const { id, daemon } = await createDaemonPane()
+      setHidden(id, true)
+      daemon.emitData(id, 'while mounted')
+      setHidden(id, true, false)
+      daemon.emitData(id, 'while parked')
+      expect(restoreMarkers()).toEqual([expect.objectContaining({ reason: 'hidden-drop' })])
+      expectPlainReveal(id)
+    })
+
+    it('drops an old xterm’s tail on navigation without retiring the episode', async () => {
+      const { id, daemon } = await createDaemonPane()
+      setHidden(id, true)
+      daemon.emitData(id, 'old xterm')
+      getMainFrameNavigationListener()()
+      setHidden(id, false)
+      expect(restoreMarkers()).toEqual([
+        {
+          id,
+          reason: 'unhide',
+          markerSeq: 'old xterm'.length,
+          hiddenDropEpisode: expect.any(Number)
+        }
+      ])
+    })
+
+    it.each([
+      ['an open escape', 'tick\x1b[31'],
+      ['a C1 control even after an escape re-establishes ground', '\u009b31mtext\x1b[0m'],
+      ['a Kitty graphics APC', '\x1b_Ga=T,f=24;AAAA\x1b\\'],
+      ['a raw startup Kitty query split across reads', '\x1b[?u'],
+      ['a renderer pixel-size query with a padded parameter', '\x1b[014t']
+    ] as const)('reveals via snapshot rather than replaying %s', async (_name, data) => {
+      const { id, daemon } = await createDaemonPane()
+      setHidden(id, true)
+      daemon.emitData(id, data.slice(0, 2))
+      daemon.emitData(id, data.slice(2))
+      setHidden(id, false)
+      expect(restoreMarkers()).toEqual([
+        {
+          id,
+          reason: 'unhide',
+          markerSeq: data.length,
+          hiddenDropEpisode: expect.any(Number)
+        }
+      ])
+    })
+
+    it.each([
+      ['the kill switch is off', { terminalHiddenOutputTailReplay: false }, false],
+      ['model query authority is off', { terminalModelQueryAuthority: false }, false],
+      ['a remote view owns queries', {}, true]
+    ] as const)('emits the legacy marker when %s', async (_name, settings, hasRemoteView) => {
+      const { id, daemon } = await createDaemonPane(settings, hasRemoteView)
+      setHidden(id, true)
+      daemon.emitData(id, 'cannot replay')
+      expect(restoreMarkers()).toEqual([expect.objectContaining({ reason: 'hidden-drop' })])
+      expectPlainReveal(id)
+    })
+
+    it.each(['daemon', 'runtime-fed local'] as const)(
+      'reports final hidden output before the %s exit tears down the sequence',
+      async (source) => {
+        const process = source === 'runtime-fed local' ? createMockProc() : undefined
+        if (process) {
+          spawnMock.mockReturnValue(process.proc)
+        }
+        const daemon = source === 'daemon' ? installObservableDaemonTestProvider() : undefined
+        registerTailRuntime()
+        const id = await spawnPty(process ? { cwd: '/tmp' } : { sessionId: 'tail-exit-session' })
+        cleanupPtyAfterTest(id)
+        setHidden(id, true)
+        mainWindow.webContents.send.mockClear()
+        const data = 'final hidden log\r\n'
+        if (process) {
+          process.emitData(data)
+        } else {
+          daemon?.emitData(id, data)
+        }
+        expect(restoreMarkers()).toEqual([])
+        if (process) {
+          process.emitExit()
+        } else {
+          daemon?.emitExit(id)
+        }
+        expect(mainWindow.webContents.send.mock.calls).toEqual([
+          [
+            'pty:modelRestoreNeeded',
+            {
+              id,
+              reason: 'hidden-drop',
+              markerSeq: data.length,
+              hiddenDropEpisode: expect.any(Number)
+            }
+          ],
+          ['pty:exit', expect.objectContaining({ id, code: 0 })]
+        ])
+      }
+    )
+
+    it('bounds retention across PTYs and frees the budget on teardown', () => {
+      const daemon = installObservableDaemonTestProvider()
+      registerTailRuntime()
+      const resize = getPtyResizeListener()
+      const retain = (id: string, data: string): void => {
+        cleanupPtyAfterTest(id)
+        resize(mainWindowIpcEvent, { id, cols: 80, rows: 24 })
+        setHidden(id, true)
+        daemon.emitData(id, data)
+      }
+      const chunk = 'x'.repeat(HIDDEN_TAIL_MAX_CHARS)
+      for (let used = 0; used < HIDDEN_TAIL_MAX_TOTAL_CHARS; used += chunk.length) {
+        retain(`tail-budget-${used}`, chunk.slice(0, HIDDEN_TAIL_MAX_TOTAL_CHARS - used))
+      }
+      expect(restoreMarkers()).toEqual([])
+      retain('tail-budget-overflow', 'x')
+      expect(restoreMarkers()).toEqual([
+        expect.objectContaining({
+          id: 'tail-budget-overflow',
+          reason: 'hidden-drop'
+        })
+      ])
+      daemon.emitExit('tail-budget-0')
+      mainWindow.webContents.send.mockClear()
+      retain('tail-budget-reused', 'x')
+      setHidden('tail-budget-reused', false)
+      expect(restoreMarkers()).toEqual([
+        expect.objectContaining({
+          id: 'tail-budget-reused',
+          reason: 'unhide',
+          hiddenTail: { data: 'x', startSeq: 0, endSeq: 1, cols: 80, rows: 24 }
+        })
+      ])
+    })
   })
 })

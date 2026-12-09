@@ -22,9 +22,11 @@ export function listLiveTerminalHostSessions(
       continue
     }
     const size = session.getAppliedSize()
+    const foregroundProcess = session.getForegroundProcess({ cachedOnly: true })
     const paneKey = spawnPaneKeys.get(session)
     result.push({
       sessionId: session.sessionId,
+      ...(foregroundProcess ? { foregroundProcess } : {}),
       incarnationId: session.incarnationId,
       // Why: a session whose kill was accepted is still live but no longer restorable; readers that
       // adopt or restore sessions must skip it, while liveness readers keep counting it.

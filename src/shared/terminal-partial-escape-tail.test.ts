@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   advancePartialEscapeTail,
+  capPartialEscapeTail,
   extractPartialEscapeTail,
   MAX_PARTIAL_ESCAPE_TAIL_LENGTH
 } from './terminal-partial-escape-tail'
@@ -102,12 +103,6 @@ describe('advancePartialEscapeTail', () => {
     tail = advancePartialEscapeTail(tail, '8;5;196m')
     expect(tail).toBe('') // sequence completed
   })
-
-  it('abandons tracking (returns empty) past the cap', () => {
-    // An unterminated OSC longer than the cap degrades to pre-fix behavior.
-    const huge = `\x1b]0;${'x'.repeat(MAX_PARTIAL_ESCAPE_TAIL_LENGTH + 10)}`
-    expect(advancePartialEscapeTail('', huge)).toBe('')
-  })
 })
 
 describe('advancePartialEscapeTail ESC-free fast path', () => {
@@ -132,12 +127,9 @@ describe('advancePartialEscapeTail ESC-free fast path', () => {
   it('matches an unconditional fold for every pending-tail and chunk pairing', () => {
     for (const pending of pieces.map((piece) => extractPartialEscapeTail(piece))) {
       for (const chunk of pieces) {
-        // The cap belongs in the expectation: `advancePartialEscapeTail` abandons a tail over
-        // MAX_PARTIAL_ESCAPE_TAIL_LENGTH, so comparing it against an uncapped extract would stop
-        // modelling the function the moment a pairing crossed the cap.
         const unguarded = extractPartialEscapeTail(pending + chunk)
         expect(advancePartialEscapeTail(pending, chunk), JSON.stringify({ pending, chunk })).toBe(
-          unguarded.length > MAX_PARTIAL_ESCAPE_TAIL_LENGTH ? '' : unguarded
+          capPartialEscapeTail(unguarded)
         )
       }
     }
@@ -148,4 +140,22 @@ describe('advancePartialEscapeTail ESC-free fast path', () => {
       '\x1b]0;my-title still in the OSC'
     )
   })
+})
+
+describe('advancePartialEscapeTail past the length cap', () => {
+  it.each([
+    ['\x1b]52;c;', 'A', '\x1b]x;', '\x07'],
+    ['\x1bPq', '#', '\x1bP0<', '\x1b\\'],
+    ['\x1b_G', 'A', '\x1bP0<', '\x18'],
+    ['\x1b[', '3', '\x1b[0<', 'm']
+  ])(
+    'carries %j as a bounded inert prefix until it ends',
+    (introducer, fill, inert, terminator) => {
+      const overflow = fill.repeat(MAX_PARTIAL_ESCAPE_TAIL_LENGTH)
+      const tail = advancePartialEscapeTail('', introducer + overflow)
+      expect(tail).toBe(inert)
+      expect(advancePartialEscapeTail(tail, overflow)).toBe(inert)
+      expect(advancePartialEscapeTail(tail, `${fill}${terminator}plain`)).toBe('')
+    }
+  )
 })

@@ -3,29 +3,49 @@ import { parseTerminalKittyKeyboardFlags } from '../../shared/terminal-kitty-key
 import { boundSnapshot } from './daemon-durable-history-snapshot'
 import { DaemonPtySessionControl } from './daemon-pty-session-control'
 import { DAEMON_SESSION_SCROLLBACK_ROWS } from './daemon-session-scrollback-window'
-import type { GetSnapshotResult } from './types'
-import type { PtyProviderBufferSnapshot } from '../providers/pty-provider-contract'
+import type {
+  GetSnapshotResult,
+  TerminalSnapshot,
+  TerminalVisibleProjectionSnapshot
+} from './types'
+import type {
+  PtyProviderBufferSnapshot,
+  PtyProviderBufferSnapshotOptions
+} from '../providers/pty-provider-contract'
 
 const DURABLE_HISTORY_OVERLAY_DEADLINE_MS = 5_000
 
 export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
+  supportsVisibleProjectionSnapshot(): boolean {
+    return this.client.supportsVisibleProjectionSnapshot()
+  }
+
   async getBufferSnapshot(
     id: string,
-    opts: { scrollbackRows?: number } = {}
+    opts: PtyProviderBufferSnapshotOptions = {}
   ): Promise<PtyProviderBufferSnapshot | null> {
     if (!this.supportsAuthoritativeBufferSnapshots) {
       return null
     }
     try {
-      const scrollbackRows = normalizeDesktopTerminalSnapshotRows(opts.scrollbackRows)
-      const result = await this.client.request<GetSnapshotResult>('getSnapshot', {
+      const visibleProjection =
+        opts.visibleProjection === true && this.supportsVisibleProjectionSnapshot()
+      const scrollbackRows = opts.visibleProjection
+        ? 0
+        : normalizeDesktopTerminalSnapshotRows(opts.scrollbackRows)
+      const { snapshot } = await this.client.request<
+        GetSnapshotResult<TerminalSnapshot | TerminalVisibleProjectionSnapshot>
+      >('getSnapshot', {
         sessionId: id,
-        ...(scrollbackRows !== undefined ? { scrollbackRows } : {})
+        ...(scrollbackRows !== undefined ? { scrollbackRows } : {}),
+        ...(visibleProjection ? { visibleProjection: true } : {})
       })
-      const snapshot = result.snapshot
       // Why: older v19 daemons lack an absolute output sequence, so their snapshot can't reconcile bytes queued on the other socket.
       if (!snapshot || typeof snapshot.outputSequence !== 'number') {
         return null
+      }
+      if ('visibleProjection' in snapshot) {
+        return visibleProjection ? this.toProviderBufferSnapshot(snapshot) : null
       }
       const restored =
         this.historyManager &&
@@ -40,30 +60,34 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
   }
 
   protected toProviderBufferSnapshot(
-    snapshot: NonNullable<GetSnapshotResult['snapshot']>
+    snapshot: TerminalSnapshot | TerminalVisibleProjectionSnapshot
   ): PtyProviderBufferSnapshot | null {
     if (typeof snapshot.outputSequence !== 'number') {
       return null
     }
     const kittyKeyboardFlags = parseTerminalKittyKeyboardFlags(snapshot.modes.kittyKeyboardFlags)
     return {
-      data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
-      frameRestoreAnsi: snapshot.frameRestoreAnsi,
-      scrollbackAnsi: snapshot.scrollbackAnsi,
+      ...('visibleProjection' in snapshot
+        ? { data: '', visibleProjection: snapshot.visibleProjection }
+        : {
+            data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
+            frameRestoreAnsi: snapshot.frameRestoreAnsi,
+            scrollbackAnsi: snapshot.scrollbackAnsi,
+            oscLinks: snapshot.oscLinks,
+            ...(snapshot.pendingEscapeTailAnsi
+              ? { pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi }
+              : {})
+          }),
       cols: snapshot.cols,
       rows: snapshot.rows,
       cwd: snapshot.cwd,
       lastTitle: snapshot.lastTitle,
       seq: snapshot.outputSequence,
       source: 'headless',
-      oscLinks: snapshot.oscLinks,
       alternateScreen: snapshot.modes.alternateScreen,
       // Why known `0` is carried too: it proves the app negotiated nothing at
       // this boundary, which is a different fact from a source that cannot say.
       ...(kittyKeyboardFlags !== undefined ? { kittyKeyboardFlags } : {}),
-      ...(snapshot.pendingEscapeTailAnsi
-        ? { pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi }
-        : {}),
       ...(snapshot.terminalOwner ? { terminalOwner: snapshot.terminalOwner } : {})
     }
   }

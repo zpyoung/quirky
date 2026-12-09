@@ -32,9 +32,18 @@ describe('parsePathWithOptionalLineColumn', () => {
     })
   })
 
-  it('rejects directory-only and zero line/col', () => {
+  it('rejects directory-only paths and drops a zero line or column', () => {
     expect(parsePathWithOptionalLineColumn('src/')).toBeNull()
-    expect(parsePathWithOptionalLineColumn('src/a.ts:0')).toBeNull()
+    expect(parsePathWithOptionalLineColumn('src/a.ts:0')).toEqual({
+      pathText: 'src/a.ts',
+      line: null,
+      column: null
+    })
+    expect(parsePathWithOptionalLineColumn('src/a.ts:12:0')).toEqual({
+      pathText: 'src/a.ts',
+      line: 12,
+      column: null
+    })
   })
 })
 

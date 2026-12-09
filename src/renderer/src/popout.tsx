@@ -66,8 +66,11 @@ function PopoutSettingsSync(): null {
 
   useEffect(() => {
     let disposed = false
-    // Why: the preview terminal's copy/paste chords honor user keybinding
-    // overrides, which live in a separate file from settings.
+    // Why: the preview terminal's copy/paste chords and the close chord honor user keybinding
+    // overrides, which live in a separate file from settings; main broadcasts edits to every window.
+    const offKeybindingsChanged = window.api.keybindings?.onChanged((snapshot) =>
+      useAppStore.getState().setKeybindingSnapshot(snapshot)
+    )
     void useAppStore.getState().fetchKeybindings()
     const setSettings = (next: GlobalSettings): void => {
       if (!disposed) {
@@ -87,6 +90,7 @@ function PopoutSettingsSync(): null {
     return () => {
       disposed = true
       offChanged()
+      offKeybindingsChanged?.()
     }
   }, [])
 

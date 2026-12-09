@@ -12,6 +12,7 @@ import { getAppliedSizeReadE2eDelayMs } from '../pty-applied-size-read-e2e-delay
 import { createPtySizeReassertion } from '../pty-size-reassertion'
 import { isPaneReplaying } from '../replay-guard'
 import { isXtermMouseReport, isXtermWheelCursorKey } from '../terminal-pointer-input-sequences'
+import { rescalePixelMouseReport } from '../terminal-capability-replies'
 import { shouldDropQuarantinedTerminalInput } from '../terminal-input-quarantine'
 import {
   PANE_PTY_RESIZE_HOLD_FLUSH_EVENT,
@@ -26,9 +27,13 @@ import { installTerminalSelectionFitGuard } from '../terminal-selection-fit-guar
 import { initializePaneGeometry, readPaneSize } from './read-pane-size'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-webgl-atlas-rebuild-interaction'
 
 export function installPtyInputForward(session: ConnectPanePtySession): void {
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
+    if (wasUserInput) {
+      noteTerminalWebglAtlasTyping()
+    }
     // Why: replaying recorded PTY bytes makes xterm auto-reply to embedded
     // queries (DA1/DECRQM/OSC 10-11/CPR) via onData; those must not leak into
     // the shell, but keystrokes typed mid-restore must survive. Pointer input
@@ -173,7 +178,9 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
   const forwardUnclassifiedInput = (data: string): void => session.forwardPtyInput(data, false)
   session.onDataDisposable = subscribeToTerminalInputData(
     session.pane.terminal,
-    (data, wasUserInput) => {
+    (rawData, wasUserInput) => {
+      // rescale before deferral so the report uses the geometry xterm measured the click on
+      const data = rescalePixelMouseReport(session.pane.terminal, rawData)
       const forward = wasUserInput ? forwardUserInput : forwardUnclassifiedInput
       if (session.deps.deferPtyInput) {
         session.deps.deferPtyInput(session.pane.id, data, forward)
@@ -280,8 +287,10 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
   // generation and pty id by value keeps only connection-level state alive.
   session.createReattachGridPush = (
     attemptGeneration: number,
-    reattachPtyId: string
+    reattachPtyId: string,
+    options?: { paintedSnapshotDimensions?: { cols: number; rows: number } | null }
   ): { shouldContinue: () => boolean; continuation: () => void } => {
+    const paintedSnapshotDimensions = options?.paintedSnapshotDimensions ?? null
     const isCurrent = (): boolean =>
       !session.disposed &&
       attemptGeneration === session.transportStreamGeneration &&
@@ -300,11 +309,18 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
         }
         const reattachCols = session.pane.terminal.cols
         const reattachRows = session.pane.terminal.rows
-        if (reattachCols > 0 && reattachRows > 0) {
-          session.transport.resize(reattachCols, reattachRows)
-        }
-        if (!isRemoteRuntimePtyId(reattachPtyId)) {
-          window.api.pty.signal(reattachPtyId, 'SIGWINCH')
+        // skip a redundant same-size resize/SIGWINCH when a full host snapshot already painted this grid
+        const snapshotMatchesReattachGrid =
+          paintedSnapshotDimensions !== null &&
+          paintedSnapshotDimensions.cols === reattachCols &&
+          paintedSnapshotDimensions.rows === reattachRows
+        if (!snapshotMatchesReattachGrid) {
+          if (reattachCols > 0 && reattachRows > 0) {
+            session.transport.resize(reattachCols, reattachRows)
+          }
+          if (!isRemoteRuntimePtyId(reattachPtyId)) {
+            window.api.pty.signal(reattachPtyId, 'SIGWINCH')
+          }
         }
         if (session.deps.isVisibleRef.current) {
           session.ptySizeReassertion.request({ fit: false })

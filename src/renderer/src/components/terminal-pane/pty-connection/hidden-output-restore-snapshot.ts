@@ -1,4 +1,6 @@
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
+import { writeTerminalColorState } from '@/lib/pane-manager/terminal-color-state-apply'
+import type { TerminalColorState } from '../../../../../shared/terminal-view-attributes'
 import { safeFit, safeFitAndThen } from '@/lib/pane-manager/pane-tree-ops'
 import { getFitOverrideForPty } from '@/lib/pane-manager/mobile-fit-overrides'
 import { waitForTerminalReplayWritesParsed } from '../replay-guard'
@@ -15,7 +17,7 @@ import {
   writeTerminalOutput
 } from '@/lib/pane-manager/pane-terminal-output-scheduler'
 import { recordTerminalOutput } from '@/lib/pane-manager/pane-scroll'
-import { presentPaneViewportPreservingSynchronizedOutput } from '@/lib/pane-manager/pane-webgl-renderer'
+import { presentPaneViewport } from '@/lib/pane-manager/pane-webgl-renderer'
 import {
   buildMainModelSnapshotReplayWrites,
   hasPositiveTerminalDimensions,
@@ -34,6 +36,8 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
   // Why the kitty restore: an abandoned restore discards queued chunks the
   // mirror already scanned, so xterm re-adopts the mirror's flags.
   session.writeAbandonedRestoreGap = function (): void {
+    // the can-led reset moves xterm's parser off the stream
+    session.streamPosition.invalidate({ grounded: true })
     session.writePtyOutputToXterm(
       `${RESET_AFTER_BYTE_GAP}${buildKittyKeyboardRestore(session.kittyKeyboardModes.snapshotFlags)}`,
       true
@@ -56,6 +60,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
       // Repeat markers for the drop episode this banner disclosed are ignored.
       session.hiddenOutputRestoreDisclosedGap = { ptyId, episode }
     }
+    session.requestRemoteProgramRedraw('restore-unavailable')
   }
 
   // Why an ack instead of retiring on the serve: the pane can dispose across the serialize +
@@ -84,6 +89,8 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
     pendingEscapeTailAnsi?: string
     kittyKeyboardFlags?: number
     terminalOwner?: 'shell'
+    colorState?: TerminalColorState
+    lastTitle?: string
   }): Promise<void> {
     const restorePtyId = session.transport.getPtyId()
     const restoreGeneration = session.hiddenOutputRestoreGeneration
@@ -122,7 +129,10 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
                 : {})
             }
           }
-          discardTerminalOutput(session.pane.terminal)
+          // the snapshot covers the queued bytes xterm never parsed; answer their 14t/16t like other dropped chunks
+          for (const discarded of discardTerminalOutput(session.pane.terminal)) {
+            session.respondToDiscardedPixelSizeQueries(discarded.data)
+          }
           if (
             hasSnapshotDimensions &&
             (session.pane.terminal.cols !== snapshot.cols ||
@@ -165,6 +175,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
             // live-path constant, not the replay baseline — nothing repaints here,
             // so the pane is handed back to whatever is still running.
             session.writeReplayData(RESET_AFTER_BYTE_GAP)
+            session.requestRemoteProgramRedraw('restore-imageless')
           } else {
             for (const replayChunk of buildMainModelSnapshotReplayWrites(snapshot, {
               skipAltFrame: skippedAltFrame,
@@ -173,7 +184,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
               session.writeReplayData(replayChunk)
             }
           }
-          const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal()
+          const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)
           // Why the pane-local fallback: every owner-publishing host also fills
           // alternateScreen, but the reattach site falls back to pane state for
           // an absent flag and this site must not drift from it (?1049l on a
@@ -187,16 +198,22 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
                 ? POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET
                 : POST_REPLAY_LIVE_SNAPSHOT_RESET
           session.writeReplayEpilogue(postReplayReset)
+          // the image cannot carry palette mutations the program made while this pane missed its bytes
+          writeTerminalColorState(session.pane.terminal, snapshot.colorState)
           if (snapshot.pendingEscapeTailAnsi) {
             // Why last: snapshot taken mid-escape; re-arm as the FINAL replay write (any later ESC aborts it) so the live tail completes it, not render literally (Bug E / #7329).
             session.writeReplayData(snapshot.pendingEscapeTailAnsi)
           }
           session.hiddenRendererStateDirty = false
           session.recordRendererOrderedSeq(snapshot)
+          if (typeof snapshot.seq === 'number' && restorePtyId) {
+            // the replay, pending escape tail included, leaves xterm exactly at the snapshot's position
+            session.streamPosition.anchor(restorePtyId, snapshot.seq)
+          }
           recordTerminalOutput(session.pane.terminal)
           await waitForTerminalReplayWritesParsed(session.pane.terminal)
           if (session.deps.isVisibleRef.current) {
-            presentPaneViewportPreservingSynchronizedOutput(session.pane)
+            presentPaneViewport(session.pane)
             recordTerminalFreezeBreadcrumb('stale-pixel-restore-present', {
               paneId: session.pane.id
             })
