@@ -16578,6 +16578,8 @@
           "ownerChanged": "这种自动化改变了主机。刷新并重试。"
         },
         "CreateFromPicker": {
+          "setAsDefault": "设置为默认值",
+          "currentDefault": "当前默认值",
           "f061f49e3f": "搜索仓库分支...",
           "dd3841b442": "分支来自",
           "ef6d762538": "项目默认",
@@ -16832,10 +16834,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "9c6b59fe58": "设置为默认值",
-          "1b0d6965fa": "当前默认值"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "管理 AI 智能体、设置默认值并自定义命令。",
           "fc0268e4ed": "智能体"

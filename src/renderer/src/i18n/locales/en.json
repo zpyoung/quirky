@@ -17089,6 +17089,8 @@
           "55527b7bcf": "Loading automations"
         },
         "CreateFromPicker": {
+          "setAsDefault": "Set as default",
+          "currentDefault": "Current default",
           "f061f49e3f": "Search repo branches...",
           "dd3841b442": "Branch from",
           "ef6d762538": "Project default",
@@ -17372,10 +17374,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "9c6b59fe58": "Set as default",
-          "1b0d6965fa": "Current default"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "Manage AI agents, set a default, and customize commands.",
           "fc0268e4ed": "Agents"

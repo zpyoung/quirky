@@ -16573,6 +16573,8 @@
           "ownerChanged": "Esta automatización cambió de host. Actualiza e inténtalo de nuevo."
         },
         "CreateFromPicker": {
+          "setAsDefault": "Establecer como predeterminado",
+          "currentDefault": "Valor predeterminado actual",
           "f061f49e3f": "Buscar ramas del repositorio...",
           "dd3841b442": "Crear desde",
           "ef6d762538": "Valor predeterminado del proyecto",
@@ -16827,10 +16829,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "9c6b59fe58": "Establecer como predeterminado",
-          "1b0d6965fa": "Valor predeterminado actual"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "Administre agents de IA, establezca un valor predeterminado y personalice comandos.",
           "fc0268e4ed": "Agentes"

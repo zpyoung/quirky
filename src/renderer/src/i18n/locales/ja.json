@@ -16578,6 +16578,8 @@
           "ownerChanged": "この自動化によりホストが変更されました。更新して再試行してください。"
         },
         "CreateFromPicker": {
+          "setAsDefault": "デフォルトとして設定",
+          "currentDefault": "現在のデフォルト",
           "f061f49e3f": "リポジトリブランチを検索…",
           "dd3841b442": "からの分岐",
           "ef6d762538": "プロジェクトのデフォルト",
@@ -16832,10 +16834,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "9c6b59fe58": "デフォルトとして設定",
-          "1b0d6965fa": "現在のデフォルト"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "AI Agent を管理し、デフォルトを設定し、コマンドをカスタマイズします。",
           "fc0268e4ed": "Agent"

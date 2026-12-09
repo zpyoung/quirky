@@ -16663,6 +16663,8 @@
           "55527b7bcf": "Chargement des automatisations"
         },
         "CreateFromPicker": {
+          "setAsDefault": "Définir par défaut",
+          "currentDefault": "Défaut actuel",
           "f061f49e3f": "Rechercher des branches du dépôt...",
           "dd3841b442": "Brancher depuis",
           "ef6d762538": "Défaut du projet",
@@ -16940,10 +16942,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "9c6b59fe58": "Définir par défaut",
-          "1b0d6965fa": "Défaut actuel"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "Gérez les agents IA, définissez-en un par défaut et personnalisez les commandes.",
           "fc0268e4ed": "Agents"
