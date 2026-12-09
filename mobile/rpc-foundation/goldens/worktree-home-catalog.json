@@ -138,12 +138,8 @@
       {
         "id": "catalog-pending",
         "observation": {
-          "sender": [
-            "ccaecdb423f6"
-          ],
-          "payloads": [
-            "9b4aecdf9e7c"
-          ],
+          "sender": ["ccaecdb423f6"],
+          "payloads": ["9b4aecdf9e7c"],
           "settlements": {
             "load": "9270aeb7d9c6"
           },
@@ -154,19 +150,13 @@
       {
         "id": "settled",
         "observation": {
-          "sender": [
-            "f70002e86376"
-          ],
-          "payloads": [
-            "9b4aecdf9e7c"
-          ],
+          "sender": ["f70002e86376"],
+          "payloads": ["9b4aecdf9e7c"],
           "settlements": {
             "load": "eb79a9b3682a"
           },
           "state": "6624fb97ea31",
-          "effects": [
-            "07d517ec3da6"
-          ]
+          "effects": ["07d517ec3da6"]
         }
       }
     ]
