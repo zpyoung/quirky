@@ -184,7 +184,7 @@ export function registerBrowserExtensionHandlers(): void {
     BROWSER_EXTENSIONS_CHANNEL,
     (event, raw: unknown): Promise<BrowserExtensionReply> => {
       const { sender, senderFrame } = event
-      if (!isTrustedBrowserRenderer(sender) || senderFrame !== sender.mainFrame) {
+      if (!isTrustedBrowserRenderer(sender) || !senderFrame || senderFrame !== sender.mainFrame) {
         return Promise.resolve({ ok: false })
       }
       return handleRequest(sender, raw).catch(() => ({ ok: false }))

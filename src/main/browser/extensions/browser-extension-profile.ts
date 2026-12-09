@@ -9,7 +9,12 @@ import { BrowserExtensionCatalog, type StoredBrowserExtension } from './browser-
 
 const IDLE_TIMEOUT_MS = 60_000
 
-type Runtime = Pick<Electron.Session, 'extensions' | 'clearStorageData' | 'getStoragePath'>
+type Runtime = Pick<Electron.Session, 'clearStorageData' | 'getStoragePath'> & {
+  extensions: Pick<
+    Electron.Extensions,
+    'getAllExtensions' | 'getExtension' | 'loadExtension' | 'removeExtension'
+  >
+}
 
 export class BrowserExtensionProfile {
   private readonly catalog: BrowserExtensionCatalog
