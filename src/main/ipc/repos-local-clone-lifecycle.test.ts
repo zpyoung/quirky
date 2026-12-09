@@ -30,7 +30,7 @@ import { registerRepoHandlers } from './repos'
 import { clearGitCapabilityStateForTests } from '../git/git-capability-state'
 import { resetSshProviderAuthorities } from '../ssh/ssh-provider-authority'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../shared/constants'
-import { isGitRepoAsync } from '../git/repo'
+import { inspectGitRepoAccessAsync } from '../git/repo'
 import { listSubmodulePaths } from '../git/status'
 import {
   createMockCloneProcess,
@@ -178,14 +178,14 @@ describe('repos:add + repos:clone', () => {
     const upgraded = { ...current, kind: 'git' as const }
     mockStore.getRepos.mockReturnValue([existing])
     mockStore.getAllWorktreeMeta.mockReturnValue({})
-    vi.mocked(isGitRepoAsync).mockImplementationOnce(async () => {
+    vi.mocked(inspectGitRepoAccessAsync).mockImplementationOnce(async () => {
       mockStore.getRepos.mockReturnValue([current])
       if (extraWorkspace) {
         mockStore.getAllWorktreeMeta.mockReturnValue({
           [`${current.id}::${clonePath}::workspace:extra`]: {}
         })
       }
-      return true
+      return { isRepo: true }
     })
     mockStore.updateRepo.mockReturnValue(upgraded)
 
@@ -223,9 +223,9 @@ describe('repos:add + repos:clone', () => {
       kind: 'folder' as const
     }
     mockStore.getRepos.mockReturnValue([existing])
-    vi.mocked(isGitRepoAsync).mockImplementationOnce(async () => {
+    vi.mocked(inspectGitRepoAccessAsync).mockImplementationOnce(async () => {
       mockStore.getRepos.mockReturnValue([])
-      return true
+      return { isRepo: true }
     })
 
     const result = await handlers.get('repos:clone')!(null, {

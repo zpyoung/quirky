@@ -1,7 +1,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { NestedRepoCandidate, NestedRepoScanResult } from '../../shared/project-group-types'
-import { isGitRepoAsync } from '../git/repo'
+import { inspectGitRepoAccessAsync } from '../git/repo'
 import {
   isIgnoredNestedRepoDirectory,
   normalizeNestedRepoScanOptions,
@@ -59,7 +59,7 @@ export async function scanNestedRepos(args: {
     basename,
     hasGitMarker,
     isSelectedPathGitRepo: async (path: string) =>
-      (await isGitRepoAsync(path)) || (await hasGitMarker(path))
+      (await inspectGitRepoAccessAsync(path)).isRepo || (await hasGitMarker(path))
   }
   const buildResult = (selectedPathKind: NestedRepoScanResult['selectedPathKind']) => ({
     selectedPath: args.path,
