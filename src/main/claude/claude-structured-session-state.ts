@@ -218,8 +218,8 @@ export type ClaudeSession = {
   translator: ClaudeJournalTranslator | null
   events: StructuredAgentSessionEventSink | undefined
   unbindReadingControl?: () => void
-  /** Provider identity and initialize proof retained for the host-awaited open. */
-  link: AgentSessionProviderHandleLink
+  /** Only a new process needs to prove a provider handle. */
+  link?: AgentSessionProviderHandleLink
   initialization: {
     proof: ClaudeInitProof
     account: ClaudeStructuredLaunch['account']

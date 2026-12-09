@@ -31,6 +31,15 @@ test('the same Claude turn writes while Quirky is closed and finishes after rest
   const dir = join(restart.userDataDir, 'claude-stub')
   const eventsPath = join(dir, 'provider-events.log')
   const readEvents = () => (existsSync(eventsPath) ? readFileSync(eventsPath, 'utf8') : '')
+  const diagnostics: string[] = []
+  const onStderr = (chunk: string): void => {
+    if (chunk.includes('[agent-session]')) {
+      diagnostics.push(chunk.slice(0, 4096))
+      if (diagnostics.length > 8) {
+        diagnostics.shift()
+      }
+    }
+  }
   let app: ElectronApplication | undefined
   try {
     mkdirSync(dir)
@@ -42,7 +51,7 @@ test('the same Claude turn writes while Quirky is closed and finishes after rest
     )
     writeFileSync(command, `#!/bin/sh\nexec ${wrapper} "$@"\n`, { mode: 0o700 })
 
-    const first = await restart.launch()
+    const first = await restart.launch({ onStderr })
     app = first.app
     const worktreeId = await attachRepoAndOpenTerminal(first.page, repoPath)
     await waitForSessionReady(first.page)
@@ -73,7 +82,7 @@ test('the same Claude turn writes while Quirky is closed and finishes after rest
     const continued = `${started}offline-output ${pid}\n`
     await expect.poll(readEvents, { timeout: 10_000 }).toBe(continued)
 
-    const second = await restart.launch()
+    const second = await restart.launch({ onStderr })
     app = second.app
     await waitForSessionReady(second.page)
     await activateChat(second.page, worktreeId, sessionId)
@@ -88,6 +97,14 @@ test('the same Claude turn writes while Quirky is closed and finishes after rest
     await expect(stop).toHaveCount(0, { timeout: 30_000 })
     await expect(answer).toHaveCount(1)
     await expect.poll(readEvents).toBe(`${continued}result ${pid}\n`)
+  } catch (error) {
+    if (diagnostics.length > 0) {
+      await testInfo.attach('chat host diagnostics', {
+        body: diagnostics.join('\n'),
+        contentType: 'text/plain'
+      })
+    }
+    throw error
   } finally {
     await restart.dispose(app)
   }

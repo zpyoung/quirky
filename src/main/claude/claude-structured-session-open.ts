@@ -78,5 +78,5 @@ export async function openClaudeStructuredSession(input: {
   if (sessions.get(request.sessionId) !== session || request.signal.aborted) {
     throw new Error('claude session closed before startup completed')
   }
-  return { link: session.link, ...result }
+  return session.link ? { link: session.link, ...result } : result
 }
