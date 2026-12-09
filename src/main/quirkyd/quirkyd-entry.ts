@@ -325,6 +325,7 @@ async function startQuirkydRuntime(
   registerCleanup(() => runtime.closeNotificationDismissals())
   // A retry armed during recovery would otherwise write after the final profile flush.
   registerCleanup(() => runtime.stopLegacyWorkerTerminalRecovery())
+  registerCleanup(() => runtime.stopOrchestrationDbMaintenance())
 
   // Recovery binds terminal and dispatch identities; only now can startup observations be fenced.
   observedStatusCapture.attach(runtime)

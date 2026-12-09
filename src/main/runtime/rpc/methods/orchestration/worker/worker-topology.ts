@@ -4,12 +4,15 @@ import type { TuiAgent } from '../../../../../../shared/tui-agent'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import { createStructuredWorkerSession } from '../../orchestration-structured-worker-session'
+import { dispatchReportMailbox } from '../../../../orchestration/dispatch-report-mailbox'
 
 export type WorkerEffect = {
   kind: 'worktree' | 'terminal' | 'setup' | 'dispatch_input'
   action?: string
   role?: string
   id?: string
+  /** A created worktree's name, so the coordinator can tell the user where the worker runs. */
+  name?: string
   state?: string
   tabId?: string
   leafId?: string
@@ -175,10 +178,11 @@ export function monitorWorkerSetup(args: {
       if (!evidence.changed) {
         return
       }
+      const dispatch = args.db.getDispatchContextById(args.dispatchId)
       const message = args.db.insertMessage({
         runId: args.runId,
         from: `dispatch:${args.dispatchId}`,
-        to: `run:${args.runId}`,
+        to: dispatch ? dispatchReportMailbox(args.db, dispatch) : `run:${args.runId}`,
         subject: `Setup ${setupState} for worker ${args.dispatchId}`,
         type: 'status',
         priority: setupState === 'failed' ? 'high' : 'normal',

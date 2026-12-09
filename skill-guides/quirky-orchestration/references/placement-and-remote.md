@@ -21,6 +21,10 @@ QUIRKY orchestration worker-start --task <task_id> --worktree new-child --name <
 QUIRKY orchestration worker-start --task <task_id> --worktree new-top-level --name <name> --agent codex --setup run --json
 ```
 
+Keep `--name`, because older hosts still require it. A current host accepts a
+start without it, picks a name as it does for an unnamed workspace, and names
+the created workspace in the start output.
+
 Current and exact existing workspaces create a fresh terminal unless
 `--terminal` is explicit. Folder workspaces are first-class; do not invoke Git
 or require worktree lineage when the selected workspace is a folder.
