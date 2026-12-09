@@ -1,5 +1,5 @@
 import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { resolveGitMetadataPath } from '../../shared/git-metadata-path'
@@ -82,7 +82,16 @@ export async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown)
       }
     }
   }
-  return isNotGitRepositoryError(err)
+  if (!isNotGitRepositoryError(err)) {
+    return false
+  }
+  try {
+    // a broken gitfile can name a store on a drive that is temporarily unavailable
+    await lstat(join(repoPath, '.git'))
+    return false
+  } catch (markerError) {
+    return isDefinitiveAbsence(markerError)
+  }
 }
 
 export async function listWorktreesStrict(
