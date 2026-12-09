@@ -18,5 +18,4 @@ final class AgentEntrypointSourceSafetyTests: XCTestCase {
         XCTAssertFalse(source.contains("unlink(tokenPath)"))
         XCTAssertFalse(source.contains("unlink(socketPath)"))
     }
-
 }
