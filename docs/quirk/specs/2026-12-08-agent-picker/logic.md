@@ -2,7 +2,7 @@
 
 ## Status & amendments
 
-**Status:** Draft, awaiting owner review.
+**Status:** Approved (2026-12-08). Tech spec: authored at execution if the lane needs one.
 
 **Amendments:** none yet.
 
