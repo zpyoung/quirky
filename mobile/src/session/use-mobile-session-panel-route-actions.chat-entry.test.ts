@@ -107,6 +107,17 @@ describe('the New tab menu on an updated phone', () => {
     expect(scope.handleCreateTerminal).not.toHaveBeenCalled()
   })
 
+  it('keeps one-tap terminal launch for an SSH workspace on an updated host', async () => {
+    const { scope, actions } = await mountMenu(
+      [...CHAT_HOST, AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY],
+      [{ kind: 'agent', agent: 'claude', label: 'Claude', ssh: true }]
+    )
+
+    actions()[0]!.onPress()
+    expect(scope.handleCreateTerminal).toHaveBeenCalledWith('claude')
+    expect(scope.setTerminalLaunchDraft).not.toHaveBeenCalled()
+  })
+
   it('disables Chat with the reason on a host that cannot start one', async () => {
     const { actions } = await mountMenu([AGENT_LAUNCH_RUNTIME_CAPABILITY])
 
