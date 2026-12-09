@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { ID, harness } from './bridge-host-test-harness'
 import { bridgeId, clientFrame, flushBridge } from './bridge-host-test-fakes'
 import { BRIDGE_MAX_PENDING_REQUESTS } from './bridge/bridge-caps'
+import { BRIDGE_LONG_EXTERNAL_LINK_GRANT } from './bridge/bridge-envelope'
 
 function request(method: string, params?: unknown): string {
   return params === undefined
@@ -300,13 +301,14 @@ describe('a native method the page asks for', () => {
 describe('grants scoped to the route the page was opened for', () => {
   const navigationOnly = ['navigate', 'storage'] as const
 
-  it('grants a route only what it declared', () => {
+  it('adds only the declared route grants to the protocol grants', () => {
     const bridge = harness({ routeGrants: navigationOnly })
     bridge.host.receive(clientFrame({ type: 'ready' }))
     const init = bridge.last()
     expect(init.type === 'init' && init.grants.native).toEqual([
       'fault',
       'rpcEnvelope',
+      BRIDGE_LONG_EXTERNAL_LINK_GRANT,
       'navigate',
       'storage'
     ])

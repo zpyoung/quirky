@@ -6,7 +6,11 @@ import {
   BRIDGE_MAX_ROUTE_PATHNAME_CHARS,
   BRIDGE_MAX_SUBSCRIPTIONS
 } from './bridge/bridge-caps'
-import { BRIDGE_FAULT_GRANT, BRIDGE_RPC_ENVELOPE_GRANT } from './bridge/bridge-envelope'
+import {
+  BRIDGE_FAULT_GRANT,
+  BRIDGE_LONG_EXTERNAL_LINK_GRANT,
+  BRIDGE_RPC_ENVELOPE_GRANT
+} from './bridge/bridge-envelope'
 import { routeViewOf } from './page-route-policy'
 
 describe('init and state', () => {
@@ -41,6 +45,7 @@ describe('init and state', () => {
         native: [
           BRIDGE_FAULT_GRANT,
           BRIDGE_RPC_ENVELOPE_GRANT,
+          BRIDGE_LONG_EXTERNAL_LINK_GRANT,
           'navigate',
           'storage',
           'externalLink',
@@ -129,7 +134,7 @@ describe('init and state', () => {
    * `grants.native` is what this session may do and each pair is what the page compares a hop
    * against (`route-handoff.web.ts`). Both come from `routeViewOf`, so the pair for the pattern the
    * session was opened on must be the same list `grants.native` carries minus the protocol's own
-   * grant. Two computations here is how a hop is kept local whose target then runs without the
+   * grants. Two computations here is how a hop is kept local whose target then runs without the
    * capability it asked for.
    */
   it("grants a session exactly what it publishes as that pattern's pair", () => {
@@ -150,6 +155,7 @@ describe('init and state', () => {
     expect(init.grants.native).toEqual([
       BRIDGE_FAULT_GRANT,
       BRIDGE_RPC_ENVELOPE_GRANT,
+      BRIDGE_LONG_EXTERNAL_LINK_GRANT,
       ...view.routeGrants
     ])
     const pair = (init.pageRouteGrants ?? []).find((entry) => entry.pathname === '/h/[hostId]')
