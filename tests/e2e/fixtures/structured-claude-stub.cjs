@@ -39,10 +39,49 @@ let turnTimer = null
 function startTurn(frame) {
   // The CLI's --replay-user-messages echo, which opens the turn.
   write({ ...frame, isReplay: true })
-  const slow = JSON.stringify(frame.message ?? '').includes('slow')
+  const prompt = JSON.stringify(frame.message ?? '')
+  const slow = prompt.includes('slow')
   turnTimer = setTimeout(
     () => {
       turnTimer = null
+      if (prompt.includes('Report the opened review card')) {
+        const toolId = randomUUID()
+        write({
+          type: 'assistant',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          parent_tool_use_id: null,
+          message: {
+            id: randomUUID(),
+            role: 'assistant',
+            model: 'claude-fake',
+            content: [
+              {
+                type: 'tool_use',
+                id: toolId,
+                name: 'Bash',
+                input: { command: 'glab mr create --fill' }
+              }
+            ]
+          }
+        })
+        write({
+          type: 'user',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          parent_tool_use_id: null,
+          message: {
+            role: 'user',
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: toolId,
+                content: 'https://gitlab.com/fixture/chat/-/merge_requests/42'
+              }
+            ]
+          }
+        })
+      }
       write({
         type: 'assistant',
         uuid: randomUUID(),

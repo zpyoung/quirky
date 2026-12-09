@@ -28,6 +28,10 @@ import {
 } from '../../git/turn-tree-snapshot'
 import type { JournalItemLinkageVisitor } from '../agent-session-journal/journal-store-contracts'
 import { deriveTestResult } from '../agent-session-timeline/test-result-derivation'
+import { chatReviewNoticeBody } from '../../../shared/native-chat-review'
+import { isCommandToolName } from '../../../shared/native-chat-tool-activity'
+import { chatReviewEvidence } from '../agent-session-timeline/chat-review-evidence'
+import { ChatReviewCards } from '../agent-session-timeline/chat-review-cards'
 import {
   editToolTurnChanges,
   gitTreeTurnChanges,
@@ -82,6 +86,7 @@ export type StructuredAgentSessionTurnObserverDeps = {
   snapshot?: typeof snapshotWorkspaceTree
   changes?: typeof listTreeChanges
   turnListener?: TurnObserverListener
+  reviewCards?: Pick<ChatReviewCards, 'record'>
 }
 
 type TurnBefore =
@@ -100,6 +105,7 @@ type SessionState = {
   turns: Map<string, WatchedTurn>
   unstartedTurns: Map<string, string>
   tests: Map<string, AgentJournalTurnScope>
+  reviewCommands: Map<string, AgentJournalTurnScope>
 }
 const MAX_OBSERVED_SESSIONS = 64
 
@@ -167,7 +173,8 @@ export class StructuredAgentSessionTurnObserver {
         sequence: cursor.sequence,
         turns: new Map(),
         unstartedTurns,
-        tests: new Map()
+        tests: new Map(),
+        reviewCommands: new Map()
       })
       return
     }
@@ -246,6 +253,16 @@ export class StructuredAgentSessionTurnObserver {
         this.writeTestResult(sessionId, state, toolItemId, body, scope)
       }
     }
+    for (const [toolItemId, scope] of state.reviewCommands) {
+      const body = journal.itemBody(toolItemId)
+      if (body?.kind === 'tool-call' && body.state === 'running') {
+        continue
+      }
+      state.reviewCommands.delete(toolItemId)
+      if (body?.kind === 'tool-call') {
+        this.observeReviewCommand(sessionId, state, toolItemId, body, scope)
+      }
+    }
   }
 
   private observeNewItem(
@@ -278,7 +295,57 @@ export class StructuredAgentSessionTurnObserver {
       if (this.writeTestResult(sessionId, state, itemId, body, scope) === 'running') {
         state.tests.set(itemId, scope)
       }
+      if (this.deps.reviewCards && isCommandToolName(body.name)) {
+        if (body.state === 'running') {
+          state.reviewCommands.set(itemId, scope)
+        } else {
+          this.observeReviewCommand(sessionId, state, itemId, body, scope)
+        }
+      }
     }
+  }
+
+  private observeReviewCommand(
+    sessionId: string,
+    state: SessionState,
+    itemId: string,
+    body: Extract<AgentJournalItemBody, { kind: 'tool-call' }>,
+    scope: AgentJournalTurnScope
+  ): void {
+    const cards = this.deps.reviewCards
+    const evidence = cards && chatReviewEvidence(body)
+    if (!cards || !evidence || this.deps.canWrite?.() === false) {
+      return
+    }
+    const current = () => {
+      const journal = state.journalRef.deref()
+      return (
+        this.deps.canWrite?.() !== false &&
+        journal?.cursor().epoch === state.epoch &&
+        journal.itemBody(itemId)?.kind === 'tool-call'
+      )
+    }
+    this.track(
+      this.deps.workspace(sessionId).then((workspace) =>
+        workspace && current()
+          ? cards.record(evidence, {
+              sessionId,
+              directory: workspace.directory,
+              current,
+              publish: (key, notice) =>
+                current()
+                  ? this.append(
+                      sessionId,
+                      state,
+                      { provider: 'quirky', clientMessageId: `chat-review:${key}` },
+                      chatReviewNoticeBody(notice),
+                      scope
+                    )
+                  : Promise.resolve()
+            })
+          : undefined
+      )
+    )
   }
 
   private writeTestResult(
@@ -530,6 +597,7 @@ export function createHostTurnObserver(
     },
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,
+    reviewCards: new ChatReviewCards(),
     get logger() {
       return deps().logger
     },

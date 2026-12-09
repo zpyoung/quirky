@@ -42,6 +42,32 @@ describe('projectChatTurns', () => {
     sequence = 0
   })
 
+  it('keeps a late CI result in the turn that pushed the commit', () => {
+    const review = row(
+      'ci-1',
+      {
+        kind: 'status',
+        presentation: 'review-checks-passed',
+        text: `https://github.com/owner/repo/pull/42\n${'a'.repeat(40)}`
+      },
+      { turnScope: { kind: 'turn', turnItemId: 'turn-1' } }
+    )
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        reply('a1', 'Pushed the fix.'),
+        row('turn-1', { kind: 'turn', turnId: 'turn-1', state: 'completed', userItemId: 'u1' }),
+        user('u2'),
+        reply('a2', 'A different reply.'),
+        review
+      ],
+      options
+    )
+
+    expect(turns[0]?.blocks.at(-1)).toEqual({ type: 'status', item: review })
+    expect(turns[1]?.blocks.map((block) => block.type)).toEqual(['prose'])
+  })
+
   it('shapes a turn as message, folded activity, prose, changes and test result in order', () => {
     const items = [
       user('u1'),

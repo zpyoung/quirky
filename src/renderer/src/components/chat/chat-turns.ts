@@ -3,6 +3,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalTurnLifecycle
 } from '../../../../shared/agent-session-journal-types'
+import { isChatReviewPresentation } from '../../../../shared/native-chat-review'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
 import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
@@ -198,7 +199,12 @@ export function projectChatTurns(
   const drafts: Draft[] = []
   const hiddenApprovals = planApprovalIds(items)
   const draftByUserItem = new Map<string, Draft>()
-  const turnRecords: { record: AgentJournalTurnLifecycle; fallback: Draft | undefined }[] = []
+  const turnRecords: {
+    itemId: string
+    record: AgentJournalTurnLifecycle
+    fallback: Draft | undefined
+  }[] = []
+  const reviewBlocks: { draft: Draft; item: RenderItemOf<'status'> }[] = []
   const calls = new Map<
     string,
     { item: RenderItemOf<'tool-call'>; list: RenderItemOf<'tool-call'>[] }
@@ -295,7 +301,7 @@ export function projectChatTurns(
     const record = readAgentJournalTurn(body)
     if (record) {
       if (root) {
-        turnRecords.push({ record, fallback: drafts.at(-1) })
+        turnRecords.push({ itemId: item.itemId, record, fallback: drafts.at(-1) })
         lastLeadSequence = Math.max(lastLeadSequence, item.sequence)
       }
       continue
@@ -466,6 +472,10 @@ export function projectChatTurns(
         track('mention', identity, item, block)
       }
     } else if (isKind(item, 'status')) {
+      if (isChatReviewPresentation(item.body.presentation)) {
+        reviewBlocks.push({ draft: current(item), item })
+        continue
+      }
       current(item).turn.blocks.push(
         item.body.failure ? { type: 'error', item } : { type: 'status', item }
       )
@@ -476,15 +486,22 @@ export function projectChatTurns(
     stackPeerCardsInFinishOrder(draft.turn.blocks)
   }
   markPausedOwnerConsults(peerCards, lastLeadSequence)
-  for (const { record, fallback } of turnRecords) {
+  const draftByTurnItem = new Map<string, Draft>()
+  for (const { itemId, record, fallback } of turnRecords) {
     const draft =
       (record.userItemId ? draftByUserItem.get(record.userItemId) : undefined) ?? fallback
     if (draft) {
+      draftByTurnItem.set(itemId, draft)
       draft.turn.end = endOf(record)
       draft.turn.recordRunning = record.state === 'running'
       draft.turn.turnId = record.turnId
       draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at
     }
+  }
+  for (const { draft, item } of reviewBlocks) {
+    const scope = item.turnScope
+    const owner = scope?.kind === 'turn' ? (draftByTurnItem.get(scope.turnItemId) ?? draft) : draft
+    owner.turn.blocks.push({ type: 'status', item })
   }
   return drafts.map(({ turn, switchesBefore }, index) => ({
     ...turn,

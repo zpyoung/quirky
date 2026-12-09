@@ -7,6 +7,7 @@ import type {
   AgentSessionSubscribeEvent
 } from '../../../../shared/agent-session-wire'
 import { AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY } from '../../../../shared/protocol-version'
+import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../../../shared/native-chat-review'
 import { STRUCTURED_CLIENT } from './structured-agent-session-rpc.test-fixture'
 import {
   projectV1Item,
@@ -89,6 +90,39 @@ describe('v1 chat item capability at the RPC boundary', () => {
     expect(projectV1Item(ctx, PLAN_ITEM)).toBe(PLAN_ITEM)
   })
 
+  it('downgrades review rows even for a phone that already understands the v1 cards', () => {
+    const review: AgentJournalRenderItem = {
+      ...PLAN_ITEM,
+      itemId: 'review-1',
+      body: {
+        kind: 'status',
+        presentation: 'review-opened',
+        text: 'https://github.com/owner/repo/pull/5\nActual title'
+      }
+    }
+    const reviewHistory: AgentSessionHistoryResult = { ok: true, page: page([PLAN_ITEM, review]) }
+    const reviewBatch: AgentSessionSubscribeEvent = {
+      ...batch,
+      batch: { ...batch.batch, items: [PLAN_ITEM, review] }
+    }
+    const placeholder = { ...review, body: PLACEHOLDER_ITEM.body }
+    const oldHistory = projectV1ItemHistory(CURRENT_CLIENT, reviewHistory)
+    expect(oldHistory.page.items).toEqual([PLAN_ITEM, placeholder])
+    const oldEvent = projectV1ItemEvent(CURRENT_CLIENT, reviewBatch)
+    expect(oldEvent.type === 'batch' && oldEvent.batch.items).toEqual([PLAN_ITEM, placeholder])
+    expect(projectV1Item(CURRENT_CLIENT, review)).toEqual(placeholder)
+
+    const supportsCards = {
+      ...CURRENT_CLIENT,
+      clientCapabilities: [
+        ...CURRENT_CLIENT.clientCapabilities,
+        AGENT_SESSION_REVIEW_CARDS_CAPABILITY
+      ]
+    }
+    expect(projectV1ItemHistory(supportsCards, reviewHistory)).toBe(reviewHistory)
+    expect(projectV1ItemEvent(supportsCards, reviewBatch)).toBe(reviewBatch)
+    expect(projectV1Item(supportsCards, review)).toBe(review)
+  })
   it('returns the same object when nothing needs downgrading', () => {
     const plain: AgentSessionHistoryResult = { ok: true, page: page([USER_ITEM]) }
     expect(projectV1ItemHistory(STRUCTURED_CLIENT, plain)).toBe(plain)
