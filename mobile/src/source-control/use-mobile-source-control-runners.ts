@@ -1,4 +1,10 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import {
+  useCallback,
+  useRef,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction
+} from 'react'
 import type { RouteHandoff } from '../navigation/route-handoff'
 import type { RpcClient } from '../transport/rpc-client'
 import { triggerError, triggerSuccess } from '../platform/haptics'
@@ -8,6 +14,7 @@ import { useMobileSourceControlActionSheetRunners } from './use-mobile-source-co
 import { useMobileCreatePrRunner } from './use-mobile-create-pr-runner'
 import { useMobileStageAllRunner } from './use-mobile-stage-all-runner'
 import type { RuntimeGitLocalBranches } from '../../../src/shared/runtime-types'
+import type { GitScmHead, GitScmReply } from '../../../src/shared/git-graph-types'
 import type { MobileGitStatusResult } from './mobile-git-status'
 import type { LoadStatusOptions } from './mobile-source-control-screen-state'
 import type {
@@ -17,6 +24,8 @@ import type {
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
+
+const BRANCH_HOST_UPDATE_REQUIRED = 'Update the workspace host to switch branches safely.'
 
 type Params = {
   client: RpcClient | null
@@ -84,6 +93,9 @@ export function useMobileSourceControlRunners(params: Params) {
     recordCommitFailure,
     onOpenHistory
   } = params
+  const branchPicker = useRef<{ hostId: string; worktreeId: string; head?: GitScmHead } | null>(
+    null
+  )
 
   const runGitWorkflow = useCallback(
     async (
@@ -229,28 +241,57 @@ export function useMobileSourceControlRunners(params: Params) {
 
   const openBranchPicker = useCallback(() => {
     setShowActionSheet(false)
+    setActionError(null)
     setLocalBranches(null)
     setShowBranchPicker(true)
+    const snapshot: { hostId: string; worktreeId: string; head?: GitScmHead } = {
+      hostId,
+      worktreeId
+    }
+    branchPicker.current = snapshot
     if (client) {
-      void sendGitRequest<RuntimeGitLocalBranches>('git.localBranches')
+      void sendGitRequest<Extract<GitScmReply, { kind: 'branches' }>>('git.scm', {
+        target: { worktree: `id:${worktreeId}` },
+        command: { kind: 'branches' }
+      })
         .then((result) => {
-          if (mountedRef.current) {
-            setLocalBranches(result)
+          if (mountedRef.current && branchPicker.current === snapshot) {
+            if (!result.head) {
+              setShowBranchPicker(false)
+              setActionError(BRANCH_HOST_UPDATE_REQUIRED)
+              return
+            }
+            snapshot.head = result.head
+            setLocalBranches({ current: result.current, branches: result.local })
           }
         })
-        .catch(() => {
-          if (mountedRef.current) {
-            setLocalBranches({ current: null, branches: [] })
+        .catch((error: unknown) => {
+          if (!mountedRef.current || branchPicker.current !== snapshot) {
+            return
           }
+          setShowBranchPicker(false)
+          setActionError(
+            error &&
+              typeof error === 'object' &&
+              'code' in error &&
+              error.code === 'method_not_found'
+              ? BRANCH_HOST_UPDATE_REQUIRED
+              : error instanceof Error
+                ? error.message
+                : 'Could not load branches.'
+          )
         })
     }
   }, [
     client,
+    hostId,
     mountedRef,
     sendGitRequest,
+    setActionError,
     setLocalBranches,
     setShowActionSheet,
-    setShowBranchPicker
+    setShowBranchPicker,
+    worktreeId
   ])
 
   const openHistory = useCallback(() => {
@@ -278,9 +319,27 @@ export function useMobileSourceControlRunners(params: Params) {
   const checkoutBranch = useCallback(
     async (branch: string) => {
       setShowBranchPicker(false)
-      await runGitAction('checkout', 'git.checkout', { branch })
+      await runGitWorkflow('checkout', async () => {
+        const snapshot = branchPicker.current
+        if (snapshot?.hostId !== hostId || snapshot.worktreeId !== worktreeId || !snapshot.head) {
+          throw new Error(BRANCH_HOST_UPDATE_REQUIRED)
+        }
+        try {
+          await sendGitRequest('git.switchLocalBranch', { branch, expectedHead: snapshot.head })
+        } catch (error) {
+          if (
+            error &&
+            typeof error === 'object' &&
+            'code' in error &&
+            error.code === 'method_not_found'
+          ) {
+            throw new Error(BRANCH_HOST_UPDATE_REQUIRED)
+          }
+          throw error
+        }
+      })
     },
-    [runGitAction, setShowBranchPicker]
+    [hostId, runGitWorkflow, sendGitRequest, setShowBranchPicker, worktreeId]
   )
 
   const actionSheetRunners = useMobileSourceControlActionSheetRunners({

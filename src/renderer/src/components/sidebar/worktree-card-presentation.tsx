@@ -90,8 +90,11 @@ export function buildWorktreeCardPresentation(card: WorktreeCardController) {
     !newCardStyle &&
     (!compactCards || branch !== worktree.displayName)
   // Why: rebases already surface in source control, so dense cards skip the persistent rebase chip.
-  const showConflictOperationBadge =
-    !!conflictOperation && conflictOperation !== 'unknown' && conflictOperation !== 'rebase'
+  const conflictOperationForBadge =
+    conflictOperation && conflictOperation !== 'unknown' && conflictOperation !== 'rebase'
+      ? conflictOperation
+      : null
+  const showConflictOperationBadge = conflictOperationForBadge !== null
   const hasMetadataBadge = showConflictOperationBadge
   const showUnreadQuickAction = !affiliateListMode && showStatus && !newCardStyle
   // Why: the slot owns the unread/status lane; legacy keeps the bell toggle, the new card keeps the glyph passive.
@@ -213,7 +216,7 @@ export function buildWorktreeCardPresentation(card: WorktreeCardController) {
     showIdentityInNewCard,
     showDetachedHeadInMetaRow,
     showBranch,
-    showConflictOperationBadge,
+    conflictOperationForBadge,
     showUnreadQuickAction,
     showCombinedStatusSlot,
     showTitleRowPrimary,

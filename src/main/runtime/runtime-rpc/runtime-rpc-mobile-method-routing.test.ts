@@ -42,4 +42,10 @@ describe('mobile RPC method routing census', () => {
     expect(MOBILE_RPC_METHOD_ROUTES.has('ask.register')).toBe(false)
     expect(MOBILE_RPC_METHOD_ROUTES.has('ask.wait')).toBe(false)
   })
+
+  it('routes read-only SCM and local branch switching from phones, not desktop SCM mutations', () => {
+    expect(MOBILE_RPC_METHOD_ROUTES.get('git.scm')).toBe('execution-host')
+    expect(MOBILE_RPC_METHOD_ROUTES.get('git.switchLocalBranch')).toBe('execution-host')
+    expect(MOBILE_RPC_METHOD_ROUTES.has('git.scmMutate')).toBe(false)
+  })
 })

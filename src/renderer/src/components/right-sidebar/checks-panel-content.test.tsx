@@ -142,6 +142,30 @@ describe('MergeConflictNotice', () => {
     expect(markup).toContain('lucide-sparkles')
   })
 
+  it('keeps the failing GitLab pipeline fix available alongside conflict recovery', () => {
+    const markup = renderToStaticMarkup(
+      <PRTriageStrip
+        review={makePR()}
+        reviewKind="MR"
+        checks={[]}
+        pipelineCheck={{
+          name: 'Pipeline #38',
+          status: 'completed',
+          conclusion: 'failure',
+          url: null
+        }}
+        isResolvingConflictsWithAI={false}
+        onResolveConflictsWithAI={() => {}}
+        isFixingChecksWithAI={false}
+        onFixChecksWithAI={() => {}}
+      />
+    )
+
+    expect(markup).toContain('Conflicts block this MR')
+    expect(markup).toContain('Pipeline #38 failed')
+    expect(markup).toContain('>Fix<')
+  })
+
   it('renders the CI fix action for failing non-conflict checks', () => {
     const markup = renderToStaticMarkup(
       React.createElement(PRTriageStrip, {

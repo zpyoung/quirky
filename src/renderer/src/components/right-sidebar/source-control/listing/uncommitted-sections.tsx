@@ -25,6 +25,7 @@ import type {
   RenderableSubmoduleListItem
 } from './submodule-expansion'
 import type { SourceControlRowOpenEvent } from './split-open'
+import type { ResolveDeleteModify } from '../sync/use-paused-operation'
 
 const SECTION_LABELS: Record<SourceControlDisplaySectionArea, { key: string; fallback: string }> = {
   staged: {
@@ -83,6 +84,7 @@ export function SourceControlUncommittedSections(props: {
   activeConnectionId: string | null
   handleOpenDiff: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
   handleStage: (path: string) => Promise<void>
+  resolveDeleteModify?: ResolveDeleteModify
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
   requestDiscardEntry: (entry: GitStatusEntry) => void
   diffCommentCountByPath: Map<string, number>
@@ -201,6 +203,7 @@ export function SourceControlUncommittedSections(props: {
                 activeConnectionId={props.activeConnectionId}
                 handleOpenDiff={props.handleOpenDiff}
                 handleStage={props.handleStage}
+                resolveDeleteModify={props.resolveDeleteModify}
                 handleUnstage={props.handleUnstage}
                 requestDiscardEntry={props.requestDiscardEntry}
                 diffCommentCountByPath={props.diffCommentCountByPath}
