@@ -60,7 +60,7 @@ export function parseWorkspaceReferenceUrl(
 ): WorkspaceAttachment {
   const url = referenceUrl(input)
   const knownProvider = HOST_PROVIDERS[url.hostname]
-  const item = parseReferenceRoute(url, knownProvider ?? providerHint)
+  const item = parseReferenceRoute(url, knownProvider ?? providerHint, input)
   if (
     (knownProvider && item.provider !== knownProvider) ||
     (providerHint && item.provider !== providerHint)
@@ -72,7 +72,8 @@ export function parseWorkspaceReferenceUrl(
 
 function parseReferenceRoute(
   url: URL,
-  providerHint?: WorkspaceAttachment['provider']
+  providerHint: WorkspaceAttachment['provider'] | undefined,
+  input: string
 ): WorkspaceAttachment {
   const linear = parseLinearIssueUrlIntent(url.href)
   if (linear) {
@@ -90,7 +91,7 @@ function parseReferenceRoute(
   // Git hosts also serve /browse/KEY-1 paths.
   const jira =
     (!providerHint || providerHint === 'jira') && !url.pathname.includes('/repos/')
-      ? parseJiraIssueUrl(url.href)
+      ? parseJiraIssueUrl(input)
       : null
   if (jira) {
     url.pathname = `${jira.sitePath}/browse/${jira.issueKey}`
