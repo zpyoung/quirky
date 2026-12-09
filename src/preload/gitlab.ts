@@ -117,6 +117,7 @@ export const glApi = {
       iid: number
       projectRef?: unknown
       method?: 'merge' | 'squash' | 'rebase'
+      expectedHeadSha?: string | null
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gitlab:mergeMR', args),

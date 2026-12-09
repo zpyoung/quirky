@@ -55,11 +55,15 @@ export async function runPRAutoMergeCommand(
   prNumber: number,
   method: GitHubPRMergeMethod,
   ownerRepo: GitHubApiRepository | null,
-  ghOptions: GhExecOptions
+  ghOptions: GhExecOptions,
+  expectedHeadSha?: string | null
 ): Promise<void> {
   const args = ['pr', 'merge', String(prNumber), '--auto', `--${method}`]
   if (ownerRepo) {
     args.push('--repo', `${ownerRepo.owner}/${ownerRepo.repo}`)
+  }
+  if (expectedHeadSha) {
+    args.push('--match-head-commit', expectedHeadSha)
   }
   await ghExecFileAsync(args, {
     ...ghOptions,
@@ -116,7 +120,8 @@ export async function enablePRAutoMerge(
   method: GitHubPRMergeMethod,
   ownerRepo: GitHubApiRepository | null,
   ghOptions: GhExecOptions,
-  executionScope?: string
+  executionScope?: string,
+  expectedHeadSha?: string | null
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (ownerRepo) {
     try {
@@ -131,10 +136,11 @@ export async function enablePRAutoMerge(
       // GitHub remains authoritative when stack metadata cannot be read.
     }
   }
-  const pr = await getPRAutoMergeIdentity(prNumber, ownerRepo, ghOptions)
-  if (!pr?.id) {
+  const identity = await getPRAutoMergeIdentity(prNumber, ownerRepo, ghOptions)
+  if (!identity?.id) {
     return { ok: false, error: 'Could not resolve GitHub pull request ID' }
   }
+  const pr = expectedHeadSha ? { ...identity, headRefOid: expectedHeadSha } : identity
   const mergeQueuePath = await resolveMergeQueueAutoMergePath(
     pr,
     ownerRepo,
@@ -156,7 +162,7 @@ export async function enablePRAutoMerge(
     return { ok: true }
   }
   if (mergeQueuePath === 'gh-auto') {
-    await runPRAutoMergeCommand(prNumber, method, ownerRepo, ghOptions)
+    await runPRAutoMergeCommand(prNumber, method, ownerRepo, ghOptions, expectedHeadSha)
     return { ok: true }
   }
   const query = `mutation($pullRequestId: ID!, $mergeMethod: PullRequestMergeMethod!, $expectedHeadOid: GitObjectID) {
@@ -196,6 +202,7 @@ export async function setPRAutoMerge(
   method: GitHubPRMergeMethod = 'squash',
   connectionId?: string | null,
   prRepo?: GitHubApiRepository | null,
+  expectedHeadSha?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
@@ -215,7 +222,8 @@ export async function setPRAutoMerge(
         method,
         ownerRepo,
         ghOptions,
-        githubPRStackExecutionScope(connectionId, localGitOptions)
+        githubPRStackExecutionScope(connectionId, localGitOptions),
+        expectedHeadSha
       )
       if (result.ok) {
         invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)

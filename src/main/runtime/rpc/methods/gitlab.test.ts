@@ -274,7 +274,13 @@ describe('gitlab RPC methods', () => {
     )
     expect(runtime.getGitLabRepoJobTrace).toHaveBeenCalledWith('id:repo-1', 99, projectRef)
     expect(runtime.retryGitLabRepoJob).toHaveBeenCalledWith('id:repo-1', 99, projectRef)
-    expect(runtime.mergeGitLabRepoMR).toHaveBeenCalledWith('id:repo-1', 8, 'squash', projectRef)
+    expect(runtime.mergeGitLabRepoMR).toHaveBeenCalledWith(
+      'id:repo-1',
+      8,
+      'squash',
+      projectRef,
+      undefined
+    )
     expect(runtime.updateGitLabRepoMRState).toHaveBeenCalledWith(
       'id:repo-1',
       8,

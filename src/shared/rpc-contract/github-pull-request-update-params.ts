@@ -32,7 +32,10 @@ export const SetPrAutoMerge = RepoSelector.extend({
   prNumber: z.number().int().positive(),
   enabled: z.boolean(),
   method: z.enum(['merge', 'squash', 'rebase']).optional(),
-  prRepo: SlugRepo.nullable().optional()
+  prRepo: SlugRepo.nullable().optional(),
+  expectedHeadSha: FullGitObjectId.transform((sha) => sha.toLowerCase())
+    .nullable()
+    .optional()
 })
 
 export const UpdatePrState = RepoSelector.extend({

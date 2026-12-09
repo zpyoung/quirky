@@ -622,6 +622,7 @@ describe('GitLab IPC handlers', () => {
       undefined,
       null,
       undefined,
+      null,
       localGitOptions
     )
     expect(updateMRMock).toHaveBeenCalledWith(

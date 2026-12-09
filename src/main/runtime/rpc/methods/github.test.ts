@@ -448,10 +448,14 @@ describe('github RPC methods', () => {
       })
     )
 
-    expect(runtime.setRepoPRAutoMerge).toHaveBeenCalledWith('repo-1', 7, true, 'squash', {
-      owner: 'acme',
-      repo: 'widgets'
-    })
+    expect(runtime.setRepoPRAutoMerge).toHaveBeenCalledWith(
+      'repo-1',
+      7,
+      true,
+      'squash',
+      { owner: 'acme', repo: 'widgets' },
+      undefined
+    )
     expect(response).toMatchObject({ ok: true, result: { ok: true } })
   })
 

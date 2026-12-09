@@ -136,7 +136,7 @@ describe('gitlab client — MR operations', () => {
 
     await closeMR('/repo', 12, undefined, null, undefined, localGitOptions)
     await reopenMR('/repo', 12, undefined, null, undefined, localGitOptions)
-    await mergeMR('/repo', 12, 'squash', undefined, null, undefined, localGitOptions)
+    await mergeMR('/repo', 12, 'squash', undefined, null, undefined, null, localGitOptions)
     await addMRComment('/repo', 12, 'Comment', undefined, null, undefined, localGitOptions)
     await addMRInlineComment(
       '/repo',

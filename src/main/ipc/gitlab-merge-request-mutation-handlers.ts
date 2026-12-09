@@ -12,6 +12,7 @@ import {
   updateMR,
   updateMRReviewers
 } from '../gitlab/client'
+import { normalizePRHeadSha } from '../../shared/github/pull-request-head-sha'
 import type { ProjectRef } from '../gitlab/gl-utils'
 import type { GitLabRepoSelectorArgs } from './gitlab-repo-access'
 import { assertRegisteredRepo, localGitOptionArgs, repoConnectionId } from './gitlab-repo-access'
@@ -48,7 +49,13 @@ export function registerGitLabMergeRequestMutationHandlers(store: Store): void {
 
   ipcMain.handle(
     'gitlab:mergeMR',
-    async (_event, args: GitLabMRMutationArgs & { method?: 'merge' | 'squash' | 'rebase' }) => {
+    async (
+      _event,
+      args: GitLabMRMutationArgs & {
+        method?: 'merge' | 'squash' | 'rebase'
+        expectedHeadSha?: string | null
+      }
+    ) => {
       const repo = assertRegisteredRepo(args, store)
       return mergeMR(
         repo.path,
@@ -57,6 +64,7 @@ export function registerGitLabMergeRequestMutationHandlers(store: Store): void {
         repo.issueSourcePreference,
         repoConnectionId(repo),
         args.projectRef,
+        normalizePRHeadSha(args.expectedHeadSha) ?? null,
         ...localGitOptionArgs(store, repo)
       )
     }

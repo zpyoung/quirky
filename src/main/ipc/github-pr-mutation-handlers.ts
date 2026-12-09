@@ -89,6 +89,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         enabled: boolean
         method?: 'merge' | 'squash' | 'rebase'
         prRepo?: GitHubOwnerRepo | null
+        expectedHeadSha?: string | null
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
@@ -99,6 +100,7 @@ export function registerGitHubPRMutationHandlers(store: Store): void {
         args.method,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
+        normalizePRHeadSha(args.expectedHeadSha) ?? null,
         ...getGitHubLocalGitOptionArgs(store, repo)
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)

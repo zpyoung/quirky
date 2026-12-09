@@ -234,7 +234,8 @@ describe('QuirkyRuntimeService', () => {
       'squash',
       'origin',
       'ssh-1',
-      undefined
+      undefined,
+      null
     )
     expect(closeGitLabMRMock).toHaveBeenCalledWith('/remote/repo', 8, 'origin', 'ssh-1', undefined)
     expect(reopenGitLabMRMock).toHaveBeenCalledWith('/remote/repo', 8, 'origin', 'ssh-1', undefined)
@@ -536,6 +537,7 @@ describe('QuirkyRuntimeService', () => {
       undefined,
       null,
       undefined,
+      null,
       localGitOptions
     )
     expect(closeGitLabMRMock).toHaveBeenCalledWith(
