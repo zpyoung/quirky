@@ -1,10 +1,9 @@
 import { Activity } from 'lucide-react-native'
 import { Animated, StyleSheet, View } from 'react-native'
 import type { AgentWorkingMode } from '../../../src/shared/agent-status-types'
+import type { WorktreeStatus } from '../../../src/shared/worktree-status-rollup'
 import { colors } from '../theme/mobile-theme'
 import { useWorkingRingRotation } from './use-working-ring-rotation'
-
-type WorktreeStatus = 'working' | 'active' | 'permission' | 'done' | 'inactive'
 
 // Why: colors and sizing are 1:1 with the desktop StatusIndicator
 // (src/renderer/src/components/sidebar/StatusIndicator.tsx) so the mobile
@@ -14,9 +13,13 @@ type WorktreeStatus = 'working' | 'active' | 'permission' | 'done' | 'inactive'
 // the design intent ('moving' vs 'alive' vs 'completed') the desktop encodes.
 const STATUS_COLORS: Record<WorktreeStatus, string> = {
   working: colors.statusBlue,
+  monitoring: colors.statusBlue,
   active: colors.statusGreen,
   done: colors.statusGreen,
   permission: colors.statusAmber,
+  failed: colors.statusRed,
+  interrupted: colors.textMuted,
+  unconfirmed: colors.statusAmber,
   inactive: 'rgba(115,115,115,0.4)'
 }
 
@@ -27,7 +30,8 @@ export function AgentSpinner({
   status: WorktreeStatus
   workingMode?: AgentWorkingMode
 }) {
-  const monitoring = status === 'working' && workingMode === 'monitoring'
+  const monitoring =
+    status === 'monitoring' || (status === 'working' && workingMode === 'monitoring')
   const rotate = useWorkingRingRotation(status === 'working' && !monitoring)
 
   const color = STATUS_COLORS[status] ?? STATUS_COLORS.inactive
@@ -36,6 +40,14 @@ export function AgentSpinner({
     return (
       <View style={styles.wrapper} accessibilityLabel="Monitoring background tasks">
         <Activity size={12} color={STATUS_COLORS.working} />
+      </View>
+    )
+  }
+
+  if (status === 'unconfirmed') {
+    return (
+      <View style={styles.wrapper} accessibilityLabel="Couldn’t confirm">
+        <View style={styles.dashedRing} />
       </View>
     )
   }
@@ -70,6 +82,14 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4
+  },
+  dashedRing: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: STATUS_COLORS.unconfirmed
   },
   spinner: {
     width: 8,

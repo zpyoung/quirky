@@ -19,6 +19,7 @@ import type { GitWorktreeInfo, Worktree } from './worktree/types'
 import type { WorkspaceStatusWarning } from './workspace-status-warning'
 import type { UnreadSource } from './worktree/unread-source'
 import type { WorktreePortBlock } from './worktree/port-block-types'
+import type { WorktreeStatus } from './worktree-status-rollup'
 
 /** The flag was saved but putting the worktree to sleep failed. */
 export type WorktreeArchiveWarningCode = 'archive_sleep_failed'
@@ -99,8 +100,7 @@ export type RuntimeWorktreePsSummary = {
   createdAt?: number
   creatorProvenance?: Worktree['creatorProvenance']
   linkedIssue: number | null
-  /** The branch's PR from the host's GitHub cache (else the linked number, state `unknown`).
-   *  Title, url and checks are optional: older hosts send number and state only. */
+  /** The cached PR the desktop's PR lanes read, else a linked number with state UNCACHED_LINKED_PR_STATE. Old hosts omit title/url/checks. */
   linkedPR: {
     number: number
     state: string
@@ -134,6 +134,8 @@ export type RuntimeWorktreePsSummary = {
   status: RuntimeWorktreeStatus
   /** Optional discriminator for a working workspace; older clients fall back to ordinary working. */
   workingMode?: AgentWorkingMode
+  /** The desktop sidebar dot, including failed/interrupted/unconfirmed; older hosts omit it. */
+  sidebarStatus?: WorktreeStatus
   agents: RuntimeWorktreeAgentRow[]
   /** See `Worktree.removing`; sent only to clients that advertise background removal. */
   removing?: true
@@ -179,6 +181,9 @@ export type RuntimeGitCheckoutResult = {
   ok: true
   branch: string
 }
+
+/** A linked PR the host has no cached state for: it shows a badge but, like desktop, sits in the In progress lane. */
+export const UNCACHED_LINKED_PR_STATE = 'unknown'
 
 export type RuntimeWorktreeStatus = 'active' | 'working' | 'permission' | 'done' | 'inactive'
 
