@@ -262,6 +262,27 @@ describe('fetchHomeHostWorktreeInfo', () => {
     expect(store.current['host-1']).toMatchObject({ totalWorktrees: 13, activeCount: 3 })
   })
 
+  it('recovers an invalid delta with a full catalog read', async () => {
+    const store = infoStore()
+    const host = fakeSession()
+    const first = fetchHomeHostWorktreeInfo(host.client, 'host-1', store.setInfo, notDisposed)
+    host.settle({ id: 'frame-1', ok: true, result: { snapshotId: 'base', worktrees: [] } })
+    await first
+
+    const next = fetchHomeHostWorktreeInfo(host.client, 'host-1', store.setInfo, notDisposed)
+    host.settle({
+      id: 'frame-2',
+      ok: true,
+      result: { snapshotId: 'next', baseSnapshotId: 'base', rowsFromBase: [0] }
+    })
+    await flush()
+    expect(host.calls).toBe(3)
+    host.settle(catalogResponse(3, 1))
+    await next
+
+    expect(store.current['host-1']).toMatchObject({ totalWorktrees: 3, activeCount: 1 })
+  })
+
   it('ignores a response that lands after the screen is disposed', async () => {
     const store = infoStore()
     const host = fakeSession()

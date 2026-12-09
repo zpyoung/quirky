@@ -68,6 +68,10 @@ async function readHomeCatalogOnce(
     if (rows !== null) {
       return rows
     }
+    // Only a read based on a snapshot can recover by asking for a full catalog.
+    if (fetched.pending.requestedSnapshotId === null) {
+      return null
+    }
   }
   return null
 }

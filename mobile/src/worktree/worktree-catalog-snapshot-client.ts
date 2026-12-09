@@ -16,6 +16,7 @@ export type WorktreeCatalogAdmission<T> =
 
 export type PendingWorktreeCatalog = {
   admission: WorktreeCatalogAdmission<Worktree>
+  requestedSnapshotId: string | null
   client: RpcClient
   hostId: string
 }
@@ -104,6 +105,7 @@ export class WorktreeCatalogSnapshotClient {
       kind: 'response',
       pending: {
         admission: admitWorktreeCatalogResponse(catalog.value, requestedSnapshotId),
+        requestedSnapshotId,
         client,
         hostId
       }
