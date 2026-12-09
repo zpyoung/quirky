@@ -172,7 +172,7 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     uploadPathsToAgentSessionAttachments: async () => ({ uploaded: [], skipped: [], failed: [] }),
     findSymlinkBelowRoot: () => Promise.resolve(null),
     watchWorktree: () => Promise.resolve(undefined),
-    unwatchWorktree: () => Promise.resolve(),
+    unwatchWorktree: () => Promise.resolve(undefined),
     onFsChanged: () => noopUnsubscribe
   }
 }

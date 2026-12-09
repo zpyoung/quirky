@@ -18,6 +18,7 @@ import {
 } from './filesystem-watcher-remote-controller'
 import { rememberDesiredRemoteWatcher } from './filesystem-watcher-remote-desired'
 import type { WatchWorktreeResult } from '../../shared/watch-worktree-result'
+import type { FsChangedPayload } from '../../shared/filesystem-entry-types'
 import {
   localWatchResultFor,
   subscribeLocalWatcher,
@@ -89,7 +90,10 @@ export function registerFilesystemWatcherHandlers(): void {
 
   ipcMain.handle(
     'fs:unwatchWorktree',
-    (_event, args: { worktreePath: string; connectionId?: string }): void => {
+    (
+      _event,
+      args: { worktreePath: string; connectionId?: string; handOver?: boolean }
+    ): FsChangedPayload | undefined => {
       if (args.connectionId) {
         const key = getRemoteWatcherKey(args.connectionId, args.worktreePath)
         // Why: the caller stopped watching on purpose — drop the intent or a later provider
@@ -121,10 +125,9 @@ export function registerFilesystemWatcherHandlers(): void {
         }
         watcherLifecycleState.loggedUnavailableRemoteWatchers.delete(key)
         releaseRemoteWatchListener(key, _event?.sender?.id ?? 0)
-        return
+        return undefined
       }
-      const senderId = _event.sender.id
-      unsubscribeLocalWatcher(args.worktreePath, senderId)
+      return unsubscribeLocalWatcher(args.worktreePath, _event.sender.id, args.handOver === true)
     }
   )
 }
