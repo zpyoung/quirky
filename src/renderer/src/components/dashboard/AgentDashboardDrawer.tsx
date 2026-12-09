@@ -3,6 +3,7 @@ import { useAppStore } from '@/store'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { revealDashboardAgent } from './reveal-dashboard-agent'
+import { launchDashboardAgent } from './launch-dashboard-agent'
 import { AgentKanbanBoard } from '../dashboard-popout/AgentKanbanBoard'
 import type { AgentRevealArgs } from '../dashboard-popout/AgentTerminalDialog'
 import {
@@ -74,6 +75,11 @@ function AgentDashboardDrawerBody({
       containerClassName="h-full w-full bg-transparent"
       onAckAgent={handleAckAgent}
       onRevealAgent={handleRevealAgent}
+      onLaunchAgent={(args) => {
+        if (launchDashboardAgent(args)) {
+          onFocusHandoff()
+        }
+      }}
       onClose={onClose}
       headerActions={
         <AgentDashboardSettingsMenu

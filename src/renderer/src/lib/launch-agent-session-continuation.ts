@@ -7,10 +7,12 @@ import { useAppStore } from '@/store'
 import { isTuiAgentEnabled } from '../../../shared/tui-agent-selection'
 import type { LaunchSource } from '../../../shared/agent-kind'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import type { AgentLaunchOverrides } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { translate } from '@/i18n/i18n'
 
 type LaunchAgentSessionContinuationArgs = {
   agent: TuiAgent
+  launchOverrides?: AgentLaunchOverrides
   prompt: string
   worktreeId: string
   groupId?: string | null
@@ -65,7 +67,8 @@ export async function launchAgentSessionContinuation({
   worktreeId,
   groupId,
   initialCwd,
-  launchSource
+  launchSource,
+  launchOverrides
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
   if (!(await ensureAgentAvailable(agent, worktreeId))) {
     return false
@@ -79,6 +82,7 @@ export async function launchAgentSessionContinuation({
   const result = launchAgentInNewTab({
     requestId: newAgentLaunchRequestId(),
     agent,
+    ...(launchOverrides ? { launchOverrides } : {}),
     worktreeId,
     ...(groupId ? { groupId } : {}),
     prompt,

@@ -73,13 +73,14 @@ export function removeAgentArgOption(
   agent: AgentType,
   tokens: readonly string[],
   aliases: readonly string[],
-  matchesValue: (value: string | undefined) => boolean = () => true
+  matchesValue: (value: string | undefined) => boolean = () => true,
+  takesValue = true
 ): string[] {
   const kept: string[] = []
   let rest = tokens
   let found = findOptionOccurrence(rest, aliases, true, VALUE_OPTIONS[agent])
   while (found) {
-    const end = found.index + found.consumed
+    const end = found.index + (takesValue ? found.consumed : 1)
     kept.push(...rest.slice(0, matchesValue(found.value) ? found.index : end))
     rest = rest.slice(end)
     found = findOptionOccurrence(rest, aliases, true, VALUE_OPTIONS[agent])

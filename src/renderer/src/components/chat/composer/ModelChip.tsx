@@ -78,6 +78,8 @@ export function PickerOptionRow({
   disabled,
   icon,
   warning = false,
+  defaulted = false,
+  detail,
   onSelect
 }: {
   label: string
@@ -87,6 +89,8 @@ export function PickerOptionRow({
   disabled: boolean
   icon?: React.ReactNode
   warning?: boolean
+  defaulted?: boolean
+  detail?: string
   onSelect: () => void
 }): React.JSX.Element {
   const row = (
@@ -96,11 +100,16 @@ export function PickerOptionRow({
       aria-checked={checked}
       tabIndex={tabbable ? 0 : -1}
       disabled={disabled}
-      className={cn(ROW_CLASS, warning && 'text-status-warning hover:text-status-warning')}
+      className={cn(
+        ROW_CLASS,
+        warning && 'text-status-warning hover:text-status-warning',
+        defaulted && 'outline outline-dashed -outline-offset-2 outline-ring'
+      )}
       onClick={onSelect}
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {detail && <span className="shrink-0 text-xs text-muted-foreground">{detail}</span>}
       {checked ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
     </button>
   )
@@ -369,12 +378,14 @@ export function ModelChip({
   )
 }
 
-function EffortControl({
+export function EffortControl({
   descriptor,
-  onPick
+  onPick,
+  defaultValue
 }: {
   descriptor: SessionOptionDescriptor
   onPick: (value: string) => void
+  defaultValue?: string
 }): React.JSX.Element | null {
   if (descriptor.kind.type !== 'select') {
     return null
@@ -389,6 +400,7 @@ function EffortControl({
             label={choice.label}
             description={choice.description}
             checked={choice.value === currentValue}
+            defaulted={currentValue === undefined && choice.value === defaultValue}
             tabbable={isTabStop(choices, currentValue, index)}
             disabled={!descriptor.settable}
             onSelect={() => onPick(choice.value)}
@@ -417,7 +429,16 @@ function EffortControl({
         {choices.map((choice) => (
           <Tooltip key={choice.value}>
             <TooltipTrigger asChild>
-              <ToggleGroupItem value={choice.value} aria-label={choice.label} className="flex-1">
+              <ToggleGroupItem
+                value={choice.value}
+                aria-label={choice.label}
+                className={cn(
+                  'flex-1',
+                  currentValue === undefined &&
+                    choice.value === defaultValue &&
+                    'outline outline-dashed -outline-offset-4 outline-ring'
+                )}
+              >
                 {effortShortLabel(choice)}
               </ToggleGroupItem>
             </TooltipTrigger>
