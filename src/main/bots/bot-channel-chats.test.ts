@@ -174,7 +174,9 @@ it('privately refuses a stranger, admits the named sender, and recognizes the Sl
     channelId: 'CENG',
     allowedUsers: ['UDEV']
   })
-  if (binding === null) throw new Error('Slack binding not saved')
+  if (binding === null) {
+    throw new Error('Slack binding not saved')
+  }
   await slack.tick()
   expect(await runtime.flushSome(bot.id, 10)).toBe(2)
   expect(store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:1001.000000')).toBeNull()

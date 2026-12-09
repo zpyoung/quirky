@@ -13,7 +13,9 @@ test('Slack settings offer credential file import without a token field', async 
       method: 'bots.create',
       params: { name, instructions: 'Watch release chores.', channels: ['home'] }
     })
-    if (!result.ok) throw new Error(result.error.message)
+    if (!result.ok) {
+      throw new Error(result.error.message)
+    }
   }, BOT_NAME)
   await quirkyPage.getByTestId('bot-row').filter({ hasText: BOT_NAME }).click()
   await quirkyPage.getByRole('button', { name: 'Bot settings' }).click()
