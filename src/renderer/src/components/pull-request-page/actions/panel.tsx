@@ -155,6 +155,7 @@ export function PRActionsPanel({
                     prRepo,
                     mergeTarget,
                     mergeMethods,
+                    expectedHeadSha: headSha ?? item.headSha ?? null,
                     setMergePending,
                     onMutated
                   })

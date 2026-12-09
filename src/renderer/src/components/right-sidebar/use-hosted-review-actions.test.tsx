@@ -173,6 +173,23 @@ describe('useHostedReviewActions', () => {
     expect(onRefreshReview).toHaveBeenCalledTimes(1)
   })
 
+  it('asks before merging on a runtime host that cannot confirm the PR head', async () => {
+    runtimeRpcMocks.runtimeEnvironmentSupportsCapability.mockResolvedValue(false)
+    confirmationMocks.confirm.mockResolvedValue(false)
+    await renderHook(makeRepo({ executionHostId: 'runtime:env-1' }))
+
+    await act(async () => {
+      await latest?.handleMerge('squash')
+    })
+
+    expect(runtimeRpcMocks.runtimeEnvironmentSupportsCapability).toHaveBeenCalledWith(
+      'env-1',
+      'github.mergePR.expectedHead.v1'
+    )
+    expect(confirmationMocks.confirm).toHaveBeenCalledTimes(1)
+    expect(runtimeRpcMocks.callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
   it('keeps non-runtime GitHub PR merges on desktop IPC', async () => {
     const { onRefreshReview } = await renderHook(
       makeRepo({ connectionId: 'ssh-target', executionHostId: 'ssh:ssh-target' })

@@ -19,6 +19,10 @@ import {
 import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/task-source-context'
+import {
+  mergeHeadFenceWarning,
+  withMergeHeadFenceWarning
+} from '@/runtime/merge-head-fence-warning'
 import { translate } from '@/i18n/i18n'
 import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page-github-dialog-state-authority'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
@@ -176,15 +180,19 @@ export function PRActionsPanel({
     }
     const expectedHeadSha = headSha ?? item.headSha ?? null
     const label = GITHUB_PR_MERGE_METHOD_LABELS[method]
+    const fenceWarning = await mergeHeadFenceWarning(mergeTarget)
     const confirmed = await confirm({
       title: translate(
         'auto.components.GitHubItemDialog.03d7216d62',
         '{{value0}} PR #{{value1}}?',
         { value0: label, value1: item.number }
       ),
-      description: translate(
-        'auto.components.GitHubItemDialog.a27ee5ca1a',
-        'This will update the pull request on GitHub.'
+      description: withMergeHeadFenceWarning(
+        translate(
+          'auto.components.GitHubItemDialog.a27ee5ca1a',
+          'This will update the pull request on GitHub.'
+        ),
+        fenceWarning
       ),
       confirmLabel: label
     })
@@ -272,7 +280,8 @@ export function PRActionsPanel({
                 prNumber: item.number,
                 enabled,
                 method: enabled ? mergeMethods.defaultMethod : undefined,
-                prRepo
+                prRepo,
+                expectedHeadSha: enabled ? (headSha ?? item.headSha ?? null) : null
               },
               { timeoutMs: 30_000 }
             )
@@ -283,7 +292,8 @@ export function PRActionsPanel({
               prNumber: item.number,
               enabled,
               method: enabled ? mergeMethods.defaultMethod : undefined,
-              prRepo
+              prRepo,
+              expectedHeadSha: enabled ? (headSha ?? item.headSha ?? null) : null
             })
       if (!result.ok) {
         toast.error(

@@ -8,6 +8,7 @@ import type { HostedReviewInfo } from '../../../../shared/hosted-review'
 import type { GitHubPRMergeMethod, PRInfo } from '../../../../shared/github/pull-request-types'
 import type { Repo } from '../../../../shared/repo-types'
 import {
+  getGitHubMergeHeadFenceWarning,
   mergeGitHubHostedReview,
   setGitHubHostedReviewAutoMerge,
   updateGitHubHostedReviewState
@@ -30,6 +31,7 @@ export type HostedReviewActionInfo = Pick<
       | 'mergeQueueRequired'
       | 'mergeStateStatus'
       | 'gitlabProject'
+      | 'headSha'
     >
   >
 
@@ -97,6 +99,25 @@ export function useHostedReviewActions({
           return
         }
       }
+      if (!isGitLab) {
+        const fenceWarning = await getGitHubMergeHeadFenceWarning(repo)
+        if (
+          fenceWarning &&
+          !(await confirm({
+            title: translate(
+              'auto.components.useHostedReviewActions.mergeHeadFenceTitle',
+              'Merge without a head check?'
+            ),
+            description: fenceWarning,
+            confirmLabel: translate(
+              'auto.components.useHostedReviewActions.mergeHeadFenceConfirm',
+              'Merge anyway'
+            )
+          }))
+        ) {
+          return
+        }
+      }
       setMerging(true)
       setActionError(null)
       try {
@@ -109,7 +130,8 @@ export function useHostedReviewActions({
               repoId: repo.id,
               iid: review.number,
               projectRef: review.gitlabProject,
-              method
+              method,
+              expectedHeadSha: review.headSha ?? null
             })
           : await mergeGitHubHostedReview({
               repo,
@@ -132,6 +154,7 @@ export function useHostedReviewActions({
     [
       confirm,
       githubPR?.headSha,
+      review.headSha,
       githubPR?.prRepo,
       githubPR?.mergeQueueRequired,
       githubPR?.stack,
@@ -158,7 +181,8 @@ export function useHostedReviewActions({
         prNumber: review.number,
         enabled,
         method: enabled ? defaultMergeMethod : undefined,
-        prRepo: githubPR?.prRepo ?? null
+        prRepo: githubPR?.prRepo ?? null,
+        expectedHeadSha: enabled ? (githubPR?.headSha ?? null) : null
       })
       if (!result.ok) {
         setActionError(result.error)

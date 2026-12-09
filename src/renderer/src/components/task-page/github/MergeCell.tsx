@@ -7,6 +7,10 @@ import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
 import { useAppStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
 import { getGitHubRepoRoutingTarget } from '@/lib/github-source-runtime-context'
+import {
+  mergeHeadFenceWarning,
+  withMergeHeadFenceWarning
+} from '@/runtime/merge-head-fence-warning'
 import { translate } from '@/i18n/i18n'
 import { presentGitHubPRMergeState } from '@/components/github-pr-merge-state'
 import {
@@ -76,14 +80,18 @@ export function PRMergeCell({
       return
     }
     const label = GITHUB_PR_MERGE_METHOD_LABELS[method]
+    const fenceWarning = await mergeHeadFenceWarning(ownerTarget)
     const confirmed = await confirm({
       title: translate('auto.components.TaskPage.844dc193c7', '{{value0}} PR #{{value1}}?', {
         value0: label,
         value1: item.number
       }),
-      description: translate(
-        'auto.components.TaskPage.0506a78337',
-        'This will update the pull request on GitHub.'
+      description: withMergeHeadFenceWarning(
+        translate(
+          'auto.components.TaskPage.0506a78337',
+          'This will update the pull request on GitHub.'
+        ),
+        fenceWarning
       ),
       confirmLabel: label
     })
@@ -176,7 +184,8 @@ export function PRMergeCell({
                   prNumber: item.number,
                   enabled,
                   method: enabled ? mergeMethods.defaultMethod : undefined,
-                  prRepo
+                  prRepo,
+                  expectedHeadSha: enabled ? (item.headSha ?? null) : null
                 },
                 {
                   timeoutMs: 30_000
@@ -189,7 +198,8 @@ export function PRMergeCell({
                 prNumber: item.number,
                 enabled,
                 method: enabled ? mergeMethods.defaultMethod : undefined,
-                prRepo
+                prRepo,
+                expectedHeadSha: enabled ? (item.headSha ?? null) : null
               })
         }
       })
