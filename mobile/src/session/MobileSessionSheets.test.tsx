@@ -55,7 +55,8 @@ async function newTabLabels(executionHost?: string): Promise<string[]> {
     nativeChatController: { isTabChatView: () => false },
     createTabAgentActions: [],
     sendDiffNotesAgentActions: [],
-    closeWithBulkActions: () => []
+    closeWithBulkActions: () => [],
+    bulkCloseConfirm: { visible: false, title: '', onCancel: () => {} }
   })
   await act(async () => {
     create(
