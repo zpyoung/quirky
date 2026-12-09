@@ -122,6 +122,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'bots.item',
   'bots.itemResume',
   'bots.list',
+  'bots.memoryReview',
   'bots.setAllPaused',
   'bots.setPaused',
   // Needs you answers and cancels reach the host that owns the item; the phone reads each host's ledger.

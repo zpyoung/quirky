@@ -19,10 +19,13 @@ const identitySchema = z.object({
 })
 const cursorSchema = z.string().regex(/^\d{1,12}\.\d{6}$/)
 const POLL_INTERVAL = 60_000
+const REFUSAL_COOLDOWN_MS = 60 * 60_000
+const BINDING_PREFIX = 'slack-binding:'
 
 export class BotSlackService {
   private readonly clients = new Map<string, Promise<SlackClient>>()
   private readonly polling = new Map<string, AbortController>()
+  private readonly replies = new Map<string, AbortController>()
   private timer: ReturnType<typeof setInterval> | undefined
 
   constructor(
@@ -63,22 +66,42 @@ export class BotSlackService {
     return identity
   }
 
-  disconnect(workspaceId: string): void {
+  async disconnect(workspaceId: string): Promise<void> {
     this.vault.remove('slack', workspaceId)
     this.clients.delete(workspaceId)
-    for (const bot of this.runtime.store.listBots()) {
-      const binding = this.binding(bot.id)
-      if (binding?.workspaceId === workspaceId) {
-        this.configure(bot.id, binding.id, null)
+    const store = this.runtime.store
+    store.deleteSetting(`slack-identity:${workspaceId}`)
+    store.clearSlackRefusals(workspaceId)
+    const bindings = new Map(
+      store.slackWorkspaceBindings(workspaceId).map(({ botId, bindingId }) => [bindingId, botId])
+    )
+    for (const { key, value } of store.listSettings(BINDING_PREFIX)) {
+      const binding = SlackBindingSchema.safeParse(value)
+      if (binding.success && binding.data.workspaceId === workspaceId) {
+        store.deleteSetting(key)
+        bindings.set(binding.data.id, key.slice(BINDING_PREFIX.length))
       }
+    }
+    for (const id of bindings.keys()) {
+      this.revokeBinding(id)
+    }
+    for (const [id, botId] of bindings) {
+      await this.runtime.purgeChannelBinding(botId, id)
     }
   }
 
-  configure(
+  async removeBot(botId: string): Promise<void> {
+    const binding = this.binding(botId)
+    if (binding !== null) {
+      await this.configure(botId, binding.id, null)
+    }
+  }
+
+  async configure(
     botId: string,
     expectedBindingId: string | null,
     input: BotSlackBindingInput | null
-  ): BotSlackBinding | null {
+  ): Promise<BotSlackBinding | null> {
     const current = this.binding(botId)
     if ((current?.id ?? null) !== expectedBindingId) {
       throw new Error('The Slack binding changed. Review the current settings before saving.')
@@ -108,14 +131,37 @@ export class BotSlackService {
       }
       next = { ...input, allowedUsers, id: randomUUID(), startsAt: this.now() }
     }
-    this.runtime.store.setSetting(`slack-binding:${botId}`, next)
+    const key = `${BINDING_PREFIX}${botId}`
+    if (next === null) {
+      this.runtime.store.deleteSetting(key)
+    } else {
+      this.runtime.store.setSetting(key, next)
+    }
     if (current !== null) {
-      this.polling.get(current.id)?.abort()
+      this.revokeBinding(current.id)
+      await this.runtime.purgeChannelBinding(botId, current.id)
     }
     if (next !== null && this.timer !== undefined) {
       void this.tick()
     }
     return next
+  }
+
+  private revokeBinding(id: string): void {
+    this.polling.get(id)?.abort()
+    this.replies.get(id)?.abort()
+    this.replies.delete(id)
+    this.runtime.store.deleteSetting(`slack-cursor:${id}`)
+  }
+
+  private claimRefusal(workspaceId: string, senderId: string): boolean {
+    const now = this.now()
+    return this.runtime.store.claimSlackRefusal(
+      workspaceId,
+      senderId,
+      now,
+      now + REFUSAL_COOLDOWN_MS
+    )
   }
 
   isCurrent(botId: string, thread: BotChannelThread): boolean {
@@ -144,10 +190,15 @@ export class BotSlackService {
     const client = await this.client(binding.workspaceId)
     if (
       !this.isCurrent(role.botId, chat.channel) ||
-      this.runtime.roleOf(role.sessionId) === null ||
+      this.runtime.roleOf(role.sessionId)?.chatId !== chat.id ||
       !this.runtime.isRunnable(role.botId)
     ) {
       throw new Error('This chat no longer has access to its Slack thread.')
+    }
+    let controller = this.replies.get(binding.id)
+    if (controller === undefined) {
+      controller = new AbortController()
+      this.replies.set(binding.id, controller)
     }
     await client.postThreadReply(
       {
@@ -156,7 +207,8 @@ export class BotSlackService {
         threadTs: threadId.slice(prefix.length)
       },
       bot.name,
-      text
+      text,
+      controller.signal
     )
   }
 
@@ -175,6 +227,10 @@ export class BotSlackService {
     for (const controller of this.polling.values()) {
       controller.abort()
     }
+    for (const controller of this.replies.values()) {
+      controller.abort()
+    }
+    this.replies.clear()
   }
 
   async tick(): Promise<void> {
@@ -290,7 +346,7 @@ export class BotSlackService {
             if (result !== 'deleted') {
               known.add(message.threadId)
             }
-          } else if (invoked) {
+          } else if (invoked && this.claimRefusal(workspaceId, message.senderUserId)) {
             try {
               await client.sendPrivateRefusal(message, botName, signal)
             } catch (error) {

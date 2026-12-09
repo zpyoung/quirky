@@ -258,7 +258,9 @@ export class StructuredAgentSessionHost {
       deliveryActive: (id) =>
         this.conversationDelivery.loop.isRunning(id) || this.runtimeState.startFlights.has(id),
       closeStatus: (sessionId, options) => this.clientDelivery.closeSession(sessionId, options),
-      childWorkOpen: this.clientDelivery.childWorkOpen
+      childWorkOpen: this.clientDelivery.childWorkOpen,
+      reconcileLeases: (id) => this.reconcileLeases(id),
+      forgetSubscribers: (id) => this.subscribers.forgetSession(id)
     })
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
@@ -340,6 +342,9 @@ export class StructuredAgentSessionHost {
    *  `user-close` makes a turn it cuts short the user's cancellation; an `evict` leaves it news. */
   close: lifetime.StructuredAgentSessionConversationLifetime['close'] = (sessionId, cause, admit) =>
     endClosedChatTabSession(this, sessionId, cause, this.lifetime.close, admit)
+
+  purgeConversation = (...args: Parameters<typeof this.lifetime.purgeConversation>) =>
+    this.lifetime.purgeConversation(...args)
 
   /** One bounded host-owned snapshot; a tab need not be visible for its child to be stopped. */
   sleepWorkspace = (workspaceId: string, markAsleep?: boolean) =>

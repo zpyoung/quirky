@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const BOT_DATABASE_SCHEMA_VERSION = 2
+export const BOT_DATABASE_SCHEMA_VERSION = 3
 export const BOTS_DIRECTORY = 'fork-bots'
 
 const BOT_SCHEMA_V1_SQL = `
@@ -118,6 +118,26 @@ CREATE TABLE bot_memory_proposals (
 CREATE INDEX bot_memory_proposals_bot ON bot_memory_proposals (bot_id, at_ms);
 `
 
+const BOT_SCHEMA_V3_SQL = `
+ALTER TABLE bot_retired_channel_sessions ADD COLUMN bot_id TEXT;
+ALTER TABLE bot_retired_channel_sessions ADD COLUMN binding_id TEXT;
+ALTER TABLE bot_retired_channel_sessions ADD COLUMN thread_id TEXT;
+CREATE INDEX bot_retired_channel_bindings ON bot_retired_channel_sessions (bot_id, binding_id);
+CREATE TABLE bot_channel_session_purges (
+  kind TEXT NOT NULL CHECK (kind IN ('session', 'item')),
+  subject_id TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (kind, subject_id)
+);
+CREATE TABLE bot_slack_refusals (
+  workspace_id TEXT NOT NULL,
+  sender_id TEXT NOT NULL,
+  next_ms INTEGER NOT NULL,
+  PRIMARY KEY (workspace_id, sender_id)
+);
+CREATE INDEX bot_slack_refusals_expiry ON bot_slack_refusals (next_ms);
+`
+
 /**
  * The bots store, `fork-bots/bots.db`: definitions, chats, items and their activity, waits, the
  * targets each bot started, usage, drafts and memory history. Separate from the avatar's database,
@@ -133,7 +153,7 @@ export class BotDatabase {
       subdirectory: BOTS_DIRECTORY,
       filename: 'bots.db',
       schemaVersion: BOT_DATABASE_SCHEMA_VERSION,
-      migrations: [BOT_SCHEMA_V1_SQL, BOT_SCHEMA_V2_SQL],
+      migrations: [BOT_SCHEMA_V1_SQL, BOT_SCHEMA_V2_SQL, BOT_SCHEMA_V3_SQL],
       busyTimeoutMs: 5_000,
       missingDirectoryMessage: 'Bot persistence requires a profile storage directory',
       readOnlyMessage: 'Bot database schema is newer than this build; database is read-only'
