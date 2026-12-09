@@ -10,6 +10,7 @@ import { rm } from './asar-transparent-fs'
 import { isWindowsAbsolutePathLike } from '../shared/cross-platform-path'
 import { isWslUncPath } from '../shared/wsl-paths'
 import { transientLockRemovalOptions } from '../shared/windows-transient-lock-removal'
+import { describeRemovalFailure } from './host-tree-removal-failure'
 
 const WINDOWS_REMOVE_RETRY_DELAYS_MS = [250, 500, 1_000, 2_000]
 
@@ -57,7 +58,7 @@ export async function removeHostTree(targetPath: string): Promise<void> {
       return
     } catch (error) {
       if (attempt >= retryDelays.length || !isTransientWindowsRemovalError(error)) {
-        throw error
+        throw describeRemovalFailure(error)
       }
       // Why: Git/Node recursive deletes on Windows can observe a just-emptied
       // directory before antivirus/indexers/handles release it.

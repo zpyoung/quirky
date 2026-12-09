@@ -1,4 +1,4 @@
-import { homedir } from 'node:os'
+import { resolveRuntimeHome } from '../../../shared/runtime-home'
 import type { PersistedState } from '../../../shared/persisted-state-types'
 import type {
   GlobalSettings,
@@ -58,7 +58,7 @@ export function prepareLoadedTerminalSettings(
   markNeedsSave: () => void
 ): PreparedLoadedTerminalSettings {
   // Merge with defaults in case new fields were added
-  const homeDir = homedir()
+  const homeDir = resolveRuntimeHome()
   const defaults = getDefaultPersistedState(homeDir)
   const migratedExternalVisibility = migrateExternalWorktreeVisibilityDefaults(
     Array.isArray(parsed.repos) ? parsed.repos : [],

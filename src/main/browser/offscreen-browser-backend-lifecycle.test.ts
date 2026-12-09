@@ -290,8 +290,8 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     await backend.destroyAll()
 
     expect(onPageClosed).toHaveBeenCalledTimes(2)
-    expect(browserManager.unregisterGuest).toHaveBeenCalledWith('page-1')
-    expect(browserManager.unregisterGuest).toHaveBeenCalledWith('page-2')
+    expect(browserManager.unregisterGuest).toHaveBeenCalledWith('page-1', 'page-closed')
+    expect(browserManager.unregisterGuest).toHaveBeenCalledWith('page-2', 'page-closed')
   })
 
   it('rejects a concurrent create while shutdown is draining owned pages', async () => {
@@ -319,8 +319,7 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     releaseOwnerRetirement()
     await shutdown
     expect(mocks.windows).toHaveLength(1)
-    expect(browserManager.unregisterGuest).toHaveBeenCalledWith('page-1')
-    expect(browserManager.unregisterGuest).not.toHaveBeenCalledWith('page-2')
+    expect(browserManager.unregisterGuest.mock.calls).toEqual([['page-1', 'page-closed']])
   })
 
   it('joins owner retirement started by an unexpected renderer destroy', async () => {
@@ -430,6 +429,6 @@ describe('OffscreenBrowserBackend lifecycle', () => {
 
     await backend.createTab({ browserPageId: 'page-1', url: 'about:blank', worktreeId: 'wt' })
     await expect(backend.closeTab('page-1')).resolves.toBeUndefined()
-    expect(browserManager.unregisterGuest).toHaveBeenCalledWith('page-1')
+    expect(browserManager.unregisterGuest).toHaveBeenCalledWith('page-1', 'page-closed')
   })
 })

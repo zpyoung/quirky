@@ -1,4 +1,4 @@
-import { homedir } from 'node:os'
+import { resolveRuntimeHome } from '../../../shared/runtime-home'
 import { normalizeProxyUrl } from '../../../shared/network-proxy'
 import { normalizeKagiSessionLink } from '../../../shared/browser-url'
 import type { PersistedState } from '../../../shared/persisted-state-types'
@@ -196,7 +196,7 @@ export class LoadedStateParsingOperations {
     }
 
     if (result === null) {
-      result = getDefaultPersistedState(homedir())
+      result = getDefaultPersistedState(resolveRuntimeHome())
     }
 
     const workspaceSession = pruneWorkspaceSessionBrowserHistory(

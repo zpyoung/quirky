@@ -10,8 +10,10 @@ import {
   IPYNB_CODE_CELL_PREVIEW_MAX_LINES,
   getIpynbCodeCellPreviewLines
 } from './ipynb-code-cell-lines'
+import { installIpynbSelectionScroll } from './ipynb-selection-scroll'
 import type { IpynbCell } from './ipynb-parse'
 import { MarkdownPreviewBody } from './MarkdownPreviewBody'
+import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'
 import { useMonacoColorizedLines } from './MonacoCodeExcerpt'
 import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
@@ -26,18 +28,26 @@ const CODE_ROW_STYLE = {
   fontFamily: 'inherit'
 } as const
 
-export function IpynbMarkdownCell({ source }: { source: string }): React.JSX.Element {
+export function IpynbMarkdownCell({
+  source,
+  components = NO_MARKDOWN_COMPONENTS
+}: {
+  source: string
+  components?: Components
+}): React.JSX.Element {
   const isDark = useDocumentDarkTheme()
   return (
     <div className={isDark ? 'markdown-dark' : 'markdown-light'}>
       <div className="markdown-body">
-        <MarkdownPreviewBody content={source} components={NO_MARKDOWN_COMPONENTS} />
+        <MarkdownPreviewBody content={source} components={components} />
       </div>
     </div>
   )
 }
 
 type IpynbCellSourceProps = {
+  /** Null for cells without a stable id, whose position-based key can move to another cell. */
+  modelKey: string | null
   cell: IpynbCell
   source: string
   active: boolean
@@ -46,15 +56,16 @@ type IpynbCellSourceProps = {
   onChange: (source: string) => void
 }
 
-type ClientPoint = { x: number; y: number }
+type CellPress = { x: number; y: number; previewScrollsX: boolean; replayMousePress: boolean }
 
 /** Rendered cell source (markdown document or colorized code) that swaps to Monaco while active. */
 export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element {
   const { cell, source, active, onActivate } = props
   // Where the activating press landed; Monaco opens its caret there, or at the start when null.
-  const [pressedAt, setPressedAt] = useState<ClientPoint | null>(null)
-  const activate = (point: ClientPoint | null): void => {
-    setPressedAt(point)
+  const [press, setPress] = useState<CellPress | null>(null)
+  const pressedByTouchRef = useRef(false)
+  const activate = (nextPress: CellPress | null): void => {
+    setPress(nextPress)
     onActivate()
   }
   const activateOnEnter = (event: React.KeyboardEvent): void => {
@@ -73,7 +84,9 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
         onDoubleClick={() => activate(null)}
         onKeyDown={activateOnEnter}
       >
-        <IpynbMarkdownCell source={source} />
+        <IpynbCellAttachments attachments={cell.attachments}>
+          <IpynbMarkdownCell source={source} components={IPYNB_MARKDOWN_CELL_COMPONENTS} />
+        </IpynbCellAttachments>
       </div>
     )
   }
@@ -81,7 +94,7 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
   return (
     <div className="ipynb-code-surface overflow-hidden rounded-md border border-border bg-muted/60 focus-within:border-ring">
       {active ? (
-        <IpynbSourceEditor {...props} pressedAt={pressedAt} />
+        <IpynbSourceEditor {...props} press={press} />
       ) : (
         <div
           role="button"
@@ -91,8 +104,19 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
           onMouseDown={(event) => {
             if (event.button === 0) {
               event.preventDefault()
-              activate({ x: event.clientX, y: event.clientY })
+              const preview = event.currentTarget.firstElementChild
+              activate({
+                x: event.clientX,
+                y: event.clientY,
+                // Raw cells wrap in Monaco, so only code cells gain a horizontal scrollbar.
+                previewScrollsX:
+                  cell.kind === 'code' && !!preview && preview.scrollWidth > preview.clientWidth,
+                replayMousePress: shouldReplayMousePress(event, pressedByTouchRef.current)
+              })
             }
+          }}
+          onPointerDown={(event) => {
+            pressedByTouchRef.current = event.pointerType === 'touch'
           }}
           onKeyDown={activateOnEnter}
         >
@@ -100,6 +124,20 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
         </div>
       )}
     </div>
+  )
+}
+
+// Presses on the preview's scrollbar or padding, modified presses and touch only place the caret.
+function shouldReplayMousePress(event: React.MouseEvent, pressedByTouch: boolean): boolean {
+  return (
+    event.target instanceof Element &&
+    event.target.closest('code') !== null &&
+    event.buttons === 1 &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    !event.shiftKey &&
+    !pressedByTouch
   )
 }
 
@@ -144,12 +182,13 @@ function IpynbCodePreview({
 }
 
 function IpynbSourceEditor({
+  modelKey,
   cell,
   source,
-  pressedAt,
+  press,
   onDeactivate,
   onChange
-}: IpynbCellSourceProps & { pressedAt: ClientPoint | null }): React.JSX.Element {
+}: IpynbCellSourceProps & { press: CellPress | null }): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
   const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
   const isDark = useDocumentDarkTheme()
@@ -178,7 +217,16 @@ function IpynbSourceEditor({
       return
     }
     const { lineHeight, paddingX, paddingY } = CODE_LAYOUT
-    const model = monaco.editor.createModel(source, cell.language)
+    // Monaco restores undo for disposed models with this scheme; no other Monaco feature special-cases it.
+    const uri =
+      modelKey === null
+        ? null
+        : monaco.Uri.from({ scheme: 'vscode-userdata', path: `/${modelKey}` })
+    const model = monaco.editor.createModel(
+      source,
+      cell.language,
+      uri && !monaco.editor.getModel(uri) ? uri : undefined
+    )
     const editorInstance = monaco.editor.create(container, {
       dropIntoEditor: { enabled: false },
       model,
@@ -206,30 +254,79 @@ function IpynbSourceEditor({
       scrollbar: { alwaysConsumeMouseWheel: false },
       wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
+    installIpynbSelectionScroll(editorInstance, container)
     editorRef.current = editorInstance
     const maxHeight = IPYNB_CODE_CELL_PREVIEW_MAX_LINES * lineHeight
+    // Monaco can add the horizontal scrollbar after measuring lines late; reserve it so that height change cannot end a drag.
+    let minHeight = press?.previewScrollsX
+      ? editorInstance.getContentHeight() + editorInstance.getLayoutInfo().horizontalScrollbarHeight
+      : 0
     const fitHeight = (): void => {
-      container.style.height = `${Math.min(editorInstance.getContentHeight(), maxHeight)}px`
+      const height = Math.max(editorInstance.getContentHeight(), minHeight)
+      container.style.height = `${Math.min(height, maxHeight)}px`
       editorInstance.layout()
     }
     fitHeightRef.current = fitHeight
     fitHeight()
-    editorInstance.onDidContentSizeChange(fitHeight)
+    editorInstance.onDidContentSizeChange((event) => {
+      if (event.contentHeightChanged) {
+        minHeight = 0
+      }
+      fitHeight()
+    })
     // Why: restoring a view state marks the visible lines stable, so Monaco tokenizes them now
     // rather than 50ms later; without it the first frame paints uncoloured text.
     editorInstance.restoreViewState(editorInstance.saveViewState())
     // Monaco hit-tests the press against its own lines, so the caret lands where the user pressed.
-    const target = pressedAt && editorInstance.getTargetAtClientPoint(pressedAt.x, pressedAt.y)
+    const target = press && editorInstance.getTargetAtClientPoint(press.x, press.y)
     if (target?.position) {
       editorInstance.setPosition(target.position)
+      // Focus scrolls the notebook to Monaco's hidden input, which stays on line 1 until the caret is rendered.
+      editorInstance.render()
     }
     editorInstance.focus()
+    if (press?.replayMousePress) {
+      // Monaco counts clicks and starts drags from mousedown, so replay the press once the editor has its final size.
+      queueMicrotask(() => {
+        if (editorRef.current !== editorInstance) {
+          return
+        }
+        const pressTarget = document.elementFromPoint(press.x, press.y)
+        if (pressTarget && container.contains(pressTarget)) {
+          pressTarget.dispatchEvent(
+            new MouseEvent('mousedown', {
+              bubbles: true,
+              cancelable: true,
+              view: window,
+              detail: 1,
+              buttons: 1,
+              clientX: press.x,
+              clientY: press.y
+            })
+          )
+        }
+      })
+    }
     model.onDidChangeContent(() => {
       if (!syncingSourceRef.current) {
         callbacksRef.current.onChange(model.getValue())
       }
     })
-    editorInstance.onDidBlurEditorWidget(() => callbacksRef.current.onDeactivate())
+    const focusIsInEditor = (): boolean => container.contains(document.activeElement)
+    const deactivateUnlessFocusReturned = (): void => {
+      if (!focusIsInEditor()) {
+        callbacksRef.current.onDeactivate()
+      }
+    }
+    // Why: leaving the app keeps the cell editing so the caret comes back; recheck when the window
+    // refocuses because focus may have moved meanwhile, e.g. into a browser pane.
+    editorInstance.onDidBlurEditorWidget(() => {
+      if (focusIsInEditor()) {
+        window.addEventListener('focus', deactivateUnlessFocusReturned, { once: true })
+      } else {
+        callbacksRef.current.onDeactivate()
+      }
+    })
     // Escape closes an open widget first; only a bare Escape leaves the cell.
     editorInstance.addCommand(
       monaco.KeyCode.Escape,
@@ -238,6 +335,7 @@ function IpynbSourceEditor({
     )
     const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
     return () => {
+      window.removeEventListener('focus', deactivateUnlessFocusReturned)
       cleanupFindShortcut()
       editorInstance.dispose()
       model.dispose()

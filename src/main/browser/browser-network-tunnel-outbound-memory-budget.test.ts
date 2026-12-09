@@ -105,7 +105,9 @@ describe('BrowserNetworkTunnelOutboundMemoryBudgetRegistry', () => {
   it('treats unavailable native-buffer evidence as full until the source releases', () => {
     const registry = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry({
       hostMaxBytes: 10,
-      processMaxBytes: 10
+      processMaxBytes: 10,
+      controlFrameReserveBytes: 0,
+      controlFrameReserveClaims: 0
     })
     const lease = registry.acquire('host-a')!
     const socket = lease.registerBufferedAmount(() => {

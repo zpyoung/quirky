@@ -2,18 +2,18 @@ import { createMarkdownTokenizerStart } from './markdown-tokenizer-start'
 import type { AnyExtension } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { RichMarkdownTrailingParagraph } from './rich-markdown-trailing-paragraph'
-import Link from '@tiptap/extension-link'
+import { RichMarkdownLink } from './rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
-import TaskItem from '@tiptap/extension-task-item'
+import { RichMarkdownTaskItem } from './rich-markdown-task-item'
 import { RichMarkdownTable } from './rich-markdown-table'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
 import { TableRow } from '@tiptap/extension-table-row'
 import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
-import { createLowlight, common } from 'lowlight'
+import { RichMarkdownClipboardLinkOrigin } from './rich-markdown-clipboard-link-origin'
 import {
   acquireLocalImageSrcLease,
   loadLocalImageSrc,
@@ -40,16 +40,15 @@ import { createRichMarkdownHtmlSuperscriptLink } from './rich-markdown-html-supe
 import type { RichMarkdownHtmlSuperscriptLinkContext } from './rich-markdown-html-superscript-link-context'
 import { RichMarkdownOrderedList } from './rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from './rich-markdown-lowlight'
 import { RichMarkdownTaskList } from './rich-markdown-task-list'
-import { createCachedLowlight } from './rich-markdown-lowlight-cache'
+import { richMarkdownLowlight } from './rich-markdown-lowlight-instance'
 import { documentResourceAccess } from '@/lib/local-file-access'
 import {
   readRichMarkdownImageRuntimeContext,
   resolveRichMarkdownImageUrl
 } from './rich-markdown-image-context'
-
-const lowlight = createCachedLowlight(createLowlight(common))
 
 const RichMarkdownCode = Code.extend({
   // Why: Markdown supports linked code labels, so code cannot exclude the link
@@ -80,10 +79,12 @@ export function createRichMarkdownExtensions({
       code: false,
       codeBlock: false,
       orderedList: false,
+      heading: false,
       paragraph: false,
       trailingNode: false
     }),
     RichMarkdownParagraph,
+    RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
     RichMarkdownCodeBlockLowlight.extend({
@@ -95,14 +96,15 @@ export function createRichMarkdownExtensions({
         })
       }
     }).configure({
-      lowlight,
+      lowlight: richMarkdownLowlight,
       defaultLanguage: null
     }),
-    Link.configure({
+    RichMarkdownLink.configure({
       openOnClick: false,
       autolink: true,
       linkOnPaste: true
     }),
+    RichMarkdownClipboardLinkOrigin,
     // Why: in dev mode the renderer is served from http://localhost, so
     // file:// URLs in <img> tags are blocked by cross-origin restrictions.
     // A nodeView loads local images via IPC → blob URL, which bypasses this
@@ -123,14 +125,16 @@ export function createRichMarkdownExtensions({
           // ProseMirror's node-level drag (which serializes the schema node
           // for relocation within the document).
           const dom = document.createElement('span')
-          // Why: the wrapper sits in inline content, so it must not introduce a
-          // block box or the surrounding text would break onto its own line.
-          dom.style.display = 'inline-block'
+          // Why: inline, not inline-block, because a shrink-to-fit wrapper collapses an SVG that
+          // has a viewBox but no width to 0x0.
+          dom.style.display = 'inline'
           dom.style.lineHeight = '0'
-          dom.style.maxWidth = '100%'
 
           const img = document.createElement('img')
           img.draggable = false
+          // Undo preflight's block, middle-aligned images so text keeps flowing around them.
+          img.style.display = 'inline-block'
+          img.style.verticalAlign = 'baseline'
           for (const [key, value] of Object.entries(HTMLAttributes)) {
             if (key !== 'src' && value != null && value !== false) {
               img.setAttribute(key, String(value))
@@ -230,7 +234,7 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownOrderedList,
     RichMarkdownTaskList,
-    TaskItem.configure({
+    RichMarkdownTaskItem.configure({
       nested: true
     }),
     ...createQuirkyDetailsExtensions(),

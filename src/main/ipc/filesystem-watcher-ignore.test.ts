@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   MACOS_FSEVENTS_EXCLUSION_PATH_LIMIT,
-  WATCHER_IGNORE_DIRS,
   buildParcelWatcherIgnoreOptions
 } from './filesystem-watcher-ignore'
+import { WATCHER_IGNORE_DIRS } from '../../shared/watcher-ignore-dirs'
 
 const realPlatform = process.platform
 

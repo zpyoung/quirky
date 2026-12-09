@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { resolveRuntimeHome } from '../../shared/runtime-home'
 import { getDefaultPersistedState, getDefaultWorkspaceSession } from '../../shared/constants'
 import { projectHostSetupProjectionFromRepos } from '../../shared/project-host-setup-projection'
 import {
@@ -115,7 +115,7 @@ export function readProfileStateWithRevision(
 
 function parseProfileState(rawJson: string | undefined): TransferProfileState {
   if (rawJson === undefined) {
-    return structuredClone(getDefaultPersistedState(homedir()))
+    return structuredClone(getDefaultPersistedState(resolveRuntimeHome()))
   }
   return normalizeProfileProjectState(parseProfileStateRoot(rawJson))
 }
@@ -123,7 +123,7 @@ function parseProfileState(rawJson: string | undefined): TransferProfileState {
 export function normalizeProfileProjectState(
   parsed: Partial<PersistedState>
 ): TransferProfileState {
-  const defaults = getDefaultPersistedState(homedir())
+  const defaults = getDefaultPersistedState(resolveRuntimeHome())
   return rebuildRepoBackedProjectState({
     ...defaults,
     ...parsed,

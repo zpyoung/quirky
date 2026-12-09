@@ -5,8 +5,8 @@ import {
   type SecretAtRestProtection
 } from '../../shared/secret-at-rest-protection'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { resolveRuntimeHome } from '../../shared/runtime-home'
 
 type StoredOpenAiKey = {
   encryptedKeyBase64: string
@@ -16,7 +16,7 @@ const OPENAI_SPEECH_TOKEN_FILE = 'openai-speech-token.enc'
 let cachedOpenAiSpeechApiKey: string | null = null
 
 function getQuirkyDir(): string {
-  return join(homedir(), '.quirky')
+  return join(resolveRuntimeHome(), '.quirky')
 }
 
 function ensureQuirkyDir(): void {

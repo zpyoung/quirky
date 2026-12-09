@@ -41,6 +41,8 @@ vi.mock('electron', () => ({
     fromWebContents: browserWindowFromWebContentsMock
   },
   ipcMain: {
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
     removeHandler: removeHandlerMock,
     handle: handleMock
   },

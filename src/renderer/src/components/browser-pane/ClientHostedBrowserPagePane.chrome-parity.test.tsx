@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   BrowserCertificateFailure,
@@ -273,16 +273,14 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
 
   it('zooms its own page and shows the level main settled on', async () => {
     renderPane()
-    // The HUD is aria-hidden until a zoom lands, so it has to be queried past that gate.
-    const indicator = screen.getByRole('status', { hidden: true })
-    expect(indicator.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.queryByText('125%')).toBeNull()
 
     act(() => zoomRequests.emit({ browserPageId: 'page-b', direction: 'in' }))
     act(() => zoomRequests.emit({ browserPageId: 'page-a', direction: 'in' }))
 
     expect(zoomPage.mock.calls).toEqual([[{ browserPageId: 'page-a', direction: 'in' }]])
-    await waitFor(() => expect(indicator.getAttribute('aria-hidden')).toBe('false'))
-    expect(indicator.textContent).toBe('125%')
+    const indicator = await screen.findByText('125%')
+    expect(screen.getAllByRole('status')).toContain(indicator)
   })
 
   it('offers Proceed Anyway on a certificate failure and sends it to the local session', () => {

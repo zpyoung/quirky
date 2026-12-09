@@ -8,10 +8,12 @@
  * file rather than a missing implementation.
  */
 import { realpathSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import type { AppPathName } from '../../shared/app-environment'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
+import { resolveRuntimeHome } from '../../shared/runtime-home'
 
 /** Empty is unset: a supervisor that exports `APPDATA=` has configured nothing. */
 function env(name: string): string | null {
@@ -26,18 +28,18 @@ export function resolveUserDataPath(): string {
     return explicit
   }
   const xdg = env('XDG_DATA_HOME')
-  return xdg ? join(xdg, 'Quirky') : join(homedir(), '.quirky')
+  return xdg ? join(xdg, 'Quirky') : join(resolveRuntimeHome(), '.quirky')
 }
 
 /** Electron's `'appData'` definition, computed without Electron. */
 function resolveAppDataPath(): string {
   if (process.platform === 'darwin') {
-    return join(homedir(), 'Library', 'Application Support')
+    return join(resolveRuntimeHome(), 'Library', 'Application Support')
   }
   if (process.platform === 'win32') {
-    return env('APPDATA') ?? join(homedir(), 'AppData', 'Roaming')
+    return env('APPDATA') ?? join(resolveRuntimeHome(), 'AppData', 'Roaming')
   }
-  return env('XDG_CONFIG_HOME') ?? join(homedir(), '.config')
+  return env('XDG_CONFIG_HOME') ?? join(resolveRuntimeHome(), '.config')
 }
 
 /**
@@ -51,6 +53,9 @@ function resolveAppDataPath(): string {
  * live beside the bundle, not beside the link.
  */
 export function resolveQuirkydInstallRoot(scriptPath = process.argv[1]): string {
+  if (isBunCompiledExecutable(scriptPath)) {
+    return dirname(realpathSync(process.execPath))
+  }
   if (!scriptPath) {
     throw new Error(
       'quirkyd_install_root_unavailable — process.argv[1] is unset, so this process has no ' +
@@ -72,7 +77,7 @@ export function resolveQuirkydPath(name: AppPathName): string {
     case 'userData':
       return resolveUserDataPath()
     case 'home':
-      return homedir()
+      return resolveRuntimeHome()
     case 'temp':
       return tmpdir()
     case 'appData':
@@ -82,11 +87,11 @@ export function resolveQuirkydPath(name: AppPathName): string {
     // often has no Library tree to write into.
     case 'logs':
       return join(resolveUserDataPath(), 'logs')
-    // The Node binary running this bundle. There is no app executable to point at.
+    // The Node or Bun executable running this bundle, not its virtual entry.
     case 'exe':
       return process.execPath
     // The XDG user-dirs override, else the cross-platform default location.
     case 'downloads':
-      return env('XDG_DOWNLOAD_DIR') ?? join(homedir(), 'Downloads')
+      return env('XDG_DOWNLOAD_DIR') ?? join(resolveRuntimeHome(), 'Downloads')
   }
 }

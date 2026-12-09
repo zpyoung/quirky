@@ -115,6 +115,7 @@ export function openDetectedFilePath(
     const sourceRuntimeOwnerId = runtimeTargetEnvironmentId(fileContext.target)
     let hostWorkspaceFile: HostWorkspaceFile | null = null
     let hostGrantId: string | null = null
+    let hostGrantReadOnly = false
     let clientLocal = false
     if (!fileContext.sourceHostResolved) {
       if (refuseExplicitNonEditorRoute()) {
@@ -158,6 +159,7 @@ export function openDetectedFilePath(
       )
       if (linkOwner?.kind === 'grant') {
         hostGrantId = linkOwner.grantId
+        hostGrantReadOnly = linkOwner.readOnly === true
         mappedFilePath = linkOwner.absolutePath
         statResult = { isDirectory: false, escapesWorktree: true }
       } else if (linkOwner?.kind === 'client') {
@@ -213,9 +215,11 @@ export function openDetectedFilePath(
     if (opensWithSystemDefault && canOpenWithSystemDefault) {
       // Why: Shift+Cmd/Ctrl mirrors URL links by escaping Quirky and honoring the
       // user's OS file associations without adding editor-specific settings.
+      const location = line === null ? undefined : { line, column: column ?? undefined }
       const openedWithSystemDefault = await window.api.shell.openFilePath(
         mappedFilePath,
-        LOCAL_EXECUTION_HOST_ID
+        LOCAL_EXECUTION_HOST_ID,
+        location
       )
       if (openedWithSystemDefault || statResult.isDirectory) {
         return
@@ -242,7 +246,8 @@ export function openDetectedFilePath(
 
     // Why: a local HTML file routed to Quirky renders in its browser, which also catches a
     // system-browser open the OS could not launch.
-    if (isHtmlFilePath(mappedFilePath) && hostGrantId === null) {
+    // Why: a read-only grant comes from a host that re-grants only to the printing terminal, so preview reads would fail.
+    if (isHtmlFilePath(mappedFilePath) && !hostGrantReadOnly) {
       if (deps.openInSourceGroup) {
         refuseExplicitNonEditorRoute()
         return

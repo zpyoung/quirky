@@ -2,6 +2,7 @@ import { disposeWatcherProcess } from './parcel-watcher-process'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import { trackDetachedLocalUnsubscribe } from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+import { resetLocalWatchPauseState } from './filesystem-watcher-pause-state'
 
 /** Tear down all watchers on app shutdown. */
 export async function closeAllWatchers(): Promise<void> {
@@ -21,6 +22,7 @@ export async function closeAllWatchers(): Promise<void> {
     retry.cancelWait()
   }
   watcherLifecycleState.pendingLocalCapacityRetries.clear()
+  resetLocalWatchPauseState()
 
   // Cancel any pending grace-period teardowns — we're tearing down everything.
   for (const timer of watcherLifecycleState.pendingTeardowns.values()) {

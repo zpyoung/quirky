@@ -40,7 +40,12 @@ const {
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromWebContents: vi.fn() },
-  ipcMain: { removeHandler: removeHandlerMock, handle: handleMock },
+  ipcMain: {
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
+    removeHandler: removeHandlerMock,
+    handle: handleMock
+  },
   webContents: { fromId: vi.fn(() => ({ isDestroyed: () => false })) }
 }))
 
@@ -50,7 +55,7 @@ vi.mock('../browser/browser-manager', () => ({
     registerGuest: vi.fn(() => true),
     attachGuestPolicies: vi.fn(),
     unregisterGuest: vi.fn(),
-    getGuestWebContentsId: vi.fn(),
+    getGuestWebContentsId: vi.fn(() => null),
     getWebContentsIdByTabId: vi.fn(() => new Map()),
     getWorktreeIdForTab: vi.fn(),
     getAuthorizedGuest: getAuthorizedGuestMock,
@@ -160,7 +165,9 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:session:importCookies',
   'browser:session:importCookiesForClientHost',
   'browser:session:resolvePartition',
-  'browser:session:clearDefaultCookies',
+  'browser:session:clearCookies',
+  'browser:session:clearCookiesForClientHost',
+  'browser:session:clearCookiesForSshHost',
   'browser:session:clearGoogleCookies',
   'browser:session:googleCookieClearTarget',
   'browser:session:importFromBrowserForClientHost',
@@ -379,7 +386,8 @@ describe('doc preview tool authorization', () => {
       await handler?.(trustedSender(HOST_RENDERER_ID), {
         browserPageId: preview.browserPageId,
         profileId: preview.browserPageId,
-        environmentId: preview.browserPageId
+        environmentId: preview.browserPageId,
+        sshTargetId: preview.browserPageId
       })
     } catch {
       // A malformed-for-this-channel payload may throw; the claim is about which registry was read.

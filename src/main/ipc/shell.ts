@@ -1,5 +1,6 @@
 import { validatePathExistenceBatch } from '../../shared/path-existence-batch'
-import { ipcMain, shell, dialog } from 'electron'
+import { ipcMain, shell } from 'electron'
+import { showSingleFlightOpenDialog } from './single-flight-open-dialog'
 import { constants, copyFile, readFile, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, normalize, posix, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,15 +10,16 @@ import type {
   ShellOpenExternalEditorResult,
   ShellOpenLocalPathResult
 } from '../../shared/shell-open-types'
+import type { RuntimeFileOpenPosition } from '../../shared/runtime-file-contracts'
 import { MAX_REPO_ICON_UPLOAD_BYTES } from '../../shared/repo-icon'
 import type { Store } from '../persistence'
 import {
   EXTERNAL_EDITOR_CLI_COMMAND,
   launchExternalEditor,
-  resolveExternalEditorLaunchSpec,
-  resolveVsCodeRemoteSshLaunchSpec
+  resolveExternalEditorLaunchSpec
 } from '../external-editor-launch'
-import { resolveVsCodeSshAuthority } from '../ssh/config/vscode-ssh-authority'
+import { resolveRemoteSshEditorLaunchSpec } from '../remote-ssh-editor-launch'
+import { openPathInDefaultApp } from '../default-app-location-open'
 import { toSshExecutionHostId } from '../../shared/execution-host'
 import {
   isEditorSshHostForOwner,
@@ -77,20 +79,12 @@ async function openInExternalEditor(
     if (!posix.isAbsolute(request.path) && !win32.isAbsolute(request.path)) {
       return { ok: false, reason: 'not-absolute' }
     }
-    const authority = resolveVsCodeSshAuthority(sshTarget)
-    if (!authority.ok) {
-      return authority
-    }
-    const launchSpec = resolveVsCodeRemoteSshLaunchSpec(
-      request.command,
-      request.path,
-      authority.authority
-    )
-    if (!launchSpec) {
-      return { ok: false, reason: 'remote-editor-unsupported' }
+    const remoteLaunch = resolveRemoteSshEditorLaunchSpec(request.command, request.path, sshTarget)
+    if (!remoteLaunch.ok) {
+      return remoteLaunch
     }
     try {
-      await launchExternalEditor(launchSpec)
+      await launchExternalEditor(remoteLaunch.launchSpec)
       return { ok: true }
     } catch {
       return { ok: false, reason: 'launch-failed' }
@@ -110,7 +104,11 @@ async function openInExternalEditor(
   }
 }
 
-async function openWithSystemDefault(pathValue: string, ownerHostId: unknown): Promise<boolean> {
+async function openWithSystemDefault(
+  pathValue: string,
+  ownerHostId: unknown,
+  location?: RuntimeFileOpenPosition
+): Promise<boolean> {
   if (!isLocallyOwned(ownerHostId)) {
     return false
   }
@@ -119,7 +117,7 @@ async function openWithSystemDefault(pathValue: string, ownerHostId: unknown): P
     return false
   }
   try {
-    const errorMessage = await shell.openPath(target.path)
+    const errorMessage = await openPathInDefaultApp(target.path, location)
     return errorMessage.length === 0
   } catch {
     return false
@@ -168,8 +166,12 @@ export function registerShellHandlers(
 
   ipcMain.handle(
     'shell:openFilePath',
-    async (_event, filePath: string, ownerHostId: unknown): Promise<boolean> =>
-      openWithSystemDefault(filePath, ownerHostId)
+    async (
+      _event,
+      filePath: string,
+      ownerHostId: unknown,
+      location?: RuntimeFileOpenPosition
+    ): Promise<boolean> => openWithSystemDefault(filePath, ownerHostId, location)
   )
 
   ipcMain.handle('shell:openFileUri', async (_event, rawUri: string, ownerHostId: unknown) => {
@@ -219,7 +221,7 @@ export function registerShellHandlers(
   ipcMain.handle(
     'shell:pickDirectory',
     async (_event, args: { defaultPath?: string }): Promise<string | null> => {
-      const result = await dialog.showOpenDialog({
+      const result = await showSingleFlightOpenDialog({
         defaultPath: args.defaultPath,
         // Why: callers only need an existing folder grant; enabling native
         // creation can leave typed prefix directories behind on macOS.
@@ -235,7 +237,7 @@ export function registerShellHandlers(
   // Why: window.prompt() and <input type="file"> are unreliable in Electron,
   // so we use the native OS dialog to let the user pick any attachment file.
   ipcMain.handle('shell:pickAttachment', async (): Promise<string | null> => {
-    const result = await dialog.showOpenDialog({
+    const result = await showSingleFlightOpenDialog({
       properties: ['openFile']
     })
     if (result.canceled || result.filePaths.length === 0) {
@@ -247,7 +249,7 @@ export function registerShellHandlers(
   // Why: a separate plural handler, like repos:pickFolder/pickFolders — callers that
   // must take exactly one file (the notebook interpreter picker) keep pickAttachment.
   ipcMain.handle('shell:pickAttachments', async (): Promise<string[]> => {
-    const result = await dialog.showOpenDialog({
+    const result = await showSingleFlightOpenDialog({
       properties: ['openFile', 'multiSelections']
     })
     return result.canceled ? [] : result.filePaths
@@ -256,7 +258,7 @@ export function registerShellHandlers(
   // Why: window.prompt() and <input type="file"> are unreliable in Electron,
   // so we use the native OS dialog to let the user pick an image file.
   ipcMain.handle('shell:pickImage', async (): Promise<string | null> => {
-    const result = await dialog.showOpenDialog({
+    const result = await showSingleFlightOpenDialog({
       properties: ['openFile'],
       filters: [
         { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico'] }
@@ -271,7 +273,7 @@ export function registerShellHandlers(
   ipcMain.handle(
     'shell:pickRepoIconImage',
     async (): Promise<{ dataUrl: string; fileName: string } | null> => {
-      const result = await dialog.showOpenDialog({
+      const result = await showSingleFlightOpenDialog({
         properties: ['openFile'],
         filters: [{ name: 'Repo icon images', extensions: ['png'] }]
       })
@@ -300,7 +302,7 @@ export function registerShellHandlers(
   )
 
   ipcMain.handle('shell:pickAudio', async (): Promise<string | null> => {
-    const result = await dialog.showOpenDialog({
+    const result = await showSingleFlightOpenDialog({
       properties: ['openFile'],
       filters: [{ name: 'Audio', extensions: ['ogg', 'mp3', 'wav', 'm4a', 'aac', 'flac'] }]
     })

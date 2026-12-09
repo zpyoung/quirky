@@ -279,6 +279,7 @@ describe('graph-sync mobile snapshot gating', () => {
           { browserPageId: 'page-1', index: 0, url: 'https://x.test', title: 'X', active: true }
         ]
       })),
+      getRemoteTabFaviconUrl: () => null,
       getRegisteredTabs: vi.fn(() => new Map([['page-1', 100]]))
     }
 
@@ -488,6 +489,7 @@ describe('graph-sync mobile snapshot gating', () => {
           { browserPageId: 'page-1', index: 0, url: 'https://x.test', title: 'X', active: true }
         ]
       })),
+      getRemoteTabFaviconUrl: () => null,
       getRegisteredTabs: vi.fn(() => new Map([['page-1', 100]]))
     }
     sync([])
@@ -513,6 +515,7 @@ describe('graph-sync mobile snapshot gating', () => {
           { browserPageId: 'page-2', index: 1, url: 'https://y.test', title: 'Y', active: true }
         ]
       })),
+      getRemoteTabFaviconUrl: () => null,
       getRegisteredTabs: vi.fn(
         () =>
           new Map([

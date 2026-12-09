@@ -338,8 +338,8 @@ describe('ready-phase browser identity authority', () => {
     expect(identityRecordWrites()).toHaveLength(1)
     expect(readBrowserIdentityModeRecord(mocks.userDataPath)).toMatchObject({
       state: 'valid',
-      appliedMode: 'clean',
-      configuredMode: 'clean',
+      appliedMode: 'native',
+      configuredMode: 'native',
       explicitSelection: false,
       migrationNoticePending: true
     })

@@ -3,7 +3,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { detectLanguage } from '@/lib/language-detect'
-import { openHttpLink, type HttpLinkSourceOwner } from '@/lib/http-link-routing'
+import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
 import { getConnectionIdForFileFromState } from '@/lib/connection-owner-resolution'
 import { isLocalPathOpenBlocked, showLocalPathOpenBlockedToast } from '@/lib/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/link-source-local-open-owner'
@@ -75,7 +75,14 @@ export function createMarkdownLinkAction(
         return
       }
       if (target.kind === 'external') {
-        openHttpLink(target.url, { worktreeId: ctx.worktreeId, sourceOwner })
+        // loaded on demand: its browser-tab helpers import the store, which builds this slice
+        const { openMarkdownExternalUrl } =
+          await import('@/components/editor/markdown-external-url-open')
+        openMarkdownExternalUrl(target.url, {
+          state: initialState,
+          worktreeId: ctx.worktreeId,
+          sourceOwner
+        })
         return
       }
       if (target.kind === 'file') {
@@ -139,7 +146,7 @@ export function createMarkdownLinkAction(
       }
 
       // target.kind === 'markdown'
-      const { absolutePath, relativePath, line, column } = target
+      const { absolutePath, relativePath, line, column, anchor } = target
       let stats: { isDirectory: boolean }
       try {
         stats = await statRuntimePath(fileContext, absolutePath)
@@ -160,7 +167,7 @@ export function createMarkdownLinkAction(
         return
       }
 
-      get().openFile(
+      const openedFileId = get().openFile(
         {
           filePath: absolutePath,
           relativePath,
@@ -175,12 +182,15 @@ export function createMarkdownLinkAction(
           recordReplacedPreview: true
         }
       )
+      // openFile already cleared any earlier anchor; the markdown surface drops it in source mode.
+      if (anchor && line === undefined) {
+        get().setPendingMarkdownAnchor({ fileId: openedFileId, anchor })
+      }
 
       if (line !== undefined) {
-        const fileId = getOpenedEditFileIdAfterOpen(get(), absolutePath, ctx.worktreeId)
         // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.
-        get().setMarkdownViewMode(fileId, 'source')
-        scheduleEditorLineReveal(get, absolutePath, line, column, fileId)
+        get().setMarkdownViewMode(openedFileId, 'source')
+        scheduleEditorLineReveal(get, absolutePath, line, column, openedFileId)
       }
     }
   }

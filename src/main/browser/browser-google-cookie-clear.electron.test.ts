@@ -1,11 +1,12 @@
-import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { build } from 'esbuild'
 import { z } from 'zod'
 import { expect, it } from 'vitest'
+import {
+  buildBrowserCookieFixture,
+  runBrowserCookieFixture
+} from './browser-cookie-electron-fixture'
 
 const fixtureResult = z.object({
   before: z.array(
@@ -38,19 +39,27 @@ it('clears Google paths/partitions and preserves other sites across a graceful E
       import { existsSync, readFileSync, writeFileSync } from 'node:fs'
       import { join } from 'node:path'
       import { DatabaseSync } from 'node:sqlite'
-      import { browserSessionRegistry as registry } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-session-registry.ts'))}
-      import { loadBrowserSessionMeta, persistBrowserSessionMeta } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-session-meta-store.ts'))}
-      import { resolveChromiumCookiesPath } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/chromium-cookie-path.ts'))}
-      import { clearGoogleCookiesFromPartition } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-google-cookie-clear.ts'))}
-      app.setPath('userData', ${JSON.stringify(join(root, 'user-data'))})
-      const deadline = setTimeout(() => app.exit(2), 30000)
+      let step = 'starting'
+      // A real Electron subprocess must report where it stopped if a platform call never returns.
+      const deadline = setTimeout(() => {
+        writeFileSync(${JSON.stringify(resultPath)}, JSON.stringify({ step, error: 'timed out' }))
+        app.exit(2)
+      }, 30000)
       async function run() {
+        app.setPath('userData', ${JSON.stringify(join(root, 'profile'))})
         await app.whenReady()
+        step = 'loading cookie modules'
+        // Evaluate app modules inside run so a load failure cannot open Electron's startup dialog.
+        const { browserSessionRegistry: registry } = await import(${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-session-registry.ts'))})
+        const { loadBrowserSessionMeta, persistBrowserSessionMeta } = await import(${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-session-meta-store.ts'))})
+        const { resolveChromiumCookiesPath } = await import(${JSON.stringify(join(process.cwd(), 'src/main/browser/chromium-cookie-path.ts'))})
+        const { clearGoogleCookiesFromPartition } = await import(${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-google-cookie-clear.ts'))})
         registry.configureForQuirkyProfile({ quirkyProfileId: 'fixture', profileDirectory: ${JSON.stringify(root)} })
         const partition = registry.getDefaultProfile().partition
         const metadataPath = ${JSON.stringify(join(root, 'browser-session-meta.json'))}
         const meta = () => loadBrowserSessionMeta(() => metadataPath, partition)
         if (process.argv.includes('--restart')) {
+          step = 'replaying staged cookies'
           registry.applyPendingCookieImport()
           registry.initializeBrowserSessionsFromPersistedState()
           const restarted = (await session.fromPartition(partition).cookies.get({})).map(cookie => cookie.name).sort()
@@ -62,6 +71,7 @@ it('clears Google paths/partitions and preserves other sites across a graceful E
           app.quit()
           return
         }
+        step = 'seeding cookies'
         registry.updateProfileSource('default', { browserFamily: 'manual', importedAt: 1 })
         const unrelated = await registry.createProfile('isolated', 'Pending')
         if (!unrelated) throw new Error('fixture profile unavailable')
@@ -106,6 +116,7 @@ it('clears Google paths/partitions and preserves other sites across a graceful E
           pendingCookieImports: { ...pending, [partition]: ${JSON.stringify(join(root, 'legacy.sqlite'))} }
         })
         if (!meta().defaultSource) throw new Error('fixture source missing')
+        step = 'clearing Google cookies'
         const metadataBefore = JSON.stringify(meta())
         const first = await clearGoogleCookiesFromPartition(partition)
         const metadataPreserved = JSON.stringify(meta()) === metadataBefore
@@ -114,98 +125,22 @@ it('clears Google paths/partitions and preserves other sites across a graceful E
         writeFileSync(${JSON.stringify(resultPath)}, JSON.stringify({ before, first, second, after, metadataPreserved,
           opaque: 'unverified: CDP cannot seed an opaque partition key' }))
         debug.detach()
+        await jar.cookies.flushStore()
         window.destroy()
         clearTimeout(deadline)
-        await jar.cookies.flushStore()
         app.quit()
       }
       run().catch((error) => {
-        writeFileSync(${JSON.stringify(resultPath)}, JSON.stringify({ error: String(error?.stack || error) }))
+        writeFileSync(${JSON.stringify(resultPath)}, JSON.stringify({ step, error: String(error?.stack || error) }))
         app.exit(1)
       })
     `
-    await build({
-      stdin: { contents: entry, resolveDir: process.cwd(), loader: 'ts' },
-      outfile: mainPath,
-      bundle: true,
-      platform: 'node',
-      format: 'cjs',
-      external: ['electron'],
-      // Policy hooks are outside this fixture; registry, metadata and replay execute unchanged.
-      plugins: [
-        {
-          name: 'isolate-registry-policy-effects',
-          setup(build) {
-            build.onResolve({ filter: /./ }, ({ path, importer }) =>
-              importer.endsWith('/browser-session-registry.ts') &&
-              ![
-                './browser-session-cookie-staging',
-                './browser-session-meta-store',
-                './browser-session-persisted-profile-validation'
-              ].includes(path) &&
-              !path.startsWith('../../shared/') &&
-              !['electron', 'node:crypto', 'node:path'].includes(path)
-                ? { path, namespace: 'registry-policy-effects' }
-                : undefined
-            )
-            build.onLoad({ filter: /./, namespace: 'registry-policy-effects' }, () => ({
-              contents: `
-            const unused = async () => {};
-            export { unused as forgetBrowserSessionPartitionConfiguration,
-              unused as installBrowserSessionPartitionPolicies, unused as retireBrowserSessionUserAgentPolicy,
-              unused as clearBrowserRoutePartitionPolicies, unused as installBrowserRoutePartitionPolicies,
-              unused as retireProxySessionApplication, unused as invalidateBrowserSessionProxyApplication,
-              unused as retireFailedBrowserSessionProfile, unused as cancelBrowserWebAuthnAccountRequestsForSession,
-              unused as retireDeletedBrowserSessionProfile,
-              unused as attachBrowserExtensionsToProfileSession,
-              unused as getCanonicalUserDataPath, unused as markBrowserIdentityMigrationNoticePending,
-              unused as forgetBrowserSitePermissions, unused as forgetBrowserSiteDisplay };
-          `
-            }))
-          }
-        }
-      ]
+    await buildBrowserCookieFixture(mainPath, entry)
+    await runBrowserCookieFixture(mainPath, resultPath, { timeoutMs: 45_000 })
+    const raw = await runBrowserCookieFixture(mainPath, resultPath, {
+      timeoutMs: 45_000,
+      extraArgs: ['--restart']
     })
-    const electronBinary: unknown = createRequire(import.meta.url)('electron')
-    if (typeof electronBinary !== 'string') {
-      throw new Error('Electron binary path unavailable')
-    }
-    const { ELECTRON_RUN_AS_NODE: _runAsNode, ...inherited } = process.env
-    const env = {
-      ...inherited,
-      QUIRKY_BACKGROUND_LAUNCH: '1',
-      HOME: root,
-      USERPROFILE: root,
-      XDG_CONFIG_HOME: root,
-      XDG_DATA_HOME: root,
-      XDG_CACHE_HOME: root,
-      XDG_STATE_HOME: root,
-      CLAUDE_CONFIG_DIR: join(root, 'claude'),
-      CODEX_HOME: join(root, 'codex'),
-      QUIRKY_E2E_USER_DATA_DIR: join(root, 'user-data'),
-      QUIRKY_E2E_HOME_DIR: root,
-      QUIRKY_DISABLE_MACOS_LOGIN_SHELL: '1'
-    }
-    const args = [mainPath, '--password-store=basic', '--use-mock-keychain']
-    const run = spawnSync(
-      process.platform === 'linux' ? 'xvfb-run' : electronBinary,
-      process.platform === 'linux'
-        ? ['--auto-servernum', electronBinary, ...args, '--no-sandbox']
-        : args,
-      { env, encoding: 'utf8', timeout: 45000 }
-    )
-    expect(run.error).toBeUndefined()
-    expect(run.status, run.stderr).toBe(0)
-    const restart = spawnSync(
-      process.platform === 'linux' ? 'xvfb-run' : electronBinary,
-      process.platform === 'linux'
-        ? ['--auto-servernum', electronBinary, ...args, '--restart', '--no-sandbox']
-        : [...args, '--restart'],
-      { env, encoding: 'utf8', timeout: 45000 }
-    )
-    expect(restart.error).toBeUndefined()
-    expect(restart.status, restart.stderr).toBe(0)
-    const raw = readFileSync(resultPath, 'utf8')
     const result = fixtureResult.parse(JSON.parse(raw))
     expect(result.before.filter((cookie) => cookie.name === 'twins')).toHaveLength(3)
     expect(

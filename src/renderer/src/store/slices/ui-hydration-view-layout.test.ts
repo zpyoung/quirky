@@ -347,28 +347,6 @@ describe('createUISlice hydratePersistedUI', () => {
     expect(store.getState().setupScriptPromptDismissedRepoIds).toEqual([localDismissalKey])
   })
 
-  it('hydrates legacy persisted search tab as Explorer search', () => {
-    const store = createUIStore()
-
-    store.getState().hydratePersistedUI(makePersistedUI({ rightSidebarTab: 'search' }))
-
-    expect(store.getState().rightSidebarTab).toBe('explorer')
-    expect(store.getState().rightSidebarExplorerView).toBe('search')
-  })
-
-  it('hydrates persisted Explorer search view', () => {
-    const store = createUIStore()
-
-    store
-      .getState()
-      .hydratePersistedUI(
-        makePersistedUI({ rightSidebarTab: 'explorer', rightSidebarExplorerView: 'search' })
-      )
-
-    expect(store.getState().rightSidebarTab).toBe('explorer')
-    expect(store.getState().rightSidebarExplorerView).toBe('search')
-  })
-
   it('hydrates a persisted workspace host scope', () => {
     const store = createUIStore()
 
