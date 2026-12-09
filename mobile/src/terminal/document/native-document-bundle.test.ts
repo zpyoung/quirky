@@ -320,7 +320,8 @@ describe('the bundled native document', () => {
     // 68: desktop's contrast floor, word separators, Unicode width provider, scrollback and viewport limits.
     // 69: `surface-interaction-lifecycle` retires gestures when the pane is hidden or backgrounded.
     // 71: terminal typography and its display options stay inside the document.
-    expect(inputs).toHaveLength(71)
+    // 72: `file-link-location` validates line numbers with the leaf `positive-safe-integer`.
+    expect(inputs).toHaveLength(72)
     expect(script).not.toContain('__commonJS')
     // `__esm` wrappers are esbuild's answer to a cycle, and a cycle would make a module's top level
     // run at first import rather than where the bundle places it.

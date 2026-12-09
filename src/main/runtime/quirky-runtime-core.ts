@@ -1,7 +1,6 @@
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import type { TerminalWorkspaceLaunchScope } from './runtime-legacy-worker-terminal-recovery-types'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
-import type { RuntimeTerminalRowMetadata } from '../../shared/runtime-terminal-contracts'
 import { IMMEDIATE_KILL_REPLY_BUDGET_MS } from '../daemon/immediate-kill-reply-budget'
 import type {
   RuntimeTerminalDriverState,
@@ -86,11 +85,7 @@ export const PROVEN_ABSENT_LEAF_PTY_TTL_MS = 15_000
 
 export const TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS = 2_000
 
-export type RuntimeTerminalProjection = {
-  lines: string[]
-  draft?: string
-  tailRows?: RuntimeTerminalRowMetadata[]
-}
+export type { RuntimeTerminalProjection } from '../../shared/runtime-terminal-contracts'
 
 export function assertAgentPromptRequestActive(signal?: AbortSignal): void {
   if (signal?.aborted) {
@@ -216,8 +211,12 @@ export function createTerminalRevealWarning(handle: string, error?: unknown): st
     error instanceof Error && error.message.trim().length > 0
       ? ` Reason: ${error.message.trim()}.`
       : ''
+  const status =
+    error === undefined
+      ? 'no Quirky window was available to focus it.'
+      : `Quirky could not make it discoverable.${reason}`
   return [
-    `Terminal ${handle} is running, but Quirky could not make it discoverable.${reason}`,
+    `Terminal ${handle} is running, but ${status}`,
     `Run \`quirky terminal focus --terminal ${handle}\` to reveal and focus it.`
   ].join(' ')
 }

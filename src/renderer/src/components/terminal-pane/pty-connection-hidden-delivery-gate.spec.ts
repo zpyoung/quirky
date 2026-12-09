@@ -147,7 +147,7 @@ export function registerPtyConnectionHiddenDeliveryGateTests(): void {
         pane.terminal.options.scrollback = 50_000
 
         dataCallback('hidden output\r\n', { seq: 16, rawLength: 16 })
-        expect(setHiddenRendererPty).toHaveBeenCalledWith('pty-id', true)
+        expect(setHiddenRendererPty).toHaveBeenCalledWith('pty-id', true, true)
 
         // Why: with the skip grammar gone, gated drops latch the restore via main's out-of-band marker, not a renderer content scan.
         const { _dispatchPtyModelRestoreNeededForTest } =
@@ -300,7 +300,7 @@ export function registerPtyConnectionHiddenDeliveryGateTests(): void {
         const setHiddenRendererPty = getSetHiddenRendererPtyMock()
 
         dataCallback('hidden output\r\n')
-        expect(setHiddenRendererPty).toHaveBeenLastCalledWith('pty-id', true)
+        expect(setHiddenRendererPty).toHaveBeenLastCalledWith('pty-id', true, true)
         ;(deps.isVisibleRef as { current: boolean }).current = true
         binding.syncProcessTracking()
         expect(setHiddenRendererPty).toHaveBeenLastCalledWith('pty-id', false)
@@ -308,7 +308,7 @@ export function registerPtyConnectionHiddenDeliveryGateTests(): void {
         // Hiding again re-marks through the same lifecycle hook.
         ;(deps.isVisibleRef as { current: boolean }).current = false
         binding.syncProcessTracking()
-        expect(setHiddenRendererPty).toHaveBeenLastCalledWith('pty-id', true)
+        expect(setHiddenRendererPty).toHaveBeenLastCalledWith('pty-id', true, true)
       })
 
       it('marks hidden codex panes immediately — no startup renderer-query window remains', async () => {
@@ -327,7 +327,7 @@ export function registerPtyConnectionHiddenDeliveryGateTests(): void {
 
         // Why: Phase 6 deleted the 10s codex window — codex startups gate like any hidden pane; main answers their startup probes.
         dataCallback('startup probe output\r\n')
-        expect(setHiddenRendererPty).toHaveBeenCalledWith('pty-id', true)
+        expect(setHiddenRendererPty).toHaveBeenCalledWith('pty-id', true, true)
 
         // The fact records the subscription for gate-managed PTYs; it never answers it (#9993).
         factsHandler._dispatchTerminalSideEffectBatchForTest({
@@ -514,7 +514,7 @@ export function registerPtyConnectionHiddenDeliveryGateTests(): void {
         const setHiddenRendererPty = getSetHiddenRendererPtyMock()
 
         dataCallback('hidden output\r\n')
-        expect(setHiddenRendererPty).toHaveBeenLastCalledWith('pty-id', true)
+        expect(setHiddenRendererPty).toHaveBeenLastCalledWith('pty-id', true, true)
 
         binding.dispose()
         expect(setHiddenRendererPty).toHaveBeenLastCalledWith('pty-id', false)

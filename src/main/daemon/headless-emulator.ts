@@ -8,6 +8,7 @@ import {
   serializeWithAbsoluteCursor
 } from '../../shared/terminal-serialize-absolute-cursor'
 import { advancePartialEscapeTail } from '../../shared/terminal-partial-escape-tail'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../shared/terminal-scrollback-policy'
 import type { TerminalViewAttributes } from '../../shared/terminal-view-attributes'
 import { collectHeadlessOscLinkRanges } from './headless-osc-link-ranges'
 import { readTerminalModes, trackModifyOtherKeys } from './headless-emulator-modes'
@@ -15,6 +16,7 @@ import { buildRehydrateSequences } from './terminal-mode-rehydrate-sequences'
 import { TerminalOscCwdTitleScanner } from './terminal-osc-cwd-title-scanner'
 import { buildFrameRestoreSnapshotFields } from './terminal-frame-restore-sequences'
 import { splitTerminalSnapshotAnsi } from './terminal-snapshot-ansi-buffers'
+import { buildFreshShellAfterHistorySequence } from '../../shared/terminal-fresh-shell-viewport'
 import {
   installTerminalViewAttributeResponder,
   type TerminalViewAttributeResponder
@@ -26,9 +28,11 @@ import type { TerminalCursorContext } from '../../shared/terminal-composer-draft
 import { readTerminalCursorLineContext } from '../../shared/terminal-cursor-line-context'
 import {
   readHeadlessTerminalRows,
+  readHeadlessTerminalBottomLines,
   readHeadlessTerminalLines,
   type HeadlessTerminalRow
 } from './headless-terminal-rows'
+import { writeXtermParseBarrier } from '../../shared/xterm-parse-barrier'
 
 export type HeadlessEmulatorOptions = {
   cols: number
@@ -56,7 +60,6 @@ type TerminalWithSynchronousWrite = Terminal & {
   }
 }
 
-const DEFAULT_SCROLLBACK = 5000
 // Keep in sync with the renderer twin terminal-capability-replies.ts (main must not import renderer modules).
 const CONPTY_DA1_RESPONSE = '\x1b[?61;4c'
 
@@ -87,7 +90,7 @@ export class HeadlessEmulator {
     this.terminal = new Terminal({
       cols: opts.cols,
       rows: opts.rows,
-      scrollback: opts.scrollback ?? DEFAULT_SCROLLBACK,
+      scrollback: opts.scrollback ?? DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
       allowProposedApi: true,
       logLevel: 'off',
       // Why: parse CSI =/>/< u pushes so CSI ? u answers with the flags the hidden app pushed (renderer parity).
@@ -152,6 +155,11 @@ export class HeadlessEmulator {
     this.viewAttributeResponder?.clearColorOverrides()
   }
 
+  /** OSC 4/10/11/12 state a restore must apply; snapshots drop palette mutations. */
+  get colorState(): ReturnType<TerminalViewAttributeResponder['exportColorState']> {
+    return this.viewAttributeResponder?.exportColorState()
+  }
+
   /** Re-seeds snapshot kitty flags via the live-push parse, routed unflagged so it can never answer a query (terminal-query-authority.md). */
   applyKittyKeyboardFlags(flags: number): Promise<void> {
     if (!Number.isInteger(flags) || flags <= 0) {
@@ -183,7 +191,7 @@ export class HeadlessEmulator {
     this.oscText.scan(data)
     // Why the sentinel: xterm parses writes async, so its zero-byte callback fires in FIFO order to open the window at exactly this chunk.
     if (forwardQueryReplies) {
-      this.terminal.write('', () => {
+      writeXtermParseBarrier(this.terminal, () => {
         this.queryReplyForwardingDepth += 1
       })
     }
@@ -250,8 +258,13 @@ export class HeadlessEmulator {
     return { cols: this.terminal.cols, rows: this.terminal.rows }
   }
 
+  freshShellAfterHistorySequence(): string {
+    return buildFreshShellAfterHistorySequence(this.terminal)
+  }
+
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {
-    const modes = this.getModes()
+    const metadata = this.getSnapshotMetadata()
+    const { modes } = metadata
     // Why absolute: relative cursor restore is off by a column after a wrap-pending final row; saved-cursor rides along for DECRC.
     const serializedAnsi = serializeWithAbsoluteCursor(
       this.serializer,
@@ -270,12 +283,8 @@ export class HeadlessEmulator {
       ),
       rehydrateSequences: buildRehydrateSequences(modes),
       ...buildFrameRestoreSnapshotFields(this.serializer, this.terminal, modes),
-      cwd: this.oscText.cwd,
-      modes,
-      cols: this.terminal.cols,
-      rows: this.terminal.rows,
+      ...metadata,
       scrollbackLines: this.terminal.buffer.normal.length - this.terminal.rows,
-      lastTitle: this.oscText.lastTitle ?? undefined,
       // Why written LAST by the restorer: the next live chunk must complete this dangling sequence, not render it literally (Bug E / #7329).
       ...(this.partialEscapeTail.length > 0
         ? { pendingEscapeTailAnsi: this.partialEscapeTail }
@@ -307,6 +316,10 @@ export class HeadlessEmulator {
 
   getVisibleLines(): string[] {
     return readHeadlessTerminalLines(this.terminal)
+  }
+
+  getBottomVisibleLines(maxNonBlank: number, maxRows: number): string[] {
+    return readHeadlessTerminalBottomLines(this.terminal, maxNonBlank, maxRows)
   }
 
   getVisibleRows(): HeadlessTerminalRow[] {
@@ -363,6 +376,17 @@ export class HeadlessEmulator {
   dispose(): void {
     this.disposed = true
     this.terminal.dispose()
+  }
+
+  /** The snapshot fields that need no serialization, shared with the visible projection. */
+  getSnapshotMetadata() {
+    return {
+      cols: this.terminal.cols,
+      rows: this.terminal.rows,
+      modes: this.getModes(),
+      cwd: this.oscText.cwd,
+      lastTitle: this.oscText.lastTitle ?? undefined
+    }
   }
 
   private getModes(): TerminalModes {

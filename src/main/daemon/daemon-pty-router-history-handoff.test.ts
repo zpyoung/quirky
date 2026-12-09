@@ -25,7 +25,9 @@ function createMockSubprocess(): SubprocessHandle & {
     pause: vi.fn(),
     resume: vi.fn(),
     kill: vi.fn(() => setTimeout(() => onExit?.(0), 0)),
-    forceKill: vi.fn(() => setTimeout(() => onExit?.(137), 0)),
+    forceKill: vi.fn(() => {
+      setTimeout(() => onExit?.(137), 0)
+    }),
     signal: vi.fn(),
     onData(callback) {
       onData = callback

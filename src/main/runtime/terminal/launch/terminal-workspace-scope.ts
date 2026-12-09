@@ -200,6 +200,7 @@ export abstract class QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWork
       delete cleanBaseEnv[key]
     }
     // Pane identity (QUIRKY_PANE_KEY/TAB_ID/WORKTREE_ID, jcode dir) is stamped by the spawn step from the spawn's ids.
+    // the window stamps QUIRKY_WORKSPACE_ID (its QUIRKY_WORKTREE_ID) for every workspace kind, and agent wrappers forward it
     const env = {
       ...cleanBaseEnv,
       ...agentTeamsEnv,
@@ -211,14 +212,14 @@ export abstract class QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWork
             ensurePortBlockForWorkspaceId(this.store, scope.id, (change) =>
               this.notifyWorkspacePortBlockMirrored(change)
             )
-          ))
+          )),
+      QUIRKY_WORKSPACE_ID: scope.id
     }
     if (!scope.folderWorkspace) {
       return env
     }
     return {
       ...env,
-      QUIRKY_WORKSPACE_ID: scope.id,
       QUIRKY_PROJECT_GROUP_ID: scope.folderWorkspace.projectGroupId,
       QUIRKY_WORKSPACE_ROOT: scope.folderWorkspace.folderPath
     }

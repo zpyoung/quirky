@@ -45,6 +45,7 @@ vi.mock('@/lib/floating-workspace-terminal-actions', () => ({
   createFloatingWorkspaceTerminalTab: vi.fn(),
   handleEmptyFloatingWorkspacePanelCloseShortcut: () => false,
   isEventTargetInsideFloatingWorkspacePanel: () => mocks.targetInsideFloatingPanel,
+  isFloatingWorkspaceKeyTarget: () => mocks.targetInsideFloatingPanel || mocks.floatingFocused,
   isFloatingWorkspacePanelFocused: () => mocks.floatingFocused,
   switchFloatingWorkspaceTab: vi.fn()
 }))
@@ -323,6 +324,7 @@ describe('tab.close uses the unified active tab', () => {
     tab.viewMode = 'chat'
     close()
     expect(mocks.closeTerminalTab).toHaveBeenCalledWith(tab.entityId, {
+      reason: 'user',
       onClosed: expect.any(Function)
     })
   })

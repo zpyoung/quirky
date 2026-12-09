@@ -1,4 +1,5 @@
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
+import { takeHistoryRecoveryFreeze } from './daemon-history-recovery-freeze'
 import type { ColdRestorePayload } from './cold-restore-payload-cache'
 import type { DaemonAuditObservation } from './daemon-audit-classifier'
 import {
@@ -100,6 +101,37 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
     scrollbackRows?: number
   ): Promise<NonNullable<GetSnapshotResult['snapshot']>>
 
+  protected recoverCachedColdRestore(
+    sessionId: string,
+    result: CreateOrAttachResult,
+    historyRecovery: HistoryRecoveryContext
+  ) {
+    const cached = this.coldRestoreCache.resolveSpawn(
+      sessionId,
+      result,
+      this.sleepRestoreSessionIds.delete(sessionId)
+    )
+    if (!cached) {
+      return null
+    }
+    // wake lands here too; sleep dropped active tracking and the history writer, so re-register both
+    this.activeSessionIds.add(sessionId)
+    if (this.historyManager && !historyRecovery.identityChanged) {
+      const recoveryFreeze = takeHistoryRecoveryFreeze(historyRecovery, sessionId)
+      if (historyRecovery.unreadableSessionId === sessionId) {
+        this.historyManager.suspendSession(sessionId, recoveryFreeze)
+      } else {
+        this.historyManager.reopenSession(sessionId, recoveryFreeze)
+        if (result.isNew) {
+          // commit the replacement's full screen before appending incremental output
+          this.sessionsNeedingFullCheckpoint.add(sessionId)
+          this.lastFullCheckpointAt.delete(sessionId)
+        }
+      }
+    }
+    return cached
+  }
+
   protected async createOrAttachSpawn(
     context: DaemonPtySpawnContext,
     historySeedSegments: readonly string[] | null
@@ -135,6 +167,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
           : {}),
         ...(historySeed ? { historySeed } : {}),
         ...(historySeedTransferId ? { historySeedTransferId } : {}),
+        ...(historySeed || historySeedTransferId ? { historySeedAfterContent: true } : {}),
         ...(this.supportsStartupIngress && !context.attachOnly && opts.startupIngress
           ? { startupIngress: opts.startupIngress }
           : {}),

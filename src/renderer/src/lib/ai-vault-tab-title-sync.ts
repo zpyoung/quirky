@@ -7,6 +7,7 @@ import {
   collectAiVaultTitleRequests,
   type AiVaultTitleRequest
 } from './ai-vault-tab-title-requests'
+import { isKnownHarnessInjectedUserTurnText } from '../../../shared/harness-injected-user-turns'
 import { settleAiVaultTitleRequestBatches } from './ai-vault-tab-title-batches'
 import { aiVaultTitleSyncInputsChanged } from './ai-vault-tab-title-sync-inputs'
 
@@ -15,6 +16,10 @@ const LIVE_TITLE_REFRESH_MS = 5 * 60_000
 
 function requestIdentity(request: AiVaultTitleRequest): string {
   return `${request.executionHostId}\0${request.agent}\0${request.providerSession.id}`
+}
+
+function isClaudeHarnessTitle(title: { agent: string; title: string }): boolean {
+  return title.agent === 'claude' && isKnownHarnessInjectedUserTurnText(title.title)
 }
 
 type SyncDependencies = {
@@ -72,6 +77,7 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
   let cancelScheduled: (() => void) | null = null
   let stopped = false
   let writing = false
+  const clearedHarnessTitleTabs = new Set<string>()
 
   const writeTitle = (request: AiVaultTitleRequest, title: string | null): void => {
     writing = true
@@ -104,7 +110,8 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
     }
     const titleByIdentity = new Map<string, string>()
     for (const title of result.titles) {
-      if (title.title.trim()) {
+      // older hosts still name Claude sessions with harness markup such as /clear's command caveat
+      if (title.title.trim() && !isClaudeHarnessTitle(title)) {
         titleByIdentity.set(
           `${first.executionHostId}\0${title.agent}\0${title.sessionId}`,
           title.title.trim()
@@ -151,10 +158,18 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
       const stored = tabsById.get(request.tabId)?.aiVaultTitle
       const identityMatches =
         stored?.agent === request.agent && stored.sessionId === request.providerSession.id
-      if (stored && !identityMatches) {
+      // drop a harness-markup title saved from an older host once per tab, and re-ask
+      const savedHarnessTitle =
+        identityMatches &&
+        !clearedHarnessTitleTabs.has(request.tabId) &&
+        isClaudeHarnessTitle(stored)
+      if (savedHarnessTitle) {
+        clearedHarnessTitleTabs.add(request.tabId)
+      }
+      if (stored && (!identityMatches || savedHarnessTitle)) {
         writeTitle(request, null)
       }
-      return request.refresh || !identityMatches || !stored?.title.trim()
+      return request.refresh || !identityMatches || savedHarnessTitle || !stored?.title.trim()
     })
 
     if (requestsToScan.length > 0) {

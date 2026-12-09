@@ -232,13 +232,6 @@ export abstract class QuirkyRuntimeWithSerializeAgentPromptSubmission extends Qu
     void this.ptyForegroundAgent.refresh(ptyId)
   }
 
-  protected getPendingForegroundAgentRefreshForTitle(
-    ptyId: string,
-    titleObservedAt: number
-  ): Promise<boolean> | undefined {
-    return this.ptyForegroundAgent.getPending(ptyId, titleObservedAt)
-  }
-
   protected delayPtyBackedMobileSnapshotForForegroundAgent(
     ptyId: string,
     titleObservedAt: number,

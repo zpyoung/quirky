@@ -218,7 +218,8 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                     sourceLeafId: splitFromLeafId,
                     sourcePtyId,
                     newLeafId: leafId,
-                    ptyId
+                    ptyId,
+                    ...(shouldActivate ? {} : { activate: false })
                   }
                 })
               )

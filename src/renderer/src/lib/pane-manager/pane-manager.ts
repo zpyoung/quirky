@@ -22,7 +22,6 @@ import { setInlineImagesEnabled } from './pane-inline-images'
 import { fitAllPanesInternal } from './pane-tree-ops'
 import { collectPublicPanes, toPublicPane } from './pane-public-view'
 import { applyTerminalGpuAcceleration } from './pane-terminal-gpu-acceleration'
-import { rebuildAttachedWebgl } from './pane-webgl-reattach'
 import {
   markPaneComplexScriptOutput,
   clearPaneWebglTextureAtlases,
@@ -33,7 +32,11 @@ import {
   suspendPaneRendering
 } from './pane-rendering-control'
 import type { TerminalLeafId } from '../../../../shared/stable-pane-id'
-import { registerLivePaneManager, unregisterLivePaneManager } from './pane-manager-registry'
+import {
+  notePaneManagerVisibility,
+  registerLivePaneManager,
+  unregisterLivePaneManager
+} from './pane-manager-registry'
 import { releaseHiddenWebglRetention } from './terminal-webgl-hidden-retention'
 import { schedulePaneRevealPresent, schedulePaneRevealRepaint } from './pane-reveal-repaint'
 import { PaneIdentityRegistry } from './pane-identity-registry'
@@ -279,10 +282,6 @@ export class PaneManager {
     markPaneComplexScriptOutput(this.panes, paneId)
   }
 
-  rebuildPaneWebgl(paneId: number): void {
-    this.withPane(paneId, rebuildAttachedWebgl)
-  }
-
   resetWebglTextureAtlases(): void {
     resetPaneWebglTextureAtlases(this.panes.values())
   }
@@ -291,12 +290,26 @@ export class PaneManager {
     clearPaneWebglTextureAtlases(this.panes.values())
   }
 
-  presentForcedViewports(): void {
+  presentViewports(): void {
     presentPaneViewports(this.panes.values())
+  }
+
+  forEachInternalPane(visit: (pane: ManagedPaneInternal) => boolean | void): boolean {
+    for (const pane of this.panes.values()) {
+      if (visit(pane) === true) {
+        return true
+      }
+    }
+    return false
   }
 
   setAtlasRecoveryVisible(visible: boolean): void {
     this.atlasRecoveryVisible = visible
+    notePaneManagerVisibility(this)
+  }
+
+  containsElement(element: Element): boolean {
+    return this.root.contains(element)
   }
 
   isVisibleForAtlasRecovery(): boolean {

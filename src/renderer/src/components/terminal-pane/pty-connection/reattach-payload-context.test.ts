@@ -89,9 +89,9 @@ describe('reattach payload context', () => {
       applyColdRestoreAgentResumeStartup,
       schedulePendingStartupCommandDelivery,
       showSessionRestoredBanner: vi.fn(),
-      clearSleepingRecordAfterColdRestoreSpawn: vi.fn(),
+      keepResumeRecordAfterColdRestoreSpawn: vi.fn(),
       consumeRestoredViewportBlankingMarker: vi.fn(),
-      writeFreshShellViewportBlanking: vi.fn()
+      writeFreshShellViewport: vi.fn()
     })
     const context: ReattachPayloadContext = {
       ...createContext('', 1),

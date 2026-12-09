@@ -1,3 +1,4 @@
+import { daemonDiedRespawnMessage } from './daemon-exit-record'
 import {
   rebindLocalProviderListeners,
   unbindLocalProviderListeners
@@ -131,7 +132,7 @@ async function runRestartDaemon(
     historyPath: getHistoryDir(),
     respawn: async (reason: DaemonRespawnReason) => {
       if (reason === 'daemon_died') {
-        console.warn('[daemon] Daemon process died — respawning')
+        console.warn(daemonDiedRespawnMessage())
       }
       currentSpawner.resetHandle()
       await currentSpawner.ensureRunning()

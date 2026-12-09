@@ -499,7 +499,7 @@ export { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
 export { appendNormalizedToMultilineTailBufferUnwindowed } from './terminal-tail-redraw-buffer'
 export { buildPreview } from './terminal-tail-state'
 export { buildRestoredTerminalTailSeed } from './terminal-tail-restore-seed'
-export { projectTerminalTailLines } from './quirky-runtime-terminal-projection'
+export { projectTerminalTailLines } from '../daemon/terminal-screen-projection'
 export { resolveWorktreeScanCacheTtlMs } from './runtime-worktree-scan-cache'
 export type {
   RuntimeWorktreeLifecycleEvent,

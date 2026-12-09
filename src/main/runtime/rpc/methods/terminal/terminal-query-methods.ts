@@ -29,7 +29,8 @@ export const TERMINAL_QUERY_METHODS = [
       return runtime.listTerminals(params.worktree, params.limit, {
         handles: params.handles,
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
-        includeVisualLayouts: params.includeVisualLayouts
+        includeVisualLayouts: params.includeVisualLayouts,
+        alternateScreenGridPreviews: true
       })
     }
   }),
