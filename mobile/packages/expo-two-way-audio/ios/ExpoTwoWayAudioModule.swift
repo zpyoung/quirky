@@ -140,43 +140,12 @@ public class ExpoTwoWayAudioModule: Module {
             )
         }
 
-        AsyncFunction("speechAvailability") { (locale: String) async -> [String: Any] in
-            guard #available(iOS 26.0, *) else {
-                return ["status": "unsupported", "locale": NSNull()]
-            }
-            return await OnDeviceSpeechController.availability(locale: locale)
-        }
-
-        AsyncFunction("speechDownload") { (locale: String) async -> Bool in
-            guard #available(iOS 26.0, *), let speech = self.onDeviceSpeech() else {
-                return false
-            }
-            return await speech.download(locale: locale)
-        }
-
-        AsyncFunction("speechStart") { (locale: String, sampleRate: Double) async -> [String: Any] in
-            guard #available(iOS 26.0, *), let speech = self.onDeviceSpeech() else {
-                return ["started": false, "reason": "unsupported"]
-            }
-            return await speech.start(locale: locale, sampleRate: sampleRate)
-        }
-
-        Function("speechFeed") { (pcm: Data) in
-            guard #available(iOS 26.0, *) else { return }
-            self.onDeviceSpeech()?.feed(pcm)
-        }
-
-        AsyncFunction("speechFinish") { () async throws -> String in
-            guard #available(iOS 26.0, *), let speech = self.onDeviceSpeech() else {
-                throw Exception(name: "OnDeviceSpeechException", description: "On-device speech needs iOS 26")
-            }
-            return try await speech.finish()
-        }
-
-        Function("speechCancel") {
-            guard #available(iOS 26.0, *) else { return }
-            self.onDeviceSpeech()?.cancel()
-        }
+        AsyncFunction("speechAvailability", self.speechAvailability)
+        AsyncFunction("speechDownload", self.downloadSpeech)
+        AsyncFunction("speechStart", self.startSpeech)
+        Function("speechFeed", self.feedSpeech)
+        AsyncFunction("speechFinish", self.finishSpeech)
+        Function("speechCancel", self.cancelSpeech)
 
         Events([
             ON_MIC_DATA_EVENT_NAME,
@@ -187,6 +156,44 @@ public class ExpoTwoWayAudioModule: Module {
             ON_SPEECH_ERROR_EVENT_NAME,
             ON_SPEECH_DOWNLOAD_PROGRESS_EVENT_NAME,
         ])
+    }
+
+    private func speechAvailability(_ locale: String) async -> [String: Any] {
+        guard #available(iOS 26.0, *) else {
+            return ["status": "unsupported", "locale": NSNull()]
+        }
+        return await OnDeviceSpeechController.availability(locale: locale)
+    }
+
+    private func downloadSpeech(_ locale: String) async -> Bool {
+        guard #available(iOS 26.0, *), let speech = onDeviceSpeech() else {
+            return false
+        }
+        return await speech.download(locale: locale)
+    }
+
+    private func startSpeech(_ locale: String, _ sampleRate: Double) async -> [String: Any] {
+        guard #available(iOS 26.0, *), let speech = onDeviceSpeech() else {
+            return ["started": false, "reason": "unsupported"]
+        }
+        return await speech.start(locale: locale, sampleRate: sampleRate)
+    }
+
+    private func feedSpeech(_ pcm: Data) {
+        guard #available(iOS 26.0, *) else { return }
+        onDeviceSpeech()?.feed(pcm)
+    }
+
+    private func finishSpeech() async throws -> String {
+        guard #available(iOS 26.0, *), let speech = onDeviceSpeech() else {
+            throw Exception(name: "OnDeviceSpeechException", description: "On-device speech needs iOS 26")
+        }
+        return try await speech.finish()
+    }
+
+    private func cancelSpeech() {
+        guard #available(iOS 26.0, *) else { return }
+        onDeviceSpeech()?.cancel()
     }
 
     @available(iOS 26.0, *)
