@@ -15,8 +15,9 @@ import {
   useLinkBubble
 } from './useLinkBubble'
 
-vi.mock('@/i18n/use-translate', () => ({
-  useTranslate: () => (_key: string, fallback: string) => fallback
+vi.mock('@/i18n/i18n', () => ({
+  i18n: { language: 'en' },
+  translate: (_key: string, fallback: string) => fallback
 }))
 
 describe('useLinkBubble hover and targetRange actions', () => {
