@@ -230,7 +230,12 @@ describe('browserManager', () => {
       expect(lastUserAgentOverride(debuggerSendCommand)).toBeUndefined()
       expect(presentedUserAgent()).toBe(GUEST_CLEAN_UA)
 
-      didStartNavigation(null, 'https://accounts.google.com/v3/signin/identifier', false, true)
+      didStartNavigation(
+        { initiator: null },
+        'https://accounts.google.com/v3/signin/identifier',
+        false,
+        true
+      )
       await flushViewportOps()
       expect(presentedUserAgent()).toBe(googleAuthUserAgent())
 
@@ -289,7 +294,12 @@ describe('browserManager', () => {
       await flushViewportOps()
 
       // The tab navigates to the auth host while the preset is still awaiting its first command.
-      didStartNavigation(null, 'https://accounts.google.com/v3/signin/identifier', false, true)
+      didStartNavigation(
+        { initiator: null },
+        'https://accounts.google.com/v3/signin/identifier',
+        false,
+        true
+      )
       releaseMetrics()
       await presetDone
       await flushViewportOps()
@@ -347,7 +357,7 @@ describe('browserManager', () => {
       })
       await flushViewportOps()
 
-      didStartNavigation(null, 'https://example.com/', false, true)
+      didStartNavigation({ initiator: null }, 'https://example.com/', false, true)
       releaseMetrics()
       await presetDone
       await flushViewportOps()
@@ -396,7 +406,7 @@ describe('browserManager', () => {
 
       // An aborted navigation to the auth host must not leave that host standing as the tab's
       // identity: the tab never went there, so a later preset must resolve the committed URL.
-      didStartNavigation(null, 'https://accounts.google.com/', false, true)
+      didStartNavigation({ initiator: null }, 'https://accounts.google.com/', false, true)
       didFailLoad(null, -3, 'Aborted', 'https://accounts.google.com/', true)
       await flushViewportOps()
 
@@ -411,7 +421,7 @@ describe('browserManager', () => {
       expect(lastUserAgentOverride(debuggerSendCommand)?.userAgent).toContain('iPhone')
 
       // Same after a successful commit: the committed URL takes over from the pending target.
-      didStartNavigation(null, 'https://accounts.google.com/signin', false, true)
+      didStartNavigation({ initiator: null }, 'https://accounts.google.com/signin', false, true)
       commitNavigationTo('https://accounts.google.com/signin')
       didNavigate(null, 'https://accounts.google.com/signin')
       await flushViewportOps()
@@ -465,9 +475,9 @@ describe('browserManager', () => {
         deviceScaleFactor: 1,
         mobile: false
       })
-      didStartNavigation(null, 'https://example.com/start', false, true)
+      didStartNavigation({ initiator: null }, 'https://example.com/start', false, true)
       willRedirect({ preventDefault: vi.fn() }, 'https://accounts.google.com/same', false, true)
-      didStartNavigation(null, 'https://accounts.google.com/same', false, true)
+      didStartNavigation({ initiator: null }, 'https://accounts.google.com/same', false, true)
       await flushViewportOps()
       expect(presentedUserAgent()).toBe(googleAuthUserAgent())
 
@@ -520,7 +530,7 @@ describe('browserManager', () => {
         deviceScaleFactor: 1,
         mobile: false
       })
-      didStartNavigation(null, 'https://example.com/start', false, true)
+      didStartNavigation({ initiator: null }, 'https://example.com/start', false, true)
       willRedirect(
         { preventDefault: vi.fn() },
         'https://accounts.google.com/redirected',
@@ -566,7 +576,7 @@ describe('browserManager', () => {
       ) => void
 
       await browserManager.setViewportOverride('tab-clear-on-auth', MOBILE_VIEWPORT_OVERRIDE)
-      didStartNavigation(null, 'https://example.com/start', false, true)
+      didStartNavigation({ initiator: null }, 'https://example.com/start', false, true)
       willRedirect({ preventDefault: vi.fn() }, 'https://accounts.google.com/', false, true)
       await flushViewportOps()
 
@@ -617,7 +627,7 @@ describe('browserManager', () => {
       willRedirect({ preventDefault: vi.fn() }, 'https://accounts.google.com/', false, true)
       await flushViewportOps()
       debuggerSendCommand.mockClear()
-      didStartNavigation(null, 'https://example.com/', false, true)
+      didStartNavigation({ initiator: null }, 'https://example.com/', false, true)
       await flushViewportOps()
 
       expect(presentedUserAgent()).toBe(GUEST_CLEAN_UA)
@@ -659,7 +669,7 @@ describe('browserManager', () => {
         MOBILE_VIEWPORT_OVERRIDE
       )
       await flushViewportOps()
-      didStartNavigation(null, 'https://accounts.google.com/', false, true)
+      didStartNavigation({ initiator: null }, 'https://accounts.google.com/', false, true)
       await flushViewportOps()
 
       // The navigation's write is issued after the held mobile write, so it wins however they settle.
@@ -700,7 +710,7 @@ describe('browserManager', () => {
       await flushViewportOps()
 
       debuggerSendCommand.mockClear()
-      didStartNavigation(null, 'https://accounts.google.com/', false, true)
+      didStartNavigation({ initiator: null }, 'https://accounts.google.com/', false, true)
       await flushViewportOps()
       expect(debuggerSendCommand).not.toHaveBeenCalledWith(
         'Emulation.setUserAgentOverride',
@@ -750,7 +760,12 @@ describe('browserManager', () => {
       // The override is still standing on the target, so navigation must still be able to correct it.
       debuggerSendCommand.mockImplementation(() => Promise.resolve(undefined))
       debuggerSendCommand.mockClear()
-      didStartNavigation(null, 'https://accounts.google.com/v3/signin/identifier', false, true)
+      didStartNavigation(
+        { initiator: null },
+        'https://accounts.google.com/v3/signin/identifier',
+        false,
+        true
+      )
       await flushViewportOps()
       expect(debuggerSendCommand).toHaveBeenCalledWith('Emulation.setUserAgentOverride', {
         userAgent: ''
@@ -771,7 +786,7 @@ describe('browserManager', () => {
         ([event]) => event === 'did-start-navigation'
       )?.[1] as (event: unknown, url: string, isInPlace: boolean, isMainFrame: boolean) => void
 
-      didStartNavigation(null, 'https://accounts.google.com/', false, true)
+      didStartNavigation({ initiator: null }, 'https://accounts.google.com/', false, true)
       await flushViewportOps()
       expect(debuggerSendCommand).not.toHaveBeenCalledWith(
         'Emulation.setUserAgentOverride',
@@ -796,7 +811,7 @@ describe('browserManager', () => {
       await browserManager.setViewportOverride('tab-cleared-preset', null)
 
       debuggerSendCommand.mockClear()
-      didStartNavigation(null, 'https://accounts.google.com/', false, true)
+      didStartNavigation({ initiator: null }, 'https://accounts.google.com/', false, true)
       await flushViewportOps()
       expect(debuggerSendCommand).not.toHaveBeenCalledWith(
         'Emulation.setUserAgentOverride',

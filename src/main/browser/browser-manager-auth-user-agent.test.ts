@@ -46,10 +46,7 @@ vi.mock('./browser-process-user-agent', async (importOriginal) => ({
   getBrowserProcessUserAgentIdentity: () => ({
     mode: browserMocks.processUserAgentMode,
     userAgent: browserMocks.processUserAgent,
-    electronUserAgent:
-      browserMocks.processUserAgentMode === 'native'
-        ? browserMocks.processUserAgent
-        : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) quirky/1.0.0 Chrome/134.0.0.0 Electron/30.0.0 Safari/537.36'
+    electronUserAgent: NATIVE_UA
   })
 }))
 
@@ -64,7 +61,8 @@ import {
 import {
   createViewportGuestFactory,
   flushViewportOps,
-  GUEST_CLEAN_UA
+  GUEST_CLEAN_UA,
+  GUEST_ELECTRON_UA
 } from './browser-manager-viewport-test-fixtures'
 
 const {
@@ -76,6 +74,7 @@ const {
   webContentsFromIdMock
 } = browserMocks
 const makeViewportGuest = createViewportGuestFactory(browserMocks)
+const NATIVE_UA = GUEST_ELECTRON_UA.replace(' quirky/1.0.0', '')
 
 describe('browserManager', () => {
   beforeEach(() => {
@@ -128,13 +127,18 @@ describe('browserManager', () => {
     )?.[1] as (event: unknown, url: string, isInPlace: boolean, isMainFrame: boolean) => void
     setUserAgent.mockClear()
 
-    didStartNavigation(null, 'https://accounts.google.com/v3/signin/identifier', false, true)
+    didStartNavigation(
+      { initiator: null },
+      'https://accounts.google.com/v3/signin/identifier',
+      false,
+      true
+    )
     expect(setUserAgent).toHaveBeenLastCalledWith(googleAuthUserAgent())
 
     // A redirect off the auth host must derive the CDP write from the session UA, not the stale
     // Auth WebContents UA installed by the direct navigation.
     sendCommand.mockClear()
-    willRedirect(null, 'https://myaccount.google.com/', false, true)
+    willRedirect({ initiator: null }, 'https://myaccount.google.com/', false, true)
     const uaOverrideIndex = sendCommand.mock.calls.findIndex(
       ([method]) => method === 'Emulation.setUserAgentOverride'
     )
@@ -148,7 +152,7 @@ describe('browserManager', () => {
     // restores the process identity there and drops the CDP override that stood in for it.
     setUserAgent.mockClear()
     sendCommand.mockClear()
-    didStartNavigation(null, 'https://example.com/', false, true)
+    didStartNavigation({ initiator: null }, 'https://example.com/', false, true)
     expect(setUserAgent).toHaveBeenCalledOnce()
     expect(setUserAgent).toHaveBeenLastCalledWith(guestBaseUserAgent)
     expect(sendCommand).toHaveBeenCalledWith('Emulation.setUserAgentOverride', { userAgent: '' })
@@ -157,13 +161,14 @@ describe('browserManager', () => {
     // A navigation that doesn't change the required UA must not thrash either layer.
     setUserAgent.mockClear()
     sendCommand.mockClear()
-    didStartNavigation(null, 'https://example.org/', false, true)
+    didStartNavigation({ initiator: null }, 'https://example.org/', false, true)
     expect(setUserAgent).not.toHaveBeenCalled()
     expect(sendCommand).not.toHaveBeenCalled()
   })
 
   it('leaves the UA untouched on Google auth hosts in native process mode', () => {
     browserMocks.processUserAgentMode = 'native'
+    browserMocks.processUserAgent = NATIVE_UA
     const setUserAgent = vi.fn()
     const guest = {
       id: 409,
@@ -177,9 +182,9 @@ describe('browserManager', () => {
       off: guestOffMock,
       openDevTools: guestOpenDevToolsMock,
       getURL: vi.fn(() => 'https://accounts.google.com/'),
-      getUserAgent: vi.fn(() => guestBaseUserAgent),
+      getUserAgent: vi.fn(() => NATIVE_UA),
       setUserAgent,
-      session: { getUserAgent: vi.fn(() => guestBaseUserAgent) }
+      session: { getUserAgent: vi.fn(() => NATIVE_UA) }
     }
     webContentsFromIdMock.mockReturnValue(guest)
 
@@ -194,7 +199,12 @@ describe('browserManager', () => {
     )?.[1] as (event: unknown, url: string, isInPlace: boolean, isMainFrame: boolean) => void
     setUserAgent.mockClear()
 
-    didStartNavigation(null, 'https://accounts.google.com/v3/signin/identifier', false, true)
+    didStartNavigation(
+      { initiator: null },
+      'https://accounts.google.com/v3/signin/identifier',
+      false,
+      true
+    )
     expect(setUserAgent).not.toHaveBeenCalled()
   })
 
@@ -300,9 +310,9 @@ describe('browserManager', () => {
       ([event]) => event === 'did-start-navigation'
     )?.[1] as (event: unknown, url: string, isInPlace: boolean, isMainFrame: boolean) => void
     rejectNextUserAgentOverride = true
-    didStartNavigation(null, 'https://example.com/', false, true)
+    didStartNavigation({ initiator: null }, 'https://example.com/', false, true)
     await expect(sendCommand.mock.results.at(-1)?.value).rejects.toThrow('debugger detached')
-    didStartNavigation(null, 'https://example.com/', false, true)
+    didStartNavigation({ initiator: null }, 'https://example.com/', false, true)
 
     expect(guest.setUserAgent).not.toHaveBeenCalled()
     expect(sendCommand.mock.calls).toEqual([
@@ -320,7 +330,7 @@ describe('browserManager', () => {
       true
     )
     const olderHeldWrite = sendCommand.mock.results.at(-1)?.value as Promise<void>
-    didStartNavigation(null, 'https://example.com/', false, true)
+    didStartNavigation({ initiator: null }, 'https://example.com/', false, true)
     await expect(sendCommand.mock.results.at(-1)?.value).resolves.toBeUndefined()
 
     sendCommand.mockClear()
@@ -347,13 +357,13 @@ describe('browserManager', () => {
     )
     const heldWrite = sendCommand.mock.results.at(-1)?.value as Promise<void>
     rejectNextUserAgentOverride = true
-    didStartNavigation(null, 'https://example.com/', false, true)
+    didStartNavigation({ initiator: null }, 'https://example.com/', false, true)
     await expect(sendCommand.mock.results.at(-1)?.value).rejects.toThrow('debugger detached')
     releaseHeldUserAgentOverride()
     await heldWrite
 
     sendCommand.mockClear()
-    didStartNavigation(null, 'https://example.com/', false, true)
+    didStartNavigation({ initiator: null }, 'https://example.com/', false, true)
     expect(sendCommand).toHaveBeenCalledWith('Emulation.setUserAgentOverride', { userAgent: '' })
     browserManager.unregisterGuest('browser-redirect-ua')
   })
@@ -437,7 +447,12 @@ describe('browserManager', () => {
       ([event]) => event === 'did-start-navigation'
     )?.[1] as (event: unknown, url: string, isInPlace: boolean, isMainFrame: boolean) => void
 
-    didStartNavigation(null, 'https://accounts.google.com/v3/signin/identifier', false, true)
+    didStartNavigation(
+      { initiator: null },
+      'https://accounts.google.com/v3/signin/identifier',
+      false,
+      true
+    )
 
     expect(guest.setUserAgent).toHaveBeenLastCalledWith(googleAuthUserAgent())
     expect(guest.debugger.sendCommand).not.toHaveBeenCalledWith(
@@ -476,7 +491,12 @@ describe('browserManager', () => {
       ([event]) => event === 'will-redirect'
     )?.[1] as (event: unknown, url: string, isInPlace: boolean, isMainFrame: boolean) => void
 
-    didStartNavigation(null, 'https://accounts.google.com/v3/signin/identifier', false, true)
+    didStartNavigation(
+      { initiator: null },
+      'https://accounts.google.com/v3/signin/identifier',
+      false,
+      true
+    )
     await flushViewportOps()
     expect((guest.getUserAgent as () => string)()).toBe(googleAuthUserAgent())
 
@@ -489,7 +509,7 @@ describe('browserManager', () => {
     expect(presentedUserAgent()).toBe(GUEST_CLEAN_UA)
 
     debuggerSendCommand.mockClear()
-    didStartNavigation(null, 'https://github.com/', false, true)
+    didStartNavigation({ initiator: null }, 'https://github.com/', false, true)
     await flushViewportOps()
     expect(debuggerSendCommand).toHaveBeenLastCalledWith('Emulation.setUserAgentOverride', {
       userAgent: ''

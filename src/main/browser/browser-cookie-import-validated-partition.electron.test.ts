@@ -1,12 +1,12 @@
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { build as buildVite } from 'vite'
+import {
+  buildBrowserCookieFixture,
+  runBrowserCookieFixture
+} from './browser-cookie-electron-fixture'
 
-const electronBinary = createRequire(import.meta.url)('electron') as string
 const fixtureRoots: string[] = []
 
 afterAll(() => {
@@ -102,7 +102,6 @@ function buildFixtureMain(bundlePath: string, resultPath: string, cookieFilePath
   return `
 const { app, BrowserWindow, session } = require('electron')
 const { writeFileSync } = require('node:fs')
-const { importCookiesFromFile } = require(${JSON.stringify(bundlePath)})
 const resultPath = ${JSON.stringify(resultPath)}
 let currentStep = 'starting'
 const mark = (step) => {
@@ -115,8 +114,10 @@ async function run() {
     writeFileSync(resultPath, JSON.stringify({ step: 'timed out after ' + currentStep }))
     app.exit(1)
   }, 30000)
+  mark('starting')
   await app.whenReady()
   mark('ready')
+  const { importCookiesFromFile } = require(${JSON.stringify(bundlePath)})
   const partition = 'persist:validated-partition-cookie-test'
   const window = new BrowserWindow({ show: false, webPreferences: { partition } })
   mark('window created')
@@ -172,64 +173,15 @@ async function runFixture(): Promise<FixtureResult> {
   const root = mkdtempSync(join(tmpdir(), 'quirky-validated-partition-'))
   fixtureRoots.push(root)
   const bundlePath = join(root, 'cookie-import-validated.cjs')
-  const bundleEntryPath = join(root, 'cookie-import-validated.ts')
   const resultPath = join(root, 'result.json')
   const fixturePath = join(root, 'main.cjs')
   const cookieFilePath = join(root, 'cookies.json')
   writeFileSync(cookieFilePath, JSON.stringify(SOURCE_COOKIES))
-  writeFileSync(
-    bundleEntryPath,
-    `export { importCookiesFromFile } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-cookie-import.ts'))}`
-  )
-  await buildVite({
-    configFile: false,
-    logLevel: 'silent',
-    build: {
-      emptyOutDir: false,
-      lib: {
-        entry: bundleEntryPath,
-        formats: ['cjs'],
-        fileName: () => 'cookie-import-validated.cjs'
-      },
-      outDir: root,
-      target: 'node20',
-      rollupOptions: { external: ['electron', /^node:/] }
-    }
-  })
+  await buildBrowserCookieFixture(bundlePath)
   writeFileSync(fixturePath, buildFixtureMain(bundlePath, resultPath, cookieFilePath))
-  const { ELECTRON_RUN_AS_NODE: _electronRunAsNode, ...env } = process.env
-  const home = join(root, 'home')
-  mkdirSync(home, { recursive: true })
-  const isolatedEnv = {
-    ...env,
-    QUIRKY_BACKGROUND_LAUNCH: '1',
-    HOME: home,
-    USERPROFILE: home,
-    XDG_CONFIG_HOME: join(home, 'config'),
-    XDG_DATA_HOME: join(home, 'data'),
-    XDG_CACHE_HOME: join(home, 'cache'),
-    XDG_STATE_HOME: join(home, 'state'),
-    CLAUDE_CONFIG_DIR: join(home, 'claude'),
-    CODEX_HOME: join(home, 'codex'),
-    QUIRKY_E2E_HOME_DIR: home,
-    QUIRKY_E2E_USER_DATA_DIR: join(root, 'profile'),
-    QUIRKY_DISABLE_MACOS_LOGIN_SHELL: '1'
-  }
-  const electronArgs = [
-    fixturePath,
-    `--user-data-dir=${join(root, 'profile')}`,
-    '--password-store=basic',
-    '--use-mock-keychain'
-  ]
-  const executable = process.platform === 'linux' ? 'xvfb-run' : electronBinary
-  const args =
-    process.platform === 'linux'
-      ? ['--auto-servernum', electronBinary, ...electronArgs, '--no-sandbox']
-      : electronArgs
-  const run = spawnSync(executable, args, { encoding: 'utf8', env: isolatedEnv, timeout: 90_000 })
-  const fixtureResult = existsSync(resultPath) ? readFileSync(resultPath, 'utf8') : 'no result'
-  expect(run.error).toBeUndefined()
-  expect(run.status, `${fixtureResult}\n${run.stdout}\n${run.stderr}`).toBe(0)
+  const fixtureResult = await runBrowserCookieFixture(fixturePath, resultPath, {
+    timeoutMs: 90_000
+  })
   return JSON.parse(fixtureResult) as FixtureResult
 }
 
@@ -237,7 +189,7 @@ describe('merge-only file import cookie fidelity', () => {
   it('preserves working sessions on rejection, source host scope, and CHIPS identity', async () => {
     const result = await runFixture()
 
-    // Non-vacuity breadcrumbs: the fixture reached the import and the jar was empty before it.
+    // The live jar contained working cookies before the merge.
     expect(result.step).toBe('import finished')
     expect(result.beforeCookieCount).toBe(3)
     expect(result.importResult.ok).toBe(true)

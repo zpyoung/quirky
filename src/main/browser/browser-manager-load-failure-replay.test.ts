@@ -189,7 +189,7 @@ describe('browserManager', () => {
     )?.[1] as
       | ((event: unknown, url: string, isInPlace: boolean, isMainFrame: boolean) => void)
       | undefined
-    didStartNavigationHandler?.(null, 'http://localhost:3000/retry', false, true)
+    didStartNavigationHandler?.({ initiator: null }, 'http://localhost:3000/retry', false, true)
     expect(browserManager.getBrowserPageLoadError('browser-1')).toBeNull()
   })
 
@@ -231,7 +231,7 @@ describe('browserManager', () => {
     )?.[1] as (event: unknown, url: string, isInPlace: boolean, isMainFrame: boolean) => void
 
     didFailLoad(null, -202, 'Certificate authority invalid', 'https://localhost:3443/', true)
-    didStartNavigation(null, 'https://example.com/', false, true)
+    didStartNavigation({ initiator: null }, 'https://example.com/', false, true)
     expect(
       browserManager.registerGuest({
         browserPageId: 'browser-late-registration',
@@ -284,10 +284,10 @@ describe('browserManager', () => {
       rendererWebContentsId
     })
     didFailLoad(null, -202, 'Certificate authority invalid', 'https://localhost:3443/', true)
-    didStartNavigation(null, 'chrome-error://chromewebdata/', false, true)
+    didStartNavigation({ initiator: null }, 'chrome-error://chromewebdata/', false, true)
     expect(browserManager.getBrowserPageLoadError('browser-certificate-page')?.code).toBe(-202)
 
-    didStartNavigation(null, 'https://localhost:3443/', false, true)
+    didStartNavigation({ initiator: null }, 'https://localhost:3443/', false, true)
     expect(browserManager.getBrowserPageLoadError('browser-certificate-page')).toBeNull()
   })
 
@@ -329,7 +329,7 @@ describe('browserManager', () => {
     })
     didFailLoad(null, -202, 'Certificate authority invalid', 'https://localhost:3443/', true)
     // Retry: the new navigation starts (overlay optimistically cleared)...
-    didStartNavigation(null, 'https://localhost:3443/', false, true)
+    didStartNavigation({ initiator: null }, 'https://localhost:3443/', false, true)
     expect(browserManager.getBrowserPageLoadError('browser-retry-abort-page')).toBeNull()
     // ...then aborts (ERR_ABORTED) before committing, so the error is restored.
     didFailLoad(null, -3, 'Aborted', 'https://localhost:3443/', true)
@@ -337,8 +337,8 @@ describe('browserManager', () => {
 
     // A fresh navigation from a non-errored state drops the stash, so a later
     // abort cannot resurrect the old error.
-    didStartNavigation(null, 'https://localhost:3443/', false, true) // stashes -202, clears active
-    didStartNavigation(null, 'https://example.com/', false, true) // active empty -> drops stash
+    didStartNavigation({ initiator: null }, 'https://localhost:3443/', false, true) // stashes -202, clears active
+    didStartNavigation({ initiator: null }, 'https://example.com/', false, true) // active empty -> drops stash
     didFailLoad(null, -3, 'Aborted', 'https://example.com/', true)
     expect(browserManager.getBrowserPageLoadError('browser-retry-abort-page')).toBeNull()
   })

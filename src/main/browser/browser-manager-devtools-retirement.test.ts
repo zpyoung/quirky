@@ -102,6 +102,7 @@ function createFixture() {
   const children: unknown[] = []
   native.window = {
     isDestroyed: () => false,
+    isFocused: () => false,
     contentView: {
       addChildView: (view: unknown) => children.push(view),
       removeChildView: (view: unknown) => {

@@ -34,10 +34,7 @@ vi.mock('./browser-process-user-agent', async (importOriginal) => ({
   getBrowserProcessUserAgentIdentity: () => ({
     mode: mocks.processUserAgentMode,
     userAgent: mocks.processUserAgent,
-    electronUserAgent:
-      mocks.processUserAgentMode === 'native'
-        ? mocks.processUserAgent
-        : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) quirky/1.0.0 Chrome/134.0.0.0 Electron/30.0.0 Safari/537.36'
+    electronUserAgent: NATIVE_UA
   })
 }))
 
@@ -60,9 +57,10 @@ const PRESETS = {
   mobile: { width: 375, height: 667, deviceScaleFactor: 2, mobile: true }
 } as const
 type Preset = keyof typeof PRESETS
+const NATIVE_UA = GUEST_ELECTRON_UA.replace(' quirky/1.0.0', '')
 const MODES = [
   ['clean', GUEST_CLEAN_UA],
-  ['native', GUEST_ELECTRON_UA]
+  ['native', NATIVE_UA]
 ] as const
 const ORDINARY_URL = 'https://example.com/'
 const AUTH_URL = 'https://accounts.google.com/v3/signin/identifier'
@@ -75,8 +73,10 @@ type Observed = {
   requestIdentity: ReturnType<typeof browserManager.resolveBrowserGuestRequestUserAgent>
 }
 
+type OpenedTab = { tab: string; id: number; handle: ViewportGuestHandle }
+
 /** Opens a tab on `url` the way a real load does: did-start-navigation runs before any preset. */
-function openTab(url: string): { tab: string; id: number; handle: ViewportGuestHandle } {
+function openTab(url: string): OpenedTab {
   const id = nextGuestId++
   const tab = `tab-${id}`
   const handle = makeGuest(id, url)
@@ -84,32 +84,18 @@ function openTab(url: string): { tab: string; id: number; handle: ViewportGuestH
   expect(browserManager.registerOffscreenGuest({ browserPageId: tab, webContentsId: id })).toBe(
     true
   )
-  navigate(url)
+  handle.startNavigation(url)
   return { tab, id, handle }
 }
 
-function navigate(url: string, { inPlace = false } = {}): void {
-  const didStartNavigation = mocks.guestOnMock.mock.calls.findLast(
-    ([event]) => event === 'did-start-navigation'
-  )?.[1]
-  expect(didStartNavigation).toBeTypeOf('function')
-  didStartNavigation(null, url, inPlace, true)
-}
-
-function redirectTo(url: string): void {
-  const willRedirect = mocks.guestOnMock.mock.calls.findLast(
-    ([event]) => event === 'will-redirect'
-  )?.[1]
-  willRedirect({ preventDefault: vi.fn() }, url, false, true)
+function redirectTo(handle: ViewportGuestHandle, url: string): void {
+  handle.emit('will-redirect', { preventDefault: vi.fn(), initiator: null }, url, false, true)
 }
 
 // A redirect target that fails: the one failed-load path whose restore could otherwise write the UA.
-function failLoad(url: string): void {
-  redirectTo(url)
-  const didFailLoad = mocks.guestOnMock.mock.calls.findLast(
-    ([event]) => event === 'did-fail-load'
-  )?.[1]
-  didFailLoad(null, -102, 'ERR_CONNECTION_REFUSED', url, true)
+function failLoad(handle: ViewportGuestHandle, url: string): void {
+  redirectTo(handle, url)
+  handle.emit('did-fail-load', {}, -102, 'ERR_CONNECTION_REFUSED', url, true)
 }
 
 function failDeviceMetrics(handle: ViewportGuestHandle): void {
@@ -291,7 +277,7 @@ describe('tab identity ownership', () => {
     expect(failed.presented).toBe(GUEST_CLEAN_UA)
     expect(failed.standingOverride).toBeNull()
     expect(failed.requestIdentity).toEqual({ kind: 'process', userAgent: GUEST_CLEAN_UA })
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     expect((await observe(opened, 'https://example.org/')).presented).toBe(GUEST_CLEAN_UA)
 
     opened.handle.debuggerSendCommand.mockResolvedValue(undefined)
@@ -315,7 +301,7 @@ describe('tab identity ownership', () => {
       const failed = await observe(opened, ORDINARY_URL)
       expect(failed.presented).toContain('iPhone')
       expect(failed.requestIdentity.kind).toBe('mobile')
-      navigate('https://example.org/')
+      opened.handle.startNavigation('https://example.org/')
       const reloaded = await observe(opened, 'https://example.org/')
       expect(reloaded.presented).toContain('iPhone')
       expect(reloaded.requestIdentity.kind).toBe('mobile')
@@ -333,7 +319,7 @@ describe('tab identity ownership', () => {
 
     debuggerDetachHandler(opened.handle)()
     opened.handle.debuggerSendCommand.mockClear()
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     const observed = await observe(opened, 'https://example.org/')
     expect(opened.handle.debuggerSendCommand).not.toHaveBeenCalledWith(
       'Emulation.setUserAgentOverride',
@@ -363,7 +349,7 @@ describe('tab identity ownership', () => {
     // Another CDP client (the agent bridge) re-attaches before the preset is sent again.
     opened.handle.debuggerIsAttached.mockReturnValue(true)
     opened.handle.debuggerSendCommand.mockClear()
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     const observed = await observe(opened, 'https://example.org/')
     expect(opened.handle.debuggerSendCommand).not.toHaveBeenCalledWith(
       'Emulation.setUserAgentOverride',
@@ -377,14 +363,11 @@ describe('tab identity ownership', () => {
     mocks.processUserAgent = GUEST_CLEAN_UA
     const opened = openTab(AUTH_URL)
     await browserManager.setViewportOverride(opened.tab, PRESETS.desktop)
-    const willRedirect = mocks.guestOnMock.mock.calls.findLast(
-      ([event]) => event === 'will-redirect'
-    )?.[1]
-    willRedirect({ preventDefault: vi.fn() }, ORDINARY_URL, false, true)
+    redirectTo(opened.handle, ORDINARY_URL)
     // The WebContents UA still says the auth identity, so clearing here would expose it on an ordinary host.
     expect((await observe(opened, ORDINARY_URL)).presented).toBe(GUEST_CLEAN_UA)
 
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     const healed = await observe(opened, 'https://example.org/')
     expect(healed.presented).toBe(GUEST_CLEAN_UA)
     expect(healed.standingOverride).toBeNull()
@@ -393,13 +376,13 @@ describe('tab identity ownership', () => {
   // Why a table over every entry point: Chromium cancels a redirect, and reloads a loading document,
   // when the WebContents UA changes anywhere but a cross-document navigation start.
   it.each([
-    ['a redirect', () => redirectTo(ORDINARY_URL)],
-    ['a failed load', () => failLoad(ORDINARY_URL)],
-    ['a desktop preset', (tab: string) => browserManager.setViewportOverride(tab, PRESETS.desktop)],
-    ['a mobile preset', (tab: string) => browserManager.setViewportOverride(tab, PRESETS.mobile)],
-    ['clearing a preset', (tab: string) => browserManager.setViewportOverride(tab, null)],
-    ['a same-document navigation', () => navigate(`${AUTH_URL}#step`, { inPlace: true })]
-  ])(
+    ['a redirect', ({ handle }) => redirectTo(handle, ORDINARY_URL)],
+    ['a failed load', ({ handle }) => failLoad(handle, ORDINARY_URL)],
+    ['a desktop preset', ({ tab }) => browserManager.setViewportOverride(tab, PRESETS.desktop)],
+    ['a mobile preset', ({ tab }) => browserManager.setViewportOverride(tab, PRESETS.mobile)],
+    ['clearing a preset', ({ tab }) => browserManager.setViewportOverride(tab, null)],
+    ['a same-document navigation', ({ handle }) => handle.startNavigation(`${AUTH_URL}#step`, true)]
+  ] satisfies [string, (opened: OpenedTab) => unknown][])(
     'writes the WebContents UA only at a cross-document navigation start, not on %s',
     async (_label, act) => {
       mocks.processUserAgentMode = 'clean'
@@ -407,11 +390,11 @@ describe('tab identity ownership', () => {
       const opened = openTab(AUTH_URL)
       expect(opened.handle.guest.setUserAgent).toHaveBeenCalledOnce()
 
-      await act(opened.tab)
+      await act(opened)
       await flushViewportOps()
       expect(opened.handle.guest.setUserAgent).toHaveBeenCalledOnce()
 
-      navigate('https://example.org/')
+      opened.handle.startNavigation('https://example.org/')
       // Synchronous: the write must land inside did-start-navigation, before any await.
       expect(opened.handle.guest.setUserAgent).toHaveBeenCalledTimes(2)
       expect(opened.handle.webContentsUserAgent()).toBe(GUEST_CLEAN_UA)
@@ -424,17 +407,14 @@ describe('tab identity ownership', () => {
     mocks.processUserAgentMode = 'clean'
     mocks.processUserAgent = GUEST_CLEAN_UA
     const opened = openTab(AUTH_URL)
-    const willRedirect = mocks.guestOnMock.mock.calls.findLast(
-      ([event]) => event === 'will-redirect'
-    )?.[1]
-    willRedirect({ preventDefault: vi.fn() }, `${ORDINARY_URL}callback?code=1`, false, true)
+    redirectTo(opened.handle, `${ORDINARY_URL}callback?code=1`)
     await flushViewportOps()
 
-    navigate(`${ORDINARY_URL}callback`, { inPlace: true })
+    opened.handle.startNavigation(`${ORDINARY_URL}callback`, true)
     expect(opened.handle.webContentsUserAgent()).toBe(googleAuthUserAgent())
     expect((await observe(opened, ORDINARY_URL)).presented).toBe(GUEST_CLEAN_UA)
 
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     expect(opened.handle.webContentsUserAgent()).toBe(GUEST_CLEAN_UA)
   })
 
@@ -444,18 +424,12 @@ describe('tab identity ownership', () => {
     mocks.processUserAgentMode = 'clean'
     mocks.processUserAgent = GUEST_CLEAN_UA
     const opened = openTab(ORDINARY_URL)
-    navigate(`${ORDINARY_URL}start`)
-    const willRedirect = mocks.guestOnMock.mock.calls.findLast(
-      ([event]) => event === 'will-redirect'
-    )?.[1]
-    willRedirect({ preventDefault: vi.fn() }, AUTH_URL, false, true)
+    opened.handle.startNavigation(`${ORDINARY_URL}start`)
+    redirectTo(opened.handle, AUTH_URL)
     await flushViewportOps()
 
     opened.handle.commitNavigationTo(AUTH_URL)
-    const didFailLoad = mocks.guestOnMock.mock.calls.findLast(
-      ([event]) => event === 'did-fail-load'
-    )?.[1]
-    didFailLoad(null, -102, 'ERR_CONNECTION_REFUSED', AUTH_URL, true)
+    opened.handle.emit('did-fail-load', {}, -102, 'ERR_CONNECTION_REFUSED', AUTH_URL, true)
     expect(opened.handle.webContentsUserAgent()).toBe(GUEST_CLEAN_UA)
     const observed = await observe(opened, AUTH_URL)
     expect(observed.presented).toBe(googleAuthUserAgent())
@@ -477,7 +451,7 @@ describe('tab identity ownership', () => {
     await expect(browserManager.setViewportOverride(opened.tab, PRESETS.mobile)).resolves.toBe(
       false
     )
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     const observed = await observe(opened, 'https://example.org/')
     expect(observed.presented).toBe(GUEST_CLEAN_UA)
     expect(observed.requestIdentity).toEqual({ kind: 'process', userAgent: GUEST_CLEAN_UA })
