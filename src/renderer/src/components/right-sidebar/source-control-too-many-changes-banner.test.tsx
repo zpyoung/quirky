@@ -68,8 +68,6 @@ describe('TooManyChangesBanner', () => {
       unresolvedConflictCount: 0,
       conflictOperation: 'unknown' as const,
       sourceControlAiActionsVisible: false,
-      isAbortingOperation: false,
-      onAbortOperation: vi.fn(),
       onResolveWithAi: vi.fn(),
       onReviewConflicts: vi.fn(),
       worktreeId: 'wt-1',

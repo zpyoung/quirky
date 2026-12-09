@@ -101,6 +101,18 @@ describe('SourceControl conflict resolution state', () => {
     expect(prompt).toContain('For merge conflicts, there is no skip step')
   })
 
+  it('hands the agent the revert target and native continue command', () => {
+    const prompt = buildResolveConflictsPrompt({
+      conflictOperation: 'revert',
+      worktreePath: '/repo/worktree',
+      entries: []
+    })
+
+    expect(prompt).toContain('git revert --continue')
+    expect(prompt).toContain('git show --stat --patch REVERT_HEAD')
+    expect(prompt).toContain('preserving unrelated changes')
+  })
+
   it('uses the configured default agent when detected and otherwise falls back to catalog order', () => {
     expect(pickDefaultSourceControlAgent('codex', ['claude', 'codex'])).toBe('codex')
     expect(pickDefaultSourceControlAgent('blank', ['codex'])).toBe('codex')

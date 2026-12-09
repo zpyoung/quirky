@@ -14,6 +14,7 @@ import { SourceControlTreeDirectoryRow } from './tree-directory-rows'
 import { SubmodulePlaceholderRow } from './submodule-placeholder-row'
 import { UncommittedEntryRow } from './uncommitted-entry-row'
 import { VirtualizedList } from '../../../virtualized-list'
+import type { ResolveDeleteModify } from '../sync/use-paused-operation'
 
 export function SourceControlSectionFileList({
   sourceControlViewMode,
@@ -39,6 +40,7 @@ export function SourceControlSectionFileList({
   activeConnectionId,
   handleOpenDiff,
   handleStage,
+  resolveDeleteModify,
   handleUnstage,
   requestDiscardEntry,
   diffCommentCountByPath
@@ -66,6 +68,7 @@ export function SourceControlSectionFileList({
   activeConnectionId: string | null
   handleOpenDiff: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
   handleStage: (path: string) => Promise<void>
+  resolveDeleteModify?: ResolveDeleteModify
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
   requestDiscardEntry: (entry: GitStatusEntry) => void
   diffCommentCountByPath: Map<string, number>
@@ -124,6 +127,7 @@ export function SourceControlSectionFileList({
             connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
             onStage={handleStage}
+            onResolveDeleteModify={resolveDeleteModify}
             onUnstage={handleUnstage}
             onDiscard={requestDiscardEntry}
             commentCount={diffCommentCountByPath.get(node.entry.path) ?? 0}
@@ -175,6 +179,7 @@ export function SourceControlSectionFileList({
             connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
             onStage={handleStage}
+            onResolveDeleteModify={resolveDeleteModify}
             onUnstage={handleUnstage}
             onDiscard={requestDiscardEntry}
             commentCount={diffCommentCountByPath.get(entry.path) ?? 0}

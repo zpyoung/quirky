@@ -1,0 +1,93 @@
+import { ChevronDown } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import type { GitHistoryItem } from '../../../../../../shared/git-history'
+import type { GitHistoryPanelState } from '../sync/git-history-panel'
+
+export type ChangeScope = 'all' | 'uncommitted' | 'history' | GitHistoryItem
+
+export function ChangeScopeMenu({
+  scope,
+  onSelect,
+  onOpenChange,
+  history,
+  allowHistory,
+  onRetry
+}: {
+  scope: ChangeScope
+  onSelect: (scope: ChangeScope) => void
+  onOpenChange: (open: boolean) => void
+  history: GitHistoryPanelState
+  allowHistory: boolean
+  onRetry: () => void
+}) {
+  const label =
+    typeof scope === 'object'
+      ? scope.subject
+      : scope === 'history'
+        ? 'Commits'
+        : scope === 'uncommitted'
+          ? 'Uncommitted'
+          : 'All changes'
+  return (
+    <DropdownMenu onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="min-w-0 justify-start"
+          aria-label={`Change scope: ${label}`}
+        >
+          <span className="truncate">{label}</span>
+          <ChevronDown className="size-3 text-muted-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="scrollbar-sleek max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto"
+      >
+        <DropdownMenuItem onSelect={() => onSelect('all')}>All changes</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onSelect('uncommitted')}>Uncommitted</DropdownMenuItem>
+        {allowHistory && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Commits</DropdownMenuLabel>
+            {history.result?.items.map((commit) => (
+              <DropdownMenuItem key={commit.id} onSelect={() => onSelect(commit)}>
+                <span className="min-w-0 flex-1 truncate" title={commit.subject}>
+                  {commit.subject}
+                </span>
+                <span className="shrink-0 font-mono text-2xs text-muted-foreground">
+                  {commit.id.slice(0, 7)}
+                </span>
+              </DropdownMenuItem>
+            ))}
+            {history.status === 'error' ? (
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault()
+                  onRetry()
+                }}
+              >
+                Retry loading commits
+              </DropdownMenuItem>
+            ) : history.status === 'idle' || history.status === 'loading' ? (
+              <DropdownMenuLabel className="text-muted-foreground" role="status">
+                Loading commits…
+              </DropdownMenuLabel>
+            ) : null}
+            <DropdownMenuItem onSelect={() => onSelect('history')}>Browse commits</DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}

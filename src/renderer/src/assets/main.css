@@ -2471,6 +2471,11 @@ html.native-shell .app-layout {
   color: var(--muted-foreground);
 }
 
+.monaco-editor .quirky-git-blame-inline {
+  color: var(--muted-foreground);
+  font-style: italic;
+}
+
 /* ── fix: ensure Monaco find widget layout is not reversed ── */
 .monaco-editor .find-widget,
 .monaco-editor .find-widget .monaco-inputbox,

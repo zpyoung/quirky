@@ -1,8 +1,8 @@
-import { LoaderCircle } from 'lucide-react'
 import { TabsContent } from '@/components/ui/tabs'
 import { translate } from '@/i18n/i18n'
 import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
 import { CommentCard } from '../gitlab-item-dialog-parts'
+import { ReviewLoading } from '../pull-request-page/presentation/review-loading'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 
@@ -18,9 +18,7 @@ export function GitLabConversationTab({ item, state, reviewActions }: Props) {
   return (
     <TabsContent value="conversation" className="mt-0 space-y-3">
       {loading && !details ? (
-        <div className="flex items-center justify-center py-12">
-          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-        </div>
+        <ReviewLoading section="comments" />
       ) : details?.comments?.length ? (
         details.comments.map((comment) => (
           <CommentCard
