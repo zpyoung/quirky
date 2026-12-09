@@ -57,6 +57,12 @@ export function keepWorkerTerminalOpen(this: OrchestrationDb, paneKey: string): 
   try {
     let changed = 0
     for (const candidate of findResources(this, paneKey, KEEPABLE_RESOURCE_SQL)) {
+      const workerState =
+        this.getWorkerDispatch(candidate.owner_dispatch_id)?.state ??
+        this.getRemoteDispatchAttachment(candidate.owner_dispatch_id)?.state
+      if (workerState === 'stopping') {
+        continue
+      }
       if (
         retainTerminalResourceInTransaction(
           this,

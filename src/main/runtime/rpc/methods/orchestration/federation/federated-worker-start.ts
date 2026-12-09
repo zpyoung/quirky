@@ -45,7 +45,7 @@ export async function startFederatedWorker(args: {
   params: WorkerStartInput
   runtime: QuirkyRuntimeService
   db: OrchestrationDb
-  runId: string
+  runId: string | (() => string)
   task?: { id: string; spec: string; status: string }
   orchestrationMutation?: {
     callerFingerprint: string
@@ -56,7 +56,7 @@ export async function startFederatedWorker(args: {
   /** The coordinator's resolved session, when it is one; recorded as the Dispatch creator. */
   callerSession?: OrchestrationSessionCaller
 }): Promise<unknown> {
-  const { params, runtime, db, task, runId, orchestrationMutation } = args
+  const { params, runtime, db, task, orchestrationMutation } = args
   if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -125,6 +125,8 @@ export async function startFederatedWorker(args: {
         ? ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION
         : 1
 
+  const taskDeps = parseTaskDeps(params.deps)
+  const runId = typeof args.runId === 'function' ? args.runId() : args.runId
   const workstream = createsWorktree ? getWorkstreamWorkerHooks().workstreamForRun(runId) : null
   const workstreamHostId = toRuntimeExecutionHostId(server.environmentId)
   const newWorktreeBranch =
@@ -141,7 +143,7 @@ export async function startFederatedWorker(args: {
     taskId: task?.id,
     taskSpec: params.spec,
     taskTitle: params.taskTitle,
-    taskDeps: parseTaskDeps(params.deps),
+    taskDeps,
     taskParentId: params.parent,
     taskRunId: runId,
     retryOf: params.retryOf,

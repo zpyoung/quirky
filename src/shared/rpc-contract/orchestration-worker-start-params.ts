@@ -36,6 +36,7 @@ export const WorkerStartParams = z
     effort: OptionalWorkerLaunchPreference,
     retryOf: OptionalString,
     timeoutMs: OptionalFiniteNumber,
+    keepOpen: z.boolean().optional(),
     devMode: z.boolean().optional()
   })
   .superRefine((params, ctx) => {

@@ -42,12 +42,17 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
 import { prepareLocalWorkerStart } from './worker-start-validation'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import type { WorkerStartMutation } from './worker-start-mutation'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/structured-agent-session-registry'
+import { holdStructuredWorker } from '../../../../structured-worker-authority'
+import { resolveStructuredWorkerForDispatch } from '../../orchestration-structured-worker-lifecycle'
+import { stopWorker } from './worker-stop'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
   runtime: QuirkyRuntimeService
   db: OrchestrationDb
-  run: RunRow
+  run: RunRow | (() => RunRow)
+  followUpOf?: string
   coordinator: OrchestrationCallerIdentity | null
   callerSession?: OrchestrationSessionCaller
   existingTask?: TaskRow
@@ -57,10 +62,26 @@ export async function startLocalWorker(args: {
   /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
   helperCreator?: DispatchContextRow
 }): Promise<unknown> {
-  const { runtime, db, run, coordinator, callerSession, existingTask, orchestrationMutation } = args
+  const { runtime, db, coordinator, callerSession, existingTask, orchestrationMutation } = args
+  const boundRun = typeof args.run === 'function' ? undefined : args.run
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
   const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)
   const params = terminal ? { ...args.params, terminal: terminal.address } : args.params
+  const reusedIdentity =
+    args.followUpOf && terminal ? resolveStructuredWorkerForDispatch(db, args.followUpOf) : null
+  const reusedHost = reusedIdentity ? getStructuredAgentSessionHost() : null
+  const reused =
+    reusedIdentity && reusedHost && reusedIdentity.handle === params.terminal
+      ? holdStructuredWorker(reusedIdentity, db)
+      : null
+  const reusedStructured =
+    reused?.kind === 'held' && reusedHost
+      ? {
+          identity: { ...reused.identity, sessionId: reused.running.sessionId },
+          host: reusedHost,
+          fence: reused.running.record.lease.runtimeFence
+        }
+      : null
   const chat = terminal ? chatAssigneeOf(terminal) : null
   const requestedWorktree = params.worktree ?? 'current'
   const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
@@ -112,7 +133,8 @@ export async function startLocalWorker(args: {
     })
   }
   const workstream = creationSource ? getWorkstreamWorkerHooks().workstreamForRun(run.id) : null
-  let workstreamWorktree: { workstreamId: string; hostId: string; branch: string } | undefined
+  const workstream =
+    creationSource && boundRun ? getWorkstreamWorkerHooks().workstreamForRun(boundRun.id) : null
   if (workstream && creationSource) {
     const repo = await runtime.showRepo(creationSource.repoSelector)
     const hostId = getRepoExecutionHostId(repo)
@@ -131,7 +153,7 @@ export async function startLocalWorker(args: {
       : requestedWorktree === 'current'
         ? await runtime.showManagedTerminalWorkspace(`id:${coordinatorWorktreeId}`)
         : await runtime.showManagedTerminalWorkspace(requestedWorktree)
-  if (terminal) {
+  if (terminal && !reusedStructured) {
     await assertExplicitWorkerUsable({
       runtime,
       db,
@@ -144,6 +166,8 @@ export async function startLocalWorker(args: {
   const hostMode = resolveWorkerStartModeOnHost(runtime, args.mode, resolvedWorktree?.id, agent)
   let mode = chatWorkerMode(await hostMode, chat)
 
+  const taskDeps = parseTaskDeps(params.deps)
+  const run = typeof args.run === 'function' ? args.run() : args.run
   const startOptions = {
     worktree: requestedWorktree,
     mode,
@@ -169,7 +193,8 @@ export async function startLocalWorker(args: {
     taskId: existingTask?.id,
     taskSpec: params.spec,
     taskTitle: params.taskTitle,
-    taskDeps: parseTaskDeps(params.deps),
+    taskDeps,
+    followUpOf: args.followUpOf,
     // A helper's Task sits under its creator's Task, so the Run's Task tree shows who started it.
     taskParentId: params.parent ?? args.helperCreator?.task_id,
     taskRunId: run.id,
@@ -248,21 +273,23 @@ export async function startLocalWorker(args: {
     const readinessDeadline = Date.now() + (params.timeoutMs ?? 60_000)
     // A structured session has no boot-to-idle gap or terminal title to read: its agent's start is
     // waited out by the preamble's send. Only the repo's wait-for-setup policy is waited on here.
-    const wait = structuredSession
-      ? await awaitStructuredWorkerSetupGate({
-          runtime,
-          setup: setupReceipt,
-          effects,
-          timeoutMs: Math.max(0, readinessDeadline - Date.now())
-        })
-      : chat
-        ? // A chat takes its task as a queued send whatever it is doing, so nothing is waited on.
-          null
-        : await waitForWorkerAgentReady(runtime, terminalHandle, {
-            agent,
-            reusesTerminal: Boolean(params.terminal),
-            timeoutMs: params.timeoutMs ?? 60_000
+    const wait = reusedStructured
+      ? null
+      : structuredSession
+        ? await awaitStructuredWorkerSetupGate({
+            runtime,
+            setup: setupReceipt,
+            effects,
+            timeoutMs: Math.max(0, readinessDeadline - Date.now())
           })
+        : chat
+          ? // A chat takes its task as a queued send whatever it is doing, so nothing is waited on.
+            null
+          : await waitForWorkerAgentReady(runtime, terminalHandle, {
+              agent,
+              reusesTerminal: Boolean(params.terminal),
+              timeoutMs: params.timeoutMs ?? 60_000
+            })
     if (wait) {
       persistWorkerSetupWaitOutcome({ ...setupStage, wait })
       if (!wait.satisfied) {
@@ -289,17 +316,19 @@ export async function startLocalWorker(args: {
       worktreeId: resolvedWorktree.id,
       effects,
       setupState: setupReceipt.state,
-      terminalOwnership: params.terminal ? 'external' : 'created'
+      terminalOwnership: params.terminal ? 'external' : 'created',
+      keepOpen: params.keepOpen,
+      followUpOf: args.followUpOf
     })
 
-    return await deliverAndSettleWorkerStartReadiness({
+    const receipt = await deliverAndSettleWorkerStartReadiness({
       runtime,
       db,
       run,
       task,
       dispatchId: started.dispatch.id,
       dispatchDepth: started.dispatch.depth,
-      structuredSession,
+      structuredSession: structuredSession ?? reusedStructured,
       terminalHandle,
       coordinatorHandle: params.from,
       devMode: params.devMode,
@@ -318,6 +347,15 @@ export async function startLocalWorker(args: {
         failedStage = stage
       }
     })
+    const creator = args.helperCreator && db.getWorkerDispatch(args.helperCreator.id)
+    if (creator && ['stopping', 'stop_unknown', 'stopped'].includes(creator.state)) {
+      const stopped = await stopWorker(runtime, started.dispatch.id).catch((error: unknown) => ({
+        state: 'stop_unknown',
+        lastError: error instanceof Error ? error.message : String(error)
+      }))
+      return { ...(receipt && typeof receipt === 'object' ? receipt : {}), stop: stopped }
+    }
+    return receipt
   } catch (error) {
     return await failWorkerStartWithReceipt({
       runtime,

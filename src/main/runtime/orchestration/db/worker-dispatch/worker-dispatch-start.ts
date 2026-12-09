@@ -29,6 +29,7 @@ export function createStartingWorkerDispatch(
     startOptions: unknown
     launchTokenHash?: string
     retryOf?: string
+    followUpOf?: string
     runtimeEpoch?: string
     federation?: {
       environmentId: string
@@ -149,6 +150,34 @@ export function createStartingWorkerDispatch(
         { effectsApplied: false }
       )
     }
+    if (params.followUpOf) {
+      const previous = this.getDispatchContextById(params.followUpOf)
+      const worker = this.getWorkerDispatch(params.followUpOf)
+      if (
+        !previous ||
+        !worker ||
+        previous.run_id !== task.run_id ||
+        previous.creator_dispatch_id !== creatorDispatchId ||
+        ['pending', 'dispatched'].includes(previous.status) ||
+        this.db
+          .prepare('SELECT 1 FROM dispatch_contexts WHERE follow_up_of = ?')
+          .get(params.followUpOf)
+      ) {
+        throw new OrchestrationError(
+          'dispatch_inactive',
+          'The worker cannot start another follow-up from this Dispatch.',
+          { effectsApplied: false }
+        )
+      }
+    }
+    if (creatorDispatchId) {
+      const creator = this.getWorkerDispatch(creatorDispatchId)
+      if (creator && ['stopping', 'stop_unknown', 'stopped'].includes(creator.state)) {
+        throw new OrchestrationError('consumer_fenced', 'A stopped worker cannot start a helper.', {
+          effectsApplied: false
+        })
+      }
+    }
     if (params.mutationReceipt) {
       this.db
         .prepare(
@@ -176,6 +205,11 @@ export function createStartingWorkerDispatch(
       creatorDispatchId,
       ...recordedCreatorIdentity(params.creator)
     })
+    if (params.followUpOf) {
+      this.db
+        .prepare('UPDATE dispatch_contexts SET follow_up_of = ? WHERE id = ?')
+        .run(params.followUpOf, id)
+    }
     this.db
       .prepare(
         `INSERT INTO worker_dispatches (
