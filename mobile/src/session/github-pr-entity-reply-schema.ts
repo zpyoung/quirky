@@ -221,6 +221,7 @@ const prCommentSchema = z
     threadId: prText('threadId'),
     isResolved: prFlag('isResolved'),
     isOutdated: prFlag('isOutdated'),
+    side: salvagedOptional('side', z.enum(['LEFT', 'RIGHT'])),
     line: prCount('line'),
     startLine: prCount('startLine'),
     isBot: prFlag('isBot')
@@ -240,6 +241,7 @@ const prCommentSchema = z
     isOutdated: comment.isOutdated,
     line: comment.line,
     startLine: comment.startLine,
+    ...(comment.side ? { side: comment.side } : {}),
     isBot: comment.isBot
   }))
 
