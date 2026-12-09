@@ -8,6 +8,7 @@ import {
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import type * as HttpLinkRouting from '@/lib/http-link-routing'
 
 const { toastErrorMock } = vi.hoisted(() => ({
   toastErrorMock: vi.fn()
@@ -26,10 +27,10 @@ vi.mock('@/runtime/close-mirrored-editor-tab', () => ({
 }))
 
 const { openHttpLinkMock } = vi.hoisted(() => ({ openHttpLinkMock: vi.fn() }))
-vi.mock('@/lib/http-link-routing', () => ({
-  openHttpLink: openHttpLinkMock,
-  // the store module registers itself here on import
-  registerHttpLinkStoreAccessor: vi.fn()
+vi.mock('@/lib/http-link-routing', async (importOriginal) => ({
+  // the store module registers its accessors here on import, so keep the real exports
+  ...(await importOriginal<typeof HttpLinkRouting>()),
+  openHttpLink: openHttpLinkMock
 }))
 
 describe('createEditorSlice activateMarkdownLink', () => {
