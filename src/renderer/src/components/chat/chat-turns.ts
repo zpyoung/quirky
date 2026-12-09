@@ -10,8 +10,8 @@ import { namedSubagents } from '../../../../shared/native-chat-subagent-items'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 import type { AvatarLogEntry, AvatarRule, InboxItem } from '../../../../shared/avatar/avatar-types'
-import type { NativeChatTurnRowKind } from '../../../../shared/native-chat-turn-layout'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
+import { OwnerConsultTurns } from './owner-consult-turns'
 
 /** How many agents a turn's Agents card lists before it folds them into one counts line. */
 export const FOLD_AT = 4
@@ -209,6 +209,7 @@ export function projectChatTurns(
   >()
 
   const peerCards: Extract<ChatBlock, { type: 'peer-card' }>[] = []
+  const ownerConsults = new OwnerConsultTurns<Draft>()
   const latestRounds = new Map<string, Extract<ChatBlock, { type: 'debate-round' }>>()
   let lastLeadSequence = -1
 
@@ -280,7 +281,13 @@ export function projectChatTurns(
 
     if (isKind(item, 'message') && item.body.role === 'user') {
       if (root) {
-        open(item, item)
+        const awaiting = ownerConsults.claim(drafts.at(-1), textOf(item.body.blocks))
+        if (awaiting) {
+          awaiting.turn.user = item
+          draftByUserItem.set(item.itemId, awaiting)
+        } else {
+          open(item, item)
+        }
         lastLeadSequence = item.sequence
       }
       continue
@@ -423,7 +430,10 @@ export function projectChatTurns(
       const identity = `peer-card:${item.itemId}`
       if (!revise(identity, noCounter, item)) {
         const block = { type: 'peer-card' as const, item, continueToLead: false }
-        current(item).turn.blocks.push(block)
+        const draft = OwnerConsultTurns.owns(item.body)
+          ? ownerConsults.turnFor(item.body, () => open(item, null))
+          : current(item)
+        draft.turn.blocks.push(block)
         track('peer-card', identity, item, block)
         peerCards.push(block)
       }
@@ -493,56 +503,6 @@ function firstSwitchSource(items: readonly AgentJournalRenderItem[]): string | u
     }
   }
   return undefined
-}
-
-/** How the turn layout places a block: an open ask or Open marker waits on the owner. */
-export function chatBlockRowKind(block: ChatBlock): {
-  kind: NativeChatTurnRowKind
-  durationMs?: number
-} {
-  switch (block.type) {
-    case 'prose':
-      return { kind: 'prose' }
-    case 'reasoning':
-      return block.durationMs === undefined
-        ? { kind: 'reasoning' }
-        : { kind: 'reasoning', durationMs: block.durationMs }
-    case 'activity':
-      return { kind: 'work' }
-    case 'ask':
-      return { kind: block.item.body.resolution.state === 'pending' ? 'pending-ask' : 'card' }
-    case 'plan':
-      return { kind: block.item.body.status === 'waiting' ? 'pending-ask' : 'card' }
-    case 'brainstorm-step':
-      return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
-    case 'open-point':
-      return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
-    case 'peer-card':
-    case 'debate-round':
-    case 'mention':
-    case 'changes':
-    case 'error':
-    case 'file-change':
-    case 'fork':
-    case 'mode':
-    case 'skill-use':
-    case 'status':
-    case 'switch':
-    case 'test-result':
-    case 'visual':
-    case 'agents':
-    case 'workstream-activity':
-    case 'workstream-decision-batch':
-    case 'workstream-settled-for-you':
-    case 'avatar-day':
-    case 'avatar-action':
-    case 'avatar-settled':
-    case 'avatar-refreshed':
-    case 'avatar-rule-confirm':
-    case 'avatar-batch':
-    case 'avatar-rule-suggestion':
-      return { kind: 'card' }
-  }
 }
 
 /** Adjacent activity blocks (a hidden row between two runs of calls) read as one folded run. */
