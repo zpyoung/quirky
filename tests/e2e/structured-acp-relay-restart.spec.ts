@@ -61,12 +61,11 @@ test('the same ACP prompt streams across a restart, accepts approval, and finish
     await first.page.evaluate(async (grok) => {
       await window.__store?.getState().updateSettings({ agentCmdOverrides: { grok } })
     }, buildFakeAgentCommandOverride(command))
-    const sessionId = await createChatOnHost(first.page, worktreeId, 'grok')
+    const sessionId = await createChatOnHost(first.page, worktreeId, 'grok', {
+      permissionMode: 'ask'
+    })
     await activateChat(first.page, worktreeId, sessionId)
     const chat = chatView(first.page)
-    await chat.getByRole('button', { name: /^Permission mode:/ }).click()
-    await first.page.getByRole('radio', { name: 'Ask', exact: true }).click()
-    await expect(chat.getByRole('button', { name: 'Permission mode: Ask' })).toBeVisible()
     await chatComposer(chat).click()
     await first.page.keyboard.type(firstMessage)
     await chatSendButton(chat).click()
