@@ -50,14 +50,7 @@ const props: ComponentProps<typeof DiffSectionBody> = {
   language: 'plaintext',
   modelPathBase: 'image-suspense',
   isEditable: false,
-  typography: {
-    fontFamily: 'monospace',
-    cssFontFamily: 'monospace',
-    fontSize: 13,
-    fontWeight: 'normal',
-    lineHeight: 0,
-    fontLigatures: false
-  },
+  diffEditorFontSize: 13,
   onRetrySection: vi.fn(),
   onLoadDeferredSection: vi.fn(),
   onSaveLimitedDiff: vi.fn(),
