@@ -12,6 +12,8 @@ import { getRuntimeFolderWorkspaceRootId } from '../runtime-folder-workspace'
 import { killAllProcessesForWorktree } from '../worktree-teardown'
 import { teardownFolderWorkspacePtys } from '../folder-workspace-pty-teardown'
 import { teardownStops } from '../owned-session-teardown-policy'
+import { runApprovedFolderArchiveHook } from '../../folder-archive-hook'
+import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 
 type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
   Pick<
@@ -33,7 +35,9 @@ export async function removeOrphanOrFolderWorktree({
   removalTarget,
   cleanupHostId,
   removalHostId,
-  repo
+  repo,
+  approvedFolderArchiveHash,
+  allowFailedArchiveHook
 }: {
   runtime: WorkspaceRegistrationRemovalRuntime
   store: RuntimeStore
@@ -41,7 +45,9 @@ export async function removeOrphanOrFolderWorktree({
   cleanupHostId?: ExecutionHostId
   removalHostId?: ExecutionHostId
   repo?: Repo
-}): Promise<{ warning?: string } | undefined> {
+  approvedFolderArchiveHash?: string
+  allowFailedArchiveHook?: boolean
+}): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
   if (!repo) {
     const orphanHost = parseExecutionHostId(store.getWorktreeMeta(removalTarget.id)?.hostId)
     if (cleanupHostId && orphanHost?.id !== cleanupHostId) {
@@ -112,6 +118,11 @@ export async function removeOrphanOrFolderWorktree({
   // target is addressable only inside that environment, never from this client's SSH table.
   const folderHost = parseExecutionHostId(removalHostId)
   const folderConnectionId = folderHost?.kind === 'ssh' ? folderHost.targetId : null
+  const archiveHookOverride = await runApprovedFolderArchiveHook(
+    repo,
+    approvedFolderArchiveHash,
+    allowFailedArchiveHook === true
+  )
   await teardownFolderWorkspacePtys(
     {
       runtime,
@@ -125,5 +136,5 @@ export async function removeOrphanOrFolderWorktree({
   runtime.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
   runtime.invalidateResolvedWorktreeCache()
   runtime.notifyWorktreesChanged(repo.id)
-  return {}
+  return archiveHookOverride ? { archiveHookOverride } : {}
 }

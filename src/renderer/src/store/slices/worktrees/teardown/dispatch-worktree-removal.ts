@@ -24,6 +24,7 @@ export async function dispatchWorktreeRemoval(args: {
   hostId: ExecutionHostId | undefined
   force: boolean | undefined
   skipArchive: boolean
+  approvedFolderArchiveHash?: string
   get: WorktreeSliceGet
   target: RuntimeClientTarget
   options: RemoveWorktreeOptions | undefined
@@ -75,6 +76,9 @@ async function requestWorktreeRemoval(
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
       allowFailedArchiveHook: options?.allowFailedArchiveHook === true,
       skipArchive,
+      ...(args.approvedFolderArchiveHash
+        ? { approvedFolderArchiveHash: args.approvedFolderArchiveHash }
+        : {}),
       ...snapshotPruneBatch
     })
   }
@@ -96,6 +100,9 @@ async function requestWorktreeRemoval(
       // Why only when set, unlike the IPC branch: this crosses a version boundary, and a host
       // that predates the gate drops unknown params silently. Send it when it means something.
       ...(options?.allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
+      ...(args.approvedFolderArchiveHash
+        ? { approvedFolderArchiveHash: args.approvedFolderArchiveHash }
+        : {}),
       runHooks: !skipArchive
     },
     {

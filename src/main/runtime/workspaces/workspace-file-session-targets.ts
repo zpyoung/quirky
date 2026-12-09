@@ -27,9 +27,22 @@ import {
 } from '../markdown-tab-disk-documents'
 import { createMarkdownTabDiskHost } from '../markdown-tab-disk-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
+import type { GitScmOperation, GitScmReply, GitScmTarget } from '../../../shared/git-graph-types'
+import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { createLocalGitProvider } from '../../providers/local-git-provider'
+import { localGitOptionsForTarget, requireRuntimeGitProvider } from '../runtime-git-command-target'
+import {
+  listFolderScmRepositories,
+  resolveFolderScmFile,
+  resolveFolderScmRepository
+} from '../runtime-folder-scm-target'
+import { runRuntimeScmOperation } from '../runtime-scm-commands'
+import { getGitBlame } from '../../git/source-control/git-blame'
+import { remoteRpcResultExceedsContentBudget } from '../../../shared/remote-rpc-content-budget'
 
 export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends RuntimeHeadlessTabGroups {
   protected abstract getListedBrowserTabsByPageId(worktreeId: string): Map<string, BrowserTabInfo>
+  abstract notifyBranchRenamed(repoId: string): void
   protected abstract resolveMobileMarkdownWorktreeId(
     ...args: Parameters<
       QuirkyRuntimeWithScheduleMobileSessionTabsChanged['resolveMobileMarkdownWorktreeId']
@@ -252,6 +265,76 @@ export abstract class QuirkyRuntimeWithPersistHeadlessTerminalTitle extends Runt
       environmentPairingRevision: (environmentId) =>
         this.resolveOrchestrationWorkerServer(environmentId).pairingRevision
     })
+  }
+
+  async runRuntimeScm(
+    scope: GitScmTarget,
+    command: GitScmOperation,
+    signal?: AbortSignal,
+    maxContentBytes?: number
+  ): Promise<GitScmReply> {
+    if ('worktree' in scope) {
+      if (command.kind === 'repositories' || command.kind === 'blame-file') {
+        throw new Error('Select a folder workspace for this Source Control action.')
+      }
+      const target = await this.resolveRuntimeGitTarget(scope.worktree)
+      const result = await runRuntimeScmOperation(
+        target.worktree.path,
+        requireRuntimeGitProvider(target),
+        command,
+        { ...localGitOptionsForTarget(target), signal },
+        maxContentBytes
+      )
+      if (command.kind === 'switch') {
+        // An explicitly selected branch is not a disposable branch created for this workspace.
+        this.requireStore().setWorktreeMeta(
+          hostWorktreeTarget({ id: target.worktree.id, hostId: target.executionHostId }),
+          { preserveBranchOnDelete: true }
+        )
+      }
+      if (command.kind === 'switch' || command.kind === 'commit-action') {
+        this.notifyBranchRenamed(target.worktree.repoId)
+      }
+      return result
+    }
+    const store = this.requireStore()
+    if (command.kind === 'repositories') {
+      return {
+        kind: 'repositories',
+        paths: await listFolderScmRepositories(store, scope.folderWorkspaceId)
+      }
+    }
+    if (command.kind === 'blame-file') {
+      const file = await resolveFolderScmFile(store, scope.folderWorkspaceId, command.filePath)
+      if (!file) {
+        return { kind: 'blame-file', blame: { kind: 'unavailable' } }
+      }
+      const blame = await getGitBlame(file.gitRoot, file.filePath, { signal }, command.knownHeadOid)
+      return {
+        kind: 'blame-file',
+        blame:
+          blame.kind === 'ready' &&
+          maxContentBytes !== undefined &&
+          remoteRpcResultExceedsContentBudget(blame, maxContentBytes, ['headText'])
+            ? { kind: 'too-large' }
+            : blame
+      }
+    }
+    if (!scope.repositoryPath) {
+      throw new Error('Select a repository in this folder workspace.')
+    }
+    const path = await resolveFolderScmRepository(
+      store,
+      scope.folderWorkspaceId,
+      scope.repositoryPath
+    )
+    return runRuntimeScmOperation(
+      path,
+      createLocalGitProvider({ signal }),
+      command,
+      { signal },
+      maxContentBytes
+    )
   }
 
   // Why: `getRepo(id)` is host-blind and never read `worktree.hostId`, which outranks every repo

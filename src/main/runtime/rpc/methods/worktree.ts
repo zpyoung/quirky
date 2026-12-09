@@ -304,6 +304,7 @@ export const WORKTREE_METHODS = [
       const result = await runtime.removeManagedWorktree(params.worktree, {
         force: params.force === true,
         runHooks: params.runHooks === true,
+        approvedFolderArchiveHash: params.approvedFolderArchiveHash,
         allowUnverifiedPtyStop: params.allowUnverifiedPtyStop === true,
         allowFailedArchiveHook: params.allowFailedArchiveHook === true,
         ...(resolvedHostId ? { hostId: resolvedHostId } : {}),
