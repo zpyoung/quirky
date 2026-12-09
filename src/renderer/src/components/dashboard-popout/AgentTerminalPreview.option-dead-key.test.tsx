@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import type { ITerminalOptions } from '@xterm/xterm'
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -32,6 +33,7 @@ vi.mock('@xterm/xterm', () => ({
     paste = vi.fn()
     input = vi.fn()
     loadAddon = vi.fn()
+    options: ITerminalOptions = {}
     attachCustomWheelEventHandler = vi.fn()
     scrollToTop = vi.fn()
     scrollToBottom = vi.fn()

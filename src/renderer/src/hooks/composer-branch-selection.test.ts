@@ -248,9 +248,7 @@ describe('resolveComposerReuseOverride', () => {
     ).toBeUndefined()
   })
 
-  it('keeps the override for a remote-only ref even if its local name is busy', () => {
-    // Why: a remote-only ref (ref !== local name) creates a fresh local tracking
-    // branch, so the busy check on the local name must not drop its override.
+  it('drops a remote ref override when its tracking branch is checked out elsewhere', () => {
     expect(
       resolveComposerReuseOverride({
         refName: 'origin/feature-x',
@@ -258,12 +256,12 @@ describe('resolveComposerReuseOverride', () => {
         branchNameOverride: 'feature-x',
         branchCheckedOutElsewhere: true
       })
-    ).toBe('feature-x')
+    ).toBeUndefined()
   })
 })
 
 describe('resolveComposerBranchReuse', () => {
-  it('reuses a qualified local selector but does not reuse a qualified remote selector', () => {
+  it('offers local reuse and remote tracking checkouts for qualified selectors', () => {
     expect(
       resolveComposerBranchReuse({
         refName: 'refs/heads/feature/加',
@@ -279,7 +277,7 @@ describe('resolveComposerBranchReuse', () => {
         selectionProducedOverride: true,
         branchCheckedOutElsewhere: false
       })
-    ).toEqual({ reuseEligibleBranch: null, defaultReuse: false })
+    ).toEqual({ reuseEligibleBranch: 'feature/加', defaultReuse: true })
     expect(
       resolveComposerReuseOverride({
         refName: 'refs/heads/feature/加',
@@ -300,7 +298,7 @@ describe('resolveComposerBranchReuse', () => {
     ).toEqual({ reuseEligibleBranch: 'feature-x', defaultReuse: true })
   })
 
-  it('does not offer reuse for a remote-only ref (ref carries an origin/ prefix)', () => {
+  it('offers a tracking checkout for a short remote ref', () => {
     expect(
       resolveComposerBranchReuse({
         refName: 'origin/feature/something',
@@ -308,7 +306,7 @@ describe('resolveComposerBranchReuse', () => {
         selectionProducedOverride: true,
         branchCheckedOutElsewhere: false
       })
-    ).toEqual({ reuseEligibleBranch: null, defaultReuse: false })
+    ).toEqual({ reuseEligibleBranch: 'feature/something', defaultReuse: true })
   })
 
   it('does not offer reuse when the branch is already checked out in another worktree', () => {

@@ -15,9 +15,9 @@ import {
 } from './terminal-live-layout-reconciliation'
 import { collectLeafIds } from '../../../../shared/terminal-pane-layout-tree'
 import { useTerminalPaneProcessExitActions } from './use-terminal-pane-process-exit-actions'
-import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
+import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 
-export function useTerminalPaneReconciliation(controller: TerminalPaneCloseController) {
+export function useTerminalPaneReconciliation(controller: TerminalPaneMountedController) {
   const {
     activityIsolationSnapshotRef,
     closeTerminalLinkActions,
@@ -34,7 +34,8 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneCloseContr
     persistLayoutSnapshot,
     ptyRecoveryStatesByPaneId,
     restoredLayout,
-    tabId
+    tabId,
+    terminalManager
   } = controller
   // Leaves the last host-authoritative layout named, and the ones it has since
   // dropped whose panes are still mounted; a removal needs the host to have
@@ -47,7 +48,7 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneCloseContr
   }, [closeTerminalLinkActions, isActive, isRendererVisible, paneLayoutRevision])
 
   useEffect(() => {
-    const manager = managerRef.current
+    const manager = terminalManager
     if (!manager || !restoredLayout.root) {
       return
     }
@@ -119,7 +120,8 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneCloseContr
       ptyIdForPane: (paneId) => paneTransportsRef.current.get(paneId)?.getPtyId()
     })
     for (const paneId of retiredPaneIds) {
-      executeClosePane(paneId)
+      // host-retired PTY-less panes are housekeeping, never a user close of the tab
+      executeClosePane(paneId, 'cleanup')
     }
     if (appliedInsertion) {
       persistLayoutSnapshot()
@@ -142,18 +144,19 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneCloseContr
     paneCount,
     persistLayoutSnapshot,
     ptyRecoveryStatesByPaneId,
-    restoredLayout
+    restoredLayout,
+    terminalManager
   ])
 
   useLayoutEffect(() => {
+    if (!terminalManager) {
+      restoreExpandedLayoutFrom(activityIsolationSnapshotRef.current)
+      return
+    }
     const snapshots = activityIsolationSnapshotRef.current
     const scheduleRefit = (): number =>
       requestAnimationFrame(() => {
-        const manager = managerRef.current
-        if (!manager) {
-          return
-        }
-        for (const pane of manager.getPanes()) {
+        for (const pane of terminalManager.getPanes()) {
           safeFit(pane)
         }
       })
@@ -162,7 +165,7 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneCloseContr
       const frame = scheduleRefit()
       return () => cancelAnimationFrame(frame)
     }
-    const manager = managerRef.current
+    const manager = terminalManager
     const resolution = resolvePaneKeyForManager(tabId, isolatedPaneKey, manager)
     const resolvedPaneId = resolution.status === 'resolved' ? resolution.numericPaneId : null
     const applied =
@@ -186,7 +189,7 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneCloseContr
     const frame = scheduleRefit()
     return () => cancelAnimationFrame(frame)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.
-  }, [isolatedPaneKey, paneCount, tabId])
+  }, [isolatedPaneKey, paneCount, tabId, terminalManager])
 
   useEffect(() => {
     const snapshots = activityIsolationSnapshotRef.current

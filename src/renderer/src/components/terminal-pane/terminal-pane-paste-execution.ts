@@ -11,11 +11,13 @@ import {
   isTerminalPanePasteFocusCurrent,
   isTerminalPanePasteTargetCurrent
 } from './terminal-paste-target-state'
+import { recordRecentTerminalImage } from './recent-terminal-images'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
 import { formatTerminalPasteExecutionError } from './terminal-paste-errors'
 import { recordTerminalUserInputForLeaf } from './terminal-input-activity'
 import { scheduleImagePasteWebglAtlasRecovery } from './terminal-webgl-atlas-recovery'
 import { pasteTerminalClipboard } from './terminal-clipboard-paste'
+import { createTerminalClipboardCopiedFiles } from './terminal-clipboard-copied-files'
 import type { ReadClipboardTextOptions } from '../../../../shared/clipboard-text'
 import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
 
@@ -31,6 +33,7 @@ export function createTerminalPanePasteExecution(
   shortcutPlatform: NodeJS.Platform
 ) {
   const {
+    cwd,
     forceBracketedMultilineTextPaste,
     managerRef,
     paneTransportsRef,
@@ -58,7 +61,7 @@ export function createTerminalPanePasteExecution(
     activeElementAtDispatch: Element | null,
     text: string,
     options?: TerminalPasteTextOptions
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const transport = paneTransportsRef.current.get(pane.id)
     const ptyId = transport?.getPtyId() ?? null
     const keyboardOwnedPaste =
@@ -91,7 +94,7 @@ export function createTerminalPanePasteExecution(
     })
     if (execution.status !== 'pasted') {
       setTerminalError(formatTerminalPasteExecutionError(execution.reason))
-      return
+      return false
     }
     if (text) {
       recordTerminalUserInputForLeaf(tabId, pane.leafId)
@@ -99,7 +102,18 @@ export function createTerminalPanePasteExecution(
     if (options?.recoverImagePasteWebglAtlas) {
       scheduleImagePasteWebglAtlasRecovery()
     }
+    return true
   }
+
+  const createPaneClipboardCopiedFiles = (pane: ManagedPane) =>
+    createTerminalClipboardCopiedFiles({
+      managerRef,
+      paneTransportsRef,
+      worktreeId,
+      tabId,
+      cwd,
+      pane
+    })
 
   const pasteFromClipboard = (
     pane: ManagedPane,
@@ -117,9 +131,11 @@ export function createTerminalPanePasteExecution(
     void pasteTerminalClipboard({
       readClipboardText,
       saveClipboardImageAsTempFile: window.api.ui.saveClipboardImageAsTempFile,
+      copiedFiles: createPaneClipboardCopiedFiles(pane),
       connectionId,
       runtimeEnvironmentId,
       forceBracketedMultilineTextPaste,
+      onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
       pasteText: (text, options) =>
         executePanePasteText(pane, source, activeElementAtDispatch, text, options),
       onTextPasteError: () =>
@@ -130,5 +146,5 @@ export function createTerminalPanePasteExecution(
     })
   }
 
-  return { executePanePasteText, pasteFromClipboard }
+  return { createPaneClipboardCopiedFiles, executePanePasteText, pasteFromClipboard }
 }

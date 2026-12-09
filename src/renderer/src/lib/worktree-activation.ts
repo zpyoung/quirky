@@ -1,3 +1,4 @@
+import { findPendingWorktreeCreationId } from './pending-worktree-creation'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui'
@@ -15,7 +16,7 @@ import {
   getFolderWorkspacePathStatusTitle
 } from './folder-workspace-path-status'
 import { toast } from 'sonner'
-import type { ExecutionHostId } from '../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
 import {
   findFolderWorkspaceOwner,
   getRuntimeEnvironmentIdForFolderWorkspace
@@ -36,9 +37,14 @@ import {
 } from './worktree-activation-surface-selection'
 import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
 import { liftSidebarFiltersHidingWorktree } from './worktree-activation-sidebar-filters'
+import { indexHiddenProjects } from '../../../shared/hidden-projects'
 import { isFloatingWorkspaceId } from '../../../shared/floating-workspace-worktree'
 import { revealFloatingWorkspacePanel } from './floating-workspace-panel-reveal'
-import { markVisited, readPreviousActive } from './worktree-activation-visit'
+import {
+  buildActivationStateTransition,
+  markVisited,
+  readPreviousActive
+} from './worktree-activation-visit'
 
 /**
  * Shared activation sequence used by the worktree palette and add-repo/worktree dialogs.
@@ -183,6 +189,17 @@ export function activateAndRevealWorktree(
   if (!wt) {
     return false
   }
+  const pendingCreation = findPendingWorktreeCreationId(
+    state.pendingWorktreeCreations,
+    wt.id,
+    wt.hostId
+  )
+  if (pendingCreation && pendingCreation !== opts?.worktreeCreationId) {
+    state.setActivePendingWorktreeCreation(pendingCreation)
+    state.updatePendingWorktreeCreation(pendingCreation, { loaderVisible: true })
+    state.setActiveView('terminal')
+    return { primaryTabId: null }
+  }
   const hasActivationWork = Boolean(
     opts?.startup || opts?.setup || opts?.defaultTabs || opts?.issueCommand
   )
@@ -196,19 +213,22 @@ export function activateAndRevealWorktree(
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
     state.activeView === 'terminal'
 
-  // 1. Set activeRepoId if crossing repos
-  if (wt.repoId !== state.activeRepoId) {
-    state.setActiveRepo(wt.repoId)
-  }
-
-  // 2. Switch any non-terminal view back to terminal
+  // 1. Switch any non-terminal view back to terminal
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
 
-  const previousActive = readPreviousActive(state)
-  // 3. Core activation: setActiveWorktree also restores per-worktree state, clears unread, bumps dead PTY generations, refreshes GitHub
-  state.setActiveWorktree(worktreeId, opts?.executionHostId)
+  // 2. Core activation: folds repo follow, recency stamps, and nav history into one store write
+  state.setActiveWorktree(
+    worktreeId,
+    opts?.executionHostId,
+    buildActivationStateTransition(state, worktreeId, {
+      repoId: wt.repoId,
+      // Why: Cmd+J focus recency (docs/cmd-j-empty-query-ordering.md); a plain reselect must not restamp it.
+      stampsVisit: !isPlainAlreadyActiveTerminal,
+      nextHostId: opts?.executionHostId ?? null
+    })
+  )
   const postActivationState = useAppStore.getState()
   const ownerRuntimeEnvironmentId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(
     postActivationState,
@@ -220,16 +240,6 @@ export function activateAndRevealWorktree(
       worktreeId,
       environmentId: ownerRuntimeEnvironmentId
     })
-  }
-
-  // Why: focus recency for Cmd+J ordering, distinct from recordWorktreeVisit/lastActivityAt; stamp before any later async step could throw. See docs/cmd-j-empty-query-ordering.md.
-  if (!isPlainAlreadyActiveTerminal) {
-    markVisited(state, worktreeId, previousActive, opts?.executionHostId ?? null)
-  }
-
-  // Why: skip re-recording for goBack/goForward history navigation — it moves the index instead of visiting anew (isNavigatingHistory).
-  if (!isPlainAlreadyActiveTerminal && !state.isNavigatingHistory) {
-    state.recordWorktreeVisit(worktreeId)
   }
 
   // Why: the gate is decided BEFORE resuming. A sleeping session must defer seeding until startup
@@ -281,16 +291,23 @@ export function activateAndRevealWorktree(
     useAppStore.getState().queueTabInitialCwd(primaryTabId, opts.initialCwd)
   }
 
+  const inHiddenProject = indexHiddenProjects(
+    postActivationState.repos,
+    LOCAL_EXECUTION_HOST_ID
+  ).isHidden({
+    repoId: wt.repoId,
+    hostId: opts?.executionHostId ?? wt.hostId
+  })
   // 5. Explicit list requests leave the activity view only now that activation has committed.
-  if (opts?.showWorkspaceList) {
+  if (opts?.showWorkspaceList && !inHiddenProject) {
     state.setSidebarBody('workspaces')
   }
-  if (opts?.clearSidebarFilters !== false) {
+  if (!inHiddenProject && opts?.clearSidebarFilters !== false) {
     liftSidebarFiltersHidingWorktree(wt)
   }
 
   // 6. Reveal in sidebar
-  if (opts?.revealInSidebar !== false) {
+  if (!inHiddenProject && opts?.revealInSidebar !== false) {
     if (opts?.sidebarRevealBehavior || opts?.executionHostId) {
       state.revealWorktreeInSidebar(worktreeId, {
         ...(opts.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {}),

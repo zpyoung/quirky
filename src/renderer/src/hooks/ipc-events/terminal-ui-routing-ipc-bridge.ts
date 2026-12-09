@@ -95,7 +95,8 @@ export function routeRuntimeTerminalSplitRequest(request: RuntimeTerminalSplitRe
     direction: request.direction,
     command: request.command,
     sourceLeafId: request.sourceLeafId,
-    newLeafId: request.newLeafId
+    newLeafId: request.newLeafId,
+    ...(request.activate === false ? { activate: false } : {})
   }
   if (hasRegisteredRuntimeTerminalTab(request.tabId, worktreeId)) {
     dispatchTerminalPaneSplitRequest(detail)

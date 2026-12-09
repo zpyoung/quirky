@@ -189,6 +189,53 @@ describe('gitlab client — MR operations', () => {
       }))
     })
 
+    it.each([
+      {
+        owner: 'connection-backed host',
+        connectionId: 'conn-1',
+        localGitOptions: {},
+        hostnameArgs: ['--hostname', 'git.internal'],
+        execOptions: {}
+      },
+      {
+        owner: 'local workspace',
+        connectionId: null,
+        localGitOptions: {},
+        hostnameArgs: [],
+        execOptions: { cwd: '/repo' }
+      }
+    ])('routes semantic readiness through the $owner', async (route) => {
+      glabExecFileAsyncMock.mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: { mergeRequestSetDraft: { mergeRequest: { iid: '12' }, errors: [] } }
+        })
+      })
+
+      await expect(
+        updateMR(
+          '/repo',
+          12,
+          { readyForReview: true },
+          'upstream',
+          route.connectionId,
+          undefined,
+          route.localGitOptions
+        )
+      ).resolves.toEqual({ ok: true })
+
+      expect(glabExecFileAsyncMock).toHaveBeenCalledExactlyOnceWith(
+        [
+          'api',
+          ...route.hostnameArgs,
+          'graphql',
+          '-i',
+          '-f',
+          'query=mutation { mergeRequestSetDraft(input: { projectPath: "g/p", iid: "12", draft: false }) { mergeRequest { iid } errors } }'
+        ],
+        route.execOptions
+      )
+    })
+
     it('updates title, body, and labels through the selected SSH GitLab host', async () => {
       glabExecFileAsyncMock.mockResolvedValueOnce({ stdout: '{}' })
 
@@ -226,58 +273,6 @@ describe('gitlab client — MR operations', () => {
         ],
         {}
       )
-    })
-
-    it('fetches the current title before marking a merge request ready', async () => {
-      glabExecFileAsyncMock
-        .mockResolvedValueOnce({ stdout: JSON.stringify({ title: 'Draft: Fresh title' }) })
-        .mockResolvedValueOnce({ stdout: '{}' })
-
-      await expect(
-        updateMR('/repo', 12, { readyForReview: true }, 'upstream', 'conn-1')
-      ).resolves.toEqual({ ok: true })
-
-      expect(glabExecFileAsyncMock).toHaveBeenNthCalledWith(
-        1,
-        ['api', '--hostname', 'git.internal', 'projects/g%2Fp/merge_requests/12'],
-        {}
-      )
-      expect(glabExecFileAsyncMock).toHaveBeenNthCalledWith(
-        2,
-        [
-          'api',
-          '--hostname',
-          'git.internal',
-          '-X',
-          'PUT',
-          'projects/g%2Fp/merge_requests/12',
-          '-f',
-          'title=Fresh title'
-        ],
-        {}
-      )
-    })
-
-    it('treats a freshly markerless title as already ready', async () => {
-      glabExecFileAsyncMock.mockResolvedValueOnce({
-        stdout: JSON.stringify({ title: 'Fresh title' })
-      })
-
-      await expect(
-        updateMR('/repo', 12, { readyForReview: true }, 'upstream', 'conn-1')
-      ).resolves.toEqual({ ok: true })
-
-      expect(glabExecFileAsyncMock).toHaveBeenCalledTimes(1)
-    })
-
-    it('rejects a draft marker that would leave an empty title', async () => {
-      glabExecFileAsyncMock.mockResolvedValueOnce({ stdout: JSON.stringify({ title: 'Draft:' }) })
-
-      await expect(
-        updateMR('/repo', 12, { readyForReview: true }, 'upstream', 'conn-1')
-      ).resolves.toEqual({ ok: false, error: 'Title is required' })
-
-      expect(glabExecFileAsyncMock).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -377,23 +372,17 @@ describe('gitlab client — MR operations', () => {
           'git.internal',
           '-X',
           'POST',
-          'projects/g%2Fp/merge_requests/12/discussions',
+          `projects/g%2Fp/merge_requests/12/discussions?${new URLSearchParams({
+            'position[position_type]': 'text',
+            'position[base_sha]': 'base',
+            'position[start_sha]': 'start',
+            'position[head_sha]': 'head',
+            'position[old_path]': 'src/app.ts',
+            'position[new_path]': 'src/app.ts',
+            'position[new_line]': '12'
+          })}`,
           '-f',
-          'body=please fix',
-          '-f',
-          'position[position_type]=text',
-          '-f',
-          'position[base_sha]=base',
-          '-f',
-          'position[start_sha]=start',
-          '-f',
-          'position[head_sha]=head',
-          '-f',
-          'position[old_path]=src/app.ts',
-          '-f',
-          'position[new_path]=src/app.ts',
-          '-f',
-          'position[new_line]=12'
+          'body=please fix'
         ],
         {}
       )
@@ -445,7 +434,7 @@ describe('gitlab client — MR operations', () => {
           'PUT',
           'projects/g%2Fp/merge_requests/12',
           '-f',
-          'reviewer_ids[]=1'
+          'reviewer_ids=1'
         ],
         {}
       )
@@ -504,7 +493,7 @@ describe('gitlab client — MR operations', () => {
       expect(options.env?.GITLAB_HOST).toBe('gitlab.example.internal')
     })
 
-    it('leaves the environment untouched for a local workspace', async () => {
+    it('targets the project host for a local workspace too', async () => {
       glabExecFileAsyncMock.mockResolvedValueOnce({ stdout: '', stderr: '' })
 
       await expect(mergeMR('/repo', 6, 'merge', undefined, null, projectRef)).resolves.toEqual({
@@ -513,7 +502,7 @@ describe('gitlab client — MR operations', () => {
 
       const [args, options] = glabExecFileAsyncMock.mock.calls[0]
       expect(args).toEqual(['mr', 'merge', '6', '-R', 'g/p', '--yes'])
-      expect(options.env).toBeUndefined()
+      expect(options.env?.GITLAB_HOST).toBe('gitlab.example.internal')
     })
   })
 

@@ -3,6 +3,7 @@ import type { Repo } from '../repo-types'
 import type { Worktree } from '../worktree/types'
 import type { WorktreeGroupBy } from './row-types'
 import { hasOnlyWorktreesGroupedElsewhere } from '../fork-worktree-groups/empty-project-placeholder-membership'
+import { isRepoHidden } from '../hidden-projects'
 
 export function getEmptyProjectPlaceholderRepoIds(args: {
   groupBy: WorktreeGroupBy
@@ -20,6 +21,9 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   const visibleRepoIds = new Set(args.visibleWorktrees.map((worktree) => worktree.repoId))
   const placeholderRepoIds = new Set<string>()
   for (const repo of args.repos) {
+    if (isRepoHidden(repo)) {
+      continue
+    }
     if (filterSet && !filterSet.has(repo.id)) {
       continue
     }

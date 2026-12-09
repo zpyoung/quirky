@@ -11,6 +11,7 @@ import { getGitCloneFailureMessage } from '../../../shared/git-clone-failure-mes
 import { gitSpawnAfterWindowsEnvironmentReady, promptGuardGitEnv } from '../../git/runner'
 import { reuseSavedCloneTarget } from '../../git/saved-clone-target'
 import { getRepoName } from '../../git/repo'
+import { resolveCreatePathAlias } from '../../worktree-create-in-flight'
 import type { ClaimedCloneTarget } from '../../git/repo-clone-path'
 import {
   cleanupClaimedCloneTarget,
@@ -119,13 +120,16 @@ export function registerRepoCloneHandlers(mainWindow: BrowserWindow, store: Stor
       // Why: derive the repo folder name from the URL's last segment, matching default git clone behavior.
       const clonePath = deriveValidatedClonePath(args)
       const clonePathKey = getClonePathComparisonKey(clonePath)
+      let canonicalPath = clonePath
+      let canonicalPathKey = clonePathKey
       // Remote projects can share this path string without belonging to this clone host.
       const findSaved = (): Repo | undefined =>
         store
           .getRepos()
           .find(
             (r) =>
-              getClonePathComparisonKey(r.path) === clonePathKey &&
+              (getClonePathComparisonKey(r.path) === clonePathKey ||
+                getClonePathComparisonKey(r.path) === canonicalPathKey) &&
               getRepoExecutionHostId(r) === LOCAL_EXECUTION_HOST_ID
           )
       return runWithClonePathLock(clonePathKey, async () => {
@@ -137,6 +141,8 @@ export function registerRepoCloneHandlers(mainWindow: BrowserWindow, store: Stor
         const pendingController = new AbortController()
         pendingLocalCloneControllers.add(pendingController)
         try {
+          canonicalPath = await resolveCreatePathAlias(clonePath)
+          canonicalPathKey = getClonePathComparisonKey(canonicalPath)
           const reused = await reuseSavedCloneTarget(
             findSaved,
             args.url,
@@ -285,13 +291,13 @@ export function registerRepoCloneHandlers(mainWindow: BrowserWindow, store: Stor
           }
 
           const detected = await detectRepoIconAndUpstream({
-            repoPath: clonePath,
+            repoPath: canonicalPath,
             kind: 'git',
             executionHostId: LOCAL_EXECUTION_HOST_ID
           })
           const repo: Repo = {
             id: randomUUID(),
-            path: clonePath,
+            path: canonicalPath,
             displayName: getRepoName(clonePath),
             badgeColor: DEFAULT_REPO_BADGE_COLOR,
             ...detected,

@@ -13,6 +13,7 @@ import {
 // state; this owns the ordering between them.
 
 import { agentSessionLeaseAdmitsWriter } from '../../../shared/agent-session-lease-adjudication'
+import { restorableAgentSessionRelay } from '../../../shared/agent-session-record'
 import { refuse } from '../../../shared/agent-session-wire-refusals'
 import { randomUUID } from 'node:crypto'
 import { isFloatingWorkspaceId } from '../../../shared/floating-workspace-worktree'
@@ -196,6 +197,10 @@ async function runAttachUnderAbort(
   // left running is settled.
   const priorRecord = context.deps.store.getRecord(sessionId)
   const priorDeathEvidence = priorRecord?.lease.deathEvidence ?? null
+  const reattachingRelay =
+    priorRecord && probe.outcome === 'identity-matched' && probe.relay
+      ? restorableAgentSessionRelay(priorRecord) !== null
+      : false
   const launchDirectory =
     !priorRecord && isFloatingWorkspaceId(params.location.workspaceId)
       ? (options.hostLaunchDirectory ??
@@ -279,7 +284,7 @@ async function runAttachUnderAbort(
           owner === 'acquired'
             ? attemptSink
             : (context.runtimeState.currentEventSink(sessionId) ?? attemptSink)
-        if (owner === 'acquired') {
+        if (owner === 'acquired' && !reattachingRelay) {
           // Before the drain: the buffered events are the new child's, never a stale row's.
           await settleStaleStructuredAgentSessionState({
             journal: attached.journal,

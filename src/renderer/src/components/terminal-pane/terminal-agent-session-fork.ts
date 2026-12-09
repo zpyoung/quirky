@@ -1,3 +1,4 @@
+import { readTerminalContextText } from '@/lib/terminal-context-text'
 import { toast } from 'sonner'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
@@ -9,6 +10,7 @@ import { activateAndRevealWorktree } from '@/lib/worktree-activation'
 import { resolveOwner } from '@/lib/resolve-owner'
 import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
 import { useAppStore } from '@/store'
+import { ensureHooksConfirmed } from '@/lib/ensure-hooks-confirmed'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import { TUI_AGENT_CONFIG } from '../../../../shared/tui-agent-config'
 import { getForkAgentLaunchPlatform } from './terminal-agent-session-fork-launch-platform'
@@ -105,7 +107,7 @@ export function prepareAgentSessionForkFromPane({
   // Why: v1 is a context fork, not a process clone. Capturing scrollback keeps
   // SSH and local panes on the same path because both expose xterm state here.
   const prompt = buildAgentSessionForkPrompt({
-    capturedText: pane.serializeAddon.serialize({ scrollback: 800 }),
+    capturedText: readTerminalContextText(pane.terminal),
     sourceLabel: paneKey,
     agentLabel: agent
   })
@@ -140,9 +142,7 @@ export async function copyAgentSessionForkContext(
 // own — for pasting into another tool — so it must not carry the fork prompt's
 // "this is a fork… acknowledge and wait" framing the dialog button uses.
 export async function copyAgentSessionContextFromPane(pane: ManagedPane): Promise<boolean> {
-  const transcript = buildBoundedSessionTranscript(
-    pane.serializeAddon.serialize({ scrollback: 800 })
-  )
+  const transcript = buildBoundedSessionTranscript(readTerminalContextText(pane.terminal))
   if (!transcript) {
     toast.error(
       translate(
@@ -215,13 +215,29 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   const forkName = buildForkWorkspaceName(sourceWorktree.displayName || sourceBranch)
+  const executionHostId = forkCreationHostId(store, fork.worktreeId)
+  let approvedSetupHash: string | undefined
+  const setupTrust = await ensureHooksConfirmed(
+    useAppStore.getState,
+    sourceWorktree.repoId,
+    'setup',
+    executionHostId,
+    undefined,
+    undefined,
+    {
+      baseRef: sourceBranch,
+      onApprovedHash: (hash) => {
+        approvedSetupHash = hash
+      }
+    }
+  )
   let created: Awaited<ReturnType<typeof store.createWorktree>>
   try {
     created = await store.createWorktree(
       sourceWorktree.repoId,
       forkName,
       sourceBranch,
-      'inherit',
+      setupTrust === 'run' ? 'inherit' : 'skip',
       undefined,
       `Fork of ${sourceWorktree.displayName || forkName}`,
       undefined,
@@ -240,7 +256,7 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
       undefined,
       undefined,
       // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
-      { executionHostId: forkCreationHostId(store, fork.worktreeId) }
+      { executionHostId, approvedSetupHash }
     )
   } catch (error) {
     toast.error(

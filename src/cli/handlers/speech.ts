@@ -1,6 +1,7 @@
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import { printResult } from '../format'
 import { RuntimeClientError, type RuntimeRpcSuccess } from '../runtime-client'
+import { readApiKeyFromStdin } from '../stdin-api-key'
 import { OPENAI_SPEECH_KEY_MAX_LENGTH } from '../../shared/rpc-contract/speech/speech-params'
 
 type OpenAiSpeechKeyStatus = { configured: boolean; protection: string | null }
@@ -15,33 +16,17 @@ function formatKeyStatus(status: OpenAiSpeechKeyStatus): string {
 }
 
 // Why stdin and never a flag: argv shows up in shell history and process listings.
-export async function readOpenAiKeyFromStdin(
-  stdin: AsyncIterable<unknown> & { isTTY?: boolean } = process.stdin
+export function readOpenAiKeyFromStdin(
+  stdin?: AsyncIterable<unknown> & { isTTY?: boolean }
 ): Promise<string> {
-  if (stdin.isTTY) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Pipe the key on stdin, e.g. printf %s "$OPENAI_API_KEY" | quirky speech openai-key set'
-    )
-  }
-  const chunks: Buffer[] = []
-  let bytes = 0
-  for await (const chunk of stdin) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk))
-    bytes += buffer.length
-    if (bytes > OPENAI_SPEECH_KEY_MAX_LENGTH * 4) {
-      throw new RuntimeClientError('invalid_argument', 'That is too long to be an OpenAI key')
-    }
-    chunks.push(buffer)
-  }
-  const key = Buffer.concat(chunks).toString('utf8').trim()
-  if (!key) {
-    throw new RuntimeClientError('invalid_argument', 'No key on stdin')
-  }
-  if (key.length > OPENAI_SPEECH_KEY_MAX_LENGTH) {
-    throw new RuntimeClientError('invalid_argument', 'That is too long to be an OpenAI key')
-  }
-  return key
+  return readApiKeyFromStdin(
+    {
+      name: 'an OpenAI key',
+      pipeExample: 'printf %s "$OPENAI_API_KEY" | quirky speech openai-key set',
+      maxLength: OPENAI_SPEECH_KEY_MAX_LENGTH
+    },
+    stdin
+  )
 }
 
 // Why: `--host runtime:<id>` can reach an older server, whose raw `method_not_found` reads as a bug.

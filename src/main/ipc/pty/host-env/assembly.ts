@@ -10,6 +10,7 @@ import { mimoCodeHookService } from '../../../mimo/hook-service'
 import { agentHookServer } from '../../../agent-hooks/server'
 import { piTitlebarExtensionService } from '../../../pi/titlebar-extension-service'
 import { prependQuirkyCliDirToChildPath } from '../../../cli/quirky-cli-child-path'
+import { resolveTerminalBrowserCommand } from './terminal-browser-command'
 import { appendManagedAgentDirsToChildPath } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { stripLegacyTerminalShimEnv } from '../../../pty/legacy-terminal-shim-dir'
 import { resolveCodexShellLaunchPreflightCommand } from '../../../pty/codex-shell-launch-preflight'
@@ -30,7 +31,7 @@ import { restoreOrStripOverlayEnv } from '../../../../shared/agent-overlay-env'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from './spawn-env-keys'
 import { applyManagedDataAccountEnvironment } from '../../../managed-data-accounts/launch-environment'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
-import { applyCodexRemoteViewerClipboardEnv } from './codex-terminal-clipboard'
+import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
 /**
  * Mutates `baseEnv` in place with all host-local PTY env vars and returns it.
@@ -223,7 +224,7 @@ export function buildPtyHostEnv(
   }
   delete baseEnv.QUIRKY_CLI_COMMAND
   delete baseEnv.QUIRKY_WSL_CLI_DIR
-  prependQuirkyCliDirToChildPath(baseEnv, {
+  const cliLauncher = prependQuirkyCliDirToChildPath(baseEnv, {
     isPackaged: opts.isPackaged,
     userDataPath: opts.userDataPath,
     resourcesPath: opts.resourcesPath
@@ -235,10 +236,10 @@ export function buildPtyHostEnv(
     baseEnv.BROWSER === undefined &&
     process.env.BROWSER === undefined
   ) {
-    baseEnv.BROWSER = 'quirky open-url --url %s'
+    baseEnv.BROWSER = resolveTerminalBrowserCommand(cliLauncher)
   }
   // Why the browser-relay flag: both mean a headless runtime whose viewer is another machine.
-  applyCodexRemoteViewerClipboardEnv(baseEnv, {
+  applyRemoteViewerClipboardEnv(baseEnv, {
     launchAgent: opts.launchAgent,
     viewerIsRemote: opts.routeBrowserOpensToClient === true
   })

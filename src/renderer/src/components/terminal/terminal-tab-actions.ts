@@ -24,6 +24,11 @@ import { closeLocalTerminalTabState } from './close-local-terminal-tab-state'
 import { runAsAutomaticDeselection } from '@/store/active-worktree-deselection-intent'
 import { getTerminalIncarnationHandle } from './terminal-close-incarnation'
 import {
+  terminalTabCloseStoreReason,
+  terminalTabCloseWireReason,
+  type TerminalTabCloseIntent
+} from './terminal-tab-close-intent'
+import {
   getWorktreeTerminalTabIds,
   resolveTerminalCloseTarget,
   validatePrecomputedTerminalCloseState,
@@ -32,29 +37,30 @@ import {
 export type { PrecomputedTerminalCloseState } from './terminal-close-target'
 export { closeOtherTerminalTabs, closeTerminalTabsToRight } from './terminal-tab-bulk-actions'
 
-export function closeTerminalTab(
-  tabId: string,
-  options?: {
-    force?: boolean
-    rejectPinned?: boolean
-    reason?: TerminalTabCloseReason
-    /** Close reason sent to the host only. Unlike `reason`, it does not skip
-     *  local guards (pinned confirmation keys off `reason === 'pty-exit'`),
-     *  so lifecycle echoes that still need those guards can tag the wire. */
-    hostCloseReason?: TerminalTabCloseReason
-    /** PTY whose lifecycle event initiated the host close. */
-    lifecyclePtyId?: string
-    /** Set by callers that must never raise a modal (bulk closes, CLI/RPC, lifecycle
-     *  fallbacks) and by the re-entry that runs once the user confirmed. */
-    skipRunningProcessConfirm?: boolean
-    captureRecentlyClosed?: boolean
-    localPtyTeardownOwnedExternally?: boolean
-    precomputedRetirementPlan?: TerminalTabRetirementPlan
-    precomputedCloseState?: PrecomputedTerminalCloseState
-    onClosed?: () => void
-    onCancel?: () => void
-  }
-): void {
+type CloseTerminalTabOptions = {
+  force?: boolean
+  rejectPinned?: boolean
+  /** PTY whose lifecycle event initiated the host close. */
+  lifecyclePtyId?: string
+  /** Set by callers that must never raise a modal (bulk closes, CLI/RPC, lifecycle
+   *  fallbacks) and by the re-entry that runs once the user confirmed. */
+  skipRunningProcessConfirm?: boolean
+  captureRecentlyClosed?: boolean
+  localPtyTeardownOwnedExternally?: boolean
+  precomputedRetirementPlan?: TerminalTabRetirementPlan
+  precomputedCloseState?: PrecomputedTerminalCloseState
+  onClosed?: () => void
+  onCancel?: () => void
+} & (
+  | { reason: TerminalTabCloseIntent; hostCloseReason?: never }
+  /** Host-only lifecycle reason; local pin guards see no reason, so this must not bypass them. */
+  | { reason?: never; hostCloseReason: TerminalTabCloseReason }
+)
+
+/** Every caller declares its intent: an undeclared close must never reach a host as the user's. */
+export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions): void {
+  const intent = options.reason ?? options.hostCloseReason
+  const storeReason = terminalTabCloseStoreReason(intent)
   const state = useAppStore.getState()
   const precomputedCloseState = validatePrecomputedTerminalCloseState(
     tabId,
@@ -63,11 +69,10 @@ export function closeTerminalTab(
   )
   const target = resolveTerminalCloseTarget(state, tabId, precomputedCloseState)
   if (!target) {
-    const closeReason = options?.reason ?? options?.hostCloseReason ?? 'user'
-    if (closeReason !== 'pty-exit') {
+    if (storeReason !== 'pty-exit') {
       // Why: late explicit cleanup must still revoke tab-scoped resume authority after PTY exit removed the row.
       state.closeTab(tabId, {
-        reason: closeReason,
+        reason: storeReason,
         ...(options?.localPtyTeardownOwnedExternally
           ? { localPtyTeardownOwnedExternally: true }
           : {}),
@@ -154,7 +159,7 @@ export function closeTerminalTab(
         worktreeId: owningWorktreeId,
         tabId: terminalTabId
       }) ?? toHostSessionTabId(terminalTabId)
-    const wireReason = options?.reason ?? options?.hostCloseReason ?? 'user'
+    const wireReason = terminalTabCloseWireReason(intent)
     const lifecycleTerminalHandle =
       wireReason === 'user'
         ? null
@@ -166,7 +171,8 @@ export function closeTerminalTab(
     // Why: prune local mirrors immediately so close feels responsive while the
     // host session snapshot catches up.
     closeLocalTerminalTabState(terminalTabId, {
-      reason: options?.reason,
+      // a host-only lifecycle reason leaves the local close untagged; the host adjudicates the PTY
+      reason: options.reason === undefined ? undefined : storeReason,
       ...(options?.captureRecentlyClosed !== undefined
         ? { captureRecentlyClosed: options.captureRecentlyClosed }
         : {}),
@@ -224,7 +230,7 @@ export function closeTerminalTab(
   }
 
   closeLocalTerminalTabState(terminalTabId, {
-    reason: options?.reason,
+    reason: storeReason,
     ...(options?.captureRecentlyClosed !== undefined
       ? { captureRecentlyClosed: options.captureRecentlyClosed }
       : {}),

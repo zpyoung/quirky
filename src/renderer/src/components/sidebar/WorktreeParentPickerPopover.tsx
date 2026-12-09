@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState
 } from 'react'
+import { isCommandInputCaretKey } from '@/lib/command-input-caret-keys'
 import { toast } from 'sonner'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
@@ -104,7 +105,7 @@ export function handleWorktreeParentPickerKeyDown({
   moveHighlight,
   selectParent
 }: WorktreeParentPickerKeyboardArgs): void {
-  if (isImeCompositionKeyDown(event) || candidates.length === 0) {
+  if (isImeCompositionKeyDown(event) || candidates.length === 0 || isCommandInputCaretKey(event)) {
     return
   }
   const navigate = (nextIndex: number): void => {

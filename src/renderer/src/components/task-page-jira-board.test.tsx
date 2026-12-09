@@ -39,6 +39,7 @@ describe('TaskPageJiraBoard', () => {
   ): string {
     return renderToStaticMarkup(
       <TaskPageJiraBoard
+        columnOrderScopeKey="test-board"
         formatUpdatedAt={() => '2d'}
         getStatusTone={() => 'tone-class'}
         issues={issues}
@@ -59,7 +60,8 @@ describe('TaskPageJiraBoard', () => {
     expect(markup).toContain('Done')
     expect(markup).toContain('Title for STA-1')
     expect(markup).toContain('Title for STA-3')
-    expect((markup.match(/draggable="true"/g) ?? []).length).toBe(3)
+    // Three cards plus the two draggable lane headers.
+    expect((markup.match(/draggable="true"/g) ?? []).length).toBe(5)
   })
 
   it('lays lanes out on one horizontally scrollable row', () => {
@@ -91,6 +93,7 @@ describe('TaskPageJiraBoard', () => {
     const updating = issue('STA-9', todo)
     const markup = renderToStaticMarkup(
       <TaskPageJiraBoard
+        columnOrderScopeKey="test-board"
         formatUpdatedAt={() => '2d'}
         getStatusTone={() => 'tone-class'}
         issues={[updating]}

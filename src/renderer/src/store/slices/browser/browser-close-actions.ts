@@ -1,3 +1,4 @@
+import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import type {
   BrowserSlice,
   BrowserSliceGet,
@@ -59,6 +60,7 @@ export function createBrowserCloseActions(
           ...s.browserCertificateFailuresByPageId
         }
         for (const page of closedPages) {
+          discardKagiPrivateInitialNavigation(page.id)
           delete nextBrowserAnnotationsByPageId[page.id]
           delete nextBrowserAnnotationMarkerIdsByPageId[page.id]
           delete nextBrowserCertificateFailuresByPageId[page.id]
@@ -169,6 +171,7 @@ export function createBrowserCloseActions(
           recentlyClosedBrowserPagesByWorkspace: nextRecentlyClosedBrowserPagesByWorkspace,
           remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
           browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+          browserAudioMutedTabIds: omitRecordKeys(s.browserAudioMutedTabIds, [tabId]),
           browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
           browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
         }

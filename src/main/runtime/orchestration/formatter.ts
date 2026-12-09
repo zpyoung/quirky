@@ -109,23 +109,19 @@ export function formatMessagesForInjection(messages: MessageRow[]): string {
   return `\n--- Orchestration Messages (${messages.length}) ---\n${banners}\n---\n`
 }
 
-/**
- * The nudge that tells an agent it has mail. `ackDeliveryId` names a batch the agent was handed
- * and left unacknowledged: `check` replays that batch until it is acked, so the new mail is only
- * reachable through the ack.
- */
+/** Name any outstanding older-client Delivery so readers who already handled it can skip its replay. */
 export function formatMessagePointer(
   count: number,
   mailboxHandle?: string,
   cliCommand: OrchestrationCliCommand = 'quirky',
-  ackDeliveryId?: string
+  heldDeliveryId?: string
 ): string {
   const noun = count === 1 ? 'message' : 'messages'
   const runFlag = mailboxHandle?.startsWith('run:')
     ? ` --run ${mailboxHandle.slice('run:'.length)}`
     : ''
-  if (ackDeliveryId) {
-    return `\nYou have ${count} new orchestration ${noun}. Run \`${cliCommand} orchestration check${runFlag} --ack ${ackDeliveryId}\` to acknowledge the batch you already checked and read them.\n`
+  if (heldDeliveryId) {
+    return `\nYou have ${count} new orchestration ${noun} after delivery ${heldDeliveryId}, which you have not acknowledged. If you no longer have it, run \`${cliCommand} orchestration check${runFlag}\` to see it again; once it is handled, run \`${cliCommand} orchestration check${runFlag} --ack ${heldDeliveryId}\`, then \`${cliCommand} orchestration check${runFlag}\` for the new mail.\n`
   }
   return `\nYou have ${count} orchestration ${noun}. Run \`${cliCommand} orchestration check${runFlag}\`.\n`
 }

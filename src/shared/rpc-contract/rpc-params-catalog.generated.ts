@@ -192,12 +192,20 @@ import {
   BotsCreateParams,
   BotsDeleteParams,
   BotsDraftCancelParams,
+  BotsGmailConfigureParams,
+  BotsGmailConnectParams,
+  BotsGmailDisconnectParams,
+  BotsGmailGrantParams,
   BotsItemParams,
   BotsItemResumeParams,
   BotsListParams,
+  BotsMemoryReviewParams,
   BotsMemoryUndoParams,
   BotsSetAllPausedParams,
   BotsSetPausedParams,
+  BotsSlackConfigureParams,
+  BotsSlackConnectParams,
+  BotsSlackDisconnectParams,
   BotsUpdateParams
 } from './bots-params'
 import { CertificateProceed } from './browser-core-params'
@@ -229,6 +237,8 @@ import {
   MouseButton,
   MouseWheel,
   MouseXY,
+  ProfileClearCookies,
+  ProfileClearGoogleCookies,
   ProfileDelete,
   ProfileImportFromBrowser,
   Screencast,
@@ -338,6 +348,7 @@ import {
 } from './files-mutation-params'
 import {
   DocPreviewFileRead,
+  DocPreviewFileReadChunk,
   FileDirRead,
   FileListAll,
   FileOpenDiff,
@@ -365,8 +376,8 @@ import {
 } from './files-terminal-artifact-params'
 import {
   FolderWorkspaceCreate,
+  FolderWorkspaceDelete,
   FolderWorkspacePathStatus,
-  FolderWorkspaceSelector,
   FolderWorkspaceUpdate
 } from './folder-workspace-params'
 import {
@@ -387,6 +398,7 @@ import {
   GitGenerateCommitMessage,
   GitGeneratePullRequestFields,
   GitHistory,
+  GitLocalBaseBranchSync,
   GitPush,
   GitRebaseFromBase,
   GitRemoteCommitUrl,
@@ -439,7 +451,7 @@ import {
   UpdatePrState,
   UpdatePrTitle
 } from './github-pull-request-update-params'
-import { RepoSelector, RepoShow, SlugRepo } from './github-repo-target-params'
+import { RepoHooksCheck, RepoSelector, RepoShow, SlugRepo } from './github-repo-target-params'
 import {
   IssuesList,
   RateLimit,
@@ -478,7 +490,8 @@ import {
 import {
   HostedReviewChecks,
   HostedReviewFailures,
-  HostedReviewMerge
+  HostedReviewMerge,
+  HostedReviewMergePinned
 } from './hosted-review-verb-params'
 import {
   DecisionCreateInputSchema,
@@ -592,6 +605,7 @@ import {
   NotificationUnsubscribeParams,
   NotificationsSubscribeParams
 } from './notifications-params'
+import { ApprovalAnswerParams } from './orchestration-approval-params'
 import {
   FederationDispatchParams,
   FederationFleetSnapshotParams,
@@ -633,7 +647,10 @@ import {
   RunUseParams
 } from './orchestration-runs-params'
 import { WorkerDispatchParams, WorkerReadParams } from './orchestration-worker-control-params'
-import { OrchestrationWorkerTerminalUserInputParams } from './orchestration-worker-release-params'
+import {
+  OrchestrationWorkerKeepOpenParams,
+  OrchestrationWorkerSubjectParams
+} from './orchestration-worker-release-params'
 import {
   WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerReleaseSchemasParams,
   WorkerListParams,
@@ -809,6 +826,12 @@ import {
   UsageCredentialApiKeyParams,
   UsageCredentialSessionCookieParams
 } from './usage-credentials-params'
+import {
+  WorkspaceCleanupPreviewParams,
+  WorkspaceCleanupReportUnsavedEditorsParams,
+  WorkspaceCleanupRunNowParams
+} from './workspace-cleanup-runner-params'
+import { WorkspaceCleanupScanParams } from './workspace-cleanup-scan-params'
 import { LayoutReopenHeldPanesParams } from './workspace-layout-held-panes-params'
 import {
   LayoutApplyParams,
@@ -819,6 +842,7 @@ import {
 import {
   WorkspacePortKillHostParams,
   WorkspacePortKillParams,
+  WorkspacePortProbePageParams,
   WorkspacePortScanHostParams,
   WorkspacePortScanParams
 } from './workspace-ports-params'
@@ -1030,15 +1054,23 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.delete': BotsDeleteParams,
   'bots.draftCancel': BotsDraftCancelParams,
   'bots.get': BotsDeleteParams,
+  'bots.gmailConfigure': BotsGmailConfigureParams,
+  'bots.gmailConnect': BotsGmailConnectParams,
+  'bots.gmailDisconnect': BotsGmailDisconnectParams,
+  'bots.gmailGrant': BotsGmailGrantParams,
   'bots.homeChat': BotsDeleteParams,
   'bots.item': BotsItemParams,
   'bots.itemResume': BotsItemResumeParams,
   'bots.list': BotsListParams,
+  'bots.memoryReview': BotsMemoryReviewParams,
   'bots.memoryUndo': BotsMemoryUndoParams,
   'bots.scheduleClear': BotsDeleteParams,
   'bots.scheduleConfirm': BotsDeleteParams,
   'bots.setAllPaused': BotsSetAllPausedParams,
   'bots.setPaused': BotsSetPausedParams,
+  'bots.slackConfigure': BotsSlackConfigureParams,
+  'bots.slackConnect': BotsSlackConnectParams,
+  'bots.slackDisconnect': BotsSlackDisconnectParams,
   'bots.tidyNow': BotsDeleteParams,
   'bots.update': BotsUpdateParams,
   'browser.back': BrowserTarget,
@@ -1093,7 +1125,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.network': LimitParam,
   'browser.openUrl': BrowserOpenUrlParams,
   'browser.pdf': BrowserTarget,
+  'browser.profileClearCookies': ProfileClearCookies,
   'browser.profileClearDefaultCookies': null,
+  'browser.profileClearGoogleCookies': ProfileClearGoogleCookies,
   'browser.profileCreate': ProfileCreate,
   'browser.profileDelete': ProfileDelete,
   'browser.profileDetectBrowsers': null,
@@ -1160,6 +1194,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.availability': EmulatorAvailabilityParams,
   'emulator.ax': AxParams,
   'emulator.button': ButtonParams,
+  'emulator.checkInput': ListParams,
   'emulator.exec': ExecParams,
   'emulator.gesture': GestureParams,
   'emulator.kill': KillParams,
@@ -1171,6 +1206,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.permissions': PermissionsParams,
   'emulator.rotate': RotateParams,
   'emulator.shutdown': ShutdownParams,
+  'emulator.syncKeyboardLayout': ListParams,
   'emulator.tap': TapParams,
   'emulator.type': TypeParams,
   'emulator.unregisterActive': EmulatorUnregisterActiveParams,
@@ -1194,6 +1230,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.readChunk': FileReadChunk,
   'files.readDir': FileDirRead,
   'files.readDocPreview': DocPreviewFileRead,
+  'files.readDocPreviewChunk': DocPreviewFileReadChunk,
   'files.readPreview': FileOpen,
   'files.readTerminalArtifact': TerminalArtifactFile,
   'files.readTerminalArtifactChunk': TerminalArtifactFileChunk,
@@ -1216,7 +1253,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.writeIfUnchanged': FileWriteIfUnchanged,
   'files.writeTerminalArtifact': TerminalArtifactFileWrite,
   'folderWorkspace.create': FolderWorkspaceCreate,
-  'folderWorkspace.delete': FolderWorkspaceSelector,
+  'folderWorkspace.delete': FolderWorkspaceDelete,
   'folderWorkspace.getPathStatus': FolderWorkspacePathStatus,
   'folderWorkspace.list': null,
   'folderWorkspace.update': FolderWorkspaceUpdate,
@@ -1246,6 +1283,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
   'git.localBranches': WorktreeSelectorOfGitParams,
+  'git.localBaseBranchSync': GitLocalBaseBranchSync,
   'git.pausedOperation': WorktreeSelectorOfGitParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
@@ -1350,6 +1388,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
   'hostedReview.merge': HostedReviewMerge,
+  'hostedReview.mergePinned': HostedReviewMergePinned,
   'hostedReview.show': HostedReviewChecks,
   'issues.claim': IssueClaimInputSchema,
   'issues.comment': IssueCommentInputSchema,
@@ -1487,6 +1526,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'notifications.testPush': null,
   'notifications.unregisterPush': null,
   'notifications.unsubscribe': NotificationUnsubscribeParams,
+  'orchestration.approvalAnswer': ApprovalAnswerParams,
   'orchestration.ask': AskParams,
   'orchestration.callerShow': null,
   'orchestration.check': CheckParams,
@@ -1500,6 +1540,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.federationRead': FederationReadParams,
   'orchestration.federationReadOutput': FederationOutputReadParams,
   'orchestration.federationRelease': FederationDispatchParams,
+  'orchestration.federationRetain': FederationDispatchParams,
   'orchestration.federationShow': FederationDispatchParams,
   'orchestration.federationStop': FederationDispatchParams,
   'orchestration.gateCreate': GateCreateParams,
@@ -1521,6 +1562,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.taskCreate': TaskCreateParams,
   'orchestration.taskList': TaskListParams,
   'orchestration.workerAbandon': WorkerDispatchParams,
+  'orchestration.workerAutoClose': OrchestrationWorkerSubjectParams,
+  'orchestration.workerChatTouch': OrchestrationWorkerSubjectParams,
+  'orchestration.workerKeepOpen': OrchestrationWorkerKeepOpenParams,
   'orchestration.workerList': WorkerListParams,
   'orchestration.workerRead': WorkerReadParams,
   'orchestration.workerRelease': WorkerDispatchParamsOfOrchestrationWorkerReleaseSchemasParams,
@@ -1528,7 +1572,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerShow': WorkerDispatchParams,
   'orchestration.workerStart': WorkerStartParams,
   'orchestration.workerStop': WorkerDispatchParamsOfOrchestrationWorkerStopParams,
-  'orchestration.workerTerminalUserInput': OrchestrationWorkerTerminalUserInputParams,
+  'orchestration.workerTerminalUserInput': OrchestrationWorkerSubjectParams,
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
   'pipeline.create': pipelineCreateParams,
@@ -1585,7 +1629,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.create': RepoCreate,
   'repo.gitAvailable': null,
   'repo.hooks': RepoSelector,
-  'repo.hooksCheck': RepoSelector,
+  'repo.hooksCheck': RepoHooksCheck,
   'repo.issueCommandRead': RepoSelector,
   'repo.issueCommandWrite': RepoIssueCommandWrite,
   'repo.list': null,
@@ -1717,8 +1761,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'updater.download': null,
   'updater.getStatus': null,
   'updater.install': null,
+  'workspaceCleanup.getCachedScan': null,
+  'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
+  'workspaceCleanup.report': null,
+  'workspaceCleanup.reportUnsavedEditors': WorkspaceCleanupReportUnsavedEditorsParams,
+  'workspaceCleanup.runNow': WorkspaceCleanupRunNowParams,
+  'workspaceCleanup.scan': WorkspaceCleanupScanParams,
   'workspacePorts.kill': WorkspacePortKillParams,
   'workspacePorts.killHost': WorkspacePortKillHostParams,
+  'workspacePorts.probePage': WorkspacePortProbePageParams,
   'workspacePorts.scan': WorkspacePortScanParams,
   'workspacePorts.scanHost': WorkspacePortScanHostParams,
   'workstream.attachFile': workstreamAttachFileParams,

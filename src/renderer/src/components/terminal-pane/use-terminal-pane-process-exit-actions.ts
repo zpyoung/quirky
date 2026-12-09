@@ -13,11 +13,11 @@ import { releasePaneTransportForRestart } from './pane-restart-transport-handoff
 import { clearPaneTerminalError } from './terminal-error-accumulation'
 import { resolveTerminalProcessExitRestartStartup } from './terminal-process-exit-restart'
 import type { PaneProcessExit, PtyConnectionDeps } from './pty-connection-types'
-import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
+import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 
 /** Owns the restart/close actions for panes whose PTY process has exited. */
-export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseController) {
+export function useTerminalPaneProcessExitActions(controller: TerminalPaneMountedController) {
   const {
     clearCodexRestartNotice,
     clearExitedPanePtyLayoutBinding,
@@ -27,6 +27,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     cwd,
     dispatchNotification,
     executeClosePane,
+    forgetPaneScrollback,
     isActiveRef,
     isVisibleRef,
     markTerminalBell,
@@ -53,6 +54,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     suppressPtyExit,
     syncPanePtyLayoutBinding,
     tabId,
+    terminalManager,
     updateTabPtyId,
     updateTabTitle,
     worktreeId
@@ -101,6 +103,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
         startup,
         ...(replacesPtyId ? { replacesPtyId } : {}),
         mountFollowsTerminalPark: false,
+        forgetPaneScrollback,
         paneTransportsRef,
         paneMode2031Ref,
         paneKittyKeyboardModesRef,
@@ -141,6 +144,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
       clearTabPtyId,
       cwd,
       dispatchNotification,
+      forgetPaneScrollback,
       handlePaneProcessDied,
       isActiveRef,
       isVisibleRef,
@@ -198,14 +202,14 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
   const handleCloseExitedPane = useCallback(
     (paneId: number) => {
       clearPaneProcessExit(paneId)
-      executeClosePane(paneId)
+      executeClosePane(paneId, 'user')
     },
     [clearPaneProcessExit, executeClosePane]
   )
 
   const panePtyLayoutBindings = savedLayout.ptyIdsByLeafId
   useLayoutEffect(() => {
-    const manager = managerRef.current
+    const manager = terminalManager
     if (!manager) {
       return
     }
@@ -228,14 +232,14 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
       bindPanePtyId(pane.id, expectedPtyId, tabId)
       pane.container.dataset.ptyId = expectedPtyId
     }
-  }, [managerRef, panePtyLayoutBindings, paneTransportsRef, tabId])
+  }, [terminalManager, panePtyLayoutBindings, paneTransportsRef, tabId])
 
   // Why primitive ids: unrelated status updates stay shallow-equal and skip this pane.
   const readyRestartPtyIds = useAppStore(
     useShallow((state) => selectReadyAccountRestartPtyIds(state, tabId))
   )
   useEffect(() => {
-    const manager = managerRef.current
+    const manager = terminalManager
     if (!manager || readyRestartPtyIds.length === 0) {
       return
     }
@@ -261,6 +265,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     consumePendingPaneAccountRestart,
     handleRestartPane,
     panePtyLayoutBindings,
+    terminalManager,
     readyRestartPtyIds
   ])
 

@@ -3,6 +3,7 @@ import type { RecognizedAgentProcess } from '../../../shared/agent-process-recog
 import { readPtySlavePath } from '../../../shared/pty-slave-line-discipline-echo'
 import { forceKillPosixPtyProcessGroups } from '../../pty/posix-pty-process-groups'
 import { signalPosixPtyForegroundGroup } from '../../pty/posix-pty-foreground-group'
+import { PendingPtyGroupSweep } from '../../pty/pending-pty-group-sweep'
 import { readPtsName } from '../../pty/node-pty-pts-name'
 import { isValidPtySize } from '../daemon-pty-size'
 import type { SubprocessHandle } from '../session-subprocess-handle'
@@ -13,7 +14,14 @@ import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 type DisposableNativePty = pty.IPty & {
   destroy?: () => void
   signalProcess?: (signal: string) => void
+  // node-pty emits these when its master stream retires; writes then become silent no-ops.
+  on?: (event: 'close' | 'error', listener: (error?: unknown) => void) => void
+  // False once node-pty's _close() retired the master; Windows never emits 'close' for that.
+  _writable?: boolean
 }
+
+// Normal exit also retires the master first; let the exit report win before calling input closed.
+export const MASTER_CLOSE_EXIT_GRACE_MS = 1_000
 
 export function createDaemonPtySubprocessHandle(args: {
   process: pty.IPty
@@ -32,9 +40,34 @@ export function createDaemonPtySubprocessHandle(args: {
   const nativeProc: DisposableNativePty = proc
   const events = new PtyPreListenerEvents()
   let dead = false
+  // unlike dead, disposal keeps this false so an in-flight force-kill still lands
+  let exited = false
+  const groupSweep = new PendingPtyGroupSweep()
   // I/O failure is not exit evidence; keep termination and producer flow control available.
   let ioFailed = false
   let disposed = false
+  let masterRetired = false
+  let masterError: string | null = null
+  let masterRetiredTimer: ReturnType<typeof setTimeout> | null = null
+  let inputClosedNotified = false
+  let inputClosedListener: ((reason: string) => void) | null = null
+  const notifyInputClosed = (reason: string): void => {
+    if (dead || inputClosedNotified) {
+      return
+    }
+    inputClosedNotified = true
+    inputClosedListener?.(reason)
+  }
+  const failIo = (operation: 'write' | 'resize'): void => {
+    ioFailed = true
+    notifyInputClosed(`${operation}_failed`)
+  }
+  const clearMasterRetiredTimer = (): void => {
+    if (masterRetiredTimer) {
+      clearTimeout(masterRetiredTimer)
+      masterRetiredTimer = null
+    }
+  }
   const foreground = createPtyForegroundProcessTracker({
     process: proc,
     shellPath: args.shellPath,
@@ -47,9 +80,30 @@ export function createDaemonPtySubprocessHandle(args: {
   proc.onData((data) => {
     events.acceptData(data)
   })
+  const retireMaster = (): void => {
+    masterRetired = true
+    if (dead || masterRetiredTimer) {
+      return
+    }
+    masterRetiredTimer = setTimeout(() => {
+      masterRetiredTimer = null
+      notifyInputClosed(masterError ? `master_closed: ${masterError}` : 'master_closed')
+    }, MASTER_CLOSE_EXIT_GRACE_MS)
+    masterRetiredTimer.unref?.()
+  }
+  nativeProc.on?.('error', (error) => {
+    // node-pty's own handler ran first; only errors that retired the master are input loss.
+    if (nativeProc._writable === false) {
+      masterError = error instanceof Error ? error.message : String(error)
+      retireMaster()
+    }
+  })
+  nativeProc.on?.('close', retireMaster)
   proc.onExit(({ exitCode, signal }) => {
     // Exit listeners may re-enter cleanup; retire signal authority before notifying them.
     dead = true
+    clearMasterRetiredTimer()
+    exited = true
     foreground.markDead()
     // Why: neutralize kill synchronously so a later async socket-close SIGHUP cannot hit a recycled pid.
     nativeProc.kill = () => {}
@@ -64,6 +118,8 @@ export function createDaemonPtySubprocessHandle(args: {
   return {
     pid: proc.pid,
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
+    // only the login(1) wrapper hides the shell's exit status, and it forks the shell as its child
+    shellIsRootChild: !reportsChildExitStatus,
     shellPath: args.shellPath,
     shellCwd: args.spawnCwd,
     shellPathEnv: args.env.PATH,
@@ -75,23 +131,27 @@ export function createDaemonPtySubprocessHandle(args: {
     confirmForegroundProcess: foreground.confirmForegroundProcess,
     confirmShellForeground: foreground.confirmShellForeground,
     write: (data) => {
-      if (dead || ioFailed) {
+      if (dead || ioFailed || masterRetired) {
         return
       }
       try {
         proc.write(data)
       } catch {
-        ioFailed = true
+        failIo('write')
       }
     },
+    isInputClosed: () => dead || ioFailed || masterRetired,
+    onInputClosed: (cb) => {
+      inputClosedListener = cb
+    },
     resize: (cols, rows) => {
-      if (dead || ioFailed || !isValidPtySize(cols, rows)) {
+      if (dead || ioFailed || masterRetired || !isValidPtySize(cols, rows)) {
         return
       }
       try {
         proc.resize(cols, rows)
       } catch {
-        ioFailed = true
+        failIo('resize')
       }
     },
     pause: () => {
@@ -131,21 +191,26 @@ export function createDaemonPtySubprocessHandle(args: {
       // A rejected native kill is not proof of exit; the wrapper stays live for a retry.
       proc.kill()
     },
-    forceKill: () => {
+    forceKill: async () => {
       if (dead) {
         return
       }
-      try {
-        forceKillPosixPtyProcessGroups(proc.pid, () => {
-          process.kill(proc.pid, 'SIGKILL')
+      // a reaped root frees its pid and TTY for reuse, so a table read that outlives it signals nothing
+      await groupSweep.track(
+        forceKillPosixPtyProcessGroups(
+          proc.pid,
+          () => {
+            process.kill(proc.pid, 'SIGKILL')
+          },
+          { ownsRoot: () => !exited }
+        ).catch((signalError: unknown) => {
+          try {
+            proc.kill()
+          } catch {
+            throw signalError
+          }
         })
-      } catch (signalError) {
-        try {
-          proc.kill()
-        } catch {
-          throw signalError
-        }
-      }
+      )
     },
     signal: (sig) => {
       if (dead) {
@@ -168,7 +233,9 @@ export function createDaemonPtySubprocessHandle(args: {
       }
       // SIGWINCH belongs to the tty foreground group; destructive signals keep the root-pid target.
       if (sig === 'SIGWINCH') {
-        signalPosixPtyForegroundGroup(proc.pid, readPtsName(proc), sig, signalRootPid)
+        void signalPosixPtyForegroundGroup(proc.pid, readPtsName(proc), sig, signalRootPid, {
+          ownsRoot: () => !exited
+        })
         return
       }
       signalRootPid()
@@ -181,14 +248,18 @@ export function createDaemonPtySubprocessHandle(args: {
       }
       disposed = true
       dead = true
+      clearMasterRetiredTimer()
+      inputClosedListener = null
       events.clear()
       // destroy() can asynchronously signal a recycled pid.
       nativeProc.kill = () => {}
-      try {
-        nativeProc.destroy?.()
-      } catch {
-        // Native handle was already torn down.
-      }
+      groupSweep.afterSettled(() => {
+        try {
+          nativeProc.destroy?.()
+        } catch {
+          // Native handle was already torn down.
+        }
+      })
     }
   }
 }

@@ -24,6 +24,13 @@ import { buildCodexSessionSourceHomeControl } from './codex-session-source-home-
 import { SearchableSetting } from './SearchableSetting'
 import { SettingsSwitchRow } from './SettingsFormControls'
 import { translate } from '@/i18n/i18n'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import {
+  normalizeAgentLaunchDefault,
+  AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY
+} from '../../../../shared/agent-launch-picker-defaults'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
+import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session-option-launch'
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode
 
@@ -51,6 +58,12 @@ export function AgentLaunchSettingsCatalog({
     updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   }
 }): React.JSX.Element {
+  const modelDefaultsSupported = useStructuredAgentSessionHostCapabilityState(
+    detectionTarget.kind === 'runtime'
+      ? { kind: 'environment', environmentId: detectionTarget.environmentId }
+      : null,
+    AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY
+  )
   const {
     detectedIds: detected,
     detectionFailed,
@@ -102,6 +115,26 @@ export function AgentLaunchSettingsCatalog({
     argsOverride: resolveTuiAgentLaunchArgs(agent.id, settings.agentDefaultArgs),
     envOverride: local ? resolveTuiAgentLaunchEnv(agent.id, local.settings.agentDefaultEnv) : {},
     permission: permissions.rows.get(agent.id),
+    modelDefault:
+      isDetected &&
+      getAgentSessionOptionLaunchCatalog(agent.id) &&
+      (local || modelDefaultsSupported === 'supported') ? (
+        <AgentLaunchPicker
+          fixedAgent
+          hideMode
+          target={detectionTarget}
+          value={{ agent: agent.id, overrides: settings.agentLaunchDefaults?.[agent.id] }}
+          ariaLabel={`${agent.label} default model and effort`}
+          triggerClassName="max-w-56"
+          onValueChange={({ overrides }) =>
+            save({
+              type: 'model-default',
+              agent: agent.id,
+              value: normalizeAgentLaunchDefault(overrides) ?? null
+            })
+          }
+        />
+      ) : undefined,
     onSetDefault: () =>
       setDefaultAgent(!chatDefault && settings.defaultTuiAgent === agent.id ? 'blank' : agent.id),
     onSetEnabled: (enabled) => save({ type: 'availability', agent: agent.id, enabled }),

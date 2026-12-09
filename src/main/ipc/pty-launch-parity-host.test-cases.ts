@@ -185,8 +185,10 @@ export function expectedHostProvider(c: HostLaunchCase): Record<string, unknown>
     env: {},
     ...provider,
     ...(c.os === 'win32' ? { terminalWindowsWslDistro } : {}),
-    // main today: the host lane stamps QUIRKY_WORKSPACE_ID on folders only.
+    // like the window lane, the host lane stamps QUIRKY_WORKSPACE_ID for every workspace kind
     quirkyEnv:
-      c.workspace.kind === 'folder' ? [...FOLDER_ENV_KEYS, ...HOST_ENV_KEYS] : HOST_ENV_KEYS
+      c.workspace.kind === 'folder'
+        ? [...FOLDER_ENV_KEYS, ...HOST_ENV_KEYS]
+        : ['QUIRKY_WORKSPACE_ID', ...HOST_ENV_KEYS]
   }
 }

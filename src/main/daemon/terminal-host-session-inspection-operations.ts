@@ -1,5 +1,10 @@
 import type { Session } from './session'
-import type { TakePendingOutputResult, TerminalSnapshot } from './types'
+import type {
+  TakePendingOutputResult,
+  TerminalSnapshot,
+  TerminalSnapshotReadOptions,
+  TerminalVisibleProjectionSnapshot
+} from './types'
 
 export async function confirmTerminalHostForegroundProcess(
   session: Session | undefined
@@ -33,13 +38,15 @@ export function getTerminalHostSnapshot(
 
 export async function getSettledTerminalHostSnapshot(
   session: Session | undefined,
-  opts: { scrollbackRows?: number }
-): Promise<TerminalSnapshot | null> {
+  opts: TerminalSnapshotReadOptions
+): Promise<TerminalSnapshot | TerminalVisibleProjectionSnapshot | null> {
   if (!session || !session.isAlive) {
     return null
   }
   await session.settleShellOwnershipConfirmation()
-  return session.getSnapshot(opts)
+  return opts.visibleProjection === true
+    ? session.getVisibleProjection()
+    : session.getSnapshot(opts)
 }
 
 export function getTerminalHostPartialEscapeTail(session: Session | undefined): string {

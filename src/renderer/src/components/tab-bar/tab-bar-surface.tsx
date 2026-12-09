@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ProjectedAgentMenuItems } from './QuickLaunchButton'
+import { NewAgentLaunchMenu } from './NewAgentLaunchMenu'
 import { LoopMenuItem } from '@/fork-loops/LoopMenuItem'
 import TabBarCreateEntry from './TabBarCreateEntry'
 import { TabStripScrollIndicator } from './TabStripScrollIndicator'
@@ -279,7 +279,16 @@ export function renderTabBarSurface({
           {showStaticCreateMenuItems && showAgentLaunchItems ? (
             <>
               <DropdownMenuSeparator />
-              <ProjectedAgentMenuItems model={agentMenu} runLaunch={launchAgentRow} />
+              <NewAgentLaunchMenu
+                worktreeId={worktreeId}
+                model={agentMenu}
+                runLaunch={launchAgentRow}
+                onBlank={() => {
+                  queueNewActiveTerminalFocusAfterNewTabMenuClose()
+                  onNewTerminalTab()
+                }}
+                onDone={() => setNewTabMenuOpen(false)}
+              />
               <LoopMenuItem worktreeId={worktreeId} groupId={resolvedGroupId} />
             </>
           ) : null}

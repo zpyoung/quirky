@@ -83,6 +83,23 @@ describe('reference URLs', () => {
   })
 })
 
+describe('GitLab incident URLs', () => {
+  const project = 'https://gitlab.example.com/group/sub/project'
+
+  it('reads incident links as the same issue, stored at its /-/issues route', () => {
+    const issue = parseWorkspaceReferenceUrl(`${project}/-/issues/1980`)
+    for (const url of [
+      `${project}/-/issues/incident/1980/`,
+      `${project}/-/issues/incident/1980/timeline?x=1`
+    ]) {
+      const incident = parseWorkspaceReferenceUrl(url)
+      expect(incident).toEqual(issue)
+      expect(getWorkspaceReferenceIdentity(incident)).toBe(getWorkspaceReferenceIdentity(issue))
+    }
+    expect(() => parseWorkspaceReferenceUrl(`${project}/-/merge_requests/incident/1980`)).toThrow()
+  })
+})
+
 describe('reference identity', () => {
   it('ignores fragments, views, leading zeros and GitHub casing', () => {
     expect(identity('https://github.com/ACME/Api/pull/0042/files#diff')).toBe(

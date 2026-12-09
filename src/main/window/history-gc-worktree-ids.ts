@@ -1,5 +1,6 @@
 import type { Store } from '../persistence'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import { getOtherProfileWorktreeIdsForHistoryGc } from '../quirky-profiles/other-profile-workspace-catalog'
 
 /**
@@ -34,6 +35,10 @@ export function getKnownWorktreeIdsForHistoryGc(
   }
   for (const id of others.ids) {
     live.add(id)
+  }
+  // the floating terminal has no worktree row; skip it when empty so the prune-nothing guard holds
+  if (live.size > 0) {
+    live.add(FLOATING_TERMINAL_WORKTREE_ID)
   }
   return live
 }

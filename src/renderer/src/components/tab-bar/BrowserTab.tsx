@@ -8,7 +8,9 @@ import {
   Pin,
   PinOff,
   PanelLeftClose,
-  PanelRightClose
+  PanelRightClose,
+  Volume2,
+  VolumeX
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -22,6 +24,7 @@ import { QUIRKY_BROWSER_BLANK_URL } from '../../../../shared/constants'
 import { redactKagiSessionToken } from '../../../../shared/browser-url'
 import type { BrowserTab as BrowserTabState } from '../../../../shared/browser-workspace-types'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/close-all-context-menus'
+import { keepFocusPressProps } from '@/lib/focus-keeping-press'
 import { getLiveBrowserUrl } from '../browser-pane/describe-page/live-browser-url-registry'
 import type { TabDragItemData } from '../tab-group/useTabDragSplit'
 import {
@@ -42,6 +45,7 @@ import { cn } from '@/lib/utils'
 import { BrowserFavicon } from '@/components/browser-favicon'
 import { CopyTabIdMenuItem } from './CopyTabIdMenuItem'
 import { CloseSplitPaneMenuItem } from './CloseSplitPaneMenuItem'
+import { useAppStore } from '@/store'
 
 export function formatBrowserTabUrlLabel(url: string): string {
   if (url === QUIRKY_BROWSER_BLANK_URL || url === 'about:blank') {
@@ -129,6 +133,16 @@ export default function BrowserTab({
     // invalid URL — leave disabled
   }
   const tabLabel = getBrowserTabLabel(tab)
+  const audible = useAppStore((s) =>
+    (s.browserPagesByWorkspace[tab.id] ?? []).some((page) => s.browserAudiblePageIds[page.id])
+  )
+  const audioMuted = useAppStore((s) => Boolean(s.browserAudioMutedTabIds[tab.id]))
+  // Why: a muted tab keeps its icon after sound stops, so it can be unmuted from the strip.
+  const showAudioControl = audible || audioMuted
+  const setBrowserTabAudioMuted = useAppStore((s) => s.setBrowserTabAudioMuted)
+  const toggleAudioMutedLabel = audioMuted
+    ? translate('components.tab.bar.BrowserTab.unmuteTab', 'Unmute Tab')
+    : translate('components.tab.bar.BrowserTab.muteTab', 'Mute Tab')
 
   useEffect(() => {
     const closeMenu = (): void => setMenuOpen(false)
@@ -203,6 +217,21 @@ export default function BrowserTab({
       />
       {isPinned && <Pin className="mr-1 size-3 shrink-0 text-muted-foreground" aria-hidden />}
       <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{tabLabel}</span>
+      {showAudioControl && (
+        // Why: unlike close, stays visible on inactive tabs; finding the playing tab is the point.
+        <button
+          type="button"
+          aria-label={toggleAudioMutedLabel}
+          className="flex items-center justify-center w-4 h-4 rounded-sm shrink-0 text-muted-foreground hover:text-foreground hover:bg-muted"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            setBrowserTabAudioMuted(tab.id, !audioMuted)
+          }}
+        >
+          {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
+        </button>
+      )}
       {!isPinned && (
         <button
           className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
@@ -210,6 +239,7 @@ export default function BrowserTab({
               ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
               : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted'
           }`}
+          {...keepFocusPressProps}
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation()
@@ -287,7 +317,29 @@ export default function BrowserTab({
               ? translate('auto.components.tab.bar.BrowserTab.c5aaee8c39', 'Unpin Tab')
               : translate('auto.components.tab.bar.BrowserTab.911542656f', 'Pin Tab')}
           </DropdownMenuItem>
-          <CopyTabIdMenuItem unifiedTabId={dragData.unifiedTabId} />
+          {showAudioControl ? (
+            <DropdownMenuItem onSelect={() => setBrowserTabAudioMuted(tab.id, !audioMuted)}>
+              {audioMuted ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}
+              {toggleAudioMutedLabel}
+            </DropdownMenuItem>
+          ) : null}
+          <CopyTabIdMenuItem
+            unifiedTabId={dragData.unifiedTabId}
+            target={() => {
+              const state = useAppStore.getState()
+              const pages = state.browserPagesByWorkspace[tab.id]
+              const page = pages?.find(({ id }) => id === tab.activePageId) ?? pages?.[0]
+              const pageId = page?.id ?? tab.activePageId ?? tab.pageIds?.[0]
+              return {
+                kind: 'browser',
+                browserPageId: pageId
+                  ? (state.remoteBrowserPageHandlesByPageId[pageId]?.remotePageId ??
+                    page?.remoteBrowserPageId ??
+                    pageId)
+                  : null
+              }
+            }}
+          />
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => !isPinned && onClose()} disabled={isPinned}>
             <X className="size-3.5" />

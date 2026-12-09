@@ -9,22 +9,22 @@ import {
 } from '@/runtime/layout-owner-pane-intents'
 import { isHostAuthoritativeLayout } from './terminal-live-layout-reconciliation'
 import { reconcileMountedPanesToLayout } from './terminal-pane-frame-reconciliation'
-import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
+import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 
 /**
  * A layout-owner build's mounted local tab follows main's pane tree, which frames write to the
  * store. A paired server's tab keeps the host-authoritative reconciler; a tab the window's own
  * command holds waits for that command's answer.
  */
-export function useLayoutOwnerPaneTree(controller: TerminalPaneCloseController): void {
+export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController): void {
   const {
     closePaneLocally,
     expandedPaneIdRef,
     isolatedPaneKey,
-    managerRef,
     persistLayoutSnapshot,
     restoredLayout,
     tabId,
+    terminalManager,
     worktreeId
   } = controller
   const [redraws, setRedraws] = useState(0)
@@ -47,7 +47,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneCloseController):
     wasZoomed.current = zoomed
   }, [zoomed, tabId])
   useEffect(() => {
-    const manager = managerRef.current
+    const manager = terminalManager
     if (
       !manager ||
       isTabPaneTreeHeld(tabId) ||
@@ -66,7 +66,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneCloseController):
       layout: restoredLayout,
       closePane: (paneId, leafId, kind) => {
         if (kind === 'user') {
-          closePaneLocally(paneId, leafId)
+          closePaneLocally(paneId, leafId, 'user')
         } else {
           // An exited pane closes as the window's exit path closes it: no user-close clean-up.
           manager.closePane(paneId)
@@ -78,5 +78,5 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneCloseController):
       persistLayoutSnapshot()
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Refs and stable callbacks.
-  }, [restoredLayout, redraws, zoomed, tabId, worktreeId])
+  }, [restoredLayout, redraws, zoomed, tabId, terminalManager, worktreeId])
 }

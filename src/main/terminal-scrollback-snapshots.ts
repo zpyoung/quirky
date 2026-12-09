@@ -1,27 +1,20 @@
 import { createHash } from 'node:crypto'
-import {
-  closeSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  readSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../shared/app-environment'
 import type { WorkspaceSessionState } from '../shared/workspace-session-state-types'
+import type { TerminalScrollbackReadResult } from '../shared/terminal-tab-types'
 import {
   TERMINAL_SCROLLBACK_REPLAY_BYTE_LIMIT,
   TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT
 } from '../shared/terminal-scrollback-limits'
 import { errorMessage } from '../shared/error-message'
+import { runKeyedSerializedOperation } from './cli/keyed-promise-queue'
 
 const SNAPSHOT_DIR_NAME = 'terminal-scrollback'
 const REF_PREFIX = 'v1'
+const snapshotReads = new Map<string, Promise<void>>()
 
 export type TerminalScrollbackSnapshotStorage = {
   snapshotRoot?: string
@@ -106,24 +99,36 @@ function trailingUtf8Bytes(value: string, maxBytes: number): Buffer {
   return bytes.subarray(start)
 }
 
-function readTrailingUtf8(path: string, maxBytes: number): string {
-  const size = statSync(path).size
-  const length = Math.min(size, maxBytes)
-  if (length <= 0) {
-    return ''
-  }
-  const bytes = Buffer.allocUnsafe(length)
-  const fd = openSync(path, 'r')
+async function readTrailingUtf8(path: string): Promise<string> {
+  const handle = await open(path, 'r')
   try {
-    readSync(fd, bytes, 0, length, size - length)
+    const { size } = await handle.stat()
+    const length = Math.min(size, TERMINAL_SCROLLBACK_REPLAY_BYTE_LIMIT)
+    if (length <= 0) {
+      return ''
+    }
+    const bytes = Buffer.allocUnsafe(length)
+    let bytesRead = 0
+    while (bytesRead < length) {
+      const read = await handle.read(
+        bytes,
+        bytesRead,
+        length - bytesRead,
+        size - length + bytesRead
+      )
+      if (read.bytesRead === 0) {
+        break
+      }
+      bytesRead += read.bytesRead
+    }
+    let start = 0
+    while (start < bytesRead && (bytes[start] & 0xc0) === 0x80) {
+      start++
+    }
+    return bytes.toString('utf-8', start, bytesRead)
   } finally {
-    closeSync(fd)
+    await handle.close()
   }
-  let start = 0
-  while (start < bytes.length && (bytes[start] & 0xc0) === 0x80) {
-    start++
-  }
-  return bytes.subarray(start).toString('utf-8')
 }
 
 export function writeTerminalScrollbackSnapshotSync(args: {
@@ -196,18 +201,29 @@ export async function writeTerminalScrollbackSnapshot(args: {
   }
 }
 
-export function readTerminalScrollbackSnapshotSync(
+export function readTerminalScrollbackSnapshot(
   ref: string,
   storage?: TerminalScrollbackSnapshotStorage
-): string | null {
-  for (const path of snapshotReadPaths(ref, storage)) {
-    try {
-      return readTrailingUtf8(path, TERMINAL_SCROLLBACK_REPLAY_BYTE_LIMIT)
-    } catch {
-      // Try the legacy/global fallback when a profile-local snapshot is absent.
+): Promise<TerminalScrollbackReadResult> {
+  // Keep the old single-reader resource bound without blocking the main thread.
+  return runKeyedSerializedOperation(snapshotReads, 'snapshot-read', async () => {
+    for (const path of snapshotReadPaths(ref, storage)) {
+      try {
+        return await readTrailingUtf8(path)
+      } catch (error) {
+        if (
+          typeof error !== 'object' ||
+          error === null ||
+          !('code' in error) ||
+          error.code !== 'ENOENT'
+        ) {
+          return { kind: 'read-failed' }
+        }
+        // A missing profile snapshot may still exist in the legacy directory.
+      }
     }
-  }
-  return null
+    return null
+  })
 }
 
 export function deleteTerminalScrollbackSnapshotSync(

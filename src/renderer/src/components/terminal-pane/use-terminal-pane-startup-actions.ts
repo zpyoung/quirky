@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '../../store'
 import { useTerminalPaneStoreActions } from './use-terminal-pane-store-actions'
 import { useProjectHostSetupProjection, useRepoById } from '@/store/selectors'
@@ -29,10 +29,8 @@ import type { TerminalPaneStoreController } from './use-terminal-pane-store-bind
 
 export function useTerminalPaneStartupActions(controller: TerminalPaneStoreController) {
   const {
-    consumeTabIssueCommandSplit,
     consumeTabStartupCommand,
     containerRef,
-    issueCommandSplit,
     isVisible,
     managerRef,
     onPtyExit,
@@ -151,12 +149,6 @@ export function useTerminalPaneStartupActions(controller: TerminalPaneStoreContr
       useAppStore.getState().upsertTerminalQuickCommand(quickCommandEditorHostId, command),
     [quickCommandEditorHostId]
   )
-  useEffect(() => {
-    if (issueCommandSplit) {
-      consumeTabIssueCommandSplit(tabId)
-    }
-  }, [issueCommandSplit, tabId, consumeTabIssueCommandSplit])
-
   const settingsRef = useRef(settings)
   // Startup callbacks can run before the next effect commit.
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render

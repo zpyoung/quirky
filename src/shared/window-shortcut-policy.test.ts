@@ -40,14 +40,28 @@ describe('resolveWindowShortcutAction', () => {
     ).toEqual({ type: 'dictationKeyDown' })
   })
 
-  it.each(['darwin', 'linux', 'win32'] as const)(
-    'leaves Cmd/Ctrl+, to terminal apps on %s unless explicitly rebound',
+  it('opens Settings with Cmd+, on macOS by default and yields to user assignments', () => {
+    const input = {
+      code: 'Comma',
+      key: ',',
+      meta: true,
+      control: false,
+      alt: false,
+      shift: false
+    }
+    expect(resolveWindowShortcutAction(input, 'darwin')).toEqual({ type: 'openSettings' })
+    expect(resolveWindowShortcutAction(input, 'darwin', { 'tab.close': ['Mod+Comma'] })).toBeNull()
+    expect(resolveWindowShortcutAction(input, 'darwin', { 'app.settings': [] })).toBeNull()
+  })
+
+  it.each(['linux', 'win32'] as const)(
+    'leaves Ctrl+, to terminal apps on %s unless explicitly rebound',
     (platform) => {
       const input = {
         code: 'Comma',
         key: ',',
-        meta: platform === 'darwin',
-        control: platform !== 'darwin',
+        meta: false,
+        control: true,
         alt: false,
         shift: false
       }

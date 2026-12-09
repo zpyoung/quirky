@@ -25,15 +25,16 @@ function pane(opts: { fontSize: number; cellWidth: number; title?: boolean }): F
   const element = document.createElement('div')
   host.appendChild(element)
   container.appendChild(host)
+  const dimensionsAt1x = {
+    cell: { width: opts.cellWidth, height: 16 },
+    canvas: { width: opts.cellWidth * 40, height: 16 * 24 }
+  }
   return {
     container,
     terminal: {
       element,
       options: { fontSize: opts.fontSize, scrollback: 1000, scrollbar: undefined },
-      dimensions: {
-        device: { cell: { width: opts.cellWidth, height: 16 } },
-        css: { cell: { width: opts.cellWidth, height: 16 } }
-      }
+      dimensions: { device: dimensionsAt1x, css: dimensionsAt1x }
     }
   }
 }

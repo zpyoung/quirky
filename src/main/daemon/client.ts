@@ -34,13 +34,14 @@ export type DaemonClientOptions = {
   socketPath: string
   tokenPath: string
   protocolVersion?: number
+  clientId?: string
 }
 
 export class DaemonClient {
   private socketPath: string
   private tokenPath: string
   private protocolVersion: number
-  private clientId = randomUUID()
+  private readonly clientId: string
 
   private controlSocket: Socket | null = null
   private streamSocket: Socket | null = null
@@ -57,6 +58,7 @@ export class DaemonClient {
   private connectingPromise: Promise<void> | null = null
   private connectionAttemptGeneration = 0
   private daemonIdentity: DaemonEndpointIdentity | null = null
+  private visibleProjectionSnapshots = false
   private observedAuthenticatedDisconnect = false
 
   private pendingRequests = new DaemonPendingRequests()
@@ -69,6 +71,7 @@ export class DaemonClient {
     this.socketPath = opts.socketPath
     this.tokenPath = opts.tokenPath
     this.protocolVersion = opts.protocolVersion ?? PROTOCOL_VERSION
+    this.clientId = opts.clientId ?? randomUUID()
   }
 
   isConnected(): boolean {
@@ -77,6 +80,10 @@ export class DaemonClient {
 
   getDaemonIdentity(): DaemonEndpointIdentity | null {
     return this.daemonIdentity ? { ...this.daemonIdentity } : null
+  }
+
+  supportsVisibleProjectionSnapshot(): boolean {
+    return this.visibleProjectionSnapshots
   }
 
   hasObservedAuthenticatedDisconnect(): boolean {
@@ -175,6 +182,7 @@ export class DaemonClient {
       this.connected = true
       this.observedAuthenticatedDisconnect = false
       this.daemonIdentity = controlIdentity
+      this.visibleProjectionSnapshots = controlHello.visibleProjectionSnapshots
       this.disconnectArmed = true
       this.connectionGeneration++
 
@@ -196,6 +204,7 @@ export class DaemonClient {
       this.streamSocket = null
       this.connected = false
       this.daemonIdentity = null
+      this.visibleProjectionSnapshots = false
       this.disconnectArmed = false
       throw error
     }
@@ -286,6 +295,7 @@ export class DaemonClient {
     this.connectionAttemptGeneration++
     this.connected = false
     this.daemonIdentity = null
+    this.visibleProjectionSnapshots = false
     this.disconnectArmed = false
     this.cleanupActiveSocketListeners()
 
@@ -332,6 +342,7 @@ export class DaemonClient {
     }
     this.connected = false
     this.daemonIdentity = null
+    this.visibleProjectionSnapshots = false
     this.cleanupActiveSocketListeners()
 
     this.pendingRequests.rejectAll('Connection lost')

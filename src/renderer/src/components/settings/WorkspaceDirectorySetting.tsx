@@ -8,6 +8,7 @@ import {
   clearHostSettingOverride
 } from '../../../../shared/host-setting-overrides'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { normalizeWorkspaceDirInput } from '../../../../shared/worktree/workspace-dir-input'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
@@ -93,7 +94,8 @@ export function WorkspaceDirectorySetting({
   }
 
   const commitDraftValue = (): void => {
-    const next = draftValueRef.current
+    const next = normalizeWorkspaceDirInput(draftValueRef.current)
+    setDraft(next)
     if (next === value) {
       return
     }

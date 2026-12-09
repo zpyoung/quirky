@@ -48,7 +48,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
       // Why the seed on a first fold: live got exactly those bytes, so both copies' rows line up
       // even when the base was a dead TUI's alt screen.
       const segments = opts.isFirstTake
-        ? getRecoveredHistorySeedSegments(restoreInfo)
+        ? getRecoveredHistorySeedSegments(restoreInfo, liveSnapshot.historySeedShellPosition)
         : restoreSegments(restoreInfo)
       for (const segment of segments) {
         if (!(await replay.write(segment))) {
@@ -69,10 +69,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
     )
     return {
       ...rebaseOnOlderRows(liveSnapshot, head),
-      ...(!liveSnapshot.cwd && restoreInfo?.cwd ? { cwd: restoreInfo.cwd } : {}),
-      ...(!liveSnapshot.lastTitle && restoreInfo?.lastTitle
-        ? { lastTitle: restoreInfo.lastTitle }
-        : {})
+      ...(!liveSnapshot.cwd && restoreInfo?.cwd ? { cwd: restoreInfo.cwd } : {})
     }
   } catch (error) {
     console.warn('[history] durable snapshot rebuild failed:', error)
@@ -97,9 +94,15 @@ function diskCheckpointWithLiveIdentity(
   info: ColdRestoreInfo,
   live: TerminalSnapshot
 ): TerminalSnapshot {
-  const { terminalOwner: _diskOwner, pendingOutputSeq: _diskSeq, ...disk } = info
+  const {
+    terminalOwner: _diskOwner,
+    pendingOutputSeq: _diskSeq,
+    lastTitle: _diskTitle,
+    ...disk
+  } = info
   return {
     ...disk,
+    ...(live.lastTitle ? { lastTitle: live.lastTitle } : {}),
     // Why: a normal-screen snapshotAnsi already holds its scrollback.
     scrollbackAnsi: info.modes.alternateScreen ? info.scrollbackAnsi : '',
     scrollbackLines:

@@ -18,12 +18,14 @@ async function optionalRelation<T>(value: Promise<T> | T): Promise<T | undefined
   }
 }
 
-function mapLinearIssueChild(issue: Issue): LinearIssueChildSummary {
+async function mapLinearIssueChild(issue: Issue): Promise<LinearIssueChildSummary> {
+  const state = await optionalRelation(issue.state)
   return {
     id: issue.id,
     identifier: issue.identifier,
     title: issue.title,
-    url: issue.url
+    url: issue.url,
+    state: state ? { name: state.name, type: state.type, color: state.color } : undefined
   }
 }
 
@@ -65,7 +67,7 @@ export async function mapLinearIssue(
   if (options.includeChildren && 'children' in issue && typeof issue.children === 'function') {
     try {
       const childrenConnection = await (issue as IssueWithChildren).children({ first: 25 })
-      subIssues = childrenConnection.nodes.map(mapLinearIssueChild)
+      subIssues = await Promise.all(childrenConnection.nodes.map(mapLinearIssueChild))
     } catch {
       // Swallow — child issues are secondary display data and creation still works without them.
     }

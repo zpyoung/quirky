@@ -60,19 +60,23 @@ export function useChecksDetailTimer({
       )
     }
     const cleanup = installWindowVisibilityTimeoutPoller({
-      run: async () => {
+      run: async (context) => {
         if (inFlightRef.current?.identity === requestIdentity) {
           return
         }
         const now = Date.now()
         const nextAttemptAt = nextAttemptAtRef.current
+        // Returning to the window while GitHub checks run reads at once: GitHub already shows a finish.
+        const returnRead =
+          context?.returned === true && !isGitLabReview && policyRef.current.checksRunning()
         if (
           now - lastAttemptAtRef.current < REVIEW_REFRESH_COOLDOWN_MS ||
-          (Number.isFinite(nextAttemptAt)
-            ? now < nextAttemptAt
-            : nextAttemptAt === Infinity &&
-              !forceNextFetchRef.current &&
-              now - lastAttemptAtRef.current < 60_000)
+          (!returnRead &&
+            (Number.isFinite(nextAttemptAt)
+              ? now < nextAttemptAt
+              : nextAttemptAt === Infinity &&
+                !forceNextFetchRef.current &&
+                now - lastAttemptAtRef.current < 60_000))
         ) {
           return
         }
@@ -80,7 +84,7 @@ export function useChecksDetailTimer({
         inFlightRef.current = { identity: requestIdentity, token }
         lastAttemptAtRef.current = now
         nextAttemptAtRef.current = Infinity
-        const force = forceNextFetchRef.current
+        const force = forceNextFetchRef.current || returnRead
         forceNextFetchRef.current = false
         try {
           await (isGitLabReview ? fetchGitLabDetails() : fetchChecks({ force }))

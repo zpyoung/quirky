@@ -53,7 +53,7 @@ export async function createIssue(args: JiraCreateIssueArgs): Promise<JiraCreate
       summary: title
     }
     if (args.description?.trim()) {
-      fields.description = toBodyText(entry.site, args.description.trim())
+      fields.description = await toBodyText(entry.site, args.description.trim())
     }
     const userFieldKeys = new Set(args.userFieldKeys ?? [])
     for (const [fieldKey, value] of Object.entries(args.customFields ?? {})) {
@@ -73,7 +73,7 @@ export async function createIssue(args: JiraCreateIssueArgs): Promise<JiraCreate
     return { ok: true, id: created.id, key: created.key, url: issueUrl(entry.site, created.key) }
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.site.id)
+      clearToken(entry)
       throw error
     }
     return { ok: false, error: error instanceof Error ? error.message : 'Failed to create issue.' }
@@ -135,7 +135,9 @@ export async function updateIssue(
       }
       if (updates.transitionComment?.trim()) {
         transitionBody.update = {
-          comment: [{ add: { body: toBodyText(entry.site, updates.transitionComment.trim()) } }]
+          comment: [
+            { add: { body: await toBodyText(entry.site, updates.transitionComment.trim()) } }
+          ]
         }
       }
       await jiraRequest(entry, `${issueBase}/transitions`, {
@@ -146,7 +148,7 @@ export async function updateIssue(
     return { ok: true }
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.site.id)
+      clearToken(entry)
       throw error
     }
     return { ok: false, error: error instanceof Error ? error.message : 'Failed to update issue.' }
@@ -171,13 +173,13 @@ export async function addIssueComment(
       `${apiBasePath(entry.site)}/issue/${encodeURIComponent(key)}/comment`,
       {
         method: 'POST',
-        body: JSON.stringify({ body: toBodyText(entry.site, body) })
+        body: JSON.stringify({ body: await toBodyText(entry.site, body) })
       }
     )
     return { ok: true, id: comment.id }
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.site.id)
+      clearToken(entry)
       throw error
     }
     return { ok: false, error: error instanceof Error ? error.message : 'Failed to add comment.' }

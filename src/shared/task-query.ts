@@ -3,7 +3,7 @@ export type ParsedTaskQuery = {
   state: 'open' | 'closed' | 'all' | 'merged' | null
   draft: boolean
   assignee: string | null
-  author: string | null
+  authors: string[]
   reviewRequested: string | null
   reviewedBy: string | null
   labels: string[]
@@ -36,7 +36,10 @@ function tokenizeSearchQueryWithRaw(rawQuery: string): SearchQueryToken[] {
       continue
     }
     raw += char
-    if ((char === '"' || char === "'") && quote === null) {
+    // Why: an apostrophe inside a word (won't-fix, don't) is text, not an opening quote.
+    const opensQuote =
+      char === '"' || (char === "'" && !/[\p{L}\p{N}]/u.test(rawQuery[i - 1] ?? ''))
+    if (opensQuote && quote === null) {
       quote = char
       continue
     }
@@ -66,7 +69,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     state: null,
     draft: false,
     assignee: null,
-    author: null,
+    authors: [],
     reviewRequested: null,
     reviewedBy: null,
     labels: [],
@@ -124,7 +127,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
       continue
     }
     if (key === 'author') {
-      query.author = value
+      query.authors.push(value)
       continue
     }
     if (key === 'review-requested') {
@@ -199,8 +202,8 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
   if (q.draft) {
     parts.push('is:draft')
   }
-  if (q.author) {
-    parts.push(`author:${quoteIfNeeded(q.author)}`)
+  for (const author of q.authors) {
+    parts.push(`author:${quoteIfNeeded(author)}`)
   }
   if (q.assignee) {
     parts.push(`assignee:${quoteIfNeeded(q.assignee)}`)
@@ -221,7 +224,7 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
 }
 
 export type TaskQueryFilterKey =
-  | 'author'
+  | 'authors'
   | 'assignee'
   | 'reviewRequested'
   | 'reviewedBy'
@@ -231,8 +234,8 @@ export type TaskQueryFilterKey =
 
 /**
  * Apply a filter change to a raw query string and return the updated raw string.
- * For single-value keys, pass `null` to clear. For `labels`, pass the full next
- * array (caller manages add/remove).
+ * For single-value keys, pass `null` to clear. For `authors` and `labels`, pass the
+ * full next array (caller manages add/remove).
  */
 export function withQualifier(
   rawQuery: string,
@@ -241,8 +244,8 @@ export function withQualifier(
 ): string {
   const parsed = parseTaskQuery(rawQuery)
   switch (key) {
-    case 'author':
-      parsed.author = typeof value === 'string' ? value : null
+    case 'authors':
+      parsed.authors = Array.isArray(value) ? value : []
       break
     case 'assignee':
       parsed.assignee = typeof value === 'string' ? value : null
@@ -296,8 +299,20 @@ export function withQualifier(
  */
 export function stripRepoQualifiers(rawQuery: string): string {
   const kept: string[] = []
-  for (const token of tokenizeSearchQuery(rawQuery.trim())) {
-    if (/^repo:[^\s]+$/i.test(token)) {
+  for (const { value: token, raw } of tokenizeSearchQueryWithRaw(rawQuery.trim())) {
+    // Why: parseTaskQuery reads quoted tokens as free text, so "is:closed" and "repo:x/y" must stay quoted.
+    const quoted = raw.startsWith('"') || raw.startsWith("'")
+    if (!quoted && /^repo:[^\s]+$/i.test(token)) {
+      continue
+    }
+    // Why: this tokenizer has no escape for " inside "...", so re-wrapping would split the phrase into qualifiers.
+    if (token.includes('"')) {
+      kept.push(raw)
+      continue
+    }
+    // Double quotes because GitHub search ignores single-quoted phrases.
+    if (quoted) {
+      kept.push(`"${token}"`)
       continue
     }
     if (/\s/.test(token)) {

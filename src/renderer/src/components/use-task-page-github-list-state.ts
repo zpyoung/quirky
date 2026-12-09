@@ -7,7 +7,7 @@ import {
   buildTaskPageGitHubResumeContextKey,
   taskPageGitHubResumeCache
 } from '@/components/task-page-github-resume-cache'
-import { getTaskPagePerRepoLimit, sortWorkItemsByNumber } from '../../../shared/work-items'
+import { getTaskPagePerRepoLimit, sortWorkItemsByRecency } from '../../../shared/work-items'
 import { useAppStore } from '@/store'
 import type { GitHubListRestoreWrite } from './task-page-github-list-scroll-restore'
 import { getTaskPageRepoSourceContext } from './task-page-source-context'
@@ -83,7 +83,7 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
     if (merged.length === 0) {
       return [[]]
     }
-    const page0 = sortWorkItemsByNumber(merged).slice(0, githubPageSize)
+    const page0 = sortWorkItemsByRecency(merged, (item) => item).slice(0, githubPageSize)
     return [page0]
   })
   const [currentPage, setCurrentPage] = useState(0)

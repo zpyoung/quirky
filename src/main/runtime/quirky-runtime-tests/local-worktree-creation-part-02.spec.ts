@@ -55,7 +55,8 @@ describe('QuirkyRuntimeService', () => {
         'feature/fix',
         'abc123',
         {},
-        undefined
+        undefined,
+        true
       )
       expect(getPRForBranchMock).toHaveBeenCalledWith(TEST_REPO_PATH, 'feature/fix')
       expect(addWorktree).toHaveBeenCalledWith(

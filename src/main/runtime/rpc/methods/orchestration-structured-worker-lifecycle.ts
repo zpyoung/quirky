@@ -89,7 +89,8 @@ export async function stopStructuredWorker(
   runtime?: Pick<
     QuirkyRuntimeService,
     'forgetStructuredSessionMail' | 'retireStructuredAgentSessionTabFromSnapshot'
-  >
+  >,
+  admitClose?: () => boolean
 ): Promise<StructuredWorkerStopOutcome> {
   const closed = new Set<string>()
   // Any close this stop issued, so a later session's failure cannot erase an earlier close.
@@ -110,6 +111,7 @@ export async function stopStructuredWorker(
     closed.add(sessionId)
     const outcome = await closeStructuredAgentSessionChild(sessionId, {
       ...(runtime ? { runtime } : {}),
+      ...(admitClose ? { admitClose } : {}),
       // Between the close and the proof, never after: an unsettled close returns early, and a
       // surviving redrive subscription keeps nudging a session no dispatch owns.
       afterClose: () => releaseStructuredWorkerSession(dispatchId, runtime, identity.sessionId)

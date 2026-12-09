@@ -32,7 +32,7 @@ describe('ProjectPicker project input', () => {
     expect(getProjectPickerBrowseHost({ host: ' GitHub.Corp.Example:8443 ' })).toBe(
       'github.corp.example:8443'
     )
-    expect(getProjectPickerBrowseHost(null)).toBe('github.com')
+    expect(getProjectPickerBrowseHost(null)).toBeUndefined()
   })
 
   it('rejects credentials and malformed Project routes', () => {

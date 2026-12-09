@@ -1,4 +1,16 @@
-export const BASH_PROMPT_COMMAND_COMPOSITION_BLOCK = `__quirky_normalize_prompt_command_part() {
+export const BASH_PROMPT_COMMAND_COMPOSITION_BLOCK = `# Finish bash-preexec's deferred install now; composing PROMPT_COMMAND would strand its install string.
+# Not under function tracing: there Quirky's chained DEBUG trap fires preexec during prompt hooks, pairing the wrong command.
+# Not for a multi-element PROMPT_COMMAND before bash 5.1: the install rewrites only element 0, so preexec reports the later elements.
+if [[ -n "\${__bp_install_string:-}" && -z "\${__bp_enable_subshells:-}" && ! -o functrace && "\${PROMPT_COMMAND[*]:-}" == *"$__bp_install_string"* ]] &&
+  ! shopt -q extdebug &&
+  { [[ "\${!PROMPT_COMMAND[*]}" == 0 ]] || (( BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1) )); }; then
+  # Its recursion guards skip the install's precmd run (the first prompt runs it) and keep this rcfile out of preexec.
+  __bp_inside_precmd=1 __bp_inside_preexec=1
+  eval "$__bp_install_string"
+  __bp_preexec_interactive_mode=""
+  __bp_inside_precmd=0 __bp_inside_preexec=0
+fi
+__quirky_normalize_prompt_command_part() {
   local __quirky_value="$1" __quirky_output_name="$2" __quirky_character __quirky_chunk
   local __quirky_value_length=\${#1} __quirky_suffix_length=0 __quirky_backslash_length=0
   local __quirky_output_length __quirky_scan_start
@@ -133,8 +145,6 @@ __quirky_finish_legacy_prompt_dispatch() {
       eval "$__quirky_suffix_part"
     done
   fi
-  trap '__quirky_osc133_preexec' DEBUG
-  unset __quirky_in_legacy_prompt_wrapper
 }
 __quirky_normalize_prompt_command() {
   [[ -z "\${__quirky_prompt_command_normalized:-}" ]] || return 0
@@ -156,7 +166,8 @@ __quirky_normalize_prompt_command() {
     __quirky_prompt_status_variable="__quirky_prompt_status_$$"
     __quirky_prompt_status_capture_command="$__quirky_prompt_status_variable=\\$?"
     __quirky_prompt_status_value="\\\${$__quirky_prompt_status_variable}"
-    PROMPT_COMMAND="$__quirky_prompt_status_capture_command; __quirky_prompt_status=$__quirky_prompt_status_value"'; __quirky_prompt_had_functrace=""; if [[ -o functrace ]]; then __quirky_prompt_had_functrace=1; set +T; fi; __quirky_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__quirky_prompt_had_functrace" ]] || set -T; unset __quirky_prompt_had_functrace; __quirky_run_prompt_command_array; __quirky_finish_legacy_prompt_dispatch'
+    # Why: a changed DEBUG trap misses the capture command, and bash <= 4.3 reverts traps set in functions.
+    PROMPT_COMMAND="$__quirky_prompt_status_capture_command; __quirky_in_legacy_prompt_wrapper=1; __quirky_prompt_status=$__quirky_prompt_status_value"'; __quirky_prompt_had_functrace=""; if [[ -o functrace ]]; then __quirky_prompt_had_functrace=1; set +T; fi; __quirky_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__quirky_prompt_had_functrace" ]] || set -T; unset __quirky_prompt_had_functrace; __quirky_run_prompt_command_array; __quirky_finish_legacy_prompt_dispatch; trap __quirky_osc133_preexec DEBUG; unset __quirky_in_legacy_prompt_wrapper'
   fi
 }
 __quirky_prepend_prompt_command() {

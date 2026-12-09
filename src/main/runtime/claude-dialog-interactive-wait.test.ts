@@ -63,7 +63,8 @@ describe('hand-typed native Claude, whose process name is its version', () => {
 
   function typedPane(overrides: Partial<Parameters<typeof createTranscriptPane>[0]> = {}) {
     const counts = { probes: 0, scans: 0 }
-    const pane = replayDialog('claude-dialog-trust-workspace', undefined, {
+    // Local panes also have a status observer that refreshes foreground identity on this dialog.
+    const pane = replayDialog('claude-dialog-trust-workspace', 'ssh:build-host', {
       paneTitle: 'bash',
       launchAgent: undefined,
       foregroundProcess: '2.1.310',
@@ -81,13 +82,24 @@ describe('hand-typed native Claude, whose process name is its version', () => {
 
   it('reports its trust dialog without storing the scanned identity', async () => {
     const { runtime, handle, counts } = await typedPane()
-    await expect(runtime.getTerminalInteractiveWait(handle)).resolves.toMatchObject({
-      reason: 'agent-trust-workspace'
-    })
-    const before = runtime['ptysById'].get(TRANSCRIPT_PANE_PTY_ID)?.foregroundAgent
-    await runtime.refreshPtyForegroundAgentFromController(TRANSCRIPT_PANE_PTY_ID)
-    expect(runtime['ptysById'].get(TRANSCRIPT_PANE_PTY_ID)?.foregroundAgent).toBe(before)
-    expect(before).not.toBe('claude')
+    const pty = runtime['ptysById'].get(TRANSCRIPT_PANE_PTY_ID)
+    const query = () =>
+      expect(runtime.getTerminalInteractiveWait(handle)).resolves.toMatchObject({
+        reason: 'agent-trust-workspace'
+      })
+    expect(pty?.foregroundAgent).toBeNull()
+    await query()
+    expect(counts.scans).toBe(1)
+
+    // A recent confirmation briefly makes the process tracker answer with the resolved name.
+    vi.spyOn(runtime['ptyController']!, 'getForegroundProcess').mockResolvedValueOnce('claude')
+    await query()
+    expect(pty?.foregroundAgent).toBeNull()
+
+    await expect(
+      runtime.refreshPtyForegroundAgentFromController(TRANSCRIPT_PANE_PTY_ID)
+    ).resolves.toBe(true)
+    expect(pty?.foregroundAgent).toBe('claude')
     expect(counts.scans).toBe(1)
   })
 
