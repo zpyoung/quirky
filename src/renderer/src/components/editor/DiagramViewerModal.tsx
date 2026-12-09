@@ -1,11 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useMemo } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { PanZoomSize } from './pan-zoom-view'
 import { PanZoomImageDialog } from './PanZoomImageDialog'
+import { useSvgObjectUrl } from './use-svg-object-url'
 
 function readSvgImage(svg: string): { xml: string; size: PanZoomSize } | null {
-  // Why: sanitized SVG is HTML-serialized (`&nbsp;`), which an XML image document rejects.
+  // HTML-serialized sanitized SVG can contain &nbsp;, which XML image documents reject.
   const element = new DOMParser().parseFromString(svg, 'text/html').querySelector('svg')
   const [, , width, height] = (element?.getAttribute('viewBox') ?? '')
     .trim()
@@ -18,21 +19,6 @@ function readSvgImage(svg: string): { xml: string; size: PanZoomSize } | null {
     xml: new XMLSerializer().serializeToString(element),
     size: { width, height }
   }
-}
-
-function useSvgObjectUrl(xml: string | null): string | null {
-  const [url, setUrl] = useState<string | null>(null)
-  useEffect(() => {
-    if (xml === null) {
-      setUrl(null)
-      return
-    }
-    // Why: an image document keeps the copy's ids and styles out of the page that still shows the original.
-    const next = URL.createObjectURL(new Blob([xml], { type: 'image/svg+xml' }))
-    setUrl(next)
-    return () => URL.revokeObjectURL(next)
-  }, [xml])
-  return url
 }
 
 export default function DiagramViewerModal(): React.JSX.Element {
