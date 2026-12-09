@@ -55,6 +55,22 @@
     "hideFromStripe": "Ocultar de la barra",
     "shortcut": "Atajo…",
     "leftStripe": "Barra izquierda",
-    "rightStripe": "Barra derecha"
+    "rightStripe": "Barra derecha",
+    "account": "Cuenta",
+    "reloadPanel": "Recargar",
+    "noMatches": "Sin coincidencias",
+    "chooseProject": "Cambiar de proyecto",
+    "chooseWorktree": "Cambiar de árbol de trabajo",
+    "shortcutTitle": "Atajo de {{tool}}",
+    "shortcutDescription": "Asigna un atajo para abrir o cerrar esta herramienta.",
+    "shortcutModifier": "Pulsa una tecla junto con Command, Control u Option.",
+    "shortcutConflict": "Ese atajo ya está asignado.",
+    "removeShortcut": "Quitar atajo",
+    "loops": {
+      "start": "Iniciar un bucle",
+      "unsupportedHost": "Este host no informa de los bucles.",
+      "empty": "No hay bucles en ejecución",
+      "revealFailed": "No se pudo abrir el terminal del bucle. Selecciona el bucle para reintentar."
+    }
   }
 }

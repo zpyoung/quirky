@@ -1,0 +1,165 @@
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useAppStore } from '@/store'
+import { useActiveRepo } from '@/store/selectors'
+import { useIssuesTriageBadge } from '@/components/issues/use-issues-triage-badge'
+import { useNeedsYouAvailable } from '@/components/needs-you/needs-you-activity-item'
+import { useNeedsYouCount } from '@/components/needs-you/use-needs-you-view'
+import { SidebarSettingsHelpMenu } from '@/components/sidebar/SidebarSettingsHelpMenu'
+import { usePluginPanels } from '@/store/plugin-panels'
+import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panel-activity-items'
+import {
+  getPortsPanelOwnerKey,
+  portsPanelHostForOwnerKey,
+  portsPanelReachesSshHost
+} from '@/components/right-sidebar/ports-panel-host'
+import { hasVisibleOverlay } from '@/lib/visible-overlay'
+import type { VirtualizedScrollAnchor } from '@/hooks/useVirtualizedScrollAnchor'
+import type { TopLevelView } from '../../../../shared/ui-chrome-types'
+import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
+import { isFolderRepo } from '../../../../shared/repo-kind'
+import { AppRailShell } from './AppRailShell'
+import { DockToolContent } from './DockToolContent'
+import { RailWindowBar } from './RailWindowBar'
+import { getBuiltinRailPages, getBuiltinRailTools } from './rail-items'
+import {
+  closeDesktopRailPage,
+  openDesktopRailPage,
+  publishDesktopDockSlots,
+  selectedRailPage,
+  useDesktopDockRoutes
+} from './desktop-dock-navigation'
+
+export function DesktopRailWorkspace({
+  activeView,
+  center,
+  page
+}: {
+  activeView: TopLevelView
+  center: ReactNode
+  page: ReactNode
+}) {
+  const { i18n } = useTranslation()
+  useDesktopDockRoutes()
+  const pluginPage = useAppStore((state) => state.activePluginPage)
+  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const activeRepo = useActiveRepo()
+  const ssh = useAppStore((state) =>
+    portsPanelReachesSshHost(
+      portsPanelHostForOwnerKey(getPortsPanelOwnerKey(state, activeWorktreeId)),
+      state.runtimeEnvironments
+    )
+  )
+  const pluginEnabled = useAppStore((state) => state.settings?.pluginSystemEnabled === true)
+  const panels = usePluginPanels()
+  const needsYouCount = useNeedsYouCount()
+  const needsYouAvailable = useNeedsYouAvailable()
+  const issuesCount = useIssuesTriageBadge()
+  const scrollOffsetRef = useRef(0)
+  const scrollAnchorRef = useRef<VirtualizedScrollAnchor | null>(null)
+  const pageOpen = activeView !== 'terminal'
+  const activePage = selectedRailPage(activeView, pluginPage)
+  const aggregate = parseWorkspaceKey(activeWorktreeId ?? '')?.type === 'folder'
+  const kind = !activeWorktreeId
+    ? 'none'
+    : aggregate || (activeRepo && isFolderRepo(activeRepo))
+      ? 'folder'
+      : 'git'
+  const tools = useMemo(() => {
+    const builtin = getBuiltinRailTools()
+      .filter(({ id }) => id !== 'needs-you' || needsYouAvailable)
+      .map((item) => {
+        if (item.id === 'needs-you') {
+          item.badge = needsYouCount
+        } else if (item.id === 'issues') {
+          item.badge = issuesCount
+        }
+        return item
+      })
+    if (pluginEnabled) {
+      for (const panel of panels) {
+        if (panel.location !== 'main' && panel.location !== 'page') {
+          builtin.push({
+            id: panel.tabKey,
+            label: panel.title,
+            icon: resolvePluginPanelIcon(panel.icon)
+          })
+        }
+      }
+    }
+    return builtin
+    // Labels use translate(), so the language invalidates the resolved strings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i18n.language, issuesCount, needsYouAvailable, needsYouCount, panels, pluginEnabled])
+  const pages = getBuiltinRailPages()
+  if (pluginEnabled) {
+    for (const panel of panels) {
+      if (panel.location === 'page') {
+        pages.push({
+          id: panel.tabKey,
+          label: panel.title,
+          icon: resolvePluginPanelIcon(panel.icon)
+        })
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!pageOpen) {
+      return
+    }
+    const escape = (event: KeyboardEvent): void => {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !event.isComposing &&
+        !hasVisibleOverlay()
+      ) {
+        event.preventDefault()
+        closeDesktopRailPage()
+      }
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [pageOpen])
+
+  return (
+    <AppRailShell
+      workspace={{ kind, ssh, aggregate }}
+      tools={tools}
+      pages={pages}
+      activePage={activePage}
+      pageOpen={pageOpen}
+      onBackToWorkspace={closeDesktopRailPage}
+      onSelectRailPage={openDesktopRailPage}
+      onOpenToolPage={(id) => {
+        const state = useAppStore.getState()
+        if (id === 'issues') {
+          state.openIssuesPage()
+        } else if (id === 'heimdall') {
+          state.openHeimdallPage()
+        }
+      }}
+      onVisibleToolsChange={publishDesktopDockSlots}
+      renderTool={(id, visible) => (
+        <DockToolContent
+          id={id}
+          visible={visible}
+          scrollOffsetRef={scrollOffsetRef}
+          scrollAnchorRef={scrollAnchorRef}
+        />
+      )}
+      windowBar={(open, toggleTool) => (
+        <RailWindowBar
+          pageOpen={pageOpen}
+          returnToWorkspace={closeDesktopRailPage}
+          needsYouOpen={!pageOpen && Object.values(open).includes('needs-you')}
+          toggleNeedsYou={() => toggleTool('needs-you')}
+        />
+      )}
+      center={center}
+      page={page}
+      account={<SidebarSettingsHelpMenu rail />}
+    />
+  )
+}

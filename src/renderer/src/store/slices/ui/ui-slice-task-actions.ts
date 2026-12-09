@@ -198,7 +198,8 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
           }
         }
         return {
-          activeView: state.previousViewBeforeTasks,
+          activeView:
+            state.desktopDockSlots !== undefined ? 'terminal' : state.previousViewBeforeTasks,
           taskPageData: {},
           githubTaskDrawerWorkItem: null,
           worktreeNavHistoryIndex: nextHistoryIndex

@@ -38,6 +38,11 @@ import {
   resolveExplicitWorkspaceDeleteTarget
 } from './app-command-tab-handlers'
 import { ZOOM_COMMAND_FACTORIES } from './app-command-zoom'
+import {
+  closeDesktopRailPage,
+  toggleToolFromDesktopCommand
+} from './app-rail/desktop-dock-navigation'
+import { legacyDockTool } from './app-rail/dock-layout'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -159,6 +164,9 @@ type HandlerFactory = (context: HandlerContext) => () => boolean
 const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
   'worktree.history.back': (context) => () => {
     const { creationLayoutActive, activeView } = context.state
+    if (useAppStore.getState().desktopDockSlots !== undefined && activeView !== 'terminal') {
+      return context.claim('worktree.history.back', closeDesktopRailPage)
+    }
     if (creationLayoutActive || !shouldShowWorktreeHistoryControls(activeView)) {
       return context.decline(
         'worktree.history.back',
@@ -201,7 +209,11 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
   'app.settings': (context) => () =>
     context.claim('app.settings', () => useAppStore.getState().openSettingsPage()),
   'sidebar.left.toggle': (context) => () =>
-    context.claim('sidebar.left.toggle', () => context.state.actions.toggleSidebar()),
+    context.claim('sidebar.left.toggle', () => {
+      if (!toggleToolFromDesktopCommand('worktrees')) {
+        context.state.actions.toggleSidebar()
+      }
+    }),
   'sidebar.sleepingWorkspaces.toggle': (context) => () =>
     context.claim('sidebar.sleepingWorkspaces.toggle', () => {
       const store = useAppStore.getState()
@@ -374,7 +386,12 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
     context.claim('issues.create', () => useAppStore.getState().requestIssueQuickCreate()),
   'sidebar.right.toggle': (context) => () =>
     context.canRevealRightSidebar
-      ? context.claim('sidebar.right.toggle', () => context.state.actions.toggleRightSidebar())
+      ? context.claim('sidebar.right.toggle', () => {
+          const { rightSidebarTab } = useAppStore.getState()
+          if (!toggleToolFromDesktopCommand(legacyDockTool(rightSidebarTab))) {
+            context.state.actions.toggleRightSidebar()
+          }
+        })
       : context.decline('sidebar.right.toggle', 'the right sidebar is not available in this view'),
   'sidebar.explorer.toggle': (context) => () =>
     context.canRevealRightSidebar
@@ -488,7 +505,10 @@ export function createAppCommandHandlers(
     consumeKey(actionId)
     return true
   }
-  const canRevealRightSidebar = !creationLayoutActive && canShowRightSidebarForView(activeView)
+  const canRevealRightSidebar =
+    !creationLayoutActive &&
+    (useAppStore.getState().desktopDockSlots !== undefined ||
+      canShowRightSidebarForView(activeView))
   const context: HandlerContext = {
     state,
     options,

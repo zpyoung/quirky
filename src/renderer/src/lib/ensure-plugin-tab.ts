@@ -67,7 +67,7 @@ export function ensurePluginTab(
   return tabId
 }
 
-/** Handles a plugin's own request to surface one of its panels: a tab for main panels, the right sidebar otherwise. */
+/** Surfaces a plugin panel in the location assigned by its manifest. */
 export function openPluginPanelFromHost(pluginKey: string, panelId: string): void {
   const plugin = usePluginPanelsStore
     .getState()
@@ -77,6 +77,10 @@ export function openPluginPanelFromHost(pluginKey: string, panelId: string): voi
     return
   }
   const store = useAppStore.getState()
+  if (panel.location === 'page') {
+    useAppStore.setState({ activeView: 'plugin-page', activePluginPage: panel.tabKey })
+    return
+  }
   if (panel.location === 'main') {
     if (store.activeWorktreeId) {
       ensurePluginTab(store.activeWorktreeId, panel.tabKey)

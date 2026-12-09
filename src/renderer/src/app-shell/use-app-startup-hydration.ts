@@ -1,4 +1,6 @@
 import { recoverStrandedEditorDrafts } from '@/components/editor/stranded-editor-draft-recovery'
+import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
+import { carryOverSidebar } from './app-rail/desktop-dock-navigation'
 import { restoreStructuredLaunchSurfaces } from '@/lib/structured-agent-session-launch-surface'
 import { useEffect, useRef } from 'react'
 import { restoreLocalStructuredChatsAtStartup } from '@/runtime/local-structured-chats'
@@ -113,11 +115,16 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         const persistedUI = await timeRendererStartupStep('ui-get', () => window.api.ui.get())
         uiHydrated = timeRendererStartupSyncStep('hydrate-persisted-ui', () =>
           hydratePersistedUIAfterStartupRead({
-            persistedUI,
+            persistedUI: isPairedWebClientWindow()
+              ? persistedUI
+              : { ...persistedUI, activeView: 'terminal' },
             cancelled,
             hydratePersistedUI: actions.hydratePersistedUI
           })
         )
+        if (uiHydrated && !isPairedWebClientWindow()) {
+          carryOverSidebar(persistedUI)
+        }
         // Why: list-runtime-session-hosts reads no repo state, so overlap it with the repo scan
         // instead of paying its IPC round-trip serially before repos. .catch marks rejections handled
         // if an earlier await throws first; the value is awaited below and surfaces any error there.

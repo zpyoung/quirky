@@ -58,6 +58,18 @@ export function getBuiltinRailTools(): RailToolItem[] {
       label: translate('appRail.tools.sourceControl', 'Source control')
     },
     checks: { icon: CircleCheck, label: translate('appRail.tools.checks', 'Checks') },
+    'folder-source-control': {
+      icon: GitBranch,
+      label: translate('auto.components.right.sidebar.index.0314901467', 'Source Control')
+    },
+    'folder-checks': {
+      icon: CircleCheck,
+      label: translate('auto.components.right.sidebar.index.parentPrChecks', 'PR Checks')
+    },
+    'attached-worktrees': {
+      icon: GitFork,
+      label: translate('auto.components.right.sidebar.index.folderWorkspaces', 'Attached worktrees')
+    },
     'agent-sessions': {
       icon: Terminal,
       label: translate('appRail.tools.agentSessions', 'Agent sessions')

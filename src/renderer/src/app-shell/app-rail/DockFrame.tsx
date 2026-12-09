@@ -198,6 +198,8 @@ export function DockFrame({
                 key={item.id}
                 aria-label={item.label}
                 data-dock-slot={slot}
+                data-dock-tool={item.id}
+                tabIndex={-1}
                 className={cn(CARD, 'group/tool focus-within:border-ring')}
                 style={geometry.slots[slot]}
               >
