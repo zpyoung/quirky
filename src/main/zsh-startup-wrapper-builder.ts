@@ -44,6 +44,7 @@ import {
   ZSH_USER_ZSHENV_SOURCE_BLOCK,
   ZSH_ZDOTDIR_HANDBACK_BLOCK
 } from './shell-templates'
+import { ZSH_CWD_REPORT_BLOCK } from './shell-cwd-report'
 
 /** Runtime values the hook re-exports after the user's own startup files ran. */
 export type ZshWrapperRestoreSpec = {
@@ -89,6 +90,7 @@ const CODEX_HOME_RESTORE = `# Why: Codex must keep using Quirky's runtime CODEX_
  */
 const ZSH_OSC133_FUNCTION_BLOCK = `__quirky_osc133_precmd() {
   local exit_code=$?
+  __quirky_cwd_report
   if [[ -n "\${__quirky_in_command:-}" ]]; then
     builtin printf "\\033]133;D;%s\\007" "$exit_code"
     builtin unset __quirky_in_command
@@ -178,6 +180,10 @@ ${indentBlock(getZshShellReadyMarkerRegistrationBlock(spec.readyMarkerEscaped, t
   builtin typeset -g precmd_functions
 ${ZSH_DEFERRED_LINE_INIT_RETIRE_BLOCK}
 ${permanentPrecmd}
+  if ! __quirky_has_feature markers; then
+    precmd_functions=(__quirky_cwd_report \${precmd_functions:#__quirky_cwd_report})
+    __quirky_cwd_report
+  fi
 ${joinBlocks([
   indentBlock(QUIRKY_CLI_POSIX_PATH_RESTORE, '  ').replace(/\n$/, ''),
   featureGuard('overlay', getOverlayRestoreBlocks(spec)),
@@ -212,6 +218,7 @@ export function buildZshStartupHook(spec: ZshStartupHookSpec): string {
     ZSH_FEATURE_CHANNEL_BLOCK,
     SHELL_STARTUP_IDENTITY_MARKER_BLOCK,
     spec.osc133CommandMarkers ? ZSH_OSC133_FUNCTION_BLOCK : null,
+    ZSH_CWD_REPORT_BLOCK,
     ZSH_DEFERRED_LINE_INIT_BLOCK,
     buildDeferredInit(spec),
     ZSH_USER_ZSHENV_SOURCE_BLOCK

@@ -5,6 +5,7 @@
  * startup-file chain, OSC 133 hooks, and the shell-ready marker all live here.
  */
 import { BASH_PROMPT_COMMAND_COMPOSITION_BLOCK } from '../bash-prompt-command-composition'
+import { BASH_CWD_REPORT_BLOCK } from '../shell-cwd-report'
 import { QUIRKY_CLI_POSIX_PATH_RESTORE } from '../../shared/quirky-cli-shell-path'
 import { MANAGED_DATA_ACCOUNT_POSIX_RESTORE } from '../../shared/managed-data-account-shell'
 import { getPosixOmpShellWrapper } from '../pty/omp-shell-wrapper'
@@ -58,6 +59,7 @@ ${getPosixOmpShellWrapper()}
 # Why: Codex must keep using Quirky's runtime CODEX_HOME after profile scripts.
 [[ -n "\${QUIRKY_CODEX_HOME:-}" ]] && export CODEX_HOME="\${QUIRKY_CODEX_HOME}"
 ${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}
+${BASH_CWD_REPORT_BLOCK}
 # Why: emit OSC 133 C/D so terminal-command-lifecycle can drop stale agent
 # status when the foreground command (e.g. an interrupted Claude/Codex CLI)
 # exits — mirrors the zsh wrapper. Without this, bash users (default on most
@@ -67,6 +69,7 @@ __quirky_initializing_wrapper=1
 __quirky_osc133_precmd() {
   local exit_code=$?
   __quirky_in_prompt_command=1
+  __quirky_osc133_cwd_report
   if [[ -n "\${__quirky_in_command:-}" ]]; then
     printf "\\033]133;D;%s\\007" "$exit_code"
     unset __quirky_in_command
