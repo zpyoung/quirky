@@ -183,6 +183,7 @@ export function buildTerminalCreateWindow(args: {
         onCredentialRequest: () => () => {},
         onPortForwardsChanged: () => () => {},
         onDetectedPortsChanged: () => () => {},
+        onTargetRemoved: () => () => {},
         onCredentialResolved: () => () => {}
       },
       agentStatus: { onSet: () => () => {} }

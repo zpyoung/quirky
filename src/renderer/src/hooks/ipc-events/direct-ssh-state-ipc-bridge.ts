@@ -231,6 +231,12 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
   }
 
   unsubs.push(window.api.ssh.onStateChanged(handleSshStateChangedEvent))
+  unsubs.push(
+    window.api.ssh.onTargetRemoved(({ targetId }) => {
+      // stop deferred reconnects and drop live state whichever client removed the target
+      useAppStore.getState().clearRemovedSshTargetState(targetId)
+    })
+  )
   return () => {
     stopped = true
     for (const deadline of deadlines) {

@@ -195,6 +195,7 @@ describe('useIpcEvents updater integration', () => {
           onCredentialRequest: () => () => {},
           onPortForwardsChanged: () => () => {},
           onDetectedPortsChanged: () => () => {},
+          onTargetRemoved: () => () => {},
           onCredentialResolved: (listener: (data: { requestId: string }) => void) => {
             credentialResolvedListenerRef.current = listener
             return () => {}
@@ -326,7 +327,8 @@ describe('useIpcEvents updater integration', () => {
           onCredentialRequest: () => () => {},
           onCredentialResolved: () => () => {},
           onPortForwardsChanged: () => () => {},
-          onDetectedPortsChanged: () => () => {}
+          onDetectedPortsChanged: () => () => {},
+          onTargetRemoved: () => () => {}
         },
         agentStatus: { onSet: () => () => {} },
         ui: makeEvents({

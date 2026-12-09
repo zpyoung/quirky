@@ -81,7 +81,6 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   const totalBySource = useMemo(() => countSshTargetsBySource(targets), [targets])
 
   const setSshTargetsMetadata = useAppStore((s) => s.setSshTargetsMetadata)
-  const clearRemovedSshTargetState = useAppStore((s) => s.clearRemovedSshTargetState)
 
   const loadTargets = useCallback(
     async (opts?: { signal?: AbortSignal }) => {
@@ -200,9 +199,6 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
 
   const removeTargetQuietly = async (id: string): Promise<void> => {
     await window.api.ssh.removeTarget({ id })
-    // Why: a deleted passphrase-gated target may still have deferred
-    // reconnect metadata; clear it so focused SSH tabs stop retrying it.
-    clearRemovedSshTargetState(id)
   }
 
   const handleRemove = async (id: string): Promise<void> => {

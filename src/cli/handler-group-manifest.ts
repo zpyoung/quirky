@@ -363,6 +363,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'host list',
       'environment add',
       'environment list',
+      'host rm',
       'environment show',
       'environment rm'
     ],

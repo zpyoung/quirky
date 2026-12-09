@@ -17,7 +17,6 @@ import { useAppStore } from '@/store'
 import { getAllWorktreesFromState } from '@/store/selectors'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
-import { clearHostRename } from './host-rename-remove'
 import type { HostRemovalTarget } from './host-rename-remove'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
 import { clearSshHostWorkspaces } from './ssh-host-remove-workspaces'
@@ -33,7 +32,6 @@ type HostRemoveDialogProps = {
 export function HostRemoveDialog({
   open,
   onOpenChange,
-  hostId,
   label,
   target
 }: HostRemoveDialogProps): React.JSX.Element {
@@ -66,24 +64,6 @@ export function HostRemoveDialog({
   const workspaceCount = sshResolution?.workspaceCount ?? 0
   const hasWorkspaces = workspaceCount > 0
   const isConnected = sshResolution?.isConnected ?? false
-
-  // Why: dropping a host should also drop its now-orphaned label override so a
-  // future host reusing the same id doesn't inherit a stale rename.
-  const dropOverridesForHost = (): void => {
-    const state = useAppStore.getState()
-    void state.updateSettings({
-      hostSettingOverrides: clearHostRename(state.settings, hostId)
-    })
-  }
-
-  const removeSshTarget = async (targetId: string): Promise<void> => {
-    // Main refuses a managed server's host; the error says why.
-    await window.api.ssh.removeTarget({ id: targetId })
-    // Why: clear deferred reconnect metadata so focused SSH tabs stop retrying
-    // the deleted target — mirrors the SSH settings pane removal flow.
-    useAppStore.getState().clearRemovedSshTargetState(targetId)
-    dropOverridesForHost()
-  }
 
   // Why: runtime-environment removal needs active-environment switching and
   // error context owned by the Quirky servers settings pane, so we deep-link
@@ -125,7 +105,8 @@ export function HostRemoveDialog({
           return
         }
       }
-      await removeSshTarget(target.targetId)
+      // main refuses a managed server's host, and on success clears the target's live state and rename
+      await window.api.ssh.removeTarget({ id: target.targetId })
       if (mountedRef.current) {
         onOpenChange(false)
       }

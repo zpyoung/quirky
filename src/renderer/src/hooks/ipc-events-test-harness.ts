@@ -227,7 +227,8 @@ export async function loadIpcEventsHarness(
           onCredentialRequest: () => () => {},
           onCredentialResolved: () => () => {},
           onPortForwardsChanged: () => () => {},
-          onDetectedPortsChanged: () => () => {}
+          onDetectedPortsChanged: () => () => {},
+          onTargetRemoved: () => () => {}
         },
         updater: {
           getStatus: () => Promise.resolve({ state: 'idle' }),

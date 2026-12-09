@@ -130,6 +130,7 @@ export function buildWindowApi(args: {
         onCredentialResolved: () => () => {},
         onPortForwardsChanged: () => () => {},
         onDetectedPortsChanged: () => () => {},
+        onTargetRemoved: () => () => {},
         ...args.ssh
       },
       notifications: { dispatch: vi.fn(async () => ({ delivered: false })) },
