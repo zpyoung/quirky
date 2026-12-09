@@ -167,10 +167,39 @@ async function openPaneOverTheBridge() {
       await pair.flush()
     })
   }
-  return { answerFromTheHost, flush, page, renderer, rpc }
+  return { answerFromTheHost, flush, page, renderer, rpc, stream }
 }
 
 describe('the pane keeps its dialog card until the page is unblocked', () => {
+  it('answers a streamed permission prompt by request ID', async () => {
+    const pane = await openPaneOverTheBridge()
+    const requestId = 'permission-1'
+    await act(async () => {
+      pane.stream.emit({
+        type: 'pagePrompt',
+        request: {
+          requestId,
+          kind: 'site-permission',
+          details: { origin: 'https://example.test', permissions: ['camera'] }
+        }
+      })
+      await pane.flush()
+    })
+    expect(cardMessages(pane.renderer)).toContain('Use the camera')
+    pressButton(pane.renderer, 'Allow')
+    await pane.flush()
+    const request = pane.rpc.requests.at(-1)
+    expect(request).toMatchObject({
+      method: 'browser.pagePromptAnswer',
+      params: { requestId, answer: 'allow' }
+    })
+    await act(async () => {
+      request?.resolve(rpcSuccess('req-1', { result: 'answered' }))
+      await pane.flush()
+    })
+    expect(cardMessages(pane.renderer)).not.toContain('Use the camera')
+  })
+
   it('raises the second dialog and answers the confirm with OK', async () => {
     const pane = await openPaneOverTheBridge()
     await act(async () => {

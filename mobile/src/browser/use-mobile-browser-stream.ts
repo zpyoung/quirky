@@ -41,15 +41,18 @@ type MobileBrowserStreamArgs = {
   busyRef: { current: boolean }
   cacheKey: string | null
   client: RpcClient | null
+  clearPagePrompts: () => void
   frameMetadata: BrowserScreencastFrameMetadata | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
   /** Null while the app is away; each return to the foreground is a new value. */
   foregroundVisit: number | null
+  handlePagePromptEvent: (payload: unknown) => boolean
   initialFrameUri: string | null
   lastStreamCacheKeyRef: { current: string | null }
   lastZoomResetUrlRef: { current: string }
   layout: BrowserTouchLayout | null
   resetBrowserZoomState: () => void
+  pagePromptsSupported: boolean
   screencastSupported: boolean | null
   setAddressValue: Dispatch<SetStateAction<string>>
   setBusy: Dispatch<SetStateAction<boolean>>
@@ -70,14 +73,17 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     busyRef,
     cacheKey,
     client,
+    clearPagePrompts,
     frameMetadata,
     frameMetadataRef,
     foregroundVisit,
+    handlePagePromptEvent,
     initialFrameUri,
     lastStreamCacheKeyRef,
     lastZoomResetUrlRef,
     layout,
     resetBrowserZoomState,
+    pagePromptsSupported,
     screencastSupported,
     setAddressValue,
     setBusy,
@@ -214,16 +220,21 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
       {
         worktree: `id:${worktreeId}`,
         page: tab.browserPageId,
-        ...streamRequest
+        ...streamRequest,
+        ...(pagePromptsSupported ? { pagePrompts: 1 } : {})
       },
       (payload) => {
         if (streamGenerationRef.current !== generation) {
+          return
+        }
+        if (handlePagePromptEvent(payload)) {
           return
         }
         const event = payload as ScreencastEvent
         if (event.type === 'end' || event.type === 'error') {
           setStreamStopped(true)
           setDialog(null)
+          clearPagePrompts()
         } else if (event.type === 'ready') {
           setStreamStopped(false)
           setError(null)
@@ -253,15 +264,22 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
       }
     )
     return () => {
+      if (streamGenerationRef.current === generation) {
+        streamGenerationRef.current += 1
+      }
+      clearPagePrompts()
       clearStartupTimer()
       framePacer.reset()
       unsubscribe()
     }
   }, [
     binaryScreencastGranted,
+    clearPagePrompts,
     client,
     foregroundVisit,
     framePacer,
+    handlePagePromptEvent,
+    pagePromptsSupported,
     reconnectNonce,
     resetBrowserZoomState,
     screencastSupported,

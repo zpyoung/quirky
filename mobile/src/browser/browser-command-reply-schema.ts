@@ -30,3 +30,7 @@ export const browserNavigationSettledSchema = z
  * behind it.
  */
 export const browserCommandUnreadReplySchema = z.unknown()
+
+export const browserPagePromptReplySchema = z.object({
+  result: z.enum(['answered', 'rejected', 'failed'])
+})

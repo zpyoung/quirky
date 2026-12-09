@@ -27,6 +27,7 @@ import { useMobileWebShellBridge } from './use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './mobile-web-shell-runtime'
 import { useKeyboardOcclusion } from '../platform/keyboard-occlusion'
 import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
+import { tryOpenExternalLink } from '../platform/external-link'
 import { useShellPageBack } from './use-shell-page-back'
 import { useShellStackPop } from './use-shell-stack-pop'
 import { useMobileWebShellSession } from './use-mobile-web-shell-session'
@@ -35,7 +36,11 @@ import { useReportedHostAreaServing } from './host-area-serving'
 import { isHostRouteOf } from './page-route-policy'
 import { PageRouteUnavailableScreen } from './PageRouteUnavailableScreen'
 import { useResponsiveLayout } from '../layout/responsive-layout'
-import { storageReadParamsSchema, type BridgeNativeVerb } from './bridge/bridge-native-verbs'
+import {
+  linkOpenParamsSchema,
+  storageReadParamsSchema,
+  type BridgeNativeVerb
+} from './bridge/bridge-native-verbs'
 import { SHELL_OPENING_LABEL, ShellPageCover, ShellWaitingFrame } from './ShellWaitingFrame'
 import { ShellDownloadProgress } from './ShellDownloadProgress'
 import { pageSafeAreaInsets, usePublishedSafeAreaInsets } from './page-safe-area-insets'
@@ -208,10 +213,16 @@ export function MobileWebShellScreen({
   // media verbs hold staged files, and a registry born after the host would outlive the page.
   const serveDeviceVerb = useNativeDeviceVerbs(state.kind === 'ready' ? state.sessionId : null)
   // The storage read is the shell's own store rather than the device's, scoped to this host.
-  const serveNativeVerb = (verb: BridgeNativeVerb, params: unknown): Promise<unknown> =>
-    verb === 'native.storage.read'
-      ? readWorkspaceKey(storageReadParamsSchema.parse(params).key).then((value) => ({ value }))
-      : serveDeviceVerb(verb, params)
+  const serveNativeVerb = async (verb: BridgeNativeVerb, params: unknown): Promise<unknown> => {
+    if (verb === 'native.storage.read') {
+      return { value: await readWorkspaceKey(storageReadParamsSchema.parse(params).key) }
+    }
+    if (verb === 'native.link.open') {
+      const { url } = linkOpenParamsSchema.parse(params)
+      return { opened: await tryOpenExternalLink(url) }
+    }
+    return serveDeviceVerb(verb, params)
+  }
   // Straight to the system handler, and the one opener the shell has: the page's `externalLink`
   // notify and a cancelled top-frame navigation both arrive here already filtered. The only failure
   // left is a device with nothing registered for the scheme -- a `mailto:` on a phone with no mail

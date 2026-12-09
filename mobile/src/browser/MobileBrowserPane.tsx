@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AppState, type View } from 'react-native'
 import type { BrowserLoadError } from '../../../src/shared/browser-workspace-types'
+import { BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY } from '../../../src/shared/browser-runtime-capabilities'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 import type { RpcClient } from '../transport/rpc-client'
 import type { BrowserScreencastFrameMetadata } from '../transport/browser-screencast-protocol'
 import type { MobileBrowserViewMode } from './browser-screencast-request'
@@ -31,6 +33,7 @@ import { MobileBrowserPaneView } from './MobileBrowserPaneView'
 import { useMobileBrowserInteractions } from './use-mobile-browser-interactions'
 import { useMobileBrowserStream } from './use-mobile-browser-stream'
 import { useBrowserBinaryScreencastGrant } from './use-browser-binary-screencast-grant'
+import { useMobileBrowserPagePrompts } from './use-mobile-browser-page-prompts'
 
 export type MobileBrowserTab = {
   type: 'browser'
@@ -117,6 +120,22 @@ export function MobileBrowserPane({
   const pinchRef = useRef<PinchGesture | null>(null)
   const panRef = useRef<PanGesture | null>(null)
   const lastZoomResetUrlRef = useRef(tab.url || 'about:blank')
+  const {
+    prompt,
+    handlePromptEvent: handlePagePromptEvent,
+    clearPrompts,
+    answerPrompt,
+    promptQueueRef
+  } = useMobileBrowserPagePrompts(client, onToast)
+  const pagePromptsSupported =
+    useOptionalHostProtocolGates()?.hostCapabilities.includes(
+      BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY
+    ) ?? false
+  const isInputBlocked = useCallback(
+    () => dialogRef.current !== null || promptQueueRef.current.length > 0,
+    [promptQueueRef]
+  )
+  const inputBlocked = dialog !== null || prompt !== null
 
   const clearLongPressTimer = useCallback(() => {
     if (longPressTimerRef.current) {
@@ -208,14 +227,17 @@ export function MobileBrowserPane({
     busyRef,
     cacheKey,
     client,
+    clearPagePrompts: clearPrompts,
     frameMetadata,
     frameMetadataRef,
     foregroundVisit,
+    handlePagePromptEvent,
     initialFrameUri: cachedInitialFrame?.uri ?? null,
     lastStreamCacheKeyRef,
     lastZoomResetUrlRef,
     layout,
     resetBrowserZoomState,
+    pagePromptsSupported,
     screencastSupported,
     setAddressValue,
     setBusy,
@@ -251,7 +273,8 @@ export function MobileBrowserPane({
     useMobileBrowserInteractions({
       clearLongPressTimer,
       client,
-      dialogRef,
+      inputBlocked,
+      isInputBlocked,
       frameGeometry: streamStopped ? null : frameGeometry,
       frameMetadataRef,
       keyboardValue,
@@ -273,7 +296,8 @@ export function MobileBrowserPane({
       zoomRef
     })
 
-  const controlsDisabled = !client || !tab.browserPageId || screencastSupported !== true
+  const controlsDisabled =
+    inputBlocked || !client || !tab.browserPageId || screencastSupported !== true
   const stopPage = useCallback(() => {
     void sendBrowserRequest(async (rpc, page, options) =>
       browserStop.interpret(await browserStop.request(rpc, page, options))
@@ -332,6 +356,8 @@ export function MobileBrowserPane({
       busy={busy}
       controlsDisabled={controlsDisabled}
       dialog={dialog}
+      pagePrompt={prompt}
+      answerPagePrompt={answerPrompt}
       error={error}
       frameGeometry={frameGeometry}
       frameLayers={frameLayers}

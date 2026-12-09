@@ -150,22 +150,23 @@ export class RuntimeBrowserScreencastController {
     this.activeByConnection.set(connectionKey, { cancel, done: activeDone, connectionKey })
     options.signal?.addEventListener('abort', abortScreencast, { once: true })
     try {
-      screencast = await this.deps
-        .getCommands()
-        .browserScreencast(
-          options.clientKind === 'runtime'
-            ? params
-            : { ...params, pagePrompts: undefined, fileTransfers: undefined },
-          {
-            sendBinary: sendBinaryAfterReady,
-            emit: options.emit,
-            pairedDeviceId: options.pairedDeviceId,
-            clientKind: options.clientKind,
-            clientCapabilities: options.clientCapabilities,
-            canTransferFiles: (browserPageId) =>
-              this.deps.getDriver(browserPageId).kind !== 'mobile'
-          }
-        )
+      screencast = await this.deps.getCommands().browserScreencast(
+        options.clientKind === 'runtime'
+          ? params
+          : {
+              ...params,
+              pagePrompts: options.clientKind === 'mobile' ? params.pagePrompts : undefined,
+              fileTransfers: undefined
+            },
+        {
+          sendBinary: sendBinaryAfterReady,
+          emit: options.emit,
+          pairedDeviceId: options.pairedDeviceId,
+          clientKind: options.clientKind,
+          clientCapabilities: options.clientCapabilities,
+          canTransferFiles: (browserPageId) => this.deps.getDriver(browserPageId).kind !== 'mobile'
+        }
+      )
       if (cancelledBeforeStart || options.signal?.aborted) {
         end(false)
         await screencast.session.done

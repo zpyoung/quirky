@@ -18,6 +18,7 @@ export const BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY = 'browser.certificate
 // The element picker for streamed pages; only hosts that render pages can run it.
 export const BROWSER_GRAB_RUNTIME_CAPABILITY = 'browser.grab.v1' as const
 export const BROWSER_VIEWER_FILES_RUNTIME_CAPABILITY = 'browser.viewer-files.v1'
+export const BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY = 'browser.page-prompts.v1'
 export const BROWSER_VIEWER_FILES_CLIENT_CAPABILITY = 'browser.viewer-files-client.v1'
 export const BROWSER_GRAB_V2_RUNTIME_CAPABILITY = 'browser.grab.v2' as const
 // Why: older hosts discard browser.tabCreate's page field, so clients may only

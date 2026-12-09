@@ -32,6 +32,7 @@ export const EXECUTION_HOST_METHODS = [
   'browser.mouseMove',
   'browser.mouseUp',
   'browser.mouseWheel',
+  'browser.pagePromptAnswer',
   'browser.reload',
   'browser.screencast',
   'browser.screencast.unsubscribe',

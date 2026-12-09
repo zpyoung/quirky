@@ -37,7 +37,7 @@ export const BROWSER_SCREENCAST_METHODS = [
     params: PagePromptAnswer,
     handler: async (params, { pairedDeviceId, clientKind }) => ({
       result: await respondToStreamedBrowserPagePrompt(
-        clientKind === 'runtime' ? pairedDeviceId : undefined,
+        clientKind === 'runtime' || clientKind === 'mobile' ? pairedDeviceId : undefined,
         params
       )
     })

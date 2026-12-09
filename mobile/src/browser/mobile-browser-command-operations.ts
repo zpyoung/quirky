@@ -4,7 +4,8 @@ import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { RpcCompatibleReader } from '../transport/rpc-operation-contract'
 import {
   browserCommandUnreadReplySchema,
-  browserNavigationSettledSchema
+  browserNavigationSettledSchema,
+  browserPagePromptReplySchema
 } from './browser-command-reply-schema'
 
 /**
@@ -70,4 +71,9 @@ export const browserDialogAccept = browserPageCommand(
 export const browserDialogDismiss = browserPageCommand(
   'browser.dialog-dismiss',
   'browser.dialogDismiss'
+)
+export const browserPagePromptAnswer = browserPageCommandReading(
+  'browser.page-prompt-answer',
+  'browser.pagePromptAnswer',
+  rpcResultVariant('browser-page-prompt-answer', browserPagePromptReplySchema)
 )

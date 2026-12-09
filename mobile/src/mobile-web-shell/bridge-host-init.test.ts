@@ -49,6 +49,7 @@ describe('init and state', () => {
           'externalNavigation',
           'native.clipboard.write',
           'native.clipboard.read',
+          'native.link.open',
           'native.media.pick',
           'native.media.read',
           'native.media.release',

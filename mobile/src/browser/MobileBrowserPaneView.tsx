@@ -32,6 +32,8 @@ import type {
 import type { MobileBrowserViewMode } from './browser-screencast-request'
 import type { MobileBrowserTab } from './MobileBrowserPane'
 import type { BrowserDialogState } from './mobile-browser-stream-events'
+import { MobileBrowserPagePromptCard } from './MobileBrowserPagePromptCard'
+import type { MobileBrowserPagePrompt } from './use-mobile-browser-page-prompts'
 
 // Why: seeds layer 0 as the visible one; the pacer owns opacity after mount, so a render must not.
 const FRAME_LAYER_STYLES: [StyleProp<ViewStyle>, StyleProp<ViewStyle>] = [
@@ -47,6 +49,8 @@ type MobileBrowserPaneViewProps = {
   busy: boolean
   controlsDisabled: boolean
   dialog: BrowserDialogState | null
+  pagePrompt: MobileBrowserPagePrompt | null
+  answerPagePrompt: (choice: unknown) => Promise<void>
   error: string | null
   frameGeometry: BrowserFrameGeometry | null
   frameLayers: readonly [BrowserFrameLayerBinding, BrowserFrameLayerBinding]
@@ -96,6 +100,8 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     busy,
     controlsDisabled,
     dialog,
+    pagePrompt,
+    answerPagePrompt,
     error,
     frameGeometry,
     frameLayers,
@@ -281,7 +287,13 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
           </View>
         ) : null}
-        {dialog ? (
+        {pagePrompt ? (
+          <MobileBrowserPagePromptCard
+            key={pagePrompt.request.requestId}
+            prompt={pagePrompt}
+            answer={answerPagePrompt}
+          />
+        ) : dialog ? (
           <View style={styles.dialogOverlay}>
             <View style={styles.dialogCard}>
               <Text style={styles.dialogTitle}>Browser Dialog</Text>
