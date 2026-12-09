@@ -16761,7 +16761,9 @@
           "noListMatches": "No automations match.",
           "destinationProjectUnavailable": "Choose a project owned by the selected automation destination.",
           "ownerChanged": "This automation changed hosts. Refresh and try again.",
-          "runError": "Error:"
+          "runError": "Error:",
+          "fullOutputUnavailable": "Couldn't load the full output.",
+          "retryFullOutput": "Retry"
         },
         "AutomationsPageSkeleton": {
           "55527b7bcf": "Loading automations"
@@ -17041,6 +17043,12 @@
           "useFreshSessions": "Use fresh sessions",
           "helper": "Added to this host's default arguments for each fresh session.",
           "detailLabel": "Extra arguments"
+        },
+        "runIdentity": {
+          "olderRun": "Older run",
+          "newerRun": "Newer run",
+          "scheduledAt": "Scheduled {{time}}",
+          "startedAt": "Started {{time}}"
         }
       },
       "agent": {
