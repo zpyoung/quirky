@@ -38,8 +38,8 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
     (change: PRFilterChange): void => {
       let next = scopeGitHubTaskSearch(taskSearchInput, activeGithubTaskKind)
       // Why: withQualifier round-trips through parseTaskQuery so each dropdown's patch preserves prior filters and free-text.
-      if ('author' in change) {
-        next = withQualifier(next, 'author', change.author ?? null)
+      if ('authors' in change) {
+        next = withQualifier(next, 'authors', change.authors ?? [])
       }
       if ('assignee' in change) {
         next = withQualifier(next, 'assignee', change.assignee ?? null)

@@ -109,7 +109,7 @@ describe('parseTaskQuery', () => {
       'assignee:@me author:alice review-requested:@me label:bug free text'
     )
     expect(parsed.assignee).toBe('@me')
-    expect(parsed.author).toBe('alice')
+    expect(parsed.authors).toEqual(['alice'])
     expect(parsed.reviewRequested).toBe('@me')
     expect(parsed.scope).toBe('pr') // review-requested forces pr
     expect(parsed.labels).toEqual(['bug'])
@@ -185,11 +185,11 @@ describe('serializeTaskQuery', () => {
 
 describe('withQualifier', () => {
   it('sets and clears the author qualifier without disturbing free text', () => {
-    const set = withQualifier('hello', 'author', 'alice')
-    expect(parseTaskQuery(set).author).toBe('alice')
+    const set = withQualifier('hello', 'authors', ['alice'])
+    expect(parseTaskQuery(set).authors).toEqual(['alice'])
     expect(parseTaskQuery(set).freeText).toBe('hello')
-    const cleared = withQualifier(set, 'author', null)
-    expect(parseTaskQuery(cleared).author).toBeNull()
+    const cleared = withQualifier(set, 'authors', [])
+    expect(parseTaskQuery(cleared).authors).toEqual([])
     expect(parseTaskQuery(cleared).freeText).toBe('hello')
   })
 
@@ -211,10 +211,10 @@ describe('withQualifier', () => {
   })
 
   it('preserves quoted free-text tokens when applying a filter', () => {
-    const result = withQualifier('"exact phrase" milestone:"next release"', 'author', 'alice')
+    const result = withQualifier('"exact phrase" milestone:"next release"', 'authors', ['alice'])
     expect(result).toContain('"exact phrase"')
     expect(result).toContain('milestone:"next release"')
-    expect(parseTaskQuery(result).author).toBe('alice')
+    expect(parseTaskQuery(result).authors).toEqual(['alice'])
   })
 
   it('keeps PR-only filters scoped to PRs', () => {

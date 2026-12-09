@@ -3,7 +3,7 @@ export type ParsedTaskQuery = {
   state: 'open' | 'closed' | 'all' | 'merged' | null
   draft: boolean
   assignee: string | null
-  author: string | null
+  authors: string[]
   reviewRequested: string | null
   reviewedBy: string | null
   labels: string[]
@@ -66,7 +66,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     state: null,
     draft: false,
     assignee: null,
-    author: null,
+    authors: [],
     reviewRequested: null,
     reviewedBy: null,
     labels: [],
@@ -124,7 +124,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
       continue
     }
     if (key === 'author') {
-      query.author = value
+      query.authors.push(value)
       continue
     }
     if (key === 'review-requested') {
@@ -199,8 +199,8 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
   if (q.draft) {
     parts.push('is:draft')
   }
-  if (q.author) {
-    parts.push(`author:${quoteIfNeeded(q.author)}`)
+  for (const author of q.authors) {
+    parts.push(`author:${quoteIfNeeded(author)}`)
   }
   if (q.assignee) {
     parts.push(`assignee:${quoteIfNeeded(q.assignee)}`)
@@ -221,7 +221,7 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
 }
 
 export type TaskQueryFilterKey =
-  | 'author'
+  | 'authors'
   | 'assignee'
   | 'reviewRequested'
   | 'reviewedBy'
@@ -231,8 +231,8 @@ export type TaskQueryFilterKey =
 
 /**
  * Apply a filter change to a raw query string and return the updated raw string.
- * For single-value keys, pass `null` to clear. For `labels`, pass the full next
- * array (caller manages add/remove).
+ * For single-value keys, pass `null` to clear. For `authors` and `labels`, pass the
+ * full next array (caller manages add/remove).
  */
 export function withQualifier(
   rawQuery: string,
@@ -242,7 +242,7 @@ export function withQualifier(
   const parsed = parseTaskQuery(rawQuery)
   switch (key) {
     case 'author':
-      parsed.author = typeof value === 'string' ? value : null
+      parsed.authors = Array.isArray(value) ? value : []
       break
     case 'assignee':
       parsed.assignee = typeof value === 'string' ? value : null
