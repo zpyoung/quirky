@@ -11,6 +11,7 @@ import {
   requestMobilePairingOffer,
   requestRuntimePairingOffer
 } from '../runtime/pairing-offer-requests'
+import { usesOlderPairingMethod } from '../runtime/pairing-ticket-exchange'
 import type { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
 import {
   MOBILE_PAIRING_OFFER_TTL_MS,
@@ -25,12 +26,16 @@ import {
   type WindowsMobileFirewallEnvironment
 } from '../runtime/windows-mobile-firewall'
 
-function toRuntimeAccessGrant(device: DeviceEntry): RuntimeAccessGrant {
+function toRuntimeAccessGrant(
+  device: DeviceEntry,
+  devices: readonly DeviceEntry[]
+): RuntimeAccessGrant {
   return {
     deviceId: device.deviceId,
     name: device.name,
     createdAt: device.pairedAt,
-    lastSeenAt: device.lastSeenAt > 0 ? device.lastSeenAt : null
+    lastSeenAt: device.lastSeenAt > 0 ? device.lastSeenAt : null,
+    ...(usesOlderPairingMethod(device, devices) ? { olderPairingMethod: true as const } : {})
   }
 }
 
@@ -151,15 +156,16 @@ export function registerMobileHandlers(
     // Why: devices with lastSeenAt === 0 were created during QR generation
     // but never actually scanned/connected. Showing them as "paired" is
     // misleading, so we filter them out.
+    const all = registry.listDevices()
     return {
-      devices: registry
-        .listDevices()
+      devices: all
         .filter((d) => d.scope === 'mobile' && d.lastSeenAt > 0)
         .map((d) => ({
           deviceId: d.deviceId,
           name: d.name,
           pairedAt: d.pairedAt,
-          lastSeenAt: d.lastSeenAt
+          lastSeenAt: d.lastSeenAt,
+          ...(usesOlderPairingMethod(d, all) ? { olderPairingMethod: true as const } : {})
         }))
     }
   })
@@ -171,12 +177,12 @@ export function registerMobileHandlers(
     }
     // Why: generated web/runtime links are bearer credentials even before a
     // client first connects, so pending runtime grants must stay revocable.
+    const all = registry.listDevices()
     return {
-      grants: registry
-        .listDevices()
+      grants: all
         .filter((d) => d.scope === 'runtime')
         .sort((a, b) => b.pairedAt - a.pairedAt)
-        .map(toRuntimeAccessGrant)
+        .map((d) => toRuntimeAccessGrant(d, all))
     }
   })
 

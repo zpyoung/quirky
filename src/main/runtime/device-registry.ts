@@ -328,8 +328,16 @@ export class DeviceRegistry {
       options
     )
     if (fork.created) {
-      this.save(fork.nextDevices, { durable: true })
-      this.devices = fork.nextDevices
+      // Remembered so the link is never reported as an outdated client once session keys are gone.
+      const next = options.ephemeral
+        ? fork.nextDevices.map((device) =>
+            device.deviceId === legacyDeviceId && device.servesSessionBrowsers !== true
+              ? { ...device, servesSessionBrowsers: true as const }
+              : device
+          )
+        : fork.nextDevices
+      this.save(next, { durable: true })
+      this.devices = next
     }
     return fork.entry
   }

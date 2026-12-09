@@ -165,6 +165,14 @@ export function RuntimeAccessGrantList({
                           'Not used yet'
                         )}
                   </div>
+                  {grant.olderPairingMethod ? (
+                    <div className="text-muted-foreground text-xs">
+                      {translate(
+                        'auto.components.settings.RuntimeAccessGrantList.olderPairingMethod',
+                        'Uses an older pairing method. Update Quirky on the device that uses this link.'
+                      )}
+                    </div>
+                  ) : null}
                 </div>
                 <Button
                   type="button"

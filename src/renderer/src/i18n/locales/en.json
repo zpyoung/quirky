@@ -8010,7 +8010,8 @@
           "pairingQrError": "This pairing code couldn’t be rendered as a QR code. Copy it into Quirky Mobile instead.",
           "pairingCodeReady": "Pairing code ready",
           "copyPairingCode": "Copy pairing code",
-          "5e2c7a1f84": "While you're using a terminal on your phone, Quirky shrinks it to fit your phone screen. When you close the app or switch away, this controls whether it stays at phone size (so interactive CLI tools don't reflow) or resizes back to your desktop. You can always use Restore or Restore all on the banner to resize manually."
+          "5e2c7a1f84": "While you're using a terminal on your phone, Quirky shrinks it to fit your phone screen. When you close the app or switch away, this controls whether it stays at phone size (so interactive CLI tools don't reflow) or resizes back to your desktop. You can always use Restore or Restore all on the banner to resize manually.",
+          "olderPairingMethod": "Uses an older pairing method. Update the Quirky app on this phone."
         },
         "MobileSettingsPane": {
           "9a3c280e49": "GitHub Releases",
@@ -8430,7 +8431,8 @@
           "activeLinks": "Active links",
           "noActiveLinks": "No active links.",
           "createdAt": "Created {{value0}}",
-          "revoke": "Revoke"
+          "revoke": "Revoke",
+          "olderPairingMethod": "Uses an older pairing method. Update Quirky on the device that uses this link."
         },
         "RuntimeEnvironmentsPane": {
           "aeb26635d2": "Remove {{value0}}",

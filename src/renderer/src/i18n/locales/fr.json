@@ -7760,7 +7760,8 @@
           "pairingQrError": "Ce code d'appairage n'a pas pu être rendu sous forme de QR code. Copiez-le plutôt dans Quirky Mobile.",
           "pairingCodeReady": "Code d'appairage prêt",
           "copyPairingCode": "Copier le code d'appairage",
-          "5e2c7a1f84": "Lorsque vous utilisez un terminal sur votre téléphone, Quirky le réduit pour l'adapter à l'écran de votre téléphone. Lorsque vous fermez l'application ou si vous la quittez, cela contrôle si elle reste à la taille du téléphone (afin que les outils CLI interactifs ne soient pas redistribués) ou si elle est redimensionnée sur votre bureau. Vous pouvez toujours utiliser Restaurer ou Tout restaurer sur la bannière pour la redimensionner manuellement."
+          "5e2c7a1f84": "Lorsque vous utilisez un terminal sur votre téléphone, Quirky le réduit pour l'adapter à l'écran de votre téléphone. Lorsque vous fermez l'application ou si vous la quittez, cela contrôle si elle reste à la taille du téléphone (afin que les outils CLI interactifs ne soient pas redistribués) ou si elle est redimensionnée sur votre bureau. Vous pouvez toujours utiliser Restaurer ou Tout restaurer sur la bannière pour la redimensionner manuellement.",
+          "olderPairingMethod": "Utilise une ancienne méthode d’appairage. Mettez à jour l’app Quirky sur ce téléphone."
         },
         "MobileSettingsPane": {
           "9a3c280e49": "GitHub Releases",
@@ -8180,7 +8181,8 @@
           "activeLinks": "Liens actifs",
           "noActiveLinks": "Aucun lien actif.",
           "createdAt": "Créé le {{value0}}",
-          "revoke": "Révoquer"
+          "revoke": "Révoquer",
+          "olderPairingMethod": "Utilise une ancienne méthode d’appairage. Mettez à jour Quirky sur l’appareil qui utilise ce lien."
         },
         "RuntimeEnvironmentsPane": {
           "aeb26635d2": "Supprimer {{value0}}",
