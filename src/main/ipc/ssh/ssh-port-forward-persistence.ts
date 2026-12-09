@@ -8,15 +8,31 @@ function forwardKey(forward: SavedPortForward): string {
   return `${forward.localPort}:${forward.remoteHost}:${forward.remotePort}`
 }
 
-// Why: after user add/remove/update the runtime manager is the source of truth — persist exactly its entries (unrestored ones handled by a separate helper).
-export function persistPortForwards(targetId: string): void {
+/**
+ * Saves the live forwards plus every saved one not live, so a forward a restart left unrestored
+ * survives a later add or edit. `dropped` names the one forward the user removed or edited away.
+ */
+export function persistPortForwards(
+  targetId: string,
+  dropped?: Pick<SavedPortForward, 'localPort' | 'remoteHost' | 'remotePort'>
+): void {
   const active = portForwardManager!.listForwards(targetId)
-  const saved: SavedPortForward[] = active.map((f) => ({
-    localPort: f.localPort,
-    remoteHost: f.remoteHost,
-    remotePort: f.remotePort,
-    label: f.label
-  }))
+  // a live forward on a saved one's local port replaced it, whatever its destination
+  const activePorts = new Set(active.map((forward) => forward.localPort))
+  const droppedKey = dropped ? forwardKey(dropped) : null
+  const existing = getSshTargetRegistryStore()!.getTarget(targetId)?.portForwards ?? []
+  const unrestored = existing.filter(
+    (pf) => !activePorts.has(pf.localPort) && forwardKey(pf) !== droppedKey
+  )
+  const saved: SavedPortForward[] = [
+    ...active.map((f) => ({
+      localPort: f.localPort,
+      remoteHost: f.remoteHost,
+      remotePort: f.remotePort,
+      label: f.label
+    })),
+    ...unrestored
+  ]
   getSshTargetRegistryStore()!.updateTarget(targetId, {
     portForwards: saved.length > 0 ? saved : undefined
   })

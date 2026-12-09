@@ -17,7 +17,7 @@ vi.mock('./ssh-ipc-context', () => ({
   connectionManager: { getConnection: () => ({}) },
   getCurrentMainWindow: () => null,
   persistedStore: null,
-  portForwardManager: { updateForward: h.updateForward }
+  portForwardManager: { updateForward: h.updateForward, listForwards: () => [] }
 }))
 vi.mock('./ssh-port-forward-persistence', () => ({ persistPortForwards: h.persist }))
 vi.mock('./ssh-renderer-broadcast', () => ({
