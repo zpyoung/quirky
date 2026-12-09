@@ -1,6 +1,15 @@
 import { z } from 'zod'
 import { isChatProviderAgent } from '../chat-provider'
 import { OptionalFiniteNumber, OptionalString, requiredString } from './rpc-param-primitives'
+import type { SetupDecision } from '../worktree/create-types'
+
+/** Older Run homes send their default as `run`, with `orchestration_default` provenance. */
+export function resolveWorkerSetupDecision(
+  setup: SetupDecision | undefined,
+  source?: 'explicit_request' | 'orchestration_default'
+): SetupDecision {
+  return source === 'orchestration_default' ? 'skip' : (setup ?? 'skip')
+}
 
 export const OptionalWorkerLaunchPreference = z
   .string()

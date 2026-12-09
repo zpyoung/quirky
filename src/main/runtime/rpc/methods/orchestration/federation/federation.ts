@@ -16,6 +16,7 @@ import {
   persistFederatedSetupWaitOutcome
 } from './federation-setup'
 import { FederationAttachStartParams } from './federation-start-schema'
+import { resolveWorkerSetupDecision } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
 import { failFederatedAttachmentWithReceipt } from './federation-start-receipt'
 import { prepareFederationWorkerLaunchOnHost } from '../worker/worker-opencode-model-preflight'
 import {
@@ -84,9 +85,12 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
       const setupSource = createsWorktree
         ? (params.setupSource ?? (params.setup ? 'explicit_request' : 'orchestration_default'))
         : 'existing_worktree'
+      const setupDecision = createsWorktree
+        ? resolveWorkerSetupDecision(params.setup, params.setupSource)
+        : 'not_applicable'
       let setup: WorkerSetupReceipt = {
-        requested: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
-        effective: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
+        requested: setupDecision,
+        effective: setupDecision,
         source: setupSource,
         hookFound: false,
         startupPolicy: 'start-immediately',

@@ -14,6 +14,7 @@ import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { WorkerStartInput } from '../worker/worker-start-schema'
+import { resolveWorkerSetupDecision } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
 import {
   assertWorkerLaunchPreferencesRuntimeSupported,
   assertWorkerLaunchPreferencesCreateTerminal,
@@ -136,7 +137,9 @@ export async function startFederatedWorker(args: {
           repoId: params.repo
         })
       : undefined
-  const setupDecision = createsWorktree ? (params.setup ?? 'run') : 'not_applicable'
+  const setupDecision = createsWorktree
+    ? resolveWorkerSetupDecision(params.setup)
+    : 'not_applicable'
   const started = db.createStartingWorkerDispatch({
     creator: resolveDispatchCreator(runtime, params.from, args.callerSession),
     maxDepth: runtime.getNestedWorkerMaxDepth(),
@@ -201,7 +204,8 @@ export async function startFederatedWorker(args: {
           displayName: params.displayName,
           ...(params.displayName !== undefined ? { displayNameKind: 'user' as const } : {}),
           comment: params.comment,
-          setup: createsWorktree ? (params.setup ?? 'run') : undefined,
+          // A host that predates the safe default would read an omitted setup as `run`.
+          setup: setupDecision === 'not_applicable' ? undefined : setupDecision,
           setupSource: createsWorktree
             ? params.setup
               ? 'explicit_request'

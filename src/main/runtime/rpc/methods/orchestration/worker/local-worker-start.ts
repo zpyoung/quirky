@@ -42,6 +42,7 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
 import { prepareLocalWorkerStart } from './worker-start-validation'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import type { WorkerStartMutation } from './worker-start-mutation'
+import { resolveWorkerSetupDecision } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import { holdStructuredWorker } from '../../../../structured-worker-authority'
 import { resolveStructuredWorkerForDispatch } from '../../orchestration-structured-worker-lifecycle'
@@ -179,7 +180,7 @@ export async function startLocalWorker(args: {
     agent: agent ?? null,
     launch: launch.receipt,
     timeoutMs: params.timeoutMs ?? 60_000,
-    setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
+    setup: createsWorktree ? resolveWorkerSetupDecision(params.setup) : 'not_applicable',
     setupSource: createsWorktree
       ? params.setup
         ? 'explicit_request'
