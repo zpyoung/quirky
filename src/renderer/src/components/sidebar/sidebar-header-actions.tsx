@@ -5,6 +5,14 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatOptionalPrimaryShortcutLabel } from '@/hooks/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { getAddRepoLocalStartActions } from './add-repo-local-start-actions'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../contextual-tours/workspace-creation-tour-handoff'
 import { SidebarDisplayMenu, SidebarFilterMenu } from './SidebarWorkspaceViewMenus'
 
@@ -15,26 +23,50 @@ function AddProjectButton({
 }): React.JSX.Element {
   const openModal = useAppStore((s) => s.openModal)
   const label = translate('auto.components.sidebar.SidebarHeader.addProject', 'Add project')
+  const { primaryAction, secondaryActions } = getAddRepoLocalStartActions({
+    onBrowse: () => openModal('add-repo', { entryAction: 'browse' }),
+    onOpenCloneStep: () => openModal('add-repo', { entryAction: 'clone' }),
+    onOpenCreateStep: () => openModal('add-repo', { entryAction: 'create' }),
+    onOpenRemoteStep: () => openModal('add-repo')
+  })
 
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          type="button"
-          className="text-muted-foreground"
-          aria-label={label}
-          data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
-          onClick={() => openModal('add-repo')}
-        >
-          <FolderPlus className="size-3.5" strokeWidth={2.25} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={6}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
+    <DropdownMenu modal={false}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              type="button"
+              className="text-muted-foreground"
+              aria-label={label}
+              data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
+            >
+              <FolderPlus className="size-3.5" strokeWidth={2.25} />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent
+        align="end"
+        data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
+      >
+        {[primaryAction, ...secondaryActions].map((action) => (
+          <DropdownMenuItem key={action.kind} onSelect={action.onClick}>
+            <action.icon className="size-3.5" />
+            {action.title}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => openModal('add-repo')}>
+          {translate('auto.components.sidebar.SidebarHeader.addProjectChooseHost', 'Choose host…')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

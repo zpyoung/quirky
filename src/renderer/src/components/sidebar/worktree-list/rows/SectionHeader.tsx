@@ -12,6 +12,7 @@ import { isConfirmedStaleFolderPathStatus } from '../../../../../../shared/folde
 import type { ProjectGroup } from '../../../../../../shared/project-group-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host'
 import { getProjectGroupHostId } from '@/store/slices/project-group-owner-routing'
+import { refreshFolderProjectGroup } from './project-group-folder-refresh'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
@@ -397,10 +398,23 @@ export function renderWorktreeSectionHeaderRow(args: {
                 hostId={projectGroupHostIdForHeader}
                 label={label}
                 onRename={ctx.onRenameProjectGroup}
+                orderableGroup={
+                  ctx.headerDrag.canReorderRepoHeaders && !projectGroupForHeader?.parentGroupId
+                    ? projectGroupForHeader
+                    : undefined
+                }
                 onDelete={ctx.onDeleteProjectGroup}
                 onOpenIssues={
                   projectGroupForHeader
                     ? () => ctx.onOpenGroupIssues(projectGroupForHeader)
+                    : undefined
+                }
+                onRefresh={
+                  projectGroupForHeader?.createdFrom === 'folder-scan' &&
+                  (projectGroupHostIdForHeader === 'local' ||
+                    projectGroupHostIdForHeader?.startsWith('runtime:')) &&
+                  projectGroupForHeader.parentPath
+                    ? () => void refreshFolderProjectGroup(projectGroupForHeader)
                     : undefined
                 }
               />

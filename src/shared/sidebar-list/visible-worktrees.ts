@@ -49,7 +49,7 @@ export function selectVisibleSidebarWorktrees({
       const worktree = includedIds.has(worktreeId)
         ? undefined
         : [...ancestorByIdentity.values()].find((candidate) => candidate.id === worktreeId)
-      if (worktree) {
+      if (worktree && !facts.isInHiddenProject?.(worktree)) {
         includedIds.add(worktreeId)
         all.push(worktree)
       }
@@ -60,7 +60,13 @@ export function selectVisibleSidebarWorktrees({
   // worktrees before the next sortEpoch bump) are appended at the end.
   // Manual placement belongs to the parent, even when a hidden child has a higher rank.
   if (injectLineageAncestors !== false && preserveLineageParentOrder) {
-    all = addVisibleLineageAncestors(all, ancestorByIdentity, worktreeLineageById, selectedRepoIds)
+    all = addVisibleLineageAncestors(
+      all,
+      ancestorByIdentity,
+      worktreeLineageById,
+      selectedRepoIds,
+      facts.isInHiddenProject
+    )
   }
   all = all
     .map((worktree) => ({ worktree, rank: rankOf(worktree) ?? Infinity }))
@@ -69,14 +75,21 @@ export function selectVisibleSidebarWorktrees({
 
   return injectLineageAncestors === false || preserveLineageParentOrder
     ? all
-    : addVisibleLineageAncestors(all, ancestorByIdentity, worktreeLineageById, selectedRepoIds)
+    : addVisibleLineageAncestors(
+        all,
+        ancestorByIdentity,
+        worktreeLineageById,
+        selectedRepoIds,
+        facts.isInHiddenProject
+      )
 }
 
 function addVisibleLineageAncestors(
   worktrees: Worktree[],
   ancestorByIdentity: ReadonlyMap<string, Worktree>,
   lineageById: Record<string, WorktreeLineage>,
-  selectedRepoIds: ReadonlySet<string> | null
+  selectedRepoIds: ReadonlySet<string> | null,
+  isInHiddenProject?: (worktree: Worktree) => boolean
 ): Worktree[] {
   const result: Worktree[] = []
   const included = new Set<string>()
@@ -91,7 +104,12 @@ function addVisibleLineageAncestors(
     const parent = parentByIdentity.get(identity)
     // Why: a repository filter is an explicit boundary; other filters keep
     // valid ancestors so visible children retain their hierarchy.
-    if (parent && (!selectedRepoIds || selectedRepoIds.has(parent.repoId))) {
+    if (
+      parent &&
+      !isInHiddenProject?.(parent) &&
+      (!selectedRepoIds || selectedRepoIds.has(parent.repoId))
+    ) {
+      ;[invalid]
       addWithAncestors(parent)
     }
     if (!included.has(identity)) {

@@ -5291,6 +5291,7 @@
           "keepDefaultBranchAria": "隐藏休眠工作区时仍显示默认分支"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "选择主机…",
           "projects": "项目",
           "92154beb7e": "新工作区",
           "49f62c5665": "工作区板",
@@ -5560,6 +5561,9 @@
           "fed49903c9": "{{value0}} 直播 {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "新建子工作树…",
+          "copySubmenu": "复制",
+          "relationshipsSubmenu": "工作树关系",
           "c39c37676a": "创建一个组并将该项目移入其中。",
           "6664418e98": "新项目组",
           "e091caab15": "找不到该项目",
@@ -5595,6 +5599,23 @@
           "deleteWithDescendants": "与后代一起删除..."
         },
         "WorktreeList": {
+          "hideProject": "隐藏项目",
+          "showProject": "显示项目",
+          "hiddenProjects": "隐藏的项目",
+          "projectVisibilityFailed": "无法更改项目可见性。请检查主机连接和版本。",
+          "collapseProjects": "折叠所有项目",
+          "expandProjects": "展开所有项目",
+          "refreshProjectGroup": "刷新项目",
+          "refreshingProjectGroup": "正在刷新 {{group}}…",
+          "projectGroupScanFailed": "无法扫描项目组。",
+          "projectGroupScanIncomplete": "文件夹扫描提前停止，可能遗漏部分项目。",
+          "noNewProjects": "未找到新项目。",
+          "projectGroupRefreshPartial": "部分项目无法添加到项目组。",
+          "projectGroupRefreshed": "已将项目添加到 {{group}}。",
+          "placeProjectGroup": "调整组的位置",
+          "placeGroupFirst": "放在项目之前",
+          "placeGroupAfter": "放在 {{project}} 之后",
+          "projectGroupOrderFailed": "无法调整组的顺序。请检查主机连接和版本。",
           "d880ea0744": "创建一个组并将该项目移入其中。",
           "bc1460beb3": "更新侧栏中显示的组名称。",
           "13757c053c": "新项目组",
@@ -5637,6 +5658,8 @@
           "failedNestWorkspace": "无法嵌套工作区",
           "sidebarRowMissing": "目标不再存在",
           "failedUnnestWorkspace": "展开工作区失败",
+          "groupCreateFailed": "创建组失败",
+          "groupCreateFailedDesc": "Quirky 无法与该项目的主机确认新组。重新连接后请先检查组列表，然后再试。",
           "groupRenameFailed": "重命名组失败",
           "groupRenameFailedDesc": "Quirky 无法与该群组的主持人确认新名称。重新连接后重新检查该组。",
           "hostRepairRequired": "Re-pair required"
@@ -5690,8 +5713,10 @@
           "remoteEditorUnsupportedDetail": "请选择 VS Code 或在本地使用该应用。",
           "remotePathInvalid": "路径对此 SSH 主机无效。",
           "remotePathInvalidDetail": "请先刷新工作区，再重试。",
-          "remoteLaunchFailed": "无法在 VS Code 中打开此路径。",
-          "remoteLaunchFailedDetail": "请检查此机器上配置的 VS Code 命令。",
+          "pathLaunchFailed": "无法在编辑器中打开此路径。",
+          "pathLaunchFailedDetail": "请检查此计算机上配置的编辑器命令。",
+          "pathNotFound": "未找到文件或文件夹。它可能已被移动或删除。",
+          "pathInvalid": "路径不是有效的本地路径。",
           "wsl": "WSL"
         },
         "WorktreeTitleInlineRename": {
@@ -19502,6 +19527,11 @@
       "description": "活动工作区隐藏在侧边栏中。显示它只会调整隐藏它的过滤器。",
       "confirm": "调整滤镜并显示",
       "cancel": "保留过滤器"
+    },
+    "agentSummary": {
+      "idleChildCount": "{{count}} 个空闲",
+      "hideIdleChildren": "隐藏 {{count}} 个空闲子代理",
+      "showIdleChildren": "显示 {{count}} 个空闲子代理"
     }
   },
   "editor": {

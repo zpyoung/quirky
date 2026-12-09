@@ -6,6 +6,9 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -22,7 +25,8 @@ import {
   Trash2,
   Unlink,
   Workflow,
-  FolderTree
+  FolderTree,
+  GitBranchPlus
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { WorktreeRowOpenInSubMenu } from './WorktreeRowOpenInSubMenu'
@@ -213,17 +217,28 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
                   connectionId={repo?.connectionId ?? null}
                   disabled={isDeleting}
                 />
-                <DropdownMenuItem onSelect={handleCopyPath} disabled={isDeleting}>
-                  <Copy className="size-3.5" />
-                  {translate('auto.components.sidebar.WorktreeContextMenu.3350101edb', 'Copy Path')}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={handleCopyName} disabled={isDeleting}>
-                  <Copy className="size-3.5" />
-                  {translate(
-                    'auto.components.sidebar.WorktreeContextMenu.copyWorktreeName',
-                    'Copy Worktree Name'
-                  )}
-                </DropdownMenuItem>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger disabled={isDeleting}>
+                    <Copy className="size-3.5" />
+                    {translate('auto.components.sidebar.WorktreeContextMenu.copySubmenu', 'Copy')}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuItem onSelect={handleCopyPath} disabled={isDeleting}>
+                      <Copy className="size-3.5" />
+                      {translate(
+                        'auto.components.sidebar.WorktreeContextMenu.3350101edb',
+                        'Copy Path'
+                      )}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={handleCopyName} disabled={isDeleting}>
+                      <Copy className="size-3.5" />
+                      {translate(
+                        'auto.components.sidebar.WorktreeContextMenu.copyWorktreeName',
+                        'Copy Worktree Name'
+                      )}
+                    </DropdownMenuItem>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={handleTogglePin} disabled={isDeleting}>
                   {worktree.isPinned ? (
@@ -265,36 +280,58 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
                   <WorkstreamMembershipMenuItems disabled={isDeleting} />
                 ) : null}
                 <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onSelect={handleOpenParentPicker}
-                  disabled={isWorktreeParentPickerDisabled({ isDeleting, eligibleParentCount })}
-                >
-                  <FolderTree className="size-3.5" />
-                  {getWorktreeParentPickerLabel(validParentWorktreeId)}
-                </DropdownMenuItem>
-                {(validParentWorktreeId || hasParentLink) && (
-                  <>
-                    {validParentWorktreeId && (
-                      <DropdownMenuItem onSelect={handleOpenParent} disabled={isDeleting}>
-                        <Workflow className="size-3.5" />
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger disabled={isDeleting}>
+                    <FolderTree className="size-3.5" />
+                    {translate(
+                      'auto.components.sidebar.WorktreeContextMenu.relationshipsSubmenu',
+                      'Worktree relationships'
+                    )}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {model.canCreateChildWorktree ? (
+                      <DropdownMenuItem
+                        onSelect={model.handleNewChildWorktree}
+                        disabled={isDeleting}
+                      >
+                        <GitBranchPlus className="size-3.5" />
                         {translate(
-                          'auto.components.sidebar.WorktreeContextMenu.8d9cd19d09',
-                          'Open Parent Worktree'
+                          'auto.components.sidebar.WorktreeContextMenu.newChildWorktree',
+                          'New child worktree…'
                         )}
                       </DropdownMenuItem>
-                    )}
-                    {hasParentLink && (
-                      <DropdownMenuItem onSelect={handleRemoveParentLink} disabled={isDeleting}>
-                        <Unlink className="size-3.5" />
-                        {translate(
-                          'auto.components.sidebar.WorktreeContextMenu.579b1a8e61',
-                          'Remove from Parent'
+                    ) : null}
+                    <DropdownMenuItem
+                      onSelect={handleOpenParentPicker}
+                      disabled={isWorktreeParentPickerDisabled({ isDeleting, eligibleParentCount })}
+                    >
+                      <FolderTree className="size-3.5" />
+                      {getWorktreeParentPickerLabel(validParentWorktreeId)}
+                    </DropdownMenuItem>
+                    {(validParentWorktreeId || hasParentLink) && (
+                      <>
+                        {validParentWorktreeId && (
+                          <DropdownMenuItem onSelect={handleOpenParent} disabled={isDeleting}>
+                            <Workflow className="size-3.5" />
+                            {translate(
+                              'auto.components.sidebar.WorktreeContextMenu.8d9cd19d09',
+                              'Open Parent Worktree'
+                            )}
+                          </DropdownMenuItem>
                         )}
-                      </DropdownMenuItem>
+                        {hasParentLink && (
+                          <DropdownMenuItem onSelect={handleRemoveParentLink} disabled={isDeleting}>
+                            <Unlink className="size-3.5" />
+                            {translate(
+                              'auto.components.sidebar.WorktreeContextMenu.579b1a8e61',
+                              'Remove from Parent'
+                            )}
+                          </DropdownMenuItem>
+                        )}
+                      </>
                     )}
-                    <DropdownMenuSeparator />
-                  </>
-                )}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
               </>
             )}
             {isMultiContext && hasAnyContextLineage ? (

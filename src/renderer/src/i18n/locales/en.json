@@ -41,6 +41,11 @@
       "description": "The active workspace is hidden in the sidebar. Revealing it will adjust only the filters hiding it.",
       "confirm": "Adjust filters and reveal",
       "cancel": "Keep filters"
+    },
+    "agentSummary": {
+      "idleChildCount": "{{count}} idle",
+      "hideIdleChildren": "Hide {{count}} idle child agents",
+      "showIdleChildren": "Show {{count}} idle child agents"
     }
   },
   "app": {
@@ -5671,6 +5676,7 @@
           "keepDefaultBranchAria": "Keep the default branch visible while hiding sleeping workspaces"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "Choose host…",
           "projects": "Projects",
           "spaces": "Spaces",
           "92154beb7e": "New workspace",
@@ -5951,6 +5957,9 @@
           "fed49903c9": "{{value0}} live {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "New child worktree…",
+          "copySubmenu": "Copy",
+          "relationshipsSubmenu": "Worktree relationships",
           "c39c37676a": "Create a group and move this project into it.",
           "6664418e98": "New Project Group",
           "e091caab15": "The project could not be found",
@@ -5986,6 +5995,23 @@
           "deleteWithDescendants": "Delete with Descendants…"
         },
         "WorktreeList": {
+          "hideProject": "Hide project",
+          "showProject": "Show project",
+          "hiddenProjects": "Hidden projects",
+          "projectVisibilityFailed": "Could not change project visibility. Check the host connection and version.",
+          "collapseProjects": "Collapse all projects",
+          "expandProjects": "Expand all projects",
+          "refreshProjectGroup": "Refresh projects",
+          "refreshingProjectGroup": "Refreshing {{group}}…",
+          "projectGroupScanFailed": "Could not scan the project group.",
+          "projectGroupScanIncomplete": "The folder scan stopped early. Some projects may be missing.",
+          "noNewProjects": "No new projects found.",
+          "projectGroupRefreshPartial": "Some projects could not be added to the group.",
+          "projectGroupRefreshed": "Added projects to {{group}}.",
+          "placeProjectGroup": "Place group",
+          "placeGroupFirst": "Before projects",
+          "placeGroupAfter": "After {{project}}",
+          "projectGroupOrderFailed": "Could not reorder the group. Check the host connection and version.",
           "7a8b9c0d1e": "Update required",
           "hostAuthNeeded": "Authentication needed",
           "hostDisconnected": "Disconnected",
@@ -6025,6 +6051,8 @@
           "f94466bc39": "{{value0}} of {{value1}} contained project{{value2}} remained after deleting the group.",
           "groupDeleteFailed": "Failed to delete group",
           "groupDeleteFailedDesc": "Something went wrong while deleting the group. No projects were removed.",
+          "groupCreateFailed": "Failed to create group",
+          "groupCreateFailedDesc": "Quirky could not confirm the new group with the project's host. Recheck the groups after reconnecting before you try again.",
           "groupRenameFailed": "Failed to rename group",
           "groupRenameFailedDesc": "Quirky could not confirm the new name with the group's host. Recheck the group after reconnecting.",
           "failedNestWorkspace": "Failed to nest workspace",
@@ -6077,8 +6105,10 @@
           "remoteRuntimeEditorHint": "Apps on this computer can open this server’s files only when Quirky reaches it over SSH.",
           "remotePathInvalid": "Path is not valid for the SSH host.",
           "remotePathInvalidDetail": "Refresh the workspace before trying again.",
-          "remoteLaunchFailed": "Could not open the path in VS Code.",
-          "remoteLaunchFailedDetail": "Check the VS Code command configured on this machine.",
+          "pathLaunchFailed": "Could not open the path in the editor.",
+          "pathLaunchFailedDetail": "Check the editor command configured on this machine.",
+          "pathNotFound": "File or folder not found. It may have been moved or deleted.",
+          "pathInvalid": "Path is not a valid local path.",
           "1417fd8380": "Customize apps...",
           "8009ab69a6": "Open in",
           "bd0e8159f8": "Check the editor command or file manager configuration on this machine.",

@@ -5305,6 +5305,7 @@
           "keepDefaultBranchAria": "Mantener visible la rama predeterminada al ocultar los espacios de trabajo en reposo"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "Elegir host…",
           "projects": "Proyectos",
           "92154beb7e": "Nuevo espacio de trabajo",
           "49f62c5665": "Tablero de espacios de trabajo",
@@ -5574,6 +5575,9 @@
           "fed49903c9": "{{value0}} en vivo {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "Nuevo árbol de trabajo secundario…",
+          "copySubmenu": "Copiar",
+          "relationshipsSubmenu": "Relaciones del árbol de trabajo",
           "c39c37676a": "Crea un grupo y mueve este proyecto a él.",
           "6664418e98": "Nuevo grupo de proyecto",
           "e091caab15": "No se pudo encontrar el proyecto.",
@@ -5609,6 +5613,23 @@
           "deleteWithDescendants": "Eliminar con Descendientes…"
         },
         "WorktreeList": {
+          "hideProject": "Ocultar proyecto",
+          "showProject": "Mostrar proyecto",
+          "hiddenProjects": "Proyectos ocultos",
+          "projectVisibilityFailed": "No se pudo cambiar la visibilidad del proyecto. Comprueba la conexión y la versión del host.",
+          "collapseProjects": "Contraer todos los proyectos",
+          "expandProjects": "Expandir todos los proyectos",
+          "refreshProjectGroup": "Actualizar proyectos",
+          "refreshingProjectGroup": "Actualizando {{group}}…",
+          "projectGroupScanFailed": "No se pudo explorar el grupo de proyectos.",
+          "projectGroupScanIncomplete": "La búsqueda en la carpeta terminó antes de tiempo. Pueden faltar proyectos.",
+          "noNewProjects": "No se encontraron proyectos nuevos.",
+          "projectGroupRefreshPartial": "No se pudieron añadir algunos proyectos al grupo.",
+          "projectGroupRefreshed": "Se añadieron proyectos a {{group}}.",
+          "placeProjectGroup": "Colocar grupo",
+          "placeGroupFirst": "Antes de los proyectos",
+          "placeGroupAfter": "Después de {{project}}",
+          "projectGroupOrderFailed": "No se pudo reordenar el grupo. Comprueba la conexión y la versión del host.",
           "d880ea0744": "Crea un grupo y mueve este proyecto a él.",
           "bc1460beb3": "Actualiza el nombre del grupo que se muestra en la barra lateral.",
           "13757c053c": "Nuevo grupo de proyecto",
@@ -5651,6 +5672,8 @@
           "failedNestWorkspace": "No se pudo anidar el espacio de trabajo",
           "sidebarRowMissing": "El destino ya no existe",
           "failedUnnestWorkspace": "Error al expandir el espacio de trabajo",
+          "groupCreateFailed": "No se pudo crear el grupo",
+          "groupCreateFailedDesc": "Quirky no pudo confirmar el nuevo grupo con el anfitrión del proyecto. Vuelve a comprobar los grupos después de reconectar antes de intentarlo de nuevo.",
           "groupRenameFailed": "No se pudo cambiar el nombre del grupo",
           "groupRenameFailedDesc": "Quirky no pudo confirmar el nuevo nombre con el anfitrión del grupo. Vuelva a verificar el grupo después de volver a conectarse.",
           "hostRepairRequired": "Re-pair required"
@@ -5704,8 +5727,10 @@
           "remoteEditorUnsupportedDetail": "Choose VS Code or use the app locally.",
           "remotePathInvalid": "Path is not valid for the SSH host.",
           "remotePathInvalidDetail": "Refresh the workspace before trying again.",
-          "remoteLaunchFailed": "Could not open the path in VS Code.",
-          "remoteLaunchFailedDetail": "Comprueba el comando de VS Code configurado en este equipo.",
+          "pathLaunchFailed": "No se pudo abrir la ruta en el editor.",
+          "pathLaunchFailedDetail": "Comprueba el comando del editor configurado en esta máquina.",
+          "pathNotFound": "No se encontró el archivo o la carpeta. Puede que se haya movido o eliminado.",
+          "pathInvalid": "La ruta no es una ruta local válida.",
           "wsl": "WSL"
         },
         "WorktreeTitleInlineRename": {
@@ -19744,6 +19769,11 @@
       "description": "El espacio de trabajo activo está oculto en la barra lateral. Mostrarlo solo ajustará los filtros que lo ocultan.",
       "confirm": "Ajustar filtros y mostrar",
       "cancel": "Mantener filtros"
+    },
+    "agentSummary": {
+      "idleChildCount": "{{count}} inactivos",
+      "hideIdleChildren": "Ocultar {{count}} agentes secundarios inactivos",
+      "showIdleChildren": "Mostrar {{count}} agentes secundarios inactivos"
     }
   },
   "rendererRecovery": {

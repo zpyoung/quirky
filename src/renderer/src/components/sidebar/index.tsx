@@ -24,6 +24,7 @@ import { StalledTerminalDaemonBanner } from './StalledTerminalDaemonBanner'
 import WorkstreamsSidebarSection from '@/components/fork-workstreams/WorkstreamsSidebarSection'
 import { WorkspaceViewTabs } from './workspace-views/WorkspaceViewTabs'
 import { useTagCatalogSync } from './worktree-tags/tag-catalog-store'
+import { HiddenProjectsSection } from './HiddenProjectsSection'
 
 // Why lazy: the Agents list pulls the whole activity pipeline (virtualizer, markdown
 // previews, thread derivation); users on the workspace view should not load or render any of it.
@@ -211,6 +212,7 @@ function Sidebar({
                   onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
                   onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
                 />
+                <HiddenProjectsSection repos={repos} />
               </>
             )}
 

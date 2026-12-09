@@ -1,5 +1,5 @@
 import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { ProjectGroup } from '../../../shared/project-group-types'
+import type { ProjectGroup, ProjectGroupUpdate } from '../../../shared/project-group-types'
 import {
   createProjectGroup,
   getProjectGroupSubtreeIds,
@@ -62,10 +62,7 @@ export class ProjectGroupPersistenceOperations {
     return group
   }
 
-  updateProjectGroup(
-    groupId: string,
-    updates: Partial<Pick<ProjectGroup, 'name' | 'isCollapsed' | 'tabOrder' | 'color'>>
-  ): ProjectGroup | null {
+  updateProjectGroup(groupId: string, updates: ProjectGroupUpdate): ProjectGroup | null {
     const group = (this.state.projectGroups ?? []).find((entry) => entry.id === groupId)
     if (!group) {
       return null
@@ -78,6 +75,14 @@ export class ProjectGroupPersistenceOperations {
     }
     if (updates.tabOrder !== undefined && Number.isFinite(updates.tabOrder)) {
       group.tabOrder = updates.tabOrder
+    }
+    if (updates.rootProjectOrder === null) {
+      delete group.rootProjectOrder
+    } else if (
+      typeof updates.rootProjectOrder === 'number' &&
+      Number.isFinite(updates.rootProjectOrder)
+    ) {
+      group.rootProjectOrder = updates.rootProjectOrder
     }
     if (updates.color !== undefined) {
       group.color = typeof updates.color === 'string' ? updates.color : null

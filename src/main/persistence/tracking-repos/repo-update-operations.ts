@@ -130,6 +130,7 @@ export class RepoUpdatePersistenceOperations {
       sourceControlAi?: Repo['sourceControlAi'] | null
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
+      hiddenAt?: number | null
       ghAccount?: GhAccountBinding | null
     }
   ): Repo | null {
@@ -238,6 +239,10 @@ export class RepoUpdatePersistenceOperations {
     ) {
       delete repo.externalWorktreeDiscoverySuppressedAt
       delete sanitizedUpdates.externalWorktreeDiscoverySuppressedAt
+    }
+    if (sanitizedUpdates.hiddenAt === null) {
+      delete repo.hiddenAt
+      delete sanitizedUpdates.hiddenAt
     }
     if (
       'sourceControlAi' in sanitizedUpdates &&

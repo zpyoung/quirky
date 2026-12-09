@@ -143,6 +143,13 @@ export function createRepoUpdateActions(
                     { timeoutMs: 15_000 }
                   )
                 ).repo
+          // older hosts strip unknown updates; do not pretend a visibility change was saved.
+          if (
+            sanitizedUpdates.hiddenAt !== undefined &&
+            (!updatedRepo || (updatedRepo.hiddenAt ?? null) !== sanitizedUpdates.hiddenAt)
+          ) {
+            return false
+          }
           set((s) => {
             const nextRepos = s.repos.map((r) => {
               const matchesOwner = ownerHasExplicitHost
@@ -158,6 +165,7 @@ export function createRepoUpdateActions(
               const {
                 sourceControlAi,
                 externalWorktreeDiscoverySuppressedAt,
+                hiddenAt: _hiddenAt,
                 ghAccount,
                 externalWorktreeVisibility,
                 agentWorktreeVisibility,

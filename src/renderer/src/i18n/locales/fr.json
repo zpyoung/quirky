@@ -5437,6 +5437,7 @@
           "keepDefaultBranchAria": "Garder la branche par défaut visible tout en masquant les espaces de travail en veille"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "Choisir un hôte…",
           "92154beb7e": "Nouvel espace de travail",
           "49f62c5665": "Tableau des espaces de travail",
           "5c9c7c16aa": "Ajoutez un projet pour créer des espaces de travail",
@@ -5714,6 +5715,9 @@
           "fed49903c9": "{{value0}} {{value1}} actif(s)"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "Nouvel arbre de travail enfant…",
+          "copySubmenu": "Copier",
+          "relationshipsSubmenu": "Liens de l’arbre de travail",
           "c39c37676a": "Créez un groupe et déplacez-y ce projet.",
           "6664418e98": "Nouveau groupe de projets",
           "e091caab15": "Le projet est introuvable",
@@ -5749,6 +5753,23 @@
           "deleteWithDescendants": "Supprimer avec les descendants…"
         },
         "WorktreeList": {
+          "hideProject": "Masquer le projet",
+          "showProject": "Afficher le projet",
+          "hiddenProjects": "Projets masqués",
+          "projectVisibilityFailed": "Impossible de modifier la visibilité du projet. Vérifiez la connexion et la version de l’hôte.",
+          "collapseProjects": "Réduire tous les projets",
+          "expandProjects": "Développer tous les projets",
+          "refreshProjectGroup": "Actualiser les projets",
+          "refreshingProjectGroup": "Actualisation de {{group}}…",
+          "projectGroupScanFailed": "Impossible d’analyser le groupe de projets.",
+          "projectGroupScanIncomplete": "L’analyse du dossier s’est arrêtée prématurément. Certains projets peuvent manquer.",
+          "noNewProjects": "Aucun nouveau projet trouvé.",
+          "projectGroupRefreshPartial": "Certains projets n’ont pas pu être ajoutés au groupe.",
+          "projectGroupRefreshed": "Projets ajoutés à {{group}}.",
+          "placeProjectGroup": "Placer le groupe",
+          "placeGroupFirst": "Avant les projets",
+          "placeGroupAfter": "Après {{project}}",
+          "projectGroupOrderFailed": "Impossible de déplacer le groupe. Vérifiez la connexion et la version de l’hôte.",
           "7a8b9c0d1e": "Mise à jour requise",
           "hostAuthNeeded": "Authentification requise",
           "hostDisconnected": "Déconnecté",
@@ -5788,6 +5809,8 @@
           "f94466bc39": "{{value0}} projet{{value2}} sur {{value1}} est resté après la suppression du groupe.",
           "groupDeleteFailed": "Échec de la suppression du groupe",
           "groupDeleteFailedDesc": "Une erreur est survenue lors de la suppression du groupe. Aucun projet n'a été retiré.",
+          "groupCreateFailed": "Échec de la création du groupe",
+          "groupCreateFailedDesc": "Quirky n'a pas pu confirmer le nouveau groupe auprès de l'hôte du projet. Vérifiez à nouveau les groupes après reconnexion avant de réessayer.",
           "groupRenameFailed": "Échec du renommage du groupe",
           "groupRenameFailedDesc": "Quirky n'a pas pu confirmer le nouveau nom auprès de l'hôte du groupe. Revérifiez le groupe après reconnexion.",
           "failedNestWorkspace": "Échec de l'imbrication de l'espace de travail",
@@ -5836,8 +5859,10 @@
           "remoteEditorUnsupportedDetail": "Choisissez VS Code ou utilisez l'application localement.",
           "remotePathInvalid": "Le chemin n'est pas valide pour l'hôte SSH.",
           "remotePathInvalidDetail": "Actualisez l'espace de travail avant de réessayer.",
-          "remoteLaunchFailed": "Impossible d'ouvrir le chemin dans VS Code.",
-          "remoteLaunchFailedDetail": "Vérifiez la commande VS Code configurée sur cette machine.",
+          "pathLaunchFailed": "Impossible d'ouvrir le chemin dans l'éditeur.",
+          "pathLaunchFailedDetail": "Vérifiez la commande de l'éditeur configurée sur cette machine.",
+          "pathNotFound": "Fichier ou dossier introuvable. Il a peut-être été déplacé ou supprimé.",
+          "pathInvalid": "Le chemin n'est pas un chemin local valide.",
           "1417fd8380": "Personnaliser les applications...",
           "8009ab69a6": "Ouvrir dans",
           "bd0e8159f8": "Vérifiez la commande de l'éditeur ou la configuration du gestionnaire de fichiers sur cette machine.",
@@ -19577,6 +19602,11 @@
       "description": "L'espace de travail actif est masqué dans la barre latérale. Le révéler ajustera uniquement les filtres qui le cachent.",
       "confirm": "Ajustez les filtres et révélez",
       "cancel": "Conserver les filtres"
+    },
+    "agentSummary": {
+      "idleChildCount": "{{count}} inactifs",
+      "hideIdleChildren": "Masquer {{count}} agents enfants inactifs",
+      "showIdleChildren": "Afficher {{count}} agents enfants inactifs"
     }
   },
   "editor": {

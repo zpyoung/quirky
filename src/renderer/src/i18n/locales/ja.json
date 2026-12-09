@@ -5291,6 +5291,7 @@
           "keepDefaultBranchAria": "スリープ中のワークスペースを非表示にしてもデフォルトのブランチは表示したままにする"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "ホストを選択…",
           "projects": "プロジェクト",
           "92154beb7e": "新規ワークスペース",
           "49f62c5665": "ワークスペースボード",
@@ -5560,6 +5561,9 @@
           "fed49903c9": "{{value0}} ライブ {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "子ワークツリーを作成…",
+          "copySubmenu": "コピー",
+          "relationshipsSubmenu": "ワークツリーの親子関係",
           "c39c37676a": "グループを作成し、このプロジェクトをそのグループに移動します。",
           "6664418e98": "新規プロジェクトグループ",
           "e091caab15": "プロジェクトが見つかりませんでした",
@@ -5595,6 +5599,23 @@
           "deleteWithDescendants": "子孫と一緒に削除…"
         },
         "WorktreeList": {
+          "hideProject": "プロジェクトを非表示",
+          "showProject": "プロジェクトを表示",
+          "hiddenProjects": "非表示のプロジェクト",
+          "projectVisibilityFailed": "プロジェクトの表示設定を変更できませんでした。ホストの接続とバージョンを確認してください。",
+          "collapseProjects": "すべてのプロジェクトを折りたたむ",
+          "expandProjects": "すべてのプロジェクトを展開する",
+          "refreshProjectGroup": "プロジェクトを更新",
+          "refreshingProjectGroup": "{{group}} を更新中…",
+          "projectGroupScanFailed": "プロジェクトグループをスキャンできませんでした。",
+          "projectGroupScanIncomplete": "フォルダーのスキャンが途中で停止しました。一部のプロジェクトが見つかっていない可能性があります。",
+          "noNewProjects": "新しいプロジェクトは見つかりませんでした。",
+          "projectGroupRefreshPartial": "一部のプロジェクトをグループに追加できませんでした。",
+          "projectGroupRefreshed": "{{group}} にプロジェクトを追加しました。",
+          "placeProjectGroup": "グループの位置を変更",
+          "placeGroupFirst": "プロジェクトの前",
+          "placeGroupAfter": "{{project}} の後",
+          "projectGroupOrderFailed": "グループの順序を変更できませんでした。ホストの接続とバージョンを確認してください。",
           "d880ea0744": "グループを作成し、このプロジェクトをそのグループに移動します。",
           "bc1460beb3": "サイドバーに表示されるグループ名を更新します。",
           "13757c053c": "新規プロジェクトグループ",
@@ -5637,6 +5658,8 @@
           "failedNestWorkspace": "ワークスペースをネストできませんでした",
           "sidebarRowMissing": "対象はもう存在しません",
           "failedUnnestWorkspace": "ワークスペースの展開に失敗しました",
+          "groupCreateFailed": "グループの作成に失敗しました",
+          "groupCreateFailedDesc": "Quirky はプロジェクトのホストに新しいグループを確認できませんでした。再接続後にグループを確認してからもう一度お試しください。",
           "groupRenameFailed": "グループ名の変更に失敗しました",
           "groupRenameFailedDesc": "Quirky はグループのホストに新規名前を確認できませんでした。再接続後、グループを再確認してください。",
           "hostRepairRequired": "Re-pair required"
@@ -5690,8 +5713,10 @@
           "remoteEditorUnsupportedDetail": "VS Code を選択するか、このアプリをローカルで使用してください。",
           "remotePathInvalid": "このパスは SSH ホストでは無効です。",
           "remotePathInvalidDetail": "ワークスペースを更新してから、もう一度お試しください。",
-          "remoteLaunchFailed": "VS Code でパスを開けませんでした。",
-          "remoteLaunchFailedDetail": "このマシンに設定されている VS Code のコマンドを確認してください。",
+          "pathLaunchFailed": "エディターでパスを開けませんでした。",
+          "pathLaunchFailedDetail": "このマシンで設定されているエディターのコマンドを確認してください。",
+          "pathNotFound": "ファイルまたはフォルダーが見つかりません。移動または削除された可能性があります。",
+          "pathInvalid": "パスは有効なローカルパスではありません。",
           "wsl": "WSL"
         },
         "WorktreeTitleInlineRename": {
@@ -19502,6 +19527,11 @@
       "description": "アクティブなワークスペースはサイドバーに表示されません。これを表示すると、それを非表示にしているフィルターのみが調整されます。",
       "confirm": "フィルターを調整して明らかにする",
       "cancel": "フィルタを保持する"
+    },
+    "agentSummary": {
+      "idleChildCount": "{{count}} 件待機中",
+      "hideIdleChildren": "待機中の子エージェント {{count}} 件を非表示",
+      "showIdleChildren": "待機中の子エージェント {{count}} 件を表示"
     }
   },
   "editor": {

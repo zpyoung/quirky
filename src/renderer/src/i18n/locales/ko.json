@@ -5291,6 +5291,7 @@
           "keepDefaultBranchAria": "슬립 중인 워크스페이스를 숨겨도 기본 브랜치는 계속 표시"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "호스트 선택…",
           "projects": "프로젝트",
           "92154beb7e": "새로운 워크스페이스",
           "49f62c5665": "워크스페이스 보드",
@@ -5560,6 +5561,9 @@
           "fed49903c9": "{{value0}} 실시간 {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "새 하위 워크트리…",
+          "copySubmenu": "복사",
+          "relationshipsSubmenu": "워크트리 관계",
           "c39c37676a": "그룹을 만들고 이 프로젝트를 그룹으로 이동하세요.",
           "6664418e98": "새로운 프로젝트 그룹",
           "e091caab15": "프로젝트를 찾을 수 없습니다.",
@@ -5595,6 +5599,23 @@
           "deleteWithDescendants": "하위 항목과 함께 삭제…"
         },
         "WorktreeList": {
+          "hideProject": "프로젝트 숨기기",
+          "showProject": "프로젝트 표시",
+          "hiddenProjects": "숨긴 프로젝트",
+          "projectVisibilityFailed": "프로젝트 표시 설정을 변경할 수 없습니다. 호스트 연결과 버전을 확인하세요.",
+          "collapseProjects": "모든 프로젝트 접기",
+          "expandProjects": "모든 프로젝트 펼치기",
+          "refreshProjectGroup": "프로젝트 새로 고침",
+          "refreshingProjectGroup": "{{group}} 새로 고치는 중…",
+          "projectGroupScanFailed": "프로젝트 그룹을 스캔할 수 없습니다.",
+          "projectGroupScanIncomplete": "폴더 스캔이 중단되었습니다. 일부 프로젝트가 누락되었을 수 있습니다.",
+          "noNewProjects": "새 프로젝트를 찾지 못했습니다.",
+          "projectGroupRefreshPartial": "일부 프로젝트를 그룹에 추가하지 못했습니다.",
+          "projectGroupRefreshed": "{{group}}에 프로젝트를 추가했습니다.",
+          "placeProjectGroup": "그룹 위치 변경",
+          "placeGroupFirst": "프로젝트 앞",
+          "placeGroupAfter": "{{project}} 뒤",
+          "projectGroupOrderFailed": "그룹 순서를 변경하지 못했습니다. 호스트 연결과 버전을 확인하세요.",
           "d880ea0744": "그룹을 만들고 이 프로젝트를 그룹으로 이동하세요.",
           "bc1460beb3": "사이드바에 표시된 그룹 이름을 업데이트합니다.",
           "13757c053c": "새로운 프로젝트 그룹",
@@ -5637,6 +5658,8 @@
           "failedNestWorkspace": "워크스페이스를 중첩하지 못했습니다",
           "sidebarRowMissing": "대상이 더 이상 존재하지 않습니다",
           "failedUnnestWorkspace": "워크트리 펼치기 실패",
+          "groupCreateFailed": "그룹을 만들지 못했습니다.",
+          "groupCreateFailedDesc": "Quirky가 프로젝트 호스트에서 새 그룹을 확인하지 못했습니다. 다시 연결한 후 그룹을 확인하고 다시 시도하세요.",
           "groupRenameFailed": "그룹 이름을 바꾸지 못했습니다.",
           "groupRenameFailedDesc": "Quirky는 그룹 호스트에게 새 이름을 확인할 수 없습니다. 다시 연결한 후 그룹을 다시 확인하세요.",
           "hostRepairRequired": "Re-pair required"
@@ -5690,8 +5713,10 @@
           "remoteEditorUnsupportedDetail": "Choose VS Code or use the app locally.",
           "remotePathInvalid": "Path is not valid for the SSH host.",
           "remotePathInvalidDetail": "Refresh the workspace before trying again.",
-          "remoteLaunchFailed": "Could not open the path in VS Code.",
-          "remoteLaunchFailedDetail": "이 컴퓨터에 구성된 VS Code 명령을 확인하세요.",
+          "pathLaunchFailed": "편집기에서 경로를 열 수 없습니다.",
+          "pathLaunchFailedDetail": "이 컴퓨터에 구성된 편집기 명령을 확인하세요.",
+          "pathNotFound": "파일 또는 폴더를 찾을 수 없습니다. 이동되었거나 삭제되었을 수 있습니다.",
+          "pathInvalid": "경로가 유효한 로컬 경로가 아닙니다.",
           "wsl": "WSL"
         },
         "WorktreeTitleInlineRename": {
@@ -19515,6 +19540,11 @@
       "description": "활성 워크스페이스는 사이드바에 숨겨져 있습니다. 이를 공개하면 이를 숨기는 필터만 조정됩니다.",
       "confirm": "필터 조정 및 공개",
       "cancel": "필터 유지"
+    },
+    "agentSummary": {
+      "idleChildCount": "{{count}}개 유휴",
+      "hideIdleChildren": "유휴 하위 에이전트 {{count}}개 숨기기",
+      "showIdleChildren": "유휴 하위 에이전트 {{count}}개 표시"
     }
   },
   "editor": {
