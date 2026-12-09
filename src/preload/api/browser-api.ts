@@ -1,3 +1,7 @@
+import type {
+  BrowserGuestIdleDiscardRequest,
+  BrowserGuestVisibilityReport
+} from '../../shared/browser-guest-discard-protection'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
 import type { BrowserDevToolsDockBounds } from '../../shared/browser-devtools-dock'
 import type { BrowserSetAnnotationViewportBridgeArgs } from '../../shared/browser-annotation-viewport-bridge'
@@ -93,6 +97,10 @@ export type BrowserApi = {
     webContentsId: number
   }) => Promise<boolean>
   unregisterGuest: (args: { browserPageId: string }) => Promise<void>
+  /** Tells main when a guest is shown or hidden so Memory Saver can time idle hidden pages. */
+  reportGuestVisibility: (report: BrowserGuestVisibilityReport) => void
+  onGuestIdleDiscardDue: (callback: (request: BrowserGuestIdleDiscardRequest) => void) => () => void
+  refuseGuestIdleDiscard: (request: BrowserGuestIdleDiscardRequest) => void
   onWebAuthnAccountRequest: (
     callback: (request: BrowserWebAuthnAccountRequest) => void
   ) => () => void

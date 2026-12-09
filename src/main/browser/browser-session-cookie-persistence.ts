@@ -39,8 +39,8 @@ type SessionCookieTracker = {
 const trackers = new Map<string, SessionCookieTracker>()
 let quitting = false
 
-function scopeKey(cookie: { name: string; domain: string; path: string }): string {
-  return `${cookie.name}\n${cookie.domain.replace(/^\./, '').toLowerCase()}\n${cookie.path}`
+function scopeKey(cookie: { name: string; domain?: string; path?: string }): string {
+  return `${cookie.name}\n${(cookie.domain ?? '').replace(/^\./, '').toLowerCase()}\n${cookie.path ?? ''}`
 }
 
 function snapshotKey(cookies: readonly SavedSessionCookie[]): string {

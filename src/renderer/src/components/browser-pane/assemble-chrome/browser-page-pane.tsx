@@ -385,6 +385,7 @@ export function BrowserPagePane({
                 whileWindowHidden: isMobileDriven || isRemotelyViewed
               }}
               isBlankTab={isBlankTab}
+              navigateToUrl={nav.navigateToUrl}
               containerRef={containerRef}
               markupPortalContainer={pageViewport?.content ?? null}
               browserOverlayViewport={browserOverlayViewport}

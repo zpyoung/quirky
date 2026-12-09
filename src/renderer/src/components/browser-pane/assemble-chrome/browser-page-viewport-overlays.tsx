@@ -39,6 +39,7 @@ export function BrowserPageViewportOverlays({
   sshRouted,
   autoRetry,
   isBlankTab,
+  navigateToUrl,
   containerRef,
   markupPortalContainer,
   browserOverlayViewport,
@@ -61,6 +62,7 @@ export function BrowserPageViewportOverlays({
   sshRouted: boolean
   autoRetry: Omit<BrowserLoadFailureAutoRetry, 'loading'>
   isBlankTab: boolean
+  navigateToUrl: (url: string) => void
   containerRef: RefObject<HTMLDivElement | null>
   markupPortalContainer: HTMLDivElement | null
   browserOverlayViewport: BrowserOverlayViewport
