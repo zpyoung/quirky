@@ -24,6 +24,7 @@ import {
 import { resizeMobileClipboardImage } from './mobile-clipboard-image-resize'
 
 const PASTE_SEND_CHUNK_BYTES = 64 * 1024
+const WEB_TERMINAL_CLIPBOARD_IMAGE_LONG_EDGE = 2000
 
 // Match xterm's paste(): newlines become CR, and DECSET 2004 frames the text with ESC made inert.
 function buildMobileTerminalClipboardTextPayload(
@@ -117,7 +118,12 @@ export function useMobileTerminalPaste({
           return
         }
         const connectionId = await getActiveWorktreeConnectionId()
-        const base64 = await prepareMobileClipboardImageBase64(image, resizeMobileClipboardImage)
+        const base64 = await prepareMobileClipboardImageBase64(
+          image,
+          resizeMobileClipboardImage,
+          undefined,
+          typeof document === 'undefined' ? undefined : WEB_TERMINAL_CLIPBOARD_IMAGE_LONG_EDGE
+        )
         const imagePath = await saveMobileClipboardImageAsTempFile(client, base64, {
           connectionId
         })
