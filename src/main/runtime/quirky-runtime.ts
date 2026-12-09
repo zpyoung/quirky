@@ -197,7 +197,7 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
             this.getSavedPaneTitle(leaf.worktreeId, leaf.tabId, leaf.leafId) ??
             (this.tabs.get(leaf.tabId)?.title?.trim() || null)
         }),
-      isSettledForDelivery: (pane) => this.isAgentSettledForDelivery(pane),
+      isSettledForDelivery: (pane) => this.isAgentSettledForDelivery(pane.ptyId),
       confirmAgentRunning: async (pane) =>
         pane.agent === 'claude' || pane.agent === 'codex'
           ? this.isTerminalRunningSettledPromptAgent(pane.terminalHandle)
