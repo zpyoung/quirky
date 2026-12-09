@@ -109,8 +109,8 @@ export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./h/[hostId]/session/[worktreeId].tsx', 98],
   ['./h/[hostId]/source-control/[worktreeId].tsx', 100],
   ['./h/[hostId]/tasks.tsx', 114],
-  ['./h/[hostId]/workstream-docs/[worktreeId].tsx', 123],
-  ['./h/[hostId]/workstream/[worktreeId].tsx', 137],
+  ['./h/[hostId]/workstream-docs/[workstreamId].tsx', 123],
+  ['./h/[hostId]/workstream/[workstreamId].tsx', 137],
   ['./h/_layout.tsx', 141]
 ]
 
