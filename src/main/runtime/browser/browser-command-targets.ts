@@ -35,9 +35,11 @@ export class RuntimeBrowserCommandTargets {
 
   // A retained session row can outlive the page its host was able to close.
   retireGhostBrowserSessionRow(worktreeId: string | undefined, browserPageId: string): boolean {
+    // A freed or not-yet-restarted serve page is closed by its saved tab, even when only the page is named.
+    const owner = worktreeId ?? this.host.serveBrowserTabs?.savedWorktreeOf?.(browserPageId)
     return (
-      worktreeId !== undefined &&
-      this.host.retireRuntimeOwnedBrowserSessionTab?.(worktreeId, browserPageId) === true
+      owner !== undefined &&
+      this.host.retireRuntimeOwnedBrowserSessionTab?.(owner, browserPageId) === true
     )
   }
 
@@ -167,6 +169,8 @@ export class RuntimeBrowserCommandTargets {
     browserPageId: string
   ): Promise<void> {
     if (await this.host.serveBrowserTabs?.start(worktreeId, browserPageId)) {
+      // A woken serve page should read like one open all along.
+      await this.host.getOffscreenBrowserBackend()?.whenFirstLoadSettled?.(browserPageId)
       return
     }
     const win = this.host.getAuthoritativeWindow()
