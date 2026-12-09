@@ -22,7 +22,7 @@ vi.mock('./AutomationEditorSettingsSidebar', () => ({
     const selectPreset = (preset: AutomationSchedulePreset): void =>
       onDraftChange((current) => ({ ...current, ...getSchedulePresetDraft(current, preset) }))
     const selectModel = (model: string): void =>
-      onDraftChange((current) => ({ ...current, launchPreferences: { model } }))
+      onDraftChange((current) => ({ ...current, launchOverrides: { model } }))
     return (
       <>
         <button onClick={() => selectPreset('custom')}>Custom cron</button>
@@ -39,6 +39,7 @@ const DRAFT: AutomationDraft = {
   prompt: '',
   agentId: 'claude',
   extraAgentArgs: '',
+  launchOverrides: {},
   projectId: 'repo-1',
   workspaceMode: 'existing',
   workspaceId: '',
@@ -70,6 +71,7 @@ function Harness({
       <AutomationEditorDialog
         open={open}
         isEditing={isEditing}
+        launchOverridesGate="supported"
         isSaving={false}
         canSave
         repos={[]}
@@ -152,7 +154,7 @@ describe('AutomationEditorDialog outside dismissal', () => {
 
   it('closes on a backdrop click after re-picking the original model', async () => {
     const user = userEvent.setup()
-    render(<Harness isEditing initialDraft={{ ...DRAFT, launchPreferences: { model: 'opus' } }} />)
+    render(<Harness isEditing initialDraft={{ ...DRAFT, launchOverrides: { model: 'opus' } }} />)
     await user.click(screen.getByRole('button', { name: 'Sonnet' }))
     await user.click(screen.getByRole('button', { name: 'Opus' }))
 
