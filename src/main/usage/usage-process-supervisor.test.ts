@@ -121,7 +121,9 @@ it('starts on demand, keeps an in-flight request alive and waits for idle retire
   expect(first.bootstrap?.userDataPath).toBe('/profile')
   first.send({ type: 'ready', protocol: USAGE_SERVICE_PROTOCOL })
   const call = await first.nextMessage()
-  if (call.type !== 'call') throw new Error(`Expected a call, received ${call.type}`)
+  if (call.type !== 'call') {
+    throw new Error(`Expected a call, received ${call.type}`)
+  }
   await vi.advanceTimersByTimeAsync(USAGE_PROCESS_IDLE_MS)
   first.send({ type: 'result', id: call.id, value: { enabled: true } })
   await expect(result).resolves.toMatchObject({ enabled: true })
@@ -135,7 +137,9 @@ it('starts on demand, keeps an in-flight request alive and waits for idle retire
   const second = children[1]
   second.send({ type: 'ready', protocol: USAGE_SERVICE_PROTOCOL })
   const next = await second.nextMessage()
-  if (next.type !== 'call') throw new Error(`Expected a call, received ${next.type}`)
+  if (next.type !== 'call') {
+    throw new Error(`Expected a call, received ${next.type}`)
+  }
   second.send({ type: 'result', id: next.id, value: { enabled: false } })
   await expect(resumed).resolves.toMatchObject({ enabled: false })
 
@@ -167,7 +171,9 @@ it('rejects requests on failure and recovers on demand after a crash or startup 
   const third = children[2]
   third.send({ type: 'ready', protocol: USAGE_SERVICE_PROTOCOL })
   const call = await third.nextMessage()
-  if (call.type !== 'call') throw new Error(`Expected a call, received ${call.type}`)
+  if (call.type !== 'call') {
+    throw new Error(`Expected a call, received ${call.type}`)
+  }
   third.send({ type: 'result', id: call.id, value: { isScanning: false } })
   await expect(retried).resolves.toMatchObject({ isScanning: false })
 })

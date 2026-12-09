@@ -121,15 +121,18 @@ parent.once('message', ({ data, ports: [port] }) => {
         case 'call':
           void usage.call(message.method, message.params).then(
             (value) => {
-              if (!stopping) send({ type: 'result', id: message.id, value })
+              if (!stopping) {
+                send({ type: 'result', id: message.id, value })
+              }
             },
             (error: unknown) => {
-              if (!stopping)
+              if (!stopping) {
                 send({
                   type: 'failure',
                   id: message.id,
                   error: error instanceof Error ? error.message : String(error)
                 })
+              }
             }
           )
           break
