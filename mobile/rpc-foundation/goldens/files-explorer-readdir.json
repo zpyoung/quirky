@@ -47,44 +47,10 @@
         }
       }
     },
-    "30ef3597e6c2": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ChevronLeft": 1,
-        "FlatList": 1,
-        "Pressable": 1,
-        "SafeAreaView": 1,
-        "Text": 2,
-        "TextInput": 1,
-        "View": 3
-      },
-      "labels": ["Back to session"],
-      "rows": ["dir:src", "file:README.md"],
-      "text": ["Files", "quirky-files"]
-    },
     "34bd55d6f194": {
       "name": "files.readDir#1",
       "ordinal": 2,
       "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"files.readDir\",\"params\":{\"worktree\":\"id:wt-files\",\"relativePath\":\"\",\"limit\":500}}"
-    },
-    "9daff368d275": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ActivityIndicator": 1,
-        "ChevronLeft": 1,
-        "Pressable": 1,
-        "SafeAreaView": 1,
-        "Text": 2,
-        "TextInput": 1,
-        "View": 4
-      },
-      "labels": ["Back to session"],
-      "rows": [],
-      "text": ["Files", "quirky-files"]
     },
     "c43a315b7a85": {
       "name": "files.readDir#1",
@@ -114,6 +80,23 @@
         "startedAt": 0
       }
     },
+    "c60939cef5b5": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ActivityIndicator": 1,
+        "ChevronLeft": 1,
+        "Pressable": 1,
+        "SafeAreaView": 1,
+        "Text": 2,
+        "TextInput": 1,
+        "View": 4
+      },
+      "labels": ["Back to session", "Find files"],
+      "rows": [],
+      "text": ["Files", "quirky-files"]
+    },
     "eb79a9b3682a": {
       "status": "fulfilled",
       "startedAt": 0,
@@ -121,6 +104,23 @@
       "value": {
         "$rpc": "undefined"
       }
+    },
+    "eec7cd665cae": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ChevronLeft": 1,
+        "FlatList": 1,
+        "Pressable": 1,
+        "SafeAreaView": 1,
+        "Text": 2,
+        "TextInput": 1,
+        "View": 3
+      },
+      "labels": ["Back to session", "Find files"],
+      "rows": ["dir:src", "file:README.md"],
+      "text": ["Files", "quirky-files"]
     }
   },
   "recording": {
@@ -134,7 +134,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "9daff368d275",
+          "state": "c60939cef5b5",
           "effects": []
         }
       },
@@ -146,7 +146,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "30ef3597e6c2",
+          "state": "eec7cd665cae",
           "effects": []
         }
       }
