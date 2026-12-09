@@ -1,8 +1,12 @@
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { defineMethod } from '../../../core'
 import { describeUnconfirmedAgentStop } from '../../../../../../shared/pty-liveness-verdict'
-import { ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY } from '../../../../../../shared/protocol-version'
+import {
+  ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY
+} from '../../../../../../shared/protocol-version'
 import type { RuntimeStatus } from '../../../../../../shared/runtime-types'
+import type { FederatedDispatchRow } from '../../../../orchestration/types'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { inspectWorkerTerminal, resolvePinnedFederatedServer } from './worker-observation'
 import { refuseFederatedStopWhileKeptOpen } from './worker-keep-open'
@@ -30,11 +34,14 @@ export async function stopWorker(
   dispatchId: string,
   orchestrationMutation?: WorkerStartMutation
 ) {
-  const params = { dispatch: dispatchId }
   return dedupeWorkerStop(runtime, dispatchId, async () => {
     const db = runtime.getOrchestrationDb()
-    const receipt = await stopSingleWorker(runtime, params, orchestrationMutation)
-    if (!db.getWorkerDispatch(dispatchId) || !['stopped', 'stop_unknown'].includes(receipt.state)) {
+    const federated = db.getFederatedDispatch(dispatchId)
+    if (federated) {
+      return stopFederatedWorker(runtime, federated, orchestrationMutation)
+    }
+    const receipt = await stopLocalWorker(runtime, { dispatch: dispatchId })
+    if (!['stopped', 'stop_unknown'].includes(receipt.state) || !db.getWorkerDispatch(dispatchId)) {
       return receipt
     }
     const helpers = await Promise.all(
@@ -61,94 +68,98 @@ export async function stopWorker(
   })
 }
 
-async function stopSingleWorker(
+async function stopFederatedWorker(
   runtime: QuirkyRuntimeService,
-  params: { dispatch: string },
+  federated: FederatedDispatchRow,
   orchestrationMutation?: WorkerStartMutation
 ) {
+  const params = { dispatch: federated.dispatch_id }
   const db = runtime.getOrchestrationDb()
-  const federated = db.getFederatedDispatch(params.dispatch)
-  if (federated) {
-    if (!orchestrationMutation) {
-      throw new OrchestrationError(
-        'invalid_argument',
-        'Remote worker-stop requires a durable retry request.'
-      )
-    }
-    await refuseFederatedStopWhileKeptOpen(runtime, federated)
-    const server = resolvePinnedFederatedServer(runtime, federated)
-    const begun = db.beginWorkerStop(params.dispatch, runtime.getRuntimeId())
-    if (begun.disposition === 'already_settled') {
-      return settledReceipt(params.dispatch, begun.worker.state)
-    }
-    try {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get returns RuntimeStatus across supported protocol versions.
-      const status = (await runtime.callOrchestrationWorkerServer(
-        server.environmentId,
-        'status.get',
-        undefined,
-        30_000,
-        undefined,
-        { expectedEnvironmentPairingRevision: server.pairingRevision }
-      )) as RuntimeStatus
-      if (!status.capabilities?.includes(ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY)) {
-        return unknownReceipt(
-          params.dispatch,
-          db.markWorkerStopUnknown(
-            params.dispatch,
-            `Connected server ${server.name} cannot prove the worker stop outcome.`
-          ),
-          'none'
-        )
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only peers advertising the stop-verdict contract reach this typed receipt.
-      const remote = (await runtime.callOrchestrationWorkerServer(
-        server.environmentId,
-        'orchestration.federationStop',
-        { dispatchId: params.dispatch },
-        30_000,
-        { orchestrationRequestId: orchestrationMutation.requestId },
-        { expectedEnvironmentPairingRevision: server.pairingRevision }
-      )) as RemoteStopReceipt
-      if (remote.state === 'stopped') {
-        const worker = db.reconcileFederatedWorkerStop(params.dispatch)
-        return {
-          dispatchId: params.dispatch,
-          state: worker.state,
-          alreadySettled: remote.alreadySettled,
-          processAction: remote.processAction,
-          close: remote.close
-        }
-      }
-      if (remote.state === 'succeeded' || remote.state === 'failed') {
-        db.resumeFederatedWorkerForTerminalRelay(params.dispatch)
-        await runtime
-          .syncOrchestrationFederatedDispatchAfterCurrent(params.dispatch)
-          .catch(() => undefined)
-        return {
-          dispatchId: params.dispatch,
-          state: db.getWorkerDispatch(params.dispatch)?.state ?? remote.state,
-          alreadySettled: true,
-          processAction: 'none'
-        }
-      }
-      return unknownReceipt(
-        params.dispatch,
-        db.markWorkerStopUnknown(
-          params.dispatch,
-          remote.lastError ?? `The worker server returned ${remote.state}.`
-        ),
-        remote.processAction
-      )
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
-      return unknownReceipt(
-        params.dispatch,
-        db.markWorkerStopUnknown(params.dispatch, reason),
-        'unknown'
-      )
-    }
+  if (!orchestrationMutation) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'Remote worker-stop requires a durable retry request.'
+    )
   }
+  const server = resolvePinnedFederatedServer(runtime, federated)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get returns RuntimeStatus across supported protocol versions.
+  const status = (await runtime.callOrchestrationWorkerServer(
+    server.environmentId,
+    'status.get',
+    undefined,
+    30_000,
+    undefined,
+    { expectedEnvironmentPairingRevision: server.pairingRevision }
+  )) as RuntimeStatus
+  if (status.capabilities?.includes(ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY)) {
+    await refuseFederatedStopWhileKeptOpen(runtime, federated, server)
+  }
+  const begun = db.beginWorkerStop(params.dispatch, runtime.getRuntimeId())
+  if (begun.disposition === 'already_settled') {
+    return settledReceipt(params.dispatch, begun.worker.state)
+  }
+  if (!status.capabilities?.includes(ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY)) {
+    return unknownReceipt(
+      params.dispatch,
+      db.markWorkerStopUnknown(
+        params.dispatch,
+        `Connected server ${server.name} cannot prove the worker stop outcome.`
+      ),
+      'none'
+    )
+  }
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only peers advertising the stop-verdict contract reach this typed receipt.
+    const remote = (await runtime.callOrchestrationWorkerServer(
+      server.environmentId,
+      'orchestration.federationStop',
+      { dispatchId: params.dispatch },
+      30_000,
+      { orchestrationRequestId: orchestrationMutation.requestId },
+      { expectedEnvironmentPairingRevision: server.pairingRevision }
+    )) as RemoteStopReceipt
+    if (remote.state === 'stopped') {
+      const worker = db.reconcileFederatedWorkerStop(params.dispatch)
+      return {
+        dispatchId: params.dispatch,
+        state: worker.state,
+        alreadySettled: remote.alreadySettled,
+        processAction: remote.processAction,
+        close: remote.close
+      }
+    }
+    if (remote.state === 'succeeded' || remote.state === 'failed') {
+      db.resumeFederatedWorkerForTerminalRelay(params.dispatch)
+      await runtime
+        .syncOrchestrationFederatedDispatchAfterCurrent(params.dispatch)
+        .catch(() => undefined)
+      return {
+        dispatchId: params.dispatch,
+        state: db.getWorkerDispatch(params.dispatch)?.state ?? remote.state,
+        alreadySettled: true,
+        processAction: 'none'
+      }
+    }
+    return unknownReceipt(
+      params.dispatch,
+      db.markWorkerStopUnknown(
+        params.dispatch,
+        remote.lastError ?? `The worker server returned ${remote.state}.`
+      ),
+      remote.processAction
+    )
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    return unknownReceipt(
+      params.dispatch,
+      db.markWorkerStopUnknown(params.dispatch, reason),
+      'unknown'
+    )
+  }
+}
+
+async function stopLocalWorker(runtime: QuirkyRuntimeService, params: { dispatch: string }) {
+  const db = runtime.getOrchestrationDb()
 
   const begun = db.beginWorkerStop(params.dispatch, runtime.getRuntimeId())
   if (begun.disposition === 'already_settled') {

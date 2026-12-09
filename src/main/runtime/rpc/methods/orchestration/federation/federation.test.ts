@@ -762,15 +762,14 @@ describe('orchestration federation', () => {
     const task = createHomeTask()
     await homeDispatcher.dispatch(startRequest(task.id))
     const dispatch = homeDb.getDispatchContext(task.id)!
+    const relay = homeRuntime.callOrchestrationWorkerServer.bind(homeRuntime)
     vi.spyOn(homeRuntime, 'callOrchestrationWorkerServer').mockImplementation(
-      async (_selector, method) => {
-        if (method === 'status.get') {
-          return { runtimeId: workerRuntime.getRuntimeId(), capabilities: workerCapabilities }
+      (...args: Parameters<typeof relay>) => {
+        if (args[1] === 'orchestration.federationStop') {
+          expect(homeDb.getWorkerDispatch(dispatch.id)?.state).toBe('stopping')
+          return Promise.reject(new Error('connection lost'))
         }
-        if (method === 'orchestration.federationStop') {
-          throw new Error('connection lost')
-        }
-        throw new Error(`Unexpected relay method ${method}`)
+        return relay(...args)
       }
     )
 

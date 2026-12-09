@@ -318,7 +318,8 @@ export function resolvePinnedFederatedServer(
 
 export async function callFederatedWorkerShow(
   runtime: WorkerTerminalReleaseRuntime,
-  federated: FederatedDispatchRow
+  federated: FederatedDispatchRow,
+  server = resolvePinnedFederatedServer(runtime, federated)
 ): Promise<{
   runtimeEpoch: string
   attachment: {
@@ -344,7 +345,6 @@ export async function callFederatedWorkerShow(
     agentWait?: RuntimeTerminalInteractiveWait | null
   }
 }> {
-  const server = resolvePinnedFederatedServer(runtime, federated)
   return (await runtime.callOrchestrationWorkerServer(
     server.environmentId,
     'orchestration.federationShow',

@@ -4,6 +4,7 @@ import { waitForWorkerAgentReady } from '../../../../launched-agent-composer-rea
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { workerStartupBlockedMessage } from './worker-startup-blocked-message'
 import type { OrchestrationDb } from '../../../../orchestration/db'
+import { requireRetryableWorkerDispatch } from '../../../../orchestration/db/worker-dispatch/worker-dispatch-start'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { DispatchContextRow, RunRow, TaskRow } from '../../../../orchestration/types'
 import type {
@@ -68,6 +69,9 @@ export async function startLocalWorker(args: {
   helperCreator?: DispatchContextRow
 }): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, existingTask, orchestrationMutation } = args
+  if (existingTask && args.params.retryOf) {
+    requireRetryableWorkerDispatch(db, existingTask, args.params.retryOf)
+  }
   const boundRun = typeof args.run === 'function' ? undefined : args.run
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
   const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)

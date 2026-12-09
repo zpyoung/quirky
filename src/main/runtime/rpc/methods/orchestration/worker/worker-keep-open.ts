@@ -4,7 +4,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { WorkerTerminalReleaseRuntime } from '../../../../orchestration/worker-terminal-release-runtime'
 import type { FederatedDispatchRow } from '../../../../orchestration/types'
 import { keptOpenStopRefusal } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
-import { callFederatedWorkerShow } from './worker-observation'
+import { callFederatedWorkerShow, type resolvePinnedFederatedServer } from './worker-observation'
 import { resolveStructuredWorkerIdentityForSession } from '../../../../structured-worker-authority'
 import {
   OrchestrationWorkerKeepOpenParams,
@@ -72,21 +72,23 @@ function resolveWorkerPaneKey(
   return params.paneKey ?? (params.terminal ? runtime.getTerminalPaneKey(params.terminal) : null)
 }
 
-/** Stop changes this side before the worker's host can refuse a kept worker, so the host is asked first;
- *  without an answer nothing is stopped. Hosts that predate Keep open answer without `keptOpen`. */
+// Stop fences home before the host can refuse a kept worker, so ask the host first.
 export async function refuseFederatedStopWhileKeptOpen(
   runtime: WorkerTerminalReleaseRuntime,
-  federated: FederatedDispatchRow
+  federated: FederatedDispatchRow,
+  server: ReturnType<typeof resolvePinnedFederatedServer>
 ): Promise<void> {
-  const shown = await callFederatedWorkerShow(runtime, federated).catch((error: unknown) => {
-    if (error instanceof OrchestrationError) {
-      throw error
+  const shown = await callFederatedWorkerShow(runtime, federated, server).catch(
+    (error: unknown) => {
+      if (error instanceof OrchestrationError) {
+        throw error
+      }
+      throw new OrchestrationError(
+        'remote_runtime_unavailable',
+        `Could not check whether the user kept Dispatch ${federated.dispatch_id} open on ${federated.environment_name}, so it was not stopped. Retry worker-stop. (${error instanceof Error ? error.message : String(error)})`
+      )
     }
-    throw new OrchestrationError(
-      'remote_runtime_unavailable',
-      `Could not check whether the user kept Dispatch ${federated.dispatch_id} open on ${federated.environment_name}, so it was not stopped. Retry worker-stop. (${error instanceof Error ? error.message : String(error)})`
-    )
-  })
+  )
   if (shown.keptOpen === true) {
     throw keptOpenStopRefusal(federated.dispatch_id)
   }

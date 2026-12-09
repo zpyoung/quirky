@@ -63,19 +63,20 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
             continue
           }
           const resume = session.sleepingAgentSessionsByPaneKey?.[candidate.paneKey]
-          const dispatch =
-            resolution === 'exited' && resume
-              ? this.getDb().getDispatchContextById(candidate.dispatchId)
-              : null
           if (
+            resolution === 'exited' &&
             resume &&
-            dispatch &&
-            dispatch.process_incarnation === candidate.processIncarnation &&
             worktreeIdsEqual(resume.worktreeId, candidate.worktreeId) &&
-            (resume.origin === 'quit' || resume.origin === 'live') &&
-            resume.updatedAt >= Date.parse(exposeUtcTimestamp(dispatch.created_at) ?? '')
+            (resume.origin === 'quit' || resume.origin === 'live')
           ) {
-            resumeRecords.set(candidate.dispatchId, resume)
+            const dispatch = this.getDb().getDispatchContextById(candidate.dispatchId)
+            if (
+              dispatch &&
+              dispatch.process_incarnation === candidate.processIncarnation &&
+              resume.updatedAt >= Date.parse(exposeUtcTimestamp(dispatch.created_at) ?? '')
+            ) {
+              resumeRecords.set(candidate.dispatchId, resume)
+            }
           }
           let next =
             resolution === 'exited'

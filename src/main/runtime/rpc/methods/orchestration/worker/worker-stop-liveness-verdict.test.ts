@@ -188,8 +188,9 @@ describe('worker-stop against a terminal we lost contact with', () => {
     expect(db.getWorkerDispatch(dispatch.id)?.state).toBe('stopping')
   })
 
-  it('still reports a locally observed exit as exited', async () => {
+  it('settles a locally proven exit without closing a terminal', async () => {
     const dispatch = createWorker()
+    const closeTerminal = vi.spyOn(runtime, 'closeTerminal')
 
     await expect(
       call('orchestration.workerShow', { dispatch: dispatch.id })
@@ -197,9 +198,9 @@ describe('worker-stop against a terminal we lost contact with', () => {
       observation: { status: 'exited', exactWorker: true }
     })
 
-    const stopped = (await call('orchestration.workerStop', { dispatch: dispatch.id })) as {
-      lastError: string
-    }
-    expect(stopped.lastError).toBe('The recorded worker process is exited; no terminal was closed.')
+    await expect(
+      call('orchestration.workerStop', { dispatch: dispatch.id })
+    ).resolves.toMatchObject({ state: 'stopped', processAction: 'none' })
+    expect(closeTerminal).not.toHaveBeenCalled()
   })
 })

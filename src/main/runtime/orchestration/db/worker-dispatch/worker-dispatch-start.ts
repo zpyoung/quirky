@@ -13,6 +13,43 @@ import {
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { taskNotFoundError, taskNotStartableError } from '../../task-dispatch-refusal'
 
+export function requireRetryableWorkerDispatch(
+  db: OrchestrationDb,
+  task: TaskRow,
+  retryOf: string
+): DispatchContextRow {
+  const prior = db.getDispatchContextById(retryOf)
+  if (prior?.task_id === task.id && prior.status === 'circuit_broken') {
+    throw taskNotStartableError(
+      db,
+      `Task ${task.id} failed ${prior.failure_count} times, so Quirky will not retry it again (last error: ${prior.last_failure ?? 'unknown'}). Report the failure to the user instead of retrying.`,
+      task,
+      retryOf,
+      prior.failure_count
+    )
+  }
+  const priorWorker = db.getWorkerDispatch(retryOf)
+  // A context-only Dispatch has no worker row: settlement is on the Dispatch itself.
+  const priorSettled = priorWorker
+    ? ['failed', 'stopped', 'abandoned'].includes(priorWorker.state)
+    : prior?.status === 'failed'
+  if (
+    !prior ||
+    prior.task_id !== task.id ||
+    !priorSettled ||
+    !['failed', 'blocked'].includes(task.status) ||
+    db.getDispatchContext(task.id)?.id !== prior.id
+  ) {
+    throw taskNotStartableError(
+      db,
+      `Task ${task.id} cannot retry from Dispatch ${retryOf}.`,
+      task,
+      retryOf
+    )
+  }
+  return prior
+}
+
 export function createStartingWorkerDispatch(
   this: OrchestrationDb,
   params: {
@@ -98,38 +135,8 @@ export function createStartingWorkerDispatch(
     }
     let priorFailures = 0
     if (params.retryOf) {
-      const prior = this.getDispatchContextById(params.retryOf)
-      const priorWorker = this.getWorkerDispatch(params.retryOf)
-      const latest = this.getDispatchContext(task.id)
-      if (prior?.task_id === task.id && prior.status === 'circuit_broken') {
-        throw taskNotStartableError(
-          this,
-          `Task ${task.id} failed ${prior.failure_count} times, so Quirky will not retry it again (last error: ${prior.last_failure ?? 'unknown'}). Report the failure to the user instead of retrying.`,
-          task,
-          params.retryOf,
-          prior.failure_count
-        )
-      }
-      // Why: a context-only Dispatch has no worker row, so its settled state lives on the Dispatch row.
-      const priorSettled = priorWorker
-        ? ['failed', 'stopped', 'abandoned'].includes(priorWorker.state)
-        : prior?.status === 'failed'
-      if (
-        !prior ||
-        prior.task_id !== task.id ||
-        latest?.id !== prior.id ||
-        !priorSettled ||
-        !['failed', 'blocked'].includes(task.status)
-      ) {
-        throw taskNotStartableError(
-          this,
-          `Task ${task.id} cannot retry from Dispatch ${params.retryOf}.`,
-          task,
-          params.retryOf
-        )
-      }
       // Only a retry chain inherits failures; a fresh start after a worker exit keeps its own count.
-      priorFailures = prior.failure_count
+      priorFailures = requireRetryableWorkerDispatch(this, task, params.retryOf).failure_count
     } else if (task.status !== 'ready') {
       throw taskNotStartableError(
         this,

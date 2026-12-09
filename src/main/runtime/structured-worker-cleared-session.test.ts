@@ -530,6 +530,22 @@ describe('Keep open on a cleared worker chat', () => {
     })
   })
 
+  it('does not keep a worker open when asked about a different chat', async () => {
+    installClearedWorker('live')
+    const plainSessionId = 'da7d6d1a-0f90-4793-8b13-86a0364b8c63'
+    records.set(plainSessionId, liveRecord(plainSessionId))
+    const identity = registerWorker()
+    const dispatchId = startWorkerDispatch(db, identity)
+    const { call } = rpcRuntime(db)
+    await expect(
+      call('orchestration.workerKeepOpen', { sessionId: plainSessionId, keep: true })
+    ).resolves.toEqual({ autoClose: null })
+    await expect(
+      call('orchestration.workerAutoClose', { sessionId: SUCCESSOR })
+    ).resolves.not.toEqual({ autoClose: { kept: true } })
+    expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.retained_reason).not.toBe('user_kept')
+  })
+
   it('does not keep the worker open when a legacy client reports typing in the successor', async () => {
     installClearedWorker('live')
     const identity = registerWorker()
