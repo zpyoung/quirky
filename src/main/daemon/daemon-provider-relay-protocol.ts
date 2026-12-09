@@ -10,6 +10,8 @@ export type ProviderRelaySpawnSpec = {
   /** The launching app's bundle; a daemon from another bundle refuses so stale code never starts chats. */
   appVersion?: string
   entryPath?: string
+  /** Only sent to a daemon advertising `providerRelayAcp`. */
+  keepAcpPrompt?: true
 }
 
 export type ProviderRelayRequest =
@@ -75,6 +77,8 @@ export type ProviderRelayAttachResult = {
   /** Seqs of unanswered agent requests; their lines arrive first as `relayPending` events. */
   pending: number[]
   maxClientRequestId: number | null
+  /** The latest accepted ACP prompt and its actual stdout response seq, even if already acked. */
+  acpPrompt?: { requestId: number; responseSeq?: number }
   /** The agent's answer to the client's first `initialize` arrived before this reply as `relayInitialize` events (seq 0). */
   initializeResultSent: boolean
   stderrTail: string

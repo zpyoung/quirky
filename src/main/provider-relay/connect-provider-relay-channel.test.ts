@@ -49,8 +49,15 @@ afterEach(async () => {
 async function serveProfileDaemon({
   version = PROTOCOL_VERSION,
   relay = true,
+  acpPrompt,
   tokenOnDisk = token,
   replaceNonceOnStream = false
+}: {
+  version?: number
+  relay?: boolean
+  acpPrompt?: unknown
+  tokenOnDisk?: string
+  replaceNonceOnStream?: boolean
 } = {}): Promise<void> {
   const runtimeDir = getDaemonRuntimeDir()
   const socketPath = getDaemonSocketPath(runtimeDir, version)
@@ -81,7 +88,8 @@ async function serveProfileDaemon({
                 replaceNonceOnStream && message.role === 'stream'
                   ? 'different-daemon'
                   : launchNonce,
-              ...(relay ? { providerRelay: true } : {})
+              ...(relay ? { providerRelay: true, providerRelayKeep: true } : {}),
+              ...(acpPrompt !== undefined ? { providerRelayAcp: acpPrompt } : {})
             }
           })
         )
@@ -109,6 +117,7 @@ it.each([undefined, PROVIDER_RELAY_PROTOCOL_VERSION])(
     try {
       expect(channel.protocolVersion).toBe(version ?? PROTOCOL_VERSION)
       expect(channel.daemonInstance).toBe(launchNonce)
+      expect(channel.supportsAcpPrompt).toBe(false)
       await expect(channel.list()).resolves.toEqual({ relays: [] })
     } finally {
       channel.disconnect()
@@ -116,10 +125,26 @@ it.each([undefined, PROVIDER_RELAY_PROTOCOL_VERSION])(
   }
 )
 
+it.each([
+  { capability: true, supported: true },
+  { capability: 'true', supported: false }
+])(
+  'negotiates ACP prompt retention only for a literal true hello capability ($supported)',
+  async ({ capability, supported }) => {
+    await serveProfileDaemon({ acpPrompt: capability })
+    const channel = await connectProviderRelayChannel()
+    try {
+      expect(channel?.supportsAcpPrompt).toBe(supported)
+    } finally {
+      channel?.disconnect()
+    }
+  }
+)
+
 it('returns incapable for old or unattachable versions and an authenticated host without relay support', async () => {
   await expect(connectProviderRelayChannel(PROVIDER_RELAY_PROTOCOL_VERSION - 1)).resolves.toBeNull()
   await expect(connectProviderRelayChannel(PROTOCOL_VERSION + 1)).resolves.toBeNull()
-  await serveProfileDaemon({ relay: false })
+  await serveProfileDaemon({ relay: false, acpPrompt: true })
   await expect(connectProviderRelayChannel()).resolves.toBeNull()
 })
 
@@ -130,7 +155,7 @@ it('does not turn a missing exact-version endpoint into an incapable host', asyn
 })
 
 it('does not treat an authentication refusal as an incapable host', async () => {
-  await serveProfileDaemon({ tokenOnDisk: 'incorrect-token' })
+  await serveProfileDaemon({ tokenOnDisk: 'incorrect-token', acpPrompt: true })
   await expect(connectProviderRelayChannel()).rejects.toThrow(/Invalid daemon hello/)
 })
 

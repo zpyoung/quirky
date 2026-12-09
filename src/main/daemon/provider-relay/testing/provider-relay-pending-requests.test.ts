@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderProcessExit } from '../../../provider-process/managed-provider-process'
+import { createNdjsonParser } from '../../ndjson'
 import { ProviderRelay } from '../provider-relay'
 import { ProviderRelayPendingRequests } from '../provider-relay-pending-requests'
 
@@ -74,6 +75,103 @@ describe('provider relay pending requests', () => {
     )
     await vi.waitFor(() => expect(relay.info().pendingCount).toBe(0))
     await relay.dispose()
+  })
+
+  it('retains the latest ACP prompt and tags only its actual response across replay', async () => {
+    const { managed, stdout, exit } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'r-acp',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'r-acp.ndjson'),
+      keepAcpPrompt: true,
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    const attach = (client: number, fromSeq: number, socket = new PassThrough()) =>
+      relay.attach(`app-${client}`, { socket }, fromSeq)
+    try {
+      await attach(1, 0)
+      relay.write('{"jsonrpc":"2.0","id":0,"method":"session/prompt","params":')
+      relay.write('{}}\n{"jsonrpc":"2.0","id":41,"method":"session/list","params":{}}\n')
+      const writableLength = vi
+        .spyOn(managed.child.stdin, 'writableLength', 'get')
+        .mockReturnValue(16 * 1024 * 1024)
+      try {
+        expect(() =>
+          relay.write('{"jsonrpc":"2.0","id":99,"method":"session/prompt","params":{}}\n')
+        ).toThrow('Relay input is full')
+      } finally {
+        writableLength.mockRestore()
+      }
+      stdout.write('{"jsonrpc":"2.0","id":0,"method":"session/request_permission","params":{}}\n')
+      stdout.write('{"jsonrpc":"2.0","id":41,"result":{}}\n')
+      stdout.write('{"jsonrpc":"2.0","id":"0","result":{}}\n')
+      await tick()
+      await relay.detach()
+
+      const awaiting = await attach(2, 3)
+      expect(awaiting.acpPrompt).toEqual({ requestId: 0 })
+      expect(awaiting.maxClientRequestId).toBe(41)
+      expect(awaiting.pending).toEqual([1])
+      relay.write('{"jsonrpc":"2.0","id":0,"result":null}\n')
+      const result = '{"jsonrpc":"2.0","id":0,"result":{"stopReason":"end_turn"}}'
+      stdout.write(`${result}\n${result}\n`)
+      await tick()
+      relay.ack(5)
+      await relay.detach()
+
+      const answered = await attach(3, 5)
+      expect(answered.acpPrompt).toEqual({ requestId: 0, responseSeq: 4 })
+      relay.write('{"jsonrpc":"2.0","id":42,"method":"session/prompt","params":{}}\n')
+      stdout.write(`${result}\n`)
+      await tick()
+      await relay.detach()
+      const nextPrompt = await attach(4, 6)
+      expect(nextPrompt.acpPrompt).toEqual({ requestId: 42 })
+      expect(nextPrompt.maxClientRequestId).toBe(42)
+      await relay.detach()
+
+      const error = `{"error":{"code":-32603,"message":"${'x'.repeat(5000)}"},"id":42,"jsonrpc":"2.0"}`
+      exit()
+      stdout.write(`${error}\n`)
+      await tick()
+      const replaySocket = new PassThrough()
+      const replayLines: unknown[] = []
+      const parser = createNdjsonParser((frame) => replayLines.push(frame))
+      replaySocket.setEncoding('utf8').on('data', (chunk: string) => parser.feed(chunk))
+      const replay = await attach(5, 6, replaySocket)
+      expect(replay.acpPrompt).toEqual({ requestId: 42, responseSeq: 7 })
+      expect(nextPrompt.acpPrompt).toEqual({ requestId: 42 })
+      expect(replayLines).toEqual([
+        {
+          type: 'event',
+          event: 'relayData',
+          sessionId: 'r-acp',
+          payload: { seq: 7, line: error }
+        }
+      ])
+    } finally {
+      await relay.dispose()
+    }
+  })
+
+  it('matches a prompt result whose id follows the result object', () => {
+    const pending = new ProviderRelayPendingRequests(true)
+    pending.observeClientData('{"jsonrpc":"2.0","id":7,"method":"session/prompt","params":{}}\n')
+    pending.observeAgentLine({
+      seq: 4,
+      line: '{"result":{"stopReason":"end_turn","_meta":{"id":12}},"id":7,"jsonrpc":"2.0"}'
+    })
+    expect(pending.acpPrompt).toEqual({ requestId: 7, responseSeq: 4 })
+  })
+
+  it('does not retain ACP prompt metadata on a relay without the launch opt-in', () => {
+    const pending = new ProviderRelayPendingRequests()
+    pending.observeClientData('{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{}}\n')
+    pending.observeAgentLine({ seq: 1, line: '{"jsonrpc":"2.0","id":1,"result":{}}' })
+    expect(pending.maxClientRequestId).toBe(1)
+    expect(pending.acpPrompt).toBeUndefined()
   })
 
   it('classifies an answer at the app write limit and resumes after skipping an overlong line', () => {

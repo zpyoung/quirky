@@ -12,29 +12,38 @@ export function callAcpSession<T>(
 ): Promise<T> {
   return peer.request(method, params, {
     ...acpStepBound(method),
-    settle: (response) => {
-      if ('error' in response) {
-        const error = response.error
-        if (error instanceof AcpAgentError && error.code === -32000) {
-          answered?.(false)
-          throw acpAuthRequiredError(error)
-        }
-        throw error
-      }
-      const parsed = schema.safeParse(response.value)
-      if (!parsed.success) {
-        throw new AcpInvalidResponseError(
-          `Invalid ACP response: ${method}`,
-          response.value,
-          parsed.error.issues
-        )
-      }
-      if (['session/new', 'session/load', 'session/resume'].includes(method)) {
-        answered?.(true)
-      }
-      return parsed.data
-    }
+    settle: settleAcpSessionCall(method, schema, answered)
   })
+}
+
+export function settleAcpSessionCall<T>(
+  method: string,
+  schema: z.ZodType<T>,
+  answered: ((signedIn: boolean) => void) | undefined
+): (response: AcpResponse) => T {
+  return (response) => {
+    if ('error' in response) {
+      const error = response.error
+      if (error instanceof AcpAgentError && error.code === -32000) {
+        answered?.(false)
+        throw acpAuthRequiredError(error)
+      }
+      throw error
+    }
+    const value = readAcpResult(method, response.value, schema)
+    if (['session/new', 'session/load', 'session/resume'].includes(method)) {
+      answered?.(true)
+    }
+    return value
+  }
+}
+
+export function readAcpResult<T>(method: string, value: unknown, schema: z.ZodType<T>): T {
+  const parsed = schema.safeParse(value)
+  if (!parsed.success) {
+    throw new AcpInvalidResponseError(`Invalid ACP response: ${method}`, value, parsed.error.issues)
+  }
+  return parsed.data
 }
 
 export type AcpResponse = { value: unknown } | { error: Error }
@@ -49,13 +58,7 @@ export type AcpPendingResponse = {
   timer?: ReturnType<typeof setTimeout>
 }
 
-export function readAcpResponse(
-  response: AcpResponse,
-  settle: AcpRequestOptions['settle'] | undefined
-): unknown {
-  if (settle) {
-    return settle(response)
-  }
+export function readAcpResponse(response: AcpResponse): unknown {
   if ('error' in response) {
     throw response.error
   }

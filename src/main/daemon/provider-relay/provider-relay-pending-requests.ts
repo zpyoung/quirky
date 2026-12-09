@@ -1,4 +1,7 @@
-import type { ProviderRelayRecord } from '../daemon-provider-relay-protocol'
+import type {
+  ProviderRelayAttachResult,
+  ProviderRelayRecord
+} from '../daemon-provider-relay-protocol'
 import { leadingJsonEnvelope, type LeadingProperty } from '../../../shared/json-rpc-record-prefix'
 
 type JsonObject = Record<string, unknown>
@@ -17,9 +20,8 @@ function parseObject(line: string): JsonObject | null {
 }
 
 /**
- * Agent lines are gated by their leading envelope fields (`id`, `method`, `type`), which every
- * supported agent writes before its payload. The scan stops at the first object value and never
- * reads past this many chars, so a notification or a plain Claude frame is never parsed.
+ * The bounded envelope scan (`id`, `method`, `type`) stops at the first container value,
+ * so ordinary notifications don't need their payloads parsed.
  */
 const ENVELOPE_SCAN_CHARS = 4096
 
@@ -76,6 +78,14 @@ export class ProviderRelayPendingRequests {
   private skippingClientLine = false
   maxClientRequestId: number | null = null
   initializeResult: string | null = null
+  acpPrompt: ProviderRelayAttachResult['acpPrompt']
+
+  constructor(private readonly keepAcpPrompt = false) {}
+
+  get awaitingAcpPromptId(): number | undefined {
+    const prompt = this.acpPrompt
+    return prompt && prompt.responseSeq === undefined ? prompt.requestId : undefined
+  }
 
   get size(): number {
     return this.pending.size
@@ -111,12 +121,13 @@ export class ProviderRelayPendingRequests {
   }
 
   /**
-   * Lines that may be a request, a cancel, a resolution or the awaited initialize answer are parsed
+   * Lines that may be a request, a cancel, a resolution or an awaited answer are parsed
    * once and classified from the parsed object, so a malformed or duplicate-keyed line is read
    * exactly as the client will read it.
    */
-  observeAgentLine(record: ProviderRelayRecord): void {
-    if (!this.mayClassify(record.line)) {
+  observeAgentLine(record: ProviderRelayRecord, live = true): void {
+    const promptId = this.awaitingAcpPromptId
+    if (!this.mayClassify(record.line, promptId)) {
       return
     }
     const message = parseObject(record.line)
@@ -124,6 +135,17 @@ export class ProviderRelayPendingRequests {
       return
     }
     const { method, type } = message
+    if (
+      promptId !== undefined &&
+      message.id === promptId &&
+      typeof method !== 'string' &&
+      ('result' in message || 'error' in message)
+    ) {
+      this.acpPrompt = { requestId: promptId, responseSeq: record.seq }
+    }
+    if (!live) {
+      return
+    }
     if (method === RESOLVED_METHOD) {
       const key = isObject(message.params) ? rpcId(message.params.requestId) : null
       if (key) {
@@ -151,7 +173,7 @@ export class ProviderRelayPendingRequests {
   }
 
   /** False for a line the envelope alone shows is none of those, which is nearly every line. */
-  private mayClassify(line: string): boolean {
+  private mayClassify(line: string, promptId: number | undefined): boolean {
     const start = line.search(NON_SPACE)
     if (start === -1 || line[start] !== '{') {
       return false
@@ -164,12 +186,11 @@ export class ProviderRelayPendingRequests {
     const routing = properties.filter((property) => ROUTING_KEYS.has(property.key))
     if (new Set(routing.map((property) => property.key)).size !== routing.length) {
       // JSON.parse keeps a repeated key's last value, which the envelope gate must not second-guess.
-      return this.mayClassifyBySubstring(line)
+      return this.mayClassifyBySubstring(line, promptId !== undefined)
     }
     if (!complete) {
-      // Cut by the window or the field limit: undecided, so gated by the substring test the base
-      // used for every agent line; such lines are never parsed more often than before.
-      return this.mayClassifyBySubstring(line)
+      // The window or field limit left the line undecided; fall back to checking candidate keys.
+      return this.mayClassifyBySubstring(line, promptId !== undefined)
     }
     const field = (key: string): LeadingProperty | undefined =>
       properties.find((property) => property.key === key)
@@ -181,6 +202,19 @@ export class ProviderRelayPendingRequests {
     if (this.awaitingInitialize && (field('result') || field('error'))) {
       return true
     }
+    if (promptId !== undefined) {
+      const id = field('id')
+      if (
+        (id === undefined || id.value === promptId) &&
+        (field('result') ||
+          field('error') ||
+          // A container can stop the prefix scan before reordered response fields.
+          (properties.at(-1)?.value === undefined &&
+            (line.includes('"result"') || line.includes('"error"') || mayHideKey(line))))
+      ) {
+        return true
+      }
+    }
     return (
       type === 'control_request' ||
       type === 'control_cancel_request' ||
@@ -188,14 +222,15 @@ export class ProviderRelayPendingRequests {
     )
   }
 
-  private mayClassifyBySubstring(line: string): boolean {
+  private mayClassifyBySubstring(line: string, awaitingAcpPrompt: boolean): boolean {
     const maybeRequest =
       line.includes('"method"') &&
       (line.includes('"id"') ||
         line.includes(RESOLVED_METHOD) ||
         line.includes(RESOLVED_METHOD_ESCAPED))
     const maybeAnswer =
-      this.awaitingInitialize && (line.includes('"result"') || line.includes('"error"'))
+      (this.awaitingInitialize || awaitingAcpPrompt) &&
+      (line.includes('"result"') || line.includes('"error"'))
     return maybeRequest || maybeAnswer || line.includes('control_') || mayHideKey(line)
   }
 
@@ -254,6 +289,9 @@ export class ProviderRelayPendingRequests {
     if (typeof message.method === 'string') {
       if (typeof message.id === 'number' && Number.isSafeInteger(message.id)) {
         this.maxClientRequestId = Math.max(this.maxClientRequestId ?? message.id, message.id)
+        if (this.keepAcpPrompt && message.method === 'session/prompt') {
+          this.acpPrompt = { requestId: message.id }
+        }
       }
       if (message.method === 'initialize' && this.initializeKey === null) {
         this.initializeKey = rpcId(message.id)

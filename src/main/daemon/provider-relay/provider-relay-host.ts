@@ -182,6 +182,7 @@ export class ProviderRelayHost {
       chatKey,
       managed,
       spoolPath: join(directory, `${relayId}.ndjson`),
+      keepAcpPrompt: spec.keepAcpPrompt === true,
       log: this.options.log,
       onSettled: () => {
         this.removeIfFinished(relay)

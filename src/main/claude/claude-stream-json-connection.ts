@@ -29,7 +29,7 @@ import {
   type OpenClaudeRelay
 } from './claude-relay-connection'
 import { createClaudeRelaySdkChild } from './claude-relay-sdk-child'
-import type { ClaudeRelayTransport } from './claude-relay-transport'
+import type { ProviderRelayTransport } from '../provider-relay/provider-relay-transport'
 
 export { ClaudeControlRequestError }
 
@@ -111,7 +111,7 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   readonly exitVerdict: ClaudeChildExitVerdict
   /** The CLI's executable was not found; a start that failed for it says so. */
   readonly executableMissing?: boolean
-  readonly relay?: ClaudeRelayTransport
+  readonly relay?: ProviderRelayTransport
   pauseReading?: () => void
   resumeReading?: () => void
   send: (message: Record<string, unknown>, beforeDispatch?: () => Promise<void>) => Promise<void>

@@ -4,6 +4,8 @@
 
 import type { AcpAgentConnection, AcpAgentConnectionOptions } from './acp-agent-connection'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
+import type { ProviderRelayTransport } from '../provider-relay/provider-relay-transport'
+import type { PromptResponse } from './generated/acp-protocol.generated'
 
 /** What the adapter uses of a connection; tests stand in a scripted agent behind the same surface. */
 export type AcpStructuredConnection = Pick<
@@ -28,7 +30,10 @@ export type AcpStructuredConnection = Pick<
   | 'resumeReading'
   | 'close'
   | 'processTreeUnproven'
->
+> & {
+  readonly relay?: ProviderRelayTransport
+  readonly keptPrompt?: Promise<PromptResponse> | undefined
+}
 
 export type ConnectAcpAgent<Connection = AcpStructuredConnection> = (
   launch: ProviderProcessLaunch,
