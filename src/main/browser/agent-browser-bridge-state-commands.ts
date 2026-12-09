@@ -122,6 +122,12 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
       )
       // Why: BrowserView's compositor can keep the old host size after a metrics-only resize, cropping remote screencast clients.
       await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
+      this.browserManager.showAgentViewportInPane(target.webContentsId, {
+        width,
+        height,
+        deviceScaleFactor: scale,
+        mobile
+      })
 
       return {
         width,

@@ -37,6 +37,7 @@ export function mockBrowserManager(
     getBrowserPageCertificateFailure: vi.fn(() => null),
     unregisterGuest: vi.fn(),
     holdGuestActive: () => () => {},
+    showAgentViewportInPane: () => {},
     beginAgentCommand: () => ({
       agent: false,
       run: (execute: () => Promise<unknown>) => execute(),
