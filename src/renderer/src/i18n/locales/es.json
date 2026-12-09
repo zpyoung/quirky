@@ -3245,6 +3245,7 @@
             "retry": "Reintentar",
             "retrying": "Reintentando…",
             "retryUnavailable": "Reintentar no pudo volver a conectarse todavía. Vuelve a intentarlo en breve.",
+            "copyErrorDetails": "Copiar detalles del error",
             "openNewTerminal": "Abrir terminal nueva",
             "ownerUnknown": "Quirky no pudo verificar el propietario de esta terminal.",
             "42b283ecfc": "Quirky no pudo volver a conectar de manera segura esta terminal porque el host no pudo verificar su sesión guardada. Quirky dejó la sesión guardada sin cambios. Haga clic en Reintentar para intentar volver a conectarse ahora. Si aún no puede volver a conectarse, abra una nueva terminal.",
