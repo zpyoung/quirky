@@ -21,10 +21,6 @@ export function initializeBrowserSessionsForApp(
   if (initialized) {
     return
   }
-  listenForBrowserPasskeyRequests()
-  listenForBrowserPrintDialogs()
-  listenForBrowserGuestPageVisibility()
-
   if (activeProfile) {
     browserSessionRegistry.configureForQuirkyProfile(activeProfile)
     configureBrowserSitePermissionStore(activeProfile.profileDirectory)
@@ -48,6 +44,9 @@ export function initializeBrowserSessionsForApp(
   // call, otherwise Chromium opens the stale live cookie DB before import.
   browserSessionRegistry.applyPendingCookieImport()
   browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
+  listenForBrowserPasskeyRequests()
+  listenForBrowserPrintDialogs()
+  listenForBrowserGuestPageVisibility()
   initialized = true
 }
 

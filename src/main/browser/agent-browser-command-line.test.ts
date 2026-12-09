@@ -6,7 +6,12 @@ const command = `fill @e1 "" '' 'two words' "a"b`
 describe('splitAgentBrowserCommandLine', () => {
   it('keeps empty argv words in their original slots', () => {
     expect(splitAgentBrowserCommandLine(command, { keepEmptyWords: true })).toEqual([
-      'fill', '@e1', '', '', 'two words', 'ab'
+      'fill',
+      '@e1',
+      '',
+      '',
+      'two words',
+      'ab'
     ])
   })
 
