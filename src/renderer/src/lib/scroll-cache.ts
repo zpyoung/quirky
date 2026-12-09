@@ -1,9 +1,9 @@
 import type { editor, ISelection } from 'monaco-editor'
 
-// Why: 20 entries covers a typical working set of open/recently-viewed files.
+// Why: 64 entries covers a multi-worktree working set of open/recently-viewed files.
 // Eviction only means losing a scroll position (user sees top of file), not a
 // correctness bug, so a conservative cap is fine.
-const CACHE_MAX_ENTRIES = 20
+const CACHE_MAX_ENTRIES = 64
 
 // Why: Module-scoped Maps grow unboundedly as unique file keys accumulate.
 // Cap them with a simple LRU eviction: after each set, if the map exceeds
