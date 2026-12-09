@@ -234,6 +234,9 @@ export async function resolveHostedReviewSitterGitExecution(
     getStatus: getHostedStatus,
     worktreeIsClean: async (signal) => {
       const status = await getHostedStatus(signal)
+      if (status.readError) {
+        throw new Error(`git status failed: ${status.readError}`)
+      }
       return !status.didHitLimit && status.entries.length === 0
     },
     stageFiles: async (paths, signal) => {
