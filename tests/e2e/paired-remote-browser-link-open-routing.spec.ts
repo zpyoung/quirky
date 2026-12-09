@@ -8,6 +8,8 @@ import {
   type HeadlessPairedRuntimeHost
 } from './helpers/headless-paired-runtime-host'
 import { readHostBrowserPageUrls } from './helpers/host-session-tabs'
+import { focusMaterializedRemoteBrowserPane } from './helpers/materialized-remote-browser-pane'
+import { callPairedRuntime } from './helpers/paired-client-host-session'
 import { expect, test } from './helpers/quirky-app'
 import {
   launchPairedElectronClient,
@@ -389,24 +391,19 @@ test('opens a remote pane link on the pane runtime and refuses to fall back to t
       )
       .toBe(true)
 
-    // The host opens the page on itself: this is the "remote server" whose links must stay remote.
-    const openedPane = await host.client.call<{ browserPageId: string }>(
+    // Request a server-placed page over the pairing; wait on its handle, not a rendered URL.
+    const openedPane = await callPairedRuntime<{ browserPageId: string }>(
+      page,
+      environmentId,
       'browser.tabCreate',
-      { worktree: `id:${worktreeId}`, url: fixture.paneUrl, activate: true },
-      { timeoutMs: 30_000 }
+      { worktree: worktreeSelector, url: fixture.paneUrl, activate: true }
     )
-    await expect
-      .poll(() => findMirroredPage(page, worktreeId, fixture.paneUrl), {
-        timeout: 60_000,
-        message: 'the client never mirrored the host browser page'
-      })
-      .not.toBeNull()
-    const pane = await findMirroredPage(page, worktreeId, fixture.paneUrl)
-    if (!pane) {
-      throw new Error('mirrored host browser page disappeared')
-    }
-    expect(pane.handleEnvironmentId).toBe(environmentId)
-    await focusMirroredPage(page, worktreeId, pane.pageId)
+    const pane = await focusMaterializedRemoteBrowserPane(page, {
+      environmentId,
+      remotePageId: openedPane.browserPageId,
+      worktreeId
+    })
+    await expect(page.getByTestId('remote-browser-frame').first()).toBeVisible({ timeout: 60_000 })
     const paneCountBeforeOpen = await page.getByTestId('remote-browser-pane').count()
 
     // A genuine native report is absent when the nested page consumes the right-click.
@@ -424,7 +421,7 @@ test('opens a remote pane link on the pane runtime and refuses to fall back to t
           (
             await host.client.call<{ result: string }>('browser.eval', {
               worktree: worktreeSelector,
-              page: openedPane.result.browserPageId,
+              page: openedPane.browserPageId,
               expression: `document.querySelector('iframe')?.contentDocument?.querySelector('iframe')?.contentDocument?.body?.dataset.handledContextMenu ?? ''`
             })
           ).result.result
