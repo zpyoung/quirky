@@ -4,6 +4,7 @@ import type { MarkdownDocument } from '../../../../shared/filesystem-entry-types
 import CodeBlockCopyButton from './CodeBlockCopyButton'
 import MermaidBlock from './MermaidBlock'
 import { useMermaidDiagramExpand } from './use-mermaid-diagram-expand'
+import { cn } from '@/lib/utils'
 import {
   getMarkdownDocLinkAnchor,
   parseMarkdownDocLinkHref,
@@ -62,7 +63,8 @@ export function useMarkdownPreviewComponents({
   } = foundation
   const { scrollToAnchor } = viewport
   const { getMarkdownCommentsForRange, handleAnnotatedMarkdownBlockClick } = reviewActions
-  const { renderAnnotationControls, wrapAnnotatedBlock } = annotationRenderers
+  const { activeAnnotationBlockKey, renderAnnotationControls, wrapAnnotatedBlock } =
+    annotationRenderers
   const expandMermaidDiagram = useMermaidDiagramExpand()
 
   return useMemo(() => {
@@ -217,7 +219,6 @@ export function useMarkdownPreviewComponents({
           return <li {...props}>{children}</li>
         }
         const blockKey = `li:${range.startLine}-${range.endLine}`
-        const hasReviewNotes = getMarkdownCommentsForRange(range).length > 0
         const controls = renderAnnotationControls(
           range,
           blockKey,
@@ -226,9 +227,11 @@ export function useMarkdownPreviewComponents({
         return (
           <li {...props}>
             <div
-              className={`markdown-annotation-list-block ${
-                hasReviewNotes ? 'has-review-notes' : ''
-              }`.trim()}
+              className={cn(
+                'markdown-annotation-list-block',
+                getMarkdownCommentsForRange(range).length > 0 && 'has-review-notes',
+                activeAnnotationBlockKey === blockKey && 'is-adding-note'
+              )}
               data-source-line={range.startLine}
               data-source-end-line={range.endLine}
               data-annotation-block-key={controls ? blockKey : undefined}
@@ -293,6 +296,7 @@ export function useMarkdownPreviewComponents({
   }, [
     filePath,
     activateMarkdownLink,
+    activeAnnotationBlockKey,
     expandMermaidDiagram,
     isDark,
     isMac,
