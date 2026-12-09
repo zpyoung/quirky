@@ -2,6 +2,7 @@ import { getPtyIpc } from '../../pty-host-bindings'
 import type { Store } from '../../../persistence'
 import type { QuirkyRuntimeService } from '../../../runtime/quirky-runtime'
 import { rekeyMovedPaneOwners } from '../../../runtime/moved-pane-owner-rekey'
+import { commitRelayedPaneMove } from '../../../window/terminal-pane-move-commit-fence'
 import {
   isTerminalLeafMoveRequest,
   type TerminalLeafMoveRequest,
@@ -30,10 +31,12 @@ export function installPtyLeafMoveIpcHandler(deps: {
   store?: Store
   runtime?: QuirkyRuntimeService
 }): void {
-  getPtyIpc().handle('pty:moveLeafToNewTab', async (_event, args: unknown) => {
+  getPtyIpc().handle('pty:moveLeafToNewTab', async (event, args: unknown) => {
     if (!isTerminalLeafMoveRequest(args)) {
       return { status: 'refused', reason: 'invalid_request' } satisfies TerminalLeafMoveResult
     }
-    return commitLeafMoveAndRekey(deps, args)
+    return commitRelayedPaneMove(event.sender, args.targetTabId, () =>
+      commitLeafMoveAndRekey(deps, args)
+    )
   })
 }

@@ -17,6 +17,7 @@ import type { PtyTransport, PtyTransportRecoveryState } from './pty-transport-ty
 import type { ReplayingPanesRef } from './replay-guard'
 import type { TerminalLinkActionRequester } from './terminal-link-action-request'
 import type { TerminalLinkRoutingPreferenceRequester } from './terminal-url-link-hit-testing'
+import type { DetachTerminalPaneToNewTab } from './terminal-pane-tab-detach'
 import type { SessionRestoredBannerReason } from './session-restored-banner-pane-state'
 
 export type TerminalPaneStartup = Exclude<PtyPaneStartup, null>
@@ -112,4 +113,5 @@ export type UseTerminalPaneLifecycleDeps = {
   setPaneLayoutRevision: React.Dispatch<React.SetStateAction<number>>
   resolveExternalPaneDropTarget?: PaneExternalDropResolver
   onExternalPaneDrop?: PaneExternalDropHandler
+  detachPaneToNewTab?: DetachTerminalPaneToNewTab
 }

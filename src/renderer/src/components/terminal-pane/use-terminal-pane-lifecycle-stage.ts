@@ -11,6 +11,7 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     containerRef,
     cwd,
     dispatchNotification,
+    detachPaneToNewTab,
     effectiveMacOptionAsAlt,
     handleExternalPaneDrop,
     initialLayoutRef,
@@ -133,6 +134,7 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     setPaneCount,
     setPaneLayoutRevision,
     resolveExternalPaneDropTarget,
-    onExternalPaneDrop: handleExternalPaneDrop
+    onExternalPaneDrop: handleExternalPaneDrop,
+    detachPaneToNewTab
   })
 }

@@ -4,6 +4,7 @@ import { withSelectedTabs } from '../headless-tab-group-selection'
 import type { RuntimeMobileSessionTabGroup } from '../../../shared/runtime-session-contracts'
 import { makePaneKey } from '../../../shared/stable-pane-id'
 import { isValidHostTerminalTabId } from '../../../shared/terminal-tab-id'
+import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import {
   isTerminalLeafMoveRequest,
   type TerminalLeafMoveRequest,
@@ -15,7 +16,7 @@ export type MovedPanePlacement = { targetGroupId: string; index?: number }
 
 export abstract class QuirkyRuntimeWithHeadlessPaneMoveToNewTab extends QuirkyRuntimeWithCloseHeadlessMobileTerminalTab {
   // Why: a client's pane-to-new-tab move must reach the host session or the next snapshot rebuilds
-  // the old tab. A window-owned host keeps its layout in the renderer, so only headless hosts commit.
+  // the old tab. A window-owned host keeps its layout in the renderer, so its window makes the move.
   async moveMobileSessionLeafToNewTab(
     worktreeSelector: string,
     args: { sourceTabId: string; targetTabId: string; leafId: string },
@@ -26,7 +27,16 @@ export abstract class QuirkyRuntimeWithHeadlessPaneMoveToNewTab extends QuirkyRu
     const worktreeId =
       explicitWorktreeId ?? (await this.resolveWorktreeSelector(worktreeSelector)).id
     if (this.getAvailableAuthoritativeWindow()) {
-      return { status: 'not_held' }
+      // Where main owns the layout the window's move goes back through main and cannot keep the client's tab id.
+      if (QUIRKY_LAYOUT_OWNER_IS_MAIN || !this.notifier?.movePaneToNewTab) {
+        return { status: 'not_held' }
+      }
+      if (!isValidHostTerminalTabId(args.targetTabId)) {
+        return { status: 'refused', reason: 'invalid_request' }
+      }
+      return this.notifier
+        .movePaneToNewTab({ worktreeId, ...args, ...placement })
+        .catch((): TerminalLeafMoveResult => ({ status: 'refused', reason: 'pane_unavailable' }))
     }
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
     // the client's pty id mirrors a host handle, so the host names its own live pty; an SSH

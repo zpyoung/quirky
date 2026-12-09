@@ -44,6 +44,10 @@ import type {
 } from '../../shared/runtime-types'
 import type { TerminalTabCreateReply } from '../../shared/terminal-reveal-identity'
 import type {
+  TerminalPaneMoveToNewTabReply,
+  TerminalPaneMoveToNewTabRequest
+} from '../../shared/terminal-leaf-move'
+import type {
   TerminalTabCloseRequest,
   TerminalTabCloseResponse
 } from '../../shared/terminal-tab-close'
@@ -284,6 +288,10 @@ export type UiCommandEventApi = {
   onCloseTerminal: (callback: (target: TerminalSurfaceCloseTarget) => void) => () => void
   onTerminalTabCloseRequest: (callback: (request: TerminalTabCloseRequest) => void) => () => void
   respondTerminalTabClose: (response: TerminalTabCloseResponse) => void
+  onTerminalPaneMoveToNewTabRequest?: (
+    callback: (request: TerminalPaneMoveToNewTabRequest) => void
+  ) => () => void
+  replyTerminalPaneMoveToNewTab?: (reply: TerminalPaneMoveToNewTabReply) => void
   onSleepWorktree: (callback: (data: { worktreeId: string }) => void) => () => void
   onWorktreeSleepRequest: (callback: (request: WorktreeSleepRequest) => void) => () => void
   respondWorktreeSleep: (response: WorktreeSleepResponse) => void
