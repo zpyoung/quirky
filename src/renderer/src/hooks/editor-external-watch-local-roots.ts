@@ -1,4 +1,9 @@
 import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
+import {
+  forgetLocalWatchRoot,
+  noteLocalWatchRootHeld,
+  setLocalWatchRequestFailed
+} from '@/components/editor/reload-from-disk/editor-watch-pause-store'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
 
 type WatchRootArgs = { worktreePath: string; connectionId: string | undefined }
@@ -8,6 +13,8 @@ type HeldWatchRoot = {
   consumers: number
   installed: Promise<void>
   failed: boolean
+  /** Bumped by each request and by release, so a superseded completion can't touch pause state. */
+  requestGeneration: number
 }
 
 /** Local and SSH watch roots held by this renderer, counted per physical root. */
@@ -38,19 +45,46 @@ export function acquireWatchRoot(
     args: { worktreePath: target.worktreePath, connectionId: target.connectionId },
     consumers: 1,
     installed: Promise.resolve(),
-    failed: false
+    failed: false,
+    requestGeneration: 0
   }
   roots.set(key, root)
+  if (root.args.connectionId === undefined) {
+    noteLocalWatchRootHeld(root.args.worktreePath)
+  }
   requestWatch(root, onError)
   return root.installed
 }
 
 function requestWatch(root: HeldWatchRoot, onError: (error: unknown) => void): void {
   root.failed = false
-  root.installed = window.api.fs.watchWorktree(root.args).catch((error: unknown) => {
-    root.failed = true
-    onError(error)
-  })
+  const generation = ++root.requestGeneration
+  // Only the latest request of a still-held root speaks for this renderer's pause state.
+  const isLocal = () =>
+    root.args.connectionId === undefined && root.requestGeneration === generation
+  root.installed = window.api.fs.watchWorktree(root.args).then(
+    () => {
+      // Main pushes capacity and unwatchable pauses itself; only a rejected request is ours to report.
+      if (isLocal()) {
+        setLocalWatchRequestFailed(root.args.worktreePath, false)
+      }
+    },
+    (error: unknown) => {
+      root.failed = true
+      // An unwatched local root has no auto-reload; the editor's reload control says so.
+      if (isLocal()) {
+        setLocalWatchRequestFailed(root.args.worktreePath, true)
+      }
+      onError(error)
+    }
+  )
+}
+
+function forgetHeldLocalRoot(held: HeldWatchRoot): void {
+  held.requestGeneration += 1
+  if (held.args.connectionId === undefined) {
+    forgetLocalWatchRoot(held.args.worktreePath)
+  }
 }
 
 export function releaseWatchRoot(roots: HeldWatchRoots, target: EditorExternalWatchTarget): void {
@@ -64,11 +98,13 @@ export function releaseWatchRoot(roots: HeldWatchRoots, target: EditorExternalWa
     return
   }
   roots.delete(key)
+  forgetHeldLocalRoot(held)
   void window.api.fs.unwatchWorktree(held.args)
 }
 
 export function releaseAllWatchRoots(roots: HeldWatchRoots): void {
   for (const held of roots.values()) {
+    forgetHeldLocalRoot(held)
     void window.api.fs.unwatchWorktree(held.args)
   }
   roots.clear()

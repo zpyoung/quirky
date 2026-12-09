@@ -22,6 +22,7 @@ import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
 import { scheduleLocalCapacityRetry } from './filesystem-watcher-local-capacity'
 import { installLocalWatcher } from './filesystem-watcher-local-install'
 import { isCurrentWatcherSender } from './filesystem-watcher-sender-lifetime'
+import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watcher-pause-state'
 
 // ── Subscribe / Unsubscribe ──────────────────────────────────────────
 
@@ -43,6 +44,13 @@ export async function subscribeLocalWatcher(
   const finishInstall = beginWatcherInstall(worktreePath)
   try {
     await subscribeWhileRemovalAllowed(worktreePath, sender, generation, senderSignal)
+    // Every subscribe outcome settles here; publish even for a retired sender, whose install may have carried other windows.
+    const { key, path } = getLocalWatcherRoot(worktreePath)
+    if (isCurrentWatcherSender(sender, senderSignal)) {
+      sendLocalWatchPauseTo(key, path, sender)
+    } else {
+      publishLocalWatchPause(key, path)
+    }
   } finally {
     finishInstall()
   }

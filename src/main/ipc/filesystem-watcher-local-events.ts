@@ -9,6 +9,7 @@ import type { WatchedRoot } from './filesystem-watcher-lifecycle-state'
 import { subscribeViaWatcherProcess } from './parcel-watcher-process'
 import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
+import { noteLocalWatchErrored } from './filesystem-watcher-pause-state'
 import {
   retainLocalWatcherPhysicalFailure,
   trackDetachedLocalUnsubscribe
@@ -254,7 +255,12 @@ export async function createLocalWatcher(
             void trackDetachedLocalUnsubscribe(rootKey, root)
           }
           errorCleanedUp = true
+          // Why installed only: an error during subscribe rejects the install, which owns its retry.
+          const wasInstalled = watcherLifecycleState.watchedRoots.get(rootKey) === root
           watcherLifecycleState.watchedRoots.delete(rootKey)
+          if (wasInstalled) {
+            noteLocalWatchErrored(rootKey, root.rootPath, root.listeners)
+          }
           return
         }
 

@@ -15,6 +15,7 @@ import {
   setEditorDiskBaseline,
   waitForEditorBaselineRestamp
 } from './editor-save-disk-precondition'
+import { noteEditorConflictReport } from './editor-conflict-report-count'
 
 /** Conflict state is a record field, so it reaches every view of the record. */
 export function setModelExternalMutation(
@@ -22,6 +23,9 @@ export function setModelExternalMutation(
   fileId: string,
   mutation: NonNullable<OpenFile['externalMutation']> | null
 ): void {
+  if (mutation !== null) {
+    noteEditorConflictReport(state.openFiles.find((tab) => tab.id === fileId)?.filePath)
+  }
   state.setExternalMutation(fileId, mutation)
 }
 

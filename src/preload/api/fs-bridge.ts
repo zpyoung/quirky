@@ -16,7 +16,7 @@ import type {
   AgentSessionAttachmentUploadTarget
 } from '../../shared/agent-session-attachments'
 import type { SearchResult } from '../../shared/code-search-types'
-import type { FsChangedPayload } from '../../shared/filesystem-entry-types'
+import type { FsChangedPayload, FsWatchPausedPayload } from '../../shared/filesystem-entry-types'
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult,
@@ -234,5 +234,11 @@ export const fsApi = {
       callback(payload)
     ipcRenderer.on('fs:changed', listener)
     return () => ipcRenderer.removeListener('fs:changed', listener)
+  },
+  onWatchPaused: (callback: (payload: FsWatchPausedPayload) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: FsWatchPausedPayload) =>
+      callback(payload)
+    ipcRenderer.on('fs:watchPaused', listener)
+    return () => ipcRenderer.removeListener('fs:watchPaused', listener)
   }
 } satisfies PreloadApi['fs']

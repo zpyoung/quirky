@@ -4,6 +4,7 @@ import type { SearchOptions, SearchResult } from '../../shared/code-search-types
 import type {
   DirEntry,
   FsChangedPayload,
+  FsWatchPausedPayload,
   MarkdownDocument
 } from '../../shared/filesystem-entry-types'
 import type {
@@ -218,6 +219,8 @@ export type FilesystemApi = {
     watchWorktree: (args: { worktreePath: string; connectionId?: string }) => Promise<void>
     unwatchWorktree: (args: { worktreePath: string; connectionId?: string }) => Promise<void>
     onFsChanged: (callback: (payload: FsChangedPayload) => void) => () => void
+    /** Local watch roots whose auto-reload paused or resumed; main pushes only on change. */
+    onWatchPaused: (callback: (payload: FsWatchPausedPayload) => void) => () => void
   }
   notebook: {
     listPythonEnvironments: (args: {

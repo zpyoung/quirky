@@ -11,6 +11,7 @@ import type { EditorToggleValue } from './EditorViewToggle'
 import { shouldShowEditorPanelHeader } from './editor-header'
 import { getUntitledFileRoot } from './untitled-file-rename-path'
 import { translate } from '@/i18n/i18n'
+import type { EditorReloadUi } from './reload-from-disk/editor-reload-from-disk-feedback'
 
 type EditorPanelRenderModel = ReturnType<typeof getEditorPanelRenderModel>
 
@@ -47,6 +48,7 @@ type EditorPanelShellProps = {
   onSave: (content: string) => Promise<boolean>
   onSaveForFile: (file: OpenFile, content: string) => Promise<boolean>
   onReloadContent: (file: OpenFile) => void
+  onReloadFromDisk: (ui?: EditorReloadUi) => void
   onCloseMarkdownTableOfContents: () => void
   onCloseRenameDialog: () => void
   onRenameConfirm: (newRelPath: string) => Promise<void>
@@ -86,6 +88,7 @@ export function EditorPanelShell({
   onSave,
   onSaveForFile,
   onReloadContent,
+  onReloadFromDisk,
   onCloseMarkdownTableOfContents,
   onCloseRenameDialog,
   onRenameConfirm,
@@ -125,6 +128,7 @@ export function EditorPanelShell({
           onToggleMarkdownTableOfContents={onToggleMarkdownTableOfContents}
           onToggleMarkdownFrontmatter={onToggleMarkdownFrontmatter}
           onExportMarkdownToPdf={onExportMarkdownToPdf}
+          onReloadFromDisk={onReloadFromDisk}
         />
       )}
       <Suspense fallback={<EditorLoadingFallback />}>
