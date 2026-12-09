@@ -10,6 +10,7 @@ import type { BrowserHistoryFormat } from '../foreign-sqlite-readers/browser-his
 import { readForeignBrowserHistory } from '../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { canProtectBrowserData } from './browser-data-encryption'
 import { detectInstalledBrowsers, selectBrowserProfile } from './browser-cookie-detection'
+import { discoverChromiumExtensionSources } from './browser-extension-import-sources'
 import {
   CHROMIUM_BROWSERS,
   browserRootPath,
@@ -86,7 +87,9 @@ async function historySources(family?: string): Promise<HistorySource[]> {
   return candidates
 }
 
-export async function detectBrowserDataSources(): Promise<BrowserDataImportBrowser[]> {
+export async function detectBrowserDataSources(
+  includeExtensions = false
+): Promise<BrowserDataImportBrowser[]> {
   const [cookieBrowsers, candidates] = await Promise.all([
     detectInstalledBrowsers(),
     historySources()
@@ -97,23 +100,22 @@ export async function detectBrowserDataSources(): Promise<BrowserDataImportBrows
     label: string,
     name: string,
     directory: string,
-    category: 'cookies' | 'history'
-  ): void => {
+    category?: 'cookies' | 'history'
+  ): BrowserDataImportBrowser['profiles'][number] => {
     let browser = found.get(family)
     if (!browser) {
       browser = { family, label, profiles: [] }
       found.set(family, browser)
     }
     const existing = browser.profiles.find((profile) => profile.directory === directory)
-    if (existing) {
-      existing.categories[category] = true
-    } else {
-      browser.profiles.push({
-        name,
-        directory,
-        categories: { cookies: category === 'cookies', history: category === 'history' }
-      })
+    const profile = existing ?? { name, directory, categories: { cookies: false, history: false } }
+    if (!existing) {
+      browser.profiles.push(profile)
     }
+    if (category) {
+      profile.categories[category] = true
+    }
+    return profile
   }
   const available = await Promise.all(candidates.map((source) => hasHistory(source.path)))
   for (let index = 0; index < candidates.length; index++) {
@@ -135,6 +137,11 @@ export async function detectBrowserDataSources(): Promise<BrowserDataImportBrows
       if (profile) {
         add(browser.family, browser.label, profile.name, profile.directory, 'cookies')
       }
+    }
+  }
+  if (includeExtensions) {
+    for await (const source of discoverChromiumExtensionSources()) {
+      add(source.family, source.label, source.name, source.directory).extensions = source.extensions
     }
   }
   return [...found.values()]

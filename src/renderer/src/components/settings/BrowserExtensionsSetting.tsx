@@ -28,9 +28,14 @@ import { getBrowserExtensionsSearchEntry } from './browser-extensions-search'
 type Props = {
   profiles: BrowserSessionProfile[]
   request: (input: BrowserExtensionRequest) => Promise<BrowserExtensionReply>
+  importRevision: number
 }
 
-export function BrowserExtensionsSetting({ profiles, request }: Props): React.JSX.Element {
+export function BrowserExtensionsSetting({
+  profiles,
+  request,
+  importRevision
+}: Props): React.JSX.Element {
   const [profileId, setProfileId] = useState('default')
   const profile = profiles.find(({ id }) => id === profileId) ?? profiles[0]
   const selectedProfileId = profile?.id
@@ -70,7 +75,7 @@ export function BrowserExtensionsSetting({ profiles, request }: Props): React.JS
     return () => {
       current = false
     }
-  }, [request, selectedProfileId])
+  }, [request, selectedProfileId, importRevision])
 
   const approvalToken = approval?.token
   useEffect(() => {

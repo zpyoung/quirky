@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/runtime-environments'
 import { Profiler, StrictMode, type ReactNode } from 'react'
+import type { BrowserExtensionRequest } from '../../../../shared/browser-extensions'
 import { useStore } from 'zustand'
 import { ConfirmationDialogContext } from '../confirmation-dialog-context'
 import { createTestStore, createBrowserMockApi } from '@/store/slices/browser-slice-test-harness'
@@ -285,6 +286,89 @@ it('imports history independently into the desktop history while targeting the a
     destination: { profileId: 'private' }
   })
   expect(mocks.error).toHaveBeenCalledWith('Cookies could not be read.')
+})
+
+it('reviews each explicitly selected Web Store extension and sends only the approved install', async () => {
+  const first = 'a'.repeat(32)
+  const second = 'b'.repeat(32)
+  const unselected = 'c'.repeat(32)
+  const browserImport = vi
+    .fn()
+    .mockResolvedValue({ ok: true, extensions: { ok: true, token: 'batch' } })
+  const extensionRequest = vi.fn(async (request: BrowserExtensionRequest) => {
+    if (request.kind === 'prepareImport') {
+      const isFirst = request.id === first
+      return {
+        ok: true,
+        approval: {
+          id: request.id,
+          name: isFirst ? 'Signed first' : 'Signed second',
+          version: '1.0',
+          permissions: [isFirst ? 'tabs' : 'bookmarks'],
+          hostPermissions: ['https://signed.example/*'],
+          optionalPermissions: ['history'],
+          token: isFirst ? 'first-review' : 'second-review'
+        }
+      }
+    }
+    if (request.kind === 'approveInstall') {
+      return { ok: true, entries: [{ id: second, name: 'Signed second', enabled: true }] }
+    }
+    return { ok: true }
+  })
+  Object.assign(api.browser, {
+    sessionDetectBrowserDataSources: vi.fn().mockResolvedValue([
+      {
+        family: 'chrome',
+        label: 'Google Chrome',
+        profiles: [
+          {
+            directory: 'Profile 2',
+            name: 'Work',
+            categories: { history: false, cookies: false },
+            extensions: [
+              { id: first, name: 'First from source' },
+              { id: second, name: 'Second from source' },
+              { id: unselected, name: 'Not selected' }
+            ]
+          }
+        ]
+      }
+    ]),
+    sessionImportBrowserData: browserImport,
+    extensions: extensionRequest
+  })
+  mount(<SessionSection />)
+  fireEvent.click(screen.getByRole('button', { name: 'Import Browser Data…' }))
+  const firstCheckbox = await screen.findByRole('checkbox', { name: /First from source/ })
+  expect(firstCheckbox.getAttribute('aria-checked')).toBe('false')
+  expect(screen.getByRole('button', { name: 'Import' }).hasAttribute('disabled')).toBe(true)
+  fireEvent.click(firstCheckbox)
+  fireEvent.click(screen.getByRole('checkbox', { name: /Second from source/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+  await screen.findByRole('dialog', { name: 'Install browser extension?' })
+  expect(screen.getByText('Signed first (1.0)')).toBeTruthy()
+  expect(screen.getByText('https://signed.example/*')).toBeTruthy()
+  expect(screen.getByText('history')).toBeTruthy()
+  expect(extensionRequest.mock.calls.map(([request]) => request.kind)).toEqual(['prepareImport'])
+  fireEvent.click(screen.getByRole('button', { name: 'Skip extension' }))
+  await screen.findByText('Signed second (1.0)')
+  expect(screen.getByText('bookmarks')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Install' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(browserImport).toHaveBeenCalledWith({
+    browserFamily: 'chrome',
+    browserProfile: 'Profile 2',
+    categories: { history: false, cookies: false, extensions: [first, second] },
+    destination: { profileId: 'default' }
+  })
+  expect(extensionRequest.mock.calls.map(([request]) => request)).toEqual([
+    { kind: 'prepareImport', token: 'batch', id: first },
+    { kind: 'cancelInstall', token: 'first-review' },
+    { kind: 'prepareImport', token: 'batch', id: second },
+    { kind: 'approveInstall', token: 'second-review' },
+    { kind: 'cancelImport', token: 'batch' }
+  ])
 })
 
 it('captures the selected Host and Active profile at press through delayed capture/confirmation, cancel and repeat', async () => {

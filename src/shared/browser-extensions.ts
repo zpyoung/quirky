@@ -17,6 +17,8 @@ export type BrowserExtensionEntry = BrowserExtensionPackage & {
 export type BrowserExtensionApproval = BrowserExtensionPackage & {
   id: string
   token: string
+  optionalPermissions?: string[]
+  optionalHostPermissions?: string[]
 }
 
 export type BrowserExtensionRequest =
@@ -24,12 +26,15 @@ export type BrowserExtensionRequest =
   | { kind: 'list'; profileId: string }
   | { kind: 'prepareInstall'; profileId: string; id: string }
   | { kind: 'approveInstall' | 'cancelInstall'; token: string }
+  | { kind: 'prepareImport'; token: string; id: string }
+  | { kind: 'cancelImport'; token: string }
   | { kind: 'setEnabled'; profileId: string; id: string; enabled: boolean }
   | { kind: 'remove'; profileId: string; id: string }
 
 export type BrowserExtensionReply =
   | { ok: true; entries: BrowserExtensionEntry[] }
   | { ok: true; approval: BrowserExtensionApproval }
+  | { ok: true; alreadyInstalled: true }
   | { ok: true }
   | { ok: false }
 
@@ -37,6 +42,13 @@ export const BROWSER_EXTENSIONS_CHANNEL = 'browser:extensions:request'
 
 export const CHROME_WEB_STORE_ORIGIN = 'https://chromewebstore.google.com'
 export const CHROME_EXTENSION_ID_PATTERN = /^[a-p]{32}$/
+export const MAX_BROWSER_EXTENSION_IMPORT_SELECTION = 1000
+
+export type BrowserExtensionImportCandidate = { id: string; name: string }
+
+export type BrowserExtensionImportBatchResult =
+  | { ok: true; token: string }
+  | { ok: false; reason: 'source-changed' | 'destination-unavailable' | 'unavailable' }
 
 export function parseChromeWebStoreExtensionId(input: string): string | null {
   const text = input.trim()

@@ -25,6 +25,7 @@ type BrowserSessionCookiesSectionProps = {
   onSelectHost: (hostId: ExecutionHostId) => void
   onSelectDefaultProfile: () => void
   onSelectProfile: (profileId: string) => void
+  onExtensionsInstalled?: () => void
 }
 
 export function BrowserSessionCookiesSection({
@@ -38,7 +39,8 @@ export function BrowserSessionCookiesSection({
   onAddProfile,
   onSelectHost,
   onSelectDefaultProfile,
-  onSelectProfile
+  onSelectProfile,
+  onExtensionsInstalled
 }: BrowserSessionCookiesSectionProps): React.JSX.Element {
   const activeProfile = [defaultProfile, ...nonDefaultProfiles].find(
     (profile) => profile?.id === activeProfileId
@@ -179,7 +181,7 @@ export function BrowserSessionCookiesSection({
           <p className="text-xs text-muted-foreground">
             {translate(
               'browser.dataImport.summary',
-              'Import browsing history or cookies from a local browser profile.'
+              'Import browsing history, cookies, or extensions from a local browser profile.'
             )}
           </p>
         </div>
@@ -190,6 +192,7 @@ export function BrowserSessionCookiesSection({
             selectedHost?.label ?? translate('browser.dataImport.thisComputer', 'This computer')
           }
           profileId={activeProfileId}
+          onExtensionsInstalled={onExtensionsInstalled}
           profileLabel={
             activeProfile?.label ??
             translate('auto.components.settings.BrowserPane.4399c77caa', 'Default')

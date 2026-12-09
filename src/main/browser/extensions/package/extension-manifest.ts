@@ -28,7 +28,10 @@ const localeMessage = z.object({
 })
 
 type PermissionSummary = { permissions: string[]; hostPermissions: string[] }
-export type WebStoreExtensionMetadata = { name: string; version: string } & PermissionSummary
+export type WebStoreExtensionMetadata = { name: string; version: string } & PermissionSummary & {
+    optionalPermissions: string[]
+    optionalHostPermissions: string[]
+  }
 
 function strings(value: unknown): string[] {
   return Array.isArray(value)
@@ -165,6 +168,17 @@ export async function materializeVerifiedExtension(
     await readSmallZipMember(manifestFile, MAX_METADATA_BYTES, signal),
     verified.publicKey
   )
+  const required = summarizeManifestPermissions(manifest)
+  const optional = summarizeManifestPermissions({
+    permissions: manifest.optional_permissions,
+    host_permissions: manifest.optional_host_permissions
+  })
+  if (
+    required.permissions.includes('nativeMessaging') ||
+    optional.permissions.includes('nativeMessaging')
+  ) {
+    throw new Error('Native messaging is not supported for browser extensions')
+  }
   files.delete(MANIFEST_NAME)
   const messageKey = /^__MSG_(\w+)__$/.exec(name)?.[1]?.toLowerCase()
   const locale = manifest.default_locale
@@ -217,5 +231,11 @@ export async function materializeVerifiedExtension(
     signal
   })
   signal?.throwIfAborted()
-  return { name: displayName, version, ...summarizeManifestPermissions(manifest) }
+  return {
+    name: displayName,
+    version,
+    ...required,
+    optionalPermissions: optional.permissions,
+    optionalHostPermissions: optional.hostPermissions
+  }
 }

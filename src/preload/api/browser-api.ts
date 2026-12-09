@@ -255,7 +255,8 @@ export type BrowserApi = {
   sessionImportCookies: (args: BrowserProfileCookieImportArgs) => Promise<BrowserCookieImportResult>
   sessionDetectBrowsers: () => Promise<DetectedBrowserInfo[]>
   sessionDetectBrowserDataSources: (
-    environmentId?: string
+    environmentId?: string,
+    includeExtensions?: boolean
   ) => Promise<BrowserDataImportBrowser[] | null>
   sessionImportBrowserData: (request: BrowserDataImportRequest) => Promise<BrowserDataImportResult>
   /** Null when the environment's pages are not client-hosted on this desktop. */
