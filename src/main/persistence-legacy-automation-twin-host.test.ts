@@ -8,6 +8,7 @@ import type { Repo } from '../shared/repo-types'
 import { getDefaultPersistedState } from '../shared/constants'
 import { resolveAutomationRunTarget } from './automations/run-target-resolution'
 import { AutomationService } from './automations/service'
+import { runNowSettled } from './automations/automation-run-now-settled.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -120,7 +121,7 @@ describe('legacy automation on a repo id two hosts share', () => {
     service.setWebContents({ isDestroyed: () => false, send } as never)
     service.setRendererReady()
 
-    const run = await service.runNow('legacy-1')
+    const run = await runNowSettled(service, store, 'legacy-1')
 
     expect(run.status).toBe('dispatching')
     expect(send).toHaveBeenCalledWith('automations:dispatchRequested', expect.any(Object))
