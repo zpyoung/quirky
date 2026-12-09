@@ -44,6 +44,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'accounts.selectClaude',
   'accounts.selectCodex',
   'accounts.selectCodexForTarget',
+  'accounts.selectData',
   'accounts.subscribe',
   'accounts.unsubscribe',
   // Jira credentials and issue mutations remain desktop-only.
