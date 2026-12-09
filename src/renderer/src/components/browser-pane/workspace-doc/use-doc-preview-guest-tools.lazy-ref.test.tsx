@@ -64,13 +64,14 @@ afterEach(() => {
 
 describe('useDocPreviewGuestTools annotation bridge token', () => {
   it('mints the bridge token once per mount, not once per render', () => {
+    const beforeMount = browserUuidCalls.count
     render(<Host />)
-    expect(browserUuidCalls.count).toBe(1)
+    expect(browserUuidCalls.count - beforeMount).toBe(1)
 
     for (let i = 0; i < 20; i += 1) {
       act(() => bumpRender?.())
     }
 
-    expect(browserUuidCalls.count).toBe(1)
+    expect(browserUuidCalls.count - beforeMount).toBe(1)
   })
 })

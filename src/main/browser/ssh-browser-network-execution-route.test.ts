@@ -267,7 +267,7 @@ describe('SSH browser network execution route', () => {
   })
 
   it('fails a stale system SSH socket loudly instead of closing it silently', async () => {
-    const listener = createServer((socket) => socket.end())
+    const listener = createServer((socket) => socket.destroy())
     servers.push(listener)
     await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve))
     const connection = fakeConnection(null)
@@ -300,10 +300,13 @@ describe('SSH browser network execution route', () => {
     socket.on('error', (error) => events.push(`error:${error.message}`))
     socket.on('close', () => events.push('close'))
 
-    // A bare close reaches the tunnel session as a pre-connect close, which fences the whole tunnel.
-    await vi.waitFor(() => expect(events).toContain('close'))
-    expect(events[0]).toBe('error:browser_tunnel_execution_host_stale')
-    await route.close()
+    try {
+      // A bare close would reach the tunnel session as a pre-connect close and fence the tunnel.
+      await vi.waitFor(() => expect(events).toContain('close'))
+      expect(events[0]).toBe('error:browser_tunnel_execution_host_stale')
+    } finally {
+      await route.close()
+    }
   })
 
   it('aborts system SSH startup when route authorization is revoked', async () => {

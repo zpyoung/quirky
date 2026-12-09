@@ -279,8 +279,9 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
     act(() => zoomRequests.emit({ browserPageId: 'page-a', direction: 'in' }))
 
     expect(zoomPage.mock.calls).toEqual([[{ browserPageId: 'page-a', direction: 'in' }]])
-    const indicator = await screen.findByText('125%')
-    expect(screen.getAllByRole('status')).toContain(indicator)
+    await waitFor(() =>
+      expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain('125%')
+    )
   })
 
   it('offers Proceed Anyway on a certificate failure and sends it to the local session', () => {
