@@ -182,6 +182,18 @@ import {
   AvatarRulesParams,
   AvatarSetEnabledParams
 } from './avatar-params'
+import {
+  BotsCreateParams,
+  BotsDeleteParams,
+  BotsDraftCancelParams,
+  BotsItemParams,
+  BotsItemResumeParams,
+  BotsListParams,
+  BotsMemoryUndoParams,
+  BotsSetAllPausedParams,
+  BotsSetPausedParams,
+  BotsUpdateParams
+} from './bots-params'
 import { CertificateProceed } from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
 import { BrowserIdentitySet, ProfileCreate } from './browser-identity-params'
@@ -982,6 +994,21 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatarInbox.presence': AvatarInboxPresenceParams,
   'avatarInbox.release': AvatarInboxReleaseParams,
   'avatarInbox.subscribe': AvatarInboxSubscribeParams,
+  'bots.create': BotsCreateParams,
+  'bots.delete': BotsDeleteParams,
+  'bots.draftCancel': BotsDraftCancelParams,
+  'bots.get': BotsDeleteParams,
+  'bots.homeChat': BotsDeleteParams,
+  'bots.item': BotsItemParams,
+  'bots.itemResume': BotsItemResumeParams,
+  'bots.list': BotsListParams,
+  'bots.memoryUndo': BotsMemoryUndoParams,
+  'bots.scheduleClear': BotsDeleteParams,
+  'bots.scheduleConfirm': BotsDeleteParams,
+  'bots.setAllPaused': BotsSetAllPausedParams,
+  'bots.setPaused': BotsSetPausedParams,
+  'bots.tidyNow': BotsDeleteParams,
+  'bots.update': BotsUpdateParams,
   'browser.back': BrowserTarget,
   'browser.capture.start': BrowserTarget,
   'browser.capture.stop': BrowserTarget,

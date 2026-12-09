@@ -1,0 +1,207 @@
+import { randomUUID } from 'node:crypto'
+import {
+  isTerminalAskStatus,
+  type AskAnswer
+} from '../../shared/fork-ask-question-tool/ask-answer-envelope'
+import type {
+  AskRegistryEvent,
+  AskSpec
+} from '../../shared/fork-ask-question-tool/ask-question-schema'
+import type { BotDefinition, BotItem } from '../../shared/bots/bot-types'
+import type { AskRegistry } from '../fork-ask-question-tool/ask-registry'
+import type { BotRuntime } from './bot-runtime'
+import type { BotAskPort } from './bot-verb-runner'
+
+export const BOT_ASK_REQUEST_ID_PREFIX = 'bot-ask:'
+const ASK_KEY_PREFIX = 'ask:'
+const ITEM_ASKS_KEY_PREFIX = 'item-asks:'
+const QUESTION_ID = 'answer'
+
+type AskReason = 'cap' | 'question' | 'expired'
+type PendingAsk = { botId: string; itemId: string; reason: AskReason }
+
+export type BotAskRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'onAskChanged' | 'cancel'>
+
+function answerText(answer: AskAnswer | undefined): string | null {
+  if (answer === undefined) {
+    return null
+  }
+  if ('values' in answer) {
+    return answer.values.join(', ')
+  }
+  return String(answer.value)
+}
+
+function isPendingAsk(value: unknown): value is PendingAsk {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof Reflect.get(value, 'botId') === 'string' &&
+    typeof Reflect.get(value, 'itemId') === 'string' &&
+    ['cap', 'question', 'expired'].includes(String(Reflect.get(value, 'reason')))
+  )
+}
+
+/**
+ * A bot's questions through Quirky's ask registry. A registered ask is offered to the avatar's
+ * inbox like any agent's ask, so the avatar settles it under a rule or batches it to you, and it
+ * goes straight to Needs you when the avatar is off. The answer, from any device, comes back to the
+ * chat that asked.
+ */
+export class BotAsks implements BotAskPort {
+  private stop: (() => void) | null = null
+
+  constructor(
+    private readonly runtime: BotRuntime,
+    private readonly registry: () => BotAskRegistry,
+    private readonly warn: (message: string, fields?: Record<string, unknown>) => void
+  ) {}
+
+  start(): void {
+    this.stop ??= this.registry().onAskChanged((event) => this.onEvent(event))
+  }
+
+  dispose(): void {
+    this.stop?.()
+    this.stop = null
+  }
+
+  async ask(input: {
+    bot: BotDefinition
+    item: BotItem
+    question: string
+    options: string[]
+    reason: AskReason
+  }): Promise<{ askId: string }> {
+    const header = `${input.bot.name} · Item ${input.item.number}`
+    const spec: AskSpec = {
+      questions: [
+        input.options.length > 0
+          ? {
+              id: QUESTION_ID,
+              type: 'select',
+              header,
+              question: input.question,
+              required: true,
+              options: input.options.map((option) => ({ value: option, label: option }))
+            }
+          : {
+              id: QUESTION_ID,
+              type: 'text',
+              header,
+              question: input.question,
+              required: true,
+              multiline: true
+            }
+      ]
+    }
+    const { askId } = await this.registry().register(
+      spec,
+      { paneKey: null, worktreeId: null },
+      { requestId: `${BOT_ASK_REQUEST_ID_PREFIX}${input.item.id}:${randomUUID()}` }
+    )
+    const pending: PendingAsk = { botId: input.bot.id, itemId: input.item.id, reason: input.reason }
+    const { store } = this.runtime
+    store.setSetting(`${ASK_KEY_PREFIX}${askId}`, pending)
+    store.setSetting(`${ITEM_ASKS_KEY_PREFIX}${input.item.id}`, [
+      ...this.openAsks(input.item.id),
+      askId
+    ])
+    return { askId }
+  }
+
+  /** The ask ids still open for an item. */
+  openAsks(itemId: string): string[] {
+    const ids = this.runtime.store.getSetting(`${ITEM_ASKS_KEY_PREFIX}${itemId}`)
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []
+  }
+
+  /** Withdraws an item's open asks, so a closed or deleted item leaves Needs you and the avatar's inbox. */
+  cancelForItem(itemId: string): void {
+    const { store } = this.runtime
+    for (const askId of this.openAsks(itemId)) {
+      store.setSetting(`${ASK_KEY_PREFIX}${askId}`, null)
+      try {
+        this.registry().cancel(askId, 'agent')
+      } catch (error) {
+        this.warn('a bot question could not be withdrawn', {
+          askId,
+          error: error instanceof Error ? error.message : String(error)
+        })
+      }
+    }
+    store.setSetting(`${ITEM_ASKS_KEY_PREFIX}${itemId}`, [])
+  }
+
+  private forget(askId: string, itemId: string): void {
+    const { store } = this.runtime
+    store.setSetting(`${ASK_KEY_PREFIX}${askId}`, null)
+    store.setSetting(
+      `${ITEM_ASKS_KEY_PREFIX}${itemId}`,
+      this.openAsks(itemId).filter((id) => id !== askId)
+    )
+  }
+
+  private onEvent(event: AskRegistryEvent): void {
+    if (!isTerminalAskStatus(event.status)) {
+      return
+    }
+    const pending = this.runtime.store.getSetting(`${ASK_KEY_PREFIX}${event.askId}`)
+    if (!isPendingAsk(pending)) {
+      return
+    }
+    this.forget(event.askId, pending.itemId)
+    void this.answered(event.askId, pending).catch((error: unknown) =>
+      this.warn('a bot answer could not be delivered', {
+        askId: event.askId,
+        error: error instanceof Error ? error.message : String(error)
+      })
+    )
+  }
+
+  /**
+   * Applies an answer only while it still means something: the bot exists and the item is still
+   * open and needing you, the status the ask set. A late answer to a closed or deleted item does
+   * nothing.
+   */
+  private async answered(askId: string, pending: PendingAsk): Promise<void> {
+    const envelope = await this.registry().waitChunk(askId, 0, new AbortController().signal)
+    const { store } = this.runtime
+    const bot = store.getBot(pending.botId)
+    const item = store.getItem(pending.itemId)
+    if (
+      bot === null ||
+      bot.deletedAt !== null ||
+      item === null ||
+      item.botId !== bot.id ||
+      item.status !== 'needs-you'
+    ) {
+      return
+    }
+    const answer =
+      envelope.status === 'answered' || envelope.status === 'partial'
+        ? answerText(envelope.answers[QUESTION_ID])
+        : null
+    if (answer === null) {
+      store.addActivity(item.id, 'note', `Question ${envelope.status.replace('_', ' ')}`)
+      return
+    }
+    store.addActivity(item.id, 'answered', answer)
+    if (pending.reason === 'cap') {
+      await (answer === 'Resume'
+        ? this.runtime.resumeAndWake(item.id)
+        : this.runtime.cancelItem(item.id, 'Canceled at its cap'))
+      return
+    }
+    store.saveItem({ ...item, status: 'working', question: null, updatedAt: Date.now() })
+    await this.runtime.deliver({
+      botId: item.botId,
+      kind: 'home',
+      title: item.title,
+      askedBy: 'owner',
+      itemId: item.id,
+      ...(item.chatId === null ? {} : { chatId: item.chatId }),
+      text: `[Quirky: your owner answered your question on item ${item.id} (#${item.number}).]\n${answer}`
+    })
+  }
+}

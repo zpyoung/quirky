@@ -23,10 +23,17 @@ function patternNarrows(current: ActionRulePattern | undefined, next: ActionRule
   )
 }
 
-/** True when `next` covers the same ground as `current` or less. */
+/**
+ * True when `next` covers the same ground as `current` or less. A bot scope sits beside the
+ * workspace scopes rather than inside them, so a rule moves into or out of one only unchanged; an
+ * older client that reads a bot rule as some other scope can't rewrite it.
+ */
 export function scopeNarrowsOrEquals(current: RuleScope, next: RuleScope): boolean {
   if (next.kind === current.kind) {
     return next.id === current.id
+  }
+  if (next.kind === 'bot' || current.kind === 'bot') {
+    return false
   }
   return scopeSpecificity(next) > scopeSpecificity(current)
 }
