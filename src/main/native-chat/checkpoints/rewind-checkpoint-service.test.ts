@@ -254,6 +254,48 @@ describe('RewindCheckpointService', () => {
     expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('active-edit\n')
   })
 
+  it('undoes a file rewind once, untracked files included, and refuses once HEAD has moved', async () => {
+    const repo = await createRepo()
+    const { storage } = await createSqliteStorage()
+    const service = new RewindCheckpointService(storage, silentLogger)
+    await service.captureTurnBaseline({
+      sessionId: 'sess-undo',
+      itemId: 'quirky:send:u1',
+      cwd: repo
+    })
+    // Edits since the turn that are not the agent's: a manual edit and a new untracked file.
+    await writeFile(path.join(repo, 'tracked.txt'), 'manual-edit\n', 'utf8')
+    await writeFile(path.join(repo, 'manual.txt'), 'mine\n', 'utf8')
+
+    const rewind = { sessionId: 'sess-undo', itemId: 'quirky:send:u1', isWorkspaceBusy: notBusy }
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'op-undo' })).toEqual({
+      ok: true
+    })
+    expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('v1\n')
+    expect(await fileExists(path.join(repo, 'manual.txt'))).toBe(false)
+
+    const undo = { sessionId: 'sess-undo', isWorkspaceBusy: notBusy }
+    expect(await service.undoRewindFiles(undo)).toEqual({ ok: true })
+    expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('manual-edit\n')
+    expect(await readFile(path.join(repo, 'manual.txt'), 'utf8')).toBe('mine\n')
+    expect(await service.undoRewindFiles(undo)).toEqual({
+      ok: false,
+      reason: 'checkpoint-unavailable'
+    })
+
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'agent commit'])
+    expect(await service.checkRewindCheckpoint(rewind)).toEqual({
+      canRestoreFiles: false,
+      reason: 'head-moved'
+    })
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'op-moved' })).toEqual({
+      ok: false,
+      reason: 'head-moved'
+    })
+    expect(await readFile(path.join(repo, 'manual.txt'), 'utf8')).toBe('mine\n')
+  })
+
   it('resolves provider_item_id aliases, prunes rewound checkpoints, and sweeps all session refs on delete', async () => {
     const repo = await createRepo()
     // the provider item ids each message took, as the chat's journal reports them

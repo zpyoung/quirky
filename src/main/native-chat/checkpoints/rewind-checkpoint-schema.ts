@@ -6,6 +6,18 @@ export type RewindCheckpointStatus =
   | 'stale'
   | 'deleting'
 
+const REWIND_UNDO_ITEM_PREFIX = 'rewind-undo:'
+
+/** The row of the snapshot a file rewind takes of the workspace just before restoring, so the
+ *  rewind can be undone. A chat keeps only its latest one, outside the per-turn budget. */
+export function rewindUndoItemId(rewindOperationId: string): string {
+  return `${REWIND_UNDO_ITEM_PREFIX}${rewindOperationId}`
+}
+
+export function isRewindUndoItemId(itemId: string): boolean {
+  return itemId.startsWith(REWIND_UNDO_ITEM_PREFIX)
+}
+
 export type RewindCheckpointRow = {
   sessionId: string
   itemId: string

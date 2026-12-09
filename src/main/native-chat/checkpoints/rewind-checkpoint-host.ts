@@ -1,9 +1,7 @@
 import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
-import type {
-  AgentSessionRewindCheckpointAvailability,
-  AgentSessionRewindReason
-} from '../../../shared/agent-session-rewind'
+import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session-rewind'
+import { isRewindUndoItemId } from './rewind-checkpoint-schema'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
@@ -21,31 +19,33 @@ import {
   type WorkspaceScope
 } from './rewind-checkpoint-workspace-scope'
 
+// Long enough for any dispatch to open its turn, after which current work reports the send.
+const IN_FLIGHT_SEND_TTL_MS = 120_000
+
 export type StructuredAgentSessionRewindCheckpoints = {
+  /** Resolves with a release the caller runs once its send has reached the agent or failed; until
+   *  then a file restore of an overlapping workspace counts the send as busy work. */
   captureTurnBaseline: (
     sessionId: string,
     clientMessageId: string,
     signal?: AbortSignal,
     skipSnapshot?: boolean
-  ) => Promise<void>
+  ) => Promise<() => void>
   checkRewindCheckpoint: (
     sessionId: string,
     itemId: string,
     signal?: AbortSignal
   ) => Promise<AgentSessionRewindCheckpointAvailability>
-  preflightRestoreForRewind: (
-    sessionId: string,
-    itemId: string
-  ) => Promise<AgentSessionRewindReason | null>
   restoreForRewind: (
     sessionId: string,
     itemId: string,
     operationId: string
   ) => Promise<RewindFileRestoreOutcome>
+  undoRewindFiles: (sessionId: string) => Promise<RewindFileRestoreOutcome>
   pruneAfterRewind: (sessionId: string, removedItemIds: readonly string[]) => Promise<void>
-  /** Drops the checkpoints of the messages a rewind removed: its target and every later one. A
-   *  target whose files failed to restore keeps its checkpoint so the rewind can be retried. */
-  pruneRewound: (sessionId: string, targetItemId: string, keepTarget: boolean) => Promise<void>
+  /** Drops the checkpoints of the messages a rewind removed: its target and every later one. The
+   *  undo snapshot stays. */
+  pruneRewound: (sessionId: string, targetItemId: string) => Promise<void>
   deleteSessionCheckpoints: (sessionId: string) => Promise<void>
 }
 
@@ -61,6 +61,27 @@ export function createStructuredAgentSessionRewindCheckpoints(
   }
 ): StructuredAgentSessionRewindCheckpoints {
   let service: RewindCheckpointService | null = null
+  const inFlightSends = new Map<string, number>()
+  const holdSend = (sessionId: string): (() => void) => {
+    inFlightSends.set(sessionId, (inFlightSends.get(sessionId) ?? 0) + 1)
+    let held = true
+    const release = () => {
+      if (!held) {
+        return
+      }
+      held = false
+      clearTimeout(timer)
+      const left = (inFlightSends.get(sessionId) ?? 1) - 1
+      if (left > 0) {
+        inFlightSends.set(sessionId, left)
+      } else {
+        inFlightSends.delete(sessionId)
+      }
+    }
+    const timer = setTimeout(release, IN_FLIGHT_SEND_TTL_MS)
+    timer.unref?.()
+    return release
+  }
   const getService = (): RewindCheckpointService => {
     if (!service) {
       const { deps, sessions } = readHost()
@@ -127,7 +148,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
     const targetRecord = deps.store.getRecord(excludingSessionId)
     const targetWorkspaceId = targetRecord?.location.workspaceId
     let targetScope: WorkspaceScope | null = null
-    const candidateSessionIds = new Set<string>(sessions.keys())
+    const candidateSessionIds = new Set<string>([...sessions.keys(), ...inFlightSends.keys()])
     for (const otherId of candidateSessionIds) {
       if (signal?.aborted) {
         return false
@@ -160,6 +181,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
         continue
       }
       const active =
+        inFlightSends.has(otherId) ||
         (runtimeState.startFlights?.has(otherId) ?? false) ||
         (conversationDelivery?.loop.isRunning(otherId) ?? false) ||
         clientDelivery.childWorkOpen(otherId) ||
@@ -171,53 +193,71 @@ export function createStructuredAgentSessionRewindCheckpoints(
         return true
       }
     }
-    return false
+    // A terminal agent edits the same files as the chat it shares a workspace with.
+    return targetWorkspaceId !== undefined && !signal?.aborted
+      ? ((await deps.hasWorkingTerminalAgent?.(targetWorkspaceId).catch(() => false)) ?? false)
+      : false
+  }
+
+  const captureTurnBaseline = async (
+    sessionId: string,
+    clientMessageId: string,
+    signal: AbortSignal | undefined,
+    skipSnapshot: boolean | undefined
+  ): Promise<void> => {
+    const { deps } = readHost()
+    const record = deps.store.getRecord(sessionId)
+    const shouldCapture =
+      skipSnapshot !== true &&
+      Boolean(record && deps.agents.registration(record.provider)?.definition.capabilities.rewind)
+    const workspaceId = record?.location.workspaceId
+    if (!shouldCapture) {
+      if (service?.hasActiveRestore(sessionId)) {
+        const dir = await resolveSessionDirectory(sessionId, signal, true)
+        if (signal?.aborted) {
+          return
+        }
+        await service.waitForWorkspaceRestore(dir?.cwd ?? null, signal, sessionId, workspaceId)
+      }
+      return
+    }
+    const dir = await resolveSessionDirectory(
+      sessionId,
+      signal,
+      Boolean(service?.hasActiveRestore(sessionId))
+    )
+    if (signal?.aborted) {
+      return
+    }
+    if (!dir) {
+      if (service?.hasActiveRestore(sessionId) && workspaceId !== undefined) {
+        await service.waitForWorkspaceRestore(null, signal, sessionId, workspaceId)
+      }
+      return
+    }
+    await getService().captureTurnBaseline({
+      sessionId,
+      itemId: agentJournalSubmissionKey(clientMessageId),
+      cwd: dir.cwd,
+      ...(workspaceId !== undefined ? { workspaceId } : {}),
+      signal
+    })
   }
 
   return {
     captureTurnBaseline: async (sessionId, clientMessageId, signal, skipSnapshot) => {
-      const { deps } = readHost()
-      const record = deps.store.getRecord(sessionId)
-      const shouldCapture =
-        skipSnapshot !== true &&
-        Boolean(record && deps.agents.registration(record.provider)?.definition.capabilities.rewind)
-      const workspaceId = record?.location.workspaceId
-      if (!shouldCapture) {
-        if (service?.hasActiveRestore(sessionId)) {
-          const dir = await resolveSessionDirectory(sessionId, signal, true)
-          if (signal?.aborted) {
-            return
-          }
-          await service.waitForWorkspaceRestore(dir?.cwd ?? null, signal, sessionId, workspaceId)
-        }
-        return
+      // Held before the fence wait, so no restore can start between the wait and the dispatch.
+      const release = holdSend(sessionId)
+      try {
+        await captureTurnBaseline(sessionId, clientMessageId, signal, skipSnapshot)
+      } catch (error) {
+        release()
+        throw error
       }
-      const dir = await resolveSessionDirectory(
-        sessionId,
-        signal,
-        Boolean(service?.hasActiveRestore(sessionId))
-      )
-      if (signal?.aborted) {
-        return
-      }
-      if (!dir) {
-        if (service?.hasActiveRestore(sessionId) && workspaceId !== undefined) {
-          await service.waitForWorkspaceRestore(null, signal, sessionId, workspaceId)
-        }
-        return
-      }
-      await getService().captureTurnBaseline({
-        sessionId,
-        itemId: agentJournalSubmissionKey(clientMessageId),
-        cwd: dir.cwd,
-        ...(workspaceId !== undefined ? { workspaceId } : {}),
-        signal
-      })
+      return release
     },
     checkRewindCheckpoint: (sessionId, itemId, signal) =>
       getService().checkRewindCheckpoint({ sessionId, itemId, isWorkspaceBusy, signal }),
-    preflightRestoreForRewind: (sessionId, itemId) =>
-      getService().preflightRestoreForRewind({ sessionId, itemId, isWorkspaceBusy }),
     restoreForRewind: (sessionId, itemId, operationId) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
       return getService().restoreForRewind({
@@ -228,17 +268,24 @@ export function createStructuredAgentSessionRewindCheckpoints(
         isWorkspaceBusy
       })
     },
+    undoRewindFiles: (sessionId) => {
+      const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
+      return getService().undoRewindFiles({
+        sessionId,
+        ...(workspaceId !== undefined ? { workspaceId } : {}),
+        isWorkspaceBusy
+      })
+    },
     pruneAfterRewind: (sessionId, removedItemIds) =>
       getService().pruneAfterRewind(sessionId, removedItemIds),
-    pruneRewound: async (sessionId, targetItemId, keepTarget) => {
+    pruneRewound: async (sessionId, targetItemId) => {
       const storage = getService().storage
       const target = await storage.read({ kind: 'lookup', sessionId, itemId: targetItemId })
       if (!target) {
         return
       }
       const rewound = (await storage.read({ kind: 'list-session', sessionId }))
-        .filter((row) => row.capturedAt >= target.capturedAt)
-        .filter((row) => !(keepTarget && row.itemId === target.itemId))
+        .filter((row) => row.capturedAt >= target.capturedAt && !isRewindUndoItemId(row.itemId))
         .map((row) => row.itemId)
       if (rewound.length > 0) {
         await getService().pruneAfterRewind(sessionId, rewound)

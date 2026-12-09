@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type {
   AgentSessionRewindCheckpointUnavailableReason,
-  AgentSessionRewindReason
+  AgentSessionRewindFilesOutcome
 } from '../../../shared/agent-session-rewind'
 import { GitCommandTimeoutError } from '../../../shared/git-command-timeout'
 import { CHECKPOINT_REFS_PREFIX } from './git-checkpoint-env'
@@ -35,9 +35,7 @@ export type RewindCheckpointWorkspaceBusyCheck = (
   signal?: AbortSignal
 ) => Promise<boolean>
 
-export type RewindFileRestoreOutcome =
-  | { ok: true }
-  | { ok: false; reason: AgentSessionRewindReason; rollbackIncomplete?: boolean }
+export type RewindFileRestoreOutcome = AgentSessionRewindFilesOutcome
 
 function scopeHash(sessionId: string): string {
   return createHash('sha256').update(sessionId).digest('hex').slice(0, 24)

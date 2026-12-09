@@ -96,6 +96,7 @@ import {
   SendParams,
   SleepWorkspaceParams,
   SubscribeParams,
+  UndoRewindFilesParams,
   UnsubscribeParams
 } from './structured-agent-session-schemas'
 import { sendStructuredAgentSessionForClient } from './structured-agent-session-send-compatibility'
@@ -131,6 +132,18 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
         params.sessionId,
         params.itemId,
         ctx.signal
+      )
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.undoRewindFiles',
+    permission: 'workspace',
+    params: UndoRewindFilesParams,
+    handler: async (params, ctx) => {
+      requireStructuredCapability(ctx)
+      await ensureHostInstalled(ctx)
+      return requireSessionHost(ctx, params.sessionId).rewindCheckpoints.undoRewindFiles(
+        params.sessionId
       )
     }
   }),

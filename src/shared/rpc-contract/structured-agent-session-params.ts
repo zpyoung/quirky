@@ -451,3 +451,5 @@ export const RewindCheckpointParams = z
     itemId: Identifier('Invalid item id', 4096)
   })
   .strict()
+
+export const UndoRewindFilesParams = z.object({ sessionId: SessionId }).strict()

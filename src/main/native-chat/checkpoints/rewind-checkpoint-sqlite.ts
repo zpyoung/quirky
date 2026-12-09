@@ -1,11 +1,12 @@
 import type Database from '../../sqlite/sync-database'
-import type {
-  RewindCheckpointEffect,
-  RewindCheckpointEffectValues,
-  RewindCheckpointRead,
-  RewindCheckpointReadValues,
-  RewindCheckpointRow,
-  RewindCheckpointStatus
+import {
+  isRewindUndoItemId,
+  type RewindCheckpointEffect,
+  type RewindCheckpointEffectValues,
+  type RewindCheckpointRead,
+  type RewindCheckpointReadValues,
+  type RewindCheckpointRow,
+  type RewindCheckpointStatus
 } from './rewind-checkpoint-schema'
 
 export type { RewindCheckpointRead }
@@ -145,17 +146,19 @@ function listExcessRows(
   const rows = listSessionRows(db, sessionId)
   const excess = new Map<string, RewindCheckpointRow>()
   let readySeen = 0
-  rows.forEach((row, index) => {
-    if (row.status === 'ready') {
-      readySeen += 1
-      if (readySeen > maxReady) {
+  rows
+    .filter((row) => !isRewindUndoItemId(row.itemId))
+    .forEach((row, index) => {
+      if (row.status === 'ready') {
+        readySeen += 1
+        if (readySeen > maxReady) {
+          excess.set(row.itemId, row)
+        }
+      }
+      if (index >= maxTotal) {
         excess.set(row.itemId, row)
       }
-    }
-    if (index >= maxTotal) {
-      excess.set(row.itemId, row)
-    }
-  })
+    })
   return [...excess.values()]
 }
 

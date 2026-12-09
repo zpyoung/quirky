@@ -234,6 +234,8 @@ export function paramsFor(method: string): unknown {
     }
     case 'agentSession.rewindCheckpoint':
       return { sessionId: SESSION, itemId: 'item-1' }
+    case 'agentSession.undoRewindFiles':
+      return { sessionId: SESSION }
     case 'agentSession.cancel':
       return {
         envelope: envelope({ method: 'agentSession.cancel', fields: { turnId: 'turn-1' }, fence }),

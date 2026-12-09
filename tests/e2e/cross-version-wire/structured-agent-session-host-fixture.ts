@@ -82,6 +82,7 @@ export function structuredHostStub(
       canRestoreFiles: false,
       reason: 'no-checkpoint'
     })),
+    undoRewindFiles: vi.fn(async () => ({ ok: false, reason: 'checkpoint-unavailable' })),
     close: vi.fn(async () => undefined),
     sleepWorkspace: vi.fn(async () => ({ stoppedSessionIds: [] })),
     revealSession: vi.fn(async () => ({
@@ -152,7 +153,10 @@ export function installableHost(
       readSpec: hostCalls.brainstormReadSpec,
       readDraft: hostCalls.brainstormReadDraft
     },
-    rewindCheckpoints: { checkRewindCheckpoint: hostCalls.checkRewindCheckpoint },
+    rewindCheckpoints: {
+      checkRewindCheckpoint: hostCalls.checkRewindCheckpoint,
+      undoRewindFiles: hostCalls.undoRewindFiles
+    },
     restartResume: {
       list: hostCalls.restartResumableList,
       listFailures: hostCalls.restartResumableFailures,

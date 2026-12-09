@@ -46,10 +46,9 @@ import {
 } from './structured-rewind-segments'
 import { rewindInDoubt, sendPreparation } from './structured-agent-session-send-preparation'
 import {
-  finalizeStructuredRewindFiles,
-  persistRefusedStructuredRewind,
-  restoreFreshSegmentRewindFiles,
-  structuredRewindFilesRefusal
+  pruneStructuredRewoundCheckpoints,
+  restoreStructuredRewindFilesFirst,
+  settleStructuredRewindProvider
 } from './structured-rewind-files'
 import type { AgentSessionTurnContext } from './structured-agent-session-turns'
 
@@ -165,9 +164,9 @@ async function rewindOnLiveSegment(
           if (!cut) {
             return rewindRefusal('invalid-target')
           }
-          const filesRefusal = await structuredRewindFilesRefusal(context, sessionId, params)
-          if (filesRefusal) {
-            return rewindRefusal(filesRefusal)
+          const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
+          if (!restored.ok) {
+            return rewindRefusal(restored.reason)
           }
           const fork =
             'beforeMessage' in cut
@@ -178,6 +177,7 @@ async function rewindOnLiveSegment(
                 })
               : undefined
           if (fork && !fork.ok) {
+            await restored.undo()
             return rewindRefusal(fork.reason)
           }
           const contextFloor = ctx.journal.context.floor()
@@ -188,6 +188,7 @@ async function rewindOnLiveSegment(
             providerItemId: providerItemIdOf(ctx.journal, params.itemId),
             expectedEpoch: params.expectedEpoch,
             ...(params.restoreFiles ? { restoreFiles: true } : {}),
+            ...restored.files,
             phase: 'prepared',
             ...(fork?.ok ? { providerFork: fork.fork } : {}),
             ...(contextFloor && record.providerContextBoundary
@@ -208,14 +209,16 @@ async function rewindOnLiveSegment(
                 })
               : await stopForFork(context, sessionId)
           const fence = store.getRecord(sessionId)!.lease.runtimeFence
-          if (!provider.ok) {
-            const reason = provider.reason
-            if (reason !== 'outcome-unknown') {
-              await persistRefusedStructuredRewind(context, sessionId, fence, prepared, reason)
-            }
-            return rewindRefusal(reason)
+          const providerRefusal = await settleStructuredRewindProvider(
+            context,
+            sessionId,
+            fence,
+            prepared,
+            provider
+          )
+          if (providerRefusal) {
+            return rewindRefusal(providerRefusal)
           }
-          const files = await finalizeStructuredRewindFiles(context, sessionId, fence, prepared)
           const journal = context.sessions.get(sessionId)!.journal
           await attachContext.runtimeState.flushEventSink(sessionId)
           await recoverStructuredRewind(
@@ -241,7 +244,7 @@ async function rewindOnLiveSegment(
               itemId: params.itemId,
               epoch: journal.cursor().epoch,
               ...(contextFloor ? { sequence: journal.cursor().sequence } : {}),
-              ...files
+              ...restored.files
             }
           }
         }
@@ -491,29 +494,30 @@ async function rewindIntoFreshSegment(
           if (!kept) {
             return rewindRefusal('invalid-target')
           }
-          const filesRefusal = await structuredRewindFilesRefusal(context, sessionId, params)
-          if (filesRefusal) {
-            return rewindRefusal(filesRefusal)
+          const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
+          if (!restored.ok) {
+            return rewindRefusal(restored.reason)
           }
-          const cursor = await ctx.journal.replaceEpochItems(
-            'handle_forked',
-            ctx.fence,
-            kept,
-            (replaced) => {
+          const { files } = restored
+          const cursor = await ctx.journal
+            .replaceEpochItems('handle_forked', ctx.fence, kept, (replaced) => {
               completionReceipt = store.operationOutcomeReceipt({
                 callerKey: caller.callerKey,
                 operationId: clientOperationId,
                 outcome: {
                   status: 'succeeded',
                   sessionId,
-                  rewind: { itemId: params.itemId, epoch: replaced.epoch }
+                  rewind: { itemId: params.itemId, epoch: replaced.epoch, ...files }
                 }
               })
               return ctx.operationReceipt!
-            }
-          )
+            })
+            .catch(async (error: unknown) => {
+              await restored.undo()
+              throw error
+            })
           context.publish(sessionId, ctx.journal)
-          const files = await restoreFreshSegmentRewindFiles(context, sessionId, params)
+          await pruneStructuredRewoundCheckpoints(context, sessionId, params.itemId)
           return { ok: true, value: { itemId: params.itemId, epoch: cursor.epoch, ...files } }
         }
       }

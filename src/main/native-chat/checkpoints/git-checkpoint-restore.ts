@@ -13,7 +13,7 @@ import {
   preseedSubmoduleRestoreContexts,
   type SeededRestoreContext
 } from './git-checkpoint-restore-context'
-import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
+import { resolveCheckpointCommit, resolveHeadCommit } from './git-checkpoint-repo-probe'
 import { preflightCleanAndSeedLiveLfs, runRestoreCleanPasses } from './git-checkpoint-restore-clean'
 import {
   preflightRestoreTargets,
@@ -28,6 +28,19 @@ export async function hasGitCheckpointRef(
   checkpointRef: string
 ): Promise<boolean> {
   return (await resolveCheckpointCommit(target, checkpointRef)) !== null
+}
+
+/** Whether HEAD is no longer the commit the checkpoint was taken on (its first parent, or none for
+ *  an unborn HEAD): restoring then would revert the worktree under a newer HEAD and index. */
+export async function hasHeadMovedSinceCheckpoint(
+  target: CheckpointGitTarget,
+  checkpointRef: string
+): Promise<boolean> {
+  const [head, base] = await Promise.all([
+    resolveHeadCommit(target),
+    resolveCheckpointCommit(target, `${checkpointRef}^1`)
+  ])
+  return head !== base
 }
 
 export type RestoreGitCheckpointOptions = {

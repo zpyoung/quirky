@@ -720,6 +720,7 @@ import {
   SleepWorkspaceParams,
   SubscribeParams,
   SubscribeTurnCompletionsParams,
+  UndoRewindFilesParams,
   UnsubscribeParams
 } from './structured-agent-session-params'
 import {
@@ -928,6 +929,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
   'agentSession.switchHarness': AgentSessionSwitchHarnessParams,
   'agentSession.turnDiff': AgentSessionTurnDiffParams,
+  'agentSession.undoRewindFiles': UndoRewindFilesParams,
   'agentSession.unsubscribe': UnsubscribeParams,
   'agentSession.view.close': AgentSessionViewCloseParams,
   'agentSession.view.get': AgentSessionViewGetParams,

@@ -100,7 +100,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     clientMessageId: string,
     signal?: AbortSignal,
     skipSnapshot?: boolean
-  ) => Promise<void>
+  ) => Promise<(() => void) | void>
 }
 
 type Prepared =

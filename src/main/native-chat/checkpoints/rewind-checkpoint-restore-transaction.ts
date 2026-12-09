@@ -5,7 +5,11 @@ import type { StructuredAgentSessionLogger } from '../agent-session-wire/structu
 import { isGitIndexLockedError, type CheckpointGitTarget } from './git-checkpoint-env'
 import { resolveLocalGitCommonDir } from './git-checkpoint-repo-probe'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
-import { hasGitCheckpointRef, restoreGitCheckpoint } from './git-checkpoint-restore'
+import {
+  hasGitCheckpointRef,
+  hasHeadMovedSinceCheckpoint,
+  restoreGitCheckpoint
+} from './git-checkpoint-restore'
 import {
   RESTORE_MUTATION_TIMEOUT_MS,
   type RewindCheckpointWorkspaceBusyCheck,
@@ -35,7 +39,8 @@ async function resolveSameDeviceBackupRoot(row: RewindCheckpointRow): Promise<st
   return candidates[0] ?? tmpdir()
 }
 
-/** Restore `row` using a scratch index and a raw byte-for-byte rollback backup (never touching `.git/index`). */
+/** Restore `row` using a scratch index and a raw byte-for-byte rollback backup (never touching
+ *  `.git/index`). `captureUndo` snapshots the workspace first; a failed snapshot refuses. */
 export async function executeRewindCheckpointRestore(input: {
   sessionId: string
   itemId: string
@@ -43,6 +48,7 @@ export async function executeRewindCheckpointRestore(input: {
   row: RewindCheckpointRow
   isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
   logger: StructuredAgentSessionLogger
+  captureUndo?: () => Promise<boolean>
 }): Promise<RewindFileRestoreOutcome> {
   const { row, logger } = input
   if (await input.isWorkspaceBusy(row.cwd, input.sessionId)) {
@@ -54,6 +60,13 @@ export async function executeRewindCheckpointRestore(input: {
   }
   if (!(await hasGitCheckpointRef(target, row.checkpointRef).catch(() => false))) {
     return { ok: false, reason: 'checkpoint-unavailable' }
+  }
+  const headMoved = await hasHeadMovedSinceCheckpoint(target, row.checkpointRef).catch(() => null)
+  if (headMoved !== false) {
+    return { ok: false, reason: headMoved ? 'head-moved' : 'checkpoint-unavailable' }
+  }
+  if (input.captureUndo && !(await input.captureUndo())) {
+    return { ok: false, reason: 'undo-unavailable' }
   }
   const backupRoot = await resolveSameDeviceBackupRoot(row)
   let backup: RawWorkspaceBackup | null = null
