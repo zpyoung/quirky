@@ -11,6 +11,7 @@ import { browserSessionRegistry } from './browser-session-registry'
 import { installBrowserJavaScriptDialogs } from './browser-javascript-dialogs'
 import type { ServeBrowserPageState } from '../runtime/serve-browser-tab-layout'
 import { redactKagiSessionToken } from '../../shared/browser-url'
+import { browserPopupPageWebContentsId } from './browser-popup-page-id'
 import {
   mustKeepOffscreenPage,
   OffscreenPageIdleClock,
@@ -192,6 +193,13 @@ export class OffscreenBrowserBackend implements BrowserBackend {
 
   async closeTab(browserPageId: string): Promise<void> {
     this.freedPages.delete(browserPageId)
+    if (
+      !this.windowsByPageId.has(browserPageId) &&
+      browserPopupPageWebContentsId(browserPageId) !== null &&
+      (await this.browserManager.closePopupPage(browserPageId))
+    ) {
+      return
+    }
     await this.releasePage(browserPageId, 'page-closed')
   }
 

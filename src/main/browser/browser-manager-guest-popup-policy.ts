@@ -20,12 +20,14 @@ import {
   buildManagedGuestChildPopupResponse,
   resolveGuestNoOpenerPopup
 } from './browser-guest-noopener-popup'
+import { creditBrowserViewerInput, takeBrowserViewerInputCredit } from './browser-page-input-credit'
 
 export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavigation {
   protected installGuestPopupPolicy(guest: Electron.WebContents): () => void {
     // Why: a fresh input marks a click, which bypasses the page-initiated tab budget.
     const gesture = trackBrowserGuestInputGesture(guest, undefined, {
       onActivatingInput: (byAgent) => {
+        creditBrowserViewerInput(guest)
         if (!byAgent) {
           this.releaseAgentLead(guest.id)
         }
@@ -43,7 +45,8 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       // Why: as in Chrome, every open spends the click, so a popup's click cannot fund a later tab.
       const systemBrowserChord = gesture.takeSystemBrowserChord()
       const observed = gesture.consume()
-      const initiatedByDesktopUser = observed?.byAgent === false
+      const initiatedByDesktopUser =
+        observed?.byAgent === false && !this.isListedAsServerPage(guest.id)
       const request = { url, frameName, disposition, postBody }
       const noOpener = resolveGuestNoOpenerPopup({ source: guest, gesture, ...request, features })
       const canReroute = !noOpener.preserveSandbox
@@ -166,11 +169,14 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       guest.downloadURL(url)
       return true
     }
-    const agentOpened = observed?.byAgent === true || (!observed && this.isAgentLedGuest(guest.id))
+    const pairedDeviceId = takeBrowserViewerInputCredit(guest)
+    const agentOpened =
+      observed?.byAgent === true || (!observed && !pairedDeviceId && this.isAgentLedGuest(guest.id))
     const opened = this.openLinkInQuirkyTab(
       owner.browserTabId,
       url,
-      request.disposition !== 'background-tab' && !agentOpened
+      request.disposition !== 'background-tab' && !agentOpened,
+      pairedDeviceId
     )
     this.forwardOrQueuePopupEvent(guest.id, {
       origin: safeOrigin(url),

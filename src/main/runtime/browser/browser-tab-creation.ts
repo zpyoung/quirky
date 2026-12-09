@@ -49,7 +49,7 @@ export class RuntimeBrowserTabCreation {
       split?: BrowserTabSplitDirection
       splitFromTabId?: string
     },
-    caller?: { pairedDeviceId?: string; clientKind?: 'mobile' | 'runtime' }
+    caller?: { pairedDeviceId?: string; clientKind?: 'mobile' | 'runtime'; opensPageLink?: boolean }
   ): Promise<{ browserPageId: string }> {
     const url = params.url ?? 'about:blank'
     const focus = resolveBrowserTabCreateFocus({
@@ -91,7 +91,7 @@ export class RuntimeBrowserTabCreation {
       )
     }
     // Why: headless serve has no renderer <webview>, so back the page with a main-process offscreen WebContents instead.
-    if (!this.host.getAvailableAuthoritativeWindow()) {
+    if (caller?.opensPageLink || !this.host.getAvailableAuthoritativeWindow()) {
       const offscreen = this.host.getOffscreenBrowserBackend()
       if (!offscreen) {
         throw new BrowserError('browser_error', 'This host does not support browser panes.')
@@ -119,6 +119,7 @@ export class RuntimeBrowserTabCreation {
         worktreeId,
         focus,
         ...(caller?.pairedDeviceId ? { clientNavigationId: caller.pairedDeviceId } : {}),
+        opensPageLink: caller?.opensPageLink,
         targetGroupId: params.targetGroupId
       })
       return { browserPageId: created.browserPageId }

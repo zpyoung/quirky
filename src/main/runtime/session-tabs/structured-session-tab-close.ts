@@ -212,6 +212,17 @@ export abstract class QuirkyRuntimeWithCloseStructuredAgentSessionTab extends Qu
     return true
   }
 
+  showServerPagePopupToClient(
+    worktreeId: string,
+    browserPageId: string,
+    pairedDeviceId: string
+  ): void {
+    this.markHeadlessBrowserSessionTabActive(worktreeId, browserPageId, {
+      focusesHost: false,
+      caller: { clientNavigationId: pairedDeviceId, navigation: 'caller', follows: true }
+    })
+  }
+
   protected markHeadlessBrowserSessionTabActive(
     worktreeId: string | undefined,
     browserPageId: string,
@@ -261,7 +272,8 @@ export abstract class QuirkyRuntimeWithCloseStructuredAgentSessionTab extends Qu
         this.getMobileSessionTabsForWorktree(worktreeId),
         tab.id,
         options.caller.navigation,
-        options.caller.clientNavigationId
+        options.caller.clientNavigationId,
+        options.caller.follows
       )
     }
   }

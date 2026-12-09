@@ -14,6 +14,7 @@ import { assertRemoteCliBrowserAccess } from '../runtime/desktop-browser-bridge/
 import { AgentBrowserBridgePointerCommands } from './agent-browser-bridge-pointer-commands'
 import { agentBrowserSetMediaArguments } from './agent-browser-set-media-arguments'
 import { forgetBrowserGuestInputGestures } from './browser-guest-input-gesture'
+import { creditBrowserViewerInput } from './browser-page-input-credit'
 
 export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridgePointerCommands {
   // ── Mouse commands ──
@@ -51,6 +52,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
           assertRemoteCliBrowserAccess(target.webContentsId)
           assertExpectedPageUrlForStep()
           forgetBrowserGuestInputGestures(wc)
+          creditBrowserViewerInput(wc)
           const point =
             cdpButton === 'left'
               ? // Why: DOM activation can't carry Cmd/Ctrl/Alt/Shift, so modifier clicks use the adjusted point and let CDP dispatch the event.

@@ -40,7 +40,7 @@ export type BrowserSessionTabSelectionOptions = {
    */
   focusesHost: boolean
   /** Which screens select the tab; a CLI does not have a paired navigation id. */
-  caller?: { clientNavigationId?: string; navigation: RuntimeNavigationTarget }
+  caller?: { clientNavigationId?: string; navigation: RuntimeNavigationTarget; follows?: boolean }
 }
 
 export type BrowserTabCreatePublication = {
@@ -49,6 +49,7 @@ export type BrowserTabCreatePublication = {
   worktreeId?: string
   focus: BrowserTabCreateFocusResolution
   clientNavigationId?: string
+  opensPageLink?: boolean
   targetGroupId?: string
 }
 
@@ -222,10 +223,13 @@ export function publishCreatedBrowserSessionTab(
   publication: BrowserTabCreatePublication
 ): void {
   const rules = BROWSER_TAB_CREATE_PUBLICATION_RULES[publication.placementKind]
-  if (rules.notifiesSessionTabsChanged && publication.worktreeId !== undefined) {
+  if (
+    (rules.notifiesSessionTabsChanged || publication.opensPageLink) &&
+    publication.worktreeId !== undefined
+  ) {
     host.notifyHeadlessBrowserSessionTabsChanged?.(publication.worktreeId)
   }
-  if (rules.activatesBridgeTab) {
+  if (rules.activatesBridgeTab && !publication.opensPageLink) {
     const bridge = host.getAgentBrowserBridge()
     const webContentsId = bridge
       ?.getRegisteredTabs(publication.worktreeId)
@@ -248,7 +252,8 @@ export function publishCreatedBrowserSessionTab(
               ...(publication.clientNavigationId !== undefined
                 ? { clientNavigationId: publication.clientNavigationId }
                 : {}),
-              navigation: publication.focus.navigation
+              navigation: publication.focus.navigation,
+              follows: publication.opensPageLink
             }
           }
         : {})

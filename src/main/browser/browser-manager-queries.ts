@@ -114,7 +114,10 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
   }
 
   getBrowserPageRemoteTabFaviconUrl(browserPageId: string): string | null {
-    const webContentsId = this.webContentsIdByTabId.get(browserPageId)
+    const webContentsId =
+      this.webContentsIdByTabId.get(browserPageId) ??
+      this.resolvePopupPageWebContentsId(browserPageId) ??
+      undefined
     return webContentsId === undefined
       ? null
       : (this.remoteTabFaviconUrlByGuestId.get(webContentsId) ?? null)
@@ -123,7 +126,10 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
   getBrowserPageNavigationState(
     browserPageId: string
   ): { loading: boolean; canGoBack: boolean; canGoForward: boolean } | null {
-    const webContentsId = this.webContentsIdByTabId.get(browserPageId)
+    const webContentsId =
+      this.webContentsIdByTabId.get(browserPageId) ??
+      this.resolvePopupPageWebContentsId(browserPageId) ??
+      undefined
     const guest = webContentsId === undefined ? undefined : webContents.fromId(webContentsId)
     if (!guest || guest.isDestroyed()) {
       return null
@@ -193,18 +199,13 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
 
   protected notifyBrowserGuestStateChanged(webContentsId: number): void {
     this.offscreenGuestStateNotices.cancel(String(webContentsId))
-    if (!this.offscreenGuestIds.has(webContentsId)) {
+    if (!this.isListedAsServerPage(webContentsId)) {
       return
     }
-    const browserPageId = this.tabIdByWebContentsId.get(webContentsId)
+    const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(webContentsId)
     const worktreeId = browserPageId ? this.worktreeIdByTabId.get(browserPageId) : null
     if (worktreeId) {
-      // Why: runs inside an Electron guest event dispatch, so an escaping throw would be a fatal uncaught exception.
-      try {
-        this.browserGuestStateChangedListener?.(worktreeId)
-      } catch (error) {
-        console.error('[browser-manager] browserGuestStateChanged listener failed', error)
-      }
+      this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
     }
   }
 

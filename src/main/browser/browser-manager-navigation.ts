@@ -23,6 +23,9 @@ import {
 import { BrowserManagerVisibility } from './browser-manager-visibility'
 import { isBlankBrowserPopupUrl } from './browser-popup-new-tab-intent'
 import { urlWithoutHash } from '../../shared/browser-url-hash'
+import { installBrowserJavaScriptDialogs } from './browser-javascript-dialogs'
+import { takeBrowserViewerInputCredit } from './browser-page-input-credit'
+import { browserPopupPageId } from './browser-popup-page-id'
 
 export abstract class BrowserManagerNavigation extends BrowserManagerVisibility {
   resolveBrowserGuestRequestUserAgent(
@@ -388,9 +391,30 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     this.attachGuestPolicies(child, owner)
     this.inheritAgentLead(opener.id, child.id)
     if (fresh) {
+      if (owner && this.offscreenGuestIds.has(owner.rootGuestWebContentsId)) {
+        this.registerOffscreenPopup(opener, child, owner.browserTabId)
+      }
       watchBrowserPopupSiteFrameRemoval(child)
     }
     return owner !== null
+  }
+
+  private registerOffscreenPopup(
+    opener: Electron.WebContents,
+    child: Electron.WebContents,
+    openerPageId: string
+  ): void {
+    const worktreeId = this.worktreeIdByTabId.get(openerPageId)
+    if (!worktreeId) {
+      return
+    }
+    installBrowserJavaScriptDialogs(child, () => null)
+    child.once('destroyed', () => this.notifyWorktreeBrowserGuestStateChanged(worktreeId))
+    this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
+    const deviceId = takeBrowserViewerInputCredit(opener)
+    if (deviceId) {
+      this.offscreenTabActions?.showPopup(worktreeId, browserPopupPageId(child.id), deviceId)
+    }
   }
 
   protected createPopupChildWindowWithOriginBar(

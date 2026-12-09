@@ -29,6 +29,16 @@ import { BrowserManagerViewportScrollState } from './browser-manager-viewport-sc
 import { BrowserGuestDevToolsDock } from './browser-guest-devtools-dock'
 import { createKeyedTrailingEdgeCoalescer } from '../runtime/keyed-trailing-edge-coalescer'
 
+type OffscreenTabActions = {
+  open(request: {
+    worktreeId: string
+    profileId: string | null
+    url: string
+    pairedDeviceId?: string
+  }): void
+  showPopup(worktreeId: string, browserPageId: string, pairedDeviceId: string): void
+}
+
 export abstract class BrowserManagerState extends BrowserManagerViewportScrollState {
   protected abstract attachGuestPolicies(
     guest: Electron.WebContents,
@@ -128,7 +138,8 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   protected abstract openLinkInQuirkyTab(
     browserTabId: string,
     rawUrl: string,
-    activate?: boolean
+    activate?: boolean,
+    pairedDeviceId?: string
   ): boolean
 
   protected settingsResolver:
@@ -181,6 +192,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   // Why: offscreen pages have no renderer to hold their icon for session-tab rows.
   protected readonly remoteTabFaviconUrlByGuestId = new Map<number, string>()
   protected browserGuestStateChangedListener: ((worktreeId: string) => void) | null = null
+  protected offscreenTabActions: OffscreenTabActions | null = null
   protected readonly offscreenGuestStateNotices = createKeyedTrailingEdgeCoalescer(
     (guestId) => this.notifyBrowserGuestStateChanged(Number(guestId)),
     { flushMs: 250, maxWaitMs: 1000 }
@@ -207,6 +219,23 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
 
   setBrowserGuestStateChangedListener(listener: ((worktreeId: string) => void) | null): void {
     this.browserGuestStateChangedListener = listener
+  }
+
+  setOffscreenTabActions(actions: OffscreenTabActions | null): void {
+    this.offscreenTabActions = actions
+  }
+
+  protected notifyWorktreeBrowserGuestStateChanged(worktreeId: string): void {
+    try {
+      this.browserGuestStateChangedListener?.(worktreeId)
+    } catch (error) {
+      console.error('[browser-manager] browser guest state listener failed', error)
+    }
+  }
+
+  protected isListedAsServerPage(guestId: number): boolean {
+    const owner = this.resolvePopupOwnerContext(guestId)
+    return this.offscreenGuestIds.has(owner?.rootGuestWebContentsId ?? guestId)
   }
 
   setCertificateTrustController(controller: BrowserCertificateTrustController): void {
