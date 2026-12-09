@@ -19,6 +19,7 @@ type PasteTerminalClipboardDeps = {
   ) => boolean | void | Promise<boolean | void>
   connectionId?: string | null
   runtimeEnvironmentId?: string | null
+  onLocalImagePasted?: (filePath: string) => void
   forceBracketedMultilineTextPaste?: boolean
   protectedMultilineTextPasteOptions?: TerminalPasteTextOptions
   onTextPasteError?: (error: unknown) => void
@@ -47,7 +48,8 @@ export async function pasteTerminalClipboard({
   forceBracketedMultilineTextPaste = false,
   protectedMultilineTextPasteOptions,
   onTextPasteError,
-  onImagePasteError
+  onImagePasteError,
+  onLocalImagePasted
 }: PasteTerminalClipboardDeps): Promise<TerminalClipboardPasteResult> {
   let text = ''
   try {
@@ -89,6 +91,9 @@ export async function pasteTerminalClipboard({
     })
     if (result === false) {
       return { status: 'skipped', reason: 'image-paste-rejected' }
+    }
+    if (!connectionId && !runtimeEnvironmentId) {
+      onLocalImagePasted?.(filePath)
     }
     return { status: 'pasted', kind: 'image-path' }
   } catch (error) {

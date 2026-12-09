@@ -26,6 +26,27 @@ describe('terminal clipboard paste', () => {
     )
   })
 
+  it('reports a delivered local image path, but not a rejected or remote one', async () => {
+    const onLocalImagePasted = vi.fn()
+    const base = {
+      readClipboardText: vi.fn().mockResolvedValue(''),
+      saveClipboardImageAsTempFile: vi.fn().mockResolvedValue('/tmp/quirky-paste-1.png'),
+      onLocalImagePasted
+    }
+
+    await pasteTerminalClipboard({ ...base, pasteText: vi.fn().mockResolvedValue(true) })
+    expect(onLocalImagePasted).toHaveBeenCalledExactlyOnceWith('/tmp/quirky-paste-1.png')
+
+    onLocalImagePasted.mockClear()
+    await pasteTerminalClipboard({ ...base, pasteText: vi.fn().mockResolvedValue(false) })
+    await pasteTerminalClipboard({
+      ...base,
+      runtimeEnvironmentId: 'env-1',
+      pasteText: vi.fn().mockResolvedValue(true)
+    })
+    expect(onLocalImagePasted).not.toHaveBeenCalled()
+  })
+
   it('forces generated image paste onto the native bracketed-paste path after Ctrl+C', async () => {
     const observedIgnoreBracketedPasteMode: boolean[] = []
     const terminal = {
