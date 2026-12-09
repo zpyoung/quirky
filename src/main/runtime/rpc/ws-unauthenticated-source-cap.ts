@@ -4,6 +4,8 @@ import { classifyNetworkSource, networkSourceKey } from './network-source-class'
 
 // Generous: desktop clients open one socket per subscription and may reconnect them together.
 export const MAX_UNAUTHENTICATED_CONNECTIONS_PER_SOURCE = 64
+// A source with a credential-proven socket is likely a real client (or a NAT shared with one), so it gets more room, not unlimited.
+export const MAX_UNAUTHENTICATED_CONNECTIONS_PER_AUTHENTICATED_SOURCE = 256
 const REFUSAL_LOG_INTERVAL_MS = 60 * 60_000
 
 type TrackedSocket = { key: string; authenticated: boolean }
@@ -16,6 +18,7 @@ export class UnauthenticatedSourceCap {
 
   constructor(
     private readonly maxPerSource = MAX_UNAUTHENTICATED_CONNECTIONS_PER_SOURCE,
+    private readonly maxPerAuthenticatedSource = MAX_UNAUTHENTICATED_CONNECTIONS_PER_AUTHENTICATED_SOURCE,
     private readonly now: () => number = Date.now,
     private readonly log: (message: string) => void = console.warn
   ) {}
@@ -28,9 +31,9 @@ export class UnauthenticatedSourceCap {
       return true
     }
     const pending = this.pending.get(key) ?? 0
-    // A source already holding a credential-proven socket is a client, not a slot filler.
-    if (pending >= this.maxPerSource && !this.authenticated.has(key)) {
-      this.logRefusal(key)
+    const cap = this.authenticated.has(key) ? this.maxPerAuthenticatedSource : this.maxPerSource
+    if (pending >= cap) {
+      this.logRefusal(key, cap)
       return false
     }
     this.pending.set(key, pending + 1)
@@ -54,14 +57,14 @@ export class UnauthenticatedSourceCap {
     decrement(entry.authenticated ? this.authenticated : this.pending, entry.key)
   }
 
-  private logRefusal(key: string): void {
+  private logRefusal(key: string, cap: number): void {
     const now = this.now()
     if (now - this.lastRefusalLogAt < REFUSAL_LOG_INTERVAL_MS) {
       return
     }
     this.lastRefusalLogAt = now
     this.log(
-      `[ws-transport] Refusing connections from ${key}: it already holds ${this.maxPerSource} that have not authenticated. Further refusals this hour are not logged.`
+      `[ws-transport] Refusing connections from ${key}: it already holds ${cap} that have not authenticated. Further refusals this hour are not logged.`
     )
   }
 }
