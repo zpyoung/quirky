@@ -1,8 +1,4 @@
-/**
- * Bots: standing workers the avatar supervises. A bot is a definition plus a home, with chats per
- * trigger and items per unit of work. Phase 1 serves the owner alone, so every session a bot runs
- * is started by you, the avatar or a timer.
- */
+/** Standing workers under the avatar's gate, with chats per trigger and items per unit of work. */
 
 export const BOT_CHANNEL_VALUES = ['home', 'avatar', 'timers'] as const
 export type BotChannel = (typeof BOT_CHANNEL_VALUES)[number]
@@ -25,12 +21,18 @@ export const BOT_OPEN_ITEM_STATUSES: readonly BotItemStatus[] = [
   'snoozed'
 ]
 
-/** Who started the work an item or chat carries. Phase 2 adds outsiders. */
-export const BOT_ASKER_VALUES = ['owner', 'avatar', 'timer'] as const
+/** Who started the work an item or chat carries. */
+export const BOT_ASKER_VALUES = ['owner', 'avatar', 'timer', 'outsider'] as const
 export type BotAsker = (typeof BOT_ASKER_VALUES)[number]
 
-/** A chat's trigger: your Home chat, a message from the avatar, or a timer firing. */
-export const BOT_CHAT_KIND_VALUES = ['home', 'avatar', 'timer'] as const
+export const BOT_EXTERNAL_CHANNEL_VALUES = ['slack', 'gmail'] as const
+export type BotExternalChannel = (typeof BOT_EXTERNAL_CHANNEL_VALUES)[number]
+export const BOT_CHAT_KIND_VALUES = [
+  'home',
+  'avatar',
+  'timer',
+  ...BOT_EXTERNAL_CHANNEL_VALUES
+] as const
 export type BotChatKind = (typeof BOT_CHAT_KIND_VALUES)[number]
 
 export const BOT_WAIT_KIND_VALUES = ['wait', 'reminder', 'check-back', 'schedule'] as const
@@ -39,7 +41,7 @@ export type BotWaitKind = (typeof BOT_WAIT_KIND_VALUES)[number]
 export const BOT_WAIT_STATE_VALUES = ['pending', 'fired', 'expired', 'canceled'] as const
 export type BotWaitState = (typeof BOT_WAIT_STATE_VALUES)[number]
 
-/** A session's origin under the gate. Phase 1 starts every bot chat for the owner. */
+/** An outsider-origin thread never regains owner authority. */
 export const BOT_SESSION_ORIGIN_VALUES = ['owner', 'outsider'] as const
 export type BotSessionOrigin = (typeof BOT_SESSION_ORIGIN_VALUES)[number]
 
@@ -77,6 +79,7 @@ export type BotItem = {
   number: number
   title: string
   askedBy: BotAsker
+  asker?: string
   status: BotItemStatus
   /** What the item waits on, shown under Waiting: "until CI finishes". */
   waitingOn: string | null
@@ -104,11 +107,29 @@ export type BotChat = {
   title: string
   /** The chat engine session, null until the first trigger starts it. */
   sessionId: string | null
+  channel?: BotChannelThread
   tabId: string | null
   /** The item this chat's trigger carries or the chat opened; its turns count against that item's cap. */
   itemId?: string | null
   createdAt: number
   lastActiveAt: number
+}
+
+export type BotOutsider = { sender: string; text: string }
+
+export type BotChannelThread = {
+  kind: BotExternalChannel
+  bindingId: string
+  threadId: string
+  outsider: BotOutsider | null
+}
+
+export type BotMemoryProposal = {
+  id: string
+  chatId: string
+  at: number
+  fact: string
+  source: string
 }
 
 export type BotWait = {
@@ -154,8 +175,7 @@ export type BotDraft = {
 }
 
 /** The bot a gated session belongs to, as the gate's registry knows it. */
-export type BotSessionRole = {
-  botId: string
-  chatId: string
-  origin: BotSessionOrigin
-}
+export type BotSessionRole = { botId: string; chatId: string } & (
+  | { origin: 'owner' }
+  | { origin: 'outsider'; outsider: BotOutsider }
+)
