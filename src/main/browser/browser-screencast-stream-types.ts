@@ -18,6 +18,7 @@ export type BrowserScreencastOptions = {
   onFrame: (bytes: Uint8Array<ArrayBufferLike>) => boolean | void
   onEvent?: (event: BrowserScreencastEvent) => void
   onError?: (message: string) => void
+  noFrameMessage?: () => string | undefined
   holdPaint?: CapturePaintHold
 }
 

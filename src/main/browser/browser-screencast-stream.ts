@@ -188,7 +188,7 @@ export async function startBrowserScreencast(
     // Why: a page whose embedder stopped compositing never yields a frame; the owner ends on this.
     const noFrameTimer = setTimeout(() => {
       if (!closed && !stopping && framePacer.getSeq() === 0) {
-        options.onError?.('Browser stream timed out.')
+        options.onError?.(options.noFrameMessage?.() ?? 'Browser stream timed out.')
       }
     }, NO_FRAME_TIMEOUT_MS)
     void done.then(() => clearTimeout(noFrameTimer))

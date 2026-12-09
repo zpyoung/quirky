@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, Notification, powerMonitor } from 'electron'
+import { BrowserWindow, ipcMain, Notification, powerMonitor, powerSaveBlocker } from 'electron'
 import { readDesktopAwayState } from '../notifications/desktop-away-state'
 import type { RuntimeDesktopSurface } from '../runtime/runtime-desktop-surface'
 import { translateMain } from '../i18n/main-i18n'
@@ -18,6 +18,18 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
     return true
   },
   findWindowById: (id) => BrowserWindow.fromId(id),
+  holdBrowserStreamDisplayAwake: () => {
+    const blocker = powerSaveBlocker.start('prevent-display-sleep')
+    return () => powerSaveBlocker.stop(blocker)
+  },
+  readBrowserStreamScreenState: () => {
+    const state = powerMonitor.getSystemIdleState(60)
+    return state === 'locked' || state === 'idle' ? state : 'active'
+  },
+  onBrowserStreamScreenLocked: (listener) => {
+    powerMonitor.on('lock-screen', listener)
+    return () => powerMonitor.off('lock-screen', listener)
+  },
   onIpc: (channel, listener) => {
     ipcMain.on(channel, listener as Parameters<typeof ipcMain.on>[1])
   },

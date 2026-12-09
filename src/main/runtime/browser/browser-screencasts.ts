@@ -15,6 +15,7 @@ import {
 } from '../browser-screencast-ghost-subscriber-eviction'
 import type { BrowserScreencastSession } from '../../browser/browser-screencast-stream-types'
 import type { RpcBinarySender } from '../rpc/rpc-binary-sender'
+import { getRuntimeDesktopSurface } from '../runtime-desktop-surface'
 import type { RuntimeBrowserCommandHost } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from './browser-tab-catalog'
@@ -30,6 +31,9 @@ import type {
   ActiveBrowserScreencastSubscriber,
   ActiveBrowserScreencastPage
 } from './browser-screencast-contracts'
+
+const SCREEN_LOCKED_NOTICE = 'The host screen is locked. Unlock it, then reconnect to the page.'
+const DISPLAY_ASLEEP_NOTICE = 'The host sent no frames. Its display may be asleep.'
 
 export class RuntimeBrowserScreencasts {
   private readonly activeScreencastsByPageId = new Map<string, ActiveBrowserScreencastPage>()
@@ -75,7 +79,11 @@ export class RuntimeBrowserScreencasts {
     let createdPageStream = false
     let active = this.activeScreencastsByPageId.get(browserPageId)
     while (active?.stopping) {
-      await active.session?.done
+      const stopping = active
+      await stopping.started.then(
+        (session) => session.done,
+        () => undefined
+      )
       active = this.activeScreencastsByPageId.get(browserPageId)
     }
     if (!active) {
@@ -92,6 +100,21 @@ export class RuntimeBrowserScreencasts {
       // Why: guest frames come from the window's compositor, which a throttled hidden window stops.
       const win = this.host.getAvailableAuthoritativeWindow()
       const releaseThrottle = win ? rendererPublicationThrottle.acquire(win.webContents) : () => {}
+      const desktop = win && guest.getType() === 'webview' ? getRuntimeDesktopSurface() : null
+      const failStream = (message: string): void => {
+        if (pendingRecord.stopping) {
+          return
+        }
+        pendingRecord.stopping = true
+        for (const subscriber of pendingRecord.subscribers.values()) {
+          subscriber.emit?.({ type: 'error', message })
+        }
+        pendingRecord.session?.stop()
+      }
+      const releaseDisplay = desktop?.holdBrowserStreamDisplayAwake?.()
+      const stopWatchingLock = desktop?.onBrowserStreamScreenLocked?.(() =>
+        failStream(SCREEN_LOCKED_NOTICE)
+      )
       // Why: on the active tab the guest is the widget a cover hides, and its attach-time unthrottle can predate it.
       const releaseGuestThrottle = rendererPublicationThrottle.acquire(guest)
       const started = startBrowserScreencast(guest, {
@@ -122,16 +145,14 @@ export class RuntimeBrowserScreencasts {
             subscriber.emit?.(event)
           }
         },
-        onError: (message) => {
-          for (const subscriber of pendingRecord.subscribers.values()) {
-            subscriber.emit?.({ type: 'error', message })
-          }
-          // Why: every stream error is terminal; marking it stopping makes a newcomer start a fresh
-          // stream instead of joining this one and waiting on frames that will never come.
-          if (pendingRecord.session) {
-            pendingRecord.stopping = true
-            pendingRecord.session.stop()
-          }
+        onError: failStream,
+        noFrameMessage: () => {
+          const screen = desktop?.readBrowserStreamScreenState?.()
+          return screen === 'locked'
+            ? SCREEN_LOCKED_NOTICE
+            : screen === 'idle'
+              ? DISPLAY_ASLEEP_NOTICE
+              : undefined
         }
       })
       const record: ActiveBrowserScreencastPage = Object.assign(pendingRecord, { started })
@@ -140,11 +161,16 @@ export class RuntimeBrowserScreencasts {
       void record.started
         .then((session) => {
           record.session = session
+          if (record.stopping) {
+            session.stop()
+          }
           return session.done
         })
         .finally(() => {
           releaseGuestThrottle()
           releaseThrottle()
+          releaseDisplay?.()
+          stopWatchingLock?.()
           if (this.activeScreencastsByPageId.get(browserPageId) === record) {
             this.activeScreencastsByPageId.delete(browserPageId)
           }
