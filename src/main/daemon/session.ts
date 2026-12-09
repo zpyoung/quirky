@@ -15,7 +15,8 @@ import type {
   SessionState,
   ShellReadyState,
   TakePendingOutputResult,
-  TerminalSnapshot
+  TerminalSnapshot,
+  TerminalVisibleProjectionSnapshot
 } from './types'
 import type { TerminalExitCause } from '../../shared/terminal-exit-cause'
 
@@ -215,6 +216,11 @@ export class Session {
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
     this.startupIngress.snapshotBarrier()
     return this.output.getSnapshot(opts)
+  }
+
+  getVisibleProjection(): TerminalVisibleProjectionSnapshot | null {
+    this.startupIngress.snapshotBarrier()
+    return this.output.getVisibleProjection()
   }
 
   getPartialEscapeTailAnsi(): string {

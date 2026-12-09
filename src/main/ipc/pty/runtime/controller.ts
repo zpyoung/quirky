@@ -31,6 +31,7 @@ import {
   probePtyLivenessFromRuntimeController,
   resizePtyFromRuntimeController,
   serializeProviderBufferFromRuntimeController,
+  supportsVisibleProjectionSnapshotFromRuntimeController,
   waitForRendererSerializerFromRuntimeController,
   writePtyFromRuntimeController
 } from './operations'
@@ -95,6 +96,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     },
     serializeProviderBuffer: (ptyId, opts) =>
       serializeProviderBufferFromRuntimeController(ptyId, opts),
+    supportsVisibleProjectionSnapshot: supportsVisibleProjectionSnapshotFromRuntimeController,
     hasRendererSerializer: (ptyId) => hasRendererSerializerFromRuntimeController(ptyId),
     getRendererSerializerGeneration: (ptyId) =>
       getRendererSerializerGenerationFromRuntimeController(ptyId),

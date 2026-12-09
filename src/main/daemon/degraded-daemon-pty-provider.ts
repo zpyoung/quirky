@@ -11,6 +11,7 @@ import type {
   PtyDataEvent,
   PtyProcessInfo,
   PtyProviderBufferSnapshot,
+  PtyProviderBufferSnapshotOptions,
   PtySpawnOptions,
   PtySpawnResult
 } from '../providers/pty-provider-contract'
@@ -164,10 +165,14 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
 
   async getBufferSnapshot(
     id: string,
-    opts?: { scrollbackRows?: number }
+    opts?: PtyProviderBufferSnapshotOptions
   ): Promise<PtyProviderBufferSnapshot | null> {
     // Why: recovery must reach the legacy adapter that owns the thinned session model.
     return (await this.providerFor(id).getBufferSnapshot?.(id, opts)) ?? null
+  }
+
+  supportsVisibleProjectionSnapshot(id: string): boolean {
+    return this.providerFor(id).supportsVisibleProjectionSnapshot?.(id) === true
   }
 
   clearBuffer = (id: string): Promise<void> => this.providerFor(id).clearBuffer(id)

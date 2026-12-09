@@ -159,6 +159,7 @@ export class DaemonClientConnections {
         ok: true,
         // Why: this hello line is the socket's last NDJSON; the client switches readers on this field.
         ...(streamFraming === BINARY_STREAM_FRAMING ? { streamFraming } : {}),
+        ...(hello.role === 'control' ? { visibleProjectionSnapshots: true } : {}),
         ...(identity.launchNonce && identity.startedAtMs
           ? {
               daemonIdentity: {

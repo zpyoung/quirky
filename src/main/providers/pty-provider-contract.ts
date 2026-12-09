@@ -20,6 +20,7 @@ import type { PtyProcessInfo } from './pty-process-info'
 import type { TerminalExitCause } from '../../shared/terminal-exit-cause'
 import type { TerminalOwner } from '../../shared/terminal-owner'
 import type { WriteSettlement } from '../../shared/pty-write-settlement'
+import type { RuntimeTerminalProjection } from '../../shared/runtime-terminal-contracts'
 
 export type {
   PtyBackgroundStreamEvent,
@@ -27,8 +28,15 @@ export type {
   PtyTransientFact
 } from './pty-provider-events'
 
+export type PtyProviderBufferSnapshotOptions = {
+  scrollbackRows?: number
+  visibleProjection?: true
+}
+
 export type PtyProviderBufferSnapshot = {
   data: string
+  /** Screen rows returned in place of ANSI for a visible projection request. */
+  visibleProjection?: RuntimeTerminalProjection
   /** Live state that can be restored without an alternate-screen frame. */
   frameRestoreAnsi?: string
   /** Authoritative normal buffer captured beside an alternate-screen frame. */
@@ -198,8 +206,10 @@ export type IPtyProvider = {
    * after their monitoring stream gaps; other providers may omit it. */
   getBufferSnapshot?: (
     id: string,
-    opts?: { scrollbackRows?: number }
+    opts?: PtyProviderBufferSnapshotOptions
   ) => Promise<PtyProviderBufferSnapshot | null>
+  /** Whether this PTY's provider answers `visibleProjection` snapshots; absent means no. */
+  supportsVisibleProjectionSnapshot?: (id: string) => boolean
   /** Whether this exact PTY can return a sequence-safe provider snapshot. */
   canProvideAuthoritativeBufferSnapshot?: (id: string) => boolean
   /**

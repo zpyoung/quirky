@@ -13,7 +13,7 @@ import {
   VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS,
   VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS
 } from '../../quirky-runtime-postlude'
-import { projectTerminalVisibleLines } from '../../quirky-runtime-terminal-projection'
+import { projectTerminalVisibleLines } from '../../../daemon/terminal-screen-projection'
 import { visibleNonBlankTerminalLines } from '../../terminal-tail-read'
 import type { RuledScreen } from '../../screen-input-veto'
 import { HeadlessEmulator } from '../../../daemon/headless-emulator'
@@ -105,7 +105,7 @@ export abstract class QuirkyRuntimeWithVisibleSnapshotPreview extends QuirkyRunt
 
     const snapshot = await this.serializeProviderTerminalBuffer(
       ptyId,
-      { scrollbackRows: 0 },
+      { scrollbackRows: 0, visibleProjection: true },
       { timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS }
     )
     if (!snapshot || this.getPtyLifecycleGeneration(ptyId) !== generation) {
@@ -121,7 +121,7 @@ export abstract class QuirkyRuntimeWithVisibleSnapshotPreview extends QuirkyRunt
         return liveState
       }
     }
-    const projection = await this.parseVisibleSnapshot(snapshot)
+    const projection = snapshot.visibleProjection ?? (await this.parseVisibleSnapshot(snapshot))
     if (
       this.getPtyLifecycleGeneration(ptyId) !== generation ||
       this.getPtyOutputSequence(ptyId) > snapshot.seq

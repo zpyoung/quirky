@@ -262,7 +262,8 @@ export class HeadlessEmulator {
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {
-    const modes = this.getModes()
+    const metadata = this.getSnapshotMetadata()
+    const { modes } = metadata
     // Why absolute: relative cursor restore is off by a column after a wrap-pending final row; saved-cursor rides along for DECRC.
     const serializedAnsi = serializeWithAbsoluteCursor(
       this.serializer,
@@ -281,12 +282,8 @@ export class HeadlessEmulator {
       ),
       rehydrateSequences: buildRehydrateSequences(modes),
       ...buildFrameRestoreSnapshotFields(this.serializer, this.terminal, modes),
-      cwd: this.oscText.cwd,
-      modes,
-      cols: this.terminal.cols,
-      rows: this.terminal.rows,
+      ...metadata,
       scrollbackLines: this.terminal.buffer.normal.length - this.terminal.rows,
-      lastTitle: this.oscText.lastTitle ?? undefined,
       // Why written LAST by the restorer: the next live chunk must complete this dangling sequence, not render it literally (Bug E / #7329).
       ...(this.partialEscapeTail.length > 0
         ? { pendingEscapeTailAnsi: this.partialEscapeTail }
@@ -378,6 +375,17 @@ export class HeadlessEmulator {
   dispose(): void {
     this.disposed = true
     this.terminal.dispose()
+  }
+
+  /** The snapshot fields that need no serialization, shared with the visible projection. */
+  getSnapshotMetadata() {
+    return {
+      cols: this.terminal.cols,
+      rows: this.terminal.rows,
+      modes: this.getModes(),
+      cwd: this.oscText.cwd,
+      lastTitle: this.oscText.lastTitle ?? undefined
+    }
   }
 
   private getModes(): TerminalModes {
