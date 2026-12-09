@@ -1,4 +1,4 @@
-import type { LinearClient, LinearClientOptions } from '@linear/sdk'
+import type { LinearClient, LinearClientOptions, LinearError } from '@linear/sdk'
 import { createRequire } from 'node:module'
 import { recoverLinearQuery } from './linear-request-recovery'
 
@@ -8,6 +8,7 @@ import { recoverLinearQuery } from './linear-request-recovery'
 export type LinearSdkModule = {
   LinearClient: new (options: LinearClientOptions) => LinearClient
   AuthenticationLinearError: new (...args: never[]) => Error
+  LinearError: new (...args: never[]) => LinearError
 }
 
 // Why: @linear/sdk is a ~2.6MB CJS bundle (~33ms to parse). The Linear client
