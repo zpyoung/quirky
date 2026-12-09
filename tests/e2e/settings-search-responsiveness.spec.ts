@@ -51,7 +51,7 @@ test.describe('Settings search responsiveness', () => {
     const results = quirkyPage.getByRole('option', { name: /^Project Long Search \d{3}\b/ })
     await expect(results).toHaveCount(50)
     await expect(results.first()).toHaveAccessibleName(/^Project Long Search 000\b/)
-    const projectPanes = quirkyPage.locator('section[data-settings-section^="repo-"]')
+    const projectPanes = quirkyPage.locator('section.scroll-mt-8[data-settings-section^="repo-"]')
     await expect(projectPanes).toHaveCount(0)
 
     await searchInput.press('Enter')

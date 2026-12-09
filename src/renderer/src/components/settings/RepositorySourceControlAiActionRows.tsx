@@ -260,7 +260,7 @@ export function RepositorySourceControlAiActionRows({
               </div>
               <div className="space-y-2">
                 <Label
-                  variant="settings"
+                  className="text-xs"
                   htmlFor={`repo-${repoId}-source-control-action-${actionId}-template`}
                 >
                   {translate(

@@ -174,7 +174,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
           />
         ) : (
           <div className="space-y-2">
-            <Label variant="settings" htmlFor={`${fieldId}-args`}>
+            <Label className="text-xs" htmlFor={`${fieldId}-args`}>
               {translate(
                 'auto.components.settings.SourceControlAiActionRecipeDefaults.2cb4bb7e5d',
                 'CLI arguments'
@@ -191,7 +191,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
           </div>
         )}
         <div className="space-y-2">
-          <Label variant="settings" htmlFor={`${fieldId}-template`}>
+          <Label className="text-xs" htmlFor={`${fieldId}-template`}>
             {translate(
               'auto.components.settings.SourceControlAiActionRecipeDefaults.fb09da4345',
               'Command template'
