@@ -2321,6 +2321,7 @@
         "73dfd4eb8d": "Don't ask again"
       },
       "TaskPage": {
+        "gitlabLoadFailed": "Could not load GitLab work items. Refresh to try again.",
         "513cddfa7a": "Verifying…",
         "ff69a30681": "Cancel",
         "2abe22ef76": "Your token is encrypted via the OS keychain and stored locally.",
