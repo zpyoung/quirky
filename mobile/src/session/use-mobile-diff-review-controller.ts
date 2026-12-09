@@ -142,13 +142,18 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   const filteredQueue = useMemo(() => filterMobileDiffReviewQueue(queue, filter), [filter, queue])
   const currentItem = filteredQueue[currentIndex] ?? null
   const initialBody = composer?.mode === 'edit' ? composer.comment.body : ''
-  const noteScope = composer && currentItem
-    ? `${hostId}\0${worktreeId}\0${currentItem.scope}\0${currentItem.filePath}\0` +
-      (composer.mode === 'edit'
-        ? `${composer.comment.id}:${hashMarkdownContent(initialBody)}`
-        : `new:${composer.lineNumber}`)
-    : null
-  const [composerBody, setComposerBody] = useDurableTextOverride('review-note', noteScope, initialBody)
+  const noteScope =
+    composer && currentItem
+      ? `${hostId}\0${worktreeId}\0${currentItem.scope}\0${currentItem.filePath}\0` +
+        (composer.mode === 'edit'
+          ? `${composer.comment.id}:${hashMarkdownContent(initialBody)}`
+          : `new:${composer.lineNumber}`)
+      : null
+  const [composerBody, setComposerBody] = useDurableTextOverride(
+    'review-note',
+    noteScope,
+    initialBody
+  )
   const { reviewedCount, reviewedUnstagedCount } = useMemo(
     () => summarizeMobileDiffReviewQueue(queue),
     [queue]

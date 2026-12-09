@@ -64,7 +64,10 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const { client, state: connState } = useWorkspaceClient(hostId)
   const forceReconnect = useForceReconnect()
   const [busyAction, setBusyAction] = useState<string | null>(null)
-  const [commitMessage, setCommitMessage] = useDurableTextField('git-commit-message', `${hostId}\0${worktreeId}`)
+  const [commitMessage, setCommitMessage] = useDurableTextField(
+    'git-commit-message',
+    `${hostId}\0${worktreeId}`
+  )
   const [generatingMessage, setGeneratingMessage] = useState(false)
   const [showBranchPicker, setShowBranchPicker] = useState(false)
   const [localBranches, setLocalBranches] = useState<RuntimeGitLocalBranches | null>(null)

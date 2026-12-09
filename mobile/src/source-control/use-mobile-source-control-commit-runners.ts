@@ -104,7 +104,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         if (!mountedRef.current) {
           return false
         }
-        setCommitMessage((current) => current === commitMessage ? '' : current)
+        setCommitMessage((current) => (current === commitMessage ? '' : current))
         triggerSuccess()
         await loadStatus({ preserveReadyOnFailure: true, force: true })
         return true
@@ -118,7 +118,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
         }
         if (didCommit) {
-          setCommitMessage((current) => current === commitMessage ? '' : current)
+          setCommitMessage((current) => (current === commitMessage ? '' : current))
           await loadStatus({
             preserveReadyOnFailure: true,
             clearActionErrorOnSuccess: false,

@@ -87,7 +87,9 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   const [linearStatesLoading, setLinearStatesLoading] = useState(false)
   const [linearCommentDraft, setLinearCommentDraft] = useDurableTextField(
     'task-linear-comment',
-    model.hostId && model.actionItem?.provider === 'linear' ? `${model.hostId}\0${model.actionItem.key}` : null
+    model.hostId && model.actionItem?.provider === 'linear'
+      ? `${model.hostId}\0${model.actionItem.key}`
+      : null
   )
   const [linearSubIssueTitle, setLinearSubIssueTitle] = useState('')
   const [taskStateHydrated, setTaskStateHydrated] = useState(false)

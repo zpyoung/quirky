@@ -101,7 +101,7 @@ export function useMobileSourceControlRunners(params: Params) {
       try {
         await runner()
         if (options?.clearCommitMessage) {
-          setCommitMessage((current) => current === commitMessage ? '' : current)
+          setCommitMessage((current) => (current === commitMessage ? '' : current))
         }
         if (!mountedRef.current) {
           return false

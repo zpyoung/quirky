@@ -10,7 +10,12 @@ export async function readScreenSnapshot(hostId: string, key: string) {
   return result?.ok ? snapshotSchema.safeParse(result.value).data : undefined
 }
 
-export function saveScreenSnapshot(hostId: string, key: string, data: unknown, savedAt = Date.now()): void {
+export function saveScreenSnapshot(
+  hostId: string,
+  key: string,
+  data: unknown,
+  savedAt = Date.now()
+): void {
   const identity = `${hostId}\0${key}`
   const last = recent.get(identity)
   if (last?.value === data && last && savedAt - last.savedAt < REWRITE_AFTER_MS) {
@@ -24,13 +29,15 @@ export function saveScreenSnapshot(hostId: string, key: string, data: unknown, s
   }
   const pending = { value: data, savedAt }
   recent.set(identity, pending)
-  void writeDeviceRow(hostId, 'cache', key, { savedAt, data }).then((written) => {
-    if (!written && recent.get(identity) === pending) {
-      recent.delete(identity)
-    }
-  }).catch(() => {
-    if (recent.get(identity) === pending) {
-      recent.delete(identity)
-    }
-  })
+  void writeDeviceRow(hostId, 'cache', key, { savedAt, data })
+    .then((written) => {
+      if (!written && recent.get(identity) === pending) {
+        recent.delete(identity)
+      }
+    })
+    .catch(() => {
+      if (recent.get(identity) === pending) {
+        recent.delete(identity)
+      }
+    })
 }

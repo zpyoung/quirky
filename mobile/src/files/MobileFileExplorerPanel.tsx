@@ -129,7 +129,9 @@ export function MobileFileExplorerPanel(props: {
         const response = await fileDirectoryRead.request(client, {
           worktree: `id:${worktreeId}`,
           relativePath,
-          limit: more ? DIRECTORY_PAGE_SIZE : Math.min(2000, Math.max(DIRECTORY_PAGE_SIZE, previous?.entries.length ?? 0)),
+          limit: more
+            ? DIRECTORY_PAGE_SIZE
+            : Math.min(2000, Math.max(DIRECTORY_PAGE_SIZE, previous?.entries.length ?? 0)),
           ...(after ? { after: { name: after.name, isDirectory: after.isDirectory } } : {})
         })
         const directory = fileDirectoryRead.interpret(response)
@@ -139,7 +141,11 @@ export function MobileFileExplorerPanel(props: {
           // Why: desktops that predate the files.readDir mobile allowlist
           // entry still serve the capped files.list; fall back so the Files
           // tab keeps working until the desktop updates.
-          if (rootLoad && !more && isMobileMethodUnavailableError(refusal?.code, refusal?.message)) {
+          if (
+            rootLoad &&
+            !more &&
+            isMobileMethodUnavailableError(refusal?.code, refusal?.message)
+          ) {
             const legacyReply = await legacyFileListRead.request(client, {
               worktree: `id:${worktreeId}`
             })
@@ -189,13 +195,21 @@ export function MobileFileExplorerPanel(props: {
             if (!cursor) {
               break
             }
-            const reply = fileDirectoryRead.interpret(await fileDirectoryRead.request(client, {
-              worktree: `id:${worktreeId}`,
-              relativePath,
-              limit: Math.min(2000, shown - entries.length),
-              after: { name: cursor.name, isDirectory: cursor.isDirectory }
-            }))
-            if (!isCurrentDirectoryLoad(directoryLoadRevisionsRef.current, scopeRef.current, loadToken)) {
+            const reply = fileDirectoryRead.interpret(
+              await fileDirectoryRead.request(client, {
+                worktree: `id:${worktreeId}`,
+                relativePath,
+                limit: Math.min(2000, shown - entries.length),
+                after: { name: cursor.name, isDirectory: cursor.isDirectory }
+              })
+            )
+            if (
+              !isCurrentDirectoryLoad(
+                directoryLoadRevisionsRef.current,
+                scopeRef.current,
+                loadToken
+              )
+            ) {
               return
             }
             if (!reply.accepted) {
@@ -207,7 +221,9 @@ export function MobileFileExplorerPanel(props: {
               hasMore = false
               break
             }
-            const following = reply.value.entries.filter((entry) => compareDirEntries(entry, cursor) > 0)
+            const following = reply.value.entries.filter(
+              (entry) => compareDirEntries(entry, cursor) > 0
+            )
             entries.push(...following)
             total = reply.value.total
             hasMore = following.length > 0 && reply.value.hasMore
@@ -300,7 +316,10 @@ export function MobileFileExplorerPanel(props: {
       return searchLoadedFiles(directoryCache, needle)
     }
     return foundPaths.map((path) => ({
-      id: `search:${path}`, name: path, relativePath: path, depth: 0,
+      id: `search:${path}`,
+      name: path,
+      relativePath: path,
+      depth: 0,
       kind: getMobileFileKind(path)
     }))
   }, [directoryCache, expanded, needle, searchAll, foundPaths])
@@ -407,7 +426,10 @@ export function MobileFileExplorerPanel(props: {
       <TextInput
         style={styles.searchInput}
         value={query}
-        onChangeText={(value) => { setQuery(value); setSearchAll(false) }}
+        onChangeText={(value) => {
+          setQuery(value)
+          setSearchAll(false)
+        }}
         placeholder="Find loaded files"
         placeholderTextColor={colors.textMuted}
         accessibilityLabel="Find files"

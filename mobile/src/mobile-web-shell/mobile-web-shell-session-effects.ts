@@ -4,7 +4,7 @@ import { runRpcOperation } from '../transport/rpc-operation'
 import type { RpcClient } from '../transport/rpc-client'
 import type { GenerationStore } from './generation-store'
 import type { MobileWebShellRuntime } from './mobile-web-shell-runtime'
-import { generationDirectoryPath } from './generation-store-file-system'
+import { generationDirectoryPath } from './generation-cache-uri'
 import type {
   CachedGeneration,
   MobileWebShellSessionEvent

@@ -39,16 +39,19 @@ export type InlineStatusNode = {
   message?: string
 }
 
-export type FileExplorerRow = TreeNode | InlineStatusNode | {
-  id: string
-  relativePath: string
-  depth: number
-  kind: 'more'
-  loaded: number
-  total: number
-  loading?: boolean
-  error?: string
-}
+export type FileExplorerRow =
+  | TreeNode
+  | InlineStatusNode
+  | {
+      id: string
+      relativePath: string
+      depth: number
+      kind: 'more'
+      loaded: number
+      total: number
+      loading?: boolean
+      error?: string
+    }
 
 export const DIRECTORY_PAGE_SIZE = 500
 

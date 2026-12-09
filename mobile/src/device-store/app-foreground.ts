@@ -2,7 +2,9 @@ const listeners = new Set<() => void>()
 
 export function onAppLeavingForeground(listener: () => void): () => void {
   listeners.add(listener)
-  return () => { listeners.delete(listener) }
+  return () => {
+    listeners.delete(listener)
+  }
 }
 
 export function emitAppLeavingForeground(): void {

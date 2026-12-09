@@ -1,11 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import {
-  Text,
-  type HostInstance,
-  type LayoutChangeEvent,
-  type StyleProp,
-  type TextStyle
-} from 'react-native'
+import { useMemo, useRef, useState, type ComponentRef } from 'react'
+import { Text, type LayoutChangeEvent, type StyleProp, type TextStyle } from 'react-native'
 
 let measureContext: CanvasRenderingContext2D | null | undefined
 const graphemeSegmenter =
@@ -49,7 +43,7 @@ function fitEmail(text: string, width: number, font: string): string {
 }
 
 export function AccountEmail({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
-  const ref = useRef<HostInstance>(null)
+  const ref = useRef<ComponentRef<typeof Text>>(null)
   const [box, setBox] = useState<{ width: number; font: string } | null>(null)
   const onLayout = ({
     nativeEvent: {

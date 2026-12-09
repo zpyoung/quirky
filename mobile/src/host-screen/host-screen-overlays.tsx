@@ -39,7 +39,9 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   const target = rename?.hostId === hostId ? rename : null
   const oldName = target?.row.displayName ?? ''
   const [draftName, setDraftName] = useDurableTextOverride(
-    'workspace-rename', target ? `${target.hostId}\0${target.row.hostId ?? ''}\0${target.row.worktreeId}` : null, oldName
+    'workspace-rename',
+    target ? `${target.hostId}\0${target.row.hostId ?? ''}\0${target.row.worktreeId}` : null,
+    oldName
   )
   const handleRename = async (displayName: string): Promise<void> => {
     if (!target || writingRename.current) {
@@ -63,8 +65,8 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           return
         }
       }
-      setDraftName((current) => current === draftName ? oldName : current)
-      setRename((current) => current === target ? null : current)
+      setDraftName((current) => (current === draftName ? oldName : current))
+      setRename((current) => (current === target ? null : current))
       void catalog.fetchWorktrees({ queueIfInFlight: true })
     } catch {
       setRenameError('Could not confirm the rename. Reopen the workspace details before retrying.')
@@ -137,15 +139,19 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                       navigate: actions.navigateFromHostList,
                       onDone: () => state.setActionTarget(null)
                     }),
-                    ...(hostId ? [{
-                      label: 'Rename',
-                      icon: Pencil,
-                      onPress: () => {
-                        setRename({ hostId, row: actionTarget })
-                        setRenameError('')
-                        state.setActionTarget(null)
-                      }
-                    }] : []),
+                    ...(hostId
+                      ? [
+                          {
+                            label: 'Rename',
+                            icon: Pencil,
+                            onPress: () => {
+                              setRename({ hostId, row: actionTarget })
+                              setRenameError('')
+                              state.setActionTarget(null)
+                            }
+                          }
+                        ]
+                      : []),
                     {
                       label: 'Sleep',
                       icon: Moon,

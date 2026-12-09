@@ -87,7 +87,12 @@ export function PRSidebarHeader({
           </Pressable>
         ) : null}
       </View>
-      <PRTitle title={title} editable={editable} titleAction={titleAction} draftScope={draftScope} />
+      <PRTitle
+        title={title}
+        editable={editable}
+        titleAction={titleAction}
+        draftScope={draftScope}
+      />
       {baseRef && headRef ? (
         <View style={styles.branchRow}>
           <Text style={styles.branchPill} numberOfLines={1}>
@@ -127,7 +132,9 @@ function PRTitle({
   const [editing, setEditing] = useState(false)
   const [localDraft, setLocalDraft] = useState(title)
   const [storedDraft, setStoredDraft] = useDurableTextOverride(
-    'pr-title', draftScope ? `${draftScope}\0${hashMarkdownContent(title)}` : null, title
+    'pr-title',
+    draftScope ? `${draftScope}\0${hashMarkdownContent(title)}` : null,
+    title
   )
   const draft = draftScope ? storedDraft : localDraft
   const setDraft = draftScope ? setStoredDraft : setLocalDraft
@@ -148,7 +155,7 @@ function PRTitle({
     // real edit it refetches, so on success we just collapse the editor.
     const ok = await titleAction.setTitle(draft, title)
     if (ok) {
-      setDraft((current) => current === draft ? title : current)
+      setDraft((current) => (current === draft ? title : current))
       setEditing(false)
     }
   }

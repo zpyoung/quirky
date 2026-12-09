@@ -14,8 +14,12 @@ import { normalizedUserText, normalizeReconcileText } from './mobile-native-chat
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 
-type Send = (text: string, images?: string[], deadline?: number,
-  attachments?: readonly StructuredMobileSendAttachment[], sentAt?: number
+type Send = (
+  text: string,
+  images?: string[],
+  deadline?: number,
+  attachments?: readonly StructuredMobileSendAttachment[],
+  sentAt?: number
 ) => Promise<MobileNativeChatSendOutcome>
 
 type Args = {
@@ -46,40 +50,65 @@ export type MobileChatOutboxControls = {
 export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
   const { key, sessionId, canDrain, messages } = args
   const active = useRef(args)
-  useLayoutEffect(() => { active.current = args })
-  useLayoutEffect(() => () => { active.current = { ...active.current, key: null } }, [])
+  useLayoutEffect(() => {
+    active.current = args
+  })
+  useLayoutEffect(
+    () => () => {
+      active.current = { ...active.current, key: null }
+    },
+    []
+  )
   const entries = useChatOutbox(key)
   const first = entries.find((entry) => entry.state !== 'uncertain')
 
   useEffect(() => {
-    if (!key || !canDrain || !first || first.state !== 'waiting' || carrying.has(key) ||
-        !readChatOutbox(key).some((entry) => entry.id === first.id && entry.state === 'waiting')) {
+    if (
+      !key ||
+      !canDrain ||
+      !first ||
+      first.state !== 'waiting' ||
+      carrying.has(key) ||
+      !readChatOutbox(key).some((entry) => entry.id === first.id && entry.state === 'waiting')
+    ) {
       return
     }
     if (first.sessionId !== null && first.sessionId !== sessionId) {
-      editChatOutbox(key, (entries) => entries.map((entry) =>
-        entry.id === first.id ? { ...entry, state: 'paused' } : entry))
+      editChatOutbox(key, (entries) =>
+        entries.map((entry) => (entry.id === first.id ? { ...entry, state: 'paused' } : entry))
+      )
       return
     }
     carrying.add(key)
     liveSends.add(first.id)
     void (async () => {
       const tail = active.current.messages.at(-1)?.id ?? null
-      editChatOutbox(key, (entries) => entries.map((entry) =>
-        entry.id === first.id ? { ...entry, state: 'uncertain', tail, sessionId } : entry))
+      editChatOutbox(key, (entries) =>
+        entries.map((entry) =>
+          entry.id === first.id ? { ...entry, state: 'uncertain', tail, sessionId } : entry
+        )
+      )
       await flushChatDraft(key)
       let outcome: MobileNativeChatSendOutcome = 'rejected'
       const current = active.current
-      if (current.key === key && current.canDrain && current.sessionId === sessionId &&
-          readChatOutbox(key).some((entry) => entry.id === first.id)) {
+      if (
+        current.key === key &&
+        current.canDrain &&
+        current.sessionId === sessionId &&
+        readChatOutbox(key).some((entry) => entry.id === first.id)
+      ) {
         outcome = await current.replay(first).catch(() => 'unknown' as const)
       }
       carrying.delete(key)
       liveSends.delete(first.id)
       if (outcome !== 'unknown') {
-        editChatOutbox(key, (entries) => outcome === 'accepted'
-          ? entries.filter((entry) => entry.id !== first.id)
-          : entries.map((entry) => entry.id === first.id ? { ...entry, state: 'paused' } : entry))
+        editChatOutbox(key, (entries) =>
+          outcome === 'accepted'
+            ? entries.filter((entry) => entry.id !== first.id)
+            : entries.map((entry) =>
+                entry.id === first.id ? { ...entry, state: 'paused' } : entry
+              )
+        )
       } else {
         editChatOutbox(key, (entries) => [...entries])
       }
@@ -88,64 +117,87 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
   }, [canDrain, first, key, sessionId])
 
   useEffect(() => {
-    if (!key || !canDrain || carrying.has(key) || !entries.some((entry) => entry.state === 'uncertain')) {
+    if (
+      !key ||
+      !canDrain ||
+      carrying.has(key) ||
+      !entries.some((entry) => entry.state === 'uncertain')
+    ) {
       return
     }
     const confirmed = entries.filter((entry) => {
-      if (entry.state !== 'uncertain' || liveSends.has(entry.id) || !entry.tail ||
-          entry.sessionId !== sessionId || !entry.text.trim()) {
+      if (
+        entry.state !== 'uncertain' ||
+        liveSends.has(entry.id) ||
+        !entry.tail ||
+        entry.sessionId !== sessionId ||
+        !entry.text.trim()
+      ) {
         return false
       }
       const at = messages.findIndex((message) => message.id === entry.tail)
-      return at !== -1 && messages.slice(at + 1).some((message) =>
-        normalizedUserText(message) === normalizeReconcileText(entry.text))
+      return (
+        at !== -1 &&
+        messages
+          .slice(at + 1)
+          .some((message) => normalizedUserText(message) === normalizeReconcileText(entry.text))
+      )
     })
     if (confirmed.length) {
       editChatOutbox(key, (entries) => entries.filter((entry) => !confirmed.includes(entry)))
     }
   }, [canDrain, entries, key, messages, sessionId])
 
-  const send: Send = useCallback(async (text, images, deadline, attachments, sentAt) => {
-    const current = active.current
-    if (current.key !== key) {
-      return 'rejected'
-    }
-    if (!key) {
-      return current.send(text, images, deadline, attachments, sentAt)
-    }
-    if (current.offline && (isSlashCommandDraft(text) || (!attachments && images?.length))) {
-      current.onSendError('Reconnect to send this message')
-      return 'rejected'
-    }
-    if (!text.trim() && !attachments?.length && !images?.length) {
-      return current.send(text, images, deadline, attachments, sentAt)
-    }
-    const queued = current.offline || (!isSlashCommandDraft(text) && (!images?.length || attachments) &&
-      readChatOutbox(key).some((entry) => entry.state !== 'uncertain'))
-    const entry = newChatOutboxMessage({
-      text, state: queued ? 'waiting' : 'uncertain',
-      sessionId: current.sessionId,
-      tail: current.messages.at(-1)?.id ?? null,
-      ...(attachments ? { attachments: [...attachments] } : {})
-    })
-    if (!queued) {
-      liveSends.add(entry.id)
-    }
-    editChatOutbox(key, (entries) => [...entries, entry])
-    if (queued) {
-      clearMobileNativeChatDraftForSend(key, readMobileNativeChatDraftEditGeneration(key), text)
-      await flushChatDraft(key)
-      return 'accepted'
-    }
-    void flushChatDraft(key)
-    const outcome = await current.send(text, images, deadline, attachments, sentAt).catch(() => 'unknown' as const)
-    liveSends.delete(entry.id)
-    editChatOutbox(key, (entries) => outcome === 'unknown'
-      ? [...entries]
-      : entries.filter((item) => item.id !== entry.id))
-    void flushChatDraft(key)
-    return outcome
-  }, [key])
+  const send: Send = useCallback(
+    async (text, images, deadline, attachments, sentAt) => {
+      const current = active.current
+      if (current.key !== key) {
+        return 'rejected'
+      }
+      if (!key) {
+        return current.send(text, images, deadline, attachments, sentAt)
+      }
+      if (current.offline && (isSlashCommandDraft(text) || (!attachments && images?.length))) {
+        current.onSendError('Reconnect to send this message')
+        return 'rejected'
+      }
+      if (!text.trim() && !attachments?.length && !images?.length) {
+        return current.send(text, images, deadline, attachments, sentAt)
+      }
+      const queued =
+        current.offline ||
+        (!isSlashCommandDraft(text) &&
+          (!images?.length || attachments) &&
+          readChatOutbox(key).some((entry) => entry.state !== 'uncertain'))
+      const entry = newChatOutboxMessage({
+        text,
+        state: queued ? 'waiting' : 'uncertain',
+        sessionId: current.sessionId,
+        tail: current.messages.at(-1)?.id ?? null,
+        ...(attachments ? { attachments: [...attachments] } : {})
+      })
+      if (!queued) {
+        liveSends.add(entry.id)
+      }
+      editChatOutbox(key, (entries) => [...entries, entry])
+      if (queued) {
+        clearMobileNativeChatDraftForSend(key, readMobileNativeChatDraftEditGeneration(key), text)
+        await flushChatDraft(key)
+        return 'accepted'
+      }
+      void flushChatDraft(key)
+      const outcome = await current
+        .send(text, images, deadline, attachments, sentAt)
+        .catch(() => 'unknown' as const)
+      liveSends.delete(entry.id)
+      editChatOutbox(key, (entries) =>
+        outcome === 'unknown' ? [...entries] : entries.filter((item) => item.id !== entry.id)
+      )
+      void flushChatDraft(key)
+      return outcome
+    },
+    [key]
+  )
 
   return {
     send,
@@ -154,10 +206,15 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
     cards: liveSends.size > 0 ? entries.filter((entry) => !liveSends.has(entry.id)) : entries,
     resume: (id: string) => {
       if (key) {
-        editChatOutbox(key, (entries) => entries.map((entry) =>
-          entry.id === id && entry.state === 'paused' &&
+        editChatOutbox(key, (entries) =>
+          entries.map((entry) =>
+            entry.id === id &&
+            entry.state === 'paused' &&
             (entry.sessionId === null || entry.sessionId === sessionId)
-            ? { ...entry, state: 'waiting' } : entry))
+              ? { ...entry, state: 'waiting' }
+              : entry
+          )
+        )
       }
     },
     discard: (id: string) => {

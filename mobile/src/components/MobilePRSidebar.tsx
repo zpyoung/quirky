@@ -134,9 +134,11 @@ export function MobilePRSidebar({
         client={client}
         connState={connState}
         worktreeId={worktreeId}
-        draftScope={hostId && state.kind === 'ready'
-          ? `${hostId}\0${prRepo?.host ?? ''}\0${prRepo?.owner ?? worktreeId}\0${prRepo?.repo ?? ''}\0${prNumber}`
-          : null}
+        draftScope={
+          hostId && state.kind === 'ready'
+            ? `${hostId}\0${prRepo?.host ?? ''}\0${prRepo?.owner ?? worktreeId}\0${prRepo?.repo ?? ''}\0${prNumber}`
+            : null
+        }
         gitBranch={gitBranch}
         gitStatus={gitStatus}
         actions={actions}

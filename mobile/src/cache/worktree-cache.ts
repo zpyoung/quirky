@@ -40,7 +40,10 @@ export function setCachedWorktrees(
   }
 }
 
-export function getCachedWorktrees(hostId: string, options?: { allowStale?: boolean }): unknown[] | null {
+export function getCachedWorktrees(
+  hostId: string,
+  options?: { allowStale?: boolean }
+): unknown[] | null {
   const entry = options?.allowStale ? cache.get(hostId) : readFreshEntry(hostId)
   return entry?.worktrees ?? null
 }

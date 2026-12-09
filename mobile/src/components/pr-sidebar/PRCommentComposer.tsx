@@ -36,7 +36,9 @@ export function PRCommentComposer({
   const [localBody, setLocalBody] = useState(initialBody ?? '')
   const [storedBody, setStoredBody] = useDurableTextOverride(
     'pr-comment',
-    draftScope && initialBody !== undefined ? `${draftScope}\0${hashMarkdownContent(initialBody)}` : draftScope ?? null,
+    draftScope && initialBody !== undefined
+      ? `${draftScope}\0${hashMarkdownContent(initialBody)}`
+      : (draftScope ?? null),
     initialBody ?? ''
   )
   const body = draftScope ? storedBody : localBody
@@ -54,7 +56,7 @@ export function PRCommentComposer({
     try {
       const ok = await onSubmit(body.trim())
       if (ok) {
-        setBody((current) => current === body ? initialBody ?? '' : current)
+        setBody((current) => (current === body ? (initialBody ?? '') : current))
       }
     } finally {
       inFlightRef.current = false

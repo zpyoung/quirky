@@ -103,12 +103,22 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
   ])
 
   useEffect(() => {
-    if (!hostId || created === '1' || connState === 'auth-failed' || appliedSnapshotMarkerRef.current.version >= 0) {
+    if (
+      !hostId ||
+      created === '1' ||
+      connState === 'auth-failed' ||
+      appliedSnapshotMarkerRef.current.version >= 0
+    ) {
       return
     }
     let stale = false
     void readLastChatTab(hostId, worktreeId).then((tab) => {
-      if (!tab || stale || appliedSnapshotMarkerRef.current.version >= 0 || activeSessionTabIdRef.current) {
+      if (
+        !tab ||
+        stale ||
+        appliedSnapshotMarkerRef.current.version >= 0 ||
+        activeSessionTabIdRef.current
+      ) {
         return
       }
       selectedSessionTabIdRef.current = tab.id
@@ -118,7 +128,9 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
       setSessionTabs([tab])
       setActiveSessionTabId(tab.id)
     })
-    return () => { stale = true }
+    return () => {
+      stale = true
+    }
   }, [hostId, worktreeId, created, connState])
 
   useEffect(() => {
@@ -126,9 +138,13 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
       return
     }
     const tab = sessionTabs.find((tab) => tab.id === activeSessionTabId)
-    saveScreenSnapshot(hostId, lastChatTabKey(worktreeId), tab?.type === 'agent-session'
-      ? { id: tab.id, title: tab.title, agent: tab.agent, sessionId: tab.sessionId }
-      : null)
+    saveScreenSnapshot(
+      hostId,
+      lastChatTabKey(worktreeId),
+      tab?.type === 'agent-session'
+        ? { id: tab.id, title: tab.title, agent: tab.agent, sessionId: tab.sessionId }
+        : null
+    )
   }, [activeSessionTabId, connState, hostId, sessionTabs, worktreeId])
 
   // Every setTimeout goes through addTimer into `timers`, which the returned cleanup clears.

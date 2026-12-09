@@ -183,7 +183,9 @@ export function useMobileTasksRouteAndItemState() {
     useState<PendingProjectGitHubMerge | null>(null)
   const [pendingHostedStateChange, setPendingHostedStateChange] =
     useState<PendingHostedStateChange | null>(null)
-  const itemState = useMobileTasksItemState(hostId && actionItem ? `${hostId}\0${actionItem.provider}\0${actionItem.key}` : null)
+  const itemState = useMobileTasksItemState(
+    hostId && actionItem ? `${hostId}\0${actionItem.provider}\0${actionItem.key}` : null
+  )
   return {
     hostId,
     taskSource,

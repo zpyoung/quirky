@@ -1,13 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-
-// The module pulls in expo-file-system at import time; only the pure converter is under test here.
-vi.mock('expo-file-system', () => ({
-  Directory: class {},
-  File: class {},
-  Paths: { cache: '' }
-}))
-
-import { generationDirectoryPath } from './generation-store-file-system'
+import { describe, expect, it } from 'vitest'
+import { generationDirectoryPath } from './generation-cache-uri'
 
 describe('generationDirectoryPath', () => {
   it('hands the native view the absolute path both loaders demand', () => {

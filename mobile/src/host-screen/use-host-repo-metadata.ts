@@ -86,7 +86,11 @@ export function useHostRepoMetadata(args: {
     }
     let stale = false
     void readScreenSnapshot(hostId, WORKSPACE_REPOS_KEY).then((snapshot) => {
-      if (stale || repoMetadataFetchedAtRef.current || clientRef.current?.getState() === 'auth-failed') {
+      if (
+        stale ||
+        repoMetadataFetchedAtRef.current ||
+        clientRef.current?.getState() === 'auth-failed'
+      ) {
         return
       }
       const restored = hostRepoCatalogSchema.safeParse(snapshot?.data)
@@ -95,7 +99,9 @@ export function useHostRepoMetadata(args: {
         setRepoHostIdByRepoId(buildRepoHostIdByRepoId(restored.data))
       }
     })
-    return () => { stale = true }
+    return () => {
+      stale = true
+    }
   }, [hostId])
 
   const fetchRepoMetadata = useCallback(

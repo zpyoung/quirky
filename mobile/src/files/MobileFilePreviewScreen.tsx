@@ -322,8 +322,12 @@ export function MobileFilePreviewScreen({ route }: Props) {
         </View>
       </SafeAreaView>
       {editDraft.offer !== null ? (
-        <DocumentEditDraftOffer content={editDraft.offer} canRestore={editDraft.canRestore}
-          onRestore={editDraft.restore} onDiscard={editDraft.discard} />
+        <DocumentEditDraftOffer
+          content={editDraft.offer}
+          canRestore={editDraft.canRestore}
+          onRestore={editDraft.restore}
+          onDiscard={editDraft.discard}
+        />
       ) : null}
       <MobileFilePreviewBody
         preview={preview}
@@ -362,7 +366,10 @@ export function MobileFilePreviewScreen({ route }: Props) {
         confirmLabel="Discard"
         cancelLabel="Stay"
         destructive
-        onConfirm={() => { editDraft.discard(); discard() }}
+        onConfirm={() => {
+          editDraft.discard()
+          discard()
+        }}
         onCancel={stay}
       />
     </View>

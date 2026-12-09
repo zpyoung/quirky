@@ -42,11 +42,15 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     fetchTerminals,
     showToast
   } = scope
-  const names = useMemo(() => createDurableFieldStore<string | null>({
-    namespace: 'terminal-name',
-    empty: null,
-    decode: (value) => typeof value === 'string' ? value : undefined
-  }), [])
+  const names = useMemo(
+    () =>
+      createDurableFieldStore<string | null>({
+        namespace: 'terminal-name',
+        empty: null,
+        decode: (value) => (typeof value === 'string' ? value : undefined)
+      }),
+    []
+  )
   const renameScope = renameTarget ? `${hostId}\0${worktreeId}\0${renameTarget.handle}` : null
   const renameDraft = names.useValue(renameScope)
   const renameInFlight = useRef(false)
@@ -91,8 +95,8 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
           return next
         })
         scheduleDelayedAction(() => void fetchTerminals(), 300)
-        names.update(renameScope, (draft) => draft?.trim() === title ? null : draft, true)
-        setRenameTarget((current) => current?.handle === target.handle ? null : current)
+        names.update(renameScope, (draft) => (draft?.trim() === title ? null : draft), true)
+        setRenameTarget((current) => (current?.handle === target.handle ? null : current))
       } else {
         showToast('Could not rename the terminal. Try again.', 2400)
       }

@@ -54,7 +54,7 @@ export function useMobileTasksLinearItemActions(model: GithubReplyMergeActionsMo
           createdAt: new Date().toISOString(),
           user: { displayName: 'You' }
         }
-        setLinearCommentDraft((current) => current === linearCommentDraft ? '' : current)
+        setLinearCommentDraft((current) => (current === linearCommentDraft ? '' : current))
         setDetailPayload((current) =>
           current?.provider === 'linear'
             ? { ...current, comments: [...current.comments, comment] }

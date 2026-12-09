@@ -362,9 +362,8 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
         send({ v: BRIDGE_PROTOCOL_VERSION, type: 'appInactive' })
       }
     },
-    readSessionBack: () => appInactiveFrames
-      ? { ...back.read(), appInactiveFrames: true }
-      : back.read(),
+    readSessionBack: () =>
+      appInactiveFrames ? { ...back.read(), appInactiveFrames: true } : back.read(),
     dispose
   }
 }

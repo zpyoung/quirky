@@ -90,7 +90,7 @@ export function useMobileCreatePrRunner({
       })
       const outcome = created.current
       if (outcome?.committed) {
-        setCommitMessage((current) => current === commitMessage ? '' : current)
+        setCommitMessage((current) => (current === commitMessage ? '' : current))
       }
       if (!ran && outcome?.status !== undefined && mountedRef.current) {
         await loadStatus({

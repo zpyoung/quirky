@@ -10,13 +10,15 @@ import { readScreenSnapshot, saveScreenSnapshot } from '../cache/screen-snapshot
 import { deviceRowKey } from '../device-store/device-rows'
 import type { MobileNativeChatSession } from './use-mobile-native-chat-session'
 
-const transcriptSchema = z.array(z.object({
-  id: z.string(),
-  role: z.enum(NATIVE_CHAT_ROLES),
-  source: z.enum(NATIVE_CHAT_SOURCES),
-  timestamp: z.number().nullable(),
-  blocks: z.array(z.object({ type: z.literal('text'), text: z.string() }))
-}))
+const transcriptSchema = z.array(
+  z.object({
+    id: z.string(),
+    role: z.enum(NATIVE_CHAT_ROLES),
+    source: z.enum(NATIVE_CHAT_SOURCES),
+    timestamp: z.number().nullable(),
+    blocks: z.array(z.object({ type: z.literal('text'), text: z.string() }))
+  })
+)
 
 export function useMobileChatTranscriptSnapshot(args: {
   hostId: string
@@ -28,8 +30,13 @@ export function useMobileChatTranscriptSnapshot(args: {
   session: MobileNativeChatSession
 }): { session: MobileNativeChatSession; savedAt: number | null } {
   const { hostId, worktreeId, sessionId, enabled, connected, settled, session } = args
-  const key = enabled && sessionId ? deviceRowKey('chat-transcript-v1', worktreeId, sessionId) : null
-  const [stored, setStored] = useState<{ identity: string; messages: NativeChatMessage[]; at: number } | null>(null)
+  const key =
+    enabled && sessionId ? deviceRowKey('chat-transcript-v1', worktreeId, sessionId) : null
+  const [stored, setStored] = useState<{
+    identity: string
+    messages: NativeChatMessage[]
+    at: number
+  } | null>(null)
   const identity = `${hostId}\0${key ?? ''}`
   useEffect(() => {
     if (!key || !hostId) {
@@ -42,7 +49,9 @@ export function useMobileChatTranscriptSnapshot(args: {
         setStored({ identity, messages: parsed.data, at: snapshot.savedAt })
       }
     })
-    return () => { stale = true }
+    return () => {
+      stale = true
+    }
   }, [hostId, identity, key])
 
   const written = useRef<{ identity: string; messages: NativeChatMessage[] } | null>(null)
@@ -56,7 +65,11 @@ export function useMobileChatTranscriptSnapshot(args: {
     }
     let remaining = 320_000
     const tail: NativeChatMessage[] = []
-    for (let index = messages.length - 1; index >= Math.max(0, messages.length - 500) && remaining > 0; index--) {
+    for (
+      let index = messages.length - 1;
+      index >= Math.max(0, messages.length - 500) && remaining > 0;
+      index--
+    ) {
       const row = messages[index]
       if (!row || row.awaitsRetry || row.queued || row.unsent) {
         continue
@@ -70,12 +83,26 @@ export function useMobileChatTranscriptSnapshot(args: {
         return [{ type: 'text' as const, text }]
       })
       if (blocks.length > 0) {
-        tail.push({ id: row.id, role: row.role, source: row.source, timestamp: row.timestamp, blocks })
+        tail.push({
+          id: row.id,
+          role: row.role,
+          source: row.source,
+          timestamp: row.timestamp,
+          blocks
+        })
       }
     }
     written.current = { identity, messages }
     saveScreenSnapshot(hostId, key, tail.reverse())
-  }, [connected, hostId, identity, key, session.messages, session.status, session.transcriptLoading])
+  }, [
+    connected,
+    hostId,
+    identity,
+    key,
+    session.messages,
+    session.status,
+    session.transcriptLoading
+  ])
 
   useLayoutEffect(() => onAppLeavingForeground(save), [save])
   useEffect(() => {
@@ -83,10 +110,24 @@ export function useMobileChatTranscriptSnapshot(args: {
       return
     }
     const timer = setTimeout(save, 100)
-    return () => { clearTimeout(timer) }
+    return () => {
+      clearTimeout(timer)
+    }
   }, [save, settled])
-  return key && stored?.identity === identity && stored.messages.length > 0 &&
-    (session.transcriptLoading || (!connected && session.messages.length === 0) || session.status === 'error')
-    ? { session: { ...session, messages: stored.messages, hasMore: false, readFailedFinally: false }, savedAt: stored.at }
+  return key &&
+    stored?.identity === identity &&
+    stored.messages.length > 0 &&
+    (session.transcriptLoading ||
+      (!connected && session.messages.length === 0) ||
+      session.status === 'error')
+    ? {
+        session: {
+          ...session,
+          messages: stored.messages,
+          hasMore: false,
+          readFailedFinally: false
+        },
+        savedAt: stored.at
+      }
     : { session, savedAt: null }
 }

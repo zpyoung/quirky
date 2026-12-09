@@ -230,7 +230,9 @@ export function MobileWebShellScreen({
     colorScheme,
     pageRoutes,
     pageRouteGrants,
-    routeGrants: routeGrants.includes('storage') ? [...routeGrants, BRIDGE_DEVICE_ROW_VERB] : routeGrants,
+    routeGrants: routeGrants.includes('storage')
+      ? [...routeGrants, BRIDGE_DEVICE_ROW_VERB]
+      : routeGrants,
     ownsHostArea,
     session: state,
     sessionEstablished: pageReady,

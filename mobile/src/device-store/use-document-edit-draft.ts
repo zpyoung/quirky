@@ -7,7 +7,14 @@ import { deviceRowKey } from './device-rows'
 const documentDraftSchema = z.object({ content: z.string(), baseHash: z.string() })
 type EditDraft = z.infer<typeof documentDraftSchema>
 
-export function useDocumentEditDraft({ hostId, documentId, base, content, editable, onRestore }: {
+export function useDocumentEditDraft({
+  hostId,
+  documentId,
+  base,
+  content,
+  editable,
+  onRestore
+}: {
   hostId?: string
   documentId: string | null
   base: string | null
@@ -25,7 +32,9 @@ export function useDocumentEditDraft({ hostId, documentId, base, content, editab
     let recovering = false
     let active = false
     return {
-      setActive(value: boolean) { active = value },
+      setActive(value: boolean) {
+        active = value
+      },
       update(draft: EditDraft | null, baseContent: string | null, explicit = false): boolean {
         if (recovering && !explicit && pending?.content !== baseContent) {
           return false
@@ -38,7 +47,8 @@ export function useDocumentEditDraft({ hostId, documentId, base, content, editab
         return true
       },
       row: createDeviceDraft({
-        hostId, key,
+        hostId,
+        key,
         snapshot: () => pending,
         restore: (value) => {
           const parsed = documentDraftSchema.safeParse(value)
@@ -51,7 +61,7 @@ export function useDocumentEditDraft({ hostId, documentId, base, content, editab
       })
     }
   }, [hostId, key])
-  const baseHash = useMemo(() => base === null ? null : hashMarkdownContent(base), [base])
+  const baseHash = useMemo(() => (base === null ? null : hashMarkdownContent(base)), [base])
   const held = key && saved?.key === key ? saved.draft : null
   const offer = base === null || held?.content === base ? null : held
   useEffect(() => {
@@ -71,7 +81,9 @@ export function useDocumentEditDraft({ hostId, documentId, base, content, editab
         owner.row.save()
       }
     })
-    return () => { active = false }
+    return () => {
+      active = false
+    }
   }, [owner, base, baseHash, content, editable, held, offer])
 
   const canRestore = editable && content === base && offer?.baseHash === baseHash

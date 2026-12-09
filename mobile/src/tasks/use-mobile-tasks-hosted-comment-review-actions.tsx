@@ -106,7 +106,7 @@ export function useMobileTasksHostedCommentReviewActions(model: HostedMetadataAc
           createdAt: new Date().toISOString(),
           author: 'You'
         }
-        setItemCommentDraft((current) => current === itemCommentDraft ? '' : current)
+        setItemCommentDraft((current) => (current === itemCommentDraft ? '' : current))
         setDetailPayload((current) =>
           current &&
           ((item.provider === 'github' && current.provider === 'github') ||

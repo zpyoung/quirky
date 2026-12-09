@@ -37,7 +37,9 @@ export function MobileFileExplorerRow(props: Props) {
         onPress={() => props.onMoreDirectory(item.relativePath)}
       >
         <Text style={styles.inlineRetryText}>
-          {item.loading ? 'Loading…' : `Show ${Math.min(500, Math.max(1, item.total - item.loaded))} more`}
+          {item.loading
+            ? 'Loading…'
+            : `Show ${Math.min(500, Math.max(1, item.total - item.loaded))} more`}
           {` · ${item.loaded} of ${item.total}`}
           {item.error ? ` · ${item.error}` : ''}
         </Text>

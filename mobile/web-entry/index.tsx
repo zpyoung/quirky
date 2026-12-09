@@ -138,7 +138,8 @@ bootstrapShellPage({
     publishDeviceRows({
       async read(hostId, table, key) {
         if (canUseDeviceRows(hostId)) {
-          const reply = await client.callNativeVerb(BRIDGE_DEVICE_ROW_VERB, { action: 'read', table, key })
+          const reply = await client
+            .callNativeVerb(BRIDGE_DEVICE_ROW_VERB, { action: 'read', table, key })
             .catch(() => null)
           const result = deviceRowReadSchema.safeParse(reply?.result)
           if (result.success) {
@@ -149,9 +150,14 @@ bootstrapShellPage({
       },
       async write(hostId, table, key, value) {
         if (canUseDeviceRows(hostId)) {
-          const reply = await client.callNativeVerb(BRIDGE_DEVICE_ROW_VERB, {
-            action: 'write', table, key, value
-          }).catch(() => null)
+          const reply = await client
+            .callNativeVerb(BRIDGE_DEVICE_ROW_VERB, {
+              action: 'write',
+              table,
+              key,
+              value
+            })
+            .catch(() => null)
           const result = deviceRowWriteSchema.safeParse(reply?.result)
           if (result.success) {
             return result.data

@@ -38,11 +38,16 @@ export function renderMobileTasksListSurface(
   if (!tasksUnsupported && model.cachedTaskList) {
     return (
       <ScrollView>
-        <Text style={styles.centeredHint}>Last saved {new Date(model.cachedTaskList.at).toLocaleString()}</Text>
+        <Text style={styles.centeredHint}>
+          Last saved {new Date(model.cachedTaskList.at).toLocaleString()}
+        </Text>
         {model.cachedTaskList.rows.map((row) => (
           <View key={row.key} style={styles.cachedTaskRow}>
             <Text style={styles.cachedTaskTitle}>{row.title}</Text>
-            <Text style={styles.centeredHint}>{row.subtitle}{row.status ? ` · ${row.status}` : ''}</Text>
+            <Text style={styles.centeredHint}>
+              {row.subtitle}
+              {row.status ? ` · ${row.status}` : ''}
+            </Text>
           </View>
         ))}
       </ScrollView>

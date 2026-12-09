@@ -155,11 +155,12 @@ export const FILE_METHODS = [
     permission: 'workspace',
     params: FileTreePath,
     handler: async (params, { runtime, clientKind, requestId }) => {
-      const entries = params.followSymlinks === undefined
-        ? await runtime.readFileExplorerDir(params.worktree, params.relativePath)
-        : await runtime.readFileExplorerDir(params.worktree, params.relativePath, {
-            followSymlinks: params.followSymlinks
-          })
+      const entries =
+        params.followSymlinks === undefined
+          ? await runtime.readFileExplorerDir(params.worktree, params.relativePath)
+          : await runtime.readFileExplorerDir(params.worktree, params.relativePath, {
+              followSymlinks: params.followSymlinks
+            })
       const budget = remoteFileContentBudget(clientKind, requestId)
       if (params.limit === undefined) {
         return assertDirListingWithinRemoteBudget(entries, budget)
@@ -168,7 +169,10 @@ export const FILE_METHODS = [
       const start = after ? entries.findIndex((entry) => compareDirEntries(entry, after) > 0) : 0
       const offset = start < 0 ? entries.length : start
       return {
-        entries: assertDirListingWithinRemoteBudget(entries.slice(offset, offset + params.limit), budget),
+        entries: assertDirListingWithinRemoteBudget(
+          entries.slice(offset, offset + params.limit),
+          budget
+        ),
         total: entries.length,
         hasMore: offset + params.limit < entries.length
       }

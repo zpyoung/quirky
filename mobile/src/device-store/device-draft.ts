@@ -41,17 +41,21 @@ export function createDeviceDraft<T>(args: {
         }
       })
       .catch(() => undefined)
-      .finally(() => { loading = undefined })
+      .finally(() => {
+        loading = undefined
+      })
     return loading
   }
   function flush(): Promise<boolean> {
     clearTimeout(timer)
     timer = undefined
     pending.delete(flushPending)
-    tail = tail.then(async () => {
-      await load()
-      return loaded && writeDeviceRow(args.hostId, 'draft', args.key, args.snapshot())
-    }).catch(() => false)
+    tail = tail
+      .then(async () => {
+        await load()
+        return loaded && writeDeviceRow(args.hostId, 'draft', args.key, args.snapshot())
+      })
+      .catch(() => false)
     return tail
   }
   function flushPending(): void {

@@ -41,9 +41,10 @@ export function MobileHostCard(props: {
     : credentialUnavailable
       ? { kind: 'warning', label: statusLabel }
       : props.verdict
-  const worktreeSummary = credentialMissing || props.state === 'auth-failed'
-    ? null
-    : homeHostWorktreeSummary(props.worktreeInfo, undefined, connected)
+  const worktreeSummary =
+    credentialMissing || props.state === 'auth-failed'
+      ? null
+      : homeHostWorktreeSummary(props.worktreeInfo, undefined, connected)
   const display = useHostDisplay(props.host)
   const descriptorText = display.descriptorLine
   const connectionPathLabel =

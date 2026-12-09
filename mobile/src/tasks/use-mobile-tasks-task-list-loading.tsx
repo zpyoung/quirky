@@ -65,19 +65,38 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
   } = model
   const unsettledLoadRef = useRef(0)
   const { hostId } = model
-  const listKey = deviceRowKey('task-list-v1', JSON.stringify([
-    provider, githubMode, appliedQuery.trim(), gitlabFilter, gitlabView,
-    Array.from(effectiveRepoIds ?? []).sort(), linearFilter, linearOrderBy,
-    selectedLinearWorkspaceId, Array.from(selectedLinearTeamIds ?? []).sort(),
-    jiraFilter, jiraConnection?.selection
-  ]))
+  const listKey = deviceRowKey(
+    'task-list-v1',
+    JSON.stringify([
+      provider,
+      githubMode,
+      appliedQuery.trim(),
+      gitlabFilter,
+      gitlabView,
+      Array.from(effectiveRepoIds ?? []).sort(),
+      linearFilter,
+      linearOrderBy,
+      selectedLinearWorkspaceId,
+      Array.from(selectedLinearTeamIds ?? []).sort(),
+      jiraFilter,
+      jiraConnection?.selection
+    ])
+  )
   const lastListKey = `task-last-list-v1:${provider}`
   const lookupKey = taskStateHydrated ? listKey : lastListKey
-  const [stored, setStored] = useState<{ owner: string; rows: TaskListSnapshotRow[]; at: number } | null>(null)
+  const [stored, setStored] = useState<{
+    owner: string
+    rows: TaskListSnapshotRow[]
+    at: number
+  } | null>(null)
   const [confirmedOwner, setConfirmedOwner] = useState<string | null>(null)
   const owner = `${hostId}\0${lookupKey}`
   useEffect(() => {
-    if (!hostId || connState === 'auth-failed' || (taskStateHydrated && provider === 'github' && githubMode === 'project')) {
+    if (
+      !hostId ||
+      connState === 'auth-failed' ||
+      (taskStateHydrated && provider === 'github' && githubMode === 'project')
+    ) {
       return
     }
     let stale = false
@@ -88,14 +107,17 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       }
       const key = entry?.data
       return typeof key === 'string' && /^task-list-v1:[a-f0-9]{64}$/.test(key)
-        ? readScreenSnapshot(hostId, key) : undefined
+        ? readScreenSnapshot(hostId, key)
+        : undefined
     })().then((snapshot) => {
       const rows = taskListSnapshotSchema.safeParse(snapshot?.data)
       if (!stale && snapshot && rows.success) {
         setStored({ owner, rows: rows.data, at: snapshot.savedAt })
       }
     })
-    return () => { stale = true }
+    return () => {
+      stale = true
+    }
   }, [connState, githubMode, hostId, lastListKey, lookupKey, owner, provider, taskStateHydrated])
   const loadTasks = useCallback(
     async (options: { silent?: boolean } = {}): Promise<void> => {
@@ -118,8 +140,13 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
         setItems(rows)
         setConfirmedOwner(owner)
         if (hostId) {
-          saveScreenSnapshot(hostId, listKey, rows.slice(0, 150).map(({ key, title, subtitle, status }) =>
-            ({ key, title, subtitle, status })))
+          saveScreenSnapshot(
+            hostId,
+            listKey,
+            rows
+              .slice(0, 150)
+              .map(({ key, title, subtitle, status }) => ({ key, title, subtitle, status }))
+          )
           saveScreenSnapshot(hostId, lastListKey, listKey)
         }
       }
@@ -368,8 +395,13 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
     },
     [loadTasks, loadGenerationRef, setLoading, setRefreshing]
   )
-  const cachedTaskList = connState !== 'auth-failed' && confirmedOwner !== owner &&
-    stored?.owner === owner && stored.rows.length > 0 ? stored : null
+  const cachedTaskList =
+    connState !== 'auth-failed' &&
+    confirmedOwner !== owner &&
+    stored?.owner === owner &&
+    stored.rows.length > 0
+      ? stored
+      : null
   return Object.assign(model, { loadTasks, cachedTaskList })
 }
 

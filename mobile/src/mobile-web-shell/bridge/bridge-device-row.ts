@@ -4,7 +4,11 @@ import { DEVICE_ROW_MAX_LENGTH } from '../../device-store/device-rows'
 export const BRIDGE_DEVICE_ROW_VERB = 'native.store.row'
 
 const table = z.enum(['cache', 'draft'])
-const key = z.string().min(1).max(128).regex(/^[a-z0-9:-]+$/)
+const key = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[a-z0-9:-]+$/)
 const value = z.base64().max(DEVICE_ROW_MAX_LENGTH).nullable()
 
 export const deviceRowParamsSchema = z.discriminatedUnion('action', [
@@ -19,5 +23,8 @@ export const deviceRowReadSchema = z.discriminatedUnion('status', [
 
 export const deviceRowWriteSchema = z.union([
   z.strictObject({ written: z.literal(true) }),
-  z.strictObject({ written: z.literal(false), refusal: z.enum(['too-large', 'over-cap', 'unavailable']) })
+  z.strictObject({
+    written: z.literal(false),
+    refusal: z.enum(['too-large', 'over-cap', 'unavailable'])
+  })
 ])

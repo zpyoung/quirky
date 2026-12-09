@@ -59,8 +59,12 @@ export function fetchMobileHomeAccounts(
     .requestSingleFlight(client, hostId)
     .then((reply) => {
       const accounts = homeHostAccountsRead.interpret(reply)
-      if (!disposed() && accounts.accepted && client.getLastConnectedAt?.() === connectedAt &&
-          client.getGeneration?.() === generation) {
+      if (
+        !disposed() &&
+        accounts.accepted &&
+        client.getLastConnectedAt?.() === connectedAt &&
+        client.getGeneration?.() === generation
+      ) {
         const snapshot = decodeAccountsSnapshot(accounts.value)
         saveAccountsSnapshot(hostId, snapshot)
         setSnapshots((previous) => ({ ...previous, [hostId]: snapshot }))

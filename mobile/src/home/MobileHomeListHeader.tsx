@@ -17,7 +17,13 @@ function formatDuration(ms: number): string {
   return totalHours > 0 ? `${totalHours}h ${minutes}m` : `${totalMinutes}m`
 }
 
-export function MobileHomeListHeader({ stats, lastKnown }: { stats: HomeStatsSummary | null; lastKnown?: boolean }) {
+export function MobileHomeListHeader({
+  stats,
+  lastKnown
+}: {
+  stats: HomeStatsSummary | null
+  lastKnown?: boolean
+}) {
   useMobileColorScheme()
   return (
     <View>

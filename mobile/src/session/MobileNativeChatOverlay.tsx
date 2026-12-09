@@ -144,8 +144,10 @@ export function MobileNativeChatOverlay({
   })
   const trayWithAccessory = useMemo(
     () =>
-      composerAccessory || controller.nativeChatOffline || controller.nativeChatOutbox?.cards.length ||
-        controller.nativeChatSavedAt != null
+      composerAccessory ||
+      controller.nativeChatOffline ||
+      controller.nativeChatOutbox?.cards.length ||
+      controller.nativeChatSavedAt != null
         ? {
             ...composerTray,
             content: (
@@ -156,13 +158,21 @@ export function MobileNativeChatOverlay({
                     Last saved {new Date(controller.nativeChatSavedAt).toLocaleString()}
                   </Text>
                 ) : null}
-                {controller.nativeChatOutbox ? <MobileChatOutbox outbox={controller.nativeChatOutbox} /> : null}
+                {controller.nativeChatOutbox ? (
+                  <MobileChatOutbox outbox={controller.nativeChatOutbox} />
+                ) : null}
                 {composerTray.content}
               </>
             )
           }
         : composerTray,
-    [composerAccessory, composerTray, controller.nativeChatOffline, controller.nativeChatOutbox, controller.nativeChatSavedAt]
+    [
+      composerAccessory,
+      composerTray,
+      controller.nativeChatOffline,
+      controller.nativeChatOutbox,
+      controller.nativeChatSavedAt
+    ]
   )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
@@ -206,7 +216,9 @@ export function MobileNativeChatOverlay({
                     folded={folded}
                     status={session.status}
                     error={session.error}
-                    readFailedFinally={!controller.nativeChatOffline && session.readFailedFinally === true}
+                    readFailedFinally={
+                      !controller.nativeChatOffline && session.readFailedFinally === true
+                    }
                     agent={controller.nativeChatAgent}
                     agentWorking={controller.nativeChatAgentWorking}
                     canStop={controller.nativeChatCanStop}

@@ -23,6 +23,7 @@ vi.mock('expo-crypto', async () => {
   }
 })
 vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: { cache: '' } }))
+vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => undefined }
 }))

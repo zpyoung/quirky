@@ -60,7 +60,8 @@ export async function writeDeviceRow(
   if (!backend) {
     return false
   }
-  const encoded = value === null ? null : encodeBase64Bytes(gzipSync(strToU8(JSON.stringify(value))))
+  const encoded =
+    value === null ? null : encodeBase64Bytes(gzipSync(strToU8(JSON.stringify(value))))
   if (encoded !== null && encoded.length > DEVICE_ROW_MAX_LENGTH) {
     return false
   }

@@ -72,7 +72,9 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
           alignSelf: 'center'
         }
       ]}
-      ListHeaderComponent={<MobileHomeListHeader stats={props.stats} lastKnown={props.statsLastKnown} />}
+      ListHeaderComponent={
+        <MobileHomeListHeader stats={props.stats} lastKnown={props.statsLastKnown} />
+      }
       ItemSeparatorComponent={CardGap}
       renderItem={renderHost}
       ListFooterComponent={props.footer}

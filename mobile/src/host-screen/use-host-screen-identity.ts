@@ -2,14 +2,22 @@ import { useEffect } from 'react'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../src/shared/sidebar-inputs-switch'
 import { getCachedWorktrees } from '../cache/worktree-cache'
 import { readScreenSnapshot } from '../cache/screen-snapshot'
-import { storedWorkspaceRows, WORKSPACE_SNAPSHOT_KEY, WORKSPACE_VIEW_KEY } from '../cache/workspace-snapshot'
+import {
+  storedWorkspaceRows,
+  WORKSPACE_SNAPSHOT_KEY,
+  WORKSPACE_VIEW_KEY
+} from '../cache/workspace-snapshot'
 import { hostViewSettingsSchema } from './host-screen-reply-schema'
 import { loadPinnedIds } from '../storage/preferences'
 import { loadHosts, updateLastConnected } from '../transport/host-store'
 import type { RpcClient } from '../transport/rpc-client'
 import type { Worktree } from '../worktree/workspace-list-sections'
 import type { HostScreenState } from './use-host-screen-state'
-import { applyDesktopViewSettings, INITIAL_MOBILE_VIEW, type HostViewReads } from '../worktree/workspace-view-settings'
+import {
+  applyDesktopViewSettings,
+  INITIAL_MOBILE_VIEW,
+  type HostViewReads
+} from '../worktree/workspace-view-settings'
 
 export function useHostScreenIdentity(args: {
   client: RpcClient | null
@@ -79,7 +87,9 @@ export function useHostScreenIdentity(args: {
     setShowPinnedInGroups(false)
     repoMetadataFetchedAtRef.current = 0
     // Why: useState initializer runs only on first mount, so re-seed the cache when Expo Router reuses this screen for a new hostId.
-    const freshCache = hostId ? (getCachedWorktrees(hostId, { allowStale: true }) as Worktree[] | null) : null
+    const freshCache = hostId
+      ? (getCachedWorktrees(hostId, { allowStale: true }) as Worktree[] | null)
+      : null
     setCatalogError(null)
     if (freshCache) {
       setWorktrees(freshCache)
@@ -96,8 +106,11 @@ export function useHostScreenIdentity(args: {
     let stale = false
     if (!freshCache) {
       void readScreenSnapshot(hostId, WORKSPACE_SNAPSHOT_KEY).then((snapshot) => {
-        if (stale || clientRef.current?.getState() === 'auth-failed' ||
-            getCachedWorktrees(hostId, { allowStale: true })) {
+        if (
+          stale ||
+          clientRef.current?.getState() === 'auth-failed' ||
+          getCachedWorktrees(hostId, { allowStale: true })
+        ) {
           return
         }
         const restored = storedWorkspaceRows.safeParse(snapshot?.data)
@@ -109,8 +122,11 @@ export function useHostScreenIdentity(args: {
       })
     }
     void readScreenSnapshot(hostId, WORKSPACE_VIEW_KEY).then((snapshot) => {
-      if (stale || viewRef.current !== INITIAL_MOBILE_VIEW ||
-          clientRef.current?.getState() === 'auth-failed') {
+      if (
+        stale ||
+        viewRef.current !== INITIAL_MOBILE_VIEW ||
+        clientRef.current?.getState() === 'auth-failed'
+      ) {
         return
       }
       const restored = hostViewSettingsSchema.safeParse(snapshot?.data)

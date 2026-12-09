@@ -42,7 +42,9 @@ afterEach(() => {
 describe('bridge client handshake', () => {
   it('advertises foreground exit support in its session request', () => {
     const page = createPageClient()
-    expect(page.frames()).toEqual([{ v: BRIDGE_PROTOCOL_VERSION, type: 'ready', appInactiveFrames: true }])
+    expect(page.frames()).toEqual([
+      { v: BRIDGE_PROTOCOL_VERSION, type: 'ready', appInactiveFrames: true }
+    ])
   })
 
   it('keeps asking on a widening backoff until init answers', () => {

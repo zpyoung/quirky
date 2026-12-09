@@ -19,6 +19,7 @@ const device = vi.hoisted(() => ({
   wakeTags: new Array<string>()
 }))
 
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('expo-clipboard', () => ({
   setStringAsync: () => Promise.resolve(true),
   getStringAsync: device.clipboard.getStringAsync,

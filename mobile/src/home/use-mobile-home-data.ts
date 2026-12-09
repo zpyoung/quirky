@@ -4,7 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AccountsSnapshot } from '../components/AccountUsage'
 import { hasRenderableUsage } from '../components/AccountUsage'
 import { loadHomeSnapshot } from '../cache/home-snapshot-cache'
-import { HOME_STATS_KEY, HOME_WORKTREE_INFO_KEY, homeWorktreeInfoSchema } from '../cache/home-screen-snapshot'
+import {
+  HOME_STATS_KEY,
+  HOME_WORKTREE_INFO_KEY,
+  homeWorktreeInfoSchema
+} from '../cache/home-screen-snapshot'
 import { readScreenSnapshot } from '../cache/screen-snapshot'
 import { storedWorkspaceRows, WORKSPACE_SNAPSHOT_KEY } from '../cache/workspace-snapshot'
 import { homeHostStatsSchema } from './home-host-reply-schema'
@@ -79,14 +83,16 @@ export function useMobileHomeData() {
         if (info.success && info.data.hostId === hostId) {
           setWorktreeInfo((rows) => {
             const current = rows[hostId]
-            return current?.countsProvenAt !== undefined ? rows
+            return current?.countsProvenAt !== undefined
+              ? rows
               : { ...rows, [hostId]: { ...info.data, staleCounts: true } }
           })
         }
         const stats = homeHostStatsSchema.parse(statsSnapshot?.data)
         if (stats) {
-          setStatsByHost((rows) => rows[hostId] != null ? rows :
-            { ...rows, [hostId]: { ...stats, fromCache: true } })
+          setStatsByHost((rows) =>
+            rows[hostId] != null ? rows : { ...rows, [hostId]: { ...stats, fromCache: true } }
+          )
         }
         const catalog = storedWorkspaceRows.safeParse(catalogSnapshot?.data)
         if (catalog.success && !getCachedWorktrees(hostId, { allowStale: true })) {
@@ -94,7 +100,9 @@ export function useMobileHomeData() {
         }
       })
     }
-    return () => { stale = true }
+    return () => {
+      stale = true
+    }
   }, [hostIds])
 
   useEffect(() => {
@@ -145,8 +153,11 @@ export function useMobileHomeData() {
   const sortedHosts = useMemo(() => sortHostsByLastConnected(hosts), [hosts])
   const sortedHostCatalog = useMemo(() => sortHostsByLastConnected(hostCatalog), [hostCatalog])
   const stats = useMemo(() => totalHomeStats(statsByHost, hostIds), [statsByHost, hostIds])
-  const statsLastKnown = hostIds.some((hostId) => statsByHost[hostId] != null &&
-    (statsByHost[hostId]?.fromCache || connections.hostStates[hostId] !== 'connected'))
+  const statsLastKnown = hostIds.some(
+    (hostId) =>
+      statsByHost[hostId] != null &&
+      (statsByHost[hostId]?.fromCache || connections.hostStates[hostId] !== 'connected')
+  )
   const resumeCard = useMemo(
     () =>
       selectHomeResumeCard({

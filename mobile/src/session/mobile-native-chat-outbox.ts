@@ -9,10 +9,19 @@ const messageSchema = z.object({
   state: z.enum(['waiting', 'paused', 'uncertain']),
   sessionId: z.string().nullable(),
   tail: z.string().nullable(),
-  attachments: z.array(z.union([
-    z.object({ kind: z.literal('file'), id: z.string().optional(), path: z.string() }),
-    z.object({ kind: z.literal('image').optional(), id: z.string().optional(), path: z.string(), previewUri: z.string() })
-  ])).optional()
+  attachments: z
+    .array(
+      z.union([
+        z.object({ kind: z.literal('file'), id: z.string().optional(), path: z.string() }),
+        z.object({
+          kind: z.literal('image').optional(),
+          id: z.string().optional(),
+          path: z.string(),
+          previewUri: z.string()
+        })
+      ])
+    )
+    .optional()
 })
 
 export type MobileChatOutboxMessage = z.infer<typeof messageSchema>
@@ -23,14 +32,19 @@ export const chatDraftSnapshotSchema = z.object({
 
 export const NO_CHAT_OUTBOX: readonly MobileChatOutboxMessage[] = []
 
-export function newChatOutboxMessage(fields: Omit<MobileChatOutboxMessage, 'id'>): MobileChatOutboxMessage {
+export function newChatOutboxMessage(
+  fields: Omit<MobileChatOutboxMessage, 'id'>
+): MobileChatOutboxMessage {
   return { ...fields, id: randomV4Uuid() }
 }
 
-export function createChatDraftStorage(key: string, args: {
-  snapshot: () => z.infer<typeof chatDraftSnapshotSchema> | null
-  restore: (value: z.infer<typeof chatDraftSnapshotSchema>) => void
-}) {
+export function createChatDraftStorage(
+  key: string,
+  args: {
+    snapshot: () => z.infer<typeof chatDraftSnapshotSchema> | null
+    restore: (value: z.infer<typeof chatDraftSnapshotSchema>) => void
+  }
+) {
   return createDeviceDraft({
     hostId: key.split('\0', 1)[0] ?? '',
     key: deviceRowKey('chat-draft', key),

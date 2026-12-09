@@ -258,19 +258,26 @@ export function useMobileNativeChatController(args: {
   const chatOutbox = useMobileChatOutbox({
     key: showNativeChat && connState !== 'auth-failed' ? promptScopeKey : null,
     offline: chatOffline,
-    canDrain: showNativeChat && inputSendable && nativeChatSession.status === 'ready' &&
-      (activeChatStructured || (!nativeChatDetectedAsk && !legacyNativeChatPermission && !legacyQuestion)),
+    canDrain:
+      showNativeChat &&
+      inputSendable &&
+      nativeChatSession.status === 'ready' &&
+      (activeChatStructured ||
+        (!nativeChatDetectedAsk && !legacyNativeChatPermission && !legacyQuestion)),
     sessionId: activeChatSessionId,
     messages: nativeChatSession.messages,
-    send: activeChatStructured ? structuredNativeChatSend.sendWithOutcome : handleNativeChatSendWithOutcome,
-    replay: (entry) => activeChatStructured
-      ? structuredNativeChat.sendWithOutcome(
-          entry.text,
-          entry.attachments?.flatMap((item) => item.kind === 'file' ? [] : [item.previewUri]),
-          undefined,
-          entry.attachments
-        )
-      : handleNativeChatSendQueued(entry.text, entry.attachments),
+    send: activeChatStructured
+      ? structuredNativeChatSend.sendWithOutcome
+      : handleNativeChatSendWithOutcome,
+    replay: (entry) =>
+      activeChatStructured
+        ? structuredNativeChat.sendWithOutcome(
+            entry.text,
+            entry.attachments?.flatMap((item) => (item.kind === 'file' ? [] : [item.previewUri])),
+            undefined,
+            entry.attachments
+          )
+        : handleNativeChatSendQueued(entry.text, entry.attachments),
     appendDraft: appendComposerText,
     onSendError
   })
@@ -393,7 +400,8 @@ export function useMobileNativeChatController(args: {
     ...nativeChatFiles,
     nativeChatOffline: chatOffline,
     nativeChatOutbox: chatOutbox,
-    handleNativeChatSend: async (text, images) => (await chatOutbox.send(text, images)) !== 'rejected',
+    handleNativeChatSend: async (text, images) =>
+      (await chatOutbox.send(text, images)) !== 'rejected',
     handleNativeChatSendWithOutcome: chatOutbox.send,
     readSeededLaunchDraft,
     nativeChatSessionOptions,

@@ -13,7 +13,9 @@ export function createDurableFieldStore<T>(args: {
   const listeners = new Set<() => void>()
   function subscribe(listener: () => void) {
     listeners.add(listener)
-    return () => { listeners.delete(listener) }
+    return () => {
+      listeners.delete(listener)
+    }
   }
   function publish(): void {
     for (const listener of listeners) {
@@ -31,9 +33,12 @@ export function createDurableFieldStore<T>(args: {
       row: createDeviceDraft({
         hostId: scope.split('\0', 1)[0] ?? '',
         key: deviceRowKey(args.namespace, scope),
-        snapshot: () => Object.is(record.value, args.empty)
-          ? null
-          : args.encode ? args.encode(record.value) : record.value,
+        snapshot: () =>
+          Object.is(record.value, args.empty)
+            ? null
+            : args.encode
+              ? args.encode(record.value)
+              : record.value,
         restore: (stored) => {
           if (!record.touched) {
             const value = args.decode(stored)

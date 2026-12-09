@@ -63,8 +63,12 @@ export function MarkdownReader({
   return (
     <View style={styles.markdownEditor}>
       {editDraft.offer !== null ? (
-        <DocumentEditDraftOffer content={editDraft.offer} canRestore={editDraft.canRestore}
-          onRestore={editDraft.restore} onDiscard={editDraft.discard} />
+        <DocumentEditDraftOffer
+          content={editDraft.offer}
+          canRestore={editDraft.canRestore}
+          onRestore={editDraft.restore}
+          onDiscard={editDraft.discard}
+        />
       ) : null}
       <MobileRichMarkdownEditor
         key={documentId}

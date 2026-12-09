@@ -14,7 +14,10 @@ import {
   healMobileNativeChatStaleInput,
   markMobileNativeChatInputStale
 } from './mobile-native-chat-stale-input'
-import { MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS, pasteMobileNativeChatImagePaths } from './mobile-native-chat-image-send'
+import {
+  MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS,
+  pasteMobileNativeChatImagePaths
+} from './mobile-native-chat-image-send'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 import { classifyMobileNativeChatSend } from './mobile-native-chat-send-classification'
 import {
@@ -32,7 +35,10 @@ import {
 export type MobileNativeChatMessageSend = {
   /** Composer send that syncs the draft (clear on send, restore on rejection). */
   send: (text: string, images?: string[]) => Promise<boolean>
-  sendQueued: (text: string, attachments?: readonly StructuredMobileSendAttachment[]) => Promise<MobileNativeChatSendOutcome>
+  sendQueued: (
+    text: string,
+    attachments?: readonly StructuredMobileSendAttachment[]
+  ) => Promise<MobileNativeChatSendOutcome>
   /** Outcome-preserving variant: callers that pasted terminal input beforehand
    *  (image sends) must see 'unknown' to heal a possibly-orphaned paste. Such a
    *  caller passes its own `deadline` so the paste it already spent and this text
@@ -260,49 +266,63 @@ export function useMobileNativeChatMessageSend(args: {
     [sendMessage]
   )
 
-  const sendQueued = useCallback(async (
-    text: string,
-    attachments?: readonly StructuredMobileSendAttachment[]
-  ): Promise<MobileNativeChatSendOutcome> => {
-    const terminal = handleRef.current
-    if (!client || !enabled || !terminal || !acquireMobileNativeChatTerminalWrite(terminal)) {
-      return 'rejected'
-    }
-    try {
-      if (!attachments?.length) {
-        return await sendMessage(text, undefined, false, false)
-      }
-      const images = attachments.filter((attachment) => attachment.kind !== 'file')
-      if (images.length !== attachments.length) {
+  const sendQueued = useCallback(
+    async (
+      text: string,
+      attachments?: readonly StructuredMobileSendAttachment[]
+    ): Promise<MobileNativeChatSendOutcome> => {
+      const terminal = handleRef.current
+      if (!client || !enabled || !terminal || !acquireMobileNativeChatTerminalWrite(terminal)) {
         return 'rejected'
       }
-      const deadline = openMobileNativeChatSendBudget()
-      const seed = readSeededLaunchDraftSeed()
-      markMobileNativeChatInputStale(terminal)
-      const pasted = await pasteMobileNativeChatImagePaths({
-        client, terminal, agent: agentRef.current, deviceToken: deviceTokenRef.current,
-        imagePaths: images.map((image) => image.path), followedByText: text.trim().length > 0,
-        deadline,
-        ...(seed ? { clearInput: buildAgentTuiClearInputForText(seed.text) } : {})
-      }).catch(() => false)
-      if (!pasted) {
-        return 'rejected'
-      }
-      await new Promise<void>((resolve) => setTimeout(resolve, MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS))
-      if (handleRef.current !== terminal || client.getState() !== 'connected') {
-        return 'rejected'
-      }
-      clearMobileNativeChatInputStale(terminal)
-      const outcome = await sendMessage(text, images.map((image) => image.previewUri), false, false,
-        deadline + MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS)
-      if (outcome !== 'accepted') {
+      try {
+        if (!attachments?.length) {
+          return await sendMessage(text, undefined, false, false)
+        }
+        const images = attachments.filter((attachment) => attachment.kind !== 'file')
+        if (images.length !== attachments.length) {
+          return 'rejected'
+        }
+        const deadline = openMobileNativeChatSendBudget()
+        const seed = readSeededLaunchDraftSeed()
         markMobileNativeChatInputStale(terminal)
+        const pasted = await pasteMobileNativeChatImagePaths({
+          client,
+          terminal,
+          agent: agentRef.current,
+          deviceToken: deviceTokenRef.current,
+          imagePaths: images.map((image) => image.path),
+          followedByText: text.trim().length > 0,
+          deadline,
+          ...(seed ? { clearInput: buildAgentTuiClearInputForText(seed.text) } : {})
+        }).catch(() => false)
+        if (!pasted) {
+          return 'rejected'
+        }
+        await new Promise<void>((resolve) =>
+          setTimeout(resolve, MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS)
+        )
+        if (handleRef.current !== terminal || client.getState() !== 'connected') {
+          return 'rejected'
+        }
+        clearMobileNativeChatInputStale(terminal)
+        const outcome = await sendMessage(
+          text,
+          images.map((image) => image.previewUri),
+          false,
+          false,
+          deadline + MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS
+        )
+        if (outcome !== 'accepted') {
+          markMobileNativeChatInputStale(terminal)
+        }
+        return outcome
+      } finally {
+        releaseMobileNativeChatTerminalWrite(terminal)
       }
-      return outcome
-    } finally {
-      releaseMobileNativeChatTerminalWrite(terminal)
-    }
-  }, [agentRef, client, deviceTokenRef, enabled, handleRef, readSeededLaunchDraftSeed, sendMessage])
+    },
+    [agentRef, client, deviceTokenRef, enabled, handleRef, readSeededLaunchDraftSeed, sendMessage]
+  )
 
   // An unknown delivery still counts as submitted while the transcript catches up.
   const send = useCallback(

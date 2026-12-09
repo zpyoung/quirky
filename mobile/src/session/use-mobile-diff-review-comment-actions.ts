@@ -152,9 +152,9 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
       return
     }
     await saveCommentsAndReviewState(result.comments, screenState.reviewState)
-    setComposerBody((current) => current === composerBody
-      ? composer.mode === 'edit' ? composer.comment.body : ''
-      : current)
+    setComposerBody((current) =>
+      current === composerBody ? (composer.mode === 'edit' ? composer.comment.body : '') : current
+    )
     closeComposer()
   }, [
     closeComposer,

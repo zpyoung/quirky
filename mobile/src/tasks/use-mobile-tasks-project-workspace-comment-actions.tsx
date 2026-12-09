@@ -221,7 +221,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         if (!result.ok) {
           throw new Error(result.error?.message ?? 'Failed to add comment')
         }
-        setProjectCommentDraft((current) => current === projectCommentDraft ? '' : current)
+        setProjectCommentDraft((current) => (current === projectCommentDraft ? '' : current))
         if (result.comment) {
           setProjectRowDetail((current) =>
             current?.provider === 'github'

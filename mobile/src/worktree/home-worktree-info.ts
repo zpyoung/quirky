@@ -69,7 +69,9 @@ export function homeHostWorktreeSummary(
   // Age bounds liveness, not the counts themselves: a failed refresh — or a rehydrated snapshot the
   // host has not re-confirmed — is still the last thing it told us, so keep it and drop the claim
   // that it is current.
-  return !connected || info.staleCounts || !provenRecently(info, now) ? `Last known: ${counts}` : counts
+  return !connected || info.staleCounts || !provenRecently(info, now)
+    ? `Last known: ${counts}`
+    : counts
 }
 
 function provenRecently(info: HostWorktreeInfo, now: number): boolean {

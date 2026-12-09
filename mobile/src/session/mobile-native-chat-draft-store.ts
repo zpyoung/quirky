@@ -40,7 +40,10 @@ function storageFor(key: string) {
       }
       const current = drafts.get(key)
       const launchSeed = mobileNativeChatLaunchDraftSeeds.get(key)
-      if (current === initial || (current?.editGeneration === 1 && current.text === launchSeed?.text)) {
+      if (
+        current === initial ||
+        (current?.editGeneration === 1 && current.text === launchSeed?.text)
+      ) {
         drafts.set(key, { text: saved.text, editGeneration: (current?.editGeneration ?? 0) + 1 })
       }
       if (saved.outbox?.length) {
@@ -62,7 +65,7 @@ export function readChatOutbox(key: string): readonly MobileChatOutboxMessage[] 
 }
 
 export function useChatOutbox(key: string | null): readonly MobileChatOutboxMessage[] {
-  const read = () => key ? readChatOutbox(key) : NO_CHAT_OUTBOX
+  const read = () => (key ? readChatOutbox(key) : NO_CHAT_OUTBOX)
   return useSyncExternalStore(subscribe, read, read)
 }
 

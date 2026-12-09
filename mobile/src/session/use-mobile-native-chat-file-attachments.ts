@@ -11,9 +11,15 @@ import {
 } from './mobile-native-chat-file-attachment'
 
 type ShowToast = (message: string, durationMs?: number) => void
-const storedFilesSchema = z.array(z.object({
-  id: z.string(), name: z.string(), mime: z.string(), byteLength: z.number(), path: z.string()
-}))
+const storedFilesSchema = z.array(
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    mime: z.string(),
+    byteLength: z.number(),
+    path: z.string()
+  })
+)
 
 const NO_FILES: readonly PendingNativeChatFile[] = []
 
@@ -36,15 +42,20 @@ export function useMobileNativeChatFileAttachments(args: {
   showToast: ShowToast
 }): MobileNativeChatFileAttachments {
   const { client, sessionId, scopeKey, enabled, showToast } = args
-  const fileDrafts = useMemo(() => createDurableFieldStore({
-    namespace: 'chat-files',
-    empty: NO_FILES,
-    decode: (value): readonly PendingNativeChatFile[] | undefined => storedFilesSchema.safeParse(value).data,
-    encode: (files) => {
-      const uploaded = files.filter((file) => file.path !== null)
-      return uploaded.length ? uploaded : null
-    }
-  }), [])
+  const fileDrafts = useMemo(
+    () =>
+      createDurableFieldStore({
+        namespace: 'chat-files',
+        empty: NO_FILES,
+        decode: (value): readonly PendingNativeChatFile[] | undefined =>
+          storedFilesSchema.safeParse(value).data,
+        encode: (files) => {
+          const uploaded = files.filter((file) => file.path !== null)
+          return uploaded.length ? uploaded : null
+        }
+      }),
+    []
+  )
   const picker = useMediaPicker()
   const files = fileDrafts.useValue(scopeKey)
   const updateScope = fileDrafts.update

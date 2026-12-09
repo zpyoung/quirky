@@ -160,7 +160,9 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
         />
       ) : null}
 
-      {connState !== 'connected' && connState !== 'auth-failed' && state.lastKnownWorktrees?.length > 0 ? (
+      {connState !== 'connected' &&
+      connState !== 'auth-failed' &&
+      state.lastKnownWorktrees?.length > 0 ? (
         <HostRouteNoticeBanner
           message="Desktop offline · Showing last known workspaces"
           action={

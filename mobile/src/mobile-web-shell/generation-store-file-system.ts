@@ -34,6 +34,7 @@ export type GenerationFileSystem = {
   moveDirectory(fromUri: string, toUri: string): Promise<void>
 }
 
+<<<<<<< HEAD
 export type GenerationFileListing = {
   readonly name: string
   readonly size: number
@@ -68,6 +69,9 @@ export function generationDirectoryPath(uri: string): string {
 }
 
 export function createExpoGenerationFileSystem(): GenerationFileSystem & DeviceStoreFileSystem {
+=======
+export function createExpoGenerationFileSystem(): GenerationFileSystem {
+>>>>>>> zpyoung/port-phone-core-a
   const shell = requireOptionalNativeModule<{ generationStoreDirectory?: () => string }>(
     'QuirkyMobileWebShell'
   )

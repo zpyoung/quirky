@@ -1,6 +1,10 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant, rpcResultVariants } from '../transport/rpc-operation-result-reader'
-import { fileDirectoryEntriesSchema, fileDirectoryPageSchema, legacyFileListSchema } from './file-explorer-reply-schema'
+import {
+  fileDirectoryEntriesSchema,
+  fileDirectoryPageSchema,
+  legacyFileListSchema
+} from './file-explorer-reply-schema'
 import type { MobileDirEntry } from './file-tree'
 
 type DirectoryPage = { entries: MobileDirEntry[]; total: number; hasMore: boolean; whole?: boolean }
@@ -26,9 +30,15 @@ export const fileDirectoryRead = bindDeferredRpcOperation(
     barrier: 'after-caller-barrier',
     read: rpcResultVariants<'directory-page' | 'directory-entries', DirectoryPage>([
       rpcResultVariant('directory-page', fileDirectoryPageSchema),
-      rpcResultVariant('directory-entries', fileDirectoryEntriesSchema.transform((entries) => ({
-        entries, total: entries.length, hasMore: false, whole: true
-      })))
+      rpcResultVariant(
+        'directory-entries',
+        fileDirectoryEntriesSchema.transform((entries) => ({
+          entries,
+          total: entries.length,
+          hasMore: false,
+          whole: true
+        }))
+      )
     ])
   })
 )
