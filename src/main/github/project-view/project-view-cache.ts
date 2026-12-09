@@ -37,7 +37,13 @@ function getProjectViewCacheEntry<K, V>(cache: Map<K, V>, key: K): V | undefined
 // Why: plain module locals so HMR code swaps re-run capability probes instead of carrying a stale "unsupported" flag.
 const ownerTypeCache = new Map<string, GitHubProjectOwnerType | null>()
 // Why: keyed per owner (not a process-global flag) so one owner's capability gap doesn't poison others that DO support Issue.parent (bug-scan finding 2).
-export type OptionalProjectItemField = 'parent' | 'subIssuesSummary' | 'linkedPullRequests'
+export const OPTIONAL_PROJECT_ITEM_FIELDS = [
+  'parent',
+  'subIssuesSummary',
+  'linkedPullRequests',
+  'issueFields'
+] as const
+export type OptionalProjectItemField = (typeof OPTIONAL_PROJECT_ITEM_FIELDS)[number]
 const unsupportedItemFieldsByOwner = new Map<string, ReadonlySet<OptionalProjectItemField>>()
 const parentFieldWarningLoggedByOwner = new Map<string, true>()
 // Why: in-flight promise per owner so concurrent fetchAllItems callers share one probe instead of each racing a duplicate first-page probe.
