@@ -5619,6 +5619,8 @@
           "failedNestWorkspace": "无法嵌套工作区",
           "sidebarRowMissing": "目标不再存在",
           "failedUnnestWorkspace": "展开工作区失败",
+          "groupCreateFailed": "创建组失败",
+          "groupCreateFailedDesc": "Quirky 无法与该项目的主机确认新组。重新连接后请先检查组列表，然后再试。",
           "groupRenameFailed": "重命名组失败",
           "groupRenameFailedDesc": "Quirky 无法与该群组的主持人确认新名称。重新连接后重新检查该组。",
           "hostRepairRequired": "Re-pair required"

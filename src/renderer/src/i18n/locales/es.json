@@ -5633,6 +5633,8 @@
           "failedNestWorkspace": "No se pudo anidar el espacio de trabajo",
           "sidebarRowMissing": "El destino ya no existe",
           "failedUnnestWorkspace": "Error al expandir el espacio de trabajo",
+          "groupCreateFailed": "No se pudo crear el grupo",
+          "groupCreateFailedDesc": "Quirky no pudo confirmar el nuevo grupo con el anfitrión del proyecto. Vuelve a comprobar los grupos después de reconectar antes de intentarlo de nuevo.",
           "groupRenameFailed": "No se pudo cambiar el nombre del grupo",
           "groupRenameFailedDesc": "Quirky no pudo confirmar el nuevo nombre con el anfitrión del grupo. Vuelva a verificar el grupo después de volver a conectarse.",
           "hostRepairRequired": "Re-pair required"

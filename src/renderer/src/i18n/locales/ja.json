@@ -5619,6 +5619,8 @@
           "failedNestWorkspace": "ワークスペースをネストできませんでした",
           "sidebarRowMissing": "対象はもう存在しません",
           "failedUnnestWorkspace": "ワークスペースの展開に失敗しました",
+          "groupCreateFailed": "グループの作成に失敗しました",
+          "groupCreateFailedDesc": "Quirky はプロジェクトのホストに新しいグループを確認できませんでした。再接続後にグループを確認してからもう一度お試しください。",
           "groupRenameFailed": "グループ名の変更に失敗しました",
           "groupRenameFailedDesc": "Quirky はグループのホストに新規名前を確認できませんでした。再接続後、グループを再確認してください。",
           "hostRepairRequired": "Re-pair required"

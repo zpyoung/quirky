@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { useAppStore } from '@/store'
 import type { Repo } from '../../../../shared/repo-types'
+import { failProjectGroupCreate } from './worktree-list/rows/project-group-create-failure'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../shared/worktree/types'
 import {
@@ -82,9 +83,10 @@ export function useWorktreeContextMenuCommands(args: {
         return
       }
       const group = await args.createProjectGroup(name, getRepoExecutionHostId(args.repo))
-      if (group) {
-        await args.moveProjectToGroup(args.repo, group.id)
+      if (!group) {
+        failProjectGroupCreate()
       }
+      await args.moveProjectToGroup(args.repo, group.id)
     },
     [args]
   )
