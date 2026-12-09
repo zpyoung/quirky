@@ -310,11 +310,9 @@ export function McpServerEditorDialog({
         setError(problem)
         return
       }
-      if (editing) {
-        await updateMcpServer(host, editing.id, editing.version, input)
-      } else {
-        await addMcpServer(host, input)
-      }
+      await (editing
+        ? updateMcpServer(host, editing.id, editing.version, input)
+        : addMcpServer(host, input))
       onClose()
     })
 
