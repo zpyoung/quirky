@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs'
 import { posix } from 'node:path'
 import { isVsCodeLauncherExecutable } from '../shared/remote-ssh-editor-launcher'
 import { resolveCliCommand } from './codex-cli/command'
+import { findBundledEditorCli } from './editor-bundled-cli-paths'
 import {
   getLauncherBaseName,
   hasMatchingOuterQuotes,
@@ -55,6 +56,17 @@ function buildExecutableArgs(editorCommand: string, pathValue: string): string[]
   return getLauncherBaseName(editorCommand) === 'cursor' ? ['--new-window', pathValue] : [pathValue]
 }
 
+function resolveEditorCliCommand(
+  command: string,
+  platform: NodeJS.Platform,
+  fileExists: (path: string) => boolean
+): string {
+  const resolved = resolveCliCommand(command, { platform })
+  return resolved === command
+    ? (findBundledEditorCli(command, platform, fileExists) ?? command)
+    : resolved
+}
+
 function isCompoundShellCommand(command: string): boolean {
   return /\s/.test(command)
 }
@@ -95,7 +107,10 @@ export function resolveExternalEditorLaunchSpec(
     return buildShellLaunchSpec(trimmed, pathValue)
   }
 
-  return buildExecutableLaunchSpec(resolveCliCommand(trimmed, { platform }), pathValue)
+  return buildExecutableLaunchSpec(
+    resolveEditorCliCommand(trimmed, platform, fileExists),
+    pathValue
+  )
 }
 
 /** The executable a remote launch would spawn; null for compound shell commands, which carry no single launcher. */
@@ -109,7 +124,9 @@ export function resolveExternalEditorExecutable(
   if (isDirectExecutablePath(trimmed, fileExists)) {
     return stripMatchingQuotes(trimmed)
   }
-  return isCompoundShellCommand(trimmed) ? null : resolveCliCommand(trimmed, { platform })
+  return isCompoundShellCommand(trimmed)
+    ? null
+    : resolveEditorCliCommand(trimmed, platform, fileExists)
 }
 
 function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): ChildProcess {
