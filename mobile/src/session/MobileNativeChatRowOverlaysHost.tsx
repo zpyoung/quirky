@@ -1,5 +1,7 @@
 import { useMemo } from 'react'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
+import { nativeChatReplyFor, type NativeChatReply } from '../../../src/shared/native-chat-reply'
+import { nativeChatMessagePlainText } from './mobile-native-chat-message-plain-text'
 import { MobileNativeChatImageViewer } from './MobileNativeChatImageViewer'
 import { MobileNativeChatMessageActionsSheet } from './MobileNativeChatMessageActionsSheet'
 import {
@@ -15,10 +17,14 @@ import {
 /** The chat surface, from which any row can open a picture full size or its actions sheet. */
 export function MobileNativeChatRowOverlaysHost({
   conversation,
-  children
+  children,
+  onReply,
+  replyAgent
 }: {
   conversation: MobileNativeChatConversation
   children?: React.ReactNode
+  onReply?: (reply: NativeChatReply) => void
+  replyAgent?: string
 }): React.JSX.Element {
   // What a row opened belongs to the conversation it was opened in. The message is kept as it was
   // pressed, so the sheet reads its words once.
@@ -38,16 +44,32 @@ export function MobileNativeChatRowOverlaysHost({
   // Built once per change, so the chat re-rendering on each streamed word leaves it alone.
   const opened = useMemo(() => {
     const close = () => setShown(null)
+    const message = shown?.actionsFor
+    const reply =
+      onReply &&
+      message?.journalPosition &&
+      !message.unsent &&
+      !message.queued &&
+      !message.command &&
+      !message.from &&
+      message.state !== 'running' &&
+      (message.role === 'user' || message.role === 'assistant')
+        ? nativeChatReplyFor(
+            nativeChatMessagePlainText(message),
+            message.role === 'user' ? null : (replyAgent ?? null)
+          )
+        : null
     return shown?.image ? (
       <MobileNativeChatImageViewer {...shown.image} onClose={close} />
     ) : shown?.actionsFor ? (
       <MobileNativeChatMessageActionsSheet
         message={shown.actionsFor}
         {...(shown.details ? { details: shown.details } : {})}
+        {...(reply && onReply ? { onReply: () => onReply(reply) } : {})}
         onClose={close}
       />
     ) : null
-  }, [shown, setShown])
+  }, [shown, setShown, onReply, replyAgent])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       {children}
