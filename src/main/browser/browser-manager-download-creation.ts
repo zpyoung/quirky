@@ -3,6 +3,8 @@ import path from 'node:path'
 import { BrowserError } from './browser-error'
 import { browserDownloadDestinationReservations } from './browser-download-destination'
 import { routeBrowserClientDownload } from './browser-client-download-routing'
+import type { BrowserClientDownloadRoute } from './browser-client-download-relay'
+import { BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES } from '../../shared/browser-client-file-channel-protocol'
 import {
   safeOrigin,
   type ActiveDownload,
@@ -17,9 +19,14 @@ export type BrowserDownloadClaim = {
   release: () => void
 }
 
+type DownloadClaimDestination =
+  | string
+  | { pairedTransferId: string }
+  | { sshRelay: BrowserClientDownloadRoute }
+
 type PendingDownloadClaim = {
   clickedGuestWebContentsId: number
-  savePath: string
+  destination: DownloadClaimDestination
   start: (started: boolean) => void
   finish: (event: BrowserDownloadFinishedEvent) => void
 }
@@ -27,8 +34,10 @@ type PendingDownloadClaim = {
 export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueries {
   private readonly downloadClaimsByGuestId = new Map<number, PendingDownloadClaim>()
 
-  /** Agent `download`: saves the next download this page (or its popups) starts to `savePath`. */
-  claimNextDownload(guestWebContentsId: number, savePath: string): BrowserDownloadClaim {
+  claimNextDownload(
+    guestWebContentsId: number,
+    destination: DownloadClaimDestination
+  ): BrowserDownloadClaim {
     // Claims live on the tab's root guest, where will-download and the popup policy look them up.
     const rootGuestWebContentsId =
       this.resolvePopupOwnerContext(guestWebContentsId)?.rootGuestWebContentsId ??
@@ -44,7 +53,7 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
     const finished = Promise.withResolvers<BrowserDownloadFinishedEvent>()
     const claim: PendingDownloadClaim = {
       clickedGuestWebContentsId: guestWebContentsId,
-      savePath,
+      destination,
       start: started.resolve,
       finish: finished.resolve
     }
@@ -66,6 +75,14 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
   ): boolean {
     const claim = this.downloadClaimsByGuestId.get(rootGuestWebContentsId)
     return claim?.clickedGuestWebContentsId === guestWebContentsId
+  }
+
+  awaitsHostRelayedDownload(guestWebContentsId: number): boolean {
+    const owner =
+      this.resolvePopupOwnerContext(guestWebContentsId)?.rootGuestWebContentsId ??
+      guestWebContentsId
+    const destination = this.downloadClaimsByGuestId.get(owner)?.destination
+    return typeof destination === 'object' && 'sshRelay' in destination
   }
 
   handleGuestWillDownload(args: { guestWebContentsId: number; item: Electron.DownloadItem }): void {
@@ -107,10 +124,16 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
     // opener's page: the popup itself is a client-local transient with no logical page of its own.
     const ownerContext = this.resolvePopupOwnerContext(guestWebContentsId)
     const ownerGuestWebContentsId = ownerContext?.rootGuestWebContentsId ?? guestWebContentsId
-    const decision = routeBrowserClientDownload({ guestWebContentsId: ownerGuestWebContentsId })
+    const pending = this.downloadClaimsByGuestId.get(ownerGuestWebContentsId)
+    const requested = pending?.destination
+    const remote = typeof requested === 'object' ? requested : undefined
+    const decision =
+      remote && 'sshRelay' in remote
+        ? { kind: 'remote' as const, route: remote.sshRelay }
+        : routeBrowserClientDownload({ guestWebContentsId: ownerGuestWebContentsId, ...remote })
     const clientRoute = decision.kind === 'remote' ? decision.route : null
     const claim =
-      decision.kind === 'local' ? this.downloadClaimsByGuestId.get(ownerGuestWebContentsId) : null
+      pending && (remote ? decision.kind !== 'local' : decision.kind === 'local') ? pending : null
     if (claim) {
       this.downloadClaimsByGuestId.delete(ownerGuestWebContentsId)
     }
@@ -127,8 +150,8 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
       if (decision.kind === 'blocked') {
         return null
       }
-      const chosenPath = claim?.savePath
-      if (chosenPath) {
+      const chosenPath = claim?.destination
+      if (typeof chosenPath === 'string') {
         return { filename: path.basename(chosenPath), savePath: chosenPath, reservationKey: null }
       }
       try {
@@ -163,7 +186,7 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
       onFinished: claim?.finish ?? null
     }
     this.downloadsById.set(downloadId, download)
-    claim?.start(true)
+    claim?.start(destination !== null)
 
     const browserTabId = ownerContext?.browserTabId ?? null
     if (browserTabId) {
@@ -179,7 +202,7 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
         downloadId,
         'failed',
         decision.kind === 'blocked'
-          ? 'Could not save the download to the remote workspace.'
+          ? 'Could not save the download to the remote host.'
           : 'Could not choose a Downloads file name.'
       )
       try {
@@ -205,6 +228,19 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
 
     const updatedHandler = (_event: Electron.Event, state: 'progressing' | 'interrupted'): void => {
       download.receivedBytes = this.getDownloadReceivedBytes(download.item)
+      if (
+        download.clientRoute &&
+        download.receivedBytes > BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES
+      ) {
+        setImmediate(() =>
+          this.cancelDownloadInternal(
+            downloadId,
+            'The download exceeds the 64 MB transfer limit.',
+            'failed'
+          )
+        )
+        return
+      }
       if (state === 'interrupted' && this.isAwaitingManualResume(download.item)) {
         // Why: Chromium's automatic retries run before observers hear 'interrupted', so a resumable
         // interruption here waits for a resume Quirky never offers; end it instead of showing "paused".

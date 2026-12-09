@@ -25,7 +25,7 @@ export function electronSidecarRuntimeMethodName(browserMethod: string): string 
   if (suffix === 'SetGeolocation') {
     return 'browser.geolocation'
   }
-  for (const group of ['Cookie', 'Intercept', 'Capture'] as const) {
+  for (const group of ['Cookie', 'Intercept', 'Capture', 'Grab'] as const) {
     if (suffix.startsWith(group)) {
       const action = suffix.slice(group.length)
       return `browser.${group.toLowerCase()}.${action[0].toLowerCase()}${action.slice(1)}`

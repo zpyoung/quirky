@@ -29,8 +29,8 @@ describe('ElectronSidecarTabRegistry', () => {
       'worktree-a'
     )
     expect(tabs).toEqual([
-      expect.objectContaining({ browserPageId: 'public-a', index: 0 }),
-      expect.objectContaining({ browserPageId: 'public-c', index: 1 })
+      expect.objectContaining({ browserPageId: 'public-a', index: 0, worktreeId: 'worktree-a' }),
+      expect.objectContaining({ browserPageId: 'public-c', index: 1, worktreeId: 'worktree-a' })
     ])
     expect(registry.active('worktree-a').publicPageId).toBe('public-c')
 
@@ -54,7 +54,11 @@ describe('ElectronSidecarTabRegistry', () => {
       'worktree-a'
     )
     expect(tabs[2]).toEqual(
-      expect.objectContaining({ browserPageId: 'popup-7', openerBrowserPageId: 'public-b' })
+      expect.objectContaining({
+        browserPageId: 'popup-7',
+        openerBrowserPageId: 'public-b',
+        worktreeId: 'worktree-b'
+      })
     )
     expect(registry.require('popup-7', 'worktree-a').sidecarPageId).toBe('popup-7')
     expect(registry.active('worktree-a').publicPageId).toBe('public-b')
@@ -76,15 +80,19 @@ describe('ElectronSidecarTabRegistry', () => {
     expect(
       registry.rewriteResult({
         browserPageId: 'sidecar-a',
+        worktreeId: null,
         tab: {
           browserPageId: 'sidecar-a',
+          worktreeId: null,
           certificateFailure: { browserPageId: 'sidecar-a', challengeId: 'challenge-a' }
         }
       })
     ).toEqual({
       browserPageId: 'public-a',
+      worktreeId: 'worktree-a',
       tab: {
         browserPageId: 'public-a',
+        worktreeId: 'worktree-a',
         certificateFailure: { browserPageId: 'public-a', challengeId: 'challenge-a' }
       }
     })

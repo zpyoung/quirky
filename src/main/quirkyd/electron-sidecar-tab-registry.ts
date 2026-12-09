@@ -12,14 +12,16 @@ export const ElectronSidecarTabSchema = z
     index: z.number().optional(),
     active: z.boolean().optional(),
     certificateFailure: CertificateFailure,
-    openerBrowserPageId: z.string().optional()
+    openerBrowserPageId: z.string().optional(),
+    worktreeId: z.string().nullable().optional()
   })
   .passthrough()
 const ElectronSidecarResult = z
   .object({
     browserPageId: z.string().optional(),
     sourceBrowserPageId: z.string().optional(),
-    tab: ElectronSidecarTabSchema.optional()
+    tab: ElectronSidecarTabSchema.optional(),
+    worktreeId: z.string().nullable().optional()
   })
   .passthrough()
 
@@ -181,6 +183,12 @@ export class ElectronSidecarTabRegistry {
     }
     const rewritten = { ...parsed.data }
     if (rewritten.browserPageId) {
+      if ('worktreeId' in rewritten) {
+        rewritten.worktreeId = this.projectedWorktreeId(
+          rewritten.browserPageId,
+          rewritten.worktreeId
+        )
+      }
       rewritten.browserPageId = this.publicPageId(rewritten.browserPageId)
     }
     if (rewritten.sourceBrowserPageId) {
@@ -196,6 +204,7 @@ export class ElectronSidecarTabRegistry {
     return {
       ...tab,
       browserPageId: this.publicPageId(tab.browserPageId),
+      worktreeId: this.projectedWorktreeId(tab.browserPageId, tab.worktreeId),
       ...(tab.openerBrowserPageId
         ? { openerBrowserPageId: this.publicPageId(tab.openerBrowserPageId) }
         : {}),
@@ -208,5 +217,13 @@ export class ElectronSidecarTabRegistry {
           }
         : {})
     }
+  }
+
+  private projectedWorktreeId(
+    sidecarPageId: string,
+    reported: string | null | undefined
+  ): string | null {
+    const page = this.pagesBySidecarId.get(sidecarPageId)
+    return page ? (page.worktreeId ?? null) : (reported ?? null)
   }
 }

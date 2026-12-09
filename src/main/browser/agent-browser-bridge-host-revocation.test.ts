@@ -461,7 +461,13 @@ describe('AgentBrowserBridge under a host revocation', () => {
       webContentsFromIdMock.mockReturnValue(wc)
       const host = new AbortController()
       await hostCommand(host, () => bridge.mouseDown('left', undefined, 'tab-1'))
-      wc.debugger.sendCommand.mockRejectedValueOnce(new Error('page busy'))
+      wc.debugger.sendCommand.mockImplementation(async (method: string) => {
+        if (method === 'Input.dispatchMouseEvent') {
+          wc.debugger.sendCommand.mockResolvedValue({})
+          throw new Error('page busy')
+        }
+        return {}
+      })
       await expect(bridge.mouseDown('left', undefined, 'tab-1')).rejects.toThrow()
 
       host.abort()

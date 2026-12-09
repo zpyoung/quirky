@@ -10,6 +10,7 @@ export type BrowserPageEvent =
       origin: string
     }
   | { kind: 'download'; filename: string; origin: string }
+  | { kind: 'print'; origin: string }
 
 /** Keyed by browser page id. */
 export class BrowserPageEvents {

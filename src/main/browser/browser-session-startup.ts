@@ -7,6 +7,9 @@ import { configureBrowserSiteDisplayStore } from './browser-site-display-store'
 import { configurePairedRuntimeBrowserClientHostsForQuirkyProfile } from './paired-runtime-browser-client-host-runtime'
 import { configureBrowserSessionCookieSnapshots } from './browser-session-cookie-snapshot-file'
 import { restoreBrowserSessionCookies } from './browser-session-cookie-persistence'
+import { listenForBrowserPasskeyRequests } from './browser-passkey-requests'
+import { listenForBrowserPrintDialogs } from './browser-print-dialog'
+import { listenForBrowserGuestPageVisibility } from './browser-guest-page-visibility'
 
 let initialized = false
 
@@ -18,7 +21,6 @@ export function initializeBrowserSessionsForApp(
   if (initialized) {
     return
   }
-
   if (activeProfile) {
     browserSessionRegistry.configureForQuirkyProfile(activeProfile)
     configureBrowserSitePermissionStore(activeProfile.profileDirectory)
@@ -42,6 +44,9 @@ export function initializeBrowserSessionsForApp(
   // call, otherwise Chromium opens the stale live cookie DB before import.
   browserSessionRegistry.applyPendingCookieImport()
   browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
+  listenForBrowserPasskeyRequests()
+  listenForBrowserPrintDialogs()
+  listenForBrowserGuestPageVisibility()
   initialized = true
 }
 

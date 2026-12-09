@@ -10,6 +10,7 @@ import {
   type CdpPointerState
 } from './cdp-pointer-input'
 import { acquireElectronDebugger } from './electron-debugger-lease'
+import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import { AgentBrowserBridgeInputCommands } from './agent-browser-bridge-input-commands'
 import { isEmbeddedGuest } from './guest-direct-key-input'
@@ -68,6 +69,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       if (press) {
         releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
       }
+      assertExpectedPageUrlForStep()
       await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', params)
       return result
     } catch (error) {
@@ -100,18 +102,15 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     )
   }
 
-  // Why: a press on an embedded guest takes Chromium focus whatever we do; its pane gives the
-  // user's focus back (#20595) and emulation keeps the page from seeing that as a blur.
-  // Offscreen pages keep the native focus their caret and IME need.
+  // Focus emulation keeps popup and offscreen input from raising their native windows.
   protected async focusPageForPress(
     wc: Electron.WebContents,
     webContentsId: number
   ): Promise<() => void> {
+    await enablePageFocusEmulation((method, params) => sendGuestCdpCommand(wc, method, params))
     if (!isEmbeddedGuest(wc)) {
-      wc.focus()
       return () => {}
     }
-    await enablePageFocusEmulation((method, params) => wc.debugger.sendCommand(method, params))
     return await this.browserManager.guardUserFocusForAgentInput(webContentsId)
   }
 
@@ -121,7 +120,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    return this.enqueuePageAction(
+    return this.enqueueInertAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
@@ -201,7 +200,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    return this.enqueuePageAction(
+    return this.enqueueInertAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>

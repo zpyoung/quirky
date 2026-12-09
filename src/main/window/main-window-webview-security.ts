@@ -103,7 +103,8 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       webPreferences.additionalArguments = [BROWSER_TAB_SCROLLBARS_ARGUMENT]
     }
     webPreferences.nodeIntegration = false
-    webPreferences.nodeIntegrationInSubFrames = false
+    // Iframes need the passkey watch; sandboxed and without Node, it only runs the preloads per frame.
+    webPreferences.nodeIntegrationInSubFrames = !isDocPreviewAttach
     webPreferences.enableBlinkFeatures = ''
     webPreferences.disableBlinkFeatures = ''
     webPreferences.webSecurity = true

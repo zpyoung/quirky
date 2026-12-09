@@ -4,18 +4,28 @@ import { BrowserError } from './cdp-bridge'
 import { browserGuestHasNothingToReload } from '../../shared/browser-guest-reloadability'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../shared/clipboard-text'
 import { withTimeout } from '../../shared/promise-timeout-fallback'
+import { AGENT_BROWSER_CLIPBOARD_WRITE_MAX_BYTES } from './agent-browser-bridge-types'
 import {
-  AGENT_BROWSER_CLIPBOARD_WRITE_MAX_BYTES,
   AGENT_DOWNLOAD_REPLY_DEADLINE_MS,
   AGENT_DOWNLOAD_START_TIMEOUT_MS
-} from './agent-browser-bridge-types'
+} from '../../shared/browser-agent-download-timing'
 import type { BrowserBackResult, BrowserReloadResult } from '../../shared/runtime-types'
 import { AgentBrowserBridgeMouseCommands } from './agent-browser-bridge-mouse-commands'
 import {
   answerBrowserJavaScriptDialog,
   getBrowserJavaScriptDialog
 } from './browser-javascript-dialogs'
-import { captureRemoteCliBrowserRevocation } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { cancelBrowserPasskeyRequests, getBrowserPasskeyRequest } from './browser-passkey-requests'
+import { formatBrowserPasskeyRequest } from '../../shared/browser-passkey-request'
+import { cancelBrowserWebAuthnAccountRequests } from './browser-webauthn-account-picker'
+import {
+  captureRemoteCliBrowserRevocation,
+  remoteCliBrowserDownloadRoute
+} from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { ExpectedPageUrlGuard, getRequestedPageUrl } from './browser-expected-page-url'
+
+/** Keep JSON results stable across CLI payload versions. */
+export type BrowserDialogAnswer = { accepted: boolean; browserPageId?: string; checkedUrl?: string }
 
 export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBridgeMouseCommands {
   // ── Clipboard commands ──
@@ -39,12 +49,16 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
     })
   }
 
-  async dialogAccept(text?: string, worktreeId?: string, browserPageId?: string): Promise<void> {
-    this.answerDialog(true, text, worktreeId, browserPageId)
+  async dialogAccept(
+    text?: string,
+    worktreeId?: string,
+    browserPageId?: string
+  ): Promise<BrowserDialogAnswer> {
+    return this.answerDialog(true, text, worktreeId, browserPageId)
   }
 
-  async dialogDismiss(worktreeId?: string, browserPageId?: string): Promise<void> {
-    this.answerDialog(false, undefined, worktreeId, browserPageId)
+  async dialogDismiss(worktreeId?: string, browserPageId?: string): Promise<BrowserDialogAnswer> {
+    return this.answerDialog(false, undefined, worktreeId, browserPageId)
   }
 
   // Not queued: the page's queued commands wait on this answer.
@@ -53,16 +67,34 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
     text: string | undefined,
     worktreeId: string | undefined,
     browserPageId: string | undefined
-  ): void {
+  ): BrowserDialogAnswer {
     this.assertCommandAdmission()
     const assertNotRevoked = captureRemoteCliBrowserRevocation()
-    const { webContentsId } = this.resolveCommandTarget(worktreeId, browserPageId)
+    const target = this.resolveCommandTarget(worktreeId, browserPageId)
+    const { webContentsId } = target
     assertNotRevoked(webContentsId)
+    const expectedUrl = getRequestedPageUrl()
+    const guard =
+      expectedUrl === undefined ? null : new ExpectedPageUrlGuard(expectedUrl, target.browserPageId)
+    guard?.verify(this.livePageUrls(target))
     // Chrome answers an untouched prompt with its default text.
     const promptText = text ?? getBrowserJavaScriptDialog(webContentsId)?.defaultPromptText ?? ''
-    if (!answerBrowserJavaScriptDialog(webContentsId, { accept, promptText })) {
-      throw new BrowserError('browser_no_dialog', 'No JavaScript dialog is open on this page')
+    if (answerBrowserJavaScriptDialog(webContentsId, { accept, promptText })) {
+      return { accepted: accept, ...guard?.withReceipt({}) }
     }
+    // The page's passkey request is the dialog Chrome would show; only cancelling it is possible here.
+    if (!accept && cancelBrowserPasskeyRequests(webContentsId)) {
+      // A security key's account chooser belongs to the request being cancelled.
+      cancelBrowserWebAuthnAccountRequests(target.browserPageId)
+      return { accepted: false, ...guard?.withReceipt({}) }
+    }
+    const passkeyRequest = getBrowserPasskeyRequest(webContentsId)
+    throw new BrowserError(
+      'browser_no_dialog',
+      passkeyRequest
+        ? `No JavaScript dialog is open on this page. ${formatBrowserPasskeyRequest(passkeyRequest.origin, `quirky dialog dismiss --page ${target.browserPageId}`)}`
+        : 'No JavaScript dialog is open on this page'
+    )
   }
 
   // ── Storage commands ──
@@ -138,7 +170,11 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
       browserPageId,
       async (sessionName, target) => {
         await mkdir(path.dirname(savePath), { recursive: true })
-        const claim = this.browserManager.claimNextDownload(target.webContentsId, savePath)
+        const relay = remoteCliBrowserDownloadRoute()
+        const claim = this.browserManager.claimNextDownload(
+          target.webContentsId,
+          relay ? { sshRelay: relay } : savePath
+        )
         try {
           await this.execAgentBrowser(sessionName, ['click', selector])
           if (!(await withTimeout(claim.started, AGENT_DOWNLOAD_START_TIMEOUT_MS, false))) {
@@ -187,20 +223,20 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
   }
 
   async back(worktreeId?: string, browserPageId?: string): Promise<BrowserBackResult> {
-    return this.enqueuePageAction(worktreeId, browserPageId, async (sessionName) => {
+    return this.enqueueInertAction(worktreeId, browserPageId, async (sessionName) => {
       return (await this.execAgentBrowser(sessionName, ['back'])) as BrowserBackResult
     })
   }
 
   async forward(worktreeId?: string, browserPageId?: string): Promise<BrowserBackResult> {
-    return this.enqueuePageAction(worktreeId, browserPageId, async (sessionName) => {
+    return this.enqueueInertAction(worktreeId, browserPageId, async (sessionName) => {
       return (await this.execAgentBrowser(sessionName, ['forward'])) as BrowserBackResult
     })
   }
 
   async reload(worktreeId?: string, browserPageId?: string): Promise<BrowserReloadResult> {
     // Why: reload can trigger an Electron process swap that destroys the session mid-command — reload via webContents directly instead.
-    return this.enqueuePageAction(worktreeId, browserPageId, async (_sessionName, target) => {
+    return this.enqueueInertAction(worktreeId, browserPageId, async (_sessionName, target) => {
       const wc = this.getWebContents(target.webContentsId)
       if (!wc) {
         throw new BrowserError('browser_no_tab', 'Tab is no longer available')

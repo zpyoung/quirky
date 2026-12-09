@@ -7,11 +7,13 @@ import type { BrowserWindow } from 'electron'
 import type { BrowserBackend } from '../../browser/browser-backend'
 import type { BrowserSessionTabSelectionOptions } from '../browser-tab-create-publication'
 import type { ServeBrowserTabs } from '../serve-browser-tabs'
+import type { BrowserTabBarEntry } from './browser-tab-listing'
 import type { BrowserPageAnnotation } from '../../../shared/browser-grab-types'
 
 export type BrowserCommandTargetParams = {
   worktree?: string
   page?: string
+  expectUrl?: string
 }
 
 export type ResolvedBrowserCommandTarget = {
@@ -55,6 +57,8 @@ export type RuntimeBrowserCommandHost = {
     options?: BrowserSessionTabSelectionOptions
   ): void
   notifyHeadlessBrowserSessionTabsChanged?(worktreeId: string): void
+  /** The tab bar's browser tabs, loaded or not, from the published session snapshot. */
+  readBrowserTabBar?(worktreeId: string | undefined): BrowserTabBarEntry[]
   /** A page's unsent notes; see readSavedBrowserPageAnnotations. */
   readBrowserPageAnnotations?(browserPageId: string): BrowserPageAnnotation[]
   /** True when a runtime-owned session row for that page existed and was retired. */

@@ -1,4 +1,5 @@
 import type { Session } from 'electron'
+import type { BrowserRouteGuestPopupDependencies } from './browser-route-guest-popups'
 import type {
   BrowserRoutePageAuthority,
   BrowserRoutePageOwnerIdentity
@@ -16,5 +17,8 @@ export type BrowserRouteWebContentsRegistryDependencies = {
   retirePreparedPagesOwnedByRenderer(rendererWebContentsId: number): number
   /** Surfaces a denied route-guest popup on the owning page; without it denials are silent. */
   reportBlockedPopup?(input: { openerWebContentsId: number; url: string }): void
+  openNewTabPopup?: BrowserRouteGuestPopupDependencies['openNewTabPopup']
+  releaseAgentLead?: BrowserRouteGuestPopupDependencies['releaseAgentLead']
+  isAgentCommandShownHere?: BrowserRouteGuestPopupDependencies['isAgentCommandShownHere']
   maxGuests?: number
 }

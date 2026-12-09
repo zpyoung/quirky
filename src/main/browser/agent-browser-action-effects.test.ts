@@ -117,6 +117,19 @@ describe('runWithActionEffects', () => {
     })
   })
 
+  it('reports the origin of a refused system print dialog without a page change', async () => {
+    const guest = fakeGuest()
+    const { host, emit } = fakeHost(guest, [UNCHANGED, UNCHANGED])
+    const result = await runWithActionEffects(host, async () => {
+      emit({ kind: 'print', origin: 'https://example.com' })
+      return { clicked: '@e6' }
+    })
+    expect(readBrowserActionEffects(result)).toMatchObject({
+      page: 'unchanged',
+      blockedPrint: { origin: 'https://example.com' }
+    })
+  })
+
   it('waits for a navigation the action started and reports where it landed', async () => {
     const guest = fakeGuest()
     const appTree = '- heading "Welcome ada" [level=1, ref=e9]\n- button "Submit ticket" [ref=e10]'

@@ -32,9 +32,12 @@ export const BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY =
 // Larger stream windows bounded by connection-level credit; the host echoes it on ready to opt in.
 export const BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY =
   'network.browserTunnel.window.v2' as const
+// Older hosts drop expectUrl and would act unguarded, so the CLI refuses the flag without this.
+export const BROWSER_EXPECT_URL_RUNTIME_CAPABILITY = 'browser.expect-url.v1' as const
 
 // Capabilities that depend on this host's browser backend are added by getStatus.
 export const BROWSER_RUNTIME_CAPABILITIES = [
+  BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY,

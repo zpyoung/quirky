@@ -1,4 +1,10 @@
-import { createServer, type AddressInfo } from 'node:net'
+import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../shared/browser-runtime-capabilities'
+import {
+  BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
+  BrowserExpectedUrlMismatch
+} from '../../shared/browser-expected-url'
+import { browserExpectedUrlMismatchError } from '../browser/browser-expected-page-url'
+import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { BrowserError } from '../browser/browser-error'
@@ -10,12 +16,19 @@ import { readRuntimeMetadata } from '../runtime/runtime-metadata'
 import { spawnProcess } from '@quirky/process-host'
 import { isProcessAlive } from '../../shared/serve-bundle-coordination'
 import { removeTree } from '../../shared/windows-transient-lock-removal'
-import { BROWSER_SIDECAR_OWNER_ENV } from '../../shared/browser-sidecar-lifetime'
+import {
+  BROWSER_SIDECAR_IDENTITY_CAPABILITY,
+  BROWSER_SIDECAR_IDENTITY_RECORD_ENV,
+  BROWSER_SIDECAR_OWNER_ENV
+} from '../../shared/browser-sidecar-lifetime'
 import { electronIsolatedProfileSwitches } from '../../shared/electron-isolated-profile-switches'
 import { headlessServeOzonePlatformSwitches } from '../../shared/headless-serve-ozone-platform'
 import { sendQuirkydSidecarRequest } from './quirkyd-sidecar-runtime-client'
+import { electronSidecarIdentity } from './electron-sidecar-identity'
+import type { RuntimeBrowserIdentity } from '../runtime/runtime-browser-commands-factory'
 import { browserWaitRequestTimeoutMs } from '../../shared/browser-wait-timeout'
 import { electronServeEnvironment } from './electron-serve-browser-environment'
+import { reserveLoopbackPort } from './loopback-port-reservation'
 import {
   createElectronSidecarProfile,
   removeLeftoverElectronSidecarProfile,
@@ -37,33 +50,11 @@ const BrowserCloseResult = z.object({ closed: z.boolean() }).passthrough()
 const BrowserTabListResult = z.object({ tabs: z.array(ElectronSidecarTabSchema) }).passthrough()
 const RuntimeStatusResult = z.object({ capabilities: z.array(z.string()).optional() }).passthrough()
 
-async function reserveLoopbackPort(): Promise<number> {
-  const server = createServer()
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      server.removeListener('error', reject)
-      resolve()
-    })
-  })
-  const address = server.address() as AddressInfo
-  await new Promise<void>((resolve, reject) => {
-    server.close((error) => {
-      if (error) {
-        reject(error)
-      } else {
-        resolve()
-      }
-    })
-  })
-  return address.port
-}
-
 export class ElectronServeBrowserProcess {
   private child: ReturnType<typeof spawnProcess> | null = null
   private metadata: RuntimeMetadata | null = null
   private readonly tabs = new ElectronSidecarTabRegistry()
-  private capabilities: ReadonlySet<string> = new Set()
+  private sidecarCapabilities: readonly string[] = []
   private sidecarDataPath: string | null = null
 
   constructor(
@@ -72,7 +63,7 @@ export class ElectronServeBrowserProcess {
   ) {}
 
   async start(signal?: AbortSignal): Promise<void> {
-    this.capabilities = new Set()
+    this.sidecarCapabilities = []
     signal?.throwIfAborted()
     await removeLeftoverElectronSidecarProfile(this.quirkydUserDataPath)
     const userDataPath = await createElectronSidecarProfile(this.quirkydUserDataPath)
@@ -91,7 +82,14 @@ export class ElectronServeBrowserProcess {
         ...headlessServeOzonePlatformSwitches(process.platform),
         `--user-data-dir=${userDataPath}`
       ],
-      env: { ...electronServeEnvironment(userDataPath), [BROWSER_SIDECAR_OWNER_ENV]: '1' },
+      env: {
+        ...electronServeEnvironment(userDataPath),
+        [BROWSER_SIDECAR_OWNER_ENV]: '1',
+        [BROWSER_SIDECAR_IDENTITY_RECORD_ENV]: resolve(
+          this.quirkydUserDataPath,
+          'browser-sidecar-identity-mode.json'
+        )
+      },
       stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
       serialization: 'json'
     })
@@ -117,7 +115,7 @@ export class ElectronServeBrowserProcess {
           )
           signal?.throwIfAborted()
           if (status.capabilities?.includes('browser.headless.v1')) {
-            this.capabilities = new Set(status.capabilities)
+            this.sidecarCapabilities = status.capabilities
             this.metadata = metadata
             return
           }
@@ -154,12 +152,23 @@ export class ElectronServeBrowserProcess {
       }
     })
   }
+
   supportsEngineCapability(capability: string): boolean {
-    return this.isAvailable() && this.capabilities.has(capability)
+    return this.isAvailable() && this.sidecarCapabilities.includes(capability)
   }
 
   isAvailable(): boolean {
     return this.metadata !== null && isProcessAlive(this.metadata.pid)
+  }
+
+  identity(): RuntimeBrowserIdentity | null {
+    const { metadata } = this
+    if (!metadata || !this.supportsEngineCapability(BROWSER_SIDECAR_IDENTITY_CAPABILITY)) {
+      return null
+    }
+    return electronSidecarIdentity((method, params) =>
+      sendQuirkydSidecarRequest(metadata, method, params)
+    )
   }
 
   /** From the child's own exit state, so a recycled pid is never reported as the helper. */
@@ -174,7 +183,7 @@ export class ElectronServeBrowserProcess {
     const sidecarDataPath = this.sidecarDataPath
     this.child = null
     this.metadata = null
-    this.capabilities = new Set()
+    this.sidecarCapabilities = []
     this.sidecarDataPath = null
     this.tabs.clear()
     if (sidecarPid) {
@@ -208,11 +217,24 @@ export class ElectronServeBrowserProcess {
       )
     }
     const original = (args[0] ?? {}) as Record<string, unknown>
+    // The sidecar is the installed app, which can be older and would drop the field.
+    if (
+      original.expectUrl !== undefined &&
+      !this.sidecarCapabilities.includes(BROWSER_EXPECT_URL_RUNTIME_CAPABILITY)
+    ) {
+      throw new BrowserError(
+        BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
+        'The installed Quirky app that runs this server’s browser cannot check --expect-url. Update it or drop the flag.'
+      )
+    }
     const worktreeId =
       typeof original.worktree === 'string'
         ? (await host.resolveBrowserWorkspace(original.worktree)).id
         : undefined
     const params: Record<string, unknown> = { ...original, worktree: undefined }
+    if (method === 'browserTabCreate') {
+      delete params.placement
+    }
     const requestedPageId = typeof original.page === 'string' ? original.page : undefined
     const requestedIndex = typeof original.index === 'number' ? original.index : undefined
     let targetPage: ElectronSidecarPage | undefined
@@ -267,7 +289,12 @@ export class ElectronServeBrowserProcess {
       ) {
         this.tabs.delete(targetPage)
       }
-      throw error
+      // The sidecar named its own page id, which the caller's --page can't use.
+      const mismatch =
+        error instanceof BrowserError
+          ? BrowserExpectedUrlMismatch.safeParse(this.tabs.rewriteResult(error.data))
+          : null
+      throw mismatch?.success ? browserExpectedUrlMismatchError(mismatch.data) : error
     }
     if (method === 'browserTabCreate') {
       const created = BrowserPageResult.parse(result)

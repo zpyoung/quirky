@@ -1,8 +1,10 @@
 import { readBrowserActionEffects } from '../shared/browser-action-effects'
+import { formatBrowserPasskeyRequest } from '../shared/browser-passkey-request'
 import { writeCliScreenshotTempFile } from './cli-screenshot-temp-file'
 import type { RuntimeRpcSuccess } from './runtime-client'
 import { formatBrowserAnnotationsAsMarkdown } from '../shared/browser-annotation-output'
 import type {
+  BrowserPasskeyRequest,
   BrowserProfileListResult,
   BrowserScreenshotResult,
   BrowserSnapshotResult,
@@ -17,8 +19,16 @@ import type {
 export function formatSnapshot(result: BrowserSnapshotResult): string {
   // Older runtimes leave url and title unset.
   const location = [result.title, result.url].filter(Boolean).join(' — ')
-  const header = [`page: ${result.browserPageId}`, ...(location ? [location] : [])].join('\n')
+  const header = [
+    `page: ${result.browserPageId}`,
+    ...(location ? [location] : []),
+    ...(result.passkeyRequest ? [formatPasskeyRequest(result.passkeyRequest)] : [])
+  ].join('\n')
   return `${header}\n${formatSnapshotBody(result.snapshot)}`
+}
+
+function formatPasskeyRequest({ origin }: BrowserPasskeyRequest): string {
+  return formatBrowserPasskeyRequest(origin, 'dialog dismiss')
 }
 
 function formatSnapshotBody(snapshot: BrowserSnapshotResult['snapshot']): string {
@@ -102,7 +112,8 @@ export function formatTabListWithProfiles(
       const marker = t.active ? '* ' : '  '
       const profile = showProfile ? `  [${t.profileLabel ?? t.profileId ?? 'Unknown'}]` : ''
       const popup = t.openerBrowserPageId ? `  (popup opened by ${t.openerBrowserPageId})` : ''
-      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}`
+      const unloaded = t.loaded === false ? '  (not loaded)' : ''
+      return `${marker}[${t.index}] ${t.browserPageId}  ${t.title} — ${t.url}${profile}${popup}${unloaded}`
     })
     .join('\n')
 }
@@ -189,6 +200,14 @@ export function formatBrowserActionEffects(result: unknown): string {
   }
   for (const error of effects.consoleErrors ?? []) {
     lines.push(`Console error: ${error}`)
+  }
+  if (effects.passkeyRequest) {
+    lines.push(formatPasskeyRequest(effects.passkeyRequest))
+  }
+  if (effects.blockedPrint) {
+    lines.push(
+      `${effects.blockedPrint.origin} tried to open the system print dialog. Quirky blocked it; run \`pdf\` to save the page instead.`
+    )
   }
   if (effects.loading) {
     lines.push('Still loading; run `wait --load load`, then `snapshot`.')

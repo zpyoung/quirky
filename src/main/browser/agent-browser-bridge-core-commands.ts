@@ -18,6 +18,7 @@ import {
 import { AgentBrowserBridgeQueue } from './agent-browser-bridge-queue'
 import { assertRemoteCliPageAccess } from './remote-cli-page-admission'
 import { agentBrowserSnapshotArgs } from './agent-browser-snapshot-arguments'
+import { getBrowserPasskeyRequest } from './browser-passkey-requests'
 
 export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQueue {
   async snapshot(
@@ -41,7 +42,8 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
         ...result,
         browserPageId: target.browserPageId,
         url: wc.getURL(),
-        title: wc.getTitle()
+        title: wc.getTitle(),
+        passkeyRequest: getBrowserPasskeyRequest(wc.id)
       }
     })
   }
@@ -86,7 +88,7 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
     browserPageId?: string,
     options: { reportEffects?: boolean } = {}
   ): Promise<BrowserGotoResult> {
-    return this.enqueuePageAction(
+    return this.enqueueInertAction(
       worktreeId,
       browserPageId,
       async (_sessionName, target) => {
@@ -187,7 +189,10 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        await this.actOnElement(sessionName, element, 'fill', FILL_ELEMENT_FUNCTION, [value])
+        await this.actOnElement(sessionName, element, 'fill', FILL_ELEMENT_FUNCTION, {
+          args: [value],
+          movesFocus: true
+        })
         return { filled: element }
       },
       { requireScopedTarget: true, elements: [element] }

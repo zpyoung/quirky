@@ -98,10 +98,9 @@ export function BrowserToolbarMenu({
   )
   const browserImportHintHidden = useAppStore((s) => s.browserImportHintHidden)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  // Force the menu open for the tour unless a new tab page is already showing the Import hint.
+  // Point to the new tab hint when visible; release the menu once its picker opens.
   const importHintOnPage =
     isBlankTab && shouldShowBrowserImportHint({ persistedUIReady, browserImportHintHidden })
-  // The picker replaces the menu it opened from, so the tour stops holding the menu while it shows.
   const [importPickerOpen, setImportPickerOpen] = useState(false)
   const shouldForceMenuOpen =
     showProfiles &&

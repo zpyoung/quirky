@@ -93,10 +93,14 @@ function verifyNativeArgumentGuardrails() {
     join(repoRoot, 'native/computer-use-macos/Sources/QuirkyComputerUseMacOS/main.swift'),
     'utf8'
   )
+  const keyMap = readFileSync(
+    join(repoRoot, 'native/computer-use-macos/Sources/QuirkyComputerUseMacOSCore/KeyMap.swift'),
+    'utf8'
+  )
   const failures = []
   if (
     !macos.includes('private func typeText') ||
-    !macos.includes('TextInput.replaceSelection(focused.element, with: text)')
+    !macos.includes('TextInput.replaceSelection(focused, with: text)')
   ) {
     failures.push(
       'macOS typeText must try verified focused AX text replacement before synthetic keyboard fallback'
@@ -123,9 +127,9 @@ function verifyNativeArgumentGuardrails() {
     failures.push('macOS cached snapshots must be pruned before cached element lookup')
   }
   if (
-    !macos.includes('"pageup": 116') ||
-    !macos.includes('"pagedown": 121') ||
-    !macos.includes('"insert": 114')
+    !keyMap.includes('"pageup": 116') ||
+    !keyMap.includes('"pagedown": 121') ||
+    !keyMap.includes('"insert": 114')
   ) {
     failures.push('macOS key aliases must accept common PageUp/PageDown/Insert names')
   }

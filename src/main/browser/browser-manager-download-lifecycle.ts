@@ -81,7 +81,7 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
       filename: download.filename,
       totalBytes: download.totalBytes,
       mimeType: download.mimeType,
-      savePath: download.savePath,
+      savePath: download.clientRoute ? '' : download.savePath,
       status: 'downloading'
     } satisfies BrowserDownloadRequestedEvent)
     download.startedSent = true
@@ -126,6 +126,7 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
     }
     if (status !== 'completed') {
       download.clientRoute = null
+      download.savePath = ''
       await route.abort().catch(() => undefined)
       this.finishDownloadInternal(download.downloadId, status, failure)
       return
@@ -141,15 +142,16 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
       this.finishDownloadInternal(download.downloadId, 'completed', null)
     } catch (error) {
       download.clientRoute = null
+      download.savePath = ''
       if (download.terminalEvent) {
         // A cancel already reported the outcome; this rejection is that cancel taking effect.
         return
       }
-      console.error('[browser-download] Failed to save download to the remote workspace:', error)
+      console.error('[browser-download] Failed to save the download to the remote host:', error)
       this.finishDownloadInternal(
         download.downloadId,
         'failed',
-        'Could not save the download to the remote workspace.'
+        'Could not save the download to the remote host.'
       )
     }
   }
@@ -209,6 +211,7 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
     download.reservationKey = null
     if (download.clientRoute) {
       // Why: a cancel path can reach here before the relay settled; the staged copy must not survive.
+      download.savePath = ''
       void download.clientRoute.abort().catch(() => undefined)
       download.clientRoute = null
     }

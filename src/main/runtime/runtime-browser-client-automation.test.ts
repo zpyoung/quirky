@@ -1,8 +1,16 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type {
   BrowserClientHostCommandEvent,
   BrowserClientHostCommandResult
 } from '../../shared/browser-client-host-protocol'
+import {
+  BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY,
+  BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
+} from '../../shared/browser-client-file-channel-protocol'
+import { browserClientPathDownloads } from './browser-client-agent-file-transfers'
 import { BrowserHostLeaseRegistry } from './browser-host/browser-host-lease-registry'
 import { routeRuntimeBrowserClientAutomation } from './runtime-browser-client-automation'
 import { RuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
@@ -99,9 +107,92 @@ describe('runtime browser client automation routing', () => {
     failed.settle({ status: 'failed', errorCode: 'browser_client_page_automation_failed' })
     await expect(routing).rejects.toThrow('browser_client_page_automation_failed')
   })
+
+  it('refuses --expect-url for a client that would drop it, without sending the command', async () => {
+    const older = await createFixture()
+    await expect(
+      routeRuntimeBrowserClientAutomation({
+        method: 'browser.click',
+        params: { page: 'page-a', element: '@e1', expectUrl: 'https://example.test/a' },
+        pages: older.pages,
+        leases: older.leases,
+        resolveWorkspace: older.resolveWorkspace
+      })
+    ).rejects.toMatchObject({ code: 'browser_expect_url_unsupported' })
+  })
+
+  it('brings back the client’s URL mismatch with its diagnostics', async () => {
+    const mismatch = {
+      expectedUrl: 'https://example.test/a',
+      actualUrl: 'https://example.test/b',
+      browserPageId: 'page-a',
+      mayHaveStarted: false
+    }
+    const fixture = await createFixture({ expectUrl: true })
+    const routing = routeRuntimeBrowserClientAutomation({
+      method: 'browser.click',
+      params: { page: 'page-a', element: '@e1', expectUrl: mismatch.expectedUrl },
+      pages: fixture.pages,
+      leases: fixture.leases,
+      resolveWorkspace: fixture.resolveWorkspace
+    })
+    await fixture.waitForCommand()
+    fixture.settle({
+      status: 'failed',
+      errorCode: 'browser_expected_url_mismatch',
+      expectedUrlMismatch: mismatch
+    })
+    await expect(routing).rejects.toMatchObject({
+      code: 'browser_expected_url_mismatch',
+      data: mismatch
+    })
+  })
+
+  it('downloads to the server without sending the destination path to the paired desktop', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'quirky-paired-download-'))
+    try {
+      const fixture = await createFixture({ download: true })
+      const path = join(root, 'out', 'report.txt')
+      const routing = routeRuntimeBrowserClientAutomation({
+        method: 'browser.download',
+        params: { page: 'page-a', selector: '#download', path },
+        pages: fixture.pages,
+        leases: fixture.leases,
+        caller: { kind: 'local-cli' },
+        resolveWorkspace: fixture.resolveWorkspace
+      })
+      void routing.catch(() => undefined)
+      const event = await fixture.waitForCommand()
+      if (event.command.type !== 'automation') {
+        throw new Error('Expected a download command')
+      }
+      expect(event.command.params).not.toHaveProperty('path')
+      const transferId = String(event.command.params.downloadTransferId)
+      const receiver = browserClientPathDownloads(fixture.pages)
+      fixture.settle({ status: 'completed', value: { downloadStarted: true } })
+      await expect(
+        receiver.write(
+          'page-a',
+          {
+            transferId,
+            offset: 0,
+            contentBase64: Buffer.from('report').toString('base64'),
+            final: true
+          },
+          event.pageHostGeneration
+        )
+      ).resolves.toEqual({ hostFilename: 'report.txt' })
+      await expect(routing).resolves.toEqual({ handled: true, result: { path } })
+      expect(await readFile(path, 'utf8')).toBe('report')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
 })
 
-async function createFixture(options: { automation?: boolean } = {}) {
+async function createFixture(
+  options: { automation?: boolean; expectUrl?: boolean; download?: boolean } = {}
+) {
   const leases = new BrowserHostLeaseRegistry({
     authorityRuntimeId: 'runtime-a',
     authorityEpoch: 'epoch-a'
@@ -110,8 +201,22 @@ async function createFixture(options: { automation?: boolean } = {}) {
     browserHostClientId: 'host-a',
     connectionId: 'connection-a',
     pairedDeviceId: 'device-a',
-    hostCapabilities: options.automation === false ? ['webview'] : ['webview', 'automation-v1'],
+    hostCapabilities:
+      options.automation === false
+        ? ['webview']
+        : [
+            'webview',
+            'automation-v1',
+            ...(options.expectUrl ? ['expect-url-v1'] : []),
+            ...(options.download
+              ? [
+                  BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY,
+                  BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY
+                ]
+              : [])
+          ],
     pageCommandProtocolVersion: 1,
+    ...(options.download ? { fileChannelProtocolVersion: 1 as const } : {}),
     pageInventoryProtocolVersion: 1,
     pageInventory: [],
     pageReconciliationProtocolVersion: 1

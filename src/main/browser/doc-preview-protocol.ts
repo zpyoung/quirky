@@ -134,8 +134,7 @@ export function installDocPreviewProtocolHandler(): void {
   previewSession.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !isAllowedDocPreviewRequestUrl(details.url) })
   })
-  // Why: the shared installer still owns certificate, UA, download and permission hooks, while
-  // preview content receives no ambient browser/device permissions.
+  // The preview owns its network block; reuse the partition installer for permissions and downloads.
   installBrowserSessionPartitionPolicies(
     {
       id: DOC_PREVIEW_PARTITION,

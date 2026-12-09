@@ -44,6 +44,7 @@ vi.mock('../durable-file-write', async (importOriginal) => {
 })
 
 vi.mock('electron', () => ({
+  ipcMain: { on: vi.fn() },
   protocol: { handle: mocks.handleProtocol },
   app: {
     on: vi.fn(),

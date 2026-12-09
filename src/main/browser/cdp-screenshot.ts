@@ -1,9 +1,13 @@
 import type { WebContents } from 'electron'
 import { sendGuestCdpCommand } from './guest-cdp-command'
+import {
+  holdPaintUntilCdpCaptureSettles,
+  holdPaintUntilSettled,
+  type CapturePaintHold
+} from './guest-paint-hold'
 import { assertRemoteCliPageAccess, readRemoteCliAdmittedPage } from './remote-cli-page-admission'
 
-/** Draws a hidden guest while a capture or agent input needs its frames; returns its release. */
-export type CapturePaintHold = () => () => void
+export type { CapturePaintHold }
 
 export const SCREENSHOT_TIMEOUT_MS = 8000
 // Why: offsets from the capture start; the last leaves a full-page capture (~0.5 s on a tall page) time before the deadline.
@@ -150,7 +154,8 @@ export function withTimeout<T>(
 // the page can move to a desktop-local document while the capture waits.
 function captureUntilDrawn(
   webContents: WebContents,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  holdPaint: CapturePaintHold
 ): Promise<{ data: string } | null> {
   return new Promise((resolve, reject) => {
     let settled = false
@@ -185,12 +190,12 @@ function captureUntilDrawn(
       } catch {
         // Some guest teardown paths reject repaint requests. Fall through to CDP.
       }
-      return sendGuestCdpCommand(webContents, 'Page.captureScreenshot', requestParams).then(
-        (result) => {
-          const data = isRecord(result) ? result.data : undefined
-          return typeof data === 'string' ? { data } : undefined
-        }
-      )
+      return holdPaintUntilCdpCaptureSettles(webContents, holdPaint, () =>
+        sendGuestCdpCommand(webContents, 'Page.captureScreenshot', requestParams)
+      ).then((result) => {
+        const data = isRecord(result) ? result.data : undefined
+        return typeof data === 'string' ? { data } : undefined
+      })
     }
     const deadline = setTimeout(() => finish(() => resolve(null)), SCREENSHOT_TIMEOUT_MS)
     const probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
@@ -228,11 +233,15 @@ export async function captureFullPageScreenshot(
     if (!clip) {
       throw new Error('Unable to determine full-page screenshot bounds')
     }
-    const frame = await captureUntilDrawn(webContents, {
-      format,
-      captureBeyondViewport: true,
-      clip
-    })
+    const frame = await captureUntilDrawn(
+      webContents,
+      {
+        format,
+        captureBeyondViewport: true,
+        clip
+      },
+      holdPaint
+    )
     if (!frame) {
       throw new Error(SCREENSHOT_TIMEOUT_MESSAGE)
     }
@@ -275,14 +284,14 @@ export async function captureScreenshot(
 
   const release = holdPaint()
   try {
-    const frame = await captureUntilDrawn(webContents, screenshotParams)
+    const frame = await captureUntilDrawn(webContents, screenshotParams, holdPaint)
     if (frame) {
       return frame
     }
     // Why: capturePage is only a best-effort fallback for a page that never answered.
     const fallback = await readRemoteCliAdmittedPage(webContents.id, () =>
       withTimeout(
-        Promise.resolve().then(() => webContents.capturePage()),
+        holdPaintUntilSettled(holdPaint, () => webContents.capturePage()),
         FALLBACK_CAPTURE_TIMEOUT_MS,
         SCREENSHOT_TIMEOUT_MESSAGE
       )

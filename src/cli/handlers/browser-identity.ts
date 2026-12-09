@@ -36,28 +36,45 @@ function formatStatus(status: BrowserIdentityModeStatus): string {
   return `Browser identity: ${identity.configuredMode} (applied: ${identity.appliedMode}${identity.restartRequired ? ', restart required' : ''})`
 }
 
+type ClientHostedPagesNote = { clientHostedPagesNote?: string }
+
+function withClientHostedPagesNote(
+  message: string,
+  { clientHostedPagesNote }: ClientHostedPagesNote
+): string {
+  return clientHostedPagesNote ? `${message}\n${clientHostedPagesNote}` : message
+}
+
 export const BROWSER_IDENTITY_HANDLERS: Record<string, CommandHandler> = {
   'browser identity get': async (context) => {
     await assertBrowserIdentitySupported(context)
-    const result = await context.client.call<BrowserIdentityModeStatus>('browser.identity.get')
-    printResult(result, context.json, formatStatus)
+    const result = await context.client.call<BrowserIdentityModeStatus & ClientHostedPagesNote>(
+      'browser.identity.get'
+    )
+    printResult(result, context.json, (value) =>
+      withClientHostedPagesNote(formatStatus(value), value)
+    )
   },
   'browser identity set': async (context) => {
     const mode = parseMode(context.flags)
     // Opt-in only: without it the host refuses to overwrite corrupt or newer-version data.
     const reset = context.flags.get('reset') === true
     await assertBrowserIdentitySupported(context)
-    const result = await context.client.call<BrowserIdentityModeSetResult>('browser.identity.set', {
-      mode,
-      ...(reset ? { reset: true } : {})
-    })
+    const result = await context.client.call<BrowserIdentityModeSetResult & ClientHostedPagesNote>(
+      'browser.identity.set',
+      { mode, ...(reset ? { reset: true } : {}) }
+    )
     if (!result.result.ok) {
       throw new RuntimeClientError(result.result.error.code, result.result.error.message)
     }
-    printResult(result, context.json, ({ identity }) =>
-      identity.restartRequired
-        ? `Browser identity set to ${identity.configuredMode}; restart Quirky to apply it.`
-        : `Browser identity set to ${identity.configuredMode}.`
+    const restart = context.client.isRemote ? 'restart Quirky on that host' : 'restart Quirky'
+    printResult(result, context.json, (value) =>
+      withClientHostedPagesNote(
+        value.identity.restartRequired
+          ? `Browser identity set to ${value.identity.configuredMode}; ${restart} to apply it.`
+          : `Browser identity set to ${value.identity.configuredMode}.`,
+        value
+      )
     )
   }
 }

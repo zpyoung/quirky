@@ -1,6 +1,8 @@
 import { BrowserError } from '../browser/browser-error'
 import { agentBrowserSetMediaArguments } from '../browser/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../browser/agent-browser-wait-arguments'
+import { splitAgentBrowserCommandLine } from '../browser/agent-browser-command-line'
+import { resolveCallerPassthroughPaths } from '../browser/agent-browser-passthrough-paths'
 const TARGET_OVERRIDE_FLAGS: Record<string, true> = {
   '--args': true,
   '--cdp': true,
@@ -10,45 +12,6 @@ const TARGET_OVERRIDE_FLAGS: Record<string, true> = {
 }
 const TARGET_OVERRIDE_FLAG_PREFIXES = Object.keys(TARGET_OVERRIDE_FLAGS).map((flag) => `${flag}=`)
 
-function parseExecArguments(input: string): string[] {
-  const args: string[] = []
-  let value = ''
-  let quote: '"' | "'" | null = null
-  let escaped = false
-  for (const char of input.trim()) {
-    if (escaped) {
-      value += char
-      escaped = false
-    } else if (char === '\\' && quote !== "'") {
-      escaped = true
-    } else if (quote) {
-      if (char === quote) {
-        quote = null
-      } else {
-        value += char
-      }
-    } else if (char === '"' || char === "'") {
-      quote = char
-    } else if (/\s/.test(char)) {
-      if (value) {
-        args.push(value)
-        value = ''
-      }
-    } else {
-      value += char
-    }
-  }
-  if (escaped) {
-    value += '\\'
-  }
-  if (quote) {
-    throw new BrowserError('invalid_argument', 'Browser command has an unclosed quote.')
-  }
-  if (value) {
-    args.push(value)
-  }
-  return args
-}
 function stripTargetOverrideArguments(args: string[]): string[] {
   const stripped: string[] = []
   for (let index = 0; index < args.length; index++) {
@@ -98,16 +61,6 @@ function cookieSetArguments(params: Record<string, unknown>): string[] {
   }
   if (params.httpOnly) {
     args.push('--httpOnly')
-  }
-  return args
-}
-function cookieDeleteArguments(params: Record<string, unknown>): string[] {
-  const args = ['cookies', 'clear']
-  if (params.name) {
-    args.push('--name', String(params.name))
-  }
-  if (params.domain) {
-    args.push('--domain', String(params.domain))
   }
   return args
 }
@@ -207,8 +160,6 @@ export function externalChromiumCommandArguments(
       return ['highlight', text('selector')]
     case 'browserCookieGet':
       return ['cookies', 'get']
-    case 'browserCookieDelete':
-      return cookieDeleteArguments(params)
     case 'browserSetGeolocation':
       return ['set', 'geo', text('latitude'), text('longitude')]
     case 'browserInterceptDisable':
@@ -222,8 +173,18 @@ export function externalChromiumCommandArguments(
       return ['network', 'har', 'start']
     case 'browserCaptureStop':
       return ['network', 'har', 'stop']
-    case 'browserExec':
-      return stripTargetOverrideArguments(parseExecArguments(text('command')))
+    case 'browserExec': {
+      const args = stripTargetOverrideArguments(
+        splitAgentBrowserCommandLine(text('command'), { keepEmptyWords: true })
+      )
+      if (args[0] === '') {
+        throw new BrowserError('invalid_argument', 'Put the browser command first.')
+      }
+      return resolveCallerPassthroughPaths(
+        args,
+        typeof params.cwd === 'string' ? params.cwd : undefined
+      )
+    }
     case 'browserSetViewport':
       if (
         params.mobile === true ||
