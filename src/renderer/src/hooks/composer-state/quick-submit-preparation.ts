@@ -45,7 +45,8 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
     async (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
       requestedAgent: TuiAgent | null,
-      workspaceNameSeed: string
+      workspaceNameSeed: string,
+      isCancelled = isSubmissionCancelled
     ) => {
       const source = prepareQuickSubmitSource(
         smartGitHubResolution,
@@ -81,7 +82,7 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
         try {
           const hookCheckSettlement = await settleComposerSubmit(
             loadHookCheckForRepo(repoId),
-            isSubmissionCancelled
+            isCancelled
           )
           if (hookCheckSettlement.status === 'cancelled') {
             return null
@@ -161,7 +162,7 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
         selectedRepoIsGit
           ? resolveWorktreeCreateBaseBranch({ explicitBaseBranch: smartSubmitBaseBranch })
           : Promise.resolve(undefined),
-        isSubmissionCancelled
+        isCancelled
       )
 
       if (baseBranchSettlement.status === 'cancelled') {

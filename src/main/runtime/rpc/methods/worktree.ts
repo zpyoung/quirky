@@ -171,6 +171,9 @@ export const WORKTREE_METHODS = [
       const archiveWarnings: WorktreeArchiveWarningCode[] = []
       const worktree = await runtime.updateManagedWorktreeMeta(params.worktree, {
         displayName: params.displayName,
+        ...(params.firstAgentMessageRenameError === null
+          ? { firstAgentMessageRenameError: null }
+          : {}),
         ...(params.displayName !== undefined
           ? { displayNameIsPinned: displayNameUpdatePinsLabel(params.displayName) }
           : {}),

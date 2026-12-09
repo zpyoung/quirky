@@ -199,7 +199,8 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
         this.authoritativeWindowId !== null ||
         Boolean(effectiveStartup) ||
         Boolean(this.ptyController?.spawn),
-      warning: includeCopyWarning,
+      warning:
+        [localCreate.staleBaseWarning, includeCopyWarning].filter(Boolean).join(' ') || undefined,
       portBlock: worktree.portBlock
     })
 

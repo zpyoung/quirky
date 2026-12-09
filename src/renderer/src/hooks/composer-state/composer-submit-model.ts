@@ -6,6 +6,7 @@ import type { WorkspaceIntentName } from '../../../../shared/workspace-name'
 import type { LinkedWorkItemSummary } from '@/lib/new-workspace'
 import type { WorktreeCreationRequest } from '@/lib/pending-worktree-creation'
 import type { PendingSmartGitHubSubmitResolution } from './source-selection-decisions'
+import type { ComposerCreateHandoff } from '@/lib/composer-create-handoff'
 
 type SmartCreateNames = {
   workspaceName: string
@@ -48,12 +49,14 @@ export type ComposerSubmitModel = {
     workspaceNameSeed: string,
     workspaceRunContext: WorktreeCreationRequest['workspaceRunContext'],
     repoId: string,
-    options?: QuickSubmitOptions
+    options?: QuickSubmitOptions,
+    handoff?: ComposerCreateHandoff
   ) => Promise<void>
   prepareQuickSubmit: (
     resolution: PendingSmartGitHubSubmitResolution,
     requestedAgent: TuiAgent | null,
-    workspaceNameSeed: string
+    workspaceNameSeed: string,
+    isCancelled?: () => boolean
   ) => Promise<PreparedQuickSubmit | null>
   prepareQuickSubmitSource: (
     resolution: PendingSmartGitHubSubmitResolution,

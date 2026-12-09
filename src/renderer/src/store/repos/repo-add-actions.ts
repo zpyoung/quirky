@@ -99,10 +99,13 @@ export function createRepoAddActions(
           get().clearQuirkyHookTrustForRepo(repo.id)
         }
         set((s) => {
-          if (s.repos.some((r) => getRepoHostIdentity(r) === repoIdentity)) {
+          const current = s.repos.find((row) => getRepoHostIdentity(row) === repoIdentity)
+          if (current && isGitRepoKind(current) === isGitRepoKind(repo)) {
             return s
           }
-          const nextRepos = [...s.repos, repo]
+          const nextRepos = current
+            ? s.repos.map((row) => (row === current ? repo : row))
+            : [...s.repos, repo]
           const hostId = getRepoExecutionHostId(repo)
           return {
             repos: nextRepos,

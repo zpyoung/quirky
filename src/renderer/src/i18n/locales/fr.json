@@ -629,6 +629,22 @@
           "localBaseRefRefreshFailedDetailDirtyNamed": "Le worktree situé dans {{value0}} (où le {{value1}} local est en checkout) contient des changements non commités. Committez-les, stashez-les ou abandonnez-les, puis mettez à jour le {{value1}} local manuellement.",
           "localBaseRefRefreshFailedDetailDirty": "Le worktree où le {{value0}} local est en checkout contient des changements non commités. Committez-les, stashez-les ou abandonnez-les, puis mettez à jour le {{value0}} local manuellement.",
           "localBaseRefRefreshFailedDetailNotFastForward": "Le {{value0}} local n'existe pas ou ne peut pas être avancé proprement en fast-forward depuis la base distante. Vérifiez les commits présents uniquement en local avant de le mettre à jour manuellement.",
+          "createMissingBaseHelp": "Créez un premier commit (par exemple sur main) ou choisissez une branche existante dans Créer depuis, puis réessayez.",
+          "createPreparationNeedsInput": "La préparation de l’arbre de travail nécessite plus d’informations.",
+          "createPreparationTimedOut": "Le délai de préparation de l’arbre de travail a expiré.",
+          "localBaseDisableCheck": "Arrêter la vérification",
+          "localBaseOnlyCommits": "La branche locale {{branch}} contient {{count}} commits absents de la base distante.",
+          "localBaseShallowHistory": "Ce clone superficiel n’a pas l’historique commun. Exécutez git fetch --unshallow avant de mettre à jour la base locale.",
+          "localBaseSync": "Synchroniser",
+          "localBaseSyncCheck": "Vérifier à nouveau",
+          "localBaseSyncCheckedOut": "La branche de base est utilisée. Changez de branche avant de synchroniser.",
+          "localBaseSyncPending": "Vérification de la branche de base locale…",
+          "localBaseSyncRefused": "Impossible de synchroniser la base locale. Vérifiez son commit actuel, puis réessayez.",
+          "localBaseSyncRestored": "Base locale restaurée. La sauvegarde {{branch}} a été conservée.",
+          "localBaseSyncSaved": "Vos commits locaux sont sur {{branch}}.",
+          "localBaseSyncUnconfirmed": "Synchronisation non confirmée. Vérifiez la branche et sa sauvegarde avant de réessayer.",
+          "localBaseSyncUndo": "Annuler",
+          "reopenCreateComposer": "Rouvrir",
           "localBaseRefRefreshFailedDetailError": "Git a renvoyé une erreur lors de la mise à jour du {{value0}} local. Vérifiez que le dépôt n'a pas de refs verrouillées ni d'état de worktree inhabituel, puis mettez à jour le {{value0}} local manuellement.",
           "0216895fb5": "Échec de la suppression de la branche",
           "c6cf133786": "Cet espace de travail n'est plus disponible.",
@@ -648,6 +664,7 @@
             "worktree": {
               "meta": {
                 "persist": {
+                  "dismissNameFailure": "Mettez à jour le runtime distant pour écarter les erreurs de nommage des espaces de travail.",
                   "877e3638d8": "Mettez à jour le runtime distant pour modifier l'issue liée à cet espace de travail",
                   "4367540861": "Mettez à jour le runtime distant pour lier des issues Linear",
                   "github": {
@@ -5244,6 +5261,7 @@
           "remoteCloneParentPlaceholder": "/home/user/projects"
         },
         "AutoRenameFailedDialog": {
+          "dismissFailure": "Écarter l’erreur",
           "aed1623b1e": "Fermer",
           "eab8b45238": "Copier l'erreur",
           "a23b22d16f": "Copied",
@@ -5779,6 +5797,7 @@
           "f9dc6cc5d3": "Renommer le groupe de projets",
           "370c6a55dd": "Réinitialiser les filtres",
           "b7acbf038b": "Aucun espace de travail trouvé",
+          "discovering": "Recherche d’espaces de travail…",
           "0c6ee14f23": "enfant",
           "5fc9d1891b": "Suppression…",
           "c83968f87f": "Retirer le projet",
@@ -6457,7 +6476,7 @@
         "RepoScanUnavailableIndicator": {
           "title": "Échec de l'analyse Worktree pour {{value0}}",
           "retry": "Réessayer l'analyse",
-          "retained": "Les arbres de travail existants sont conservés jusqu'à ce qu'une analyse réussisse. Cliquez sur l'icône d'avertissement pour réessayer.",
+          "retained": "Les arbres de travail existants sont conservés jusqu’à ce qu’une analyse réussisse.",
           "xcodeLicense": "Les outils de développement Apple nécessitent l’acceptation d’une licence avant que Git puisse s’exécuter.",
           "developerTools": "Les outils de développement en ligne de commande Apple sont manquants ou indisponibles.",
           "architectureMismatch": "Un exécutable lié à Git n'a pas pu s'exécuter car son architecture CPU est incompatible avec cet hôte d'exécution. Installez Git et les outils associés pour l'architecture hôte.",

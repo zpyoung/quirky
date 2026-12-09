@@ -43,6 +43,7 @@ import { cn } from '@/lib/utils'
 import { BrowserFavicon } from '@/components/browser-favicon'
 import { CopyTabIdMenuItem } from './CopyTabIdMenuItem'
 import { CloseSplitPaneMenuItem } from './CloseSplitPaneMenuItem'
+import { useAppStore } from '@/store'
 
 export function formatBrowserTabUrlLabel(url: string): string {
   if (url === QUIRKY_BROWSER_BLANK_URL || url === 'about:blank') {
@@ -289,7 +290,23 @@ export default function BrowserTab({
               ? translate('auto.components.tab.bar.BrowserTab.c5aaee8c39', 'Unpin Tab')
               : translate('auto.components.tab.bar.BrowserTab.911542656f', 'Pin Tab')}
           </DropdownMenuItem>
-          <CopyTabIdMenuItem unifiedTabId={dragData.unifiedTabId} />
+          <CopyTabIdMenuItem
+            unifiedTabId={dragData.unifiedTabId}
+            target={() => {
+              const state = useAppStore.getState()
+              const pages = state.browserPagesByWorkspace[tab.id]
+              const page = pages?.find(({ id }) => id === tab.activePageId) ?? pages?.[0]
+              const pageId = page?.id ?? tab.activePageId ?? tab.pageIds?.[0]
+              return {
+                kind: 'browser',
+                browserPageId: pageId
+                  ? (state.remoteBrowserPageHandlesByPageId[pageId]?.remotePageId ??
+                    page?.remoteBrowserPageId ??
+                    pageId)
+                  : null
+              }
+            }}
+          />
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => !isPinned && onClose()} disabled={isPinned}>
             <X className="size-3.5" />

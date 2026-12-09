@@ -789,6 +789,22 @@
           "localBaseRefRefreshFailedDetailDirtyNamed": "The worktree at {{value0}} (where local {{value1}} is checked out) has uncommitted changes. Commit, stash, or discard those changes, then update local {{value1}} manually.",
           "localBaseRefRefreshFailedDetailDirty": "The worktree where local {{value0}} is checked out has uncommitted changes. Commit, stash, or discard those changes, then update local {{value0}} manually.",
           "localBaseRefRefreshFailedDetailNotFastForward": "Local {{value0}} does not exist or cannot be fast-forwarded cleanly from the remote base. Check for local-only commits before updating it manually.",
+          "createMissingBaseHelp": "Create an initial commit (for example on main), or select an existing branch in Create From, then try again.",
+          "createPreparationNeedsInput": "Worktree preparation needs more input.",
+          "createPreparationTimedOut": "Worktree preparation timed out.",
+          "localBaseDisableCheck": "Stop checking",
+          "localBaseOnlyCommits": "Local {{branch}} has {{count}} commits not on the remote base.",
+          "localBaseShallowHistory": "This shallow clone is missing shared history. Run git fetch --unshallow before updating the local base.",
+          "localBaseSync": "Sync",
+          "localBaseSyncCheck": "Check again",
+          "localBaseSyncCheckedOut": "The base branch is in use. Switch away from it before syncing.",
+          "localBaseSyncPending": "Checking the local base branch…",
+          "localBaseSyncRefused": "Could not sync the local base. Check its current tip and retry.",
+          "localBaseSyncRestored": "Local base restored. The backup {{branch}} was kept.",
+          "localBaseSyncSaved": "Your local commits are on {{branch}}.",
+          "localBaseSyncUnconfirmed": "Sync result not confirmed. Check the branch and its backup before retrying.",
+          "localBaseSyncUndo": "Undo",
+          "reopenCreateComposer": "Reopen",
           "localBaseRefRefreshFailedDetailError": "Git returned an error while updating local {{value0}}. Check the repo for locked refs or unusual worktree state, then update local {{value0}} manually.",
           "0216895fb5": "Failed to delete branch",
           "c6cf133786": "This workspace is no longer available.",
@@ -808,6 +824,7 @@
             "worktree": {
               "meta": {
                 "persist": {
+                  "dismissNameFailure": "Update the remote runtime to dismiss workspace naming failures.",
                   "877e3638d8": "Update the remote runtime to change this workspace’s linked issue",
                   "4367540861": "Update the remote runtime to link Linear issues",
                   "github": {
@@ -5483,6 +5500,7 @@
           "remoteCloneParentPlaceholder": "/home/user/projects"
         },
         "AutoRenameFailedDialog": {
+          "dismissFailure": "Dismiss failure",
           "aed1623b1e": "Close",
           "eab8b45238": "Copy error",
           "a23b22d16f": "Copied",
@@ -6021,6 +6039,7 @@
           "f9dc6cc5d3": "Rename Project Group",
           "370c6a55dd": "Clear Filters",
           "b7acbf038b": "No workspaces found",
+          "discovering": "Discovering workspaces…",
           "0c6ee14f23": "child",
           "5fc9d1891b": "Deleting…",
           "c83968f87f": "Remove Project",
@@ -6707,7 +6726,7 @@
         "RepoScanUnavailableIndicator": {
           "title": "Worktree scan failed for {{value0}}",
           "retry": "Retry scan",
-          "retained": "Existing worktrees are kept until a scan succeeds. Click the warning icon to retry.",
+          "retained": "Existing worktrees are kept until a scan succeeds.",
           "xcodeLicense": "Apple developer tools require license acceptance before Git can run.",
           "developerTools": "Apple command-line developer tools are missing or unavailable.",
           "architectureMismatch": "A Git-related executable could not run because its CPU architecture is incompatible with this execution host. Install Git and related tools for the host architecture.",

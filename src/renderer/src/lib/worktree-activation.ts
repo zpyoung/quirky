@@ -1,3 +1,4 @@
+import { findPendingWorktreeCreationId } from './pending-worktree-creation'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui'
@@ -187,6 +188,17 @@ export function activateAndRevealWorktree(
   const wt = state.getKnownWorktreeById(worktreeId, opts?.executionHostId)
   if (!wt) {
     return false
+  }
+  const pendingCreation = findPendingWorktreeCreationId(
+    state.pendingWorktreeCreations,
+    wt.id,
+    wt.hostId
+  )
+  if (pendingCreation && pendingCreation !== opts?.worktreeCreationId) {
+    state.setActivePendingWorktreeCreation(pendingCreation)
+    state.updatePendingWorktreeCreation(pendingCreation, { loaderVisible: true })
+    state.setActiveView('terminal')
+    return { primaryTabId: null }
   }
   const hasActivationWork = Boolean(
     opts?.startup || opts?.setup || opts?.defaultTabs || opts?.issueCommand

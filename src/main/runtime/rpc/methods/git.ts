@@ -12,6 +12,7 @@ import {
   GitFilePath,
   GitForkSync,
   GitHistory,
+  GitLocalBaseBranchSync,
   GitPush,
   GitRebaseFromBase,
   GitRemoteCommitUrl,
@@ -226,6 +227,17 @@ export const GIT_METHODS = [
     params: GitBulkPaths,
     handler: async (params, { runtime }) =>
       runtime.bulkUnstageRuntimeGitPaths(params.worktree, params.filePaths)
+  }),
+  defineMethod({
+    name: 'git.localBaseBranchSync',
+    permission: 'workspace',
+    params: GitLocalBaseBranchSync,
+    handler: (params, { runtime, pairedDeviceId, clientId, connectionId }) =>
+      runtime.syncRuntimeLocalBaseBranch(
+        params.worktree,
+        pairedDeviceId ?? clientId ?? connectionId ?? 'local',
+        params.action
+      )
   }),
   defineMethod({
     name: 'git.discard',

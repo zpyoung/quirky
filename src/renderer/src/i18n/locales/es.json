@@ -524,6 +524,22 @@
           "localBaseRefRefreshFailedDetailDirtyNamed": "El worktree en {{value0}} (donde está checked out el {{value1}} local) tiene cambios sin confirmar. Haz commit, stash o descarta esos cambios y luego actualiza el {{value1}} local manualmente.",
           "localBaseRefRefreshFailedDetailDirty": "El worktree donde está checked out el {{value0}} local tiene cambios sin confirmar. Haz commit, stash o descarta esos cambios y luego actualiza el {{value0}} local manualmente.",
           "localBaseRefRefreshFailedDetailNotFastForward": "El {{value0}} local no existe o no se puede hacer fast-forward de forma limpia desde la base remota. Revisa si hay commits solo locales antes de actualizarlo manualmente.",
+          "createMissingBaseHelp": "Crea un commit inicial (por ejemplo, en main) o selecciona una rama existente en Crear desde y vuelve a intentarlo.",
+          "createPreparationNeedsInput": "Se necesitan más datos para preparar el árbol de trabajo.",
+          "createPreparationTimedOut": "Se agotó el tiempo de preparación del árbol de trabajo.",
+          "localBaseDisableCheck": "Dejar de comprobar",
+          "localBaseOnlyCommits": "La rama local {{branch}} tiene {{count}} commits que no están en la base remota.",
+          "localBaseShallowHistory": "A este clon superficial le falta historial compartido. Ejecuta git fetch --unshallow antes de actualizar la base local.",
+          "localBaseSync": "Sincronizar",
+          "localBaseSyncCheck": "Volver a comprobar",
+          "localBaseSyncCheckedOut": "La rama base está en uso. Cambia de rama antes de sincronizar.",
+          "localBaseSyncPending": "Comprobando la rama base local…",
+          "localBaseSyncRefused": "No se pudo sincronizar la base local. Comprueba su commit actual y vuelve a intentarlo.",
+          "localBaseSyncRestored": "Se restauró la base local. Se conservó la copia {{branch}}.",
+          "localBaseSyncSaved": "Tus commits locales están en {{branch}}.",
+          "localBaseSyncUnconfirmed": "No se pudo confirmar la sincronización. Comprueba la rama y su copia antes de volver a intentarlo.",
+          "localBaseSyncUndo": "Deshacer",
+          "reopenCreateComposer": "Volver a abrir",
           "localBaseRefRefreshFailedDetailError": "Git devolvió un error al actualizar el {{value0}} local. Revisa el repo por refs bloqueados o un estado de worktree inusual y luego actualiza el {{value0}} local manualmente.",
           "0216895fb5": "No se pudo eliminar la rama",
           "19db0085fb": "Rama local eliminada",
@@ -546,6 +562,7 @@
             "worktree": {
               "meta": {
                 "persist": {
+                  "dismissNameFailure": "Actualiza el entorno remoto para descartar los errores al nombrar espacios de trabajo.",
                   "877e3638d8": "Actualizar el tiempo de ejecución remoto para cambiar el problema vinculado de este espacio de trabajo",
                   "4367540861": "Actualizar el tiempo de ejecución remoto para vincular problemas Lineares",
                   "github": {
@@ -5112,6 +5129,7 @@
           "remoteCloneParentPlaceholder": "/home/user/projects"
         },
         "AutoRenameFailedDialog": {
+          "dismissFailure": "Descartar error",
           "aed1623b1e": "Cerrar",
           "eab8b45238": "Error al copiar",
           "a23b22d16f": "Copiado",
@@ -5636,6 +5654,7 @@
           "f9dc6cc5d3": "Cambiar nombre del grupo de proyectos",
           "370c6a55dd": "Limpiar filtros",
           "b7acbf038b": "No se encontraron espacios de trabajo",
+          "discovering": "Buscando espacios de trabajo…",
           "0c6ee14f23": "hijo",
           "5fc9d1891b": "Eliminando…",
           "c83968f87f": "Eliminar proyecto",
@@ -6356,7 +6375,7 @@
         "RepoScanUnavailableIndicator": {
           "title": "Error en el análisis del árbol de trabajo para {{value0}}",
           "retry": "Reintentar escaneo",
-          "retained": "Los árboles de trabajo existentes se conservan hasta que el análisis se realice correctamente. Haga clic en el icono de advertencia para volver a intentarlo.",
+          "retained": "Los árboles de trabajo existentes se conservan hasta que el análisis se realice correctamente.",
           "xcodeLicense": "Las herramientas de desarrollo de Apple requieren la aceptación de la licencia antes de que Git pueda ejecutarse.",
           "developerTools": "Las herramientas de desarrollo de línea de comandos de Apple faltan o no están disponibles.",
           "architectureMismatch": "No se pudo ejecutar un ejecutable relacionado con Git porque su arquitectura de CPU es incompatible con este host de ejecución. Instale Git y herramientas relacionadas para la arquitectura del host.",

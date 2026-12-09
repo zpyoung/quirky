@@ -55,6 +55,54 @@ describe('quirky cli worktree awareness', () => {
     spawnMock
   })
 
+  it('refuses to remove the workspace owning the calling terminal, even with force', async () => {
+    const priorExitCode = process.exitCode
+    process.env.QUIRKY_TERMINAL_HANDLE = 'calling-terminal'
+    const worktree = { ...buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1'), hostId: 'local' }
+    queueFixtures(
+      callMock,
+      okFixture('worktree', { worktree }),
+      okFixture('terminal', {
+        terminal: { worktreeId: worktree.id, handle: 'calling-terminal', connected: true }
+      })
+    )
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await main(
+        ['worktree', 'rm', '--worktree', `id:${worktree.id}`, '--force', '--json'],
+        worktree.path
+      )
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining('caller_terminal_in_target_workspace')
+      )
+      expect(callMock.mock.calls.some(([method]) => method === 'worktree.rm')).toBe(false)
+    } finally {
+      process.exitCode = priorExitCode
+    }
+  })
+
+  it('refuses to infer a child project from two registrations of the same checkout', async () => {
+    const priorExitCode = process.exitCode
+    queueFixtures(
+      callMock,
+      worktreeListFixture([
+        buildWorktree('/tmp/repo', 'main', 'abc', 'repo-1'),
+        buildWorktree('/tmp/repo', 'main', 'abc', 'repo-2')
+      ])
+    )
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      await main(
+        ['worktree', 'create', '--name', 'child', '--no-parent', '--json'],
+        '/tmp/repo/sub'
+      )
+      expect(log).toHaveBeenCalledWith(expect.stringContaining('selector_ambiguous'))
+      expect(callMock.mock.calls.some(([method]) => method === 'worktree.create')).toBe(false)
+    } finally {
+      process.exitCode = priorExitCode
+    }
+  })
+
   it('passes an explicit parent through worktree.create without cwd inference', async () => {
     queueFixtures(
       callMock,

@@ -3,6 +3,8 @@ import { translate } from '@/i18n/i18n'
 import { resolveWorktreeDisplayName } from '@/lib/worktree-default-display-name'
 import type { LocalBaseRefRefreshResult } from '../../../../../../shared/worktree/base-ref-drift-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import { localBaseSyncInProgress, startLocalBaseSync } from './local-base-ref-sync-toast'
 
 export function localBaseRefRefreshFailureDetail(result: LocalBaseRefRefreshResult): string {
   const ownerWorktreePath = result.ownerWorktreePath?.trim()
@@ -21,6 +23,19 @@ export function localBaseRefRefreshFailureDetail(result: LocalBaseRefRefreshResu
             { value0: result.localBranch }
           )
     case 'skipped_not_fast_forward':
+      if (result.shallowHistory) {
+        return translate(
+          'auto.store.slices.worktrees.localBaseShallowHistory',
+          'This shallow clone is missing shared history. Run git fetch --unshallow before updating the local base.'
+        )
+      }
+      if (result.localOnly) {
+        return translate(
+          'auto.store.slices.worktrees.localBaseOnlyCommits',
+          'Local {{branch}} has {{count}} commits not on the remote base.',
+          { branch: result.localBranch, count: result.localOnly.ahead }
+        )
+      }
       return translate(
         'auto.store.slices.worktrees.localBaseRefRefreshFailedDetailNotFastForward',
         'Local {{value0}} does not exist or cannot be fast-forwarded cleanly from the remote base. Check for local-only commits before updating it manually.',
@@ -39,7 +54,8 @@ export function localBaseRefRefreshFailureDetail(result: LocalBaseRefRefreshResu
 
 export function showLocalBaseRefRefreshToast(
   result: LocalBaseRefRefreshResult | undefined,
-  createdWorktree?: Pick<Worktree, 'id' | 'repoId' | 'displayName' | 'branch' | 'path'>
+  createdWorktree?: Pick<Worktree, 'id' | 'repoId' | 'displayName' | 'branch' | 'path'>,
+  actions?: { target: RuntimeClientTarget; disableCheck: () => Promise<void> }
 ): void {
   if (!result || result.status === 'updated') {
     return
@@ -47,6 +63,13 @@ export function showLocalBaseRefRefreshToast(
 
   const worktreeName = createdWorktree ? resolveWorktreeDisplayName(createdWorktree).trim() : ''
   const detail = localBaseRefRefreshFailureDetail(result)
+  const hostPrefix =
+    actions?.target.kind === 'environment' ? `${actions.target.environmentId}:` : ''
+  const id = `local-base-ref-refresh-failed:${hostPrefix}${createdWorktree?.repoId ?? 'unknown'}:${result.localBranch}`
+  if (localBaseSyncInProgress(id)) {
+    return
+  }
+  const commits = result.localOnly
 
   // Why: Infinity so create-time failures aren't buried; one id per repo and branch because creates toward one target share a run, so its result is one fact, not one per create.
   toast.warning(
@@ -60,7 +83,7 @@ export function showLocalBaseRefRefreshToast(
           value0: result.localBranch
         }),
     {
-      id: `local-base-ref-refresh-failed:${createdWorktree?.repoId ?? 'unknown'}:${result.localBranch}`,
+      id,
       description: worktreeName
         ? translate(
             'auto.store.slices.worktrees.localBaseRefRefreshFailedDescriptionNamed',
@@ -78,7 +101,36 @@ export function showLocalBaseRefRefreshToast(
             { value0: result.baseRef, value1: result.localBranch, value2: detail }
           ),
       duration: Infinity,
-      dismissible: true
+      dismissible: true,
+      ...(actions && createdWorktree && commits
+        ? {
+            action: {
+              label: translate('auto.store.slices.worktrees.localBaseSync', 'Sync'),
+              onClick: () =>
+                startLocalBaseSync({
+                  id,
+                  target: actions.target,
+                  worktreeId: createdWorktree.id,
+                  branch: result.localBranch,
+                  commits
+                })
+            }
+          }
+        : {}),
+      ...(actions
+        ? {
+            cancel: {
+              label: translate(
+                'auto.store.slices.worktrees.localBaseDisableCheck',
+                'Stop checking'
+              ),
+              onClick: () =>
+                void actions.disableCheck().catch((error: unknown) => {
+                  toast.error(error instanceof Error ? error.message : String(error))
+                })
+            }
+          }
+        : {})
     }
   )
 }

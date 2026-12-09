@@ -4,7 +4,7 @@ import type { LocalProjectWorktreeGitOptions } from '../project-runtime-git-opti
 
 export type RuntimeWorktreeScanResult =
   | { ok: true; worktrees: GitWorktreeInfo[] }
-  | { ok: false; worktrees: GitWorktreeInfo[] }
+  | { ok: false; worktrees: GitWorktreeInfo[]; error?: unknown }
 
 export async function scanLocalRepoWorktreesForResolution(
   repoPath: string,
@@ -15,7 +15,7 @@ export async function scanLocalRepoWorktreesForResolution(
       ? await listWorktreesStrict(repoPath, options)
       : await listWorktreesStrict(repoPath)
     return { ok: true, worktrees }
-  } catch {
-    return { ok: false, worktrees: [] }
+  } catch (error) {
+    return { ok: false, worktrees: [], error }
   }
 }

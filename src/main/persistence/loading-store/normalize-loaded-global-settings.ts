@@ -16,7 +16,10 @@ import {
   loadedChatPermissionSetting,
   normalizeAgentNativeChatPermissionModes
 } from '../../../shared/agent-chat-permission-mode'
-import { stripRetiredGlobalSettings } from '../applying-settings/terminal-settings-migrations'
+import {
+  normalizeWorkspaceDirSetting,
+  stripRetiredGlobalSettings
+} from '../applying-settings/terminal-settings-migrations'
 import { readLegacySidekickFlag } from '../applying-settings/onboarding-normalization'
 import { normalizeMachineName } from '../../../shared/machine-name'
 import type { PersistedState } from '../../../shared/persisted-state-types'
@@ -95,7 +98,7 @@ export function normalizeLoadedGlobalSettings(
     // Why (#7977): v1.4.130 onboarding persisted this as a plain boolean, making the
     // old default indistinguishable from a real opt-in. Preserve stored `true`; only
     // the default changed.
-    ...stripRetiredGlobalSettings(parsed.settings),
+    ...normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(parsed.settings), defaults.settings),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(
       parsed.settings?.nativeChatAppearance
     ),

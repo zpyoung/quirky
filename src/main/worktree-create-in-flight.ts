@@ -6,6 +6,37 @@ import { areWorktreePathsEqual } from './git/worktree-path-comparison'
 type InFlightWorktreeCreate = { repoId: string; paths: string[] }
 
 const inFlightCreates = new Set<InFlightWorktreeCreate>()
+const claimedPaths = new Set<string>()
+
+export type WorktreeCreatePathClaim = {
+  claim: (path: string) => boolean
+  release: () => void
+}
+
+export function openWorktreeCreatePathClaim(): WorktreeCreatePathClaim {
+  let held: string | undefined
+  return {
+    claim: (path) => {
+      for (const claimed of claimedPaths) {
+        if (areWorktreePathsEqual(claimed, path)) {
+          return held === claimed
+        }
+      }
+      if (held !== undefined) {
+        claimedPaths.delete(held)
+      }
+      claimedPaths.add(path)
+      held = path
+      return true
+    },
+    release: () => {
+      if (held !== undefined) {
+        claimedPaths.delete(held)
+        held = undefined
+      }
+    }
+  }
+}
 
 // Git lists real paths even when creation uses a symlink and the leaf does not exist yet.
 export async function resolveCreatePathAlias(worktreePath: string): Promise<string> {

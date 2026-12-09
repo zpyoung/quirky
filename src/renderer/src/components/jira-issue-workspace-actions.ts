@@ -1,3 +1,4 @@
+import { foldLatinAccents } from '../../../../shared/latin-accent-folding'
 import { useCallback, useMemo } from 'react'
 import { Clipboard, ExternalLink, GitBranch } from 'lucide-react'
 import { toast } from 'sonner'
@@ -61,7 +62,7 @@ export function buildJiraBranchName(
   issue: Pick<JiraIssue, 'key' | 'title'>,
   options: WorkspaceSeedNameOptions = {}
 ): string {
-  const slug = issue.title
+  const slug = foldLatinAccents(issue.title)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

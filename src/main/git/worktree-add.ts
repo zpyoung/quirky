@@ -1,3 +1,4 @@
+import { GitCommandTimeoutError } from '../../shared/git-command-timeout'
 import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-ref'
 import type {
   LocalBaseRefRefreshResult,
@@ -20,7 +21,7 @@ import type {
   AddWorktreeResult,
   GitWorktreeExecOptions
 } from './worktree-operation-options'
-import { gitExecOptions } from './worktree-operation-options'
+import { gitExecOptions, WORKTREE_ADD_TIMEOUT_MAX_MS } from './worktree-operation-options'
 import { bumpWorktreeScanGeneration } from './worktree-scan-cache'
 import { assertNoPendingWorktreeRemovalConflict } from '../worktree-removal-table'
 import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
@@ -253,7 +254,7 @@ async function performAddWorktree(
     args.push(worktreePath, branch)
   } else {
     // Why: --no-track avoids inheriting the base's upstream so `git status` won't misreport "behind by N" pre-publish; first push sets it (see push.autoSetupRemote below).
-    args.push('--no-track', '-b', branch, worktreePath)
+    args.push(options.trackRemoteBranch ? '--track' : '--no-track', '-b', branch, worktreePath)
     if (baseBranch) {
       const baseContext = await resolveWorktreeAddBaseContext(
         repoPath,
@@ -263,6 +264,9 @@ async function performAddWorktree(
         branch
       )
       effectiveBase = baseContext.effectiveBase
+      if (options.trackRemoteBranch && !effectiveBase.startsWith('refs/remotes/')) {
+        throw new Error('The selected remote branch is no longer available.')
+      }
       pendingLocalBaseRefRefresh = baseContext.pendingLocalBaseRefRefresh
       localBaseRefUpdateSuggestion = baseContext.localBaseRefUpdateSuggestion
       args.push(effectiveBase)
@@ -287,6 +291,13 @@ async function performAddWorktree(
   } catch (error) {
     // Why: settle the overlapped refresh inside the caller's ref-maintenance pause before reporting the failure.
     await pendingLocalBaseRefRefresh
+    if (error instanceof GitCommandTimeoutError) {
+      const stopped = `Creating the worktree took longer than ${Math.round(error.timeoutMs / 1000)} seconds, so Quirky stopped Git.`
+      error.message =
+        error.timeoutMs >= WORKTREE_ADD_TIMEOUT_MAX_MS
+          ? stopped
+          : `${stopped} To allow more time, set QUIRKY_WORKTREE_ADD_TIMEOUT_MS (milliseconds, up to ${WORKTREE_ADD_TIMEOUT_MAX_MS}) in the environment that starts Quirky on the host running Git, then restart Quirky there.`
+    }
     throw error
   } finally {
     checkoutProgress?.close()

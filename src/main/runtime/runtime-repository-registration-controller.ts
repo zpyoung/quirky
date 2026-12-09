@@ -8,6 +8,7 @@ import {
   type ExecutionHostId
 } from '../../shared/execution-host'
 import type { Repo } from '../../shared/repo-types'
+import { isFolderRepo } from '../../shared/repo-kind'
 import { gitExecFileAsync } from '../git/runner'
 import { getRepoName, inspectGitRepoForRegistrationAsync } from '../git/repo'
 import { invalidateAuthorizedRootsCache } from '../ipc/registered-worktree-roots-cache'
@@ -19,6 +20,7 @@ import { resolveCreatePathAlias } from '../worktree-create-in-flight'
 import type { RuntimeStore } from './runtime-store-contract'
 import { runtimePathsEqual } from './runtime-worktree-path-identity'
 import { runtimeRepoIsRegistrationCandidate } from './runtime-worktree-selection'
+import { reopenProjectAsFolder } from '../reopen-project-as-folder'
 
 type RuntimeRepositoryRegistrationDependencies = {
   getStore: () => RuntimeStore | null
@@ -56,6 +58,13 @@ export class RuntimeRepositoryRegistrationController {
         (repo) => runtimePathsEqual(repo.path, path) || runtimePathsEqual(repo.path, repoPath)
       ) ?? (await findProjectAtSameRealPath(sameHostRepos, repoPath))
     if (existing) {
+      if (kind === 'folder' && !isFolderRepo(existing)) {
+        const reopened = await reopenProjectAsFolder(store, existing)
+        if (isFolderRepo(reopened)) {
+          this.invalidate(reopened.id)
+          return reopened
+        }
+      }
       if (
         existing.executionHostId == null &&
         parseExecutionHostId(executionHostId)?.kind === 'runtime'

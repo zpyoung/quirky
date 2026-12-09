@@ -17,6 +17,7 @@ import type { AgentStartedTelemetry } from '@/lib/worktree-startup-payload'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../../shared/task-source-context'
 import type { AgentLaunchRoute } from '@/lib/agent-launch-routing'
 import { translate } from '@/i18n/i18n'
+import { worktreeIdsEqual } from '../../../shared/worktree/id'
 
 /** Two-phase status reported by the main process while a worktree is created.
  *  `preparing` covers renderer-side preflight before `createWorktree` starts;
@@ -92,6 +93,7 @@ export type WorktreeCreationRequest = {
   linkedLinearIssueWorkspaceId?: string | null
   linkedLinearIssueOrganizationUrlKey?: string | null
   branchNameOverride?: string
+  branchIntent?: 'reuse' | 'create-new'
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
   workspaceStatus?: WorkspaceStatus
@@ -133,6 +135,7 @@ export type WorktreeCreationRequest = {
  *  retry. */
 export type PendingWorktreeCreation = {
   creationId: string
+  worktreeId?: string
   phase: WorktreeCreationPhase
   status: 'creating' | 'error'
   startedAt: number
@@ -150,6 +153,29 @@ export type PendingWorktreeCreation = {
    *  printed none (fast or sparse checkouts, SSH and runtime creates). */
   checkoutProgress?: WorktreeCheckoutProgress
   request: WorktreeCreationRequest
+}
+
+export function findPendingWorktreeCreationId(
+  creations: Readonly<Record<string, PendingWorktreeCreation>>,
+  worktreeId: string | null,
+  hostId?: ExecutionHostId | null
+): string | undefined {
+  if (!worktreeId) {
+    return undefined
+  }
+  for (const entry of Object.values(creations)) {
+    const owner =
+      entry.request.workspaceRunContext?.hostId ?? entry.request.executionHostId ?? 'local'
+    if (
+      entry.status === 'creating' &&
+      entry.worktreeId &&
+      owner === (hostId ?? 'local') &&
+      worktreeIdsEqual(entry.worktreeId, worktreeId)
+    ) {
+      return entry.creationId
+    }
+  }
+  return undefined
 }
 
 export function findPendingLinkedWorkItemCreationId(
