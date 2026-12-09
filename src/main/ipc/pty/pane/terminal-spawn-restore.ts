@@ -8,15 +8,15 @@ export function seedHeadlessTerminalFromSpawnResult(
   result: PtySpawnResult,
   paneKey: string | null
 ): void {
-  // A mounted renderer owns richer history than the provider snapshot.
-  if (
-    !runtime ||
-    (paneKey && pendingByPaneKey.has(paneKey)) ||
-    (result.isReattach === true && rendererSerializerReadiness.has(result.id))
-  ) {
+  if (!runtime || (result.isReattach === true && rendererSerializerReadiness.has(result.id))) {
     return
   }
+  // A mounted renderer owns richer history than the provider snapshot.
+  const rendererOwnsHistory = Boolean(paneKey && pendingByPaneKey.has(paneKey))
   if (typeof result.snapshot === 'string' && result.snapshot.length > 0) {
+    if (rendererOwnsHistory) {
+      return
+    }
     const size =
       typeof result.snapshotCols === 'number' && typeof result.snapshotRows === 'number'
         ? { cols: result.snapshotCols, rows: result.snapshotRows }
@@ -28,6 +28,8 @@ export function seedHeadlessTerminalFromSpawnResult(
       ...(result.snapshotTerminalOwner ? { terminalOwner: result.snapshotTerminalOwner } : {})
     })
   } else if (
+    // seed even when the renderer owns history: its xterm holds only this same payload, and a pane
+    // revealed after output arrived while hidden repaints from the host copy
     result.coldRestore &&
     typeof result.coldRestore.scrollback === 'string' &&
     result.coldRestore.scrollback.length > 0
@@ -46,7 +48,11 @@ export function seedHeadlessTerminalFromSpawnResult(
       oscLinks: result.coldRestore.oscLinks,
       preferProviderIfExisting: true
     })
-  } else if (typeof result.replay === 'string' && result.replay.length > 0) {
+  } else if (
+    !rendererOwnsHistory &&
+    typeof result.replay === 'string' &&
+    result.replay.length > 0
+  ) {
     runtime.seedHeadlessTerminal(result.id, result.replay)
   }
 }

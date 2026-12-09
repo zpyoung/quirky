@@ -2,6 +2,8 @@ import { Terminal } from '@xterm/headless'
 import { describe, expect, it, vi } from 'vitest'
 import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
 import type { QuirkyRuntimeService } from '../../../runtime/quirky-runtime'
+import { makePaneKey } from '../../../../shared/stable-pane-id'
+import { declarePendingPaneSerializer, settlePendingPaneSerializer } from './serializer-state'
 import { seedHeadlessTerminalFromSpawnResult } from './terminal-spawn-restore'
 
 async function rowsAfter(seed: string, liveOutput: string, rows: number): Promise<string[]> {
@@ -38,5 +40,30 @@ describe('seeding the host copy from a cold restore', () => {
       'user@host:~/p8/deep$',
       'user@host:~/p8/deep$'
     ])
+  })
+
+  it('seeds a cold restore even while the renderer owns the pane’s history', () => {
+    const seedHeadlessTerminal = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the seed reads only seedHeadlessTerminal from the runtime.
+    const runtime = { seedHeadlessTerminal } as unknown as QuirkyRuntimeService
+    const paneKey = makePaneKey('tab-1', '44444444-4444-4444-8444-444444444444')
+    const generation = declarePendingPaneSerializer(paneKey, undefined)
+    try {
+      seedHeadlessTerminalFromSpawnResult(
+        runtime,
+        { id: 'cold-pty', coldRestore: { scrollback: 'restored history\r\n', cwd: '/tmp' } },
+        paneKey
+      )
+      seedHeadlessTerminalFromSpawnResult(
+        runtime,
+        { id: 'cold-pty', replay: 'replayed history' },
+        paneKey
+      )
+    } finally {
+      settlePendingPaneSerializer(paneKey, generation)
+    }
+
+    expect(seedHeadlessTerminal).toHaveBeenCalledTimes(1)
+    expect(seedHeadlessTerminal.mock.calls[0]![1]).toContain('restored history')
   })
 })
