@@ -54,6 +54,7 @@ import { fetchTrackerBrief } from './workstream-tracker-brief'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import type { TerminalWorkerWait, WorkstreamAgentRole } from './workstream-service-ports'
 import type { OrchestratorRuntime } from './workstream-supervisor'
+import { listQuietDispatches } from '../runtime/orchestration/db/dispatch-context/dispatch-heartbeat-interval'
 import { registerWorkstreamPipelines } from './pipeline-registration'
 import { workspaceKeyForSession } from './pipeline-registration-ports'
 import { WorkstreamStore, workstreamDirectoryForDataFile } from './workstream-store'
@@ -379,12 +380,12 @@ function createWorkstreamPorts(
     },
     releaseWorkers: (runId, workspaceKeys) => releaseLiveWorkers(runtime, runId, workspaceKeys),
     terminalWorkersWaiting: (runId) => readTerminalWorkerWaits(runtime, runId),
-    quietWorkers: (runId, sinceIso) =>
-      runtime
-        .getOrchestrationDb()
-        .getStaleDispatches(sinceIso)
-        .filter((row) => row.run_id === runId)
-        .map((row) => ({ dispatchId: row.id, handle: row.assignee_handle })),
+    quietWorkers: (runId, missedHeartbeats) =>
+      listQuietDispatches(runtime.getOrchestrationDb(), {
+        runId,
+        currentMinutes: runtime.getOrchestrationHeartbeatMinutes(),
+        missedHeartbeats
+      }).map((row) => ({ dispatchId: row.id, handle: row.handle, quietMinutes: row.quietMinutes })),
     heartbeatIntervalMinutes: () => runtime.getOrchestrationHeartbeatMinutes()
   }
 }

@@ -107,8 +107,8 @@ export function build() {
     workspaceOf: new Map<string, { hostId: string; workspaceKey: WorkspaceKey }>(),
     escalationEdges: new Array<string>(),
     terminalWaits: new Array<TerminalWorkerWait>(),
-    quiet: new Array<{ dispatchId: string; handle: string | null }>(),
-    quietSince: new Array<string>(),
+    quiet: new Array<{ dispatchId: string; handle: string | null; quietMinutes: number }>(),
+    quietMissed: new Array<number>(),
     ...heartbeatDefaults,
     existence: new Map<string, boolean | 'unverified'>(),
     existenceChecks: new Array<string>(),
@@ -226,8 +226,8 @@ export function build() {
       return Promise.resolve()
     },
     terminalWorkersWaiting: () => Promise.resolve(state.terminalWaits),
-    quietWorkers: (_runId, sinceIso) => {
-      state.quietSince.push(sinceIso)
+    quietWorkers: (_runId, missedHeartbeats) => {
+      state.quietMissed.push(missedHeartbeats)
       return state.quiet
     },
     heartbeatIntervalMinutes: () => state.heartbeatMinutes,

@@ -1,6 +1,7 @@
 import { defineMethod } from '../../../core'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/preamble'
+import { recordDispatchHeartbeatInterval } from '../../../../orchestration/db/dispatch-context/dispatch-heartbeat-interval'
 import { sendAgentTurn } from '../../../../orchestration/send-agent-turn'
 import { resolveDispatchCreator } from './dispatch-creator'
 import {
@@ -167,7 +168,11 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         taskId: task.id,
         dispatchId: ctx.id,
         canDispatchSubWorkers: ctx.depth < runtime.getNestedWorkerMaxDepth(),
-        heartbeatIntervalMinutes: runtime.getOrchestrationHeartbeatMinutes(),
+        heartbeatIntervalMinutes: recordDispatchHeartbeatInterval(
+          db,
+          ctx.id,
+          runtime.getOrchestrationHeartbeatMinutes()
+        ),
         taskSpec: task.spec,
         coordinatorHandle: quirkySessionIdOrHandle(params.from ?? 'coordinator', db),
         workerHandle: quirkySessionIdOrHandle(to, db),

@@ -8,6 +8,7 @@ import {
 import { canonicalQuirkySessionId } from '../../../../orchestration/canonical-quirky-session-id'
 import { quirkySessionIdOrHandle } from '../../../../orchestration/orchestration-party'
 import { buildDispatchPreamble } from '../../../../orchestration/preamble'
+import { recordDispatchHeartbeatInterval } from '../../../../orchestration/db/dispatch-context/dispatch-heartbeat-interval'
 import { sendAgentTurn } from '../../../../orchestration/send-agent-turn'
 import { createWorkerBriefWriteGuard } from '../../../../launched-agent-write-guard'
 import { sendStructuredWorkerPreamble } from '../../orchestration-structured-worker-session'
@@ -58,7 +59,11 @@ export async function deliverWorkerDispatchPreamble(args: {
     // become a second gate: resolving the caller's worktree is what lets a structured worker
     // dispatch sub-workers exactly like a PTY one.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
-    heartbeatIntervalMinutes: runtime.getOrchestrationHeartbeatMinutes(),
+    heartbeatIntervalMinutes: recordDispatchHeartbeatInterval(
+      args.db,
+      args.dispatchId,
+      runtime.getOrchestrationHeartbeatMinutes()
+    ),
     taskId: args.taskId,
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,

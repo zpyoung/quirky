@@ -28,6 +28,8 @@ export type QuietWorker = {
   dispatchId: string
   /** The worker's handle, for the orchestrator to look it up; null when the row has none. */
   handle: string | null
+  /** How long it has been quiet at least, in the heartbeat intervals it was briefed with. */
+  quietMinutes: number
 }
 
 export type TerminalWorkerWait = {
@@ -93,7 +95,8 @@ export type WorkstreamPorts = {
   liveWorkerCount(runId: string): number
   /** Dispatches of the Run whose terminal worker is parked on a prompt that needs a human. */
   terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
-  quietWorkers?(runId: string, sinceIso: string): QuietWorker[]
+  /** Dispatched workers on the Run that missed `missedHeartbeats` of the heartbeats they were briefed to send. */
+  quietWorkers?(runId: string, missedHeartbeats: number): QuietWorker[]
   /** Minutes between the heartbeats dispatched workers are told to send, or null when they are off. */
   heartbeatIntervalMinutes?(): number | null
   rollup?(workstream: Workstream): WorkstreamRollup
@@ -217,8 +220,8 @@ export type WorkstreamSupervisorDeps = {
   workerExitReported(args: { runId: string; sessionId: string; exitedAt: number }): boolean
   /** Terminal workers of a Run and whether each waits on a person; absent when none can be observed. */
   terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
-  /** Dispatched workers on the Run with no heartbeat, and no dispatch, since `sinceIso`. */
-  quietWorkers?(runId: string, sinceIso: string): QuietWorker[]
+  /** Dispatched workers on the Run that missed `missedHeartbeats` of the heartbeats they were briefed to send. */
+  quietWorkers?(runId: string, missedHeartbeats: number): QuietWorker[]
   /** Minutes between the heartbeats dispatched workers are told to send, or null when they are off. */
   heartbeatIntervalMinutes?(): number | null
   /** Whether a member's workspace is still on its host; `'unverified'` when the host could not say. */

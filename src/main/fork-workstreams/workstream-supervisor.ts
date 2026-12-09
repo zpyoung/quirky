@@ -1,5 +1,5 @@
-import { ORCHESTRATION_HEARTBEAT_INTERVAL_MINUTES } from '../../shared/orchestration-heartbeat'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import { WORKER_QUIET_MISSED_HEARTBEATS } from '../../shared/fork-workstreams/orchestrator-preamble'
 import type { LiaisonSignal } from '../../shared/fork-workstreams/workstream-decision-types'
 import type { PipelineSignalKind } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Todo, Workstream } from '../../shared/fork-workstreams/workstream-types'
@@ -105,8 +105,6 @@ export type {
 
 export { MAX_ORCHESTRATOR_RESTARTS, ORCHESTRATOR_RESTART_WINDOW_MS }
 export const WORKER_EXIT_GRACE_MS = 5_000
-/** Three missed heartbeats: past a slow turn, and soon enough to catch a stuck worker. */
-const WORKER_QUIET_MISSED_HEARTBEATS = 3
 export const TERMINAL_WAIT_POLL_MS = 15_000
 /** Lets a deliberate close finish archiving before its exit reads as a death. */
 export const ORCHESTRATOR_DEATH_SETTLE_MS = 2_000
@@ -301,20 +299,11 @@ export class WorkstreamSupervisor {
     if (!observe) {
       return
     }
-    const heartbeatMinutes = this.deps.heartbeatIntervalMinutes
-      ? this.deps.heartbeatIntervalMinutes()
-      : ORCHESTRATION_HEARTBEAT_INTERVAL_MINUTES
-    // Workers told not to send heartbeats always look quiet, so the alert would only cry wolf.
-    if (heartbeatMinutes === null) {
-      return
-    }
-    const quietMinutes = heartbeatMinutes * WORKER_QUIET_MISSED_HEARTBEATS
-    const sinceIso = new Date(this.deps.now() - quietMinutes * 60_000).toISOString()
     const stillQuiet = new Set<string>()
     for (const record of await this.activeRecords()) {
       let quiet: ReturnType<typeof observe>
       try {
-        quiet = observe(record.runId, sinceIso)
+        quiet = observe(record.runId, WORKER_QUIET_MISSED_HEARTBEATS)
       } catch (error) {
         console.warn('[workstreams] could not observe quiet workers', record.id, error)
         continue
@@ -327,7 +316,7 @@ export class WorkstreamSupervisor {
           this.signal(record.id, {
             kind: 'worker-quiet',
             subject: worker.dispatchId,
-            summary: `${who} (dispatch ${worker.dispatchId}) has sent no heartbeat or worker_done in ${quietMinutes} minutes. Check whether it is stuck or waiting on you.`
+            summary: `${who} (dispatch ${worker.dispatchId}) has sent no heartbeat or worker_done in ${worker.quietMinutes} minutes. Check whether it is stuck or waiting on you.`
           })
         }
       }

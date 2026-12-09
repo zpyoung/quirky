@@ -9,6 +9,7 @@ import {
   createRunCoordinatorAddressTriggers,
   rememberCurrentRunCoordinatorHandles
 } from './runs/run-coordinator-mail-routing'
+import { DISPATCH_HEARTBEAT_INTERVALS_SQL } from './dispatch-context/dispatch-heartbeat-interval'
 import { createTables } from './schema/create-tables'
 import { migrate } from './schema/migrate'
 import { refreshOutstandingDeliveryTrigger } from './schema/migrate-v41'
@@ -59,6 +60,7 @@ class OrchestrationDbCore {
     migrate.call(this as unknown as OrchestrationDb)
     refreshOutstandingDeliveryTrigger(this.db)
     this.db.exec(RETENTION_INDEXES_SQL)
+    this.db.exec(DISPATCH_HEARTBEAT_INTERVALS_SQL)
     createRunCoordinatorAddressTriggers(this.db)
     backfillFederatedStubHomeRuns(this.db)
     backfillStructuredWorkerQuirkySessionIds(this.db)

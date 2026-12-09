@@ -2,6 +2,10 @@
 import type { OrchestrationDb } from './db'
 import type { TaskRow } from './types'
 import { buildDispatchPreamble } from './preamble'
+import {
+  listQuietDispatches,
+  recordDispatchHeartbeatInterval
+} from './db/dispatch-context/dispatch-heartbeat-interval'
 import { sendAgentTurn } from './send-agent-turn'
 import type { CoordinatorRuntime, WorktreeDrift } from './coordinator-runtime-contract'
 import {
@@ -19,17 +23,13 @@ export function warnStaleDispatches(
   onLog: (msg: string) => void,
   heartbeatIntervalMinutes: number | null
 ): void {
-  // Workers told not to send heartbeats cannot miss one.
-  if (heartbeatIntervalMinutes === null) {
-    return
-  }
-  // Warn after two missed heartbeat periods.
-  const minutes = heartbeatIntervalMinutes * 2
-  const thresholdIso = new Date(Date.now() - minutes * 60 * 1000).toISOString()
-  const stale = db.getStaleDispatches(thresholdIso)
+  const stale = listQuietDispatches(db, {
+    currentMinutes: heartbeatIntervalMinutes,
+    missedHeartbeats: 2
+  })
   for (const ctx of stale) {
     onLog(
-      `Warning: worker ${ctx.assignee_handle ?? '<unknown>'} on task ${ctx.task_id} has not sent a heartbeat in ~${minutes} min (dispatch ${ctx.id})`
+      `Warning: worker ${ctx.handle ?? '<unknown>'} on task ${ctx.taskId} has not sent a heartbeat in ~${ctx.quietMinutes} min (dispatch ${ctx.id})`
     )
   }
 }
@@ -124,7 +124,11 @@ export async function dispatchTaskToWorker(params: {
     taskId: task.id,
     dispatchId: dispatch.id,
     canDispatchSubWorkers: dispatch.depth < params.nestedWorkerMaxDepth,
-    heartbeatIntervalMinutes: params.heartbeatIntervalMinutes,
+    heartbeatIntervalMinutes: recordDispatchHeartbeatInterval(
+      db,
+      dispatch.id,
+      params.heartbeatIntervalMinutes
+    ),
     // Why (§3.4): strippedSpec drops the allow-stale-base line so the worker doesn't read the infra flag as an instruction.
     taskSpec: strippedSpec,
     coordinatorHandle: params.coordinatorHandle,
