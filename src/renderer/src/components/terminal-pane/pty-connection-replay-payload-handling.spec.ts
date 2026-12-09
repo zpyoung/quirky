@@ -1,5 +1,6 @@
 import { bindPtyConnectionTestMocks } from './pty-connection-mocks.spec'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Terminal } from '@xterm/headless'
 import {
   POST_REPLAY_LIVE_AGENT_REATTACH_RESET,
   POST_REPLAY_REATTACH_RESET,
@@ -34,6 +35,10 @@ import {
   installTerminalTestGlobals,
   restoreTerminalTestGlobals
 } from './pty-connection-test-environment'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
+
+const SNAPSHOT_STATE = 'snapshot-state\r\n'
+const SNAPSHOT_REPLAY = `${CURSOR_SHOW_SEQUENCE}${SNAPSHOT_STATE}`
 
 export function registerPtyConnectionReplayPayloadHandlingTests(): void {
   let mockStoreState: StoreState
@@ -97,7 +102,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
       const live = 'visible-after\r\n'
       getMainBufferSnapshot.mockResolvedValue({
-        data: 'snapshot-state\r\n',
+        data: SNAPSHOT_STATE,
         cols: 100,
         rows: 30,
         seq: hidden.length + live.length
@@ -108,7 +113,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       pane.terminal.buffer.active.baseY = 100
       pane.terminal.write.mockImplementation((data: string | Uint8Array, callback?: () => void) => {
         data = terminalWriteText(data)
-        if (data.includes('snapshot-state')) {
+        if (data === SNAPSHOT_REPLAY) {
           pane.terminal.buffer.active.viewportY = 0
         }
         callback?.()
@@ -128,7 +133,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       })
       await flushAsyncTicks(20)
 
-      expect(pane.terminal.write).toHaveBeenCalledWith('snapshot-state\r\n', expect.any(Function))
+      expect(pane.terminal.write).toHaveBeenCalledWith(SNAPSHOT_REPLAY, expect.any(Function))
       expect(pane.terminal.scrollToLine).toHaveBeenCalledWith(42)
       disposable.dispose()
     })
@@ -154,7 +159,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
       const live = 'visible-after\r\n'
       getMainBufferSnapshot.mockResolvedValue({
-        data: 'snapshot-state\r\n',
+        data: SNAPSHOT_STATE,
         cols: 100,
         rows: 30,
         seq: hidden.length + live.length
@@ -176,7 +181,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       })
       await flushAsyncTicks(20)
 
-      expect(writes).toContain('snapshot-state\r\n')
+      expect(writes).toContain(SNAPSHOT_REPLAY)
       expect(isTerminalScrollIntentRebuildInFlight(pane.terminal)).toBe(true)
       pane.terminal.scrollToLine.mockClear()
       disposable.dispose()
@@ -213,7 +218,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       const hidden = 'x'.repeat(2 * 1024 * 1024 + 1)
       const live = 'visible-after\r\n'
       getMainBufferSnapshot.mockResolvedValue({
-        data: 'snapshot-state\r\n',
+        data: SNAPSHOT_STATE,
         cols: 100,
         rows: 30,
         seq: hidden.length + live.length
@@ -235,7 +240,7 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       })
       await flushAsyncTicks(20)
 
-      expect(writes).toContain('snapshot-state\r\n')
+      expect(writes).toContain(SNAPSHOT_REPLAY)
       pane.terminal.buffer.active.viewportY = 200
       pane.terminal.buffer.active.baseY = 200
       markTerminalFollowOutput(pane.terminal)
@@ -287,7 +292,16 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       disposable.dispose()
     })
 
-    it('preserves live agent modes when queued replay data carries the Cursor Agent screen', async () => {
+    it.each([
+      [
+        'preserves live agent modes when queued replay data carries the Cursor Agent screen',
+        ANSI_POSITIONED_CURSOR_AGENT_REATTACH_SCREEN
+      ],
+      [
+        'still detects the Cursor Agent screen when CSI styling splits the header and the marker',
+        '\x1b[4;3HCursor \x1b[1mAgent\x1b[0m\x1b[9;3H→\x1b[0m Plan, search, build anything'
+      ]
+    ])('%s', async (_name, screen) => {
       const { connectPanePty } = await import('./pty-connection')
       enableActiveRuntimeEnvironment()
       const transport = createMockTransport('remote:env-1@@terminal-1')
@@ -308,62 +322,34 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       configureTerminalFocusMode(pane, textarea)
       const manager = createManager(1)
       const deps = createDeps()
-      const disposable = await withMockedDocumentActiveElement(textarea, async () => {
-        const connection = connectPanePty(pane as never, manager as never, deps as never)
-        await flushAsyncTicks(6)
-
-        capturedReplayCallback.current?.(ANSI_POSITIONED_CURSOR_AGENT_REATTACH_SCREEN)
-        await flushAsyncTicks(12)
-
-        expect(pane.terminal.write).toHaveBeenCalledWith(
-          replayEpilogue(POST_REPLAY_LIVE_AGENT_REATTACH_RESET),
-          expect.any(Function)
-        )
-        expect(transport.sendInput).toHaveBeenCalledWith('\x1b[I', 'query-reply')
-        return connection
+      const rendered = new Terminal({
+        cols: pane.terminal.cols,
+        rows: pane.terminal.rows,
+        allowProposedApi: true
       })
-      disposable.dispose()
-    })
-
-    // Why pinned: the classifier strips CSI precisely so a styled header still matches. A future
-    // "just lastIndexOf the raw bytes" shortcut would pass every other test and silently break this.
-    it('still detects the Cursor Agent screen when CSI styling splits the header and the marker', async () => {
-      const { connectPanePty } = await import('./pty-connection')
-      enableActiveRuntimeEnvironment()
-      const transport = createMockTransport('remote:env-1@@terminal-1')
-      const capturedReplayCallback: {
-        current: ((data: string, meta?: { clearBeforeReplay?: boolean }) => void) | null
-      } = { current: null }
-      transport.connect.mockImplementation(
-        async ({ callbacks }: { callbacks: ConnectCallbacks }) => {
-          capturedReplayCallback.current = callbacks.onReplayData ?? null
-          return { id: 'remote:env-1@@terminal-1', replay: '' }
-        }
-      )
-      transportFactoryQueue.push(transport)
-      setReattachPaneTitle('renamed shell')
-
-      const pane = createPane(1)
-      const textarea = {} as HTMLTextAreaElement
-      configureTerminalFocusMode(pane, textarea)
-      const manager = createManager(1)
-      const deps = createDeps()
-      const disposable = await withMockedDocumentActiveElement(textarea, async () => {
-        const connection = connectPanePty(pane as never, manager as never, deps as never)
-        await flushAsyncTicks(6)
-
-        capturedReplayCallback.current?.(
-          '\x1b[4;3HCursor \x1b[1mAgent\x1b[0m\x1b[9;3H→\x1b[0m Plan, search, build anything'
-        )
-        await flushAsyncTicks(12)
-
-        expect(pane.terminal.write).toHaveBeenCalledWith(
-          replayEpilogue(POST_REPLAY_LIVE_AGENT_REATTACH_RESET),
-          expect.any(Function)
-        )
-        return connection
-      })
-      disposable.dispose()
+      Object.assign(pane.terminal, { buffer: rendered.buffer })
+      pane.terminal.write.mockImplementation((data, callback) => rendered.write(data, callback))
+      try {
+        await withMockedDocumentActiveElement(textarea, async () => {
+          const connection = connectPanePty(pane as never, manager as never, deps as never)
+          try {
+            await flushAsyncTicks(6)
+            // A live agent parks the real cursor on a blank row until it receives focus-in.
+            capturedReplayCallback.current?.(`${screen}\x1b[H`)
+            await expect
+              .poll(() => transport.sendInput.mock.calls)
+              .toContainEqual(['\x1b[I', 'query-reply'])
+            expect(pane.terminal.write).toHaveBeenCalledWith(
+              replayEpilogue(POST_REPLAY_LIVE_AGENT_REATTACH_RESET),
+              expect.any(Function)
+            )
+          } finally {
+            connection.dispose()
+          }
+        })
+      } finally {
+        rendered.dispose()
+      }
     })
 
     // Why pinned: the scan reads only a bounded tail, so a header buried behind megabytes of
@@ -399,6 +385,10 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
         await flushAsyncTicks(12)
 
         expect(transport.sendInput.mock.calls.map(([data]) => data)).not.toContain('\x1b[I')
+        expect(pane.terminal.write).not.toHaveBeenCalledWith(
+          replayEpilogue(POST_REPLAY_LIVE_AGENT_REATTACH_RESET),
+          expect.any(Function)
+        )
         return connection
       })
       disposable.dispose()
@@ -421,11 +411,8 @@ export function registerPtyConnectionReplayPayloadHandlingTests(): void {
       setReattachPaneTitle('renamed shell')
 
       const pane = createPane(1)
-      // Why: a buffer whose visible rows carry no Cursor Agent screen models a shell foreground after a dead run left its screen in scrollback.
-      Object.assign(pane.terminal.buffer.active, {
-        cursorX: 2,
-        getLine: () => undefined
-      })
+      // Why: a shell leaves the cursor after its prompt, not parked on a blank row.
+      pane.terminal.buffer.active.cursorX = 2
       const textarea = {} as HTMLTextAreaElement
       configureTerminalFocusMode(pane, textarea)
       const manager = createManager(1)

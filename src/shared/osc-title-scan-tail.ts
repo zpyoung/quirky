@@ -3,16 +3,16 @@ import { ownRetainedString } from './own-retained-string'
 const OSC_TITLE_SCAN_TAIL_LIMIT = 4096
 const OSC_TITLE_PREFIX_LENGTH = 4
 const OSC_TITLE_CODES = new Set(['0', '1', '2'])
+const OSC_TITLE_END_OR_CANCEL = /[\x07\x18\x1a]|\x1b\\/
 
 export function extractOscTitleScanTail(input: string): string {
   const lastOsc = input.lastIndexOf('\x1b]')
   if (lastOsc !== -1) {
     const suffix = input.slice(lastOsc)
-    if (!suffix.includes('\x07') && !suffix.includes('\x1b\\')) {
+    if (!OSC_TITLE_END_OR_CANCEL.test(suffix)) {
       // Own the tail so it stops pinning the consumed chunk it was sliced from.
       return ownRetainedString(extractIncompleteTitleOscTail(suffix))
     }
-    return input.endsWith('\x1b') ? '\x1b' : ''
   }
   return input.endsWith('\x1b') ? '\x1b' : ''
 }

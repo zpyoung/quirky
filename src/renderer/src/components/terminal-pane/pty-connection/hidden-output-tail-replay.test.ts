@@ -187,7 +187,7 @@ describe('hidden output tail replay on reveal', () => {
 
     expect(view.startSnapshotRestore).toHaveBeenCalledTimes(1)
     expect(view.ackRestoreApplied).not.toHaveBeenCalled()
-    expect(view.readLine()).toBe(PAINTED.trimEnd())
+    expect(view.readLine()).toBe(PAINTED)
   })
 
   type View = Awaited<ReturnType<typeof createRevealedPane>>
@@ -232,7 +232,7 @@ describe('hidden output tail replay on reveal', () => {
 
       expect(view.startSnapshotRestore).toHaveBeenCalledTimes(1)
       expect(view.ackRestoreApplied).not.toHaveBeenCalled()
-      expect(view.readLine()).toBe(PAINTED.trimEnd())
+      expect(view.readLine()).toBe(PAINTED)
       expect(view.reply).not.toHaveBeenCalled()
     }
   )

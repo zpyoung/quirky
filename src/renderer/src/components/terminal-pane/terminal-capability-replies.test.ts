@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Terminal } from '@xterm/headless'
+import { PANE_TERMINAL_WINDOW_OPTIONS } from '../../lib/pane-manager/pane-terminal-options'
 import {
   CONPTY_DA1_RESPONSE,
   DEFAULT_DA1_RESPONSE,
@@ -427,7 +428,12 @@ describe('installTerminalCapabilityReplyHandlers', () => {
   })
 
   it('answers pixel-size queries from the parser in query order with DA1', async () => {
-    const term = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
+    const term = new Terminal({
+      cols: 80,
+      rows: 24,
+      allowProposedApi: true,
+      windowOptions: PANE_TERMINAL_WINDOW_OPTIONS
+    })
     const sendInput = vi.fn<(data: string) => boolean>(() => true)
     const disposable = installTerminalCapabilityReplyHandlers({
       terminal: { cols: 80, rows: 24, element: createElement(800, 480), options: {} } as never,

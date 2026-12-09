@@ -140,7 +140,7 @@ export function registerPtyConnectionColdRestoreRepaintTests(): void {
       expect(window.api.pty.ackColdRestore).toHaveBeenCalledWith('tab-pty')
     })
 
-    it('blanks restored scrollback before fresh shell output', async () => {
+    it('keeps restored scrollback in view above fresh shell output', async () => {
       const { connectPanePty } = await import('./pty-connection')
       const transport = createMockTransport('fresh-pty')
       const written: string[] = []
@@ -181,21 +181,21 @@ export function registerPtyConnectionColdRestoreRepaintTests(): void {
       connectPanePty(pane as never, manager as never, deps as never)
       await flushAsyncTicks(20)
 
-      const blankViewport = buildFreshShellViewportSequence(4)
-      expect(written).toContain(blankViewport)
-      expect(written.indexOf(blankViewport)).toBeLessThan(written.indexOf('PS >'))
+      const shellViewport = buildFreshShellViewportSequence(4)
+      expect(written).toContain(shellViewport)
+      expect(written.indexOf(shellViewport)).toBeLessThan(written.indexOf('PS >'))
 
       const rendered = await renderHeadlessTerminalState(
-        ['old TUI row with a long tail\r\nold TUI row two', blankViewport, 'PS >'],
+        ['old TUI row with a long tail\r\nold TUI row two', shellViewport, 'PS >'],
         20,
         4
       )
       expect(rendered.baseY).toBeGreaterThan(0)
       expect(rendered.allLines.some((line) => line.includes('old TUI row'))).toBe(true)
-      expect(rendered.visibleLines).toEqual(['old TUI row two', '', '', 'PS >'])
+      expect(rendered.visibleLines).toEqual(['ong tail', 'old TUI row two', '', 'PS >'])
     })
 
-    it('cold-restores at the recovered grid and clears only the dirty viewport before blanking', async () => {
+    it('clears the dirty viewport, replays at the recovered grid and shows the prompt below history', async () => {
       const { connectPanePty } = await import('./pty-connection')
       const transport = createMockTransport('fresh-pty')
       const written: string[] = []
@@ -276,7 +276,7 @@ export function registerPtyConnectionColdRestoreRepaintTests(): void {
       preResizeBarrier.release?.()
       await flushAsyncTicks(20)
 
-      const blankViewport = buildFreshShellViewportSequence(destinationRows)
+      const shellViewport = buildFreshShellViewportSequence(destinationRows)
       expect(pane.terminal.resize).toHaveBeenCalledWith(recoveredCols, recoveredRows)
       expect(transport.resize).not.toHaveBeenCalledWith(recoveredCols, recoveredRows)
       expect(transport.resize).toHaveBeenCalledWith(destinationCols, destinationRows)
@@ -286,10 +286,10 @@ export function registerPtyConnectionColdRestoreRepaintTests(): void {
       expect(written).toContain(viewportClear)
       expect(written).not.toContain(NORMAL_BUFFER_PROLOGUE)
       expect(written).toEqual(
-        expect.arrayContaining([groundedColdScrollback, POST_REPLAY_MODE_RESET, blankViewport])
+        expect.arrayContaining([groundedColdScrollback, POST_REPLAY_MODE_RESET, shellViewport])
       )
       expect(written.indexOf(viewportClear)).toBeLessThan(written.indexOf(groundedColdScrollback))
-      expect(written.indexOf(groundedColdScrollback)).toBeLessThan(written.indexOf(blankViewport))
+      expect(written.indexOf(groundedColdScrollback)).toBeLessThan(written.indexOf(shellViewport))
       const viewportClearOperation = operations.findIndex(
         (operation) => operation.kind === 'write' && operation.data === viewportClear
       )
@@ -375,7 +375,7 @@ export function registerPtyConnectionColdRestoreRepaintTests(): void {
         expect(lines.some((line) => line?.includes('KEEP_2'))).toBe(true)
         expect(logicalLines.some((line) => /COLD\s+END/.test(line))).toBe(true)
         expect(logicalLines.some((line) => line.includes('COLD_SOURCE_ROW_02'))).toBe(true)
-        expect(visibleLines).toEqual(['PS >', '', '', '', ''])
+        expect(visibleLines).toEqual(['    END', 'COLD_SOURC', 'E_ROW_02', '', 'PS >'])
       } finally {
         rendered.dispose()
       }

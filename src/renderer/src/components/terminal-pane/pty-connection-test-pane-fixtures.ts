@@ -96,6 +96,7 @@ export type MockPaneBuffer = {
   baseY: number
   cursorY: number
   cursorX: number
+  getLine: (row: number) => { translateToString: (trimRight?: boolean) => string } | undefined
 }
 
 export type MockPaneTerminal = {
@@ -142,14 +143,15 @@ export type MockPane = {
 
 export function createPane(paneId: number): MockPane {
   const leafId = leafIdForPane(paneId)
-  const activeBuffer = {
+  const activeBuffer: MockPaneBuffer = {
     // Mutable so a test can put the pane on the alt screen: the replay prologue
     // only switches buffers when this disagrees with the snapshot.
-    type: 'normal' as 'normal' | 'alternate',
+    type: 'normal',
     viewportY: 0,
     baseY: 0,
     cursorY: 0,
-    cursorX: 0
+    cursorX: 0,
+    getLine: () => undefined
   }
   const terminal = {
     cols: 120,

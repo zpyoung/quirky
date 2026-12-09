@@ -7,6 +7,7 @@ import {
   decodeTerminalStreamJson,
   encodeTerminalStreamFrame
 } from '../../../../shared/terminal-stream-protocol'
+import { splitAtAlternateScreenEntry } from '../../../../shared/terminal-alternate-screen-split'
 import { flushAsyncTicks, writeHeadlessTerminal } from './pty-connection-test-async'
 import {
   terminalWriteText,
@@ -23,6 +24,7 @@ import {
   installTerminalTestGlobals,
   restoreTerminalTestGlobals
 } from './pty-connection-test-environment'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
 
 // Why this suite: remote-snapshot-alt-screen-replay.test.ts hand-writes the replay meta, and
 // once fed a shape the host never sends. Here every input is produced by the real code:
@@ -400,9 +402,10 @@ describe('host-published recovery snapshot onto a live alt screen', () => {
     }
     await flushAsyncTicks(8)
     binding.dispose()
-    expect(
-      events.some((event) => typeof event === 'string' && event.length > 0 && data.endsWith(event))
-    ).toBe(true)
+    const split = meta.carriesHistory ? null : splitAtAlternateScreenEntry(data)
+    const replayedImage = split?.alternateAnsi ?? data
+    expect(replayedImage).not.toBe('')
+    expect(events).toContain(`${CURSOR_SHOW_SEQUENCE}${replayedImage}`)
     return [...events, { cols: COLS, rows: ROWS }]
   }
 

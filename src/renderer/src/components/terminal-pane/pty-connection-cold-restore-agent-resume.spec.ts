@@ -336,7 +336,8 @@ export function registerPtyConnectionColdRestoreAgentResumeTests(): void {
       await vi.advanceTimersByTimeAsync(70)
       expect(replacement.connect).toHaveBeenCalledWith(
         expect.objectContaining({
-          command: "codex '-c' 'disable_paste_burst=true' 'resume' 'codex-session-1'",
+          sessionId: 'fresh-pty',
+          command: "codex 'resume' 'codex-session-1'",
           resumeProviderSession: { key: 'session_id', id: 'codex-session-1', transcriptPath }
         })
       )
