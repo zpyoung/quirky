@@ -21,6 +21,7 @@ import {
 } from '../agent-hooks/runtime-home-hook-command'
 import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/windows-direct-cmd-hook-command'
 import type { ClaudeManagedHookPlan } from './claude-managed-hook-events'
+import { CLAUDE_PERMISSION_HOOK_TIMEOUT_SECONDS } from '../agent-hooks/server/claude-permission-hook-hold'
 
 export type ClaudeCompatibleHookSettings = {
   configDirName: '.claude' | '.openclaude' | '.qoder' | '.qoder-cn' | '.qwen' | '.codebuddy'
@@ -111,9 +112,29 @@ export function getManagedEventHook(
   settings = CLAUDE_HOOK_SETTINGS,
   nativeHookPath: string | null = null
 ): HookCommandConfig {
+  if (
+    process.platform === 'darwin' &&
+    eventName === 'PermissionRequest' &&
+    settings === CLAUDE_HOOK_SETTINGS
+  ) {
+    return {
+      type: 'command',
+      command: `export QUIRKY_CLAUDE_PERMISSION_REQUEST=1; ${getRemoteManagedEventCommand(eventName, scriptPath)}`,
+      timeout: CLAUDE_PERMISSION_HOOK_TIMEOUT_SECONDS
+    }
+  }
   return process.platform === 'win32'
     ? getManagedLifecycleHook(scriptPath, settings, nativeHookPath)
     : buildManagedCommandHook(getRemoteManagedEventCommand(eventName, scriptPath))
+}
+
+export function nonBlockingClaudePermissionHook(hook: HookCommandConfig): HookCommandConfig {
+  return {
+    ...hook,
+    async: true,
+    command: hook.command?.replace(/^export QUIRKY_CLAUDE_PERMISSION_REQUEST=1; /, ''),
+    timeout: MANAGED_HOOK_TIMEOUT_SECONDS
+  }
 }
 
 // Claude adds the full PostCompact command to the model's context after compaction.
@@ -185,6 +206,9 @@ export function hasSameManagedHookInvocation(
 ): boolean {
   return (
     actual.command === expected.command &&
+    (actual.async === true) === (expected.async === true) &&
+    (expected.timeout !== CLAUDE_PERMISSION_HOOK_TIMEOUT_SECONDS ||
+      (actual.timeout === expected.timeout && actual.async !== true)) &&
     actual.shell === expected.shell &&
     JSON.stringify(actual.args ?? []) === JSON.stringify(expected.args ?? [])
   )
@@ -231,9 +255,20 @@ export function applyManagedHooks(
   for (const event of plan.install) {
     const current = nextHooks[event.eventName]
     const cleaned = Array.isArray(current) ? removeManagedCommands(current, isManagedCommand) : []
+    const next = hookForEvent(event.eventName)
+    // Claude ignores async hook output. Keep the user's async choice without asking main to hold.
+    const priorAsync =
+      event.eventName === 'PermissionRequest' &&
+      Array.isArray(current) &&
+      current.some(
+        (entry) =>
+          Array.isArray(entry.hooks) &&
+          entry.hooks.some((hook) => isManagedCommand(hook.command) && hook.async === true)
+      )
+    const hook = priorAsync ? nonBlockingClaudePermissionHook(next) : next
     const definition: HookDefinition = {
       ...event.definition,
-      hooks: [hookForEvent(event.eventName)]
+      hooks: [hook]
     }
     nextHooks[event.eventName] = [...cleaned, definition]
   }

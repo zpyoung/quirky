@@ -1,0 +1,147 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { isSameAgentProcess } from '../../../shared/agent-process-presence'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+
+export const CLAUDE_PERMISSION_HOOK_HEADER = 'x-quirky-claude-permission'
+export const CLAUDE_PERMISSION_HOOK_VERSION = 'v1'
+export const CLAUDE_PERMISSION_HOOK_TIMEOUT_SECONDS = 130
+export const CLAUDE_PERMISSION_CURL_TIMEOUT_SECONDS = 126
+// Leave Claude's own two-minute limit in place and return before curl's deadline.
+const HOLD_BUDGET_MS = 122_000
+
+export type ClaudePermissionDecision = 'allow' | 'deny'
+export type ClaudePermissionHookChannel = {
+  answer: (decision: ClaudePermissionDecision) => Promise<boolean>
+  release: () => void
+}
+export type ClaudePermissionHolds = {
+  admit: (event: AgentHookEventPayload, open: () => ClaudePermissionHookChannel) => boolean
+  observe: (event: AgentHookEventPayload) => boolean
+  retire: (paneKey: string) => void
+}
+
+export function claudePermissionReply(decision?: ClaudePermissionDecision): string {
+  return decision
+    ? JSON.stringify({
+        hookSpecificOutput: {
+          hookEventName: 'PermissionRequest',
+          decision:
+            decision === 'allow'
+              ? { behavior: 'allow' }
+              : { behavior: 'deny', message: 'The coordinator denied this tool request.' }
+        }
+      })
+    : '{}'
+}
+
+export class ClaudePermissionHookTransport {
+  private holds: ClaudePermissionHolds | null = null
+  private readonly releases = new Set<() => void>()
+
+  set(holds: ClaudePermissionHolds | null): void {
+    this.drain()
+    this.holds = holds
+  }
+
+  observe(event: AgentHookEventPayload): boolean {
+    return this.holds?.observe(event) ?? false
+  }
+
+  accept(
+    req: IncomingMessage,
+    res: ServerResponse,
+    event: AgentHookEventPayload,
+    accepted: AgentHookEventPayload,
+    raw: unknown
+  ): boolean {
+    const holds = this.holds
+    if (!holds) {
+      return false
+    }
+    const process = event.agentPresence?.process
+    const owner = accepted.agentPresence
+    if (
+      !process ||
+      !owner?.process ||
+      !isSameAgentProcess(process, owner.process) ||
+      event.connectionId !== null ||
+      event.isReplay ||
+      event.structuredHost ||
+      event.source !== 'claude'
+    ) {
+      return false
+    }
+    if (
+      owner.ended ||
+      owner.suspended ||
+      req.headers[CLAUDE_PERMISSION_HOOK_HEADER] !== CLAUDE_PERMISSION_HOOK_VERSION ||
+      event.hookEventName !== 'PermissionRequest' ||
+      !raw ||
+      typeof raw !== 'object' ||
+      !('hook_event_name' in raw) ||
+      raw.hook_event_name !== 'PermissionRequest' ||
+      !('tool_name' in raw) ||
+      raw.tool_name !== event.payload.toolName ||
+      ('permission_mode' in raw && raw.permission_mode === 'plan') ||
+      accepted.hookEventName !== 'PermissionRequest' ||
+      accepted.toolUseId !== event.toolUseId ||
+      accepted.payload.state !== 'waiting' ||
+      res.destroyed
+    ) {
+      return false
+    }
+    return holds.admit(event, () => this.open(req, res, holds, event.paneKey))
+  }
+
+  drain(): void {
+    for (const release of this.releases) {
+      release()
+    }
+  }
+
+  private open(
+    req: IncomingMessage,
+    res: ServerResponse,
+    holds: ClaudePermissionHolds,
+    paneKey: string
+  ): ClaudePermissionHookChannel {
+    let settled = false
+    const finish = (decision?: ClaudePermissionDecision): Promise<boolean> => {
+      if (settled) {
+        return Promise.resolve(false)
+      }
+      settled = true
+      cleanup()
+      if (res.destroyed || res.writableEnded) {
+        return Promise.resolve(false)
+      }
+      const reply = claudePermissionReply(decision)
+      const { promise, resolve } = Promise.withResolvers<boolean>()
+      res.once('finish', () => resolve(true))
+      res.once('close', () => resolve(res.writableFinished))
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(reply)
+      return promise
+    }
+    const release = () => {
+      void finish()
+    }
+    const cleanup = () => {
+      clearTimeout(timer)
+      this.releases.delete(release)
+      holds.retire(paneKey)
+    }
+    // The request body is complete; replace the body slowloris timer with the hold deadline.
+    req.setTimeout(0)
+    const timer = setTimeout(release, HOLD_BUDGET_MS)
+    timer.unref()
+    this.releases.add(release)
+    res.once('close', () => {
+      if (!settled) {
+        settled = true
+        cleanup()
+      }
+    })
+    return { answer: finish, release }
+  }
+}

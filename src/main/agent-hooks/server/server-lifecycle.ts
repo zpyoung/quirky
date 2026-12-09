@@ -17,6 +17,10 @@ import { clearAllListenerCaches } from '../../../shared/agent-hook-listener/list
 import { sessionInfoService } from '../../fork-session-info/session-info-service'
 import { AgentHookServerStatusHookLifecycle } from './server-status-hook-lifecycle'
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/opencode-startup-prompt'
+import {
+  ClaudePermissionHookTransport,
+  type ClaudePermissionHolds
+} from './claude-permission-hook-hold'
 
 type HookServerStartOptions = {
   env?: string
@@ -27,6 +31,18 @@ type HookServerStartOptions = {
 
 export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHookLifecycle {
   private readonly startup = new AgentHookStartup()
+  private readonly claudePermissionHooks = new ClaudePermissionHookTransport()
+
+  setClaudePermissionHolds(holds: ClaudePermissionHolds | null): void {
+    this.claudePermissionHooks.set(holds)
+  }
+
+  override setStatusHooksEnabled(enabled: boolean): void {
+    if (!enabled) {
+      this.claudePermissionHooks.drain()
+    }
+    super.setStatusHooksEnabled(enabled)
+  }
 
   /** Start the loopback listener after hydration and spool replay have settled. */
   start(options?: HookServerStartOptions): Promise<void> {
@@ -181,17 +197,28 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
             // same key — later observations must not be ordered against the retired one.
             this.observations.rebind(event.paneKey)
           }
+          const mayHoldClaudePermission =
+            source === 'claude' && !this.claudePermissionHooks.observe(event)
           this.recordCurrentAuthorityObservation(event)
           const enriched = this.applyNormalizedStatus(event, normalized.onAccepted)
           if (enriched) {
             this.checkAgentPresenceAfterHook(event, enriched)
             this.scheduleAssistantMessageRetry(source, aliasedBody, enriched)
             this.scheduleTranscriptPoll(source, aliasedBody, enriched)
+            if (
+              mayHoldClaudePermission &&
+              this.claudePermissionHooks.accept(req, res, event, enriched, body)
+            ) {
+              return
+            }
           }
         }
         res.writeHead(204)
         res.end()
       } catch (error) {
+        if (res.destroyed || res.writableEnded) {
+          return
+        }
         if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
           if (isHookRequestTruncatedError(error) && !destroyedBySlowlorisCap) {
             res.writeHead(503)
@@ -253,6 +280,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
    *  background tasks from the status store to decide what to offer to resume; exit frees it. */
   stop(options?: { keepStatus?: boolean }): void {
     this.startup.stop()
+    this.claudePermissionHooks.set(null)
     // Terminal status may still have a pending write while hook ingress is disabled.
     if (this.statusHooksEnabled || this.statusPersistTimer) {
       this.flushStatusPersistSync()

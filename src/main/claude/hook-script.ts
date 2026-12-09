@@ -20,6 +20,13 @@ import {
   buildWindowsHookStdinDrainEpilogue,
   POSIX_HOOK_STDIN_EXEC
 } from '../agent-hooks/hook-stdin-contract'
+import { QUIRKY_HOOK_RAW_JSON_TRANSPORT } from '../../shared/agent-hook-types'
+import {
+  CLAUDE_PERMISSION_CURL_TIMEOUT_SECONDS,
+  CLAUDE_PERMISSION_HOOK_HEADER,
+  CLAUDE_PERMISSION_HOOK_VERSION,
+  claudePermissionReply
+} from '../agent-hooks/server/claude-permission-hook-hold'
 
 // Why: a backgrounded session runs in a daemon worker that inherited the dispatching
 // pane's env, so QUIRKY_PANE_KEY names a pane this session does not run in (#9236).
@@ -63,10 +70,33 @@ export function getManagedScript(
     ].join('\r\n')
   }
 
+  const localClaude = target === 'local' && source === 'claude' && process.platform === 'darwin'
+  const post = buildPosixAgentHookPostCommand(source, { cachedMetadata: true })
+  const decisionPost = localClaude
+    ? buildPosixAgentHookPostCommand(source, {
+        cachedMetadata: true,
+        curlCommand: '/usr/bin/curl -q'
+      }).map((line) =>
+        line.includes('-H "Content-Type: application/json"')
+          ? `${line}\n    -H "${CLAUDE_PERMISSION_HOOK_HEADER}: ${CLAUDE_PERMISSION_HOOK_VERSION}" \\`
+          : line
+      )
+    : []
   return [
     '#!/bin/sh',
     // Why: Claude-compatible permission hooks fail closed on empty stdout (#14818).
-    'printf "{}\\n"',
+    ...(localClaude
+      ? [
+          'quirky_permission=',
+          "quirky_permission_reply='{}'",
+          'if [ "${QUIRKY_CLAUDE_PERMISSION_REQUEST:-}" = 1 ]; then',
+          '  quirky_permission=1',
+          '  trap \'printf "%s\\n" "$quirky_permission_reply"\' EXIT',
+          'else',
+          '  printf "{}\\n"',
+          'fi'
+        ]
+      : ['printf "{}\\n"']),
     ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC),
     ...(options.skipWhenGrokImportsClaude ? buildPosixGrokReplayGuardLines() : []),
     ...buildPosixHookSpoolLines(source),
@@ -95,8 +125,25 @@ export function getManagedScript(
     '  exit 0',
     'fi',
     ...buildPosixHookMetadataCacheLines(),
+    ...(localClaude
+      ? [
+          `if [ -n "$quirky_permission" ] && [ -r "\${QUIRKY_AGENT_HOOK_ENDPOINT:-}" ] && [ "\${QUIRKY_AGENT_HOOK_TRANSPORT:-}" = "${QUIRKY_HOOK_RAW_JSON_TRANSPORT}" ] && [ -n "\${quirky_agent_process:-}" ] && [ -n "\${QUIRKY_AGENT_LAUNCH_TOKEN:-}" ]; then`,
+          `  max_time=${CLAUDE_PERMISSION_CURL_TIMEOUT_SECONDS}`,
+          '  if reply=$(',
+          ...decisionPost.map((line) => `    ${line}`),
+          '  ); then',
+          '    case "$reply" in',
+          `      '${claudePermissionReply('allow')}'|'${claudePermissionReply('deny')}') quirky_permission_reply=$reply ;;`,
+          '    esac',
+          '  else',
+          '    spool_hook_event',
+          '  fi 2>/dev/null',
+          '  exit 0',
+          'fi'
+        ]
+      : []),
     // Why: keep full hook JSON off the command line and avoid IDS-friendly URL-encoded paths.
-    ...buildPosixAgentHookPostCommand(source, { cachedMetadata: true }).map((line, index, lines) =>
+    ...post.map((line, index, lines) =>
       index === lines.length - 1 ? `${line} >/dev/null 2>&1 || spool_hook_event` : line
     ),
     'exit 0',

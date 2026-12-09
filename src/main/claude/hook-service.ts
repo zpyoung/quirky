@@ -48,6 +48,7 @@ import {
   getStatusLineScriptPath,
   getStatusLineSlotState,
   findManagedEventHookForms,
+  nonBlockingClaudePermissionHook,
   removeManagedHooks,
   type ClaudeCompatibleHookSettings
 } from './hook-settings'
@@ -130,11 +131,19 @@ export class ClaudeHookService {
     // counts: install() registers the `.cmd` hook whenever the exe cannot be placed.
     const exePath = this.usesWindowsEntry ? getWindowsClaudeHookExecutablePath(scriptPath) : null
     const events = this.managedHookPlan(options).install.map((event) => event.eventName)
-    const { missing, matchedForms } = findManagedEventHookForms(config, events, (eventName) =>
-      [null, exePath].map((path) =>
+    const { missing, matchedForms } = findManagedEventHookForms(config, events, (eventName) => {
+      const forms = [null, exePath].map((path) =>
         getManagedEventHook(eventName, scriptPath, this.options.settings, path)
       )
-    )
+      if (
+        eventName === 'PermissionRequest' &&
+        process.platform === 'darwin' &&
+        this.options.agent === 'claude'
+      ) {
+        forms.push(...forms.map(nonBlockingClaudePermissionHook))
+      }
+      return forms
+    })
     const presentCount = matchedForms.length
     const managedHooksPresent = presentCount > 0
     let state: AgentHookInstallState
