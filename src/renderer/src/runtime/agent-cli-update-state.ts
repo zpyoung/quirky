@@ -87,6 +87,17 @@ export function useAgentCliUpdateGroups(): readonly AgentCliUpdateGroup[] {
   return useSyncExternalStore(subscribe, () => groups)
 }
 
+export function useAgentCliUpdateGroup(
+  environmentId: string | null
+): AgentCliUpdateGroup | undefined {
+  return useAgentCliUpdateGroups().find((group) => {
+    const target = hosts.get(group.key)?.host.route.target
+    return environmentId === null
+      ? target?.kind === 'local'
+      : target?.kind === 'environment' && target.environmentId === environmentId
+  })
+}
+
 type HostCatalog = Pick<
   AppState,
   'runtimeEnvironments' | 'runtimeStatusByEnvironmentId' | 'removedRuntimeEnvironmentIds'

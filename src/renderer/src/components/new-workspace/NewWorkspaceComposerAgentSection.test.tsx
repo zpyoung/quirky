@@ -3,8 +3,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { AGENT_CATALOG } from '@/lib/agent-catalog'
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
+
+vi.mock('@/hooks/useDetectedAgents', () => ({
+  useDetectedAgents: () => ({ detectedIds: ['codex'], needsServerUpdate: false, refresh: vi.fn() })
+}))
 
 afterEach(cleanup)
 
@@ -21,15 +24,15 @@ describe('NewWorkspaceComposerAgentSection agent picker', () => {
           onCreate={vi.fn()}
           advancedOpen={false}
           onToggleAdvanced={vi.fn()}
-          visibleQuickAgents={AGENT_CATALOG}
-          defaultTuiAgent="blank"
-          handleSetDefaultAgent={vi.fn()}
+          selectedRepoConnectionId={null}
         />
       </TooltipProvider>
     )
 
-    fireEvent.click(screen.getByRole('combobox'))
-    fireEvent.click(screen.getByRole('option', { name: 'Blank Terminal' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Codex/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Blank Terminal' }))
+    expect(onQuickAgentChange).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
 
     expect(onQuickAgentChange).toHaveBeenCalledWith(null)
   })

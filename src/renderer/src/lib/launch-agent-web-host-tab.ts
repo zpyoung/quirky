@@ -17,6 +17,8 @@ import { runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-clie
 import { AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
 import { toWebTerminalSurfaceTabId } from '../../../shared/terminal-surface-id'
 import type { AgentTerminalLaunchCompletion } from './structured-agent-session-launch-admission'
+import type { SessionOptionValue } from '../../../shared/native-chat-session-options'
+import { AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY } from '../../../shared/agent-launch-picker-defaults'
 
 /**
  * Launch an agent terminal on the web runtime host instead of a local tab.
@@ -37,6 +39,7 @@ export async function launchAgentInWebHostTab(args: {
   submitPastedPrompt: boolean
   agentArgs?: string | null
   useLaunchOverrides?: boolean
+  pickerOptions?: Record<string, SessionOptionValue>
   viewMode?: Tab['viewMode']
   /** False opens the host's tab without selecting it. */
   activate?: boolean
@@ -66,9 +69,18 @@ export async function launchAgentInWebHostTab(args: {
         AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY
       ).catch(() => false))
     : false
-  const launchPreferences = toAgentLaunchPreferencesWithOptionValues(startupPlan.sessionOptions, {
-    includeOptionValues
-  })
+  const pickerSupported =
+    args.pickerOptions === undefined ||
+    environmentId === null ||
+    (await runtimeEnvironmentSupportsCapability(
+      environmentId,
+      AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY
+    ).catch(() => false))
+  const launchPreferences = pickerSupported
+    ? toAgentLaunchPreferencesWithOptionValues(args.pickerOptions ?? startupPlan.sessionOptions, {
+        includeOptionValues
+      })
+    : undefined
   const structuredPromptDelivery: AgentPromptDelivery =
     promptDelivery === 'draft' ? 'draft' : 'auto-submit'
   const launch = {

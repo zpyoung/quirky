@@ -448,7 +448,8 @@ describe('agent model catalog service', () => {
         'discovery'
       )
       now = AGENT_MODEL_CATALOG_FRESH_MS
-      const probe = vi.fn(() => new Promise<AgentModelCatalogSuccess>(() => {}))
+      const pending = deferredListing()
+      const probe = vi.fn(() => pending.promise)
       const service = createAgentModelCatalogService({
         store,
         getRecord: () => undefined,
@@ -458,6 +459,15 @@ describe('agent model catalog service', () => {
       })
       const result = await service.read({ agent: 'codex', waitForListing: true })
       expect(result.origin === 'unknown' ? null : result.models[0]!.id).toBe('gpt-old')
+      expect(
+        await service.read({ agent: 'codex', launchPicker: true, refresh: true })
+      ).toMatchObject({
+        models: [{ id: 'gpt-old' }],
+        listingInProgress: true
+      })
+      const waited = service.read({ agent: 'codex', launchPicker: true, waitForListing: true })
+      pending.resolve(listing('gpt-new'))
+      expect(await waited).toMatchObject({ models: [{ id: 'gpt-new' }] })
       expect(probe).toHaveBeenCalledTimes(1)
     })
   })

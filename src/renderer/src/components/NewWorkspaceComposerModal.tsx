@@ -10,6 +10,8 @@ import {
 } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/NewWorkspaceComposerCard'
 import AgentSettingsDialog from '@/components/agent/AgentSettingsDialog'
+import type { AgentLaunchPick } from '@/components/agent/AgentLaunchPicker'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
 import type { AddRepoDialogHostedController } from '@/components/sidebar/use-add-repo-hosted-controller'
 import { useComposerState } from '@/hooks/useComposerState'
 import {
@@ -181,6 +183,16 @@ function QuickTabBody({
     setQuickAgentOverride(resolvedQuickAgentSelection.quickAgentOverride)
   }
   const quickAgent = resolvedQuickAgentSelection.quickAgent
+  const launchScope = `${cardProps.selectedRepoExecutionHostId}:${cardProps.selectedRepoConnectionId}:${cardProps.selectedEphemeralVmRecipeId}`
+  const [selection, setSelection] = useState<{ scope: string; pick: AgentLaunchPick }>()
+  const launchPick = useMemo<AgentLaunchPick>(
+    () =>
+      selection?.scope === launchScope &&
+      (selection.pick.agent === 'chat' || selection.pick.agent === quickAgent)
+        ? selection.pick
+        : { agent: quickAgent },
+    [selection, launchScope, quickAgent]
+  )
   const [quickSelectionCleared, setQuickSelectionCleared] = useState(false)
   const quickSetupOnly = quickAgent === null && quickSelectionCleared
 
@@ -190,13 +202,18 @@ function QuickTabBody({
   }, [])
 
   const handleQuickSetupOnlySelect = useCallback(() => {
+    setSelection(undefined)
     setQuickAgentOverride(null)
     setQuickSelectionCleared(true)
   }, [])
 
   const handleCreate = useCallback(async (): Promise<void> => {
-    await submitQuick(quickAgent, { setupOnly: quickSetupOnly })
-  }, [quickAgent, quickSetupOnly, submitQuick])
+    await submitQuick(launchPick.agent === 'chat' ? (launchPick.engine ?? null) : quickAgent, {
+      setupOnly: quickSetupOnly,
+      ...(launchPick.agent === 'chat' ? { requestedSurface: 'chat' as const } : {}),
+      ...(launchPick.overrides ? { launchOverrides: launchPick.overrides } : {})
+    })
+  }, [launchPick, quickAgent, quickSetupOnly, submitQuick])
   // Why: Add Project layers over the composer as a nested dialog instead of
   // replacing it in the activeModal slot — closing the composer mid-flow (and
   // losing the typed name/prompt) was the old, abrupt behavior. Once opened it
@@ -310,6 +327,17 @@ function QuickTabBody({
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         onQuickAgentChange={handleQuickAgentChange}
+        launchPick={launchPick}
+        onLaunchPickChange={(pick) => {
+          if (pick.agent !== 'custom') {
+            setSelection({ scope: launchScope, pick })
+            if (isTuiAgent(pick.agent) || pick.agent === null) {
+              handleQuickAgentChange(pick.agent)
+            } else {
+              setQuickSelectionCleared(false)
+            }
+          }
+        }}
         quickSetupOnly={quickSetupOnly}
         onQuickSetupOnlySelect={handleQuickSetupOnlySelect}
         {...cardProps}
