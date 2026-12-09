@@ -14,7 +14,9 @@ export type RuntimeWorktreeAgentSource = Pick<
   children?: AgentChildWorkView[]
   paneKey: string
   ptyId?: string
+  terminalHandle?: string
   tabId?: string
+  hasLivePty?: true
   worktreeId?: string
   connectionId: string | null
   state: ParsedAgentStatusPayload['state']

@@ -6,6 +6,7 @@ import type { CheckStatus } from './github/pull-request-types'
 import type { AgentChildWorkView } from './agent-status-child-work-view'
 import type { StructuredAgentId } from './agent-session-provider-handle'
 import type { AgentSubagentSnapshot } from './agent-status-subagent-snapshot'
+import type { RuntimeTerminalInteractiveWait } from './runtime-terminal-contracts'
 import type { BaseRefSearchResult, Repo } from './repo-types'
 import type { CreateWorktreeResult, RemoveWorktreeResult } from './worktree/create-types'
 import type {
@@ -53,6 +54,7 @@ export type RuntimeWorktreeAgentRow = {
    *  while subagents hold the row `working`. Optional on the wire: old hosts never send it, and a
    *  reader without it falls back to `interrupted`. */
   mainAgent?: AgentMainAgentStatus
+  agentWait?: RuntimeTerminalInteractiveWait | null
   stateStartedAt: number
   updatedAt: number
   /** Native canonical views win over the CLI roster, including an explicit empty list. */

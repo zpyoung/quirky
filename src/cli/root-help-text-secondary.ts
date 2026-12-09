@@ -78,7 +78,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  quirky worktree current [--json]',
   '  quirky worktree set --worktree <selector> [--display-name <name>] [--issue <number|null>] [--pr <number|null>] [--linear-issue <identifier-or-url|null>] [--gitlab-issue <number-or-url|null>] [--gitlab-mr <number-or-url|null>] [--comment <text>] [--workspace-status <id>] [--unread|--read] [--parent-worktree <selector>|--no-parent] [--json]',
   '  quirky worktree rm --worktree <selector> [--force] [--run-hooks] [--allow-failed-archive-hook] [--json]',
-  '  quirky worktree ps [--limit <n>] [--json]',
+  '  quirky worktree ps [--limit <n>] [--agent-wait] [--json]',
   '  quirky ports [--worktree <selector>] [--all] [--json]',
   '  quirky file open <path> [--line <n> [--column <n>]] [--worktree <selector>] [--focus] [--json]',
   '  quirky file diff <path> [--staged] [--worktree <selector>] [--focus] [--json]',
