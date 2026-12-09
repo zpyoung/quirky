@@ -1,5 +1,5 @@
 import { useContext, type RefObject } from 'react'
-import { View, type HostInstance } from 'react-native'
+import { View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -24,7 +24,7 @@ export function MobileTerminalCommandDictationOverlay({
   insetRight = spacing.sm
 }: {
   readonly dictation: MobileDictationStatusFlags
-  readonly cancelRef: RefObject<HostInstance | null>
+  readonly cancelRef: RefObject<View | null>
   readonly heard: string
   readonly insetRight?: number
 }): React.JSX.Element | null {

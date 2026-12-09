@@ -80,7 +80,8 @@ function hostAreaPair(device: string[]) {
     end: () => device.push('mic-closed'),
     screenLock: { hold: () => device.push('awake'), release: () => device.push('asleep') },
     onMicrophoneData: () => ({ remove: () => {} }),
-    onInterruption: () => ({ remove: () => {} })
+    onInterruption: () => ({ remove: () => {} }),
+    feedSpeech: () => {}
   }
   const audio = createNativeAudioCapture(engine)
   return createFakeBridgePortPair({

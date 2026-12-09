@@ -1,12 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Keyboard,
-  Pressable,
-  type HostInstance,
-  type TextInput,
-  View
-} from 'react-native'
+import { ActivityIndicator, Keyboard, Pressable, type TextInput, View } from 'react-native'
 import { ArrowUp, Plus } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -136,7 +129,7 @@ export function MobileNativeChatComposer({
 }: Props): React.JSX.Element {
   const fallbackInputRef = useRef<TextInput>(null)
   const fieldRef = inputRef ?? fallbackInputRef
-  const cancelRef = useRef<HostInstance | null>(null)
+  const cancelRef = useRef<View>(null)
   const t = useMobileTranslation()
   const dictationLive = useContext(MobileDictationLiveContext)
   const keepsField = useKeyboardPersistingTaps('always')

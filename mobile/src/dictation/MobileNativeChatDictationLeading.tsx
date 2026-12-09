@@ -1,5 +1,5 @@
 import { useContext, type ReactNode, type RefObject } from 'react'
-import { StyleSheet, View, type HostInstance } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { spacing } from '../theme/mobile-theme'
 import { MobileDictationLiveContext } from './mobile-dictation-live-context'
 import {
@@ -20,7 +20,7 @@ export function MobileNativeChatDictationLeading({
   micActive: boolean
   micStarting?: boolean
   micProcessing?: boolean
-  cancelRef: RefObject<HostInstance | null>
+  cancelRef: RefObject<View | null>
   children: ReactNode
 }): React.JSX.Element {
   const live = useContext(MobileDictationLiveContext)

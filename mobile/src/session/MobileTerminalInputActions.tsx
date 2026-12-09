@@ -2,7 +2,7 @@ import { useContext, type RefObject } from 'react'
 import {
   ActivityIndicator,
   Pressable,
-  type HostInstance,
+  type View,
   type StyleProp,
   type ViewStyle
 } from 'react-native'
@@ -30,7 +30,7 @@ type MobileTerminalInputActionsProps = {
   readonly dictation: DictationState
   readonly dictationMode: string | undefined
   readonly dictationEnabled?: boolean
-  readonly dictationCancelRef?: RefObject<HostInstance | null>
+  readonly dictationCancelRef?: RefObject<View | null>
   readonly buttonStyle: StyleProp<ViewStyle>
   readonly activeButtonStyle: StyleProp<ViewStyle>
   readonly disabledButtonStyle: StyleProp<ViewStyle>

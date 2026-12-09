@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { View, Text, ScrollView, TextInput, Pressable, type HostInstance } from 'react-native'
+import { View, Text, ScrollView, TextInput, Pressable } from 'react-native'
 import { hostOs } from '../platform/host-os'
 import {
   ArrowUp,
@@ -81,7 +81,7 @@ export function MobileSessionCommandDock({ controller }: { controller: MobileSes
     keyboardLift
   } = controller
   const accessoryBarKeepsKeyboard = useKeyboardPersistingTaps('always')
-  const dictationCancelRef = useRef<HostInstance | null>(null)
+  const dictationCancelRef = useRef<View>(null)
   return (
     !activeMarkdownTab &&
     !activeFileTab &&
