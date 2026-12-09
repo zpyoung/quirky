@@ -25,6 +25,7 @@ export type RemoveWorktreeArgs = {
   /** Explicit Force Delete only — `force` alone is set by the ordinary confirmation (#11960). */
   allowUnverifiedPtyStop?: boolean
   skipArchive?: boolean
+  approvedArchiveHash?: string
   /** Explicit waiver for a FAILED archive hook (#19334). Distinct from `skipArchive`, which
    *  never runs the hook at all, and never implied by `force`. */
   allowFailedArchiveHook?: boolean

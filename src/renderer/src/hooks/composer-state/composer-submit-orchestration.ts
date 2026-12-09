@@ -135,7 +135,6 @@ export function useComposerSubmitOrchestration(
     onCreated: target.composerTargetStore.onCreated,
     parsedLinkedIssueNumber: target.derivedComposerState.parsedLinkedIssueNumber,
     repoId: target.initialTargetState.repoId,
-    requiresExplicitSetupChoice: target.derivedComposerState.requiresExplicitSetupChoice,
     resolvePendingSmartGitHubSubmit:
       external.githubSubmitResolution.resolvePendingSmartGitHubSubmit,
     selectedRepo: target.runtimeTargetSelection.selectedRepo,
@@ -143,7 +142,6 @@ export function useComposerSubmitOrchestration(
     selectedWorkspaceTarget: target.runtimeTargetSelection.selectedWorkspaceTarget,
     setCreateError: target.asyncComposerState.setCreateError,
     setCreating: target.asyncComposerState.setCreating,
-    setupDecision: target.asyncComposerState.setupDecision,
     showProjectRequiredError: source.branchStartPointActions.showProjectRequiredError,
     sourceIntentBlocksCreate: target.workspaceIdentityState.sourceIntentBlocksCreate,
     sparseError: target.derivedComposerState.sparseError,

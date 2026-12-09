@@ -73,7 +73,6 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
       let submitResolvedSetupDecision = resolvedSetupDecision
 
       if (
-        selectedRepoIsGit &&
         setupPolicy === 'ask' &&
         selectedRepoHookContextKey &&
         checkedHooksContextKey !== selectedRepoHookContextKey
@@ -104,34 +103,31 @@ export function useQuickSubmitPreparation(input: QuickSubmitPreparationInput) {
               : 'skip')
       }
 
-      if (selectedRepoIsGit && submitSetupConfig && setupPolicy === 'ask' && !setupDecision) {
+      if (submitSetupConfig && setupPolicy === 'ask' && !setupDecision) {
         setAdvancedOpen(true)
         return null
       }
 
-      const effectiveSetupDecision: SetupDecision = selectedRepoIsGit
-        ? (submitResolvedSetupDecision ?? 'inherit')
-        : 'skip'
+      const effectiveSetupDecision: SetupDecision = submitResolvedSetupDecision ?? 'inherit'
       const submitLinkedWorkItemProvider = submitLinkedWorkItem
         ? getLinkedWorkItemProvider(submitLinkedWorkItem)
         : null
-      const hookPreparation: WorktreeCreationRequest['hookPreparation'] = selectedRepoIsGit
-        ? {
-            executionHostId: selectedRepoExecutionHostId ?? undefined,
-            issueCommand:
-              enableIssueAutomation &&
-              submitLinkedIssueNumber !== null &&
-              canUseIssueCommandForLinkedItemProvider(submitLinkedWorkItemProvider) &&
-              selectedRepoExecutionHostId &&
-              selectedRepoHookContextKey
-                ? {
-                    provider: submitLinkedWorkItemProvider,
-                    issueNumber: submitLinkedIssueNumber,
-                    artifactUrl: submitLinkedWorkItem?.url ?? null
-                  }
-                : undefined
-          }
-        : undefined
+      const hookPreparation: WorktreeCreationRequest['hookPreparation'] = {
+        executionHostId: selectedRepoExecutionHostId ?? undefined,
+        issueCommand:
+          selectedRepoIsGit &&
+          enableIssueAutomation &&
+          submitLinkedIssueNumber !== null &&
+          canUseIssueCommandForLinkedItemProvider(submitLinkedWorkItemProvider) &&
+          selectedRepoExecutionHostId &&
+          selectedRepoHookContextKey
+            ? {
+                provider: submitLinkedWorkItemProvider,
+                issueNumber: submitLinkedIssueNumber,
+                artifactUrl: submitLinkedWorkItem?.url ?? null
+              }
+            : undefined
+      }
 
       const linkedLinearIssue =
         submitLinkedWorkItem && submitLinkedWorkItemProvider === 'linear'

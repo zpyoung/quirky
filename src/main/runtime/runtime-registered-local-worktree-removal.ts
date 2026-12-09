@@ -12,7 +12,8 @@ import { removeMissingWorktreeRegistration } from '../git/worktree-removal'
 import { isCheckoutMissingGitLink } from '../git/prunable-worktree-registration-removal'
 import { assertWorktreeCleanForRemoval, listWorktreesStrict, removeWorktree } from '../git/worktree'
 import { getWorktreeSharedLinkPaths } from '../git/worktree-shared-directories'
-import { runHook, getEffectiveHooks } from '../hooks'
+import { runHook, getEffectiveHooks, runResolvedHook } from '../hooks'
+import { captureApprovedArchive } from '../archive-hook-approval'
 import {
   findExistingWorktreeSymlinkPaths,
   removeWorktreeLinkedPaths
@@ -65,6 +66,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   force: boolean
   runHooks: boolean
+  approvedArchiveHash?: string
   /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
@@ -88,7 +90,11 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
-  const hooks = getEffectiveHooks(repo)
+  const captured =
+    args.approvedArchiveHash !== undefined
+      ? captureApprovedArchive(repo, args.approvedArchiveHash)
+      : undefined
+  const archiveScript = captured ? captured.command : getEffectiveHooks(repo)?.scripts.archive
   let warning: string | undefined
   // Precondition, not an advisory: this runs before the registration refresh, the preflights, the
   // PTY stop and `removeWorktree`, so a throw here leaves every one of them untouched (#19334).
@@ -97,21 +103,23 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   let archiveHookSkipped: ArchiveHookSkipped | undefined
   // a dead checkout has no `.git`, so hooks and git status would act on whatever repo contains it
   const markerMissing = await isCheckoutMissingGitLink(canonicalPath)
-  if (hooks?.scripts.archive) {
-    if (!args.runHooks) {
+  if (archiveScript) {
+    if (!args.runHooks || captured?.approved === false) {
       warning = `quirky.yaml archive hook skipped for ${canonicalPath}; pass --run-hooks to run it.`
       console.warn(`[hooks] ${warning}`)
       archiveHookSkipped = { reason: 'skipped' }
     } else if (markerMissing) {
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
-      const result = await runHook(
-        'archive',
-        canonicalPath,
-        repo,
-        undefined,
-        args.hasLocalOptions ? localOptions : undefined
-      )
+      const result = captured
+        ? await runResolvedHook('archive', canonicalPath, repo, archiveScript)
+        : await runHook(
+            'archive',
+            canonicalPath,
+            repo,
+            undefined,
+            args.hasLocalOptions ? localOptions : undefined
+          )
       archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
         worktreePath: canonicalPath,
         result,

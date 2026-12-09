@@ -207,7 +207,7 @@ export function RepositoryPane({
   )
 
   const hooksSection =
-    !isFolder && (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, hooksEntries)) ? (
+    forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, hooksEntries) ? (
       <RepositoryHooksSection
         key="hooks"
         repo={repo}

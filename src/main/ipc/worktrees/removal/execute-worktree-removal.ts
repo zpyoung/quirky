@@ -15,7 +15,8 @@ import { assertNestedWorktreeRemovalApproval } from '../../../nested-worktree-re
 import { isCheckoutMissingGitLink } from '../../../git/prunable-worktree-registration-removal'
 import { removeStaleLocalWorktreeRegistration } from '../../../local-worktree-removal-recovery'
 import { resolveWorktreeRemovalHomeForHost } from '../../../worktree-removal-execution-host-route'
-import { getEffectiveHooks, runHook } from '../../../hooks'
+import { getEffectiveHooks, runHook, runResolvedHook } from '../../../hooks'
+import { captureApprovedArchive } from '../../../archive-hook-approval'
 import type {
   ArchiveHookOverride,
   ArchiveHookSkipped
@@ -155,9 +156,11 @@ export async function executeWorktreeRemoval(
       : (removalResult ?? {})
   }
 
-  const hooks = getEffectiveHooks(repo)
-
-  const archiveScript = hooks?.scripts.archive
+  const captured =
+    args.approvedArchiveHash !== undefined
+      ? captureApprovedArchive(repo, args.approvedArchiveHash)
+      : undefined
+  const archiveScript = captured ? captured.command : getEffectiveHooks(repo)?.scripts.archive
 
   // Precondition, not an advisory (#19334): both branches below stop PTYs and delete the
   // checkout, so a hook failure has to throw here — before either is reached.
@@ -165,19 +168,21 @@ export async function executeWorktreeRemoval(
   let archiveHookRan = false
   let archiveHookSkipped: ArchiveHookSkipped | undefined
   if (archiveScript) {
-    if (args.skipArchive) {
+    if (args.skipArchive || captured?.approved === false) {
       archiveHookSkipped = { reason: 'skipped' }
     } else if (await isCheckoutMissingGitLink(canonicalWorktreePath)) {
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
       await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
-        const result = await runHook(
-          'archive',
-          canonicalWorktreePath,
-          repo,
-          undefined,
-          localWorktreeGitOptions
-        )
+        const result = captured
+          ? await runResolvedHook('archive', canonicalWorktreePath, repo, archiveScript)
+          : await runHook(
+              'archive',
+              canonicalWorktreePath,
+              repo,
+              undefined,
+              localWorktreeGitOptions
+            )
         archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
           worktreePath: canonicalWorktreePath,
           result,

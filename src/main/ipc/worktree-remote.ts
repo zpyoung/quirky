@@ -42,6 +42,7 @@ import { getHostedReviewForBranch } from '../source-control/hosted-review'
 import type { ForgeProviderId } from '../source-control/forge-provider'
 import { validateGitPushTarget } from '../git/push-target-validation'
 import { gitExecFileAsync } from '../git/runner'
+import { sharedSetupIsApproved } from '../setup-hook-approval'
 import type {
   QuirkyRuntimeService,
   RemoteFetchResult,
@@ -1742,14 +1743,32 @@ async function performLocalWorktreeCreate(
     })
   }
 
-  // Why: the worktree's base-branch `quirky.yaml` is authoritative; we don't re-gate on content parity with the primary checkout since benign divergence silently disabled setup (#1280).
   let setup: CreateWorktreeResult['setup']
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   await timing.time('prepare_setup', async () => {
     const createdYamlHooks = loadHooks(worktreePath)
     const createdEffectiveHooks = getEffectiveHooksFromConfig(repo, createdYamlHooks)
+    const savedApprovals = store.getUI?.().trustedQuirkyHooks
+    const approved =
+      args.setupDecision === 'skip' ||
+      sharedSetupIsApproved({
+        repo,
+        yaml: createdYamlHooks,
+        contentHash: args.approvedSetupHash,
+        trusted:
+          savedApprovals && store.getRepos().filter((row) => row.id === repo.id).length === 1
+            ? savedApprovals
+            : undefined
+      })
+    const setupDecision = approved ? args.setupDecision : 'skip'
+    if (!approved) {
+      includeCopyWarning = appendWorktreeCreateWarning(
+        includeCopyWarning,
+        'Setup did not run: the checked-out quirky.yaml has unapproved commands.'
+      )
+    }
     try {
-      defaultTabs = getDefaultTabsLaunch(createdYamlHooks, repo, args.setupDecision)
+      defaultTabs = getDefaultTabsLaunch(createdYamlHooks, repo, setupDecision)
     } catch (error) {
       // Why: default tab commands share setup's run policy; if the target branch adds commands without a renderer decision, create the tabs but don't run them.
       console.warn(`[hooks] default tab commands skipped for ${worktreePath}:`, error)
@@ -1761,7 +1780,7 @@ async function performLocalWorktreeCreate(
     let shouldLaunchSetup = false
     if (setupScript) {
       try {
-        shouldLaunchSetup = shouldRunSetupForCreate(repo, args.setupDecision)
+        shouldLaunchSetup = shouldRunSetupForCreate(repo, setupDecision)
       } catch (error) {
         // Why: target branch may add setup hooks the renderer never collected a decision for; worktree exists, so skip setup rather than fail creation.
         console.warn(`[hooks] setup hook skipped for ${worktreePath}:`, error)

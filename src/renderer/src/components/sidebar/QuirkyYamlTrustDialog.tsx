@@ -36,6 +36,9 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
   const markQuirkyHookRepoAlwaysTrusted = useAppStore((s) => s.markQuirkyHookRepoAlwaysTrusted)
 
   const isOpen = activeModal === 'confirm-quirky-yaml-hooks'
+  const localFolderArchive = modalData.localFolderArchive === true
+  const reviewOnly = modalData.reviewOnly === true
+  const allowRepoWide = modalData.allowRepoWide === true && !localFolderArchive
   const [alwaysTrustState, setAlwaysTrustState] = useState(() => ({
     isOpen,
     value: false
@@ -72,7 +75,7 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
   const resolveAndClose = useCallback(
     (decision: 'run' | 'skip') => {
       if (decision === 'run' && repoId) {
-        if (alwaysTrust) {
+        if (alwaysTrust && allowRepoWide) {
           markQuirkyHookRepoAlwaysTrusted(repoId)
         } else if (contentHash) {
           markQuirkyHookScriptConfirmed(repoId, scriptKind, contentHash)
@@ -82,6 +85,7 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
       closeModal()
     },
     [
+      allowRepoWide,
       alwaysTrust,
       closeModal,
       contentHash,
@@ -120,7 +124,17 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
                 )}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            {previouslyApproved ? (
+            {localFolderArchive ? (
+              translate(
+                'sidebar.groupScripts.archiveConfirmation',
+                'This script runs in a shared folder. Removing the workspace does not delete the folder.'
+              )
+            ) : reviewOnly ? (
+              translate(
+                'sidebar.hookApproval.reviewDescription',
+                'Approval lets these commands run on future workspace actions. Nothing runs now.'
+              )
+            ) : previouslyApproved ? (
               <>
                 <code>
                   {translate(
@@ -182,34 +196,40 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
           </div>
         )}
 
-        <label
-          className={`flex cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 transition-colors ${
-            alwaysTrust
-              ? 'border-primary/60 bg-primary/5'
-              : 'border-border/70 bg-muted/25 hover:border-border hover:bg-muted/40'
-          }`}
-        >
-          <input
-            type="checkbox"
-            className="h-4 w-4 accent-primary"
-            checked={alwaysTrust}
-            onChange={(event) => setAlwaysTrust(event.target.checked)}
-          />
-          <span className="text-xs font-medium text-foreground">
-            {translate('auto.components.sidebar.QuirkyYamlTrustDialog.531689199b', 'Always trust')}{' '}
-            <code>
-              {translate('auto.components.sidebar.QuirkyYamlTrustDialog.79afc6772b', 'quirky.yaml')}
-            </code>{' '}
-            {translate('auto.components.sidebar.QuirkyYamlTrustDialog.c494b3ccb1', 'in')} {repoName}
-          </span>
-        </label>
+        {allowRepoWide ? (
+          <label
+            className={`flex cursor-pointer items-center gap-2.5 rounded-md border px-3 py-2 transition-colors ${
+              alwaysTrust
+                ? 'border-primary/60 bg-primary/5'
+                : 'border-border/70 bg-muted/25 hover:border-border hover:bg-muted/40'
+            }`}
+          >
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-primary"
+              checked={alwaysTrust}
+              onChange={(event) => setAlwaysTrust(event.target.checked)}
+            />
+            <span className="text-xs font-medium text-foreground">
+              {translate(
+                'sidebar.hookApproval.futureVersions',
+                'Trust future versions of quirky.yaml in {{repo}}',
+                { repo: repoName }
+              )}
+            </span>
+          </label>
+        ) : null}
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => resolveAndClose('skip')}>
-            {translate('auto.components.sidebar.QuirkyYamlTrustDialog.43b7bec4cd', "Don't run")}
+          <Button variant="ghost" onClick={() => resolveAndClose('skip')}>
+            {reviewOnly
+              ? translate('sidebar.setupImport.cancel', 'Cancel')
+              : translate('auto.components.sidebar.QuirkyYamlTrustDialog.43b7bec4cd', "Don't run")}
           </Button>
           <Button onClick={() => resolveAndClose('run')}>
-            {translate('auto.components.sidebar.QuirkyYamlTrustDialog.f3e2b868fb', 'Run hooks')}
+            {reviewOnly
+              ? translate('sidebar.hookApproval.approve', 'Approve')
+              : translate('auto.components.sidebar.QuirkyYamlTrustDialog.f3e2b868fb', 'Run hooks')}
           </Button>
         </DialogFooter>
       </DialogContent>

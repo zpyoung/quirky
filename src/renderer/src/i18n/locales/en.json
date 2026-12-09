@@ -36,6 +36,25 @@
     "failed": "Failed to open the file."
   },
   "sidebar": {
+    "baseRefNotNow": "Not now",
+    "setupImport": {
+      "review": "Review setup script",
+      "skipped": "Not imported: {{fields}}",
+      "cancel": "Cancel",
+      "save": "Save scripts"
+    },
+    "groupScripts": {
+      "title": "Folder workspace scripts",
+      "description": "Scripts run in the workspace folder on the group’s host. Setup runs when a workspace is created. Archive asks before it runs.",
+      "notSaved": "The host did not save these scripts.",
+      "archiveConfirmation": "This script runs in a shared folder. Removing the workspace does not delete the folder."
+    },
+    "hookApproval": {
+      "approve": "Approve",
+      "reviewArchive": "Review archive script",
+      "reviewDescription": "Approval lets these commands run on future workspace actions. Nothing runs now.",
+      "futureVersions": "Trust future versions of quirky.yaml in {{repo}}"
+    },
     "revealFiltered": {
       "title": "Reveal hidden workspace?",
       "description": "The active workspace is hidden in the sidebar. Revealing it will adjust only the filters hiding it.",

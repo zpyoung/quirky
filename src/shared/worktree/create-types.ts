@@ -112,6 +112,7 @@ export type CreateWorktreeArgs = {
   branchNameOverride?: string
   branchIntent?: 'reuse' | 'create-new'
   setupDecision?: SetupDecision
+  approvedSetupHash?: string
   /** Per-create choice; omitted callers use the execution host's saved default. */
   setupOnly?: boolean
   sparseCheckout?: CreateSparseCheckoutRequest

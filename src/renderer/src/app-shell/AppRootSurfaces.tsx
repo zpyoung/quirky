@@ -48,6 +48,7 @@ const AiVaultSessionHistoryDialog = lazy(
   () => import('../components/right-sidebar/AiVaultSessionHistoryDialog')
 )
 const DeleteWorktreeDialog = lazy(() => import('../components/sidebar/DeleteWorktreeDialog'))
+const QuirkyYamlTrustDialog = lazy(() => import('../components/sidebar/QuirkyYamlTrustDialog'))
 const NewWorkstreamDialog = lazy(() => import('../components/fork-workstreams/NewWorkstreamDialog'))
 const CloseWorkstreamDialog = lazy(
   () => import('../components/fork-workstreams/CloseWorkstreamDialog')
@@ -207,6 +208,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         </ModalBoundary>
       ) : null}
       <Suspense fallback={null}>
+        {activeModal === 'confirm-quirky-yaml-hooks' ? <QuirkyYamlTrustDialog /> : null}
         {shouldMountAddRepoDialog ? (
           <ModalBoundary boundaryId="modal.add-repo" resetKey={activeModal === 'add-repo'}>
             <AddRepoDialog />

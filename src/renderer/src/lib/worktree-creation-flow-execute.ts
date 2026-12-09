@@ -90,6 +90,7 @@ export async function executeWorktreeCreation(
         {
           setupOnly: preparedRequest.setupOnly,
           ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
+          approvedSetupHash: preparedRequest.approvedSetupHash,
           executionHostId:
             preparedRequest.workspaceRunContext?.hostId ?? preparedRequest.executionHostId,
           ...(preparedRequest.nameWasGenerated ? { nameWasGenerated: true } : {}),

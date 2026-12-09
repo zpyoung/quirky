@@ -19783,6 +19783,25 @@
     "failed": "No se pudo abrir el archivo."
   },
   "sidebar": {
+    "baseRefNotNow": "Ahora no",
+    "setupImport": {
+      "review": "Revisar script de configuración",
+      "skipped": "No se importó: {{fields}}",
+      "cancel": "Cancelar",
+      "save": "Guardar scripts"
+    },
+    "groupScripts": {
+      "title": "Scripts del espacio de trabajo de carpeta",
+      "description": "Los scripts se ejecutan en la carpeta del espacio de trabajo, en el host del grupo. La configuración se ejecuta al crearlo. El archivado pide confirmación.",
+      "notSaved": "El host no guardó estos scripts.",
+      "archiveConfirmation": "Este script se ejecuta en una carpeta compartida. Quitar el espacio de trabajo no elimina la carpeta."
+    },
+    "hookApproval": {
+      "approve": "Aprobar",
+      "reviewArchive": "Revisar script de archivado",
+      "reviewDescription": "La aprobación permite ejecutar los comandos en futuras acciones del espacio de trabajo. Ahora no se ejecutará nada.",
+      "futureVersions": "Confiar en futuras versiones de quirky.yaml en {{repo}}"
+    },
     "revealFiltered": {
       "title": "¿Mostrar el espacio de trabajo oculto?",
       "description": "El espacio de trabajo activo está oculto en la barra lateral. Mostrarlo solo ajustará los filtros que lo ocultan.",

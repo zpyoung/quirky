@@ -112,6 +112,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     const optionsKey = getRuntimeWorktreeRemovalOptionsKey({
       force,
       runHooks,
+      approvedArchiveHash: options.approvedArchiveHash,
       allowUnverifiedPtyStop,
       allowFailedArchiveHook
     })
@@ -147,7 +148,10 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           removalTarget,
           cleanupHostId,
           removalHostId,
-          repo
+          repo,
+          runHooks,
+          approvedArchiveHash: options.approvedArchiveHash,
+          allowFailedArchiveHook
         })
         if (orphanOrFolderResult) {
           return orphanOrFolderResult
@@ -264,6 +268,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,
           force,
           runHooks,
+          approvedArchiveHash: options.approvedArchiveHash,
           allowFailedArchiveHook,
           allowUnverifiedPtyStop,
           deleteBranch,

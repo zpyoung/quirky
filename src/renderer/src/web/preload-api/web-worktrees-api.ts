@@ -87,6 +87,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         sparseCheckout: args.sparseCheckout,
         pushTarget: args.pushTarget,
         setupDecision: args.setupDecision,
+        ...(args.approvedSetupHash ? { approvedSetupHash: args.approvedSetupHash } : {}),
         createdWithAgent: args.createdWithAgent,
         pendingFirstAgentMessageRename: args.pendingFirstAgentMessageRename,
         ...(args.startup
@@ -151,7 +152,8 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
       force,
       allowUnverifiedPtyStop,
       allowFailedArchiveHook,
-      skipArchive
+      skipArchive,
+      approvedArchiveHash
     }) => {
       invalidateRuntimeWorktreeCaches()
       return callRuntimeResult<RemoveWorktreeResult>(
@@ -164,6 +166,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
           // dropping this field here would leave paired clients permanently wedged.
           allowUnverifiedPtyStop,
           ...(allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
+          ...(approvedArchiveHash !== undefined ? { approvedArchiveHash } : {}),
           runHooks: skipArchive !== true
         },
         // Why: the host replies once Git has deleted the checkout, past the default 30 s budget.

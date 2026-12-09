@@ -103,6 +103,7 @@ export type WorktreeApi = {
     // may waive the proof that every PTY stopped.
     allowUnverifiedPtyStop?: boolean
     skipArchive?: boolean
+    approvedArchiveHash?: string
     // Why (#19334): distinct from `skipArchive` (never runs the hook) and never implied by
     // `force` — this waives a hook that ran and FAILED.
     allowFailedArchiveHook?: boolean
@@ -188,7 +189,11 @@ export type FolderWorkspacesApi = {
     > &
       WorktreeTagMutation
   }) => Promise<FolderWorkspace | null>
-  delete: (args: { folderWorkspaceId: string }) => Promise<boolean>
+  delete: (args: {
+    folderWorkspaceId: string
+    approvedArchiveHash?: string
+    includeArchiveResult?: boolean
+  }) => Promise<boolean | ({ deleted: boolean } & RemoveWorktreeResult)>
 }
 
 export type SparsePresetsApi = {

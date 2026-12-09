@@ -87,6 +87,13 @@ export class ProjectGroupPersistenceOperations {
     if (updates.color !== undefined) {
       group.color = typeof updates.color === 'string' ? updates.color : null
     }
+    if (updates.folderScripts !== undefined) {
+      if (updates.folderScripts) {
+        group.folderScripts = updates.folderScripts
+      } else {
+        delete group.folderScripts
+      }
+    }
     group.updatedAt = Date.now()
     this.scheduleSave()
     return group

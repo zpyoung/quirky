@@ -82,12 +82,24 @@ export function resolveArchiveHookWarningCopy(
 
 export function warnIfArchiveHookDidNotRun(
   removalResult: ArchiveRemovalResult | undefined,
-  forgetLocalOnly: boolean
+  forgetLocalOnly: boolean,
+  onReviewArchive?: () => void
 ): boolean {
   const copy = forgetLocalOnly ? null : resolveArchiveHookWarningCopy(removalResult)
   if (!copy) {
     return false
   }
-  toast.warning(copy.message, { description: copy.description, duration: 10_000 })
+  toast.warning(copy.message, {
+    description: copy.description,
+    duration: 10_000,
+    ...(removalResult?.archiveHookSkipped?.reason === 'skipped' && onReviewArchive
+      ? {
+          action: {
+            label: translate('sidebar.hookApproval.reviewArchive', 'Review archive script'),
+            onClick: onReviewArchive
+          }
+        }
+      : {})
+  })
   return true
 }
