@@ -26,7 +26,7 @@ import {
   suppressDevEducationForStore
 } from './dev-education-suppression'
 import {
-  applyBrowserSessionProxies,
+  awaitBrowserSessionProxies,
   setBrowserNetworkProxySettingsResolver
 } from '../browser/browser-session-proxy'
 import { installDocPreviewProtocolHandler } from '../browser/doc-preview-protocol'
@@ -206,7 +206,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   })
   try {
     // Why: awaited here so the first guest navigation cannot race the installer's fire-and-forget write.
-    await applyBrowserSessionProxies(browserSessionRegistry.listProfiles(), store.getSettings())
+    await awaitBrowserSessionProxies(browserSessionRegistry.listProfiles())
   } catch {
     console.warn('[proxy] Failed to apply network proxy settings to browser sessions')
   }
