@@ -1,4 +1,6 @@
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from './helpers/quirky-app'
@@ -46,7 +48,7 @@ test('runs an extension popup and panel only in the guest profile', async ({
             name: 'Quirky action fixture',
             version: '1.0',
             enabled: true,
-            permissions: [],
+            permissions: ['declarativeNetRequest'],
             hostPermissions: []
           }
         ]
@@ -59,9 +61,23 @@ test('runs an extension popup and panel only in the guest profile', async ({
         name: 'Quirky action fixture',
         version: '1.0',
         key: key.toString('base64'),
+        permissions: ['declarativeNetRequest'],
+        declarative_net_request: {
+          rule_resources: [{ id: 'fixture', path: 'rules.json', enabled: true }]
+        },
         action: { default_popup: 'popup.html' },
         side_panel: { default_path: 'panel.html' }
       })
+    ),
+    writeFile(
+      join(packageRoot, 'rules.json'),
+      JSON.stringify([
+        {
+          id: 1,
+          action: { type: 'block' },
+          condition: { urlFilter: '/extension-fixture-blocked|' }
+        }
+      ])
     ),
     writeFile(join(packageRoot, 'popup.html'), '<!doctype html><title>Fixture popup</title>Popup'),
     writeFile(join(packageRoot, 'panel.html'), '<!doctype html><title>Fixture panel</title>Panel')
@@ -138,4 +154,63 @@ test('runs an extension popup and panel only in the guest profile', async ({
   })
   await quirkyPage.getByRole('button', { name: 'Close extension' }).click()
   await expect.poll(() => loadedSurface('panel.html')).toBeNull()
+
+  const requests: string[] = []
+  const server = createServer((request, response) => {
+    requests.push(request.url ?? '')
+    if (request.url === '/') {
+      response.setHeader('Content-Type', 'text/html')
+      response.end(`<!doctype html><body><script>
+        Promise.allSettled([
+          fetch('/extension-fixture-allowed'),
+          fetch('/extension-fixture-blocked')
+        ]).then(results => {
+          document.body.dataset.fixture = results.map(({ status }) => status).join(',');
+        });
+      </script>`)
+    } else {
+      response.end('fixture')
+    }
+  })
+  server.listen(0, '127.0.0.1')
+  try {
+    await once(server, 'listening')
+    const address = server.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('Fixture HTTP server did not bind')
+    }
+    const url = `http://127.0.0.1:${address.port}/`
+    await electronApp.evaluate(
+      async ({ session, webContents }, { partition, url }) => {
+        const owner = session.fromPartition(partition)
+        const guest = webContents
+          .getAllWebContents()
+          .find((item) => item.getType() === 'webview' && item.session === owner)
+        if (!guest) {
+          throw new Error('Fixture browser tab did not attach')
+        }
+        await guest.loadURL(url)
+      },
+      { partition: profile.partition, url }
+    )
+    await expect
+      .poll(() =>
+        electronApp.evaluate(
+          ({ webContents }, target) =>
+            webContents
+              .getAllWebContents()
+              .find((item) => item.getURL() === target)
+              ?.executeJavaScript('document.body.dataset.fixture'),
+          url
+        )
+      )
+      .toBe('fulfilled,rejected')
+    expect(requests).toContain('/extension-fixture-allowed')
+    expect(requests).not.toContain('/extension-fixture-blocked')
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()))
+    })
+  }
 })

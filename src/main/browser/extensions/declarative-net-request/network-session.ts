@@ -1,5 +1,5 @@
 import type { Session } from 'electron'
-import { CHROME_WEB_STORE_ORIGIN } from '../../../../shared/browser-extensions'
+import { extensionObservableNetworkUrl } from '../api-runtime/extension-network-url'
 import { compileExtensionUrlPattern, type ExtensionUrlMatch } from '../api-runtime/chromium-pattern'
 import { DnrEngine, type DnrEvaluateOptions } from './engine'
 import { DnrFrameTracker } from './frame-tracker'
@@ -15,8 +15,6 @@ import type { DnrRequestInfo, DnrResponseHeaders } from './request-context'
 import { createDnrRequestState, type DnrRequestState } from './request-state'
 
 const MAX_PENDING_REQUESTS = 4096
-const NETWORK = /^(?:https?|wss?):\/\//i
-const STORE_OLD = 'https://chrome.google.com/webstore'
 const NETWORK_FILTER = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }
 
 type Request =
@@ -32,13 +30,6 @@ type ExtensionAccess = {
 type SessionNetwork = {
   webRequest: Pick<Session['webRequest'], 'onHeadersReceived' | 'onCompleted' | 'onErrorOccurred'>
   extensions: Pick<Session['extensions'], 'getExtension'>
-}
-function visibleNetworkUrl(url: string): boolean {
-  return (
-    NETWORK.test(url) &&
-    !url.startsWith(`${CHROME_WEB_STORE_ORIGIN}/`) &&
-    !url.startsWith(STORE_OLD)
-  )
 }
 
 function resourceType(type: Request['resourceType']): DnrRequestInfo['type'] {
@@ -64,11 +55,11 @@ function allowedNetworkAction(action: DnrRequestAction | undefined): Electron.Ca
     case 'collapse':
       return { cancel: true }
     case 'upgradeScheme':
-    case 'redirect':
+    case 'redirect': {
       // Electron's redirect hook does not enforce the extension-resource visibility grant.
-      return action.redirectUrl && visibleNetworkUrl(action.redirectUrl)
-        ? { redirectURL: action.redirectUrl }
-        : {}
+      const target = action.redirectUrl ? extensionObservableNetworkUrl(action.redirectUrl) : null
+      return target && !target.username && !target.password ? { redirectURL: target.href } : {}
+    }
     default:
       return {}
   }
@@ -208,7 +199,7 @@ export class ExtensionNetworkSession {
       id === undefined ||
       !this.isGuest(id) ||
       !this.listening ||
-      !visibleNetworkUrl(details.url)
+      !extensionObservableNetworkUrl(details.url)
     ) {
       return null
     }

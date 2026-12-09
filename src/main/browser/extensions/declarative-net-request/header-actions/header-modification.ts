@@ -89,7 +89,7 @@ export function applyDnrResponseHeaderActions(
   input: Readonly<Record<string, readonly string[]>>,
   actions: readonly DnrRequestAction[]
 ): DnrHeaderModificationResult<Record<string, string[]>> {
-  const headers: Record<string, string[]> = {}
+  const headers: Record<string, string[]> = Object.create(null)
   for (const [key, values] of Object.entries(input)) {
     headers[key] = [...values]
   }
