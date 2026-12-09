@@ -10,7 +10,7 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
-import { ArrowUp, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react-native'
+import { ArrowUp, ChevronLeft, ChevronRight, RefreshCw, X } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
 import { MobileBrowserAddressField } from './MobileBrowserAddressField'
 import { MobileBrowserKeyRow } from './MobileBrowserKeyRow'
@@ -58,6 +58,9 @@ type MobileBrowserPaneViewProps = {
   navigateToAddress: () => Promise<void>
   panResponder: PanResponderInstance
   pointerModifiers: BrowserPointerModifier[]
+  reconnectStream?: () => void
+  stopPage?: () => void
+  streamStopped: boolean
   reloadPage: () => void
   renderedFrameSource: { uri: string } | null
   selectBrowserViewMode: (mode: MobileBrowserViewMode) => void
@@ -104,6 +107,9 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     navigateToAddress,
     panResponder,
     pointerModifiers,
+    reconnectStream,
+    stopPage,
+    streamStopped,
     reloadPage,
     renderedFrameSource,
     selectBrowserViewMode,
@@ -138,10 +144,14 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
         </MobileBrowserToolbarIconButton>
         <MobileBrowserToolbarIconButton
           disabled={controlsDisabled}
-          label="Reload"
-          onPress={reloadPage}
+          label={stopPage ? 'Stop' : 'Reload'}
+          onPress={stopPage ?? reloadPage}
         >
-          <RefreshCw size={15} color={buttonColor(!controlsDisabled)} />
+          {stopPage ? (
+            <X size={15} color={buttonColor(!controlsDisabled)} />
+          ) : (
+            <RefreshCw size={15} color={buttonColor(!controlsDisabled)} />
+          )}
         </MobileBrowserToolbarIconButton>
         <MobileBrowserAddressField
           value={addressValue}
@@ -250,10 +260,21 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           </View>
         ) : null}
         {tab.loadError ? <MobileBrowserLoadFailure loadError={tab.loadError} /> : null}
-        {!renderedFrameSource || busy || error ? (
+        {streamStopped ? (
+          <View style={styles.overlay}>
+            <Text style={styles.errorText}>{error ?? 'Browser stream ended.'}</Text>
+            {reconnectStream ? (
+              <Pressable
+                accessibilityRole="button"
+                style={styles.dialogButton}
+                onPress={reconnectStream}
+              >
+                <Text style={styles.dialogButtonText}>Reconnect</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : !renderedFrameSource || busy || error ? (
           <View pointerEvents="none" style={styles.overlay}>
-            {/* Why: a stream can report ready and then deliver no frames, so key the
-                indicator off actually having pixels or it clears into a blank pane. */}
             {busy || (!renderedFrameSource && !error) ? (
               <ActivityIndicator size="small" color={colors.textSecondary} />
             ) : null}

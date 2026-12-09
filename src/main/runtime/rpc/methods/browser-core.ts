@@ -35,7 +35,7 @@ import {
 } from '../../../../shared/rpc-contract/browser-tab-create-params'
 import { BROWSER_TEXT_METHODS } from './browser-text-rpc-methods'
 import { BROWSER_PROFILE_METHODS } from './browser-profile-rpc-methods'
-import { CertificateProceed } from '../../../../shared/rpc-contract/browser-core-params'
+import { CertificateProceed, Reload } from '../../../../shared/rpc-contract/browser-core-params'
 import { isAgentRpcCaller } from '../rpc-caller-identity'
 
 export const BROWSER_CORE_METHODS = [
@@ -85,8 +85,14 @@ export const BROWSER_CORE_METHODS = [
   defineMethod({
     name: 'browser.reload',
     permission: 'workspace',
-    params: ExpectUrlBrowserTarget,
+    params: Reload,
     handler: async (params, { runtime }) => runtime.browserReload(params)
+  }),
+  defineMethod({
+    name: 'browser.stop',
+    permission: 'workspace',
+    params: BrowserTarget,
+    handler: async (params, { runtime }) => runtime.browserStop(params)
   }),
   defineMethod({
     name: 'browser.screenshot',

@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/protocol-version'
-import { BROWSER_GRAB_RUNTIME_CAPABILITY } from '../../../../../shared/browser-runtime-capabilities'
+import {
+  BROWSER_GRAB_RUNTIME_CAPABILITY,
+  BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY,
+  BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY
+} from '../../../../../shared/browser-runtime-capabilities'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
@@ -59,6 +63,18 @@ export function RemoteBrowserPagePane({
   onSetUrl: BrowserPageUrlSetter
 }): React.JSX.Element {
   const activeRuntimeEnvironmentId = runtimeEnvironmentId
+  const supportsLoadControls = useAppStore(
+    (state) =>
+      state.runtimeStatusByEnvironmentId
+        .get(runtimeEnvironmentId)
+        ?.status?.capabilities?.includes(BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY) ?? false
+  )
+  const supportsHistoryState = useAppStore(
+    (state) =>
+      state.runtimeStatusByEnvironmentId
+        .get(runtimeEnvironmentId)
+        ?.status?.capabilities?.includes(BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY) ?? false
+  )
   const addressBarInputRef = useRef<HTMLInputElement | null>(null)
   const imageRef = useRef<HTMLImageElement | null>(null)
   const remoteViewportRef = useRef<HTMLDivElement | null>(null)
@@ -244,6 +260,7 @@ export function RemoteBrowserPagePane({
   useRemoteBrowserPageChromeChords({
     chromeShortcutScope,
     workspaceId,
+    supportsHardReload: supportsLoadControls,
     runRemoteNavigation,
     setPaneNotice
   })
@@ -417,6 +434,12 @@ export function RemoteBrowserPagePane({
         loadFailed={browserTab.loadError !== null}
         pickerAvailable={pickerAvailable}
         annotateTools={annotateTools}
+        canGoBack={!supportsHistoryState || browserTab.canGoBack}
+        canGoForward={!supportsHistoryState || browserTab.canGoForward}
+        onStop={supportsLoadControls ? () => void runRemoteNavigation('browser.stop') : undefined}
+        onHardReload={
+          supportsLoadControls ? () => void runRemoteNavigation('browser.hardReload') : undefined
+        }
         onBack={() => void runRemoteNavigation('browser.back')}
         onForward={() => void runRemoteNavigation('browser.forward')}
         onReload={() => void runRemoteNavigation('browser.reload')}

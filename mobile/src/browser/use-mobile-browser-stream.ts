@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import { PixelRatio } from 'react-native'
 import type { RpcClient } from '../transport/rpc-client'
 import type { BrowserScreencastFrameMetadata } from '../transport/browser-screencast-protocol'
@@ -94,6 +101,9 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
   })
 
   const [frameUri, setFrameUri] = useState(initialFrameUri)
+  const [reconnectNonce, setReconnectNonce] = useState(0)
+  const [streamStopped, setStreamStopped] = useState(false)
+  const reconnectStream = useCallback(() => setReconnectNonce((nonce) => nonce + 1), [])
   const [framePacer] = useState(() =>
     createBrowserFramePacer({
       initialUri: initialFrameUri,
@@ -158,6 +168,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     }
     setDialog(null)
     setError(null)
+    setStreamStopped(false)
     if (
       !client ||
       !binaryScreencastGranted ||
@@ -190,6 +201,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
       busyRef.current = false
       setBusy(false)
       setError('Browser stream timed out.')
+      setStreamStopped(true)
     }, 15_000)
     const clearStartupTimer = (): void => {
       if (startupTimer) {
@@ -208,10 +220,18 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         if (streamGenerationRef.current !== generation) {
           return
         }
+        const event = payload as ScreencastEvent
+        if (event.type === 'end' || event.type === 'error') {
+          setStreamStopped(true)
+          setDialog(null)
+        } else if (event.type === 'ready') {
+          setStreamStopped(false)
+          setError(null)
+        }
         handleBrowserScreencastEvent({
           busyRef,
           clearStartupTimer,
-          event: payload as ScreencastEvent,
+          event,
           lastZoomResetUrlRef,
           resetBrowserZoomState,
           setAddressValue,
@@ -242,6 +262,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     client,
     foregroundVisit,
     framePacer,
+    reconnectNonce,
     resetBrowserZoomState,
     screencastSupported,
     streamRequest,
@@ -257,6 +278,8 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
     frameGeometry,
     frameLayers: framePacer.layers,
     pageParams,
+    reconnectStream,
+    streamStopped,
     renderedFrameSource,
     sendBrowserRequest
   }

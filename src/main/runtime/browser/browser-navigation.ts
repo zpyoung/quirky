@@ -18,7 +18,10 @@ export class RuntimeBrowserNavigation {
     >,
     private readonly targets: Pick<
       RuntimeBrowserCommandTargets,
-      'requireAgentBrowserBridge' | 'resolveBrowserCommandTarget' | 'notifyRendererNavigation'
+      | 'requireAgentBrowserBridge'
+      | 'resolveBrowserCommandTarget'
+      | 'notifyRendererNavigation'
+      | 'resolveBrowserPageWebContents'
     >
   ) {}
 
@@ -63,15 +66,29 @@ export class RuntimeBrowserNavigation {
     return result
   }
 
-  async browserReload(params: BrowserCommandTargetParams): Promise<BrowserReloadResult> {
+  async browserReload(
+    params: BrowserCommandTargetParams & { ignoreCache?: boolean }
+  ): Promise<BrowserReloadResult> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     const bridge = this.targets.requireAgentBrowserBridge()
-    const result = await bridge.reload(target.worktreeId, target.browserPageId)
+    const result = params.ignoreCache
+      ? await bridge.reload(target.worktreeId, target.browserPageId, true)
+      : await bridge.reload(target.worktreeId, target.browserPageId)
     const pageId = bridge.getActivePageId(target.worktreeId, target.browserPageId)
     if (pageId) {
       this.targets.notifyRendererNavigation(pageId, result.url, result.title)
     }
     return result
+  }
+
+  async browserStop(params: BrowserCommandTargetParams): Promise<{ stopped: true }> {
+    const target = await this.targets.resolveBrowserCommandTarget(params)
+    const { webContents } = this.targets.resolveBrowserPageWebContents(
+      target.worktreeId,
+      target.browserPageId
+    )
+    webContents.stop()
+    return { stopped: true }
   }
 
   async browserForward(params: BrowserCommandTargetParams): Promise<unknown> {

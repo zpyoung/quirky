@@ -234,7 +234,11 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
     })
   }
 
-  async reload(worktreeId?: string, browserPageId?: string): Promise<BrowserReloadResult> {
+  async reload(
+    worktreeId?: string,
+    browserPageId?: string,
+    ignoreCache = false
+  ): Promise<BrowserReloadResult> {
     // Why: reload can trigger an Electron process swap that destroys the session mid-command — reload via webContents directly instead.
     return this.enqueueInertAction(worktreeId, browserPageId, async (_sessionName, target) => {
       const wc = this.getWebContents(target.webContentsId)
@@ -247,35 +251,32 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
           'Nothing to reload: this page never finished loading. Navigate to its URL instead.'
         )
       }
-      wc.reload()
-      await new Promise<void>((resolve) => {
-        let settled = false
-        let fallbackTimer: ReturnType<typeof setTimeout> | null = null
-
-        const finish = (): void => {
-          if (settled) {
-            return
-          }
-          settled = true
-          wc.removeListener('did-finish-load', onFinish)
-          wc.removeListener('did-fail-load', onFail)
-          if (fallbackTimer) {
-            clearTimeout(fallbackTimer)
-            fallbackTimer = null
-          }
-          resolve()
+      const { promise: loaded, resolve } = Promise.withResolvers<void>()
+      const finish = (): void => {
+        clearTimeout(timer)
+        wc.removeListener('did-finish-load', finish)
+        wc.removeListener('did-fail-load', finish)
+        wc.removeListener('did-stop-loading', finish)
+        resolve()
+      }
+      const timer = setTimeout(finish, 10_000)
+      if (typeof timer.unref === 'function') {
+        timer.unref()
+      }
+      wc.on('did-finish-load', finish)
+      wc.on('did-fail-load', finish)
+      wc.on('did-stop-loading', finish)
+      try {
+        if (ignoreCache) {
+          wc.reloadIgnoringCache()
+        } else {
+          wc.reload()
         }
-        const onFinish = (): void => finish()
-        const onFail = (): void => finish()
-
-        wc.on('did-finish-load', onFinish)
-        wc.on('did-fail-load', onFail)
-        // Why: clear the fallback timer on load; otherwise each reload leaks the webContents + listeners until the 10s timeout.
-        fallbackTimer = setTimeout(finish, 10_000)
-        if (typeof fallbackTimer.unref === 'function') {
-          fallbackTimer.unref()
-        }
-      })
+      } catch (error) {
+        finish()
+        throw error
+      }
+      await loaded
       // did-fail-load also ends the wait; the page then shows an error document, not a reload.
       const loadError = this.browserManager.getBrowserPageLoadError(target.browserPageId)
       if (loadError) {

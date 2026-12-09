@@ -187,7 +187,7 @@ import {
   AvatarRulesParams,
   AvatarSetEnabledParams
 } from './avatar-params'
-import { CertificateProceed } from './browser-core-params'
+import { CertificateProceed, Reload } from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
 import {
   GrabAwait,
@@ -1065,7 +1065,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.profileDetectBrowsers': null,
   'browser.profileImportFromBrowser': ProfileImportFromBrowser,
   'browser.profileList': null,
-  'browser.reload': ExpectUrlBrowserTarget,
+  'browser.reload': Reload,
   'browser.screencast': Screencast,
   'browser.screencast.unsubscribe': ScreencastUnsubscribe,
   'browser.screenshot': Screenshot,
@@ -1079,6 +1079,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.setMedia': SetMedia,
   'browser.setOffline': SetOffline,
   'browser.snapshot': Snapshot,
+  'browser.stop': BrowserTarget,
   'browser.storage.local.clear': ExpectUrlBrowserTarget,
   'browser.storage.local.get': StorageKey,
   'browser.storage.local.set': StorageKeyValue,

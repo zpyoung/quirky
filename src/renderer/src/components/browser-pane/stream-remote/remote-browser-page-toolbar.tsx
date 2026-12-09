@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { useShortcutLabel } from '@/hooks/useShortcutLabel'
+import { BrowserReloadControl } from '../assemble-chrome/browser-reload-control'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -25,6 +28,10 @@ export function RemoteBrowserPageToolbar({
   loadFailed,
   pickerAvailable,
   annotateTools,
+  canGoBack,
+  canGoForward,
+  onStop,
+  onHardReload,
   onBack,
   onForward,
   onReload
@@ -43,17 +50,24 @@ export function RemoteBrowserPageToolbar({
   loadFailed: boolean
   pickerAvailable: boolean
   annotateTools: RemoteBrowserAnnotateTools
+  canGoBack: boolean
+  canGoForward: boolean
+  onStop?: () => void
+  onHardReload?: () => void
   onBack: () => void
   onForward: () => void
   onReload: () => void
 }): React.JSX.Element {
+  const [reloadMenuOpen, setReloadMenuOpen] = useState(false)
+  const reloadShortcut = useShortcutLabel('browser.reload')
+  const hardReloadShortcut = useShortcutLabel('browser.hardReload')
+  const reloadLabel = translate('auto.components.browser.pane.BrowserPane.0e080d820e', 'Reload')
+  const stop = loading ? onStop : undefined
   return (
     <BrowserNavigationControlRow
       controls={{
-        // Why: remote pages report no history depth, so the arrows stay live and a
-        // dead-end back/forward RPC is simply a no-op on the host.
-        canGoBack: true,
-        canGoForward: true,
+        canGoBack,
+        canGoForward,
         goBack: onBack,
         goForward: onForward,
         reload: onReload,
@@ -80,27 +94,37 @@ export function RemoteBrowserPageToolbar({
         />
       }
       reloadControl={
-        // Why: no ignore-cache RPC exists for remote pages, and this pane binds no reload chord, so there is
-        // nothing truthful to put in a menu or a shortcut hint here — tooltip only.
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7"
-              aria-label={translate(
-                'auto.components.browser.pane.BrowserPane.0e080d820e',
-                'Reload'
-              )}
-              onClick={onReload}
-            >
-              <RefreshCw className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={4}>
-            {translate('auto.components.browser.pane.BrowserPane.0e080d820e', 'Reload')}
-          </TooltipContent>
-        </Tooltip>
+        onHardReload ? (
+          <BrowserReloadControl
+            menuOpen={reloadMenuOpen}
+            onMenuOpenChange={setReloadMenuOpen}
+            label={stop ? translate('browser.remote.stopLoading', 'Stop loading') : reloadLabel}
+            showStop={Boolean(stop)}
+            showShortcutHint={!stop}
+            reloadShortcut={reloadShortcut}
+            hardReloadShortcut={hardReloadShortcut}
+            onPrimary={stop ?? onReload}
+            onReload={onReload}
+            onHardReload={onHardReload}
+          />
+        ) : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-7 w-7"
+                aria-label={reloadLabel}
+                onClick={onReload}
+              >
+                <RefreshCw className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {reloadLabel}
+            </TooltipContent>
+          </Tooltip>
+        )
       }
     >
       {pickerAvailable ? (

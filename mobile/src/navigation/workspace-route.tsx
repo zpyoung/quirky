@@ -47,7 +47,9 @@ export function WorkspaceRoute({ children }: { children: ReactNode }) {
     </WorkspaceExecutionHostContext.Provider>
   )
   return server ? (
-    <WorkspaceServerContext.Provider value={server}>
+    <WorkspaceServerContext.Provider
+      value={{ ...server, desktopCapabilities: desktopGates?.hostCapabilities }}
+    >
       <HostStatusGatesContext.Provider value={server.gates}>
         {screens}
       </HostStatusGatesContext.Provider>

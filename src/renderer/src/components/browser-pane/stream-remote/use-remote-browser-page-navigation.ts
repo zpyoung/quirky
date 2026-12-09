@@ -23,6 +23,14 @@ import type {
   RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
 
+type RemoteNavigationMethod =
+  | 'browser.goto'
+  | 'browser.back'
+  | 'browser.forward'
+  | 'browser.reload'
+  | 'browser.hardReload'
+  | 'browser.stop'
+
 export function useRemoteBrowserPageNavigation({
   browserTab,
   stagedPage,
@@ -57,15 +65,13 @@ export function useRemoteBrowserPageNavigation({
 }): {
   applyRemoteTabInfo: (tab: Pick<BrowserTabInfo, 'url' | 'title'>) => void
   scheduleRemoteTabInfoRefresh: (token: RemoteBrowserOperationToken, delayMs?: number) => void
-  runRemoteNavigation: (
-    method: 'browser.goto' | 'browser.back' | 'browser.forward' | 'browser.reload',
-    url?: string
-  ) => Promise<void>
+  runRemoteNavigation: (method: RemoteNavigationMethod, url?: string) => Promise<void>
   navigateToUrl: (url: string) => void
   submitAddressBar: () => void
 } {
   const addBrowserHistoryEntry = useAppStore((state) => state.addBrowserHistoryEntry)
   const lastFiledHistoryRef = useRef<{ url: string; title: string } | null>(null)
+  const navigationSequenceRef = useRef(0)
 
   const applyRemoteTabInfo = useCallback(
     (tab: Pick<BrowserTabInfo, 'url' | 'title'>): void => {
@@ -101,10 +107,7 @@ export function useRemoteBrowserPageNavigation({
   )
 
   const runRemoteNavigation = useCallback(
-    async (
-      method: 'browser.goto' | 'browser.back' | 'browser.forward' | 'browser.reload',
-      url?: string
-    ) => {
+    async (method: RemoteNavigationMethod, url?: string) => {
       const target = runtimeTarget()
       if (!target) {
         return
@@ -124,31 +127,50 @@ export function useRemoteBrowserPageNavigation({
       if (!operationToken) {
         return
       }
+      const sequence = ++navigationSequenceRef.current
       const pageId = await lifecycle.session.ensureRemotePage(operationToken)
       if (!pageId) {
         return
       }
       const pageToken = { ...operationToken, remotePageId: pageId }
-      if (!isCurrentRemoteOperationToken(pageToken)) {
+      const isCurrent = () =>
+        sequence === navigationSequenceRef.current && isCurrentRemoteOperationToken(pageToken)
+      if (!isCurrent()) {
         return
       }
-      setPaneBusy(true)
+      const stopping = method === 'browser.stop'
+      if (!stopping) {
+        setPaneBusy(true)
+        onUpdatePageState(browserTab.id, { loading: true })
+      }
       setPaneNotice(null)
-      // Why: a standing failure (and its auto-retry) stays up until a load succeeds or fails anew.
-      onUpdatePageState(browserTab.id, { loading: true })
       try {
-        const params =
-          method === 'browser.goto'
-            ? { worktree: runtimeWorktree, page: pageId, url: url ?? 'about:blank' }
-            : { worktree: runtimeWorktree, page: pageId }
+        const params = { worktree: runtimeWorktree, page: pageId }
+        const options = { timeoutMs: 30_000, suppressFeatureInteraction: true }
+        if (stopping) {
+          await callRuntimeRpc(target, 'browser.stop', params, options)
+          if (isCurrent()) {
+            onUpdatePageState(browserTab.id, { loading: false })
+          }
+          return
+        }
         const result = await callRuntimeRpc<
           BrowserGotoResult | BrowserBackResult | BrowserReloadResult
-        >(target, method, params, { timeoutMs: 30_000, suppressFeatureInteraction: true })
-        if (isCurrentRemoteOperationToken(pageToken)) {
+        >(
+          target,
+          method === 'browser.hardReload' ? 'browser.reload' : method,
+          method === 'browser.goto'
+            ? { ...params, url: url ?? 'about:blank' }
+            : method === 'browser.hardReload'
+              ? { ...params, ignoreCache: true }
+              : params,
+          options
+        )
+        if (isCurrent()) {
           applyRemoteTabInfo(result)
         }
       } catch (error) {
-        if (!isCurrentRemoteOperationToken(pageToken)) {
+        if (!isCurrent()) {
           return
         }
         if (isRemoteBrowserPageMissingError(error)) {
@@ -157,6 +179,9 @@ export function useRemoteBrowserPageNavigation({
         }
         const message = error instanceof Error ? error.message : 'Remote browser command failed.'
         setPaneNotice({ kind: 'consequence', text: message })
+        if (stopping) {
+          return
+        }
         // Why: goto results carry no load error, but the rejection keeps Electron's "ERR_NAME (-code)" text.
         const netError = /\b(ERR_[A-Z_]+) \((-\d+)\)/.exec(message)
         onUpdatePageState(browserTab.id, {
@@ -169,7 +194,7 @@ export function useRemoteBrowserPageNavigation({
           }
         })
       } finally {
-        if (isCurrentRemoteOperationToken(pageToken)) {
+        if (isCurrent()) {
           setPaneBusy(false)
         }
       }

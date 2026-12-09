@@ -24,13 +24,15 @@ const FIND_UNAVAILABLE_NOTICE_MS = 4000
 export function useRemoteBrowserPageChromeChords({
   chromeShortcutScope,
   workspaceId,
+  supportsHardReload,
   runRemoteNavigation,
   setPaneNotice
 }: {
   chromeShortcutScope: BrowserChromeShortcutScope
   workspaceId: string
+  supportsHardReload: boolean
   runRemoteNavigation: (
-    method: 'browser.reload' | 'browser.back' | 'browser.forward'
+    method: 'browser.reload' | 'browser.hardReload' | 'browser.back' | 'browser.forward'
   ) => Promise<void> | void
   setPaneNotice: Dispatch<SetStateAction<RemoteBrowserPaneNotice | null>>
 }): void {
@@ -118,9 +120,9 @@ export function useRemoteBrowserPageChromeChords({
       }
       event.preventDefault()
       event.stopImmediatePropagation()
-      // Why: the runtime exposes one reload; a hard reload would need a wire change, so both
-      // chords land on it rather than one of them silently doing nothing.
-      void runRemoteNavigation('browser.reload')
+      void runRemoteNavigation(
+        isHardReload && supportsHardReload ? 'browser.hardReload' : 'browser.reload'
+      )
     }
     addAppKeyListener('keydown', handleKeyDown)
     return () => {
@@ -130,5 +132,12 @@ export function useRemoteBrowserPageChromeChords({
         findNoticeTimerRef.current = null
       }
     }
-  }, [chromeShortcutScope, keybindings, runRemoteNavigation, setPaneNotice, workspaceId])
+  }, [
+    chromeShortcutScope,
+    keybindings,
+    runRemoteNavigation,
+    setPaneNotice,
+    supportsHardReload,
+    workspaceId
+  ])
 }

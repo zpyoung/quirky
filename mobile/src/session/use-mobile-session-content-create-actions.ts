@@ -3,7 +3,8 @@ import { captureMobileFileMutationOwnership } from '../files/mobile-file-mutatio
 import {
   browserGoBack,
   browserGoForward,
-  browserReload
+  browserReload,
+  browserStop
 } from '../browser/mobile-browser-command-operations'
 import { sourceFileOpenRun } from '../source-control/mobile-source-file-open-operations'
 import {
@@ -20,7 +21,8 @@ import type { MobileSessionTerminalCreateActionsModel } from './use-mobile-sessi
 const BROWSER_NAVIGATION_COMMANDS = {
   'browser.back': browserGoBack,
   'browser.forward': browserGoForward,
-  'browser.reload': browserReload
+  'browser.reload': browserReload,
+  'browser.stop': browserStop
 } as const
 
 export function useMobileSessionContentCreateActions(
@@ -150,12 +152,14 @@ export function useMobileSessionContentCreateActions(
       return
     }
     try {
-      const command = BROWSER_NAVIGATION_COMMANDS[method]
+      const command =
+        BROWSER_NAVIGATION_COMMANDS[method === 'browser.hardReload' ? 'browser.reload' : method]
       const response = await command.request(
         client,
         {
           worktree: `id:${worktreeId}`,
-          page: tab.browserPageId
+          page: tab.browserPageId,
+          ...(method === 'browser.hardReload' ? { ignoreCache: true } : {})
         },
         { timeoutMs: 15_000 }
       )

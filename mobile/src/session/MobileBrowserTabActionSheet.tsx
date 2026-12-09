@@ -1,15 +1,25 @@
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react-native'
+import { ChevronLeft, ChevronRight, Copy, ExternalLink, RefreshCw, X } from 'lucide-react-native'
+import { useClipboardWriter } from '../platform/clipboard'
+import { openExternalLink } from '../platform/external-link'
+import { redactKagiSessionToken } from '../../../src/shared/browser-url'
 import type { MobileSessionTab } from './mobile-session-route-types'
 import { ActionSheetModal, type ActionSheetAction } from '../components/ActionSheetModal'
 import { getMobileSessionTabTitle } from './mobile-terminal-tab-agent'
 
 type BrowserTab = Extract<MobileSessionTab, { type: 'browser' }>
-export type MobileBrowserNavigationMethod = 'browser.back' | 'browser.forward' | 'browser.reload'
+export type MobileBrowserNavigationMethod =
+  | 'browser.back'
+  | 'browser.forward'
+  | 'browser.reload'
+  | 'browser.hardReload'
+  | 'browser.stop'
 
 /** Keeps browser-tab navigation actions out of the session route while preserving
  *  the target captured at the moment each drawer action is pressed. */
 export function MobileBrowserTabActionSheet(props: {
   target: BrowserTab | null
+  loadControlsSupported?: boolean
+  onToast?: (message: string, durationMs?: number) => void
   onClose: () => void
   onNavigate: (target: BrowserTab, method: MobileBrowserNavigationMethod) => void
   onCloseTab: (target: BrowserTab) => void
@@ -17,7 +27,17 @@ export function MobileBrowserTabActionSheet(props: {
    *  bulk-close builder can resolve the anchor itself. */
   bulkCloseActions?: (anchorTabId: string | undefined, dismiss: () => void) => ActionSheetAction[]
 }): React.JSX.Element {
-  const { target, onClose, onNavigate, onCloseTab, bulkCloseActions } = props
+  const {
+    target,
+    onClose,
+    onNavigate,
+    onCloseTab,
+    bulkCloseActions,
+    loadControlsSupported,
+    onToast
+  } = props
+  const clipboard = useClipboardWriter()
+  const url = target && /^https?:\/\//i.test(target.url) ? redactKagiSessionToken(target.url) : null
   return (
     <ActionSheetModal
       visible={target != null}
@@ -64,6 +84,33 @@ export function MobileBrowserTabActionSheet(props: {
             }
           }
         },
+        ...(target && loadControlsSupported
+          ? [
+              ...(target.loading
+                ? [{ label: 'Stop', icon: X, onPress: () => onNavigate(target, 'browser.stop') }]
+                : []),
+              {
+                label: 'Hard reload',
+                icon: RefreshCw,
+                onPress: () => onNavigate(target, 'browser.hardReload')
+              }
+            ]
+          : []),
+        ...(url
+          ? [
+              {
+                label: 'Copy link',
+                icon: Copy,
+                onPress: () => {
+                  void clipboard.writeText(url).then(
+                    () => onToast?.('Link copied'),
+                    () => onToast?.('Could not copy the link')
+                  )
+                }
+              },
+              { label: 'Open in browser', icon: ExternalLink, onPress: () => openExternalLink(url) }
+            ]
+          : []),
         {
           label: 'Close',
           destructive: true,

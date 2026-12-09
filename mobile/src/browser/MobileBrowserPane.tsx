@@ -23,7 +23,8 @@ import {
   browserGoBack,
   browserGoForward,
   browserNavigate,
-  browserReload
+  browserReload,
+  browserStop
 } from './mobile-browser-command-operations'
 import { resolveMobileBrowserAddressSync } from './mobile-browser-address-sync'
 import { MobileBrowserPaneView } from './MobileBrowserPaneView'
@@ -50,6 +51,7 @@ type MobileBrowserPaneProps = {
   worktreeId: string
   tab: MobileBrowserTab
   screencastSupported: boolean | null
+  loadControlsSupported?: boolean
   keyboardLift: number
   bottomInset: number
   onToast: (message: string, durationMs?: number) => void
@@ -69,6 +71,7 @@ export function MobileBrowserPane({
   worktreeId,
   tab,
   screencastSupported,
+  loadControlsSupported = false,
   keyboardLift,
   bottomInset,
   onToast
@@ -191,33 +194,40 @@ export function MobileBrowserPane({
 
   const binaryScreencastGranted = useBrowserBinaryScreencastGrant()
 
-  const { frameGeometry, frameLayers, pageParams, renderedFrameSource, sendBrowserRequest } =
-    useMobileBrowserStream({
-      binaryScreencastGranted,
-      browserViewMode,
-      busyRef,
-      cacheKey,
-      client,
-      frameMetadata,
-      frameMetadataRef,
-      foregroundVisit,
-      initialFrameUri: cachedInitialFrame?.uri ?? null,
-      lastStreamCacheKeyRef,
-      lastZoomResetUrlRef,
-      layout,
-      resetBrowserZoomState,
-      screencastSupported,
-      setAddressValue,
-      setBusy,
-      setDialog,
-      setError,
-      setFrameMetadata,
-      setZoom,
-      streamGenerationRef,
-      tab,
-      worktreeId,
-      zoomRef
-    })
+  const {
+    frameGeometry,
+    frameLayers,
+    pageParams,
+    reconnectStream,
+    renderedFrameSource,
+    sendBrowserRequest,
+    streamStopped
+  } = useMobileBrowserStream({
+    binaryScreencastGranted,
+    browserViewMode,
+    busyRef,
+    cacheKey,
+    client,
+    frameMetadata,
+    frameMetadataRef,
+    foregroundVisit,
+    initialFrameUri: cachedInitialFrame?.uri ?? null,
+    lastStreamCacheKeyRef,
+    lastZoomResetUrlRef,
+    layout,
+    resetBrowserZoomState,
+    screencastSupported,
+    setAddressValue,
+    setBusy,
+    setDialog,
+    setError,
+    setFrameMetadata,
+    setZoom,
+    streamGenerationRef,
+    tab,
+    worktreeId,
+    zoomRef
+  })
 
   const navigateToAddress = useCallback(async () => {
     const url = normalizeBrowserUrl(addressValue)
@@ -242,7 +252,7 @@ export function MobileBrowserPane({
       clearLongPressTimer,
       client,
       dialogRef,
-      frameGeometry,
+      frameGeometry: streamStopped ? null : frameGeometry,
       frameMetadataRef,
       keyboardValue,
       layoutRef,
@@ -264,6 +274,11 @@ export function MobileBrowserPane({
     })
 
   const controlsDisabled = !client || !tab.browserPageId || screencastSupported !== true
+  const stopPage = useCallback(() => {
+    void sendBrowserRequest(async (rpc, page, options) =>
+      browserStop.interpret(await browserStop.request(rpc, page, options))
+    )
+  }, [sendBrowserRequest])
   const goBack = useCallback(() => {
     if (controlsDisabled || !tab.canGoBack) {
       return
@@ -328,6 +343,9 @@ export function MobileBrowserPane({
       navigateToAddress={navigateToAddress}
       panResponder={panResponder}
       pointerModifiers={pointerModifiers}
+      reconnectStream={controlsDisabled ? undefined : reconnectStream}
+      stopPage={loadControlsSupported && tab.loading ? stopPage : undefined}
+      streamStopped={streamStopped}
       reloadPage={reloadPage}
       renderedFrameSource={renderedFrameSource}
       selectBrowserViewMode={selectBrowserViewMode}

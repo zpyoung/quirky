@@ -42,6 +42,7 @@ export function MobileSessionActiveContent({
     toastMessage,
     handleTerminalTap,
     browserScreencastSupported,
+    browserLoadControlsSupported,
     showToast,
     nativeChatSendError,
     nativeChatOverlayInputLockReason,
@@ -198,6 +199,7 @@ export function MobileSessionActiveContent({
         worktreeId={worktreeId}
         tab={activeBrowserTab}
         screencastSupported={browserScreencastSupported}
+        loadControlsSupported={browserLoadControlsSupported}
         keyboardLift={keyboardLift}
         bottomInset={insets.bottom}
         onToast={showToast}

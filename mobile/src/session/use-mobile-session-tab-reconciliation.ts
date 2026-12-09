@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useMemo, useState } from 'react'
+import { useContext, useEffect, useRef, useCallback, useMemo, useState } from 'react'
 import { startRuntimeCapabilityProbe } from '../transport/runtime-capability-probe'
 import {
   supportsMobileQuickCommands,
@@ -6,6 +6,11 @@ import {
 } from '../terminal/quick-commands'
 import { MOBILE_AI_VAULT_CAPABILITY } from '../agent-history/agent-history-capability'
 import { TERMINAL_QUERY_REPLY_INPUT_RUNTIME_CAPABILITY } from '../../../src/shared/protocol-version'
+import {
+  BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
+  BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY
+} from '../../../src/shared/browser-runtime-capabilities'
+import { WorkspaceServerContext } from '../transport/use-workspace-client'
 import { structuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import { runAcceptedMobileSessionTabsEffects } from './mobile-session-tabs-accepted-effects'
 import type { SessionTabsStreamSource } from './mobile-session-tabs-stream-health'
@@ -34,6 +39,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     pendingBrowserFocusPageIdRef,
     switchSessionTabRef,
     setBrowserScreencastSupported,
+    setBrowserLoadControlsSupported,
     setAgentSessionHistorySupported,
     setAgentSessionHostSupport,
     setQuickCommandsSupported,
@@ -149,8 +155,13 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
   }, [connState])
 
   const hostQueryReplyInputSupportedRef = useRef(false)
+  const workspaceServer = useContext(WorkspaceServerContext)
+  const relaysBrowserLoadControls =
+    workspaceServer === undefined ||
+    workspaceServer.desktopCapabilities?.includes(BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY) === true
 
   useEffect(() => {
+    setBrowserLoadControlsSupported(false)
     if (!client || connState !== 'connected') {
       setBrowserScreencastSupported(null)
       setAgentSessionHistorySupported(null)
@@ -174,6 +185,10 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     // status.get without changing connState, which used to latch these hidden.
     return startRuntimeCapabilityProbe(client, (capabilities) => {
       setBrowserScreencastSupported(capabilities.includes('browser.screencast.v1'))
+      setBrowserLoadControlsSupported(
+        relaysBrowserLoadControls &&
+          capabilities.includes(BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY)
+      )
       setAgentSessionHistorySupported(capabilities.includes(MOBILE_AI_VAULT_CAPABILITY))
       setAgentSessionHostSupport(structuredAgentSessionHostSupport(capabilities))
       setQuickCommandsSupported(supportsMobileQuickCommands(capabilities))
@@ -184,7 +199,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
         TERMINAL_QUERY_REPLY_INPUT_RUNTIME_CAPABILITY
       )
     })
-  }, [client, connState])
+  }, [client, connState, relaysBrowserLoadControls])
   return {
     consumeAcceptedSessionTabs,
     hasSessionTabsRecoveryNeed,
