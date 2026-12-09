@@ -439,7 +439,7 @@ describe('partition permission policy', () => {
     const install = await loadInstaller()
     const { installBrowserRoutePartitionPolicies } =
       await import('./browser-session-route-policies')
-    const routed = `persist:orca-browser-v1-${'a'.repeat(64)}`
+    const routed = `persist:quirky-browser-v1-${'a'.repeat(64)}`
     install(profileFor('persist:browsing-5'))
     void installBrowserRoutePartitionPolicies(profileFor('persist:browsing-5'), routed)
     const decide = (partition: string) => {
@@ -487,7 +487,7 @@ describe('partition permission policy', () => {
   it('refuses a blocklisted system folder at once instead of leaving the page waiting', async () => {
     const install = await loadInstaller()
     install(profileFor('persist:browsing-6'))
-    install(profileFor('orca-doc-preview'), { permissions: 'deny' })
+    install(profileFor('quirky-doc-preview'), { permissions: 'deny' })
     const answer = (partition: string) => {
       const sess = sessionsByPartition.get(partition)
       const listener = sess?.on.mock.calls.find(
@@ -507,7 +507,7 @@ describe('partition permission policy', () => {
       return actions
     }
 
-    expect(answer('orca-doc-preview')).toEqual(['deny'])
+    expect(answer('quirky-doc-preview')).toEqual(['deny'])
     expect(mocks.notifyPermissionDenied).not.toHaveBeenCalled()
     expect(answer('persist:browsing-6')).toEqual(['deny'])
     expect(mocks.notifyPermissionDenied).toHaveBeenCalledWith({
