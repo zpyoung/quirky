@@ -185,7 +185,8 @@ export async function resolveSshHostTargetId(
   // A bare name was also tried as this machine and as a paired server, so say "host".
   bareName = false
 ): Promise<string> {
-  const { targets, legacy } = await readSshTargetSummaries(client)
+  // strict listing: an unreachable host must not read as "no such target"
+  const { targets, legacy } = await fetchSshTargetSummaries<SshTargetSummary>(client)
   const matched = findSshTargetByName(targets, targetId)
   if (matched) {
     return matched.id

@@ -9,6 +9,7 @@ import {
   resolveSshHostTargetId
 } from './host-selector-alternatives'
 import type { RuntimeClient } from './runtime-client'
+import { RuntimeClientError } from './runtime/types'
 
 const SSH_TARGETS = [{ id: 'ssh-1755000000000-a1b2c3', label: 'openclaw' }]
 const ENVIRONMENTS = [{ id: '03ef704c-b180-4b10-998d-e28fbd5de9a3', name: 'awin' }]
@@ -194,6 +195,21 @@ describe('ambiguous names never resolve silently', () => {
           expect.stringContaining('ssh-2-b')
         ])
       }
+    })
+  })
+})
+
+describe('resolveSshHostTargetId with an unreachable host', () => {
+  it('reports the connection failure instead of an unknown SSH target', async () => {
+    const client = {
+      call: vi.fn(async () => {
+        throw new RuntimeClientError('runtime_unavailable', 'Could not reach the Quirky runtime.')
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolver only calls client.call.
+    } as unknown as RuntimeClient
+
+    await expect(resolveSshHostTargetId(client, 'box', async () => [])).rejects.toMatchObject({
+      code: 'runtime_unavailable'
     })
   })
 })
