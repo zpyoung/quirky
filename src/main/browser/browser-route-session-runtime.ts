@@ -57,8 +57,12 @@ export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
       throw new Error('browser_route_partition_profile_unavailable')
     }
     if (!profileMetadata && profile.id === 'default') {
-      bindBrowserExtensionRoutePartition(partition, profile.id, () =>
-        browserRouteSessionRegistry.isAllowedPartition(partition)
+      bindBrowserExtensionRoutePartition(
+        partition,
+        profile.id,
+        () =>
+          browserRouteSessionRegistry.isAllowedPartition(partition) &&
+          browserSessionRegistry.getProfile(profile.id)?.partition === profile.partition
       )
     }
     // Why: its profile ids collide with this computer's, and settings here cannot list them.

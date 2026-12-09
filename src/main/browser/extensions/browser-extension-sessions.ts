@@ -20,7 +20,7 @@ type BrowserExtensionSessionOwner = {
   preparing: boolean
 }
 const sessionOwners = new WeakMap<Session, BrowserExtensionSessionOwner>()
-const routes = new Map<string, { profile: BrowserSessionProfile; admitted: () => boolean }>()
+const routes = new Map<string, { profileId: string; admitted: () => boolean }>()
 
 function extensionRoot(partition: string): string {
   const key = createHash('sha256').update(partition).digest('hex')
@@ -63,9 +63,8 @@ export function bindBrowserExtensionRoutePartition(
   profileId: string,
   admitted: () => boolean
 ): void {
-  const profile = browserSessionRegistry.getProfile(profileId)
-  if (profile && isBrowserRoutePartition(partition)) {
-    routes.set(partition, { profile, admitted })
+  if (isBrowserRoutePartition(partition)) {
+    routes.set(partition, { profileId, admitted })
   }
 }
 
@@ -80,9 +79,9 @@ export function unbindBrowserExtensionRoutePartition(partition: string): void {
 
 export async function prepareBrowserExtensionPartition(partition: string): Promise<void> {
   const route = routes.get(partition)
-  const profile =
-    route?.profile ??
-    browserSessionRegistry.listProfiles().find((entry) => entry.partition === partition)
+  const profile = route
+    ? browserSessionRegistry.getProfile(route.profileId)
+    : browserSessionRegistry.listProfiles().find((entry) => entry.partition === partition)
   const isCurrent = (): boolean =>
     Boolean(
       profile &&
