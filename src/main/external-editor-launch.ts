@@ -3,7 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@quirky/process-host'
 import { existsSync } from 'node:fs'
 import { posix } from 'node:path'
-import { isVsCodeLauncherExecutable } from '../shared/vscode-remote-ssh-launcher'
+import { isVsCodeLauncherExecutable } from '../shared/remote-ssh-editor-launcher'
 import { resolveCliCommand } from './codex-cli/command'
 import {
   getLauncherBaseName,
@@ -98,34 +98,18 @@ export function resolveExternalEditorLaunchSpec(
   return buildExecutableLaunchSpec(resolveCliCommand(trimmed, { platform }), pathValue)
 }
 
-export function resolveVsCodeRemoteSshLaunchSpec(
+/** The executable a remote launch would spawn; null for compound shell commands, which carry no single launcher. */
+export function resolveExternalEditorExecutable(
   command: string | undefined,
-  pathValue: string,
-  authority: string,
   options: { platform?: NodeJS.Platform; fileExists?: (path: string) => boolean } = {}
-): ExternalEditorLaunchSpec | null {
+): string | null {
   const platform = options.platform ?? process.platform
   const fileExists = options.fileExists ?? existsSync
   const trimmed = command?.trim() || EXTERNAL_EDITOR_CLI_COMMAND
-
-  let editorCommand: string
   if (isDirectExecutablePath(trimmed, fileExists)) {
-    editorCommand = stripMatchingQuotes(trimmed)
-  } else {
-    if (isCompoundShellCommand(trimmed)) {
-      return null
-    }
-    editorCommand = resolveCliCommand(trimmed, { platform })
+    return stripMatchingQuotes(trimmed)
   }
-
-  if (!isVsCodeLauncherExecutable(editorCommand)) {
-    return null
-  }
-  return {
-    kind: 'executable',
-    spawnCmd: editorCommand,
-    spawnArgs: ['--remote', `ssh-remote+${authority}`, pathValue]
-  }
+  return isCompoundShellCommand(trimmed) ? null : resolveCliCommand(trimmed, { platform })
 }
 
 function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): ChildProcess {
