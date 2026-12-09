@@ -136,14 +136,12 @@ describe('agent TypeScript LSP diagnostics bridge', () => {
     expect(received).toEqual([{ id: 1, text: 'héllo' }, { id: 2 }])
   })
 
-  it('is the server every committed agent config launches', () => {
+  it('is the server the opt-in Claude Code plugin launches', () => {
     const plugin = JSON.parse(
       readFileSync(join(repoRoot, 'config/agent-plugins/quirky-typescript/.lsp.json'), 'utf8')
     )
-    const opencode = JSON.parse(readFileSync(join(repoRoot, 'opencode.json'), 'utf8'))
     const script = 'config/scripts/agent-typescript-lsp.mjs'
     expect(existsSync(join(repoRoot, script))).toBe(true)
     expect(plugin['quirky-typescript'].args).toEqual([`\${CLAUDE_PROJECT_DIR}/${script}`])
-    expect(opencode.lsp['quirky-typescript'].command).toEqual(['node', script])
   })
 })

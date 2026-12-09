@@ -22,9 +22,5 @@
         "path": "./config/agent-plugins"
       }
     }
-  },
-  "enabledPlugins": {
-    "quirky-typescript@quirky-agent-plugins": true,
-    "typescript-lsp@claude-plugins-official": false
   }
 }

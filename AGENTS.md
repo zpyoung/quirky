@@ -2,7 +2,7 @@
 
 - **Format**: `pnpm exec oxfmt <files>` (in `mobile/`: `cd mobile && pnpm exec oxfmt <files>`), then commit with `git commit --no-verify`, because the pre-commit hook runs oxlint
 - **Checks**: tests, typechecks, lint, builds and app launches run on GitHub Actions, never on this Mac; see [Checks Run on GitHub Actions](#checks-run-on-github-actions)
-- **Type feedback**: the repo-local TypeScript language server; see [Type Feedback Without tsc](#type-feedback-without-tsc)
+- **Type feedback**: CI by default, or the opt-in repo-local TypeScript language server; see [Type Feedback Without tsc](#type-feedback-without-tsc)
 
 # Design System
 
@@ -86,11 +86,22 @@ Batch your changes so each push is worth a CI run. The `typecheck` job in
 
 ## Type Feedback Without tsc
 
-Claude Code and opencode sessions in this repo get a resident TypeScript language server from the
-repo-local `quirky-typescript` plugin, which runs this repo's own TypeScript 7 server
-(`config/scripts/agent-typescript-lsp.mjs`). Its diagnostics arrive after each edit; use the LSP tool
-for hover, definitions and references. `tsc --noEmit <file>` is not a substitute, because it drops the
+Type errors come from CI by default. `tsc --noEmit <file>` is not a substitute, because it drops the
 project's `paths` aliases and JSX settings and reports errors that do not exist.
+
+For type feedback while you edit, opt in to the repo-local `quirky-typescript` language server
+(`config/scripts/agent-typescript-lsp.mjs`, this repo's own TypeScript 7 server). It's off by default
+because each session holds about 1.3 GB while it runs. To turn it on for Claude Code on one machine,
+add this to `.claude/settings.local.json`:
+
+```json
+{ "enabledPlugins": { "quirky-typescript@quirky-agent-plugins": true } }
+```
+
+Diagnostics then arrive after each edit, and the LSP tool answers hover, definitions and references.
+For opencode, add an `lsp` entry named `quirky-typescript` that runs
+`node config/scripts/agent-typescript-lsp.mjs` for `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`,
+`.mjs` and `.cjs` files to an opencode config you load for this repo.
 
 # Typed Observations: Quirky Issues
 

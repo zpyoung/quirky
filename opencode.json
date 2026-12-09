@@ -13,14 +13,5 @@
       "*": "ask"
     },
     "doom_loop": "ask"
-  },
-  "lsp": {
-    "typescript": {
-      "disabled": true
-    },
-    "quirky-typescript": {
-      "command": ["node", "config/scripts/agent-typescript-lsp.mjs"],
-      "extensions": [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]
-    }
   }
 }
