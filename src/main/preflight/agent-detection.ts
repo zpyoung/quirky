@@ -9,6 +9,8 @@ import type {
   PathSource,
   ShellHydrationFailureReason
 } from '../../shared/shell-path-hydration-types'
+import { buildLocalPreflightEnv } from '../ipc/preflight-local-env'
+import { withConfiguredProxyEnv } from '../network/configured-proxy-child-env'
 import { hydrateShellPath, mergePathSegments } from '../startup/hydrate-shell-path'
 import { _resetKnownHostsCache } from '../gitlab/gl-utils'
 import type { PreflightRuntimeContext } from '../ipc/preflight-runtime-target'
@@ -163,7 +165,10 @@ async function isGhAuthenticated(probe: CommandRuntime): Promise<boolean> {
 // status to stderr in some versions and stdout in others; check both.
 async function isGlabAuthenticated(probe: CommandRuntime): Promise<boolean> {
   try {
-    await execLocalPreflightCommandOrThrow(probe.binary ?? 'glab', ['auth', 'status'])
+    await execLocalPreflightCommandOrThrow(probe.binary ?? 'glab', ['auth', 'status'], {
+      // `auth status` calls the GitLab API, so it needs the Settings proxy too.
+      env: withConfiguredProxyEnv(buildLocalPreflightEnv())
+    })
     return true
   } catch (error) {
     const stdout = (error as { stdout?: string }).stdout ?? ''
