@@ -104,6 +104,7 @@ import type { FileUploadSession } from '../../providers/filesystem-provider-cont
 import { openSshSessionChannelWithRetry, waitForSshChannelOpen } from '../ssh-channel-open'
 import { tagSftpHandshakeCorruption } from '../sftp-handshake-corruption'
 import { withTimeout } from '../../../shared/promise-timeout-fallback'
+import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '../../../shared/ssh-network-failure-vocabulary'
 import { isSshUserDisconnected } from '../ssh-user-disconnect'
 
 /** The sign-in a connection holds in memory, handed to the connection that replaces it. */
@@ -1272,7 +1273,7 @@ export class SshConnection {
       const rearmStartupTimer = (timeoutMs: number): void => {
         clearStartupTimer()
         startupTimer = setTimeout(() => {
-          const error = new Error('Timed out while waiting for SSH authentication')
+          const error = new Error(SSH2_STARTUP_TIMEOUT_MESSAGE)
           Object.assign(error, { level: 'client-timeout' })
           onStartupError(error)
         }, timeoutMs)
