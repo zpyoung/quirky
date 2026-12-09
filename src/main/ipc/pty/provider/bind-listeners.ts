@@ -15,6 +15,7 @@ import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-swi
 import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
 import { markPtyEscapeBoundaryUnknown } from '../delivery/pty-escape-boundary'
 import { discardPendingPtyDataAcrossGap } from '../delivery/accept'
+import { releaseWithheldHiddenDropMarker } from '../../pty-hidden-delivery-gate'
 import type { PtyIpcSession } from '../session'
 import { publishPtyEndpointLoss } from '../../../runtime/terminal/pty-endpoint-loss-signal'
 
@@ -61,11 +62,13 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         // the kept tail may start inside an escape whose head the provider dropped
         markPtyEscapeBoundaryUnknown(payload.id)
         discardPendingPtyDataAcrossGap(session, payload.id)
+        const hiddenDropEpisode = releaseWithheldHiddenDropMarker(payload.id)
         session.runtime?.notePtyDataGap(payload.id, payload.sequenceChars ?? payload.droppedChars)
         session.sendModelRestoreNeededMarker(
           payload.id,
           'hidden-drop',
-          session.runtime?.getPtyOutputSequence(payload.id)
+          session.runtime?.getPtyOutputSequence(payload.id),
+          hiddenDropEpisode
         )
         return
       }

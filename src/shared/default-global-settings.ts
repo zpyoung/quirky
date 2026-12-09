@@ -215,6 +215,7 @@ export function buildDefaultSettings(args: {
     terminalMainSideEffectAuthority: true,
     terminalHiddenDeliveryGate: true,
     terminalModelQueryAuthority: true,
+    terminalHiddenOutputTailReplay: true,
     defaultTuiAgent: null,
     pipelineTierOverrides: {},
     disabledTuiAgents: [...DEFAULT_DISABLED_TUI_AGENTS],

@@ -2881,6 +2881,11 @@ export function createRemoteRuntimePtyTransport(
             storedCallbacks.onPausedOutputDropped?.()
           }
         },
+        onOutputGapRecovered: () => {
+          if (isCurrentSubscription()) {
+            storedCallbacks.onOutputGapRecovered?.()
+          }
+        },
         onSubscribeAcknowledged: () => {
           if (isCurrentSubscription()) {
             inputReadySubscription = generation

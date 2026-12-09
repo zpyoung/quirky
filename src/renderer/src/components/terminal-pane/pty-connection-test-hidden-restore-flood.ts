@@ -18,6 +18,8 @@ import {
 } from './pty-connection-test-environment'
 import { connectMockPanePty } from './pty-connection-test-connect-mock-pane'
 import type { PtyModelRestoreReason } from '../../../../shared/pty-model-restore-marker'
+import type { PtyDataMeta } from './pty-dispatcher'
+import type { PanePtyBinding } from './pty-connection/pane-pty-binding'
 
 // Shared visible-pane driver for the hidden-restore flood/unhide suites (STA-4869).
 
@@ -47,13 +49,13 @@ export type PaneDrive = {
   pane: MockPane
   transport: MockTransport
   deps: PaneConnectionDeps
-  disposable: { dispose: () => void }
-  deliver: (data: string, seq: number) => void
+  disposable: PanePtyBinding
+  deliver: (data: string, seq?: number, meta?: PtyDataMeta) => void
   setVisible: (visible: boolean) => void
   writtenChunks: () => string[]
 }
 
-export function installHiddenRestoreFloodSuiteHooks(): void {
+export function installHiddenRestoreFloodSuiteHooks(mainHiddenGate = false): void {
   beforeEach(async () => {
     vi.resetModules()
     vi.clearAllMocks()
@@ -61,6 +63,12 @@ export function installHiddenRestoreFloodSuiteHooks(): void {
     createdTransportOptions = []
     storeSubscribers = []
     mockStoreState = createInitialStoreState(() => mockStoreState)
+    if (mainHiddenGate) {
+      mockStoreState.settings = {
+        ...mockStoreState.settings,
+        terminalMainSideEffectAuthority: true
+      }
+    }
     bindPtyConnectionTestMocks({
       getState: () => mockStoreState,
       getTransportQueue: () => transportFactoryQueue,
@@ -78,18 +86,19 @@ export function installHiddenRestoreFloodSuiteHooks(): void {
   })
 }
 
-export async function connectVisiblePane(): Promise<PaneDrive> {
-  const transport = createMockTransport(PTY_ID)
+export async function connectVisiblePane(ptyId = PTY_ID): Promise<PaneDrive> {
+  const transport = createMockTransport(ptyId)
   const captured: {
-    current: ((data: string, meta?: { seq?: number; rawLength?: number }) => void) | null
+    current: ((data: string, meta?: PtyDataMeta) => void) | null
   } = { current: null }
   transport.connect.mockImplementation(async ({ callbacks }: { callbacks?: ConnectCallbacks }) => {
     captured.current = callbacks?.onData ?? null
-    return PTY_ID
+    return ptyId
   })
   transportFactoryQueue.push(transport)
   const pane = createPane(1)
   const deps = buildPaneConnectionDeps(() => mockStoreState, {
+    ...(ptyId === PTY_ID ? {} : { tabId: ptyId }),
     isVisibleRef: { current: true }
   })
   const disposable = await connectMockPanePty(pane, createManager(1), deps)
@@ -100,7 +109,8 @@ export async function connectVisiblePane(): Promise<PaneDrive> {
     transport,
     deps,
     disposable,
-    deliver: (data, seq) => captured.current?.(data, { seq, rawLength: data.length }),
+    deliver: (data, seq, meta) =>
+      captured.current?.(data, { seq, rawLength: data.length, ...meta }),
     setVisible: (visible) => {
       deps.isVisibleRef.current = visible
     },

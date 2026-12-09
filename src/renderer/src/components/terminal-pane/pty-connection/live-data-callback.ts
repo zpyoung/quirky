@@ -8,9 +8,22 @@ import { sendTerminalOscColorQueryReplies } from '../terminal-capability-replies
 import { isDropSentinelMeta } from '../terminal-stream-position'
 
 import { shouldWritePtyOutputForeground } from './foreground-output-scan'
+import { hasHiddenGraphicsOutputGap } from './hidden-graphics-delivery'
+import { salvageDiscardedDeliveryQueries } from './hidden-startup-renderer-query-write'
 import { registerE2eTerminalPtyDataInjection } from './e2e-terminal-pty-harness'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+
+function salvageHiddenGraphicsDelivery(
+  session: ConnectPanePtySession,
+  ptyId: string | null,
+  data: string,
+  meta: PtyDataMeta | undefined
+): void {
+  const endSeq = meta?.seq
+  const startSeq = endSeq === undefined ? undefined : endSeq - (meta?.rawLength ?? data.length)
+  salvageDiscardedDeliveryQueries(session, ptyId, data, startSeq, endSeq)
+}
 
 export function bindLiveDataCallback(session: ConnectPanePtySession): void {
   session.dataCallback = (
@@ -21,6 +34,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
     if (streamGeneration !== session.transportStreamGeneration) {
       return
     }
+    const ptyId = session.transport.getPtyId()
     const arrivedData = data
     const arrivedMeta = meta
     const admitLiveStreamBytes = (
@@ -51,7 +65,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       const ackCredit = takeCurrentTerminalDeliveryCredit()
       session.deferredReattachLiveData.enqueue({
         data,
-        ptyId: session.transport.getPtyId(),
+        ptyId,
         streamGeneration,
         ...(meta ? { meta } : {}),
         ...(ackCredit ? { ackCredit } : {})
@@ -73,7 +87,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
         session.noteHiddenOutputRestoreFloodBackpressure()
       } else {
         // Why: main dropped buffered output at the pending cap, so the stream has a gap; repaint from the main-owned snapshot instead of writing on.
-        session.markHiddenOutputRestoreNeeded()
+        session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
         // Why the synthesized \x1b[?2026l is not written here: this branch discards
         // `data` deliberately, and the grounded snapshot replay
         // (REPLAY_BASELINE_TERMINAL_RESET) releases the latch instead. Writing it
@@ -94,7 +108,7 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
         useAppStore.getState().observeTerminalGitHubPullRequestLink(session.deps.worktreeId, link, {
           tabId: session.deps.tabId,
           paneKey: makePaneKey(session.deps.tabId, session.pane.leafId),
-          ptyId: session.transport.getPtyId(),
+          ptyId,
           executionHostId: session.transport.getExecutionHostId?.() ?? undefined
         })
       }
@@ -127,8 +141,12 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       } else {
         // Why: capture in-flight BEFORE the mark — on a visible pane the mark starts the restore synchronously and must not flag itself.
         const restoreWasInFlight = session.hiddenOutputRestoreInFlight !== null
-        session.markHiddenOutputRestoreNeeded()
-        session.respondToDiscardedPixelSizeQueries(data)
+        session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
+        if (!foreground && hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
+          salvageHiddenGraphicsDelivery(session, ptyId, data, meta)
+        } else {
+          session.respondToDiscardedPixelSizeQueries(data)
+        }
         if (restoreWasInFlight) {
           session.hiddenOutputRestoreFreshSnapshotNeeded = true
         }
@@ -162,8 +180,12 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       : session.getHiddenRendererDataAfterOrderedSeq(rendererData, rendererMeta)
     if (orderedRendererData === null) {
       // Why: renderer filtering can't map cleaned text back to raw seq offsets; rebuild from main instead of risking stale bytes.
-      session.respondToDiscardedPixelSizeQueries(rendererData)
-      session.markHiddenOutputRestoreNeeded()
+      session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
+      if (!foreground && hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
+        salvageHiddenGraphicsDelivery(session, ptyId, rendererData, rendererMeta)
+      } else {
+        session.respondToDiscardedPixelSizeQueries(rendererData)
+      }
       session.schedulePendingStartupCommandDelivery()
       return
     }
@@ -194,9 +216,14 @@ export function bindLiveDataCallback(session: ConnectPanePtySession): void {
       })
     }
     const restoreAppliesToCurrentPty =
-      session.hiddenOutputRestorePtyId !== null &&
-      session.transport.getPtyId() === session.hiddenOutputRestorePtyId
-    if (session.shouldSkipHiddenRendererOutput(foreground, orderedRendererData)) {
+      session.hiddenOutputRestorePtyId !== null && ptyId === session.hiddenOutputRestorePtyId
+    if (!foreground && hasHiddenGraphicsOutputGap(session.transport, ptyId)) {
+      salvageHiddenGraphicsDelivery(session, ptyId, orderedRendererData, rendererMeta)
+      if (session.hiddenOutputRestoreInFlight && restoreAppliesToCurrentPty) {
+        session.hiddenOutputRestoreNeeded = true
+        session.hiddenOutputRestoreFreshSnapshotNeeded = true
+      }
+    } else if (session.shouldSkipHiddenRendererOutput(foreground, orderedRendererData)) {
       session.skipHiddenRendererOutput(orderedRendererData)
     } else if (
       (session.hiddenOutputRestoreNeeded || session.hiddenOutputRestoreInFlight) &&

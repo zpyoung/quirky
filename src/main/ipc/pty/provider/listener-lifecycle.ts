@@ -18,12 +18,12 @@ export let rendererLifecycleResetHandler: (() => void) | null = null
 export let rendererGateResetLoadHandler: (() => void) | null = null
 export let rendererGateResetGoneHandler: (() => void) | null = null
 export let rendererGateResetWebContents: PtyRendererDelivery['webContents'] | null = null
-// Why: the backgrounded-delivery dedupe map lives in the registerPtyHandlers closure but teardown funnels through module-scope clearProviderPtyState.
+// Provider teardown is module-scoped; the renderer's delivery state belongs to its session.
 // Why null-init + wrapper fn: see delivery/debug.ts — rolldown const-folds `export let fn = noop` bridges (STA-5661).
-let clearBackgroundedDeliverySyncForPtyImpl: ((id: string) => void) | null = null
+let clearSessionPtyDeliveryStateBeforeTeardownImpl: ((id: string) => void) | null = null
 
-export function clearBackgroundedDeliverySyncForPty(id: string): void {
-  clearBackgroundedDeliverySyncForPtyImpl?.(id)
+export function clearSessionPtyDeliveryStateBeforeTeardown(id: string): void {
+  clearSessionPtyDeliveryStateBeforeTeardownImpl?.(id)
 }
 
 export type RendererNavigationDetails = {
@@ -51,8 +51,8 @@ export function setRebindProviderListeners(fn: (() => void) | null): void {
   rebindProviderListeners = fn
 }
 
-export function setClearBackgroundedDeliverySyncForPty(fn: (id: string) => void): void {
-  clearBackgroundedDeliverySyncForPtyImpl = fn
+export function setClearSessionPtyDeliveryStateBeforeTeardown(fn: (id: string) => void): void {
+  clearSessionPtyDeliveryStateBeforeTeardownImpl = fn
 }
 
 export function setLocalDataUnsub(fn: (() => void) | null): void {

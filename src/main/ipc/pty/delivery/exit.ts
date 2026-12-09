@@ -10,6 +10,7 @@ import { makePtyDataPayload, sendPtyDataToRenderer } from './payload'
 import { makeDroppedOutputPayload } from './pending'
 import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
+import { invalidateHiddenRendererPtyTail } from './hidden-transition'
 import type { PtyIpcSession } from '../session'
 
 export function rememberSyntheticKillExit(
@@ -159,6 +160,7 @@ export function sendPtyExitToRenderer(
   session: PtyIpcSession,
   payload: { id: string; code: number; incarnationId?: string }
 ): void {
+  invalidateHiddenRendererPtyTail(session, payload.id)
   session.options?.onPtyExit?.(payload.id, allocatePtyLifecycleSequence())
   const release = preparePtyExitForRenderer(session, payload)
   if (!release) {

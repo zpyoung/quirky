@@ -157,6 +157,7 @@ type PtyCallbacks = {
   /** `dropsReported`: the host sends onPausedOutputDropped, so a pause without one lost nothing. */
   onOutputPauseChanged?: (paused: boolean, supported: boolean, dropsReported?: boolean) => void
   onPausedOutputDropped?: () => void
+  onOutputGapRecovered?: () => void
   /** The host kept this restore asleep; no process started and the resume handle is intact. */
   onSpawnDeferred?: (reason: SpawnDeferralReason) => void
 }
@@ -230,8 +231,8 @@ export type PtyTransport = {
   /** Settles retained pre-connect input when a deferred spawn is abandoned before connect. */
   abandonPreconnectInput?: () => void
   claimViewport?: (cols: number, rows: number) => boolean
-  /** Capability-negotiated paired-runtime delivery gate; false preserves legacy delivery. */
-  setOutputPaused?: (paused: boolean) => boolean
+  /** Pauses delivery when supported; bridged SSH can also request a replay for a renderer-side gap. */
+  setOutputPaused?: (paused: boolean, relayReplayNeeded?: boolean) => boolean
   resize: (
     cols: number,
     rows: number,

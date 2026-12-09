@@ -22,6 +22,11 @@ export type TerminalOutputBeforeWrite = (data: string) => void
 type TerminalBacklogRecoveryRequest = () => boolean
 export type TerminalOutputParsedCallback = () => void
 type ForegroundRefreshSyncResolver = () => boolean
+type TerminalBacklogReplaced = (
+  chunks: readonly { data: string }[],
+  startIndex: number,
+  firstDrop: boolean
+) => void
 
 export type WriteTerminalOutputOptions = {
   foreground: boolean
@@ -29,9 +34,8 @@ export type WriteTerminalOutputOptions = {
   onParsed?: TerminalOutputParsedCallback
   /** Parse-deferred delivery ACK (terminal-pty-ack-gate). MUST be invoked when the chunk is parsed OR discarded by any drop path; fire-once, so double invocation is safe but omission permanently shrinks main's in-flight window. */
   ackCredit?: () => void
-  onBackgroundBacklogDropped?: (dropped: readonly { data: string }[]) => void
   /** Every backlog replacement: queued bytes vanished behind the warning, leaving a gap in the pane's stream. */
-  onBacklogReplaced?: () => void
+  onBacklogReplaced?: TerminalBacklogReplaced
   latencySensitive?: boolean
   forceForegroundRefresh?: boolean
   followupForegroundRefresh?: boolean
@@ -72,8 +76,7 @@ export type QueueEntry = {
   chunks: QueueChunk[]
   chunkIndex: number
   queuedChars: number
-  onBackgroundBacklogDropped?: (dropped: readonly { data: string }[]) => void
-  onBacklogReplaced?: () => void
+  onBacklogReplaced?: TerminalBacklogReplaced
   backgroundBacklogDropped: boolean
   highPriority: boolean
   foregroundHold: boolean

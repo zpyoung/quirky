@@ -205,6 +205,7 @@ export async function clearBufferFromRuntimeController(
   deps: PtyRuntimeControllerDeps,
   ptyId: string
 ): Promise<void> {
+  deps.invalidateHiddenRendererPtyTail?.(ptyId)
   // Why: desktop xterm and daemon/SSH providers hold separate buffers; clear both so mobile resubscribe can't resurrect cleared history.
   if (deps.mainWindow && !deps.mainWindow.isDestroyed()) {
     deps.mainWindow.webContents.send('pty:clearBuffer:request', { ptyId })
@@ -220,6 +221,7 @@ export async function resetInputModesFromRuntimeController(
   deps: PtyRuntimeControllerDeps,
   ptyId: string
 ): Promise<void> {
+  deps.invalidateHiddenRendererPtyTail?.(ptyId)
   // Why: a remote client's reset must also ground this host window's view of the pane.
   if (deps.mainWindow && !deps.mainWindow.isDestroyed()) {
     deps.mainWindow.webContents.send('pty:resetInputModes:request', { ptyId })
@@ -265,10 +267,19 @@ export function hasPtyFromRuntimeController(
   }
 }
 
-export function resizePtyFromRuntimeController(ptyId: string, cols: number, rows: number): boolean {
+export function resizePtyFromRuntimeController(
+  deps: Pick<PtyRuntimeControllerDeps, 'invalidateHiddenRendererPtyTail'>,
+  ptyId: string,
+  cols: number,
+  rows: number
+): boolean {
   try {
+    const previousSize = ptySizes.get(ptyId)
     getProviderForPty(ptyId).resize(ptyId, cols, rows)
     ptySizes.set(ptyId, { cols, rows })
+    if (previousSize && (previousSize.cols !== cols || previousSize.rows !== rows)) {
+      deps.invalidateHiddenRendererPtyTail?.(ptyId)
+    }
     return true
   } catch {
     return false

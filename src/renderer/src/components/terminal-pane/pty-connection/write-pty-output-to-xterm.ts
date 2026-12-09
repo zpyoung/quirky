@@ -13,6 +13,11 @@ import {
   containsCursorRestore
 } from './foreground-output-scan'
 import { containsHiddenStartupRendererQuery } from './hidden-startup-renderer-query'
+import { retainsHiddenGraphics } from './hidden-graphics-delivery'
+import {
+  collectDiscardedBacklogQueries,
+  salvageDiscardedDeliveryQueries
+} from './hidden-startup-renderer-query-write'
 import {
   noteTerminalOutputAfterInput,
   terminalInputEchoAllowanceMs
@@ -27,6 +32,8 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
     foreground: boolean,
     opts?: { hiddenStartupRendererQuery?: boolean; liveStartupBatch?: boolean }
   ): void {
+    const ptyId = session.transport.getPtyId()
+    const generation = session.transportStreamGeneration
     // Why: every application byte funnels through here, so it's the one place the kitty keyboard mirror observes the pane's protocol negotiation.
     session.kittyKeyboardModes.scan(data)
     // Why before classification: this chunk may be the echo that calibrates its own window.
@@ -38,7 +45,8 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
     }
     const parseHiddenStartupOutput =
       !foreground &&
-      session.canUseHiddenOutputSnapshot(session.transport.getPtyId()) &&
+      !retainsHiddenGraphics(session.transport, ptyId) &&
+      session.canUseHiddenOutputSnapshot(ptyId) &&
       session.shouldSnapshotHiddenCodexOutput &&
       (opts?.hiddenStartupRendererQuery === true || containsHiddenStartupRendererQuery(data))
     const synchronizedForegroundScan =
@@ -114,15 +122,28 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       ...(onParsed ? { onParsed } : {}),
       // Why: every scheduler write claims one child so a split delivery is credited only after all children parse or discard.
       ackCredit: takeCurrentTerminalDeliveryCredit() ?? undefined,
-      onBackgroundBacklogDropped: (dropped) => {
-        session.markHiddenOutputRestoreNeeded()
-        // xterm never parses the dropped chunks, so their pixel-size queries need the scan
-        for (const chunk of dropped) {
-          session.respondToDiscardedPixelSizeQueries(chunk.data)
+      onBacklogReplaced: (chunks, startIndex, firstDrop) => {
+        if (
+          session.disposed ||
+          ptyId !== session.transport.getPtyId() ||
+          generation !== session.transportStreamGeneration
+        ) {
+          return
+        }
+        session.streamPosition.invalidate({ grounded: true })
+        if (!firstDrop) {
+          return
+        }
+        if (session.markHiddenOutputRestoreAfterGap(ptyId, generation)) {
+          session.salvageRendererQueriesFromDiscardedRestoreData(
+            collectDiscardedBacklogQueries(chunks, startIndex)
+          )
+        } else {
+          for (let index = startIndex; index < chunks.length; index++) {
+            session.respondToDiscardedPixelSizeQueries(chunks[index].data)
+          }
         }
       },
-      // the can-led warning replaced queued bytes, moving xterm's parser off the stream
-      onBacklogReplaced: () => session.streamPosition.invalidate({ grounded: true }),
       latencySensitive:
         !foreground || parseHiddenStartupOutput
           ? true
@@ -155,21 +176,6 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
       session.skippedQueryCarry = null
       return admitted
     }
-    // a skipped delivery still answers its queries, including one split from the previous skip
-    const carry = session.skippedQueryCarry
-    const continuesCarry =
-      carry !== null &&
-      carry.ptyId === ptyId &&
-      typeof delivery.startSeq === 'number' &&
-      carry.endSeq === delivery.startSeq
-    session.skippedQueryCarry = {
-      ptyId,
-      endSeq: delivery.endSeq,
-      pending: session.salvageRendererQueriesFromDiscardedRestoreData(
-        data,
-        continuesCarry ? carry.pending : ''
-      )
-    }
     // skipped bytes are lost until a snapshot repaints them; drains own that for their restore, live skips
     // ask for one, deferring to the post-flood repaint during a flood (a restore per skip is the fetch loop)
     if (options?.repairsOwnSkips !== true) {
@@ -179,9 +185,11 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         !session.hiddenOutputRestoreNeeded &&
         session.hiddenOutputRestoreInFlight === null
       ) {
-        session.markHiddenOutputRestoreNeeded()
+        session.markHiddenOutputRestoreAfterGap(ptyId)
       }
     }
+    // a skipped delivery still answers its queries, including one split from the previous skip
+    salvageDiscardedDeliveryQueries(session, ptyId, data, delivery.startSeq, delivery.endSeq)
     return null
   }
 

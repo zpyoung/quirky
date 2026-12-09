@@ -141,9 +141,13 @@ export type PtyApi = {
   rendererDispatcherReady: () => void
   setActiveRendererPty: (id: string, active: boolean) => void
   setRendererPtyVisible: (id: string, visible: boolean) => void
-  /** Hidden-delivery gate (Phase 4): hidden=true lets main drop renderer
-   *  byte delivery after model ingestion; reveal restores from snapshots. */
-  setHiddenRendererPty: (id: string, hidden: boolean) => void
+  /** Hidden panes may skip renderer bytes; reveal can replay a retained tail or restore a snapshot. */
+  setHiddenRendererPty: (
+    id: string,
+    hidden: boolean,
+    retainTail?: boolean,
+    retainGraphics?: boolean
+  ) => void
   /** Ref-counted-on-the-renderer delivery-interest signal that suppresses
    *  the hidden-delivery gate while any raw-byte consumer is registered. */
   setPtyDeliveryInterest: (id: string, interested: boolean) => void

@@ -18,6 +18,46 @@ import { recordHiddenRendererSkip } from './e2e-terminal-pty-harness'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
+const MAX_DISCARDED_BACKLOG_QUERY_CHARS = 4096
+
+export function collectDiscardedBacklogQueries(
+  chunks: readonly { data: string }[],
+  startIndex: number
+): string {
+  let queries = ''
+  let pending = ''
+  for (let index = startIndex; index < chunks.length; index++) {
+    const data = chunks[index].data
+    if (!pending && !data.includes('\x1b')) {
+      continue
+    }
+    const extracted = extractHiddenStartupRendererQueryData(data, pending)
+    pending = extracted.pending
+    queries +=
+      extracted.statelessQueryData + extracted.statefulQueryData + extracted.oscColorQueryData
+    if (queries.length >= MAX_DISCARDED_BACKLOG_QUERY_CHARS) {
+      return queries.slice(0, MAX_DISCARDED_BACKLOG_QUERY_CHARS)
+    }
+  }
+  return queries
+}
+
+export function salvageDiscardedDeliveryQueries(
+  session: ConnectPanePtySession,
+  ptyId: string | null,
+  data: string,
+  startSeq: number | undefined,
+  endSeq: number | undefined
+): void {
+  const carry = session.skippedQueryCarry
+  const pending =
+    carry?.ptyId === ptyId && startSeq !== undefined && carry.endSeq === startSeq
+      ? carry.pending
+      : ''
+  const tail = session.salvageRendererQueriesFromDiscardedRestoreData(data, pending)
+  session.skippedQueryCarry = ptyId && tail ? { ptyId, endSeq, pending: tail } : null
+}
+
 /** Hidden-pane startup renderer query extraction, output skipping, and salvage from discarded restore data. */
 export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySession): void {
   session.takeHiddenStartupRendererQueryPendingForForeground = function (data: string): {
