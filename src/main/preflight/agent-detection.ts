@@ -5,6 +5,8 @@
  * dragging `ipcMain` into its module graph. The Electron handler registration
  * stays in `ipc/preflight.ts` and imports from here.
  */
+import { homedir } from 'node:os'
+import path from 'node:path'
 import type {
   PathSource,
   ShellHydrationFailureReason
@@ -25,12 +27,14 @@ import {
 } from '../ipc/preflight-remote-windows-terminal-capabilities'
 import {
   getTuiAgentDetectionProbeCommands,
+  isDetectionUnsupportedInRuntime,
   KNOWN_TUI_AGENT_DETECTION_COMMANDS,
   resolveDetectedTuiAgentIds,
   type TuiAgentDetectionCommand
 } from '../../shared/tui-agent-detection-commands'
 import { normalizeDisabledTuiAgents } from '../../shared/tui-agent-selection'
 import type { TuiAgent } from '../../shared/tui-agent'
+import { extractExecutableToken } from '../../shared/managed-agent-command-token'
 import { detectAgentCommandsOnHost } from './agent-command-detection'
 export { detectAgentCommandsOnHost } from './agent-command-detection'
 
@@ -88,6 +92,8 @@ async function detectCommandRuntime(command: string): Promise<CommandRuntime> {
 export type InstalledAgentDetectionOptions = {
   /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
   disabledTuiAgents?: readonly TuiAgent[]
+  /** Settings → Agents command overrides on this host; a resolvable override counts as installed. */
+  agentCmdOverrides?: Partial<Record<TuiAgent, string>> | null
 }
 
 function activeDetectionCommands(
@@ -101,17 +107,78 @@ function activeDetectionCommands(
   return KNOWN_TUI_AGENT_DETECTION_COMMANDS.filter((command) => !disabled.has(command.id))
 }
 
+/** Options carrying only configured overrides, so hosts without any keep the plain PATH probe. */
+export function agentCommandOverrideDetectionOptions(
+  overrides: InstalledAgentDetectionOptions['agentCmdOverrides']
+): InstalledAgentDetectionOptions | undefined {
+  return overrides && Object.values(overrides).some((command) => command?.trim())
+    ? { agentCmdOverrides: overrides }
+    : undefined
+}
+
+type OverrideProbe = { command: string; requiredCommands: string[] }
+
+function overrideExecutableToken(override: string | undefined): string | null {
+  const token = extractExecutableToken(override)
+  // Probing only stats the path, so reject just what cannot name a file.
+  return token && !/[\0\r\n]/.test(token) ? token : null
+}
+
+/** Each enabled agent's override executable, probed alongside the default commands. */
+function overrideProbeCommands(
+  commands: readonly TuiAgentDetectionCommand[],
+  overrides: InstalledAgentDetectionOptions['agentCmdOverrides']
+): Map<TuiAgent, OverrideProbe> {
+  const probes = new Map<TuiAgent, OverrideProbe>()
+  if (!overrides) {
+    return probes
+  }
+  const supported = commands.filter(
+    (command) => !isDetectionUnsupportedInRuntime(command, process.platform)
+  )
+  for (const id of new Set(supported.map((command) => command.id))) {
+    const token = overrideExecutableToken(overrides[id])
+    if (!token) {
+      continue
+    }
+    // The terminal shell expands `~`; the probe stats the literal path.
+    const command = token.startsWith('~/') ? path.join(homedir(), token.slice(2)) : token
+    const own = supported.filter((entry) => entry.id === id)
+    const ownCommands = new Set(own.map((entry) => entry.cmd))
+    // The override replaces the agent's own binary, not a separate CLI it depends on.
+    const requiredCommands = own
+      .flatMap((entry) => entry.requiredCommands ?? [])
+      .filter((required) => !ownCommands.has(required))
+    probes.set(id, { command, requiredCommands })
+  }
+  return probes
+}
+
 export async function detectInstalledAgents(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions
 ): Promise<string[]> {
   const commands = activeDetectionCommands(options)
-  const probeCommands = getTuiAgentDetectionProbeCommands(commands, process.platform)
-  return resolveDetectedTuiAgentIds(
-    commands,
-    await detectAgentCommandsOnHost(probeCommands, { context }),
-    process.platform
-  )
+  // Why: a CLI outside PATH is reachable only through its override.
+  const overrides = overrideProbeCommands(commands, options?.agentCmdOverrides)
+  const probeCommands = [
+    ...new Set([
+      ...getTuiAgentDetectionProbeCommands(commands, process.platform),
+      ...[...overrides.values()].map((probe) => probe.command)
+    ])
+  ]
+  const found = await detectAgentCommandsOnHost(probeCommands, { context })
+  const detected = resolveDetectedTuiAgentIds(commands, found, process.platform)
+  for (const [id, probe] of overrides) {
+    if (
+      !detected.includes(id) &&
+      found.has(probe.command) &&
+      probe.requiredCommands.every((required) => found.has(required))
+    ) {
+      detected.push(id)
+    }
+  }
+  return detected
 }
 
 export async function detectInstalledAgentsWithShellPathHydration(
@@ -146,11 +213,12 @@ export type RefreshAgentsResult = {
  * without requiring an app restart.
  */
 export async function refreshShellPathAndDetectAgents(
-  context?: PreflightRuntimeContext
+  context?: PreflightRuntimeContext,
+  options?: InstalledAgentDetectionOptions
 ): Promise<RefreshAgentsResult> {
   const hydration = await hydrateShellPath({ force: true })
   const added = hydration.ok ? mergePathSegments(hydration.segments) : []
-  const agents = await detectInstalledAgents(context)
+  const agents = await detectInstalledAgents(context, options)
   return {
     agents,
     addedPathSegments: added,

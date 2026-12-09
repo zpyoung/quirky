@@ -151,12 +151,15 @@ export function onAgentsRefreshedOnHost(listener: () => void): () => void {
   return () => agentRefreshListeners.delete(listener)
 }
 
-export async function refreshAgentsOnHost(host: AgentDetectionHost): Promise<RefreshAgentsResult> {
+export async function refreshAgentsOnHost(
+  host: AgentDetectionHost,
+  options?: InstalledAgentDetectionOptions
+): Promise<RefreshAgentsResult> {
   if (host.kind === 'ssh') {
     throw new SshHostNotServedError(host.connectionId)
   }
   const refresh = async (): Promise<RefreshAgentsResult> => {
-    const result = await refreshShellPathAndDetectAgents(host.context)
+    const result = await refreshShellPathAndDetectAgents(host.context, options)
     await captureHostShellEnvironment()
     agentRefreshListeners.forEach((listener) => listener())
     return result

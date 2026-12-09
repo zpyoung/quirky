@@ -472,6 +472,7 @@
       "replaceWithPermissionMode": "Replace with {{mode}}",
       "expandAgentSettings": "Expand agent settings",
       "collapseAgentSettings": "Collapse agent settings",
+      "undetectedCommandHint": "If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.",
       "approvals": {
         "workspaceDelete": "Workspace deletion",
         "workspaceDeleteDescription": "Removing a workspace and its worktree.",
