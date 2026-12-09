@@ -183,6 +183,19 @@ describe('a native method the page asks for', () => {
     expect(refusal(bridge)?.code).toMatch(/^native_verb_/)
   })
 
+  it('opens only PDFs, so the page cannot have the shell download and hand off other files', async () => {
+    const bridge = harness({ ready: true })
+    for (const relativePath of ['notes.docx', 'archive.pdf.zip', 'pdf']) {
+      bridge.host.receive(
+        request('native.pdf.view', { action: 'open', worktreeId: 'w', relativePath })
+      )
+      await flushBridge()
+      expect(refusal(bridge)?.code, relativePath).toBe('native_verb_params')
+    }
+    expect(bridge.nativeCalls).toEqual([])
+    expect(reachedTheDesktop(bridge)).toEqual([])
+  })
+
   it('refuses a result the verb does not declare, rather than passing it to the page', async () => {
     // The table says what a verb answers; without this the claim was decoration and a handler
     // could hand the page any shape at all.

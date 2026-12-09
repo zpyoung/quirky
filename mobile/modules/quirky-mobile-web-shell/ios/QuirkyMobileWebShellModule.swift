@@ -1,8 +1,22 @@
 import ExpoModulesCore
+import QuickLook
 
 public class QuirkyMobileWebShellModule: Module {
+  private var pdfPreview: MobileWebShellPdfPreview?
+
   public func definition() -> ModuleDefinition {
     Name("QuirkyMobileWebShell")
+
+    AsyncFunction("presentPdf") { (url: URL) in
+      guard let presenter = self.appContext?.utilities?.currentViewController() else {
+        throw PdfPresenterUnavailableException()
+      }
+      let preview = MobileWebShellPdfPreview(url: url)
+      let controller = QLPreviewController()
+      controller.dataSource = preview
+      self.pdfPreview = preview
+      presenter.present(controller, animated: true)
+    }.runOnQueue(.main)
 
     View(QuirkyMobileWebShellView.self) {
       Events("onLoadState", "onBridgeMessage", "onExternalNavigation")

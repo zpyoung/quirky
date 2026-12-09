@@ -75,7 +75,9 @@ export const MOBILE_WEB_PAGE_ROUTES = [
   // `native.clipboard.write` covers source Copy in a preview opened inside this document.
   {
     pathname: '/h/[hostId]/files/[worktreeId]',
-    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write']
+    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
+    // Older shells cannot open PDFs; the preview asks for an app update instead.
+    optionalGrants: ['native.pdf.view']
   },
   // The file preview. Same five. `externalLink` has a consumer inside the domain as well as the
   // shared wall every `/h` route carries: a Markdown preview renders links and `MobileMarkdown`
@@ -84,7 +86,8 @@ export const MOBILE_WEB_PAGE_ROUTES = [
   // `native.clipboard.write` lets source Copy write loaded Markdown to the device clipboard.
   {
     pathname: '/h/[hostId]/files/preview/[worktreeId]',
-    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write']
+    grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
+    optionalGrants: ['native.pdf.view']
   },
   // The source-control hub. `navigate` because its Back pops the native stack and its changed-file
   // rows push review; `storage` for the shared components the host layout renders above it;
@@ -172,6 +175,6 @@ export const MOBILE_WEB_PAGE_ROUTES = [
     ],
     // `native.media.name` gives a file the composer attaches its real name; an older shell lacks it
     // and the page names the file from its type, so the attach still works.
-    optionalGrants: ['externalNavigation', 'native.media.name']
+    optionalGrants: ['externalNavigation', 'native.media.name', 'native.pdf.view']
   }
 ]
