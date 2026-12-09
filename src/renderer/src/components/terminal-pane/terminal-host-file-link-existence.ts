@@ -1,6 +1,10 @@
 import { hasRemoteRuntimeOwner } from '@/runtime/runtime-file-routing'
 import type { FileLinkTarget } from './terminal-file-link-target'
-import { HostFileRefusal, resolveHostWorkspaceFile } from './terminal-host-workspace-file'
+import {
+  HostFileRefusal,
+  isHostWorkspaceRoot,
+  resolveHostWorkspaceFile
+} from './terminal-host-workspace-file'
 import {
   readTerminalPathExistsCache,
   writeTerminalPathExistsCache
@@ -30,9 +34,13 @@ export async function hostFileLinkTargetExists(
   }
   let exists: boolean
   try {
-    exists =
-      (await resolveHostWorkspaceFile(target.fileContext, target.absolutePath, terminalHandle)) !==
-      null
+    const resolved = await resolveHostWorkspaceFile(
+      target.fileContext,
+      target.absolutePath,
+      terminalHandle
+    )
+    // Why: a folder link opens only by switching to the workspace it names.
+    exists = target.hostWorkspaceRootOnly ? isHostWorkspaceRoot(resolved) : resolved !== null
   } catch (error) {
     if (!(error instanceof HostFileRefusal)) {
       throw error

@@ -1,4 +1,5 @@
 import { callHostRoute } from '@/runtime/host-route-call'
+import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
 import { hostRouteForAuthority, runtimeTargetEnvironmentId } from '@/runtime/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/runtime-file-client-types'
@@ -80,6 +81,19 @@ async function statClientLocalFile(
   }
 }
 
+export function isHostWorkspaceRoot(
+  file: HostWorkspaceFile | HostGrantedFile | ClientLocalFile | null
+): boolean {
+  return file?.kind === 'host' && file.isDirectory && file.absolutePath === file.worktreePath
+}
+
+/** A host-resolved workspace root, such as `~/proj` from a paired pane, switches to it like an absolute root link. */
+export function revealHostWorkspaceRoot(file: HostWorkspaceFile): void {
+  if (isHostWorkspaceRoot(file)) {
+    activateAndRevealWorkspace(file.worktreeId, { executionHostId: file.executionHostId })
+  }
+}
+
 /**
  * A clicked paired-server link outside its own workspace: the server, not this client's catalog
  * copy, says which of its workspaces holds the path, or grants it when the terminal printed it.
@@ -127,6 +141,10 @@ export async function resolveHostWorkspaceFile(
     }
     if (resolved.exists) {
       // Why: an ungranted host path (a directory, or one no terminal printed) is still the host's.
+      throw refusal
+    }
+    // Why: a `~` path names the host's home, never this computer's.
+    if (/^~[\\/]/.test(absolutePath)) {
       throw refusal
     }
     return statClientLocalFile(environmentId, absolutePath, refusal)

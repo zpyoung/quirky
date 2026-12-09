@@ -49,7 +49,8 @@ export function openFilePathLinkAtBufferPosition(
         worktreeId: deps.worktreeId,
         worktreePath: deps.worktreePath,
         runtimeEnvironmentId: deps.runtimeEnvironmentId,
-        wslDistro: deps.wslDistro
+        wslDistro: deps.wslDistro,
+        homeOnHost: true
       })
       if (!target) {
         continue

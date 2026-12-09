@@ -125,7 +125,8 @@ export function createFilePathLinkProvider(
                 worktreeId,
                 worktreePath,
                 runtimeEnvironmentId,
-                wslDistro: deps.wslDistro
+                wslDistro: deps.wslDistro,
+                homeOnHost: true
               })
               const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
               if (!target || !range) {
