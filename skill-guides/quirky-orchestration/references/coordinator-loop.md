@@ -19,7 +19,9 @@ QUIRKY orchestration task-list --ready --brief --json
 when an older CLI rejects the flag. A nested worker must respect
 `nested_worker_depth_exceeded`; creating another Run does not reset depth.
 Helpers a worker starts appear in this Run's `worker-list` with their
-`creatorDispatchId`, and report to that worker rather than to you.
+`creatorDispatchId`, and report to that worker rather than to you. You still
+get their heartbeats and a status copy of each escalation, so read those copies
+as information: the creating worker owns the answer.
 
 ## Launch preferences
 

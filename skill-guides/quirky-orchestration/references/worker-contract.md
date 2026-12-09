@@ -82,7 +82,8 @@ QUIRKY orchestration reply --from <worker_handle> --id <message_id> --body "<ans
 ```
 
 Their questions, escalations, and `worker_done` arrive in your own `check`, next
-to your coordinator's mail. Answer their questions with `reply`, and wait for
+to your coordinator's mail. Their heartbeats go to the Run instead, and the Run
+also gets a status copy of each escalation. Answer their questions with `reply`, and wait for
 every helper's `worker_done` before sending yours. After you settle, a helper
 still running reports to your coordinator's Run.
 
