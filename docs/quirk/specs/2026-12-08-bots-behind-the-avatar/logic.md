@@ -1,6 +1,6 @@
 # Bots: standing workers behind the avatar
 
-**Status:** Draft
+**Status:** Approved (2026-12-09). One open question remains: SC-14, whether deleting a bot stops the workers it launched.
 
 This spec decides how bots work in Quirky. It is written for the owner, who signs it off, and for the port lanes that build it. A bot is a standing worker that runs behind the avatar, under the avatar's rules list and floor. The avatar stays the front door ([avatar spec](../2026-12-04-avatar-entry-point/logic.md)), and bots use the same chat engine as every chat ([chat engine spec](../2026-12-08-chat-engine-upstream/logic.md#what-the-bots-brainstorm-can-rely-on)).
 
