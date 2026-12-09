@@ -1,8 +1,10 @@
 import type { WorkspaceCleanupCandidate } from '../../../../shared/workspace-cleanup'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup-removal'
 import {
+  areWorkspaceCleanupBlockersProvisional,
   getSkippedAncestorMessage,
-  type SkippedWorkspaceCleanupAncestor
+  type SkippedWorkspaceCleanupAncestor,
+  type WorkspaceCleanupBlockerIndex
 } from './workspace-cleanup-ancestor-skips'
 
 export type SkippedAncestorReclassification = {
@@ -13,17 +15,13 @@ export type SkippedAncestorReclassification = {
 // Late child settlement must recompute current blockers so provisional ancestor skips harden or lift.
 export function reclassifySkippedWorkspaceCleanupAncestors({
   skippedAncestors,
-  findBlockingDescendants,
+  blockerIndex,
   provisionallyBlocked,
-  failedCandidates,
   failures
 }: {
   skippedAncestors: SkippedWorkspaceCleanupAncestor[]
-  findBlockingDescendants: (
-    candidate: WorkspaceCleanupCandidate
-  ) => readonly WorkspaceCleanupCandidate[]
+  blockerIndex: WorkspaceCleanupBlockerIndex
   provisionallyBlocked: Set<WorkspaceCleanupCandidate>
-  failedCandidates: WorkspaceCleanupCandidate[]
   failures: WorkspaceCleanupFailure[]
 }): SkippedAncestorReclassification {
   const unblocked: WorkspaceCleanupCandidate[] = []
@@ -34,21 +32,25 @@ export function reclassifySkippedWorkspaceCleanupAncestors({
     let index = 0
     while (index < skippedAncestors.length) {
       const entry = skippedAncestors[index]
-      const blockers = findBlockingDescendants(entry.candidate)
-      if (blockers.length === 0) {
+      const blockers = blockerIndex.findDescendants(entry.candidate)
+      if (!blockers?.size) {
         skippedAncestors.splice(index, 1)
-        removeArrayEntry(failedCandidates, entry.candidate)
+        blockerIndex.remove(entry.candidate)
         removeArrayEntry(failures, entry.failure)
         provisionallyBlocked.delete(entry.candidate)
         unblocked.push(entry.candidate)
         changed = true
         continue
       }
-      const provisional = blockers.every((blocker) => provisionallyBlocked.has(blocker))
+      const provisional = areWorkspaceCleanupBlockersProvisional(blockers, provisionallyBlocked)
       if (provisional !== entry.provisional) {
         entry.provisional = provisional
         entry.failure.message = getSkippedAncestorMessage(provisional)
-        entry.failure.provisional = provisional
+        if (provisional) {
+          entry.failure.provisional = true
+        } else {
+          delete entry.failure.provisional
+        }
         if (provisional) {
           provisionallyBlocked.add(entry.candidate)
         } else {

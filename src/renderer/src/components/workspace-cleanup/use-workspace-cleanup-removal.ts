@@ -11,10 +11,7 @@ import type {
   WorkspaceCleanupFailure,
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup-removal'
-import {
-  startWorkspaceCleanupBackgroundRemoval,
-  type WorkspaceCleanupRemovalProgress
-} from './workspace-cleanup-background-removal'
+import { startWorkspaceCleanupBackgroundRemoval } from './workspace-cleanup-background-removal'
 import {
   filterWorkspaceCleanupRemovalCandidates,
   isWorkspaceCleanupRemovalBusy
@@ -42,7 +39,6 @@ type ConfirmationCandidates = readonly WorkspaceCleanupCandidate[]
 export type WorkspaceCleanupRemovalController = {
   confirming: boolean
   confirmCandidates: WorkspaceCleanupCandidate[]
-  removalProgress: WorkspaceCleanupRemovalProgress | null
   removalInFlight: boolean
   deletionPhaseByIdentity: Record<string, 'queued' | 'deleting'>
   /** Synchronous guard; state alone lags a second confirm click. */
@@ -54,7 +50,6 @@ export type WorkspaceCleanupRemovalController = {
   openConfirmRemove: (candidates: readonly WorkspaceCleanupCandidate[]) => void
   confirmRemove: (candidates?: ConfirmationCandidates) => void
   confirmUnverifiedRemoval: (candidate: WorkspaceCleanupCandidate) => void
-  cancelConfirmRemove: () => void
   backToList: () => void
   agentStopRequest: WorkspaceCleanupAgentStopRequest | null
   confirmStopAgents: (candidates?: ConfirmationCandidates) => void
@@ -62,11 +57,9 @@ export type WorkspaceCleanupRemovalController = {
 }
 
 export function useWorkspaceCleanupRemoval({
-  onDeselect,
-  closeModal
+  onDeselect
 }: {
   onDeselect: (removedIdentities: readonly string[]) => void
-  closeModal: () => void
 }): WorkspaceCleanupRemovalController {
   const removeCandidates = useAppStore((s) => s.removeWorkspaceCleanupCandidates)
   const markWorktreesQueuedForDeletion = useAppStore((s) => s.markWorktreesQueuedForDeletion)
@@ -75,10 +68,6 @@ export function useWorkspaceCleanupRemoval({
 
   const [confirming, setConfirming] = useState(false)
   const [confirmCandidates, setConfirmCandidates] = useState<WorkspaceCleanupCandidate[]>([])
-  const [removalProgress, setRemovalProgress] = useState<WorkspaceCleanupRemovalProgress | null>(
-    null
-  )
-  // Progress arrives after dispatch, so render an immediate in-flight flag while the ref guards repeat confirmation synchronously.
   const [removalInFlight, setRemovalInFlight] = useState(false)
   const [deletionPhaseByIdentity, setDeletionPhaseByIdentity] = useState<
     Record<string, 'queued' | 'deleting'>
@@ -152,17 +141,6 @@ export function useWorkspaceCleanupRemoval({
     [approveAgentStops, clearAgentStopRequest, startUnverifiedRemoval]
   )
 
-  const cancelConfirmRemove = useCallback(() => {
-    clearAgentStopRequest()
-    if (removalProgress) {
-      closeModal()
-      return
-    }
-    setConfirming(false)
-    setConfirmCandidates([])
-  }, [clearAgentStopRequest, closeModal, removalProgress])
-
-  // Header X leaves progress running in the list while blocking re-entry; cancelConfirmRemove closes the dialog mid-batch instead.
   const backToList = useCallback(() => {
     clearAgentStopRequest()
     setConfirming(false)
@@ -222,7 +200,6 @@ export function useWorkspaceCleanupRemoval({
       removalInFlightRef.current = false
       if (mountedRef.current) {
         updateOwnedDeletionPhases(null)
-        setRemovalProgress(null)
         setRemovalInFlight(false)
         setConfirming(false)
         setConfirmCandidates([])
@@ -238,8 +215,8 @@ export function useWorkspaceCleanupRemoval({
         onDeselect(settlement.removedIdentities)
       }
     }
-    const handleRemovalError = (): void => {
-      runReporter.onError()
+    const handleRemovalError = (error: unknown): void => {
+      runReporter.onError(error)
       for (const { identity, id, hostId } of removalRows) {
         if (browseAttempt.owns(identity)) {
           clearWorktreeDeleteState(id, hostId)
@@ -254,13 +231,15 @@ export function useWorkspaceCleanupRemoval({
         removeCandidates,
         canReportFailure: browseAttempt.canReportFailure,
         snapshotPruneBatch,
-        onProgress: (progress) => {
-          if (mountedRef.current) {
-            setRemovalProgress(progress)
-            updateOwnedDeletionPhases('deleting')
+        onRowStarted: (candidate) => {
+          runReporter.onRowStarted(candidate)
+          const identity = getWorkspaceCleanupCandidateIdentity(candidate)
+          if (mountedRef.current && browseAttempt.owns(identity)) {
+            setDeletionPhaseByIdentity((current) =>
+              updateWorkspaceCleanupDeletionPhases(current, [identity], 'deleting')
+            )
           }
         },
-        onRowStarted: runReporter.onRowStarted,
         onRowRemoved: runReporter.onRowRemoved,
         onRowFailed: (failure) => {
           runReporter.onRowFailed(failure)
@@ -286,8 +265,8 @@ export function useWorkspaceCleanupRemoval({
         },
         onError: handleRemovalError
       })
-    } catch {
-      handleRemovalError()
+    } catch (error) {
+      handleRemovalError(error)
     }
   }
 
@@ -303,7 +282,6 @@ export function useWorkspaceCleanupRemoval({
   return {
     confirming,
     confirmCandidates,
-    removalProgress,
     removalInFlight,
     deletionPhaseByIdentity,
     removalInFlightRef,
@@ -313,7 +291,6 @@ export function useWorkspaceCleanupRemoval({
     openConfirmRemove,
     confirmRemove,
     confirmUnverifiedRemoval,
-    cancelConfirmRemove,
     backToList,
     agentStopRequest,
     confirmStopAgents,

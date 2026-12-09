@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useState } from 'react'
+import React, { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -52,6 +52,10 @@ export function WorkspaceCleanupRunStep({
   const counts = getWorkspaceCleanupRunCounts(run)
   const running = getWorkspaceCleanupRunPhase(run) === 'running'
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
+  const actionRef = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    actionRef.current?.focus()
+  }, [])
   const items = useMemo(
     () => orderWorkspaceCleanupRunRows(run).map((row) => ({ worktreeId: row.identity, row })),
     [run]
@@ -133,6 +137,7 @@ export function WorkspaceCleanupRunStep({
       </ScrollArea>
       <DialogFooter variant="bar" className="flex-row justify-end">
         <Button
+          ref={actionRef}
           data-workspace-cleanup-run-action
           variant={running ? 'outline' : 'default'}
           onClick={running ? onClose : onDone}

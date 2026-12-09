@@ -45,10 +45,7 @@ export function useWorkspaceCleanupDialogLifecycle(): WorkspaceCleanupDialogLife
       return next
     })
   }, [])
-  const removal = useWorkspaceCleanupRemoval({
-    onDeselect: deselectRemovedIdentities,
-    closeModal
-  })
+  const removal = useWorkspaceCleanupRemoval({ onDeselect: deselectRemovedIdentities })
   const { removalInFlightRef, resetForReopen, resetRowFailures } = removal
 
   const onFreshOpen = useCallback(() => {

@@ -20,9 +20,9 @@ export function showWorkspaceCleanupRemovalResultToasts(
         canReportFailure(getWorkspaceCleanupFailureIdentity(failure))
       )
     : result.failures
-  const definitiveFailures = pendingSettlementFailures
-    ? failures.filter((failure) => !pendingSettlementFailures.has(failure))
-    : failures
+  const definitiveFailures = failures.filter(
+    (failure) => !failure.provisional && !pendingSettlementFailures?.has(failure)
+  )
   if (definitiveFailures.length > 0) {
     toast.error(
       translate(

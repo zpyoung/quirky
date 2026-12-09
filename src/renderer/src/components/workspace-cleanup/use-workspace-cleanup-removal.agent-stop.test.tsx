@@ -91,9 +91,7 @@ function approvedBlockersById(calls: readonly RemoveCall[]): Record<string, stri
 }
 
 function renderAtConfirm(candidates: WorkspaceCleanupCandidate[]) {
-  const rendered = renderHook(() =>
-    useWorkspaceCleanupRemoval({ onDeselect: () => {}, closeModal: () => {} })
-  )
+  const rendered = renderHook(() => useWorkspaceCleanupRemoval({ onDeselect: () => {} }))
   act(() => rendered.result.current.openConfirmRemove(candidates))
   return rendered
 }
@@ -194,9 +192,7 @@ describe('workspace cleanup removal of workspaces with a running agent', () => {
   it('asks before "Delete anyway" stops a running agent', async () => {
     const calls = installRemoval()
     startAgent('b')
-    const { result } = renderHook(() =>
-      useWorkspaceCleanupRemoval({ onDeselect: () => {}, closeModal: () => {} })
-    )
+    const { result } = renderHook(() => useWorkspaceCleanupRemoval({ onDeselect: () => {} }))
 
     act(() => result.current.confirmUnverifiedRemoval(candidateFor('b')))
     expect(result.current.agentStopRequest?.unverifiedCandidate?.displayName).toBe('b')

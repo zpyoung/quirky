@@ -69,8 +69,16 @@ type WorkspaceCleanupRunStore = {
     identity: string,
     failure: WorkspaceCleanupFailure
   ) => void
-  /** A waiting or deleting row left once its batch has reported can never finish; fail it. */
-  settleUnfinishedRows: (runId: number, attempts: WorkspaceCleanupRunAttempts) => void
+  applyBatchResult: (
+    runId: number,
+    attempts: WorkspaceCleanupRunAttempts,
+    batch: {
+      deleted?: ReadonlySet<string>
+      failed?: ReadonlyMap<string, WorkspaceCleanupFailure>
+      provisional?: ReadonlySet<string>
+      settleUnfinished?: boolean
+    }
+  ) => void
   /** Gives up waiting on one attempt's row whose outcome never arrived. */
   expireProvisionalRow: (
     runId: number,
@@ -82,6 +90,25 @@ type WorkspaceCleanupRunStore = {
 }
 
 let nextRunId = 0
+
+function markFailed(
+  row: WorkspaceCleanupRunRow,
+  failure: WorkspaceCleanupFailure
+): WorkspaceCleanupRunRow {
+  return row.status === 'deleted' || (row.status === 'failed' && row.failure === failure)
+    ? row
+    : { ...row, status: 'failed', failure }
+}
+
+function markProvisional(row: WorkspaceCleanupRunRow): WorkspaceCleanupRunRow {
+  return row.status === 'deleted' || row.status === 'provisional'
+    ? row
+    : { ...row, status: 'provisional', failure: null }
+}
+
+function markDeleted(row: WorkspaceCleanupRunRow): WorkspaceCleanupRunRow {
+  return row.status === 'deleted' ? row : { ...row, status: 'deleted', failure: null }
+}
 
 /** Applies `update` to rows the batch owns at its own attempt; anything else is a stale write. */
 function updateOwnedRows(
@@ -170,30 +197,39 @@ export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((s
     ),
   markRowProvisional: (runId, attempts, identity) =>
     set((state) =>
-      updateOwnedRows(state, runId, attempts, new Set([identity]), (row) =>
-        row.status === 'deleted' || row.status === 'provisional'
-          ? row
-          : { ...row, status: 'provisional', failure: null }
-      )
+      updateOwnedRows(state, runId, attempts, new Set([identity]), (row) => markProvisional(row))
     ),
   markRowsDeleted: (runId, attempts, identities) =>
     set((state) =>
-      updateOwnedRows(state, runId, attempts, new Set(identities), (row) =>
-        row.status === 'deleted' ? row : { ...row, status: 'deleted', failure: null }
-      )
+      updateOwnedRows(state, runId, attempts, new Set(identities), (row) => markDeleted(row))
     ),
   markRowFailed: (runId, attempts, identity, failure) =>
     set((state) =>
       updateOwnedRows(state, runId, attempts, new Set([identity]), (row) =>
-        row.status === 'deleted' ? row : { ...row, status: 'failed', failure }
+        markFailed(row, failure)
       )
     ),
-  settleUnfinishedRows: (runId, attempts) =>
-    set((state) =>
-      updateOwnedRows(state, runId, attempts, null, (row) =>
-        row.status === 'waiting' || row.status === 'deleting' ? { ...row, status: 'failed' } : row
-      )
-    ),
+  applyBatchResult: (runId, attempts, { deleted, failed, provisional, settleUnfinished }) =>
+    set((state) => {
+      if (!deleted?.size && !failed?.size && !provisional?.size && !settleUnfinished) {
+        return state
+      }
+      return updateOwnedRows(state, runId, attempts, null, (row) => {
+        if (deleted?.has(row.identity)) {
+          return markDeleted(row)
+        }
+        const failure = failed?.get(row.identity)
+        if (failure) {
+          return markFailed(row, failure)
+        }
+        if (provisional?.has(row.identity)) {
+          return markProvisional(row)
+        }
+        return settleUnfinished && (row.status === 'waiting' || row.status === 'deleting')
+          ? { ...row, status: 'failed' }
+          : row
+      })
+    }),
   expireProvisionalRow: (runId, attempts, identity, message) =>
     set((state) =>
       updateOwnedRows(state, runId, attempts, new Set([identity]), (row) =>

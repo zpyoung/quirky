@@ -50,19 +50,8 @@ export function createWorkspaceCleanupRunReporter(started: {
     settledFailures.delete(identity)
     generations.set(identity, (generations.get(identity) ?? 0) + 1)
   }
-  const settle = (failure: WorkspaceCleanupFailure): void => {
-    const identity = getWorkspaceCleanupFailureIdentity(failure)
-    if (!failure.provisional) {
-      nextGeneration(identity)
-      settledFailures.add(identity)
-      store().markRowFailed(runId, attempts, identity, failure)
-      return
-    }
-    if (expiryTimers.has(identity) || settledFailures.has(identity)) {
-      return
-    }
+  const scheduleProvisionalExpiry = (identity: string): void => {
     const generation = generations.get(identity) ?? 0
-    store().markRowProvisional(runId, attempts, identity)
     const timer = window.setTimeout(() => {
       expiryTimers.delete(identity)
       if ((generations.get(identity) ?? 0) !== generation) {
@@ -81,9 +70,41 @@ export function createWorkspaceCleanupRunReporter(started: {
     }, WORKSPACE_CLEANUP_PROVISIONAL_CEILING_MS)
     expiryTimers.set(identity, timer)
   }
-  const applyResult = (result: WorkspaceCleanupRemoveResult): void => {
-    store().markRowsDeleted(runId, attempts, result.removedIdentities)
-    result.failures.forEach(settle)
+  const settle = (failure: WorkspaceCleanupFailure): void => {
+    const identity = getWorkspaceCleanupFailureIdentity(failure)
+    if (!failure.provisional) {
+      nextGeneration(identity)
+      settledFailures.add(identity)
+      store().markRowFailed(runId, attempts, identity, failure)
+    } else if (!expiryTimers.has(identity) && !settledFailures.has(identity)) {
+      store().markRowProvisional(runId, attempts, identity)
+      scheduleProvisionalExpiry(identity)
+    }
+  }
+  const applyResult = (result: WorkspaceCleanupRemoveResult, settleUnfinished = false): void => {
+    const deleted = result.removedIdentities.length ? new Set(result.removedIdentities) : undefined
+    for (const identity of deleted ?? []) {
+      nextGeneration(identity)
+      settledFailures.add(identity)
+    }
+    let failed: Map<string, WorkspaceCleanupFailure> | undefined
+    let provisional: Set<string> | undefined
+    for (const failure of result.failures) {
+      const identity = getWorkspaceCleanupFailureIdentity(failure)
+      if (deleted?.has(identity)) {
+        continue
+      }
+      if (!failure.provisional) {
+        nextGeneration(identity)
+        settledFailures.add(identity)
+        provisional?.delete(identity)
+        ;(failed ??= new Map()).set(identity, failure)
+      } else if (!expiryTimers.has(identity) && !settledFailures.has(identity)) {
+        ;(provisional ??= new Set()).add(identity)
+        scheduleProvisionalExpiry(identity)
+      }
+    }
+    store().applyBatchResult(runId, attempts, { deleted, failed, provisional, settleUnfinished })
   }
   return {
     onRowStarted: (candidate) => {
@@ -94,11 +115,8 @@ export function createWorkspaceCleanupRunReporter(started: {
     onRowRemoved: (candidate) =>
       store().markRowsDeleted(runId, attempts, [getWorkspaceCleanupCandidateIdentity(candidate)]),
     onRowFailed: settle,
-    onResult: (result) => {
-      applyResult(result)
-      store().settleUnfinishedRows(runId, attempts)
-    },
-    onLateResult: applyResult,
+    onResult: (result) => applyResult(result, true),
+    onLateResult: (result) => applyResult(result),
     onError: (error) => {
       const run = store().run
       // A batch that owns its whole run just goes away; a retry fails only its own row.
@@ -110,16 +128,22 @@ export function createWorkspaceCleanupRunReporter(started: {
         store().dismissRun(runId)
         return
       }
+      if (!run || run.id !== runId) {
+        return
+      }
       const message = error instanceof Error ? error.message : String(error ?? '')
-      for (const row of run?.rows ?? []) {
-        if (attempts.has(row.identity)) {
-          store().markRowFailed(runId, attempts, row.identity, {
+      const failed = new Map<string, WorkspaceCleanupFailure>()
+      for (const row of run.rows) {
+        if (attempts.get(row.identity) === row.attempt) {
+          failed.set(row.identity, {
             worktreeId: row.candidate.worktreeId,
+            executionHostId: row.candidate.executionHostId,
             displayName: row.candidate.displayName,
             message
           })
         }
       }
+      store().applyBatchResult(runId, attempts, { failed })
     }
   }
 }
