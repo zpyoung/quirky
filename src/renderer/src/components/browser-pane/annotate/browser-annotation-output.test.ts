@@ -181,6 +181,19 @@ describe('formatBrowserAnnotationsAsMarkdown', () => {
     expect(markdown).toContain('**Feedback:** Make this primary action more obvious.')
   })
 
+  it('lists pasted image paths after the feedback so the agent can open them', () => {
+    const markdown = formatBrowserAnnotationsAsMarkdown([
+      makeAnnotation({
+        imagePaths: ['/tmp/quirky-paste-1.png', '/tmp/My Images/quirky-paste-2.png']
+      })
+    ])
+    expect(markdown.split('\n').slice(-3)).toEqual([
+      '**Images (open these files):**',
+      '- `/tmp/quirky-paste-1.png`',
+      '- `/tmp/My Images/quirky-paste-2.png`'
+    ])
+  })
+
   it('returns an empty string when no annotations exist', () => {
     expect(formatBrowserAnnotationsAsMarkdown([])).toBe('')
   })
