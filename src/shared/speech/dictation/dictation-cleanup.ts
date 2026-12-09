@@ -4,14 +4,13 @@ import {
   resolveSourceControlAiForOperation,
   type ResolvedSourceControlAiGenerationParams,
   type SourceControlAiSettingsInput
-} from '../../source-control/ai/source-control-ai-operation-resolution'
+} from '../../source-control-ai'
 import { resolveActionRecipeForTextOperation } from '../../source-control-ai-operation-policy'
 import { normalizeSourceControlAiSettings } from '../../source-control-ai-settings'
 import { hasActionAgentRecipe } from '../../source-control-ai-command-template'
 import { CUSTOM_AGENT_ID } from '../../commit-message-agent-spec'
 import type { VoiceSettings } from '../speech-types'
 import type { DictationTextSettings } from './dictation-text-pipeline'
-import type { TextGenerationFailureFields } from '../../text-generation/text-generation-failure-copy'
 
 export const DEFAULT_DICTATION_CORRECTION_WORD = 'scratch that'
 
@@ -24,10 +23,17 @@ export const BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS =
 // Enough for a big personal dictionary without crowding the prompt.
 const MAX_PROMPT_TERMS = 200
 
+/** Optional coded fields a host may send so the microphone test can translate the failure. */
+export type DictationCleanupFailureCodes = {
+  errorCode?: string
+  errorParams?: Record<string, string | number>
+  errorDetail?: string
+}
+
 export type DictationCleanupResult =
   | { status: 'cleaned'; text: string; agentLabel: string; model: string; elapsedMs: number }
   /** `reason` is the agent's English failure for the log and older readers; the codes let the microphone test translate it. */
-  | ({ status: 'failed'; reason: string } & Omit<TextGenerationFailureFields, 'error'>)
+  | ({ status: 'failed'; reason: string } & DictationCleanupFailureCodes)
   | { status: 'timed-out' }
   /** The user skipped it. */
   | { status: 'canceled' }

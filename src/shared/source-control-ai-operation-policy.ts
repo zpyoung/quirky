@@ -3,6 +3,7 @@ import type { Repo } from './repo-types'
 import {
   readSourceControlActionDefault,
   resolveSourceControlActionCommandTemplate,
+  isGlobalAiTextAction,
   type AiActionId,
   type SourceControlTextActionId,
   type SourceControlActionRecipe
@@ -38,7 +39,7 @@ export function resolveInstructionsFromNormalized(
   legacyCustomPrompt: string | undefined
 ): string {
   const repoInstruction =
-    operation === 'conversationName'
+    isGlobalAiTextAction(operation)
       ? undefined
       : readRepoInstructionOverride(repoOverrides?.instructionsByOperation, operation)
   if (repoInstruction !== undefined) {
@@ -74,7 +75,7 @@ export function hasConfiguredSourceControlAiInstructions(args: {
   operation: AiTextOperation
 }): boolean {
   const repoInstruction =
-    args.operation === 'conversationName'
+    isGlobalAiTextAction(args.operation)
       ? undefined
       : readRepoInstructionOverride(
           normalizeRepoSourceControlAiOverrides(args.repo?.sourceControlAi)
@@ -112,9 +113,9 @@ export function resolveActionRecipeForTextOperation(
 ): SourceControlActionRecipe & { commandInputTemplate: string } {
   const globalRecipe = readSourceControlActionDefault(source.actions, operation)
   const repoRecipe =
-    operation === 'conversationName' ? undefined : repoOverrides?.actionOverrides?.[operation]
+    isGlobalAiTextAction(operation) ? undefined : repoOverrides?.actionOverrides?.[operation]
   const repoInstruction =
-    operation === 'conversationName'
+    isGlobalAiTextAction(operation)
       ? undefined
       : readRepoInstructionOverride(repoOverrides?.instructionsByOperation, operation)
   const fallbackTemplate =
@@ -198,7 +199,7 @@ export function resolveSourceControlActionRecipe(input: {
   )
   const globalRecipe = readSourceControlActionDefault(source.actions, input.actionId)
   const repoRecipe =
-    input.actionId === 'conversationName'
+    isGlobalAiTextAction(input.actionId)
       ? undefined
       : normalizeRepoSourceControlAiOverrides(input.repo?.sourceControlAi)?.actionOverrides?.[
           input.actionId

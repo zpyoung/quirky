@@ -558,6 +558,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   tabSwitchKeybindingSeed?: 'pending' | 'done'
   /** Local voice/dictation config. Optional for pre-voice profiles; getDefaultSettings() hydrates defaults via the persistence merge. */
   voice?: VoiceSettings
+  /** One-shot migration flag for the Auto dictation-mode default; after migration an explicit Toggle sticks. */
+  voiceDictationModeDefaultedToAuto?: boolean
   /** Transcript full-text search consent + retention. Absent means off; nothing indexes until the user opts in. */
   aiVaultSearch?: AiVaultSearchSettings
   /** Per category, whether a public-API call from an agent runs directly or waits for the user's approval. */

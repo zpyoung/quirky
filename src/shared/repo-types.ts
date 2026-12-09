@@ -1,3 +1,4 @@
+import type { DictationTerm } from './speech/dictation/dictation-dictionary'
 import type { RepoIcon } from './repo-icon'
 import type { GhAccountBinding } from './github/account-binding'
 import type { GitHubRepositoryIdentity } from './github/pull-request-types'
@@ -123,6 +124,8 @@ export type Repo = {
   sourceControlAi?: RepoSourceControlAiOverrides
   /** Transitional source for ProjectHostSetup.setupMethod while Repo remains compatibility storage. */
   projectHostSetupMethod?: RepoProjectHostSetupMethod
+  /** Dictation terms used only in this repo, kept in Quirky (on the repo's host), never in the checkout. */
+  dictationTerms?: DictationTerm[]
 }
 
 /**

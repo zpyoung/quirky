@@ -67,8 +67,12 @@ export async function runRemoteSourceControlPlan(input: {
     stderr: result.stderr,
     label: plan.label,
     outputFormat: plan.outputFormat,
+    outputShape: operation === 'dictation-cleanup' ? 'prose' : 'git',
     emptyResultName: input.emptyResultName,
     includeLocalMacDnsHint: false,
-    includeStdoutDetail: operation !== 'branch-name' && operation !== 'conversation-name'
+    includeStdoutDetail:
+      operation !== 'branch-name' &&
+      operation !== 'conversation-name' &&
+      operation !== 'dictation-cleanup'
   })
 }

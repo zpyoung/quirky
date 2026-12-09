@@ -27,8 +27,7 @@ import { RuntimeLegacyWorkerTerminalRecoveryController } from '../runtime-legacy
 import { reconcileRequestedWorkerTerminalReleases } from '../orchestration/worker-terminal-release-reconciliation'
 
 import { RuntimeAccountController } from '../runtime-account-controller'
-import { RuntimeMobileSpeechCatalog } from '../speech/runtime-mobile-speech-catalog'
-import { RuntimeMobileDictationController } from '../speech/runtime-mobile-dictation-controller'
+import { createLazyMobileSpeechOwners } from '../speech/lazy-mobile-speech-owners'
 import { RuntimeProjectHostSetupController } from '../runtime-project-host-setup-controller'
 import { RuntimeProjectGroupController } from '../runtime-project-group-controller'
 import { RuntimeNestedRepoImport } from '../runtime-nested-repo-import'
@@ -283,9 +282,7 @@ export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRunt
 
   protected readonly accounts = new RuntimeAccountController()
 
-  protected readonly mobileSpeech = new RuntimeMobileSpeechCatalog(() => this.store)
-
-  protected readonly mobileDictation = new RuntimeMobileDictationController(() => this.store)
+  protected readonly mobileSpeechOwners = createLazyMobileSpeechOwners(() => this.store)
 
   protected readonly projectHostSetups = new RuntimeProjectHostSetupController({
     getStore: () => this.store,

@@ -303,6 +303,7 @@ export function buildDefaultSettings(args: {
       'permission-answers': 'agent',
       'security-settings': 'agent'
     },
-    voice: args.voice
+    voice: args.voice,
+    voiceDictationModeDefaultedToAuto: true
   }
 }

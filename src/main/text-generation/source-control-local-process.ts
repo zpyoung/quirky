@@ -85,6 +85,7 @@ export function runLocalSourceControlPlan(input: {
   emptyResultName: string
   operation: TextGenerationOperation
   wslDistro?: string
+  laneId?: string
   holdHomeLockUntilExit: boolean
   spawnAgent: SpawnSourceControlAgent
 }): LocalProcessExecution<InternalTextGenerationResult> {
@@ -136,7 +137,7 @@ export function runLocalSourceControlPlan(input: {
     let outputLimitExceeded = false
     let settled = false
     let canceledByUser = false
-    const laneKey = localGenerationLaneKey(operation, cwd)
+    const laneKey = localGenerationLaneKey(operation, cwd, input.laneId)
     let timer: ReturnType<typeof setTimeout> | null = null
     let terminationComplete: Promise<void> | null = null
     let detachChildListeners = (): void => {}
@@ -250,8 +251,12 @@ export function runLocalSourceControlPlan(input: {
           stderr,
           label: plan.label,
           outputFormat: plan.outputFormat,
+          outputShape: operation === 'dictation-cleanup' ? 'prose' : 'git',
           emptyResultName: input.emptyResultName,
-          includeStdoutDetail: operation !== 'branch-name' && operation !== 'conversation-name'
+          includeStdoutDetail:
+            operation !== 'branch-name' &&
+            operation !== 'conversation-name' &&
+            operation !== 'dictation-cleanup'
         })
       )
     }

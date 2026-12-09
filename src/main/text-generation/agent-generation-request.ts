@@ -1,6 +1,6 @@
 import { runClaudeBackgroundAttempts } from '../../shared/claude-background-run-isolation'
 import {
-  cleanGeneratedCommitMessage,
+  cleanGeneratedText,
   stripPrefilledReasoningPreamble,
   type CommandTemplateBackslash
 } from '../../shared/commit-message-prompt'
@@ -97,7 +97,10 @@ export async function runGenerationRequest(input: {
   if (answer === result.rawOutput) {
     return result
   }
-  const rawOutput = cleanGeneratedCommitMessage(answer)
+  const rawOutput = cleanGeneratedText(
+    answer,
+    input.operation === 'dictation-cleanup' ? 'prose' : 'git'
+  )
   return rawOutput
     ? { ...result, rawOutput }
     : { success: false, error: `${plan.label} returned an empty ${input.emptyResultName}.` }

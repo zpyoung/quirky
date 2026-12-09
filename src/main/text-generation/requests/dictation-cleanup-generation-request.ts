@@ -4,19 +4,15 @@ import {
 } from '../../../shared/speech/dictation/dictation-cleanup'
 import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
 import { renderSourceControlActionCommandTemplate } from '../../../shared/source-control-ai-actions'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import type { ResolvedSourceControlAiGenerationParams } from '../../../shared/source-control-ai'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
-import {
-  textGenerationFailureCodeFields,
-  type TextGenerationFailureFields
-} from '../../../shared/text-generation/text-generation-failure-copy'
 import { runGenerationRequest } from '../agent-generation-request'
 import { spawnSourceControlAgent } from '../source-control-agent-launch'
 import type { CommitMessageGenerationTarget } from '../source-control-text-generation-types'
 
 export type GenerateDictationCleanupResult =
   | { success: true; text: string; agentLabel?: string }
-  | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
+  | { success: false; canceled?: boolean; error: string }
 
 export async function generateDictationCleanup(input: {
   text: string
@@ -33,16 +29,12 @@ export async function generateDictationCleanup(input: {
       { basePrompt }
     ),
     target: input.target,
+    emptyResultName: 'cleaned text',
     operation: 'dictation-cleanup',
     spawnAgent: spawnSourceControlAgent
   })
   if (!result.success) {
-    return {
-      success: false,
-      error: result.error,
-      canceled: result.canceled,
-      ...textGenerationFailureCodeFields(result)
-    }
+    return { success: false, error: result.error, canceled: result.canceled }
   }
   const text = sanitizeDictationCleanupOutput(result.rawOutput)
   return text
