@@ -160,7 +160,6 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'question_not_found',
   'answer_conflict',
   'stale_delivery',
-  'waiter_exists',
   'invalid_argument',
   'ledger_ui_proof_invalid',
   HEIMDALL_ENROLLMENT_REFUSAL_ERROR_CODE,
