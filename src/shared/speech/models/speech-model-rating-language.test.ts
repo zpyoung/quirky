@@ -23,10 +23,10 @@ const KOREAN = ['whisper-large-v3-turbo', 'sense-voice-zh-en-ja-ko-yue']
 it('follows the app language only on an English or unknown system', () => {
   expect(suggested({ system: 'en-KR', ui: 'ko' })).toEqual(KOREAN)
   expect(suggested({ ui: 'ko' })).toEqual(KOREAN)
-  expect(suggested({ system: 'en-US', ui: 'zh-Hant' })).toEqual(KOREAN)
-  expect(speechModelRatingLanguage('auto', 'en-US', 'zh-Hant')).toBe('zh')
-  // English-only models are out, but Parakeet TDT v3 hears German and stays the fast pick.
-  expect(suggested({ system: 'en-US', ui: 'de' })).toEqual([KOREAN[0], ENGLISH[1]])
+  expect(suggested({ system: 'en-US', ui: 'zh' })).toEqual(KOREAN)
+  expect(speechModelRatingLanguage('auto', 'en-US', 'zh')).toBe('zh')
+  // English-only models are out, but Parakeet TDT v3 hears French and stays the fast pick.
+  expect(suggested({ system: 'en-US', ui: 'fr' })).toEqual([KOREAN[0], ENGLISH[1]])
 
   // Inputs the app language must not decide.
   expect(suggested({ dictation: 'en', system: 'en-KR', ui: 'ko' })).toEqual(ENGLISH)
