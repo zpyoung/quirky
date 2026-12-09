@@ -34,6 +34,10 @@ import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
 import { RepositoryWorkspaceCleanupSection } from './RepositoryWorkspaceCleanupSection'
 import { getRepositoryWorkspaceCleanupSearchEntry } from './repository-workspace-cleanup-search'
 import { isWebClientLocation } from '@/lib/web-client-location'
+import {
+  RepositoryFormatterSection,
+  getRepositoryFormatterSearchEntry
+} from './RepositoryFormatterSection'
 import { RepositoryIssuesSection } from './RepositoryIssuesSection'
 import { REPOSITORY_ISSUES_SETTING_TITLE } from './repository-issues-search-entries'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../store/worktree-visibility-defaults-by-host'
@@ -378,6 +382,15 @@ export function RepositoryPane({
       />
     ) : null,
     hooksSection,
+    forceFullPaneForRepoMatch ||
+    matchesSettingsSearch(searchQuery, [getRepositoryFormatterSearchEntry()]) ? (
+      <RepositoryFormatterSection
+        key={`formatter-${repo.id}-${selectedHostId}`}
+        repo={repo}
+        updateRepo={updateSelectedRepo}
+        forceVisible={forceFullPaneForRepoMatch}
+      />
+    ) : null,
     !isFolder &&
     (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, sourceControlAiEntries)) ? (
       <RepositorySourceControlAiSection

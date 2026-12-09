@@ -3,7 +3,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { runProcess } from '@quirky/process-host'
 import { test as base, expect } from './helpers/quirky-app'
-import { openFileExplorer } from './helpers/file-explorer'
+import { openFileExplorer, openFileExplorerSearch } from './helpers/file-explorer'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 
 async function git(cwd: string, args: string[]): Promise<void> {
@@ -153,23 +153,14 @@ test('sparse explorer defaults and outside reveal', async ({ quirkyPage }, testI
     await picker.click()
     await quirkyPage.getByRole('menuitemradio', { name: 'apps/web', exact: true }).click()
     await expect(picker).toContainText('apps/web')
-    await quirkyPage.getByLabel('Search file contents', { exact: true }).click()
-    await expect(
-      quirkyPage.getByText('Search scope: workspace files', { exact: true })
-    ).toBeVisible()
-    await expect(quirkyPage.getByLabel('Search file contents', { exact: true })).toHaveAttribute(
-      'data-state',
-      'on'
-    )
-    await quirkyPage
-      .getByRole('textbox', { name: 'Search files', exact: true })
-      .fill('sparse-proof-marker')
+    const searchInput = await openFileExplorerSearch(quirkyPage)
+    await searchInput.fill('sparse-proof-marker')
+    await searchInput.press('Enter')
     await expect(quirkyPage.getByText('App.tsx', { exact: true })).toBeVisible()
     await expect(quirkyPage.getByText('Button.tsx', { exact: true })).toBeVisible()
     await expect(quirkyPage.getByText('private.txt', { exact: true })).toHaveCount(0)
     await capture('content-search')
-    await quirkyPage.getByRole('textbox', { name: 'Search files', exact: true }).fill('')
-    await quirkyPage.getByLabel('Filter files by name', { exact: true }).click()
+    await searchInput.fill('')
     await expect(picker).toContainText('apps/web')
     await picker.click()
     await quirkyPage.getByRole('menuitemradio', { name: 'packages/ui', exact: true }).click()

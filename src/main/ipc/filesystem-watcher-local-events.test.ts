@@ -361,7 +361,8 @@ describe('local filesystem watcher flush serialization', () => {
       await subscribeLocalWatcher('/repo', listener as never)
       watcherCallback?.(null, [{ type: 'delete', path: '/repo/file.ts' }])
       await new Promise((resolve) => setTimeout(resolve, WATCH_BATCH_INTERVAL_MS + 50))
-      expect(sender.send).toHaveBeenCalledTimes(1)
+      // the re-subscribe also replays the root's pause state on its own channel
+      expect(sender.send.mock.calls.filter(([channel]) => channel === 'fs:changed')).toHaveLength(1)
     } finally {
       for (const teardown of watcherLifecycleState.pendingTeardowns.values()) {
         clearTimeout(teardown)

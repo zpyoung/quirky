@@ -57,7 +57,7 @@ export function showOpenFailureToast(
     toast.error(
       translate(
         'auto.components.sidebar.WorktreeOpenInMenu.sshAliasRequired',
-        'VS Code needs an SSH config alias for this host.'
+        'This editor needs an SSH config alias for this host.'
       ),
       {
         description: translate(
@@ -78,7 +78,7 @@ export function showOpenFailureToast(
       {
         description: translate(
           'auto.components.sidebar.WorktreeOpenInMenu.remoteEditorUnsupportedDetail',
-          'Choose VS Code or use the app locally.'
+          'Choose VS Code, Cursor, or Zed, or use the app locally.'
         )
       }
     )

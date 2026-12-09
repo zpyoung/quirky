@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { getExplorerTreeView } from '@/store/right-sidebar-route'
 import { useShallow } from 'zustand/react/shallow'
 import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
 import { canShowRightSidebar } from '@/lib/right-sidebar-visibility'
@@ -29,7 +30,7 @@ export function useAppChromeLayout() {
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
   const avatarAvailable = useAvatarAvailable()
   const needsYouAvailable = useNeedsYouAvailable()
-  const rightSidebarExplorerView = useAppStore((s) => s.rightSidebarExplorerView)
+  const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const isFullScreen = useAppStore((s) => s.isFullScreen)
   const settings = useAppStore((s) => s.settings)
   const activePendingCreationId = useAppStore((s) => s.activePendingCreationId)

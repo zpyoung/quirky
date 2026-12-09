@@ -22,6 +22,15 @@ export type GitBlobReadResult = {
    * it produces is indistinguishable from a genuinely new file.
    */
   failed?: boolean
+  /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
+  tooLarge?: boolean
+}
+
+const TOO_LARGE_BLOB: GitBlobReadResult = {
+  content: '',
+  isBinary: true,
+  exists: true,
+  tooLarge: true
 }
 
 /**
@@ -143,7 +152,7 @@ async function readGitBlob(
   } catch (error) {
     options.signal?.throwIfAborted()
     if (isMaxBufferOverflowError(error)) {
-      return { content: '', isBinary: true, exists: true }
+      return TOO_LARGE_BLOB
     }
     return {
       content: '',
@@ -164,7 +173,7 @@ async function readGitBlob(
   } catch (error) {
     options.signal?.throwIfAborted()
     if (isMaxBufferOverflowError(error)) {
-      return { content: '', isBinary: true, exists: true }
+      return TOO_LARGE_BLOB
     }
     // A driver or filter missing from this host's PATH, or failing, must not hide the stored blob.
     return { ...bufferToBlob(raw, filePath), exists: true }
@@ -239,7 +248,7 @@ export async function readWorkingTreeFile(filePath: string): Promise<GitBlobRead
   }
   if (fileStat.size > MAX_GIT_SHOW_BYTES) {
     // Why: mirror git's maxBuffer cap for working-tree reads so readFile can't pull in huge assets.
-    return { content: '', isBinary: true, exists: true }
+    return TOO_LARGE_BLOB
   }
   try {
     const buffer = await readFile(filePath)

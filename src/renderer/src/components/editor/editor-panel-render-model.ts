@@ -2,16 +2,18 @@ import { detectLanguage } from '@/lib/language-detect'
 import { canPreviewLanguage } from '@/lib/file-preview'
 import type { useAppStore } from '@/store'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor'
+import type { MarkdownDefaultViewMode } from '../../../../shared/markdown-default-view-mode'
 import {
   canOpenMarkdownPreview,
   getDefaultMarkdownViewMode,
   getEditorToggleModes,
+  getEditorViewLanguage,
   getMarkdownViewModes
 } from './markdown-preview-controls'
 import { getEditorHeaderOpenFileState } from './editor-header'
 import type { EditorToggleValue } from './EditorViewToggle'
 import type { FileContent } from './editor-panel-content-types'
-import { canUseChangesModeForFile } from './editor-panel-file-mode'
+import { canToggleChangesModeForFile } from './editor-panel-file-mode'
 import { getMarkdownRenderMode, type MarkdownRenderState } from './markdown-render-mode'
 import { getCachedMarkdownRichModeEligibility } from './markdown-rich-mode-eligibility-cache'
 import { exceedsMarkdownRichModeSizeLimit } from './markdown-rich-size-limit'
@@ -25,6 +27,7 @@ type EditorPanelRenderModelParams = {
   gitStatusEntries: StoreState['gitStatusByWorktree'][string] | undefined
   gitBranchEntries: StoreState['gitBranchChangesByWorktree'][string] | undefined
   markdownViewMode: StoreState['markdownViewMode']
+  markdownDefaultViewMode?: MarkdownDefaultViewMode
   markdownRichModeSizeOverridden: boolean
   isChangesMode: boolean
   canOpenWorkspaceFileBrowser: boolean
@@ -37,6 +40,7 @@ export function getEditorPanelRenderModel({
   gitStatusEntries,
   gitBranchEntries,
   markdownViewMode,
+  markdownDefaultViewMode,
   markdownRichModeSizeOverridden,
   isChangesMode,
   canOpenWorkspaceFileBrowser
@@ -54,10 +58,14 @@ export function getEditorPanelRenderModel({
       activeFile.diffSource === 'combined-uncommitted' ||
       activeFile.diffSource === 'combined-branch' ||
       activeFile.diffSource === 'combined-commit')
+  // Why: diff drafts vanish on save, so shebang detection there would flicker; diffs stay name-based.
   const resolvedLanguage =
     activeFile.mode === 'diff'
       ? detectLanguage(activeFile.relativePath)
-      : detectLanguage(activeFile.filePath)
+      : detectLanguage(
+          activeFile.filePath,
+          editorDrafts[activeFile.id] ?? fileContents[activeFile.id]?.content
+        )
   // Why: an AI Vault View Log tab must show the exact raw bytes read-only. A
   // rich/preview/mermaid/csv/notebook renderer would depart from raw text (and
   // can look editable), so neutralize specialized viewers + view-mode chrome
@@ -65,7 +73,9 @@ export function getEditorPanelRenderModel({
   // tokenization (e.g. jsonl stays colorized); only viewer selection is forced
   // to a plain source rendering here.
   const rawReadOnly = activeFile.mode === 'edit' && activeFile.readOnly === true
-  const viewerLanguage = rawReadOnly ? 'plaintext' : resolvedLanguage
+  const viewerLanguage = rawReadOnly
+    ? 'plaintext'
+    : getEditorViewLanguage(activeFile.filePath, resolvedLanguage)
   const worktreeEntries = gitStatusEntries ?? []
   const branchEntries = gitBranchEntries ?? []
   const matchingWorktreeEntry =
@@ -94,11 +104,10 @@ export function getEditorPanelRenderModel({
     diffSource: activeFile.diffSource
   })
   const hasViewModeToggle = markdownViewModes.length > 0
-  const defaultMarkdownViewMode = getDefaultMarkdownViewMode({
-    language: viewerLanguage,
-    mode: activeFile.mode,
-    diffSource: activeFile.diffSource
-  })
+  const defaultMarkdownViewMode = getDefaultMarkdownViewMode(
+    { language: viewerLanguage, mode: activeFile.mode, diffSource: activeFile.diffSource },
+    markdownDefaultViewMode
+  )
   const storedMarkdownViewMode = markdownViewMode[activeFile.id]
   const mdViewMode: MarkdownViewMode =
     hasViewModeToggle &&
@@ -114,7 +123,7 @@ export function getEditorPanelRenderModel({
   const isBinaryEditSurface =
     activeFile.mode === 'edit' && fileContents[activeFile.id]?.isBinary === true
   const availableEditorToggleModes =
-    isBinaryEditSurface || !canUseChangesModeForFile(activeFile)
+    isBinaryEditSurface || !canToggleChangesModeForFile(activeFile)
       ? editorToggleModes.filter((mode) => mode !== 'changes')
       : editorToggleModes
   const effectiveToggleValue: EditorToggleValue = isChangesMode
@@ -190,6 +199,7 @@ export function getEditorPanelRenderModel({
     openFileState,
     isMarkdown: viewerLanguage === 'markdown',
     isMermaid: viewerLanguage === 'mermaid',
+    isSvg: viewerLanguage === 'svg',
     isCsv: viewerLanguage === 'csv' || viewerLanguage === 'tsv',
     isNotebook: viewerLanguage === 'notebook',
     // Why: the preview renders the on-disk file, so diff surfaces only get it

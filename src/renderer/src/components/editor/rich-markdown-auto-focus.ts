@@ -14,16 +14,25 @@ import type { Editor } from '@tiptap/react'
 export function autoFocusRichEditor(
   nextEditor: Editor,
   rootEl: HTMLElement | null,
-  force = false,
-  shouldFocus: () => boolean = () => true
+  {
+    force = false,
+    shouldFocus = () => true,
+    position = 'start'
+  }: { force?: boolean; shouldFocus?: () => boolean; position?: number | 'start' } = {}
 ): () => void {
   // Why: Tiptap can recreate the instance before its deferred focus lands, losing explicit handoffs.
   if (force && !nextEditor.isDestroyed && shouldFocus()) {
     nextEditor.view?.dom?.focus?.({ preventScroll: true })
   }
+  const scheduled = nextEditor.state
   let frameId: number | null = requestAnimationFrame(() => {
     frameId = null
     if (nextEditor.isDestroyed || !shouldFocus()) {
+      return
+    }
+    // Why: a late frame (hidden windows paint at 1Hz) must not move a caret the user already placed or typed at.
+    const { doc, selection } = nextEditor.state
+    if (nextEditor.isFocused && (doc !== scheduled.doc || !selection.eq(scheduled.selection))) {
       return
     }
     const active = document.activeElement
@@ -44,7 +53,7 @@ export function autoFocusRichEditor(
     // scrolling the cursor into view, which would otherwise race with
     // useEditorScrollRestore's RAF retry loop and clobber the cached
     // scroll position on every tab switch.
-    nextEditor.commands.focus('start', { scrollIntoView: false })
+    nextEditor.commands.focus(position, { scrollIntoView: false })
   })
   return () => {
     if (frameId !== null) {

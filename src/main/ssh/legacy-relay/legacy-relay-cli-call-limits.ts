@@ -13,6 +13,7 @@ import {
   readPromptBasePayloadHash,
   replayStableCallerParams
 } from '../../runtime/rpc/orchestration-mutation-receipt'
+import type { ZodType } from 'zod'
 import { getCompiledSchema } from '../../zod-schema-compilation'
 import type { LegacyRelayCliCall } from './legacy-relay-cli-caller'
 
@@ -104,7 +105,9 @@ export function isExactLegacyRelayCliReplay(
   ) {
     return false
   }
-  const parsed = getCompiledSchema(method.params).safeParse(call.params)
+  // a declared ZodType keeps the RPC method union from exceeding the compiler's union limit
+  const paramsSchema: ZodType = method.params
+  const parsed = getCompiledSchema(paramsSchema).safeParse(call.params)
   if (!parsed.success) {
     return false
   }

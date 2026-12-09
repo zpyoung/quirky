@@ -1,4 +1,14 @@
-const FRONTMATTER_RE = /^(---|\+\+\+)\r?\n(?:[\s\S]*?\r?\n)?\1(?:\r?\n|$)/
+import type { Options as RemarkFrontMatterOptions } from 'remark-frontmatter'
+import {
+  detectDominantEol,
+  restoreEol,
+  toLf,
+  type MarkdownLineEnding
+} from './markdown-line-endings'
+
+const FRONTMATTER_RE = /^\uFEFF?(---|\+\+\+)\r?\n(?:[\s\S]*?\r?\n)?\1(?:\r?\n|$)/
+// Parsers must accept the same --- (YAML) and +++ (TOML) blocks as FRONTMATTER_RE.
+export const MARKDOWN_FRONT_MATTER_FORMATS: RemarkFrontMatterOptions = ['yaml', 'toml']
 
 export type FrontMatter = {
   /** The full raw front-matter block including delimiters and trailing newline. */
@@ -23,23 +33,48 @@ export function extractFrontMatter(content: string): FrontMatter | null {
   return { raw, body }
 }
 
+// The rich editor picks its line ending from the body alone, so a CRLF front matter doc is edited in LF and rejoined with CRLF.
+export function frontMatterRichEditing(frontMatter: FrontMatter): {
+  body: string
+  join: (body: string) => string
+} {
+  const { raw, body: sourceBody } = frontMatter
+  const crlfDocument =
+    frontMatterLineEnding(raw) === '\r\n' &&
+    (!sourceBody.includes('\n') || detectDominantEol(sourceBody) === '\r\n')
+  if (!crlfDocument) {
+    return { body: sourceBody, join: (body) => prependFrontMatter(raw, body) }
+  }
+  const editorBody = toLf(sourceBody)
+  return {
+    body: editorBody,
+    // Why: an unedited save must keep stray bare LFs of a mostly CRLF body as they are on disk.
+    join: (body) =>
+      body === editorBody
+        ? `${raw}${sourceBody}`
+        : prependFrontMatter(raw, restoreEol(toLf(body), '\r\n'))
+  }
+}
+
 /**
  * Re-assembles a full markdown document from a raw front-matter block and body.
  * Ensures exactly one newline separates the front-matter block from the body.
  */
 export function prependFrontMatter(raw: string, body: string): string {
-  // Why: the raw block captured by extractFrontMatter may or may not end with
-  // a newline depending on whether the original document had a blank line after
-  // the closing delimiter. Normalising to exactly one trailing newline prevents
-  // accumulating extra blank lines on every save cycle.
-  const normalizedRaw = raw.endsWith('\n') ? raw : `${raw}\n`
+  // Why: the raw block may or may not end with a newline; add one only when absent so repeated
+  // saves do not accumulate blank lines.
+  const normalizedRaw = raw.endsWith('\n') ? raw : `${raw}${frontMatterLineEnding(raw)}`
   return `${normalizedRaw}${body}`
+}
+
+function frontMatterLineEnding(raw: string): MarkdownLineEnding {
+  return /^[^\n]*\r\n/.test(raw) ? '\r\n' : '\n'
 }
 
 export function markdownFrontMatterInner(frontMatter: FrontMatter | null): string {
   return (
     frontMatter?.raw
-      .replace(/^(?:---|\+\+\+)\r?\n/, '')
+      .replace(/^\uFEFF?(?:---|\+\+\+)\r?\n/, '')
       .replace(/\r?\n(?:---|\+\+\+)\r?\n?$/, '')
       .trim() ?? ''
   )

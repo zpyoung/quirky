@@ -4,6 +4,7 @@ import { RuntimeFileAccess } from './files/file-access'
 import { RuntimeFileReads } from './files/file-reads'
 import { RuntimeFileMutations } from './files/file-mutations'
 import { RuntimeFileWatches } from './files/watch/file-watches'
+import { RuntimeStagedFileSaves } from './files/staged-file-save-commands'
 import { RuntimeTerminalPathResolver } from './terminal/terminal-path-resolver'
 import type { RuntimeFileCommandHost } from './files/file-command-host'
 
@@ -26,6 +27,7 @@ export class RuntimeFileCommands {
   readonly readDocPreviewFile: RuntimeFileReads['readDocPreviewFile']
   readonly readFileExplorerChunk: RuntimeFileReads['readFileExplorerChunk']
   readonly writeFileExplorerFile: RuntimeFileMutations['writeFileExplorerFile']
+  readonly formatFileExplorerText: RuntimeFileMutations['formatFileExplorerText']
   readonly writeFileExplorerFileBase64: RuntimeFileMutations['writeFileExplorerFileBase64']
   readonly writeFileExplorerFileBase64Chunk: RuntimeFileMutations['writeFileExplorerFileBase64Chunk']
   readonly createFileExplorerFile: RuntimeFileMutations['createFileExplorerFile']
@@ -41,6 +43,7 @@ export class RuntimeFileCommands {
   readonly restoreFileExplorerWatchersAfterFailedRemoval: RuntimeFileWatches['restoreFileExplorerWatchersAfterFailedRemoval']
   readonly forgetFileExplorerWatchersAfterRemoval: RuntimeFileWatches['forgetFileExplorerWatchersAfterRemoval']
   readonly resolveTerminalPath: RuntimeTerminalPathResolver['resolveTerminalPath']
+  readonly stagedFileSaves: RuntimeStagedFileSaves
 
   constructor(host: RuntimeFileCommandHost) {
     this.search = new RuntimeFileSearch(host)
@@ -48,6 +51,7 @@ export class RuntimeFileCommands {
     this.access = new RuntimeFileAccess(host)
     this.reads = new RuntimeFileReads(host)
     this.mutations = new RuntimeFileMutations(host)
+    this.stagedFileSaves = new RuntimeStagedFileSaves(host)
     this.watches = new RuntimeFileWatches(host)
     this.terminalPaths = new RuntimeTerminalPathResolver(host, this.artifacts)
     this.openMobileFile = this.access.openMobileFile.bind(this.access)
@@ -60,6 +64,7 @@ export class RuntimeFileCommands {
     this.readDocPreviewFile = this.reads.readDocPreviewFile.bind(this.reads)
     this.readFileExplorerChunk = this.reads.readFileExplorerChunk.bind(this.reads)
     this.writeFileExplorerFile = this.mutations.writeFileExplorerFile.bind(this.mutations)
+    this.formatFileExplorerText = this.mutations.formatFileExplorerText.bind(this.mutations)
     this.writeFileExplorerFileBase64 = this.mutations.writeFileExplorerFileBase64.bind(
       this.mutations
     )
@@ -134,6 +139,33 @@ export class RuntimeFileCommands {
       absolutePath,
       clientId,
       maxContentBytes
+    )
+  }
+
+  statTerminalArtifact(
+    worktreeSelector: string,
+    grantId: string,
+    absolutePath: string,
+    clientId?: string
+  ) {
+    return this.artifacts.statTerminalArtifact(worktreeSelector, grantId, absolutePath, clientId)
+  }
+
+  readTerminalArtifactChunk(
+    worktreeSelector: string,
+    grantId: string,
+    absolutePath: string,
+    offset: number,
+    length: number,
+    clientId?: string
+  ) {
+    return this.artifacts.readTerminalArtifactChunk(
+      worktreeSelector,
+      grantId,
+      absolutePath,
+      offset,
+      length,
+      clientId
     )
   }
 

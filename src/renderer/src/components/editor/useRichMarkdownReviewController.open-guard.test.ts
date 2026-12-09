@@ -38,8 +38,7 @@ const sampleTarget: RichMarkdownAnnotationTarget = {
   startLine: 1,
   selectedText: 'abc',
   top: 12,
-  buttonTop: 12,
-  buttonLeft: 8
+  buttonTop: 12
 }
 
 describe('useRichMarkdownReviewController openAnnotationPopover draft guard', () => {

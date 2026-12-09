@@ -1,6 +1,14 @@
 import { stat } from 'node:fs/promises'
 import { WatcherChildCapacityError } from './parcel-watcher-child-registry'
-import { isWatcherProcessFailure } from './parcel-watcher-process-failure'
+import {
+  isWatcherCrashFuseFailure,
+  isWatcherProcessFailure
+} from './parcel-watcher-process-failure'
+import {
+  waitForMountedWatcherRoot,
+  waitForWatcherCrashFuseCooldown,
+  type WaitForLocalWatcherRetry
+} from './filesystem-watcher-local-capacity'
 import {
   type LocalWatcherInstallResult,
   type LocalWatcherInstallToken,
@@ -15,19 +23,15 @@ import {
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
-import {
-  waitForMountedWatcherRoot,
-  type WaitForLocalWatcherRetry
-} from './filesystem-watcher-local-capacity'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 
 export async function installLocalWatcher(
   rootKey: string,
   rootPath: string,
   cancelToken: LocalWatcherInstallToken,
-  scheduleRetry: (
+  scheduleCapacityRetry: (
     listeners: Map<number, Electron.WebContents>,
-    wait?: WaitForLocalWatcherRetry
+    waitForRetry?: WaitForLocalWatcherRetry
   ) => void
 ): Promise<LocalWatcherInstallResult> {
   let root: WatchedRoot
@@ -42,7 +46,7 @@ export async function installLocalWatcher(
       }
     } catch (error) {
       if (waitForRoot && isDefinitiveAbsence(error) && !cancelToken.cancelled) {
-        scheduleRetry(cancelToken.listeners, waitForRoot)
+        scheduleCapacityRetry(cancelToken.listeners, waitForRoot)
         return 'capacity'
       }
       console.warn(`[filesystem-watcher] cannot stat root: ${rootKey}`)
@@ -55,7 +59,12 @@ export async function installLocalWatcher(
         rootKey,
         rootPath,
         cancelToken.abortController.signal,
-        waitForRoot ? (listeners) => scheduleRetry(listeners, waitForRoot) : undefined
+        (listeners) => {
+          if (!watcherLifecycleState.localWatchersClosed) {
+            scheduleCapacityRetry(listeners, waitForWatcherCrashFuseCooldown)
+          }
+        },
+        waitForRoot ? (listeners) => scheduleCapacityRetry(listeners, waitForRoot) : undefined
       )
     } catch (error) {
       // Why: setup can fail after its child misses the exit deadline; retain that owner even when the renderer-facing error is swallowed.
@@ -68,7 +77,11 @@ export async function installLocalWatcher(
       }
       // Why: capacity is transient — allow retry once another child exits instead of caching this root as permanently failed.
       if (error instanceof WatcherChildCapacityError) {
-        scheduleRetry(cancelToken.listeners)
+        scheduleCapacityRetry(cancelToken.listeners)
+        return 'capacity'
+      }
+      if (isWatcherCrashFuseFailure(error)) {
+        scheduleCapacityRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
         return 'capacity'
       }
       rememberUnwatchableRoot(rootKey)

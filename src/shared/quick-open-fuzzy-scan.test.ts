@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { compareFileNames } from './file-name-sort'
 import {
+  composeQuickOpenText,
   prepareQuickOpenFiles,
   QuickOpenPathRanker,
   rankQuickOpenFiles,
@@ -100,7 +101,8 @@ it('preserves code-unit scores and ordering for generated Unicode paths and quer
     if (/[-_]/.test(query)) {
       continue
     }
-    const normalized = query.trim().replace(/\\/g, '/').toLowerCase()
+    // Queries are recomposed (NFC) like the indexed paths, so a decomposed query matches either form.
+    const normalized = composeQuickOpenText(query.trim().replace(/\\/g, '/').toLowerCase())
     const expected = files
       .map((file) => ({ ...file, score: normalized ? referenceScore(normalized, file) : 0 }))
       .filter((file): file is typeof file & { score: number } => file.score !== null)

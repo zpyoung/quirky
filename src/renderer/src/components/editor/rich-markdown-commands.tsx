@@ -73,8 +73,8 @@ export function syncDocLinkMenu(
   root: HTMLDivElement | null,
   setDocLinkMenu: React.Dispatch<React.SetStateAction<DocLinkMenuState | null>>
 ): void {
-  // Guard 1: not editable, IME composing, or non-empty selection.
-  if (!root || editor.view.composing || !editor.isEditable) {
+  // Stays open while an IME composes; the composing text is already in the doc.
+  if (!root || !editor.isEditable) {
     setDocLinkMenu(null)
     return
   }
@@ -99,8 +99,7 @@ export function syncDocLinkMenu(
     setDocLinkMenu(null)
     return
   }
-  const codeMarkType = state.schema.marks.code
-  if (codeMarkType && state.doc.rangeHasMark($from.pos, $from.pos, codeMarkType)) {
+  if (editor.isActive('code')) {
     setDocLinkMenu(null)
     return
   }

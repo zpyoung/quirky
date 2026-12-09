@@ -176,12 +176,19 @@ export function resolveRuntimePath(basePath: string, targetPath: string): string
   )
 }
 
+/** One leading slash only: `//server/share` and WSL UNC are Windows roots. Backslash is a literal name character here; relative paths stay ambiguous. */
+export function isPosixAbsolutePath(value: string): boolean {
+  return value.startsWith('/') && !value.startsWith('//')
+}
+
 export function getRuntimePathBasename(value: string): string {
-  const trimmed = value.replace(/[\\/]+$/g, '')
+  const separators = isPosixAbsolutePath(value) ? /\/+$/g : /[\\/]+$/g
+  const trimmed = value.replace(separators, '')
   if (!trimmed) {
     return ''
   }
-  const separator = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'))
+  const slash = trimmed.lastIndexOf('/')
+  const separator = isPosixAbsolutePath(value) ? slash : Math.max(slash, trimmed.lastIndexOf('\\'))
   return trimmed.slice(separator + 1)
 }
 

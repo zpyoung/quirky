@@ -4,7 +4,7 @@ import { RipgrepSearchDiagnostics } from './ripgrep-search-diagnostics'
 
 describe('ripgrep search diagnostics', () => {
   it('reports invalid regex diagnostics instead of an empty successful search', () => {
-    const diagnostics = new RipgrepSearchDiagnostics()
+    const diagnostics = new RipgrepSearchDiagnostics(new Set())
     diagnostics.append(Buffer.from('regex parse error: unclosed character class'))
     expect(diagnostics.failure(2, null, createAccumulator())?.message).toContain(
       'unclosed character class'
@@ -12,7 +12,7 @@ describe('ripgrep search diagnostics', () => {
   })
 
   it('limits retained diagnostics even for large stderr chunks', () => {
-    const diagnostics = new RipgrepSearchDiagnostics()
+    const diagnostics = new RipgrepSearchDiagnostics(new Set())
     diagnostics.append('x'.repeat(100_000))
     diagnostics.append('must not be retained')
     const error = diagnostics.failure(2, null, createAccumulator())
@@ -22,12 +22,12 @@ describe('ripgrep search diagnostics', () => {
   it('marks permission-error results as incomplete', () => {
     const acc = createAccumulator()
     acc.totalMatches = 1
-    expect(new RipgrepSearchDiagnostics().failure(2, null, acc)).toBeNull()
+    expect(new RipgrepSearchDiagnostics(new Set()).failure(2, null, acc)).toBeNull()
     expect(acc.truncated).toBe(true)
   })
 
   it('distinguishes a killed search from intentional truncation', () => {
-    const diagnostics = new RipgrepSearchDiagnostics()
+    const diagnostics = new RipgrepSearchDiagnostics(new Set())
     const acc = createAccumulator()
     expect(diagnostics.failure(null, 'SIGTERM', acc)).toBeInstanceOf(Error)
     acc.truncated = true
@@ -36,7 +36,7 @@ describe('ripgrep search diagnostics', () => {
 
   it.each([0, 1])('accepts normal exit %i without inventing truncation', (code) => {
     const acc = createAccumulator()
-    expect(new RipgrepSearchDiagnostics().failure(code, null, acc)).toBeNull()
+    expect(new RipgrepSearchDiagnostics(new Set()).failure(code, null, acc)).toBeNull()
     expect(acc.truncated).toBe(false)
   })
 
@@ -68,7 +68,7 @@ describe('ripgrep search diagnostics', () => {
     })
 
     it('keeps the default policy when no errors are skippable', () => {
-      const diagnostics = new RipgrepSearchDiagnostics()
+      const diagnostics = new RipgrepSearchDiagnostics(new Set())
       diagnostics.append('rg: .\\nul: Incorrect function. (os error 1)\n')
       expect(diagnostics.failure(2, null, createAccumulator())).toBeInstanceOf(Error)
     })

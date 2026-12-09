@@ -1,5 +1,5 @@
 import { DOC_PREVIEW_PARTITION } from '../../../../../shared/doc-preview-scheme'
-import { QUIRKY_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../../shared/browser-guest-web-preferences'
+import { QUIRKY_BROWSER_PAGE_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../../shared/browser-guest-web-preferences'
 import {
   moveFocusToRendererBeforeWebviewDetach,
   registerPersistentWebview,
@@ -34,16 +34,20 @@ export function attachDocPreviewWebview({
   // Why no allowpopups: the guest's preload intercepts a trusted click on a link before Chromium
   // considers a popup at all, so target="_blank" needs no popup path and every one stays denied.
   webview.setAttribute('partition', DOC_PREVIEW_PARTITION)
-  webview.setAttribute('webpreferences', QUIRKY_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE)
+  // Why opaque: Chromium paints its dark canvas for dark-scheme documents (JSON, text) only then.
+  webview.setAttribute('webpreferences', QUIRKY_BROWSER_PAGE_GUEST_WEB_PREFERENCES_ATTRIBUTE)
   webview.setAttribute('aria-label', ariaLabel)
-  // Browsers paint an undeclared page canvas white; the guest is transparent, so without this the
-  // editor's dark surface shows through and default black text becomes unreadable.
-  webview.style.backgroundColor = '#fff'
   webview.style.display = 'flex'
   webview.style.width = '100%'
   webview.style.height = '100%'
   webview.style.border = 'none'
-  webview.addEventListener('did-start-loading', onLoadStarted)
+  // Why not did-start-loading: it also fires for iframe loads, so lazy frames would re-cover the page.
+  const onNavigationStarted = (event: Electron.DidStartNavigationEvent): void => {
+    if (event.isMainFrame && !event.isInPlace) {
+      onLoadStarted()
+    }
+  }
+  webview.addEventListener('did-start-navigation', onNavigationStarted)
   webview.addEventListener('did-stop-loading', onLoadStopped)
   webview.addEventListener('did-fail-load', onLoadFailed)
   // Both: a link to a sibling document is a full navigation, a fragment link is an in-page one,
@@ -62,7 +66,7 @@ export function attachDocPreviewWebview({
   return {
     webview,
     detach: () => {
-      webview.removeEventListener('did-start-loading', onLoadStarted)
+      webview.removeEventListener('did-start-navigation', onNavigationStarted)
       webview.removeEventListener('did-stop-loading', onLoadStopped)
       webview.removeEventListener('did-fail-load', onLoadFailed)
       webview.removeEventListener('did-navigate', onNavigated)

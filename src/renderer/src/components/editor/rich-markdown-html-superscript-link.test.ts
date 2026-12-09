@@ -274,7 +274,7 @@ describe('rich Markdown HTML superscript links', () => {
     ).toBe(false)
   })
 
-  it('scopes citation Tab focus to the selected editor bubble', () => {
+  it('scopes citation Tab focus to the selected editor bubble', async () => {
     const editor = createEditor('<sup><a href="https://example.com">[12]</a></sup>')
     const firstBubble = document.createElement('div')
     firstBubble.dataset.richMarkdownLinkBubbleOwner = 'first-owner'
@@ -297,9 +297,12 @@ describe('rich Markdown HTML superscript links', () => {
         handleRichMarkdownCitationKey({
           editor,
           event,
-          linkBubbleOwnerId: 'second-owner'
+          linkBubbleOwnerId: 'second-owner',
+          onOpenBubble: () => true
         })
       ).toBe(true)
+      // focus moves on the next frame, once the bubble has rendered
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
       expect(document.activeElement).toBe(secondButton)
     } finally {
       editor.destroy()

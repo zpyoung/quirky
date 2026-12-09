@@ -16,6 +16,8 @@ export type DocPreviewOwner =
       worktreeSelector: string
       /** Worktree root on the runtime host; `files.read` only accepts paths inside it. */
       worktreeRoot: string
+      /** Outside-workspace documents use the host's file grants instead of workspace reads. */
+      fileAccess?: 'terminal-artifact'
     }
 
 export type DocPreviewGrant = {

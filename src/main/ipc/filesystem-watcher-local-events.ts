@@ -2,26 +2,35 @@ import { stat } from 'node:fs/promises'
 import type { Event as WatcherEvent } from '@parcel/watcher'
 import type { FsChangeEvent, FsChangedPayload } from '../../shared/filesystem-entry-types'
 import { watchBatchFlushDelayMs } from '../../shared/filesystem-watch-batch-window'
-import { MAX_BATCHED_WATCHER_EVENTS, queueWatcherEvents } from './filesystem-watcher-event-batch'
+import {
+  MAX_BATCHED_WATCHER_EVENTS,
+  queueWatcherEvents,
+  type WatcherEventBatchState
+} from './filesystem-watcher-event-batch'
 // Why: suppress high-churn dirs at the watcher level (separate from the File Explorer display filter, which only hides rows).
-import { WATCHER_IGNORE_DIRS, buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { WATCHER_IGNORE_DIRS } from '../../shared/watcher-ignore-dirs'
 import type { WatchedRoot } from './filesystem-watcher-lifecycle-state'
 import { subscribeViaWatcherProcess } from './parcel-watcher-process'
 import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
+import { noteLocalWatchErrored } from './filesystem-watcher-pause-state'
+import { isWatcherCrashFuseFailure } from './parcel-watcher-process-failure'
 import {
   retainLocalWatcherPhysicalFailure,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush, createDebouncedBatch } from './filesystem-watcher-batch-control'
 import { mapWithConcurrency } from '../../shared/map-with-concurrency'
+import { PrioritySemaphore } from '../../shared/priority-semaphore'
 import {
   notifyLocalWatcherEvents,
   notifyLocalWatcherInterrupted
 } from './local-watcher-event-observers'
 
-// Why: matches the watcher subprocess budget in parcel-watcher-event-delivery.ts.
+// All local and WSL roots in main share this budget; watcher children have separate pools.
 const DIRECTORY_STAT_CONCURRENCY = 8
+const directoryStatSlots = new PrioritySemaphore(DIRECTORY_STAT_CONCURRENCY)
 
 // ── Event coalescing ─────────────────────────────────────────────────
 // Why: keep the last event per path in a flush window; delete→create emits both (delete cleans the subtree, create refreshes the parent), create→delete is dropped (§4.4).
@@ -72,12 +81,23 @@ function coalesceEvents(
   return result
 }
 
-// ── Stat helper for isDirectory ──────────────────────────────────────
-
-async function tryStatIsDirectory(filePath: string): Promise<boolean | undefined> {
+async function tryStatIsDirectory(
+  filePath: string,
+  root: WatchedRoot
+): Promise<boolean | undefined> {
+  const signal = root.batch.statAbortController.signal
   try {
-    const s = await stat(filePath)
-    return s.isDirectory()
+    const release = await directoryStatSlots.acquire(0, signal)
+    try {
+      // Cancellation can race with a slot grant before this continuation resumes.
+      signal.throwIfAborted()
+      if (root.listeners.size === 0) {
+        return undefined
+      }
+      return (await stat(filePath)).isDirectory()
+    } finally {
+      release()
+    }
   } catch {
     // Why: stat failure (EPERM, vanished file) → undefined; renderer treats it as a file event, the safe default (§4.4).
     return undefined
@@ -86,12 +106,15 @@ async function tryStatIsDirectory(filePath: string): Promise<boolean | undefined
 
 // ── Flush and emit ───────────────────────────────────────────────────
 
-function emitOverflowPayload(root: WatchedRoot): void {
-  const { rootPath } = root
-  const payload: FsChangedPayload = {
-    worktreePath: rootPath,
-    events: [{ kind: 'overflow', absolutePath: rootPath }]
+function overflowPayload(root: WatchedRoot): FsChangedPayload {
+  return {
+    worktreePath: root.rootPath,
+    events: [{ kind: 'overflow', absolutePath: root.rootPath }]
   }
+}
+
+function emitOverflowPayload(root: WatchedRoot): void {
+  const payload = overflowPayload(root)
   for (const [, wc] of root.listeners) {
     if (!wc.isDestroyed()) {
       wc.send('fs:changed', payload)
@@ -117,6 +140,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
   const rawEvents = root.batch.events.splice(0)
   root.batch.overflowed = false
   root.batch.lastFlushAt = Date.now()
+  root.batch.flushing = { events: rawEvents, overflowed }
 
   try {
     if ((rawEvents.length === 0 && !overflowed) || root.listeners.size === 0) {
@@ -143,7 +167,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
         const isDirectory =
           root.batch.cancelled || evt.type === 'delete'
             ? undefined
-            : await tryStatIsDirectory(evt.path)
+            : await tryStatIsDirectory(evt.path, root)
 
         return {
           kind: evt.type,
@@ -168,6 +192,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
       }
     }
   } finally {
+    root.batch.flushing = null
     root.batch.flushInFlight = false
     if (root.batch.flushQueued) {
       root.batch.flushQueued = false
@@ -182,6 +207,34 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
         void flushBatch(root)
       }
     }
+  }
+}
+
+/** What a listener leaving now would never receive: the queued batch and any flush still statting, without directory stats. */
+export function undeliveredBatchPayload(root: WatchedRoot): FsChangedPayload | undefined {
+  const { cancelled, events, overflowed, flushing } = root.batch
+  if (cancelled || (events.length === 0 && !overflowed && !flushing)) {
+    return undefined
+  }
+  const pending: WatcherEventBatchState = {
+    events: flushing ? [...flushing.events] : events,
+    overflowed: overflowed || flushing?.overflowed === true
+  }
+  if (flushing) {
+    // Why the queue's rule: past the batch cap the merged hand-over is an overflow, as a flush of it would be.
+    queueWatcherEvents(pending, events)
+  }
+  if (pending.overflowed) {
+    return overflowPayload(root)
+  }
+  const coalesced = coalesceEvents(pending.events)
+  // Why: a create then delete of one path cancels out, leaving nothing worth a renderer pass.
+  if (coalesced.length === 0) {
+    return undefined
+  }
+  return {
+    worktreePath: root.rootPath,
+    events: coalesced.map(({ type, path }) => ({ kind: type, absolutePath: path }))
   }
 }
 
@@ -213,6 +266,8 @@ export async function createLocalWatcher(
   rootKey: string,
   rootPath: string,
   signal?: AbortSignal,
+  /** Receives the listeners of a root the crash fuse dropped, so they can rewatch after the cooldown. */
+  onCrashFuseFailure?: (listeners: WatchedRoot['listeners']) => void,
   onRootDeleted?: (listeners: Map<number, Electron.WebContents>) => void
 ): Promise<WatchedRoot> {
   const root: WatchedRoot = {
@@ -225,6 +280,7 @@ export async function createLocalWatcher(
   try {
     // Why: if the error callback cleaned up before subscribe() resolved, its returned subscription is orphaned and leaks a native handle.
     let errorCleanedUp = false
+    let cleanedUpError: unknown
 
     const watcherOptions = {
       ...buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS),
@@ -255,7 +311,16 @@ export async function createLocalWatcher(
             void trackDetachedLocalUnsubscribe(rootKey, root)
           }
           errorCleanedUp = true
+          cleanedUpError = err
+          const wasInstalled = watcherLifecycleState.watchedRoots.get(rootKey) === root
           watcherLifecycleState.watchedRoots.delete(rootKey)
+          // Why installed only: an error during subscribe rejects the install, which owns its retry.
+          if (wasInstalled) {
+            noteLocalWatchErrored(rootKey, root.rootPath, root.listeners)
+            if (isWatcherCrashFuseFailure(err)) {
+              onCrashFuseFailure?.(root.listeners)
+            }
+          }
           if (err.message === 'File watcher root was deleted') {
             onRootDeleted?.(root.listeners)
           }
@@ -282,7 +347,10 @@ export async function createLocalWatcher(
     // Why: error callback already cleaned up watchedRoots before subscribe() resolved; unsubscribe this orphaned subscription so it doesn't leak.
     if (errorCleanedUp) {
       void trackDetachedLocalUnsubscribe(rootKey, root)
-      throw new Error(`Watcher for ${rootKey} errored during subscribe`)
+      // Keep a crash-fuse failure recognizable so the install retries instead of giving up on the root.
+      throw isWatcherCrashFuseFailure(cleanedUpError)
+        ? cleanedUpError
+        : new Error(`Watcher for ${rootKey} errored during subscribe`)
     }
   } catch (err) {
     // Why: watcher backend can throw synchronously on a deleted root/permission error; log rather than crash the main process (§7.3).
