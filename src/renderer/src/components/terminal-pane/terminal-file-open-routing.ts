@@ -1,6 +1,10 @@
 import { absolutePathToFileUri } from '@/components/editor/markdown-internal-links'
 import { getWorkspaceFilePreviewPlan, openFileInBrowserTab } from '@/lib/file-preview'
-import { downloadAndOpenRemoteTerminalFile } from './terminal-remote-file-download-open'
+import {
+  downloadAndOpenRemoteTerminalFile,
+  downloadRemoteTerminalFile,
+  downloadRemoteTerminalFolder
+} from './terminal-remote-file-download-open'
 import { findWorkspaceFileRoute } from '@/lib/runtime-workspace-file-route'
 import { isPathInsideWorktree, toWorktreeRelativePath } from '@/lib/terminal-links'
 import { canClientOsOpenWorkspaceFile } from '@/lib/workspace-file-host-routing'
@@ -52,6 +56,8 @@ type TerminalFileOpenDeps = {
   runtimeEnvironmentId?: string | null
   wslDistro?: string | null
   openWithSystemDefault?: boolean
+  /** Routes like openWithSystemDefault, but only saves a copy of the file or folder; never opens it. */
+  downloadOnly?: boolean
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
   /** Reports a path that could not be verified before opening; skipped once a later open supersedes it. */
@@ -97,7 +103,8 @@ export function openDetectedFilePath(
   column: number | null,
   deps: TerminalFileOpenDeps
 ): void {
-  const { openWithSystemDefault = false, runtimeEnvironmentId } = deps
+  const { runtimeEnvironmentId } = deps
+  const openWithSystemDefault = deps.openWithSystemDefault === true || deps.downloadOnly === true
   let { worktreeId, worktreePath } = deps
   let mappedFilePath = mapTerminalFilePath(
     filePath,
@@ -202,6 +209,14 @@ export function openDetectedFilePath(
     }
 
     if (requestId !== latestOpenDetectedFilePathRequestId) {
+      return
+    }
+
+    // Why: download-only never opens or reveals the path, even one that turned out to be on this computer.
+    if (deps.downloadOnly) {
+      await (statResult.isDirectory
+        ? downloadRemoteTerminalFolder(fileContext, mappedFilePath)
+        : downloadRemoteTerminalFile(fileContext, mappedFilePath))
       return
     }
 
