@@ -68,7 +68,9 @@ export function shouldReleaseOrchestrationPointer(
   messages: readonly { id: string; type: string }[],
   waiters: ReadonlySet<OrchestrationMessageWaiter> | undefined
 ): boolean {
-  if (db?.hasOutstandingMailboxDelivery?.(mailboxHandle)) {
+  // A check that took this pointer's mail into a batch already showed it to the agent.
+  const held = db?.getOutstandingMailboxDelivery?.(mailboxHandle)
+  if (held && messages.some((message) => held.messageIds.includes(message.id))) {
     return true
   }
   if (messages.some((message) => messageTypeHasOrchestrationWaiter(waiters, message.type))) {

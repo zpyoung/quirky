@@ -197,8 +197,11 @@ describe('OrchestrationPane', () => {
     expect(markup).toContain('Nested worker depth')
     expect(markup).toContain('type="number"')
     expect(markup).toContain('aria-label="Nested worker depth"')
-    expect(markup).toContain('min="1"')
-    expect(markup).not.toContain('max=')
+    const container = document.createElement('div')
+    container.innerHTML = markup
+    const depth = container.querySelector('input[aria-label="Nested worker depth"]')
+    expect(depth?.getAttribute('min')).toBe('1')
+    expect(depth?.hasAttribute('max')).toBe(false)
     expect(markup).not.toContain('Default:')
     expect(markup.indexOf('Nested worker depth')).toBeGreaterThan(
       markup.indexOf('Orchestration skill')
@@ -241,15 +244,51 @@ describe('OrchestrationPane', () => {
     expect(input.value).toBe('1')
   })
 
+  it('shows worker heartbeats on by default and saves the opposite choice when toggled', async () => {
+    const rendered = await renderPane()
+    const toggle = rendered.querySelector<HTMLButtonElement>('[aria-label="Worker heartbeats"]')
+    expect(toggle?.getAttribute('aria-checked')).toBe('true')
+
+    await act(async () => {
+      toggle?.click()
+    })
+    expect(mocks.updateSettings).toHaveBeenCalledWith({ orchestrationHeartbeatsEnabled: false })
+    expect(matchesSettingsSearch('heartbeat', getOrchestrationPaneSearchEntries())).toBe(true)
+  })
+
+  it('hides the heartbeat interval while heartbeats are off', async () => {
+    const rendered = await renderPane({
+      ...getDefaultSettings('/tmp'),
+      orchestrationHeartbeatsEnabled: false
+    })
+    expect(rendered.textContent).not.toContain('Heartbeat interval')
+  })
+
+  it('saves a whole number of heartbeat minutes while heartbeats are on', async () => {
+    const rendered = await renderPane()
+    const input = rendered.querySelector<HTMLInputElement>('input[aria-label="Heartbeat interval"]')
+    if (!input) {
+      throw new Error('Heartbeat interval input was not rendered')
+    }
+    expect(input.value).toBe('5')
+    await act(async () => {
+      setNativeValue(input, '15')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    })
+    expect(mocks.updateSettings).toHaveBeenCalledWith({ orchestrationHeartbeatIntervalMinutes: 15 })
+  })
+
   it('keeps host-only nested depth out of paired web clients', () => {
     ;(globalThis as { __QUIRKY_WEB_CLIENT__?: boolean }).__QUIRKY_WEB_CLIENT__ = true
     const markup = renderToStaticMarkup(<OrchestrationPane {...getPaneProps()} />)
 
     expect(markup).not.toContain('Nested worker depth')
+    expect(markup).not.toContain('Worker heartbeats')
     expect(
       matchesSettingsSearch(
         'nested worker',
-        getOrchestrationPaneSearchEntries({ includeNestedWorkerDepth: false })
+        getOrchestrationPaneSearchEntries({ includeLocalRuntimeSettings: false })
       )
     ).toBe(false)
   })

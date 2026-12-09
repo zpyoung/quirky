@@ -154,6 +154,8 @@ export type StructuredAgentSessionHostDeps = {
   ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
   /** Execution-host path for a newly founded floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
+  /** Whether a terminal agent pane in the workspace is mid-turn; a file rewind then refuses. */
+  hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
   now?: () => number
   /** The idle sweep's period and window. Tests drive these; production takes the defaults. */
   idleSweep?: { intervalMs?: number; idleMs?: number }
