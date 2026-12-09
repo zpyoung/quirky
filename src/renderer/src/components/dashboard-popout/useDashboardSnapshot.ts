@@ -27,7 +27,7 @@ function prefersReducedMotion(): boolean {
  *  above any z-index — so a card morphing columns would flicker OVER the open
  *  terminal dialog (a z-50 Radix portal). Skip the transition while it's open;
  *  the card just settles under the dialog, which the user isn't watching. */
-function terminalDialogIsOpen(): boolean {
+export function terminalDialogIsOpen(): boolean {
   return document.querySelector('[role="dialog"][data-state="open"]') !== null
 }
 

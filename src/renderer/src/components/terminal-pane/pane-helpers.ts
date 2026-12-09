@@ -1,5 +1,6 @@
 import { quotePosixShellUnlessPlain } from '../../../../shared/shell-argument-quoting'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { INPUT_PROXY_SELECTOR } from '@/lib/editable-target'
 import { focusPaneOrDockComposer } from './fork-terminal-dock/dock-composer-focus-redirect'
 import { makePaneKey, type PaneKey } from '../../../../shared/stable-pane-id'
 
@@ -67,7 +68,7 @@ export function shouldPreserveEditableFocus(element: Element | null): boolean {
   if (!(element instanceof HTMLElement)) {
     return false
   }
-  if (element.classList.contains('xterm-helper-textarea') || element.closest('.xterm')) {
+  if (element.matches(INPUT_PROXY_SELECTOR) || element.closest('.xterm')) {
     return false
   }
   // Why: a field in a just-hidden pane keeps focus until Chromium drops it to body a task later.

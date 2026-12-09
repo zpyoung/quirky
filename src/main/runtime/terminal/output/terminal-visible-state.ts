@@ -13,7 +13,7 @@ import {
   VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS,
   VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS
 } from '../../quirky-runtime-postlude'
-import { projectTerminalVisibleLines } from '../../quirky-runtime-terminal-projection'
+import { projectTerminalVisibleLines } from '../../../daemon/terminal-screen-projection'
 import { visibleNonBlankTerminalLines } from '../../terminal-tail-read'
 import type { RuledScreen } from '../../screen-input-veto'
 import { HeadlessEmulator } from '../../../daemon/headless-emulator'
@@ -38,9 +38,11 @@ export abstract class QuirkyRuntimeWithVisibleSnapshotPreview extends QuirkyRunt
     return projection.lines.length > 0 ? buildPreview(projection.lines, '') : preview
   }
 
+  /** The byte tail cannot follow an alternate-screen TUI's absolute cursor moves, so summarize its painted grid. */
   protected alternateScreenGridPreview(ptyId: string | null, preview: string): string {
     const emulator = this.readWholeScreenModel(ptyId)?.emulator
-    // Use raw painted rows so alternate-screen TUIs keep their prompt/footer layout.
+    // raw rows, not the read projection: it blanks a draft, so a typed prompt would read as empty
+    // the row cap bounds a near-empty screen painted with spaces, where each blank row is a full read
     return emulator?.isAlternateScreen
       ? buildPreview(
           emulator.getBottomVisibleLines(MAX_PREVIEW_LINES, 4 * MAX_PREVIEW_LINES),
@@ -103,7 +105,7 @@ export abstract class QuirkyRuntimeWithVisibleSnapshotPreview extends QuirkyRunt
 
     const snapshot = await this.serializeProviderTerminalBuffer(
       ptyId,
-      { scrollbackRows: 0 },
+      { scrollbackRows: 0, visibleProjection: true },
       { timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS }
     )
     if (!snapshot || this.getPtyLifecycleGeneration(ptyId) !== generation) {
@@ -119,7 +121,7 @@ export abstract class QuirkyRuntimeWithVisibleSnapshotPreview extends QuirkyRunt
         return liveState
       }
     }
-    const projection = await this.parseVisibleSnapshot(snapshot)
+    const projection = snapshot.visibleProjection ?? (await this.parseVisibleSnapshot(snapshot))
     if (
       this.getPtyLifecycleGeneration(ptyId) !== generation ||
       this.getPtyOutputSequence(ptyId) > snapshot.seq

@@ -179,6 +179,16 @@ describe('applyDomBlockFills', () => {
     applyDomBlockFills(document)
     expect(span.style.color).toBe('')
   })
+
+  it('fills the block cursor cell in currentColor so the blink still animates it', () => {
+    const span = mountSpan('█', 'rgb(255, 0, 0)')
+    span.className = 'xterm-cursor xterm-cursor-blink xterm-cursor-block'
+    applyDomBlockFills(document)
+    applyDomBlockFills(document)
+    expect(span.style.color).toBe('rgb(255, 0, 0)')
+    expect(span.style.getPropertyValue('--quirky-block-fg').toLowerCase()).toBe('currentcolor')
+    expect(span.style.backgroundImage).toContain('linear-gradient')
+  })
 })
 
 describe('attachDomBlockFill', () => {

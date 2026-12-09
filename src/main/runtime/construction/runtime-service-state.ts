@@ -47,7 +47,6 @@ import { screenClearsBlockedTail } from '../blocked-tail-screen-clear'
 
 export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntimeWithRuntimeId {
   protected abstract alternateScreenGridPreview(ptyId: string | null, preview: string): string
-
   protected readonly stopRequestedPtyIds = new Set<string>()
 
   protected readonly ptyExitListenersByPtyId = new Map<string, Set<() => void>>()

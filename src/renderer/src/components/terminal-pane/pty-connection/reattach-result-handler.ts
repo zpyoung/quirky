@@ -39,6 +39,7 @@ type ReattachResultSession = ReattachPayloadSession &
     | 'disposed'
     | 'handleReattachResult'
     | 'mountFollowsTerminalPark'
+    | 'noteBoundProcessIncarnation'
     | 'registerEffectiveLaunchConfig'
     | 'registerPaneSerializerFor'
     | 'registerSideEffectFactConsumerForPty'
@@ -88,6 +89,7 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       result && typeof result === 'object' && 'id' in result ? (result as PtyConnectResult) : null
     if (connectResult?.incarnationId) {
       session.remotePtyIncarnationId = connectResult.incarnationId
+      session.noteBoundProcessIncarnation(connectResult.incarnationId)
     } else if (connectResult?.isReattach || typeof result === 'string') {
       // Legacy hosts do not publish an incarnation; force client-only
       // unverifiable evidence until a fresh attach returns one.

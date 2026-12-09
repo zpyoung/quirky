@@ -5,6 +5,7 @@ const {
   MACOS_FOLDER_USAGE_DESCRIPTIONS,
   applyMacHelperFolderUsageDescriptions
 } = require('./scripts/macos-folder-usage-descriptions.cjs')
+const { giveMacExecutableUniqueUuid } = require('./scripts/macos-executable-uuid.cjs')
 const electronBuilderNativeRebuild = require('./scripts/electron-builder-native-rebuild.cjs')
 const {
   assertPackagedDaemonEntryExists,
@@ -120,12 +121,22 @@ const macUsageDescriptions = {
     'Quirky allows terminal-launched developer tools to access Bluetooth devices when you request it.',
   NSBluetoothPeripheralUsageDescription:
     'Quirky allows terminal-launched developer tools to access Bluetooth devices when you request it.',
+  NSCalendarsUsageDescription:
+    'Quirky allows terminal-launched developer tools to access your calendars when you request it.',
+  NSCalendarsFullAccessUsageDescription:
+    'Quirky allows terminal-launched developer tools to access your calendars when you request it.',
   NSCameraUsageDescription: "Application requests access to the device's camera.",
+  NSContactsUsageDescription:
+    'Quirky allows terminal-launched developer tools to access your contacts when you request it.',
   NSLocationUsageDescription:
     'Quirky allows terminal-launched developer tools to access location when you request it.',
   NSLocalNetworkUsageDescription:
     'Quirky allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
   NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
+  NSRemindersUsageDescription:
+    'Quirky allows terminal-launched developer tools to access your reminders when you request it.',
+  NSRemindersFullAccessUsageDescription:
+    'Quirky allows terminal-launched developer tools to access your reminders when you request it.',
   NSAudioCaptureUsageDescription:
     'Quirky allows terminal-launched developer tools to capture desktop audio when you request it.',
   NSBonjourServices: ['_http._tcp', '_https._tcp'],
@@ -324,6 +335,17 @@ module.exports = {
       applyMacHelperFolderUsageDescriptions(
         join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
         context.packager.appInfo.productFilename
+      )
+      // Before signing, so the signature seals the rewritten executable.
+      giveMacExecutableUniqueUuid(
+        join(
+          context.appOutDir,
+          `${context.packager.appInfo.productFilename}.app`,
+          'Contents',
+          'MacOS',
+          context.packager.appInfo.productFilename
+        ),
+        context.packager.appInfo.id
       )
       const architecture = macSliceArch(context.arch, 'local-build compatibility')
       const schedulingAddon = buildMacShipItScheduling(resourcesDir, architecture)

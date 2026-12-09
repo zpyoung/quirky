@@ -362,6 +362,10 @@
         "runAdministratorHelp": "Guide de l'administrateur",
         "standardStatus": "Utilisateur standard",
         "unknownAdministrator": "Impossible de déterminer"
+      },
+      "wordSeparators": {
+        "description": "Caractères traités comme limites de mot pour la sélection par double-clic, espace compris.",
+        "noSpaceHint": "Aucun espace inclus : le double-clic sélectionnera à travers les espaces."
       }
     },
     "appearance": {
@@ -1034,7 +1038,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "Impossible de lancer {{value0}} dans un nouveau terminal.",
-                "a5a1f7033f": "Votre {{value0}} n'a pas été envoyé — collez-le dès que l'agent est prêt."
+                "a5a1f7033f": "Votre {{value0}} n'a pas été envoyé — collez-le dès que l'agent est prêt.",
+                "agentExited": "L'agent s'est arrêté avant l'envoi de votre prompt.",
+                "copy": "Copier"
               }
             }
           },
@@ -3550,6 +3556,7 @@
             "retry": "Réessayer",
             "retrying": "Nouvelle tentative…",
             "retryUnavailable": "Réessayez mais impossible de vous reconnecter pour l'instant. Réessayez sous peu.",
+            "copyErrorDetails": "Copier les détails de l'erreur",
             "openNewTerminal": "Ouvrir un nouveau terminal",
             "ownerUnknown": "Quirky n'a pas pu vérifier le propriétaire de ce terminal.",
             "42b283ecfc": "Quirky n'a pas pu reconnecter ce terminal en toute sécurité car l'hôte n'a pas pu vérifier sa session enregistrée. Quirky a laissé la session enregistrée inchangée. Cliquez sur Réessayer pour essayer de vous reconnecter maintenant. S'il ne parvient toujours pas à se reconnecter, ouvrez un nouveau terminal.",
@@ -3592,8 +3599,11 @@
             "copyLinkFailed": "Échec de la copie du lien",
             "downloadOpenWithDefaultApp": "Téléchargez et ouvrez avec l'application par défaut",
             "downloadOpenFailed": "Échec du téléchargement de « {{value0}} ».",
-            "openInThisGroup": "Ouvrir dans ce groupe",
-            "openInThisGroupRefused": "Impossible d'ouvrir {{value0}} dans ce groupe"
+            "openInThisGroupRefused": "Impossible d'ouvrir {{value0}} dans ce groupe",
+            "openInNewTab": "Ouvrir dans un nouvel onglet",
+            "copyFilePath": "Copier le chemin du fichier",
+            "copiedFilePath": "Chemin du fichier copié",
+            "copyFilePathFailed": "Impossible de copier le chemin du fichier"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Ouvrir l'Analyseur d'espace disque",
@@ -8943,7 +8953,6 @@
           "a016ffbeed": "Auto utilise Windows PowerShell pour le moment et bascule vers PowerShell 7+ une fois installé.",
           "5ed5c95344": "Choisissez entre Windows PowerShell et PowerShell 7+ pour les nouveaux volets de terminal.",
           "3d88af864d": "Choisissez si l'option de shell PowerShell lance Windows PowerShell ou PowerShell 7+ pour les nouveaux volets de terminal.",
-          "8a956cc91e": "Caractères traités comme séparateurs de mots pour la sélection par double-clic.",
           "4bebcc2b2c": "Séparateurs de mots",
           "12e06178fa": "lignes",
           "907b0b9d3e": "Personnalisé",
@@ -8969,7 +8978,7 @@
           "902f5dee1f": "Copie à la sélection",
           "9129b7e805": "Survoler un volet de terminal l'active sans avoir à cliquer.",
           "8eefeaa3da": "Le focus suit la souris",
-          "96fe15def8": "Comportement souris et presse-papiers des volets de terminal.",
+          "96fe15def8": "Comportement du défilement, de la souris et du presse-papiers des volets de terminal.",
           "45721f3e67": "Interaction avec le terminal",
           "9c0b1c1792": "Activé",
           "c1fc9e9444": "Accélération GPU",
@@ -15274,7 +15283,6 @@
           },
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "Le collage est trop volumineux pour la saisie clavier de l'émulateur.",
-            "unsupportedPasteText": "Le collage via le clavier de l'émulateur prend uniquement en charge le texte de clavier US.",
             "pasteTargetUnavailable": "Le collage via le clavier de l'émulateur a échoué car l'appareil n'est pas prêt."
           }
         }
@@ -18963,14 +18971,17 @@
       "TerminalContextMenu": {
         "copySessionId": "Copier l'ID de session",
         "copySessionIdSuccess": "ID de session copié",
-        "copySessionIdError": "Impossible de copier l'ID de session"
+        "copySessionIdError": "Impossible de copier l'ID de session",
+        "copySessionIdUnavailable": "Aucun ID de session à copier"
       }
     },
     "settings": {
       "TerminalInteraction": {
         "copyTrimsGutter": "Couper la gouttière lors de la copie",
         "copyTrimsGutterDescription": "Déposez la sortie de l'agent de gouttière gauche qui est peinte derrière, donc le texte copié n'est pas en retrait. Seul le retrait de chaque partage de ligne sélectionnée est supprimé.",
-        "copyOnSelectDescription": "Copier automatiquement vers le presse-papiers le texte sélectionné dans un terminal ou un chat."
+        "copyOnSelectDescription": "Copier automatiquement vers le presse-papiers le texte sélectionné dans un terminal ou un chat.",
+        "scrollOnUserInput": "Défiler vers le bas lors de la saisie",
+        "scrollOnUserInputDescription": "Taper ou coller pendant que le volet est défilé vers le haut ramène à la dernière sortie. Désactivez pour conserver votre position."
       },
       "terminal": {
         "clipboard": {
@@ -18985,6 +18996,18 @@
             "highlight": "surligner",
             "chat": "chat"
           }
+        },
+        "search": {
+          "bold": "gras",
+          "bright": "vif",
+          "ansi": "ansi",
+          "typing": "saisie",
+          "input": "entrée",
+          "jump": "sauter",
+          "bottom": "bas",
+          "scrollback": "historique",
+          "snap": "aligner",
+          "position": "position"
         }
       },
       "nativeChat": {
@@ -19058,6 +19081,10 @@
         "navTitle": "Pairs",
         "navDescription": "Modèles nommés qu’un chat peut consulter ou avec lesquels il peut débattre.",
         "namePlaceholder": "relecteur"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "Texte en gras avec couleurs vives",
+        "boldBrightDescription": "Affiche le texte en gras avec la variante vive des huit couleurs ANSI de base. Désactivez pour conserver leurs couleurs normales."
       },
       "notifications": {
         "server": {
@@ -19484,6 +19511,10 @@
         "peerWaiting": "{{agent}} attend 1 pair",
         "peersWaiting": "{{agent}} attend {{n}} pairs"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "Action requise",
+      "failed": "Échec"
     },
     "dictation": {
       "DictationIndicator": {
@@ -20172,6 +20203,23 @@
       "body": "Le travail en arrière-plan sur cet ordinateur est bloqué. La saisie et les nouveaux terminaux peuvent ne pas fonctionner. Le redémarrage du service de terminal met fin à ses terminaux et commandes en cours d'exécution.",
       "review": "Vérifier les options de redémarrage",
       "title": "Le service de terminal doit peut-être être redémarré"
+    },
+    "recentImages": {
+      "setting": "Aperçus des images collées et déposées",
+      "settingDescription": "Affiche les images locales récentes dans l'en-tête du volet après un collage ou un dépôt.",
+      "pasted": "Image collée",
+      "open": "Ouvrir l'aperçu",
+      "copyPath": "Copier le chemin",
+      "copied": "Copié"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "Le téléversement est terminé, mais les chemins n'ont pas pu être collés dans le terminal.",
+      "copyUploadedPaths": "Copier les chemins",
+      "copyUploadedPathsFailed": "Impossible de copier les chemins téléversés."
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "Dimensionné pour une autre fenêtre",
+      "fitHere": "Ajuster ici"
     }
   },
   "fileSearch": {
@@ -20480,6 +20528,64 @@
   },
   "chatProvider": {
     "tabTitle": "Chat"
+  },
+  "resourceManager": {
+    "pty": {
+      "bound": "Avec onglet",
+      "unbound": "Sans onglet",
+      "unavailable": "Indisponible",
+      "ownerPresent": "Présent",
+      "ownerAbsent": "Absent",
+      "ownerUnknown": "Inconnu",
+      "sessionId": "ID de session Quirky",
+      "incarnation": "Incarnation",
+      "workspace": "Espace de travail",
+      "cwd": "Dernier cwd signalé",
+      "binding": "Onglet",
+      "agentOwnership": "Preuve de propriété de l'agent",
+      "observationTime": "Heure d'observation",
+      "pid": "PID",
+      "idCopied": "ID de session Quirky copié",
+      "copyFailed": "Impossible de copier l'ID de session Quirky",
+      "detailsNamed": "Détails de {{terminal}}",
+      "goToTerminal": "Aller au terminal",
+      "copyId": "Copier l'ID de session Quirky",
+      "refreshBeforeEnd": "Terminer est indisponible tant que les PTY ne sont pas actualisés.",
+      "endUnsupported": "Terminer est indisponible pour ce terminal. Son hôte ne prend pas en charge les contrôles de sécurité requis. Fermez-le depuis son onglet ou sur son hôte.",
+      "checkingTabs": "Vérification des onglets…",
+      "endTitle": "Terminer {{terminal}} ?",
+      "endDescription": "Cela termine le terminal et ses processus enfants. Le travail non enregistré peut être perdu.",
+      "lastProcess": "Dernier processus vu : {{process}}",
+      "cancel": "Annuler",
+      "ending": "Arrêt en cours…",
+      "end": "Terminer le terminal",
+      "unassigned": "Non attribué",
+      "thisComputer": "Cet ordinateur",
+      "localOwnedCount_one": "{{count}} PTY Quirky sur cet ordinateur",
+      "localOwnedCount_other": "{{count}} PTY Quirky sur cet ordinateur",
+      "withoutTab": "{{count}} sans onglet",
+      "observedTime": "Dernière observation : {{time}}",
+      "failed": "Non vérifiable : les terminaux locaux n'ont pas pu être actualisés. Les derniers terminaux observés sont affichés.",
+      "retry": "Réessayer",
+      "loading": "Chargement des terminaux…",
+      "noLocalPtys": "Aucun PTY Quirky local",
+      "openNamed": "Ouvrir {{terminal}}",
+      "endNamed": "Terminer {{terminal}}",
+      "endShort": "Terminer",
+      "endHint": "Termine ce terminal et ses processus enfants.",
+      "claimed": "Un agent possède désormais ce terminal. Actualisez avant de réessayer.",
+      "attached": "Un client est désormais attaché à ce terminal. Actualisez avant de réessayer.",
+      "unverifiableEnd": "Non vérifiable : l'hôte n'a pas pu confirmer le résultat. Le terminal est peut-être toujours en cours d'exécution."
+    },
+    "resources": "Ressources",
+    "ptys": "PTY",
+    "localDaemonScope": "Cela concerne les terminaux de cet ordinateur.",
+    "countUnavailable": "nombre de terminaux indisponible",
+    "openToObserve": "Ouvrez Ressources pour observer les sessions de terminal.",
+    "refresh": "Actualiser",
+    "restartLocal": "Redémarrer le daemon local",
+    "killAllLocal": "Tuer toutes les sessions locales",
+    "killFailed": "Le terminal n'a pas pu être terminé. Les dernières sessions observées sont conservées."
   },
   "speechModelUpdate": {
     "cancel": "Annuler",

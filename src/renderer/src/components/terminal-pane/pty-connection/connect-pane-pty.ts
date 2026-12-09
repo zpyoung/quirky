@@ -4,6 +4,7 @@ import type { PaneManager, ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { useAppStore } from '@/store'
 import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal-kitty-keyboard-mode-tracker'
 import type { PtyConnectionDeps } from '../pty-connection-types'
+import { TerminalStreamPosition } from '../terminal-stream-position'
 import { registerTerminalPaneRecoveryInstance } from '../terminal-pane-recovery'
 import { captureTabRecoveryGeneration } from '@/store/terminals/terminal-tab-recovery-ledger'
 import { RESET_TERMINAL_CURSOR_STYLE } from '../../../../../shared/terminal-mode-reset-profiles'
@@ -63,6 +64,8 @@ export function connectPanePty(
   session.authoritativeReattachGeneration = 0
   exposeE2eTerminalPtyOutputDebug()
   session.disposed = false
+  session.streamPosition = new TerminalStreamPosition()
+  session.skippedQueryCarry = null
   session.structuralReplayCoordinator = createTerminalStructuralReplayCoordinator(
     session.pane.terminal
   )
@@ -78,6 +81,7 @@ export function connectPanePty(
   session.cleanupHiddenOutputRestoreDeferredRetry = (): void => {}
   session.cleanupHiddenOutputRestoreForegroundDeadline = (): void => {}
   session.cleanupHiddenOutputRestoreFloodRepaint = (): void => {}
+  session.flushRemoteProgramRedraw = (): void => {}
   session.resetRendererOrderedSeqForPtyExit = () => {}
   session.cleanupStartupDraftPasteTimers = (): void => {}
   session.unregisterE2ePtyDataInjection = (): void => {}

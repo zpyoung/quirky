@@ -117,7 +117,10 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'speech'> & {
         }))
     },
     memory: {
-      getSnapshot: () => Promise.resolve(createEmptyMemorySnapshot())
+      getSnapshot: () => Promise.resolve(createEmptyMemorySnapshot()),
+      // Browser pages have no native-window veto; document visibility owns admission.
+      resourceWindowVisible: () => Promise.resolve(true),
+      onResourceWindowVisibility: () => () => {}
     },
     aiVault: createWebAiVaultApi(),
     preflight: createPreflightApi(),

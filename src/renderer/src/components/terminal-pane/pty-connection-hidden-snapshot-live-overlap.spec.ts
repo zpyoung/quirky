@@ -15,6 +15,7 @@ import {
   installTerminalTestGlobals,
   restoreTerminalTestGlobals
 } from './pty-connection-test-environment'
+import { CURSOR_SHOW_SEQUENCE } from './pty-connection/foreground-output-scan'
 
 export function registerPtyConnectionHiddenSnapshotLiveOverlapTests(): void {
   let mockStoreState: StoreState
@@ -92,7 +93,7 @@ export function registerPtyConnectionHiddenSnapshotLiveOverlapTests(): void {
       await flushAsyncTicks(20)
 
       expect(pane.terminal.write).toHaveBeenCalledWith(
-        'snapshot-before-live\r\n',
+        `${CURSOR_SHOW_SEQUENCE}snapshot-before-live\r\n`,
         expect.any(Function)
       )
       expect(pane.terminal.write).toHaveBeenCalledWith(live, expect.any(Function))
@@ -144,7 +145,7 @@ export function registerPtyConnectionHiddenSnapshotLiveOverlapTests(): void {
 
       expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
       expect(pane.terminal.write).toHaveBeenCalledWith(
-        'snapshot-through-live-prefix\r\n',
+        `${CURSOR_SHOW_SEQUENCE}snapshot-through-live-prefix\r\n`,
         expect.any(Function)
       )
       expect(pane.terminal.write).toHaveBeenCalledWith(liveSuffix, expect.any(Function))
@@ -203,7 +204,7 @@ export function registerPtyConnectionHiddenSnapshotLiveOverlapTests(): void {
 
       expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
       expect(pane.terminal.write).toHaveBeenCalledWith(
-        'snapshot-after-osc-live\r\n',
+        `${CURSOR_SHOW_SEQUENCE}snapshot-after-osc-live\r\n`,
         expect.any(Function)
       )
       expect(pane.terminal.write).not.toHaveBeenCalledWith(cleanedLive, expect.any(Function))

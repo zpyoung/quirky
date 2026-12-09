@@ -1,7 +1,11 @@
 import { buildProcessBoundaryGround } from '../../shared/terminal-mode-reset-profiles'
-import { closesAppOsc133Zone } from '../../shared/terminal-osc133-command-finished'
+import {
+  closesAppOsc133Zone,
+  withOsc133Output
+} from '../../shared/terminal-osc133-command-finished'
 import type { TerminalOwner } from '../../shared/terminal-owner'
 import { TerminalArmedInputModes } from './terminal-armed-input-modes'
+import { TerminalShellPromptPhase } from './terminal-shell-prompt-phase'
 
 // Why: PTY/SSH chunks can split a long combined DECSET or an OSC 133 payload
 // before its terminator. Keep parser state far beyond normal sequence lengths
@@ -63,6 +67,7 @@ export class TerminalShellLifecycleScanner {
   private commandEnteredAlternateScreen = false
   // OSC 133 markers seen back to back since the last other output.
   private adjacentMarkers = ''
+  private readonly promptPhase = new TerminalShellPromptPhase()
   private readonly inputModes = new TerminalArmedInputModes()
 
   get owner(): TerminalOwner | undefined {
@@ -75,6 +80,16 @@ export class TerminalShellLifecycleScanner {
 
   get isAlternateScreenActive(): boolean {
     return this.altActive
+  }
+
+  /** Markers suggest an idle shell prompt; a hint only, since any program can print them. */
+  get isIdleAtPrompt(): boolean {
+    return this.promptPhase.atPrompt && !this.altActive
+  }
+
+  /** Input was just submitted: no prompt is idle until the next clean cycle. */
+  forgetIdlePrompt(): void {
+    this.promptPhase.reset()
   }
 
   trySetOwner(generation: number): boolean {
@@ -97,6 +112,7 @@ export class TerminalShellLifecycleScanner {
   seedOwner(owner: TerminalOwner | undefined, opts: { alternateScreen?: boolean } = {}): void {
     this.generationState += 1
     this.ownerState = owner
+    this.promptPhase.reset()
     if (opts.alternateScreen !== undefined) {
       // Why seeded mode state matters: restored bytes bypass scan(), so without
       // this a mirror seeded mid-TUI never arms its unclean-death trigger and
@@ -113,7 +129,7 @@ export class TerminalShellLifecycleScanner {
     // stay correct because a partial one always left a non-empty scanTail.
     if (this.scanTail.length === 0 && !chunk.includes('\x1b') && !chunk.includes('\x9b')) {
       if (chunk.length > 0) {
-        this.adjacentMarkers = ''
+        this.adjacentMarkers = withOsc133Output(this.adjacentMarkers, chunk, 0, chunk.length)
       }
       return events
     }
@@ -126,19 +142,24 @@ export class TerminalShellLifecycleScanner {
     let outputEnd = 0
     while ((match = SEQUENCE_RE.exec(input)) !== null) {
       const oscPayload = match[1]
-      const markersBefore = match.index > outputEnd ? '' : this.adjacentMarkers
+      const markersBefore =
+        match.index > outputEnd
+          ? withOsc133Output(this.adjacentMarkers, input, outputEnd, match.index)
+          : this.adjacentMarkers
       outputEnd = match.index + match[0].length
       this.adjacentMarkers =
         oscPayload === undefined ? '' : (markersBefore + oscPayload.slice(0, 1)).slice(-2)
       if (match[0] === '\x1bc') {
         this.revoke()
         this.inputModes.reset()
+        this.promptPhase.reset()
         this.altActive = false
         this.commandEnteredAlternateScreen = false
         continue
       }
       if (oscPayload !== undefined) {
         const marker = oscPayload[0]
+        this.promptPhase.observe(oscPayload, markersBefore)
         if (marker === 'C') {
           this.revoke()
           this.inputModes.markCommandStart()
@@ -221,7 +242,12 @@ export class TerminalShellLifecycleScanner {
       }
     }
     if (input.length - this.scanTail.length > outputEnd) {
-      this.adjacentMarkers = ''
+      this.adjacentMarkers = withOsc133Output(
+        this.adjacentMarkers,
+        input,
+        outputEnd,
+        input.length - this.scanTail.length
+      )
     }
     return events
   }

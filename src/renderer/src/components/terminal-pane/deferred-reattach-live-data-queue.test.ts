@@ -5,6 +5,7 @@ import {
   MAX_DEFERRED_REATTACH_LIVE_CHUNKS,
   type DeferredReattachLiveDataChunk
 } from './deferred-reattach-live-data-queue'
+import { keptSuffixMeta, markedAfterEviction } from './terminal-stream-position'
 
 function createChunk(
   data: string,
@@ -35,12 +36,14 @@ class ReferenceDeferredQueue {
       return keep
     })
     this.retainedChars = this.chunks.reduce((total, queued) => total + queued.data.length, 0)
-    const oversized = chunk.data.length > MAX_DEFERRED_REATTACH_LIVE_CHARS
-    this.chunks.push({
-      ...chunk,
-      data: oversized ? chunk.data.slice(-MAX_DEFERRED_REATTACH_LIVE_CHARS) : chunk.data
-    })
-    this.retainedChars += this.chunks.at(-1)?.data.length ?? 0
+    const retained = { ...chunk }
+    const oversized = retained.data.length > MAX_DEFERRED_REATTACH_LIVE_CHARS
+    if (oversized) {
+      retained.data = retained.data.slice(-MAX_DEFERRED_REATTACH_LIVE_CHARS)
+      retained.meta = keptSuffixMeta(chunk.meta, chunk.data.length, retained.data.length)
+    }
+    this.chunks.push(retained)
+    this.retainedChars += retained.data.length
 
     let dropped = oversized
     while (
@@ -54,7 +57,7 @@ class ReferenceDeferredQueue {
       dropped = true
     }
     if (dropped && this.chunks[0]) {
-      this.chunks[0].meta = { ...this.chunks[0].meta, droppedOutput: true }
+      this.chunks[0].meta = markedAfterEviction(this.chunks[0].meta)
     }
   }
 
@@ -139,7 +142,7 @@ describe('deferred reattach live data queue', () => {
     const counted = countQueue.takeAll()
     expect(countAcks[0]).toHaveBeenCalledOnce()
     expect(counted).toHaveLength(MAX_DEFERRED_REATTACH_LIVE_CHUNKS)
-    expect(counted[0]?.meta).toEqual({ seq: 1, droppedOutput: true })
+    expect(counted[0]?.meta).toEqual({ seq: 1, droppedOutput: true, midEscape: 'unknown' })
     expect(counted.at(-1)?.meta?.seq).toBe(MAX_DEFERRED_REATTACH_LIVE_CHUNKS)
     releaseTransferred(counted)
     expect(countAcks.every((ack) => ack.mock.calls.length === 1)).toBe(true)
@@ -159,16 +162,17 @@ describe('deferred reattach live data queue', () => {
     const characterBounded = charQueue.takeAll()
     expect(fullAck).toHaveBeenCalledOnce()
     expect(characterBounded.map((chunk) => chunk.data)).toEqual(['tail'])
-    expect(characterBounded[0]?.meta).toEqual({ droppedOutput: true })
+    expect(characterBounded[0]?.meta).toEqual({ droppedOutput: true, midEscape: 'unknown' })
     expect(tailAck).not.toHaveBeenCalled()
     releaseTransferred(characterBounded)
     expect(tailAck).toHaveBeenCalledOnce()
   })
 
-  it('keeps the exact oversized tail and preserves metadata under the gap marker', () => {
+  it('keeps the oversized tail with its true raw length and an unknown parser boundary', () => {
     const queue = new DeferredReattachLiveDataQueue()
     const ackCredit = vi.fn()
-    const meta = { seq: 9, rawLength: MAX_DEFERRED_REATTACH_LIVE_CHARS + 1, background: true }
+    const rawLength = MAX_DEFERRED_REATTACH_LIVE_CHARS + 1
+    const meta = { seq: rawLength + 9, rawLength, background: true }
     queue.enqueue(
       createChunk(`P${'T'.repeat(MAX_DEFERRED_REATTACH_LIVE_CHARS)}`, 3, {
         ptyId: 'pty-3',
@@ -180,8 +184,13 @@ describe('deferred reattach live data queue', () => {
     const retained = queue.takeAll()
     expect(retained).toHaveLength(1)
     expect(retained[0]?.data).toBe('T'.repeat(MAX_DEFERRED_REATTACH_LIVE_CHARS))
-    expect(retained[0]?.meta).toEqual({ ...meta, droppedOutput: true })
-    expect(meta).not.toHaveProperty('droppedOutput')
+    expect(retained[0]?.meta).toEqual({
+      ...meta,
+      rawLength: MAX_DEFERRED_REATTACH_LIVE_CHARS,
+      droppedOutput: true,
+      midEscape: 'unknown'
+    })
+    expect(meta).toEqual({ seq: rawLength + 9, rawLength, background: true })
     expect(ackCredit).not.toHaveBeenCalled()
     releaseTransferred(retained)
     expect(ackCredit).toHaveBeenCalledOnce()
@@ -268,7 +277,7 @@ describe('deferred reattach live data queue', () => {
     expect(transferredAcks.every((ack) => ack.mock.calls.length === 1)).toBe(true)
   })
 
-  it('matches the previous algorithm across a seeded adversarial stream', () => {
+  it('matches a simple reference queue across a seeded adversarial stream', () => {
     const queue = new DeferredReattachLiveDataQueue()
     const reference = new ReferenceDeferredQueue()
     const random = createSeededRandom(0x5eedc0de)

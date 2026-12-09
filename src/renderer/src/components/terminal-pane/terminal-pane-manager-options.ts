@@ -9,7 +9,9 @@ import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/termi
 import { normalizeTerminalTuiMouseWheelMultiplier } from '@/lib/pane-manager/pane-terminal-mouse-wheel'
 import {
   normalizeTerminalFastScrollSensitivity,
+  resolveTerminalScrollOnUserInput,
   normalizeTerminalScrollSensitivity,
+  resolveTerminalBoldBrightColors,
   resolveTerminalCursorInactiveStyle
 } from '@/lib/pane-manager/pane-terminal-options'
 import { buildFontFamily } from '@/lib/monospace-font-family'
@@ -164,6 +166,12 @@ export function createTerminalPaneManagerOptions(
         ),
         fastScrollSensitivity: normalizeTerminalFastScrollSensitivity(
           currentSettings?.terminalFastScrollSensitivity
+        ),
+        scrollOnUserInput: resolveTerminalScrollOnUserInput(
+          currentSettings?.terminalScrollOnUserInput
+        ),
+        drawBoldTextInBrightColors: resolveTerminalBoldBrightColors(
+          currentSettings?.terminalBoldBrightColors
         ),
         macOptionIsMeta: context.deps.effectiveMacOptionAsAltRef.current === 'true',
         lineHeight: normalizeTerminalLineHeight(currentSettings?.terminalLineHeight),

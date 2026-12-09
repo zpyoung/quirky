@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { OSC7_PARSER_AGREEMENT_CASES } from '../../shared/osc7-parser-agreement-cases'
 import { parseFileUriPath, parseFileUriPathParts } from './osc7-file-uri'
 
 describe('parseFileUriPath', () => {
@@ -65,8 +66,28 @@ describe('parseFileUriPath', () => {
     }
   )
 
-  it('maps lowercase drvfs paths and rejects malformed percent encoding in WSL context', () => {
+  it('maps lowercase drvfs paths and rejects non-UTF-8 percent encoding in WSL context', () => {
     expect(parseFileUriPath('file://host/mnt/c/work', { wslDistro: 'Ubuntu' })).toBe('C:\\work')
-    expect(parseFileUriPath('file://host/home/%ZZ', { wslDistro: 'Ubuntu' })).toBeNull()
+    expect(parseFileUriPath('file://host/home/%FF', { wslDistro: 'Ubuntu' })).toBeNull()
+  })
+})
+
+describe('raw folder reports', () => {
+  it.each([
+    ['file://host/tmp/100%', '/tmp/100%'],
+    ['file://host/tmp/h#a?b', '/tmp/h#a?b'],
+    ['file:///home/me/a%20b%25%23%3F', '/home/me/a b%#?']
+  ])('reads %j as %j', (uri, path) => {
+    expect(parseFileUriPath(uri, { pathFlavor: 'posix' })).toBe(path)
+  })
+
+  it('still rejects hex that is not UTF-8', () => {
+    expect(parseFileUriPath('file:///tmp/%FF', { pathFlavor: 'posix' })).toBeNull()
+  })
+})
+
+describe('OSC 7 payloads both parsers must agree on (daemon side)', () => {
+  it.each(OSC7_PARSER_AGREEMENT_CASES)('%s', (_case, uri, path) => {
+    expect(parseFileUriPath(uri, { pathFlavor: 'posix' })).toBe(path)
   })
 })

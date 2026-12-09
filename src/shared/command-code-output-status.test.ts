@@ -9,6 +9,22 @@ afterEach(() => {
 })
 
 describe('createCommandCodeOutputStatusDetector', () => {
+  it('sees status after a control string cut by the large-chunk scan window', () => {
+    const observe = (data: string): boolean =>
+      createCommandCodeOutputStatusDetector({
+        startupCommand: 'command-code',
+        onWorking: () => undefined
+      }).observe(data)
+    const status = '\n✻ Thinking…\n'
+
+    expect(
+      observe(`${'x'.repeat(1000)}\x1b]52;c;${'A'.repeat(6000)}\x07${'y'.repeat(4000)}${status}`)
+    ).toBe(true)
+    expect(
+      observe(`${'x'.repeat(1000)}\x1bPq${'A'.repeat(6000)}\x1b\\${'y'.repeat(4000)}${status}`)
+    ).toBe(true)
+  })
+
   it('marks Command Code working with the submitted prompt when the TUI starts thinking', () => {
     const onWorking = vi.fn()
     const detector = createCommandCodeOutputStatusDetector({
@@ -392,13 +408,10 @@ describe('terminal control stripping', () => {
   const esc = String.fromCharCode(0x1b)
   const bel = String.fromCharCode(0x07)
   const ansiEscape = new RegExp(
-    `${esc}(?:[@-Z\\\\-_]|\\[[0-?]*[ -/]*[@-~]|\\][^${bel}]*(?:${bel}|${esc}\\\\))`,
+    `${esc}(?:\\[[0-?]*[ -/]*[@-~]|\\][^${bel}${esc}\\x18\\x1a\\x9c]*|[PX^_][^${esc}\\x18\\x1a\\x9c]*|[@-Z\\\\])`,
     'g'
   )
-  const incompleteAnsiEscape = new RegExp(
-    `${esc}(?:\\[[0-?]*[ -/]*|\\][^${bel}${esc}]*|\\S?)?$`,
-    'g'
-  )
+  const incompleteAnsiEscape = new RegExp(`${esc}(?:\\[[0-?]*[ -/]*|\\S?)?$`, 'g')
 
   function legacyStripTerminalControl(data: string): string {
     const withoutAnsi = data.replace(ansiEscape, '').replace(incompleteAnsiEscape, '')
@@ -456,6 +469,16 @@ describe('terminal control stripping', () => {
     expect(promptFrom('❯ 日本語 \u{1f389} prompt\r\n\x1b[35m✻ Thinking...\x1b[0m')).toBe(
       '日本語 \u{1f389} prompt'
     )
+  })
+
+  it('drops control-string payloads and keeps the text around them', () => {
+    expect(stripTerminalControl('before\x1b]0;window title\x07after')).toBe('beforeafter')
+    expect(stripTerminalControl('\x1b]8;;https://example.test\x1b\\label\x1b]8;;\x1b\\')).toBe(
+      'label'
+    )
+    expect(stripTerminalControl('a\x1bPdevice\x07payload\x1b\\b\x1b_private\x1b\\c')).toBe('abc')
+    expect(stripTerminalControl('a\x1b]0;title\x18b\x1bXhidden\x1b[31mc')).toBe('abc')
+    expect(stripTerminalControl('before\x1b]0;unfinished\n')).toBe('before')
   })
 
   it('matches the legacy filter across ANSI, C0/C1, line breaks, and Unicode', () => {

@@ -12,7 +12,6 @@ import { relativePathInsideRoot } from '../../../../shared/cross-platform-path'
 import { openMarkdownExternalUrl } from './markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from './markdown-internal-links'
 import { fileUrlToAbsolutePath, resolveMarkdownPreviewHref } from './markdown-preview-links'
-import { parseMarkdownPreviewLineTarget } from './markdown-preview-editor-reveal'
 import {
   findMarkdownPreviewOpenedEditFileId,
   findMarkdownPreviewTargetWorktree
@@ -147,7 +146,7 @@ export async function handleMarkdownPreviewLinkClick({
   const lineTarget =
     classifiedFileTarget?.line !== undefined
       ? { line: classifiedFileTarget.line, column: classifiedFileTarget.column }
-      : parseMarkdownPreviewLineTarget(target.hash)
+      : null
 
   // Why: same-file anchors need no ownership resolution.
   if (absolutePath === filePath && target.hash && !lineTarget) {

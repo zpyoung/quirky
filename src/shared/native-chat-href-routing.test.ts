@@ -17,12 +17,14 @@ describe('routeNativeChatHref', () => {
     expect(routeNativeChatHref('docs/plan.md?plain=1#line-7')).toEqual({
       kind: 'file',
       pathText: 'docs/plan.md',
-      line: 7
+      line: 7,
+      column: null
     })
     expect(routeNativeChatHref('docs/plan.md#usage')).toEqual({
       kind: 'file',
       pathText: 'docs/plan.md',
-      line: null
+      line: null,
+      column: null
     })
   })
 
@@ -30,12 +32,14 @@ describe('routeNativeChatHref', () => {
     expect(routeNativeChatHref('docs/release%20notes.md')).toEqual({
       kind: 'file',
       pathText: 'docs/release notes.md',
-      line: null
+      line: null,
+      column: null
     })
     expect(routeNativeChatHref('file:///Users/me/wt/My%20File.tsx#L12')).toEqual({
       kind: 'file',
       pathText: '/Users/me/wt/My File.tsx',
-      line: 12
+      line: 12,
+      column: null
     })
   })
 
@@ -43,7 +47,8 @@ describe('routeNativeChatHref', () => {
     expect(routeNativeChatHref(String.raw`C:\repo\src\index.ts`)).toEqual({
       kind: 'file',
       pathText: String.raw`C:\repo\src\index.ts`,
-      line: null
+      line: null,
+      column: null
     })
   })
 
@@ -53,12 +58,14 @@ describe('routeNativeChatHref', () => {
     ).toEqual({
       kind: 'file',
       pathText: String.raw`C:\repo\report.docx:12`,
-      line: null
+      line: null,
+      column: null
     })
     expect(routeNativeChatHref(createNativeChatFileHref('/tmp/report.html'))).toEqual({
       kind: 'file',
       pathText: '/tmp/report.html',
-      line: null
+      line: null,
+      column: null
     })
   })
 
@@ -70,7 +77,8 @@ describe('routeNativeChatHref', () => {
     expect(routeNativeChatHref(href)).toEqual({
       kind: 'file',
       pathText: '/tmp/report.html',
-      line: null
+      line: null,
+      column: null
     })
 
     expect(routeNativeChatHref(createNativeChatFileHref(` ${href}`))).toEqual({ kind: 'none' })
@@ -80,12 +88,14 @@ describe('routeNativeChatHref', () => {
     expect(routeNativeChatHref(createNativeChatFileHref('My C# App/Program.cs'))).toEqual({
       kind: 'file',
       pathText: 'My C# App/Program.cs',
-      line: null
+      line: null,
+      column: null
     })
     expect(routeNativeChatHref(createNativeChatFileHref('assets/icon%20big.png?v'))).toEqual({
       kind: 'file',
       pathText: 'assets/icon%20big.png?v',
-      line: null
+      line: null,
+      column: null
     })
   })
 
@@ -104,6 +114,7 @@ describe('routeNativeChatHref', () => {
       kind: 'file',
       pathText,
       line: null,
+      column: null,
       pathKind: 'literal'
     })
   })
@@ -117,12 +128,14 @@ describe('routeNativeChatHref', () => {
     expect(routeNativeChatHref('README.md:5')).toEqual({
       kind: 'file',
       pathText: 'README.md:5',
-      line: null
+      line: null,
+      column: null
     })
     expect(routeNativeChatHref('App.tsx:12:3')).toEqual({
       kind: 'file',
       pathText: 'App.tsx:12:3',
-      line: null
+      line: null,
+      column: null
     })
     expect(routeNativeChatHref('localhost:3000')).toEqual({ kind: 'none' })
   })
@@ -135,3 +148,29 @@ describe('routeNativeChatHref', () => {
     expect(routeNativeChatHref('file:///tmp/%E0%A4%A.txt')).toEqual({ kind: 'none' })
   })
 })
+
+it.each([
+  ['src/a.ts#L12C5', 'src/a.ts', 12, 5],
+  ['src/a.ts#L12C5-L14C2', 'src/a.ts', 12, 5],
+  ['src/a.ts#L12C5?x=1', 'src/a.ts', 12, 5],
+  ['src/a.ts#L12#L20C5', 'src/a.ts', 12, null],
+  ['src/a.ts#L12C0', 'src/a.ts', 12, null],
+  ['file:///tmp/a.ts#L12C5', '/tmp/a.ts', 12, 5],
+  ['src/a.ts:10#L20C5', 'src/a.ts', 20, 5],
+  ['src/a.ts:10:3#L20', 'src/a.ts', 20, null],
+  ['file:///tmp/a.ts:10#L20C5', '/tmp/a.ts', 20, 5]
+])('keeps the line and column of fragment %s', (href, pathText, line, column) => {
+  expect(routeNativeChatHref(href)).toEqual({ kind: 'file', pathText, line, column })
+})
+
+it.each(['Dockerfile:2', 'makefile:2', 'GNUmakefile:2', 'Containerfile:7'])(
+  'routes the known extensionless file location %s as a file, not a URL scheme',
+  (href) => {
+    expect(routeNativeChatHref(href)).toEqual({
+      kind: 'file',
+      pathText: href,
+      line: null,
+      column: null
+    })
+  }
+)

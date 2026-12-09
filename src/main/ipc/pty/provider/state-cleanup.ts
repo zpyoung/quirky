@@ -13,7 +13,7 @@ import {
 import { agentSessionOwners } from '../pane/agent-session-owners'
 import { paneKeyPtyId, paneKeyTeardownListeners, ptyPaneKey } from '../pane/key-state'
 import { getPtyIdsForConnection, ptyIncarnationById, ptyOwnership } from './ownership-state'
-import { clearBackgroundedDeliverySyncForPty } from './listener-lifecycle'
+import { clearSessionPtyDeliveryStateBeforeTeardown } from './listener-lifecycle'
 import {
   activeRendererPtys,
   interactiveOutputCharsByPty,
@@ -36,6 +36,7 @@ export function clearProviderPtyState(
   id: string,
   opts: { preserveAgentSessionOwners?: boolean } = {}
 ): void {
+  clearSessionPtyDeliveryStateBeforeTeardown(id)
   if (!opts.preserveAgentSessionOwners) {
     agentSessionOwners.release(id)
     // Why: the launch-account record outlives the app, so only a real teardown
@@ -64,7 +65,6 @@ export function clearProviderPtyState(
   if (deliveryPolicyChanged) {
     invalidatePendingPtyDrainPolicy(id, false)
   }
-  clearBackgroundedDeliverySyncForPty(id)
   providerSnapshotRequiredPtys.delete(id)
   // Why: the Phase-5 ConPTY DA1 spawn record must not leak onto a reused id.
   clearNativeWindowsConptyPty(id)

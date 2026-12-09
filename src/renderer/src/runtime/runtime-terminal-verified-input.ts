@@ -3,6 +3,7 @@ import type { TerminalInputKind } from '../../../shared/terminal-input-kind'
 import { isTerminalInputTooLargeWithDeferredMeasurement } from '../../../shared/terminal-input'
 import { readTerminalSendAcknowledgment } from '../../../shared/terminal-send-acknowledgment'
 import { classifyTerminalProcessInspectionFailure } from '../../../shared/terminal-process-inspection'
+import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-webgl-atlas-rebuild-interaction'
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { getRemoteRuntimePtyOwner } from './runtime-terminal-stream'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
@@ -22,6 +23,9 @@ export async function sendRuntimePtyInputVerified(
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (typeof tooLarge === 'boolean' ? tooLarge : await tooLarge) {
     return false
+  }
+  if (inputKind === 'driving') {
+    noteTerminalWebglAtlasTyping()
   }
   const owner = getRemoteRuntimePtyOwner(ptyId)
   if (!owner) {

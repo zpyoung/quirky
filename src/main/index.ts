@@ -6,6 +6,7 @@ import {
   focusExistingWindow as focusExistingWindowAction,
   setMainWindowOpener
 } from './startup/main-window-actions'
+import type { MainWindowOpenOptions } from './window/main-window-contracts'
 import { openMainWindow as openMainWindowController } from './startup/main-window-controller'
 import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
@@ -30,7 +31,7 @@ import { profileStateDesktopRecoveryArgs } from './startup/profile-state-recover
 import { ProfileStateRecoveryRequiredError } from './persistence/profile-state/profile-state-recovery-required'
 import { getProfileUserDataPath } from './quirky-profiles/profile-storage-paths'
 
-function openMainWindow(options: { revealOnDidFinishLoad?: boolean } = {}): BrowserWindow {
+function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWindow {
   return openMainWindowController(options)
 }
 

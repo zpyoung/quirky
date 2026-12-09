@@ -1,4 +1,5 @@
 import { fontFamilyListBuilder } from '../../../shared/font-family-list'
+export const BUNDLED_SYMBOLS_FONT_FAMILY = 'Quirky Nerd Font Symbols'
 
 // Cross-platform monospace chain: browsers skip fonts absent on the current OS, so listing all is safe.
 // Nerd Fonts come last to cover PUA glyphs (U+E000–U+F8FF) from OMP/Powerline that standard monospace fonts lack.
@@ -10,7 +11,7 @@ const FALLBACK_FONTS = [
   'Consolas', // Windows Vista+
   'DejaVu Sans Mono', // Linux (common)
   'Liberation Mono', // Linux (common)
-  'Quirky Nerd Font Symbols', // bundled PUA fallback for OMP/Powerline glyphs
+  BUNDLED_SYMBOLS_FONT_FAMILY, // bundled PUA fallback for OMP/Powerline glyphs
   'Symbols Nerd Font Mono', // purpose-built Nerd Fonts symbols-only fallback
   'MesloLGS Nerd Font', // p10k's recommended font; very common on zsh setups
   'JetBrainsMono Nerd Font', // widely installed; Ghostty ships a JBM-derived font

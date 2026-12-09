@@ -32,8 +32,12 @@ import type {
 import type * as HistorySeedProtocol from './terminal-history-seed-transfer-protocol'
 import type * as PtyOwnerQueryProtocol from './daemon-pty-owner-query-protocol'
 export type { TerminalModes } from './terminal-modes'
-import type { TerminalSnapshot } from './terminal-snapshot'
-export type { TerminalSnapshot } from './terminal-snapshot'
+import type { TerminalSnapshot, TerminalSnapshotReadOptions } from './terminal-snapshot'
+export type {
+  TerminalSnapshot,
+  TerminalSnapshotReadOptions,
+  TerminalVisibleProjectionSnapshot
+} from './terminal-snapshot'
 export {
   AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION,
   AGENT_SESSION_CREATE_OPERATION_DAEMON_PROTOCOL_VERSION,
@@ -173,6 +177,9 @@ export type KillRequest = {
   payload: {
     sessionId: string
     immediate?: boolean
+    expectedIncarnationId?: string
+    requireNoAgentOwner?: boolean
+    requireUnattached?: boolean
   }
 }
 
@@ -231,10 +238,7 @@ export type ShutdownRequest = {
 export type GetSnapshotRequest = {
   id: string
   type: 'getSnapshot'
-  payload: {
-    sessionId: string
-    scrollbackRows?: number
-  }
+  payload: { sessionId: string } & TerminalSnapshotReadOptions
 }
 
 // Why: read-only readback of the size the PTY actually applied (vs the size the
@@ -342,8 +346,8 @@ export type RpcResponseError = {
 export type RpcResponse<T = unknown> = RpcResponseOk<T> | RpcResponseError
 
 export type { DaemonCreateOrAttachResult as CreateOrAttachResult } from './daemon-create-or-attach-result'
-export type GetSnapshotResult = {
-  snapshot: TerminalSnapshot | null
+export type GetSnapshotResult<Snapshot = TerminalSnapshot> = {
+  snapshot: Snapshot | null
 }
 
 export type ListSessionsResult = {
@@ -361,6 +365,7 @@ export type SystemResolverHealthResult = {
 }
 
 export type SessionInfo = {
+  foregroundProcess?: string
   sessionId: string
   incarnationId?: string
   state: SessionState

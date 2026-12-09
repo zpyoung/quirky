@@ -25,6 +25,7 @@ import { getOrCreateRendererRoot } from './lib/react-renderer-root'
 import { primeTerminalWebglAddon } from './lib/pane-manager/pane-webgl-renderer'
 import { installBrowserClientPageRenderer } from './components/browser-pane/browser-client-page-renderer-installation'
 import { installOsFileDropCancellationGuard } from './lib/os-file-drop-cancellation-guard'
+import { trackPageFocusLossForTerminalIme } from './components/terminal-pane/regular-terminal-focus-ownership'
 
 const disposeOsFileDropGuard = installOsFileDropCancellationGuard()
 import.meta.hot?.dispose(disposeOsFileDropGuard)
@@ -33,6 +34,8 @@ installRendererCrashDiagnostics()
 installTypingLatencyDiagnostic()
 installAppKeyboardRouter()
 installAutomationHostDiagnostic()
+// track from startup: a browser page can take focus before the lazy terminal chunk mounts
+trackPageFocusLossForTerminalIme()
 
 if (
   import.meta.env.DEV &&

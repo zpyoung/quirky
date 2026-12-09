@@ -4,6 +4,7 @@ import { MANAGED_DATA_ACCOUNT_POSIX_RESTORE } from '../../shared/managed-data-ac
 import { getPosixCodexShellLaunchPreflight } from '../../shared/codex-shell-function'
 import { getPosixClaudeShellFunction } from '../../shared/claude-shell-function'
 import { BASH_PROMPT_COMMAND_COMPOSITION_BLOCK } from '../bash-prompt-command-composition'
+import { BASH_CWD_REPORT_BLOCK } from '../shell-cwd-report'
 import { BASH_FEATURE_CHANNEL_BLOCK, SHELL_STARTUP_IDENTITY_MARKER_BLOCK } from '../shell-templates'
 
 export function getDaemonBashShellReadyRcfileContent(): string {
@@ -16,6 +17,12 @@ __quirky_ready_marker=""
 __quirky_has_feature ready && __quirky_ready_marker=1
 unset _quirky_shell_features
 unset -f __quirky_has_feature
+# A system bashrc may already run ble.sh; it never exports this state, so exported copies are inherited.
+for __quirky_ble_var in _ble_attached _ble_decode_bind_state; do
+  [[ -n "\${!__quirky_ble_var+set}" ]] || continue
+  case "$(declare -p "$__quirky_ble_var" 2>/dev/null)" in "declare -x"*) unset "$__quirky_ble_var" ;; esac
+done
+unset __quirky_ble_var
 [[ -f /etc/profile ]] && source /etc/profile
 if [[ -f "$HOME/.bash_profile" ]]; then
   source "$HOME/.bash_profile"
@@ -47,6 +54,7 @@ ${getPosixOmpShellWrapper()}
 # Why: Codex must keep using Quirky's runtime CODEX_HOME after profile scripts.
 [[ -n "\${QUIRKY_CODEX_HOME:-}" ]] && export CODEX_HOME="\${QUIRKY_CODEX_HOME}"
 ${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}
+${BASH_CWD_REPORT_BLOCK}
 # Why: emit OSC 133 C/D so terminal-command-lifecycle can drop stale agent
 # status when the foreground command exits — mirrors the zsh daemon wrapper.
 # Without this, bash users (default on most Linux distros) keep a stuck
@@ -55,6 +63,7 @@ __quirky_initializing_wrapper=1
 __quirky_osc133_precmd() {
   local exit_code=$?
   __quirky_in_prompt_command=1
+  __quirky_osc133_cwd_report
   if [[ -n "\${__quirky_in_command:-}" ]]; then
     printf "\\033]133;D;%s\\007" "$exit_code"
     unset __quirky_in_command
@@ -109,6 +118,8 @@ __quirky_osc133_preexec() {
   # emit C only on the first fire (the __quirky_in_command gate), and never for a
   # prompt-time hook — ours or bash-preexec's __bp_* helpers.
   [[ -z "\${__quirky_in_command:-}" ]] || return 0
+  # functrace subshells (e.g. PS0 $(...)) inherit this trap but cannot set __quirky_in_command here.
+  (( BASH_SUBSHELL == 0 )) || return 0
   # functrace runs this trap inside systemd's PS0 subshell, where a C would repeat the real command's
   case "$BASH_COMMAND" in __systemd_osc_context_*) return 0 ;; esac
   case "\${FUNCNAME[1]:-}" in __systemd_osc_context_*) return 0 ;; esac
@@ -117,13 +128,23 @@ __quirky_osc133_preexec() {
 }
 # Why: adopt the latest user trap before Quirky retakes lifecycle ownership.
 __quirky_osc133_epilogue() {
-  unset __quirky_in_prompt_command
+  # functrace runs DEBUG inside the adoption helpers; keep the prompt flag set so they cannot emit C.
   __quirky_adopt_outer_debug_trap
+  unset __quirky_in_prompt_command
   trap '__quirky_osc133_preexec' DEBUG
   # Readline renders PS1 after entering raw mode; prompt hooks still run in cooked mode.
   if [[ -n "$__quirky_ready_marker" ]]; then
-    PS1="\${PS1-}"'\\[\\e]777;quirky-shell-ready\\a\\]'
-    __quirky_ready_marker=""
+    # Attached ble.sh (0.3+) discards Bash's own prompt output and owns the TTY, so print directly.
+    if [[ -n "\${_ble_attached-}" ]]; then
+      # Its first render runs this before the key decoder attaches; wait for a later prompt.
+      if [[ "\${_ble_decode_bind_state:-none}" != none ]]; then
+        printf "\\033]777;quirky-shell-ready\\007"
+        __quirky_ready_marker=""
+      fi
+    else
+      PS1="\${PS1-}"'\\[\\e]777;quirky-shell-ready\\a\\]'
+      __quirky_ready_marker=""
+    fi
   fi
 }
 ${BASH_PROMPT_COMMAND_COMPOSITION_BLOCK}

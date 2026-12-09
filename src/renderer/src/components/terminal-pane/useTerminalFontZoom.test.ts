@@ -61,10 +61,9 @@ describe('useTerminalFontZoom', () => {
       containerRef: { current: container },
       managerRef: {
         current: {
-          getActivePane: () => ({ id: 1, terminal })
+          getActivePane: () => ({ id: 1, leafId: 'leaf-1', terminal })
         }
       } as never,
-      paneFontSizesRef: { current: new Map() },
       settingsRef: { current: { terminalFontSize: 14 } }
     })
     const listener = terminalZoomListeners.at(-1)
@@ -111,10 +110,9 @@ describe('useTerminalFontZoom', () => {
       containerRef: { current: inactiveContainer },
       managerRef: {
         current: {
-          getActivePane: () => ({ id: 1, terminal: inactiveTerminal })
+          getActivePane: () => ({ id: 1, leafId: 'leaf-inactive', terminal: inactiveTerminal })
         }
       } as never,
-      paneFontSizesRef: { current: new Map() },
       settingsRef: { current: { terminalFontSize: 14 } }
     })
     useTerminalFontZoom({
@@ -122,10 +120,9 @@ describe('useTerminalFontZoom', () => {
       containerRef: { current: activeContainer },
       managerRef: {
         current: {
-          getActivePane: () => ({ id: 2, terminal: activeTerminal })
+          getActivePane: () => ({ id: 2, leafId: 'leaf-active', terminal: activeTerminal })
         }
       } as never,
-      paneFontSizesRef: { current: new Map() },
       settingsRef: { current: { terminalFontSize: 14 } }
     })
 
