@@ -1,7 +1,4 @@
-import {
-  appendGitConfigEnv,
-  gitCredentialPromptGuardEnv
-} from '../../../shared/git-credential-prompt-env'
+import { gitCredentialPromptGuardEnv } from '../../../shared/git-credential-prompt-env'
 import { UNTRANSLATED_GIT_OUTPUT_ENV } from '../../../shared/git-output-locale'
 
 export function gitOptionalLocksDisabledEnv(
@@ -12,12 +9,6 @@ export function gitOptionalLocksDisabledEnv(
     GIT_OPTIONAL_LOCKS: '0'
   }
 }
-
-/**
- * Append git config via the GIT_CONFIG_COUNT/KEY_n/VALUE_n env protocol (git >= 2.31),
- * composing with any count already in `env` so we never clobber a caller's config.
- */
-export { appendGitConfigEnv }
 
 /**
  * Pin Quirky-spawned git to untranslated English output so stderr/progress parsers
