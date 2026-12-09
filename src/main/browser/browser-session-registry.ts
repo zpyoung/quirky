@@ -1,4 +1,4 @@
-import { app, session } from 'electron'
+import { app, session, type Session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { QUIRKY_BROWSER_PARTITION } from '../../shared/constants'
@@ -177,6 +177,15 @@ class BrowserSessionRegistry {
 
   listProfiles(): BrowserSessionProfile[] {
     return [...this.profiles.values()]
+  }
+
+  isLocalProfileSession(candidate: Session): boolean {
+    for (const profile of this.profiles.values()) {
+      if (session.fromPartition(profile.partition) === candidate) {
+        return true
+      }
+    }
+    return false
   }
 
   isAllowedPartition(partition: string): boolean {
