@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { findDeepestSymlinkBelowRoot } from './filesystem-symlink-ancestor'
+import { findSymlinkBelowRoot } from './filesystem-symlink-ancestor'
 
-describe('findDeepestSymlinkBelowRoot', () => {
+describe('findSymlinkBelowRoot', () => {
   let base: string
 
   beforeEach(async () => {
@@ -27,20 +27,21 @@ describe('findDeepestSymlinkBelowRoot', () => {
   it('finds a linked folder between the root and the path', async () => {
     const root = join(base, 'workspace')
     const link = join(root, 'Documents', 'Tasks')
-    await expect(findDeepestSymlinkBelowRoot(root, link)).resolves.toBe(link)
-    await expect(findDeepestSymlinkBelowRoot(root, join(link, 'sub'))).resolves.toBe(link)
+    await expect(findSymlinkBelowRoot(root, link, 'deepest')).resolves.toBe(link)
+    await expect(findSymlinkBelowRoot(root, join(link, 'sub'), 'deepest')).resolves.toBe(link)
   })
 
   it('ignores ordinary folders, including under a root that is itself a link', async () => {
     await expect(
-      findDeepestSymlinkBelowRoot(
+      findSymlinkBelowRoot(
         join(base, 'workspace'),
-        join(base, 'workspace', 'Documents', 'real')
+        join(base, 'workspace', 'Documents', 'real'),
+        'deepest'
       )
     ).resolves.toBeNull()
     const linkedRoot = join(base, 'workspace-link')
     await expect(
-      findDeepestSymlinkBelowRoot(linkedRoot, join(linkedRoot, 'Documents', 'real'))
+      findSymlinkBelowRoot(linkedRoot, join(linkedRoot, 'Documents', 'real'), 'deepest')
     ).resolves.toBeNull()
   })
 })

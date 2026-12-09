@@ -17,10 +17,8 @@ import {
   releaseWatchRoot,
   type HeldWatchRoots
 } from './editor-external-watch-local-roots'
-import {
-  selectLocalTabFoldersKey,
-  SymlinkedTabFolderWatches
-} from './editor-external-watch-symlink-folders'
+import { SymlinkedTabFolderWatches } from './editor-external-watch-symlink-folders'
+import { selectLocalTabFoldersKey } from './editor-external-watch-tab-folders-key'
 
 type FsChangedHandler = (
   payload: FsChangedPayload,
