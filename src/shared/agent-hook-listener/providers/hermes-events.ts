@@ -25,6 +25,17 @@ const HERMES_EVENT_STATES: Record<string, 'working' | 'waiting' | 'done'> = {
   post_approval_response: 'working'
 }
 
+// `delegate_task` children run as platform "subagent" under their own session ids; their turn
+// lifecycle, often a background one outliving the root's, never starts or ends the pane's.
+const HERMES_TURN_LIFECYCLE_EVENTS = new Set<unknown>([
+  'on_session_start',
+  'on_session_end',
+  'on_session_finalize',
+  'on_session_reset',
+  'pre_llm_call',
+  'post_llm_call'
+])
+
 export function normalizeHermesEvent(
   state: HookListenerState,
   eventName: unknown,
@@ -35,6 +46,9 @@ export function normalizeHermesEvent(
   const stateName = typeof eventName === 'string' ? HERMES_EVENT_STATES[eventName] : undefined
 
   if (!stateName) {
+    return null
+  }
+  if (HERMES_TURN_LIFECYCLE_EVENTS.has(eventName) && hookPayload.platform === 'subagent') {
     return null
   }
 
