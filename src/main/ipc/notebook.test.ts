@@ -224,36 +224,29 @@ describe('notebook IPC', () => {
     expect(owner.listenerCount('did-navigate')).toBe(1)
   })
 
-  it.each([0, 1])(
-    'preserves concurrent authorization order %s and ignores a replaced kernel exit',
-    async (firstIndex) => {
-      const authorizations = [Promise.withResolvers<string>(), Promise.withResolvers<string>()]
-      resolveAuthorizedPathMock
-        .mockReturnValueOnce(authorizations[0].promise)
-        .mockReturnValueOnce(authorizations[1].promise)
-      const firstConstructed = fakeKernel()
-      const lastConstructed = fakeKernel()
-      const owner = fakeOwner()
-      const start = handlers.get('notebook:startKernel')!
-      const args = { filePath: '/repo/nb.ipynb', python: '/py' }
-      const pending = [start({ sender: owner }, args), start({ sender: owner }, args)]
-      authorizations[firstIndex].resolve('/real/repo/nb.ipynb')
-      await expect(pending[firstIndex]).resolves.toEqual({ status: 'ready' })
-      authorizations[1 - firstIndex].resolve('/real/repo/nb.ipynb')
-      await expect(pending[1 - firstIndex]).resolves.toEqual({ status: 'ready' })
-      expect(firstConstructed.kernel.shutdown).toHaveBeenCalledOnce()
-      expect(lastConstructed.kernel.shutdown).not.toHaveBeenCalled()
-      firstConstructed.exit()
-      await Promise.resolve()
+  it('does not let a superseded start replace the newer kernel', async () => {
+    const olderAuthorization = Promise.withResolvers<string>()
+    resolveAuthorizedPathMock
+      .mockReturnValueOnce(olderAuthorization.promise)
+      .mockResolvedValue('/real/repo/nb.ipynb')
+    const newer = fakeKernel()
+    const owner = fakeOwner()
+    const start = handlers.get('notebook:startKernel')!
+    const filePath = '/repo/nb.ipynb'
 
-      handlers.get('notebook:execute')!(
-        { sender: owner },
-        { filePath: args.filePath, code: 'current' }
-      )
-      expect(lastConstructed.kernel.execute).toHaveBeenCalledWith('current')
-      expect(firstConstructed.kernel.execute).not.toHaveBeenCalled()
-    }
-  )
+    const older = start({ sender: owner }, { filePath, python: '/envs/a/bin/python' })
+    await expect(
+      start({ sender: owner }, { filePath, python: '/envs/b/bin/python' })
+    ).resolves.toEqual({ status: 'ready' })
+    olderAuthorization.resolve('/real/repo/nb.ipynb')
+
+    await expect(older).resolves.toMatchObject({ status: 'failed' })
+    expect(startNotebookKernelMock).toHaveBeenCalledTimes(1)
+    expect(startNotebookKernelMock).toHaveBeenCalledWith(
+      expect.objectContaining({ python: '/envs/b/bin/python' })
+    )
+    expect(newer.kernel.shutdown).not.toHaveBeenCalled()
+  })
 
   it('cancels one raw alias without canceling the canonical path’s pending start', async () => {
     const aliasAuthorization = Promise.withResolvers<string>()

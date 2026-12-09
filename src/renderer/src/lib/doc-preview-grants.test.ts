@@ -21,6 +21,7 @@ import {
   ensureDocPreviewGrant,
   releaseDocPreviewGrant
 } from './doc-preview-grants'
+import { createTestStore, makeWorktree } from '@/store/slices/store-test-helpers'
 
 const state = { getKnownWorktreeById: () => ({ id: 'wt-1', path: '/srv/repo' }) } as never
 
@@ -81,10 +82,15 @@ describe('buildDocPreviewGrantRequest', () => {
   })
 
   // Why: files.read is worktree-scoped, so a paired document outside it has no readable root.
-  it('refuses a paired document outside the workspace', () => {
+  it('grants a paired document outside the workspace as a host file, bounded to its folder', () => {
     mocks.environmentId = 'env-1'
 
-    expect(buildDocPreviewGrantRequest(state, 'wt-1', '/var/tmp/report.html')).toBeNull()
+    expect(buildDocPreviewGrantRequest(state, 'wt-1', '/var/tmp/report.html')).toMatchObject({
+      owner: { kind: 'runtime', environmentId: 'env-1', fileAccess: 'terminal-artifact' },
+      requestBase: '/var/tmp',
+      root: '/var/tmp',
+      entryRelativePath: 'report.html'
+    })
   })
 
   it('refuses a local workspace, which has no remote channel to read over', () => {
@@ -211,4 +217,31 @@ describe('doc preview grant lifetime', () => {
       grantId: 'grant-1'
     })
   })
+})
+
+describe('outside-workspace document grants', () => {
+  it.each([
+    ['/srv/repo', '/tmp/reports/proposal.html', '/tmp/reports'],
+    ['C:/repo', 'C:/reports/proposal.html', 'C:/reports']
+  ])(
+    'keeps %s as the source workspace while granting only the opened document',
+    (workspaceRoot, filePath, root) => {
+      mocks.environmentId = 'env-1'
+      const state = createTestStore().getState()
+      state.getKnownWorktreeById = () =>
+        makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: workspaceRoot })
+      expect(buildDocPreviewGrantRequest(state, 'wt-1', filePath)).toEqual({
+        owner: {
+          kind: 'runtime',
+          environmentId: 'env-1',
+          worktreeSelector: 'id:wt-1',
+          worktreeRoot: workspaceRoot,
+          fileAccess: 'terminal-artifact'
+        },
+        requestBase: root,
+        root,
+        entryRelativePath: 'proposal.html'
+      })
+    }
+  )
 })

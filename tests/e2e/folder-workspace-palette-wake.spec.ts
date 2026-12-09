@@ -70,7 +70,9 @@ for (const selection of ['workspace', 'tab'] as const) {
       state.showRightSidebarFiles()
       return tabId
     })
-    await expect(quirkyPage.getByRole('textbox', { name: 'Find files', exact: true })).toBeVisible()
+    await expect(
+      quirkyPage.getByRole('button', { name: 'Search files', exact: true })
+    ).toBeVisible()
     await openPalette()
     await palette.getByRole('combobox').fill('Other research')
     await palette.getByRole('combobox').press('Enter')
@@ -80,7 +82,7 @@ for (const selection of ['workspace', 'tab'] as const) {
       state.showRightSidebarSearch()
       await state.shutdownWorktreeTerminals(`folder:${targetId}`, { keepIdentifiers: true })
     }, folders.target)
-    await expect(quirkyPage.getByRole('textbox', { name: 'Find files', exact: true })).toBeHidden()
+    await expect(quirkyPage.getByRole('button', { name: 'Search files', exact: true })).toBeHidden()
 
     await openPalette()
     const query = selection === 'workspace' ? 'Sleeping research' : 'Wake marker terminal'
@@ -89,7 +91,9 @@ for (const selection of ['workspace', 'tab'] as const) {
     await expect(row).toContainText(query)
     await palette.getByRole('combobox').press('Enter')
     await expect(palette).toHaveCount(0)
-    await expect(quirkyPage.getByRole('textbox', { name: 'Find files', exact: true })).toBeVisible()
+    await expect(
+      quirkyPage.getByRole('button', { name: 'Search files', exact: true })
+    ).toBeVisible()
     await waitForActiveTerminalManager(quirkyPage)
     const ptyId = await waitForActivePanePtyId(quirkyPage)
     await execInTerminal(quirkyPage, ptyId, 'echo FOLDER_WAKE_OK')

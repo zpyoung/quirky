@@ -18,7 +18,8 @@ function Harness({
     enabled: true,
     worktreePath: '/repo',
     runtimeEnvironmentId: null,
-    refresh
+    refresh,
+    isListed: () => false
   })
   return null
 }

@@ -1,7 +1,9 @@
 import type { AvatarRuleContext } from '../../shared/avatar/avatar-rules'
 import type { AvatarTarget, TurnScope } from '../../shared/avatar/avatar-types'
 import type { AvatarVerb } from '../../shared/avatar/avatar-verb-definition'
+import type { BotSessionRole } from '../../shared/bots/bot-types'
 import type { AvatarAgentPort } from './avatar-agent-message'
+import type { AvatarBotVerbPort, GateBotPort } from './avatar-gate-bots'
 import type {
   AvatarGateError,
   AvatarGateErrorCode,
@@ -35,6 +37,10 @@ export type AvatarGateDeps = {
   /** This host first, then every connected paired host. */
   hostIds(): string[]
   now?: () => number
+  /** Set on the bots' gate: its callers are bot sessions, checked against the bot catalog. */
+  bots?: GateBotPort
+  /** Set on the avatar's gate: runs its verbs that draft and message bots. */
+  botVerbs?: AvatarBotVerbPort
 }
 
 /** One verb call as the gate is handling it. A dry run logs and holds nothing. */
@@ -45,6 +51,8 @@ export type CallFrame = {
   hostId: string
   target: AvatarTarget | null
   dryRun: boolean
+  /** The bot whose session makes the call; absent for the avatar. */
+  bot?: BotSessionRole
 }
 
 export type AvatarHoldCard = {

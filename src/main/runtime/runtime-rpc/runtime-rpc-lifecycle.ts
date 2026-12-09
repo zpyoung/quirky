@@ -293,6 +293,8 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         // Why: subscriptions and binary streams are socket-scoped, but disconnect state is device-scoped across transports.
         this.runtime.cleanupSubscriptionsForConnection(socket.connectionId)
         askRosterFor(this.runtime)?.forgetConnection(socket.connectionId)
+        // Optional: runtime stand-ins without staged saves must still close cleanly.
+        void this.runtime.stagedFileSaves?.abortConnection(socket.connectionId)
         this.binaryMessageRouter.deleteConnection(socket.connectionId)
         if (!hasOtherConnections) {
           this.runtime.onClientDisconnected(socket.device.clientId)

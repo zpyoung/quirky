@@ -5,5 +5,9 @@ export function markdownPreviewUrlTransform(value: string, key: string): string 
     return value
   }
 
+  if (key === 'src' && value.toLowerCase().startsWith('attachment:')) {
+    return value
+  }
+
   return defaultUrlTransform(value)
 }

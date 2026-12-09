@@ -94,6 +94,15 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Alt+Z'])
   },
   {
+    id: 'editor.toggleChangesView',
+    title: 'Toggle Changes View',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'changes', 'diff', 'diff viewer', 'uncommitted', 'edit'],
+    // Why: unbound by default so it never collides with existing chords; users opt in via Settings.
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'editor.copyContext',
     title: 'Copy Context',
     group: 'Editors',
@@ -201,6 +210,33 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
       win32: ['Delete']
     },
     allowBareKeybindings: true
+  },
+  {
+    id: 'fileExplorer.toggleDotfiles',
+    title: 'Toggle dotfiles',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: [
+      'shortcut',
+      'file explorer',
+      'dotfiles',
+      'hidden',
+      'hidden files',
+      'show',
+      'hide',
+      'toggle',
+      'dot'
+    ],
+    // Why: matches macOS Finder (Cmd+Shift+.).
+    defaultBindings: platformBindings(['Mod+Shift+Period'])
+  },
+  {
+    id: 'fileExplorer.search',
+    title: 'Search files',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: ['shortcut', 'file explorer', 'search', 'find', 'files', 'text'],
+    defaultBindings: platformBindings(['Mod+F'])
   },
   {
     id: 'settings.search',

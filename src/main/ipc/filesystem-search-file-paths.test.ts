@@ -95,19 +95,17 @@ describe('searchQuickOpenFilePaths', () => {
     await expect(promise).rejects.toSatisfy(isFileListingCancellation)
   })
 
-  it.each(['invalid', 'incomplete'] as const)('rejects %s UTF-8 filename bytes', async (kind) => {
+  it('skips a file name that is not valid UTF-8 and ranks the rest', async () => {
     const child = createMockProcess()
     spawnMock.mockReturnValue(child)
-    const promise = searchQuickOpenFilePaths('/repo', UNUSED_STORE, { query: 'file', limit: 2 })
+    const promise = searchQuickOpenFilePaths('/repo', UNUSED_STORE, { query: 'ts', limit: 5 })
     await flushMicrotasks()
-    child.stdout?.emit('data', Buffer.from(kind === 'invalid' ? [0xff] : [0xe2, 0x82]))
-    if (kind === 'incomplete') {
-      child.emit('close', 0, null)
-    }
-    await expect(promise).rejects.toThrow('not valid UTF-8')
-    if (kind === 'invalid') {
-      expect(child.kill).toHaveBeenCalled()
-    }
+    child.stdout?.emit(
+      'data',
+      Buffer.concat([Buffer.from('a.ts\0'), Buffer.from([0xff, 0]), Buffer.from('b.ts\0')])
+    )
+    child.emit('close', 0, null)
+    expect((await promise).paths.sort()).toEqual(['a.ts', 'b.ts'])
   })
 
   it('preserves control characters within ranked paths', async () => {
@@ -132,7 +130,7 @@ describe('searchQuickOpenFilePaths', () => {
     })
     await flushMicrotasks()
     child.stdout?.emit('data', 'x'.repeat(64 * 1024 + 1))
-    await expect(promise).rejects.toThrow('file path exceeds the listing limit')
+    await expect(promise).rejects.toThrow('filename that is too long')
     expect(child.kill).toHaveBeenCalledTimes(1)
     child.stdout?.emit('data', 'target.ts\0')
     child.emit('close', 0, null)

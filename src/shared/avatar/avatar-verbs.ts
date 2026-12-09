@@ -8,6 +8,7 @@ import {
 } from './avatar-types'
 import { AVATAR_AGENT_VERBS } from './avatar-agent-verbs'
 import { AVATAR_ANSWER_VERBS } from './avatar-answer-verbs'
+import { AVATAR_BOT_VERBS } from './avatar-bot-verbs'
 import { AVATAR_COORDINATE_VERBS } from './avatar-coordinate-verbs'
 import { AVATAR_RULE_CONDITION_VALUES, LIFTABLE, REMOVAL_CONDITIONS } from './avatar-floor-lifting'
 import { AVATAR_HOUSEKEEPING_VERBS } from './avatar-housekeeping-verbs'
@@ -495,7 +496,8 @@ export const AVATAR_VERBS = [
   ...REMOVE_AND_MERGE_VERBS,
   ...AVATAR_COORDINATE_VERBS,
   ...AVATAR_HOUSEKEEPING_VERBS,
-  ...IN_HOST_VERBS
+  ...IN_HOST_VERBS,
+  ...AVATAR_BOT_VERBS
 ] as const satisfies readonly AvatarVerb[]
 
 export type AvatarVerbName = (typeof AVATAR_VERBS)[number]['name']

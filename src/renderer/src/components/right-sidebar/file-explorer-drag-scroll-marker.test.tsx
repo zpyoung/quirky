@@ -217,7 +217,6 @@ describe('file explorer draggable rows carry the wheel-scroll marker', () => {
       { dirCache, expanded: new Set<string>(), worktreePath: '/repo' },
       {
         ignoredSet: new Set<string>(),
-        nameFilter: null,
         showDotfiles: true,
         showGitIgnoredFiles: true
       }

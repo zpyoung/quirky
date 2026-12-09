@@ -1,9 +1,9 @@
 import type { editor, ISelection } from 'monaco-editor'
 
-// Why: 20 entries covers a typical working set of open/recently-viewed files.
+// Why: 64 entries covers a multi-worktree working set of open/recently-viewed files.
 // Eviction only means losing a scroll position (user sees top of file), not a
 // correctness bug, so a conservative cap is fine.
-const CACHE_MAX_ENTRIES = 20
+const CACHE_MAX_ENTRIES = 64
 
 // Why: Module-scoped Maps grow unboundedly as unique file keys accumulate.
 // Cap them with a simple LRU eviction: after each set, if the map exceeds
@@ -46,8 +46,15 @@ export const editorSelectionCache = new Map<string, readonly ISelection[]>()
 export type PdfViewPosition = { pageNumber: number; top: number; left: number }
 export const pdfViewPositionCache = new Map<string, PdfViewPosition>()
 
+// Why: switching tabs unmounts the media element, so playback time (seconds)
+// must outlive it or the clip restarts from zero on return.
+export const mediaPlaybackPositionCache = new Map<string, number>()
+
 // Why: Diff editors need more than a numeric scroll offset to restore the same
 // working context. Monaco's diff view state also carries cursor/selection state
 // for both sides plus diff model state, which matches VS Code's restore path
 // more closely than Quirky's previous scroll-only cache.
 export const diffViewStateCache = new Map<string, editor.IDiffEditorViewState>()
+
+// Full Monaco view state carries folds and horizontal scroll that scrollTop/selection caches miss.
+export const editorViewStateCache = new Map<string, editor.ICodeEditorViewState>()

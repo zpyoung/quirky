@@ -210,7 +210,12 @@ describe('useDocPreviewGuestTools ids', () => {
       send(`${BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX}${token}:${report}`)
       expect(cardY()).toBe(150)
 
-      act(() => attached.webview.dispatchEvent(new Event('did-start-loading')))
+      // only a new page document counts as a load, not iframe or in-page navigation
+      act(() =>
+        attached.webview.dispatchEvent(
+          Object.assign(new Event('did-start-navigation'), { isMainFrame: true, isInPlace: false })
+        )
+      )
       expect(cardY()).toBe(330)
       attached.detach()
       send(`${BROWSER_ANNOTATION_VIEWPORT_MESSAGE_PREFIX}${token}:${report}`)

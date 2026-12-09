@@ -24,7 +24,6 @@ const LINK_BUBBLE: LinkBubbleState = {
   href: 'https://example.com',
   left: 40,
   top: 60,
-  openEnabled: true,
   copyEnabled: true
 }
 
@@ -43,7 +42,6 @@ function renderBubble(): { onDismiss: ReturnType<typeof vi.fn> } {
         onRemove={vi.fn()}
         onEditStart={vi.fn()}
         onEditCancel={vi.fn()}
-        onOpen={vi.fn()}
         onCopy={vi.fn()}
       />
     </TooltipProvider>

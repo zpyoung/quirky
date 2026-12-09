@@ -1,5 +1,4 @@
 import { translate } from '@/i18n/i18n'
-import { getConnectionIdForFile } from '@/lib/connection-context'
 import type { MarkdownViewMode, OpenFile, PendingEditorReveal } from '@/store/slices/editor'
 import type { GitDiffResult } from '../../../../shared/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../shared/git-status-types'
@@ -18,6 +17,7 @@ import type { EditorConflictNavigation } from './useEditorConflictNavigation'
 import { EditorFileLoadErrorView } from './EditorFileLoadErrorView'
 import { RecoverableRenderErrorBoundary } from '../error-boundaries/RecoverableRenderErrorBoundary'
 import type { FileContent } from './editor-panel-content-types'
+import { BinaryFileDefaultAppButton } from './BinaryFileDefaultAppButton'
 import { ExternalFileChangeBanner } from './ExternalFileChangeBanner'
 import type { useMarkdownDocuments } from './useMarkdownDocuments'
 import { EditorMarkdownFileSurface } from './EditorMarkdownFileSurface'
@@ -42,6 +42,7 @@ export function EditorEditFileSurface({
   monacoLanguage,
   isMarkdown,
   isMermaid,
+  isSvg = false,
   isCsv,
   isNotebook,
   mdViewMode,
@@ -74,6 +75,7 @@ export function EditorEditFileSurface({
   monacoLanguage: string
   isMarkdown: boolean
   isMermaid: boolean
+  isSvg?: boolean
   isCsv: boolean
   isNotebook: boolean
   mdViewMode: MarkdownViewMode
@@ -86,7 +88,11 @@ export function EditorEditFileSurface({
   markdownAnnotationsEnabled: boolean
   pendingEditorReveal: PendingEditorReveal | null
   markdownDocuments: MarkdownDocumentsController
-  getConflictNavigation: (file: OpenFile, content: string) => EditorConflictNavigation | undefined
+  getConflictNavigation: (
+    file: OpenFile,
+    content: string,
+    viewStateId: string
+  ) => EditorConflictNavigation | undefined
   getMarkdownSourceLineOffset: (frontMatterRaw: string) => number
   handleContentChange: (content: string) => void
   handleDirtyStateHint: (dirty: boolean) => void
@@ -124,18 +130,15 @@ export function EditorEditFileSurface({
     )
   }
   if (fileContent.isBinary) {
-    if (fileContent.mediaUrl) {
+    if (fileContent.mediaUrl && !fileContent.isImage) {
       return (
         <MediaViewer
           key={fileContent.mediaUrl}
           src={fileContent.mediaUrl}
           mimeType={fileContent.mimeType ?? 'video/mp4'}
           filePath={activeFile.filePath}
-          canOpenLocally={
-            !activeFile.externalSshTargetId &&
-            !activeFile.runtimeEnvironmentId &&
-            getConnectionIdForFile(activeFile.worktreeId, activeFile.filePath) === null
-          }
+          playbackCacheKey={pdfViewStateKey}
+          source={fileContent.byteSource}
         />
       )
     }
@@ -143,18 +146,24 @@ export function EditorEditFileSurface({
       return (
         <ImageViewer
           content={fileContent.content}
+          src={fileContent.mediaUrl}
+          byteSize={fileContent.size}
           filePath={activeFile.filePath}
           mimeType={fileContent.mimeType}
           preferenceKey={pdfPreferenceKey}
           scrollCacheKey={pdfViewStateKey}
+          focusPane={{ file: activeFile, viewStateId: viewStateScopeId }}
         />
       )
     }
     return (
-      <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+      <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
         {translate(
           'auto.components.editor.EditorContent.b9de81ba52',
           'Binary file — cannot display'
+        )}
+        {fileContent.byteSource && (
+          <BinaryFileDefaultAppButton key={activeFile.id} source={fileContent.byteSource} />
         )}
       </div>
     )
@@ -191,7 +200,8 @@ export function EditorEditFileSurface({
     return (
       <div className="flex flex-1 min-h-0 flex-col">
         {externalChangeBanner}
-        <div className="min-h-0 flex-1">{changesView}</div>
+        {/* ChangesModeView sizes itself with flex-1, which a block parent ignores. */}
+        <div className="flex min-h-0 flex-1 flex-col">{changesView}</div>
       </div>
     )
   }
@@ -269,6 +279,13 @@ export function EditorEditFileSurface({
       handleDirtyStateHint={handleDirtyStateHint}
       monacoEditor={monacoEditor}
     />
+  ) : isSvg && mdViewMode === 'rich' ? (
+    <ImageViewer
+      key={activeFile.id}
+      svgSource={currentContent}
+      filePath={activeFile.filePath}
+      mimeType="image/svg+xml"
+    />
   ) : isMermaid && mdViewMode === 'rich' ? (
     <MermaidViewer key={activeFile.id} content={currentContent} filePath={activeFile.filePath} />
   ) : isCsv && mdViewMode === 'rich' ? (
@@ -308,7 +325,7 @@ export function EditorEditFileSurface({
         <ConflictBanner
           file={activeFile}
           entry={activeConflictEntry}
-          conflictNavigation={getConflictNavigation(activeFile, currentContent)}
+          conflictNavigation={getConflictNavigation(activeFile, currentContent, viewStateScopeId)}
         />
       )}
       <div className="min-h-0 flex-1 relative">{editorSurface}</div>

@@ -107,7 +107,8 @@
           "narrow": "Se aplica a",
           "project": "proyecto: {{name}}",
           "repo": "repositorio: {{name}}",
-          "workstream": "flujo de trabajo: {{name}}"
+          "workstream": "flujo de trabajo: {{name}}",
+          "bot": "bot: {{name}}"
         },
         "settled": {
           "reopen": "Reabrir",
@@ -226,7 +227,8 @@
         "shownWithLiaison": "Se muestra al avatar y al enlace",
         "suggested": "Sugerida el {{day}}",
         "title": "Reglas",
-        "youSaid": "Lo dijiste el {{day}}"
+        "youSaid": "Lo dijiste el {{day}}",
+        "scopeBot": "bot: {{name}}"
       },
       "settings": {
         "description": "Un chat con un agente siempre activo que da acceso a todo lo que se ejecuta en Quirky.",
@@ -248,6 +250,75 @@
         "offAria": "El avatar está apagado. Haz clic para abrirlo.",
         "stopped": "Avatar detenido",
         "stoppedAria": "El avatar no está en marcha; {{count}} te llegan directamente. Haz clic para abrirlo."
+      },
+      "bots": {
+        "activity": "Actividad",
+        "agent": "Agente y herramientas",
+        "agentLine": "Claude · una herramienta: Quirky, con el rol de bot. Sin shell, archivos ni web; de eso se encargan los workers.",
+        "alsoInAvatar": "También está en el lote del avatar y en Te necesita; responder en cualquier sitio lo resuelve.",
+        "back": "Volver al inicio",
+        "cancel": "Cancelar",
+        "channels": "Canales",
+        "clearSchedule": "Quitar",
+        "confirmSchedule": "Confirmar programación",
+        "create": "Crear bot",
+        "danger": "Eliminar",
+        "delete": "Eliminar bot",
+        "deleteConfirm": "¿Eliminar {{name}}? Sus elementos abiertos y esperas se cancelan y sus chats siguen legibles. Los workers que lanzó siguen en marcha y aparecen en Te necesita.",
+        "draftTitle": "Bot nuevo: {{name}}",
+        "drafts": "{{count}} borradores de bot por revisar",
+        "empty": "Aún no hay bots. Pide uno al avatar o crea uno aquí.",
+        "firstScreen": "{{name}} está conociendo tu configuración. Dile lo que necesitas en su chat de inicio; su trabajo aparece aquí como elementos.",
+        "firstScreenSchedule": "Confirma su programación en los ajustes para que funcione por su cuenta.",
+        "instructions": "Instrucciones",
+        "item": {
+          "canceled": "Cancelado",
+          "done": "Hecho",
+          "needsYou": "Te necesita",
+          "planned": "Planificado",
+          "snoozed": "Pospuesto",
+          "waiting": "En espera",
+          "working": "En curso"
+        },
+        "itemHeader": "Elemento {{number}} · {{status}}",
+        "loading": "Cargando…",
+        "memory": "Memoria",
+        "name": "Nombre",
+        "new": "Bot nuevo",
+        "newBlank": "Bot nuevo desde cero",
+        "noSchedule": "Sin ejecuciones periódicas.",
+        "options": "Opciones de bots",
+        "pause": "Pausar",
+        "pauseAll": "Pausar todos los bots",
+        "paused": "En pausa. No se ejecuta nada hasta que lo reactives.",
+        "pick": "Elige un bot en la barra lateral para ver su inicio.",
+        "resume": "Reanudar",
+        "resumeAll": "Reanudar todos los bots",
+        "resumeItem": "Reanudar con límites nuevos",
+        "schedule": "Programación",
+        "settings": "Ajustes del bot",
+        "soul": "Alma",
+        "status": {
+          "idle": "Nada abierto",
+          "needsYou": "{{count}} te necesitan",
+          "paused": "En pausa"
+        },
+        "templateSchedule": "Propone ejecutarse {{summary}}; espera tu confirmación en los ajustes.",
+        "tidyNow": "Ordenar ahora",
+        "title": "Bots",
+        "undo": "Deshacer",
+        "undone": "Deshecho",
+        "upcoming": {
+          "proposed": "necesita tu confirmación",
+          "reminder": "Recordatorio: {{note}}",
+          "tidy": "Orden de memoria cada noche después de las 03:00",
+          "title": "Próximamente",
+          "wait": "Espera: {{note}}"
+        },
+        "usage": "{{turns}} turnos · {{wakes}} activaciones",
+        "waitingOn": "Esperando hasta {{what}}",
+        "whoMayAsk": "Quién puede pedir",
+        "youOnly": "Solo tú"
       }
     }
   }

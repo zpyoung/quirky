@@ -63,10 +63,9 @@ describe('fs:listFiles local name filter', () => {
       nameFilter: '  App   Delegate '
     })
 
-    const [rootPath, , , , maxResults, , pathFilter] = listQuickOpenFilesMock.mock.calls[0]
+    const [rootPath, , , , maxResults, , nameFilterTokens] = listQuickOpenFilesMock.mock.calls[0]
     expect([rootPath, maxResults]).toEqual(['/repo', 20_001])
-    expect(pathFilter('ios/Notion Web Clipper/AppDelegate.swift')).toBe(true)
-    expect(pathFilter('ios/App.swift')).toBe(false)
+    expect(nameFilterTokens).toEqual(['app', 'delegate'])
   })
 
   it('lists unfiltered when the name filter is blank', async () => {
@@ -74,7 +73,7 @@ describe('fs:listFiles local name filter', () => {
 
     await handlers.get('fs:listFiles')!(null, { rootPath: '/repo', nameFilter: '   ' })
 
-    expect(listQuickOpenFilesMock.mock.calls[0][6]).toBeUndefined()
+    expect(listQuickOpenFilesMock.mock.calls[0][6]).toEqual([])
   })
 
   it('refuses oversized name filters at the IPC boundary', async () => {

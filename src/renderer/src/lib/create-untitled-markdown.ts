@@ -14,7 +14,7 @@ import {
   type MarkdownDocumentTemplate
 } from './markdown-document-templates'
 import { requestMarkdownTemplateSelection } from './markdown-template-picker-request'
-import { joinPath } from './path'
+import { basename, joinPath } from './path'
 import type { EditorFileOperationProvenance } from './editor-file-operation-owner'
 
 export type UntitledMarkdownFileInfo = {
@@ -30,6 +30,8 @@ export type UntitledMarkdownFileInfo = {
 
 type CreateUntitledMarkdownOptions = {
   template?: MarkdownDocumentTemplate
+  /** A new `<name> (recovered)<ext>` file, never the original path; it starts empty for a caller-held draft. */
+  recoveredDocument?: { originalPath: string }
   now?: Date
   operationProvenance?: EditorFileOperationProvenance
   expectedSshTargetId?: string
@@ -52,8 +54,8 @@ export async function createUntitledMarkdownFile(
   target: RuntimeClientTarget,
   options: CreateUntitledMarkdownOptions = {}
 ): Promise<UntitledMarkdownFileInfo> {
-  const baseName = 'untitled'
-  const ext = '.md'
+  const recovered = options.recoveredDocument
+  const fileNameFor = recovered ? recoveredFileName(recovered.originalPath) : untitledFileName
   const MAX_ATTEMPTS = 100
   const context = {
     target,
@@ -82,7 +84,7 @@ export async function createUntitledMarkdownFile(
   // Why: existence probing must go through the same runtime/SSH-aware file
   // surface as creation; the shell probe only sees the client filesystem.
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-    const fileName = attempt === 1 ? `${baseName}${ext}` : `${baseName}-${attempt}${ext}`
+    const fileName = fileNameFor(attempt)
     const filePath = joinPath(worktreePath, fileName)
 
     assertCurrent()
@@ -133,6 +135,18 @@ export async function createUntitledMarkdownFile(
   }
 
   throw new Error(`Unable to create untitled markdown file after ${MAX_ATTEMPTS} attempts.`)
+}
+
+function untitledFileName(attempt: number): string {
+  return attempt === 1 ? 'untitled.md' : `untitled-${attempt}.md`
+}
+
+function recoveredFileName(originalPath: string): (attempt: number) => string {
+  const name = basename(originalPath)
+  const dot = name.lastIndexOf('.')
+  const stem = (dot > 0 ? name.slice(0, dot) : name) || 'untitled'
+  const ext = dot > 0 ? name.slice(dot) : ''
+  return (attempt) => `${stem} (recovered${attempt === 1 ? '' : ` ${attempt}`})${ext}`
 }
 
 export async function createUntitledMarkdownFileWithTemplateSelection(

@@ -41,7 +41,9 @@ type RichMarkdownEditorSurfaceProps = {
   editorFontZoomLevel: number
   rootElement: HTMLDivElement | null
   rootRef: (node: HTMLDivElement | null) => void
+  onFocusLeave: (event: React.FocusEvent<HTMLDivElement>) => void
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
+  scrollContainerCallbackRef: (node: HTMLDivElement | null) => void
   headerSlot?: React.ReactNode
   reviewRailExpanded: boolean
   reviewRailVisible: boolean
@@ -101,8 +103,9 @@ type RichMarkdownEditorSurfaceProps = {
     handleLinkSave: (href: string) => void
     handleLinkRemove: () => void
     handleLinkEditCancel: () => void
-    handleLinkOpen: () => void
     handleLinkCopy: () => void
+    onBubblePointerEnter: React.PointerEventHandler<HTMLDivElement>
+    onBubblePointerLeave: React.PointerEventHandler<HTMLDivElement>
     setIsEditingLink: (editing: boolean) => void
   }
   onToggleLink: () => void
@@ -129,7 +132,9 @@ export function RichMarkdownEditorSurface({
   editorFontZoomLevel,
   rootElement,
   rootRef,
+  onFocusLeave,
   scrollContainerRef,
+  scrollContainerCallbackRef,
   headerSlot,
   reviewRailExpanded,
   reviewRailVisible,
@@ -193,6 +198,7 @@ export function RichMarkdownEditorSurface({
       ) : null}
       <div
         ref={rootRef}
+        onBlur={onFocusLeave}
         className={`rich-markdown-editor-shell ${
           reviewRailExpanded ? 'has-rich-markdown-review-notes' : ''
         }`.trim()}
@@ -206,7 +212,7 @@ export function RichMarkdownEditorSurface({
         {headerSlot}
         <div className="relative min-h-0 flex-1">
           <div
-            ref={scrollContainerRef}
+            ref={scrollContainerCallbackRef}
             // Image layout must not anchor-scroll over the restored tab position.
             className="relative h-full overflow-auto scrollbar-editor [overflow-anchor:none]"
             onMouseDown={(event) => {
@@ -273,8 +279,9 @@ export function RichMarkdownEditorSurface({
             onRemove={linkBubbleActions.handleLinkRemove}
             onEditStart={() => linkBubbleActions.setIsEditingLink(true)}
             onEditCancel={linkBubbleActions.handleLinkEditCancel}
-            onOpen={linkBubbleActions.handleLinkOpen}
             onCopy={linkBubbleActions.handleLinkCopy}
+            onPointerEnter={linkBubbleActions.onBubblePointerEnter}
+            onPointerLeave={linkBubbleActions.onBubblePointerLeave}
             ownerId={linkBubbleOwnerId}
           />
         ) : null}

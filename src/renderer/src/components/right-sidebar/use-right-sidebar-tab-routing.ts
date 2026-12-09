@@ -42,7 +42,7 @@ export function useRightSidebarTabRouting({
   // row can open a child Checks tab without erasing the parent's overview tab.
   // Why: pass the installed-panel set so a persisted tab for an UNINSTALLED
   // plugin drops to Explorer instead of surviving as a dead route.
-  const normalizedActiveTab = normalizeRightSidebarRoute(rightSidebarTab, undefined, {
+  const normalizedActiveTab = normalizeRightSidebarRoute(rightSidebarTab, {
     installedPluginTabKeys:
       pluginSystemEnabled && pluginFetchStatus === 'ready' ? installedPluginTabKeys : undefined
   }).rightSidebarTab

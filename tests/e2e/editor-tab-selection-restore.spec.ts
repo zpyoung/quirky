@@ -25,7 +25,7 @@ test('preserves highlighted editor text across worktree tab switches', async ({
   const explorer = quirkyPage.locator('[data-quirky-explorer-shell]')
   const rowNamed = (name: string) =>
     explorer.locator('[data-file-explorer-row]').filter({
-      has: quirkyPage.locator('[data-file-explorer-row-name]').getByText(name, { exact: true })
+      has: quirkyPage.getByText(name, { exact: true })
     })
 
   await rowNamed('package.json').dblclick()
