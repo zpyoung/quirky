@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Session } from './session'
-import { SESSION_FORCE_KILL_RETRY_MS } from './session-termination-controller'
+import { TerminalSessionTeardown } from './terminal-session-teardown'
+import {
+  IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS,
+  SESSION_FORCE_KILL_RETRY_MS
+} from './session-termination-controller'
 import type { SessionState, ShellReadyState } from './types'
 import type { TuiAgent } from '../../shared/tui-agent'
 import {
@@ -661,9 +665,23 @@ describe('Session', () => {
   })
 
   describe('kill', () => {
+    beforeEach(() => {
+      killWithDescendantSweepMock.mockImplementation((_pid: number, killRoot: () => void) => {
+        killRoot()
+      })
+    })
+
+    function gracefulClose(): void | Promise<void> {
+      return new TerminalSessionTeardown(new Map([['test-session', session]])).killSession(
+        'test-session',
+        session,
+        false
+      )
+    }
+
     it('kills the subprocess', () => {
       createSession()
-      session.kill()
+      void gracefulClose()
       expect(subprocess.killed).toBe(true)
       expect(session.isTerminating).toBe(true)
     })
@@ -678,43 +696,12 @@ describe('Session', () => {
       }
       createSession()
 
-      expect(() => session.kill()).toThrow('graceful kill rejected')
+      expect(() => gracefulClose()).toThrow('graceful kill rejected')
       expect(session.isTerminating).toBe(false)
-      expect(() => session.kill()).not.toThrow()
+      expect(() => gracefulClose()).not.toThrow()
 
       expect(attempts).toBe(2)
       expect(session.isTerminating).toBe(true)
-    })
-
-    it('non-agent kill stays synchronous and never routes through the descendant sweep', () => {
-      createSession()
-      session.kill()
-      expect(subprocess.killed).toBe(true)
-      expect(killWithDescendantSweepMock).not.toHaveBeenCalled()
-    })
-
-    it('agent kill routes through the descendant sweep with the subprocess as root', () => {
-      createSession({ launchAgent: 'claude' })
-      session.kill()
-      expect(killWithDescendantSweepMock).toHaveBeenCalledWith(
-        subprocess.pid,
-        expect.any(Function),
-        expect.objectContaining({ ownsRoot: expect.any(Function) })
-      )
-      // The root kill is deferred to the sweep's snapshot-first sequencing.
-      expect(subprocess.killed).toBe(false)
-      const killRoot = killWithDescendantSweepMock.mock.calls[0][1] as () => void
-      killRoot()
-      expect(subprocess.killed).toBe(true)
-    })
-
-    it('agent kill root callback is a no-op after the session already exited', () => {
-      createSession({ launchAgent: 'claude' })
-      session.kill()
-      const killRoot = killWithDescendantSweepMock.mock.calls[0][1] as () => void
-      subprocess.simulateExit(0)
-      killRoot()
-      expect(subprocess.killed).toBe(false)
     })
 
     it('notifies attached clients on exit after kill', async () => {
@@ -726,7 +713,7 @@ describe('Session', () => {
         onExit: (code) => exitCodes.push(code)
       })
 
-      session.kill()
+      void gracefulClose()
 
       // Wait for the simulated async exit
       await new Promise((r) => setTimeout(r, 20))
@@ -739,7 +726,7 @@ describe('Session', () => {
       subprocess.kill = () => {}
       const forceKillSpy = vi.spyOn(subprocess, 'forceKill')
 
-      session.kill()
+      void gracefulClose()
       expect(session.state).not.toBe('exited')
 
       vi.advanceTimersByTime(5_000)
@@ -771,6 +758,48 @@ describe('Session', () => {
       expect(session.state).toBe('exited')
     })
 
+    it('starts a joining caller’s exit budget only after the shared force kill is sent', async () => {
+      const signalsSent = Promise.withResolvers<void>()
+      let forceKillAttempts = 0
+      subprocess.forceKill = () => {
+        forceKillAttempts++
+        return signalsSent.promise
+      }
+      createSession()
+
+      const first = session.forceKillAndWaitForExit()
+      const joined = session.forceKillAndWaitForExit()
+      let joinedSettled = false
+      void joined.then(
+        () => (joinedSettled = true),
+        () => (joinedSettled = true)
+      )
+      await vi.advanceTimersByTimeAsync(IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS)
+      expect(joinedSettled).toBe(false)
+
+      signalsSent.resolve()
+      subprocess.simulateExit(137)
+      await Promise.all([first, joined])
+      expect(forceKillAttempts).toBe(1)
+    })
+
+    it('lets dispose join an in-flight force kill instead of starting a second sweep', async () => {
+      const signalsSent = Promise.withResolvers<void>()
+      let forceKillAttempts = 0
+      subprocess.forceKill = () => {
+        forceKillAttempts++
+        return signalsSent.promise
+      }
+      createSession()
+
+      // Dispose ends the session without a physical exit, so this waiter is not the subject here.
+      void session.forceKillAndWaitForExit().catch(() => {})
+      session.dispose()
+      signalsSent.resolve()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(forceKillAttempts).toBe(1)
+    })
+
     it('retries a rejected graceful-deadline force kill', async () => {
       subprocess.kill = () => {}
       let forceKillAttempts = 0
@@ -782,7 +811,7 @@ describe('Session', () => {
       }
       createSession()
 
-      session.kill()
+      void gracefulClose()
       await vi.advanceTimersByTimeAsync(5_000)
       expect(forceKillAttempts).toBe(1)
       expect(session.isTerminating).toBe(true)
@@ -801,7 +830,7 @@ describe('Session', () => {
       const onExit = vi.fn()
       session.attachClient({ onData, onExit })
 
-      session.kill()
+      void gracefulClose()
       vi.advanceTimersByTime(5_000)
 
       subprocess.simulateData('late output')

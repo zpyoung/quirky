@@ -47,7 +47,7 @@ import { placeUnshownLiveTerminalsBestEffort } from '../runtime/terminal/adoptio
 
 export { parseArgs }
 
-let closeQuirkydObservability = (): void => {}
+let closeQuirkydObservability = (): Promise<void> => Promise.resolve()
 
 /**
  * Boot the runtime and serve RPC. Resolves once the transport is listening and the
@@ -64,13 +64,14 @@ export async function startQuirkyd(options: QuirkydOptions = {}): Promise<Quirky
   const { readiness, instance, stop } = await startQuirkydWithHost(
     userDataPath,
     (registerCleanup) => startQuirkydRuntime(options, registerCleanup),
-    () => {
+    async () => {
       try {
         runQuirkydQuitHandlers()
       } finally {
         // Last, after every quit handler (even a failing one), so their spans still reach the file.
-        closeQuirkydObservability()
-        closeQuirkydObservability = () => {}
+        const closing = closeQuirkydObservability()
+        closeQuirkydObservability = () => Promise.resolve()
+        await closing
       }
     }
   )

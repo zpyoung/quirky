@@ -6,6 +6,8 @@ export type ChildProcessVerdictRead = PtyChildProcessVerdict | Promise<PtyChildP
 export type SubprocessHandle = {
   pid: number
   processNameIsSpawnFile?: boolean
+  /** The job-control shell is the root's only child (macOS login(1) wrapper), not the root itself. */
+  shellIsRootChild?: boolean
   inspectChildProcesses?(fresh?: boolean, ignoreDetached?: boolean): ChildProcessVerdictRead
   /** Live foreground process name of the PTY (node-pty's `.process`), e.g.
    *  'claude' / 'codex' / 'zsh'. Null once the child has exited. */
@@ -34,7 +36,8 @@ export type SubprocessHandle = {
    *  where a stale cursor row makes the next prompt repaint below a blank gap. */
   clear?(): void
   kill(): void
-  forceKill(): void
+  /** Settles once signals are sent; a rejection means the kernel refused them. */
+  forceKill(): void | Promise<void>
   signal(sig: string): void
   onData(cb: (data: string) => void): void
   onExit(cb: (code: number, cause?: TerminalExitCause) => void): void

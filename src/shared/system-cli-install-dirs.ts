@@ -56,5 +56,9 @@ export function getSystemCliInstallDirectories(
     join(homePath, '.opencode', 'bin'),
     join(homePath, '.vite-plus', 'bin')
   )
+  if (platform === 'darwin') {
+    // MacPorts last, matching the seed; ungated since a lookup miss costs the same stat as the seed's `port` gate
+    directories.push('/opt/local/bin')
+  }
   return directories
 }
