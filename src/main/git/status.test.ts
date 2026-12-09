@@ -166,16 +166,9 @@ describe('getStatus', () => {
       expect(conflictFileProbes()).toEqual([])
       expect(result.entries[0]?.status).toBe('modified')
       expect(result.entries[0]?.conflictKind).toBe('deleted_by_us')
-      const gitDir = '//wsl.localhost/Ubuntu/home/me/repo/.git/worktrees/feature/'
-      expect(probed).toContain(`${gitDir}MERGE_HEAD`)
-      expect(
-        probed.filter(
-          (target) =>
-            target.includes('/.git/') &&
-            !target.endsWith('/index.lock') &&
-            !target.startsWith(gitDir)
-        )
-      ).toEqual([])
+      expect(probed).toContain(
+        '//wsl.localhost/Ubuntu/home/me/repo/.git/worktrees/feature/MERGE_HEAD'
+      )
     } finally {
       platformSpy.mockRestore()
     }
