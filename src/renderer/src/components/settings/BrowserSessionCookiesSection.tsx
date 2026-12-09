@@ -8,6 +8,7 @@ import { Label } from '../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { SearchableSetting } from './SearchableSetting'
 import { BrowserProfileRow, type BrowserProfileRowProps } from './BrowserProfileRow'
+import { BrowserDataImportDialog } from './BrowserDataImportDialog'
 import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from './settings-search-keywords'
@@ -74,6 +75,7 @@ export function BrowserSessionCookiesSection({
         ...translateSearchKeyword('browser.googleCookieClear.signInKeyword', 'sign-in'),
         'cookies',
         'session',
+        ...translateSearchKeyword('browser.dataImport.searchHistory', 'history'),
         'import',
         'auth',
         'login',
@@ -168,6 +170,31 @@ export function BrowserSessionCookiesSection({
             sshRoute={sshRoute}
           />
         ))}
+      </div>
+      <div className="flex items-center justify-between gap-3 pt-3">
+        <div className="min-w-0 space-y-0.5">
+          <Label>
+            {translate('browser.dataImport.heading', 'Bring data from another browser')}
+          </Label>
+          <p className="text-xs text-muted-foreground">
+            {translate(
+              'browser.dataImport.summary',
+              'Import browsing history or cookies from a local browser profile.'
+            )}
+          </p>
+        </div>
+        <BrowserDataImportDialog
+          key={`${selectedHostId}:${activeProfileId}`}
+          hostId={selectedHostId}
+          hostLabel={
+            selectedHost?.label ?? translate('browser.dataImport.thisComputer', 'This computer')
+          }
+          profileId={activeProfileId}
+          profileLabel={
+            activeProfile?.label ??
+            translate('auto.components.settings.BrowserPane.4399c77caa', 'Default')
+          }
+        />
       </div>
       <div className="flex items-center justify-between gap-3 pt-3">
         <div className="min-w-0 space-y-0.5">

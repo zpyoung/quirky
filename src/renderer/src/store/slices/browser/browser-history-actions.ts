@@ -10,6 +10,7 @@ import type { WorkspaceDocHistoryEntry } from '../../../../../shared/workspace-d
 import { redactKagiSessionToken } from '../../../../../shared/browser-url'
 import {
   MAX_BROWSER_HISTORY_ENTRIES,
+  normalizeBrowserHistoryEntries,
   normalizeBrowserHistoryUrl
 } from '../../../../../shared/workspace-session-browser-history'
 import {
@@ -28,6 +29,7 @@ export function createBrowserHistoryActions(
   BrowserSlice,
   | 'recordWorkspaceDocVisit'
   | 'addBrowserHistoryEntry'
+  | 'mergeImportedBrowserHistory'
   | 'removeBrowserHistoryEntry'
   | 'restoreBrowserHistory'
   | 'removeWorkspaceDocHistoryEntry'
@@ -132,6 +134,51 @@ export function createBrowserHistoryActions(
       })
     },
 
+    mergeImportedBrowserHistory: (entries) => {
+      if (entries.length === 0) {
+        return 0
+      }
+      let retained = 0
+      set((state) => {
+        const byUrl = new Map(state.browserUrlHistory.map((entry) => [entry.normalizedUrl, entry]))
+        const changed = new Set<string>()
+        for (const entry of entries) {
+          const current = byUrl.get(entry.normalizedUrl)
+          if (!current) {
+            byUrl.set(entry.normalizedUrl, { ...entry, imported: true })
+          } else {
+            const lastVisitedAt = Math.max(current.lastVisitedAt, entry.lastVisitedAt)
+            const visitCount = Math.max(current.visitCount, entry.visitCount)
+            const title = current.title.trim() ? current.title : entry.title
+            if (
+              lastVisitedAt === current.lastVisitedAt &&
+              visitCount === current.visitCount &&
+              title === current.title
+            ) {
+              continue
+            }
+            byUrl.set(entry.normalizedUrl, {
+              ...current,
+              title,
+              lastVisitedAt,
+              visitCount,
+              imported: true
+            })
+          }
+          changed.add(entry.normalizedUrl)
+        }
+        if (changed.size === 0) {
+          return state
+        }
+        const browserUrlHistory = normalizeBrowserHistoryEntries([...byUrl.values()])
+        for (const entry of browserUrlHistory) {
+          retained += Number(changed.has(entry.normalizedUrl))
+        }
+        return retained ? { browserUrlHistory } : state
+      })
+      return retained
+    },
+
     removeBrowserHistoryEntry: (normalizedUrl) => {
       const removed =
         get().browserUrlHistory.find((entry) => entry.normalizedUrl === normalizedUrl) ?? null
@@ -159,7 +206,7 @@ export function createBrowserHistoryActions(
           return s
         }
         return {
-          browserUrlHistory: [...urls, ...s.browserUrlHistory],
+          browserUrlHistory: normalizeBrowserHistoryEntries([...urls, ...s.browserUrlHistory]),
           workspaceDocHistory: [...docs, ...s.workspaceDocHistory]
         }
       })

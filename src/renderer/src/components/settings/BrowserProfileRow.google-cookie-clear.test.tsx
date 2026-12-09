@@ -231,6 +231,55 @@ it('places one Google section after the rows and clears the current Active profi
   expect(screen.getByRole('button', { name: 'Clear Google cookies…' })).toBeTruthy()
 })
 
+it('imports history independently into the desktop history while targeting the active profile for cookies', async () => {
+  const source = {
+    family: 'chrome',
+    label: 'Google Chrome',
+    profiles: [
+      { directory: 'Profile 2', name: 'Work', categories: { history: true, cookies: true } }
+    ]
+  }
+  const browserImport = vi.fn().mockResolvedValue({
+    ok: true,
+    history: {
+      ok: true,
+      skippedCount: 0,
+      entries: [
+        {
+          url: 'https://example.test/inbox',
+          normalizedUrl: 'https://example.test/inbox',
+          title: 'Inbox',
+          lastVisitedAt: 1,
+          visitCount: 2
+        }
+      ]
+    },
+    cookies: { ok: false, reason: 'Cookies could not be read.' }
+  })
+  Object.assign(api.browser, {
+    sessionDetectBrowserDataSources: vi.fn().mockResolvedValue([source]),
+    sessionImportBrowserData: browserImport
+  })
+  mount(<SessionSection />)
+  fireEvent.click(screen.getByRole('button', { name: /Private No cookies imported/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Import Browser Data…' }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Browsing history' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Cookies' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Import', exact: true }))
+  await waitFor(() =>
+    expect(store.getState().browserUrlHistory).toMatchObject([
+      { url: 'https://example.test/inbox', imported: true }
+    ])
+  )
+  expect(browserImport).toHaveBeenCalledWith({
+    browserFamily: 'chrome',
+    browserProfile: 'Profile 2',
+    categories: { history: true, cookies: true },
+    destination: { profileId: 'private' }
+  })
+  expect(mocks.error).toHaveBeenCalledWith('Cookies could not be read.')
+})
+
 it('captures the selected Host and Active profile at press through delayed capture/confirmation, cancel and repeat', async () => {
   selectServer()
   store.setState((s) => ({

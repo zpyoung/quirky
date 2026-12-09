@@ -165,6 +165,8 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:session:detectBrowsers',
   'browser:session:detectBrowsersForClientHost',
   'browser:session:importFromBrowser',
+  'browser:session:detectDataSources',
+  'browser:session:importDataFromBrowser',
   // Process-wide identity: reads/writes the host's own user-agent choice, never a viewed guest.
   'browser:identity:get',
   'browser:identity:set',
