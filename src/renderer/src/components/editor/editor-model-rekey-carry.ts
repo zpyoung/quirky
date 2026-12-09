@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { editorModelRegistry } from '@/lib/editor-model-registry'
+import { applyBufferLineEnding, snapshotBufferLineEnding } from './existing-file-line-ending'
 
 type ModelRegistry = NonNullable<ReturnType<typeof editorModelRegistry.get>>
 
@@ -22,7 +23,8 @@ export function carryEditorModelText(
   if (!from || from.isDisposed() || registry.editor.getModel(target)) {
     return false
   }
-  registry.editor.createModel(draft ?? from.getValue(), from.getLanguageId(), target)
+  const to = registry.editor.createModel(draft ?? from.getValue(), from.getLanguageId(), target)
+  applyBufferLineEnding(to, snapshotBufferLineEnding(from))
   return true
 }
 

@@ -24,6 +24,7 @@ import { EditorWordWrapSetting } from './EditorWordWrapSetting'
 import { EditorFontFamilySetting } from './EditorFontFamilySetting'
 import { EditorFormatOnSaveSetting } from './EditorFormatOnSaveSetting'
 import { EditorInsertFinalNewlineSetting } from './EditorInsertFinalNewlineSetting'
+import { EditorEndOfLineSetting } from './EditorEndOfLineSetting'
 import {
   createAutoSaveDelayDraftState,
   resolveAutoSaveDelayDraftState,
@@ -103,6 +104,7 @@ export function GeneralEditorSettingsSection({
 
       <EditorFormatOnSaveSetting settings={settings} updateSettings={updateSettings} />
       <EditorInsertFinalNewlineSetting settings={settings} updateSettings={updateSettings} />
+      <EditorEndOfLineSetting settings={settings} updateSettings={updateSettings} />
       <EditorInsertFinalNewlineSetting settings={settings} updateSettings={updateSettings} />
 
       <SearchableSetting

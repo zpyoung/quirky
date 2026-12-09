@@ -27,6 +27,7 @@ import { snapshotMonacoViewState } from './monaco-view-state-persistence'
 import { MonacoMarkdownAnnotationOverlay } from './MonacoMarkdownAnnotationOverlay'
 import { monacoThemeFor } from '@/lib/monaco-graphite-theme'
 import { useEditorModelRekeyCarry } from './editor-model-rekey-carry'
+import { useNewModelLineEnding } from './editor-new-model-line-ending'
 
 type MonacoEditorProps = {
   fileId: string
@@ -114,6 +115,7 @@ export default function MonacoEditor({
     [filePath, modelOwnerKey]
   )
   useEditorModelRekeyCarry(fileId, modelUri)
+  useNewModelLineEnding(mountedEditor, modelUri, fileId, language)
   const estimatedAutoHeight = useMemo(() => {
     if (!autoHeight) {
       return null

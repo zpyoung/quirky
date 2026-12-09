@@ -2,6 +2,7 @@ import type { AvatarSettings } from './avatar/avatar-types'
 import type { GlobalSettingsBase } from './global-settings-base'
 import type { TierCandidate } from './fork-workstreams/workstream-pipeline-types'
 import type { ExecutionHostId } from './execution-host'
+import type { EditorEndOfLine } from './editor-end-of-line'
 import type { QuirkyWorkspaceLayout } from './quirky-workspace-layout'
 import type { GitHubProjectSettings } from './github/project-types'
 import type { VoiceSettings } from './speech-types'
@@ -99,6 +100,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   editorAutoSave: boolean
   editorFormatOnSave?: boolean
   editorInsertFinalNewline?: boolean
+  /** Line ending for files with no line breaks yet; absent means auto. */
+  editorEndOfLine?: EditorEndOfLine
   editorAutoSaveDelayMs: number
   editorMinimapEnabled: boolean
   /** Opt-in code-editor font; empty (the default) keeps following `terminalFontFamily`. */
