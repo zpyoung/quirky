@@ -66,11 +66,10 @@ export function getProviderAccountScope(
 /** Names the host a preflight card's status came from, including when it follows the open workspace. */
 export function getPreflightHostScope(
   host: { target: RuntimeClientTarget; followsWorkspace: boolean } | null,
-  settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null | undefined
+  fallbackScope: ProviderHostScope
 ): ProviderHostScope {
-  const scope = getProviderAccountScope(settings)
   if (!host) {
-    return scope
+    return fallbackScope
   }
   const label = providerHostScopeLabel(host.target)
   return host.followsWorkspace
@@ -81,7 +80,7 @@ export function getPreflightHostScope(
           'Checked with the CLI on the host that runs the open workspace.'
         )
       }
-    : { label, description: scope.description }
+    : { label, description: fallbackScope.description }
 }
 
 export function getProviderRateLimitScope(

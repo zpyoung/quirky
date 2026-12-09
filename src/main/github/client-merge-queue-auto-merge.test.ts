@@ -291,7 +291,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
     await expect(
       setPRAutoMerge('/repo-root', 7, true, 'squash', undefined, {
         owner: 'stablyai',
-        repo: 'orca',
+        repo: 'quirky',
         host: 'github.com'
       })
     ).resolves.toEqual({
@@ -308,7 +308,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
     await expect(
       setPRAutoMerge('/repo-root', 7, false, 'squash', undefined, {
         owner: 'stablyai',
-        repo: 'orca',
+        repo: 'quirky',
         host: 'github.com'
       })
     ).resolves.toEqual({
@@ -318,7 +318,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
   })
 
   it('preserves REST merge eligibility and an existing auto-merge request in PR details', async () => {
-    getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'orca' })
+    getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
     ghExecFileAsyncMock
       .mockRejectedValueOnce(new Error('GraphQL unavailable'))
       .mockResolvedValueOnce({
@@ -326,7 +326,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
           number: 7,
           title: 'PR',
           state: 'open',
-          html_url: 'https://github.com/stablyai/orca/pull/7',
+          html_url: 'https://github.com/stablyai/quirky/pull/7',
           mergeable: true,
           mergeable_state: 'blocked',
           auto_merge: { enabled_by: { login: 'octocat' }, merge_method: 'squash' },
@@ -341,7 +341,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
         '/repo-root',
         {
           owner: 'stablyai',
-          repo: 'orca',
+          repo: 'quirky',
           host: 'github.com'
         },
         7,
@@ -411,7 +411,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
     await expect(
       setPRAutoMerge('/repo-root', 7, true, 'squash', undefined, {
         owner: 'stablyai',
-        repo: 'orca',
+        repo: 'quirky',
         host: 'github.com'
       })
     ).resolves.toEqual({ ok: true })

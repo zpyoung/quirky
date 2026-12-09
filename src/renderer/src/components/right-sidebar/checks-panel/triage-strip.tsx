@@ -78,7 +78,7 @@ export function PRTriageStrip({
           <CircleX
             className={cn(
               'size-3.5 shrink-0',
-              pipelineFailed || failingCount > 0 ? 'text-rose-500' : 'text-muted-foreground'
+              pipelineFailed || failingCount > 0 ? 'text-destructive' : 'text-muted-foreground'
             )}
           />
           <div className="min-w-0 flex-1">

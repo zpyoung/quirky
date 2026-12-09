@@ -202,7 +202,7 @@ export async function fetchPipelineJobs(
       connectionId,
       localGitOptions,
       graphFailed.signal
-    ).catch(tolerateUnreadable([] as GitLabRawBridge[]))
+    ).catch(tolerateUnreadable<GitLabRawBridge[]>([]))
   ])
 
   const bridgeRows = bridges.map((bridge) => mapBridgeAsJob(bridge, pipelineId))
@@ -231,7 +231,7 @@ export async function fetchPipelineJobs(
         connectionId,
         localGitOptions,
         graphFailed.signal
-      ).catch(tolerateUnreadable([] as GitLabPipelineJob[]))
+      ).catch(tolerateUnreadable<GitLabPipelineJob[]>([]))
   )
 
   // Parent jobs first, then each child's jobs. Bridge rollup rows last and only

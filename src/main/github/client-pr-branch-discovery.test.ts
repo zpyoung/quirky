@@ -112,7 +112,7 @@ describe('getPRForBranch', () => {
   ] as const)(
     'preserves REST %s eligibility when exact GraphQL lookup fails (mergeable=%s)',
     async (mergeable_state, mergeable, autoMergeAvailable) => {
-      getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'orca' })
+      getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
       ghExecFileAsyncMock
         .mockRejectedValueOnce(new Error('network unavailable'))
         .mockResolvedValueOnce({
@@ -120,7 +120,7 @@ describe('getPRForBranch', () => {
             number: 31259,
             title: 'fix(i18n): restore localized editor safety copy',
             state: 'open',
-            html_url: 'https://github.com/stablyai/orca/pull/31259',
+            html_url: 'https://github.com/stablyai/quirky/pull/31259',
             updated_at: '2026-10-21T16:31:00Z',
             draft: false,
             mergeable,
@@ -158,7 +158,7 @@ describe('getPRForBranch', () => {
   )
 
   it('does not infer auto-merge eligibility from a branch list result when exact lookup fails', async () => {
-    getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'orca' })
+    getOwnerRepoMock.mockResolvedValue({ owner: 'stablyai', repo: 'quirky' })
     ghExecFileAsyncMock
       .mockResolvedValueOnce({
         stdout: JSON.stringify([
@@ -166,7 +166,7 @@ describe('getPRForBranch', () => {
             number: 31259,
             title: 'fix(i18n): restore localized editor safety copy',
             state: 'open',
-            html_url: 'https://github.com/stablyai/orca/pull/31259',
+            html_url: 'https://github.com/stablyai/quirky/pull/31259',
             updated_at: '2026-10-21T16:31:00Z',
             draft: false,
             auto_merge: null,

@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
       glabStatus: 'connected'
     },
     unavailable: false,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: vi.hoisted cannot reference a typed helper; null seeds the mutable mock slot
     host: null as {
       target: { kind: string; environmentId?: string }
       followsWorkspace: boolean

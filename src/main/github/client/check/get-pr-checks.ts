@@ -168,13 +168,14 @@ async function readPRChecks(
         }
       )
       noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
-      const data = JSON.parse(stdout) as {
+      const parsed: unknown = JSON.parse(stdout)
+      const data: {
         name: string
         state: string
         link: string
         startedAt?: string
         completedAt?: string
-      }[]
+      }[] = Array.isArray(parsed) ? parsed : []
       return data.map((d) => ({
         name: d.name,
         status: mapCheckStatus(d.state),

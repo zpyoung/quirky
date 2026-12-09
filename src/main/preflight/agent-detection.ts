@@ -152,13 +152,17 @@ const GH_NOT_LOGGED_IN = /no oauth token|not logged in|has expired/i
 // a stored-token read takes ~0.1s; a short budget keeps a hung keyring inside the remote preflight call
 const STORED_TOKEN_READ_TIMEOUT_MS = 2_000
 
+function readErrorField(error: unknown, field: string): unknown {
+  return typeof error === 'object' && error !== null && field in error
+    ? Reflect.get(error, field)
+    : undefined
+}
+
 function isProbeTimeout(error: unknown): boolean {
   return (
-    typeof error === 'object' &&
-    error !== null &&
-    ((error as { code?: unknown }).code === 'ETIMEDOUT' ||
-      (error as { killed?: unknown }).killed === true ||
-      (error as { timedOut?: unknown }).timedOut === true)
+    readErrorField(error, 'code') === 'ETIMEDOUT' ||
+    readErrorField(error, 'killed') === true ||
+    readErrorField(error, 'timedOut') === true
   )
 }
 
@@ -177,7 +181,7 @@ async function hasStoredToken(
     })
     return stdout.trim() !== ''
   } catch (error) {
-    const stderr = (error as { stderr?: unknown }).stderr
+    const stderr = readErrorField(error, 'stderr')
     return !isProbeTimeout(error) && typeof stderr === 'string' && GH_NOT_LOGGED_IN.test(stderr)
       ? false
       : undefined

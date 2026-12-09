@@ -129,7 +129,7 @@ const components: Components = {
             severity === 'major' ||
             severity === 'high' ||
             severity === 'risk-high'
-          ? 'text-status-warning-text'
+          ? 'text-status-warning'
           : 'text-muted-foreground'
 
     return (

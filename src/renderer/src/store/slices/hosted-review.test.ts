@@ -712,7 +712,7 @@ describe('hosted review slice', () => {
       number: 7,
       title: 'Merged at head',
       state: 'merged',
-      url: 'https://github.com/acme/orca/pull/7',
+      url: 'https://github.com/acme/quirky/pull/7',
       status: 'success',
       updatedAt: '2026-05-10T00:00:00.000Z',
       mergeable: 'MERGEABLE',

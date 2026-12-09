@@ -6,11 +6,15 @@ import type {
 
 type ActionsCheckRun = { key: string; checkRunId: number; workflowRunId: number; suiteId: number }
 
+function isCheckRunContext(context: GraphQLStatusCheckContext): context is GraphQLCheckRunContext {
+  return context.__typename === 'CheckRun'
+}
+
 function actionsCheckRun(context: GraphQLStatusCheckContext): ActionsCheckRun | null {
-  if (context.__typename !== 'CheckRun') {
+  if (!isCheckRunContext(context)) {
     return null
   }
-  const run = context as GraphQLCheckRunContext
+  const run = context
   const workflowRun = run.checkSuite?.workflowRun
   const workflowId = workflowRun?.workflow?.databaseId
   if (

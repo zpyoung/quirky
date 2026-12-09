@@ -6,7 +6,7 @@ import {
   useIntegrationCommandRowClass,
   useIntegrationSubordinateRowClass
 } from './integration-card-presentation'
-import { getPreflightHostScope } from './provider-account-scope'
+import { getPreflightHostScope, getProviderAccountScope } from './provider-account-scope'
 import type { PreflightStatusHost } from '@/store/slices/preflight'
 import { ProviderHostScopeControl } from './ProviderHostScopeControl'
 import { usePreflightCardStatuses } from './source-control-preflight-card-status'
@@ -50,7 +50,7 @@ function ProviderAccountScopeDetails({
 }): React.JSX.Element {
   const settings = useAppStore((s) => s.settings)
   // the status badge comes from the preflight host, which may be the open workspace's server
-  const accountScope = getPreflightHostScope(host, settings)
+  const accountScope = getPreflightHostScope(host, getProviderAccountScope(settings))
   const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
 
   return (

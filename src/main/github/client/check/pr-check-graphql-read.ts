@@ -44,7 +44,8 @@ const MISSING_WORKFLOW_RUN_FIELD =
 function parseGraphQLErrors(
   payload: unknown
 ): { type?: unknown; message?: unknown; path?: unknown }[] {
-  const errors = (payload as { errors?: unknown } | null | undefined)?.errors
+  const errors =
+    typeof payload === 'object' && payload !== null ? Reflect.get(payload, 'errors') : undefined
   return Array.isArray(errors) ? errors : []
 }
 
@@ -150,6 +151,7 @@ async function readPage(
   if (!payload || typeof payload !== 'object') {
     throw new Error('Unreadable PR checks response')
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every field of the response type is optional, so any object satisfies it
   return payload as GraphQLPRChecksResponse
 }
 
