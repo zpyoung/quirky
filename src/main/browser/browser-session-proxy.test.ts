@@ -294,8 +294,8 @@ describe('browser session proxy', () => {
     })
 
     it('retries only a failed installation after its bounded attempts are exhausted', async () => {
-      const failed = fromPartition('persist:orca-browser')
-      const healthy = fromPartition('persist:orca-browser-session-iso')
+      const failed = fromPartition('persist:quirky-browser')
+      const healthy = fromPartition('persist:quirky-browser-session-iso')
       for (let attempt = 0; attempt < 3; attempt++) {
         failed.resolveProxy.mockRejectedValueOnce(new Error('native proxy failure'))
       }
@@ -313,10 +313,10 @@ describe('browser session proxy', () => {
 
     it('awaits every installation and preserves failed-partition warnings and retry budget', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const failed = fromPartition('persist:orca-browser')
+      const failed = fromPartition('persist:quirky-browser')
       failed.resolveProxy.mockRejectedValue(new Error('native proxy failure'))
       await expect(applyProxySettingsToSession(failed, {})).rejects.toThrow('native proxy failure')
-      const healthy = fromPartition('persist:orca-browser-session-iso')
+      const healthy = fromPartition('persist:quirky-browser-session-iso')
       let finishHealthy: (() => void) | undefined
       healthy.resolveProxy.mockImplementationOnce(
         () => new Promise<string>((resolve) => (finishHealthy = () => resolve('DIRECT')))
@@ -324,7 +324,7 @@ describe('browser session proxy', () => {
       const installation = applyProxySettingsToSession(healthy, {})
       let settled = false
       const startup = awaitBrowserSessionProxies(PROFILES).finally(() => (settled = true))
-      const failure = expect(startup).rejects.toThrow('persist:orca-browser')
+      const failure = expect(startup).rejects.toThrow('persist:quirky-browser')
 
       await vi.waitFor(() => expect(failed.resolveProxy).toHaveBeenCalledTimes(6))
       expect(settled).toBe(false)
@@ -334,7 +334,7 @@ describe('browser session proxy', () => {
       expect(healthy.resolveProxy).toHaveBeenCalledOnce()
       expect(warn).toHaveBeenCalledExactlyOnceWith(
         '[proxy] Failed to apply proxy to browser partition',
-        'persist:orca-browser'
+        'persist:quirky-browser'
       )
     })
 
@@ -343,7 +343,7 @@ describe('browser session proxy', () => {
       async (initialFails) => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
         const profiles = PROFILES.slice(0, 1)
-        const sess = fromPartition('persist:orca-browser')
+        const sess = fromPartition('persist:quirky-browser')
         let settings: NetworkProxySettings = {}
         setBrowserNetworkProxySettingsResolver(() => settings)
         let finishInitial: (() => void) | undefined
