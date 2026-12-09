@@ -43,12 +43,12 @@ export async function removeFolderWorkspaceSetupRunner(workspaceId: string): Pro
   }
 }
 
-function readFolderHook(repo: Repo, kind: 'setup' | 'archive', approval: HookApproval) {
+function readFolderSetup(repo: Repo, approval: HookApproval) {
   const yaml = loadHooks(repo.path)
-  const command = getEffectiveHooksFromConfig(repo, yaml)?.scripts[kind]
-  const shared = yaml?.scripts[kind]?.trim()
+  const command = getEffectiveHooksFromConfig(repo, yaml)?.scripts.setup
+  const shared = yaml?.scripts.setup?.trim()
   const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
-    hasLocalScript: Boolean(repo.hookSettings?.scripts[kind]?.trim())
+    hasLocalScript: Boolean(repo.hookSettings?.scripts.setup?.trim())
   })
   if (!command || !shared || policy === 'local-only' || approval.explicit) {
     return { command, approved: true }
@@ -57,7 +57,7 @@ function readFolderHook(repo: Repo, kind: 'setup' | 'archive', approval: HookApp
   const hash = createHash('sha256').update(shared).digest('hex')
   return {
     command,
-    approved: Boolean(saved?.all) || hash === (approval.contentHash ?? saved?.[kind]?.contentHash)
+    approved: Boolean(saved?.all) || hash === (approval.contentHash ?? saved?.setup?.contentHash)
   }
 }
 
@@ -76,7 +76,7 @@ export async function prepareFolderWorkspaceSetup(args: {
     return {}
   }
   try {
-    const { command, approved } = readFolderHook(repo, 'setup', approval)
+    const { command, approved } = readFolderSetup(repo, approval)
     if (!command) {
       return {}
     }
@@ -134,29 +134,6 @@ export async function createFolderSetupRunner(
     envVars: getSetupRunnerEnvVars({ path: root }, workspace.path, workspace.portBlock, workspace),
     waitForAgentStartup
   }
-}
-
-export async function runFolderWorkspaceArchive(args: {
-  repo: Repo
-  workspace: FolderHookWorkspace
-  skip?: boolean
-  allowFailure?: boolean
-  approval: HookApproval
-}): Promise<RemoveWorktreeResult> {
-  const { repo, workspace, approval } = args
-  if (!isRepoOnCatalogHost(repo)) {
-    return repo.hookSettings?.scripts.archive?.trim()
-      ? { archiveHookSkipped: { reason: 'skipped' } }
-      : {}
-  }
-  const { command, approved } = readFolderHook(repo, 'archive', approval)
-  if (!command) {
-    return {}
-  }
-  if (!approved || args.skip) {
-    return { archiveHookSkipped: { reason: 'skipped' } }
-  }
-  return runCapturedFolderArchive(repo.path, workspace, command, args.allowFailure)
 }
 
 export async function runCapturedFolderArchive(

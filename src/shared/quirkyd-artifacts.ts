@@ -117,6 +117,21 @@ export const QUIRKYD_LINEAR_SDK_ENTRY = 'node_modules/@linear/sdk/index.js'
 export const QUIRKYD_VERSION = '0.1.0'
 export const QUIRKYD_LAUNCHER_FILENAME = 'quirkyd.js'
 export const QUIRKYD_SERVER_ENTRY_FILENAME = 'quirkyd-server.js'
+export const QUIRKYD_STANDALONE_FILENAME = 'quirkyd'
+export const QUIRKYD_STANDALONE_CLI = 'bin/quirky'
+export const QUIRKYD_STANDALONE_HELPERS = [
+  'bin/quirky-terminal-host',
+  'bin/quirky-sidecar'
+] as const
+
+export function quirkydStandaloneMachOs(target: string): string[] {
+  return [
+    QUIRKYD_STANDALONE_FILENAME,
+    ...QUIRKYD_STANDALONE_HELPERS,
+    QUIRKYD_PARCEL_WATCHER_NATIVE,
+    quirkydRipgrepArtifact(target)
+  ]
+}
 
 // Equals FOREIGN_SQLITE_READER_ENTRY_FILENAME; that module is not loadable under type stripping.
 export const QUIRKYD_FOREIGN_SQLITE_READER_ENTRY = 'foreign-sqlite-reader-entry.js'
@@ -300,6 +315,27 @@ export function quirkydArtifactFilenames(
   }
   filenames.push(...mobileWebAssets)
   return filenames
+}
+
+/** The compiled executable replaces the Node launcher, server entry and Node-only PTY files. */
+export function quirkydStandaloneArtifactFilenames(
+  target: string,
+  mobileWebAssets: readonly string[]
+): string[] {
+  return [
+    ...QUIRKYD_ARTIFACTS.filter(
+      ({ filename }) =>
+        filename !== QUIRKYD_LAUNCHER_FILENAME &&
+        filename !== QUIRKYD_SERVER_ENTRY_FILENAME &&
+        filename !== QUIRKYD_NODE_RUNTIME_MARKER_FILENAME &&
+        !filename.startsWith(`${QUIRKYD_NODE_PTY_DIR}/`)
+    ).map(({ filename }) => filename),
+    QUIRKYD_STANDALONE_FILENAME,
+    QUIRKYD_STANDALONE_CLI,
+    ...QUIRKYD_STANDALONE_HELPERS,
+    quirkydRipgrepArtifact(target),
+    ...mobileWebAssets
+  ]
 }
 
 /** Files shared by every template target; the rest live under `targets/<target>/`. */

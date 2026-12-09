@@ -242,6 +242,23 @@ describe('SQLite runtime contract', () => {
     expect(writer.pragma('busy_timeout', { simple: true })).toBe(0)
   })
 
+  it('opens a closed WAL database read-only without forbidding TEMP tables', () => {
+    const path = join(fixture(), 'database.db')
+    const writer = new SyncDatabase(path)
+    try {
+      writer.exec('PRAGMA journal_mode=WAL; CREATE TABLE items(value); INSERT INTO items VALUES(7)')
+    } finally {
+      writer.close()
+    }
+    expect(existsSync(`${path}-shm`)).toBe(false)
+
+    const reader = new SyncDatabase(path, { readonly: true, fileMustExist: true })
+    databases.push(reader)
+    reader.exec('CREATE TEMP TABLE scratch AS SELECT value FROM items')
+    expect(reader.prepare('SELECT value FROM scratch').get()).toEqual({ value: 7 })
+    expect(() => reader.exec('DELETE FROM items')).toThrow()
+  })
+
   it('copies committed WAL data through a read-only source into privately precreated output', async () => {
     const directory = fixture()
     const path = join(directory, 'database.db')

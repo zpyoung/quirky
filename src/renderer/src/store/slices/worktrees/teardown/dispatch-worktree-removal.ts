@@ -26,6 +26,7 @@ export async function dispatchWorktreeRemoval(args: {
   force: boolean | undefined
   skipArchive: boolean
   approvedArchiveHash?: string
+  approvedFolderArchiveHash?: string
   get: WorktreeSliceGet
   target: RuntimeClientTarget
   options: RemoveWorktreeOptions | undefined
@@ -81,6 +82,9 @@ async function requestWorktreeRemoval(
       ...(args.approvedArchiveHash !== undefined
         ? { approvedArchiveHash: args.approvedArchiveHash }
         : {}),
+      ...(args.approvedFolderArchiveHash
+        ? { approvedFolderArchiveHash: args.approvedFolderArchiveHash }
+        : {}),
       ...snapshotPruneBatch
     })
   }
@@ -104,6 +108,9 @@ async function requestWorktreeRemoval(
       ...(options?.allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
       ...(args.approvedArchiveHash !== undefined
         ? { approvedArchiveHash: args.approvedArchiveHash }
+        : {}),
+      ...(args.approvedFolderArchiveHash
+        ? { approvedFolderArchiveHash: args.approvedFolderArchiveHash }
         : {}),
       runHooks: !skipArchive
     },

@@ -153,7 +153,8 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
       allowUnverifiedPtyStop,
       allowFailedArchiveHook,
       skipArchive,
-      approvedArchiveHash
+      approvedArchiveHash,
+      approvedFolderArchiveHash
     }) => {
       invalidateRuntimeWorktreeCaches()
       return callRuntimeResult<RemoveWorktreeResult>(
@@ -167,6 +168,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
           allowUnverifiedPtyStop,
           ...(allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
           ...(approvedArchiveHash !== undefined ? { approvedArchiveHash } : {}),
+          ...(approvedFolderArchiveHash ? { approvedFolderArchiveHash } : {}),
           runHooks: skipArchive !== true
         },
         // Why: the host replies once Git has deleted the checkout, past the default 30 s budget.

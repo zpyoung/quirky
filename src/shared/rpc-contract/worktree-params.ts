@@ -190,6 +190,10 @@ export const WorktreeRemove = WorktreeSelector.extend({
     .string()
     .regex(/^(?:[a-f0-9]{64})?$/)
     .optional(),
+  approvedFolderArchiveHash: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   // Why (#19334): a failed archive hook blocks removal. This waives that refusal and is recorded
   // in the result; it is NOT `force`, and it does not decide whether the hook runs.
   allowFailedArchiveHook: OptionalBoolean

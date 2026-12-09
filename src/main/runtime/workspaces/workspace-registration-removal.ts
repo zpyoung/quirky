@@ -12,10 +12,8 @@ import { getRuntimeFolderWorkspaceRootId } from '../runtime-folder-workspace'
 import { killAllProcessesForWorktree } from '../worktree-teardown'
 import { teardownFolderWorkspacePtys } from '../folder-workspace-pty-teardown'
 import { teardownStops } from '../owned-session-teardown-policy'
-import {
-  removeFolderWorkspaceSetupRunner,
-  runFolderWorkspaceArchive
-} from '../../folder-workspace-hooks'
+import { removeFolderWorkspaceSetupRunner } from '../../folder-workspace-hooks'
+import { runApprovedFolderArchiveHook } from '../../folder-archive-hook'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import { resolveWorktreeRemovalMetadata } from '../../worktree-removal-repo-owner'
 
@@ -40,8 +38,7 @@ export async function removeOrphanOrFolderWorktree({
   cleanupHostId,
   removalHostId,
   repo,
-  runHooks,
-  approvedArchiveHash,
+  approvedFolderArchiveHash,
   allowFailedArchiveHook
 }: {
   runtime: WorkspaceRegistrationRemovalRuntime
@@ -50,8 +47,7 @@ export async function removeOrphanOrFolderWorktree({
   cleanupHostId?: ExecutionHostId
   removalHostId?: ExecutionHostId
   repo?: Repo
-  runHooks: boolean
-  approvedArchiveHash?: string
+  approvedFolderArchiveHash?: string
   allowFailedArchiveHook: boolean
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
   if (!repo) {
@@ -127,23 +123,17 @@ export async function removeOrphanOrFolderWorktree({
   const meta = removalHostId
     ? resolveWorktreeRemovalMetadata(store, repo.id, removalTarget.id, removalHostId)
     : undefined
-  const archive = meta
-    ? await runFolderWorkspaceArchive({
-        repo,
-        workspace: {
-          id: removalTarget.id,
-          name: meta.displayName ?? repo.displayName,
-          path: repo.path,
-          portBlock: meta.portBlock
-        },
-        skip: !runHooks,
-        allowFailure: allowFailedArchiveHook,
-        approval: {
-          explicit: runHooks && approvedArchiveHash === undefined,
-          contentHash: approvedArchiveHash
-        }
-      })
-    : {}
+  const archive = await runApprovedFolderArchiveHook({
+    repo,
+    workspace: {
+      id: removalTarget.id,
+      name: meta?.displayName ?? repo.displayName,
+      path: repo.path,
+      portBlock: meta?.portBlock
+    },
+    approvedHash: approvedFolderArchiveHash,
+    allowFailure: allowFailedArchiveHook
+  })
   await teardownFolderWorkspacePtys(
     {
       runtime,

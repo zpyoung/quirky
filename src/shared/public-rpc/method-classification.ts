@@ -50,6 +50,9 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'git.discard': destructive('file-overwrite-delete'),
   'git.bulkDiscard': destructive('file-overwrite-delete'),
   'git.push': destructive('file-overwrite-delete'),
+  'git.scmMutate': destructive('file-overwrite-delete'),
+  'git.switchLocalBranch': destructive('file-overwrite-delete'),
+  'git.updatePausedOperation': destructive('file-overwrite-delete'),
 
   'agentSession.rewind': destructive('chat-discard-rewind'),
   'agentSession.respondToApproval': destructive('permission-answers'),

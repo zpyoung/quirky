@@ -24,6 +24,20 @@ test('@golden opens an unstaged file diff from Source Control', async ({
   await waitForSessionReady(quirkyPage)
   await openGoldenSourceControl(quirkyPage, testRepoPath, fixture)
 
+  await quirkyPage.getByRole('button', { name: 'Change scope: All changes' }).click()
+  await quirkyPage.getByRole('menuitem', { name: 'Uncommitted' }).click()
+  await expect(quirkyPage.getByRole('button', { name: 'Change scope: Uncommitted' })).toBeVisible()
+
+  const filterButton = quirkyPage.getByTestId('source-control-filter-toggle')
+  await filterButton.click()
+  const filter = quirkyPage.getByTestId('source-control-filter-input')
+  await expect(filter).toBeFocused()
+  await filter.fill('does-not-match')
+  await expect(quirkyPage.getByText('No matching files', { exact: true })).toBeVisible()
+  await filter.fill(path.basename(GOLDEN_CHANGED_PATH))
+  await filter.press('Escape')
+  await expect(filterButton).toBeFocused()
+
   const changedFile = quirkyPage
     .locator('[data-testid="source-control-entry"]')
     .filter({ hasText: path.basename(GOLDEN_CHANGED_PATH) })

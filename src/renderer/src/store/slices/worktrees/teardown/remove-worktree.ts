@@ -3,7 +3,9 @@ import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-sli
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import { getRepoIdFromWorktreeId } from '../../worktree-helpers'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host'
-import { ensureHooksConfirmed } from '@/lib/ensure-hooks-confirmed'
+import { approveSharedFolderArchive, ensureHooksConfirmed } from '@/lib/ensure-hooks-confirmed'
+import { isFolderRepo } from '../../../../../../shared/repo-kind'
+import { findRepoForHost } from '../../repo-host-identity'
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/runtime-client-target'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control-huge-repo-warning-dismissals'
 import { forgetWorktreeSleepIntent } from '@/lib/worktree-sleep-intent'
@@ -91,8 +93,20 @@ export function createRemoveWorktree(
     }))
 
     try {
-      // Why: forget-local touches no remote, so there's no archive hook to run or trust prompt needed.
       const repoId = getRepoIdFromWorktreeId(worktreeId)
+      const state = get()
+      const repo = findRepoForHost(state.repos, repoId, { hostId, settings: state.settings })
+      const sharedFolder = Boolean(repo && isFolderRepo(repo))
+      const approvedFolderArchiveHash =
+        !policy.forgetLocalOnly && sharedFolder
+          ? await approveSharedFolderArchive(
+              get,
+              repoId,
+              hostId,
+              removalRoute?.runtimeEnvironmentId
+            )
+          : undefined
+      // Why: forget-local touches no remote, so there's no archive hook to run or trust prompt needed.
       const reviewArchive = (): void => {
         void ensureHooksConfirmed(
           get,
@@ -108,19 +122,21 @@ export function createRemoveWorktree(
       let approvedArchiveHash = ''
       const skipArchive = policy.forgetLocalOnly
         ? true
-        : (await ensureHooksConfirmed(
-            get,
-            repoId,
-            'archive',
-            hostId,
-            removalRoute?.runtimeEnvironmentId,
-            undefined,
-            {
-              onApprovedHash: (hash) => {
-                approvedArchiveHash = hash
+        : sharedFolder
+          ? !approvedFolderArchiveHash
+          : (await ensureHooksConfirmed(
+              get,
+              repoId,
+              'archive',
+              hostId,
+              removalRoute?.runtimeEnvironmentId,
+              undefined,
+              {
+                onApprovedHash: (hash) => {
+                  approvedArchiveHash = hash
+                }
               }
-            }
-          )) === 'skip'
+            )) === 'skip'
 
       const worktreeBeforeRemoval = findWorktreeOnConfirmedHost(
         get,
@@ -147,7 +163,8 @@ export function createRemoveWorktree(
           hostId,
           force: policy.force,
           skipArchive,
-          approvedArchiveHash,
+          approvedArchiveHash: sharedFolder ? undefined : approvedArchiveHash,
+          approvedFolderArchiveHash,
           get,
           target,
           options: policy.options,

@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react'
-import { Copy, ExternalLink, Eye, FolderOpen } from 'lucide-react'
+import { Check, Copy, ExternalLink, Eye, FolderOpen, Trash2 } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -27,6 +27,8 @@ type SourceControlEntryContextMenuProps = {
   hasWorkingTreeFile: boolean
   connectionId?: string | null
   onView?: () => void
+  onKeepFile?: () => void
+  onAcceptDeletion?: () => void
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
   onOpenChange?: (open: boolean) => void
   children: React.ReactNode
@@ -39,6 +41,8 @@ export function SourceControlEntryContextMenu({
   hasWorkingTreeFile,
   connectionId,
   onView,
+  onKeepFile,
+  onAcceptDeletion,
   onRevealInExplorer,
   onOpenChange,
   children
@@ -91,6 +95,19 @@ export function SourceControlEntryContextMenu({
             'View'
           )}
         </ContextMenuItem>
+        {onKeepFile && onAcceptDeletion && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem onSelect={onKeepFile}>
+              <Check className="size-3.5" />
+              {translate('scmPaused.keepFile', 'Keep file')}
+            </ContextMenuItem>
+            <ContextMenuItem onSelect={onAcceptDeletion}>
+              <Trash2 className="size-3.5" />
+              {translate('scmPaused.acceptDeletion', 'Accept deletion')}
+            </ContextMenuItem>
+          </>
+        )}
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={handleCopyPath} disabled={!absolutePath}>
           <Copy className="size-3.5" />

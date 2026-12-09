@@ -67,6 +67,7 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
   const scriptContent = typeof modalData.scriptContent === 'string' ? modalData.scriptContent : ''
   const contentHash = typeof modalData.contentHash === 'string' ? modalData.contentHash : ''
   const previouslyApproved = modalData.previouslyApproved === true
+  const sharedFolder = typeof modalData.sharedFolder === 'string' ? modalData.sharedFolder : null
   const onResolve =
     typeof modalData.onResolve === 'function'
       ? (modalData.onResolve as (decision: 'run' | 'skip') => void)
@@ -170,6 +171,16 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
                   '. Only run if you trust'
                 )}{' '}
                 {repoName}.
+              </>
+            )}
+            {sharedFolder && (
+              <>
+                {' '}
+                {translate(
+                  'auto.components.sidebar.QuirkyYamlTrustDialog.sharedArchiveFolder',
+                  'This script runs in the folder shared by all workspaces for this project:'
+                )}{' '}
+                <code className="break-all">{sharedFolder}</code>
               </>
             )}
           </DialogDescription>

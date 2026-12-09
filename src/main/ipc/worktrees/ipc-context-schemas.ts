@@ -26,6 +26,7 @@ export type RemoveWorktreeArgs = {
   allowUnverifiedPtyStop?: boolean
   skipArchive?: boolean
   approvedArchiveHash?: string
+  approvedFolderArchiveHash?: string
   /** Explicit waiver for a FAILED archive hook (#19334). Distinct from `skipArchive`, which
    *  never runs the hook at all, and never implied by `force`. */
   allowFailedArchiveHook?: boolean

@@ -13,11 +13,9 @@ import { getFolderWorkspaceRootId } from '../folder-workspace-model'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import { removeWorktreeMetadataAndTransientState } from './worktree-removal-ownership'
 import { teardownStops } from '../../../runtime/owned-session-teardown-policy'
-import {
-  removeFolderWorkspaceSetupRunner,
-  runFolderWorkspaceArchive
-} from '../../../folder-workspace-hooks'
+import { removeFolderWorkspaceSetupRunner } from '../../../folder-workspace-hooks'
 import { resolveWorktreeRemovalMetadata } from '../../../worktree-removal-repo-owner'
+import { runApprovedFolderArchiveHook } from '../../../folder-archive-hook'
 
 export async function removeFolderWorkspace(
   context: WorktreeIpcContext,
@@ -32,24 +30,17 @@ export async function removeFolderWorkspace(
   }
   const ownerHost = parseExecutionHostId(removalHostId)
   const meta = resolveWorktreeRemovalMetadata(store, repo.id, args.worktreeId, removalHostId)
-  const archive = meta
-    ? await runFolderWorkspaceArchive({
-        repo,
-        workspace: {
-          id: args.worktreeId,
-          name: meta.displayName ?? repo.displayName,
-          path: repo.path,
-          portBlock: meta.portBlock
-        },
-        skip: args.skipArchive,
-        allowFailure: args.allowFailedArchiveHook,
-        approval: {
-          contentHash: args.approvedArchiveHash,
-          trusted: store.getUI?.().trustedQuirkyHooks,
-          uniqueRepoId: store.getRepos().filter((row) => row.id === repo.id).length === 1
-        }
-      })
-    : {}
+  const archive = await runApprovedFolderArchiveHook({
+    repo,
+    workspace: {
+      id: args.worktreeId,
+      name: meta?.displayName ?? repo.displayName,
+      path: repo.path,
+      portBlock: meta?.portBlock
+    },
+    approvedHash: args.skipArchive ? undefined : args.approvedFolderArchiveHash,
+    allowFailure: args.allowFailedArchiveHook
+  })
   // Why: folder workspaces share one root, so there's no Git remove step to close shells; sweep PTYs before dropping metadata.
   await withWorktreeRemoveStageSpan('pty_sweep', 'folder', async () => {
     // Folder projects can be SSH-backed, so fence the sweep to the owning host exactly

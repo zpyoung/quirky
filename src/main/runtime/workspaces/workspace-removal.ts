@@ -77,6 +77,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     const {
       force = false,
       runHooks = false,
+      approvedFolderArchiveHash,
       allowUnverifiedPtyStop = false,
       allowFailedArchiveHook = false,
       hostId
@@ -113,6 +114,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
       force,
       runHooks,
       approvedArchiveHash: options.approvedArchiveHash,
+      approvedFolderArchiveHash,
       allowUnverifiedPtyStop,
       allowFailedArchiveHook
     })
@@ -149,8 +151,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           cleanupHostId,
           removalHostId,
           repo,
-          runHooks,
-          approvedArchiveHash: options.approvedArchiveHash,
+          approvedFolderArchiveHash: runHooks ? approvedFolderArchiveHash : undefined,
           allowFailedArchiveHook
         })
         if (orphanOrFolderResult) {
