@@ -267,6 +267,7 @@ export type MobileWebShellSession = {
   /** The generation this flow asked the host for, so a failed read can name it. Cleared by every
    *  entry into the flow. */
   readonly requestedBuildId: string | null
+  readonly verifiedDownloadBuildId: string | null
   /** Which run of the flow the session is on. Bumped by every restart, stamped on the effects that
    *  run belongs to, and echoed back on their results. */
   readonly flow: number
