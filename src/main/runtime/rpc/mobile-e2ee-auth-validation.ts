@@ -14,7 +14,9 @@ const V2_DEVICE_KEY_KEYS = new Set(['clientCapabilities', 'deviceId', 'devicePro
 /** The one parser for e2ee_auth: every accepted shape, nothing mixed. */
 export function classifyE2EEAuth(
   plaintext: string,
-  v2Session: DesktopMobileE2EEV2Session | null
+  v2Session: DesktopMobileE2EEV2Session | null,
+  // Direct sockets only: other token auth stays the exact mobile shape.
+  v2TokenCapabilities = false
 ): ClassifiedE2EEAuth {
   let auth: Record<string, unknown>
   try {
@@ -48,13 +50,16 @@ export function classifyE2EEAuth(
     return { kind: 'invalid' }
   }
   const keys = Object.keys(auth).sort()
-  // Why: mobile v2 token auth stays exact-key; capabilities ride only on key auth.
-  if (
-    keys.join(',') === V2_TOKEN_KEYS &&
-    typeof auth.deviceToken === 'string' &&
-    auth.deviceToken
-  ) {
-    return { kind: 'token', deviceToken: auth.deviceToken }
+  // Why: runtime clients (desktop, CLI, web) carry capabilities on v2 token auth as on legacy.
+  const tokenKeys = keys
+    .filter((key) => !(v2TokenCapabilities && key === 'clientCapabilities'))
+    .join(',')
+  if (tokenKeys === V2_TOKEN_KEYS && typeof auth.deviceToken === 'string' && auth.deviceToken) {
+    return {
+      kind: 'token',
+      deviceToken: auth.deviceToken,
+      ...('clientCapabilities' in auth ? { clientCapabilities: auth.clientCapabilities } : {})
+    }
   }
   const rest = keys.filter((key) => key !== 'type' && key !== 'v' && key !== 'transcriptHashB64')
   if (
@@ -95,10 +100,11 @@ export function authenticateMobileE2EE<TDevice extends { deviceToken?: string }>
   resolveDevice: (token: string) => TDevice | null
   // Absent on a host that does not accept device keys: key auth is then bad_auth, as before.
   resolveDeviceKey?: (deviceId: string) => DeviceKeyResolution<TDevice>
+  v2TokenCapabilities?: boolean
 }):
   | { ok: true; device: TDevice; clientCapabilities: unknown }
   | { ok: false; code: MobileE2EEAuthFailureCode; deviceId?: string } {
-  const auth = classifyE2EEAuth(args.plaintext, args.v2Session)
+  const auth = classifyE2EEAuth(args.plaintext, args.v2Session, args.v2TokenCapabilities)
   if (auth.kind === 'token') {
     const device = args.resolveDevice(auth.deviceToken)
     // Why: a keyed row has no token, so presenting one can never match it.

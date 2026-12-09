@@ -574,7 +574,12 @@ async function createSubscriptionServer(
 
       const frame = data.toString()
       if (!sharedKey) {
-        const hello = JSON.parse(frame) as { publicKeyB64: string }
+        const hello = JSON.parse(frame) as { publicKeyB64?: string }
+        if (!hello.publicKeyB64) {
+          // Legacy-only host: refuses a v2 hello the way hosts before v2 do.
+          ws.close(4001, 'Invalid e2ee_hello')
+          return
+        }
         sharedKey = deriveSharedKey(
           serverKeyPair.secretKey,
           publicKeyFromBase64(hello.publicKeyB64)
@@ -707,7 +712,12 @@ async function createOneShotServer(
       }
       const frame = data.toString()
       if (!sharedKey) {
-        const hello = JSON.parse(frame) as { publicKeyB64: string }
+        const hello = JSON.parse(frame) as { publicKeyB64?: string }
+        if (!hello.publicKeyB64) {
+          // Legacy-only host: refuses a v2 hello the way hosts before v2 do.
+          ws.close(4001, 'Invalid e2ee_hello')
+          return
+        }
         sharedKey = deriveSharedKey(
           serverKeyPair.secretKey,
           publicKeyFromBase64(hello.publicKeyB64)

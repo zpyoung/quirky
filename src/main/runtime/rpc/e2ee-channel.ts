@@ -245,7 +245,8 @@ export class E2EEChannel {
       plaintext,
       v2Session: this.v2Session,
       resolveDevice: this.resolvers.resolveAuthenticatedDevice,
-      resolveDeviceKey: this.resolvers.resolveAuthenticatedDeviceKey
+      resolveDeviceKey: this.resolvers.resolveAuthenticatedDeviceKey,
+      v2TokenCapabilities: this.transportContext.transport === 'direct'
     })
     if (!authentication.ok) {
       const failure = describeMobileE2EEAuthFailure(authentication)
