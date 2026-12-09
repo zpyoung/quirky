@@ -4,6 +4,7 @@ import {
   AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE,
   restartContinuationMessage
 } from './agent-session-restart-continuation'
+import type { AgentSessionRestartActivity } from './agent-session-restart-activity'
 
 describe('the restart continuation message', () => {
   it('keeps the original wording for a marker from a build that recorded only a working lead', () => {
@@ -18,7 +19,7 @@ describe('the restart continuation message', () => {
   })
 
   it('tells Claude a restart-cut question was not declined, and only then', () => {
-    const activity = { state: 'blocked', prompts: [], tasks: [] } as const
+    const activity: AgentSessionRestartActivity = { state: 'blocked', prompts: [], tasks: [] }
     const plain = restartContinuationMessage({ activity })
     const guided = restartContinuationMessage({
       activity: { ...activity, claudeQuestionInterrupted: true }
