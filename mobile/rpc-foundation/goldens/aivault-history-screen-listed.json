@@ -30,6 +30,37 @@
         "startedAt": 0
       }
     },
+    "1da4c154bcb2": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ArrowDownWideNarrow": 1,
+        "ChevronLeft": 1,
+        "ListFilter": 1,
+        "Pressable": 7,
+        "RefreshCw": 1,
+        "SafeAreaView": 2,
+        "SectionList": 1,
+        "Text": 6,
+        "TextInput": 1,
+        "View": 5
+      },
+      "labels": [
+        "Back",
+        "Refresh agent sessions",
+        "Filter by agent: All agents",
+        "Sort History: Last active"
+      ],
+      "text": [
+        "Agent Session History",
+        "quirky-history",
+        "Workspace",
+        "Project",
+        "All",
+        "All agents"
+      ]
+    },
     "3a91d2093c6e": {
       "name": "worktree.ps#1",
       "ordinal": 3,
@@ -271,23 +302,6 @@
         }
       }
     },
-    "cca585dae6fd": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ChevronLeft": 1,
-        "Pressable": 5,
-        "RefreshCw": 1,
-        "SafeAreaView": 1,
-        "SectionList": 1,
-        "Text": 5,
-        "TextInput": 1,
-        "View": 5
-      },
-      "labels": ["Back", "Refresh agent sessions"],
-      "text": ["Agent Session History", "quirky-history", "Workspace", "Project", "All"]
-    },
     "cee4e3edb0a1": {
       "name": "status.get#2",
       "ordinal": 6,
@@ -358,7 +372,7 @@
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "cca585dae6fd",
+          "state": "1da4c154bcb2",
           "effects": []
         }
       }
