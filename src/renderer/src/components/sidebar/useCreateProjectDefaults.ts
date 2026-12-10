@@ -2,10 +2,10 @@
 // parent (local/runtime host home) and probes Git
 // availability, guarding against stale async results when the target changes.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { browseRuntimeServerDirectory } from '@/runtime/runtime-server-directory-browser'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { AddRepoDialogStep } from './add-repo-dialog-types'
-import { getDefaultCreateProjectParent, type GitAvailability } from './create-project-defaults'
+import type { GitAvailability } from './create-project-defaults'
+import { getRuntimeDefaultCreateProjectParent } from './runtime-create-project-parent'
 
 const LOCAL_GIT_AVAILABILITY_TIMEOUT_MS = 1500
 const RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS = 3000
@@ -213,17 +213,19 @@ export function useCreateProjectDefaults({
     const gen = ++createParentDefaultGenRef.current
     setCreateRuntimeParentStatus('checking')
     void withTimeout(
-      browseRuntimeServerDirectory(runtimeEnvironmentId, '~'),
+      getRuntimeDefaultCreateProjectParent(
+        runtimeEnvironmentId,
+        RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS
+      ),
       RUNTIME_GIT_AVAILABILITY_TIMEOUT_MS
     )
-      .then((result) => {
+      .then((parent) => {
         if (
           gen !== createParentDefaultGenRef.current ||
           !canReplaceCreateParentDefault(createParent)
         ) {
           return
         }
-        const parent = getDefaultCreateProjectParent(result.resolvedPath)
         createStepAutoFilledRef.current = true
         autoFilledCreateParentRef.current = {
           parent,

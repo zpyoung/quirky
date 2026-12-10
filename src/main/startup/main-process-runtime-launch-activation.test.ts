@@ -30,6 +30,7 @@ vi.mock('../runtime/runtime-rpc', () => ({
       launchOrder.push('rpc-start')
     })
     setOnUnpairedDeviceAuthFailure = vi.fn()
+    setOnDesktopPairingNotification = vi.fn()
   }
 }))
 vi.mock('../runtime/headless-runtime-graph', () => ({ publishHeadlessRuntimeGraph: vi.fn() }))
@@ -229,6 +230,9 @@ describe('desktop startup activation', () => {
       noPairing: true,
       mobilePairing: false,
       grantDesktopControl: false,
+      allowPublic: false,
+      refusePublic: false,
+      requireE2EEV2: false,
       recipeJson: false,
       projectRoot: null
     })
@@ -256,11 +260,13 @@ describe('desktop startup activation', () => {
     )
   })
   it.each([
-    { sidecar: false, pinnedBindHost: undefined },
-    { sidecar: true, pinnedBindHost: '127.0.0.1' }
+    { sidecar: false, bind: undefined, pinnedBindHost: undefined },
+    { sidecar: false, bind: '0.0.0.0', pinnedBindHost: '0.0.0.0' },
+    { sidecar: true, bind: undefined, pinnedBindHost: '127.0.0.1' },
+    { sidecar: true, bind: '0.0.0.0', pinnedBindHost: '127.0.0.1' }
   ])(
-    'pins the serve listener to loopback only for quirkyd browser sidecars (sidecar=$sidecar)',
-    async ({ sidecar, pinnedBindHost }) => {
+    'enforces the serve bind policy (sidecar=$sidecar, bind=$bind)',
+    async ({ sidecar, bind, pinnedBindHost }) => {
       state.isServeMode = true
       isQuirkydSidecarLaunch.mockReturnValue(sidecar)
       vi.mocked(getServeOptions).mockReturnValueOnce({
@@ -269,7 +275,11 @@ describe('desktop startup activation', () => {
         noPairing: true,
         mobilePairing: false,
         grantDesktopControl: false,
+        allowPublic: false,
+        refusePublic: false,
+        requireE2EEV2: false,
         recipeJson: false,
+        bind,
         projectRoot: null
       })
       Object.assign(state.runtime!, {
@@ -297,6 +307,9 @@ describe('desktop startup activation', () => {
       noPairing: true,
       mobilePairing: false,
       grantDesktopControl: false,
+      allowPublic: false,
+      refusePublic: false,
+      requireE2EEV2: false,
       recipeJson: false,
       projectRoot: null
     })

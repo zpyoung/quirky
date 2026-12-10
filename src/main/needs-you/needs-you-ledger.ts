@@ -212,6 +212,12 @@ export class NeedsYouLedger {
     return () => this.listeners.delete(listener)
   }
 
+  onPurge(
+    listener: (matches: (item: NeedsYouItem) => boolean, removed: boolean) => void
+  ): () => void {
+    return this.deps.hold.onPurge(listener)
+  }
+
   private recordDirect(input: InboxItemInput): 'direct' {
     const existing = this.deps.persistence.findByHoldKey(input.holdKey, OPEN_STATES)
     if (existing !== null && existing.hostId === this.deps.hostId) {

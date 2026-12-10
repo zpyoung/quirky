@@ -101,7 +101,8 @@ vi.mock('../ipc/ssh/ssh-connect-attempt-registry', () => ({
 }))
 vi.mock('../ipc/ssh/ssh-ipc-context', () => ({
   connectionManager: { disconnect: vi.fn(async () => {}) },
-  persistedStore: { removeSshRemotePtyLeases: vi.fn() },
+  getCurrentMainWindow: () => null,
+  persistedStore: { getSettings: () => ({}), removeSshRemotePtyLeases: vi.fn() },
   portForwardManager: { removeAllForwards: vi.fn(async () => {}) }
 }))
 vi.mock('../ipc/ssh/ssh-managed-port-forward-restore', () => ({

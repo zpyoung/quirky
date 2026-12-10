@@ -5,6 +5,7 @@ import { DaemonClient } from './client'
 import {
   DaemonEndpointOwnershipError,
   holdDaemonAdoptionLease,
+  readDaemonEndpointIdentity,
   reconcileDaemonPidOwnership
 } from './daemon-endpoint-adoption'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../startup/first-window-startup-services'
@@ -126,6 +127,7 @@ export function createOutOfProcessLauncher(
         tokenPath,
         entryPath,
         recoveryDeadlineMs,
+        knownRelayHost: readDaemonEndpointIdentity(adoptionClient)?.providerRelayKeep === true,
         releaseAdoptionClient,
         preserveDaemon,
         launchNonce

@@ -1,10 +1,13 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { utils, type BaseAgent, type ParsedKey } from 'ssh2'
+import { existsSync } from 'node:fs'
+import type { BaseAgent, ParsedKey } from 'ssh2'
 import type { SshTarget } from '../../shared/ssh-types'
 import type { SshResolvedConfig } from './config/ssh-g-config-resolution'
 import { createIdentityFilteredAgent } from './ssh-agent-identity-filter'
+import { loadSsh2 } from './ssh2-module-load'
 import { resolveSshConfigHomePath } from './config/ssh-config-path-expansion'
 import { isOpenSshConfigBackedTarget } from './system-transport/system-ssh-args'
+import { readSshIdentityFileSync } from './ssh-identity-file-read'
+import { isAuthError } from './ssh-reconnect-error-classification'
 
 // Why: ssh2 only tries keys that are explicitly provided. Users with keys in
 // standard locations (e.g. ~/.ssh/id_ed25519) but no SSH agent running would
@@ -28,17 +31,16 @@ export function listDefaultIdentityFilePaths(): string[] {
   return [...DEFAULT_IDENTITY_PATHS]
 }
 
-export function findDefaultKeyFile(): PrivateKeyFile | undefined {
+/** Identity files one connect attempt could not use, by configured path, with the reason. */
+export type SkippedIdentityFiles = Map<string, string>
+
+export function findDefaultKeyFile(skipped?: SkippedIdentityFiles): PrivateKeyFile | undefined {
   for (const keyPath of DEFAULT_KEY_PATHS) {
-    const resolved = resolveSshConfigHomePath(keyPath)
-    try {
-      if (!existsSync(resolved)) {
-        continue
-      }
-      const contents = readFileSync(resolved)
-      return { path: keyPath, contents }
-    } catch {
-      continue
+    const key = existsSync(resolveSshConfigHomePath(keyPath))
+      ? readPrivateKey(keyPath, skipped)
+      : undefined
+    if (key) {
+      return key
     }
   }
   return undefined
@@ -118,19 +120,45 @@ export function resolveIdentityFilePaths(
   return resolved?.identityFile ?? []
 }
 
-function readPrivateKey(keyPath: string): PrivateKeyFile | undefined {
-  try {
-    const resolvedPath = resolveSshConfigHomePath(keyPath)
-    return { path: keyPath, contents: readFileSync(resolvedPath) }
-  } catch {
-    return undefined
+const MAX_WARNED_IDENTITY_FILE_PROBLEMS = 64
+const warnedIdentityFileProblems = new Set<string>()
+
+// reconnects and credential retries re-read keys; one warning per path and problem is enough
+function warnSkippedIdentityFileOnce(keyPath: string, problem: string): void {
+  const key = `${keyPath}\0${problem}`
+  if (warnedIdentityFileProblems.has(key)) {
+    return
   }
+  if (warnedIdentityFileProblems.size >= MAX_WARNED_IDENTITY_FILE_PROBLEMS) {
+    warnedIdentityFileProblems.clear()
+  }
+  warnedIdentityFileProblems.add(key)
+  console.warn(`[ssh] Skipping identity file "${keyPath}": ${problem}`)
 }
 
-function readPrivateKeys(keyPaths: string[]): PrivateKeyFile[] {
+function readPrivateKey(
+  keyPath: string,
+  skipped: SkippedIdentityFiles | undefined
+): PrivateKeyFile | undefined {
+  const read = readSshIdentityFileSync(resolveSshConfigHomePath(keyPath))
+  if (read.contents) {
+    skipped?.delete(keyPath)
+    return { path: keyPath, contents: read.contents }
+  }
+  if (read.problem) {
+    skipped?.set(keyPath, read.problem)
+    warnSkippedIdentityFileOnce(keyPath, read.problem)
+  } else if (!EXPANDED_DEFAULT_KEY_PATHS.includes(resolveSshConfigHomePath(keyPath))) {
+    // absent defaults are normal; a configured key that is missing explains a later password prompt
+    skipped?.set(keyPath, 'it does not exist')
+  }
+  return undefined
+}
+
+function readPrivateKeys(keyPaths: string[], skipped?: SkippedIdentityFiles): PrivateKeyFile[] {
   const keys: PrivateKeyFile[] = []
   for (const keyPath of keyPaths) {
-    const key = readPrivateKey(keyPath)
+    const key = readPrivateKey(keyPath, skipped)
     if (key) {
       keys.push(key)
     }
@@ -140,24 +168,40 @@ function readPrivateKeys(keyPaths: string[]): PrivateKeyFile[] {
 
 function resolveExplicitPrivateKeys(
   target: SshTarget,
-  resolved: SshResolvedConfig | null
+  resolved: SshResolvedConfig | null,
+  skipped?: SkippedIdentityFiles
 ): PrivateKeyFile[] {
-  return readPrivateKeys(resolveExplicitPrivateKeyPaths(target, resolved))
+  return readPrivateKeys(resolveExplicitPrivateKeyPaths(target, resolved), skipped)
 }
 
 export function resolvePrivateKeys(
   target: SshTarget,
-  resolved: SshResolvedConfig | null
+  resolved: SshResolvedConfig | null,
+  skipped?: SkippedIdentityFiles
 ): PrivateKeyFile[] {
   const keyPaths = resolveIdentityFilePaths(target, resolved)
-  if (keyPaths.length > 0 || resolved || target.identityFile) {
-    return readPrivateKeys(keyPaths)
+  if (keyPaths.length > 0 || resolved || target.identityFile || target.identityFileNone) {
+    return readPrivateKeys(keyPaths, skipped)
   }
-  const defaultKey = findDefaultKeyFile()
+  const defaultKey = findDefaultKeyFile(skipped)
   return defaultKey ? [defaultKey] : []
 }
 
+/** Names the identity files auth had to skip, so a generic auth failure says which key and why. */
+export function withSkippedIdentityFileDetail(
+  error: unknown,
+  skipped: SkippedIdentityFiles
+): unknown {
+  if (!(error instanceof Error) || !isAuthError(error) || skipped.size === 0) {
+    return error
+  }
+  const detail = [...skipped].map(([keyPath, problem]) => `"${keyPath}" (${problem})`).join(', ')
+  error.message = `${error.message.replace(/\.$/, '')}. Quirky skipped identity file ${detail}.`
+  return error
+}
+
 export function isUnencryptedPrivateKey(contents: Buffer): boolean {
+  const { utils } = loadSsh2()
   const parsed = utils.parseKey(contents) as ParsedKey | ParsedKey[] | Error
   if (parsed instanceof Error) {
     return false
@@ -168,14 +212,16 @@ export function isUnencryptedPrivateKey(contents: Buffer): boolean {
 
 export function resolveUnencryptedExplicitPrivateKeys(
   target: SshTarget,
-  resolved: SshResolvedConfig | null
+  resolved: SshResolvedConfig | null,
+  skipped?: SkippedIdentityFiles
 ): PrivateKeyFile[] {
-  return resolveExplicitPrivateKeys(target, resolved).filter((key) =>
+  return resolveExplicitPrivateKeys(target, resolved, skipped).filter((key) =>
     isUnencryptedPrivateKey(key.contents)
   )
 }
 
 export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | undefined {
+  const { utils } = loadSsh2()
   for (const key of keys) {
     const parsed = utils.parseKey(key.contents) as ParsedKey | ParsedKey[] | Error
     if (parsed instanceof Error && /passphrase|encrypted key|bad decrypt/i.test(parsed.message)) {
@@ -190,7 +236,10 @@ export function resolveAgentConfigValue(
   target: SshTarget,
   resolved: SshResolvedConfig | null
 ): BaseAgent | string | undefined {
-  const identitiesOnly = resolved?.identitiesOnly ?? target.identitiesOnly ?? false
+  // ssh -G reports an explicit `no` when unset, so a manual target's own setting must still apply
+  const identitiesOnly = isOpenSshConfigBackedTarget(target)
+    ? (resolved?.identitiesOnly ?? target.identitiesOnly ?? false)
+    : target.identitiesOnly === true || resolved?.identitiesOnly === true
   if (!identitiesOnly) {
     return agentSocket
   }

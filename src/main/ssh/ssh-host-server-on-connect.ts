@@ -27,9 +27,8 @@ import {
   type ManagedServerUpdateDeps
 } from './managed-server-update-check'
 import { managedResultAfterUpdate, unservedManagedResult } from './managed-server-serving-gate'
-import { quirkydMigrationConflictGuidance } from './quirkyd-migration-conflict-guidance'
 import { keptForBridgedTerminals, relayTerminalReason } from './ssh-host-server-bridged-unserved'
-import { boundedDetail, setupFailure, type SetupFailure } from './ssh-host-server-setup-failure'
+import { deferred, setupFailed } from './ssh-host-server-setup-outcome'
 import {
   classifyQuirkydHostUnavailable,
   QUIRKYD_TUNNEL_UNAVAILABLE_REASON
@@ -52,6 +51,7 @@ export type HostServerOnConnectResult =
       reason: SshManagedServerRelayReason
       /** A blocker the user must act on, or why quirkyd can't run on this host. */
       detail?: string
+      code?: string
       terminals?: number
       terminalsElsewhere?: boolean
       canLeaveBehind?: true
@@ -201,21 +201,6 @@ async function convertHost(
   }
 }
 
-function setupFailed(
-  target: SshTarget,
-  deps: HostServerOnConnectDeps,
-  error: unknown,
-  empty: boolean
-): Promise<HostServerOnConnectResult> {
-  console.warn('[ssh] Managed Quirky server setup failed; using the relay this session:', error)
-  const unavailable = classifyQuirkydHostUnavailable(error)
-  const conflict = empty ? null : quirkydMigrationConflictGuidance(error)
-  if (conflict) {
-    return unfinished(target, deps, unavailable, empty, 'refused', { detail: conflict })
-  }
-  return unfinished(target, deps, unavailable, empty, 'failed', setupFailure(error))
-}
-
 async function afterDeploy(
   target: SshTarget,
   deps: HostServerOnConnectDeps,
@@ -260,50 +245,4 @@ async function afterConversion(
         ...(result.canLeaveBehind ? { canLeaveBehind: true } : {})
       }
   }
-}
-
-function deferred(
-  target: SshTarget,
-  deps: HostServerOnConnectDeps,
-  result: { code: string; reason: string },
-  empty: boolean
-): Promise<HostServerOnConnectResult> {
-  console.warn(`[ssh] Managed Quirky server setup deferred (${result.code}):`, result.reason)
-  const unavailable = classifyQuirkydHostUnavailable({ code: result.code })
-  return unfinished(target, deps, unavailable, empty, 'deferred', { detail: result.reason })
-}
-
-/**
- * A setup that stopped short: its claim or fence goes first, since a fenced host refuses the relay
- * and nothing remote serves it yet. A host quirkyd can't run on also records why.
- */
-async function unfinished(
-  target: SshTarget,
-  deps: HostServerOnConnectDeps,
-  unavailable: string | null,
-  empty: boolean,
-  reason: 'deferred' | 'failed' | 'refused',
-  failure: SetupFailure
-): Promise<HostServerOnConnectResult> {
-  try {
-    await (empty ? deps.abandonDeploy(target) : deps.abandonConversion(target))
-  } catch (error) {
-    // A staged or registered destination keeps its fence; the connect reports it below.
-    console.warn('[ssh] The managed Quirky server setup keeps its fence:', error)
-  }
-  // Why re-read: only the journal says whether the abort released the host or left it locked.
-  const held = !empty && !unavailable && deps.hasUnfinishedConversion(target)
-  if (!unavailable) {
-    // Shown under the SSH host, with the host's quirkyd.log tail when the failure carries one.
-    return {
-      route: 'unserved',
-      reason,
-      detail: boundedDetail(failure.detail),
-      ...(failure.contactLost ? { contactLost: true as const } : {}),
-      ...(failure.nodeDownloadBlocked ? { nodeDownloadBlocked: failure.nodeDownloadBlocked } : {}),
-      ...(held ? { held: true as const } : {})
-    }
-  }
-  deps.recordUnavailable(target, unavailable)
-  return { route: 'unserved', reason: 'quirkyd_unavailable', detail: unavailable }
 }

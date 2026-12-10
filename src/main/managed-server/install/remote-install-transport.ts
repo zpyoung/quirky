@@ -19,7 +19,7 @@ export type RemoteInstallTransport = {
   exec(command: string, options?: SshExecOptions): Promise<RemoteCommandChannel>
   /**
    * Optional: `exec` for a command whose stdin the caller never writes, which may run with stdin
-   * at EOF. Lets a transport whose every exec is a process start reuse one (WSL); SSH has none.
+   * at EOF. Lets a transport whose every exec is a process start reuse one (WSL).
    */
   execWithClosedStdin?(command: string, options?: SshExecOptions): Promise<RemoteCommandChannel>
   usesSystemSshTransport(): boolean

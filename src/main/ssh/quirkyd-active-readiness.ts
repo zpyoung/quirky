@@ -34,6 +34,14 @@ export class QuirkydActiveReadinessError extends Error {
   }
 }
 
+/** A launched quirkyd that did not publish acceptable readiness; inspection failures stay the base error. */
+export class QuirkydLaunchReadinessError extends QuirkydActiveReadinessError {
+  constructor(verdict: QuirkydReadinessFailureVerdict, message: string) {
+    super(verdict, message)
+    this.name = 'QuirkydLaunchReadinessError'
+  }
+}
+
 function gatedReadiness(
   parsed: QuirkydReadinessParse,
   expectation: QuirkydActivationExpectation,
@@ -136,6 +144,6 @@ export async function launchQuirkydSlotAndAwaitReadiness(
       throw error
     }
     const message = await withQuirkydLogTail(target, spec.remoteInstallDir, error.message)
-    throw new QuirkydActiveReadinessError(error.verdict, message)
+    throw new QuirkydLaunchReadinessError(error.verdict, message)
   }
 }

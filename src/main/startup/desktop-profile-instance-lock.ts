@@ -29,7 +29,12 @@ export function acquireDesktopProfileInstanceLock(
     process.once('exit', () => lock.release())
     return { state: 'acquired', lock }
   } catch (error) {
-    if (error instanceof QuirkydInstanceLockError && error.code === 'quirkyd_instance_lock_held') {
+    // A holder this machine cannot judge may still be running: refusing keeps one writer.
+    if (
+      error instanceof QuirkydInstanceLockError &&
+      (error.code === 'quirkyd_instance_lock_held' ||
+        error.code === 'quirkyd_instance_lock_holder_unverifiable')
+    ) {
       writeStartupDiagnosticLine(`[single-instance] ${error.message}`, write)
       return { state: 'held', message: error.message }
     }

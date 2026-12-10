@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import {
+  BotGmailBindingInput,
+  BotGmailMailboxSchema,
+  type BotGmailSettings
+} from '../bots/bot-gmail-config'
 import { BOT_INSTRUCTIONS_MAX, BOT_NAME_MAX } from '../bots/bot-limits'
 import { SlackBindingInput, type BotSlackSettings } from '../bots/bot-slack-config'
 import {
@@ -51,6 +56,7 @@ export type BotsGetResult = {
   history: BotMemoryHistoryEntry[]
   memoryProposals?: BotMemoryProposal[]
   slack?: BotSlackSettings
+  gmail?: BotGmailSettings
   tidyUp: { lastSlot: number; lastResult: string } | null
   queued: number
   homeChatId: string | null
@@ -96,6 +102,13 @@ export const BotsScheduleParams = BotId
 export const BotsItemResumeParams = z.object({ itemId: NonEmpty }).strict()
 export const BotsMemoryUndoParams = z.object({ botId: NonEmpty, rowId: NonEmpty }).strict()
 export const BotsMemoryReviewParams = BotId.extend({ proposalId: NonEmpty, accept: z.boolean() })
+export const BotsGmailConnectParams = z.object({}).strict()
+export const BotsGmailConfigureParams = BotId.extend({
+  expectedBindingId: z.uuid().nullable(),
+  binding: BotGmailBindingInput.nullable()
+})
+export const BotsGmailDisconnectParams = z.object({ accountEmail: BotGmailMailboxSchema }).strict()
+export const BotsGmailGrantParams = BotId.extend({ recipient: BotGmailMailboxSchema })
 export const BotsSlackConnectParams = z.object({}).strict()
 export const BotsSlackConfigureParams = BotId.extend({
   expectedBindingId: z.uuid().nullable(),
