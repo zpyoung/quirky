@@ -144,6 +144,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./fork-workstreams/handlers.js')).WORKSTREAM_HANDLERS
   },
   {
+    name: 'pipeline',
+    keys: ['pipeline run', 'pipeline stop', 'pipeline runs', 'pipeline wait'],
+    load: async () => (await import('./fork-workstreams/pipeline-handlers.js')).PIPELINE_HANDLERS
+  },
+  {
     name: 'issue',
     keys: [
       'issue list',

@@ -3,6 +3,7 @@ import { ASK_COMMAND_SPECS } from '../fork-ask-question-tool/specs'
 import { CONSULT_COMMAND_SPECS } from '../consult/specs'
 import { HEIMDALL_COMMAND_SPECS } from '../fork-heimdall/specs'
 import { LOOP_COMMAND_SPECS } from '../fork-loops/specs'
+import { PIPELINE_COMMAND_SPECS } from '../fork-workstreams/pipeline-specs'
 import { WORKSTREAM_COMMAND_SPECS } from '../fork-workstreams/specs'
 import { ACCOUNT_COMMAND_SPECS } from './account'
 import { BROWSER_ADVANCED_COMMAND_SPECS } from './browser-advanced'
@@ -57,6 +58,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...HEIMDALL_COMMAND_SPECS,
   ...LOOP_COMMAND_SPECS,
   ...WORKSTREAM_COMMAND_SPECS,
+  ...PIPELINE_COMMAND_SPECS,
   ...ACCOUNT_COMMAND_SPECS,
   ...PROJECT_COMMAND_SPECS,
   ...FILE_COMMAND_SPECS,
