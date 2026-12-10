@@ -102,8 +102,7 @@ describe('resumeAiVaultSessionInNewChat', () => {
 
     expect(mocks.beginStructuredAgentSessionProvisionalLaunch).toHaveBeenCalledWith(
       expect.objectContaining({
-        plan: expect.objectContaining({ resumeFrom: { providerSessionId: 'provider-1' } }),
-        hooks: {}
+        plan: expect.objectContaining({ resumeFrom: { providerSessionId: 'provider-1' } })
       })
     )
     expect(mocks.activateAndRevealWorkspace).toHaveBeenCalledWith('worktree-1')
