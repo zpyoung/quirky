@@ -20,6 +20,13 @@ function visit(node: unknown, cb: (node: ReactElementLike) => void): void {
     return
   }
   cb(element)
+  if (
+    typeof element.type === 'function' &&
+    ['TabGroupSplitNodeTree', 'SplitNode', 'TabGroupPanel'].includes(element.type.name)
+  ) {
+    visit(element.type(element.props), cb)
+    return
+  }
   // Why: WorkspaceTabDragLayer takes a render prop; walk its children with an inert drag state
   // so the titlebar strip and body tree stay reachable without invoking dnd-kit.
   const children = element.props.children

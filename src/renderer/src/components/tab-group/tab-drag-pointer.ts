@@ -1,9 +1,8 @@
-import type { DragEndEvent, DragMoveEvent, DragOverEvent } from '@dnd-kit/core'
+import type { DragMoveEvent } from '@dnd-kit/core'
 
-type DragPointerEvent = Pick<
-  DragMoveEvent | DragOverEvent | DragEndEvent,
-  'activatorEvent' | 'delta' | 'active'
->
+type DragPointerEvent = Pick<DragMoveEvent, 'activatorEvent' | 'delta'> & {
+  active: { rect: { current: Pick<DragMoveEvent['active']['rect']['current'], 'initial'> } }
+}
 
 type TabDragPoint = { x: number; y: number }
 const pointerByActivator = new WeakMap<Event, TabDragPoint>()

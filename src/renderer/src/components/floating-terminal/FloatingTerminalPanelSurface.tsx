@@ -1,9 +1,7 @@
-import TabBar from '@/components/tab-bar/TabBar'
 import { TabGroupSplitNodeTree } from '@/components/tab-group/TabGroupSplitNodeTree'
 import { WorkspaceTabDragLayer } from '@/components/tab-group/WorkspaceTabDragLayer'
 import { WorkspacePaneOverlayLayers } from '@/components/WorkspacePaneOverlayLayers'
 import { isTerminalImeInputContextRefreshing } from '@/components/terminal-pane/terminal-ime-input-context-refresh'
-import { buildDuplicatedBrowserTabOptions } from '@/lib/duplicate-browser-tab-options'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import { FloatingTerminalEmptyState } from './FloatingTerminalEmptyState'
 import { renderFloatingTerminalOrchestrationCard } from './FloatingTerminalOrchestrationCard'
@@ -13,6 +11,8 @@ import { FloatingTerminalWindowControls } from './FloatingTerminalWindowControls
 import type { useFloatingTerminalPanelController } from './use-floating-terminal-panel-controller'
 
 const NO_ACTIVITY_TERMINAL_PORTALS: [] = []
+
+const WINDOW_CONTROLS_WIDTH = 164
 
 export function renderFloatingTerminalPanelSurface({
   open,
@@ -29,30 +29,11 @@ export function renderFloatingTerminalPanelSurface({
   handleDragEnd,
   handleTitlebarDoubleClick,
   surface,
-  model,
-  terminalItems,
-  activeGroup,
-  activeTerminalId,
-  activeEditorUnifiedId,
-  activeBrowserId,
-  activeTab,
   activeTabType,
-  expandedPaneByTabId,
-  closeFloatingItemConfirmed,
-  closeOthers,
-  closeToRight,
-  closeToLeft,
   createFloatingTerminalTab,
   createFloatingBrowserTab,
   createFloatingMarkdownTab,
   openFloatingMarkdownTab,
-  setTabCustomTitle,
-  setTabColor,
-  setTabPaneExpanded,
-  createBrowserTab,
-  closeAllFiles,
-  makePreviewFilePermanent,
-  pinFile,
   toggleMaximized,
   hasVisibleFloatingTabs,
   managedBrowserCreationEnabled,
@@ -75,9 +56,7 @@ export function renderFloatingTerminalPanelSurface({
     // Why: sit above the z-40 notification cards so the floating workspace is
     // never buried behind them, but stay under the z-50 modal layer so its own
     // orchestration/save dialogs (and every app modal) still open above it.
-    // Drop shadow on the outer shell, border on an inner shell — mixing both on
-    // one rounded node made corners look stubby. Floating tabs skip their top
-    // border so the titlebar curve stays clean.
+    // Drop shadow on the outer shell, border on the inner shell.
     <div
       ref={setPanelNode}
       data-floating-terminal-panel
@@ -112,84 +91,35 @@ export function renderFloatingTerminalPanelSurface({
       }}
       onKeyDownCapture={handleShortcutSurfaceKeyDown}
     >
-      {/* Why one drag layer around titlebar AND body: the titlebar strip's sortables and the
-          body tree's split/pane-body drop targets must live in the same dnd-kit scope, so a
-          floating tab drag can reorder in the strip or split against the tree — exactly one
-          DndContext owns floating tab drag. */}
+      {/* One drag scope for the shared strips and their pane-body drop targets. */}
       <WorkspaceTabDragLayer worktreeId={FLOATING_TERMINAL_WORKTREE_ID} enabled={open}>
         {({ isTabDragActive, hoveredTabInsertion, setDragRootNode }) => (
           <div
             ref={setDragRootNode}
             className="relative flex h-full w-full min-h-0 flex-col overflow-hidden rounded-lg border border-black/14 bg-card dark:border-white/14"
+            onPointerDown={handleDragStart}
+            onPointerMove={handleDragMove}
+            onPointerUp={handleDragEnd}
+            onPointerCancel={handleDragEnd}
+            onLostPointerCapture={handleDragEnd}
+            onDoubleClick={handleTitlebarDoubleClick}
+            data-floating-terminal-drag-root="true"
           >
+            {surface.kind === 'empty' ? (
+              <div
+                className="h-8 shrink-0 cursor-grab border-b border-border bg-card active:cursor-grabbing"
+                data-floating-terminal-drag-handle
+              />
+            ) : null}
             <div
-              className="flex h-9 shrink-0 cursor-grab items-center border-b border-border bg-[var(--bg-titlebar,var(--card))] active:cursor-grabbing"
+              className="absolute top-0 right-0 z-10 flex h-8 items-center"
               data-floating-terminal-shortcut-surface
-              onPointerDown={handleDragStart}
-              onPointerMove={handleDragMove}
-              onPointerUp={handleDragEnd}
-              onPointerCancel={handleDragEnd}
-              onDoubleClick={handleTitlebarDoubleClick}
             >
-              <div className="flex h-full min-w-0 flex-1">
-                <TabBar
-                  tabs={terminalItems}
-                  activeTabId={
-                    activeTab?.contentType === 'agent-session' ? activeTab.id : activeTerminalId
-                  }
-                  groupId={activeGroup?.id}
-                  worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
-                  expandedPaneByTabId={expandedPaneByTabId}
-                  onActivate={model.commands.activateTerminal}
-                  onClose={closeFloatingItemConfirmed}
-                  onCloseOthers={closeOthers}
-                  onCloseToRight={closeToRight}
-                  onCloseToLeft={closeToLeft}
-                  onNewTerminalTab={() => createFloatingTerminalTab()}
-                  onNewTerminalWithShell={createFloatingTerminalTab}
-                  onNewBrowserTab={createFloatingBrowserTab}
-                  onNewFileTab={createFloatingMarkdownTab}
-                  onOpenFileTab={openFloatingMarkdownTab}
-                  newTabMenuOrder="markdown-first"
-                  onSetCustomTitle={setTabCustomTitle}
-                  onSetTabColor={setTabColor}
-                  onTogglePaneExpand={(tabId) =>
-                    setTabPaneExpanded(tabId, expandedPaneByTabId[tabId] !== true)
-                  }
-                  editorFiles={model.editorItems}
-                  browserTabs={model.browserItems}
-                  agentSessionTabs={model.agentSessionItems}
-                  groupActiveTabId={activeTab?.id ?? null}
-                  activeFileId={activeEditorUnifiedId}
-                  activeBrowserTabId={activeBrowserId}
-                  activeSimulatorTabId={
-                    activeTab?.contentType === 'simulator' ? activeTab.id : null
-                  }
-                  activePluginTabId={activeTab?.contentType === 'plugin' ? activeTab.id : null}
-                  activeTabType={activeTabType}
-                  onActivateFile={model.commands.activateEditor}
-                  onCloseFile={closeFloatingItemConfirmed}
-                  onActivateBrowserTab={model.commands.activateBrowser}
-                  onActivateAgentSession={model.commands.activateAgentSession}
-                  onCloseBrowserTab={closeFloatingItemConfirmed}
-                  onDuplicateBrowserTab={(browserTabId, sourceUnifiedTabId) => {
-                    const source = model.browserItems.find((tab) => tab.id === browserTabId)
-                    if (!source) {
-                      return
-                    }
-                    createBrowserTab(FLOATING_TERMINAL_WORKTREE_ID, source.url, {
-                      ...buildDuplicatedBrowserTabOptions(source),
-                      afterTabId: sourceUnifiedTabId,
-                      browserRuntimeEnvironmentId: null
-                    })
-                  }}
-                  onCloseAllFiles={closeAllFiles}
-                  onMakePreviewFilePermanent={makePreviewFilePermanent}
-                  onPinFile={pinFile}
-                  tabBarOrder={model.tabBarOrder}
-                  hoveredTabInsertion={hoveredTabInsertion}
-                />
-              </div>
+              <div
+                className="h-full w-8 shrink-0 cursor-grab select-none active:cursor-grabbing"
+                data-floating-terminal-drag-handle
+                aria-hidden
+              />
               <FloatingTerminalWindowControls
                 maximized={maximized}
                 onToggleMaximized={toggleMaximized}
@@ -217,8 +147,7 @@ export function renderFloatingTerminalPanelSurface({
                     isWorktreeActive={open}
                     isTabDragActive={isTabDragActive}
                     hoveredTabInsertion={hoveredTabInsertion}
-                    // Why external: the titlebar strip above is the panel's one tab row.
-                    tabStrip="external"
+                    reservedTopRightWidth={WINDOW_CONTROLS_WIDTH}
                     // Why: floating workspace markdown is scratch/local context,
                     // not a repo review surface that should expose agent notes.
                     markdownAnnotationsEnabled={false}
@@ -249,7 +178,7 @@ export function renderFloatingTerminalPanelSurface({
                 <FloatingTerminalEmptyState
                   onNewTerminal={() => createFloatingTerminalTab()}
                   onNewMarkdown={createFloatingMarkdownTab}
-                  onOpenMarkdown={openFloatingMarkdownTab}
+                  onOpenMarkdown={() => openFloatingMarkdownTab()}
                   onNewBrowser={createFloatingBrowserTab}
                   showNewBrowser={managedBrowserCreationEnabled}
                   onClose={() => onOpenChange(false)}

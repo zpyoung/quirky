@@ -44,8 +44,8 @@ describe('tab drag pointer sensor cancellation', () => {
     const pointer = getDragPointer({
       activatorEvent,
       delta: { x: 260, y: 40 },
-      active: { rect: { current: { initial: null, translated: null } } }
-    } as Parameters<typeof getDragPointer>[0])
+      active: { rect: { current: { initial: null } } }
+    })
     expect(pointer).toEqual({ x: 107, y: 55 })
   })
 

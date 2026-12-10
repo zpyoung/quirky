@@ -183,8 +183,13 @@ describe('FloatingTerminalPanel close behavior', () => {
 
   it('commits the last dragged bounds on pointer cancellation', async () => {
     const element = await renderPanel(true)
-    const titlebar = findByProp(element, 'data-floating-terminal-shortcut-surface')
-    const titlebarTarget = { closest: vi.fn().mockReturnValue(null) }
+    const titlebar = findByProp(element, 'data-floating-terminal-drag-root')
+    const titlebarTarget = {
+      closest: vi.fn((selector: string): unknown =>
+        selector.includes('[data-tab-group-strip-id]') ? titlebarTarget : null
+      ),
+      setPointerCapture: vi.fn()
+    }
     Object.setPrototypeOf(titlebarTarget, HTMLElement.prototype)
     vi.stubGlobal('document', { activeElement: null })
     const startBounds = getDefaultFloatingTerminalBounds()
@@ -198,11 +203,11 @@ describe('FloatingTerminalPanel close behavior', () => {
       button: 0,
       clientX: 10,
       clientY: 20,
-      currentTarget: { setPointerCapture: vi.fn() },
       pointerId: 1,
       target: titlebarTarget
     })
     ;(titlebar.props.onPointerMove as (event: unknown) => void)({
+      buttons: 1,
       clientX: 34,
       clientY: 32,
       pointerId: 1

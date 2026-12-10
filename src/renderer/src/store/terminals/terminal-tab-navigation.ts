@@ -54,14 +54,18 @@ export function createTerminalTabNavigationActions(
         }
       })
     },
-    setActiveTab: (tabId) => {
+    setActiveTab: (tabId, targetWorktreeId) => {
       let tabOwnerWorktreeId: string | null = null
       set((s) => {
-        tabOwnerWorktreeId = resolveActiveTabOwnerWorktreeId(
-          s.tabsByWorktree,
-          s.activeWorktreeId,
-          tabId
-        )
+        if (
+          targetWorktreeId !== undefined &&
+          !s.tabsByWorktree[targetWorktreeId]?.some((tab) => tab.id === tabId)
+        ) {
+          return s
+        }
+        tabOwnerWorktreeId =
+          targetWorktreeId ??
+          resolveActiveTabOwnerWorktreeId(s.tabsByWorktree, s.activeWorktreeId, tabId)
         const isActiveWorktreeTab =
           tabOwnerWorktreeId !== null && ownsGlobalSelection(s, tabOwnerWorktreeId)
         return {
@@ -87,9 +91,11 @@ export function createTerminalTabNavigationActions(
         ownerUnifiedTabs.find(
           (entry) => entry.contentType === 'terminal' && entry.entityId === tabId
         ) ??
-        Object.values(state.unifiedTabsByWorktree)
-          .flat()
-          .find((entry) => entry.contentType === 'terminal' && entry.entityId === tabId)
+        (targetWorktreeId === undefined
+          ? Object.values(state.unifiedTabsByWorktree)
+              .flat()
+              .find((entry) => entry.contentType === 'terminal' && entry.entityId === tabId)
+          : undefined)
       if (item) {
         state.activateTab(
           item.id,

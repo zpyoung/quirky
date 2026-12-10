@@ -26,7 +26,7 @@ import { resolveBrowserWorkspaceOwner } from './browser-workspace-source-resolut
 
 export type WorkspaceTabTarget =
   | { kind: 'tab'; worktreeId: string; tabId: string }
-  | { kind: 'browser-source'; sourceId: string }
+  | { kind: 'browser-source'; sourceId: string; worktreeId?: string }
 
 export type WorkspaceTabCommand =
   | {
@@ -81,7 +81,7 @@ function resolveCloseTarget(
     return tab ? { worktreeId: target.worktreeId, tab } : null
   }
   if (target?.kind === 'browser-source') {
-    const owner = resolveBrowserWorkspaceOwner(state, target.sourceId)
+    const owner = resolveBrowserWorkspaceOwner(state, target.sourceId, target.worktreeId)
     if (!owner) {
       return null
     }
@@ -178,7 +178,9 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
       return true
     }
     if (outcome.kind === 'browser-workspace') {
-      const whenEmptied = captureWorkspaceEmptiedReaction(outcome.worktreeId)
+      const whenEmptied = captureWorkspaceEmptiedReaction(outcome.worktreeId, {
+        floatingPanelGuestOwned: command.floatingPanelGuestOwned
+      })
       const plan = closeWorkspaceBrowserTab(outcome.worktreeId, outcome.browserWorkspaceId)
       if (
         plan.closesLocally &&

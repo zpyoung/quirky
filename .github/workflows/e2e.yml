@@ -426,7 +426,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: appearance-screenshots${{ inputs.artifact_suffix }}
-          path: test-results/**/appearance-screenshots/*.png
+          path: |
+            test-results/**/appearance-screenshots/*.png
+            test-results/**/floating-workspace-screenshots/*.png
           retention-days: 14
           if-no-files-found: ignore
 
