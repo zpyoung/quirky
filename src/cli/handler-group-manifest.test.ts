@@ -102,6 +102,20 @@ describe('public CLI composition', () => {
   })
 })
 
+describe('pipeline group', () => {
+  it('routes the one-off pipeline commands to handlers', async () => {
+    const routes = buildHandlerRoutes(HANDLER_GROUPS)
+    const keys = ['pipeline run', 'pipeline stop', 'pipeline runs', 'pipeline wait']
+    for (const key of keys) {
+      expect(routes.get(key)?.name, key).toBe('pipeline')
+    }
+    const loaded = await routes.get('pipeline run')?.load()
+    for (const key of keys) {
+      expect(typeof loaded?.[key], key).toBe('function')
+    }
+  })
+})
+
 describe('duplicate command keys', () => {
   const group = (name: string, keys: string[]): HandlerGroup => ({
     name,
