@@ -842,7 +842,7 @@ describe('useGitStatusPolling', () => {
     })
     vi.stubGlobal('document', {
       visibilityState: 'visible',
-      hasFocus: () => false,
+      hasFocus: () => true,
       addEventListener: vi.fn(),
       removeEventListener: vi.fn()
     })

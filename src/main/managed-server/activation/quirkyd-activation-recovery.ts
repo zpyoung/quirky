@@ -30,6 +30,7 @@ import {
 import type { QuirkydManagedRefusal } from '../../../shared/quirkyd-managed-runtime'
 import { resumeInterruptedQuirkydCandidate } from '../../ssh/quirkyd-interrupted-candidate-resume'
 import { errorMessage } from '../../../shared/error-message'
+import { isQuirkydLaunchFailure } from '../../ssh/quirkyd-launch-failure'
 
 export type QuirkydActivationRecoveryResult =
   | { outcome: 'none' }
@@ -40,7 +41,8 @@ export type QuirkydActivationRecoveryResult =
       activeVersion: string | null
       readiness: ServeReadiness | null
     }
-  | QuirkydManagedRefusal
+  /** A launch failure behind an unverifiable refusal still ended a run. */
+  | (QuirkydManagedRefusal & { launchFailure?: Error })
 
 export type QuirkydActivationRecoveryOptions = QuirkydIncumbentRecoveryOptions
 
@@ -84,7 +86,8 @@ export async function recoverInterruptedQuirkydActivation(
       code: QUIRKYD_RECOVERY_UNVERIFIABLE_CODE,
       reason:
         `The interrupted activation could not be reconciled safely: ${errorMessage(error)} ` +
-        'The host remains fenced.'
+        'The host remains fenced.',
+      ...(isQuirkydLaunchFailure(error) ? { launchFailure: error } : {})
     }
   }
 }
@@ -124,12 +127,15 @@ export async function reconcileQuirkydTransaction(
       readiness: await ensureQuirkydSlotServing(options, identity)
     }
   }
+  let launchFailure: Error | undefined
   if (transaction.operation === 'activate' && plan.launchedVersion) {
     const readiness = await resumeInterruptedQuirkydCandidate(options, transaction)
     if (readiness && 'outcome' in readiness) {
       return readiness
     }
-    if (readiness) {
+    if (readiness && 'launchFailure' in readiness) {
+      launchFailure = readiness.launchFailure
+    } else if (readiness) {
       return {
         outcome: 'recovered',
         resolution: 'committed',
@@ -148,7 +154,7 @@ export async function reconcileQuirkydTransaction(
     launchedFromState: plan.launchedFromState
   })
   return recovery.outcome === 'refused'
-    ? recovery
+    ? { ...recovery, ...(launchFailure ? { launchFailure } : {}) }
     : {
         outcome: 'recovered',
         resolution: 'restored-incumbent',

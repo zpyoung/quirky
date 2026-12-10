@@ -261,6 +261,8 @@ describe('quirkyd launch command session record', () => {
   })
 
   it('still prints the detached PID last', () => {
-    expect(quirkydLaunchCommand(mac, spec)).toMatch(/&& cat '[^']+\/\.quirkyd-pid'$/u)
+    const command = quirkydLaunchCommand(mac, spec)
+    expect(command).toMatch(/^quirkyd_pid='[^']+\/\.quirkyd-pid';/u)
+    expect(command).toMatch(/&& cat "\$quirkyd_pid"$/u)
   })
 })

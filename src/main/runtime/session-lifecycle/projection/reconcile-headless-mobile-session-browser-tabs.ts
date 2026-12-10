@@ -1,3 +1,4 @@
+import { isServeMintedPtySessionId } from '../../../../shared/pty-session-id-format'
 import type { QuirkyRuntimeWithPruneMobileSessionTabGroupLayout as MobileSessionProjection } from './prune-mobile-session-tab-group-layout'
 import type { QuirkyRuntimeWithCloseStructuredAgentSessionTab as StructuredSessionClose } from '../../session-tabs/structured-session-tab-close'
 import type { QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh as MobileSessionRefresh } from './perform-mobile-session-pty-records-refresh'
@@ -107,7 +108,7 @@ export abstract class QuirkyRuntimeWithReconcileHeadlessMobileSessionBrowserTabs
   }
 
   protected isServeOwnedPtyId(ptyId: string | null | undefined): boolean {
-    return typeof ptyId === 'string' && ptyId.startsWith('serve-')
+    return typeof ptyId === 'string' && isServeMintedPtySessionId(ptyId)
   }
 
   protected isSshOwnedPtyId(ptyId: string | null | undefined): boolean {

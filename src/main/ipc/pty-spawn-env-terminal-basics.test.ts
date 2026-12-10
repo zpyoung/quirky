@@ -8,7 +8,11 @@ import { buildPtyHostEnv } from './pty/host-env/assembly'
 import { buildJcodeRuntimeDir, shouldInjectJcodeRuntimeDir } from '../../shared/jcode-runtime-dir'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import { selectShellStartupFeatures } from '../shell-startup-features'
-import { CODEX_REMOTE_VIEWER_SSH_CONNECTION } from './pty/host-env/remote-viewer-clipboard-env'
+import {
+  CODEX_REMOTE_VIEWER_SSH_CONNECTION,
+  REMOTE_VIEWER_CLIPBOARD_ENV
+} from '../../shared/remote-viewer-clipboard-env'
+import { PI_CLIPBOARD_OSC52_ENV } from './pty/host-env/remote-viewer-clipboard-env'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -220,32 +224,34 @@ describe('registerPtyHandlers', () => {
     })
 
     describe('Codex terminal clipboard on headless runtimes (#23530)', () => {
-      const buildEnv = (launchAgent: 'codex' | 'claude', routeBrowserOpensToClient: boolean) =>
-        buildPtyHostEnv(
-          'pty-codex-clipboard',
-          {},
-          {
-            isPackaged: true,
-            userDataPath: '/tmp/quirky-user-data',
-            selectedCodexHomePath: null,
-            agentStatusHooksEnabled: false,
-            launchCommand: launchAgent,
-            launchAgent,
-            routeBrowserOpensToClient
-          }
-        )
-
       it.each([
         ['codex', true, CODEX_REMOTE_VIEWER_SSH_CONNECTION],
         ['codex', false, undefined],
-        ['claude', true, undefined]
+        ['claude', true, undefined],
+        [undefined, true, undefined]
       ] as const)(
-        'launching %s with a remote viewer=%s sets SSH_CONNECTION=%s',
+        'routes clipboard for %s with a remote viewer=%s and SSH_CONNECTION=%s',
         (launchAgent, remoteViewer, expected) => {
           vi.stubEnv('SSH_CONNECTION', undefined)
           vi.stubEnv('SSH_TTY', undefined)
+          vi.stubEnv(PI_CLIPBOARD_OSC52_ENV, undefined)
           try {
-            expect(buildEnv(launchAgent, remoteViewer).SSH_CONNECTION).toBe(expected)
+            const env = buildPtyHostEnv(
+              'pty-codex-clipboard',
+              {},
+              {
+                isPackaged: true,
+                userDataPath: '/tmp/quirky-user-data',
+                selectedCodexHomePath: null,
+                agentStatusHooksEnabled: false,
+                launchCommand: launchAgent,
+                launchAgent,
+                routeBrowserOpensToClient: remoteViewer
+              }
+            )
+            expect(env.SSH_CONNECTION).toBe(expected)
+            expect(env[REMOTE_VIEWER_CLIPBOARD_ENV]).toBe(remoteViewer ? '1' : undefined)
+            expect(env[PI_CLIPBOARD_OSC52_ENV]).toBe(remoteViewer ? '1' : undefined)
           } finally {
             vi.unstubAllEnvs()
           }

@@ -7,9 +7,12 @@ import type {
   QuirkydManagedConversionResult,
   QuirkydManagedDeployResult,
   QuirkydManagedForgetResult,
+  QuirkydManagedPastLiveTerminals,
   QuirkydManagedPendingMigrationRow,
   QuirkydManagedRecoveryResult,
   QuirkydManagedRestartResult,
+  QuirkydManagedStaleLockReclaimRequest,
+  QuirkydManagedStaleLockReclaimResult,
   QuirkydManagedRollbackResult,
   QuirkydManagedRuntimeStatus,
   QuirkydManagedStopResult
@@ -27,7 +30,11 @@ export type ManagedQuirkydPreloadApi = {
     force?: boolean
   }) => Promise<QuirkydManagedDeployResult>
   getStatus: (args: { selector: string }) => Promise<QuirkydManagedRuntimeStatus>
-  update: (args: { selector: string; force?: boolean }) => Promise<QuirkydManagedDeployResult>
+  update: (args: {
+    selector: string
+    force?: boolean
+    pastLiveTerminals?: QuirkydManagedPastLiveTerminals
+  }) => Promise<QuirkydManagedDeployResult>
   rollback: (args: { selector: string }) => Promise<QuirkydManagedRollbackResult>
   recover: (args: {
     selector: string
@@ -36,6 +43,10 @@ export type ManagedQuirkydPreloadApi = {
   }) => Promise<QuirkydManagedRecoveryResult>
   /** Restarts from this client's SSH session; refused while terminals run. */
   restart: (args: { selector: string }) => Promise<QuirkydManagedRestartResult>
+  /** Without `yes`, only reports whether the host's instance lock may be cleared. */
+  reclaimStaleLock: (
+    args: { selector: string } & QuirkydManagedStaleLockReclaimRequest
+  ) => Promise<QuirkydManagedStaleLockReclaimResult>
   stop: (args: { selector: string }) => Promise<QuirkydManagedStopResult>
   cancelStop: (args: { selector: string }) => Promise<QuirkydManagedCancelStopResult>
   forget: (args: { selector: string }) => Promise<QuirkydManagedForgetResult>
@@ -60,6 +71,8 @@ export const managedQuirkydApi: ManagedQuirkydPreloadApi = {
   rollback: (args) => ipcRenderer.invoke('runtimeEnvironments:rollbackQuirkyd', args),
   recover: (args) => ipcRenderer.invoke('runtimeEnvironments:recoverQuirkyd', args),
   restart: (args) => ipcRenderer.invoke('runtimeEnvironments:restartQuirkyd', args),
+  reclaimStaleLock: (args) =>
+    ipcRenderer.invoke('runtimeEnvironments:reclaimQuirkydStaleLock', args),
   stop: (args) => ipcRenderer.invoke('runtimeEnvironments:stopQuirkyd', args),
   cancelStop: (args) => ipcRenderer.invoke('runtimeEnvironments:cancelQuirkydStop', args),
   forget: (args) => ipcRenderer.invoke('runtimeEnvironments:forgetQuirkyd', args),

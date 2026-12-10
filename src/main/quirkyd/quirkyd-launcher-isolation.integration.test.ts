@@ -168,7 +168,7 @@ describe.skipIf(skip)('split launcher with the real bundled runtime', () => {
       program: launcherNode,
       args: ['-p', 'process.versions.node']
     })
-    if (Number(version.stdout.trim().split('.')[0]) >= 18) {
+    if (Number(version.stdout.trim().split('.')[0]) >= 24) {
       skip()
     }
     await writeFile(
@@ -181,7 +181,7 @@ describe.skipIf(skip)('split launcher with the real bundled runtime', () => {
       env: { ...process.env, QUIRKY_BACKGROUND_LAUNCH: '1' }
     })
     expect(result.code).toBe(78)
-    expect(result.stderr).toContain('requires Node.js 18')
+    expect(result.stderr).toContain('requires Node.js 24')
     expect(result.stderr).not.toContain('server was loaded')
   })
 })

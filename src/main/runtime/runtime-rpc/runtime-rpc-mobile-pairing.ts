@@ -1,12 +1,34 @@
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from '../network-exposure-guidance'
+import { createOwnerPairingOffer } from '../pairing-offer-requests'
+import type { PairingOffersRpcContext } from '../rpc/core'
 import { RuntimeRpcPairing } from './runtime-rpc-pairing'
 import { pairingUnavailable, type MobilePairingOffer } from './runtime-rpc-pairing-types'
 
 export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
+  protected override ownerPairingOffers(): PairingOffersRpcContext {
+    return {
+      create: async (params) => {
+        const offer = await createOwnerPairingOffer(this, params)
+        if (offer.available) {
+          // Why: a link minted outside the desktop UI (`quirky pair`) is announced so the owner can revoke it.
+          this.emitDesktopPairingNotification({
+            kind: 'cli-offer-created',
+            deviceId: offer.deviceId,
+            scope: offer.scope,
+            createdAt: Date.now()
+          })
+        }
+        return offer
+      }
+    }
+  }
+
   async createMobilePairingOffer(args: {
     address?: string | null
     name?: string
     rotate?: boolean
+    offerTtlMs?: number
+    retireUnexchangedTicket?: boolean
   }): Promise<MobilePairingOffer> {
     // Why: STA-2370 — creating a mobile pairing offer is the user's explicit opt-in to LAN reach, so
     // widen the loopback listener before advertising its LAN endpoint in the QR. If the widen fails the

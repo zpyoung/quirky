@@ -1,9 +1,18 @@
+import type { LookupAddress, LookupOptions } from 'node:dns'
 import { connect, type Socket } from 'node:net'
 import { BrowserNetworkExecutionHost } from '../../shared/browser-network-execution-host'
 import type { BrowserNetworkTunnelOpen } from '../../shared/browser-network-tunnel-protocol'
 import type { BrowserNetworkTunnelSocket } from './browser-network-tunnel-stream-state'
 import { readNetworkProxySettings } from './browser-network-proxy-settings-source'
 import { selectBrowserNetworkTunnelProxy } from './browser-network-tunnel-proxy-selection'
+import {
+  auditBrowserTunnelDestinationBlocked,
+  browserTunnelRemoteTargetBlockReason,
+  browserTunnelTargetBlockReason,
+  BrowserTunnelDestinationBlockedError,
+  createBrowserTunnelGuardedLookup,
+  isBrowserTunnelPolicyDisabled
+} from './browser-network-tunnel-destination-policy'
 import {
   connectThroughBrowserNetworkTunnelProxy,
   type BrowserNetworkTunnelDialer
@@ -89,6 +98,11 @@ const nativeDialer: BrowserNetworkTunnelDialer = {
   openTransport: openConnectedSocket
 }
 
+const guardedNativeDialer: BrowserNetworkTunnelDialer = {
+  ...nativeDialer,
+  connect: (target) => connect({ ...target, allowHalfOpen: true, lookup: guardedLookup(target) })
+}
+
 // Settle on connect so an immediate dial error (emitted on nextTick) cannot outrun its listener.
 export function openConnectedSocket(
   endpoint: BrowserNetworkTunnelOpen,
@@ -118,9 +132,80 @@ export function connectNativeBrowserNetworkTarget(
   target: BrowserNetworkTunnelOpen,
   env: Record<string, string | undefined> = process.env
 ): BrowserNetworkTunnelSocket {
+  const enforced = !isBrowserTunnelPolicyDisabled(env)
+  const reason = enforced ? browserTunnelTargetBlockReason(target.host, target.port) : null
+  if (reason) {
+    auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
+    throw new BrowserTunnelDestinationBlockedError(reason)
+  }
   return connectThroughBrowserNetworkTunnelProxy(
     target,
     selectBrowserNetworkTunnelProxy(target, readNetworkProxySettings(), env),
-    nativeDialer
+    enforced ? guardedNativeDialer : nativeDialer
   )
+}
+
+// Paired clients choose these destinations, so the host refuses metadata and its own Quirky listeners.
+function guardedLookup(target: BrowserNetworkTunnelOpen) {
+  return createBrowserTunnelGuardedLookup(target.port, (reason) =>
+    auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
+  )
+}
+
+/** SSH routes egress elsewhere; they still must not hand out that machine's metadata. */
+export function guardRemoteBrowserNetworkConnect(
+  connectTarget: BrowserNetworkExecutionRoute['connect'],
+  env: Record<string, string | undefined> = process.env
+): BrowserNetworkExecutionRoute['connect'] {
+  if (isBrowserTunnelPolicyDisabled(env)) {
+    return connectTarget
+  }
+  return (target) => {
+    const reason = browserTunnelRemoteTargetBlockReason(target.host)
+    if (reason) {
+      auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
+      throw new BrowserTunnelDestinationBlockedError(reason)
+    }
+    return connectTarget(target)
+  }
+}
+
+const LOOPBACK_ANSWERS: readonly LookupAddress[] = [
+  { address: '127.0.0.1', family: 4 },
+  { address: '::1', family: 6 }
+]
+
+// `localhost` answers only with loopback here, whatever the host's resolver or hosts file says.
+function loopbackOnlyLookup(
+  _hostname: string,
+  options: LookupOptions,
+  callback: (
+    error: NodeJS.ErrnoException | null,
+    address: string | LookupAddress[],
+    family?: number
+  ) => void
+): void {
+  const answers = LOOPBACK_ANSWERS.filter(
+    (answer) => !options.family || answer.family === options.family
+  )
+  if (options.all) {
+    callback(null, answers)
+    return
+  }
+  callback(null, answers[0]!.address, answers[0]!.family)
+}
+
+/** Dials this host's own loopback directly: a proxy would carry it to another machine's localhost. */
+export function connectNativeLoopbackTarget(
+  target: BrowserNetworkTunnelOpen,
+  env: Record<string, string | undefined> = process.env
+): BrowserNetworkTunnelSocket {
+  if (!isBrowserTunnelPolicyDisabled(env)) {
+    const reason = browserTunnelTargetBlockReason(target.host, target.port)
+    if (reason) {
+      auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
+      throw new BrowserTunnelDestinationBlockedError(reason)
+    }
+  }
+  return connect({ ...target, allowHalfOpen: true, lookup: loopbackOnlyLookup })
 }

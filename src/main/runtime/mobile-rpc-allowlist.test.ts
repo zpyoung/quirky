@@ -246,6 +246,7 @@ describe('mobile RPC allowlist', () => {
       'agentSession.queuedMessageUpdate',
       'agentSession.queuedMessageEditHold',
       'agentSession.queuedMessagesResume',
+      'agentSession.queuedMessagesSendAll',
       'agentSession.close',
       'agentSession.respondToApproval',
       'agentSession.respondToQuestion',

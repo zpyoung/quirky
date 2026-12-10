@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PortForwardEntry } from '../../../../shared/ssh-types'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { SshForwardedPortsSection } from './ssh-forwarded-ports-section'
+import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
 
 const initialState = useAppStore.getInitialState()
 
@@ -19,6 +21,20 @@ const forward: PortForwardEntry = {
 }
 const remapped: PortForwardEntry = { ...forward, id: 'fwd-2', localPort: 13000, label: 'remapped' }
 
+function SectionWithDialog({ canAdd }: { canAdd: boolean }): React.JSX.Element {
+  const [state, setState] = useState<PortForwardDialogState>({ mode: 'closed' })
+  return (
+    <>
+      <SshForwardedPortsSection
+        owner={{ kind: 'ssh', targetId: 'box' }}
+        canAdd={canAdd}
+        onOpenDialog={setState}
+      />
+      <SshPortForwardDialog state={state} onClose={() => setState({ mode: 'closed' })} />
+    </>
+  )
+}
+
 function renderSection(status: 'connected' | 'disconnected', forwards: PortForwardEntry[]) {
   useAppStore.setState({
     portForwardsByConnection: { box: forwards },
@@ -28,7 +44,7 @@ function renderSection(status: 'connected' | 'disconnected', forwards: PortForwa
   })
   return render(
     <TooltipProvider>
-      <SshForwardedPortsSection connectionId="box" />
+      <SectionWithDialog canAdd={status === 'connected'} />
     </TooltipProvider>
   )
 }

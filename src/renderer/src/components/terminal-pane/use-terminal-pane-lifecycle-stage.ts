@@ -19,6 +19,7 @@ export function useTerminalPaneLifecycleStage(
     containerRef,
     cwd,
     dispatchNotification,
+    detachPaneToNewTab,
     effectiveMacOptionAsAlt,
     failedScrollbackRefs,
     handleExternalPaneDrop,
@@ -142,6 +143,7 @@ export function useTerminalPaneLifecycleStage(
     setPaneCount,
     setPaneLayoutRevision,
     resolveExternalPaneDropTarget,
-    onExternalPaneDrop: handleExternalPaneDrop
+    onExternalPaneDrop: handleExternalPaneDrop,
+    detachPaneToNewTab
   })
 }

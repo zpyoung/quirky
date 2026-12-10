@@ -45,6 +45,8 @@ export type E2EEChannelOptions = {
 export type E2EEAuthenticatedDevice = DevicePrincipal & {
   // Absent for a keyed row, which never presented a bearer.
   deviceToken?: string
+  // Its own client signed in with v2 before (see device-sighting.ts): a legacy sign-in is refused.
+  requiresE2EEV2?: true
 }
 
 export class E2EEChannel {
@@ -95,6 +97,7 @@ export class E2EEChannel {
       ws,
       () => Boolean(this.sharedKey),
       () => this.closeForOutboundBudget(),
+      () => this.clientCapabilities,
       options.outboundMemoryBudget
     )
 
@@ -184,7 +187,12 @@ export class E2EEChannel {
   private handleHello(raw: string): void {
     let hello: Record<string, unknown>
     try {
-      hello = parseRemoteRuntimeJsonText(raw) as Record<string, unknown>
+      const parsed = parseRemoteRuntimeJsonText(raw)
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        this.onError(4001, 'Invalid handshake message')
+        return
+      }
+      hello = { ...parsed }
     } catch {
       this.onError(4001, 'Invalid handshake message')
       return
@@ -240,12 +248,15 @@ export class E2EEChannel {
       plaintext,
       v2Session: this.v2Session,
       resolveDevice: this.resolvers.resolveAuthenticatedDevice,
-      resolveDeviceKey: this.resolvers.resolveAuthenticatedDeviceKey
+      resolveDeviceKey: this.resolvers.resolveAuthenticatedDeviceKey,
+      v2TokenCapabilities: this.transportContext.transport === 'direct'
     })
     if (!authentication.ok) {
-      const failure = describeMobileE2EEAuthFailure(authentication)
-      this.sendEncryptedControl(failure.sealedError)
-      this.onError(4001, failure.closeReason)
+      this.refuseAuth(authentication)
+      return
+    }
+    if (!this.v2Session && authentication.device.requiresE2EEV2) {
+      this.refuseAuth({ code: 'e2ee_v2_required' })
       return
     }
     const authenticatedDevice = authentication.device
@@ -273,6 +284,12 @@ export class E2EEChannel {
           }
         : { type: 'e2ee_authenticated' }
     )
+  }
+
+  private refuseAuth(refusal: Parameters<typeof describeMobileE2EEAuthFailure>[0]): void {
+    const failure = describeMobileE2EEAuthFailure(refusal)
+    this.sendEncryptedControl(failure.sealedError)
+    this.onError(4001, failure.closeReason)
   }
 
   private handleV2RawMessage(raw: string | Uint8Array<ArrayBufferLike>): void {

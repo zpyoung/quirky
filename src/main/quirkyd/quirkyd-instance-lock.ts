@@ -14,7 +14,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { linkSync, mkdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { userInfo } from 'node:os'
+import { hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import { z } from 'zod'
@@ -34,6 +34,12 @@ import {
 import { hasErrorCode, isProcessAlive } from '../daemon/daemon-process-inspection'
 import { profileStateAccessMachineIdentity } from '../persistence/profile-state/profile-state-access-identity'
 import { quirkydDataRootIsOnLocalDisk } from './quirkyd-data-root-locality'
+import type { QuirkydReclaimHintRuntime } from '../../shared/quirkyd-stale-lock-reclaim'
+import {
+  quirkydLockHolderLocality,
+  quirkydLockHolderUnverifiableError
+} from './quirkyd-lock-holder-locality'
+import { reclaimedUnexpectedExit } from './quirkyd-unexpected-exit'
 import {
   MAX_QUIRKYD_LOCK_BYTES,
   readBoundedLockFile,
@@ -68,7 +74,9 @@ const QuirkydLockRecordSchema = z.object({
    * The holder's machine (as profile-state owners record it). Absent from older writers. A PID is
    * evidence only on the machine that issued it, and a shared home can put two on one data root.
    */
-  machineIdentity: z.string().min(1).max(255).optional().catch(undefined)
+  machineIdentity: z.string().min(1).max(255).optional().catch(undefined),
+  /** The holder's hostname, absent from older writers; evidence for `--reclaim-stale-lock`. */
+  host: z.string().min(1).max(255).optional().catch(undefined)
 })
 
 export type QuirkydLockRecord = z.infer<typeof QuirkydLockRecordSchema>
@@ -81,6 +89,7 @@ export function readQuirkydInstanceLockRecord(path: string): QuirkydLockRecord |
 export type QuirkydInstanceLock = {
   readonly path: string
   readonly record: QuirkydLockRecord
+  readonly previousUnexpectedExit: ReturnType<typeof reclaimedUnexpectedExit>
   release(): void
 }
 
@@ -101,9 +110,18 @@ export type QuirkydInstanceLockHooks = QuirkydDataRootPrivacyHooks & {
    * hold Electron's single-instance lock first, which is what lets it reclaim a desktop record.
    */
   role?: 'quirkyd' | 'desktop'
+  /** Tighten and verify data-root permissions; defaults to on for the quirkyd role only. */
+  enforcePrivateDataRoot?: boolean
   machineIdentity?: () => string | null
   /** Whether no other machine can reach the data root, for records that name no machine. */
   dataRootIsOnLocalDisk?: (dataRoot: string) => boolean
+  /**
+   * `--reclaim-stale-lock` only: the user confirmed this unverifiable record (the lock's holder, or
+   * an earlier reclaimer cut short) is stale. Its PID is then judged as this machine's.
+   */
+  reclaimConfirmed?: (record: QuirkydLockRecord, role: 'holder' | 'recovery-owner') => boolean
+  /** The program a refusal names; defaults to this quirkyd's own runtime, or `quirky serve`. */
+  reclaimHintRuntime?: QuirkydReclaimHintRuntime | null
 }
 
 function defaultIdentity(): string {
@@ -157,7 +175,7 @@ export function acquireQuirkydInstanceLock(
     )
   }
   // The desktop's profile keeps the permissions it was created with; quirkyd tightens its own.
-  if ((hooks.role ?? 'quirkyd') === 'quirkyd') {
+  if (hooks.enforcePrivateDataRoot ?? (hooks.role ?? 'quirkyd') === 'quirkyd') {
     assertQuirkydDataRootIsPrivate(dataRoot, hooks)
   }
 
@@ -172,7 +190,8 @@ export function acquireQuirkydInstanceLock(
     acquiredAt: (hooks.now ?? (() => new Date()))().toISOString(),
     nonce: randomUUID(),
     role: hooks.role ?? 'quirkyd',
-    ...(machineIdentity ? { machineIdentity } : {})
+    ...(machineIdentity ? { machineIdentity } : {}),
+    host: hostname()
   }
   const serialized = JSON.stringify(record)
 
@@ -197,11 +216,17 @@ export function acquireQuirkydInstanceLock(
   }
 
   if (publish()) {
-    return makeLock(lockPath, record)
+    return makeLock(lockPath, record, null)
   }
 
   const dataRootIsLocal = (): boolean =>
     (hooks.dataRootIsOnLocalDisk ?? quirkydDataRootIsOnLocalDisk)(dataRoot)
+  const judgedHere = (holder: QuirkydLockRecord, role: 'holder' | 'recovery-owner'): boolean => {
+    const locality = quirkydLockHolderLocality(holder, record, dataRootIsLocal)
+    return (
+      locality === 'local' || (locality === 'unknown' && !!hooks.reclaimConfirmed?.(holder, role))
+    )
+  }
   // A recovery lock is ours by the same record, and broken only on the same proof of exit.
   const recoveryOwner: QuirkydLockRecoveryOwner = {
     record: serialized,
@@ -210,7 +235,7 @@ export function acquireQuirkydInstanceLock(
       return Boolean(
         owner &&
         owner.identity === identity &&
-        quirkydLockHolderLocality(owner, record, dataRootIsLocal) === 'local' &&
+        judgedHere(owner, 'recovery-owner') &&
         (!isAlive(owner.pid) || holderIdentity(owner) === 'differs')
       )
     }
@@ -232,7 +257,7 @@ export function acquireQuirkydInstanceLock(
     // past any live writer, no owner can be behind it.
     if (garbledLockIsAbandoned(lockPath)) {
       reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
-      return makeLock(lockPath, record)
+      return makeLock(lockPath, record, null)
     }
     throw new QuirkydInstanceLockError(
       'quirkyd_instance_lock_held',
@@ -247,17 +272,20 @@ export function acquireQuirkydInstanceLock(
         'root corrupts it. Give each its own QUIRKY_USER_DATA.'
     )
   }
-  const locality = quirkydLockHolderLocality(existing, record, dataRootIsLocal)
-  if (locality !== 'local') {
+  if (!judgedHere(existing, 'holder')) {
     // Its PID means nothing here, so neither a missing nor a reused one proves it exited.
-    throw new QuirkydInstanceLockError(
-      'quirkyd_instance_lock_held',
-      `${describeLockHolder(existing)} (pid ${existing.pid}, started ${existing.acquiredAt}) ` +
-        `holds the data root ${dataRoot}${locality === 'foreign' ? ' from another machine' : ''}. ` +
-        'Quirky cannot check from here whether it is still running, because this data root may be ' +
-        `shared with other machines. Stop it there, or if it is not running anywhere, delete ` +
-        `${lockPath} and try again.`
-    )
+    throw quirkydLockHolderUnverifiableError({
+      holder: `${describeLockHolder(existing)} (pid ${existing.pid}, started ${existing.acquiredAt})`,
+      foreign: quirkydLockHolderLocality(existing, record, dataRootIsLocal) === 'foreign',
+      dataRoot,
+      lockPath,
+      hintRuntime:
+        hooks.reclaimHintRuntime !== undefined
+          ? hooks.reclaimHintRuntime
+          : hooks.role === 'desktop'
+            ? null
+            : { execPath: process.execPath, entry: process.argv[1] }
+    })
   }
   // The desktop takes this lock only after Electron's single-instance lock, which already proves
   // no other desktop runs; a desktop record is then stale even when its PID was reused.
@@ -275,48 +303,7 @@ export function acquireQuirkydInstanceLock(
     )
   }
   reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
-  return makeLock(lockPath, record)
-}
-
-/**
- * Same machine: the same machine identity, or (records without one) the same kernel boot. A record
- * that names neither is local only when no other machine can reach the data root.
- */
-function quirkydLockHolderLocality(
-  holder: QuirkydPeerMachine,
-  self: QuirkydPeerMachine,
-  dataRootIsOnLocalDisk: () => boolean
-): 'local' | 'foreign' | 'unknown' {
-  if (holder.machineIdentity && self.machineIdentity) {
-    return holder.machineIdentity === self.machineIdentity ? 'local' : 'foreign'
-  }
-  if (holder.bootId && holder.bootId === self.bootId) {
-    return 'local'
-  }
-  return dataRootIsOnLocalDisk() ? 'local' : 'unknown'
-}
-
-export type QuirkydPeerMachine = Pick<QuirkydLockRecord, 'machineIdentity' | 'bootId'>
-
-export function currentQuirkydPeerMachine(): QuirkydPeerMachine {
-  const machineIdentity = profileStateAccessMachineIdentity()
-  const bootId = readQuirkydProcessIncarnation(process.pid)?.bootId
-  return { ...(machineIdentity ? { machineIdentity } : {}), ...(bootId ? { bootId } : {}) }
-}
-
-/**
- * Whether a peer's recorded PID means anything here: same machine and kernel boot. A different or
- * unprovable one leaves the peer unverifiable, never exited.
- */
-export function quirkydPeerPidIsJudgeableHere(
-  peer: QuirkydPeerMachine,
-  self: QuirkydPeerMachine,
-  dataRootIsOnLocalDisk: () => boolean
-): boolean {
-  if (peer.bootId && self.bootId && peer.bootId !== self.bootId) {
-    return false
-  }
-  return quirkydLockHolderLocality(peer, self, dataRootIsOnLocalDisk) === 'local'
+  return makeLock(lockPath, record, reclaimedUnexpectedExit(existing, record))
 }
 
 /** A record without a boot id cannot tell its holder from a reused PID; say so. */
@@ -350,11 +337,16 @@ function describeLockHolder(record: QuirkydLockRecord): string {
   return record.role === 'desktop' ? 'The Quirky desktop app' : 'Another quirkyd'
 }
 
-function makeLock(lockPath: string, record: QuirkydLockRecord): QuirkydInstanceLock {
+function makeLock(
+  lockPath: string,
+  record: QuirkydLockRecord,
+  previousUnexpectedExit: ReturnType<typeof reclaimedUnexpectedExit>
+): QuirkydInstanceLock {
   let released = false
   return {
     path: lockPath,
     record,
+    previousUnexpectedExit,
     release: () => {
       if (released) {
         return

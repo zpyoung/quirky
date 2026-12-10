@@ -164,6 +164,20 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     await this.respawnPromise
   }
 
+  /** Re-checks a stale daemon kept for its sessions until it drains. */
+  watchStaleBundleDaemon(): void {
+    if (!this.respawnFn || !this.runtimeDir || !this.packagedAppVersion) {
+      return
+    }
+    this.staleBundleRecheck.schedule(() => {
+      if (!this.respawnAdoptionClosed) {
+        this.replaceStaleBundleDaemonBeforeNewPty().catch((error: unknown) =>
+          console.warn('[daemon] Stale daemon recheck failed:', error)
+        )
+      }
+    })
+  }
+
   /** Replace a stale packaged daemon only after its live sessions drain. */
   protected async replaceStaleBundleDaemonBeforeNewPty(): Promise<void> {
     if (!this.respawnFn || !this.runtimeDir || !this.packagedAppVersion) {
@@ -203,6 +217,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
           ? '[daemon] Packaged daemon is stale - preserving it because live session state could not be verified'
           : `[daemon] Packaged daemon is stale - preserving it because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
       )
+      this.watchStaleBundleDaemon()
       return
     }
 
