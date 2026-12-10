@@ -54,12 +54,6 @@ describe('managedRuntimeInstallView', () => {
       null,
       null
     ])
-    expect(shown({ operation: op({ phase: 'verifying' }) })).toEqual([
-      'Checking the downloaded runtime.',
-      'Cancel',
-      null,
-      null
-    ])
     // Only the row whose Cancel is still out says so; the host publishes no cancelling phase.
     const cancelling = managedRuntimeInstallView(
       { kind: 'known', state: { ...idle, operation: op({}) } },
@@ -109,7 +103,7 @@ describe('managedRuntimeInstallView', () => {
       status: 'Removing…',
       action: null,
       removable: false,
-      removing: true
+      busy: true
     })
     // A refused removal keeps the files, so Remove stays offered beside the host's reason.
     expect(removal({ phase: 'failed', error: 'Fake could not be stopped.' })).toMatchObject({
@@ -133,12 +127,74 @@ describe('managedRuntimeInstallView', () => {
       menuAction: null
     })
     const external = { source: 'external' as const }
-    expect(shown(external)).toEqual([
-      'Uses the copy of Fake found on this host.',
-      "Install Quirky's copy",
-      null,
-      null
-    ])
+    expect(shown(external)).toEqual(['Uses your own copy', "Install Quirky's copy", null, null])
+  })
+
+  it.each([
+    ['extracting', 'Unpacking…', 'Unpacking Fake…'],
+    ['verifying', 'Verifying…', 'Verifying Fake…']
+  ] as const)('shows activity and keeps Cancel while %s', (phase, status, spokenStatus) => {
+    expect(viewOf({ operation: op({ phase }) })).toMatchObject({
+      status,
+      spokenStatus,
+      busy: true,
+      progress: null,
+      action: { kind: 'cancel', operationId: 'op-1' }
+    })
+  })
+
+  it('shows a zero-percent bar before the first byte of a known-size download', () => {
+    expect(viewOf({ operation: op({ downloadedBytes: 0 }) })).toMatchObject({
+      busy: false,
+      progress: 0,
+      action: { kind: 'cancel' }
+    })
+  })
+
+  it.each([null, 0])('shows downloaded bytes and keeps Cancel with total %s', (totalBytes) => {
+    expect(viewOf({ operation: op({ totalBytes }) })).toMatchObject({
+      status: 'Downloading 42.0 MB.',
+      busy: true,
+      progress: null,
+      action: { kind: 'cancel' }
+    })
+  })
+
+  it('does not offer or surface a failed install when the external copy takes precedence', () => {
+    const failed = op({ phase: 'failed', error: 'No space left.' })
+    expect(
+      viewOf({ source: 'external', externalTakesPrecedence: true, operation: failed })
+    ).toMatchObject({
+      status: 'Uses your own copy',
+      spokenStatus: 'Uses your own Fake',
+      action: null,
+      error: null
+    })
+    expect(
+      viewOf({ source: 'external', updatesAutomatically: true, operation: failed })
+    ).toMatchObject({
+      action: null,
+      error: null
+    })
+  })
+
+  it('preserves repair for a replaceable external copy and errors from removing a managed copy', () => {
+    expect(viewOf({ source: 'external', externalTakesPrecedence: false })).toMatchObject({
+      action: { kind: 'install', label: "Install Quirky's copy" }
+    })
+    expect(
+      viewOf({
+        source: 'external',
+        externalTakesPrecedence: true,
+        installedVersion: '1.3.0',
+        canRemove: true,
+        operation: op({ kind: 'remove', phase: 'failed', error: 'File in use.' })
+      })
+    ).toMatchObject({
+      action: null,
+      error: 'File in use.',
+      removable: true
+    })
   })
 
   it('never reads a failed status read as not installed', () => {

@@ -1,3 +1,8 @@
+import {
+  WORKTREE_CREATE_TIMEOUT_MS,
+  WORKTREE_SET_TIMEOUT_MS
+} from '../../shared/worktree-create-timeout'
+
 export function isWaitingCheck(params: unknown): boolean {
   return (
     typeof params === 'object' &&
@@ -12,4 +17,34 @@ export function getTimeoutMsParam(params: unknown): unknown {
     return undefined
   }
   return (params as { timeoutMs?: unknown }).timeoutMs
+}
+
+/** Worktree creation and metadata writes over SSH can exceed 60s under load. */
+export function workspaceMutationTimeoutMs(method: string, params: unknown): number {
+  if (method === 'worktree.create') {
+    return WORKTREE_CREATE_TIMEOUT_MS
+  }
+  if (
+    (method === 'agent.launch' || method === 'agent.launchReplay') &&
+    isCreateWorktreeLaunch(params)
+  ) {
+    return WORKTREE_CREATE_TIMEOUT_MS
+  }
+  if (method === 'worktree.set') {
+    return WORKTREE_SET_TIMEOUT_MS
+  }
+  return 0
+}
+
+function isCreateWorktreeLaunch(params: unknown): boolean {
+  if (typeof params !== 'object' || params === null || !('target' in params)) {
+    return false
+  }
+  const { target } = params
+  return (
+    typeof target === 'object' &&
+    target !== null &&
+    'kind' in target &&
+    target.kind === 'create-worktree'
+  )
 }

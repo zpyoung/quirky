@@ -38,6 +38,7 @@ const WORKTREE_HANDLER_CHANNELS = [
   'worktrees:cancelListDetected',
   'worktrees:create',
   'worktrees:adoptProvisionedRoot',
+  'worktrees:runApprovedSetup',
   'worktrees:prefetchCreateBase',
   'worktrees:resolvePrBase',
   'worktrees:resolveMrBase',

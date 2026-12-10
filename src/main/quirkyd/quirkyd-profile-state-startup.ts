@@ -34,6 +34,7 @@ export async function createQuirkydProfileStateStartup(
   // "empty", so a server that pairs and lists nothing looks healthy. As the runtime authority,
   // quirkyd must not load as 'desktop', which would orphan its own scheduled automations.
   const result = await createProfileStateStoreForStartup({
+    userDataPath,
     dataFile: profile.dataFile,
     databaseFile: profile.stateDatabaseFile,
     profileId: profile.profile.id,

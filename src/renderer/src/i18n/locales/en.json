@@ -1,4 +1,10 @@
 {
+  "keybindings": {
+    "title": {
+      "tabNewBrowserSplitRight": "New browser tab in right split",
+      "viewPlugins": "Open Plugins"
+    }
+  },
   "agentCliUpdate": {
     "title": "Agent CLI updates",
     "updating": "Updating agent CLIs",
@@ -665,6 +671,11 @@
         "recipeDescription": "Generate a short name from the first message in a new chat.",
         "customCommandDescription": "Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.",
         "saveFailed": "Could not save chat name settings.",
+        "localRecipe": "Naming recipe for this computer",
+        "hostUnavailable": "This server is no longer saved. Choose another host in Settings.",
+        "updateHostToChange": "Update Quirky on {{host}} to change this setting there.",
+        "hostReadFailed": "Could not load chat naming on {{host}}.",
+        "hostSaveFailed": "Could not update chat naming on {{host}}.",
         "searchAgent": "agent",
         "searchTemplate": "command template"
       },
@@ -679,7 +690,7 @@
         "notInstalled": "Not installed",
         "install": "Install",
         "toggleLabel": "Offer {{value0}} in Chat",
-        "antigravityDescription": "Antigravity chats run a server Quirky downloads to this host, separate from the agy CLI.",
+        "antigravityDescription": "Runtime for Antigravity chats on this host.",
         "antigravityNotSignedIn": "Not signed in. Chats need an Antigravity sign-in, separate from your agy terminal account.",
         "antigravityAccount": "Account",
         "antigravitySignInNeeded": "Chats need an Antigravity sign-in, separate from your agy terminal account."
@@ -708,6 +719,10 @@
       }
     },
     "terminal": {
+      "fontSize": {
+        "decrease": "Decrease font size",
+        "increase": "Increase font size"
+      },
       "optionLayoutAlt": "ABC or U.S. — Option sends Alt/Esc sequences",
       "optionLayoutCompose": "layout uses Option to compose characters like @, €, [, ]",
       "optionLayoutUnknown": "unknown layout — Option composes characters (safe default)",
@@ -752,6 +767,10 @@
       }
     },
     "appearance": {
+      "uiZoom": {
+        "zoomOut": "Zoom out",
+        "zoomIn": "Zoom in"
+      },
       "language": {
         "title": "Language",
         "description": "Choose the language used by the Quirky interface.",
@@ -999,6 +1018,7 @@
       "savedEnvironment": "Saved value · enter to replace",
       "newEnvironment": "Value",
       "removeEnvironment": "Remove",
+      "environmentUnclosedQuote": "Close the quote to save the environment.",
       "loadingHost": "Loading agent settings…",
       "updateHost": "Update this server to edit its agent launch settings.",
       "readFailed": "Couldn’t read agent settings. Check the host connection and try again.",
@@ -1022,8 +1042,8 @@
       "rowPermissionsLabel": "{{agent}} permissions",
       "customPermissions": "Custom arguments",
       "replaceWithPermissionMode": "Replace with {{mode}}",
-      "expandAgentSettings": "Expand agent settings",
-      "collapseAgentSettings": "Collapse agent settings",
+      "showAgentDetails": "Show {{agent}} details",
+      "hideAgentDetails": "Hide {{agent}} details",
       "undetectedCommandHint": "If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.",
       "approvals": {
         "workspaceDelete": "Workspace deletion",
@@ -1054,7 +1074,120 @@
     "accounts": {
       "claudeRemoveFolder": "Quirky deletes this account's Claude folder and its sign-in from this computer. Chat history shared with System default stays. If it is selected, the next Claude you start uses System default."
     },
+    "uninstall": {
+      "summary": {
+        "hooksIn": "hooks in {{targets}}",
+        "cliCommand": "the {{name}} CLI",
+        "service": "the quirky serve server",
+        "hookScripts": "hook scripts",
+        "nothing": "Nothing outside the app to remove.",
+        "loading": "Checking what Quirky installed…",
+        "stillInUse": "Some Quirky files are still in use, so they stay for now.",
+        "done": "Removed. Delete the app to finish.",
+        "problems_one": "1 item needs you before you delete the app.",
+        "problems_other": "{{count}} items need you before you delete the app.",
+        "problems": "{{count}} items need you before you delete the app."
+      },
+      "loadFailed": "Quirky could not check what it installed.",
+      "title": "Uninstall Quirky",
+      "retry": "Retry",
+      "host": {
+        "ssh": "SSH",
+        "connected": "Connected",
+        "notConnectedRetry": "Not connected. Connect this host, then Retry.",
+        "notConnected": "Not connected."
+      },
+      "hookTargets": {
+        "agents_one": "1 agent",
+        "agents_other": "{{count}} agents",
+        "sshHosts_one": "1 SSH host",
+        "sshHosts_other": "{{count}} SSH hosts",
+        "agents": "{{count}} agents",
+        "sshHosts": "{{count}} SSH hosts"
+      },
+      "rows": {
+        "hooksIn": "Hooks in {{targets}}",
+        "hookScripts": "Hook scripts",
+        "cliCommandSuffix": "CLI on your PATH",
+        "serviceSuffix": "server"
+      },
+      "path": {
+        "codexAccount": "Quirky-managed Codex account",
+        "appData": "Quirky app data"
+      },
+      "stepFailed": "Quirky could not finish this step.",
+      "finishFailed": "Quirky could not do that.",
+      "next": {
+        "macApp": "Quit Quirky, then drag it from Applications to the Trash.",
+        "unknown": "Quit Quirky, then delete the app."
+      },
+      "quit": "Quit Quirky",
+      "agentStatusOff": "Agent status is off. Quirky won't add hooks again unless you turn it on in Settings → Agents.",
+      "tryAgain": "Try again",
+      "keeps": "Projects, worktrees and Quirky settings stay.",
+      "keepsShared": "{{name}} is also installed, so hooks it shares stay too.",
+      "removing": "Removing…",
+      "button": "Uninstall",
+      "uninstalling": "Uninstalling…",
+      "status": {
+        "running": "Removing",
+        "done": "Done",
+        "problem": "Needs attention",
+        "kept": "Kept"
+      },
+      "searchDescription": "Remove agent hooks, the quirky command, the quirky serve server and hooks on SSH hosts.",
+      "keywords": {
+        "uninstall": "uninstall",
+        "remove": "remove",
+        "delete": "delete",
+        "cleanup": "cleanup",
+        "hooks": "hooks"
+      },
+      "groupTitle": "Uninstall",
+      "groupDescription": "Remove what Quirky installed outside its own folder before you delete the app."
+    },
+    "breadcrumb": {
+      "label": "Settings breadcrumb",
+      "settings": "Settings",
+      "close": "Close settings"
+    },
+    "search": {
+      "clear": "Clear search",
+      "results": "Settings search results",
+      "moreResults": "{{value0}} more · keep typing to narrow",
+      "noResults": "No settings match “{{value0}}”"
+    },
     "general": {
+      "pages": {
+        "folder": "Workspace folder",
+        "worktrees": "Worktrees from other tools",
+        "openIn": "Open in",
+        "editor": "Editor and diffs"
+      },
+      "confirmations": {
+        "title": "Confirmations"
+      },
+      "workspaces": {
+        "title": "Workspaces"
+      },
+      "folder": {
+        "perProject": "Folder per project",
+        "oneFolder": "One folder"
+      },
+      "worktrees": {
+        "description": "Claude Code, GSD and other locations"
+      },
+      "openIn": {
+        "description": "Apps in a workspace’s Open in menu",
+        "none": "No apps added"
+      },
+      "editor": {
+        "description": "Saving, editor, diff and Markdown options",
+        "sideBySide": "Side-by-side diffs",
+        "inline": "Inline diffs",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -1318,6 +1451,7 @@
       "slices": {
         "browser": {
           "d175274b6d": "New Browser Tab",
+          "splitSourceClosed": "The source pane is no longer open.",
           "08fc23631d": "Browser",
           "remoteCookieImportUnavailable": "Manual cookie file import is unavailable while a remote runtime is active."
         },
@@ -2002,15 +2136,6 @@
         "refusedProjectRuntime": "Chat can't start here: this project's runtime doesn't support it.",
         "refusedClient": "Chat can't start here: this client can't open chats on that host.",
         "refusedHost": "Chat can't start here: this host doesn't run chats."
-      },
-      "dropFailureReason": {
-        "tooLarge": "Too large to upload to this host.",
-        "noSpace": "The host is out of disk space.",
-        "changed": "The file changed while it was uploading. Try again.",
-        "hostUnreachable": "The connection to the host changed or dropped. Try again.",
-        "disconnected": "The host is disconnected.",
-        "unknownOne": "Couldn't upload this file.",
-        "unknownMany": "Couldn't upload these files."
       }
     },
     "hooks": {
@@ -2153,9 +2278,9 @@
         "unreadableSkillSource": "A skill folder did not respond, so this status may be incomplete."
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS just interrupted an agent",
-        "titleMany": "macOS interrupted your agents {{count}}×",
-        "subtitle": "Full Disk Access stops these file prompts.",
+        "titleOne": "macOS showed a file access prompt",
+        "titleMany": "macOS showed {{count}} file access prompts",
+        "subtitle": "Full Disk Access reduces prompts when Quirky or its tools open protected files.",
         "enable": "Turn on Full Disk Access",
         "close": "Close",
         "dismiss": "Don't show again"
@@ -6370,7 +6495,8 @@
           "fdbc6cb064": "Detected setup script",
           "7275f674cc": "Detected setup",
           "822ff300ad": "Dismiss",
-          "5bfd5c8779": "Dismiss setup scripts"
+          "5bfd5c8779": "Dismiss setup scripts",
+          "reviewSetupScript": "Review setup script"
         },
         "SidebarFilter": {
           "e3b3898218": "Add project",
@@ -7487,6 +7613,13 @@
           "outsideDistro": "Pick a folder inside {{value0}}.",
           "underDistro": "This host can only add folders under \\\\wsl.localhost\\{{value0}}.",
           "windowsDrive": "Folders on a Windows drive stay on this computer. Choose this computer as the host to add one."
+        },
+        "SetupScriptReviewDialog": {
+          "title": "Review setup script",
+          "description": "Saving runs this whenever Quirky creates a worktree for {{repo}}.",
+          "setupScript": "Setup script",
+          "archiveScript": "Archive script",
+          "save": "Save local setup"
         }
       },
       "shared": {
@@ -8831,6 +8964,15 @@
           "191ac34567": "Agent Orchestration",
           "nestedWorkerDepthTitle": "Nested worker depth",
           "nestedWorkerDepthDescription": "How many generations of dispatched workers may spawn their own workers. 1 keeps the agent tree flat: a coordinator dispatches workers, and those workers do not dispatch.",
+          "nestedWorkerDepthLocalOnly": "This setting applies to this computer.",
+          "heartbeatTitle": "Worker heartbeats",
+          "heartbeatDescription": "Dispatched workers check in every few minutes so the coordinator can tell a working agent from a hung one. Turning this off means fewer messages to the coordinator, but it loses that check-in signal. Applies to workers dispatched after the change.",
+          "heartbeatKeywordHeartbeat": "heartbeat",
+          "heartbeatKeywordStalled": "stalled",
+          "heartbeatKeywordInterval": "interval",
+          "heartbeatIntervalTitle": "Heartbeat interval",
+          "heartbeatIntervalDescription": "Shorter intervals give the coordinator more frequent check-ins but send it more messages. Longer intervals send fewer messages but leave longer gaps between check-ins. Applies to workers dispatched after the change.",
+          "heartbeatIntervalSuffix": "minutes",
           "workerAutoReleaseTitle": "Automatically release finished workers",
           "workerAutoReleaseDescription": "After a worker reports completion, Quirky saves its output and closes the worker after a grace period unless you keep it open.",
           "coordinatorApprovalsTitle": "Let coordinators answer worker approvals",
@@ -13288,9 +13430,15 @@
         },
         "SettingsHostScopePicker": {
           "label": "Host",
+          "loading": "Loading hosts…",
           "unavailable": "{{value0}} (unavailable)",
           "description": "Accounts, detected agents and terminal options below are for this host.",
           "unavailableNotice": "This server is no longer saved, so nothing can be shown for it. Choose another host at the top of Settings."
+        },
+        "CodexHistoryDiskUsage": {
+          "title": "Codex history size",
+          "size": "Codex history: {{size}}",
+          "lowerBound": "Codex history: at least {{size}}"
         },
         "wslHostsExperimental": {
           "toggleLabel": "Toggle WSL distros as hosts",
@@ -13516,6 +13664,24 @@
           "sourceShell": "Login shell",
           "sourceUnset": "Not set",
           "added": "added"
+        },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove",
+          "hostCount": "{{count}} hosts",
+          "checkoutCount": "{{count}} checkouts",
+          "terminalWarning": "{{count}} open terminals in this project will be closed."
         },
         "EmulatorOpeningSettings": {
           "d50f2ce129": "When opening",
@@ -17157,11 +17323,16 @@
               "25349b66fc": "New Markdown File",
               "784812ca24": "Open a browser tab in the active workspace.",
               "892bfa9339": "New Browser Tab",
+              "newBrowserTabSplitRight": "New Browser Tab in Right Split",
+              "newBrowserTabSplitRightDescription": "Open a browser tab in a new split to the right.",
               "verbs": {
                 "newBrowser": "new browser",
                 "newBrowserTab": "new browser tab",
                 "openBrowser": "open browser",
                 "browserTab": "browser tab",
+                "browserRight": "browser right",
+                "splitBrowser": "split browser",
+                "browserSplit": "browser split",
                 "newMarkdown": "new markdown",
                 "newMarkdownFile": "new markdown file",
                 "newMark": "new mark",
@@ -17185,17 +17356,12 @@
                 "chatPaneRight": "chat pane right",
                 "splitChatDown": "split chat down",
                 "moveChatDown": "move chat down",
-                "chatPaneBelow": "chat pane below",
-                "browserRight": "browser right",
-                "splitBrowser": "split browser",
-                "browserSplit": "browser split"
+                "chatPaneBelow": "chat pane below"
               },
               "splitChatRight": "Split Chat Right",
               "splitChatRightDescription": "Open the active chat in a split pane to the right.",
               "splitChatDown": "Split Chat Down",
-              "splitChatDownDescription": "Open the active chat in a split pane below.",
-              "newBrowserTabSplitRight": "New Browser Tab in Right Split",
-              "newBrowserTabSplitRightDescription": "Open a browser tab in a new split to the right."
+              "splitChatDownDescription": "Open the active chat in a split pane below."
             }
           },
           "palette": {
@@ -19020,6 +19186,10 @@
         "checking": "Checking whether {{agent}} is ready on this host…"
       },
       "reasoning": "Reasoning",
+      "launchNotice": {
+        "chatHost": "the chat host",
+        "codexCliTooOldOnHost": "Codex on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer."
+      },
       "failureWords": {
         "theAgent": "The agent",
         "providerStartFailed": "{{agent}} stopped before it finished starting.",
@@ -20999,8 +21169,10 @@
       "downloadSize": "{{size}} MB download.",
       "downloading": "Downloading {{done}} MB.",
       "downloadingOf": "Downloading {{done}} MB of {{total}} MB.",
-      "external": "Uses the copy of {{agent}} found on this host.",
-      "extracting": "Extracting {{agent}}.",
+      "external": "Uses your own {{agent}}",
+      "externalShort": "Uses your own copy",
+      "extracting": "Unpacking {{agent}}…",
+      "extractingShort": "Unpacking…",
       "failed": "Installation failed. Try again.",
       "cancelFailed": "Couldn't cancel the installation. Try again.",
       "install": "Install {{agent}}",
@@ -21023,7 +21195,7 @@
       "thisComputer": "this computer",
       "unavailable": "{{agent}} is not available on this host.",
       "update": "Update",
-      "verifying": "Checking the downloaded runtime.",
+      "verifying": "Verifying…",
       "installTitle": "Install {{agent}} to start chatting",
       "continueTitle": "Install {{agent}} to continue",
       "heroBody": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
@@ -21041,7 +21213,7 @@
       "checkingTitle": "Checking the download",
       "progressOf": "{{done}} of {{total}} MB",
       "unpackingDetail": "Unpacking the runtime",
-      "checkingDetail": "Checking the downloaded runtime",
+      "checkingDetail": "Verifying {{agent}}…",
       "stepDownload": "Download",
       "stepUnpack": "Unpack",
       "stepCheck": "Check"
@@ -22754,6 +22926,16 @@
     "copyCommitId": "Copy commit ID"
   },
   "worktree": {
+    "setupTrust": {
+      "createdBranchSkipped": "Setup didn't run: this workspace's branch has different quirky.yaml setup commands than the ones you approved.",
+      "changedAgain": "Setup didn't run: this workspace's quirky.yaml changed again since you reviewed it.",
+      "reviewAction": "Review setup",
+      "hostUnsupported": "Approved. Update Quirky on the workspace host to run setup for an existing workspace.",
+      "runFailed": "Could not start setup.",
+      "branchDiffersTitle": "This workspace's branch has different setup commands",
+      "branchDiffersBody": "The workspace was created, but its setup didn't run: its branch's quirky.yaml differs from what you approved. Run these for this workspace only if you trust {{repo}}.",
+      "branchSetupScript": "Branch's setup script"
+    },
     "delete": {
       "allVerb": "Delete all",
       "batchTitle": "Delete {{count}} workspaces?",

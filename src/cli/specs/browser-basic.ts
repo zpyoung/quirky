@@ -2,13 +2,14 @@ import type { CommandSpec } from '../args'
 import { GLOBAL_FLAGS } from '../args'
 import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/browser-wait-timeout'
 import { withBrowserExpectUrlFlag } from './browser-expect-url'
+import { withBrowserPageTarget } from './browser-page-target'
 
 const TAB_TYPE_NOTES = [
   'Without --type, or with --type browser, this acts on browser tabs only. Any other --type works on that type of tab (terminal, editor, markdown, chat) or on every type (all), across every workspace unless --worktree is given.',
   'For non-browser types --page and the tab id from `quirky tab list --type all` are the same thing; tab create opens browser tabs only.'
 ]
 
-export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFlag([
+const browserBasicSpecs: CommandSpec[] = [
   {
     path: ['browser', 'identity', 'get'],
     summary: 'Show the browser identity configured on this Quirky host',
@@ -272,7 +273,7 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
     booleanFlags: ['headless'],
     notes: [
       ...TAB_TYPE_NOTES,
-      '--focus selects the new tab without switching workspaces or raising a window.',
+      'By default the tab opens in the background. --focus selects it without switching workspaces or raising a window.',
       'Use --headless to open a tab in a Quirky server’s own browser instead of on a paired desktop.'
     ]
   },
@@ -370,4 +371,8 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFl
     usage: 'quirky exec --command "<agent-browser command>" [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'command', 'worktree']
   }
-])
+]
+
+export const BROWSER_BASIC_COMMAND_SPECS = withBrowserExpectUrlFlag(
+  withBrowserPageTarget(browserBasicSpecs)
+)

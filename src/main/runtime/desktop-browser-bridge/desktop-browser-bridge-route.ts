@@ -9,8 +9,8 @@ import { BrowserError } from '../../browser/browser-error'
 import {
   DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES,
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
-  DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
   isDesktopBrowserBridgeMethod
 } from '../../../shared/desktop-browser-bridge-protocol'
@@ -118,7 +118,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
       forwardedMethod === 'browser.tabCreate'
-        ? 'The Quirky desktop sharing its browser cannot select a new tab. Update that desktop or drop --focus.'
+        ? 'The Quirky desktop sharing its browser is too old to bring a new tab to the front. Update Quirky on that desktop or drop --focus.'
         : forwardedMethod === 'browser.tabAnnotations'
           ? 'The Quirky desktop sharing its browser cannot read tab notes. Update Quirky on that desktop.'
           : `The Quirky desktop sharing its browser cannot run ${method} for this host. Update that desktop.`

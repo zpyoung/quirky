@@ -3,9 +3,11 @@ import type { BrowserWindow } from 'electron'
 import type { EmulatorBridge } from '../emulator/emulator-bridge'
 import { EmulatorError } from '../emulator/emulator-errors'
 import {
+  disabledEmulatorAvailability,
   inspectEmulatorAvailability,
   type EmulatorAvailability
 } from '../emulator/emulator-availability'
+import { EMULATOR_DISABLED_MESSAGE } from '../emulator/emulator-attach-messages'
 import { RuntimeEmulatorAttach, type RuntimeEmulatorAttachParams } from './runtime-emulator-attach'
 import { setConfiguredAndroidSdkPath } from '../emulator/android/android-sdk-host-discovery'
 import type { EmulatorGesturePoint } from '../emulator/emulator-gesture-sender'
@@ -36,6 +38,12 @@ export type RuntimeEmulatorCommandHost = {
 }
 
 type EmulatorTargetParams = { device?: string; emulator?: string; worktree?: string }
+
+function assertEmulatorEnabled(settings: EmulatorHostSettings): void {
+  if (settings.mobileEmulatorEnabled === false) {
+    throw new EmulatorError('emulator_disabled', EMULATOR_DISABLED_MESSAGE)
+  }
+}
 
 export class RuntimeEmulatorCommands {
   private readonly attachCommands: RuntimeEmulatorAttach
@@ -185,18 +193,23 @@ export class RuntimeEmulatorCommands {
     // Returns the full simctl list (including Shutdown devices) so the pane can choose a default and
     // rely on startHelperForDevice + ensureDeviceBooted to boot if needed. Worktree param ignored
     // (simulators are host-local, not per-worktree).
+    assertEmulatorEnabled(this.host.getSettings())
     const bridge = this.requireEmulatorBridge()
     return bridge.listSimulators()
   }
 
   async emulatorAvailability(_params: { worktree?: string } = {}): Promise<EmulatorAvailability> {
-    return inspectEmulatorAvailability(this.requireEmulatorBridge())
+    return this.host.getSettings().mobileEmulatorEnabled === false
+      ? disabledEmulatorAvailability()
+      : inspectEmulatorAvailability(this.requireEmulatorBridge())
   }
 
   // Why: unified device inventory across backends (iOS simulators + Android
   // devices/AVDs) for the cross-platform `quirky emulator devices` command.
   async emulatorListDevices(_params: { worktree?: string } = {}): Promise<EmulatorDevice[]> {
-    const recent = this.host.getSettings().mobileEmulatorRecentDevices ?? []
+    const settings = this.host.getSettings()
+    assertEmulatorEnabled(settings)
+    const recent = settings.mobileEmulatorRecentDevices ?? []
     const devices = await this.requireEmulatorBridge().listAllDevices()
     return devices.map((device) => {
       const identity = emulatorDevicePreference(device)

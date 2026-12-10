@@ -1,7 +1,9 @@
 import type { AppState } from '@/store/types'
 import type { QuirkyHooks } from '../../../shared/quirky-yaml-hook-types'
 import { resolveHookCommandSourcePolicy } from '../../../shared/hook-command-source-policy'
+import { getSetupTrustContent } from '../../../shared/quirky-hook-setup-config'
 import { hashQuirkyHookScript, type QuirkyHookScriptKind } from './quirky-hook-trust'
+import { getVmRecipeTrustContent } from './vm-recipe-trust-content'
 import {
   checkRuntimeHooks,
   readRuntimeIssueCommand,
@@ -30,42 +32,6 @@ function enqueueTrustPrompt<T>(task: () => Promise<T>): Promise<T> {
 
 export function __resetTrustPromptChainForTests(): void {
   trustPromptChain = Promise.resolve()
-}
-
-function getSetupTrustContent(yamlHooks: QuirkyHooks | null): string {
-  const defaultTabCommands = (yamlHooks?.defaultTabs ?? [])
-    .map((tab, index) => {
-      const command = tab.command?.trim()
-      if (!command) {
-        return null
-      }
-      const label = tab.title ? ` ${tab.title}` : ''
-      return `# defaultTabs[${index + 1}]${label}\n${command}`
-    })
-    .filter((entry): entry is string => entry !== null)
-  return [yamlHooks?.scripts?.setup?.trim(), ...defaultTabCommands].filter(Boolean).join('\n\n')
-}
-
-function getVmRecipeTrustContent(yamlHooks: QuirkyHooks | null): string {
-  return (yamlHooks?.environmentRecipes ?? [])
-    .map((recipe) =>
-      [
-        `# environmentRecipes.${recipe.id}`,
-        `name: ${recipe.name}`,
-        recipe.description ? `description: ${recipe.description}` : null,
-        `create: ${recipe.create}`,
-        recipe.suspend ? `suspend: ${recipe.suspend}` : null,
-        recipe.resume ? `resume: ${recipe.resume}` : null,
-        recipe.destroyDisabled
-          ? 'destroy: none'
-          : recipe.destroy
-            ? `destroy: ${recipe.destroy}`
-            : null
-      ]
-        .filter((entry): entry is string => entry !== null)
-        .join('\n')
-    )
-    .join('\n\n')
 }
 
 function findHookRepo(state: AppState, repoId: string, hostId?: ExecutionHostId) {
@@ -106,6 +72,12 @@ function canUseRepoWideTrust(state: AppState, repoId: string): boolean {
   return Boolean(state.trustedQuirkyHooks[repoId]?.all) && !hasDuplicateRepoId
 }
 
+/** A run carries the approved content's hash (empty content included) unless the whole repo is trusted. */
+export type HookTrustApproval = { decision: 'run' | 'skip'; approvedContentHash?: string }
+
+const SKIP: HookTrustApproval = { decision: 'skip' }
+const RUN_ANY: HookTrustApproval = { decision: 'run' }
+
 async function confirmScriptContent(
   state: AppState,
   repoId: string,
@@ -113,32 +85,35 @@ async function confirmScriptContent(
   scriptContent: string,
   hostId?: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
-  reviewOnly = false
-): Promise<'run' | 'skip'> {
+  {
+    createdBranchReview = false,
+    reviewOnly = false
+  }: {
+    createdBranchReview?: boolean
+    reviewOnly?: boolean
+  } = {}
+): Promise<HookTrustApproval> {
   if (isCancelled()) {
-    return 'skip'
+    return SKIP
   }
-  if (canUseRepoWideTrust(state, repoId) || !scriptContent) {
-    return 'run'
-  }
-
   const contentHash = await hashQuirkyHookScript(scriptContent)
   if (isCancelled()) {
-    return 'skip'
+    return SKIP
   }
+  const approved: HookTrustApproval = { decision: 'run', approvedContentHash: contentHash }
   const uniqueRepo = state.repos.filter((repo) => repo.id === repoId).length === 1
   const existingHash = uniqueRepo
     ? state.trustedQuirkyHooks[repoId]?.[scriptKind]?.contentHash
     : undefined
-  if (existingHash === contentHash) {
-    return 'run'
+  if (!scriptContent || canUseRepoWideTrust(state, repoId) || existingHash === contentHash) {
+    return approved
   }
 
   const repo = findHookRepo(state, repoId, hostId)
   const repoName = repo?.displayName ?? 'this repository'
   const previouslyApproved = Boolean(existingHash)
 
-  return new Promise<'run' | 'skip'>((resolve) => {
+  const decision = await new Promise<'run' | 'skip'>((resolve) => {
     let settled = false
     const settle = (decision: 'run' | 'skip'): void => {
       if (settled) {
@@ -154,7 +129,8 @@ async function confirmScriptContent(
       scriptContent,
       contentHash,
       previouslyApproved,
-      allowRepoWide: uniqueRepo,
+      allowRepoWide: uniqueRepo && !createdBranchReview,
+      createdBranchReview,
       reviewOnly,
       ...(scriptKind === 'archive' && repo && isFolderRepo(repo)
         ? { sharedFolder: repo.path }
@@ -164,6 +140,7 @@ async function confirmScriptContent(
       [MODAL_DISMISSED_KEY]: () => settle('skip')
     })
   })
+  return decision === 'run' ? approved : SKIP
 }
 
 function getIssueCommandTrustContent(result: IssueCommandReadResult): string {
@@ -176,6 +153,11 @@ function getIssueCommandTrustContent(result: IssueCommandReadResult): string {
   return ''
 }
 
+// A committed .quirky/issue-command came from the repo, so it needs the same trust as quirky.yaml.
+function isUserOwnedIssueCommand(result: IssueCommandReadResult): boolean {
+  return result.source === 'local' && result.localUntracked === true
+}
+
 async function confirmIssueCommandReadResult(
   state: AppState,
   repoId: string,
@@ -186,13 +168,13 @@ async function confirmIssueCommandReadResult(
   if (isCancelled()) {
     return 'skip'
   }
-  if (result.source === 'local') {
+  if (isUserOwnedIssueCommand(result)) {
     return 'run'
   }
   if (result.status === 'error') {
     return 'skip'
   }
-  return confirmScriptContent(
+  const approval = await confirmScriptContent(
     state,
     repoId,
     'issueCommand',
@@ -200,6 +182,7 @@ async function confirmIssueCommandReadResult(
     hostId,
     isCancelled
   )
+  return approval.decision
 }
 
 export type ConfirmedRuntimeIssueCommand = {
@@ -272,17 +255,41 @@ export async function approveSharedFolderArchive(
       const shared = result.hooks?.scripts.archive?.trim()
       script = policy === 'run-both' ? [shared, local].filter(Boolean).join('\n') : (shared ?? '')
     }
-    if (
-      !script ||
-      (await confirmScriptContent(state, repoId, 'archive', script, hostId)) !== 'run'
-    ) {
+    if (!script) {
       return undefined
     }
-    return hashQuirkyHookScript(script)
+    const approval = await confirmScriptContent(state, repoId, 'archive', script, hostId)
+    return approval.decision === 'run'
+      ? (approval.approvedContentHash ?? (await hashQuirkyHookScript(script)))
+      : undefined
   })
 }
 
 export async function ensureHooksConfirmed(
+  ...args: Parameters<typeof ensureHooksApproved>
+): Promise<'run' | 'skip'> {
+  return (await ensureHooksApproved(...args)).decision
+}
+
+/**
+ * Re-prompt with a created worktree's setup content that differs from what was approved.
+ * Approving runs it for this workspace only; recording it would replace the primary checkout's
+ * approval and re-prompt for that on the next create.
+ */
+export function confirmCreatedWorktreeSetupContent(
+  getState: () => AppState,
+  repoId: string,
+  scriptContent: string,
+  hostId?: ExecutionHostId
+): Promise<HookTrustApproval> {
+  return enqueueTrustPrompt(() =>
+    confirmScriptContent(getState(), repoId, 'setup', scriptContent, hostId, undefined, {
+      createdBranchReview: true
+    })
+  )
+}
+
+export async function ensureHooksApproved(
   // Why a getter: a caller that queues behind an earlier prompt must see the trust it recorded.
   stateOrGetter: AppState | (() => AppState),
   repoId: string,
@@ -291,36 +298,36 @@ export async function ensureHooksConfirmed(
   runtimeOwnerEnvironmentId?: string | null,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
   inspection?: { baseRef?: string; onApprovedHash?: (hash: string) => void; reviewOnly?: boolean }
-): Promise<'run' | 'skip'> {
+): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
     if (isCancelled()) {
-      return 'skip'
+      return SKIP
     }
     const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
     if (!inspection && canUseRepoWideTrust(state, repoId)) {
-      return 'run'
+      return RUN_ANY
     }
 
     let scriptContent = ''
     try {
       if (scriptKind === 'issueCommand') {
-        // Local overrides are user-owned; only shared quirky.yaml commands need repo trust.
+        // Repo-provided commands need trust; untracked user overrides do not.
         // Why: hostId disambiguates duplicate repo ids on the local IPC path,
         // matching the checkRuntimeHooks call below.
         const result = await readRuntimeIssueCommand(
           hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
           repoId
         )
-        if (result.source === 'local') {
-          return 'run'
+        if (isUserOwnedIssueCommand(result)) {
+          return RUN_ANY
         }
         if (result.status === 'error') {
-          return 'skip'
+          return SKIP
         }
-        if (result.source !== 'shared') {
-          return 'run'
+        if (result.source === 'none') {
+          return RUN_ANY
         }
-        scriptContent = (result.sharedContent ?? '').trim()
+        scriptContent = getIssueCommandTrustContent(result)
       } else {
         const repo = findHookRepo(state, repoId, hostId)
         const localScript = repo?.hookSettings?.scripts?.[scriptKind]?.trim()
@@ -331,7 +338,7 @@ export async function ensureHooksConfirmed(
           }
         )
         if (sourcePolicy === 'local-only') {
-          return 'run'
+          return RUN_ANY
         }
         const result = await checkRuntimeHooks(
           hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
@@ -339,7 +346,7 @@ export async function ensureHooksConfirmed(
           scriptKind === 'setup' ? inspection?.baseRef : undefined
         )
         if (result.status === 'error') {
-          return 'skip'
+          return SKIP
         }
         const yamlHooks = (result.hooks as QuirkyHooks | null) ?? null
         scriptContent =
@@ -351,22 +358,27 @@ export async function ensureHooksConfirmed(
       }
     } catch {
       // Fail closed: if we cannot inspect the script, we cannot trust it.
-      return 'skip'
+      return SKIP
     }
 
-    const decision = await confirmScriptContent(
+    const approval = await confirmScriptContent(
       state,
       repoId,
       scriptKind,
       scriptContent,
       hostId,
       isCancelled,
-      inspection?.reviewOnly
+      {
+        reviewOnly: inspection?.reviewOnly
+      }
     )
-    if (decision === 'run' && scriptContent && inspection?.onApprovedHash) {
-      inspection.onApprovedHash(await hashQuirkyHookScript(scriptContent))
+    if (isCancelled()) {
+      return SKIP
     }
-    return isCancelled() ? 'skip' : decision
+    if (approval.approvedContentHash !== undefined && (scriptKind === 'setup' || scriptContent)) {
+      inspection?.onApprovedHash?.(approval.approvedContentHash)
+    }
+    return approval
   })
 }
 

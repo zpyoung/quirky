@@ -120,7 +120,8 @@ export const AddCodexFromHomeParams = z.object({
 // of the forced all-provider usage refresh below — that lane bypasses the poll
 // throttle and Retry-After gate and costs one serial round-trip per account.
 export const ListAccountsParams = z.object({
-  refreshUsage: z.boolean().default(true)
+  refreshUsage: z.boolean().default(true),
+  refreshStaleUsage: z.boolean().optional()
 })
 
 export const AccountsUnsubscribeParams = z.object({

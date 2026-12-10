@@ -2,6 +2,7 @@ import { app } from 'electron'
 import type { CrashReportBreadcrumbData } from '../shared/crash-reporting'
 import { recordDurableCrashBreadcrumb } from './crash-reporting/durable-crash-breadcrumb'
 import { runWithLaunchPath } from './startup/hydrate-shell-path'
+import { announceRuntimeRestart } from './runtime/runtime-restart-marker-file'
 import { BACKGROUND_OPEN_ARG } from '../shared/background-open-argv'
 
 export type AppRelaunchReason =
@@ -11,6 +12,13 @@ export type AppRelaunchReason =
   | 'profile-transfer'
   | 'renderer-request'
 
+// profile switches and transfers restart into another profile, so CLI callers must not wait for this one
+const SAME_PROFILE_RELAUNCH_REASONS: ReadonlySet<AppRelaunchReason> = new Set([
+  'admin-restart',
+  'gpu-fallback',
+  'renderer-request'
+])
+
 export function relaunchApp(
   reason: AppRelaunchReason,
   data?: CrashReportBreadcrumbData,
@@ -19,6 +27,9 @@ export function relaunchApp(
   // Why: the current process can exit immediately after app.relaunch(), so
   // persist the cause before Electron schedules the replacement process.
   recordDurableCrashBreadcrumb('app_relaunch_requested', { ...data, reason })
+  if (SAME_PROFILE_RELAUNCH_REASONS.has(reason)) {
+    announceRuntimeRestart('relaunch')
+  }
   runWithLaunchPath(() => app.relaunch(options ?? defaultRelaunchOptions()))
 }
 

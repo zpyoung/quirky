@@ -26,6 +26,7 @@ export type HooksApi = {
     effectiveContent: string | null
     localFilePath: string
     source: 'local' | 'shared' | 'none'
+    localUntracked?: true
   }>
   writeIssueCommand: (args: {
     repoId: string

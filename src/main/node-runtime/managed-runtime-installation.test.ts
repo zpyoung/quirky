@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as ReleaseModule from './managed-runtime-release'
 import { reclaimRuntimeReleases, RUNTIME_RELEASE_RECEIPT } from './managed-runtime-release'
 import { ManagedRuntimeInstallation } from './managed-runtime-installation'
+import { requireRuntimeAnswersVersion } from './managed-runtime-version-check'
 
 vi.mock('./managed-runtime-release', async (importOriginal) => {
   const actual = await importOriginal<typeof ReleaseModule>()
@@ -18,7 +19,10 @@ const ARCHIVE = zipSync({ server: strToU8('server bytes') })
 const roots: string[] = []
 afterEach(() => Promise.all(roots.splice(0).map((r) => rm(r, { recursive: true, force: true }))))
 
-async function rig(bodies: ('hang' | 'whole')[]) {
+async function rig(
+  bodies: ('hang' | 'whole')[],
+  validate?: ReleaseModule.ManagedRuntime['validate']
+) {
   const dataDirectory = await mkdtemp(join(tmpdir(), 'quirky-runtime-install-'))
   roots.push(dataDirectory)
   const root = join(dataDirectory, 'agent-runtimes', 'agent')
@@ -29,7 +33,7 @@ async function rig(bodies: ('hang' | 'whole')[]) {
     archiveBytes: ARCHIVE.length,
     members: [{ path: 'server', sha256: sha256('server bytes'), bytes: 12 }]
   }
-  const runtime = { label: 'Agent', root: () => root, pin: () => pin }
+  const runtime = { label: 'Agent', root: () => root, pin: () => pin, validate }
   const fetcher = async () => {
     const body = bodies.shift()
     return new Response(
@@ -47,13 +51,24 @@ async function rig(bodies: ('hang' | 'whole')[]) {
   const host = () =>
     new ManagedRuntimeInstallation('agent', runtime, {
       dataDirectory,
-      findExternal: async () => false,
+      findExternal: async () => null,
       fence: (work) => work(),
       fetcher
     })
   const phase = async (installation: ManagedRuntimeInstallation) =>
     (await installation.status()).operation?.phase
   return { root, host, phase }
+}
+
+async function writeOlderRelease(root: string, version: string): Promise<void> {
+  await mkdir(join(root, version), { recursive: true })
+  await writeFile(join(root, version, 'server'), 'old server', { mode: 0o755 })
+  const members = [{ path: 'server', bytes: 10 }]
+  const receipt = { releaseId: sha256(version), version, members }
+  await writeFile(
+    join(root, version, RUNTIME_RELEASE_RECEIPT),
+    JSON.stringify({ ...receipt, platform: process.platform, arch: process.arch })
+  )
 }
 
 it('installs only when asked, with progress, cancel, retry, and a status read from disk', async () => {
@@ -94,14 +109,7 @@ it('installs only when asked, with progress, cancel, retry, and a status read fr
 it('publishes an update only once the old releases were reclaimed', async () => {
   const { root, host, phase } = await rig(['whole'])
   for (const version of ['0.8', '0.9']) {
-    await mkdir(join(root, version), { recursive: true })
-    await writeFile(join(root, version, 'server'), 'old server', { mode: 0o755 })
-    const members = [{ path: 'server', bytes: 10 }]
-    const receipt = { releaseId: sha256(version), version, members }
-    await writeFile(
-      join(root, version, RUNTIME_RELEASE_RECEIPT),
-      JSON.stringify({ ...receipt, platform: process.platform, arch: process.arch })
-    )
+    await writeOlderRelease(root, version)
   }
   let resume = (): void => {}
   const reclaim = vi.mocked(reclaimRuntimeReleases)
@@ -117,6 +125,26 @@ it('publishes an update only once the old releases were reclaimed', async () => 
   resume()
   await vi.waitFor(async () => expect(await phase(installation)).toBe('succeeded'))
   expect((await readdir(root)).sort()).toEqual(['0.8', '0.9', '1.0'])
+})
+
+it('reports the failed version check without replacing the installed release', async () => {
+  const { root, host } = await rig(['whole'], (_folder, _pin, signal) =>
+    requireRuntimeAnswersVersion(process.execPath, 'Agent', '1.0', () => false, signal)
+  )
+  await writeOlderRelease(root, '0.9')
+  const installation = host()
+  installation.install()
+
+  await vi.waitFor(async () =>
+    expect(await installation.status()).toMatchObject({
+      installedVersion: '0.9',
+      operation: {
+        phase: 'failed',
+        error: expect.stringContaining(`${basename(process.execPath)} --version returned "`)
+      }
+    })
+  )
+  expect(await readdir(root)).toEqual(['0.9'])
 })
 
 it('repairs a damaged copy when Install is clicked again', async () => {

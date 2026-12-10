@@ -403,6 +403,49 @@
     "followSymlinkedDirectoriesDescription": "在快速打开中搜索链接文件夹，并在文件资源管理器中展开本地链接文件夹。",
     "accounts": {
       "claudeRemoveFolder": "Quirky 会从此计算机删除此账户的 Claude 文件夹及其登录信息。与系统默认共享的聊天记录会保留。如果此账户被选中，您下次启动的 Claude 将使用系统默认。"
+    },
+    "breadcrumb": {
+      "label": "设置导航路径",
+      "settings": "设置",
+      "close": "关闭设置"
+    },
+    "search": {
+      "clear": "清除搜索",
+      "results": "设置搜索结果",
+      "moreResults": "还有 {{value0}} 项 · 继续输入以缩小范围",
+      "noResults": "没有与“{{value0}}”匹配的设置"
+    },
+    "general": {
+      "pages": {
+        "folder": "工作区文件夹",
+        "worktrees": "来自其他工具的工作树",
+        "openIn": "打开方式",
+        "editor": "编辑器与差异"
+      },
+      "confirmations": {
+        "title": "操作确认"
+      },
+      "workspaces": {
+        "title": "工作区"
+      },
+      "folder": {
+        "perProject": "按项目分文件夹",
+        "oneFolder": "单一文件夹"
+      },
+      "worktrees": {
+        "description": "Claude Code、GSD 及其他位置"
+      },
+      "openIn": {
+        "description": "工作区“打开方式”菜单中的应用",
+        "none": "未添加应用"
+      },
+      "editor": {
+        "description": "保存、编辑器、差异与 Markdown 选项",
+        "sideBySide": "并排差异",
+        "inline": "内联差异",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {
@@ -1441,9 +1484,9 @@
         "pasteTooLarge": "粘贴内容过大。"
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS 刚刚中断了一个智能体",
-        "titleMany": "macOS 已中断智能体 {{count}} 次",
-        "subtitle": "授予完全磁盘访问权限后，不再显示这些文件访问提示。",
+        "titleOne": "macOS 显示了一条文件访问权限提示",
+        "titleMany": "macOS 显示了 {{count}} 条文件访问权限提示",
+        "subtitle": "授予完全磁盘访问权限可减少 Quirky 或其工具打开受保护文件时的提示。",
         "enable": "开启完全磁盘访问权限",
         "close": "关闭",
         "dismiss": "不再显示"
@@ -12636,6 +12679,21 @@
           "lan": "局域网 · {{address}}",
           "loopback": "此电脑 · {{address}}"
         },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove"
+        },
         "SettingsSearchableSelect": {
           "noMatches": "没有匹配项",
           "searchLanguages": "搜索语言…"
@@ -19866,7 +19924,7 @@
       "checkingTitle": "正在检查下载内容",
       "progressOf": "{{done}} / {{total}} MB",
       "unpackingDetail": "正在解压运行时",
-      "checkingDetail": "正在检查已下载的运行时",
+      "checkingDetail": "正在验证 {{agent}}…",
       "stepDownload": "下载",
       "stepUnpack": "解压",
       "stepCheck": "检查"

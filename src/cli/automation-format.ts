@@ -16,7 +16,7 @@ import { formatAutomationPrecheckTimeout } from '../shared/automation-precheck'
 import { formatAutomationSchedule } from '../shared/automation-schedules'
 import { formatAutomationLaunchOverrides } from './fork-automation-launch-settings/automation-launch-format'
 import { quoteCliCommandArgument } from './shell-command-quote'
-import { terminalSafe } from './agent-session-search-format'
+import { terminalSafe } from '../shared/terminal-safe-text'
 
 /** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
 const columnField = (value: string): string => terminalSafe(value).replaceAll(/\s+/g, ' ').trim()

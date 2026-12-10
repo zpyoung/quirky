@@ -1,8 +1,9 @@
 import type { CommandSpec } from '../args'
 import { GLOBAL_FLAGS } from '../args'
 import { withBrowserExpectUrlFlag } from './browser-expect-url'
+import { withBrowserPageTarget } from './browser-page-target'
 
-export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUrlFlag([
+const browserAdvancedSpecs: CommandSpec[] = [
   // ── Cookie management ──
   {
     path: ['cookie', 'get'],
@@ -158,14 +159,14 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUr
     path: ['mouse', 'down'],
     summary: 'Press mouse button',
     usage:
-      'quirky mouse down [--x <n> --y <n>] [--button <left|right|middle>] [--worktree <selector>] [--json]',
+      'quirky mouse down [--x <n> --y <n>] [--button <left|right|middle|back|forward>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'x', 'y', 'button', 'worktree']
   },
   {
     path: ['mouse', 'up'],
     summary: 'Release mouse button',
     usage:
-      'quirky mouse up [--x <n> --y <n>] [--button <left|right|middle>] [--worktree <selector>] [--json]',
+      'quirky mouse up [--x <n> --y <n>] [--button <left|right|middle|back|forward>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'x', 'y', 'button', 'worktree']
   },
   {
@@ -296,4 +297,8 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserExpectUr
     usage: 'quirky highlight --selector <ref> [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'selector', 'worktree']
   }
-])
+]
+
+export const BROWSER_ADVANCED_COMMAND_SPECS = withBrowserExpectUrlFlag(
+  withBrowserPageTarget(browserAdvancedSpecs)
+)

@@ -51,6 +51,11 @@ export function forwardGuestShortcutInput(
   } = ctx
   const page = ctx.browserPage !== false
   const keybindings = getKeybindings?.()
+  const isFloatingGuest = resolveWorktreeId?.(browserTabId) === FLOATING_TERMINAL_WORKTREE_ID
+  const splitRight =
+    page &&
+    !isFloatingGuest &&
+    keybindingMatchesAction('tab.newBrowserSplitRight', input, process.platform, keybindings)
   // An IME composition keeps the key, as in the main window.
   const forwardsDictation =
     action?.type === 'dictationKeyDown' &&
@@ -69,6 +74,7 @@ export function forwardGuestShortcutInput(
       forwardsDictation ||
       action?.type === 'deleteCurrentWorkspace' ||
       action?.type === 'toggleLeftSidebar' ||
+      splitRight ||
       // Why: Quirky claims a held tab chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
         input,
@@ -108,8 +114,6 @@ export function forwardGuestShortcutInput(
   if (!renderer) {
     return false
   }
-  // Why: floating-panel guests route close/index chords to the panel (carrying their source id) so they hit the floating workspace, not the main tab strip.
-  const isFloatingGuest = resolveWorktreeId?.(browserTabId) === FLOATING_TERMINAL_WORKTREE_ID
   if (
     page &&
     keybindingMatchesAction('browser.focusAddressBar', input, process.platform, keybindings)
@@ -218,6 +222,8 @@ export function forwardGuestShortcutInput(
       return false
     }
     renderer.send('ui:dictationKeyDown')
+  } else if (splitRight) {
+    renderer.send('ui:newBrowserTabSplitRight', browserTabId)
   } else if (
     matchesGuestTabShortcut(
       input,

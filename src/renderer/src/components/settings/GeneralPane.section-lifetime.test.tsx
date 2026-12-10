@@ -138,7 +138,8 @@ it('keeps explicit remote refresh and true hide/reopen reads', async () => {
 
 it('preserves an autosave draft until external settings change or the section hides', async () => {
   const settings = { ...getDefaultSettings('/synthetic'), editorAutoSaveDelayMs: 1000 }
-  const props = { settings, updateSettings: vi.fn(), fontSuggestions: [] }
+  // the auto-save delay lives on the Editor sub-page
+  const props = { settings, updateSettings: vi.fn(), fontSuggestions: [], subPage: 'editor' as const }
   const view = render(<GeneralPane {...props} />)
   await act(async () => {})
   fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '2500' } })
@@ -155,7 +156,8 @@ it('preserves an autosave draft until external settings change or the section hi
   expect(screen.queryByRole('spinbutton')).toBeNull()
   fake.query = 'Auto Save'
   await act(async () => view.rerender(<GeneralPane {...changedProps} />))
-  expect(screen.getByRole('spinbutton').getAttribute('value')).toBe('3000')
+  // the sub-page stays mounted while search hides the row, so the uncommitted draft survives
+  expect(screen.getByRole('spinbutton').getAttribute('value')).toBe('3500')
   expect(props.updateSettings).not.toHaveBeenCalled()
 })
 it('retains the revealed release picker only while Updates remains visible', async () => {

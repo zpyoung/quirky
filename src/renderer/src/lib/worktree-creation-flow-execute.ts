@@ -1,4 +1,7 @@
-import { prepareWorktreeCreationHooks } from '@/lib/worktree-creation-hook-preparation'
+import {
+  prepareWorktreeCreationHooks,
+  setupCreateArgs
+} from '@/lib/worktree-creation-hook-preparation'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree, type ActivateAndRevealResult } from '@/lib/worktree-activation'
@@ -95,10 +98,9 @@ export async function executeWorktreeCreation(
         preparedRequest.linkedLinearIssueOrganizationUrlKey,
         preparedRequest.compareBaseRef,
         {
-          setupOnly: preparedRequest.setupOnly,
+          ...setupCreateArgs(preparedRequest),
           ...(hostAgentLaunch ? { hostAgentLaunch } : {}),
           ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
-          approvedSetupHash: preparedRequest.approvedSetupHash,
           executionHostId: creationHostId,
           ...(preparedRequest.nameWasGenerated ? { nameWasGenerated: true } : {}),
           ...(preparedRequest.displayNameKind

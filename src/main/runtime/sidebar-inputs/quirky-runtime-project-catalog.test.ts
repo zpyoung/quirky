@@ -6,6 +6,7 @@ import type { RuntimeClientEvent } from '../../../shared/runtime-client-events'
 import { readSidebarFeedDomains } from '../../../shared/sidebar-list/sidebar-feed-domains'
 import { MOBILE_PROJECT_SECTIONS_METHOD } from '../../../shared/mobile-project-sections-contract'
 import { QuirkyRuntimeService } from '../quirky-runtime'
+import { eraseRpcMethods, isStreamingMethod } from '../rpc/core'
 import { ALL_RPC_METHODS } from '../rpc/methods'
 import type { RuntimeStore } from '../runtime-store-contract'
 import { requireSwitchedOn } from './require-switched-on'
@@ -114,8 +115,13 @@ describe('the project catalog in the sidebar feed', () => {
   it('answers mobileRelay.projectSections from the same catalog for a page that predates it', async () => {
     const { runtime, write } = setup()
     write('school')
-    const method = ALL_RPC_METHODS.find((entry) => entry.name === MOBILE_PROJECT_SECTIONS_METHOD)
-    const reply = await method?.handler(undefined, { runtime })
+    const method = eraseRpcMethods(ALL_RPC_METHODS).find(
+      (entry) => entry.name === MOBILE_PROJECT_SECTIONS_METHOD
+    )
+    if (!method || isStreamingMethod(method)) {
+      throw new Error(`${MOBILE_PROJECT_SECTIONS_METHOD} is not registered as a unary method`)
+    }
+    const reply = await method.handler(undefined, { runtime })
     expect(reply).toMatchObject({
       catalog: {
         repos: [{ id: 'r', projectGroupId: 'school', executionHostId: 'local' }],

@@ -132,6 +132,7 @@ export const SettingsUpdate = z
       .transform((value) => normalizePRBotAuthorOverrides(value))
       .optional(),
     nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+    nativeChatAutoName: z.boolean().optional(),
     workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),
     deleteAgentTranscriptsWithWorkspace: z.boolean().optional(),
     nativeChatUnsharedSkills: z

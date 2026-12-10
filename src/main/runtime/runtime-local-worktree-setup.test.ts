@@ -61,6 +61,18 @@ describe('runtime create setup for a hook the new branch added', () => {
     expect(runResolvedHook).not.toHaveBeenCalled()
   })
 
+  it('returns the changed commands for review without running them', async () => {
+    const oldHash = createHash('sha256').update('npm install').digest('hex')
+    const result = await prepare({ setupDecision: 'run', approvedSetupHash: oldHash })
+
+    expect(result.setupTrustMismatch).toEqual({
+      contentHash: approvedSetupHash,
+      scriptContent: setupCommand
+    })
+    expect(result.shouldRunSetup).toBe(false)
+    expect(runResolvedHook).not.toHaveBeenCalled()
+  })
+
   it('runs the approved command when the caller decided to', async () => {
     const result = await prepare({ setupDecision: 'run', approvedSetupHash })
 

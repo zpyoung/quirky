@@ -5,6 +5,7 @@ import { hydrateRepo } from '../../persistence/tracking-repos/repo-hydration'
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, args: unknown) => unknown>(),
   hasHooks: vi.fn(),
+  inspectHooks: vi.fn(),
   loadHooks: vi.fn(),
   effectiveHooks: vi.fn(),
   localRead: vi.fn(),
@@ -25,8 +26,12 @@ vi.mock('../../hooks', () => ({
   hasUnrecognizedQuirkyYamlKeys: () => false,
   parseQuirkyYaml: () => ({ issueCommand: 'shared' })
 }))
+vi.mock('../../workspace-hook-inspection', () => ({
+  inspectWorkspaceHooks: mocks.inspectHooks
+}))
 vi.mock('../../issue-command-file', () => ({
   readIssueCommand: mocks.localRead,
+  readIssueCommandWithTrust: mocks.localRead,
   writeIssueCommand: mocks.localWrite
 }))
 vi.mock('../../project-runtime-git-options', () => ({
@@ -65,6 +70,12 @@ beforeEach(() => {
   mocks.localFileRead.mockResolvedValue('wrong host')
   mocks.localStat.mockResolvedValue({ isDirectory: () => false })
   mocks.hasHooks.mockReturnValue(false)
+  mocks.inspectHooks.mockResolvedValue({
+    status: 'ok',
+    hasHooks: false,
+    hooks: null,
+    mayNeedUpdate: false
+  })
 })
 
 const owners = [
@@ -126,6 +137,7 @@ function makeRepo(fields: Pick<Repo, 'connectionId' | 'executionHostId'>): Repo 
 
 const localCalls = [
   mocks.hasHooks,
+  mocks.inspectHooks,
   mocks.localRead,
   mocks.localWrite,
   mocks.localFileRead,
@@ -210,6 +222,7 @@ it.each(channels)('keeps folder repositories out of %s', async (channel) => {
     content: 'save'
   })
   expect(mocks.hasHooks).not.toHaveBeenCalled()
+  expect(mocks.inspectHooks).not.toHaveBeenCalled()
   expect(mocks.localRead).not.toHaveBeenCalled()
   expect(mocks.localWrite).not.toHaveBeenCalled()
   expect(mocks.localFileRead).not.toHaveBeenCalled()

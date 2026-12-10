@@ -4,7 +4,7 @@ import { resolveRepoConfigPath } from '../shared/repo-config-paths'
 import { resolveHookCommandSourcePolicy } from '../shared/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getSetupEnvVars } from './setup-hook-env-vars'
-import { iterateLfScriptLines } from './setup-runner-script-text'
+import { hasUnrecognizedQuirkyYamlContent } from './workspace-hook-inspection'
 import { promptGuardShellEnv } from './git/runner'
 import { dropIncoherentCondaActivationEnv } from './pty/conda-activation-env'
 import type { HookRuntimeTarget } from './hook-runtime-target'
@@ -126,16 +126,6 @@ export function hasHooksFile(repoPath: string): boolean {
   return resolveRepoConfigPath(repoPath, 'yaml') !== null
 }
 
-// Why: detect unrecognised keys so the UI can suggest an update instead of showing a "could not be parsed" error.
-const RECOGNIZED_QUIRKY_YAML_KEYS = new Set([
-  'scripts',
-  'setupAgentStartupPolicy',
-  'issueCommand',
-  'defaultTabs',
-  'environmentRecipes',
-  'worktree'
-])
-
 /** True when `quirky.yaml` has a top-level key this version of Quirky does not handle. */
 export function hasUnrecognizedQuirkyYamlKeys(repoPath: string): boolean {
   try {
@@ -143,15 +133,7 @@ export function hasUnrecognizedQuirkyYamlKeys(repoPath: string): boolean {
     if (!yamlPath) {
       return false
     }
-    const content = readFileSync(yamlPath, 'utf-8')
-    for (const line of iterateLfScriptLines(content)) {
-      // Why: match bare `key:` at end-of-line too, since a mapping with a block value on the next line is valid YAML.
-      const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):(\s|$)/)
-      if (m != null && !RECOGNIZED_QUIRKY_YAML_KEYS.has(m[1])) {
-        return true
-      }
-    }
-    return false
+    return hasUnrecognizedQuirkyYamlContent(readFileSync(yamlPath, 'utf-8'))
   } catch {
     return false
   }

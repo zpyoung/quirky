@@ -14,6 +14,7 @@ import { getAdvancedNetworkSearchEntries } from './advanced-network-search'
 import { NodeDistMirrorSettingField } from './NodeDistMirrorSettingField'
 import { SearchableSetting } from './SearchableSetting'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from './settings-search'
+import { useSettingsTargetReveal } from './settings-target-highlight'
 import { translate } from '@/i18n/i18n'
 
 /** Open the proxy fields automatically when a search matches this section. */
@@ -135,6 +136,7 @@ export function AdvancedNetworkSettingsSection({
   const proxyConfigForcedOpen =
     shouldOpenNetworkProxyConfig(searchQuery) || hasConfiguredNetworkProxy(settings)
   const proxyConfigExpanded = proxyConfigOpen || proxyConfigForcedOpen
+  const revealRef = useSettingsTargetReveal<HTMLDivElement>(() => setProxyConfigOpen(true))
 
   const [httpProxyUrlDraftState, setHttpProxyUrlDraftState] = useState(() =>
     createHttpProxyUrlDraftState(settings.httpProxyUrl)
@@ -244,105 +246,107 @@ export function AdvancedNetworkSettingsSection({
         </div>
       </div>
 
-      <Collapsible open={proxyConfigExpanded} onOpenChange={setProxyConfigOpen}>
-        <CollapsibleTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="-ml-2 h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {translate(
-              'auto.components.settings.AdvancedNetworkSettingsSection.configureProxy',
-              'Configure proxy'
-            )}
-            <ChevronDown
-              className={cn('size-3.5 transition-transform', proxyConfigExpanded && 'rotate-180')}
-            />
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <div className="mt-2 space-y-4 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
-            <div className="space-y-2">
-              <Label htmlFor="settings-http-proxy-url">
-                {translate(
-                  'auto.components.settings.AdvancedNetworkSettingsSection.f00daf6324',
-                  'HTTP Proxy'
-                )}
-              </Label>
-              <Input
-                id="settings-http-proxy-url"
-                value={httpProxyUrlDraft}
-                onChange={(e) => {
-                  updateHttpProxyUrlDraft(e.target.value)
-                }}
-                onBlur={commitHttpProxyUrl}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.currentTarget.blur()
-                  }
-                }}
-                placeholder={translate(
-                  'auto.components.settings.AdvancedNetworkSettingsSection.476f302aca',
-                  'http://proxy.example.com:8080'
-                )}
-                autoCapitalize="none"
-                autoCorrect="off"
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={httpProxyUrlError ? true : undefined}
-                className="font-mono text-xs"
+      <div ref={revealRef}>
+        <Collapsible open={proxyConfigExpanded} onOpenChange={setProxyConfigOpen}>
+          <CollapsibleTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="-ml-2 h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+            >
+              {translate(
+                'auto.components.settings.AdvancedNetworkSettingsSection.configureProxy',
+                'Configure proxy'
+              )}
+              <ChevronDown
+                className={cn('size-3.5 transition-transform', proxyConfigExpanded && 'rotate-180')}
               />
-              {httpProxyUrlError ? (
-                <p className="text-xs text-destructive">{httpProxyUrlError}</p>
-              ) : (
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent forceMount hidden={!proxyConfigExpanded}>
+            <div className="mt-2 space-y-4 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
+              <div className="space-y-2">
+                <Label htmlFor="settings-http-proxy-url">
+                  {translate(
+                    'auto.components.settings.AdvancedNetworkSettingsSection.f00daf6324',
+                    'HTTP Proxy'
+                  )}
+                </Label>
+                <Input
+                  id="settings-http-proxy-url"
+                  value={httpProxyUrlDraft}
+                  onChange={(e) => {
+                    updateHttpProxyUrlDraft(e.target.value)
+                  }}
+                  onBlur={commitHttpProxyUrl}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  placeholder={translate(
+                    'auto.components.settings.AdvancedNetworkSettingsSection.476f302aca',
+                    'http://proxy.example.com:8080'
+                  )}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={httpProxyUrlError ? true : undefined}
+                  className="font-mono text-xs"
+                />
+                {httpProxyUrlError ? (
+                  <p className="text-xs text-destructive">{httpProxyUrlError}</p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    {translate(
+                      'auto.components.settings.AdvancedNetworkSettingsSection.0adfce9fa7',
+                      'Supports http, https, socks, socks4, and socks5 URLs.'
+                    )}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="settings-http-proxy-bypass-rules">
+                  {translate(
+                    'auto.components.settings.AdvancedNetworkSettingsSection.f6d76cc8f4',
+                    'Proxy Bypass Rules'
+                  )}
+                </Label>
+                <Textarea
+                  id="settings-http-proxy-bypass-rules"
+                  value={httpProxyBypassRulesDraft}
+                  onChange={(e) => updateHttpProxyBypassRulesDraft(e.target.value)}
+                  onBlur={commitHttpProxyBypassRules}
+                  placeholder={translate(
+                    'auto.components.settings.AdvancedNetworkSettingsSection.3e431564b5',
+                    'localhost, 127.0.0.1, *.internal'
+                  )}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  spellCheck={false}
+                  rows={3}
+                  className="font-mono text-xs"
+                />
                 <p className="text-xs text-muted-foreground">
                   {translate(
-                    'auto.components.settings.AdvancedNetworkSettingsSection.0adfce9fa7',
-                    'Supports http, https, socks, socks4, and socks5 URLs.'
+                    'auto.components.settings.AdvancedNetworkSettingsSection.33ee3ca3af',
+                    'Optional. Separate hosts with commas, semicolons, or new lines.'
                   )}
                 </p>
-              )}
-            </div>
+              </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="settings-http-proxy-bypass-rules">
-                {translate(
-                  'auto.components.settings.AdvancedNetworkSettingsSection.f6d76cc8f4',
-                  'Proxy Bypass Rules'
-                )}
-              </Label>
-              <Textarea
-                id="settings-http-proxy-bypass-rules"
-                value={httpProxyBypassRulesDraft}
-                onChange={(e) => updateHttpProxyBypassRulesDraft(e.target.value)}
-                onBlur={commitHttpProxyBypassRules}
-                placeholder={translate(
-                  'auto.components.settings.AdvancedNetworkSettingsSection.3e431564b5',
-                  'localhost, 127.0.0.1, *.internal'
-                )}
-                autoCapitalize="none"
-                autoCorrect="off"
-                autoComplete="off"
-                spellCheck={false}
-                rows={3}
-                className="font-mono text-xs"
+              <NodeDistMirrorSettingField
+                value={settings.nodeDistMirrorUrl}
+                onCommit={(nodeDistMirrorUrl) => updateSettings({ nodeDistMirrorUrl })}
               />
-              <p className="text-xs text-muted-foreground">
-                {translate(
-                  'auto.components.settings.AdvancedNetworkSettingsSection.33ee3ca3af',
-                  'Optional. Separate hosts with commas, semicolons, or new lines.'
-                )}
-              </p>
             </div>
-
-            <NodeDistMirrorSettingField
-              value={settings.nodeDistMirrorUrl}
-              onCommit={(nodeDistMirrorUrl) => updateSettings({ nodeDistMirrorUrl })}
-            />
-          </div>
-        </CollapsibleContent>
-      </Collapsible>
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
     </SearchableSetting>
   )
 }

@@ -163,6 +163,10 @@ vi.mock('../onboarding', () => ({
   registerOnboardingHandlers: registerOnboardingHandlersMock
 }))
 
+vi.mock('../quirky-uninstall', () => ({
+  registerQuirkyUninstallHandlers: vi.fn()
+}))
+
 vi.mock('../dashboard-popout', () => ({
   registerDashboardPopoutHandlers: registerDashboardPopoutHandlersMock
 }))

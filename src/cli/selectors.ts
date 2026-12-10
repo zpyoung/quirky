@@ -7,14 +7,19 @@ import {
 import { parseWslUncPath } from '../shared/wsl-paths'
 import type { RuntimeClient } from './runtime-client'
 import { RuntimeClientError } from './runtime/types'
-import { getOptionalStringFlag, getRequiredStringFlag } from './flags'
+import { isLaunchedByAnotherRuntime } from './runtime/runtime-source-fence'
+import { assertLocalCwdWorktreeSelector } from './local-environment-selector'
+import { getOptionalStringFlag, getPresentStringFlag, getRequiredStringFlag } from './flags'
 import { resolveCopiedTerminalReference } from './copied-tab-reference'
 import {
   getCallerExecutionHostId,
   resolveCallerPaneWorktreeSelector,
+  selectCallerTerminalWorkspace,
   selectEnclosingWorktreeSelectionOnHost,
   type HostScopedWorktreeSelection
 } from './caller-host-worktree-selection'
+
+export { assertLocalCwdWorktreeSelector }
 
 export type ComputerCliTarget = {
   session?: string
@@ -86,18 +91,6 @@ export async function normalizeWorktreeSelectorForCaller(
   )
 }
 
-export function assertLocalCwdWorktreeSelector(selector: string, client: RuntimeClient): void {
-  if (!client.isRemote) {
-    return
-  }
-  // Why: a paired CLI's cwd belongs to the client machine, not the runtime
-  // server, so cwd-derived worktree selectors are only valid locally.
-  throw new RuntimeClientError(
-    'invalid_argument',
-    `${selector} is a local cwd shortcut and cannot be resolved against a remote runtime. Pass an explicit server-side worktree selector such as identity:<identity>, id:<repo-id>::<path>, name:<displayName>, branch:<branch>, issue:<number>, or path:<absolute-server-path>.`
-  )
-}
-
 export async function resolveCurrentWorktreeSelector(
   cwd: string,
   client: RuntimeClient
@@ -123,7 +116,7 @@ export async function resolveCurrentWorktreeSelection(
     worktrees.result.worktrees,
     cwd,
     getCallerExecutionHostId(),
-    createContext
+    createContext ?? { inferRepo: false, callerWorktreeId: process.env.QUIRKY_WORKTREE_ID }
   )
   if (!selection) {
     throw new RuntimeClientError(
@@ -186,13 +179,22 @@ export async function getBrowserWorktreeSelector(
   if (client.isRemote) {
     return undefined
   }
-  // Default: auto-resolve from cwd
-  try {
-    return await resolveCurrentWorktreeSelector(cwd, client)
-  } catch {
-    // Not inside a managed worktree — no filter
+  const catalog = await client
+    .call<RuntimeWorktreeListResult>('worktree.list', { limit: 10_000 })
+    .then((response) => response.result.worktrees)
+    .catch(() => undefined)
+  if (!catalog) {
     return undefined
   }
+  const hostId = getCallerExecutionHostId()
+  const enclosing = selectEnclosingWorktreeSelectionOnHost(catalog, cwd, hostId, {
+    inferRepo: false,
+    callerWorktreeId: process.env.QUIRKY_WORKTREE_ID
+  })
+  if (enclosing || isLaunchedByAnotherRuntime(process.env, client.userDataPath)) {
+    return enclosing?.selector
+  }
+  return selectCallerTerminalWorkspace(catalog, hostId)
 }
 
 // Why: mirrors browser's implicit active-tab targeting. When --terminal is
@@ -204,7 +206,7 @@ export async function getTerminalHandle(
   client: RuntimeClient,
   options: { requireUnambiguous?: boolean } = {}
 ): Promise<string> {
-  const explicit = getOptionalStringFlag(flags, 'terminal')
+  const explicit = getPresentStringFlag(flags, 'terminal')
   if (explicit) {
     return resolveCopiedTerminalReference(client, explicit)
   }

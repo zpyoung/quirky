@@ -17,6 +17,7 @@ import { SCROLLBACK_PRESETS_ROWS } from './SettingsConstants'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
 import { hasReadyVoiceModel } from './settings-navigation-foundations'
+import { buildSettingsSearchResults } from './settings-search-results'
 
 export function useSettingsNavigationModel(
   model: SettingsStoreModel,
@@ -127,6 +128,10 @@ export function useSettingsNavigationModel(
     () => new Map(navSections.map((section) => [section.id, section] as const)),
     [navSections]
   )
+  const searchCandidates = useMemo(
+    () => buildSettingsSearchResults(navSections, () => undefined),
+    [navSections]
+  )
   const getSectionSearchEntries = (sectionId: string) => {
     const section = navSectionById.get(sectionId)
     return section ? getSettingsSectionSearchEntries(section) : []
@@ -201,7 +206,9 @@ export function useSettingsNavigationModel(
     applyTheme,
     displayedGitUsername,
     navSections,
+    navSectionById,
     getSectionSearchEntries,
+    searchCandidates,
     visibleNavSections,
     visibleSectionIds,
     projectByRepoId,

@@ -54,4 +54,16 @@ describe('buildFontFamily', () => {
       '"Quirky Nerd Font Symbols", "SF Mono", "Menlo", "Monaco", "Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Liberation Mono", "Symbols Nerd Font Mono", "MesloLGS Nerd Font", "JetBrainsMono Nerd Font", "Hack Nerd Font", monospace'
     )
   })
+
+  it('quotes each listed family and suppresses only exact fallbacks, case-insensitively', () => {
+    const result = buildFontFamily(`"My SF Mono Custom", 'consolas',, monospace`)
+    const fallbacks = FULL_FALLBACK.replace('"Consolas", ', '').replace(', monospace', '')
+    expect(result).toBe(`"My SF Mono Custom", "consolas", monospace, ${fallbacks}`)
+  })
+
+  it('strips stray edge quotes from each listed family', () => {
+    expect(buildFontFamily(`D2Coding", "Cascadia Mono`)).toBe(
+      `"D2Coding", "Cascadia Mono", ${FULL_FALLBACK.replace('"Cascadia Mono", ', '')}`
+    )
+  })
 })
