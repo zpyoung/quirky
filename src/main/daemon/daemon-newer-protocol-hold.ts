@@ -4,6 +4,7 @@ import { coldRestorePayloadFromInfo } from './cold-restore-payload-cache'
 import { endpointIsProvenDead, probeSocketConnect } from './daemon-endpoint-probe'
 import type { ProcessLivenessVerdict } from './daemon-incarnation-evidence-types'
 import { getDaemonHistoryDir, getDaemonRuntimeDir } from './daemon-launch-paths'
+import { stopNewerDaemonWithoutRelayReaders } from './daemon-newer-relay-custody'
 import { parseDaemonPidFile } from './daemon-pid-file-parse'
 import { inspectDaemonProcessIdentity } from './daemon-pid-identity'
 import { hasErrorCode } from './daemon-process-inspection'
@@ -115,26 +116,25 @@ async function stopNewerProtocolDaemon(
   )
 }
 
-/**
- * Stops every held newer daemon by signal only: this build cannot speak its protocol. Held
- * terminals are released only when every one is confirmed exited.
- */
+/** Held terminals are released only after their daemon exits; one carrying chats is left alone. */
 export function reopenNewerDaemonTerminals(
   runtimeDir = getDaemonRuntimeDir()
 ): Promise<NewerDaemonReopenResult> {
   reopenInFlight ??= (async () => {
-    try {
-      const remaining: number[] = []
-      for (const protocolVersion of heldProtocols) {
-        if (!(await stopNewerProtocolDaemon(runtimeDir, protocolVersion))) {
-          remaining.push(protocolVersion)
-        }
+    const remaining: number[] = []
+    for (const protocolVersion of heldProtocols) {
+      if (
+        !(await stopNewerDaemonWithoutRelayReaders(runtimeDir, protocolVersion, () =>
+          stopNewerProtocolDaemon(runtimeDir, protocolVersion)
+        ))
+      ) {
+        remaining.push(protocolVersion)
       }
-      heldProtocols = remaining
-      return { reopened: remaining.length === 0 }
-    } finally {
-      reopenInFlight = null
     }
-  })()
+    heldProtocols = remaining
+    return { reopened: remaining.length === 0 }
+  })().finally(() => {
+    reopenInFlight = null
+  })
   return reopenInFlight
 }

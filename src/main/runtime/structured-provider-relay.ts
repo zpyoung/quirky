@@ -33,14 +33,20 @@ function relayChatKey(sessionId: string, spawnToken: string): string {
   return `${sessionId}:${spawnToken}`
 }
 
-async function connectKnownRelayDaemon(protocolVersion: number, clientId?: string) {
-  return connectProviderRelayChannel(protocolVersion, clientId).catch(async (error: unknown) => {
-    const socketPath = getDaemonSocketPath(getDaemonRuntimeDir(), protocolVersion)
-    if (endpointIsProvenDead(await probeSocketConnect(socketPath))) {
-      return null
+async function connectKnownRelayDaemon(
+  route: { protocolVersion: number; daemonInstance: string },
+  clientId?: string
+) {
+  const { protocolVersion, daemonInstance } = route
+  return connectProviderRelayChannel(protocolVersion, clientId, daemonInstance).catch(
+    async (error: unknown) => {
+      const socketPath = getDaemonSocketPath(getDaemonRuntimeDir(), protocolVersion)
+      if (endpointIsProvenDead(await probeSocketConnect(socketPath))) {
+        return null
+      }
+      throw error
     }
-    throw error
-  })
+  )
 }
 
 async function listedOwner(
@@ -88,7 +94,7 @@ export async function probeStructuredProviderRelay(
   if (!process?.relay || !desktopOwnsChatRelays()) {
     return null
   }
-  const channel = await connectKnownRelayDaemon(process.relay.protocolVersion)
+  const channel = await connectKnownRelayDaemon(process.relay)
   if (!channel) {
     return lostRelayOwner(process.pid)
   }
@@ -129,11 +135,13 @@ export function openStructuredProviderRelay(
       if (lease?.runtimeFence !== input.fence || owner.spawnToken !== input.spawnToken) {
         throw new AgentSessionRelayAdoptionError('Provider relay reservation moved before attach')
       }
-      const channel = await connectProviderRelayChannel(owner.relay.protocolVersion).catch(
-        (error: unknown) => {
-          throw new AgentSessionRelayAdoptionError(error)
-        }
-      )
+      const channel = await connectProviderRelayChannel(
+        owner.relay.protocolVersion,
+        undefined,
+        owner.relay.daemonInstance
+      ).catch((error: unknown) => {
+        throw new AgentSessionRelayAdoptionError(error)
+      })
       if (!channel) {
         throw new AgentSessionRelayAdoptionError('Provider relay is unavailable for adoption')
       }
@@ -141,6 +149,12 @@ export function openStructuredProviderRelay(
         const row = await listedOwner(channel, sessionId, owner)
         if (!row) {
           throw new Error('Provider relay no longer matches the recorded owner')
+        }
+        if (
+          row.requires !== undefined &&
+          (!Array.isArray(row.requires) || row.requires.length > 0)
+        ) {
+          throw new Error('This kept chat needs a newer version of Quirky')
         }
         return {
           channel,
@@ -248,11 +262,10 @@ export async function probeIncompleteProviderRelay(
   }
   // Replacing an unconfirmed launch's control connection fences its old requests before census.
   const channel = await connectKnownRelayDaemon(
-    route.protocolVersion,
+    route,
     stop ? lease.pendingRelay?.clientId : undefined
   )
-  if (!channel || channel.daemonInstance !== route.daemonInstance) {
-    channel?.disconnect()
+  if (!channel) {
     return null
   }
   const unknown: AgentSessionOwnerProbe = {

@@ -130,6 +130,8 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  /** Extra app-side capabilities a newer relay needs before it can be adopted. */
+  requires?: readonly string[]
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */
