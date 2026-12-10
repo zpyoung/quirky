@@ -14,12 +14,16 @@ function sortedUnique(paths: string[]): string[] {
   return [...new Set(paths)].sort()
 }
 
-async function succeeds(cwd: string, args: string[]): Promise<boolean> {
+/** `rev-parse --verify --quiet` exits 1 for a missing ref; any other failure is a real error. */
+async function refExists(cwd: string, ref: string): Promise<boolean> {
   try {
-    await git(cwd, args)
+    await git(cwd, ['rev-parse', '--verify', '--quiet', ref])
     return true
-  } catch {
-    return false
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 1) {
+      return false
+    }
+    throw error
   }
 }
 
@@ -89,7 +93,9 @@ export async function headOf(repoPath: string): Promise<string> {
 }
 
 /**
- * Merges `branch` with a merge commit. A conflict is aborted so the tree is left as it was.
+ * Merges `branch` with a merge commit. Any failed merge is aborted so the tree is left as it was.
+ * Only unmerged paths count as a conflict; other failures (for example a commit that cannot be
+ * signed) are rethrown.
  */
 export async function mergeNoFf(
   repoPath: string,
@@ -98,10 +104,15 @@ export async function mergeNoFf(
   try {
     await git(repoPath, ['merge', '--no-ff', '--no-edit', '--no-verify', branch])
   } catch (error) {
-    // only an in-progress merge is a conflict; any other failure is unexpected
-    if (await succeeds(repoPath, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])) {
+    if (await refExists(repoPath, 'MERGE_HEAD')) {
+      // a merge can also stop after a clean merge when only creating its commit fails
+      const unmerged = splitNul(
+        await git(repoPath, ['diff', '--name-only', '-z', '--diff-filter=U'])
+      )
       await git(repoPath, ['merge', '--abort'])
-      return { error: 'conflict' }
+      if (unmerged.length > 0) {
+        return { error: 'conflict' }
+      }
     }
     throw error
   }
@@ -138,10 +149,7 @@ export async function removeTaskWorktree(
     }
     await git(repoPath, ['worktree', 'prune'])
   }
-  if (
-    branch !== null &&
-    (await succeeds(repoPath, ['rev-parse', '-q', '--verify', `refs/heads/${branch}`]))
-  ) {
+  if (branch !== null && (await refExists(repoPath, `refs/heads/${branch}`))) {
     await git(repoPath, ['branch', '-D', branch])
   }
 }

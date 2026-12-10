@@ -203,6 +203,24 @@ describe('mergeNoFf', () => {
     expect(git(repo, ['status', '--porcelain'])).toBe('')
     expect(await headOf(repo)).toBe(headBefore)
   })
+
+  it('rethrows and aborts when only creating the merge commit fails', async () => {
+    const path = await newTask('commit-fails')
+    writeFileSync(join(path, 'task.txt'), 'task\n')
+    const tree = await auditedTreeHash(path, join(root, 'scratch-index'))
+    await commitAudited(path, 'task work', tree)
+    writeFileSync(join(repo, 'main-only.txt'), 'main\n')
+    commitAll(repo, 'main moves')
+    const headBefore = await headOf(repo)
+    git(repo, ['config', 'commit.gpgsign', 'true'])
+    git(repo, ['config', 'gpg.program', 'false'])
+
+    await expect(mergeNoFf(repo, 'task/commit-fails')).rejects.toThrow()
+
+    expect(git(repo, ['status', '--porcelain'])).toBe('')
+    expect(existsSync(join(repo, '.git', 'MERGE_HEAD'))).toBe(false)
+    expect(await headOf(repo)).toBe(headBefore)
+  })
 })
 
 describe('changedBetween', () => {
@@ -253,6 +271,18 @@ describe('removeTaskWorktree', () => {
 
     expect(git(repo, ['worktree', 'list', '--porcelain'])).not.toContain('vanished')
     expect(git(repo, ['branch', '--list', 'task/vanished'])).toBe('')
+  })
+})
+
+describe('removeTaskWorktree with an absent branch', () => {
+  it('tolerates a branch that does not exist', async () => {
+    const path = await newTask('no-branch')
+    git(repo, ['worktree', 'remove', '--force', path])
+    git(repo, ['branch', '-D', 'task/no-branch'])
+
+    await removeTaskWorktree(repo, path, 'task/no-branch')
+
+    expect(git(repo, ['branch', '--list', 'task/no-branch'])).toBe('')
   })
 })
 
