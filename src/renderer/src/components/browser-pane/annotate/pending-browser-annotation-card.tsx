@@ -16,19 +16,27 @@ import {
   BROWSER_ANNOTATION_INTENT_OPTIONS,
   type BrowserOverlayAnchor
 } from '../describe-page/browser-annotation-geometry'
+import { useBrowserAnnotationImages } from './use-browser-annotation-images'
+import { BrowserAnnotationImageStrip } from './browser-annotation-image-strip'
 
 export function PendingBrowserAnnotationCard({
   payload,
+  worktreeId,
+  draftComment,
+  onCommentChange,
   resolveAnchor,
   portalContainer,
   onAdd,
   onCancel
 }: {
   payload: BrowserGrabPayload
+  draftComment?: string
+  onCommentChange?: (comment: string) => void
+  worktreeId: string
   /** Anchor for a card of the given measured height; null until the card has rendered once. */
   resolveAnchor: (cardHeight: number | null) => BrowserOverlayAnchor
   portalContainer: HTMLElement | null
-  onAdd: (comment: string, intent: BrowserAnnotationIntent) => void
+  onAdd: (comment: string, intent: BrowserAnnotationIntent, imagePaths: string[]) => void
   onCancel: () => void
 }): React.JSX.Element {
   const [card, setCard] = useState<HTMLDivElement | null>(null)
@@ -43,9 +51,12 @@ export function PendingBrowserAnnotationCard({
     return () => observer.disconnect()
   }, [card])
   const anchor = resolveAnchor(cardHeight)
-  const [comment, setComment] = useState('')
+  const [comment, setComment] = useState(draftComment ?? '')
   const [intent, setIntent] = useState<BrowserAnnotationIntent>('change')
+  const { images, imagePaths, saving, handlePaste, removeImage } =
+    useBrowserAnnotationImages(worktreeId)
   const trimmed = comment.trim()
+  const canAdd = Boolean(trimmed) && !saving
   const submitModifierLabel = getScreenSubmitModifierLabel()
 
   return (
@@ -71,7 +82,15 @@ export function PendingBrowserAnnotationCard({
         collisionBoundary={portalContainer ?? undefined}
         collisionPadding={12}
         portalContainer={portalContainer}
-        className="z-40 w-[22rem] max-w-[calc(var(--radix-popover-content-available-width)-1rem)] p-3 shadow-[0_10px_24px_rgba(0,0,0,0.18)]"
+        className="z-40 w-[22rem] max-w-[calc(var(--radix-popover-content-available-width)-1rem)] p-3 shadow-floating"
+        onInteractOutside={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest('[data-browser-annotate-palette]')
+          ) {
+            event.preventDefault()
+          }
+        }}
         aria-label={translate(
           'auto.components.browser.pane.BrowserPane.b472c5fe03',
           'Add browser annotation'
@@ -98,7 +117,11 @@ export function PendingBrowserAnnotationCard({
         <ImeTextarea
           id="browser-annotation-comment"
           value={comment}
-          onChange={(event) => setComment(event.target.value)}
+          onChange={(event) => {
+            setComment(event.target.value)
+            onCommentChange?.(event.target.value)
+          }}
+          onPaste={handlePaste}
           placeholder={translate(
             'auto.components.browser.pane.BrowserPane.532bac48c5',
             'Describe what the agent should change here...'
@@ -116,12 +139,13 @@ export function PendingBrowserAnnotationCard({
             if (isScreenSubmitShortcut(event)) {
               event.preventDefault()
               event.stopPropagation()
-              if (trimmed) {
-                onAdd(trimmed, intent)
+              if (canAdd) {
+                onAdd(trimmed, intent, imagePaths)
               }
             }
           }}
         />
+        <BrowserAnnotationImageStrip images={images} onRemove={removeImage} />
         <ToggleGroup
           type="single"
           size="sm"
@@ -160,8 +184,8 @@ export function PendingBrowserAnnotationCard({
           <Button
             size="sm"
             className="h-8 gap-1.5"
-            disabled={!trimmed}
-            onClick={() => onAdd(trimmed, intent)}
+            disabled={!canAdd}
+            onClick={() => onAdd(trimmed, intent, imagePaths)}
           >
             <MessageSquarePlus className="size-3.5" />
             {translate('auto.components.browser.pane.BrowserPane.90d021f2ad', 'Add')}

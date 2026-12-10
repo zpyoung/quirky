@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   guestSetWindowOpenHandlerMock: vi.fn(),
   guestOpenDevToolsMock: vi.fn(),
   webContentsFromIdMock: vi.fn(),
+  webFrameMainFromIdMock: vi.fn(),
   screenGetCursorScreenPointMock: vi.fn(() => ({ x: 0, y: 0 })),
   openPopupWithOriginBarMock: vi.fn(),
   processUserAgentMode: 'clean',
@@ -24,13 +25,15 @@ vi.mock('electron', () => ({
   shell: { openExternal: mocks.shellOpenExternalMock },
   Menu: { buildFromTemplate: mocks.menuBuildFromTemplateMock },
   screen: { getCursorScreenPoint: mocks.screenGetCursorScreenPointMock },
-  webContents: { fromId: mocks.webContentsFromIdMock }
+  webContents: { fromId: mocks.webContentsFromIdMock },
+  webFrameMain: { fromId: mocks.webFrameMainFromIdMock }
 }))
 vi.mock('./popup-origin-bar-window', () => ({
   openPopupWithOriginBar: mocks.openPopupWithOriginBarMock
 }))
 vi.mock('./browser-process-user-agent', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
+  isBrowserProcessUserAgentInitialized: () => true,
   getBrowserProcessUserAgentIdentity: () => ({
     mode: mocks.processUserAgentMode,
     userAgent: mocks.processUserAgent,
@@ -38,7 +41,9 @@ vi.mock('./browser-process-user-agent', async (importOriginal) => ({
   })
 }))
 
+import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../../shared/browser-subframe-unload'
 import { browserManager } from './browser-manager'
+import { installBrowserSessionUserAgentPolicy } from './browser-session-ua'
 import { googleAuthUserAgent } from './browser-site-user-agent'
 import { resetBrowserManagerMocks, resetBrowserManagerState } from './browser-manager-test-harness'
 import {
@@ -222,6 +227,79 @@ describe('tab identity ownership', () => {
         expect(observed.requestIdentity).toEqual({ kind: 'process', userAgent: processUserAgent })
       }
     )
+  })
+
+  it('only intercepts an ordinary Native tab while its viewport emulates a phone', async () => {
+    mocks.processUserAgentMode = 'native'
+    mocks.processUserAgent = GUEST_ELECTRON_UA
+    const opened = openTab(ORDINARY_URL)
+    const onBeforeSendHeaders = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy reads only the webRequest listener on the existing guest session.
+    const session = opened.handle.guest.session as Electron.Session
+    Object.assign(session, { webRequest: { onBeforeSendHeaders } })
+    const dispose = installBrowserSessionUserAgentPolicy(session)
+    try {
+      expect(onBeforeSendHeaders).not.toHaveBeenCalled()
+      await browserManager.setViewportOverride(opened.tab, PRESETS.mobile)
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(expect.any(Object), expect.any(Function))
+      await browserManager.setViewportOverride(opened.tab, PRESETS.desktop)
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(null)
+
+      await browserManager.setViewportOverride(opened.tab, PRESETS.mobile)
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(expect.any(Object), expect.any(Function))
+      debuggerDetachHandler(opened.handle)()
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(null)
+    } finally {
+      dispose()
+    }
+  })
+
+  it('keeps the header policy until the last live site iframe is gone', () => {
+    vi.useFakeTimers()
+    mocks.processUserAgentMode = 'native'
+    mocks.processUserAgent = GUEST_ELECTRON_UA
+    const { handle } = openTab(ORDINARY_URL)
+    const onBeforeSendHeaders = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy reads only the webRequest listener on this stub.
+    const session = handle.guest.session as Electron.Session
+    Object.assign(session, { webRequest: { onBeforeSendHeaders } })
+    const dispose = installBrowserSessionUserAgentPolicy(session)
+    try {
+      const first = { frameTreeNodeId: 1, detached: false, isDestroyed: () => false }
+      const second = { frameTreeNodeId: 2, detached: false, isDestroyed: () => false }
+      const start = mocks.guestOnMock.mock.calls.find(
+        ([event]) => event === 'did-start-navigation'
+      )?.[1]
+      const listeners = mocks.guestOnMock.mock.calls.filter(([event]) => event === 'ipc-message')
+      start({ frame: first }, 'https://teams.microsoft.com/', false, false)
+      start({ frame: second }, 'https://www.chase.com/', false, false)
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(expect.any(Object), expect.any(Function))
+      vi.runAllTimers()
+
+      first.detached = true
+      for (const [, listener] of listeners) {
+        listener(
+          { sender: handle.guest, senderFrame: null },
+          BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL
+        )
+      }
+      vi.runAllTimers()
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(expect.any(Object), expect.any(Function))
+
+      mocks.webFrameMainFromIdMock.mockReturnValueOnce({
+        ...second,
+        origin: 'https://example.com',
+        url: ORDINARY_URL
+      })
+      const commit = mocks.guestOnMock.mock.calls.find(
+        ([event]) => event === 'did-frame-navigate'
+      )?.[1]
+      commit({}, ORDINARY_URL, 200, 'OK', false, 1, 2)
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(null)
+    } finally {
+      dispose()
+      vi.useRealTimers()
+    }
   })
 
   it('keeps the Electron and app tokens off a clean-mode tab outside Google sign-in under any preset', async () => {

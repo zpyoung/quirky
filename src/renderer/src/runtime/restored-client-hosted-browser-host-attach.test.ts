@@ -14,7 +14,7 @@ const prepareBrowserClientHostPlacement = vi.fn(
 )
 
 function handles(
-  entries: Record<string, { environmentId: string; clientHosted?: true }>
+  entries: Record<string, { environmentId: string; clientHosted?: true; placedOnThisDevice?: true }>
 ): Parameters<typeof ensureBrowserClientHostsForRestoredPages>[0] {
   return {
     remoteBrowserPageHandlesByPageId: Object.fromEntries(
@@ -24,7 +24,8 @@ function handles(
           environmentId: entry.environmentId,
           remotePageId: `remote-${pageId}`,
           restoredFromSession: true as const,
-          ...(entry.clientHosted ? { restoredClientHosted: true as const } : {})
+          ...(entry.clientHosted ? { restoredClientHosted: true as const } : {}),
+          ...(entry.placedOnThisDevice ? { placedOnThisDevice: true as const } : {})
         }
       ])
     )
@@ -69,6 +70,24 @@ describe('ensureBrowserClientHostsForRestoredPages', () => {
     )
 
     expect(preparedEnvironmentIds().sort()).toEqual(['env-1', 'env-2'])
+  })
+
+  it('forces desktop placement only for the environment of a restored page moved here', async () => {
+    await ensureBrowserClientHostsForRestoredPages(
+      handles({
+        'page-1': { environmentId: 'env-1', clientHosted: true, placedOnThisDevice: true },
+        'page-2': { environmentId: 'env-2', clientHosted: true }
+      })
+    )
+
+    expect(prepareBrowserClientHostPlacement).toHaveBeenCalledWith({
+      selector: 'env-1',
+      preference: 'client'
+    })
+    expect(prepareBrowserClientHostPlacement).toHaveBeenCalledWith({
+      selector: 'env-2',
+      preference: 'auto'
+    })
   })
 
   // Why: a server-hosted page is the runtime's to run; starting a host for it would claim hosting

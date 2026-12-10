@@ -16,9 +16,16 @@ import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowli
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 import { parseExecutionHostId } from '../../../shared/execution-host'
 import { recordChatProviderIdentity } from '../device-registry-chat-provider-identity'
+import { errorResponse, successResponse } from '../rpc/errors'
+import {
+  RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
+  RUNTIME_RPC_REPLY_STAGED_CODE,
+  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
+  RuntimeRpcReadStagedReplyParamsSchema
+} from '../../../shared/runtime-rpc-staged-reply'
 
 export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
-  private readonly stagedReplies = new RuntimeRpcStagedReplies(() => this.runtime.getRuntimeId())
+  protected readonly stagedReplies = new RuntimeRpcStagedReplies()
 
   // Why: a phone names a server's workspace with `executionHost`; this desktop reaches only itself and
   // its SSH targets, so any other target is an error, never a silent local run.
@@ -105,9 +112,6 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       return
     }
     const principal = devicePrincipalOf(device)
-    if (this.stagedReplies.answerRead(request, device.deviceId, reply)) {
-      return
-    }
     // Why: the dispatcher enforces this scope's permissions; it never trusts a request field.
     const callerScope = callerScopeOf(device)
 
@@ -122,6 +126,27 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
     // Why: bind the device to this socket so ws.on('close') knows which client disconnected.
     if (wsTransport && ws) {
       wsTransport.setClientId(ws, principal.deviceId)
+    }
+
+    const canStage =
+      principal.scope === 'runtime' &&
+      authenticatedSocket?.clientCapabilities.includes(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
+    if (request.method === RUNTIME_RPC_READ_STAGED_REPLY_METHOD) {
+      const params = RuntimeRpcReadStagedReplyParamsSchema.safeParse(request.params)
+      const text =
+        canStage && !this.stopping && params.success
+          ? this.stagedReplies.read(principal, params.data)
+          : null
+      const response =
+        text === null
+          ? this.buildError(
+              request.id,
+              'not_found',
+              'That staged reply is gone. Run the command again.'
+            )
+          : successResponse(request.id, { runtimeId: this.runtime.getRuntimeId() }, { text })
+      reply(JSON.stringify(response))
+      return
     }
 
     // Why: a call parked on an approval prompt holds its socket as long as a long-poll, so it spends the same capacity.
@@ -139,12 +164,23 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
       request.id,
       reply,
       (id, code, message) => this.buildError(id, code, message),
-      this.stagedReplies.stagerFor(
-        authenticatedSocket?.clientCapabilities,
-        request.id,
-        device.deviceId,
-        abortRegistration?.signal
-      )
+      canStage
+        ? (response, bytes) => {
+            const handle =
+              this.stopping || abortRegistration?.signal.aborted
+                ? null
+                : this.stagedReplies.stage(principal, response, bytes)
+            return handle
+              ? errorResponse(
+                  request.id,
+                  { runtimeId: this.runtime.getRuntimeId() },
+                  RUNTIME_RPC_REPLY_STAGED_CODE,
+                  `Read this reply in parts with ${RUNTIME_RPC_READ_STAGED_REPLY_METHOD}.`,
+                  handle
+                )
+              : null
+          }
+        : undefined
     )
     const replyForRequest =
       request.method === 'status.get'

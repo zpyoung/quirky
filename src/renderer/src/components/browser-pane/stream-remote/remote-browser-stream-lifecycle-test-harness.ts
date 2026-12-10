@@ -3,6 +3,10 @@ import { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
 import type { RemoteBrowserPageHandle, RemoteBrowserRpcCall } from './remote-browser-page-session'
 import type { RemoteBrowserScreencastSubscribe } from './remote-browser-screencast-subscription'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
+import type {
+  BrowserJavaScriptDialogAnswer,
+  BrowserJavaScriptDialogPrompt
+} from '../../../../../shared/browser-javascript-dialog'
 import {
   canReconnectRemoteBrowserStream,
   isRemoteBrowserStreamBusy,
@@ -40,6 +44,8 @@ export type FakeScreencastStream = {
   emitResponseFailure: (code: string, message: string) => void
   emitTransportError: (code: string, message: string) => void
   emitClose: () => void
+  emitDialog: (dialogType: string, message: string) => void
+  emitDialogClosed: () => void
 }
 
 export function rpcError(code: string, message: string): Error {
@@ -59,6 +65,12 @@ export function createHarness() {
   const closedPages: (string | null)[] = []
   const streams: FakeScreencastStream[] = []
   const rpcLog: string[] = []
+  const dialogAsks: {
+    dialog: BrowserJavaScriptDialogPrompt
+    signal: AbortSignal
+    answer: (answer: BrowserJavaScriptDialogAnswer | null) => void
+  }[] = []
+  const rpcParams = new Map<string, unknown>()
 
   let capabilities: string[] = ['browser.screencast.v1']
   let storedHandle: RemoteBrowserPageHandle | null = null
@@ -72,8 +84,9 @@ export function createHarness() {
   let subscribeAttempts = 0
   let closeBeforeNextSubscribeRejects = false
 
-  const callRpc = (async (_target: unknown, method: string) => {
+  const callRpc = (async (_target: unknown, method: string, params?: unknown) => {
     rpcLog.push(method)
+    rpcParams.set(method, params)
     if (method === 'status.get') {
       if (statusGate) {
         const gate = statusGate
@@ -148,7 +161,9 @@ export function createHarness() {
           _meta: { runtimeId: 'runtime-1' }
         }),
       emitTransportError: (code, message) => callbacks.onError?.({ code, message }),
-      emitClose: () => callbacks.onClose?.()
+      emitClose: () => callbacks.onClose?.(),
+      emitDialog: (dialogType, message) => respond({ type: 'dialog', dialogType, message }),
+      emitDialogClosed: () => respond({ type: 'dialogClosed' })
     }
     streams.push(stream)
     return {
@@ -189,6 +204,11 @@ export function createHarness() {
     },
     readViewportSize: () => viewportSize,
     syncViewport: async () => {},
+    askJavaScriptDialog: (dialog, signal) => {
+      const { promise, resolve } = Promise.withResolvers<BrowserJavaScriptDialogAnswer | null>()
+      dialogAsks.push({ dialog, signal, answer: resolve })
+      return promise
+    },
     getDeviceScaleFactor: () => 1,
     setStatus: (status) => statusLog.push(status),
     clearFrame: () => {},
@@ -203,6 +223,8 @@ export function createHarness() {
     closedPages,
     streams,
     rpcLog,
+    dialogAsks,
+    rpcParams,
     get subscribeAttempts(): number {
       return subscribeAttempts
     },

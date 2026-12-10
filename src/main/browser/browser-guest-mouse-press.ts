@@ -1,5 +1,6 @@
 import type { ResolveRenderer } from './browser-guest-renderer-target'
 import { isAgentInjectingInput } from './agent-input-injection'
+import { forgetGuestContextMenus } from './browser-guest-context-menu-target'
 
 /**
  * A press in a page is the desktop user's signal for two things the embedder never sees: the
@@ -20,6 +21,7 @@ export function forwardGuestMousePress(
     return true
   }
   if (mouse.type === 'mouseDown') {
+    forgetGuestContextMenus(guest)
     resolveRenderer(browserTabId)?.send('ui:browserPagePointerDown', {
       browserPageId: browserTabId
     })

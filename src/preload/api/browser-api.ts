@@ -1,10 +1,15 @@
 import type {
+  BrowserServerDownloadCopyArgs,
+  BrowserServerDownloadCopyResult
+} from '../../shared/browser-server-download-copy'
+import type {
   BrowserGuestIdleDiscardRequest,
   BrowserGuestVisibilityReport
 } from '../../shared/browser-guest-discard-protection'
 import type { BrowserSessionCookieApi } from './browser-session-cookie-api'
 import type { BrowserDevToolsDockBounds } from '../../shared/browser-devtools-dock'
 import type { BrowserSetAnnotationViewportBridgeArgs } from '../../shared/browser-annotation-viewport-bridge'
+import type { BrowserAgentPresenceApi } from './browser-agent-presence-api'
 import type { ManagedBrowserProfileOwner } from '../../shared/browser-profile-scope'
 import type {
   BrowserPageSiteDisplay,
@@ -25,12 +30,12 @@ import type {
   BrowserWebAuthnAccountResponse
 } from '../../shared/browser-webauthn-account'
 import type {
-  BrowserPagePromptRequest,
+  BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
 } from '../../shared/browser-page-prompt'
 import type {
-  BrowserSitePermission,
+  BrowserSitePermissionKey,
   BrowserSitePermissionDecision,
   BrowserSitePermissionEntry
 } from '../../shared/browser-site-permission'
@@ -42,10 +47,19 @@ import type {
   BrowserCancelGrabArgs,
   BrowserCaptureSelectionScreenshotArgs,
   BrowserCaptureSelectionScreenshotResult,
+  BrowserGrabActionShortcutArgs,
+  BrowserGrabPickedElementPresentArgs,
+  BrowserNavigateGrabArgs,
+  BrowserNavigateGrabResult,
+  BrowserSetGrabLabelAvoidAreaArgs,
   BrowserExtractHoverArgs,
   BrowserExtractHoverResult,
   GrabIntent
 } from '../../shared/browser-grab-types'
+import type {
+  BrowserCaptureCleanPageArgs,
+  BrowserCleanPageCapture
+} from '../../shared/browser-grab-clean-capture'
 import type {
   BrowserContextMenuDismissedEvent,
   BrowserContextMenuRequestedEvent,
@@ -113,9 +127,11 @@ export type BrowserApi = {
   ) => () => void
   onWebAuthnAccountRequestClosed: (callback: (event: { requestId: string }) => void) => () => void
   respondWebAuthnAccount: (response: BrowserWebAuthnAccountResponse) => Promise<boolean>
-  onPagePromptRequest: (callback: (request: BrowserPagePromptRequest) => void) => () => void
+  onPagePromptRequest: (callback: (request: BrowserLocalPagePrompt) => void) => () => void
   onPagePromptClosed: (callback: (event: { requestId: string }) => void) => () => void
   respondPagePrompt: (response: BrowserPagePromptResponse) => Promise<BrowserPagePromptResult>
+  /** Opens a streamed server page's link in an app on this computer; false when none opened it. */
+  openStreamedExternalAppLink: (url: string) => Promise<boolean>
   /** Docks DevTools in the pane unless `detach`; `inspectAt` (the context-menu point, in window coordinates) selects the element there. */
   openDevTools: (args: {
     browserPageId: string
@@ -202,11 +218,6 @@ export type BrowserApi = {
   onCapturePaintHold: (
     callback: (data: { browserPageId: string; held: boolean }) => void
   ) => () => void
-  /** Main asks the pane to keep the user's focus through an agent press; `ready` answers it. */
-  onAgentInputFocusGuard: (
-    callback: (data: { browserPageId: string; token: string; active: boolean }) => void
-  ) => () => void
-  agentInputFocusGuardReady: (token: string, composing: boolean) => void
   onPaneFocus: (
     callback: (data: { worktreeId: string | null; browserPageId: string }) => void
   ) => () => void
@@ -214,6 +225,10 @@ export type BrowserApi = {
     callback: (event: { browserPageId: string; url: string; activate?: boolean }) => void
   ) => () => void
   cancelDownload: (args: { downloadId: string }) => Promise<boolean>
+  copyServerDownload?: (
+    args: BrowserServerDownloadCopyArgs
+  ) => Promise<BrowserServerDownloadCopyResult>
+  cancelServerDownloadCopy?: (args: { copyId: string }) => Promise<boolean>
   setGrabMode: (args: BrowserSetGrabModeArgs) => Promise<BrowserSetGrabModeResult>
   awaitGrabSelection: (args: BrowserAwaitGrabSelectionArgs) => Promise<BrowserGrabResult>
   cancelGrab: (args: BrowserCancelGrabArgs) => Promise<boolean>
@@ -221,10 +236,12 @@ export type BrowserApi = {
     args: BrowserCaptureSelectionScreenshotArgs
   ) => Promise<BrowserCaptureSelectionScreenshotResult>
   extractHoverPayload: (args: BrowserExtractHoverArgs) => Promise<BrowserExtractHoverResult>
+  captureCleanPage?: (args: BrowserCaptureCleanPageArgs) => Promise<BrowserCleanPageCapture | null>
+  navigateGrabSelection?: (args: BrowserNavigateGrabArgs) => Promise<BrowserNavigateGrabResult>
+  setGrabLabelAvoidArea?: (args: BrowserSetGrabLabelAvoidAreaArgs) => Promise<boolean>
+  grabPickedElementPresent?: (args: BrowserGrabPickedElementPresentArgs) => Promise<boolean | null>
   onGrabModeToggle: (callback: (browserPageId: string, intent: GrabIntent) => void) => () => void
-  onGrabActionShortcut: (
-    callback: (args: { browserPageId: string; key: 'c' | 's' }) => void
-  ) => () => void
+  onGrabActionShortcut: (callback: (args: BrowserGrabActionShortcutArgs) => void) => () => void
   /** Escape pressed in a focused page. */
   onGuestEscape: (callback: (args: { browserPageId: string }) => void) => () => void
   sessionListProfiles: () => Promise<BrowserSessionProfile[]>
@@ -270,11 +287,12 @@ export type BrowserApi = {
   sitePermissionsSet: (args: {
     profileId: string
     origin: string
-    permission: BrowserSitePermission
+    permission: BrowserSitePermissionKey
     decision: BrowserSitePermissionDecision | null
   }) => Promise<BrowserSitePermissionEntry[]>
   notifyActiveTabChanged: (args: { browserPageId: string }) => Promise<boolean>
-} & BrowserSessionCookieApi
+} & BrowserAgentPresenceApi &
+  BrowserSessionCookieApi
 
 export type DetectedBrowserProfileInfo = {
   name: string

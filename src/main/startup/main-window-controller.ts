@@ -1,5 +1,7 @@
 import { app, type BrowserWindow } from 'electron'
 import { createMainWindow, loadMainWindow } from '../window/createMainWindow'
+import type { MainWindowOpenOptions } from '../window/main-window-contracts'
+import { argvRequestsBackgroundOpen } from '../../shared/background-open-argv'
 import {
   recordCrashBreadcrumb,
   recordCoalescedCrashBreadcrumb
@@ -28,7 +30,6 @@ import {
   resumeSyntheticTitleSpinnerTimer,
   stopSyntheticTitleSpinnerTimer
 } from './synthetic-title-runtime'
-import type { MainWindowOpenOptions } from '../window/main-window-contracts'
 import { requireMainWindowServices } from './main-window-service-readiness'
 import {
   applyBackgroundActivationPolicy,
@@ -43,6 +44,10 @@ const AGENT_STATE_CRASH_BREADCRUMB_MIN_INTERVAL_MS = 30_000
 
 export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWindow {
   logStartupMilestone('open-main-window-start')
+  // The launch's first window honours the background request `quirky open` put on its argv.
+  const revealInBackground =
+    options.revealInBackground ??
+    (!state.hasOpenedMainWindow && argvRequestsBackgroundOpen(process.argv))
   const { store, keybindings } = requireMainWindowServices({
     store: state.store,
     runtime: state.runtime,
@@ -113,6 +118,7 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
     },
     deferLoad: true,
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
+    revealInBackground,
     title: state.devInstanceIdentity?.name ?? app.name,
     getKeybindings: () => keybindings.getOverrides(),
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
@@ -162,6 +168,7 @@ export function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWind
       recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
   })
   state.mainWindow = window
+  state.hasOpenedMainWindow = true
   const publishResourceVisibility = (): void => {
     if (!window.isDestroyed()) {
       window.webContents.send('memory:resourceWindowVisibility', isResourceWindowVisible(window))

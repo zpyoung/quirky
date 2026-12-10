@@ -13,9 +13,7 @@ vi.mock('electron', () => ({
   webContents: { fromId: vi.fn() }
 }))
 
-// Why: the proxy focuses the guest webContents natively before Input.insertText,
-// which blurs any element a prior DOM.focus targeted. These tests pin the replay
-// that re-applies that focus so text lands in the intended field.
+// Why: reapply element focus after enabling page focus emulation, without taking desktop focus.
 describe('CdpWsProxy DOM.focus replay', () => {
   let mock: MockWebContents
   let proxy: CdpWsProxy
@@ -49,10 +47,11 @@ describe('CdpWsProxy DOM.focus replay', () => {
     expect(focusResponse.id).toBe(14)
     expect(insertResponse.id).toBe(15)
     expect(insertResponse.result).toEqual({})
-    expect(mock.webContents.focus).toHaveBeenCalledTimes(1)
+    expect(mock.webContents.focus).not.toHaveBeenCalled()
     expect(getSendCommandCalls(mock)).toEqual([
       ['Page.enable', {}],
       ['DOM.focus', { backendNodeId: 99 }],
+      ['Emulation.setFocusEmulationEnabled', { enabled: true }],
       ['DOM.focus', { backendNodeId: 99 }],
       ['Input.insertText', { text: 'hello' }]
     ])
@@ -107,11 +106,12 @@ describe('CdpWsProxy DOM.focus replay', () => {
 
     expect(insertResponse.id).toBe(20)
     expect(insertResponse.result).toEqual({})
-    expect(mock.webContents.focus).toHaveBeenCalledTimes(1)
+    expect(mock.webContents.focus).not.toHaveBeenCalled()
     expect(getSendCommandCalls(mock)).toEqual([
       ['Page.enable', {}],
       ['DOM.focus', { backendNodeId: 44 }],
       ['Runtime.callFunctionOn', { functionDeclaration: '() => document.activeElement?.id' }],
+      ['Emulation.setFocusEmulationEnabled', { enabled: true }],
       ['Input.insertText', { text: 'after eval' }]
     ])
     client.close()
@@ -149,10 +149,11 @@ describe('CdpWsProxy DOM.focus replay', () => {
     })
     expect(insertResponse.id).toBe(22)
     expect(insertResponse.result).toEqual({})
-    expect(mock.webContents.focus).toHaveBeenCalledTimes(1)
+    expect(mock.webContents.focus).not.toHaveBeenCalled()
     expect(getSendCommandCalls(mock)).toEqual([
       ['Page.enable', {}],
       ['DOM.focus', { backendNodeId: 55 }],
+      ['Emulation.setFocusEmulationEnabled', { enabled: true }],
       ['Input.insertText', { text: 'fallback' }]
     ])
     client.close()
@@ -190,10 +191,11 @@ describe('CdpWsProxy DOM.focus replay', () => {
       id: 24,
       error: { code: -32000, message: 'Focus target went stale' }
     })
-    expect(mock.webContents.focus).toHaveBeenCalledTimes(1)
+    expect(mock.webContents.focus).not.toHaveBeenCalled()
     expect(getSendCommandCalls(mock)).toEqual([
       ['Page.enable', {}],
       ['DOM.focus', { backendNodeId: 77 }],
+      ['Emulation.setFocusEmulationEnabled', { enabled: true }],
       ['DOM.focus', { backendNodeId: 77 }]
     ])
     client.close()
@@ -238,6 +240,7 @@ describe('CdpWsProxy DOM.focus replay', () => {
     expect(getSendCommandMethods(mock)).toEqual([
       'Page.enable',
       'DOM.focus',
+      'Emulation.setFocusEmulationEnabled',
       'DOM.focus',
       'Input.insertText'
     ])
@@ -261,9 +264,13 @@ describe('CdpWsProxy DOM.focus replay', () => {
 
     expect(insertResponse.id).toBe(29)
     expect(insertResponse.result).toEqual({})
-    // Why: only Input.insertText focuses natively; Page.bringToFront is a no-op.
-    expect(mock.webContents.focus).toHaveBeenCalledTimes(1)
-    expect(getSendCommandMethods(mock)).toEqual(['Page.enable', 'DOM.focus', 'Input.insertText'])
+    expect(mock.webContents.focus).not.toHaveBeenCalled()
+    expect(getSendCommandMethods(mock)).toEqual([
+      'Page.enable',
+      'DOM.focus',
+      'Emulation.setFocusEmulationEnabled',
+      'Input.insertText'
+    ])
     client.close()
   })
 
@@ -288,6 +295,7 @@ describe('CdpWsProxy DOM.focus replay', () => {
       'Page.enable',
       'DOM.focus',
       'Page.captureScreenshot',
+      'Emulation.setFocusEmulationEnabled',
       'Input.insertText'
     ])
     client.close()
@@ -309,7 +317,12 @@ describe('CdpWsProxy DOM.focus replay', () => {
 
     expect(insertResponse.id).toBe(34)
     expect(insertResponse.result).toEqual({})
-    expect(getSendCommandMethods(mock)).toEqual(['Page.enable', 'DOM.focus', 'Input.insertText'])
+    expect(getSendCommandMethods(mock)).toEqual([
+      'Page.enable',
+      'DOM.focus',
+      'Emulation.setFocusEmulationEnabled',
+      'Input.insertText'
+    ])
     second.close()
   })
 

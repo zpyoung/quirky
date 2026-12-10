@@ -1,9 +1,18 @@
+import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/editable-target'
+
 type EditableTargetLike = {
   isContentEditable?: boolean
   closest?: (selector: string) => unknown
 }
 
 export function isEditableKeyboardTarget(target: EventTarget | EditableTargetLike | null): boolean {
+  if (
+    typeof HTMLElement !== 'undefined' &&
+    target instanceof HTMLElement &&
+    target.matches(BROWSER_KEYBOARD_PROXY_SELECTOR)
+  ) {
+    return false
+  }
   const element =
     target && typeof target === 'object' && ('closest' in target || 'isContentEditable' in target)
       ? (target as EditableTargetLike)

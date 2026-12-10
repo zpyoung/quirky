@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   stat: vi.fn(),
   open: vi.fn(),
   link: vi.fn(),
+  rename: vi.fn(),
   rm: vi.fn()
 }))
 vi.mock('electron', () => ({
@@ -38,7 +39,11 @@ function makeSender(id = 1) {
 }
 
 function makeHandle() {
-  return { close: vi.fn(async () => {}), writeFile: vi.fn(async () => {}) }
+  return {
+    close: vi.fn(async () => {}),
+    sync: vi.fn(async () => {}),
+    writeFile: vi.fn(async () => {})
+  }
 }
 
 function invoke(name: string, sender: ReturnType<typeof makeSender>, args: unknown) {
@@ -327,19 +332,26 @@ describe('chunked download renderer ownership', () => {
     expect(handle.close).toHaveBeenCalledOnce()
   })
 
-  it.each(['promotion failed', 'close failed'])('releases ownership after %s', async (failure) => {
-    const sender = makeSender(),
-      handle = makeHandle()
-    if (failure === 'close failed') {
-      handle.close.mockRejectedValueOnce(new Error(failure))
-    } else {
-      mocks.link.mockRejectedValueOnce(new Error(failure))
+  it.each(['sync', 'close', 'promotion'] as const)(
+    'cleans up without saving when %s fails',
+    async (stage) => {
+      const sender = makeSender()
+      const handle = makeHandle()
+      const failure = new Error(`${stage} failed`)
+      if (stage === 'promotion') {
+        mocks.link.mockRejectedValueOnce(failure)
+      } else {
+        handle[stage].mockRejectedValueOnce(failure)
+      }
+      mocks.open.mockResolvedValueOnce(handle)
+      const transferId = await start(sender)
+      await expect(invoke('finishDownloadedFile', sender, { transferId })).rejects.toThrow(failure)
+      if (stage !== 'promotion') {
+        expect(mocks.link).not.toHaveBeenCalled()
+      }
+      expectNoListeners(sender)
+      expect(mocks.rm).toHaveBeenCalledOnce()
+      expect(handle.close).toHaveBeenCalledOnce()
     }
-    mocks.open.mockResolvedValueOnce(handle)
-    const transferId = await start(sender)
-    await expect(invoke('finishDownloadedFile', sender, { transferId })).rejects.toThrow(failure)
-    expectNoListeners(sender)
-    expect(mocks.rm).toHaveBeenCalledOnce()
-    expect(handle.close).toHaveBeenCalledOnce()
-  })
+  )
 })

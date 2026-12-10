@@ -69,16 +69,24 @@ export function registerFilesystemDownloadHandlers(context: FilesystemHandlerCon
       const destinationPath = dialogResult.filePath
       const { existed } = await inspectDownloadDestination(destinationPath)
       const tempPath = createSiblingTransferPath(destinationPath, 'download')
+      let cleanupTemp = true
       try {
-        await writeFile(tempPath, decodeDownloadedFileContent(content, encoding), { flag: 'wx' })
+        try {
+          await writeFile(tempPath, decodeDownloadedFileContent(content, encoding), {
+            flag: 'wx',
+            flush: true
+          })
+        } catch (error) {
+          cleanupTemp = !(error instanceof Error && 'code' in error && error.code === 'EEXIST')
+          throw error
+        }
         await promoteDownloadedFile(tempPath, destinationPath, existed)
+        cleanupTemp = false
         return { canceled: false, destinationPath }
-      } catch (error) {
-        // EEXIST from the exclusive staging create means we never owned that path.
-        if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+      } finally {
+        if (cleanupTemp) {
           await cleanupLocalTransferPath(tempPath)
         }
-        throw error
       }
     }
   )
@@ -125,8 +133,9 @@ export function registerFilesystemDownloadHandlers(context: FilesystemHandlerCon
         if (lifetime.signal.aborted) {
           return { canceled: true }
         }
-        tempPath = createSiblingTransferPath(destinationPath, 'download')
-        handle = await open(tempPath, 'wx')
+        const siblingPath = createSiblingTransferPath(destinationPath, 'download')
+        handle = await open(siblingPath, 'wx')
+        tempPath = siblingPath
         if (lifetime.signal.aborted) {
           return { canceled: true }
         }

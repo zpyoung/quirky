@@ -24,6 +24,7 @@ export function reopenOnServerCaveat(): string {
 export function ReopenBrowserPageOnServerButton({
   environmentId,
   worktreeId,
+  browserPageId,
   lastCommittedUrl,
   className,
   variant = 'secondary',
@@ -31,6 +32,7 @@ export function ReopenBrowserPageOnServerButton({
 }: {
   environmentId: string
   worktreeId: string
+  browserPageId?: string
   lastCommittedUrl: string | null | undefined
   className?: string
   variant?: 'default' | 'secondary'
@@ -57,7 +59,12 @@ export function ReopenBrowserPageOnServerButton({
       pendingTimerRef.current = null
       setShowPending(true)
     }, REOPEN_PENDING_FEEDBACK_DELAY_MS)
-    void reopenBrowserPageOnServer({ environmentId, worktreeId, lastCommittedUrl })
+    void reopenBrowserPageOnServer({
+      environmentId,
+      worktreeId,
+      lastCommittedUrl,
+      ...(browserPageId ? { browserPageId } : {})
+    })
       .then((created) => {
         if (!created) {
           toast.error(
@@ -76,7 +83,7 @@ export function ReopenBrowserPageOnServerButton({
         setShowPending(false)
         setPending(false)
       })
-  }, [clearPendingTimer, environmentId, lastCommittedUrl, worktreeId])
+  }, [browserPageId, clearPendingTimer, environmentId, lastCommittedUrl, worktreeId])
 
   return (
     <Button

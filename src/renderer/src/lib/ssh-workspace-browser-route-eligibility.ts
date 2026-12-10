@@ -26,12 +26,10 @@ export function resolveSshWorkspaceBrowserRouteEligibility(
     parsed?.kind === 'runtime'
       ? environments?.find((candidate) => candidate.id === parsed.environmentId)
       : undefined
-  // Why a WSL deployment is not an SSH route: its pages egress through the paired runtime's
-  // network tunnel over the wsl.exe bridge, never through WSL localhost forwarding.
   const deployment = environment && getQuirkydSshDeployment(environment)
   const targetId = parsed?.kind === 'ssh' ? parsed.targetId : deployment?.sshTargetId
-  // Why: runtime-owned ephemeral SSH targets belong to the paired runtime's browser route.
-  if (!targetId || isRuntimeOwnedSshTargetId(targetId)) {
+  // Why: a recipe VM's target is never a direct workspace host, but routes pages as its deployment's.
+  if (!targetId || (parsed?.kind === 'ssh' && isRuntimeOwnedSshTargetId(targetId))) {
     return null
   }
   return {

@@ -10,7 +10,8 @@ import { browserManager } from './browser-manager'
 import { browserPagePromptOrigin, openBrowserPagePrompt } from './browser-page-prompts'
 import {
   getBrowserSitePermissionDecision,
-  setBrowserSitePermissionDecisions
+  setBrowserSitePermissionDecisions,
+  type BrowserSitePermissionMemory
 } from './browser-site-permission-store'
 
 const SITE_PERMISSION_BY_ELECTRON_PERMISSION: Partial<Record<string, BrowserSitePermission>> = {
@@ -47,16 +48,6 @@ export function browserSitePermissionsFor(
   }
   const sitePermission = SITE_PERMISSION_BY_ELECTRON_PERMISSION[permission]
   return sitePermission ? [sitePermission] : null
-}
-
-/** Where one browser session's answers live. */
-export type BrowserSitePermissionMemory = {
-  get(origin: string, permission: BrowserSitePermission): BrowserSitePermissionDecision | undefined
-  set(
-    origin: string,
-    permissions: readonly BrowserSitePermission[],
-    decision: BrowserSitePermissionDecision
-  ): void
 }
 
 /** A browser profile's answers, saved and listed in settings. */

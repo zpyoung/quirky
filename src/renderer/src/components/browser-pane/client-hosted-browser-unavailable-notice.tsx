@@ -18,11 +18,13 @@ import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../shared/protoc
 export function ClientHostedBrowserUnavailableNotice({
   runtimeEnvironmentId,
   worktreeId,
+  browserPageId,
   lastCommittedUrl,
   placementHostClientId
 }: {
   runtimeEnvironmentId: string
   worktreeId: string
+  browserPageId?: string
   lastCommittedUrl: string
   placementHostClientId: string | null
 }): React.JSX.Element {
@@ -72,6 +74,7 @@ export function ClientHostedBrowserUnavailableNotice({
               caveatTooltip={false}
               environmentId={runtimeEnvironmentId}
               worktreeId={worktreeId}
+              browserPageId={browserPageId}
               lastCommittedUrl={lastCommittedUrl}
             />
             <button

@@ -1,3 +1,24 @@
+import type { ObservedBrowserGuestGesture } from './browser-guest-input-gesture'
+
+export type NewBrowserTabPopupRequest = {
+  url: string
+  frameName: string
+  disposition: string
+  postBody?: Electron.PostBody | null
+}
+
+// Chromium reports ordinary links and featureless window.open alike until the child exists.
+export function waitsForPopupOpener(
+  request: NewBrowserTabPopupRequest,
+  observed: ObservedBrowserGuestGesture | null
+): boolean {
+  return (
+    observed?.fromThisDesktop === true &&
+    request.disposition === 'foreground-tab' &&
+    normalizeBrowserPopupUrl(request.url) !== null
+  )
+}
+
 /**
  * Whether a new-window request from a page should open an Quirky tab rather than a popup window.
  *
@@ -6,12 +27,7 @@
  * tab, while size/position features and Shift-click arrive as `new-window`. Denying hands the page
  * `null`, so named opens and OAuth authorization URLs must keep their opener in a child window.
  */
-export function isNewBrowserTabPopupIntent(details: {
-  url: string
-  frameName: string
-  disposition: string
-  postBody?: Electron.PostBody | null
-}): boolean {
+export function isNewBrowserTabPopupIntent(details: NewBrowserTabPopupRequest): boolean {
   return (
     isBrowserTabPopupRequest(details) &&
     !isBlankBrowserPopupUrl(details.url) &&

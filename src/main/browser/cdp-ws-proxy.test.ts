@@ -346,7 +346,25 @@ describe('CdpWsProxy', () => {
     client.close()
   })
 
-  // ── Event forwarding ──
+  it('never leaves auto-attached workers and frames waiting on a client that may leave', async () => {
+    mock.webContents.debugger.sendCommand.mockResolvedValueOnce({})
+
+    const client = await connect(endpoint)
+    // agent-browser 0.39 asks child targets to wait for it; the shared guest debugger outlives it.
+    await sendAndReceive(client, {
+      id: 1,
+      method: 'Target.setAutoAttach',
+      params: { autoAttach: true, waitForDebuggerOnStart: true, flatten: true },
+      sessionId: 'oopif-session-123'
+    })
+
+    expect(mock.webContents.debugger.sendCommand).toHaveBeenCalledWith(
+      'Target.setAutoAttach',
+      { autoAttach: true, waitForDebuggerOnStart: false, flatten: true },
+      'oopif-session-123'
+    )
+    client.close()
+  })
 
   it('forwards CDP events from debugger to client', async () => {
     const client = await connect(endpoint)
@@ -501,7 +519,7 @@ describe('CdpWsProxy', () => {
     client.close()
   })
 
-  it('still focuses the guest for Input.insertText', async () => {
+  it('inserts text without raising an offscreen page', async () => {
     const client = await connect(endpoint)
 
     await sendAndReceive(client, {
@@ -510,8 +528,12 @@ describe('CdpWsProxy', () => {
       params: { text: 'hello' }
     })
 
-    expect(mock.webContents.focus).toHaveBeenCalledTimes(1)
-    expect(getSendCommandMethods(mock)).toEqual(['Page.enable', 'Input.insertText'])
+    expect(mock.webContents.focus).not.toHaveBeenCalled()
+    expect(getSendCommandMethods(mock)).toEqual([
+      'Page.enable',
+      'Emulation.setFocusEmulationEnabled',
+      'Input.insertText'
+    ])
     client.close()
   })
 

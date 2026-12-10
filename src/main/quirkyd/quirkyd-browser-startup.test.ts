@@ -157,6 +157,8 @@ it('refuses a member the provider does not implement instead of invoking it', as
   pending.resolve(provider)
   await startup.ready
   // The fixture provider implements only browserTabList.
-  expect(() => commands.browserTabCreate({ worktree: 'wt-a' })).toThrow('Unknown browser command')
+  expect(() =>
+    commands.browserTabCreate({ worktree: 'wt-a', placement: { kind: 'server' } })
+  ).toThrow('Unknown browser command')
   await startup.stop()
 })

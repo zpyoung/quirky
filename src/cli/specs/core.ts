@@ -14,6 +14,9 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Launch Quirky and wait for the runtime to be reachable',
     usage: 'quirky open [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      'Starts Quirky without taking the foreground and does nothing when a Quirky window is already open. Agents should run it only when the user asks or `quirky status --json` reports Quirky is not running or still cannot connect after about 30 seconds of retries, never to retry a failed command.'
+    ],
     examples: ['quirky open', 'quirky open --json']
   },
   ...SERVE_COMMAND_SPECS,

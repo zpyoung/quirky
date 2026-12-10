@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import {
   BrowserChromeToolbar,
-  type BrowserChromeElementTools
+  type BrowserChromeElementTools,
+  type BrowserChromeNoteActions
 } from '@/components/browser-pane/assemble-chrome/browser-chrome-toolbar'
 import { BrowserReloadControl } from '@/components/browser-pane/assemble-chrome/browser-reload-control'
 import { translate } from '@/i18n/i18n'
@@ -26,6 +27,7 @@ export function DocPreviewToolbar({
   onOpenSource,
   onOpenExternally,
   elementTools,
+  notes,
   markupActive,
   onToggleMarkup,
   markupDisabled
@@ -43,6 +45,7 @@ export function DocPreviewToolbar({
   onOpenSource: () => void
   onOpenExternally: () => void
   elementTools: BrowserChromeElementTools
+  notes: BrowserChromeNoteActions
   markupActive: boolean
   onToggleMarkup: () => void
   markupDisabled: boolean
@@ -80,10 +83,8 @@ export function DocPreviewToolbar({
           onHardReload={onHardReload}
         />
       }
-      // Cookie import is a browsing-session action; a preview reads workspace disk over a grant
-      // and has no session for cookies to land in.
-      importControl={null}
       elementTools={elementTools}
+      notes={notes}
       markup={{
         active: markupActive,
         disabled: markupDisabled,
@@ -93,26 +94,12 @@ export function DocPreviewToolbar({
         // be the one who spends it.
         canShowDiscoveryHint: false
       }}
-      viewSource={{
-        onSelect: onOpenSource,
-        label: translate(
-          'auto.components.editor.HtmlDocPreview.openSourceControl',
-          'Open source file'
-        ),
-        alreadyInOverflowMenu: true
-      }}
-      openExternal={{
-        onSelect: onOpenExternally,
-        label: translate(
-          'auto.components.editor.HtmlDocPreview.openExternallyControl',
-          'Open with default app'
-        )
-      }}
       overflowMenu={(overflow) => (
         <DocPreviewOverflowMenu
           onReload={onReload}
           onHardReload={onHardReload}
           onOpenSource={onOpenSource}
+          onOpenExternally={onOpenExternally}
           onCopyPath={onCopyPath}
           onCopyRelativePath={onCopyRelativePath}
           overflow={overflow}

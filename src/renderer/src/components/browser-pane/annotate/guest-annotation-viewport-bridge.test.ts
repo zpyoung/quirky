@@ -7,8 +7,8 @@ afterEach(() => vi.unstubAllGlobals())
 
 function createBridge() {
   const setAnnotationViewportBridge = vi
-    .fn<(args: BrowserSetAnnotationViewportBridgeArgs) => Promise<void>>()
-    .mockResolvedValue(undefined)
+    .fn<(args: BrowserSetAnnotationViewportBridgeArgs) => Promise<boolean>>()
+    .mockResolvedValue(true)
   vi.stubGlobal('window', { api: { browser: { setAnnotationViewportBridge } } })
   const notes = [makeAnnotation('page-1', 'old'), makeAnnotation('page-1', 'fresh')]
   return { setAnnotationViewportBridge, notes }
@@ -75,7 +75,7 @@ describe('current-document annotation marker projection', () => {
       surfaceActive: false
     })
     expect(setAnnotationViewportBridge).toHaveBeenLastCalledWith(
-      expect.objectContaining({ enabled: false })
+      expect.objectContaining({ enabled: false, emitViewport: false, markers: [] })
     )
   })
 
@@ -98,21 +98,5 @@ describe('current-document annotation marker projection', () => {
         ]
       })
     )
-  })
-
-  it('tolerates a destroyed guest without retaining or throwing a rejected bridge call', async () => {
-    const { setAnnotationViewportBridge, notes } = createBridge()
-    setAnnotationViewportBridge.mockRejectedValueOnce(new Error('Guest destroyed'))
-    expect(() =>
-      syncGuestAnnotationViewportBridge({
-        toolTargetId: 'page-1',
-        annotations: notes,
-        currentDocument: { markerIds: [], url: 'https://example.com' },
-        pendingPayload: null,
-        surfaceActive: true,
-        token: 'token'
-      })
-    ).not.toThrow()
-    await Promise.resolve()
   })
 })
