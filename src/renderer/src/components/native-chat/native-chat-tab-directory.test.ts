@@ -18,7 +18,7 @@ const FLOATING_TERMINAL_TAB = {
   entityId: 'pty-1',
   contentType: 'terminal'
 }
-const WORKTREE_TAB = { id: 'worktree-chat-1', entityId: 'session-2' }
+const WORKTREE_TAB = { ...FLOATING_TAB, id: 'worktree-chat-1', entityId: 'session-2' }
 const SSH_HOST = 'ssh:box-1'
 
 // The shape skill discovery passes: no detected rows.
@@ -35,7 +35,7 @@ function state(overrides: Partial<NativeChatTabDirectoryState> = {}): NativeChat
     unifiedTabsByWorktree: {
       [FLOATING_TERMINAL_WORKTREE_ID]: [FLOATING_TAB, FLOATING_TERMINAL_TAB],
       'wt-1': [WORKTREE_TAB],
-      'wt-ssh': [{ id: 'ssh-chat-1', entityId: 'session-3' }]
+      'wt-ssh': [{ ...WORKTREE_TAB, id: 'ssh-chat-1', entityId: 'session-3' }]
     },
     structuredSessionLaunchDirectoryByTabId: {
       [FLOATING_TAB.id]: { sessionId: 'session-1', launchDirectory: '/home/me/pinned' }
@@ -123,7 +123,7 @@ describe('resolveNativeChatTabDirectory', () => {
     ).toBeNull()
   })
 
-  it('resolves worktree chats by id even when a pin is recorded for the tab', () => {
+  it('rejects pins outside the owning worktree and uses the workspace root', () => {
     const pinned = state({
       structuredSessionLaunchDirectoryByTabId: {
         [WORKTREE_TAB.id]: { sessionId: 'session-2', launchDirectory: '/somewhere/else' },
