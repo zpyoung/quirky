@@ -21,12 +21,14 @@ import {
 } from '../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { RuntimeLineageError } from './runtime-worktree-lineage-resolution'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
+import { applyDiffCommentChanges, type DiffCommentChanges } from '../../shared/diff-comment-changes'
 
 export type ManagedWorktreeMetaUpdates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
   pushTarget?: GitPushTarget | null
   lineage?: { parentWorktree?: string; noParent?: boolean }
   addTags?: string[]
   removeTags?: string[]
+  diffCommentChanges?: DiffCommentChanges
   /** Receives `archive_sleep_failed` when the archive flag was saved but the sleep was not. */
   onWarning?: (code: WorktreeArchiveWarningCode) => void
 }
@@ -50,7 +52,8 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   ports: Ports
 }): Promise<Worktree> {
   const worktree = await args.ports.resolveWorktree(args.selector)
-  const { lineage, addTags, removeTags, onWarning, ...metaUpdates } = args.updates
+  const { lineage, addTags, removeTags, onWarning, diffCommentChanges, ...metaUpdates } =
+    args.updates
   const previousParentRepoId = lineage
     ? splitWorktreeId(args.store.getWorktreeLineage?.(worktree.id)?.parentWorktreeId ?? '')?.repoId
     : undefined
@@ -154,6 +157,12 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   // Why: a resolution snapshot taken before a removal still returns the workspace (#22712).
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {
     throw new Error('selector_not_found')
+  }
+  if (diffCommentChanges) {
+    const notes = args.store.getWorktreeMetaForHost
+      ? args.store.getWorktreeMetaForHost(target.id, target.hostId)?.diffComments
+      : args.store.getWorktreeMeta(target.id)?.diffComments
+    metadataUpdates.diffComments = applyDiffCommentChanges(notes, diffCommentChanges)
   }
   args.store.setWorktreeMeta(target, metadataUpdates)
   const archivedNow = metadataUpdates.isArchived === true && existingMeta?.isArchived !== true

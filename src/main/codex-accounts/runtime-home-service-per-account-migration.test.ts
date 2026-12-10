@@ -260,6 +260,39 @@ describe('CodexRuntimeHomeService per-account takeover composition', () => {
     expect(existsSync(join(systemHome(), 'sessions', siblingRollout))).toBe(false)
   })
 
+  it('makes managed rollouts resumable on System default and keeps the links after opting out', async () => {
+    const account = createManagedAccount(
+      'account-1',
+      'acct-1',
+      createAuth('one@example.com', 'acct-1', 'one', 1_000)
+    )
+    const earlier = join('2026', '07', '20', 'rollout-2026-07-20T10-00-00-aaaa.jsonl')
+    const later = join('2026', '07', '21', 'rollout-2026-07-21T10-00-00-bbbb.jsonl')
+    writeRollout(account.managedHomePath, earlier, '\n')
+    writeCodexStateDbBackfillStatus(systemHome(), 'complete')
+    const { settings, store } = createStore([account], null)
+    const { CodexRuntimeHomeService } = await import('./runtime-home-service')
+    const bridge = await import('../codex/codex-account-session-bridge')
+    const service = new CodexRuntimeHomeService(store as never)
+
+    expect(service.prepareForCodexLaunch()).toBeNull()
+    await bridge.startCodexAccountSessionBridgeInBackground({
+      targetCodexHomePath: systemHome(),
+      sourceCodexHomePaths: []
+    })
+    expect(readFileSync(join(systemHome(), 'sessions', earlier), 'utf-8')).toBe('\n')
+
+    settings.codexShareHistoryAcrossAccounts = false
+    writeRollout(account.managedHomePath, later, '\n')
+    expect(service.prepareForCodexLaunch()).toBeNull()
+    await bridge.startCodexAccountSessionBridgeInBackground({
+      targetCodexHomePath: systemHome(),
+      sourceCodexHomePaths: []
+    })
+    expect(existsSync(join(systemHome(), 'sessions', earlier))).toBe(true)
+    expect(existsSync(join(systemHome(), 'sessions', later))).toBe(false)
+  })
+
   it('does not expose an untrusted persisted home through rollout discovery', async () => {
     const outsideHome = join(testState.userData, 'outside', 'account-1', 'home')
     mkdirSync(join(outsideHome, 'sessions'), { recursive: true })

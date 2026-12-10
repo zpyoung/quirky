@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
-  AGENT_SESSION_JOURNAL_SCHEMA_VERSION
+  AGENT_SESSION_JOURNAL_SCHEMA_VERSION,
+  AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION
 } from '../../../shared/agent-session-journal-types'
 import {
   MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS,
@@ -22,7 +23,7 @@ function parse(row: Record<string, unknown>): boolean {
 }
 
 describe('journal row validation', () => {
-  it('upcasts v1 rows to the current schema without changing their body', () => {
+  it('upcasts v1 transcript rows without opting them into the queue schema', () => {
     const parsed = parseJournalRow(
       JSON.stringify({
         ...BASE,
@@ -36,7 +37,7 @@ describe('journal row validation', () => {
     expect(parsed).toEqual({
       ok: true,
       row: expect.objectContaining({
-        v: AGENT_SESSION_JOURNAL_SCHEMA_VERSION,
+        v: AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION,
         body: { kind: 'status', text: 'from schema v1' }
       })
     })
@@ -292,7 +293,7 @@ describe('producer linkage on the persisted row', () => {
     expect(row).toMatchObject(linkage)
     // Deliberately NOT a version bump: an unknown `v` is unreadable and costs an older
     // host the chat, while an unknown KEY is simply ignored by an older host.
-    expect(row?.v).toBe(AGENT_SESSION_JOURNAL_SCHEMA_VERSION)
+    expect(row?.v).toBe(AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION)
   })
 
   /** A row this host did not write: a remote peer's, or a corrupted line.

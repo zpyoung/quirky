@@ -25,6 +25,7 @@ import type { AgentSessionFailureFact } from '../../../shared/agent-session-fail
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session-execution-options'
 import {
   AGENT_SESSION_JOURNAL_SCHEMA_VERSION,
+  AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION,
   type AgentJournalDispatchState,
   type AgentJournalItemBody,
   type AgentJournalMessageItem,
@@ -108,6 +109,8 @@ export type JournalTombstoneRow = JournalRowBase & {
   stopEvent?: JournalStopEvent
   /** Present: not a removal but a person's Resume of the queue, on an id no item ever takes. */
   queueResume?: true
+  /** An epoch's synthetic Resume preserves a retained failed-turn hold. */
+  queueResumeKeepsFailure?: true
   /** Present: not a removal but a reopen that found waiting cards (`queued-message-pause.ts`), on
    *  an id no item ever takes. */
   queueReopen?: true
@@ -285,11 +288,11 @@ export function parseJournalRow(line: string): JournalRowParse {
   return { ok: false, unreadable: journalRowContent(upcast) === 'unreadable' }
 }
 
-/** Read-time upcast chain. Each step raises a row exactly one version. */
+/** Upgrade transcript rows only; v4 belongs to queue rows and fenced epoch headers. */
 function upcastRow(record: Record<string, unknown>, version: number): Record<string, unknown> {
   let current = record
   let at = version
-  while (at < AGENT_SESSION_JOURNAL_SCHEMA_VERSION) {
+  while (at < AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION) {
     // No upcasters yet — v1 is the first shipped schema. New cases go here.
     current = { ...current, v: at + 1 }
     at += 1

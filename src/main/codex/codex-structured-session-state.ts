@@ -26,7 +26,7 @@ import type { CodexJournalTranslator } from './codex-structured-journal-translat
 import type { StructuredAgentSessionLifecycleEvent } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { StructuredAgentSessionAcquireInput } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
-import type { CodexRelayPlacement } from './codex-app-server-relay'
+import type { StructuredProviderRelayPlacement } from '../runtime/structured-provider-relay'
 import type { CodexStructuredPermissionPolicy } from './codex-structured-permission-policy'
 import type {
   StructuredAgentLaunchReader,
@@ -137,7 +137,7 @@ export type CodexStructuredSessionAdapterDeps = {
   openRelay?: (
     input: StructuredAgentSessionAcquireInput,
     launch: ProviderProcessLaunch
-  ) => Promise<CodexRelayPlacement | null>
+  ) => Promise<StructuredProviderRelayPlacement | null>
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string
   mintAcquisitionGeneration?: () => string

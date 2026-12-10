@@ -1,7 +1,8 @@
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
-  ClaudeSignInRequest
+  ClaudeSignInRequest,
+  ProviderAccountPresentationEdit
 } from '../../shared/managed-account-types'
 import { ClaudeAccountRegistration } from './claude-account-registration'
 import {
@@ -12,6 +13,8 @@ import {
 } from './claude-account-selection'
 import { runClaudeCommandProcess } from './claude-command-process'
 import { runClaudeLoginSession } from './claude-login-session'
+import { runClaudePastedCodeLogin } from './claude-pasted-code-login'
+import type { HostAccountSignInChannel } from '../../shared/host-account-sign-in'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './runtime-selection'
 
@@ -43,12 +46,43 @@ export class ClaudeAccountService {
     return this.selection.list()
   }
 
+  editPresentation(edit: ProviderAccountPresentationEdit): Promise<void> {
+    return this.serializeMutation(() => this.selection.editPresentation(edit))
+  }
+
   /** A hidden `claude auth login` opens the browser and writes into the new account's folder. */
   addAccount(
     target: ClaudeAccountSelectionTarget = {},
     copyLink = false
   ): Promise<ClaudeRateLimitAccountsState> {
     return this.signInHidden({ runtime: target.runtime, wslDistro: target.wslDistro }, copyLink)
+  }
+
+  addAccountWithPastedCode(
+    channel: HostAccountSignInChannel
+  ): Promise<ClaudeRateLimitAccountsState> {
+    this.supersedePendingLogin()
+    return this.serializeMutation(async () => {
+      channel.signal.throwIfAborted()
+      const controller = new AbortController()
+      this.cancelPendingClaudeLogin = () => {
+        if (controller.signal.aborted) {
+          return false
+        }
+        controller.abort()
+        return true
+      }
+      try {
+        return await this.registration.signIn({ runtime: 'host' }, (folder) =>
+          runClaudePastedCodeLogin(folder, this.runLoginCommand, {
+            ...channel,
+            signal: AbortSignal.any([channel.signal, controller.signal])
+          })
+        )
+      } finally {
+        this.cancelPendingClaudeLogin = null
+      }
+    })
   }
 
   reauthenticateAccount(
@@ -151,7 +185,7 @@ export class ClaudeAccountService {
     }
   }
 
-  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
+  private serializeMutation<T>(operation: () => T | Promise<T>): Promise<T> {
     const next = this.mutationQueue.then(operation, operation)
     this.mutationQueue = next.catch(() => {})
     return next
