@@ -16,6 +16,7 @@ import { readRetiredNameRegistryForRepo } from '../../../../shared/worktree/reti
 import { EMPTY_RETIRED_NAME_REGISTRY } from '../../../../shared/worktree/retired-name-registry'
 import { worktreeRemovalReplyTimeoutMs } from '../../../../shared/worktree/archive-hook-removal-gate'
 import { toRuntimeWorktreeSelector } from '../../runtime/runtime-worktree-selector'
+import { writeRuntimeWorktreeNoteChanges } from '../../runtime/runtime-worktree-note-write'
 import {
   getRemoteRuntimeStatus,
   callRuntimeResult,
@@ -186,7 +187,21 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         expectedHead,
         ...(hostId ? { hostId } : {})
       }),
-    updateMeta: async ({ worktreeId, updates }) => {
+    updateMeta: async ({ worktreeId, updates, diffCommentChanges }) => {
+      if (diffCommentChanges) {
+        const environmentId = requireActiveEnvironment().id
+        return writeRuntimeWorktreeNoteChanges(worktreeId, diffCommentChanges, async (params) => {
+          assertActiveEnvironment(environmentId)
+          const owned = await callRuntimeResultWithOwner<{
+            worktree: Worktree
+            diffCommentChangesApplied?: true
+          }>('worktree.set', params)
+          return {
+            ...owned.result,
+            worktree: withRuntimeWorktreeOwner(owned.result.worktree, owned.hostId)
+          }
+        })
+      }
       if (updates.linkedItems !== undefined) {
         await assertAttachmentWriteSupported(updates)
       }
