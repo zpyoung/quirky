@@ -176,9 +176,7 @@ test('floating splits retain both tab strips and their own creation targets', as
   await expect(terminal).toBeVisible()
   await rightStrip.getByRole('button', { name: 'New tab', exact: true }).click()
   await quirkyPage.getByRole('menuitem', { name: /^New Browser Tab/ }).click()
-  await expect(
-    rightStrip.locator('[data-tab-id]').filter({ hasText: 'New Browser Tab' })
-  ).toBeVisible()
+  await expect(rightStrip.locator('[data-tab-id]').filter({ hasText: /^New Tab$/ })).toBeVisible()
   await expect(terminal).toBeVisible()
   expect(await quirkyPage.evaluate(() => window.__store?.getState().activeWorktreeId)).toBe(
     activeWorkspace
