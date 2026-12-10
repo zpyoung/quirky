@@ -7,7 +7,10 @@ import { AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY } from '../../../../shared/a
 import type { DocPreviewFileChunk } from '../../../../shared/doc-preview-file-access'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import type { RuntimeFilePreviewResult } from '../../../../shared/runtime-file-contracts'
-import { chatStoredFileName } from '../../../../shared/native-chat-file-attachments'
+import {
+  chatStoredFileName,
+  isChatAttachmentPlainText
+} from '../../../../shared/native-chat-file-attachments'
 
 export type ChatAttachment = {
   name: string
@@ -166,7 +169,7 @@ export async function readChatAttachment(
     } catch {
       return { kind: 'download', notice: 'No inline preview for this file type.' }
     }
-    if (/[\u0000-\u0008\u000e-\u001f]/u.test(text)) {
+    if (!isChatAttachmentPlainText(text)) {
       return { kind: 'download', notice: 'No inline preview for this file type.' }
     }
     return { kind: 'text', text, truncated: bytes.length < chunk.size || bytes.length > TEXT_LIMIT }

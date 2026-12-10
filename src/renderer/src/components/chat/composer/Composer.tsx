@@ -52,7 +52,7 @@ import {
   type Suggestion
 } from './SuggestionList'
 import { useComposerAttachments } from './use-composer-attachments'
-import { ComposerAttachmentTray } from './ComposerAttachmentTray'
+import { ComposerAttachmentTray, ComposerUploadWait } from './ComposerAttachmentTray'
 import { useChatAnnotationDestination } from './use-chat-annotation-destination'
 import { useComposerSubmission } from './use-composer-submission'
 import { usePeerSuggestions } from './use-peer-suggestions'
@@ -538,18 +538,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               ))}
             </div>
           ) : null}
-          {waiting ? (
-            <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-              <span role="status">Waiting for attachments before sending…</span>
-              <button
-                type="button"
-                className="underline focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={cancelWaiting}
-              >
-                Cancel send
-              </button>
-            </div>
-          ) : null}
+          {waiting ? <ComposerUploadWait cancel={cancelWaiting} /> : null}
           <div className="min-w-0 px-1">
             <ComposerEditor
               ref={editor}

@@ -11,6 +11,7 @@ import {
 import { setStringAsync } from 'expo-clipboard'
 import { z } from 'zod'
 import { AGENT_SESSION_ATTACHMENT_CHUNK_BASE64_CHARS } from '../../../src/shared/agent-session-attachments'
+import { isChatAttachmentPlainText } from '../../../src/shared/native-chat-file-attachments'
 import { colors, spacing } from '../theme/mobile-theme'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import { decodeBase64Bytes } from '../transport/base64-byte-codec'
@@ -94,7 +95,7 @@ async function readAttachment(
     const bytes = decodeBase64Bytes(first.contentBase64)
     const truncated = first.size > PHONE_TEXT_LIMIT || !first.eof
     const text = new TextDecoder().decode(bytes).slice(0, PHONE_TEXT_LIMIT)
-    if (!/[\u0000-\u0008\u000e-\u001f\ufffd]/u.test(text)) {
+    if (!text.includes('\ufffd') && isChatAttachmentPlainText(text)) {
       return { text, truncated }
     }
   }

@@ -79,7 +79,7 @@ export function takeLongChatPaste(args: {
   const replace = (value: string): void => {
     const draft = readNativeChatComposerDraft(scopeKey)
     const at = draft.text.indexOf(token)
-    if (at < 0) {
+    if (at === -1) {
       return
     }
     const end = at + token.length

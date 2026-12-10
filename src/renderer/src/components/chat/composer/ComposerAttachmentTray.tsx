@@ -185,3 +185,18 @@ export function ComposerAttachmentTray({
     </div>
   )
 }
+
+export function ComposerUploadWait({ cancel }: { cancel: () => void }): React.JSX.Element {
+  return (
+    <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+      <span role="status">Waiting for attachments before sending…</span>
+      <button
+        type="button"
+        className="underline focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={cancel}
+      >
+        Cancel send
+      </button>
+    </div>
+  )
+}

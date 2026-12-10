@@ -153,6 +153,7 @@ export function useComposerAttachments(args: {
       pendingChips: attachments.pendingChips,
       setNotice
     })
+  const { beginPendingImageAttachment, dropPendingImageAttachment } = attachments
   const takeLongPaste = useCallback(
     (text: string) => {
       if (mode !== 'chat' || !editor.current || disabledRef.current || ime.isComposing()) {
@@ -167,18 +168,18 @@ export function useComposerAttachments(args: {
         owner,
         ownerCurrent: () => nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner()),
         reserve: () =>
-          attachments.beginPendingImageAttachment(
+          beginPendingImageAttachment(
             undefined,
             CHAT_PASTED_TEXT_NAME,
             owner.kind === 'runtime-session'
           ),
-        drop: attachments.dropPendingImageAttachment,
+        drop: dropPendingImageAttachment,
         notice: setNotice
       })
     },
     [
-      attachments.beginPendingImageAttachment,
-      attachments.dropPendingImageAttachment,
+      beginPendingImageAttachment,
+      dropPendingImageAttachment,
       editor,
       ime,
       mode,

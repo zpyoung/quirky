@@ -23,6 +23,16 @@ export function chatStoredFileName(path: string): string | undefined {
   return storedPath.exec(path)?.[1]
 }
 
+export function isChatAttachmentPlainText(text: string): boolean {
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index)
+    if (code < 9 || (code > 13 && code < 32)) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Only explicit file references into the existing attachment store become transcript cards. */
 export function chatFileReferences(text: string): ChatFileReference[] {
   const tokens = new RegExp(`${NATIVE_CHAT_QUOTED_FILE_REFERENCE.source}|@/[^\\s]+`, 'g')

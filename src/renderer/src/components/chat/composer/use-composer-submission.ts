@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
 import {
   CHAT_MESSAGE_TOO_LARGE,
   structuredChatPromptFits
@@ -133,6 +133,9 @@ export function useComposerSubmission({
       submitting.current = false
     }
   }
+  const submitAfterUpload = useEffectEvent((kind: SubmitKind) => {
+    void submit(kind, true)
+  })
   useEffect(() => {
     if (!held) {
       return
@@ -152,8 +155,8 @@ export function useComposerSubmission({
     }
     setHeld(null)
     if (held.imageIds.every((id) => images.some((image) => image.id === id))) {
-      void submit(held.kind, true)
+      submitAfterUpload(held.kind)
     }
-  }, [disabled, held, images, isComposing, notice, resolveOwner, submit])
+  }, [disabled, held, images, isComposing, notice, resolveOwner])
   return { submit, waiting: held !== null, cancelWaiting: () => setHeld(null) }
 }
