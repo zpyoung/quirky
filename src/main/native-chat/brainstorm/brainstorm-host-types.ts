@@ -99,6 +99,15 @@ export type ActiveBrainstorm = {
   scannedSequence: number
 }
 
+export type BrainstormStartInput = {
+  idea: string
+  instructions: string
+  /** The owner's operation id; a start that repeats it is answered with the brainstorm it began. */
+  operationId?: string
+  /** Throws to refuse a start that is not a repeat; a repeat is answered before it runs. */
+  admit?: () => void
+}
+
 export type BrainstormStartResult =
   | { ok: true; brainstormId: string; slug: string }
   | { ok: false; reason: 'already-active' | 'unwritable' | 'no-workspace' }

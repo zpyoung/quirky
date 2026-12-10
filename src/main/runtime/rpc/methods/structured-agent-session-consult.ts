@@ -12,7 +12,6 @@
 // An owner write is fenced on the tab it came from: the lead's own, or a peer tab of that lead.
 // The service owns every consult; these methods resolve the caller and map refusals to errors.
 
-import { agentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
 import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session-wire'
 import { LedgerError } from '../../../../shared/ledger'
 import {
@@ -41,6 +40,7 @@ import {
   type ConsultServiceResult
 } from '../../../native-chat/consult/consult-service-contract'
 import { defineMethod, type RpcContext } from '../core'
+import { refuseStaleOwnerFence } from './structured-agent-session-owner-fence'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
 import {
   requireInstalledStructuredHost,
@@ -139,14 +139,7 @@ function requireOwnerEnvelope(
       "This tab doesn't belong to that chat. Nothing was changed."
     )
   }
-  const currentFence = record.lease.runtimeFence
-  if (envelope.expectedRuntimeFence !== currentFence) {
-    throw agentSessionRefusalError(
-      'agent_session_checkpoint_stale',
-      { reason: 'fenceStale', currentFence },
-      'The chat moved on since this was asked for. Try again.'
-    )
-  }
+  refuseStaleOwnerFence(record, envelope)
 }
 
 function ownerOrLeadCaller(

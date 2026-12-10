@@ -1,17 +1,8 @@
 import { constants as fsConstants } from 'node:fs'
-import {
-  lstat,
-  mkdir,
-  open,
-  readFile,
-  realpath,
-  stat,
-  writeFile,
-  type FileHandle
-} from 'node:fs/promises'
+import { lstat, mkdir, open, readFile, realpath, stat, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import type { IFilesystemProvider } from '../providers/filesystem-provider-contract'
-import { gitExecFileAsync } from '../git/runner'
+import { excludeFromGitLocally, withExcludeLine } from '../git/git-info-exclude'
 import { workstreamError } from './workstream-escalation-port'
 import { fileErrorCode } from './workstream-folder'
 
@@ -87,48 +78,6 @@ export async function copyFileIntoWorkspace(args: {
   await args.destination.writeFileBase64(destinationPath, content.toString('base64'))
   await args.destination.excludeFromGit(ATTACHMENT_EXCLUDE_LINE)
   return { destinationPath }
-}
-
-async function readIfPresent(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, 'utf8')
-  } catch (error) {
-    if (fileErrorCode(error) === 'ENOENT') {
-      return null
-    }
-    throw error
-  }
-}
-
-async function excludeLocally(workspaceRoot: string, line: string): Promise<void> {
-  let reported: string
-  try {
-    const { stdout } = await gitExecFileAsync(['rev-parse', '--git-path', 'info/exclude'], {
-      cwd: workspaceRoot
-    })
-    reported = stdout.trim()
-  } catch {
-    return
-  }
-  if (!reported) {
-    return
-  }
-  const excludePath = isAbsolute(reported) ? reported : join(workspaceRoot, reported)
-  const updated = withExcludeLine(await readIfPresent(excludePath), line)
-  if (updated === null) {
-    return
-  }
-  await mkdir(dirname(excludePath), { recursive: true })
-  await writeFile(excludePath, updated)
-}
-
-/** The exclude file's new text, or null when it already lists the line. */
-function withExcludeLine(existing: string | null, line: string): string | null {
-  if (existing?.split(/\r?\n/).includes(line)) {
-    return null
-  }
-  const prefix = existing === null || existing === '' || existing.endsWith('\n') ? '' : '\n'
-  return `${existing ?? ''}${prefix}${line}\n`
 }
 
 type ExcludeFilesystem = Pick<IFilesystemProvider, 'readFile' | 'writeFile' | 'stat' | 'createDir'>
@@ -260,7 +209,7 @@ export function createLocalAttachDestination(workspaceRoot: string): AttachFileD
       await ensurePlainDirectoryChain(workspaceRoot, dirname(filePath))
       await writeWithoutFollowingLinks(filePath, Buffer.from(contentBase64, 'base64'))
     },
-    excludeFromGit: (line) => excludeLocally(workspaceRoot, line)
+    excludeFromGit: (line) => excludeFromGitLocally(workspaceRoot, line)
   }
 }
 

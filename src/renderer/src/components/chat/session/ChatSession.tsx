@@ -10,6 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
 import { releaseStructuredDraftLaunch } from '@/lib/structured-agent-session-draft-launch'
+import { retryStructuredAgentSessionLaunch } from '@/lib/structured-agent-session-launch'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import {
@@ -425,16 +426,21 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     },
     [brainstormBase.actions, sessionId, tabId]
   )
-  const releaseBrainstormDraft = useCallback(
-    () => ownerWorktreeId !== null && releaseStructuredDraftLaunch(ownerWorktreeId, sessionId),
-    [ownerWorktreeId, sessionId]
-  )
+  const brainstormDraft = provisionalLaunch.draft
+  const openChatForBrainstorm = useCallback((): boolean => {
+    if (ownerWorktreeId === null) {
+      return false
+    }
+    return brainstormDraft
+      ? releaseStructuredDraftLaunch(ownerWorktreeId, sessionId)
+      : retryStructuredAgentSessionLaunch(ownerWorktreeId, sessionId)
+  }, [brainstormDraft, ownerWorktreeId, sessionId])
   const startBrainstorm = useBrainstormLaunchStart({
     fence: controller.fence,
-    draft: provisionalLaunch.draft,
+    draft: brainstormDraft,
     starting: provisionalLaunch.starting,
     failed: provisionalLaunch.lifecycle === 'failed',
-    releaseDraft: releaseBrainstormDraft,
+    openChat: openChatForBrainstorm,
     start: startBrainstormNow
   })
   const brainstormKey = brainstormState?.brainstormId ?? (brainstormAwaitsIdea ? 'pending' : null)

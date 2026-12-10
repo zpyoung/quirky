@@ -25,11 +25,12 @@ import type {
   AgentJournalBrainstormStepItem
 } from '../../../shared/agent-session-brainstorm/brainstorm-journal-items'
 import { isENOENT } from '../../ipc/filesystem-path-containment'
+import { excludeFromGitLocally } from '../../git/git-info-exclude'
 
 export const BRAINSTORMS_RELATIVE_DIR = join('.quirky', 'brainstorms')
 const SLUG_MAX_LENGTH = 40
 const STEP_ID_PATTERN = /^\d{4}$/
-const GITIGNORE_ENTRY = /^\.quirky\/?$/m
+const BRAINSTORMS_EXCLUDE_LINE = '/.quirky/brainstorms/'
 
 /** A path param that is not a regular file the scratch dir holds, or is not readable text. */
 export class BrainstormPathError extends Error {}
@@ -43,6 +44,8 @@ export type BrainstormSessionRecord = {
   createdAt: string
   idea: string
   priorPermissionMode?: string
+  /** The owner's operation that started it, so a retried start is answered instead of refused. */
+  startOperationId?: string
 }
 
 export type StoredBrainstorm = {
@@ -58,7 +61,8 @@ const SessionRecord = z.looseObject({
   agent: z.string().min(1),
   createdAt: z.string(),
   idea: z.string(),
-  priorPermissionMode: z.string().optional()
+  priorPermissionMode: z.string().optional(),
+  startOperationId: z.string().optional()
 })
 const StateRecord = BRAINSTORM_ITEM_ARMS[1]
 const StepRecord = BRAINSTORM_ITEM_ARMS[0]
@@ -134,23 +138,12 @@ async function readJson(path: string): Promise<unknown> {
   }
 }
 
-/** Keeps `.quirky` out of a repository's commits, as the issue-command override does. */
-async function ensureQuirkyDirIgnored(workspacePath: string): Promise<void> {
-  const gitignorePath = join(workspacePath, '.gitignore')
+/** Keeps the brainstorm folders out of a checkout's status without touching its tracked files. */
+async function excludeBrainstormsFromGit(workspacePath: string): Promise<void> {
   try {
-    const current = await readFile(gitignorePath, 'utf8').catch((error: unknown) => {
-      if (isENOENT(error)) {
-        return null
-      }
-      throw error
-    })
-    if (current === null) {
-      await writeFile(gitignorePath, '.quirky\n', 'utf8')
-    } else if (!GITIGNORE_ENTRY.test(current)) {
-      await writeFile(gitignorePath, `${current}${current.endsWith('\n') ? '' : '\n'}.quirky\n`)
-    }
+    await excludeFromGitLocally(workspacePath, BRAINSTORMS_EXCLUDE_LINE)
   } catch {
-    // an unwritable .gitignore must not stop a brainstorm; the folder stays untracked by name only
+    // an unwritable exclude file must not stop a brainstorm; the folder then shows as untracked
   }
 }
 
@@ -258,7 +251,7 @@ export class BrainstormSessionStore {
     const root = join(workspacePath, BRAINSTORMS_RELATIVE_DIR)
     await mkdir(root, { recursive: true })
     if (workspaceKind === 'git') {
-      await ensureQuirkyDirIgnored(workspacePath)
+      await excludeBrainstormsFromGit(workspacePath)
     }
     const base = brainstormSlugFromIdea(session.idea)
     for (let attempt = 1; ; attempt += 1) {

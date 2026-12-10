@@ -9,6 +9,7 @@ import { eraseRpcMethods, type RpcContext } from '../core'
 import { SESSION_CALLER_ONLY_METHODS } from '../orchestration-session-caller'
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from '../../runtime-rpc/runtime-rpc-mobile-agent-session-methods'
 import { STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS } from './structured-agent-session-brainstorm'
+import { isAgentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
 
 const SESSION = 'session-alpha'
 const envelope = {
@@ -72,11 +73,10 @@ function fakeBrainstorms(files: Record<string, string> = {}) {
       version: input.version
     })),
     spec: vi.fn(async (): Promise<unknown> => ({ ok: true, path: '/folder/logic.md' })),
-    start: vi.fn(async (): Promise<unknown> => ({
-      ok: true,
-      brainstormId: 'b-1',
-      slug: 'idea'
-    })),
+    start: vi.fn(async (_sessionId: string, input: { admit?: () => void }): Promise<unknown> => {
+      input.admit?.()
+      return { ok: true, brainstormId: 'b-1', slug: 'idea' }
+    }),
     ownerAction: vi.fn(async (): Promise<unknown> => ({ ok: true })),
     readMock: vi.fn(async (): Promise<unknown> => ({ html: '<p>x</p>', screens: [] })),
     readSpec: vi.fn(async (): Promise<unknown> => ({ markdown: '# S', path: '/folder/logic.md' })),
@@ -86,13 +86,16 @@ function fakeBrainstorms(files: Record<string, string> = {}) {
 
 type FakeBrainstorms = ReturnType<typeof fakeBrainstorms>
 
+let runtimeFence = 1
+
 function installHost(brainstorms: FakeBrainstorms) {
   const host = {
     sessionAgent: (): string | null => 'claude',
     brainstorms,
-    brainstormAgentLaunch: undefined
+    brainstormAgentLaunch: undefined,
+    deps: { store: { getRecord: () => ({ lease: { runtimeFence } }) } }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the brainstorm methods use only sessionAgent, brainstorms and brainstormAgentLaunch of the host.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the brainstorm methods use only sessionAgent, brainstorms, brainstormAgentLaunch and the record store of the host.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
   return host
 }
@@ -381,8 +384,30 @@ describe('the client-side methods', () => {
     })
     expect(brainstorms.start).toHaveBeenCalledWith(SESSION, {
       idea: 'CSV export',
-      instructions: 'Ask about mobile.'
+      instructions: 'Ask about mobile.',
+      operationId: envelope.clientOperationId,
+      admit: expect.any(Function)
     })
+  })
+
+  it.each([
+    ['start', { idea: 'CSV export' }],
+    ['submit', { stepId: '0001', answer: { kind: 'approaches', pick: 'client' } }]
+  ])('%s is refused when the chat moved to a newer runtime', async (name, params) => {
+    runtimeFence = 3
+    try {
+      const error = await run(`agentSession.brainstorm.${name}`, { envelope, ...params }).then(
+        () => null,
+        (caught: unknown) => caught
+      )
+      expect(isAgentSessionRefusalError(error) && error.refusal.details).toEqual({
+        reason: 'fenceStale',
+        currentFence: 3
+      })
+      expect(brainstorms.ownerAction).not.toHaveBeenCalled()
+    } finally {
+      runtimeFence = 1
+    }
   })
 
   it('start sends no instructions that are not text or are over 8000 characters', async () => {
@@ -393,8 +418,19 @@ describe('the client-side methods', () => {
       contextFor(SESSION, 'x'.repeat(8001))
     )
 
-    expect(brainstorms.start).toHaveBeenNthCalledWith(1, SESSION, { idea: 'a', instructions: '' })
-    expect(brainstorms.start).toHaveBeenNthCalledWith(2, SESSION, { idea: 'b', instructions: '' })
+    const operationId = envelope.clientOperationId
+    expect(brainstorms.start).toHaveBeenNthCalledWith(1, SESSION, {
+      idea: 'a',
+      instructions: '',
+      operationId,
+      admit: expect.any(Function)
+    })
+    expect(brainstorms.start).toHaveBeenNthCalledWith(2, SESSION, {
+      idea: 'b',
+      instructions: '',
+      operationId,
+      admit: expect.any(Function)
+    })
   })
 
   it.each([['already-active'], ['unwritable'], ['no-workspace']])(

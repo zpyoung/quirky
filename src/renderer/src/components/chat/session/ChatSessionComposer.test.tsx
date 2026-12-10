@@ -12,6 +12,8 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type { StructuredAgentSessionQueuedMessagesController } from '@/components/native-chat/use-structured-agent-session-queued-messages'
 import type { ComposerProps } from '../composer/composer-types'
+import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent-session-brainstorm/brainstorm-capability'
+import { useBrainstorm } from '../brainstorm/use-brainstorm'
 import { useConsult } from '../consult/use-consult'
 import type { ChatSessionComposerProps } from './ChatSessionComposer'
 
@@ -27,6 +29,7 @@ type MockState = {
   mentionList: ReturnType<typeof vi.fn>
   mentionSend: ReturnType<typeof vi.fn>
   callConsult: ReturnType<typeof vi.fn<(input: unknown) => Promise<unknown>>>
+  callSession: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<unknown>>>
   settings: { current: object | undefined }
 }
 
@@ -42,6 +45,7 @@ const mocks = vi.hoisted((): MockState => ({
   mentionList: vi.fn(),
   mentionSend: vi.fn(),
   callConsult: vi.fn<(input: unknown) => Promise<unknown>>(),
+  callSession: vi.fn<(...args: unknown[]) => Promise<unknown>>(),
   settings: { current: undefined }
 }))
 
@@ -96,6 +100,10 @@ vi.mock('../consult/consult-call', () => ({
   callConsult: (input: unknown) => mocks.callConsult(input)
 }))
 vi.mock('../consult/DebateSheet', () => ({ DebateSheet: () => null }))
+vi.mock('@/runtime/structured-agent-session-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/runtime/structured-agent-session-client')>()),
+  callStructuredAgentSession: (...args: unknown[]) => mocks.callSession(...args)
+}))
 vi.mock('../composer/use-composer-harness-switch', () => ({
   useComposerHarnessSwitch: () => ({ harness: mocks.harness.current, confirm: null, failure: null })
 }))
@@ -126,10 +134,29 @@ function ConsultComposer(props: ChatSessionComposerProps): React.JSX.Element {
   return <ChatSessionComposer {...props} consult={consult} />
 }
 
+/** Wires the chat's real brainstorm controller, so a start reaches the host's brainstorm method. */
+function BrainstormComposer(
+  props: ChatSessionComposerProps & { awaitingIdea?: boolean }
+): React.JSX.Element {
+  const { awaitingIdea = false, ...rest } = props
+  const { actions } = useBrainstorm({
+    sessionId: rest.sessionId,
+    target: rest.target,
+    agent: rest.agent,
+    journalItems: [],
+    fence: 3,
+    agentLabel: 'Claude'
+  })
+  return <ChatSessionComposer {...rest} brainstorm={{ awaitingIdea, start: actions.start }} />
+}
+
 function renderComposer(
   controller: ReturnType<typeof baseController>,
   props: Partial<ChatSessionComposerProps> = {},
-  Subject: typeof ChatSessionComposer | typeof ConsultComposer = ChatSessionComposer
+  Subject:
+    | typeof ChatSessionComposer
+    | typeof ConsultComposer
+    | typeof BrainstormComposer = ChatSessionComposer
 ) {
   const onError = vi.fn()
   const sendThroughLaunch = vi.fn(
@@ -175,6 +202,7 @@ beforeEach(() => {
   mocks.mentionSend.mockReset()
   mocks.callConsult.mockReset()
   mocks.callConsult.mockResolvedValue({})
+  mocks.callSession.mockReset()
   mocks.settings.current = undefined
 })
 afterEach(cleanup)
@@ -702,5 +730,68 @@ describe('ChatSessionComposer consult routing', () => {
     expect(mocks.callConsult).not.toHaveBeenCalled()
     expect(controller.send).toHaveBeenNthCalledWith(1, '@@neon is this cache safe?', [])
     expect(controller.send).toHaveBeenNthCalledWith(2, '/debate @@neon 2 cache invalidation', [])
+  })
+})
+
+describe('ChatSessionComposer /brainstorm', () => {
+  beforeEach(() => {
+    mocks.hostCapabilities.current = new Set([AGENT_SESSION_BRAINSTORM_CAPABILITY])
+    mocks.callSession.mockResolvedValue({ brainstormId: 'b-1' })
+  })
+
+  it('starts a brainstorm from the idea after /brainstorm and sends no message', async () => {
+    const controller = baseController()
+    const { onError, sendThroughLaunch } = renderComposer(controller, {}, BrainstormComposer)
+
+    const result = await mocks.composer.current?.onSubmit('/brainstorm a tiny todo app', [])
+
+    expect(result).toBe(true)
+    expect(mocks.callSession).toHaveBeenCalledWith(
+      TARGET,
+      'agentSession.brainstorm.start',
+      expect.objectContaining({ idea: 'a tiny todo app' })
+    )
+    expect(onError).not.toHaveBeenCalledWith(expect.any(String))
+    expect(controller.send).not.toHaveBeenCalled()
+    expect(sendThroughLaunch).not.toHaveBeenCalled()
+  })
+
+  // a new chat counts as starting until its first send; the brainstorm hook creates it instead
+  it('hands the idea to the brainstorm while the chat is still starting', async () => {
+    const start = vi.fn(async () => true)
+    renderComposer(baseController(), {
+      starting: true,
+      brainstorm: { awaitingIdea: false, start }
+    })
+
+    expect(await mocks.composer.current?.onSubmit('/brainstorm a tiny todo app', [])).toBe(true)
+    expect(start).toHaveBeenCalledWith('a tiny todo app')
+  })
+
+  it('takes the whole message as the idea in a New brainstorm chat', async () => {
+    const controller = baseController()
+    renderComposer(controller, {}, (props: ChatSessionComposerProps) => (
+      <BrainstormComposer {...props} awaitingIdea />
+    ))
+
+    expect(await mocks.composer.current?.onSubmit('a tiny todo app', [])).toBe(true)
+    expect(mocks.callSession).toHaveBeenCalledWith(
+      TARGET,
+      'agentSession.brainstorm.start',
+      expect.objectContaining({ idea: 'a tiny todo app' })
+    )
+    expect(controller.send).not.toHaveBeenCalled()
+  })
+
+  it('sends /brainstorm as a message when the host serves no brainstorms', async () => {
+    mocks.hostCapabilities.current = new Set()
+    const start = vi.fn(async () => true)
+    const controller = baseController()
+    renderComposer(controller, { brainstorm: { awaitingIdea: false, start } })
+
+    await mocks.composer.current?.onSubmit('/brainstorm a tiny todo app', [])
+
+    expect(start).not.toHaveBeenCalled()
+    expect(controller.send).toHaveBeenCalledWith('/brainstorm a tiny todo app', [])
   })
 })

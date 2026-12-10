@@ -4,21 +4,22 @@ type WaitingIdea = { idea: string; settle: (started: boolean) => void }
 
 /**
  * Starts a brainstorm from the composer in a chat at any point of its launch. A draft chat has no
- * host session to hold a brainstorm, so the start creates it and the idea waits until the chat has
- * a runtime fence; the returned promise settles then, so the composer keeps the idea until the
- * brainstorm is running and drops nothing if the launch fails. A chat still starting takes no
- * start, as it takes no send.
+ * host session to hold a brainstorm, and a chat whose launch failed has none either, so the start
+ * creates or relaunches it, as a send would, and the idea waits until the chat has a runtime
+ * fence; the returned promise settles then, so the composer keeps the idea until the brainstorm is
+ * running and drops nothing if the launch fails. A chat still starting takes no start, as it takes
+ * no send.
  */
 export function useBrainstormLaunchStart(args: {
   fence: number | null
   draft: boolean
   starting: boolean
   failed: boolean
-  /** Creates the draft chat; false when it is not an unsent draft. */
-  releaseDraft: () => boolean
+  /** Creates a draft chat or relaunches a failed one; false when neither could begin. */
+  openChat: () => boolean
   start: (idea: string) => Promise<boolean>
 }): (idea: string) => Promise<boolean> {
-  const { fence, draft, starting, failed, releaseDraft, start } = args
+  const { fence, draft, starting, failed, openChat, start } = args
   const waiting = useRef<WaitingIdea | null>(null)
   const startRef = useRef(start)
   useEffect(() => {
@@ -52,8 +53,8 @@ export function useBrainstormLaunchStart(args: {
       if (waiting.current) {
         return false
       }
-      if (draft) {
-        if (!releaseDraft()) {
+      if (draft || failed) {
+        if (!openChat()) {
           return false
         }
         return new Promise<boolean>((settle) => {
@@ -62,6 +63,6 @@ export function useBrainstormLaunchStart(args: {
       }
       return starting ? false : start(idea)
     },
-    [draft, releaseDraft, start, starting]
+    [draft, failed, openChat, start, starting]
   )
 }
