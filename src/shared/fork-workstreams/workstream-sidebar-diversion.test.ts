@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Workstream } from './workstream-types'
 import { buildWorkstreamDiversion } from './workstream-sidebar-diversion'
 
-type Input = Pick<Workstream, 'id' | 'archivedAt' | 'members' | 'home'>
+type Input = Pick<Workstream, 'id' | 'archivedAt' | 'members' | 'home' | 'oneOff'>
 
 function member(hostId: string, workspaceKey: `worktree:${string}`): Input['members'][number] {
   return {
@@ -41,6 +41,29 @@ describe('buildWorkstreamDiversion', () => {
           id: 'ws_1',
           archivedAt: '2026-12-02T00:00:00.000Z',
           members: [member('h1', 'worktree:a')]
+        })
+      ],
+      'h1'
+    )
+    expect(map.size).toBe(0)
+  })
+
+  it('contributes nothing for one-off runs', () => {
+    const map = buildWorkstreamDiversion(
+      [
+        workstream({
+          id: 'ws_1',
+          members: [member('h1', 'worktree:a')],
+          oneOff: {
+            workspaceKey: 'worktree:a',
+            hostId: 'h1',
+            workspaceLabel: 'feature',
+            goal: 'fix it',
+            startedBy: { kind: 'user' },
+            startedAt: '2026-12-02T00:00:00.000Z',
+            outcome: null,
+            prUrl: null
+          }
         })
       ],
       'h1'
