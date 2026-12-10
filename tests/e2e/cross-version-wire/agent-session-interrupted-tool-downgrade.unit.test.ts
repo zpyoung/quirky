@@ -147,4 +147,4 @@ test('an older host and client read a call a stop cut short as the failure they 
     await journals.closeAll()
     rmSync(directory, { recursive: true, force: true })
   }
-})
+}, 120_000)

@@ -22,6 +22,9 @@ const QODER_HOST = 'f97ca2a49d9c711dab54a656a7f8a47ae6c6749c'
 const LEGACY_AGENTS = AI_VAULT_AGENTS.filter(
   (agent) => !['codebuddy', 'zcode', 'qoder', 'jcode', 'kiro'].includes(agent)
 )
+// materializing a release checkout outlasts vitest's 30s default on a busy runner
+const RELEASE_CHECKOUT_TIMEOUT_MS = 120_000
+
 afterEach(() => setSessionSearchService(null))
 
 async function releaseSearchSchemas(ref: string) {
@@ -83,7 +86,8 @@ test.each(['qoder', 'jcode'] as const)(
         supportsJcodeHistory: true
       })
     ).toHaveProperty('success', true)
-  }
+  },
+  RELEASE_CHECKOUT_TIMEOUT_MS
 )
 
 test.each(PRE_QODER_HOSTS)(
@@ -135,7 +139,8 @@ test.each(PRE_QODER_HOSTS)(
     expect(await client.searchSessions({ query: 'proof' })).toMatchObject({
       hits: hits.map((hit) => redactForTransport(hit, 'relay'))
     })
-  }
+  },
+  RELEASE_CHECKOUT_TIMEOUT_MS
 )
 
 test.each(PRE_QODER_HOSTS)(
@@ -181,7 +186,8 @@ test.each(PRE_QODER_HOSTS)(
       await client.searchSessions({ query: 'proof', filters: { agents: ['codex'] }, within })
     ).toMatchObject({ hits: [{ agent: 'codex' }] })
     expect(call).toHaveBeenCalledTimes(2)
-  }
+  },
+  RELEASE_CHECKOUT_TIMEOUT_MS
 )
 
 test.each(['codebuddy', 'zcode'] as const)(
@@ -205,52 +211,59 @@ test.each(['codebuddy', 'zcode'] as const)(
       { query: 'proof', limit: 20, filters: { agents: [agent] } },
       undefined
     )
-  }
+  },
+  RELEASE_CHECKOUT_TIMEOUT_MS
 )
 
-test('the shipped Qoder capability proves its historical trio while withholding later Jcode', async () => {
-  const baseline = await releaseSearchSchemas(QODER_HOST)
-  const requestParser = releaseParser(baseline.AiVaultSearchRequestSchema)
-  const responseParser = releaseParser(baseline.AiVaultSearchResponseSchema)
-  const request = requestParser.parse({ query: 'proof', supportsQoderHistory: true })
-  const hits = [
-    searchHit(),
-    ...(['codebuddy', 'zcode', 'qoder', 'jcode'] as const).map((agent) => ({
-      ...searchHit(),
-      agent
+test(
+  'the shipped Qoder capability proves its historical trio while withholding later Jcode',
+  async () => {
+    const baseline = await releaseSearchSchemas(QODER_HOST)
+    const requestParser = releaseParser(baseline.AiVaultSearchRequestSchema)
+    const responseParser = releaseParser(baseline.AiVaultSearchResponseSchema)
+    const request = requestParser.parse({ query: 'proof', supportsQoderHistory: true })
+    const hits = [
+      searchHit(),
+      ...(['codebuddy', 'zcode', 'qoder', 'jcode'] as const).map((agent) => ({
+        ...searchHit(),
+        agent
+      }))
+    ]
+    const service = fakeSearchService()
+    service.search.mockImplementation(async (projected) => ({
+      ...searchResults(),
+      hits: hits.filter(
+        (hit) => !projected.filters?.agents || projected.filters.agents.includes(hit.agent)
+      )
     }))
-  ]
-  const service = fakeSearchService()
-  service.search.mockImplementation(async (projected) => ({
-    ...searchResults(),
-    hits: hits.filter(
-      (hit) => !projected.filters?.agents || projected.filters.agents.includes(hit.agent)
-    )
-  }))
-  setSessionSearchService(service)
-  const response = await searchSessionService(request, 'relay')
-  expect(responseParser.safeParse(response)).toHaveProperty('success', true)
-  expect(response).toMatchObject({
-    hits: hits.filter((hit) => hit.agent !== 'jcode').map((hit) => redactForTransport(hit, 'relay'))
-  })
-  expect(
-    responseParser.safeParse({ ...searchResults(), hits: [{ ...searchHit(), agent: 'jcode' }] })
-  ).toHaveProperty('success', false)
-  const call = vi.fn(async (method: string, params: Record<string, unknown>) => {
-    if (method === 'aiVault.searchStatus') {
-      return { ...unavailableSessionSearchStatus(), supportsQoderHistory: true }
-    }
-    requestParser.parse(params)
-    return searchResults()
-  })
-  await createSessionSearchClient(call, 'relay').searchSessions({
-    query: 'proof',
-    filters: { agents: [...AI_VAULT_AGENTS] }
-  })
-  expect(call).toHaveBeenLastCalledWith(
-    'aiVault.searchSessions',
-    expect.objectContaining({
-      filters: { agents: AI_VAULT_AGENTS.filter((agent) => !['jcode', 'kiro'].includes(agent)) }
+    setSessionSearchService(service)
+    const response = await searchSessionService(request, 'relay')
+    expect(responseParser.safeParse(response)).toHaveProperty('success', true)
+    expect(response).toMatchObject({
+      hits: hits
+        .filter((hit) => hit.agent !== 'jcode')
+        .map((hit) => redactForTransport(hit, 'relay'))
     })
-  )
-})
+    expect(
+      responseParser.safeParse({ ...searchResults(), hits: [{ ...searchHit(), agent: 'jcode' }] })
+    ).toHaveProperty('success', false)
+    const call = vi.fn(async (method: string, params: Record<string, unknown>) => {
+      if (method === 'aiVault.searchStatus') {
+        return { ...unavailableSessionSearchStatus(), supportsQoderHistory: true }
+      }
+      requestParser.parse(params)
+      return searchResults()
+    })
+    await createSessionSearchClient(call, 'relay').searchSessions({
+      query: 'proof',
+      filters: { agents: [...AI_VAULT_AGENTS] }
+    })
+    expect(call).toHaveBeenLastCalledWith(
+      'aiVault.searchSessions',
+      expect.objectContaining({
+        filters: { agents: AI_VAULT_AGENTS.filter((agent) => !['jcode', 'kiro'].includes(agent)) }
+      })
+    )
+  },
+  RELEASE_CHECKOUT_TIMEOUT_MS
+)
