@@ -231,13 +231,14 @@ export async function applyStructuredRewindRecovery(
   }
   if (rewind.providerFork?.materialized && !rewind.contextClearOperationId && !alreadyReplaced) {
     const completed = rewind
-    await journal.replaceEpochItems(
-      'handle_forked',
-      fence,
-      cut!.kept,
-      (cursor) =>
+    await journal.replaceEpochItems('handle_forked', fence, cut!.kept, (cursor) =>
+      journal.confirmRewindUndo(
+        completed.operationId,
+        cursor,
+        completed.filesRestored === true,
         receipt?.(completed, fence, cursor) ??
-        store.conversationReceipts.rewind(sessionId, fence, completed, cursor)
+          store.conversationReceipts.rewind(sessionId, fence, completed, cursor)
+      )
     )
     return
   }
@@ -256,14 +257,21 @@ export async function applyStructuredRewindRecovery(
       fence,
       cut!.kept,
       (cursor) =>
-        receipt?.(completed, fence, cursor) ??
-        store.conversationReceipts.rewind(sessionId, fence, completed, cursor)
+        journal.confirmRewindUndo(
+          completed.operationId,
+          cursor,
+          completed.filesRestored === true,
+          receipt?.(completed, fence, cursor) ??
+            store.conversationReceipts.rewind(sessionId, fence, completed, cursor)
+        )
     )
     return
   }
   const cursor = alreadyReplaced
     ? journal.cursor()
-    : await journal.replaceEpochItems('handle_forked', fence, cut!.kept)
+    : await journal.replaceEpochItems('handle_forked', fence, cut!.kept, (next) =>
+        journal.confirmRewindUndo(evidence.rewind.operationId, next, rewind.filesRestored === true)
+      )
   await persistRewindRecord(store, sessionId, fence, {
     ...rewind,
     phase: 'completed',
