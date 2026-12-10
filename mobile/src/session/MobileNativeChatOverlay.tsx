@@ -45,6 +45,9 @@ import {
 import { parseChatForkCommand } from '../../../src/shared/agent-session-fork-command'
 import { MobileChatForkActions } from './MobileChatForkActions'
 import type { MobileChatFork } from './use-mobile-chat-fork'
+import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
+import { MobileNativeChatContextTools } from './MobileNativeChatContextTools'
+import { nativeChatReplyFor } from '../../../src/shared/native-chat-reply'
 
 const renderSkillFileSheet: MobileNativeChatSkillFileSheetRender = (props) => (
   <MobileNativeChatSkillFileSheet {...props} />
@@ -169,10 +172,10 @@ export function MobileNativeChatOverlay({
   })
   const hasForkActions =
     fork !== undefined && !transcriptHidden && !controller.nativeChatConsult?.peerSession
-  const send = async (text: string): Promise<boolean> => {
+  const send = async (text: string, intent?: MobileChatFollowUpIntent): Promise<boolean> => {
     const command = hasForkActions && fork.supported ? parseChatForkCommand(text) : null
     if (!command || !fork) {
-      return images.sendNativeChat(text)
+      return intent ? images.sendNativeChat(text, intent) : images.sendNativeChat(text)
     }
     if (images.attachments.length || images.isAttaching || structuredComposer?.files.length) {
       fork.reportError('Fork commands take text only. Remove the attachments before sending.')
@@ -199,6 +202,14 @@ export function MobileNativeChatOverlay({
   const snapshotLabelStyle = controller.nativeChatSavedAt == null ? undefined : snapshotStyles.label
   const undoSource = controller.nativeChatRewindUndoSource
   const interruptedContinue = controller.nativeChatInterruptedContinue
+  const turnItems = controller.nativeChatTurnJournal?.items
+  const canQuote =
+    controller.nativeChatStructured &&
+    !controller.nativeChatConsult?.peerSession &&
+    !controller.nativeChatAsk &&
+    !controller.nativeChatQuestion &&
+    !controller.nativeChatPermission &&
+    inputLockReason === null
   const undoBusy =
     controller.nativeChatAgentWorking ||
     Boolean(controller.nativeChatPermission || controller.nativeChatQuestion)
@@ -210,6 +221,7 @@ export function MobileNativeChatOverlay({
       controller.nativeChatOutbox?.cards.length ||
       controller.nativeChatSavedAt != null ||
       interruptedContinue ||
+      turnItems ||
       undoSource
         ? {
             ...composerTray,
@@ -223,6 +235,32 @@ export function MobileNativeChatOverlay({
                         parseChatForkCommand(draft)?.kind === 'side' ? draft : `/btw ${draft}`
                       )
                     }
+                  />
+                ) : null}
+                {turnItems && !transcriptHidden ? (
+                  <MobileNativeChatContextTools
+                    key={sendSurfaceId}
+                    items={turnItems}
+                    messages={session.messages}
+                    onOpenFile={onOpenFile}
+                    {...(canQuote
+                      ? {
+                          onQuote: (text: string) => {
+                            const reply = nativeChatReplyFor(
+                              text,
+                              tuiAgentDisplayName(agent) ?? agent
+                            )
+                            if (reply) {
+                              controller.setChatComposerText((draft) =>
+                                withNativeChatReply(
+                                  readNativeChatReply(draft)?.text ?? draft,
+                                  reply
+                                )
+                              )
+                            }
+                          }
+                        }
+                      : {})}
                   />
                 ) : null}
                 {composerAccessory}
@@ -253,6 +291,8 @@ export function MobileNativeChatOverlay({
           }
         : composerTray,
     [
+      agent,
+      canQuote,
       composerAccessory,
       composerTray,
       controller.nativeChatConsult?.peerSession,
@@ -266,6 +306,11 @@ export function MobileNativeChatOverlay({
       inputLockReason,
       interruptedContinue,
       snapshotLabelStyle,
+      onOpenFile,
+      sendSurfaceId,
+      session.messages,
+      transcriptHidden,
+      turnItems,
       undoBusy,
       undoSource
     ]
@@ -374,6 +419,9 @@ export function MobileNativeChatOverlay({
                       olderPages={session.olderPages}
                       onLoadEarlier={session.loadEarlier}
                       onSend={hasForkActions ? send : images.sendNativeChat}
+                      {...(controller.nativeChatFollowUpChoices === undefined
+                        ? {}
+                        : { followUpChoices: controller.nativeChatFollowUpChoices })}
                       sendSurfaceId={sendSurfaceId}
                       getSendCompletionGeneration={getSendCompletionGeneration}
                       getComposerEditGeneration={controller.getChatComposerEditGeneration}
@@ -384,6 +432,11 @@ export function MobileNativeChatOverlay({
                       onAttachImage={
                         controller.nativeChatAcceptsImages
                           ? () => void images.attachImage('library')
+                          : undefined
+                      }
+                      onPasteImage={
+                        controller.nativeChatAcceptsImages
+                          ? () => void images.attachImage('clipboard')
                           : undefined
                       }
                       attachments={images.attachments}

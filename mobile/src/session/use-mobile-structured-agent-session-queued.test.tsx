@@ -197,6 +197,55 @@ describe('mobile structured queued messages', () => {
       expect(asyncStorage.setItem).not.toHaveBeenCalled()
     })
 
+    it.each([
+      { preference: false, delivery: undefined },
+      { preference: true, delivery: 'queue-if-active' }
+    ])(
+      'takes the current desktop preference ($preference) on a tap',
+      async ({ preference, delivery }) => {
+        sendRequest.mockImplementation(async (method) => {
+          if (method === 'settings.get') {
+            return ok({ settings: { nativeChatQueueFollowUps: preference } })
+          }
+          if (method === 'agentSession.send') {
+            return mutationOk({ clientMessageId: 'client-1' })
+          }
+          return ok({ models: [], current: {} })
+        })
+        await mountSession(
+          { ...CAPABLE, phoneConversationControl: true },
+          snapshotEvent({ runningTurn: true })
+        )
+        await act(async () => {
+          await hook!.sendWithOutcome('follow up')
+        })
+        expect(requestOf('agentSession.send').params.delivery).toBe(delivery)
+      }
+    )
+
+    it.each([
+      { intent: 'queue', delivery: 'queue-if-active' },
+      { intent: 'steer', delivery: undefined }
+    ] as const)(
+      'uses a held Send choice ($intent) for this message only',
+      async ({ intent, delivery }) => {
+        sendRequest.mockImplementation(async (method) =>
+          method === 'agentSession.send'
+            ? mutationOk({ clientMessageId: 'client-1' })
+            : ok({ models: [], current: {} })
+        )
+        await mountSession(
+          { ...CAPABLE, phoneConversationControl: true },
+          snapshotEvent({ runningTurn: true })
+        )
+        await act(async () => {
+          await hook!.sendWithOutcome('chosen follow-up', undefined, undefined, undefined, intent)
+        })
+        expect(requestOf('agentSession.send').params.delivery).toBe(delivery)
+        expect(calls('settings.get')).toHaveLength(0)
+      }
+    )
+
     it('keeps today’s request exactly against an incapable host', async () => {
       sendRequest.mockImplementation(async (method) => {
         if (method === 'agentSession.send') {

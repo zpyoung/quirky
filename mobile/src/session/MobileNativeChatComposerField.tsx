@@ -14,6 +14,7 @@ export function MobileNativeChatComposerField({
   skillToken,
   dictationPreview = null,
   placeholder,
+  onWebPaste: _onWebPaste,
   ref,
   ...props
 }: MobileNativeChatComposerFieldProps) {

@@ -5,7 +5,12 @@ import type { ConnectionState } from './types'
 
 // Provided by `WorkspaceRoute` for a server's workspace (client null until reachable); absent otherwise.
 export const WorkspaceServerContext = createContext<
-  | { client: RpcClient | null; state: ConnectionState; desktopCapabilities?: readonly string[] }
+  | {
+      client: RpcClient | null
+      state: ConnectionState
+      desktopCapabilities?: readonly string[]
+      desktopClient?: RpcClient | null
+    }
   | undefined
 >(undefined)
 

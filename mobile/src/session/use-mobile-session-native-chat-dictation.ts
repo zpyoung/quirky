@@ -117,6 +117,7 @@ export function useMobileSessionNativeChatDictation(
       true
   const nativeChatController = useMobileNativeChatController({
     client,
+    queueSettingsClient: relay?.desktopClient ?? client,
     hostId,
     worktreeId,
     activeSessionTab,

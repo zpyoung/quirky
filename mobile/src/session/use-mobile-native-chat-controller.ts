@@ -33,6 +33,7 @@ const NATIVE_CHAT_STREAM_THROTTLE_MS = 50
  *  route. The route remains responsible only for choosing and rendering the view. */
 export function useMobileNativeChatController(args: {
   client: RpcClient | null
+  queueSettingsClient?: RpcClient | null
   hostId: string
   worktreeId: string
   activeSessionTab: MobileNativeChatTab | null
@@ -53,6 +54,7 @@ export function useMobileNativeChatController(args: {
 }): MobileNativeChatController {
   const {
     client,
+    queueSettingsClient,
     hostId,
     worktreeId,
     activeSessionTab,
@@ -111,6 +113,7 @@ export function useMobileNativeChatController(args: {
       sessionId: activeChatSessionId,
       sourceIdentity,
       draftKey: promptScopeKey,
+      queueSettingsClient: queueSettingsClient ?? null,
       enabled: showNativeChat,
       connState,
       hostSupport: agentSessionHostSupport,
@@ -425,6 +428,15 @@ export function useMobileNativeChatController(args: {
       ? structuredNativeChat.turnId !== null ||
         (agentSessionHostSupport?.conversationStop === true && structuredNativeChat.isWorking)
       : nativeChatAgentWorking,
+    ...(activeChatStructured &&
+    structuredNativeChat.turnId &&
+    !structuredNativeChat.turnIndicator.stopping
+      ? {
+          nativeChatFollowUpChoices:
+            agentSessionHostSupport?.phoneConversationControl === true &&
+            agentSessionHostSupport.queuedMessages
+        }
+      : {}),
     nativeChatStreamingText,
     nativeChatStreamLive,
     nativeChatStreamScopeKey: streamScopeKey,

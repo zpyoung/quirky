@@ -3,6 +3,9 @@ import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../src/shared/clipboard-i
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { useMediaPicker } from '../platform/media-picker'
+import { useClipboardReader } from '../platform/clipboard'
+import { prepareMobileClipboardImageBase64 } from './mobile-clipboard-image'
+import { resizeMobileClipboardImage } from './mobile-clipboard-image-resize'
 import {
   ImageLibraryPermissionError,
   type MobileImageSource
@@ -15,6 +18,7 @@ import {
 type CurrentRef<T> = { readonly current: T }
 type UploadedNativeChatImage = Omit<PendingNativeChatImage, 'id'>
 type ShowToast = (message: string, durationMs?: number) => void
+export type MobileNativeChatImageSource = MobileImageSource | 'clipboard'
 
 export function useMobileNativeChatImageUpload(args: {
   client: RpcClient | null
@@ -28,7 +32,7 @@ export function useMobileNativeChatImageUpload(args: {
   onAttachSuccess?: () => void
   onError?: () => void
 }): {
-  attachImage: (source: MobileImageSource) => Promise<void>
+  attachImage: (source: MobileNativeChatImageSource) => Promise<void>
   isAttaching: boolean
 } {
   const {
@@ -45,6 +49,7 @@ export function useMobileNativeChatImageUpload(args: {
   } = args
   const [isAttaching, setIsAttaching] = useState(false)
   const picker = useMediaPicker()
+  const clipboard = useClipboardReader()
   const attachingCount = useRef(0)
   const connStateRef = useRef(connState)
   useLayoutEffect(() => {
@@ -52,7 +57,7 @@ export function useMobileNativeChatImageUpload(args: {
   }, [connState])
 
   const attachImage = useCallback(
-    async (source: MobileImageSource): Promise<void> => {
+    async (source: MobileNativeChatImageSource): Promise<void> => {
       const scope = scopeKey
       if (
         !client ||
@@ -66,10 +71,23 @@ export function useMobileNativeChatImageUpload(args: {
       const uploadedImages: UploadedNativeChatImage[] = []
       let uploadError: unknown = null
       try {
-        await uploadMobileNativeChatImages(source, {
+        await uploadMobileNativeChatImages(source === 'clipboard' ? 'library' : source, {
           client,
           getConnectionId: getActiveWorktreeConnectionId,
-          pickImages: picker.pickImages,
+          pickImages:
+            source === 'clipboard'
+              ? async () => {
+                  const image = await clipboard.readImage()
+                  if (!image) {
+                    throw new Error('No image could be read from the clipboard')
+                  }
+                  const base64 = await prepareMobileClipboardImageBase64(
+                    image,
+                    resizeMobileClipboardImage
+                  )
+                  return [{ base64 }]
+                }
+              : picker.pickImages,
           onImageUploaded: (image) => uploadedImages.push(image),
           onUploadStart: () => {
             started = true
@@ -112,6 +130,7 @@ export function useMobileNativeChatImageUpload(args: {
     [
       activeHandleRef,
       client,
+      clipboard,
       connState,
       getActiveWorktreeConnectionId,
       onAttachSuccess,

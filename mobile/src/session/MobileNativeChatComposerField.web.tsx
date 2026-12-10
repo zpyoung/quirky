@@ -31,6 +31,7 @@ export function MobileNativeChatComposerField({
   skillToken,
   dictationPreview = null,
   placeholder,
+  onWebPaste,
   ref,
   ...props
 }: MobileNativeChatComposerFieldProps) {
@@ -61,6 +62,7 @@ export function MobileNativeChatComposerField({
         onScroll={skillToken ? (event) => setScrollTop(scrollTopOf(event)) : undefined}
         placeholder={dictationPreview ? undefined : placeholder}
         {...props}
+        {...(onWebPaste ? { onPaste: onWebPaste } : {})}
       />
     </View>
   )

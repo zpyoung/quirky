@@ -69,6 +69,7 @@ export function useMobileStructuredAgentSession(
     agent,
     appendComposerText,
     client,
+    queueSettingsClient,
     connected,
     sessionId,
     draftKey,
@@ -284,6 +285,9 @@ export function useMobileStructuredAgentSession(
     sessionId,
     enabled,
     queueCapable,
+    ...(hostSupport?.phoneConversationControl
+      ? { queueSettingsClient: queueSettingsClient ?? client }
+      : {}),
     commandsWait,
     stateRef,
     stopping,

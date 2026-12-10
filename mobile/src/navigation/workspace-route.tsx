@@ -39,8 +39,8 @@ export function WorkspaceRoute({ children }: { children: ReactNode }) {
   })
   const desktopCapabilities = desktopGates?.hostCapabilities
   const workspaceServer = useMemo(
-    () => (server ? { ...server, desktopCapabilities } : null),
-    [server, desktopCapabilities]
+    () => (server ? { ...server, desktopCapabilities, desktopClient: client } : null),
+    [server, desktopCapabilities, client]
   )
   // Why: once the desktop has answered, a server it can't reach for this phone is a dead end, not a spinner.
   if (state === 'connected' && desktopGates && !desktopGates.statusPending && routeHost === null) {

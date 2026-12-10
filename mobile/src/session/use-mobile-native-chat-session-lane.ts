@@ -12,6 +12,7 @@ import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat
  *  its identity inputs rather than unmounted, so a lane flip keeps its cache. */
 export function useMobileNativeChatSessionLane({
   client,
+  queueSettingsClient,
   structured,
   agent,
   resolvedAgent,
@@ -28,6 +29,7 @@ export function useMobileNativeChatSessionLane({
   onActionResolved
 }: {
   client: RpcClient | null
+  queueSettingsClient?: RpcClient | null
   structured: boolean
   /** Agent id for the structured provider session. */
   agent: string | null
@@ -64,6 +66,7 @@ export function useMobileNativeChatSessionLane({
   })
   const structuredSession = useMobileStructuredAgentSession({
     client,
+    ...(queueSettingsClient ? { queueSettingsClient } : {}),
     sessionId: structured ? sessionId : null,
     sourceIdentity,
     ...(draftKey ? { draftKey } : {}),

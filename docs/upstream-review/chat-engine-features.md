@@ -54,6 +54,9 @@ Quirky is macOS only, so later upstream diffs to `checkpoints/` touch code that 
 - [Orca #38344](https://github.com/stablyai/orca/pull/38344) and [#59602](https://github.com/stablyai/orca/pull/59602): **Edit and resend** rewinds the chat to a turn-opening message and adds the prompt to that chat’s draft. It uses the same undo as desktop and leaves the queue and workspace files alone.
 - [Orca #38287](https://github.com/stablyai/orca/pull/38287): **Continue stopped reply** continues the exact turn Quirky stopped. It cannot send a second continuation for the same cut.
 - [Orca #38298](https://github.com/stablyai/orca/pull/38298): **Switch Account** opens Accounts on the chat’s host when the phone can manage that host. Resuming after a usage limit stays manual.
+- [Orca #37315](https://github.com/stablyai/orca/pull/37315) and [#38317](https://github.com/stablyai/orca/pull/38317): Send follows the paired desktop’s Queue follow-ups setting. Hold Send during a reply to select Queue or Steer for that message. An older host keeps its previous send behavior and disables the hold choices.
+- [Orca #38359](https://github.com/stablyai/orca/pull/38359) and [#38371](https://github.com/stablyai/orca/pull/38371): the tray keeps the latest plan in reach and shows context usage when the agent reports enough information. Existing phone background-task rows and pinch-to-zoom stay in place.
+- [Orca #38591](https://github.com/stablyai/orca/pull/38591) and [#43324](https://github.com/stablyai/orca/pull/43324): paste clipboard images or attach long text on supported hosts. If the upload fails, the text returns to the draft. The phone web view can quote a selected passage; native phones retain **Reply to message**.
 
 Rewind and stopped-reply Continue require `agent-session.phone-conversation-control.v1` on the execution host and any relay desktop. These controls are disabled on older hosts; older phones keep the existing transcript rows without gaining new actions.
 

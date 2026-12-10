@@ -1,6 +1,7 @@
 import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
 import type { MobileChatRewind } from './use-mobile-chat-rewind'
 import type { MobileInterruptedContinue } from './use-mobile-interrupted-continue'
+import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
@@ -38,7 +39,8 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
       text: string,
       images?: string[],
       deadline?: number,
-      attachments?: readonly StructuredMobileSendAttachment[]
+      attachments?: readonly StructuredMobileSendAttachment[],
+      intent?: MobileChatFollowUpIntent
     ) => Promise<MobileNativeChatSendOutcome>
     cancel: () => void
     receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
@@ -75,6 +77,7 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
 
 export type MobileStructuredAgentSessionArgs = {
   client: RpcClient | null
+  queueSettingsClient?: RpcClient
   sessionId: string | null
   /** Host/workspace scope used to keep same provider ids isolated. */
   sourceIdentity?: string

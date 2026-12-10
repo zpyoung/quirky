@@ -43,7 +43,7 @@ export function useMobileNativeChatStructuredComposer(args: {
       skillCatalogRef.current = commands
     }
   }, [commands, skillCatalogRef])
-  const { files: pendingFiles, attachFiles, removeFiles } = files
+  const { files: pendingFiles, attachFiles, attachPastedText, removeFiles } = files
   // Its own memo: an attach or an upload landing leaves the `/` menu's catalog as it was.
   const catalog = useMemo(
     () => ({ reported: commands, conversationCommands, sharedSkills, consult }),
@@ -65,12 +65,24 @@ export function useMobileNativeChatStructuredComposer(args: {
         ? {
             catalog,
             onSlashMenuOpen: refresh,
-            ...(acceptsFiles ? { onAttachFiles: () => void attachFiles() } : {}),
+            ...(acceptsFiles
+              ? { onAttachFiles: () => void attachFiles(), onAttachPastedText: attachPastedText }
+              : {}),
             files: pendingFiles,
             onRemoveFile: (id: string) => removeFiles([id]),
             ...(peers ? { peers } : {})
           }
         : null,
-    [acceptsFiles, attachFiles, catalog, peers, pendingFiles, refresh, removeFiles, structured]
+    [
+      acceptsFiles,
+      attachFiles,
+      attachPastedText,
+      catalog,
+      peers,
+      pendingFiles,
+      refresh,
+      removeFiles,
+      structured
+    ]
   )
 }

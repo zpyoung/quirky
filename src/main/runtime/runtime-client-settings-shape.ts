@@ -36,6 +36,7 @@ export type RuntimeClientSettings = Pick<
   | 'machineName'
   | 'nativeChatPermissionMode'
   | 'nativeChatAutoName'
+  | 'nativeChatQueueFollowUps'
   | 'nativeChatUnsharedSkills'
   | 'agentNativeChatPermissionModes'
   | 'consultPeers'
