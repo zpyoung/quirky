@@ -21,6 +21,32 @@ describe('httpLinkActionDestinationsFor', () => {
   )
 
   it.each([
+    ['capable runtime', { kind: 'runtime', runtimeEnvironmentId: 'env-1' } as const],
+    ['eligible SSH', { kind: 'ssh', connectionId: 'ssh-1' } as const]
+  ])('opens a loopback URL from a %s owner in its own Quirky browser', (_label, owner) => {
+    const settings = { openLinksInApp: false }
+    expect(httpLinkActionDestinationsFor(settings, owner, true, 'http://localhost:3000/')).toEqual({
+      primary: 'quirky',
+      alternate: 'system'
+    })
+    expect(httpLinkActionDestinationsFor(settings, owner, true, 'https://example.com/')).toEqual({
+      primary: 'system',
+      alternate: 'quirky'
+    })
+  })
+
+  it('keeps a local loopback URL on the user preference', () => {
+    expect(
+      httpLinkActionDestinationsFor(
+        { openLinksInApp: false },
+        { kind: 'local' },
+        false,
+        'http://localhost:3000/'
+      )
+    ).toEqual({ primary: 'system', alternate: 'quirky' })
+  })
+
+  it.each([
     ['incapable runtime', { kind: 'runtime', runtimeEnvironmentId: 'env-1' } as const],
     ['ineligible SSH', { kind: 'ssh', connectionId: 'ssh-1' } as const],
     ['unknown owner', { kind: 'unknown' } as const]

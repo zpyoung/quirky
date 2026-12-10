@@ -128,7 +128,8 @@ const HANDLERS = new Map<string, BoundPluginHostMethod>([
     if (!context) {
       return null
     }
-    const terminals = await services.listWorktreeTerminals(context.worktreeId)
+    // a remote host may be unreachable; its workspace context still exists, so omit only its terminals
+    const terminals = await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
     // Why: Quirky worktree ids embed provider paths, so the public projection
     // must select safe fields instead of spreading the internal context.
     return {

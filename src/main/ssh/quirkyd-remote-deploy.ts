@@ -9,6 +9,7 @@
 import { logQuirkydActivationOutcome } from '../managed-server/activation/quirkyd-activation-outcome-log'
 import { join } from 'node:path'
 import type { QuirkydHostTransport } from './quirkyd-host-transport'
+import type { QuirkydUpdateForce } from './quirkyd-update-plan'
 import { QUIRKYD_INSTALL_MODEL } from '../managed-server/install/remote-install-model'
 import {
   computeRemoteInstallDir,
@@ -74,7 +75,7 @@ export type QuirkydDeployOptions = {
    * incumbent running. Best effort: the server reopens on its own once the fence lapses.
    */
   releaseIncumbentAdmission: () => Promise<void>
-  force?: boolean
+  force?: QuirkydUpdateForce
   /** The Quirky app version activating, recorded so an older client never downgrades the host. */
   appVersion?: string
   /**

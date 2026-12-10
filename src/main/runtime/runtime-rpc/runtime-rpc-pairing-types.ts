@@ -1,3 +1,4 @@
+import type { ServeNetworkSourceOptions } from '../rpc/serve-network-source-policy'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcAnyMethodDeclaration } from '../rpc/core'
 import type { DeviceRegistry } from '../device-registry'
@@ -40,6 +41,10 @@ export type QuirkyRuntimeRpcServerOptions = {
    * has to outrank both, and `ensureNetworkExposure()` has to refuse rather than widen.
    */
   pinnedBindHost?: string
+  // Why: `quirky serve` only; refuse public source addresses unless allowed (desktop listeners never filter).
+  serveNetworkSources?: ServeNetworkSourceOptions
+  // `quirky serve --require-e2ee-v2`: refuse every client that does not open with E2EE v2.
+  requireE2EEV2?: boolean
   webClientRoot?: string
   // Why: test-only overrides for the two constants below; production must not pass these (defaults set by §3.1).
   keepaliveIntervalMs?: number
@@ -69,6 +74,8 @@ export type MobilePairingOfferAvailable = {
   endpoint: string
   deviceId: string
   webClientUrl: string | null
+  /** Null when the offer stays valid until scanned. */
+  offerExpiresAt: number | null
 }
 
 export type MobilePairingOffer = PairingOfferUnavailable | MobilePairingOfferAvailable

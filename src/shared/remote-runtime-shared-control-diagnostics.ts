@@ -34,6 +34,7 @@ export class SharedControlDiagnosticsTracker {
     pendingRequestCount: number
     subscriptionCount: number
     reconnectAttempt: number
+    unresponsiveSince: number | null
   }): RemoteRuntimeSharedConnectionDiagnostics {
     return {
       state: args.reconnecting ? 'reconnecting' : args.state,
@@ -42,7 +43,8 @@ export class SharedControlDiagnosticsTracker {
       reconnectAttempt: args.reconnectAttempt,
       lastConnectedAt: this.lastConnectedAt,
       lastClose: this.lastClose,
-      lastError: this.lastError
+      lastError: this.lastError,
+      ...(args.unresponsiveSince === null ? {} : { unresponsiveSince: args.unresponsiveSince })
     }
   }
 
@@ -59,6 +61,7 @@ export class SharedControlDiagnosticsTracker {
       previous.subscriptionCount === diagnostics.subscriptionCount &&
       previous.reconnectAttempt === diagnostics.reconnectAttempt &&
       previous.lastConnectedAt === diagnostics.lastConnectedAt &&
+      previous.unresponsiveSince === diagnostics.unresponsiveSince &&
       closeUnchanged &&
       previous.lastError === diagnostics.lastError
     ) {

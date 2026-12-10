@@ -20,7 +20,8 @@ export async function subscribeRuntimeClientEvents(
   // lost, not queued. The replay tag on the first post-reconnect response is
   // the renderer's only signal that mirrored event-derived state (e.g. the
   // per-environment SSH bucket) may have missed transitions and must resync.
-  onReplayedAfterReconnect?: () => void
+  onReplayedAfterReconnect?: () => void,
+  options: { onClose?: () => void } = {}
 ): Promise<RuntimeClientEventSubscription> {
   const handle = await subscribeRuntimeEnvironment(
     {
@@ -33,7 +34,8 @@ export async function subscribeRuntimeClientEvents(
       onResponse: (response) => {
         handleRuntimeClientEventResponse(response, onEvent, onError, onReplayedAfterReconnect)
       },
-      onError
+      onError,
+      onClose: options.onClose
     }
   )
   return { unsubscribe: handle.unsubscribe }
@@ -96,6 +98,7 @@ function isRuntimeClientEvent(
     message.type === 'linearLinkedIssueUpdated' ||
     message.type === 'activateWorktree' ||
     message.type === 'worktreeTerminalSleepState' ||
+    message.type === 'workspaceViewChanged' ||
     message.type === 'workspaceCleanupRunFinished'
   )
 }

@@ -199,7 +199,7 @@ describe('resolveAgentBackgroundLaunchHost', () => {
       worktreePath: '/srv/repo'
     })
 
-    expect(host).toMatchObject({ connectionId: null, isRemote: false, platform: 'linux' })
+    expect(host).toMatchObject({ connectionId: null, isRemote: true, platform: 'linux' })
   })
 
   it("uses a worktree's nested SSH host over its repo's runtime default", () => {

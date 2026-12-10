@@ -13,6 +13,18 @@ describe('getServeOptionValidationError', () => {
     expect(getServeOptionValidationError(validOptions)).toBeNull()
   })
 
+  it('rejects --mobile-pairing with a bind the mobile offer cannot widen', () => {
+    for (const bind of ['127.0.0.1', '100.64.1.20', '::']) {
+      expect(getServeOptionValidationError({ ...validOptions, mobilePairing: true, bind })).toMatch(
+        /--mobile-pairing needs --bind 0\.0\.0\.0/
+      )
+    }
+    expect(
+      getServeOptionValidationError({ ...validOptions, mobilePairing: true, bind: '0.0.0.0' })
+    ).toBeNull()
+    expect(getServeOptionValidationError({ ...validOptions, bind: '127.0.0.1' })).toBeNull()
+  })
+
   it.each([
     [{ noPairing: true, mobilePairing: true }, /either --mobile-pairing or --no-pairing/i],
     [

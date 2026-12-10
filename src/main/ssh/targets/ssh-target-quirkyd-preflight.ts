@@ -20,6 +20,10 @@ import {
   collectTargetCatalogBlockers,
   resolveQuirkydPreflightTarget
 } from './ssh-target-quirkyd-claims'
+import {
+  preservesQuirkydMigrationBridgedPanes,
+  type QuirkydMigrationPaneLeasePredicate
+} from '../quirkyd-migration-bridged-panes'
 import { collectUntransferredDependentBlockers } from './ssh-target-quirkyd-dependents'
 
 export type QuirkydMigrationPreflightStore = QuirkydMigrationExportStore &
@@ -75,17 +79,32 @@ export function preflightQuirkydMigrationExport(
 /** Whether a confirmed "Move anyway" would export: what it can't leave (desktop drafts) still refuses. */
 export function leaveBehindClearsQuirkydMigrationBlockers(
   store: QuirkydMigrationPreflightStore & Pick<Store, 'createQuirkydMigrationLeaveBehindView'>,
-  targetId: string
+  targetId: string,
+  bridgedPtyIds: readonly string[] = [],
+  isBridgedPaneLease?: QuirkydMigrationPaneLeasePredicate
 ): boolean {
   const view = store.createQuirkydMigrationLeaveBehindView(targetId)
-  return preflightQuirkydMigrationExport(
+  const preflight = preflightQuirkydMigrationExport(
     {
       ...view,
       getSshTarget: (id) => store.getSshTarget(id),
       getSshRemotePtyLeases: (id) => store.getSshRemotePtyLeases(id)
     },
-    targetId
-  ).claimable
+    targetId,
+    undefined,
+    bridgedPtyIds
+  )
+  const target = store.getSshTarget(targetId)
+  return (
+    preflight.claimable &&
+    target !== undefined &&
+    preservesQuirkydMigrationBridgedPanes(
+      createQuirkydMigrationManifest(view, target).payload,
+      store.getSshRemotePtyLeases(targetId),
+      bridgedPtyIds,
+      isBridgedPaneLease
+    )
+  )
 }
 
 /** Only saved state blocks: a confirmed "Move anyway" may leave it on this desktop. */

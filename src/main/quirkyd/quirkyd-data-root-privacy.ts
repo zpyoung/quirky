@@ -7,6 +7,8 @@ export type QuirkydInstanceLockCode =
   | 'quirkyd_data_root_wrong_owner'
   | 'quirkyd_data_root_shared'
   | 'quirkyd_instance_lock_held'
+  /** A holder this machine cannot judge, such as one on a shared home; it may still be running. */
+  | 'quirkyd_instance_lock_holder_unverifiable'
   | 'quirkyd_instance_lock_foreign_identity'
   | 'quirkyd_instance_lock_unreadable'
 

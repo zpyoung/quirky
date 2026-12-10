@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatStructuredQuestionCard } from './NativeChatStructuredQuestionCard'
 import type { AgentJournalQuestion } from '../../../../shared/agent-session-journal-types'
 
@@ -17,28 +18,34 @@ afterEach(() => {
   container.remove()
 })
 
-function render(question: AgentJournalQuestion) {
+function render(...questions: AgentJournalQuestion[]) {
   const onAnswer = vi.fn()
   const onCancel = vi.fn()
   act(() =>
     root.render(
-      <NativeChatStructuredQuestionCard
-        questions={[question]}
-        onAnswer={onAnswer}
-        onCancel={onCancel}
-      />
+      <TooltipProvider>
+        <NativeChatStructuredQuestionCard
+          questions={questions}
+          onAnswer={onAnswer}
+          onCancel={onCancel}
+        />
+      </TooltipProvider>
     )
   )
   return { onAnswer, onCancel }
 }
-function submit(): void {
+function action(label: string): HTMLButtonElement {
   const button = [...container.querySelectorAll('button')].find(
-    (node) => node.textContent?.trim() === 'Submit'
+    (node) => node.textContent?.trim() === label || node.getAttribute('aria-label') === label
   )
   if (!button) {
-    throw new Error('Missing Submit button')
+    throw new Error(`Missing ${label} button`)
   }
-  act(() => button.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+  return button
+}
+
+function submit(): void {
+  act(() => action('Submit').click())
 }
 
 const input: AgentJournalQuestion = {
@@ -104,12 +111,44 @@ describe('structured extension question cards', () => {
 
   it('keeps legacy empty input disabled', () => {
     const { onAnswer } = render({ ...input, freeTextInput: undefined })
-    expect(
-      [...container.querySelectorAll('button')].some(
-        (button) => button.textContent?.trim() === 'Submit'
-      )
-    ).toBe(false)
+    expect(action('Submit').disabled).toBe(true)
     expect(onAnswer).not.toHaveBeenCalled()
+  })
+
+  it('returns to the first missing answer and retains the later choice', () => {
+    const { onAnswer } = render(
+      { ...input, freeTextInput: undefined },
+      {
+        id: 'format',
+        question: 'Choose a format',
+        options: [{ id: 'plain', label: '' }],
+        multiSelect: true
+      }
+    )
+    expect(action('Next').disabled).toBe(true)
+    act(() => action('Next question').click())
+    act(() => container.querySelector<HTMLButtonElement>('button[aria-pressed]')!.click())
+    submit()
+    expect(container.querySelector('input')).not.toBeNull()
+    expect(onAnswer).not.toHaveBeenCalled()
+
+    const field = container.querySelector('input')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        field,
+        'notes'
+      )
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => action('Next').click())
+    submit()
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith({
+      kind: 'answers',
+      answers: [
+        { questionId: 'text', optionIds: [], other: 'notes' },
+        { questionId: 'format', optionIds: ['plain'] }
+      ]
+    })
   })
 
   it('keeps select-only questions limited to their offered values', () => {

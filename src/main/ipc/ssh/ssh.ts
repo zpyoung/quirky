@@ -4,6 +4,8 @@ import { SshConnectionStore } from '../../ssh/connection/ssh-connection-store'
 import { awaitSignInForCredentialHosts } from './ssh-sign-in-requirement'
 import { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
+import { Ssh2PortForwardProvider } from '../../ssh/port-forwarding/ssh2-port-forward-provider'
+import { SystemSshPortForwardProvider } from '../../ssh/port-forwarding/system-ssh-port-forward-provider'
 import { quitTeardownStartGate } from '../../quit-teardown-start-gate'
 import {
   getSshTargetRegistryStore,
@@ -32,6 +34,7 @@ import { createSshConnectionCallbacks } from './ssh-connection-state-callbacks'
 import { resetSshCredentialDeclinesForTests } from '../../ssh/ssh-credential-decline'
 import { resetSshUserDisconnectsForTests } from '../../ssh/ssh-user-disconnect'
 import { registerSshConnectionHandlers } from './ssh-connection-handlers'
+import { registerPlainSshTerminalHandlers } from './plain-ssh-terminal-handlers'
 import {
   registerPowerMonitorReconnect,
   unregisterPowerMonitorReconnect
@@ -47,16 +50,32 @@ import {
   setPortForwardManager
 } from './ssh-ipc-context'
 import { registerSshPortForwardHandlers } from './ssh-port-forward-handlers'
-import { persistPortForwardsWithUnrestored } from './ssh-port-forward-persistence'
+import { persistPortForwards } from './ssh-port-forward-persistence'
+import { recordForwardFailure } from './ssh-port-forward-unrestored'
+import { restoreManagedHostPortForwards } from './ssh-managed-port-forward-restore'
 import { broadcastPortForwards } from './ssh-renderer-broadcast'
 import { resetSshShutdownDrain } from './ssh-shutdown-drain'
 import { registerSshTargetCrudHandlers } from './ssh-target-crud-handlers'
 import { targetLifecycleInFlight } from './ssh-target-lifecycle-queue'
+import {
+  holdLaunchReconnectOptOuts,
+  resetLaunchReconnectOptOutsForTests
+} from './ssh-host-user-disconnect'
 import { disposeQuirkydManagedTunnels } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
 import { retainUnretainedQuirkydMigrationSources } from '../../ssh/quirkyd-migration-source-retention'
 import { reconcileManagedQuirkydSshTargets } from '../../ssh/quirkyd-retained-source'
 import { installQuirkydMigrationScrollbackRetention } from '../../ssh/quirkyd-migration-scrollback-retention-wiring'
 import { getAppEnvironment } from '../../../shared/app-environment'
+import {
+  onLastBridgedTerminalExit,
+  retryMoveAfterLastBridgedExit
+} from '../../ssh/legacy-relay/legacy-relay-move-retry'
+import {
+  getSshHostServerStatus,
+  isSshHostKeptForBridgedTerminals,
+  setSshHostServedListener
+} from '../../ssh/ssh-host-server-status'
+import { connectTarget } from './ssh-connect-flow'
 import { registerLegacyRelayBridgeIpc } from '../../ssh/legacy-relay/legacy-relay-bridge-ipc'
 import {
   disposeDesktopBrowserBridge,
@@ -69,6 +88,7 @@ const SSH_IPC_CHANNELS = [
   'ssh:addTarget',
   'ssh:updateTarget',
   'ssh:removeTarget',
+  'ssh:checkRemoveTarget',
   'ssh:importConfig',
   'ssh:listConfigHosts',
   'ssh:resolveConfigHost',
@@ -78,9 +98,12 @@ const SSH_IPC_CHANNELS = [
   'ssh:needsPassphrasePrompt',
   'ssh:testConnection',
   'ssh:addPortForward',
+  'ssh:ensurePortForward',
   'ssh:updatePortForward',
   'ssh:removePortForward',
   'ssh:listPortForwards',
+  'ssh:listUnrestoredPortForwards',
+  'ssh:removeSavedPortForward',
   'ssh:listDetectedPorts'
 ] as const
 
@@ -113,8 +136,15 @@ export function registerSshHandlers(
     setConnectionManager(new SshConnectionManager(callbacks))
     // Why only here: a window re-registration must not re-gate a host the user already signed in to.
     awaitSignInForCredentialHosts(getSshTargetRegistryStore()!)
+    holdLaunchReconnectOptOuts(getSshTargetRegistryStore()!.listTargets())
   }
-  setPortForwardManager(portForwardManager ?? new SshPortForwardManager())
+  setPortForwardManager(
+    portForwardManager ??
+      new SshPortForwardManager({}, [
+        new Ssh2PortForwardProvider(),
+        new SystemSshPortForwardProvider()
+      ])
+  )
   portForwardManager!.setCallbacks({
     onForwardClosed: (entry, reason) => {
       if (reason.kind === 'unexpected-exit') {
@@ -123,11 +153,20 @@ export function registerSshHandlers(
             reason.detail ? `: ${reason.detail}` : ''
           }`
         )
+        // An ssh that starts and later dies backs off like one that never started.
+        recordForwardFailure(
+          entry.connectionId,
+          entry,
+          reason.detail ?? 'exited unexpectedly',
+          'exit'
+        )
       }
-      persistPortForwardsWithUnrestored(entry.connectionId)
+      persistPortForwards(entry.connectionId)
       broadcastPortForwards(getCurrentMainWindow, entry.connectionId)
     }
   })
+  // Every served status restores saved forwards, whichever path brought the host up.
+  setSshHostServedListener((targetId) => void restoreManagedHostPortForwards(targetId))
   registerPowerMonitorReconnect(() => getAppEnvironment().getPath('userData'))
   registerSshBrowseHandler(() => connectionManager)
   setSshConnectionManagerResolver(() => connectionManager)
@@ -135,6 +174,7 @@ export function registerSshHandlers(
   registerSshTargetCrudHandlers()
   registerSshConnectionHandlers()
   registerSshPortForwardHandlers()
+  registerPlainSshTerminalHandlers()
   // COMPAT(legacy-relay-bridge): terminals an older Quirky's relay still runs.
   registerLegacyRelayBridgeIpc({
     store,
@@ -142,6 +182,17 @@ export function registerSshHandlers(
     connection: (targetId) => connectionManager?.getConnection(targetId) ?? null,
     runtime: () => runtime ?? null
   })
+  // COMPAT(legacy-relay-bridge): the move waited only on those terminals; finish it.
+  onLastBridgedTerminalExit(
+    (targetId) =>
+      void retryMoveAfterLastBridgedExit(targetId, {
+        waitingOnBridgedTerminals: (id) =>
+          connectionManager?.getState(id)?.status === 'connected' &&
+          isSshHostKeptForBridgedTerminals(getSshHostServerStatus(id)),
+        connectInFlight: (id) => connectInFlight.get(id)?.promise,
+        connect: (id) => connectTarget(id, { quiet: true })
+      })
+  )
 
   if (runtime) {
     installDesktopBrowserBridge({
@@ -174,6 +225,7 @@ export async function resetSshHandlerStateForTests(): Promise<void> {
   credentialRequestedForTarget.clear()
   resetSshCredentialDeclinesForTests()
   resetSshUserDisconnectsForTests()
+  resetLaunchReconnectOptOutsForTests()
   quitTeardownStartGate.resetForTests()
   resetSshShutdownDrain()
 
