@@ -5,6 +5,7 @@ import type { PRState } from '../../../../src/shared/github/pull-request-types'
 import type { GitHubWorkItemDetails } from '../../../../src/shared/github/work-item-types'
 import type { GitHubPrRepoSlug } from '../../session/github-pr-rpc'
 import { colors } from '../../theme/mobile-theme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { canAddRootComment } from '../../session/pr-comment-actions'
 import { isPrSidebarDetailsPlaceholder } from '../../session/mobile-pr-sidebar-state'
 import type { MobilePrCommentActions } from '../../session/use-mobile-pr-comment-actions'
@@ -40,6 +41,7 @@ type Props = {
   // Repo slug for the slug-addressed comment edit/delete RPCs; threaded into the
   // per-card actions so the edit/delete affordances can gate on its presence.
   prRepo?: GitHubPrRepoSlug | null
+  draftScope?: string | null
   // Interactive comment actions (reply/resolve/add/edit/delete). Absent (e.g.
   // non-PR) leaves the timeline read-only.
   actions?: MobilePrCommentActions
@@ -60,9 +62,11 @@ export function PRCommentsSection({
   details,
   prState,
   prRepo,
+  draftScope,
   actions,
   botAuthorOverrides
 }: Props) {
+  useMobileColorScheme()
   // details is null while phase 2 (the heavy comments/body payload) is still loading.
   // A synthetic placeholder means phase 2 failed — do not paint that as empty success.
   const loadingDetails = details === null
@@ -88,10 +92,11 @@ export function PRCommentsSection({
             isResolveBusy: actions.isResolveBusy,
             isEditBusy: actions.isEditBusy,
             isDeleteBusy: actions.isDeleteBusy,
-            prRepo: prRepo ?? null
+            prRepo: prRepo ?? null,
+            draftScope
           }
         : undefined,
-    [actions, isPr, prRepo]
+    [actions, draftScope, isPr, prRepo]
   )
   const canComment = isPr && actions !== undefined && canAddRootComment(prState)
 
@@ -216,6 +221,7 @@ export function PRCommentsSection({
             {canComment && actions ? (
               <View style={styles.rootComposer}>
                 <PRCommentComposer
+                  draftScope={draftScope ? `${draftScope}\0root` : null}
                   placeholder="Add a comment…"
                   submitLabel="Comment"
                   submitting={actions.isRootBusy}
@@ -239,6 +245,7 @@ function CommentGroupView({
   actions?: PRCommentCardActions
   now: number
 }) {
+  useMobileColorScheme()
   const [expanded, setExpanded] = useState(false)
   const cards =
     group.kind === 'thread'

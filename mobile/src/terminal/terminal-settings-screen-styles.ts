@@ -1,7 +1,8 @@
 import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 
-export const terminalSettingsScreenStyles = StyleSheet.create({
+export const terminalSettingsScreenStyles = themedStyleSheet(() => ({
   container: {
     flex: 1,
     backgroundColor: colors.bgBase,
@@ -49,6 +50,12 @@ export const terminalSettingsScreenStyles = StyleSheet.create({
     borderRadius: radii.card,
     overflow: 'hidden'
   },
+  fontPreview: {
+    fontFamily: typography.monoFamily,
+    padding: spacing.md,
+    backgroundColor: colors.bgRaised,
+    color: colors.textPrimary
+  },
   sectionTopGap: {
     marginTop: spacing.sm
   },
@@ -88,4 +95,4 @@ export const terminalSettingsScreenStyles = StyleSheet.create({
     backgroundColor: colors.borderSubtle,
     marginHorizontal: spacing.md
   }
-})
+}))

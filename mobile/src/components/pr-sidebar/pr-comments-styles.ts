@@ -1,10 +1,11 @@
 import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
 
 // Styles for the PR comments timeline (body + audience tabs + comment cards +
 // reactions). Split out of mobile-pr-sidebar-styles to keep that file under the
 // 300-line cap. Muted/monochrome to match the rest of the PR sidebar.
-export const prCommentsStyles = StyleSheet.create({
+export const prCommentsStyles = themedStyleSheet(() => ({
   noDescription: {
     color: colors.textSecondary,
     fontSize: typography.metaSize,
@@ -232,4 +233,4 @@ export const prCommentsStyles = StyleSheet.create({
     color: colors.statusRed,
     fontSize: typography.metaSize
   }
-})
+}))

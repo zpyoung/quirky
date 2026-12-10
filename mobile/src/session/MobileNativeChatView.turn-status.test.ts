@@ -11,6 +11,7 @@ const scrollToOffset = vi.hoisted(() => vi.fn())
 vi.mock('react-native', async () => {
   const React = await import('react')
   return {
+    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
     ActivityIndicator: 'ActivityIndicator',
     FlatList: React.forwardRef((props, ref) => {
       React.useImperativeHandle(ref, () => ({ scrollToEnd, scrollToOffset }), [])

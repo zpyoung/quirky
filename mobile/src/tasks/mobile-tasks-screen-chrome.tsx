@@ -49,8 +49,6 @@ export function renderMobileTasksStatusBar(model: ConnectionPresentationModel) {
     refreshTasks,
     refreshing,
     router,
-    setCreateBody,
-    setCreateTitle,
     setLinearApiKeyDraft,
     setLinearConnectError,
     setLinearConnectState,
@@ -120,8 +118,6 @@ export function renderMobileTasksStatusBar(model: ConnectionPresentationModel) {
               setShowLinearConnect(true)
               return
             }
-            setCreateTitle('')
-            setCreateBody('')
             setShowCreateTask(true)
           }}
         >

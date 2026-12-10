@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import type { WorkstreamDocKind } from '../../../src/shared/fork-workstreams/workstream-types'
 import type { RpcClient } from '../transport/rpc-client'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { readWorkstreamDoc, type WorkstreamDocRead } from './use-workstreams'
 
 const DOCS: readonly { kind: WorkstreamDocKind; label: string }[] = [
@@ -25,6 +27,7 @@ export function WorkstreamDocsScreen({
   title: string
   onBack: () => void
 }) {
+  useMobileColorScheme()
   const insets = useSafeAreaInsets()
   const [doc, setDoc] = useState<WorkstreamDocKind>('brief')
   const [read, setRead] = useState<WorkstreamDocRead | null>(null)
@@ -98,7 +101,7 @@ export function WorkstreamDocsScreen({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   container: {
     flex: 1,
     backgroundColor: colors.bgBase
@@ -161,4 +164,4 @@ const styles = StyleSheet.create({
     fontSize: typography.bodySize,
     color: colors.textSecondary
   }
-})
+}))

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { Code, Eye } from 'lucide-react-native'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { htmlPreviewWithInertLinks } from './html-preview-inert-links'
 import { useHtmlPreviewLinkGrant } from './use-html-preview-link-grant'
 
@@ -68,6 +70,7 @@ export const MOBILE_HTML_PREVIEW_SEALED_SANDBOX = ''
  * frame's image despite the attribute, where Chromium sends none.
  */
 export function MobileHtmlPreview({ html, renderSource }: MobileHtmlPreviewProps) {
+  useMobileColorScheme()
   const [mode, setMode] = useState<'preview' | 'source'>('preview')
   // The shell's answer for this session, asked once: the page mounts after `init` and a session's
   // grants do not change for the life of the document.
@@ -125,6 +128,7 @@ export function MobileHtmlPreview({ html, renderSource }: MobileHtmlPreviewProps
  * the browser parses it inside a frame that can run nothing.
  */
 function PreviewFrame({ html, linksOpen }: { html: string; linksOpen: boolean }) {
+  useMobileColorScheme()
   return (
     <View style={styles.frame}>
       <iframe
@@ -151,7 +155,7 @@ const IFRAME_STYLE = {
   backgroundColor: '#ffffff'
 } as const
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   container: { flex: 1 },
   toolbar: {
     flexDirection: 'row',
@@ -177,4 +181,4 @@ const styles = StyleSheet.create({
   },
   toggleText: { color: colors.textSecondary, fontSize: typography.metaSize },
   frame: { flex: 1, backgroundColor: '#ffffff' }
-})
+}))

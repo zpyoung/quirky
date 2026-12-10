@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   HOST_DOCK_MAX_WIDTH,
   HOST_DOCK_MIN_WIDTH,
-  HOST_SIDEBAR_DEFAULT_WIDTH,
   HOST_SIDEBAR_MAX_WIDTH,
   HOST_SIDEBAR_MIN_WIDTH,
   clampHostDockWidth,
@@ -437,18 +436,18 @@ describe('host sidebar width preference', () => {
     expect(clampHostSidebarWidth(337.6)).toBe(338)
   })
 
-  it('falls back to the default width for missing, invalid, or unreadable storage', async () => {
+  it('has no saved width for missing, invalid, or unreadable storage', async () => {
     vi.mocked(AsyncStorage.getItem).mockResolvedValue(null)
 
-    await expect(loadHostSidebarWidth()).resolves.toBe(HOST_SIDEBAR_DEFAULT_WIDTH)
+    await expect(loadHostSidebarWidth()).resolves.toBeNull()
 
     vi.mocked(AsyncStorage.getItem).mockResolvedValue('not-a-number')
 
-    await expect(loadHostSidebarWidth()).resolves.toBe(HOST_SIDEBAR_DEFAULT_WIDTH)
+    await expect(loadHostSidebarWidth()).resolves.toBeNull()
 
     vi.mocked(AsyncStorage.getItem).mockRejectedValue(new Error('storage unavailable'))
 
-    await expect(loadHostSidebarWidth()).resolves.toBe(HOST_SIDEBAR_DEFAULT_WIDTH)
+    await expect(loadHostSidebarWidth()).resolves.toBeNull()
   })
 
   it('loads and persists clamped sidebar widths', async () => {
@@ -498,6 +497,27 @@ describe('terminal link open mode preference', () => {
     vi.mocked(AsyncStorage.getItem).mockRejectedValue(new Error('storage unavailable'))
 
     await expect(loadTerminalLinkOpenMode()).resolves.toBe('quirky-browser')
+  })
+
+  it('orders writes across settings mounts and makes readers wait for the latest choice', async () => {
+    const firstWrite = deferred<void>()
+    let stored: string | null = 'quirky-browser'
+    vi.mocked(AsyncStorage.getItem).mockImplementation(async () => stored)
+    vi.mocked(AsyncStorage.setItem).mockImplementation(async (_key, value) => {
+      if (value === 'phone-browser') {
+        await firstWrite.promise
+      }
+      stored = value
+    })
+    const firstMount = saveTerminalLinkOpenMode('phone-browser')
+    const secondMount = saveTerminalLinkOpenMode('quirky-browser')
+    const reader = loadTerminalLinkOpenMode()
+    await Promise.resolve()
+    expect(stored).toBe('quirky-browser')
+    firstWrite.resolve()
+    await Promise.all([firstMount, secondMount])
+    await expect(reader).resolves.toBe('quirky-browser')
+    expect(stored).toBe('quirky-browser')
   })
 
   it('persists the selected mode', async () => {

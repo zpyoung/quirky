@@ -1,18 +1,18 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native'
-import { useNavigation, useRouter } from 'expo-router'
+import { useEffect, useState } from 'react'
+import { Linking, Text, View } from 'react-native'
+import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   QuirkyMobileWebShellView,
   parseMobileWebShellLoadState
 } from '../../modules/quirky-mobile-web-shell/src'
 import { HostRouteNoticeBanner } from '../components/HostRouteNoticeBanner'
-import { ProtocolBlockScreen } from '../components/ProtocolBlockScreen'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { BridgeInitRoute } from './bridge/bridge-envelope'
 import type { BridgeClearableRouteParam } from './bridge/bridge-route-update'
 import type {
-  MobileWebShellFailureCause,
   MobileWebShellSessionState,
   MobileWebShellUpdateNotice
 } from './mobile-web-shell-session-contract'
@@ -27,36 +27,25 @@ import { useMobileWebShellBridge } from './use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './mobile-web-shell-runtime'
 import { useKeyboardOcclusion } from '../platform/keyboard-occlusion'
 import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
+import { useNativePdfViewer } from '../platform/native-pdf-view'
 import { useShellPageBack } from './use-shell-page-back'
 import { useShellStackPop } from './use-shell-stack-pop'
 import { useMobileWebShellSession } from './use-mobile-web-shell-session'
 import { usePageHostSnapshot } from './use-page-host-snapshot'
 import { useReportedHostAreaServing } from './host-area-serving'
 import { isHostRouteOf } from './page-route-policy'
-import { PageRouteUnavailableScreen } from './PageRouteUnavailableScreen'
+import { nativeStackReturn } from './native-stack-return'
+import { usePageLocationOnFold } from './page-location-on-fold'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { storageReadParamsSchema, type BridgeNativeVerb } from './bridge/bridge-native-verbs'
-import { SHELL_OPENING_LABEL, ShellPageCover, ShellWaitingFrame } from './ShellWaitingFrame'
-import { ShellDownloadProgress } from './ShellDownloadProgress'
+import { BRIDGE_DEVICE_ROW_VERB, deviceRowParamsSchema } from './bridge/bridge-device-row'
+import { processDeviceStore } from '../device-store/device-store'
+import { useAppLeavesForeground } from './use-app-leaves-foreground'
+import { SHELL_OPENING_LABEL, ShellPageCover } from './ShellWaitingFrame'
 import { pageSafeAreaInsets, usePublishedSafeAreaInsets } from './page-safe-area-insets'
+import { ShellStateScreen } from './ShellStateScreen'
 import { hostProfileUnreadableLine, pageFaultLine } from './shell-lifecycle-log'
 import { recordShellLifecycleLine } from './shell-lifecycle-line-recorder'
-
-function failureMessage(reason: MobileWebShellFailureCause): string {
-  switch (reason) {
-    case 'isolation-unavailable':
-      return "This device's WebView is too old to open the workspace safely."
-    case 'download-failed':
-      return 'The latest app could not be downloaded from this host.'
-    case 'status-unreadable':
-      return "Could not read this host's status. Go back and reopen it."
-    case 'render-process-gone':
-      return 'The workspace stopped responding.'
-    case 'generation-unreadable':
-    case 'document-load-failed':
-      return 'The downloaded app could not be opened.'
-  }
-}
 
 /** Says what happened and what is on screen because of it, and claims nothing else: the shell does
  *  not schedule a second attempt, so this must not promise one. */
@@ -67,46 +56,6 @@ function updateNoticeMessage(notice: MobileWebShellUpdateNotice): string {
   }
 }
 
-function Centered({ children }: { children: ReactNode }) {
-  return <View style={styles.centered}>{children}</View>
-}
-
-function Waiting({ label }: { label: string }) {
-  return (
-    <Centered>
-      <ShellWaitingFrame label={label} />
-    </Centered>
-  )
-}
-
-function Failed({
-  state,
-  onRetry
-}: {
-  state: Extract<MobileWebShellSessionState, { kind: 'failed' }>
-  onRetry: () => void
-}) {
-  // No retry for the fence, and none for an unread status: a device whose WebView cannot be
-  // isolated will not grow one on a tap, and a retry re-reads the same settled gate it already has.
-  const retryable = state.reason !== 'isolation-unavailable' && state.reason !== 'status-unreadable'
-  return (
-    <Centered>
-      <Text style={styles.failedMessage} testID="mobile-web-shell-failed">
-        {failureMessage(state.reason)}
-      </Text>
-      {retryable ? (
-        <Pressable
-          style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-          testID="mobile-web-shell-retry"
-          onPress={onRetry}
-        >
-          <Text style={styles.retryLabel}>Try again</Text>
-        </Pressable>
-      ) : null}
-    </Centered>
-  )
-}
-
 function DevFacts({
   state,
   droppedBinaryFrames
@@ -114,6 +63,7 @@ function DevFacts({
   state: Extract<MobileWebShellSessionState, { kind: 'ready' }>
   droppedBinaryFrames: number
 }) {
+  useMobileColorScheme()
   if (!isDevelopmentBuild()) {
     return null
   }
@@ -160,9 +110,11 @@ export function MobileWebShellScreen({
   onRouteParamClear,
   runtime
 }: MobileWebShellScreenProps) {
+  const colorScheme = useMobileColorScheme()
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const navigation = useNavigation()
+  const navigationContainer = useNavigationContainerRef()
   const popShellStack = useShellStackPop()
   const { isWideLayout } = useResponsiveLayout()
   const { droppedBinaryFrames, reportDroppedBinaryFrames } = useMobileWebShellDroppedFrames()
@@ -202,16 +154,34 @@ export function MobileWebShellScreen({
   // native screen, and the page lifts by the height native screens read.
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
   const pageInsets = pageSafeAreaInsets({ insets, topCovered: noticeShown })
-  const { snapshot, unreadable, readStorage, refreshStorage, writeStorage, readWorkspaceKey } =
-    usePageHostSnapshot(hostId, route.pathname, ownsHostArea)
+  const {
+    snapshot,
+    unreadable,
+    retry: retryHostSnapshot,
+    readStorage,
+    refreshStorage,
+    writeStorage,
+    readWorkspaceKey
+  } = usePageHostSnapshot(hostId, route.pathname, ownsHostArea)
   // Declared before the bridge so the handler it is handed already belongs to this session: the
   // media verbs hold staged files, and a registry born after the host would outlive the page.
   const serveDeviceVerb = useNativeDeviceVerbs(state.kind === 'ready' ? state.sessionId : null)
+  const servePdfView = useNativePdfViewer(hostId, state.kind === 'ready' ? state.sessionId : null)
   // The storage read is the shell's own store rather than the device's, scoped to this host.
-  const serveNativeVerb = (verb: BridgeNativeVerb, params: unknown): Promise<unknown> =>
-    verb === 'native.storage.read'
+  const serveNativeVerb = (verb: BridgeNativeVerb, params: unknown): Promise<unknown> => {
+    if (verb === BRIDGE_DEVICE_ROW_VERB) {
+      const row = deviceRowParamsSchema.parse(params)
+      const store = processDeviceStore()
+      return row.action === 'read'
+        ? store.read(hostId, row.table, [row.key])
+        : store.write(hostId, row.table, [{ key: row.key, value: row.value }])
+    }
+    return verb === 'native.storage.read'
       ? readWorkspaceKey(storageReadParamsSchema.parse(params).key).then((value) => ({ value }))
-      : serveDeviceVerb(verb, params)
+      : verb === 'native.pdf.view'
+        ? servePdfView(params)
+        : serveDeviceVerb(verb, params)
+  }
   // Straight to the system handler, and the one opener the shell has: the page's `externalLink`
   // notify and a cancelled top-frame navigation both arrive here already filtered. The only failure
   // left is a device with nothing registered for the scheme -- a `mailto:` on a phone with no mail
@@ -222,15 +192,47 @@ export function MobileWebShellScreen({
       console.warn('[web-shell] could not open a URL for the page', { url, error })
     })
   }
+  const openPageRoute = (href: string) => {
+    // A screen already on the stack is returned to, as system Back would, rather than pushed twice.
+    const rootState = navigationContainer.getRootState()
+    const onStack = rootState ? nativeStackReturn(rootState, href) : null
+    if (onStack === 'current') {
+      return
+    }
+    if (onStack) {
+      navigation.dispatch({
+        type: 'POP',
+        payload: { count: onStack.count },
+        target: onStack.target,
+        source: onStack.source
+      })
+      return
+    }
+    // Wide, this host's route is the area-owning session below: back to it, or in place of this
+    // one from a cold deep link, never a second on top. `dismissTo` takes the href's params.
+    if (isWideLayout && isHostRouteOf(href, hostId)) {
+      router.dismissTo(href)
+      return
+    }
+    router.push(href)
+  }
+  const holdPageLocation = usePageLocationOnFold(
+    isWideLayout,
+    () => navigation.isFocused(),
+    openPageRoute
+  )
 
   const bridge = useMobileWebShellBridge({
     hostId,
     route,
     safeAreaInsets: pageInsets,
     keyboardInset,
+    colorScheme,
     pageRoutes,
     pageRouteGrants,
-    routeGrants,
+    routeGrants: routeGrants.includes('storage')
+      ? [...routeGrants, BRIDGE_DEVICE_ROW_VERB]
+      : routeGrants,
     ownsHostArea,
     session: state,
     sessionEstablished: pageReady,
@@ -261,6 +263,7 @@ export function MobileWebShellScreen({
     onPagePainted: reportPagePainted,
     // While this is true the key below belongs to the page, not to the stack this screen sits on.
     onPageBackClaim: reportPageBackClaim,
+    onPageLocation: (href) => holdPageLocation(href, ownsHostArea),
     onRouteParamClear: (param, value) => {
       onRouteParamClear?.(param, value)
     },
@@ -274,15 +277,7 @@ export function MobileWebShellScreen({
     },
     // Pushed, never replaced: the page stays mounted underneath, so Back reveals it with no
     // download and no second `init`.
-    onNavigate: (href: string) => {
-      // Wide, this host's route is the area-owning session below: back to it, or in place of this
-      // one from a cold deep link, never a second on top. `dismissTo` takes the href's params.
-      if (isWideLayout && isHostRouteOf(href, hostId)) {
-        router.dismissTo(href)
-        return
-      }
-      router.push(href)
-    },
+    onNavigate: openPageRoute,
     // Answered on this device and never forwarded; the host holds it to the verb table first.
     serveNativeVerb,
     // Straight to the system handler. The envelope allowlisted the scheme before this ran, so the
@@ -305,6 +300,7 @@ export function MobileWebShellScreen({
     // and the diagnostic beside it prints once per host.
     onBinaryFramesDropped: reportDroppedBinaryFrames
   })
+  useAppLeavesForeground(bridge.sendAppInactive)
 
   // A route that moved under a screen that stayed mounted: the session route keeps `paneKey` out
   // of its key so a notification tap for another pane is a tab switch rather than a page reload,
@@ -328,19 +324,16 @@ export function MobileWebShellScreen({
   // on the stack, which is a screen option, and the router has no member that says it.
   useShellPageBack({
     claimed: backClaimed,
+    isFocused: () => navigation.isFocused(),
     sendBack: bridge.sendBack,
     setOptions: navigation.setOptions
   })
 
-  // A profile read that rejected never becomes a host, so the session would otherwise sit in
-  // `ready` behind an un-hidden view with nothing serving it and the page asking forever.
-  // `document-load-failed` because that is the outcome: the document loads and no session opens.
-  // The refetch it costs is wasted on a device-local read, and the second report is terminal, which
-  // is the failure screen with a Try again this deserves.
+  // Profile failures preserve verified bundle bytes and retry the device store.
   useEffect(() => {
     if (unreadable) {
       console.warn('[web-shell] this host could not be read from the app store')
-      reportShellFailure('document-load-failed')
+      reportShellFailure('host-profile-unreadable')
     }
   }, [reportShellFailure, unreadable])
   // Log-only and separate, so the failure effect above keeps its own dependencies.
@@ -350,33 +343,20 @@ export function MobileWebShellScreen({
     }
   }, [hostId, unreadable])
 
-  if (state.kind === 'route-unavailable') {
-    return <PageRouteUnavailableScreen hostId={hostId} />
-  }
-  if (state.kind === 'wall') {
-    return <ProtocolBlockScreen verdict={state.verdict} />
-  }
-  if (state.kind === 'failed') {
-    return <Failed state={state} onRetry={retry} />
-  }
-  if (state.kind === 'offline') {
-    return (
-      <Centered>
-        <Text style={styles.waitingLabel} testID="mobile-web-shell-offline">
-          Connect to this host to download the latest app
-        </Text>
-      </Centered>
-    )
-  }
-  if (state.kind === 'fetching') {
-    return (
-      <Centered>
-        <ShellDownloadProgress state={state} host={snapshot?.host ?? null} />
-      </Centered>
-    )
-  }
   if (state.kind !== 'ready') {
-    return <Waiting label={state.kind === 'activating' ? SHELL_OPENING_LABEL : 'Checking host'} />
+    return (
+      <ShellStateScreen
+        hostId={hostId}
+        state={state}
+        onRetry={() => {
+          if (unreadable) {
+            retryHostSnapshot()
+          }
+          retry()
+        }}
+        host={snapshot?.host ?? null}
+      />
+    )
   }
   return (
     <View
@@ -441,46 +421,13 @@ export function MobileWebShellScreen({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   shellRoot: {
     flex: 1,
     backgroundColor: colors.bgBase
   },
   shellView: {
     flex: 1
-  },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgBase,
-    paddingHorizontal: spacing.lg
-  },
-  waitingLabel: {
-    fontSize: typography.bodySize,
-    color: colors.textSecondary,
-    marginTop: spacing.md,
-    textAlign: 'center'
-  },
-  failedMessage: {
-    fontSize: typography.bodySize,
-    color: colors.textPrimary,
-    textAlign: 'center',
-    marginBottom: spacing.lg
-  },
-  retryButton: {
-    backgroundColor: colors.bgRaised,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.button
-  },
-  retryLabel: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
-  pressed: {
-    opacity: 0.7
   },
   devFacts: {
     position: 'absolute',
@@ -495,4 +442,4 @@ const styles = StyleSheet.create({
     fontSize: typography.metaSize,
     color: colors.textMuted
   }
-})
+}))

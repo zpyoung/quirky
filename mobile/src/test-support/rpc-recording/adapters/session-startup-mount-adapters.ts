@@ -69,6 +69,10 @@ export function sessionStartupMountAdapters(
             setTerminals: () => {},
             terminalsRef: { current: [] },
             setSessionTabs: () => {},
+            sessionTabs: [],
+            sessionTabsRef: { current: [] },
+            activeSessionTabId: null,
+            activeSessionTabIdRef: { current: null },
             appliedSnapshotMarkerRef,
             closedTabTombstonesRef,
             setTerminalsLoaded: (value: boolean) => {

@@ -1,10 +1,11 @@
 import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
 
 // Styles for PRActionsSection (action buttons, auto-merge toggle, transient-error
 // line). Split out of mobile-pr-sidebar-styles to keep that file under the
 // 300-line cap.
-export const prActionsStyles = StyleSheet.create({
+export const prActionsStyles = themedStyleSheet(() => ({
   // Bare block when identity + actions share one section card.
   actionsBlock: {
     gap: spacing.sm
@@ -107,4 +108,4 @@ export const prActionsStyles = StyleSheet.create({
     fontSize: typography.metaSize,
     lineHeight: 18
   }
-})
+}))

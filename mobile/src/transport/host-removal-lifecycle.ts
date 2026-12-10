@@ -1,3 +1,4 @@
+import { wipeHostStore } from '../device-store/device-store'
 import {
   deleteHostPageCache,
   forgetHostUpdateFailures
@@ -27,4 +28,5 @@ export async function removeHostAndCloseClient(
   // the removal or fail it. A cache that fails to delete is reclaimed by the next eviction.
   void forgetHostUpdateFailures(hostId).catch(() => undefined)
   void deleteHostPageCache(hostId).catch(() => undefined)
+  void wipeHostStore(hostId).catch(() => undefined)
 }

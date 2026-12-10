@@ -16,6 +16,7 @@ import {
 import { useMobileDictationCancelDrop } from '../dictation/use-mobile-dictation-cancel-drop'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { keepHeldPressThroughLongPress } from './held-press-long-press'
 
 type DictationState = {
@@ -61,6 +62,7 @@ export function MobileTerminalInputActions({
   onDictationPressOut,
   onDictationCancel
 }: MobileTerminalInputActionsProps) {
+  useMobileColorScheme()
   const t = useMobileTranslation()
   const live = useContext(MobileDictationLiveContext)
   const release = useMobileDictationCancelDrop(
@@ -97,7 +99,7 @@ export function MobileTerminalInputActions({
       </Pressable>
       {failureReason !== null && live ? (
         <MobileDictationRetryButton onRetry={live.retry} labelled={false} />
-      ) : dictationEnabled ? (
+      ) : dictationEnabled || dictating ? (
         <Pressable
           style={[
             buttonStyle,

@@ -15,6 +15,7 @@ vi.mock('@quirky/expo-two-way-audio', mocks['@quirky/expo-two-way-audio'])
 vi.mock('expo-keep-awake', mocks['expo-keep-awake'])
 vi.mock('expo-image-picker', mocks['expo-image-picker'])
 vi.mock('expo-file-system', mocks['expo-file-system'])
+vi.mock('../device-store/device-store', mocks['../device-store/device-store'])
 vi.mock('lucide-react-native', mocks['lucide-react-native'])
 vi.mock('react-native-safe-area-context', mocks['react-native-safe-area-context'])
 vi.mock('expo-router', mocks['expo-router'])
@@ -250,7 +251,7 @@ describe('the hybrid shell screen', () => {
     const logged = () => connectionLogStore.get('host-1').map((entry) => entry.message)
     const before = logged().length
     await renderScreen(readyState('session-one'))
-    expect(dependencies.reportShellFailure.mock.calls).toEqual([['document-load-failed']])
+    expect(dependencies.reportShellFailure.mock.calls).toEqual([['host-profile-unreadable']])
     // Named in the exported log, not only as the generic failure it causes.
     expect(logged().slice(before)).toEqual(['Web shell: host profile unreadable'])
     warned.mockRestore()
