@@ -734,15 +734,17 @@ describe('startBrowserScreencast', () => {
     })
 
     webContents.debugger.emit('message', {}, 'Page.javascriptDialogOpening', {
-      type: 'confirm',
-      message: 'Continue?'
+      type: 'prompt',
+      message: 'Name?',
+      defaultPrompt: 'Ada'
     })
     webContents.debugger.emit('message', {}, 'Page.javascriptDialogClosed', {})
 
     expect(onEvent).toHaveBeenNthCalledWith(1, {
       type: 'dialog',
-      dialogType: 'confirm',
-      message: 'Continue?'
+      dialogType: 'prompt',
+      message: 'Name?',
+      defaultPromptText: 'Ada'
     })
     expect(onEvent).toHaveBeenNthCalledWith(2, { type: 'dialogClosed' })
 
@@ -771,7 +773,7 @@ describe('startBrowserScreencast', () => {
     const answer = vi.fn()
     webContents.emit(
       '-run-dialog',
-      { dialogType: 'confirm', messageText: 'Continue?', defaultPromptText: '' },
+      { dialogType: 'prompt', messageText: 'Name?', defaultPromptText: 'Ada' },
       answer
     )
 
@@ -780,8 +782,9 @@ describe('startBrowserScreencast', () => {
 
     expect(onEvent).toHaveBeenLastCalledWith({
       type: 'dialog',
-      dialogType: 'confirm',
-      message: 'Continue?'
+      dialogType: 'prompt',
+      message: 'Name?',
+      defaultPromptText: 'Ada'
     })
     // The last viewer leaving dismisses it, so a later session isn't blocked behind it.
     session.stop()

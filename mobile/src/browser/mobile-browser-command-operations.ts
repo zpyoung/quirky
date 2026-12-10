@@ -3,6 +3,7 @@ import type { RpcMethodName } from '../transport/rpc-params-contract'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { RpcCompatibleReader } from '../transport/rpc-operation-contract'
 import {
+  browserCertificateProceedSchema,
   browserCommandUnreadReplySchema,
   browserNavigationSettledSchema,
   browserPagePromptReplySchema
@@ -11,10 +12,9 @@ import {
 /**
  * Every command the phone sends to a hosted browser page.
  *
- * All of them share one acceptance because the screen treats them alike: a refusal is raised with
- * the host's own message, which the caller then either shows or swallows as a transient automation
- * failure. What differs between them is the copy a message-less refusal falls back to, and that
- * stays at the call site. None reads the reply beyond `browser.goto`'s settled URL.
+ * A refusal is raised with the host's own message, which the caller either shows or swallows as
+ * a transient automation failure. Only navigation, certificate decisions and streamed prompt
+ * answers read the result body.
  *
  * These are mutations against a live page, so a lost reply is unknown rather than failed: no call
  * site retries one, and the delivery-unknown mark on a transport rejection is left intact.
@@ -40,7 +40,6 @@ const unreadBrowserCommandReader = rpcResultVariant(
   browserCommandUnreadReplySchema
 )
 
-/** The twelve commands whose reply body nothing reads. */
 function browserPageCommand<Method extends RpcMethodName>(name: string, method: Method) {
   return browserPageCommandReading(name, method, unreadBrowserCommandReader)
 }
@@ -76,4 +75,10 @@ export const browserPagePromptAnswer = browserPageCommandReading(
   'browser.page-prompt-answer',
   'browser.pagePromptAnswer',
   rpcResultVariant('browser-page-prompt-answer', browserPagePromptReplySchema)
+)
+
+export const browserCertificateProceed = browserPageCommandReading(
+  'browser.certificate-proceed',
+  'browser.certificate.proceed',
+  rpcResultVariant('browser-certificate-proceed', browserCertificateProceedSchema)
 )

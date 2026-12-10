@@ -12,8 +12,11 @@ import { serveNativeClipboardVerb } from './native-clipboard'
 import { createNativeMediaVerbServer } from './native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './native-media-device'
 
-/** Route storage and external links are served by the shell itself. */
-export type NativeDeviceVerb = Exclude<BridgeNativeVerb, 'native.storage.read' | 'native.link.open'>
+/** Storage, PDF previews and external links are served by the shell before this dispatcher. */
+export type NativeDeviceVerb = Exclude<
+  BridgeNativeVerb,
+  'native.storage.read' | 'native.link.open' | 'native.pdf.view' | 'native.store.row'
+>
 
 /**
  * Every `native.` verb this device serves, behind the one function the host dispatches to.

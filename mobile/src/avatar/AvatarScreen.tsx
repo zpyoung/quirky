@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ListChecks } from 'lucide-react-native'
 import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
@@ -10,6 +10,8 @@ import { needsYouSourceHref } from '../needs-you/needs-you-source-target'
 import { useNeedsYou } from '../needs-you/use-needs-you'
 import { useSoftKeyboard } from '../platform/keyboard-occlusion'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { AvatarChat } from './AvatarChat'
@@ -48,6 +50,7 @@ export function AvatarScreen({
   onOpenHref: (href: string) => void
   footer?: ReactNode
 }) {
+  useMobileColorScheme()
   const insets = useSafeAreaInsets()
   const keyboard = useSoftKeyboard()
   const [answerFocused, setAnswerFocused] = useState(false)
@@ -175,7 +178,7 @@ export function AvatarScreen({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   container: { flex: 1, backgroundColor: colors.bgBase },
   topRow: {
     flexDirection: 'row',
@@ -224,4 +227,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center'
   }
-})
+}))

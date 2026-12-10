@@ -412,14 +412,16 @@ export class RuntimeBrowserScreencasts {
     >,
     session: BrowserScreencastSession,
     viewport: BrowserScreencastViewport,
-    subscriptionId: string
+    subscriptionId: string | null
   ): Promise<boolean> {
-    const subscriber = active.subscribers.get(subscriptionId)
-    if (!subscriber || active.stopping) {
+    const subscriber = subscriptionId === null ? null : active.subscribers.get(subscriptionId)
+    if (active.stopping || (subscriptionId !== null && !subscriber)) {
       return false
     }
     const mutation = ++active.viewportMutation
-    subscriber.viewport = viewport
+    if (subscriber) {
+      subscriber.viewport = viewport
+    }
     active.viewportOwnerSubscriptionId = subscriptionId
     if (!session.isViewportApplied?.(viewport)) {
       await session.updateViewport(viewport)
@@ -427,7 +429,7 @@ export class RuntimeBrowserScreencasts {
     return (
       !active.stopping &&
       active.viewportMutation === mutation &&
-      active.subscribers.has(subscriptionId)
+      (subscriptionId === null || active.subscribers.has(subscriptionId))
     )
   }
 
@@ -473,9 +475,20 @@ export class RuntimeBrowserScreencasts {
       const fallback = Array.from(active.subscribers.entries()).findLast(([, candidate]) =>
         hasScreencastViewportSize(candidate.viewport)
       )
-      active.viewportOwnerSubscriptionId = fallback?.[0] ?? null
       if (fallback) {
         void this.updateViewport(active, session, fallback[1].viewport, fallback[0]).catch(() => {})
+      } else if (active.subscribers.size > 0) {
+        void this.updateViewport(
+          active,
+          session,
+          {
+            viewportWidth: undefined,
+            viewportHeight: undefined,
+            deviceScaleFactor: undefined,
+            mobile: false
+          },
+          null
+        ).catch(() => {})
       }
     }
     if (active.subscribers.size === 0) {

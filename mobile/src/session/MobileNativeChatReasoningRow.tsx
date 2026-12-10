@@ -13,6 +13,7 @@ import { deriveNativeChatRowContent } from '../../../src/shared/native-chat-row-
 import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileMarkdown } from '../components/MobileMarkdown'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileNativeChatLongPressContent } from './MobileNativeChatLongPressContent'
 import { CHAT_PROSE_SCALE, styles } from './mobile-native-chat-message-styles'
 
@@ -23,6 +24,7 @@ export function MobileNativeChatGroupedThought({
 }: Omit<React.ComponentProps<typeof MobileNativeChatReasoningRow>, 'message' | 'markdown'> & {
   message: NativeChatMessage
 }): React.JSX.Element {
+  useMobileColorScheme()
   const { shown, showFull } = useMobileNativeChatFullMessage(message)
   return (
     <>
@@ -60,6 +62,7 @@ export function MobileNativeChatReasoningRow({
   /** Android only: opens the message's actions sheet, as a long press on any other message does. */
   onLongPress?: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const [localExpanded, setLocalExpanded] = useState(false)
   const expanded = onToggle ? transcriptExpanded : localExpanded
   const toggle = () =>
@@ -113,6 +116,7 @@ export function MobileNativeChatReasoningBody({
   onOpenFile?: (relativePath: string) => void
   onLongPress?: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <MobileNativeChatOwnedScrollView
       positionKey={positionKey}

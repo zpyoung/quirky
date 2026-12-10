@@ -14,7 +14,7 @@ import { parseLegacyNumericPaneKey, parsePaneKey } from '../../../../shared/stab
 import {
   applyAgentPaneActivityFlags,
   type AgentPaneActivityFlags
-} from '@/lib/agent-pane-activity-flags'
+} from '../../../../shared/worktree-status-rollup'
 import type { TerminalLayoutSnapshot, TerminalTab } from '../../../../shared/terminal-tab-types'
 
 // Why: a terminal tab is a container of panes, exactly like a worktree card is

@@ -37,6 +37,8 @@ import {
 import { useBrowserAgentCursor } from '../agent-cursor/use-browser-agent-cursor'
 
 import type { BrowserAnnotatePaletteController } from '../annotate/use-browser-annotate-palette'
+import { useRemoteBrowserTouchKeyboard } from './use-remote-browser-touch-keyboard'
+import type { SendRemoteBrowserKeyboardInput } from './use-remote-browser-page-keyboard'
 
 export function RemoteBrowserPageViewport({
   remoteViewportRef,
@@ -77,6 +79,7 @@ export function RemoteBrowserPageViewport({
   handleRemoteScreenshotKeyDown,
   handleRemoteScreenshotPaste,
   handleRemoteTextInput,
+  sendRemoteKeyboardInput,
   handleRemotePointerMove,
   annotateOverlays
 }: {
@@ -119,6 +122,7 @@ export function RemoteBrowserPageViewport({
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
   handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLElement>) => void
   handleRemoteTextInput: React.ReactEventHandler<HTMLTextAreaElement>
+  sendRemoteKeyboardInput: SendRemoteBrowserKeyboardInput
   handleRemotePointerMove: ((event: React.PointerEvent<HTMLImageElement>) => void) | undefined
   annotateOverlays: React.ReactNode
 }): React.JSX.Element {
@@ -134,6 +138,16 @@ export function RemoteBrowserPageViewport({
     }),
     [frameMetadata, hasViewportPreset, cursor]
   )
+  const touchKeyboard = useRemoteBrowserTouchKeyboard(sendRemoteKeyboardInput)
+  const { attach } = touchKeyboard
+  const attachKeyboard = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      keyboardProxyRef.current = node
+      attach(node)
+    },
+    [attach, keyboardProxyRef]
+  )
+  const touchKeyboardEnabled = isActive && !inputBlocked && !busy && !markup.isActive
   // Why: hosts clear the error when a re-attempt starts; hold it until this pane's command settles.
   const [standingFailure, setStandingFailure] = useState(browserTab.loadError)
   if (
@@ -154,7 +168,15 @@ export function RemoteBrowserPageViewport({
       onDragOver={onWorkspaceFileDragOver}
       onDrop={onWorkspaceFileDrop}
       tabIndex={-1}
-      onPointerDownCapture={recordRemoteBrowserInputAnchor}
+      onPointerDownCapture={(event) => {
+        recordRemoteBrowserInputAnchor(event)
+        if (
+          (event.pointerType === 'touch' || event.pointerType === 'pen') &&
+          event.target !== imageRef.current
+        ) {
+          touchKeyboard.cancelTap()
+        }
+      }}
       // Why a size container: the frame letterboxes itself in cq units of this pane.
       className="@container-size relative min-h-0 flex-1 overflow-hidden bg-background"
     >
@@ -184,13 +206,37 @@ export function RemoteBrowserPageViewport({
           inert={inputBlocked}
           style={remoteFrameStyle}
           className="absolute top-0 left-0 max-w-none cursor-default bg-white outline-none"
-          onPointerDown={handleRemotePointerDown}
+          onPointerDown={(event) => {
+            if (touchKeyboardEnabled) {
+              touchKeyboard.trackDown(event)
+            }
+            handleRemotePointerDown(event)
+          }}
           onPointerEnter={() => setPointerOnFrame(true)}
-          onPointerLeave={() => setPointerOnFrame(false)}
-          onPointerCancel={handleRemotePointerUp}
-          onLostPointerCapture={handleRemotePointerUp}
-          onPointerMove={handleRemotePointerMove}
-          onPointerUp={handleRemotePointerUp}
+          onPointerLeave={() => {
+            setPointerOnFrame(false)
+            touchKeyboard.cancelTap()
+          }}
+          onPointerCancel={(event) => {
+            touchKeyboard.cancelTap()
+            handleRemotePointerUp(event)
+          }}
+          onLostPointerCapture={(event) => {
+            touchKeyboard.cancelTap()
+            handleRemotePointerUp(event)
+          }}
+          onPointerMove={(event) => {
+            touchKeyboard.trackMove(event)
+            handleRemotePointerMove?.(event)
+          }}
+          onPointerUp={(event) => {
+            handleRemotePointerUp(event)
+            if (touchKeyboardEnabled) {
+              touchKeyboard.activateOnTap(event)
+            } else {
+              touchKeyboard.cancelTap()
+            }
+          }}
           onContextMenu={handleRemoteContextMenu}
           draggable={false}
         />
@@ -224,12 +270,37 @@ export function RemoteBrowserPageViewport({
       )}
       {frameUrl && !inputBlocked ? (
         <RemoteBrowserKeyboardProxy
-          ref={keyboardProxyRef}
+          ref={attachKeyboard}
           aria-label={translate('browser.remote.pageInput', 'Remote page input')}
-          onKeyDown={handleRemoteScreenshotKeyDown}
+          onKeyDown={(event) => {
+            if (touchKeyboard.isActive()) {
+              touchKeyboard.proxyHandlers.onKeyDown(event, handleRemoteScreenshotKeyDown)
+            } else {
+              handleRemoteScreenshotKeyDown(event)
+            }
+          }}
+          onKeyUp={touchKeyboard.proxyHandlers.onKeyUp}
+          onBlur={touchKeyboard.proxyHandlers.onBlur}
           onPaste={handleRemoteScreenshotPaste}
-          onInput={handleRemoteTextInput}
-          onCompositionEnd={handleRemoteTextInput}
+          onInput={(event) => {
+            if (touchKeyboard.isActive()) {
+              touchKeyboard.proxyHandlers.onInput(event)
+            } else {
+              handleRemoteTextInput(event)
+            }
+          }}
+          onCompositionStart={() => {
+            if (touchKeyboard.isActive()) {
+              touchKeyboard.proxyHandlers.onCompositionStart()
+            }
+          }}
+          onCompositionEnd={(event) => {
+            if (touchKeyboard.isActive()) {
+              touchKeyboard.proxyHandlers.onCompositionEnd(event)
+            } else {
+              handleRemoteTextInput(event)
+            }
+          }}
         />
       ) : null}
       {isBlankBrowserUrl(browserTab.url) ? (

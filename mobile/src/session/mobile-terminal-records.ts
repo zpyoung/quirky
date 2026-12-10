@@ -1,6 +1,9 @@
 import type { MobileTerminalTheme } from '../terminal/terminal-webview-contract'
 import type { AgentStatusEntry } from '../../../src/shared/agent-status-types'
-import type { BrowserLoadError } from '../../../src/shared/browser-workspace-types'
+import type {
+  BrowserCertificateFailure,
+  BrowserLoadError
+} from '../../../src/shared/browser-workspace-types'
 import { browserLoadErrorsEqual } from '../../../src/shared/browser-load-failure'
 import type { RuntimeMobileSessionBrowserClientHost } from '../../../src/shared/runtime-mobile-session-tab-contracts'
 
@@ -65,6 +68,7 @@ type MobileSessionTabLike =
       loadError?: BrowserLoadError | null
       canGoBack?: boolean
       canGoForward?: boolean
+      certificateFailure?: BrowserCertificateFailure | null
       isActive?: boolean
     }
   | {
@@ -74,6 +78,7 @@ type MobileSessionTabLike =
       sessionId?: string
       agent?: string
       chatProvider?: true
+      chatStatus?: unknown
       isActive?: boolean
     }
 
@@ -168,14 +173,17 @@ function mobileSessionTabEqual(
         a.loading === b.loading &&
         browserLoadErrorsEqual(a.loadError, b.loadError) &&
         a.canGoBack === b.canGoBack &&
-        a.canGoForward === b.canGoForward
+        a.canGoForward === b.canGoForward &&
+        a.certificateFailure?.challengeId === b.certificateFailure?.challengeId &&
+        a.certificateFailure?.canProceed === b.certificateFailure?.canProceed
       )
     case 'agent-session':
       return (
         b.type === 'agent-session' &&
         a.sessionId === b.sessionId &&
         a.agent === b.agent &&
-        a.chatProvider === b.chatProvider
+        a.chatProvider === b.chatProvider &&
+        JSON.stringify(a.chatStatus ?? null) === JSON.stringify(b.chatStatus ?? null)
       )
   }
 }

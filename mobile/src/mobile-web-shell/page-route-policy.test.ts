@@ -210,7 +210,9 @@ describe('the grants this app implements', () => {
       'native.audio.read',
       'native.audio.stop',
       'native.speech.act',
-      'native.storage.read'
+      'native.storage.read',
+      'native.store.row',
+      'native.pdf.view'
     ])
   })
 

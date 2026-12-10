@@ -110,7 +110,10 @@ export function createBrowserScreencastPageEventHandler(deps: {
       options.onEvent?.({
         type: 'dialog',
         dialogType: typeof payload.type === 'string' ? payload.type : 'alert',
-        message: typeof payload.message === 'string' ? payload.message : 'Browser dialog'
+        message: typeof payload.message === 'string' ? payload.message : 'Browser dialog',
+        ...(payload.type === 'prompt' && typeof payload.defaultPrompt === 'string'
+          ? { defaultPromptText: payload.defaultPrompt }
+          : {})
       })
       return
     }
@@ -118,7 +121,12 @@ export function createBrowserScreencastPageEventHandler(deps: {
       const open = openDialog()
       options.onEvent?.(
         open
-          ? { type: 'dialog', dialogType: open.type, message: open.message }
+          ? {
+              type: 'dialog',
+              dialogType: open.type,
+              message: open.message,
+              ...(open.type === 'prompt' ? { defaultPromptText: open.defaultPromptText } : {})
+            }
           : { type: 'dialogClosed' }
       )
       return

@@ -44,6 +44,8 @@ export type RunRemoteBrowserEditCommand = (
   requestId?: string
 ) => void
 
+export type SendRemoteBrowserKeyboardInput = (input: { key: string } | { text: string }) => boolean
+
 type RemoteKeyboardInput =
   | { method: 'browser.keypress'; key: string }
   | {
@@ -98,6 +100,7 @@ export function useRemoteBrowserPageKeyboard({
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
   handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLElement>) => void
   handleRemoteTextInput: React.ReactEventHandler<HTMLTextAreaElement>
+  sendRemoteKeyboardInput: SendRemoteBrowserKeyboardInput
   runRemoteEditCommand: RunRemoteBrowserEditCommand
 } {
   const lastCopyWriteRef = useRef<CopyWrite | null>(null)
@@ -375,6 +378,12 @@ export function useRemoteBrowserPageKeyboard({
     handleRemoteScreenshotKeyDown,
     handleRemoteScreenshotPaste,
     handleRemoteTextInput,
+    sendRemoteKeyboardInput: (input) =>
+      enqueueRemoteKeyboardInput(
+        'key' in input
+          ? { method: 'browser.keypress', key: input.key }
+          : { method: 'browser.keyboardInsertText', text: input.text }
+      ),
     runRemoteEditCommand
   }
 }

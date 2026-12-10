@@ -20,6 +20,7 @@ export type RuntimeClientEvent =
   | { type: 'issuesChanged'; projectKeys: string[]; revision: number }
   /** The Workspace options UI state changed; a mirroring phone re-reads it. */
   | { type: 'workspaceViewChanged' }
+  | { type: 'worktreeRowsChanged' }
   | {
       type: 'worktreesChanged'
       repoId: string

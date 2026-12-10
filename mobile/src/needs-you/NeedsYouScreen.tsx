@@ -1,8 +1,10 @@
 import { useRef, type ReactNode } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSoftKeyboard } from '../platform/keyboard-occlusion'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { NeedsYouSections } from './NeedsYouSections'
 import type { NeedsYouSourceTarget } from './needs-you-source-target'
 import { useNeedsYou } from './use-needs-you'
@@ -22,6 +24,7 @@ export function NeedsYouScreen({
   onOpenSource: (target: NeedsYouSourceTarget) => void
   footer?: ReactNode
 }) {
+  useMobileColorScheme()
   const insets = useSafeAreaInsets()
   const keyboard = useSoftKeyboard()
   const controller = useNeedsYou(pairedHostIds)
@@ -49,7 +52,7 @@ export function NeedsYouScreen({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   container: { flex: 1, backgroundColor: colors.bgBase },
   topRow: {
     flexDirection: 'row',
@@ -61,4 +64,4 @@ const styles = StyleSheet.create({
   heading: { fontSize: typography.titleSize, fontWeight: '600', color: colors.textPrimary },
   subtitle: { fontSize: typography.metaSize, color: colors.textMuted },
   list: { flex: 1 }
-})
+}))

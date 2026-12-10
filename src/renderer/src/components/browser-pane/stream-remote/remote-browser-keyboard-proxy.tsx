@@ -20,6 +20,7 @@ function positionComposition(proxy: HTMLTextAreaElement): void {
 
 export function RemoteBrowserKeyboardProxy({
   onCompositionEnd,
+  onCompositionStart,
   onInput,
   ...props
 }: ComponentProps<'textarea'>): React.JSX.Element {
@@ -36,6 +37,7 @@ export function RemoteBrowserKeyboardProxy({
       onCompositionStart={(event) => {
         event.currentTarget.dataset.composing = ''
         positionComposition(event.currentTarget)
+        onCompositionStart?.(event)
       }}
       onCompositionEnd={(event) => {
         delete event.currentTarget.dataset.composing

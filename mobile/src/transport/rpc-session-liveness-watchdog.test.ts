@@ -185,6 +185,18 @@ describe('RpcSessionLivenessWatchdog', () => {
     expect(sendProbe).toHaveBeenCalledOnce()
   })
 
+  it('gives a roaming Tailnet link a second probe window without extending a dead session indefinitely', async () => {
+    const { identity, sendProbe, terminate, watchdog } = fixture()
+    watchdog.probeNow(identity, 4_000, 2)
+
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(sendProbe).toHaveBeenCalledTimes(2)
+    expect(terminate).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(terminate).toHaveBeenCalledWith(identity)
+  })
+
   it('keeps a decisive probe alive when it is answered', async () => {
     const { identity, terminate, watchdog } = fixture()
     watchdog.probeNow(identity, 3_000)

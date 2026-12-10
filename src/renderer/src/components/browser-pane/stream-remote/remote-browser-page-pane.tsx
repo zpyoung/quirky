@@ -397,6 +397,7 @@ export function RemoteBrowserPagePane({
     handleRemoteScreenshotKeyDown,
     handleRemoteScreenshotPaste,
     handleRemoteTextInput,
+    sendRemoteKeyboardInput,
     runRemoteEditCommand,
     selectPopup
   } = useRemoteBrowserPageInput({
@@ -628,6 +629,7 @@ export function RemoteBrowserPagePane({
         }}
         handleRemoteScreenshotPaste={handleRemoteScreenshotPaste}
         handleRemoteTextInput={handleRemoteTextInput}
+        sendRemoteKeyboardInput={sendRemoteKeyboardInput}
         handleRemotePointerMove={handleRemotePointerMove}
         annotateOverlays={annotateOverlays}
         palette={palette}

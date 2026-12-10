@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard'
 import * as DocumentPicker from 'expo-document-picker'
 import { File as FsFile, Paths } from 'expo-file-system'
 import * as ImagePicker from 'expo-image-picker'
+import { agentReadableLibraryImageOptions } from './agent-readable-library-image-options'
 import type { MediaHandleRegistry } from '../mobile-web-shell/media-handle-registry'
 import type { NativeMediaDeps } from './native-media'
 
@@ -33,7 +34,7 @@ function stagedMediaFile(extension: string): FsFile {
   return new FsFile(Paths.cache, `quirky-media-${Date.now()}-${Math.random()}.${extension}`)
 }
 
-function discardUnreturnedMediaFile(file: FsFile): void {
+export function discardUnreturnedMediaFile(file: FsFile): void {
   try {
     file.delete()
   } catch {
@@ -88,7 +89,7 @@ export function nativeMediaDeviceDeps(registry: MediaHandleRegistry): NativeMedi
         base64: false,
         allowsMultipleSelection: multiple,
         ...(multiple ? { selectionLimit: limit, orderedSelection: true } : {}),
-        quality: 1
+        ...agentReadableLibraryImageOptions()
       }),
     // `getDocumentAsync` takes no selection limit, so the room is only the up-front refusal here;
     // a multi-select past it is still refused by `mint`, which is the bound that cannot be skipped.

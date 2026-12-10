@@ -5,20 +5,22 @@ import {
   classifyMethod
 } from '../../../shared/public-rpc/method-classification'
 import { PUBLIC_METHOD_SPECS } from '../../../shared/public-rpc/public-methods'
+import type { RpcAnyMethodDeclaration } from './core'
 import { ALL_RPC_METHODS } from './methods'
 import { SIDEBAR_INPUT_METHODS } from './methods/sidebar-inputs'
 import { LAYOUT_APPLY_METHODS, LAYOUT_VIEW_REPORT_METHODS } from './methods/workspace-layout'
 
 // Both layout-owner and sidebar-inputs build variants, so a method only one variant registers is
 // still classified.
-const EVERY_METHOD_NAME = new Set<string>()
-for (const group of [
+const methodGroups: readonly (readonly RpcAnyMethodDeclaration[])[] = [
   ALL_RPC_METHODS,
   LAYOUT_APPLY_METHODS,
   LAYOUT_VIEW_REPORT_METHODS,
   SIDEBAR_INPUT_METHODS
-] as const) {
-  for (const { name } of group) {
+]
+const EVERY_METHOD_NAME = new Set<string>()
+for (const methods of methodGroups) {
+  for (const { name } of methods) {
     EVERY_METHOD_NAME.add(name)
   }
 }

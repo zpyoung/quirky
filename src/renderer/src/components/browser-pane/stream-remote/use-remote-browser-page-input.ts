@@ -125,6 +125,9 @@ export function useRemoteBrowserPageInput({
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
   handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLElement>) => void
   handleRemoteTextInput: React.ReactEventHandler<HTMLTextAreaElement>
+  sendRemoteKeyboardInput: ReturnType<
+    typeof useRemoteBrowserPageKeyboard
+  >['sendRemoteKeyboardInput']
   runRemoteEditCommand: RunRemoteBrowserEditCommand
   selectPopup: React.JSX.Element | null
 } {
@@ -211,7 +214,9 @@ export function useRemoteBrowserPageInput({
     heldPointer.current = { pointerId: event.pointerId, token: operationToken, point, button }
     const modifiers = pointerModifiers(event, button === 'right')
     event.preventDefault()
-    keyboardProxyRef.current?.focus({ preventScroll: true })
+    if (event.pointerType !== 'touch' && event.pointerType !== 'pen') {
+      keyboardProxyRef.current?.focus({ preventScroll: true })
+    }
     const additive = multiPickAvailable && pagePointerOwned && button === 'left' && event.shiftKey
     if (additive) {
       additivePressRef.current = event.pointerId
@@ -370,6 +375,7 @@ export function useRemoteBrowserPageInput({
     handleRemoteScreenshotKeyDown,
     handleRemoteScreenshotPaste,
     handleRemoteTextInput,
+    sendRemoteKeyboardInput,
     runRemoteEditCommand
   } = useRemoteBrowserPageKeyboard({
     pickerAvailable,
@@ -424,6 +430,7 @@ export function useRemoteBrowserPageInput({
     handleRemoteScreenshotKeyDown,
     handleRemoteScreenshotPaste,
     handleRemoteTextInput,
+    sendRemoteKeyboardInput,
     runRemoteEditCommand,
     selectPopup
   }

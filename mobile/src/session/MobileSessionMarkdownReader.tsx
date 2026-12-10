@@ -1,16 +1,20 @@
 import { useState } from 'react'
+import { DocumentEditDraftOffer } from '../components/DocumentEditDraftOffer'
+import { useDocumentEditDraft } from '../device-store/use-document-edit-draft'
 import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { RefreshCw } from 'lucide-react-native'
 import { MobileRichMarkdownEditor } from '../components/MobileRichMarkdownEditor'
 import { resolveMarkdownFloatingActionsBottom } from './markdown-floating-actions-layout'
 import { markdownReaderStatusText } from './mobile-markdown-reader-status'
 import { colors, spacing } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-session-styles'
 import type { MarkdownDocState } from './mobile-session-route-types'
 import { MobileLoadErrorState } from '../components/MobileLoadErrorState'
 
 export function MarkdownReader({
   documentId,
+  hostId,
   doc,
   onRefresh,
   onChange,
@@ -20,6 +24,7 @@ export function MarkdownReader({
   keyboardLift
 }: {
   documentId: string
+  hostId?: string
   doc: MarkdownDocState | undefined
   onRefresh: () => void
   onChange: (content: string) => void
@@ -28,9 +33,18 @@ export function MarkdownReader({
   onDiscard: () => void
   keyboardLift: number
 }) {
+  useMobileColorScheme()
   // Native Keyboard events under-report the WebView editor's covered area, so prefer the larger WebView-measured inset.
   const [webviewKeyboardInset, setWebviewKeyboardInset] = useState(0)
   const effectiveKeyboardLift = Math.max(keyboardLift, webviewKeyboardInset)
+  const editDraft = useDocumentEditDraft({
+    hostId,
+    documentId,
+    base: doc?.status === 'ready' ? doc.content : null,
+    content: doc?.status === 'ready' ? doc.localContent : '',
+    editable: doc?.status === 'ready' && doc.editable,
+    onRestore: onChange
+  })
   if (!doc || doc.status === 'loading') {
     return (
       <View style={styles.markdownState}>
@@ -48,6 +62,14 @@ export function MarkdownReader({
 
   return (
     <View style={styles.markdownEditor}>
+      {editDraft.offer !== null ? (
+        <DocumentEditDraftOffer
+          content={editDraft.offer}
+          canRestore={editDraft.canRestore}
+          onRestore={editDraft.restore}
+          onDiscard={editDraft.discard}
+        />
+      ) : null}
       <MobileRichMarkdownEditor
         key={documentId}
         content={doc.localContent}

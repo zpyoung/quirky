@@ -9,6 +9,8 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
+import { BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY } from '../../../src/shared/browser-runtime-capabilities'
+import { HostStatusGatesContext } from '../components/host-protocol-gates-context'
 import { createBridgePortPair } from '../mobile-web-shell/bridge/bridge-port-pair-test-harness'
 import { createFakeRpcClient, rpcSuccess } from '../mobile-web-shell/bridge-host-test-fakes'
 import { MobileBrowserPane, type MobileBrowserTab } from './MobileBrowserPane'
@@ -42,7 +44,8 @@ vi.mock('lucide-react-native', () => ({
   ChevronRight: 'ChevronRight',
   Monitor: 'Monitor',
   RefreshCw: 'RefreshCw',
-  Smartphone: 'Smartphone'
+  Smartphone: 'Smartphone',
+  X: 'X'
 }))
 
 const TAB: MobileBrowserTab = {
@@ -116,22 +119,40 @@ function pressButton(renderer: ReactTestRenderer, label: string): void {
   })
 }
 
-async function openPaneOverTheBridge() {
+async function openPaneOverTheBridge(hostCapabilities: string[] = []) {
   const rpc = createFakeRpcClient()
   const pair = createBridgePortPair({ rpc, routeGrants: ['screencastBinary'] })
   await pair.flush()
   let renderer!: ReactTestRenderer
   await act(async () => {
+    const pane = createElement(MobileBrowserPane, {
+      client: pair.client,
+      worktreeId: 'worktree-1',
+      tab: TAB,
+      screencastSupported: true,
+      keyboardLift: 0,
+      bottomInset: 0,
+      onToast: () => {}
+    })
     renderer = create(
-      createElement(MobileBrowserPane, {
-        client: pair.client,
-        worktreeId: 'worktree-1',
-        tab: TAB,
-        screencastSupported: true,
-        keyboardLift: 0,
-        bottomInset: 0,
-        onToast: () => {}
-      }),
+      createElement(
+        HostStatusGatesContext.Provider,
+        {
+          value: {
+            hostCapabilities,
+            floatingWorkspaceEnabled: false,
+            desktopAppVersion: null,
+            compatVerdict: { kind: 'ok' },
+            hostProtocolWindow: {
+              protocolVersion: undefined,
+              minCompatibleMobileVersion: undefined
+            },
+            statusPending: false,
+            statusReadable: true
+          }
+        },
+        pane
+      ),
       { createNodeMock: () => ({ setNativeProps: () => {} }) }
     )
     await Promise.resolve()
@@ -172,32 +193,66 @@ async function openPaneOverTheBridge() {
 
 describe('the pane keeps its dialog card until the page is unblocked', () => {
   it('answers a streamed permission prompt by request ID', async () => {
-    const pane = await openPaneOverTheBridge()
-    const requestId = 'permission-1'
-    await act(async () => {
-      pane.stream.emit({
-        type: 'pagePrompt',
-        request: {
-          requestId,
-          kind: 'site-permission',
-          details: { origin: 'https://example.test', permissions: ['camera'] }
-        }
+    const pane = await openPaneOverTheBridge([BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY])
+    try {
+      const requestId = 'permission-1'
+      expect(pane.stream.params).toMatchObject({ pagePrompts: 1 })
+      await act(async () => {
+        pane.stream.emit({
+          type: 'pagePrompt',
+          request: {
+            requestId,
+            kind: 'site-permission',
+            details: { origin: 'https://example.test', permissions: ['camera'] }
+          }
+        })
+        await pane.flush()
       })
+      expect(cardMessages(pane.renderer)).toContain('Use the camera')
+      pressButton(pane.renderer, 'Allow')
       await pane.flush()
-    })
-    expect(cardMessages(pane.renderer)).toContain('Use the camera')
-    pressButton(pane.renderer, 'Allow')
-    await pane.flush()
-    const request = pane.rpc.requests.at(-1)
-    expect(request?.args.slice(0, 2)).toEqual([
-      'browser.pagePromptAnswer',
-      { requestId, answer: 'allow' }
-    ])
-    await act(async () => {
-      request?.resolve(rpcSuccess('req-1', { result: 'answered' }))
+      const request = pane.rpc.requests.at(-1)
+      expect(request?.args.slice(0, 2)).toEqual([
+        'browser.pagePromptAnswer',
+        { requestId, answer: 'allow' }
+      ])
+      await act(async () => {
+        request?.resolve(rpcSuccess('req-1', { result: 'answered' }))
+        await pane.flush()
+      })
+      expect(cardMessages(pane.renderer)).not.toContain('Use the camera')
+    } finally {
+      act(() => pane.renderer.unmount())
+    }
+  })
+
+  it('sends an edited prompt response to the page through the bridge', async () => {
+    const pane = await openPaneOverTheBridge()
+    try {
+      expect(pane.stream.params).not.toHaveProperty('pagePrompts')
+      await act(async () => {
+        pane.stream.emit({
+          type: 'dialog',
+          dialogType: 'prompt',
+          message: 'Name?',
+          defaultPromptText: 'default'
+        })
+        await pane.flush()
+      })
+      const input = nodesOfType(pane.renderer.root, 'TextInput').find(
+        (node) => node.props.accessibilityLabel === 'Prompt response'
+      )
+      expect(input?.props.value).toBe('default')
+      act(() => input?.props.onChangeText('phone'))
+      pressButton(pane.renderer, 'OK')
       await pane.flush()
-    })
-    expect(cardMessages(pane.renderer)).not.toContain('Use the camera')
+      const request = pane.rpc.requests.at(-1)
+      expect(request?.method).toBe('browser.dialogAccept')
+      expect(request?.args[1]).toMatchObject({ text: 'phone' })
+      await pane.answerFromTheHost(true)
+    } finally {
+      act(() => pane.renderer.unmount())
+    }
   })
 
   it('raises the second dialog and answers the confirm with OK', async () => {

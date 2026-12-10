@@ -9,6 +9,8 @@ import { formatNativeChatDuration } from '../../../src/shared/native-chat-turn-s
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { useNow } from '../hooks/use-now'
 import { colors, peerColors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { scaledType } from './mobile-native-chat-message-styles'
@@ -39,6 +41,7 @@ function RunningBody({
   peerKey: string | null
   fontScale: number
 }): React.JSX.Element {
+  useMobileColorScheme()
   const consult = useContext(MobileNativeChatConsultContext)
   const { body } = item
   const now = useNow(1000, true)
@@ -75,6 +78,7 @@ function FailedBody({
   peerKey: string | null
   fontScale: number
 }): React.JSX.Element {
+  useMobileColorScheme()
   const consult = useContext(MobileNativeChatConsultContext)
   const { body } = item
   const { busy, run } = useConsultCall()
@@ -114,6 +118,7 @@ function MarkOpenForm({
   itemId: string
   onDone: () => void
 }): React.JSX.Element | null {
+  useMobileColorScheme()
   const consult = useContext(MobileNativeChatConsultContext)
   const [text, setText] = useState('')
   const { busy, run } = useConsultCall()
@@ -159,6 +164,7 @@ function SettledActions({
   peerKey: string | null
   continueToLead: boolean
 }): React.JSX.Element | null {
+  useMobileColorScheme()
   const consult = useContext(MobileNativeChatConsultContext)
   const [marking, setMarking] = useState(false)
   const { busy, run } = useConsultCall()
@@ -212,6 +218,7 @@ export function MobileNativeChatPeerCardRow({
   fontScale?: number
   onOpenFile?: (relativePath: string) => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const consult = useContext(MobileNativeChatConsultContext)
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
   const { body } = item
@@ -304,7 +311,7 @@ export function MobileNativeChatPeerCardRow({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   card: {
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
@@ -356,4 +363,4 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: typography.bodySize
   }
-})
+}))

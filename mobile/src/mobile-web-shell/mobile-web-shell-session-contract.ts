@@ -61,10 +61,12 @@ export type MobileWebShellBlockedVerdict =
   | Extract<MobileWebBundleCompatVerdict, { kind: 'blocked' }>
   | PageRouteRefusalVerdict
 
+export type MobileWebShellReportedFailure = MobileWebShellFailureReason | 'host-profile-unreadable'
+
 /** The shell's own failures plus the one the view cannot report: a download or a cache write that
  *  never produced a generation to hand it. */
 export type MobileWebShellFailureCause =
-  | MobileWebShellFailureReason
+  | MobileWebShellReportedFailure
   | 'download-failed'
   | 'status-unreadable'
 
@@ -195,7 +197,7 @@ export type MobileWebShellSessionEvent =
       readonly flow: number
       readonly cause: MobileWebShellUpdateFailureCause
     }
-  | { readonly type: 'shell-failed'; readonly reason: MobileWebShellFailureReason }
+  | { readonly type: 'shell-failed'; readonly reason: MobileWebShellReportedFailure }
   | { readonly type: 'retry-pressed' }
   /** The native view began a document. Unstamped, like the view's failure and for the same
    *  reason: the view exists only under the generation on screen. */
@@ -266,6 +268,7 @@ export type MobileWebShellSession = {
   /** The generation this flow asked the host for, so a failed read can name it. Cleared by every
    *  entry into the flow. */
   readonly requestedBuildId: string | null
+  readonly verifiedDownloadBuildId: string | null
   /** Which run of the flow the session is on. Bumped by every restart, stamped on the effects that
    *  run belongs to, and echoed back on their results. */
   readonly flow: number

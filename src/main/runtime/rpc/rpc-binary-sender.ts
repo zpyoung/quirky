@@ -1,7 +1,7 @@
 export type RpcBinarySendOptions = {
   // Why: a lossy stream resends its newest frame later, so queueing stale frames behind a backlog only delays it.
   dropWhenBacklogged?: boolean
-  // Text-like payloads (terminal output, snapshots) a client that reads compressed frames receives gzipped.
+  // Text-like payloads (terminal output, snapshots) eligible for gzip on capable clients.
   compressible?: boolean
 }
 

@@ -83,7 +83,7 @@ describe('RuntimeBrowserCommands screencast fanout', () => {
     expect(stop).toHaveBeenCalledOnce()
   })
 
-  it('keeps viewport authority with sized subscribers when a sizeless viewer joins', async () => {
+  it('clears viewport emulation only after the last sized viewer leaves', async () => {
     const { RuntimeBrowserCommands } = await import('./browser/browser-commands')
     const done = deferred()
     const stop = vi.fn(() => done.resolve())
@@ -111,7 +111,12 @@ describe('RuntimeBrowserCommands screencast fanout', () => {
 
     sized.session.stop()
     await sized.session.done
-    expect(updateViewport).not.toHaveBeenCalled()
+    expect(updateViewport).toHaveBeenCalledExactlyOnceWith({
+      viewportWidth: undefined,
+      viewportHeight: undefined,
+      deviceScaleFactor: undefined,
+      mobile: false
+    })
     expect(stop).not.toHaveBeenCalled()
     sizeless.session.stop()
     await sizeless.session.done

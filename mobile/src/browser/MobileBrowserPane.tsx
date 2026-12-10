@@ -1,13 +1,19 @@
 /* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: mobile browser state mirrors a remote desktop screencast session and CDP dialogs, which are external systems that cannot be derived during render. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AppState, type View } from 'react-native'
-import type { BrowserLoadError } from '../../../src/shared/browser-workspace-types'
-import { BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY } from '../../../src/shared/browser-runtime-capabilities'
-import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 import type { RpcClient } from '../transport/rpc-client'
 import type { BrowserScreencastFrameMetadata } from '../transport/browser-screencast-protocol'
 import type { MobileBrowserViewMode } from './browser-screencast-request'
 import type { BrowserPointerModifier } from './MobileBrowserPointerModifiers'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
+import {
+  BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
+  BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY
+} from '../../../src/shared/browser-runtime-capabilities'
+import type {
+  BrowserCertificateFailure,
+  BrowserLoadError
+} from '../../../src/shared/browser-workspace-types'
 import {
   getInitialMobileBrowserViewMode,
   saveMobileBrowserViewMode
@@ -22,6 +28,7 @@ import {
 import { displayBrowserUrl, normalizeBrowserUrl } from './browser-url'
 import type { BrowserDialogState } from './mobile-browser-stream-events'
 import {
+  browserCertificateProceed,
   browserGoBack,
   browserGoForward,
   browserNavigate,
@@ -49,6 +56,7 @@ export type MobileBrowserTab = {
   canGoBack: boolean
   canGoForward: boolean
   isActive: boolean
+  certificateFailure?: BrowserCertificateFailure | null
 }
 
 type MobileBrowserPaneProps = {
@@ -81,6 +89,11 @@ export function MobileBrowserPane({
   bottomInset,
   onToast
 }: MobileBrowserPaneProps) {
+  const hostGates = useOptionalHostProtocolGates()
+  const certificateTrustSupported =
+    hostGates?.hostCapabilities.includes(BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY) === true
+  const pagePromptsSupported =
+    hostGates?.hostCapabilities.includes(BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY) === true
   const [browserViewMode, setBrowserViewMode] = useState<MobileBrowserViewMode>(() =>
     getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
   )
@@ -129,14 +142,6 @@ export function MobileBrowserPane({
     answerPrompt,
     promptQueueRef
   } = useMobileBrowserPagePrompts(client, onToast)
-  const pagePromptsSupported =
-    useOptionalHostProtocolGates()?.hostCapabilities.includes(
-      BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY
-    ) ?? false
-  const isInputBlocked = useCallback(
-    () => dialogRef.current !== null || promptQueueRef.current.length > 0,
-    [promptQueueRef]
-  )
   const inputBlocked = dialog !== null || prompt !== null
 
   const clearLongPressTimer = useCallback(() => {
@@ -253,6 +258,11 @@ export function MobileBrowserPane({
     zoomRef
   })
 
+  const isInputBlocked = useCallback(
+    () => streamStopped || dialogRef.current !== null || promptQueueRef.current.length > 0,
+    [promptQueueRef, streamStopped]
+  )
+
   const navigateToAddress = useCallback(async () => {
     const url = normalizeBrowserUrl(addressValue)
     if (!url) {
@@ -275,9 +285,9 @@ export function MobileBrowserPane({
     useMobileBrowserInteractions({
       clearLongPressTimer,
       client,
-      inputBlocked,
+      inputBlocked: inputBlocked || streamStopped,
       isInputBlocked,
-      frameGeometry: streamStopped ? null : frameGeometry,
+      frameGeometry,
       frameMetadataRef,
       keyboardValue,
       layoutRef,
@@ -336,6 +346,32 @@ export function MobileBrowserPane({
     )
   }, [controlsDisabled, sendBrowserRequest])
 
+  const challenge = tab.certificateFailure
+  const proceedCertificate =
+    certificateTrustSupported &&
+    challenge?.canProceed === true &&
+    challenge.browserPageId === tab.browserPageId &&
+    typeof challenge.challengeId === 'string' &&
+    typeof challenge.displayHost === 'string' &&
+    typeof tab.loadError?.description === 'string'
+      ? async () => {
+          const result = await sendBrowserRequest(
+            async (rpc, page, options) =>
+              browserCertificateProceed.interpret(
+                await browserCertificateProceed.request(
+                  rpc,
+                  { ...page, challengeId: challenge.challengeId },
+                  options
+                )
+              ),
+            { showBusy: true }
+          )
+          if (result?.ok === false) {
+            setError('This certificate warning changed. Reload the page to check it again.')
+          }
+        }
+      : undefined
+
   const selectBrowserViewMode = useCallback(
     (mode: MobileBrowserViewMode) => {
       if (browserViewMode === mode) {
@@ -360,7 +396,16 @@ export function MobileBrowserPane({
       dialog={dialog}
       pagePrompt={prompt}
       answerPagePrompt={answerPrompt}
-      error={error}
+      error={
+        error ??
+        (streamStopped
+          ? null
+          : proceedCertificate && typeof challenge?.displayHost === 'string'
+            ? `Certificate not trusted for ${challenge.displayHost}.`
+            : typeof tab.loadError?.description === 'string'
+              ? tab.loadError.description
+              : null)
+      }
       frameGeometry={frameGeometry}
       frameLayers={frameLayers}
       goBack={goBack}
@@ -371,6 +416,7 @@ export function MobileBrowserPane({
       navigateToAddress={navigateToAddress}
       panResponder={panResponder}
       pointerModifiers={pointerModifiers}
+      proceedCertificate={proceedCertificate}
       reconnectStream={controlsDisabled ? undefined : reconnectStream}
       stopPage={loadControlsSupported && tab.loading ? stopPage : undefined}
       streamStopped={streamStopped}
