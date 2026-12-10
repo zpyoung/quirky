@@ -12,7 +12,7 @@ import {
 } from './browser-route-session-policy'
 import { enforceBrowserRouteWebRtcPolicy } from './browser-route-webrtc-policy'
 import { browserSessionRegistry } from './browser-session-registry'
-import { bindBrowserExtensionRoutePartition } from './extensions/browser-extension-sessions'
+import { bindBrowserExtensionRoutePartition } from './extensions/browser-extension-route-admission'
 import {
   bindLocalSshBrowserPartitionFor,
   boundLocalSshBrowserPartitionsForProfile,
