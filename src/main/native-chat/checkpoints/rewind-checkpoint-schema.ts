@@ -1,6 +1,8 @@
 export type RewindCheckpointStatus =
   | 'capturing'
   | 'ready'
+  | 'restored'
+  | 'used'
   | 'missing'
   | 'error'
   | 'stale'
@@ -8,8 +10,7 @@ export type RewindCheckpointStatus =
 
 const REWIND_UNDO_ITEM_PREFIX = 'rewind-undo:'
 
-/** The row of the snapshot a file rewind takes of the workspace just before restoring, so the
- *  rewind can be undone. A chat keeps only its latest one, outside the per-turn budget. */
+/** The operation's workspace snapshot, taken before file rewind and kept outside the per-turn budget. */
 export function rewindUndoItemId(rewindOperationId: string): string {
   return `${REWIND_UNDO_ITEM_PREFIX}${rewindOperationId}`
 }
@@ -31,6 +32,7 @@ export type RewindCheckpointRow = {
 export type RewindCheckpointRead =
   | { kind: 'lookup'; sessionId: string; itemId: string }
   | { kind: 'latest-ready'; sessionId: string; cwd: string }
+  | { kind: 'latest-rewind-undo'; sessionId: string }
   | { kind: 'list-session'; sessionId: string }
   | { kind: 'count-session'; sessionId: string }
   | { kind: 'list-deleting'; limit: number }
@@ -41,6 +43,7 @@ export type RewindCheckpointRead =
 export type RewindCheckpointReadValues = {
   lookup: RewindCheckpointRow | null
   'latest-ready': RewindCheckpointRow | null
+  'latest-rewind-undo': RewindCheckpointRow | null
   'list-session': RewindCheckpointRow[]
   'count-session': number
   'list-deleting': RewindCheckpointRow[]
@@ -51,6 +54,13 @@ export type RewindCheckpointReadValues = {
 
 export type RewindCheckpointEffect =
   | { kind: 'upsert'; row: RewindCheckpointRow }
+  | {
+      kind: 'update-status'
+      sessionId: string
+      itemId: string
+      from: RewindCheckpointStatus
+      to: RewindCheckpointStatus
+    }
   | {
       kind: 'mark-deleting'
       sessionId: string
@@ -63,6 +73,7 @@ export type RewindCheckpointEffect =
 
 export type RewindCheckpointEffectValues = {
   upsert: void
+  'update-status': boolean
   'mark-deleting': void
   'delete-exact': void
   'delete-session': RewindCheckpointRow[]

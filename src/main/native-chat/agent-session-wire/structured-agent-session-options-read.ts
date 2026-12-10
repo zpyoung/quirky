@@ -255,13 +255,15 @@ export async function readStructuredAgentSessionOptions(
     rewind:
       phase === 'prepared' || phase === 'provider-succeeded'
         ? { supported: false, reason: 'outcome-unknown' }
-        : rewindSupportAcrossSegments(
-            adapter.rewindSupport?.(sessionId, agent) ?? {
-              supported: false,
-              reason: 'unsupported'
-            },
-            record
-          ),
+        : record && agents.supportsPortableRewind(record)
+          ? { supported: true, portable: true }
+          : rewindSupportAcrossSegments(
+              adapter.rewindSupport?.(sessionId, agent) ?? {
+                supported: false,
+                reason: 'unsupported'
+              },
+              record
+            ),
     conversationCommands: capabilities?.compact ? ['clear', 'compact'] : ['clear'],
     // A live child may narrow what its agent declares, never widen it.
     acceptsImages: capabilities?.imagePrompts === true && options.acceptsImages !== false,
