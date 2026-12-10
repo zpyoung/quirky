@@ -1,5 +1,10 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE } from '../../providers/ssh-host-not-served-error'
+import { archiveCommandReview } from '../../archive-hook-approval'
+import { DirtyWorktreeRemovalError } from '../../git/worktree-removal-preflight'
+import { runResolvedHook } from '../../hooks'
+import { RpcDispatcher } from '../rpc/dispatcher'
+import { WORKTREE_METHODS } from '../rpc/methods/worktree'
 import {
   MOCK_GIT_WORKTREES,
   QuirkyRuntimeService,
@@ -206,6 +211,122 @@ describe('QuirkyRuntimeService', () => {
     expect(removeWorktreeLinkedPathsMock).not.toHaveBeenCalled()
     expect(killSpy).not.toHaveBeenCalled()
     expect(removeWorktree).not.toHaveBeenCalled()
+  })
+
+  it('requires a fresh, single-use confirmation of the phone’s dirty files before invoking the archive or deleting', async () => {
+    const runtime = createWorktreeRemovalRuntime()
+    const dispatcher = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+    const archive = 'pnpm worktree:archive'
+    vi.mocked(getEffectiveHooks).mockReturnValue({ scripts: { archive } })
+    const archiveHash = archiveCommandReview(archive).hash
+    const params = {
+      worktree: `id:${TEST_WORKTREE_ID}`,
+      hostId: 'local',
+      runHooks: true,
+      approvedArchiveHash: archiveHash
+    }
+    const remove = (overrides: Record<string, unknown> = {}, pairedDeviceId = 'phone-1') =>
+      dispatcher.dispatch(
+        {
+          id: 'rm',
+          authToken: 'token',
+          method: 'worktree.rm',
+          params: { ...params, ...overrides }
+        },
+        { clientKind: 'mobile', pairedDeviceId }
+      )
+    function tokenFrom(reply: Awaited<ReturnType<typeof remove>>, dirtyStatus: string): string {
+      expect(reply).toMatchObject({
+        ok: false,
+        error: { code: 'conflict', data: { reason: 'worktree_removal_dirty', dirtyStatus } }
+      })
+      const data = !reply.ok ? reply.error.data : undefined
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        !('confirmationToken' in data) ||
+        typeof data.confirmationToken !== 'string'
+      ) {
+        throw new Error('Expected a dirty-worktree confirmation token')
+      }
+      return data.confirmationToken
+    }
+    let dirty = ' M tracked.txt\n?? scratch.txt\n'
+    vi.mocked(assertWorktreeCleanForRemoval).mockImplementation(async () => {
+      throw new DirtyWorktreeRemovalError(dirty)
+    })
+
+    await expect(remove({ force: true })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument' }
+    })
+    expect(assertWorktreeCleanForRemoval).not.toHaveBeenCalled()
+    const original = tokenFrom(await remove(), dirty)
+    const force = { force: true, dirtyConfirmationToken: original }
+    await expect(remove(force, 'phone-2')).resolves.toMatchObject({ ok: false })
+    await expect(remove({ ...force, runHooks: false })).resolves.toMatchObject({ ok: false })
+    await expect(remove({ ...force, worktree: 'id:other' })).resolves.toMatchObject({ ok: false })
+    dirty += '?? new.txt\n'
+    const updated = tokenFrom(await remove(force), dirty)
+    expect(runResolvedHook).not.toHaveBeenCalled()
+    expect(removeWorktree).not.toHaveBeenCalled()
+    await expect(remove(force)).resolves.toMatchObject({ ok: false })
+
+    vi.mocked(runResolvedHook).mockImplementationOnce(async () => {
+      dirty += '?? archive-report.txt\n'
+      return { success: true, output: '' }
+    })
+    const afterArchive = tokenFrom(
+      await remove({ force: true, dirtyConfirmationToken: updated }),
+      dirty
+    )
+    expect(runResolvedHook).toHaveBeenCalledTimes(1)
+    expect(removeWorktree).not.toHaveBeenCalled()
+    const confirmed = { force: true, dirtyConfirmationToken: afterArchive }
+    await expect(remove(confirmed)).resolves.toMatchObject({
+      ok: true,
+      result: { removed: true }
+    })
+    expect(runResolvedHook).toHaveBeenCalledTimes(1)
+    expect(removeWorktree).toHaveBeenCalledWith(
+      TEST_REPO_PATH,
+      TEST_WORKTREE_PATH,
+      true,
+      expect.anything()
+    )
+    await expect(remove(confirmed)).resolves.toMatchObject({ ok: false })
+    expect(removeWorktree).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes a clean phone worktree without force or a second confirmation', async () => {
+    const runtime = createWorktreeRemovalRuntime()
+    const dispatcher = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+    vi.mocked(getEffectiveHooks).mockReturnValue(null)
+
+    await expect(
+      dispatcher.dispatch(
+        {
+          id: 'rm',
+          authToken: 'token',
+          method: 'worktree.rm',
+          params: {
+            worktree: `id:${TEST_WORKTREE_ID}`,
+            hostId: 'local',
+            runHooks: true,
+            approvedArchiveHash: '',
+            waitForBackgroundRemoval: true
+          }
+        },
+        { clientKind: 'mobile', pairedDeviceId: 'phone-1' }
+      )
+    ).resolves.toMatchObject({ ok: true, result: { removed: true } })
+    expect(assertWorktreeCleanForRemoval).toHaveBeenCalledWith(TEST_WORKTREE_PATH, false)
+    expect(removeWorktree).toHaveBeenCalledWith(
+      TEST_REPO_PATH,
+      TEST_WORKTREE_PATH,
+      false,
+      expect.anything()
+    )
   })
 
   it('fails locked dirty-force deletes before hooks, link cleanup, or PTY teardown', async () => {

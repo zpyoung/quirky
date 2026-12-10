@@ -36,9 +36,11 @@ export function hostWorktreeActionMountAdapters(
         newWorktreeModalRef: { current: null },
         newWorktreeModalVisibleRef: { current: false },
         pinnedIds: new Set<string>(),
+        repoHostIdByRepoId: new Map(),
         worktrees: [ROW],
         lastKnownWorktrees: [ROW],
         confirmRemoveHost: false,
+        actionError: '',
         optimisticActiveWorktreeIdentity: null,
         routeActionState: {}
       })
@@ -81,7 +83,11 @@ export function hostWorktreeActionMountAdapters(
         },
         state: () =>
           projectObservable(
-            Object.fromEntries(Object.entries(state).filter(([key]) => !key.endsWith('Ref')))
+            Object.fromEntries(
+              Object.entries(state).filter(
+                ([key]) => !key.endsWith('Ref') && key !== 'repoHostIdByRepoId'
+              )
+            )
           ),
         dispose: hook.unmount
       }

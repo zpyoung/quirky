@@ -22,6 +22,35 @@ function makeRequest(method: string, params?: unknown): RpcRequest {
 }
 
 describe('client UI RPC methods', () => {
+  it('changes one notification mute without clearing another workspace’s mute', async () => {
+    const ui = { ...getDefaultUIState(), notificationsMutedByWorktree: { 'folder:keep': true } }
+    const updateUIState = vi.fn((patch: Partial<PersistedUIState>) => {
+      // Only the notification map matters here; the desktop may have other UI writes in flight.
+      Object.assign(ui, patch)
+      return ui
+    })
+    // SAFETY: this test only dispatches ui.set and supplies the methods it reads.
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      getUIState: () => ui,
+      updateUIState
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+    for (const muted of [true, false]) {
+      await expect(
+        dispatcher.dispatch(
+          makeRequest('ui.set', {
+            workspaceNotificationMute: { workspaceId: 'folder:change', muted }
+          })
+        )
+      ).resolves.toMatchObject({ ok: true })
+      expect(ui.notificationsMutedByWorktree).toEqual({
+        'folder:keep': true,
+        ...(muted ? { 'folder:change': true } : {})
+      })
+    }
+  })
+
   it('returns the runtime host agent settings needed by mobile create flows', async () => {
     const settings = {
       worktreeVisibilityDefaults: { external: 'show' as const },
