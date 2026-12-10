@@ -171,9 +171,9 @@ export class AgentSessionAttachmentStore {
     const uploadDir = join(this.rootDir, randomUUID())
     const finalPath = join(uploadDir, sanitizeAgentSessionAttachmentName(name))
     try {
-      await mkdir(uploadDir, { recursive: true })
+      await mkdir(uploadDir, { recursive: true, mode: 0o700 })
       const partPath = join(uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
-      await writeFile(partPath, bytes, { flag: 'wx' })
+      await writeFile(partPath, bytes, { flag: 'wx', mode: 0o600 })
       await renameFileWithWindowsRetryAsync(partPath, finalPath)
     } catch (error) {
       await removeQuietly(uploadDir)
