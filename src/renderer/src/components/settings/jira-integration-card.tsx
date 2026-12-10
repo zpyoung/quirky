@@ -12,7 +12,8 @@ import {
 import { useAppStore } from '@/store'
 import { IntegrationCardDetails, IntegrationCardShell } from './integration-card-shell'
 import { useIntegrationSubordinateRowClass } from './integration-card-presentation'
-import { getProviderAccountScope } from './provider-account-scope'
+import { useProviderAccountScope } from './use-provider-host-scope'
+import { defaultScopeHost } from '@/lib/default-creation-host'
 import { ProviderHostScopeControl } from './ProviderHostScopeControl'
 import { JIRA_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { translate } from '@/i18n/i18n'
@@ -38,7 +39,7 @@ export function JiraIntegrationCard(): React.JSX.Element {
   const connected = contextMatches && jiraStatus.connected
   const sites = jiraStatus.sites ?? []
   const siteCount = sites.length || (connected ? 1 : 0)
-  const accountScope = getProviderAccountScope(settings)
+  const accountScope = useProviderAccountScope(defaultScopeHost(settings))
   const credentialCopy = hasRemoteProviderRuntime(settings)
     ? translate(
         'auto.components.settings.task.tracker.integration.cards.2d60ec7921',

@@ -235,7 +235,7 @@ describe('requestActiveTerminalPaneSplit', () => {
 
 describe('SortableTabContextMenu', () => {
   it.each([false, true])(
-    'copies the workspace ID of an inactive tab (pinned: %s)',
+    'copies actionable terminal IDs without activating an inactive tab (pinned: %s)',
     async (isPinned) => {
       const writeClipboardText = vi.fn().mockResolvedValue(undefined)
       const onClose = vi.fn()
@@ -253,7 +253,9 @@ describe('SortableTabContextMenu', () => {
           onRenameOpen
         })
         await act(async () => getButton(container, 'Copy Tab ID').click())
-        expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith('quirkyTabId: tab-1')
+        expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(
+          'quirkyTabId: tab-1\ntabKind: terminal\nterminalTabId: term-1'
+        )
         expect(onActivate).not.toHaveBeenCalled()
         expect(onClose).not.toHaveBeenCalled()
         expect(onRenameOpen).not.toHaveBeenCalled()

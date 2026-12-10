@@ -4,7 +4,7 @@ import { registerPtyHandlers } from './pty/register-handlers'
 import { accessSyncMock, spawnMock, statSyncMock } from './pty-ipc-mock-registry'
 import { BUNDLED_CLI_PATH, BUNDLED_RESOURCES_PATH } from './pty-ipc-test-constants'
 
-type IpcHandlerMap = Map<string, (_event: unknown, args: unknown) => unknown>
+type IpcHandlerMap = Map<string, (_event: unknown, ...args: unknown[]) => unknown>
 
 /** The mocked BrowserWindow the suites hand these drivers; only webContents is exercised. */
 type MockMainWindow = {

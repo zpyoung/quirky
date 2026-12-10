@@ -4,8 +4,10 @@ import { JIRA_HANDLER_GROUP } from './jira-handler-group'
 import { LINEAR_HANDLER_GROUP } from './linear-handler-group'
 import { REFERENCE_HANDLER_GROUP } from './reference-handler-group'
 import { TAG_HANDLER_GROUP } from './tag-handler-group'
+import { WORKSPACE_CLEANUP_HANDLER_GROUP } from './workspace-cleanup-handler-group'
 import { REVIEW_HANDLER_GROUP } from './review-handler-group'
 import { AVATAR_HANDLER_GROUP } from './avatar-handler-group'
+import { PAIR_HANDLER_GROUP } from './pair-handler-group'
 import { ADMIN_HANDLER_GROUPS } from './handlers/admin-group'
 import { CHAT_HANDLER_GROUPS } from './handlers/chat-group'
 import { GENERATED_COMMANDS } from './specs'
@@ -25,8 +27,10 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,
   TAG_HANDLER_GROUP,
+  WORKSPACE_CLEANUP_HANDLER_GROUP,
   REVIEW_HANDLER_GROUP,
   AVATAR_HANDLER_GROUP,
+  PAIR_HANDLER_GROUP,
   {
     name: 'core',
     keys: ['claude-teams', 'open', 'serve', 'status'],
@@ -53,6 +57,12 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'consult',
     keys: ['consult', 'consult wait', 'consult open-point'],
     load: async () => (await import('./consult/handlers.js')).CONSULT_HANDLERS
+  },
+  {
+    name: 'serve-reset-identity',
+    keys: ['serve reset-identity'],
+    load: async () =>
+      (await import('./handlers/serve-reset-identity.js')).SERVE_RESET_IDENTITY_HANDLERS
   },
   {
     name: 'serve-restore',
@@ -269,10 +279,12 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'orchestration worker-stop',
       'orchestration worker-abandon',
       'orchestration worker-release',
+      'orchestration worker-keep-open',
       'orchestration worker-retain',
       'orchestration worker-list',
       'orchestration dispatch',
       'orchestration ask',
+      'orchestration approval-answer',
       'orchestration dispatch-show',
       'orchestration coordinator-start',
       'orchestration coordinator-stop',
@@ -371,6 +383,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: [
       'host name',
       'host list',
+      'host rm',
       'environment add',
       'environment list',
       'environment show',

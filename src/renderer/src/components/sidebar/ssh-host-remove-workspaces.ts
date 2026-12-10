@@ -9,38 +9,20 @@ export type ClearSshHostWorkspacesResult = {
   failedIds: string[]
 }
 
-/**
- * Clears the workspaces on an SSH host that is being removed, before the target
- * itself is deleted. Two modes:
- *  - 'delete-remote': the host is connected, so run the normal remote removal
- *    for each worktree (deletes the remote git worktree) and the host-scoped
- *    project removal for each root repo.
- *  - 'forget-local': the host is offline/gone, so only clear Quirky's records —
- *    no remote files, worktrees, or branches are touched.
- *
- * Worktrees are removed before their root repos so a root removal never races a
- * still-registered child. Failures are collected (not thrown) so the caller can
- * decide whether to proceed with target removal.
- */
+/** Forget children before root repos, collecting failures for the caller. */
 async function clearSshHostWorkspacesImpl(
-  resolution: SshHostRemoveResolution,
-  mode: 'delete-remote' | 'forget-local'
+  resolution: SshHostRemoveResolution
 ): Promise<ClearSshHostWorkspacesResult> {
   const store = useAppStore.getState()
-  const forgetLocalOnly = mode === 'forget-local'
   const failedIds: string[] = []
   // Every workspace in this resolution is pinned to the SSH target being
   // removed, so that target is the host each removal is confirmed against
   // (STA-4343) — a bare id could land on a local checkout at the same path.
   const hostId = toSshExecutionHostId(resolution.targetId)
   for (const worktreeId of resolution.workspaceWorktreeIds) {
-    // Why: sequential, not parallel — deletes on the same repo contend on git
-    // ref locks, and forget is cheap enough that ordering keeps failures legible.
-    const result = await store.removeWorktree(
-      { id: worktreeId, executionHostId: hostId },
-      false,
-      forgetLocalOnly ? { mode: 'forget-local' } : undefined
-    )
+    const result = await store.removeWorktree({ id: worktreeId, executionHostId: hostId }, false, {
+      mode: 'forget-local'
+    })
     if (!result.ok) {
       failedIds.push(worktreeId)
     }
@@ -73,10 +55,9 @@ async function clearSshHostWorkspacesImpl(
 }
 
 export async function clearSshHostWorkspaces(
-  resolution: SshHostRemoveResolution,
-  mode: 'delete-remote' | 'forget-local'
+  resolution: SshHostRemoveResolution
 ): Promise<ClearSshHostWorkspacesResult> {
   return runEnclosingWorktreeRemoval({ hostId: toSshExecutionHostId(resolution.targetId) }, () =>
-    clearSshHostWorkspacesImpl(resolution, mode)
+    clearSshHostWorkspacesImpl(resolution)
   )
 }

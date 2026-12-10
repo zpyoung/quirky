@@ -190,6 +190,7 @@ export function installPanePtyVisibilityBind(session: ConnectPanePtySession): vo
       armTerminalInputQuarantine(session.deps.tabId)
     }
     session.remotePtyIncarnationId = nextIncarnationId
+    session.noteBoundProcessIncarnation(incarnationId)
     // Why: provider handle rotation keeps the existing pane/session generation;
     // replace its stale store identity without fresh-spawn exit semantics.
     session.bindActivePanePty(ptyId, { replacePtyId: replacedPtyId })

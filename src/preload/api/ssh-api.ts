@@ -1,6 +1,7 @@
 import type {
   EnrichedDetectedPort,
   PortForwardEntry,
+  UnrestoredPortForward,
   SshConfigHostListArgs,
   SshConfigHostListResult,
   SshConfigHostResolution,
@@ -20,6 +21,8 @@ export type SshApi = {
   addTarget: (args: { target: SshTargetCreateInput }) => Promise<SshTargetAddResult>
   updateTarget: (args: { id: string; updates: SshTargetUpdateInput }) => Promise<SshTarget>
   removeTarget: (args: { id: string }) => Promise<void>
+  /** Rejects with the refusal removeTarget would give right now; changes nothing. */
+  checkRemoveTarget: (args: { id: string }) => Promise<void>
   importConfig: (args?: { reAdopt?: boolean }) => Promise<SshConfigImportResult>
   listConfigHosts: (args?: SshConfigHostListArgs) => Promise<SshConfigHostListResult>
   resolveConfigHost: (args: { alias: string }) => Promise<SshConfigHostResolution | null>
@@ -34,6 +37,7 @@ export type SshApi = {
   onStateChanged: (
     callback: (data: { targetId: string; state: SshConnectionState }) => void
   ) => () => void
+  onTargetRemoved: (callback: (data: { targetId: string }) => void) => () => void
   addPortForward: (args: {
     targetId: string
     localPort: number
@@ -41,6 +45,11 @@ export type SshApi = {
     remotePort: number
     label?: string
   }) => Promise<PortForwardEntry>
+  /** Desktop only: the forward of the host's localhost port, started on the same port here when free. */
+  ensurePortForward?: (args: {
+    targetId: string
+    remotePort: number
+  }) => Promise<{ entry: PortForwardEntry; created: boolean }>
   updatePortForward: (args: {
     id: string
     targetId: string
@@ -51,9 +60,20 @@ export type SshApi = {
   }) => Promise<PortForwardEntry>
   removePortForward: (args: { id: string }) => Promise<PortForwardEntry | null>
   listPortForwards: (args?: { targetId?: string }) => Promise<PortForwardEntry[]>
+  listUnrestoredPortForwards: (args: { targetId: string }) => Promise<UnrestoredPortForward[]>
+  removeSavedPortForward: (args: {
+    targetId: string
+    localPort: number
+    remoteHost: string
+    remotePort: number
+  }) => Promise<void>
   listDetectedPorts: (args: { targetId: string }) => Promise<EnrichedDetectedPort[]>
   onPortForwardsChanged: (
-    callback: (data: { targetId: string; forwards: PortForwardEntry[] }) => void
+    callback: (data: {
+      targetId: string
+      forwards: PortForwardEntry[]
+      unrestored?: UnrestoredPortForward[]
+    }) => void
   ) => () => void
   onDetectedPortsChanged: (
     callback: (data: { targetId: string; ports: EnrichedDetectedPort[] }) => void

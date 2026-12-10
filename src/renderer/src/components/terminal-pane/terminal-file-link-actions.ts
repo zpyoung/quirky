@@ -1,5 +1,6 @@
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
+import { buildHttpLinkActions } from '@/lib/http-link-destinations'
 import {
   getTerminalFileContext,
   mapTerminalFilePath,
@@ -8,6 +9,7 @@ import {
   terminalLinkWslDistro,
   type FileOpenFailure
 } from './terminal-file-open-routing'
+import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import { isTerminalLinkDirectActivation } from './terminal-link-activation'
 import {
   requestTerminalLinkAction,
@@ -17,6 +19,7 @@ import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { translate } from '@/i18n/i18n'
 import { getRevealInFileManagerLabel, revealInFileManager } from '@/lib/reveal-in-file-manager'
 import { useAppStore } from '@/store'
+import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import { getLocalPathOpenOwnerForRoute, isLocalPathOpenBlocked } from '@/lib/local-path-open-guard'
 import { canOpenLinkInSourceGroup } from '@/store/slices/editor/tabs/editor-open-target-group'
 
@@ -57,7 +60,8 @@ export function handleTerminalFileLink(
   const actions = buildFileLinkActions(filePath, line, column, deps, actionContext?.sourceOwner)
   return requestTerminalLinkAction(event, actionContext, {
     ...actions,
-    destination: actionDestination ?? actions.destination
+    destination: actionDestination ?? actions.destination,
+    copyValue: actions.destination
   })
 }
 
@@ -133,6 +137,17 @@ export function buildFileLinkActions(
                   openWithSystemDefault: true
                 })
             }
+  // Why: a paired web client has no local disk to save into.
+  const downloadRow =
+    systemDefaultRow && !canOpenWithSystemDefault && !isPairedWebClientWindow()
+      ? {
+          label: translate(
+            'auto.components.terminal.pane.TerminalLinkActionPopover.download',
+            'Download…'
+          ),
+          run: () => openDetectedFilePath(filePath, line, column, { ...deps, downloadOnly: true })
+        }
+      : null
   // Why omit, not disable: the popover has no disabled rows. The OS file manager can only show a
   // file on this machine.
   const revealOwner = getLocalPathOpenOwnerForRoute({
@@ -158,30 +173,41 @@ export function buildFileLinkActions(
     canOpenLinkInSourceGroup(useAppStore.getState(), deps.worktreeId, deps.sourceTabId)
       ? {
           label: translate(
-            'auto.components.terminal.pane.TerminalLinkActionPopover.openInThisGroup',
-            'Open in this group'
+            'auto.components.terminal.pane.TerminalLinkActionPopover.openInNewTab',
+            'Open in new tab'
           ),
           run: () =>
-            openDetectedFilePath(filePath, line, column, { ...deps, openInSourceGroup: true })
+            openDetectedFilePath(filePath, line, column, {
+              ...deps,
+              openInSourceGroupSurface: 'internal'
+            })
         }
       : null
-  const secondaryActions = [openInGroupRow, revealRow].filter((row) => row !== null)
+  const secondaryActions = [downloadRow, openInGroupRow, revealRow].filter((row) => row !== null)
+  const rows =
+    !worktreeRoot && canOpenWithSystemDefault && isHtmlFilePath(mappedPath)
+      ? buildHttpLinkActions(localHtmlFileDestinations(), (browserDestination) =>
+          openDetectedFilePath(filePath, line, column, { ...deps, browserDestination })
+        )
+      : {
+          primary: {
+            label: worktreeRoot
+              ? translate(
+                  'auto.components.terminal.pane.TerminalLinkActionPopover.switchWorkspace',
+                  'Switch workspace'
+                )
+              : translate(
+                  'auto.components.terminal.pane.TerminalLinkActionPopover.openFile',
+                  'Open file'
+                ),
+            run: () => openDetectedFilePath(filePath, line, column, deps)
+          },
+          ...(systemDefaultRow ? { alternate: systemDefaultRow } : {})
+        }
   return {
     destination: mappedPath,
     kind: worktreeRoot ? 'workspace' : 'file',
-    primary: {
-      label: worktreeRoot
-        ? translate(
-            'auto.components.terminal.pane.TerminalLinkActionPopover.switchWorkspace',
-            'Switch workspace'
-          )
-        : translate(
-            'auto.components.terminal.pane.TerminalLinkActionPopover.openFile',
-            'Open file'
-          ),
-      run: () => openDetectedFilePath(filePath, line, column, deps)
-    },
-    ...(systemDefaultRow ? { alternate: systemDefaultRow } : {}),
+    ...rows,
     ...(secondaryActions.length > 0 ? { secondaryActions } : {})
   }
 }

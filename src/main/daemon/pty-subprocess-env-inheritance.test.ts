@@ -105,9 +105,11 @@ describe('createPtySubprocess', () => {
       QUIRKY_TAB_ID: process.env.QUIRKY_TAB_ID,
       QUIRKY_WORKTREE_ID: process.env.QUIRKY_WORKTREE_ID,
       QUIRKY_WSL_CLI_DIR: process.env.QUIRKY_WSL_CLI_DIR,
-      QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT: process.env.QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT
+      QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT: process.env.QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT,
+      QUIRKY_REMOTE_VIEWER_CLIPBOARD: process.env.QUIRKY_REMOTE_VIEWER_CLIPBOARD
     }
     process.env.QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT = '/home/u/.quirky-remote/.activation'
+    process.env.QUIRKY_REMOTE_VIEWER_CLIPBOARD = '1'
     process.env.QUIRKY_PANE_KEY = 'parent-tab:parent-leaf'
     process.env.QUIRKY_TAB_ID = 'parent-tab'
     process.env.QUIRKY_WORKTREE_ID = 'parent-worktree'
@@ -132,6 +134,7 @@ describe('createPtySubprocess', () => {
     expect(env.QUIRKY_WSL_CLI_DIR).toBeUndefined()
     // A user's `quirkyd --port` in this shell must stay operator-run, not client-managed.
     expect(env.QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT).toBeUndefined()
+    expect(env.QUIRKY_REMOTE_VIEWER_CLIPBOARD).toBeUndefined()
   })
 
   it('preserves explicit child Quirky pane identity over parent env', async () => {

@@ -1,22 +1,45 @@
 import type { JSX } from 'react'
 import { AlertTriangle, ChevronRight } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { translate } from '@/i18n/i18n'
 import { STATUS_COLORS, STATUS_LABELS } from '../right-sidebar/status-display'
+import {
+  hasWorktreeAtRiskLocalFiles,
+  type WorktreeAtRiskLocalFiles
+} from '../../../../shared/worktree-at-risk-local-files'
+import { formatWorkspaceCleanupIgnoredFilesLabel } from '../workspace-cleanup/workspace-cleanup-candidate-labels'
 import type {
   DeleteWorktreeChangeCheckState,
   DeleteWorktreeDirtyChangePreview
 } from './delete-worktree-dirty-change-counts'
 
-export function DeleteWorktreeDirtyChangeHint({
-  changeCount,
-  checkState,
-  preview
-}: {
+type ChangeHintProps = {
   changeCount: number | undefined
   checkState?: DeleteWorktreeChangeCheckState
   preview?: DeleteWorktreeDirtyChangePreview
-}): JSX.Element | null {
+}
+
+export function DeleteWorktreeDirtyChangeHint({
+  atRiskLocalFiles,
+  ...changes
+}: ChangeHintProps & { atRiskLocalFiles?: WorktreeAtRiskLocalFiles }): JSX.Element | null {
+  if (!atRiskLocalFiles || !hasWorktreeAtRiskLocalFiles(atRiskLocalFiles)) {
+    return <GitChangeHint {...changes} />
+  }
+  return (
+    <>
+      <GitChangeHint {...changes} />
+      <div className="mt-0.5 flex items-start gap-1.5 text-destructive">
+        <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+        <span className="min-w-0 wrap-anywhere">
+          {formatWorkspaceCleanupIgnoredFilesLabel(atRiskLocalFiles)}
+        </span>
+      </div>
+    </>
+  )
+}
+
+function GitChangeHint({ changeCount, checkState, preview }: ChangeHintProps): JSX.Element | null {
   if (changeCount === undefined) {
     if (!checkState) {
       return null
@@ -73,87 +96,74 @@ export function DeleteWorktreeDirtyChangeHint({
   }
 
   return (
-    <div className="mt-0.5 flex h-4 min-w-0 items-center">
-      <Popover>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={`${label}: ${translate('auto.components.sidebar.DeleteWorktreeDirtyChangeHint.showLoadedPaths', 'Show loaded paths')}`}
-            className="flex h-4 w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-destructive hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            {warningLabel}
-            <ChevronRight className="size-3 shrink-0" />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          side="bottom"
+    <Collapsible className="mt-0.5 min-w-0">
+      <CollapsibleTrigger
+        type="button"
+        aria-label={`${label}: ${translate('auto.components.sidebar.DeleteWorktreeDirtyChangeHint.showLoadedPaths', 'Show loaded paths')}`}
+        className="group flex min-h-4 w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-left text-destructive hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        {warningLabel}
+        <ChevronRight
+          className="size-3 shrink-0 group-data-[state=open]:rotate-90"
+          aria-hidden="true"
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="min-w-0 space-y-1 pt-2">
+        <p className="font-medium">
+          {translate(
+            'auto.components.sidebar.DeleteWorktreeDirtyChangeHint.loadedChangedPaths',
+            'Loaded changed paths'
+          )}
+        </p>
+        <p className="text-muted-foreground">
+          {translate(
+            'auto.components.sidebar.DeleteWorktreeDirtyChangeHint.loadedPathsNotice',
+            'Loaded paths may be incomplete or out of date.'
+          )}
+        </p>
+        <div
+          role="region"
           aria-label={translate(
             'auto.components.sidebar.DeleteWorktreeDirtyChangeHint.loadedChangedPaths',
             'Loaded changed paths'
           )}
-          className="w-80 max-w-[calc(100vw-2rem)]"
-          wheelScroll
+          className="min-w-0"
         >
-          <div className="scrollbar-sleek max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-3 text-xs">
-            <p className="mb-1 font-medium">
-              {translate(
-                'auto.components.sidebar.DeleteWorktreeDirtyChangeHint.loadedChangedPaths',
-                'Loaded changed paths'
-              )}
-            </p>
-            <p className="text-muted-foreground">
-              {translate(
-                'auto.components.sidebar.DeleteWorktreeDirtyChangeHint.loadedPathsNotice',
-                'Loaded paths may be incomplete or out of date.'
-              )}
-            </p>
-            <div
-              role="region"
-              aria-label={translate(
-                'auto.components.sidebar.DeleteWorktreeDirtyChangeHint.loadedChangedPaths',
-                'Loaded changed paths'
-              )}
-              tabIndex={0}
-              className="scrollbar-sleek mt-1 max-h-40 min-w-0 overflow-y-auto"
-            >
-              <ul className="min-w-0 space-y-0.5 font-mono">
-                {preview.files.map((file) => (
-                  <li key={file.path} className="flex min-w-0 items-baseline gap-2">
-                    <span
-                      className="w-3 shrink-0 font-semibold"
-                      style={{ color: STATUS_COLORS[file.status] }}
-                      aria-label={file.status}
-                    >
-                      {STATUS_LABELS[file.status]}
+          <ul className="min-w-0 space-y-0.5 font-mono">
+            {preview.files.map((file) => (
+              <li key={file.path} className="flex min-w-0 items-baseline gap-2">
+                <span
+                  className="w-3 shrink-0 font-semibold"
+                  style={{ color: STATUS_COLORS[file.status] }}
+                  aria-label={file.status}
+                >
+                  {STATUS_LABELS[file.status]}
+                </span>
+                <div className="min-w-0 break-all text-foreground">
+                  {file.path}
+                  {file.hasUnresolvedConflict ? (
+                    <span className="ml-2 font-sans text-destructive">
+                      {translate(
+                        'auto.components.sidebar.DeleteWorktreeDirtyChangeHint.unresolvedConflict',
+                        'Unresolved conflict'
+                      )}
                     </span>
-                    <div className="min-w-0 break-all text-foreground">
-                      {file.path}
-                      {file.hasUnresolvedConflict ? (
-                        <span className="ml-2 font-sans text-destructive">
-                          {translate(
-                            'auto.components.sidebar.DeleteWorktreeDirtyChangeHint.unresolvedConflict',
-                            'Unresolved conflict'
-                          )}
-                        </span>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            {preview.remainingPathCount > 0 ? (
-              <p className="mt-1 text-muted-foreground">
-                {translate(
-                  'auto.components.sidebar.DeleteWorktreeDirtyChangeHint.moreLoadedPaths',
-                  'and {{value0}} more loaded paths',
-                  { value0: preview.remainingPathCount }
-                )}
-              </p>
-            ) : null}
-          </div>
-        </PopoverContent>
-      </Popover>
-    </div>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {preview.remainingPathCount > 0 ? (
+          <p className="mt-1 text-muted-foreground">
+            {translate(
+              'auto.components.sidebar.DeleteWorktreeDirtyChangeHint.moreLoadedPaths',
+              'and {{value0}} more loaded paths',
+              { value0: preview.remainingPathCount }
+            )}
+          </p>
+        ) : null}
+      </CollapsibleContent>
+    </Collapsible>
   )
 }

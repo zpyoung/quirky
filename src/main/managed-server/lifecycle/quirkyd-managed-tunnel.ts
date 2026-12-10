@@ -3,7 +3,11 @@ import { resolveEnvironment } from '../../../shared/runtime-environment-store'
 import type { SshTarget } from '../../../shared/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import { probeManagedQuirkydTunnel } from './quirkyd-managed-tunnel-resume'
-import { ensureManagedQuirkydServing } from './quirkyd-managed-serving'
+import {
+  ensureManagedQuirkydServing,
+  forgetManagedQuirkydServingVerdict
+} from './quirkyd-managed-serving'
+import { getManagedQuirkydCrashLoopBrake } from './quirkyd-managed-crash-loop'
 import { QuirkydManagedTunnelManager } from './quirkyd-managed-tunnel-manager'
 import { getRemoteRuntimeSharedControlAnsweredAt } from '../../ipc/runtime-environments/runtime-environment-shared-control-answers'
 import {
@@ -102,12 +106,14 @@ export function managedQuirkydPairingFailureStands(
   )
 }
 
-/** An explicit connect is the user asking again, so recent failed re-pairs must not answer it. */
-export function forgetFailedManagedQuirkydPairingRepair(
+/** An explicit connect is the user asking again: recent failed re-pairs and the crash-loop brake must not answer it. */
+export function forgetManagedQuirkydAutomaticFailures(
   userDataPath: string,
   environmentId: string
 ): void {
   pairingRepairs.get(userDataPath)?.forgetFailures(environmentId)
+  getManagedQuirkydCrashLoopBrake().forget(environmentId)
+  forgetManagedQuirkydServingVerdict(environmentId)
 }
 
 function resolveEnvironmentOrNull(userDataPath: string, id: string) {

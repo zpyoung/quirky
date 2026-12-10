@@ -75,7 +75,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             ...(params.terminalColorQueryReplies
               ? { terminalColorQueryReplies: params.terminalColorQueryReplies }
               : {}),
-            title: params.title,
+            // as terminal rename: the name is stored trimmed, a blank one means the automatic title
+            title: params.title?.trim() || undefined,
             focus,
             activate,
             presentation,
@@ -96,7 +97,9 @@ export const TERMINAL_LIFECYCLE_METHODS = [
           terminal.executionHostId
         )
       }
-      return { terminal }
+      const publicTerminal = { ...terminal }
+      delete publicTerminal.savedStartupCwd
+      return { terminal: publicTerminal }
     }
   }),
   defineMethod({
@@ -120,7 +123,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             await runtime.splitTerminal(params.terminal ?? '', {
               direction: params.direction,
               command: params.command,
-              env: params.env
+              env: params.env,
+              retrySplit: params.retrySplit
             })
     })
   }),
@@ -156,7 +160,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     name: 'terminal.resizeForClient',
     permission: 'workspace',
     params: TerminalResizeForClient,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, pairedDeviceId }) => {
       // Why: a stale handle must fail with terminal_handle_stale, not resize the wrong PTY (#7718).
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
@@ -165,7 +169,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       const result = await runtime.resizeForClient(
         leaf.ptyId,
         params.mode,
-        params.clientId,
+        pairedDeviceId ?? params.clientId,
         params.mode === 'mobile-fit' ? params.cols : undefined,
         params.mode === 'mobile-fit' ? params.rows : undefined
       )

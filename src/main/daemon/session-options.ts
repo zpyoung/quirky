@@ -16,6 +16,7 @@ export type SessionOptions = {
    *  Why not console: the detached daemon runs with stdio 'ignore'. */
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
   historySeedChunks?: readonly string[]
+  historySeedAfterContent?: true
   scrollback?: number
   wslDistro?: string
   // Fired once the session reaches a terminal state so the owner (TerminalHost) can reap it; without

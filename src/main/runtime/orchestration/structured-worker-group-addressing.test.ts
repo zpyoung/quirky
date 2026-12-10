@@ -231,6 +231,7 @@ describe('sendGroupMessage actually composes structured workers in', () => {
     const inserted: { to: string }[] = []
     const db = {
       getLegacyAdoptedRunMailboxOwner: () => null,
+      findActiveRemoteAttachmentForPane: () => undefined,
       getCurrentRunForPane: () => undefined,
       getCurrentRunForCoordinator: () => undefined,
       getActiveDispatchMailboxOwners: () => [],
@@ -271,12 +272,17 @@ describe('sendGroupMessage actually composes structured workers in', () => {
   it('reads a structured worker identity for @codex off its Dispatch row handle', async () => {
     const handle = registerWorker()
     installHost({})
+    const structuredPane = structuredWorkerIdentities.get(handle)!.paneKey
+    const senderPane = 'tab_sender:11111111-1111-4111-8111-111111111111'
+    const claudePane = 'tab_claude:22222222-2222-4222-8222-222222222222'
+    const run = { id: 'run_1' }
     const inserted: { to: string }[] = []
     const db = {
       getLegacyAdoptedRunMailboxOwner: () => null,
-      getCurrentRunForPane: () => undefined,
-      getCurrentRunForCoordinator: () => undefined,
-      getActiveDispatchForIdentity: () => ({ run_id: 'run_1' }),
+      findActiveRemoteAttachmentForPane: () => undefined,
+      getCurrentRunForPane: (paneKey: string) => (paneKey === senderPane ? run : undefined),
+      getCurrentRunForCoordinator: ({ paneKey }: { paneKey: string | null }) =>
+        paneKey === senderPane ? run : undefined,
       getActiveDispatchMailboxOwners: () => [],
       getRunMailboxOwnerIdsForHandle: () => [],
       listWorkerTerminalResourcesByIncarnationPrefix: () => rows,
@@ -286,6 +292,7 @@ describe('sendGroupMessage actually composes structured workers in', () => {
           runId: 'run_1',
           dispatchStatus: 'dispatched',
           agentTerminalHandle: handle,
+          paneKey: structuredPane,
           worktreeId: 'wt_1'
         },
         {
@@ -293,6 +300,7 @@ describe('sendGroupMessage actually composes structured workers in', () => {
           runId: 'run_1',
           dispatchStatus: 'dispatched',
           agentTerminalHandle: 'term_claude',
+          paneKey: claudePane,
           worktreeId: 'wt_1'
         }
       ],
@@ -308,7 +316,11 @@ describe('sendGroupMessage actually composes structured workers in', () => {
         terminals: [{ handle: 'term_claude', worktreeId: 'wt_1', agentIdentity: 'claude' }]
       }),
       getAgentStatusForHandle: async () => 'idle',
-      getLiveTerminalPaneKey: () => null,
+      getLiveTerminalPaneKey: (recipient: string) =>
+        recipient === 'term_sender' ? senderPane : null,
+      // The graph has a Claude PTY, but no PTY handle for the structured session's pane.
+      getTerminalHandleForPaneKey: (paneKey: string) =>
+        paneKey === claudePane ? 'term_claude' : null,
       getOrchestrationDb: () => db,
       notifyMessageArrived: () => {}
     }
@@ -322,10 +334,10 @@ describe('sendGroupMessage actually composes structured workers in', () => {
       sender: {
         address: 'term_sender',
         terminalHandle: 'term_sender',
-        paneKey: null,
+        paneKey: senderPane,
         quirkySessionId: null
       },
-      senderPaneKey: undefined,
+      senderPaneKey: senderPane,
       senderRunId: 'run_1',
       explicitRunId: undefined,
       legacyCoordinatorRunId: undefined,

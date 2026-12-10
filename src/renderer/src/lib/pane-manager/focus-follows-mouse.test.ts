@@ -8,6 +8,7 @@ describe('shouldFollowMouseFocus', () => {
     featureEnabled: true,
     activePaneId: 1,
     hoveredPaneId: 2,
+    focusInOtherPane: false,
     mouseButtons: 0,
     windowHasFocus: true,
     managerDestroyed: false
@@ -27,6 +28,10 @@ describe('shouldFollowMouseFocus', () => {
 
   it('blocks when hovering the already-active pane', () => {
     expect(shouldFollowMouseFocus({ ...base, hoveredPaneId: 1 })).toBe(false)
+  })
+
+  it('refocuses the already-active pane when focus is in another manager pane', () => {
+    expect(shouldFollowMouseFocus({ ...base, hoveredPaneId: 1, focusInOtherPane: true })).toBe(true)
   })
 
   it('blocks while the primary mouse button is held (buttons=1)', () => {

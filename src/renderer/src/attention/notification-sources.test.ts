@@ -256,11 +256,12 @@ it('uses the captured transport owner while catalogs and bindings hydrate', () =
   expect(sent[0]?.notificationSourceId).toBe('local')
 })
 
-it('does not invent an owner for an opaque remote PTY', () => {
+it("names the workspace's remote machine for a PTY that cannot name its own", () => {
   const tab = seed('local', 'remote:unqualified', false)
   dispatchTerminalNotification(tab.worktreeId, { source: 'terminal-bell', paneKey })
   expect(sent).toHaveLength(1)
-  expect(sent[0]?.notificationSourceId).toBeUndefined()
+  // The workspace runs on the paired server, so that machine's mute applies, never this computer's.
+  expect(sent[0]?.notificationSourceId).toBe('runtime:hub')
 })
 
 it('does not list removed SSH targets or recipe VMs from leftover workspace records', () => {

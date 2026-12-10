@@ -26,6 +26,7 @@ import {
   terminalRowId
 } from './old-client-session-tab-rows'
 import { collectLayoutLeafIdsInOrder } from '../terminal-pane-tree'
+import { editorRowHost } from '../../session-tab-file-host'
 import { groupsInLayoutOrder } from './old-client-group-order'
 import {
   BLANK_BROWSER_TAB_STATE,
@@ -259,7 +260,8 @@ function editorRow(
       scope.view.editorDrafts[scope.key]?.[editorFileKey(file)]?.dirtyDraftContent !== undefined,
     color: tab.color ?? null,
     isPinned: tab.isPinned === true,
-    isActive: scope.activeTabId === tab.id
+    isActive: scope.activeTabId === tab.id,
+    ...editorRowHost(file)
   }
   if (file.language === 'markdown') {
     return {

@@ -1,4 +1,5 @@
 import type { Repo } from '../../../../shared/repo-types'
+import { indexHiddenProjects } from '../../../../shared/hidden-projects'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -39,6 +40,7 @@ export type VisibleWorktreeOptions = {
   injectLineageAncestors?: boolean
   preserveLineageParentOrder?: boolean
   forcedVisibleWorktreeIds?: readonly string[]
+  repos?: readonly Repo[]
   workspaceTagFilter?: readonly string[]
   showArchivedWorkspaces?: boolean
   onlyWorktreeKeys?: ReadonlySet<string> | null
@@ -64,14 +66,22 @@ export function computeVisibleWorktrees(
   const keyOf = opts.sortedByHostIdentity
     ? getWorktreeHostIdentity
     : (worktree: Worktree) => worktree.id
+  const hiddenProjects = indexHiddenProjects(
+    opts.repos ?? opts.repoMap.values(),
+    opts.defaultHostId
+  )
+  const filterRepoIds = hiddenProjects.filterIds(opts.filterRepoIds)
   return selectVisibleSidebarWorktrees({
     rows: getIndexedAllWorktrees(worktreesByRepo),
     ancestorByIdentity: getLineageAncestorIndex(worktreesByRepo),
     rankOf: (worktree) => rankByKey.get(keyOf(worktree)),
-    filters: sidebarWorkspaceRowFilters(opts),
-    facts: withForkWorkspaceRowFacts(buildDesktopWorkspaceRowFactReader(opts), opts),
+    filters: sidebarWorkspaceRowFilters({ ...opts, filterRepoIds }),
+    facts: {
+      ...withForkWorkspaceRowFacts(buildDesktopWorkspaceRowFactReader(opts), opts),
+      isInHiddenProject: hiddenProjects.isHidden
+    },
     worktreeLineageById: opts.worktreeLineageById,
-    filterRepoIds: opts.filterRepoIds,
+    filterRepoIds,
     injectLineageAncestors: opts.injectLineageAncestors,
     preserveLineageParentOrder: opts.preserveLineageParentOrder,
     forcedVisibleWorktreeIds: opts.forcedVisibleWorktreeIds

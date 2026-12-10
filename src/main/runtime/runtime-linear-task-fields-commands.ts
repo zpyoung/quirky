@@ -19,10 +19,12 @@ import { RuntimeLinearLabelWriteCommands } from './runtime-linear-label-write-co
 export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteCommands {
   public async getLinearTeamStatesForWrite(
     teamId: string,
-    workspaceId: string
+    workspaceId: string,
+    signal?: AbortSignal
   ): Promise<Awaited<ReturnType<typeof getLinearTeamStatesOrThrow>>> {
+    signal?.throwIfAborted()
     try {
-      return await getLinearTeamStatesOrThrow(teamId, workspaceId)
+      return await getLinearTeamStatesOrThrow(teamId, workspaceId, signal)
     } catch (error) {
       throw this.mapLinearReadFailure(error)
     }
@@ -43,10 +45,12 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
 
   public async readLinearAgentIssueWriteRecord(
     issueId: string,
-    workspaceId: string
+    workspaceId: string,
+    signal?: AbortSignal
   ): Promise<NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>> {
+    signal?.throwIfAborted()
     const issue = await this.readLinearWriteLookup(() =>
-      getLinearIssueByUuidForAgent(issueId, workspaceId)
+      getLinearIssueByUuidForAgent(issueId, workspaceId, signal)
     )
     if (!issue) {
       throw linearError('linear_issue_not_found', 'Linear issue was not found.')
@@ -57,7 +61,8 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
   public async buildLinearTaskUpdate(
     params: LinearIssueTaskUpdateRequest,
     current: NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>,
-    workspaceId: string
+    workspaceId: string,
+    signal?: AbortSignal
   ): Promise<{
     fields: {
       assigneeId?: string | null
@@ -68,9 +73,10 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
     }
     labels?: { id: string; name: string }[]
   } | null> {
+    signal?.throwIfAborted()
     if (params.operation === 'assignee') {
       const assigneeId = params.assigneeMe
-        ? (await this.getLinearViewerForWrite(workspaceId)).id
+        ? (await this.getLinearViewerForWrite(workspaceId, signal)).id
         : params.assigneeId
       if (assigneeId === undefined) {
         throw linearError('linear_invalid_assignee', 'Pass --me, --to-id, or clear assignee.')
@@ -101,7 +107,7 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
       if (!mode || inputs.length === 0) {
         throw linearError('linear_invalid_label', 'Pass at least one --label.')
       }
-      const labels = await this.resolveLinearLabelsForIssue(current, inputs, workspaceId)
+      const labels = await this.resolveLinearLabelsForIssue(current, inputs, workspaceId, signal)
       const requestedIds = labels.map((label) => label.id)
       const existingIds = current.labelIds ?? current.labels?.map((label) => label.id) ?? []
       const nextIds =
@@ -121,8 +127,10 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
   public async buildLinearSaveUpdate(
     params: LinearSaveIssueRequest,
     current: NonNullable<Awaited<ReturnType<typeof getLinearIssueByUuidForAgent>>>,
-    workspaceId: string
+    workspaceId: string,
+    signal?: AbortSignal
   ): Promise<LinearIssueUpdate> {
+    signal?.throwIfAborted()
     const fields: LinearIssueUpdate = {}
     if (params.title !== undefined) {
       fields.title = params.title
@@ -140,7 +148,7 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
       fields.dueDate = params.dueDate
     }
     if (params.state !== undefined) {
-      const states = await this.getLinearTeamStatesForWrite(current.team.id, workspaceId)
+      const states = await this.getLinearTeamStatesForWrite(current.team.id, workspaceId, signal)
       const state = this.resolveLinearAgentState(params.state, states)
       if (!state) {
         throw linearError(
@@ -154,13 +162,18 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
       fields.assigneeId =
         params.assignee === null
           ? null
-          : await this.resolveLinearAssignee(params.assignee, current.team.id, workspaceId)
+          : await this.resolveLinearAssignee(params.assignee, current.team.id, workspaceId, signal)
     }
     if (params.labels !== undefined) {
       if (params.labels.length === 0) {
         fields.labelIds = []
       } else {
-        const labels = await this.resolveLinearLabelsForIssue(current, params.labels, workspaceId)
+        const labels = await this.resolveLinearLabelsForIssue(
+          current,
+          params.labels,
+          workspaceId,
+          signal
+        )
         fields.labelIds = labels.map((label) => label.id)
       }
     }
@@ -169,10 +182,14 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
         params.project === null
           ? null
           : (
-              await this.resolveLinearCreateProject(params.project, {
-                id: current.team.id,
-                workspaceId
-              })
+              await this.resolveLinearCreateProject(
+                params.project,
+                {
+                  id: current.team.id,
+                  workspaceId
+                },
+                signal
+              )
             ).id
     }
     if (params.parentId !== undefined) {
@@ -180,11 +197,14 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
         params.parentId === null
           ? null
           : (
-              await this.resolveLinearAgentWriteTarget({
-                input: params.parentId,
-                workspaceId,
-                context: params.context
-              })
+              await this.resolveLinearAgentWriteTarget(
+                {
+                  input: params.parentId,
+                  workspaceId,
+                  context: params.context
+                },
+                signal
+              )
             ).issue.id
       if (fields.parentId === current.id) {
         throw linearError('linear_invalid_parent', 'An issue cannot be its own parent.')
@@ -195,10 +215,12 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
   public async resolveLinearAssignee(
     input: string,
     teamId: string,
-    workspaceId: string
+    workspaceId: string,
+    signal?: AbortSignal
   ): Promise<string> {
+    signal?.throwIfAborted()
     if (input.toLocaleLowerCase() === 'me') {
-      return (await this.getLinearViewerForWrite(workspaceId)).id
+      return (await this.getLinearViewerForWrite(workspaceId, signal)).id
     }
     // Why: caller-supplied IDs were accepted directly before save-issue; avoid a paginated member scan on that existing fast path.
     if (isLinearUuid(input)) {
@@ -206,7 +228,7 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
     }
     let members: Awaited<ReturnType<typeof getLinearTeamMembersOrThrow>>
     try {
-      members = await getLinearTeamMembersOrThrow(teamId, workspaceId)
+      members = await getLinearTeamMembersOrThrow(teamId, workspaceId, signal)
     } catch (error) {
       throw this.mapLinearReadFailure(error)
     }
@@ -228,12 +250,16 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
         : `Multiple team members exactly matched "${input}".`
     )
   }
-  public async resolveLinearAgentWriteTarget(params: {
-    input?: string
-    current?: boolean
-    workspaceId?: string
-    context?: LinearCurrentIssueContextHints
-  }): Promise<LinearAgentWriteTarget> {
+  public async resolveLinearAgentWriteTarget(
+    params: {
+      input?: string
+      current?: boolean
+      workspaceId?: string
+      context?: LinearCurrentIssueContextHints
+    },
+    signal?: AbortSignal
+  ): Promise<LinearAgentWriteTarget> {
+    signal?.throwIfAborted()
     const result = await readLinearIssueContext(
       {
         input: params.input,
@@ -249,7 +275,8 @@ export class RuntimeLinearTaskFieldCommands extends RuntimeLinearLabelWriteComma
         depth: 0,
         context: params.context
       },
-      (context) => this.linearResolveCurrentIssue(context)
+      (context) => this.linearResolveCurrentIssue(context, signal),
+      signal
     )
     return { issue: result.issue, workspaceId: result.meta.resolved.workspaceId }
   }

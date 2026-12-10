@@ -34,6 +34,46 @@ export function isInNativeChatPaneOf(card: HTMLElement | null, element: Element 
   )
 }
 
+/** A newly focused button must not consume the tail of a key press from another control. */
+export function useNativeChatPromptButtonKeys(cardRef: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    if (!card) {
+      return
+    }
+    let spaceTarget: EventTarget | null = null
+    const onDown = (event: KeyboardEvent): void => {
+      if (!(event.target instanceof HTMLButtonElement)) {
+        return
+      }
+      if ((event.key === 'Enter' || event.key === ' ') && (event.repeat || event.isComposing)) {
+        event.preventDefault()
+      } else if (event.key === ' ') {
+        spaceTarget = event.target
+      }
+    }
+    const onUp = (event: KeyboardEvent): void => {
+      if (event.key === ' ') {
+        if (event.target instanceof HTMLButtonElement && event.target !== spaceTarget) {
+          event.preventDefault()
+        }
+        spaceTarget = null
+      }
+    }
+    const onBlur = (): void => {
+      spaceTarget = null
+    }
+    card.addEventListener('keydown', onDown, true)
+    card.addEventListener('keyup', onUp, true)
+    card.addEventListener('focusout', onBlur)
+    return () => {
+      card.removeEventListener('keydown', onDown, true)
+      card.removeEventListener('keyup', onUp, true)
+      card.removeEventListener('focusout', onBlur)
+    }
+  }, [cardRef])
+}
+
 /**
  * Focus a prompt card when it takes the input region, in the same commit, so keys leave this
  * pane's hidden composer at once. Never takes focus from another surface the user is in, nor
@@ -45,6 +85,7 @@ export function useNativeChatPromptCardFocus(
   shouldFocus: boolean,
   step?: number
 ): void {
+  useNativeChatPromptButtonKeys(cardRef)
   const previousStepRef = useRef(step)
   useLayoutEffect(() => {
     const stepChanged = previousStepRef.current !== step
@@ -55,8 +96,7 @@ export function useNativeChatPromptCardFocus(
     // arriving mid-query or mid-edit does not take their keys.
     if (
       card &&
-      shouldFocus &&
-      isInNativeChatPaneOf(card, active) &&
+      ((active === card && stepChanged) || (shouldFocus && isInNativeChatPaneOf(card, active))) &&
       (active === card || !card.contains(active) || stepChanged) &&
       !active?.closest('[data-native-chat-find-bar], [data-queued-message-editor]')
     ) {

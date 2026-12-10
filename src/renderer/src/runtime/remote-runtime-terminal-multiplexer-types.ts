@@ -1,3 +1,4 @@
+import type { TerminalOutputCadence } from '../../../shared/terminal-multiplex-flow-control'
 import type { TerminalSnapshotUnavailableReason } from '../../../shared/terminal-snapshot-unavailability'
 import type { TerminalStreamEndVerdict } from '../../../shared/terminal-stream-end-verdict'
 import type { TerminalInputAckKind } from '../../../shared/terminal-stream-protocol'
@@ -19,6 +20,7 @@ export type TerminalMultiplexEvent =
         outputPause?: 1
         outputPauseDropNotice?: 1
         inputAck?: 1
+        outputCadence?: 1
       }
       inputLedgerId?: string
     }
@@ -48,6 +50,8 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
       kittyKeyboardFlags?: number
       alternateScreen?: boolean
       terminalOwner?: 'shell'
+      /** The host's tracked title when this image was taken; absent from older hosts. */
+      lastTitle?: string
       /** Grid the host serialized this image at. Absent from hosts that omit
        *  it, which must read as unknown so replay keeps the pane's own grid. */
       cols?: number
@@ -62,6 +66,8 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
   onOutputPauseCapability?: () => void
   /** The host discarded output while this stream was paused (negotiated streams only). */
   onPausedOutputDropped?: () => void
+  /** An authoritative pushed snapshot is replacing missing output. */
+  onOutputGapRecovered?: () => void
   onEnd?: (verdict: TerminalStreamEndVerdict) => void
   onError?: (message: string) => void
   onFitOverrideChanged?: (event: {
@@ -91,6 +97,7 @@ export type RemoteRuntimeSnapshotImage = {
   kittyKeyboardFlags?: number
   alternateScreen?: boolean
   terminalOwner?: 'shell'
+  lastTitle?: string
   /** `data` starts on the normal buffer and enters alt itself. */
   carriesNormalBuffer?: boolean
 }
@@ -155,6 +162,7 @@ export type RemoteRuntimeMultiplexedTerminal = {
   resize: (cols: number, rows: number) => boolean
   claimViewport: (cols: number, rows: number) => boolean
   setOutputPaused: (paused: boolean) => boolean
+  setOutputCadence: (cadence: TerminalOutputCadence) => void
   // Why: only then does a pause with no drop notice prove nothing was lost.
   reportsPausedOutputDrops?: () => boolean
   serializeBuffer: (
@@ -181,6 +189,10 @@ export type RemoteRuntimeMultiplexedTerminalState = {
   supportsInputAck: boolean
   inputLedgerId: string | null
   outputPaused: boolean
+  supportsOutputCadence: boolean
+  /** Desired cadence; `hostOutputCadence` is what the host last accepted, so changes before the capability echo still land. */
+  outputCadence: TerminalOutputCadence
+  hostOutputCadence: TerminalOutputCadence
   streamGeneration: string | null
   sourceAckedEndByte: number
   heldAckBytes: number
@@ -219,6 +231,7 @@ export type RemoteRuntimeSnapshotInfo = {
   kittyKeyboardFlags?: number
   alternateScreen?: boolean
   terminalOwner?: 'shell'
+  lastTitle?: string
   requestId?: number
   truncated?: boolean
   unavailable?: TerminalSnapshotUnavailableReason

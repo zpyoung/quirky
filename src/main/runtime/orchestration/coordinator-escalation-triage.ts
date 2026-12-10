@@ -8,6 +8,10 @@ export function applyEscalationToDispatch(
   msg: MessageRow,
   onLog: (msg: string) => void
 ): string | null {
+  // Host-authored turn and stall reports are informational, including on unsupervised Dispatches.
+  if (msg.id.startsWith('msg_stop_')) {
+    return null
+  }
   let taskId: string | undefined
   let dispatchId: string | undefined
   if (msg.payload) {

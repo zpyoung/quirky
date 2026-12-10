@@ -8,8 +8,6 @@ const readyInput: ComposerCreateGateInput = {
   repoId: 'repo-1',
   workspaceSeedName: 'feature',
   creating: false,
-  requiresExplicitSetupChoice: false,
-  hasSetupDecision: false,
   selectedRepoRequiresConnection: false,
   sparseError: null
 }
@@ -19,18 +17,11 @@ describe('new workspace create gates', () => {
     expect(getQuickComposerCreateDisabled({ ...readyInput, repoId: '' })).toBe(false)
   })
 
-  it('still blocks quick create for other missing form state and explicit setup choices', () => {
+  it('blocks quick create for missing or invalid form state', () => {
     expect(getQuickComposerCreateDisabled({ ...readyInput, workspaceSeedName: '' })).toBe(true)
     expect(getQuickComposerCreateDisabled({ ...readyInput, creating: true })).toBe(true)
     expect(
       getQuickComposerCreateDisabled({ ...readyInput, selectedRepoRequiresConnection: true })
-    ).toBe(true)
-    expect(
-      getQuickComposerCreateDisabled({
-        ...readyInput,
-        requiresExplicitSetupChoice: true,
-        hasSetupDecision: false
-      })
     ).toBe(true)
     expect(getQuickComposerCreateDisabled({ ...readyInput, sparseError: 'Bad sparse path' })).toBe(
       true

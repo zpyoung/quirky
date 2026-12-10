@@ -7,6 +7,10 @@ import {
 } from './agent-session-process-identity-probe'
 import { findAgentSessionSpawnTokenProcesses } from './agent-session-spawn-token-process-scan'
 import { readEchoedAgentSessionSpawnToken } from './agent-session-spawn-token-readback'
+import {
+  probeIncompleteProviderRelay,
+  probeStructuredProviderRelay
+} from './structured-provider-relay'
 
 /**
  * The lease's only source of truth about a previous owner. Everything it cannot
@@ -19,6 +23,17 @@ export function createStructuredAgentSessionOwnerProbe(
 ): (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe> {
   return async (record) => {
     const owner = record.lease.ownerProcess
+    if (record.lease.pendingRelay) {
+      const pending = await probeIncompleteProviderRelay(record).catch(
+        (): AgentSessionOwnerProbe => ({
+          outcome: 'indeterminate',
+          reason: 'relay launch is unresolved'
+        })
+      )
+      if (pending) {
+        return pending
+      }
+    }
     if (!owner) {
       const spawnToken = record.lease.reservedSpawnToken
       if (spawnToken === null) {
@@ -50,6 +65,15 @@ export function createStructuredAgentSessionOwnerProbe(
         reason: `owner runs on ${owner.hostId}, which this host cannot probe`
       }
     }
+    if (owner.relay) {
+      const kept = await probeStructuredProviderRelay(record).catch((): AgentSessionOwnerProbe => ({
+        outcome: 'indeterminate',
+        reason: 'relay census unavailable'
+      }))
+      if (kept) {
+        return kept
+      }
+    }
     // The env read-back answers on hosts that expose it and null elsewhere, giving the
     // probe a PID-reuse-safe element even when no start time was recorded.
     return probe({
@@ -72,7 +96,7 @@ export function createStructuredAgentSessionOwnerProbes(
     }[] = []
     for (const record of records) {
       const owner = record.lease.ownerProcess
-      if (owner?.hostId === hostId) {
+      if (owner?.hostId === hostId && !owner.relay) {
         localOwners.push({ record, owner })
       } else {
         results.set(record.sessionId, await probeOne(record))

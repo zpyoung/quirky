@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => {
     restoreUpdate: vi.fn(() => null),
     redeploy: vi.fn(async () => true),
     forgetVerdict: vi.fn(),
+    restoreForwards: vi.fn(async () => {}),
     startListener
   }
 })
@@ -50,6 +51,9 @@ vi.mock('../ssh/ssh-ipc-context', () => ({
   getCurrentMainWindow: () => null
 }))
 vi.mock('../ssh/ssh-renderer-broadcast', () => ({ broadcastSshState: vi.fn() }))
+vi.mock('../ssh/ssh-managed-port-forward-restore', () => ({
+  restoreManagedHostPortForwards: mocks.restoreForwards
+}))
 vi.mock('../ssh/ssh-host-launch-session-note', () => ({
   forgetLaunchSessionVerdict: mocks.forgetVerdict
 }))
@@ -102,6 +106,15 @@ describe('resolving a managed runtime for a call', () => {
     mocks.redeploy.mockResolvedValueOnce(false)
     await resolveManagedRuntimeEnvironment('/u', 'env-1')
     expect(mocks.forgetVerdict).not.toHaveBeenCalled()
+  })
+
+  it("restores the host's saved port forwards once its tunnel is up", async () => {
+    mocks.verify.mockResolvedValue({ state: 'serving' })
+    await resolveManagedRuntimeEnvironment('/u', 'env-1')
+    expect(mocks.restoreForwards).toHaveBeenCalledWith('ssh-1', { tunnelUp: true })
+    expect(mocks.restoreForwards.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mocks.ensureTunnel.mock.invocationCallOrder[0]
+    )
   })
 
   it('leaves a serving server to the once-per-session update check', async () => {

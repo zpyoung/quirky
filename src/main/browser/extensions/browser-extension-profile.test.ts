@@ -1,0 +1,128 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BrowserExtensionProfile } from './browser-extension-profile'
+
+const id = 'abcdefghijklmnopabcdefghijklmnop'
+const metadata = { name: 'Fixture', version: '1.0', permissions: [], hostPermissions: [] }
+
+function fakeSession(storage: string) {
+  const active = new Map<string, Electron.Extension>()
+  return {
+    extensions: {
+      getAllExtensions: () => [...active.values()],
+      getExtension: (extensionId: string) => active.get(extensionId) ?? null,
+      loadExtension: vi.fn(async (path: string) => {
+        const extension = {
+          ...metadata,
+          id,
+          path,
+          url: `chrome-extension://${id}/`,
+          dynamicId: id,
+          manifest: { manifest_version: 3 }
+        }
+        active.set(id, extension)
+        return extension
+      }),
+      removeExtension: (extensionId: string) => {
+        active.delete(extensionId)
+      }
+    },
+    clearStorageData: vi.fn(async () => {}),
+    getStoragePath: () => storage
+  }
+}
+
+describe('browser extension profile lifecycle', () => {
+  let root: string
+  let source: string
+  let storage: string
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'quirky-extension-profile-test-'))
+    source = join(root, 'test-package')
+    storage = join(root, 'main-session')
+    await mkdir(source)
+  })
+
+  afterEach(async () => {
+    vi.useRealTimers()
+    await rm(root, { force: true, recursive: true })
+  })
+
+  it('restores only the extensions enabled in the selected profile and unloads when idle', async () => {
+    vi.useFakeTimers()
+    const primarySession = fakeSession(storage)
+    const otherSession = fakeSession(join(root, 'other-session'))
+    const primaryRoot = join(root, 'primary-catalog')
+    const primary = new BrowserExtensionProfile(
+      primaryRoot,
+      () => true,
+      () => primarySession
+    )
+    const other = new BrowserExtensionProfile(
+      join(root, 'empty-catalog'),
+      () => true,
+      () => otherSession
+    )
+    await primary.install(id, source, metadata)
+    expect(primarySession.extensions.getExtension(id)).toBeNull()
+    const restored = new BrowserExtensionProfile(
+      primaryRoot,
+      () => true,
+      () => primarySession
+    )
+    await restored.prepare(primarySession)
+    await other.prepare(otherSession)
+    expect(primarySession.extensions.getExtension(id)?.name).toBe('Fixture')
+    expect(primarySession.extensions.loadExtension).toHaveBeenCalledWith(expect.any(String), {
+      allowFileAccess: false
+    })
+    expect(otherSession.extensions.getExtension(id)).toBeNull()
+
+    const release = restored.retain(primarySession)
+    expect(release).not.toBeNull()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(primarySession.extensions.getExtension(id)).not.toBeNull()
+    release?.()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(primarySession.extensions.getExtension(id)).toBeNull()
+    await restored.prepare(primarySession)
+    await restored.setEnabled(id, false)
+    await restored.retire()
+    await other.retire()
+  })
+
+  it('never gives a reinstalled extension the settings database left by an open native session', async () => {
+    const primaryRoot = join(root, 'primary-catalog')
+    const native = fakeSession(storage)
+    const primary = new BrowserExtensionProfile(
+      primaryRoot,
+      () => true,
+      () => native
+    )
+    await primary.install(id, source, metadata)
+    await primary.prepare(native)
+    const settingsDir = join(storage, 'Local Extension Settings', id)
+    await mkdir(settingsDir, { recursive: true })
+    const savedSettings = join(settingsDir, 'settings')
+    await writeFile(savedSettings, 'old extension data')
+    await primary.remove(id)
+    expect(native.extensions.getExtension(id)).toBeNull()
+    expect(await primary.list()).toEqual([])
+    await mkdir(source)
+    await expect(primary.install(id, source, metadata)).rejects.toThrow('requires a restart')
+    expect(await readFile(savedSettings, 'utf8')).toBe('old extension data')
+
+    const nextSession = fakeSession(storage)
+    const reopened = new BrowserExtensionProfile(
+      primaryRoot,
+      () => true,
+      () => nextSession
+    )
+    await reopened.install(id, source, metadata)
+    await expect(readFile(savedSettings)).rejects.toMatchObject({ code: 'ENOENT' })
+    await reopened.retire()
+  })
+})

@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import type { QuirkyHooks } from '../../../../shared/quirky-yaml-hook-types'
-import { isFolderRepo } from '../../../../shared/repo-kind'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import { checkRuntimeHooks } from '@/runtime/runtime-hooks-client'
 import { getRepoHostIdentity } from '../../store/slices/repo-host-identity'
@@ -66,18 +65,6 @@ export function useSettingsRepoScrollEffects(
     void Promise.all(
       neededRepos.map(async (repo) => {
         const repoHostIdentity = getRepoHostIdentity(repo)
-        if (isFolderRepo(repo)) {
-          setRepoHooksMap((previous) => {
-            if (previous[repoHostIdentity]) {
-              return previous
-            }
-            return {
-              ...previous,
-              [repoHostIdentity]: { hasHooks: false, hooks: null, mayNeedUpdate: false }
-            }
-          })
-          return
-        }
         try {
           const hostId = getRepoExecutionHostId(repo)
           const result = await checkRuntimeHooks(hostId, repo.id)

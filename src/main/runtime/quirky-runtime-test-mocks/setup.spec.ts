@@ -316,6 +316,7 @@ vi.mock('../../hooks', () => ({
   getEffectiveHooks: vi.fn().mockReturnValue(null),
   loadHooks: vi.fn().mockReturnValue(null),
   runHook: vi.fn().mockResolvedValue({ success: true, output: '' }),
+  runResolvedHook: vi.fn().mockResolvedValue({ success: true, output: '' }),
   hasHooksFile: vi.fn().mockReturnValue(false),
   parseQuirkyYaml: vi.fn().mockReturnValue(null)
 }))

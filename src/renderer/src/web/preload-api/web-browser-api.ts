@@ -8,6 +8,10 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     isGuestRegistered: () => Promise.resolve(false),
     repairGuestRegistration: () => Promise.resolve(false),
     unregisterGuest: () => Promise.resolve(),
+    // A web client hosts no guests, so there is nothing for Memory Saver to free.
+    reportGuestVisibility: () => {},
+    onGuestIdleDiscardDue: () => noopUnsubscribe,
+    refuseGuestIdleDiscard: () => {},
     openDevTools: () => Promise.resolve(false),
     setViewportOverride: () => Promise.resolve(false),
     reportViewportScrollState: () => {},
@@ -15,6 +19,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     // A web client never hosts pages, so it has no lease to publish over.
     publishClientPageMetadata: () => Promise.resolve({ status: 'refused' as const }),
     onGuestLoadFailed: () => noopUnsubscribe,
+    onLoadStall: () => noopUnsubscribe,
     onCertificateFailureChanged: () => noopUnsubscribe,
     proceedCertificate: () => Promise.resolve({ ok: false, reason: 'missing' }),
     onPermissionDenied: () => noopUnsubscribe,
@@ -23,6 +28,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     onDownloadProgress: () => noopUnsubscribe,
     onDownloadFinished: () => noopUnsubscribe,
     onContextMenuRequested: () => noopUnsubscribe,
+    onTargetUrlChanged: () => noopUnsubscribe,
     onContextMenuDismissed: () => noopUnsubscribe,
     onNavigationUpdate: () => noopUnsubscribe,
     onActivateView: () => noopUnsubscribe,
@@ -64,7 +70,9 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
       }),
     onGrabModeToggle: () => noopUnsubscribe,
     onGrabActionShortcut: () => noopUnsubscribe,
+    onGuestEscape: () => noopUnsubscribe,
     sessionListProfiles: () => Promise.resolve([]),
+    onSessionProfilesChanged: () => noopUnsubscribe,
     // Web clients render remote workspaces through the server; no local SSH routing exists.
     prepareSshWorkspacePartition: () =>
       Promise.reject(new Error('browser_local_route_unavailable')),
@@ -79,6 +87,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
           'Cookie import is unavailable in the web client.'
         )
       }),
+    sessionImportCookiesForClientHost: () => Promise.resolve(null),
     sessionResolvePartition: () => Promise.resolve(null),
     sessionDetectBrowsers: () => Promise.resolve([]),
     sessionDetectBrowsersForClientHost: () => Promise.resolve(null),
@@ -93,7 +102,13 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
           'Cookie import is unavailable in the web client.'
         )
       }),
-    sessionClearDefaultCookies: () => Promise.resolve(false),
+    sessionGoogleCookieClearTarget: () => Promise.resolve(null),
+    sessionClearGoogleCookies: () => Promise.resolve('unverified' as const),
+    sessionClearCookies: () => Promise.resolve(false),
+    sitePermissionsList: () => Promise.resolve([]),
+    sitePermissionsSet: () => Promise.resolve([]),
+    sessionClearCookiesForClientHost: () => Promise.resolve(null),
+    sessionClearCookiesForSshHost: () => Promise.resolve(false),
     notifyActiveTabChanged: () => Promise.resolve(false)
   } as unknown as NonNullable<Partial<PreloadApi>['browser']>
 }

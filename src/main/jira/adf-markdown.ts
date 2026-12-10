@@ -34,22 +34,6 @@ function asString(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
-function textNode(text: string): JiraAdfRecord {
-  return text ? { type: 'text', text } : { type: 'hardBreak' }
-}
-
-export function textToAdf(text: string): JiraAdfRecord {
-  const lines = text.split(/\r?\n/)
-  return {
-    type: 'doc',
-    version: 1,
-    content: lines.map((line) => ({
-      type: 'paragraph',
-      content: line ? [textNode(line)] : []
-    }))
-  }
-}
-
 function positiveInteger(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : fallback
 }
@@ -155,6 +139,10 @@ function renderInline(node: unknown, options?: AdfToMarkdownOptions): string {
     return renderMediaMarkdown(record, options)
   }
 
+  if (record.type === 'date') {
+    return renderDatePill(record)
+  }
+
   const attrs = asRecord(record.attrs)
   const fallbackText = asString(attrs.text) || asString(attrs.shortName) || asString(attrs.url)
   if (fallbackText) {
@@ -162,6 +150,16 @@ function renderInline(node: unknown, options?: AdfToMarkdownOptions): string {
   }
 
   return renderInline(record.content, options)
+}
+
+// Date pills carry epoch milliseconds in attrs.timestamp; show them as UTC calendar dates.
+function renderDatePill(record: JiraAdfRecord): string {
+  const timestamp = asString(asRecord(record.attrs).timestamp).trim()
+  if (!/^-?\d+$/.test(timestamp)) {
+    return ''
+  }
+  const date = new Date(Number(timestamp))
+  return Number.isFinite(date.getTime()) ? date.toISOString().split('T')[0] : ''
 }
 
 function joinBlocks(blocks: MarkdownBlock[]): string {
@@ -206,6 +204,32 @@ function renderListItem(node: unknown, prefix: string, options?: AdfToMarkdownOp
   return lines.join('\n')
 }
 
+// ADF nests a task list as a sibling after the item it belongs to.
+function renderTaskList(record: JiraAdfRecord, options?: AdfToMarkdownOptions): string {
+  return asArray(record.content)
+    .map((child) => {
+      const item = asRecord(child)
+      if (item.type === 'taskList') {
+        return renderListItem({ content: [item] }, '  ', options)
+      }
+      // taskItem holds inline nodes directly, unlike listItem's paragraphs.
+      const body =
+        item.type === 'taskItem'
+          ? { content: [{ type: 'paragraph', content: item.content }] }
+          : item
+      const rendered = renderListItem(body, '- ', options).slice(1)
+      // GFM shows a task marker with no text as literal "[ ]", not a checkbox.
+      if (!rendered.trim()) {
+        return ''
+      }
+      const checkbox = asString(asRecord(item.attrs).state) === 'DONE' ? '[x]' : '[ ]'
+      // "*" keeps an adjacent "-" bullet list from merging into one loose list.
+      return `* ${checkbox}${rendered}`
+    })
+    .filter(Boolean)
+    .join('\n')
+}
+
 function renderList(
   record: JiraAdfRecord,
   ordered: boolean,
@@ -220,6 +244,42 @@ function renderList(
 function renderCodeBlock(record: JiraAdfRecord, options?: AdfToMarkdownOptions): MarkdownBlock {
   const text = renderInline(record.content, options).replace(/\n$/, '')
   return { kind: 'block', text: ['```', text, '```'].join('\n') }
+}
+
+// Merged or multi-block cells have no pipe-table form, so the caller falls back to plain blocks.
+function renderTable(record: JiraAdfRecord, options?: AdfToMarkdownOptions): string | null {
+  const rows: string[][] = []
+  for (const rawRow of asArray(record.content)) {
+    const cells: string[] = []
+    for (const rawCell of asArray(asRecord(rawRow).content)) {
+      const cell = asRecord(rawCell)
+      const attrs = asRecord(cell.attrs)
+      const blocks = asArray(cell.content)
+      if (
+        positiveInteger(attrs.colspan, 1) !== 1 ||
+        positiveInteger(attrs.rowspan, 1) !== 1 ||
+        blocks.length !== 1 ||
+        asRecord(blocks[0]).type !== 'paragraph'
+      ) {
+        return null
+      }
+      cells.push(
+        renderInline(asRecord(blocks[0]).content, options)
+          .replace(/\|/g, '\\|')
+          .replace(/\n/g, '<br>')
+      )
+    }
+    if (cells.length) {
+      rows.push(cells)
+    }
+  }
+  if (rows.length === 0) {
+    return ''
+  }
+  const width = Math.max(...rows.map((row) => row.length))
+  const line = (row: string[]): string =>
+    `| ${Array.from({ length: width }, (_, index) => row[index] ?? '').join(' | ')} |`
+  return [line(rows[0]), line(Array(width).fill('---')), ...rows.slice(1).map(line)].join('\n')
 }
 
 function renderBlockquote(record: JiraAdfRecord, options?: AdfToMarkdownOptions): MarkdownBlock {
@@ -269,6 +329,25 @@ function renderBlock(node: unknown, options?: AdfToMarkdownOptions): MarkdownBlo
   }
   if (type === 'listItem') {
     return { kind: 'list', text: renderListItem(record, '- ', options) }
+  }
+  if (type === 'table') {
+    const table = renderTable(record, options)
+    if (table !== null) {
+      return { kind: 'block', text: table }
+    }
+  }
+  if (type === 'taskList') {
+    return { kind: 'list', text: renderTaskList(record, options) }
+  }
+  if (type === 'expand' || type === 'nestedExpand') {
+    const title = asString(asRecord(record.attrs).title).trim()
+    const heading = title
+      ? renderInline([{ type: 'text', text: title, marks: [{ type: 'strong' }] }], options)
+      : ''
+    return {
+      kind: 'block',
+      text: joinBlocks([{ kind: 'block', text: heading }, ...renderBlocks(record.content, options)])
+    }
   }
   if (type === 'codeBlock') {
     return renderCodeBlock(record, options)

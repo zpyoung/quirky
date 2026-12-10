@@ -40,7 +40,14 @@ import * as gitRunner from '../../git/runner'
 import { WORKTREE_PROCESS_SWEEP_TIMEOUT_MS } from '../worktree-teardown'
 import { WORKTREE_TEARDOWN_RPC_MARGIN_MS } from '../worktree-teardown-deadline'
 import { clearSubmodulePathsCacheForTests, listSubmodulePaths } from '../../git/status'
-import { getEffectiveHooks, hasHooksFile, loadHooks, parseQuirkyYaml, runHook } from '../../hooks'
+import {
+  getEffectiveHooks,
+  hasHooksFile,
+  loadHooks,
+  parseQuirkyYaml,
+  runHook,
+  runResolvedHook
+} from '../../hooks'
 import { createSetupRunnerScript, resolveSetupRunnerShell } from '../../worktree-runner-script'
 import {
   getEffectiveHooksFromConfig,
@@ -63,11 +70,6 @@ import {
 import { RUNTIME_GRAPH_RELOAD_TIMEOUT_MS } from '../runtime-graph-reload-lifecycle'
 import { getRuntimeBrowserPageRegistry } from '../runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/browser-host-lease-registry-instance'
-import {
-  appendRecentPtyPathCandidates,
-  recentTerminalPathCandidatesIncludePath,
-  recentTerminalOutputIncludesPath
-} from '../terminal-output-path-candidates'
 import { RecentPtyOutputBuffer } from '../recent-pty-output-buffer'
 import { headlessBrowserTabsUnchanged } from '../mobile-session-browser-equality'
 import {
@@ -161,7 +163,6 @@ export const exportedAdvertisedUrlWatcher = advertisedUrlWatcher
 export const exportedAfterEach = afterEach
 export const exportedAppendBrowserTabOrder = appendBrowserTabOrder
 export const exportedAppendNormalizedToTailBuffer = appendNormalizedToTailBuffer
-export const exportedAppendRecentPtyPathCandidates = appendRecentPtyPathCandidates
 export const exportedAssertWorktreeCleanForRemoval = assertWorktreeCleanForRemoval
 export const exportedBasename = basename
 export const exportedBeforeEach = beforeEach
@@ -217,9 +218,6 @@ export const exportedParseQuirkyYaml = parseQuirkyYaml
 export const exportedPerformance = performance
 export const exportedProjectHostSetupProjectionFromRepos = projectHostSetupProjectionFromRepos
 export const exportedRandomUUID = randomUUID
-export const exportedRecentTerminalOutputIncludesPath = recentTerminalOutputIncludesPath
-export const exportedRecentTerminalPathCandidatesIncludePath =
-  recentTerminalPathCandidatesIncludePath
 export const exportedRegisterLocalPtyMemoryRow = registerLocalPtyMemoryRow
 export const exportedRemoveWorktree = removeWorktree
 export const exportedResolveSetupRunnerShell = resolveSetupRunnerShell
@@ -227,6 +225,7 @@ export const exportedResolveWorktreeScanCacheTtlMs = resolveWorktreeScanCacheTtl
 export const exportedReviewHeadRemoteRefComponent = reviewHeadRemoteRefComponent
 export const exportedRm = rm
 export const exportedRunHook = runHook
+export const exportedRunResolvedHook = runResolvedHook
 export const exportedSetRuntimeBrowserCommandsFactory = setRuntimeBrowserCommandsFactory
 export const exportedSetRuntimeBrowserUnavailableCause = setRuntimeBrowserUnavailableCause
 export const exportedSetRuntimeDesktopSurface = setRuntimeDesktopSurface

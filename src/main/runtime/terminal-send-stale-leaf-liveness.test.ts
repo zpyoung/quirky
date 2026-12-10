@@ -424,22 +424,41 @@ function makeOrchestrationDbStub(toHandle: () => string) {
     },
     db: {
       // Mirrors the real query: `read = 0 AND delivered_at IS NULL`.
-      getUndeliveredUnreadMessages: (handle: string) =>
-        rows.filter((row) => row.to_handle === handle && row.read === 0 && !row.delivered_at),
+      getUndeliveredUnreadMessages: (
+        handle: string,
+        _types?: string[],
+        options?: {
+          excludeTypes?: readonly string[]
+          excludeIds?: readonly string[]
+          limit?: number
+        }
+      ) =>
+        rows
+          .filter(
+            (row) =>
+              row.to_handle === handle &&
+              row.read === 0 &&
+              !row.delivered_at &&
+              row.pointer_enter_pending === 0 &&
+              !options?.excludeTypes?.includes(row.type) &&
+              !options?.excludeIds?.includes(row.id)
+          )
+          .slice(0, options?.limit),
       getUndeliveredUnreadMailboxHandles: () => [toHandle()],
       getPendingMailboxPointerMessages: (handle: string) =>
         rows.filter(
-          (row) => row.to_handle === handle && row.read === 0 && row.pointer_enter_pending === 1
+          (row) => row.to_handle === handle && row.read === 0 && row.pointer_enter_pending > 0
         ),
       getPendingMailboxPointerHandles: () => [
         ...new Set(
           rows
-            .filter((row) => row.read === 0 && row.pointer_enter_pending === 1)
+            .filter((row) => row.read === 0 && row.pointer_enter_pending > 0)
             .map((row) => row.to_handle)
         )
       ],
       getActiveCoordinatorRun: () => null,
       getCurrentRunForPane: () => ({ id: 'run_test' }),
+      runsBoundToPane: () => [{ id: 'run_test' }],
       getRun: () => ({ id: 'run_test', coordinator_handle: toHandle() }),
       hasUndeliveredDirectMessageForRun: (runId: string, handle: string) =>
         rows.some(
@@ -465,6 +484,7 @@ function makeOrchestrationDbStub(toHandle: () => string) {
         ),
       // Consulted by onPtyExit's dispatch-failure path.
       getActiveDispatchForTerminal: () => null,
+      findActiveRemoteAttachmentForPane: () => undefined,
       stageMailboxPointerEnter,
       markMailboxPointerWriteAttempted,
       markMailboxPointerEnterAttempted,

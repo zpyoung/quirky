@@ -1,0 +1,158 @@
+import { app } from 'electron'
+import { access, readFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { getSecretStore, hasSecretStore } from '../../shared/secret-store'
+import { writeSecureFile } from '../../shared/secure-file'
+
+const SNAPSHOT_FORMAT = 'quirky-browser-session-cookies-v1'
+const SNAPSHOT_DIRECTORY = 'browser-session-cookies'
+
+/** A session cookie as Electron lists it; no expiry, so Chromium never writes it to disk itself. */
+export type SavedSessionCookie = {
+  name: string
+  value: string
+  domain: string
+  hostOnly: boolean
+  path: string
+  secure: boolean
+  httpOnly: boolean
+  sameSite: 'unspecified' | 'no_restriction' | 'lax' | 'strict'
+}
+
+let profileDirectory: string | null = null
+
+export function configureBrowserSessionCookieSnapshots(directory: string): void {
+  profileDirectory = directory
+}
+
+export function sessionCookieSnapshotPath(partition: string): string {
+  return join(
+    profileDirectory ?? app.getPath('userData'),
+    SNAPSHOT_DIRECTORY,
+    `${encodeURIComponent(partition)}.json`
+  )
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+const SAME_SITE_VALUES = new Set(['unspecified', 'no_restriction', 'lax', 'strict'])
+
+export function isSavedSessionCookie(value: unknown): value is SavedSessionCookie {
+  return (
+    isRecord(value) &&
+    typeof value.name === 'string' &&
+    value.name.length > 0 &&
+    typeof value.value === 'string' &&
+    typeof value.domain === 'string' &&
+    value.domain.length > 0 &&
+    typeof value.hostOnly === 'boolean' &&
+    typeof value.path === 'string' &&
+    value.path.startsWith('/') &&
+    typeof value.secure === 'boolean' &&
+    typeof value.httpOnly === 'boolean' &&
+    typeof value.sameSite === 'string' &&
+    SAME_SITE_VALUES.has(value.sameSite)
+  )
+}
+
+export function canSealSessionCookies(): boolean {
+  return hasSecretStore() && getSecretStore().isEncryptionAvailable()
+}
+
+/**
+ * A missing file, or one that isn't JSON, reads as no saved cookies: nothing could ever read those
+ * bytes, so live cookies may replace them. null means a file that might read on a later launch (an
+ * I/O error, a newer format, a refused decrypt, unusable rows): it must be left alone.
+ */
+export async function readSessionCookieSnapshot(
+  filePath: string
+): Promise<SavedSessionCookie[] | null> {
+  let raw: string
+  try {
+    raw = await readFile(filePath, 'utf8')
+  } catch (error) {
+    return isRecord(error) && error.code === 'ENOENT' ? [] : null
+  }
+  let persisted: unknown
+  try {
+    persisted = JSON.parse(raw)
+  } catch {
+    return []
+  }
+  try {
+    if (
+      !isRecord(persisted) ||
+      persisted.format !== SNAPSHOT_FORMAT ||
+      typeof persisted.cookies !== 'string' ||
+      !canSealSessionCookies()
+    ) {
+      return null
+    }
+    const cookies: unknown = JSON.parse(
+      getSecretStore().decryptString(Buffer.from(persisted.cookies, 'base64'))
+    )
+    return Array.isArray(cookies) && cookies.every(isSavedSessionCookie) ? cookies : null
+  } catch {
+    return null
+  }
+}
+
+/** An empty set removes the file; cookies are never written unsealed, and a refusal leaves the old file. */
+export async function writeSessionCookieSnapshot(
+  filePath: string,
+  cookies: readonly SavedSessionCookie[]
+): Promise<void> {
+  if (cookies.length === 0) {
+    await removeSessionCookieSnapshot(filePath)
+    return
+  }
+  if (!canSealSessionCookies()) {
+    throw new Error('browser_session_cookies_unsealable')
+  }
+  writeSecureFile(
+    filePath,
+    JSON.stringify({
+      format: SNAPSHOT_FORMAT,
+      cookies: getSecretStore().encryptString(JSON.stringify(cookies)).toString('base64')
+    })
+  )
+}
+
+export async function removeSessionCookieSnapshot(filePath: string): Promise<void> {
+  await rm(filePath, { force: true })
+}
+
+export function sessionCookieClearMarkerPath(filePath: string): string {
+  return `${filePath}.cleared`
+}
+
+export async function hasSessionCookieSnapshotFile(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath)
+    return true
+  } catch (error) {
+    return !(isRecord(error) && error.code === 'ENOENT')
+  }
+}
+
+export async function hasSessionCookieClearMarker(filePath: string): Promise<boolean> {
+  try {
+    await access(sessionCookieClearMarkerPath(filePath))
+    return true
+  } catch (error) {
+    return !(isRecord(error) && error.code === 'ENOENT')
+  }
+}
+
+export async function writeSessionCookieClearMarker(filePath: string): Promise<void> {
+  writeSecureFile(
+    sessionCookieClearMarkerPath(filePath),
+    JSON.stringify({ format: SNAPSHOT_FORMAT, cleared: true })
+  )
+}
+
+export async function removeSessionCookieClearMarker(filePath: string): Promise<void> {
+  await rm(sessionCookieClearMarkerPath(filePath), { force: true })
+}

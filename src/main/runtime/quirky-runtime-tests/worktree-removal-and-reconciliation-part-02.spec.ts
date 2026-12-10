@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   MOCK_GIT_WORKTREES,
-  ORIGINAL_PLATFORM,
   QuirkyRuntimeService,
   WATCHER_REMOVAL_DRAIN_BUDGET_MS,
   assertWorktreeCleanForRemoval,
@@ -267,8 +266,7 @@ describe('QuirkyRuntimeService', () => {
     }
   })
 
-  it('recovers forced Windows runtime long-path removal and keeps skipped-hook warnings', async () => {
-    setPlatform('win32')
+  it('recovers a partial runtime delete and keeps skipped-hook warnings', async () => {
     const runtime = createWorktreeRemovalRuntime()
     await mkdir(TEST_WORKTREE_PATH, { recursive: true })
     await writeFile(join(TEST_WORKTREE_PATH, 'scratch.txt'), 'delete me')
@@ -283,7 +281,7 @@ describe('QuirkyRuntimeService', () => {
     })
     vi.mocked(removeWorktree).mockRejectedValue(
       Object.assign(new Error('git worktree remove failed'), {
-        stderr: 'error: failed to delete deep/file.txt: Filename too long'
+        stderr: 'error: failed to delete scratch.txt: Operation not permitted'
       })
     )
     vi.mocked(listWorktreesStrict)
@@ -295,15 +293,14 @@ describe('QuirkyRuntimeService', () => {
       const result = await runtime.removeManagedWorktree(TEST_WORKTREE_ID, { force: true })
 
       expect(result).toEqual({
+        archiveHookSkipped: { reason: 'skipped' },
+        branchDeleted: false,
+        branchDeleteOutcome: 'preserved',
         preservedBranch: { branchName: 'feature/foo', head: 'abc' },
         warning: `quirky.yaml archive hook skipped for ${TEST_WORKTREE_PATH}; pass --run-hooks to run it.`
       })
-      expect(gitSpy).toHaveBeenCalledWith(['worktree', 'prune'], {
-        cwd: TEST_REPO_PATH
-      })
-      if (ORIGINAL_PLATFORM === 'win32') {
-        await expect(lstat(TEST_WORKTREE_PATH)).rejects.toMatchObject({ code: 'ENOENT' })
-      }
+      expect(gitSpy).not.toHaveBeenCalledWith(['worktree', 'prune'], expect.anything())
+      await expect(lstat(TEST_WORKTREE_PATH)).rejects.toMatchObject({ code: 'ENOENT' })
       expect(deleteWorktreeHistoryDirMock).toHaveBeenCalledWith(TEST_WORKTREE_ID)
     } finally {
       gitSpy.mockRestore()
@@ -349,8 +346,7 @@ describe('QuirkyRuntimeService', () => {
   })
 
   it('retries stale runtime Git registration cleanup after prior filesystem recovery', async () => {
-    setPlatform('win32')
-    const missingWorktreePath = 'C:\\workspace\\already-removed'
+    const missingWorktreePath = join(TEST_REPO_PATH, 'already-removed')
     const worktreeId = `${TEST_REPO_ID}::${missingWorktreePath}`
     const { runtimeStore, removeWorktreeMeta } = createStaleRuntimeWorktreeStore(worktreeId)
     const runtime = createWorktreeRemovalRuntime(runtimeStore)
@@ -367,7 +363,8 @@ describe('QuirkyRuntimeService', () => {
         head: 'abc',
         branch: 'refs/heads/feature/foo',
         isBare: false,
-        isMainWorktree: false
+        isMainWorktree: false,
+        prunable: true
       }
     ]
     const gitSpy = vi.spyOn(gitRunner, 'gitExecFileAsync').mockResolvedValue({
@@ -386,13 +383,17 @@ describe('QuirkyRuntimeService', () => {
       const result = await runtime.removeManagedWorktree(worktreeId, { force: true })
 
       expect(result).toEqual({
+        archiveHookSkipped: { reason: 'checkout-missing' },
+        branchDeleted: false,
+        branchDeleteOutcome: 'preserved',
         preservedBranch: { branchName: 'feature/foo', head: 'abc' }
       })
       expect(runHook).not.toHaveBeenCalled()
       expect(removeWorktree).not.toHaveBeenCalled()
-      expect(gitSpy).toHaveBeenCalledWith(['worktree', 'prune'], {
-        cwd: TEST_REPO_PATH
+      expect(listWorktreesStrict).toHaveBeenCalledWith(TEST_REPO_PATH, {
+        skipSparseDetection: true
       })
+      expect(gitSpy).not.toHaveBeenCalledWith(['worktree', 'prune'], expect.anything())
       // The repo resolved to the local host, so the metadata purge names it —
       // an unqualified purge would evict a same-id row owned by another host.
       expect(removeWorktreeMeta).toHaveBeenCalledWith(

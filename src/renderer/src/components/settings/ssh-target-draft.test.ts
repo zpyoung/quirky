@@ -293,3 +293,11 @@ describe('isSshTargetFormDirty', () => {
     expect(isSshTargetFormDirty({ ...EMPTY_FORM, ...change }, EMPTY_FORM)).toBe(true)
   })
 })
+
+describe('getSshTargetDraftConnectionFields port', () => {
+  it.each(['2e3', '2000.5'])('rejects the partially numeric port %j', (port) => {
+    expect(
+      getSshTargetDraftConnectionFields({ ...EMPTY_FORM, host: 'example.com', port }).port
+    ).toBeNaN()
+  })
+})

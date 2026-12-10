@@ -7,10 +7,9 @@ import {
   getNestedWorkerDepthTitle
 } from './nested-worker-depth-copy'
 import {
-  getOrchestrationHeartbeatDescription,
-  getOrchestrationHeartbeatSearchKeywords,
-  getOrchestrationHeartbeatTitle
-} from './orchestration-heartbeat-copy'
+  getWorkerAutoReleaseDescription,
+  getWorkerAutoReleaseTitle
+} from './worker-auto-release-copy'
 import {
   getOrchestrationRunRetentionDescription,
   getOrchestrationRunRetentionSearchKeywords,
@@ -22,12 +21,12 @@ type OrchestrationPaneSearchOptions = {
 }
 
 const NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID = 'nested-worker-depth'
-const HEARTBEAT_SEARCH_ENTRY_ID = 'worker-heartbeats'
+const WORKER_AUTO_RELEASE_SEARCH_ENTRY_ID = 'worker-auto-release'
 const RUN_RETENTION_SEARCH_ENTRY_ID = 'run-retention'
 // All live in the desktop's own settings store, so a paired web client hides them.
 const LOCAL_RUNTIME_SEARCH_ENTRY_IDS: ReadonlySet<string> = new Set([
   NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID,
-  HEARTBEAT_SEARCH_ENTRY_ID,
+  WORKER_AUTO_RELEASE_SEARCH_ENTRY_ID,
   RUN_RETENTION_SEARCH_ENTRY_ID
 ])
 
@@ -105,10 +104,13 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
     keywords: getNestedWorkerDepthSearchKeywords()
   },
   {
-    id: HEARTBEAT_SEARCH_ENTRY_ID,
-    title: getOrchestrationHeartbeatTitle(),
-    description: getOrchestrationHeartbeatDescription(),
-    keywords: getOrchestrationHeartbeatSearchKeywords()
+    id: WORKER_AUTO_RELEASE_SEARCH_ENTRY_ID,
+    title: getWorkerAutoReleaseTitle(),
+    description: getWorkerAutoReleaseDescription(),
+    keywords: translateSearchKeyword(
+      'auto.components.settings.orchestration.search.741dfc03fa',
+      'worker'
+    )
   },
   {
     id: RUN_RETENTION_SEARCH_ENTRY_ID,

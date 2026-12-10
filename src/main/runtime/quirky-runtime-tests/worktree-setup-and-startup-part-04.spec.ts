@@ -1,6 +1,7 @@
 import type { RuntimeClientEvent } from '../../../shared/runtime-client-events'
 import { getDefaultWorkspaceSession } from '../../../shared/constants'
 import { describe, expect, it, vi } from 'vitest'
+import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '../../../shared/setup-agent-sequencing'
 import {
   QuirkyRuntimeService,
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
@@ -10,9 +11,7 @@ import {
   detectInstalledAgentsWithShellPathHydrationMock,
   electronMocks,
   ensurePathWithinWorkspaceMock,
-  getEffectiveHooks,
-  listWorktrees,
-  shouldRunSetupForCreate
+  listWorktrees
 } from '../quirky-runtime-test-mocks.spec'
 import type { WorktreeMeta } from '../quirky-runtime-test-mocks.spec'
 import {
@@ -26,6 +25,7 @@ import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { collectLeafIds } from '../../../shared/terminal-pane-layout-tree'
 import { ProvisioningRuntime } from '../quirky-runtime-layout-owner-start-fixture'
+import { mockWorktreeSetupHook } from '../quirky-runtime-test-scenario-builders.spec'
 
 describe('QuirkyRuntimeService', () => {
   it('sends follow-up prompts for CLI-created stdin-after-start startup agents', async () => {
@@ -287,12 +287,7 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-startup-setup-split')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-startup-setup-split')
-    vi.mocked(getEffectiveHooks).mockReturnValue({
-      scripts: {
-        setup: 'pnpm worktree:setup'
-      }
-    })
-    vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
+    const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
       runnerScriptPath: '/tmp/repo/.git/quirky/setup-runner.sh',
       envVars: {
@@ -316,6 +311,7 @@ describe('QuirkyRuntimeService', () => {
       name: 'runtime-startup-setup-split',
       startupDraft: 'https://github.com/stablyai/orca/issues/123',
       setupDecision: 'run',
+      approvedSetupHash,
       activate: true,
       awaitTerminalProvisioning: true
     })
@@ -335,10 +331,13 @@ describe('QuirkyRuntimeService', () => {
       2,
       expect.objectContaining({
         cwd: '/tmp/workspaces/runtime-startup-setup-split',
-        command: expect.stringContaining('bash /tmp/repo/.git/quirky/setup-runner.sh'),
+        command: `bash -lc 'eval "$${SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV}"'`,
         env: expect.objectContaining({
           QUIRKY_ROOT_PATH: '/tmp/repo',
-          QUIRKY_WORKTREE_PATH: '/tmp/workspaces/runtime-startup-setup-split'
+          QUIRKY_WORKTREE_PATH: '/tmp/workspaces/runtime-startup-setup-split',
+          [SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]: expect.stringContaining(
+            'bash /tmp/repo/.git/quirky/setup-runner.sh'
+          )
         }),
         worktreeId: result.worktree.id
       })
@@ -349,16 +348,17 @@ describe('QuirkyRuntimeService', () => {
     }
     const startupCommand = startup.command
     const startupScript = startup.env[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]!
-    const setupCommand = (spawn.mock.calls[1]![0] as { command: string }).command
+    const setupScript = spawnedPtyEnv(spawn.mock.calls[1]![0])[
+      SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV
+    ]
     const nonceMatch = startupScript.match(/if \[ "\$seen" = ([0-9a-f-]+) \]/)
     expect(nonceMatch?.[1]).toBeTruthy()
     const markerPath = `/tmp/repo/.git/quirky/setup-runner.sh.${nonceMatch![1]}.done`
     expect(startupCommand.length).toBeLessThan(256)
     expect(startupScript).toContain('--dangerously-bypass-approvals-and-sandbox')
-    expect(setupCommand).toContain('printf')
-    expect(setupCommand).toContain(`${nonceMatch![1]} "$status"`)
+    expect(setupScript).toContain(`${nonceMatch![1]} "$status"`)
     expect(startupScript).toContain(markerPath)
-    expect(setupCommand).toContain(markerPath)
+    expect(setupScript).toContain(markerPath)
     const mainEnv = spawnedPtyEnv(spawn.mock.calls[0]![0])
     const setupEnv = spawnedPtyEnv(spawn.mock.calls[1]![0])
     expect(result.setup).toBeUndefined()
@@ -417,12 +417,7 @@ describe('QuirkyRuntimeService', () => {
 
     computeWorktreePathMock.mockReturnValue('/tmp/workspaces/runtime-startup-setup-retry')
     ensurePathWithinWorkspaceMock.mockReturnValue('/tmp/workspaces/runtime-startup-setup-retry')
-    vi.mocked(getEffectiveHooks).mockReturnValue({
-      scripts: {
-        setup: 'pnpm worktree:setup'
-      }
-    })
-    vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
+    const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
     vi.mocked(createSetupRunnerScript).mockReturnValue({
       runnerScriptPath: 'C:\\tmp\\repo\\.git\\quirky\\setup-runner.sh',
       shell: { family: 'posix', executable: 'wsl.exe' },
@@ -446,6 +441,7 @@ describe('QuirkyRuntimeService', () => {
       repoSelector: 'id:repo-1',
       name: 'runtime-startup-setup-retry',
       setupDecision: 'run',
+      approvedSetupHash,
       activate: true,
       navigation: 'all',
       startup: { command: 'claude' }
@@ -477,7 +473,12 @@ describe('QuirkyRuntimeService', () => {
       expect.any(String),
       expect.objectContaining({
         runnerScriptPath: 'C:\\tmp\\repo\\.git\\quirky\\setup-runner.sh',
-        command: expect.stringContaining('bash /mnt/c/tmp/repo/.git/quirky/setup-runner.sh')
+        command: `bash -lc 'eval "$${SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV}"'`,
+        envVars: expect.objectContaining({
+          [SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]: expect.stringContaining(
+            'bash /mnt/c/tmp/repo/.git/quirky/setup-runner.sh'
+          )
+        })
       }),
       undefined,
       undefined
@@ -487,8 +488,6 @@ describe('QuirkyRuntimeService', () => {
     expect(
       events.filter((event) => event.type === 'activateWorktree' && event.setup !== undefined)
     ).toEqual([])
-    const activationSetup = activateWorktree.mock.calls[0]?.[2] as { command?: string } | undefined
-    expect(activationSetup?.command).toContain('printf')
   })
 
   it('lets explicit startup draft agents override the desktop default', async () => {

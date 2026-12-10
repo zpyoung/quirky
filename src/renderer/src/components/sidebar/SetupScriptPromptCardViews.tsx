@@ -189,10 +189,6 @@ export function SetupScriptPromptBody({
           'Found a setup command in'
         )}{' '}
         <span className="break-words">{candidateSource}</span>
-        {translate(
-          'auto.components.sidebar.SetupScriptPromptCardViews.8349e3fa4c',
-          '. Save it to run for new worktrees.'
-        )}
       </>
     )
   }
@@ -290,10 +286,7 @@ export function SaveLocalSetupAction({
         <Download className="size-3.5" />
       )}
       <span className={cn('truncate', isSaving && 'text-muted-foreground')}>
-        {translate(
-          'auto.components.sidebar.SetupScriptPromptCardViews.96a7f4198c',
-          'Save local setup'
-        )}
+        {translate('sidebar.setupImport.review', 'Review setup script')}
       </span>
     </Button>
   )

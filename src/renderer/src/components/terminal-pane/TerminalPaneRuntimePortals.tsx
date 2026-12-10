@@ -1,4 +1,6 @@
+import { useCallback } from 'react'
 import { createPortal } from 'react-dom'
+import { useAppStore } from '@/store'
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
 import CodexRestartChip from '../CodexRestartChip'
 import { CodexSharedServerBanner } from './CodexSharedServerBanner'
@@ -7,10 +9,14 @@ import { ClaudeDiffPanelNoticeBanner } from './ClaudeDiffPanelNoticeBanner'
 import { NewerDaemonHoldBanner } from './NewerDaemonHoldBanner'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { TerminalSshReconnectOverlay } from './TerminalSshReconnectOverlay'
-import { useManagedPairingRefusedEnvironmentId } from './use-managed-pairing-refused'
+import {
+  useManagedPairingRefusedEnvironmentId,
+  useManagedServerReplaced
+} from './use-managed-pairing-refused'
 import { DelayedRemoteRuntimeReconnectBanner } from './TerminalRemoteRuntimeReconnectBanner'
 import { TerminalProcessExitOverlay } from './TerminalProcessExitOverlay'
 import { MobileDriverOverlay } from './MobileDriverOverlay'
+import { HeldPaneRemoteViewportChip } from './RemoteViewportHeldChip'
 import { getDriverForPty } from '@/lib/pane-manager/mobile-driver-state'
 import { getFitOverrideForPty } from '@/lib/pane-manager/mobile-fit-overrides'
 import { shouldShowMobileDriverOverlay } from './mobile-driver-overlay-visibility'
@@ -177,6 +183,20 @@ export function TerminalPaneRecoveryPortals({
   const { managedPanes, paneTransportsRef, ptyRecoveryStatesByPaneId, showSshReconnectOverlay } =
     controller
   const pairingRefusedEnvironmentId = useManagedPairingRefusedEnvironmentId(controller.worktreeId)
+  const serverReplaced = useManagedServerReplaced(pairingRefusedEnvironmentId)
+  // Why Settings, not Connect: SSH access alone can't pair with the host's new server key.
+  const openReplacedServerSettings = useCallback(() => {
+    if (!pairingRefusedEnvironmentId) {
+      return
+    }
+    const state = useAppStore.getState()
+    state.openSettingsTarget({
+      pane: 'servers',
+      repoId: null,
+      sectionId: pairingRefusedEnvironmentId
+    })
+    state.openSettingsPage()
+  }, [pairingRefusedEnvironmentId])
   if (showSshReconnectOverlay) {
     return null
   }
@@ -187,6 +207,7 @@ export function TerminalPaneRecoveryPortals({
         if (!recoveryState || recoveryState.reason === 'ownership') {
           return null
         }
+        const awaitingSignIn = recoveryState.reason === 'ssh-sign-in'
         return createPortal(
           <DelayedRemoteRuntimeReconnectBanner
             // Why per pane, not per epoch: a Reconnect click opens a new epoch and must not hide the banner again.
@@ -205,9 +226,27 @@ export function TerminalPaneRecoveryPortals({
                   .finally(retry)
                 return
               }
+              const signInEnvironmentId = awaitingSignIn
+                ? paneTransportsRef.current.get(pane.id)?.getRuntimeEnvironmentId?.()
+                : null
+              if (signInEnvironmentId) {
+                // a rejected password must not re-dial into a second prompt; the control-ready
+                // revival starts the pane once sign-in succeeds
+                void window.api.runtimeEnvironments
+                  .connect({ selector: signInEnvironmentId })
+                  .then((response) => {
+                    if (response.ok) {
+                      retry()
+                    }
+                  })
+                  .catch(() => undefined)
+                return
+              }
               retry()
             }}
             pairingRefused={pairingRefusedEnvironmentId !== null}
+            awaitingSignIn={awaitingSignIn}
+            onOpenReplacedServerSettings={serverReplaced ? openReplacedServerSettings : null}
           />,
           pane.container,
           `remote-runtime-reconnect-${pane.id}`
@@ -223,12 +262,14 @@ export function TerminalPaneMobileDriverPortals({
   controller: TerminalPaneController
 }): React.JSX.Element {
   const {
+    activePane,
     chatLeafId,
     effectiveChatViewMode,
     managedPanes,
     paneTransportsRef,
     restoreAllTerminalFits,
-    restorePaneTerminalFit
+    restorePaneTerminalFit,
+    searchOpen
   } = controller
   return (
     <>
@@ -238,13 +279,35 @@ export function TerminalPaneMobileDriverPortals({
           return null
         }
         const driver = getDriverForPty(ptyId)
-        const fitMode = getFitOverrideForPty(ptyId)?.mode ?? null
+        const fitOverride = getFitOverrideForPty(ptyId)
+        const fitMode = fitOverride?.mode ?? null
         const hasFitOverride = fitMode === 'mobile-fit'
-        if (!shouldShowMobileDriverOverlay(driver.kind, fitMode)) {
-          return null
-        }
         const paneSurface =
           effectiveChatViewMode && pane.leafId === chatLeafId ? 'chat' : 'terminal'
+        if (!shouldShowMobileDriverOverlay(driver.kind, fitMode)) {
+          // only held terminal panes mount the measuring chip; it yields the corner to an open find bar
+          if (
+            fitMode !== 'remote-desktop-fit' ||
+            !fitOverride ||
+            paneSurface !== 'terminal' ||
+            (searchOpen && activePane?.id === pane.id)
+          ) {
+            return null
+          }
+          return createPortal(
+            <HeldPaneRemoteViewportChip
+              key={`remote-viewport-held-${pane.id}-${ptyId}`}
+              pane={pane}
+              ownerGrid={fitOverride}
+              onFitHere={(grid) => {
+                paneTransportsRef.current.get(pane.id)?.claimViewport?.(grid.cols, grid.rows)
+                pane.terminal.focus()
+              }}
+            />,
+            pane.container,
+            `remote-viewport-held-${pane.id}`
+          )
+        }
         if (shouldChatTakeOverMobileSurface(paneSurface)) {
           return null
         }

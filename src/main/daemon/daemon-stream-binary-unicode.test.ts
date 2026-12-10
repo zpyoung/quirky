@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   createBinaryStreamFrameReader,
+  encodeBinaryRelayLineFrame,
   encodeBinaryStreamDataFrame
 } from './daemon-stream-binary-framing'
 import { streamFramesFor, type StreamWriteChunk } from './daemon-stream-data-split'
@@ -99,5 +100,44 @@ describe('binary stream UTF-16 preservation', () => {
     } finally {
       barrier.dispose()
     }
+  })
+})
+
+describe('binary relay line frames', () => {
+  it('preserves raw agent output across socket chunks', () => {
+    const line = `{"method":"item/delta","params":{"text":"é漢\\"quote\\" 😀 ${'x'.repeat(70_000)}"}}`
+    const frame = encodeBinaryRelayLineFrame('r-1', 'relayData', { seq: 41, more: true }, line)
+    if (!frame) {
+      throw new Error('Agent line did not fit')
+    }
+    const received = reader()
+    for (let at = 0; at < frame.length; at += 4093) {
+      received.feed(frame.subarray(at, at + 4093))
+    }
+    expect(received.fatal).toEqual([])
+    expect(received.events).toEqual([
+      {
+        type: 'event',
+        event: 'relayData',
+        sessionId: 'r-1',
+        payload: { seq: 41, more: true, line }
+      }
+    ])
+  })
+
+  it('allows lossless JSON fallback instead of replacing an unpaired surrogate', () => {
+    const line = 'a\ud83d'
+    const event = {
+      type: 'event',
+      event: 'relayPending',
+      sessionId: 'r-1',
+      payload: { seq: 1, line }
+    }
+    const received = reader()
+    received.feed(
+      encodeBinaryRelayLineFrame('r-1', 'relayPending', { seq: 1 }, line) ??
+        streamFramesFor('binary-v1').control(event)
+    )
+    expect(received.events).toEqual([event])
   })
 })

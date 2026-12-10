@@ -296,7 +296,11 @@ describe('corrupt editor session restore', () => {
 
     expect(store.getState().groupsByWorktree[WORKTREE_ID]).toEqual([
       expect.objectContaining({ id: 'group-a', tabOrder: ['shared-id'] }),
-      expect.objectContaining({ id: 'group-b', tabOrder: ['group-b-only'], activeTabId: null })
+      expect.objectContaining({
+        id: 'group-b',
+        tabOrder: ['group-b-only'],
+        activeTabId: 'group-b-only'
+      })
     ])
   })
 
@@ -347,7 +351,11 @@ describe('corrupt editor session restore', () => {
     store.getState().hydrateTabsSession(session)
 
     expect(store.getState().groupsByWorktree[WORKTREE_ID]).toEqual([
-      expect.objectContaining({ id: 'group-b', tabOrder: ['group-b-only'], activeTabId: null }),
+      expect.objectContaining({
+        id: 'group-b',
+        tabOrder: ['group-b-only'],
+        activeTabId: 'group-b-only'
+      }),
       expect.objectContaining({
         id: 'group-a',
         tabOrder: ['group-a-only', 'shared-id'],

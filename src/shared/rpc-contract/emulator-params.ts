@@ -27,6 +27,8 @@ export const GestureParams = z.object({
 
 export const TypeParams = z.object({
   text: z.string(),
+  // the pane's paste: one pasteboard insert that keeps newlines as text
+  paste: z.boolean().optional(),
   device: z.string().optional(),
   emulator: z.string().optional(),
   worktree: z.string().optional()
@@ -126,6 +128,7 @@ export const LogcatParams = z.object({
 })
 
 export const AttachParams = z.object({
+  userInitiated: z.boolean().optional(),
   device: z.string().optional(),
   worktree: z.string().optional(),
   focus: z.boolean().optional()

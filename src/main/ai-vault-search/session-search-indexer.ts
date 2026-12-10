@@ -233,6 +233,10 @@ export class SessionSearchIndexer {
     liveIndexerPaths.delete(this.ownershipPath)
   }
 
+  purgeClaudeTranscripts(sessionIds: string[], paths: string[]): void {
+    this.store.purgeClaudeTranscripts(sessionIds, paths)
+  }
+
   /** Tests only: everything else drives this through the timer. */
   settled(): Promise<void> {
     return this.loop.settled

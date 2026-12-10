@@ -23,9 +23,17 @@ describe('parseFileLinkLocation', () => {
     })
   })
 
-  it('rejects empty paths and zero locations', () => {
+  it('rejects empty paths and drops zero positions without losing the path', () => {
     expect(parseFileLinkLocation('')).toBeNull()
-    expect(parseFileLinkLocation('src/main.ts:0')).toBeNull()
-    expect(parseFileLinkLocation('src/main.ts:12:0')).toBeNull()
+    expect(parseFileLinkLocation('src/main.ts:0')).toEqual({
+      pathText: 'src/main.ts',
+      line: null,
+      column: null
+    })
+    expect(parseFileLinkLocation('src/main.ts:12:0')).toEqual({
+      pathText: 'src/main.ts',
+      line: 12,
+      column: null
+    })
   })
 })

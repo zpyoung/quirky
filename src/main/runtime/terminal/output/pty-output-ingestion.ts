@@ -30,7 +30,7 @@ export abstract class QuirkyRuntimeWithOnPtyData extends QuirkyRuntimeWithPrepar
     ptyId: string,
     data: string
   ): ProcessedAgentStatusChunk
-  protected abstract recordRecentPtyOutputForPathProvenance(ptyId: string, data: string): void
+  protected abstract recordRecentPtyOutput(ptyId: string, data: string): void
   protected abstract shouldAnswerQueriesForLiveChunk(ptyId: string): boolean
   abstract maybeHydrateHeadlessFromRenderer(ptyId: string): Promise<boolean> | null
   protected abstract trackHeadlessTerminalData(
@@ -105,7 +105,7 @@ export abstract class QuirkyRuntimeWithOnPtyData extends QuirkyRuntimeWithPrepar
     const cwd = osc7Metadata.cwd
     const cwdChanged = osc7Metadata.cwdChanged
     const agentStatusChunk = this.processAgentStatusOscForPty(ptyId, data)
-    this.recordRecentPtyOutputForPathProvenance(ptyId, data)
+    this.recordRecentPtyOutput(ptyId, data)
     // Why: watch terminal output for advertised dev-server URLs (e.g. Vite's
     // `Network: https://local.example.com:3001/`) so the workspace ports
     // panel can surface them in place of the kernel bind address.

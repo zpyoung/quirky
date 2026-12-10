@@ -224,6 +224,7 @@ it('launches the copied helper on plain Node and leaves no inherited credentials
     KeepAlive: false,
     // Local Network access for a plist-launched job resolves through its associated app.
     AssociatedBundleIdentifiers: [LOCAL_BUILD_COMPATIBILITY_CONTRACT.appId],
+    MaterializeDatalessFiles: true,
     EnvironmentVariables: { QUIRKY_TEST_SECRET: 'test-value' }
   })
   expect(JSON.stringify(job)).not.toContain('NODE_CHANNEL_FD')
@@ -254,7 +255,9 @@ it('uses one launchd label per profile and protocol', () => {
   expect(macDaemonJobLabel('/Users/a/Library/Application Support/quirky')).not.toBe(
     macDaemonJobLabel('/Users/a/Library/Application Support/quirky-dev')
   )
-  expect(macDaemonJobLabel('/p')).toMatch(/^com\.zpyoung\.quirky\.terminal\.[0-9a-f]{16}\.v50$/)
+  expect(macDaemonJobLabel('/p')).toMatch(
+    new RegExp(`^com\\.zpyoung\\.quirky\\.terminal\\.[0-9a-f]{16}\\.v${PROTOCOL_VERSION}$`)
+  )
 })
 
 it.each(['13.4.1', '12.7.6'])(

@@ -6,6 +6,7 @@ import {
   isFolderWorkspacePathError
 } from '@/lib/folder-workspace-path-status'
 import { Button } from '@/components/ui/button'
+import { CheckRunCopyButton } from '../editor/CheckRunCopyButton'
 import {
   hasClientEnvironmentFooter,
   stripClientEnvironmentFooter
@@ -103,6 +104,11 @@ export function isExplainedTerminalError(error: string): boolean {
           ...UNREATTACHABLE_SESSIONS
         ].some((pattern) => pattern.match.test(line))
     )
+}
+
+/** The host no longer has this pane's terminal, so nothing can come back into it. */
+export function isRemoteTerminalClosedError(error: string): boolean {
+  return error.includes(REMOTE_TERMINAL_CLOSED_MARKER)
 }
 
 export function isPaneOwnerUnverifiedError(error: string): boolean {
@@ -224,7 +230,8 @@ export function TerminalErrorToast({
   onDismiss,
   onRestartDaemon,
   onRetry,
-  onOpenNewTerminal
+  onOpenNewTerminal,
+  onClosePane
 }: {
   error: string
   /** False for a pane on an SSH or remote host, or one whose host is not yet known. */
@@ -234,6 +241,8 @@ export function TerminalErrorToast({
   onRetry?: () => Promise<boolean>
   /** Leaves this pane and its saved session untouched. */
   onOpenNewTerminal?: () => void
+  /** Dismissing only hides the toast; the dead pane needs a way out from where the user is looking. */
+  onClosePane?: () => void
 }): React.JSX.Element {
   const ssh = isSshHostStateTerminalError(error)
   // Why: the client's OS and shell describe neither the host nor its shell, and the renderer knows neither.
@@ -280,7 +289,11 @@ export function TerminalErrorToast({
     }
   }, [displayError, showClientEnvironment])
 
-  const footer = environmentFooter?.error === displayError ? environmentFooter.footer : ''
+  const footer =
+    showClientEnvironment && environmentFooter?.error === displayError
+      ? environmentFooter.footer
+      : ''
+  const copyText = footer ? `${displayError}\n\n${footer}` : displayError
   const handleRetry = async (): Promise<void> => {
     if (!onRetry || retrying) {
       return
@@ -353,7 +366,7 @@ export function TerminalErrorToast({
               .
             </>
           ) : null}
-          {showClientEnvironment && footer ? `\n\n${footer}` : null}
+          {footer ? `\n\n${footer}` : null}
           {paneOwnerUnverified && retryFailed
             ? `\n${translate(
                 'auto.components.terminal.pane.TerminalErrorToast.retryUnavailable',
@@ -405,21 +418,38 @@ export function TerminalErrorToast({
             )}
           </Button>
         ) : null}
-        <button
-          onClick={onDismiss}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: 'inherit',
-            cursor: 'pointer',
-            fontSize: 14,
-            padding: '0 0 0 8px',
-            lineHeight: 1,
-            flexShrink: 0
-          }}
-        >
-          ×
-        </button>
+        {onClosePane && isRemoteTerminalClosedError(error) ? (
+          <Button variant="outline" size="xs" onClick={onClosePane} className="ml-3">
+            {translate(
+              'auto.components.terminal.pane.TerminalContextMenu.8c17d6786d',
+              'Close Pane'
+            )}
+          </Button>
+        ) : null}
+        <span style={{ display: 'flex', alignItems: 'center', flexShrink: 0, marginLeft: 8 }}>
+          <CheckRunCopyButton
+            text={copyText}
+            label={translate(
+              'auto.components.terminal.pane.TerminalErrorToast.copyErrorDetails',
+              'Copy error details'
+            )}
+          />
+          <button
+            onClick={onDismiss}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'inherit',
+              cursor: 'pointer',
+              fontSize: 14,
+              padding: '0 0 0 8px',
+              lineHeight: 1,
+              flexShrink: 0
+            }}
+          >
+            ×
+          </button>
+        </span>
       </div>
     </div>
   )

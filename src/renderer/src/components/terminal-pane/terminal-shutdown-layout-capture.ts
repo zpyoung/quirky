@@ -10,6 +10,8 @@ import { serializeWithAbsoluteCursor } from '../../../../shared/terminal-seriali
 import { getUtf8ByteLength, isUtf8ByteLengthWithinLimit } from '../../../../shared/utf8-byte-limits'
 
 const MAX_BUFFER_BYTES = TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT
+// saved layouts replay as bare ANSI into a pane of any width, so they must not repaint cells
+const SAVED_LAYOUT_CURSOR_OPTIONS = { repaintPendingWrap: false }
 
 type ShutdownPane = Pick<ManagedPane, 'id' | 'leafId' | 'terminal' | 'serializeAddon'>
 
@@ -25,6 +27,7 @@ type CaptureTerminalShutdownLayoutArgs = {
   /** Merge prior for buffers, resolved across both scrollback homes; defaults to the shared layout's. */
   priorBuffersByLeafId?: Record<string, string>
   captureBuffers?: boolean
+  failedSnapshotRefs?: ReadonlySet<string>
   clearedScrollbackLeafIds?: ReadonlySet<string>
 }
 
@@ -73,9 +76,13 @@ function serializeWithinSessionScrollbackByteLimit(
     if (rows <= fitRows || rows >= overRows) {
       break
     }
-    const attempt = serializeWithAbsoluteCursor(pane.serializeAddon, pane.terminal, {
-      scrollback: rows
-    })
+    const attempt = serializeWithAbsoluteCursor(
+      pane.serializeAddon,
+      pane.terminal,
+      { scrollback: rows },
+      null,
+      SAVED_LAYOUT_CURSOR_OPTIONS
+    )
     if (fitsSessionScrollbackByteLimit(attempt)) {
       best = attempt
       fitRows = rows
@@ -94,6 +101,7 @@ export function captureTerminalShutdownLayout({
   existingLayout,
   priorBuffersByLeafId = existingLayout.buffersByLeafId,
   captureBuffers = true,
+  failedSnapshotRefs,
   clearedScrollbackLeafIds
 }: CaptureTerminalShutdownLayoutArgs): TerminalLayoutSnapshot {
   const panes = manager.getPanes()
@@ -101,18 +109,27 @@ export function captureTerminalShutdownLayout({
 
   if (captureBuffers) {
     for (const pane of panes) {
+      const leafId = pane.leafId
+      const ref = existingLayout.scrollbackRefsByLeafId?.[leafId]
+      // Capturing partial output into the same ref would overwrite history we couldn't replay.
+      if (ref !== undefined && failedSnapshotRefs?.has(ref)) {
+        continue
+      }
       try {
         // Why: non-focused panes may have renderer-throttled PTY bytes queued;
         // push them into xterm before taking the shutdown scrollback snapshot.
         flushTerminalOutput(pane.terminal)
-        const leafId = pane.leafId
         let scrollback = pane.terminal.options.scrollback ?? 10_000
         // Why serializeWithAbsoluteCursor: these buffers replay into fresh
         // xterms on session restore, and SerializeAddon's relative cursor
         // restore lands one column short after a wrap-pending final row.
-        let serialized = serializeWithAbsoluteCursor(pane.serializeAddon, pane.terminal, {
-          scrollback
-        })
+        let serialized = serializeWithAbsoluteCursor(
+          pane.serializeAddon,
+          pane.terminal,
+          { scrollback },
+          null,
+          SAVED_LAYOUT_CURSOR_OPTIONS
+        )
         // Why: SSH sleep keeps this string in session JSON; cap by UTF-8
         // bytes so non-ASCII scrollback cannot bypass the intended bound.
         if (!fitsSessionScrollbackByteLimit(serialized) && scrollback > 1) {

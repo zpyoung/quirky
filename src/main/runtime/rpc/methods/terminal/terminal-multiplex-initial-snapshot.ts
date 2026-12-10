@@ -1,4 +1,5 @@
 import {
+  isTerminalSnapshotForcedUnavailable,
   sendSnapshotFrames,
   serializeBudgetedMobileSnapshot
 } from './terminal-snapshot-publication'
@@ -10,6 +11,10 @@ import {
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import {
+  discardPendingMultiplexOutput,
+  replaySnapshotCoveredStatelessQueries
+} from './terminal-multiplex-yielded-queries'
 
 export type MultiplexPublishedInitialState = {
   isMobile: boolean
@@ -34,9 +39,7 @@ export async function publishMultiplexInitialSnapshot(
   }
   let initialOutputOverflowed = forcedInitialSnapshotTruncated
   if (stream.pendingOutputOverflowed) {
-    stream.pendingOutput.splice(0)
-    stream.pendingOutputBytes = 0
-    stream.pendingOutputOverflowed = false
+    discardPendingMultiplexOutput(stream)
     read = await runtime.readTerminal(request.terminal)
     serialized = await serializeBudgetedMobileSnapshot(runtime, ptyId)
     if (!isMultiplexStreamAttached(state, stream)) {
@@ -44,9 +47,7 @@ export async function publishMultiplexInitialSnapshot(
     }
     if (stream.pendingOutputOverflowed) {
       initialOutputOverflowed = true
-      stream.pendingOutput.splice(0)
-      stream.pendingOutputBytes = 0
-      stream.pendingOutputOverflowed = false
+      discardPendingMultiplexOutput(stream)
     }
   }
   const size = runtime.getTerminalSize(ptyId)
@@ -62,11 +63,14 @@ export async function publishMultiplexInitialSnapshot(
     rows: serialized?.rows ?? size?.rows,
     displayMode,
     seq: layoutSeq,
-    ...((stream.supportsOutputPause || stream.inputSessionId !== null) && {
+    ...((stream.supportsOutputPause ||
+      stream.inputSessionId !== null ||
+      stream.supportsOutputCadence) && {
       capabilities: {
         ...(stream.supportsOutputPause ? { outputPause: 1 as const } : {}),
         ...(stream.supportsOutputPauseDropNotice ? { outputPauseDropNotice: 1 as const } : {}),
-        ...(stream.inputSessionId !== null ? { inputAck: 1 as const } : {})
+        ...(stream.inputSessionId !== null ? { inputAck: 1 as const } : {}),
+        ...(stream.supportsOutputCadence ? { outputCadence: 1 as const } : {})
       }
     }),
     ...(stream.inputSessionId !== null
@@ -89,14 +93,27 @@ export async function publishMultiplexInitialSnapshot(
     kittyKeyboardFlags: serialized?.kittyKeyboardFlags,
     alternateScreen: serialized?.alternateScreen,
     terminalOwner: serialized?.terminalOwner,
+    lastTitle: serialized?.lastTitle,
     oscLinks: serialized?.oscLinks,
     pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
-    data: serialized?.data ?? (read.tail.length > 0 ? `${read.tail.join('\r\n')}\r\n` : '')
+    // E2E: a forced-unavailable host retains nothing, so it has no tail to fall back on either.
+    data:
+      serialized?.data ??
+      (read.tail.length > 0 && !isTerminalSnapshotForcedUnavailable()
+        ? `${read.tail.join('\r\n')}\r\n`
+        : '')
   })
   // Why: baseline for resize re-stream gating; the client already rewrapped to these cols via the initial snapshot replay.
   stream.lastResizeCols = serialized?.cols ?? size?.cols
   stream.buffering = false
   const pendingOutput = stream.pendingOutput.splice(0)
+  replaySnapshotCoveredStatelessQueries(
+    state,
+    stream,
+    pendingOutput,
+    snapshotOutputSeq,
+    serialized?.pendingEscapeTailAnsi
+  )
   if (!initialOutputOverflowed) {
     for (const chunk of pendingOutput) {
       const uncovered = getOutputAfterSnapshotSeq(chunk, snapshotOutputSeq)

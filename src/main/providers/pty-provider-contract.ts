@@ -1,3 +1,7 @@
+import type {
+  PtyFencedTerminationRequest,
+  PtyFencedTerminationOutcome
+} from '../../shared/pty-fenced-termination'
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { AgentWorkspaceTrustSpawnRequest } from '../../shared/agent-workspace-trust-spawn-request'
@@ -16,6 +20,7 @@ import type { PtyProcessInfo } from './pty-process-info'
 import type { TerminalExitCause } from '../../shared/terminal-exit-cause'
 import type { TerminalOwner } from '../../shared/terminal-owner'
 import type { WriteSettlement } from '../../shared/pty-write-settlement'
+import type { RuntimeTerminalProjection } from '../../shared/runtime-terminal-contracts'
 
 export type {
   PtyBackgroundStreamEvent,
@@ -23,8 +28,15 @@ export type {
   PtyTransientFact
 } from './pty-provider-events'
 
+export type PtyProviderBufferSnapshotOptions = {
+  scrollbackRows?: number
+  visibleProjection?: true
+}
+
 export type PtyProviderBufferSnapshot = {
   data: string
+  /** Screen rows returned in place of ANSI for a visible projection request. */
+  visibleProjection?: RuntimeTerminalProjection
   /** Live state that can be restored without an alternate-screen frame. */
   frameRestoreAnsi?: string
   /** Authoritative normal buffer captured beside an alternate-screen frame. */
@@ -145,9 +157,11 @@ export type IPtyProvider = {
   supportsAgentSessionClaims?: (options?: PtyProbeOptions) => boolean | Promise<boolean>
   /** Whether missing claim metadata in this PTY's process listing proves absence. */
   providesAgentSessionOwnerListings?: (ptyId: string) => boolean
+  supportsFencedTermination?: (id: string) => boolean
+  killFenced?: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
   /** Whether fresh structured creates can replay one spawn across a lost relay response. */
   supportsAgentSessionCreateOperations?: (options?: PtyProbeOptions) => boolean | Promise<boolean>
-  attach(id: string): Promise<Pick<PtySpawnResult, 'providerSequence' | 'lastTitle'> | void>
+  attach(id: string): Promise<PtySpawnResult | void>
   hasPty?: (id: string) => boolean
   /** Exact provider readback: false only when the provider answered that the PTY is absent. */
   probePtyLiveness?: (id: string) => Promise<boolean | null>
@@ -192,8 +206,10 @@ export type IPtyProvider = {
    * after their monitoring stream gaps; other providers may omit it. */
   getBufferSnapshot?: (
     id: string,
-    opts?: { scrollbackRows?: number }
+    opts?: PtyProviderBufferSnapshotOptions
   ) => Promise<PtyProviderBufferSnapshot | null>
+  /** Whether this PTY's provider answers `visibleProjection` snapshots; absent means no. */
+  supportsVisibleProjectionSnapshot?: (id: string) => boolean
   /** Whether this exact PTY can return a sequence-safe provider snapshot. */
   canProvideAuthoritativeBufferSnapshot?: (id: string) => boolean
   /**
@@ -252,6 +268,8 @@ export type IPtyProvider = {
   listProcesses(opts?: {
     deadlineMs?: number
     includeForegroundProcessEvidence?: boolean
+    /** Diagnostic display only: include generations whose routing owner is unverifiable. */
+    includeUnrouted?: boolean
   }): Promise<PtyProcessInfo[]>
   getDefaultShell(): Promise<string>
   getProfiles(): Promise<{ name: string; path: string }[]>
@@ -266,6 +284,8 @@ export type IPtyProvider = {
       cause?: TerminalExitCause
       /** Main ended the session to restart the daemon; the pane stays for its next process. */
       replacedByRestart?: true
+      /** The emitting provider already reported this exit to the runtime through configure().onExit. */
+      runtimeFed?: true
     }) => void
   ): () => void
 }

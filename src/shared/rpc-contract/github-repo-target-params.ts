@@ -9,6 +9,8 @@ export const RepoSelector = z.object({
 /** `repo.show`: `repoHostId` narrows a repo id set up on several hosts; older hosts drop it. */
 export const RepoShow = RepoSelector.extend({ repoHostId: OptionalExecutionHostId })
 
+export const RepoHooksCheck = RepoSelector.extend({ setupBaseRef: z.string().max(1024).optional() })
+
 export const SlugRepo = z.object({
   owner: requiredString('Missing owner'),
   repo: requiredString('Missing repo'),

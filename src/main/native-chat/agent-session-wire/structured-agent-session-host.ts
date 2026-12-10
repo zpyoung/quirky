@@ -51,7 +51,6 @@ import { structuredAgentSessionRestartResumeSurfaces } from './structured-agent-
 import * as conversation from './structured-agent-session-host-delivery'
 import { wireStructuredAgentSessionQueuedMessages } from './structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
-import { hostStructuredAgentSessionCurrentWork } from './structured-agent-session-host-current-work'
 import { createHostTurnObserver } from './structured-agent-session-turn-observer'
 import {
   createHostPlanObserver,
@@ -223,6 +222,8 @@ export class StructuredAgentSessionHost {
       resolveRecovery: (sessionId) => this.runtimeState.resolveRecovery(sessionId),
       serialize: (sessionId, task) => this.serialize(sessionId, task),
       hasSession: this.hasSession,
+      reattachRelay: (id) =>
+        agentStart.reattachStructuredAgentSessionRelay(this.attachContext(), id),
       // The restorer returns on `hasSession` in this same step, so this never overwrites a live entry.
       onReadable: this.conversationDelivery.adoptOpened,
       onUnopened: (sessionId) => this.tabs.markUnopened(sessionId)
@@ -257,7 +258,9 @@ export class StructuredAgentSessionHost {
       deliveryActive: (id) =>
         this.conversationDelivery.loop.isRunning(id) || this.runtimeState.startFlights.has(id),
       closeStatus: (sessionId, options) => this.clientDelivery.closeSession(sessionId, options),
-      childWorkOpen: this.clientDelivery.childWorkOpen
+      childWorkOpen: this.clientDelivery.childWorkOpen,
+      reconcileLeases: (id) => this.reconcileLeases(id),
+      forgetSubscribers: (id) => this.subscribers.forgetSession(id)
     })
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
@@ -337,8 +340,11 @@ export class StructuredAgentSessionHost {
   }
   /** Releases a session's resources without ending the conversation; see the lifetime's close.
    *  `user-close` makes a turn it cuts short the user's cancellation; an `evict` leaves it news. */
-  close: lifetime.StructuredAgentSessionConversationLifetime['close'] = (sessionId, cause) =>
-    endClosedChatTabSession(this, sessionId, cause, this.lifetime.close)
+  close: lifetime.StructuredAgentSessionConversationLifetime['close'] = (sessionId, cause, admit) =>
+    endClosedChatTabSession(this, sessionId, cause, this.lifetime.close, admit)
+
+  purgeConversation = (...args: Parameters<typeof this.lifetime.purgeConversation>) =>
+    this.lifetime.purgeConversation(...args)
 
   /** One bounded host-owned snapshot; a tab need not be visible for its child to be stopped. */
   sleepWorkspace = (workspaceId: string, markAsleep?: boolean) =>
@@ -384,7 +390,9 @@ export class StructuredAgentSessionHost {
 
   /** Make one persisted session addressable again; see `structured-agent-session-reveal`. */
   revealSession = (sessionId: string): Promise<HostTypes.StructuredAgentSessionReveal> =>
-    reveal.revealStructuredAgentSession(this.deps, sessionId, this.lifetime.conversation)
+    reveal.revealStructuredAgentSession(this.deps, sessionId, this.lifetime.conversation, (id) =>
+      agentStart.reattachStructuredAgentSessionRelay(this.attachContext(), id)
+    )
 
   private serialize = this.tasks.serialize.bind(this.tasks)
 
@@ -527,16 +535,14 @@ export class StructuredAgentSessionHost {
   journalSnapshot = async (sessionId: string) =>
     (await this.lifetime.conversation(sessionId)).journal.snapshot()
 
+  readTurnProgress = this.clientDelivery.readTurnProgress
+  readCurrentApproval = this.clientDelivery.readCurrentApproval
+
   /** Whether the chat's own agent is working (a running turn or a send it owes); a closed chat
    *  is opened to read it. */
   isWorking = async (sessionId: string): Promise<boolean> => {
     await this.lifetime.conversation(sessionId)
-    return (
-      hostStructuredAgentSessionCurrentWork(
-        { store: this.deps.store, sessions: this.sessions },
-        sessionId
-      )?.working() ?? false
-    )
+    return this.currentWork(sessionId)?.working() ?? false
   }
 
   /** The `visual` items an agent shows with `quirky view`; a closed chat is opened to write them. */

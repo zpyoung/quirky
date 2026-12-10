@@ -20,7 +20,8 @@ const appStore = vi.hoisted(() => ({
 vi.mock('@/store', () => ({ useAppStore: { getState: appStore.getState } }))
 // Why: the recovery portals read a pairing-refusal hook this pane-binding test doesn't exercise.
 vi.mock('./use-managed-pairing-refused', () => ({
-  useManagedPairingRefusedEnvironmentId: () => null
+  useManagedPairingRefusedEnvironmentId: () => null,
+  useManagedServerReplaced: () => false
 }))
 
 let composedStore = false
@@ -86,6 +87,8 @@ describe('remote runtime pane binding ownership', () => {
         await import('@/store/slices/store-test-helpers')
       const { installPanePtyVisibilityBind } =
         await import('./pty-connection/pane-pty-visibility-bind')
+      const { bindReplacedProcessInputModes } =
+        await import('./pty-connection/replaced-process-input-modes')
       const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
       const store = createTestStore()
       const old = 'remote:env-1@@saved-predecessor'
@@ -163,9 +166,11 @@ describe('remote runtime pane binding ownership', () => {
         registerSideEffectFactConsumerForPty: vi.fn(),
         syncHiddenRendererPtyDelivery: vi.fn(),
         syncPanePtyLayoutBinding: vi.fn(),
+        writeInputModeGround: vi.fn(),
         agentCompletionCoordinator: { startProcessTracking: vi.fn() }
       } as unknown as ConnectPanePtySession
       installPanePtyVisibilityBind(session)
+      bindReplacedProcessInputModes(session)
       const onError = vi.fn()
       try {
         transport.attach({ existingPtyId: old, callbacks: { onError } })
@@ -321,6 +326,11 @@ describe('remote runtime pane binding ownership', () => {
           expect(await connecting).toBeUndefined()
           await vi.advanceTimersByTimeAsync(REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS + 1)
           vi.doMock('react-dom', () => ({ createPortal: (element: unknown) => element }))
+          // the portal component is called as a plain function here, outside a render
+          vi.doMock('react', async (importOriginal) => ({
+            ...(await importOriginal<object>()),
+            useCallback: (callback: unknown) => callback
+          }))
           vi.doMock('./use-wsl-host-unavailable-reason', () => ({
             useWslHostUnavailableReason: () => null
           }))

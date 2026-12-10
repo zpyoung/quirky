@@ -26,6 +26,27 @@ describe('terminal clipboard paste', () => {
     )
   })
 
+  it('reports a delivered local image path, but not a rejected or remote one', async () => {
+    const onLocalImagePasted = vi.fn()
+    const base = {
+      readClipboardText: vi.fn().mockResolvedValue(''),
+      saveClipboardImageAsTempFile: vi.fn().mockResolvedValue('/tmp/quirky-paste-1.png'),
+      onLocalImagePasted
+    }
+
+    await pasteTerminalClipboard({ ...base, pasteText: vi.fn().mockResolvedValue(true) })
+    expect(onLocalImagePasted).toHaveBeenCalledExactlyOnceWith('/tmp/quirky-paste-1.png')
+
+    onLocalImagePasted.mockClear()
+    await pasteTerminalClipboard({ ...base, pasteText: vi.fn().mockResolvedValue(false) })
+    await pasteTerminalClipboard({
+      ...base,
+      runtimeEnvironmentId: 'env-1',
+      pasteText: vi.fn().mockResolvedValue(true)
+    })
+    expect(onLocalImagePasted).not.toHaveBeenCalled()
+  })
+
   it('forces generated image paste onto the native bracketed-paste path after Ctrl+C', async () => {
     const observedIgnoreBracketedPasteMode: boolean[] = []
     const terminal = {
@@ -387,5 +408,47 @@ describe('terminal clipboard paste', () => {
     expect(terminal.paste).toHaveBeenCalledWith('a69ce28e1d092e0c8825cd1a109ac36409962bc1')
     expect(observedIgnoreBracketedPasteMode).toEqual([true])
     expect(saveClipboardImageAsTempFile).not.toHaveBeenCalled()
+  })
+
+  it('pastes Finder-copied files as paths instead of their name labels', async () => {
+    const pasteText = vi.fn()
+    const pasteFiles = vi.fn().mockResolvedValue(undefined)
+
+    const result = await pasteTerminalClipboard({
+      readClipboardText: vi.fn().mockResolvedValue('a b.png\nnotes.txt'),
+      saveClipboardImageAsTempFile: vi.fn(),
+      copiedFiles: {
+        readPaths: vi.fn().mockResolvedValue(['/Users/me/a b.png', '/Users/me/notes.txt']),
+        hasImage: vi.fn().mockResolvedValue(true),
+        paste: pasteFiles
+      },
+      pasteText
+    })
+
+    expect(result).toEqual({ status: 'pasted', kind: 'file-paths' })
+    expect(pasteFiles).toHaveBeenCalledWith(['/Users/me/a b.png', '/Users/me/notes.txt'])
+    expect(pasteText).not.toHaveBeenCalled()
+  })
+
+  it('keeps the image path for an unlabelled file copied beside its picture', async () => {
+    const pasteText = vi.fn()
+    const pasteFiles = vi.fn()
+
+    await pasteTerminalClipboard({
+      readClipboardText: vi.fn().mockResolvedValue(''),
+      saveClipboardImageAsTempFile: vi.fn().mockResolvedValue('/tmp/quirky-paste-1-id.png'),
+      copiedFiles: {
+        readPaths: vi.fn().mockResolvedValue(['/Users/me/Desktop/Screenshot.png']),
+        hasImage: vi.fn().mockResolvedValue(true),
+        paste: pasteFiles
+      },
+      pasteText
+    })
+
+    expect(pasteFiles).not.toHaveBeenCalled()
+    expect(pasteText).toHaveBeenCalledWith('/tmp/quirky-paste-1-id.png', {
+      forceBracketedPaste: true,
+      recoverImagePasteWebglAtlas: true
+    })
   })
 })

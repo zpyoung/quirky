@@ -147,6 +147,8 @@ export function cancelStructuredAgentSessionTurn(
     scope?: 'background-tasks'
     taskId?: string
     prompt?: { itemId: string; expectedRevision: number }
+    /** Host-local: a coordinator stops only a still-current turn with no pending provider prompt. */
+    admitInterrupt?: () => boolean
   }
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {

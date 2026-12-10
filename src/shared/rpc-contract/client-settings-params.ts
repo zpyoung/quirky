@@ -10,9 +10,11 @@ import {
 import { MACHINE_NAME_MAX_LENGTH } from '../machine-name'
 import { normalizePRBotAuthorOverrides } from '../pr-bot-author-overrides'
 import { WorktreeVisibilityDefaultsUpdate } from './worktree-visibility-defaults-params'
+import { WorkspaceCleanupRulesParam } from './workspace-cleanup-policy-params'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-chat-permission-mode'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
 import { tierCandidateInputSchema } from '../fork-workstreams/workstream-pipeline-schema'
+import { HostOwnedSettingsUpdateFields } from '../host-owned-settings'
 import { DEBATE_ROUNDS_MAX, DEBATE_ROUNDS_MIN } from '../consult/consult-limits'
 
 export const TaskProviderParam = z.custom<TaskProvider>(isTaskProvider, {
@@ -89,6 +91,7 @@ export const GitHubProjectSettings = z
 
 export const SettingsUpdate = z
   .object({
+    ...HostOwnedSettingsUpdateFields,
     machineName: z.string().trim().max(MACHINE_NAME_MAX_LENGTH).optional(),
     worktreeVisibilityDefaults: WorktreeVisibilityDefaultsUpdate.optional(),
     defaultTuiAgent: z
@@ -129,6 +132,8 @@ export const SettingsUpdate = z
       .transform((value) => normalizePRBotAuthorOverrides(value))
       .optional(),
     nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+    workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),
+    deleteAgentTranscriptsWithWorkspace: z.boolean().optional(),
     nativeChatUnsharedSkills: z
       .array(z.string().trim().min(1))
       .transform((paths) => [...new Set(paths)].slice(0, 2000))

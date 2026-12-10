@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { registerBrowserClientPageCookieJars } from './browser-client-page-cookie-jars'
 
 const {
   bindingStore,
@@ -6,6 +7,7 @@ const {
   getProfileMock,
   getRouteIdentityMock,
   importCookiesFromBrowserMock,
+  importCookiesFromFileMock,
   requireRouteBrowserProfileMock,
   recordClientRouteImportSourceMock,
   selectBrowserProfileMock
@@ -21,6 +23,7 @@ const {
   getProfileMock: vi.fn(),
   getRouteIdentityMock: vi.fn(),
   importCookiesFromBrowserMock: vi.fn(),
+  importCookiesFromFileMock: vi.fn(),
   requireRouteBrowserProfileMock: vi.fn(),
   recordClientRouteImportSourceMock: vi.fn(),
   selectBrowserProfileMock: vi.fn()
@@ -29,6 +32,7 @@ const {
 vi.mock('./browser-cookie-import', () => ({
   detectInstalledBrowsers: detectInstalledBrowsersMock,
   importCookiesFromBrowser: importCookiesFromBrowserMock,
+  importCookiesFromFile: importCookiesFromFileMock,
   selectBrowserProfile: selectBrowserProfileMock
 }))
 vi.mock('./browser-route-partition-binding-runtime', () => ({
@@ -47,7 +51,7 @@ vi.mock('./paired-runtime-browser-client-host-runtime', () => ({
   getPairedRuntimeBrowserClientRouteIdentity: getRouteIdentityMock
 }))
 
-const { importCookiesIntoClientRoutePartition } =
+const { importCookieFileIntoClientRoutePartition, importCookiesIntoClientRoutePartition } =
   await import('./browser-client-route-cookie-import')
 
 const routeIdentity = {
@@ -86,6 +90,7 @@ beforeEach(() => {
   getProfileMock.mockReturnValue({ id: 'default', partition: 'persist:legacy-server-profile' })
   detectInstalledBrowsersMock.mockReturnValue([chrome])
   importCookiesFromBrowserMock.mockResolvedValue({ ok: true, summary: { importedCookies: 4 } })
+  importCookiesFromFileMock.mockResolvedValue({ ok: true, summary: { importedCookies: 2 } })
 })
 
 describe('importCookiesIntoClientRoutePartition', () => {
@@ -104,7 +109,7 @@ describe('importCookiesIntoClientRoutePartition', () => {
       expect.stringMatching(/^[a-f0-9]{64}$/)
     )
     expect(recordClientRouteImportSourceMock).toHaveBeenCalledWith({
-      environmentId: 'env-a',
+      route: 'env-a',
       profileId: 'default',
       source: {
         browserFamily: 'chrome',
@@ -205,5 +210,80 @@ describe('importCookiesIntoClientRoutePartition', () => {
       ok: false,
       reason: 'Session profile not found.'
     })
+  })
+
+  it('validates a server profile by its metadata when no local profile shares its id', async () => {
+    getProfileMock.mockReturnValue(null)
+    const result = await importCookiesIntoClientRoutePartition({
+      ...request,
+      browserProfileId: 'server-isolated-1',
+      profile: { id: 'server-isolated-1', label: 'Work', scope: 'isolated' }
+    })
+
+    expect(result).toMatchObject({ ok: true, profileId: 'server-isolated-1' })
+    expect(requireRouteBrowserProfileMock).not.toHaveBeenCalled()
+    expect(recordClientRouteImportSourceMock).toHaveBeenCalledWith(
+      expect.objectContaining({ profileId: 'server-isolated-1' })
+    )
+  })
+
+  it('imports into a This-device page’s own jar and refuses to fall back when disconnected', async () => {
+    const release = registerBrowserClientPageCookieJars('env-a', (pageId) =>
+      pageId === 'page-ssh'
+        ? { partition: 'persist:page-own-jar', browserProfileId: 'server-profile-1' }
+        : null
+    )
+    try {
+      const result = await importCookiesIntoClientRoutePartition({
+        ...request,
+        browserProfileId: 'server-profile-1',
+        browserPageId: 'page-ssh'
+      })
+
+      expect(result).toMatchObject({ ok: true, profileId: 'server-profile-1' })
+      expect(importCookiesFromBrowserMock.mock.calls[0]?.[1]).toBe('persist:page-own-jar')
+      // Page's jar differs from the profile's own server-route jar, so no profile badge is recorded.
+      expect(recordClientRouteImportSourceMock).not.toHaveBeenCalled()
+
+      getRouteIdentityMock.mockReturnValue(null)
+      expect(
+        await importCookiesIntoClientRoutePartition({
+          ...request,
+          browserProfileId: 'server-profile-1',
+          browserPageId: 'page-ssh'
+        })
+      ).toEqual({
+        ok: false,
+        reason: 'The connection to this server ended during the import. Reconnect and try again.'
+      })
+    } finally {
+      release()
+    }
+  })
+})
+
+describe('importCookieFileIntoClientRoutePartition', () => {
+  const target = { environmentId: 'env-a', browserProfileId: 'default' }
+
+  it('opens no picker when the desktop hosts no pages for the server', async () => {
+    getRouteIdentityMock.mockReturnValue(null)
+    const pickFile = vi.fn()
+
+    expect(await importCookieFileIntoClientRoutePartition(target, pickFile)).toBeNull()
+    expect(pickFile).not.toHaveBeenCalled()
+  })
+
+  it('imports the picked file into the route partition a browser import uses', async () => {
+    await importCookiesIntoClientRoutePartition(request)
+    const routePartition = importCookiesFromBrowserMock.mock.calls[0]?.[1]
+
+    const result = await importCookieFileIntoClientRoutePartition(target, async () => '/tmp/c.json')
+
+    expect(result).toMatchObject({ ok: true, profileId: 'default' })
+    expect(importCookiesFromFileMock).toHaveBeenCalledWith('/tmp/c.json', routePartition)
+    expect(routePartition).not.toBe('persist:legacy-server-profile')
+    expect(recordClientRouteImportSourceMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ source: expect.objectContaining({ browserFamily: 'manual' }) })
+    )
   })
 })

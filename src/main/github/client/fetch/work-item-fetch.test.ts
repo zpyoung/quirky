@@ -44,7 +44,8 @@ describe('fetchPullRequestWorkItem', () => {
           head: { ref: 'feature/b', sha: 'b'.repeat(40) },
           stack: { number: 7, position: 2, size: 2, base: { ref: 'main', sha: 'c'.repeat(40) } }
         }
-        return { stdout: JSON.stringify(body) }
+        // REST PR reads revalidate with `gh api --include`, so the reply carries HTTP headers.
+        return { stdout: `HTTP/2.0 200 OK\n\n${JSON.stringify(body)}` }
       }
       const branch = args.find((arg) => arg.startsWith('branch='))?.slice('branch='.length) ?? ''
       return {

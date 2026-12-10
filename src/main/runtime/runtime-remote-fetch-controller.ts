@@ -19,6 +19,16 @@ export type RemoteTrackingBase = {
   base: string
 }
 
+export function staleRemoteTrackingBaseWarning(
+  result: RemoteFetchResult,
+  base: RemoteTrackingBase,
+  checkoutExistingBranch: boolean
+): string | undefined {
+  return !result.ok && !checkoutExistingBranch && base.branch !== 'HEAD'
+    ? `Could not fetch the latest ${base.base}, so this workspace started from the copy fetched earlier and may be missing recent remote changes.`
+    : undefined
+}
+
 type GitOptions = LocalGitExecOptions
 
 // Why: reuse recent fetches across create and drift probes without hiding remote changes for long.
@@ -237,6 +247,7 @@ export class RuntimeRemoteFetchController {
         ...GIT_FETCH_SKIP_AUTO_MAINTENANCE_CONFIG_ARGS,
         'fetch',
         '--no-tags',
+        '--no-recurse-submodules',
         base.remote,
         `+refs/heads/${base.branch}:${base.ref}`
       ],

@@ -17,10 +17,12 @@ import { checksPanelAsyncResultKey } from '../checks-panel-async-result-key'
 import { isMutablePRConversationComment } from './comment-controls'
 import type { GitHubReactionContent, PRComment } from '../../../../../shared/github/comment-types'
 import { translate } from '@/i18n/i18n'
+import { gitHubSlugApiForWorkspace, type GitHubSlugApi } from '@/runtime/github-slug-owner-api'
 
 type ChecksPanelCommentMutationsInput = Pick<
   ChecksPanelControllerState,
   | 'addPRConversationComment'
+  | 'activeWorktree'
   | 'addPRReviewCommentReply'
   | 'branch'
   | 'commentsRef'
@@ -35,6 +37,7 @@ type ChecksPanelCommentMutationsInput = Pick<
 
 export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutationsInput) {
   const {
+    activeWorktree,
     addPRConversationComment,
     addPRReviewCommentReply,
     branch,
@@ -90,16 +93,34 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
 
   const handleEditComment = useCallback(
     async (comment: PRComment, body: string): Promise<boolean> => {
-      if (!pr?.prRepo || !isMutablePRConversationComment(comment)) {
+      if (!repo || !pr?.prRepo || !isMutablePRConversationComment(comment)) {
         return false
       }
-      const result = await window.api.gh.updateIssueCommentBySlug({
-        owner: pr.prRepo.owner,
-        repo: pr.prRepo.repo,
-        host: githubProjectHost(pr.prRepo.host),
-        commentId: comment.id,
-        body
-      })
+      const requestKey = checksPanelAsyncResultKey(
+        prCacheKey,
+        branch,
+        prNumber,
+        pr.prRepo,
+        pr.headSha
+      )
+      let result: Awaited<ReturnType<GitHubSlugApi['updateIssueCommentBySlug']>>
+      try {
+        result = await gitHubSlugApiForWorkspace(repo, activeWorktree).updateIssueCommentBySlug({
+          owner: pr.prRepo.owner,
+          repo: pr.prRepo.repo,
+          host: githubProjectHost(pr.prRepo.host),
+          commentId: comment.id,
+          body
+        })
+      } catch (error) {
+        if (isCurrentAsyncResult(requestKey)) {
+          toast.error(error instanceof Error ? error.message : String(error))
+        }
+        return false
+      }
+      if (!isCurrentAsyncResult(requestKey)) {
+        return result.ok
+      }
       if (!result.ok) {
         toast.error(result.error.message)
         return false
@@ -109,14 +130,21 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
       )
       return true
     },
-    [pr?.prRepo, setComments]
+    [activeWorktree, branch, isCurrentAsyncResult, pr, prCacheKey, prNumber, repo, setComments]
   )
 
   const handleDeleteComment = useCallback(
     async (comment: PRComment): Promise<void> => {
-      if (!pr?.prRepo || !isMutablePRConversationComment(comment)) {
+      if (!repo || !pr?.prRepo || !isMutablePRConversationComment(comment)) {
         return
       }
+      const requestKey = checksPanelAsyncResultKey(
+        prCacheKey,
+        branch,
+        prNumber,
+        pr.prRepo,
+        pr.headSha
+      )
       const confirmed = await confirm({
         title: translate('auto.components.right.sidebar.ChecksPanel.ea9b649ce3', 'Delete comment?'),
         description: translate(
@@ -129,19 +157,41 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
       if (!confirmed) {
         return
       }
-      const result = await window.api.gh.deleteIssueCommentBySlug({
-        owner: pr.prRepo.owner,
-        repo: pr.prRepo.repo,
-        host: githubProjectHost(pr.prRepo.host),
-        commentId: comment.id
-      })
+      let result: Awaited<ReturnType<GitHubSlugApi['deleteIssueCommentBySlug']>>
+      try {
+        result = await gitHubSlugApiForWorkspace(repo, activeWorktree).deleteIssueCommentBySlug({
+          owner: pr.prRepo.owner,
+          repo: pr.prRepo.repo,
+          host: githubProjectHost(pr.prRepo.host),
+          commentId: comment.id
+        })
+      } catch (error) {
+        if (isCurrentAsyncResult(requestKey)) {
+          toast.error(error instanceof Error ? error.message : String(error))
+        }
+        return
+      }
+      // A result that lands after the panel moved on must not touch the new list.
+      if (!isCurrentAsyncResult(requestKey)) {
+        return
+      }
       if (!result.ok) {
         toast.error(result.error.message)
         return
       }
       setComments((prev) => prev.filter((entry) => entry.id !== comment.id))
     },
-    [pr?.prRepo, confirm, setComments]
+    [
+      activeWorktree,
+      branch,
+      confirm,
+      isCurrentAsyncResult,
+      pr,
+      prCacheKey,
+      prNumber,
+      repo,
+      setComments
+    ]
   )
 
   const handleSetReaction = useCallback(

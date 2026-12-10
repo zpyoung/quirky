@@ -9,6 +9,7 @@ function queuedStartups() {
 }
 const mockSetActiveTabType = vi.fn()
 const mockSetTabBarOrder = vi.fn()
+const mockSetTabCustomTitle = vi.fn()
 const runtimeMocks = vi.hoisted(() => ({
   createWebRuntimeSessionTerminal: vi.fn(),
   runtimeEnvironmentIdWithLegacyFallbackUnlessTwin: vi.fn<() => string | null>(() => null),
@@ -21,6 +22,7 @@ const mockState = {
   closeEmptyGroup: mockCloseEmptyGroup,
   setActiveTabType: mockSetActiveTabType,
   setTabBarOrder: mockSetTabBarOrder,
+  setTabCustomTitle: mockSetTabCustomTitle,
   tabsByWorktree: {} as Record<string, { id: string }[]>,
   openFiles: [] as { id: string; worktreeId: string }[],
   browserTabsByWorktree: {} as Record<string, { id: string }[]>,
@@ -43,6 +45,7 @@ vi.mock('@/components/tab-bar/reconcile-order', () => ({
 }))
 
 vi.mock('@/lib/worktree-runtime-owner', () => ({
+  getExecutionHostIdForWorktree: () => 'local',
   runtimeEnvironmentIdWithLegacyFallbackUnlessTwin:
     runtimeMocks.runtimeEnvironmentIdWithLegacyFallbackUnlessTwin
 }))
@@ -55,10 +58,21 @@ vi.mock('@/runtime/web-runtime-session-environment', () => ({
 }))
 
 import { launchAiVaultSessionInNewTab } from './launch-ai-vault-session'
+import {
+  resetTerminalSessionNamesForTest,
+  saveTerminalSessionName,
+  terminalSessionNameKey
+} from './terminal-session-names'
 
 describe('launchAiVaultSessionInNewTab', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    const memory = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => memory.set(key, value)
+    })
+    resetTerminalSessionNamesForTest()
     runtimeMocks.runtimeEnvironmentIdWithLegacyFallbackUnlessTwin.mockReturnValue(null)
     runtimeMocks.isWebRuntimeSessionActive.mockReturnValue(false)
     runtimeMocks.createWebRuntimeSessionTerminal.mockResolvedValue({ status: 'created' })
@@ -97,6 +111,21 @@ describe('launchAiVaultSessionInNewTab', () => {
     expect(mockSetActiveTabType).toHaveBeenCalledExactlyOnceWith('terminal', 'wt-1')
     expect(mockSetTabBarOrder).toHaveBeenCalledWith('wt-1', ['tab-1'])
     expect(result).toEqual({ tabId: 'tab-1' })
+  })
+
+  it('names the resumed tab with the name its session last had', () => {
+    saveTerminalSessionName(terminalSessionNameKey('local', 'claude', 'session-1'), 'Fix login')
+
+    launchAiVaultSessionInNewTab({
+      agent: 'claude',
+      worktreeId: 'wt-1',
+      command: 'claude --resume session-1',
+      providerSession: { key: 'session_id', id: 'session-1' }
+    })
+
+    expect(mockSetTabCustomTitle).toHaveBeenCalledWith('tab-1', 'Fix login', {
+      recordInteraction: false
+    })
   })
 
   it('queues configured resume startup details for agent history resumes', () => {

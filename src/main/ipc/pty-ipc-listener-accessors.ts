@@ -1,6 +1,7 @@
 import { onMock } from './pty-ipc-mock-registry'
+import type { HiddenRendererPtyClaim } from './pty/delivery/hidden-transition'
 
-type IpcHandlerMap = Map<string, (_event: unknown, args: unknown) => unknown>
+type IpcHandlerMap = Map<string, (_event: unknown, ...args: unknown[]) => unknown>
 type MainWindowDouble = {
   webContents: { on: { mock: { calls: unknown[][] } }; send: { mock: { calls: unknown[][] } } }
 }
@@ -102,7 +103,7 @@ export function createPtyIpcListenerAccessors(ctx: {
 
   function getPtySetHiddenRendererPtyListener(): (
     event: unknown,
-    args: { id: string; hidden: boolean }
+    args: HiddenRendererPtyClaim
   ) => void {
     const hiddenCall = onMock.mock.calls.find(
       (call: unknown[]) => call[0] === 'pty:setHiddenRendererPty'
@@ -110,7 +111,8 @@ export function createPtyIpcListenerAccessors(ctx: {
     if (!hiddenCall) {
       throw new Error('missing pty:setHiddenRendererPty listener')
     }
-    return hiddenCall[1] as (event: unknown, args: { id: string; hidden: boolean }) => void
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this IPC channel registers a HiddenRendererPtyClaim listener.
+    return hiddenCall[1] as (event: unknown, args: HiddenRendererPtyClaim) => void
   }
 
   function getPtyHiddenOutputRestoreAppliedListener(): (

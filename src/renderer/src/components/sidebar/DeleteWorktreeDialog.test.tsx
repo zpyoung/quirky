@@ -155,13 +155,6 @@ function buttonText(props: Record<string, unknown>): string {
   return renderToStaticMarkup(<>{props.children as ReactNode}</>)
 }
 
-function clickCancel(): void {
-  const onClick = mocks.buttonProps.find((props) => props.variant === 'outline')?.onClick
-  if (typeof onClick === 'function') {
-    onClick()
-  }
-}
-
 function visibleMarkupText(markup: string): string {
   return markup.replace(/<[^>]*>/g, '')
 }
@@ -467,11 +460,16 @@ describe('DeleteWorktreeDialog lineage copy', () => {
 
     const { default: DeleteWorktreeDialog } = await import('./DeleteWorktreeDialog')
     const markup = renderToStaticMarkup(<DeleteWorktreeDialog />)
-    clickCancel()
+    const onCancel = mocks.buttonProps.find((props) => buttonText(props) === 'Cancel')?.onClick
+    if (typeof onCancel !== 'function') {
+      throw new Error('Missing Cancel action')
+    }
+    onCancel()
 
     expect(markup).toContain('Operation not permitted')
     expect(mocks.state.clearWorktreeDeleteState).toHaveBeenCalledWith(failed.id, undefined)
     expect(mocks.state.clearWorktreeDeleteState).toHaveBeenCalledWith(dirty.id, undefined)
+    expect(mocks.state.closeModal).toHaveBeenCalledOnce()
   })
 
   it('notifies the dialog caller after a toast force delete succeeds', async () => {

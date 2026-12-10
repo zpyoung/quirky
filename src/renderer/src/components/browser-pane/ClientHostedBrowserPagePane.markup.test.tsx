@@ -238,7 +238,7 @@ describe('client-hosted screenshot markup', () => {
       if (action === 'loss') {
         // Guest loss clears the ref and detaches it; stale element styles aren't the UI contract.
         expect(drawButton().disabled).toBe(true)
-        expect(screen.getByText('Client-hosted browser unavailable')).toBeTruthy()
+        expect(screen.getByText('This tab runs on your server')).toBeTruthy()
         expect(mocks.attach.mock.results[0].value.detach).toHaveBeenCalled()
       } else {
         expect(pane.webview.style.display).toBe('flex')

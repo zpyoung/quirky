@@ -17,6 +17,7 @@ import type { PtyTransport, PtyTransportRecoveryState } from './pty-transport-ty
 import type { ReplayingPanesRef } from './replay-guard'
 import type { TerminalLinkActionRequester } from './terminal-link-action-request'
 import type { TerminalLinkRoutingPreferenceRequester } from './terminal-url-link-hit-testing'
+import type { DetachTerminalPaneToNewTab } from './terminal-pane-tab-detach'
 import type { SessionRestoredBannerReason } from './session-restored-banner-pane-state'
 
 export type TerminalPaneStartup = Exclude<PtyPaneStartup, null>
@@ -31,8 +32,7 @@ export type UseTerminalPaneLifecycleDeps = {
   worktreeId: string
   cwd?: string
   startup?: TerminalPaneStartup | null
-  /** Split pane runs the repo's issue-automation command with the issue number interpolated. */
-  issueCommandSplit?: TerminalPaneIssueCommandSplit | null
+  consumeTabIssueCommandSplit: (tabId: string) => TerminalPaneIssueCommandSplit | null
   isActive: boolean
   isVisible: boolean
   systemPrefersDark: boolean
@@ -44,13 +44,14 @@ export type UseTerminalPaneLifecycleDeps = {
   effectiveMacOptionAsAlt: EffectiveMacOptionAsAlt
   effectiveMacOptionAsAltRef: React.RefObject<EffectiveMacOptionAsAlt>
   initialLayoutRef: React.RefObject<TerminalLayoutSnapshot>
+  failedScrollbackRefs: React.RefObject<ReadonlySet<string> | undefined>
+  forgetPaneScrollback: (leafId: string) => void
   managerRef: React.RefObject<PaneManager | null>
   getTabWideAgentHintLeafId: () => string | null
   containerRef: React.RefObject<HTMLDivElement | null>
   expandedStyleSnapshotRef: React.MutableRefObject<
     Map<HTMLElement, { display: string; flex: string }>
   >
-  paneFontSizesRef: React.RefObject<Map<number, number>>
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   /** Per-pane live cwd (from the OSC 7 handler). */
   paneCwdRef: React.RefObject<PaneCwdMap>
@@ -112,4 +113,5 @@ export type UseTerminalPaneLifecycleDeps = {
   setPaneLayoutRevision: React.Dispatch<React.SetStateAction<number>>
   resolveExternalPaneDropTarget?: PaneExternalDropResolver
   onExternalPaneDrop?: PaneExternalDropHandler
+  detachPaneToNewTab?: DetachTerminalPaneToNewTab
 }

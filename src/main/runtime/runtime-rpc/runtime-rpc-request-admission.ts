@@ -1,13 +1,25 @@
 import type { RuntimeMetadata } from '../../../shared/runtime-bootstrap'
 import { writeRuntimeMetadata } from '../runtime-metadata'
 import type { UnixSocketMessageContext } from '../rpc/unix-socket-transport'
-import type { RpcRequest, RpcResponse } from '../rpc/core'
+import type { PairingOffersRpcContext, RpcRequest, RpcResponse } from '../rpc/core'
 import { errorResponse, successResponse } from '../rpc/errors'
 import { publicSpecForMethod } from '../../../shared/public-rpc/public-methods'
 import { RuntimeRpcBinaryRouting } from './runtime-rpc-binary-routing'
 import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rpc-long-poll'
 import { mayAwaitApproval } from '../rpc/public-contract-gate'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../rpc/rpc-caller-scope'
+
+// Why: a caller abort must not interrupt a saved Linear key or workspace mid-write; issue writes keep
+// the signal and report linear_write_unconfirmed when they can't confirm.
+const LINEAR_SETTINGS_METHODS = new Set([
+  'linear.connect',
+  'linear.disconnect',
+  'linear.selectWorkspace'
+])
+
+export function forwardsLinearCallerAbort(method: string): boolean {
+  return method.startsWith('linear.') && !LINEAR_SETTINGS_METHODS.has(method)
+}
 
 // Why: layout.subscribe is an internal method, yet `quirky layout get` reads its stream over the local socket.
 const LOCAL_SOCKET_STREAMING_METHODS: ReadonlySet<string> = new Set(['layout.subscribe'])
@@ -57,7 +69,8 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       if (beginStream) {
         await this.dispatcher.dispatchStreaming(request, beginStream(), {
           signal: context?.signal,
-          callerScope
+          callerScope,
+          pairingOffers: callerScope.kind === 'owner' ? this.ownerPairingOffers() : undefined
         })
         // Why: the transport drops this reply, since the stream already wrote its own frames and end marker.
         return successResponse(
@@ -68,17 +81,20 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       }
       return await this.dispatcher.dispatch(request, {
         signal:
-          longPoll ||
-          awaitsApproval ||
-          request.method === 'linear.commentEdit' ||
-          request.method === 'linear.commentDelete'
+          longPoll || awaitsApproval || forwardsLinearCallerAbort(request.method)
             ? context?.signal
             : undefined,
-        callerScope
+        callerScope,
+        pairingOffers: callerScope.kind === 'owner' ? this.ownerPairingOffers() : undefined
       })
     } finally {
       this.releaseLongPoll(longPoll)
     }
+  }
+
+  // Why: pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.
+  protected ownerPairingOffers(): PairingOffersRpcContext | undefined {
+    return undefined
   }
 
   // Why: one fence for both transports — the total cap protects short RPCs, the ask

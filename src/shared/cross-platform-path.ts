@@ -6,6 +6,22 @@ export function isWindowsAbsolutePathLike(value: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(value) || value.startsWith('\\\\') || value.startsWith('//')
 }
 
+/** macOS spells one folder `/tmp/x` and `/private/tmp/x`; comparison keys use the short form. */
+export function foldDarwinPrivateTmp(
+  normalizedPosixPath: string,
+  platform: NodeJS.Platform
+): string {
+  if (platform !== 'darwin') {
+    return normalizedPosixPath
+  }
+  if (normalizedPosixPath === '/private/tmp') {
+    return '/tmp'
+  }
+  return normalizedPosixPath.startsWith('/private/tmp/')
+    ? normalizedPosixPath.slice('/private'.length)
+    : normalizedPosixPath
+}
+
 /**
  * Whether names under `rootPath` compare case-insensitively.
  *
@@ -148,14 +164,20 @@ export function isRuntimePathAbsolute(
   return value.startsWith('/')
 }
 
-export function resolveRuntimePath(basePath: string, targetPath: string): string {
-  const pathFlavor =
-    isWindowsPathFlavor(basePath) || isWindowsPathFlavor(targetPath) ? 'windows' : 'posix'
+export function resolveRuntimePath(
+  basePath: string,
+  targetPath: string,
+  pathFlavor: 'posix' | 'windows' = isWindowsPathFlavor(basePath) || isWindowsPathFlavor(targetPath)
+    ? 'windows'
+    : 'posix'
+): string {
   if (isRuntimePathAbsolute(targetPath, pathFlavor)) {
     return normalizeRuntimePathDots(targetPath, pathFlavor)
   }
+  const normalizedBase =
+    pathFlavor === 'windows' ? normalizeRuntimePathSeparators(basePath) : basePath
   return normalizeRuntimePathDots(
-    `${trimRuntimePathTrailingSlash(normalizeRuntimePathSeparators(basePath))}/${targetPath}`,
+    `${trimRuntimePathTrailingSlash(normalizedBase)}/${targetPath}`,
     pathFlavor
   )
 }
@@ -275,7 +297,7 @@ function isWindowsPathFlavor(value: string): boolean {
 }
 
 function normalizeRuntimePathDots(value: string, pathFlavor: 'posix' | 'windows'): string {
-  const normalized = normalizeRuntimePathSeparators(value)
+  const normalized = pathFlavor === 'windows' ? normalizeRuntimePathSeparators(value) : value
   const { root, rest } = splitRuntimePathRoot(normalized, pathFlavor)
   const segments: string[] = []
   for (const segment of rest.split('/')) {

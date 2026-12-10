@@ -5,6 +5,9 @@ import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { Repo } from '../../../shared/repo-types'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import { isScanIdentityStamp } from './worktree-meta-write-normalization'
+import { hasWorktreeMigrationDestination } from '../tracking-repos/worktree-identity-migration'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../worktree-removal-repo-owner'
 import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../../shared/workspace-scope'
@@ -255,6 +258,33 @@ export class MetadataLineageOperations {
     delete state.worktreeLineageById[target.id]
     delete state.workspaceLineageByChildKey[worktreeWorkspaceKey(target.id)]
     scheduleSave(this[metadataLineageOperationsContext].scheduling)
+  }
+
+  adoptWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string): boolean {
+    const state = this[metadataLineageOperationsContext].runtime.state
+    const alias = composeWorktreeHostIdentity(target.hostId, newWorktreeId)
+    const keys = state.worktreeIdentityAliases?.[alias] ?? []
+    const destination = state.worktreeMeta[newWorktreeId]
+    if (
+      target.id === newWorktreeId ||
+      !ownsRawIdBucket(state, target) ||
+      !ownsRawIdBucket(state, { ...target, id: newWorktreeId }) ||
+      (destination && !isScanIdentityStamp(destination)) ||
+      keys.some((key) => {
+        const meta = state.worktreeMetaByIdentity?.[key]
+        return (meta && !isScanIdentityStamp(meta)) || state.worktreePortBlocks?.[key] !== undefined
+      }) ||
+      hasWorktreeMigrationDestination(state, newWorktreeId)
+    ) {
+      return false
+    }
+    delete state.worktreeMeta[newWorktreeId]
+    delete state.worktreeIdentityAliases?.[alias]
+    for (const key of keys) {
+      delete state.worktreeMetaByIdentity?.[key]
+    }
+    this.migrateWorktreeIdentity(target, newWorktreeId)
+    return true
   }
 
   migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string): void {

@@ -7,6 +7,7 @@ import { callOrchestrationMutation } from './mutation-request'
 import { isDevCliInvocation } from './runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from './terminal-identity'
 import { injectedSessionAddress } from '../../../shared/agent-session-caller-env'
+import { resolveCopiedRecipient } from '../../copied-tab-reference'
 
 export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration dispatch': async ({ flags, client, cwd, json }) => {
@@ -23,7 +24,7 @@ export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
     }>(client, flags, 'orchestration.dispatch', {
       task: getRequiredStringFlag(flags, 'task'),
       run: getOptionalStringFlag(flags, 'run'),
-      to,
+      to: to ? await resolveCopiedRecipient(client, to) : undefined,
       from,
       inject: flags.has('inject') ? true : undefined,
       dryRun,

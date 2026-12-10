@@ -182,8 +182,12 @@ describe('loaded deletion disclosure and existing hydration', () => {
     expect(screen.queryByText(/No files|clean|0 changes/)).not.toBeInTheDocument()
   })
 
-  it('exposes only the four existing visible lineage children, retaining conflict context', () => {
-    const descendants = Array.from({ length: 5 }, (_, index) => target(`child-${index}`))
+  it('lists every lineage child and exposes conflict details beyond the first four', () => {
+    const lastChild = target('last-child')
+    const descendants = [
+      ...Array.from({ length: 4 }, (_, index) => target(`child-${index}`)),
+      lastChild
+    ]
     const preview = getDeleteWorktreeDirtyChangePreview([
       {
         path: 'conflict.ts',
@@ -199,14 +203,13 @@ describe('loaded deletion disclosure and existing hydration', () => {
         dirtyChangeCountsByWorktreeId={
           new Map(descendants.map((child) => [getWorktreeHostIdentity(child), 1]))
         }
-        dirtyChangePreviewsByWorktreeId={
-          new Map(descendants.map((child) => [getWorktreeHostIdentity(child), preview]))
-        }
+        dirtyChangePreviewsByWorktreeId={new Map([[getWorktreeHostIdentity(lastChild), preview]])}
       />
     )
-    expect(screen.getAllByRole('button')).toHaveLength(4)
-    expect(screen.queryByText('child-4')).not.toBeInTheDocument()
-    fireEvent.click(screen.getAllByRole('button')[0])
+    for (const child of descendants) {
+      expect(screen.getByText(child.displayName)).toBeVisible()
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Show loaded paths/ }))
     expect(screen.getByText('Unresolved conflict')).toBeVisible()
     expect(screen.getByText('conflict.ts')).toBeVisible()
   })

@@ -44,6 +44,10 @@ export function buildSnapshotFrameMeta(options: SnapshotFrameOptions): Record<st
     ...(typeof options.seq === 'number' && options.terminalOwner
       ? { terminalOwner: options.terminalOwner }
       : {}),
+    // clients judge live-agent reattach modes by this image's own title, not a separately published one
+    ...(typeof options.seq === 'number' && options.lastTitle
+      ? { lastTitle: options.lastTitle }
+      : {}),
     // The terminalOwner conjunct is load-bearing, not redundant: no consumer
     // re-checks it, and an un-gated alternateScreen would flip the renderer's
     // mouse-reset selection on every alt-screen reattach of a live TUI.

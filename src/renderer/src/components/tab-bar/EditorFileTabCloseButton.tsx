@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { keepFocusPressProps } from '@/lib/focus-keeping-press'
 
 export function EditorFileTabCloseButton({
   fileIsDirty,
@@ -27,6 +28,7 @@ export function EditorFileTabCloseButton({
         'auto.components.tab.bar.EditorFileTabCloseButton.4655cf570e',
         'Close tab'
       )}
+      {...keepFocusPressProps}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()

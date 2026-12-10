@@ -1,3 +1,6 @@
+import { z } from 'zod'
+import { isTuiAgent } from '../../../../../../shared/tui-agent-config'
+import type { WorkerDispatchRow } from '../../../../orchestration/types'
 import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session-host-authority'
 import { checkAgentLaunchModelPreferences } from '../../../../../../shared/agent-launch-model-preferences'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../shared/protocol-version'
@@ -13,6 +16,39 @@ export type OrchestrationWorkerLaunchSelection = {
 export type OrchestrationWorkerLaunchReceipt = {
   requested: OrchestrationWorkerLaunchSelection
   effective: OrchestrationWorkerLaunchSelection | null
+}
+
+const RecordedLaunchSelection = z.object({
+  agent: z.string().nullable(),
+  model: z.string().nullable(),
+  effort: z.string().nullable()
+})
+const RecordedLaunch = z.object({
+  agent: z.string().nullable().optional(),
+  launch: z
+    .object({ effective: RecordedLaunchSelection.nullable(), requested: RecordedLaunchSelection })
+    .optional(),
+  mode: z.object({ effective: z.string().optional() }).optional()
+})
+
+export function recordedWorkerLaunch(
+  worker: Pick<WorkerDispatchRow, 'start_options'>
+): (OrchestrationWorkerLaunchSelection & { structured: boolean }) | undefined {
+  const parsed = RecordedLaunch.safeParse(JSON.parse(worker.start_options))
+  if (!parsed.success) {
+    return undefined
+  }
+  const selection = parsed.data.launch?.effective ?? parsed.data.launch?.requested
+  const agent = selection?.agent ?? parsed.data.agent
+  if (!isTuiAgent(agent)) {
+    return undefined
+  }
+  return {
+    agent,
+    model: selection?.model ?? null,
+    effort: selection?.effort ?? null,
+    structured: parsed.data.mode?.effective === 'structured'
+  }
 }
 
 export function createWorkerLaunchReceipt(args: {

@@ -6,6 +6,7 @@ import {
   focusExistingWindow as focusExistingWindowAction,
   setMainWindowOpener
 } from './startup/main-window-actions'
+import type { MainWindowOpenOptions } from './window/main-window-contracts'
 import { openMainWindow as openMainWindowController } from './startup/main-window-controller'
 import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
@@ -20,6 +21,7 @@ import {
   profileStateStartupFailureClass
 } from './persistence/profile-state/profile-state-startup-failure'
 import { recordDurableCrashBreadcrumb } from './crash-reporting/durable-crash-breadcrumb'
+import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime-e2ee-v2-host-latch'
 import {
   chooseProfileStateCopy,
   presentProfileStateStartupRecoveryDialog,
@@ -27,7 +29,7 @@ import {
 } from './persistence/profile-state/profile-state-startup-recovery-dialog'
 import { profileStateDesktopRecoveryArgs } from './startup/profile-state-recovery-preflight'
 
-function openMainWindow(options: { revealOnDidFinishLoad?: boolean } = {}): BrowserWindow {
+function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWindow {
   return openMainWindowController(options)
 }
 
@@ -100,6 +102,7 @@ const preflightReady = runMainProcessPreflight({
 
 // Why: when another process holds the lock we've already exited; skip file-writing side effects so this transient process never touches userData.
 if (preflightReady) {
+  configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))
   // Why: macOS delivers "Open With" as open-file, often before `ready`, and only to a handler
   // that claims the event. Unsupported paths stay unclaimed.
   app.on('open-file', (event, filePath) => {

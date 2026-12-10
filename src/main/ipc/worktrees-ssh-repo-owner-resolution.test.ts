@@ -211,6 +211,7 @@ describe('registerWorktreeHandlers', () => {
         repoId: 'repo-1',
         authoritative: true,
         source: 'git',
+        repoKind: 'git',
         catalogVersion: anyCatalogVersion,
         worktrees: []
       }

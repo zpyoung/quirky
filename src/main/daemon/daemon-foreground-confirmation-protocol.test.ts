@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS, PROTOCOL_VERSION } from './types'
+import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS } from './types'
 
-describe('foreground-confirmation daemon protocol', () => {
-  it('rejects daemons from before the fresh-confirmation RPC', () => {
-    expect(PROTOCOL_VERSION).toBe(50)
+describe('daemon protocol crossings', () => {
+  it('keeps released daemon generations attachable', () => {
+    expect(PREVIOUS_DAEMON_PROTOCOL_VERSIONS).toContain(51)
+    expect(PREVIOUS_DAEMON_PROTOCOL_VERSIONS).toContain(50)
     expect(PREVIOUS_DAEMON_PROTOCOL_VERSIONS).toContain(19)
     expect(PREVIOUS_DAEMON_PROTOCOL_VERSIONS).toContain(22)
     expect(PREVIOUS_DAEMON_PROTOCOL_VERSIONS).toContain(23)

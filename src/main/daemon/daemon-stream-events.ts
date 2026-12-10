@@ -2,6 +2,11 @@
 import type { TerminalGitHubPRLink } from '../../shared/terminal-github-pr-link-detector'
 import type { PtyIncarnationId } from '../../shared/pty-incarnation'
 import type { TerminalExitCause } from '../../shared/terminal-exit-cause'
+import type {
+  ProviderRelayAckWantedEvent,
+  ProviderRelayDataEvent,
+  ProviderRelayExitEvent
+} from './daemon-provider-relay-protocol'
 
 export type DataEvent = {
   type: 'event'
@@ -86,6 +91,14 @@ export type TransientFactEvent = {
   payload: DaemonTransientFact
 }
 
+/** The child may still run, but its PTY master no longer takes input; older mains ignore this. */
+export type InputClosedEvent = {
+  type: 'event'
+  event: 'inputClosed'
+  sessionId: string
+  payload: { incarnationId: PtyIncarnationId }
+}
+
 export type DaemonEvent =
   | DataEvent
   | ExitEvent
@@ -93,3 +106,7 @@ export type DaemonEvent =
   | SessionBackgroundMarkerEvent
   | DataGapEvent
   | TransientFactEvent
+  | InputClosedEvent
+  | ProviderRelayDataEvent
+  | ProviderRelayAckWantedEvent
+  | ProviderRelayExitEvent

@@ -420,7 +420,7 @@ describe('repos:add + repos:clone', () => {
         path: '/srv/quirky',
         kind: 'git'
       })
-    ).rejects.toThrow('SSH connection "conn-1" not found or not connected')
+    ).rejects.toThrow('No Quirky server is running on conn-1 yet.')
 
     expect(mockStore.addRepo).not.toHaveBeenCalled()
   })

@@ -6,7 +6,13 @@ import { translate } from '@/i18n/i18n'
 import { isWslUncPath } from '../../../../shared/wsl-paths'
 import type { PtyTransport } from './pty-transport-types'
 import { recordTerminalUserInputForLeaf } from './terminal-input-activity'
-import { reportTerminalDropUploadSkipsAndFailures } from './terminal-drop-upload-report'
+import {
+  reportTerminalDropUploadSkipsAndFailures,
+  reportUnpastedTerminalDropUploads
+} from './terminal-drop-upload-report'
+import { recordRecentTerminalImage } from './recent-terminal-images'
+import { useAppStore } from '@/store'
+import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-pane-tree'
 import {
   type captureTerminalDropTarget,
   getCurrentTerminalDropTransport
@@ -156,7 +162,7 @@ async function uploadRuntimeDropPaths(
         ? result.destPath.replace(/\//g, '\\')
         : result.destPath
     )
-    await pasteResolvedDropPaths({ ...args, paths: importedPaths, targetShell })
+    await pasteResolvedDropPaths({ ...args, paths: importedPaths, uploaded: true, targetShell })
     reportTerminalDropUploadSkipsAndFailures(
       results.filter((result) => result.status === 'skipped'),
       results.filter((result) => result.status === 'failed')
@@ -192,7 +198,8 @@ async function pasteLocalDropPaths(
   await pasteResolvedDropPaths({
     ...args,
     paths: args.localWslDrop ? args.dataPaths.map(toLocalWslDropPath) : args.dataPaths,
-    targetShell: args.targetShell
+    targetShell: args.targetShell,
+    previewPaths: args.localWslDrop ? [] : args.dataPaths
   })
 }
 
@@ -215,7 +222,12 @@ async function uploadRemoteDropPaths(
       expectedSshTargetId: args.expectedSshTargetId,
       expectedSshConnectionGeneration: args.expectedSshConnectionGeneration
     })
-    await pasteResolvedDropPaths({ ...args, paths: resolvedPaths, targetShell: args.targetShell })
+    await pasteResolvedDropPaths({
+      ...args,
+      paths: resolvedPaths,
+      uploaded: true,
+      targetShell: args.targetShell
+    })
     reportTerminalDropUploadSkipsAndFailures(skipped, failed)
   } catch (err) {
     toast.error(extractIpcErrorMessage(err, 'Failed to upload files.'))
@@ -225,18 +237,20 @@ async function uploadRemoteDropPaths(
 }
 
 async function pasteResolvedDropPaths(
-  args: NativeDropFlowArgs & { paths: string[]; targetShell: 'posix' | 'windows' }
+  args: NativeDropFlowArgs & {
+    paths: string[]
+    uploaded?: boolean
+    previewPaths?: readonly string[]
+    targetShell: 'posix' | 'windows'
+  }
 ): Promise<void> {
   args.assertCurrent?.()
-  // Why: pane may have unmounted during upload/resolution (tab closed,
-  // worktree switched). Re-check before writing so we do not call sendInput
-  // on a torn-down PTY.
-  const liveTransport = getCurrentTerminalDropTransport(
-    args.manager,
-    args.paneTransports,
-    args.dropTarget
-  )
-  if (!liveTransport) {
+  // Why: the pane may have unmounted during upload or resolution (tab closed, worktree
+  // switched); the writer re-checks the target before touching its PTY.
+  if (
+    !args.uploaded &&
+    !getCurrentTerminalDropTransport(args.manager, args.paneTransports, args.dropTarget)
+  ) {
     return
   }
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
@@ -246,8 +260,29 @@ async function pasteResolvedDropPaths(
     paths: args.paths,
     targetShell: args.targetShell
   })
-  showTerminalDropWriteFailure(writeResult.failureReason)
+  if (args.uploaded && writeResult.failureReason === 'target-stale') {
+    const layoutRoot = useAppStore.getState().terminalLayoutsByTabId[args.tabId]?.root ?? null
+    reportUnpastedTerminalDropUploads(
+      args.paths.slice(writeResult.pathsWritten),
+      layoutContainsLeafId(layoutRoot, args.pane.leafId)
+    )
+  } else {
+    showTerminalDropWriteFailure(writeResult.failureReason)
+  }
   if (writeResult.sentAnyPath) {
     recordTerminalUserInputForLeaf(args.tabId, args.pane.leafId)
+    if (
+      args.previewPaths &&
+      getCurrentTerminalDropTransport(args.manager, args.paneTransports, args.dropTarget)
+    ) {
+      const pane = args.manager
+        .getPanes()
+        .find((candidate) => candidate.leafId === args.pane.leafId)
+      if (pane) {
+        for (const path of args.previewPaths.slice(0, writeResult.pathsWritten)) {
+          recordRecentTerminalImage(pane.terminal, path)
+        }
+      }
+    }
   }
 }
