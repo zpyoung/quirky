@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { JournalHostDatabase } from './journal-host-database'
 import { replayJournal, type JournalLoad } from './journal-open'
 import { serializeJournalRow, type JournalRow } from './journal-row-schema'
+import { queueColumn, QUEUE_ROWS_FOR_SESSION } from './journal-queue-storage'
 import {
   iterateJournalEpochRows,
   publishJournalSessionEpoch,
@@ -167,4 +168,30 @@ export function deleteTestJournalRow(db: Database.Database, sessionId: string, s
     liveEpoch(db, sessionId),
     seq
   )
+}
+
+export function patchTestQueueCard(
+  db: Database.Database,
+  sessionId: string,
+  messageId: string,
+  patch: Record<string, string | number | null>
+): void {
+  db.prepare(
+    `UPDATE journal_rows SET row_json = json_set(row_json, '$.card', json_patch(json_extract(row_json, '$.card'), json(?)))
+     WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${queueColumn('message_id')} = ?`
+  ).run(JSON.stringify(patch), sessionId, messageId)
+}
+
+export function deleteTestQueueCards(
+  db: Database.Database,
+  sessionId: string,
+  messageId?: string
+): void {
+  if (messageId === undefined) {
+    db.prepare(`DELETE FROM journal_rows WHERE ${QUEUE_ROWS_FOR_SESSION}`).run(sessionId)
+  } else {
+    db.prepare(
+      `DELETE FROM journal_rows WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${queueColumn('message_id')} = ?`
+    ).run(sessionId, messageId)
+  }
 }

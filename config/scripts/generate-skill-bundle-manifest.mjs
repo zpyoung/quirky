@@ -1,5 +1,8 @@
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { promisify } from 'node:util'
 import path from 'node:path'
 import process from 'node:process'
 
@@ -11,6 +14,9 @@ const REPO_ROOT = path.resolve(SCRIPT_DIR, '..', '..')
 const SKILLS_ROOT = path.join(REPO_ROOT, 'skills')
 const OUTPUT_ROOT = path.join(REPO_ROOT, 'resources', 'skills')
 const CURRENT_MANIFEST_PATH = path.join(OUTPUT_ROOT, 'current-manifest.json')
+const RELEASED_DIGESTS_PATH = path.join(OUTPUT_ROOT, 'released-digests.json')
+const RELEASED_DIGESTS_SCHEMA_VERSION = 1
+const execFileAsync = promisify(execFile)
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex')
@@ -191,14 +197,110 @@ async function verifyCurrentManifest(manifest) {
   }
 }
 
+async function readReleasedDigests() {
+  const text = await readFile(RELEASED_DIGESTS_PATH, 'utf8').catch(() => null)
+  return new Map(
+    text === null
+      ? []
+      : Object.entries(JSON.parse(text).skills).map(([name, digests]) => [name, new Set(digests)])
+  )
+}
+
+function addDigest(ledger, name, digest) {
+  const digests = ledger.get(name) ?? new Set()
+  digests.add(digest)
+  ledger.set(name, digests)
+}
+
+function serializedLedger(ledger) {
+  const skills = Object.fromEntries(
+    [...ledger.keys()]
+      .sort(compareCodeUnits)
+      .map((name) => [name, [...ledger.get(name)].sort(compareCodeUnits)])
+  )
+  return serialized({ schemaVersion: RELEASED_DIGESTS_SCHEMA_VERSION, skills })
+}
+
+// Why append-only: a shallow CI clone cannot rebuild history, and a digest that ever
+// shipped must keep identifying an unedited copy.
+async function verifyReleasedDigests(manifest) {
+  const ledger = await readReleasedDigests()
+  const missing = manifest.skills
+    .filter((skill) => !ledger.get(skill.name)?.has(skill.packageDigest))
+    .map((skill) => skill.name)
+  if (missing.length > 0) {
+    throw new Error(
+      `Released skill digests are missing the current bytes of: ${missing.join(', ')}\n` +
+        'Run pnpm generate:skill-bundle-manifest.'
+    )
+  }
+}
+
+async function git(args, options = {}) {
+  const { stdout } = await execFileAsync('git', args, {
+    cwd: REPO_ROOT,
+    maxBuffer: 64 * 1024 * 1024,
+    ...options
+  })
+  return stdout
+}
+
+// Every distinct tree a skills/<name> folder has had on the current branch: anything a
+// user could have installed from a pinned commit of this repository.
+async function collectHistoricalDigests(ledger) {
+  const seenTrees = new Set()
+  const commits = (await git(['log', '--format=%H', '--', 'skills'])).split('\n').filter(Boolean)
+  const scratch = await mkdtemp(path.join(tmpdir(), 'quirky-skill-history-'))
+  try {
+    for (const commit of commits) {
+      const entries = (await git(['ls-tree', commit, 'skills/']))
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => line.match(/^\d+ tree ([0-9a-f]+)\tskills\/(.+)$/))
+        .filter(Boolean)
+      for (const [, tree, name] of entries) {
+        if (seenTrees.has(tree)) {
+          continue
+        }
+        seenTrees.add(tree)
+        const target = path.join(scratch, tree)
+        await mkdir(target)
+        await execFileAsync('sh', ['-c', 'git archive "$1" | tar -x -C "$2"', 'sh', tree, target], {
+          cwd: REPO_ROOT
+        })
+        try {
+          const files = await collectPackageFiles(target)
+          if (files.some((file) => file.path === 'SKILL.md')) {
+            addDigest(ledger, name, packageDigest(files))
+          }
+        } catch {
+          // A past tree the current rules reject was never installable as a bundle.
+        }
+      }
+    }
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+}
+
 async function main() {
   const manifest = await buildCurrentManifest()
-  if (process.argv.slice(2).includes('--write')) {
+  const args = process.argv.slice(2)
+  if (args.includes('--write')) {
     await mkdir(OUTPUT_ROOT, { recursive: true })
     await writeFile(CURRENT_MANIFEST_PATH, serialized(manifest))
+    const ledger = await readReleasedDigests()
+    for (const skill of manifest.skills) {
+      addDigest(ledger, skill.name, skill.packageDigest)
+    }
+    if (args.includes('--backfill-history')) {
+      await collectHistoricalDigests(ledger)
+    }
+    await writeFile(RELEASED_DIGESTS_PATH, serializedLedger(ledger))
     return
   }
   await verifyCurrentManifest(manifest)
+  await verifyReleasedDigests(manifest)
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {

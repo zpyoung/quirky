@@ -137,6 +137,18 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     keywords: getCodexTerminalServerIsolationSearchKeywords()
   },
   {
+    title: translate(
+      'settings.agents.codexHistorySharing.title',
+      'Share Codex history across accounts'
+    ),
+    id: 'codex-history-sharing',
+    description: translate(
+      'settings.agents.codexHistorySharing.description',
+      'Makes conversations resumable from other Codex accounts on this host. Turning it off leaves existing history in place.'
+    ),
+    keywords: ['Codex', 'history', 'share', 'accounts']
+  },
+  {
     title: getAgentGeneratedTabTitlesTitle(),
     description: getAgentGeneratedTabTitlesDescription(),
     keywords: getAgentGeneratedTabTitlesSearchKeywords()

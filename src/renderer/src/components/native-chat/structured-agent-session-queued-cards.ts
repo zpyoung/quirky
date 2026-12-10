@@ -38,6 +38,9 @@ export type QueuedMessageCard = {
   images?: readonly NativeChatImageRefBlock[]
   state: 'waiting' | 'returned'
   hold: QueuedMessageCardHold
+  agent?: string
+  options?: AgentSessionQueuedMessage['options']
+  switchesAgent?: true
   /** A conversation command such as /compact: it never steers into a running turn. */
   command?: true
   /** A command card while the agent works: it offers no send until the agent is idle. */
@@ -71,7 +74,7 @@ function queuedMessageCardImages(
 export function projectQueuedMessageCards(
   queuedMessages: readonly AgentSessionQueuedMessage[] | null | undefined,
   submissions: readonly AgentJournalSubmission[],
-  session: { queuePaused?: boolean; agentWorking?: boolean }
+  session: { queuePaused?: boolean; agentWorking?: boolean; agent?: string }
 ): QueuedMessageCard[] {
   const handedOff = handedOffQueuedMessageIds(
     submissions.filter((submission) => submission.dispatchState !== 'rejected')
@@ -99,6 +102,11 @@ export function projectQueuedMessageCards(
       text: queuedMessageCardText(message.body),
       ...queuedMessageCardImages(message.body),
       state: message.state,
+      ...(message.agent ? { agent: message.agent } : {}),
+      ...(message.options ? { options: message.options } : {}),
+      ...(message.agent && session.agent && message.agent !== session.agent
+        ? { switchesAgent: true as const }
+        : {}),
       hold,
       ...(message.body.command !== undefined
         ? {
@@ -139,15 +147,15 @@ export function queuedMessagesQueuePause(
 /** Steer names the mid-turn jump, also while the whole queue is paused; a card held on its own or
  *  returned is not waiting on the turn, so its action is plainly Send. A command never steers. */
 export function queuedMessageCardSteers(card: QueuedMessageCard): boolean {
-  return card.hold !== 'paused' && card.hold !== 'returned' && !card.command
+  return card.hold !== 'paused' && card.hold !== 'returned' && !card.command && !card.switchesAgent
 }
 
-/** The card Cmd/Ctrl+Enter steers: the newest one, unless it is a command, which never steers. */
-export function newestSteerableQueuedMessageCard(
+/** An empty Cmd/Ctrl+Enter acts on the first card, never jumping past a command. */
+export function firstSteerableQueuedMessageCard(
   cards: readonly QueuedMessageCard[]
 ): QueuedMessageCard | null {
-  const newest = cards.at(-1)
-  return newest && !newest.command && newest.hold !== 'sending' ? newest : null
+  const first = cards[0]
+  return first && !first.command && first.hold !== 'sending' ? first : null
 }
 
 /** A queue send still on its way, as the card it is about to become. */
@@ -161,7 +169,8 @@ export function sendingQueuedMessageCards(
     text: queuedMessageCardText(entry.body),
     ...queuedMessageCardImages(entry.body),
     state: 'waiting',
-    hold: 'sending'
+    hold: 'sending',
+    ...(entry.queuedAgent ? { agent: entry.queuedAgent } : {})
   }))
 }
 
@@ -171,12 +180,14 @@ export function sendingQueuedMessageCards(
  * transcript until its card appears. A recorded one stays drawn until its row arrives.
  */
 export function pendingSendsOutsideQueuedCards<
-  Send extends { clientMessageId: string; delivery?: 'queue-if-active' }
+  Send extends { clientMessageId: string; delivery?: 'queue-if-active'; queuedAgent?: string }
 >(pending: readonly Send[], heldIds: readonly string[], isWorking: boolean): readonly Send[] {
   const held = new Set(heldIds)
   const next = pending.filter(
     (entry) =>
-      !held.has(entry.clientMessageId) && !(isWorking && entry.delivery === 'queue-if-active')
+      !held.has(entry.clientMessageId) &&
+      !entry.queuedAgent &&
+      !(isWorking && entry.delivery === 'queue-if-active')
   )
   return next.length === pending.length ? pending : next
 }
@@ -188,7 +199,7 @@ export function pendingQueueSendsOnTheirWay(
   isWorking: boolean,
   submissions: readonly AgentJournalSubmission[]
 ): StructuredAgentSessionPendingSend[] {
-  if (!isWorking) {
+  if (!pending.length) {
     return []
   }
   const recorded = new Set([
@@ -199,7 +210,7 @@ export function pendingQueueSendsOnTheirWay(
   return pending.filter(
     (entry) =>
       entry.phase === 'sending' &&
-      entry.delivery === 'queue-if-active' &&
+      (entry.queuedAgent || (isWorking && entry.delivery === 'queue-if-active')) &&
       !recorded.has(entry.clientMessageId)
   )
 }

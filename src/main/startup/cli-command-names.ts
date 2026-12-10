@@ -56,6 +56,7 @@ export const CLI_COMMAND_NAMES = [
   'ledger',
   'linear',
   'loop',
+  'mcp',
   'mouse',
   'network',
   'notifications',

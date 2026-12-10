@@ -59,6 +59,10 @@ const fsAllowances: Record<string, readonly string[]> = {
     'rmSync',
     'writeFileSync'
   ],
+  // Copies settings and stores only digests of the default values outside the profile's home.
+  'claude-accounts/claude-profile-settings.ts': ['rmSync', 'writeFileAtomically'],
+  // One-time OAuth code goes only to the login subprocess's stdin.
+  'claude-accounts/claude-command-process.ts': ['write'],
   'claude-accounts/claude-profile-sharing.ts': [
     'mkdirSync',
     'rmdirSync',
