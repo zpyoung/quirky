@@ -51,12 +51,14 @@ function workspacesSummary(server: McpServer): string {
 function ServerRow({
   server,
   host,
+  agents,
   hostAgentsOff,
   onEdit,
   onRemove
 }: {
   server: McpServer
   host: RuntimeClientTarget
+  agents: readonly string[]
   hostAgentsOff: readonly string[]
   onEdit: (server: McpServer) => void
   onRemove: (server: McpServer) => void
@@ -89,7 +91,7 @@ function ServerRow({
           </div>
         ) : null}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-          {MCP_SERVER_AGENTS.map((agent) => (
+          {agents.filter(isTuiAgent).map((agent) => (
             <label key={agent} className="flex items-center gap-1.5">
               <AgentIcon agent={agent} size={12} />
               <span>{getAgentLabel(agent)}</span>
@@ -270,18 +272,22 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
   if (state.status === 'error') {
     return <p className="text-sm text-destructive">{state.message}</p>
   }
-  const { servers, canSaveSecrets, agentsOff } = state.list
+  const { servers, canSaveSecrets, agentsOff, chatAgents } = state.list
+  const codexDeliveryLabel = chatAgents
+    ? translate(
+        'components.settings.mcpServers.codexChatDelivery',
+        'Give these servers to Codex chats and terminals'
+      )
+    : translate(
+        'components.settings.mcpServers.codexDelivery',
+        'Give these servers to Codex terminals'
+      )
   const codexOn = !agentsOff.includes('codex')
   return (
     <div className="flex flex-col gap-4">
       <label className="flex items-start justify-between gap-3">
         <span className="min-w-0">
-          <span className="block text-sm">
-            {translate(
-              'components.settings.mcpServers.codexDelivery',
-              'Give these servers to Codex terminals'
-            )}
-          </span>
+          <span className="block text-sm">{codexDeliveryLabel}</span>
           <span className="block text-xs text-muted-foreground">
             {translate(
               'components.settings.mcpServers.codexDeliveryHint',
@@ -296,10 +302,7 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
               toast.error(errorText(error))
             )
           }
-          aria-label={translate(
-            'components.settings.mcpServers.codexDelivery',
-            'Give these servers to Codex terminals'
-          )}
+          aria-label={codexDeliveryLabel}
         />
       </label>
       <div className="flex flex-col gap-1">
@@ -325,6 +328,7 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
               key={server.id}
               server={server}
               host={host}
+              agents={chatAgents ?? MCP_SERVER_AGENTS}
               hostAgentsOff={agentsOff}
               onEdit={edit}
               onRemove={(target) => void remove(target)}

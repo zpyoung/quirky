@@ -27,6 +27,7 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV,
   withNativeChatVisualsEnv
 } from '../native-chat/native-chat-visuals-delivery'
+import { codexMcpConfigArgs, readDeliveredMcpServers } from '../mcp-servers/mcp-launch-servers'
 
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -97,6 +98,15 @@ export function codexStructuredLaunchPart(
     })
     const environment = await basis.environment()
     const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
+    const peer = isConsultPeerRecord(record.peerOf)
+    if (!peer) {
+      const servers = await readDeliveredMcpServers({
+        agent: 'codex',
+        worktreeId: record.location.workspaceId,
+        env: { ...environment, CODEX_HOME: accountHome.path }
+      })
+      args.unshift(...codexMcpConfigArgs(servers))
+    }
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A Codex record's chain holds only Codex handles; the launch admission refuses anything else.
     const resumeThreadId = head?.handle.nativeId ?? null
@@ -122,7 +132,7 @@ export function codexStructuredLaunchPart(
         // forked or adopted head names a conversation Codex held.
         ...(resumeThreadId && head?.origin === 'created' ? { supersedeIfUnsaved: true } : {}),
         // States every posture outright: a resume inherits the last one for any field left absent.
-        permissionPolicy: isConsultPeerRecord(record.peerOf)
+        permissionPolicy: peer
           ? CODEX_PEER_READ_ONLY_POLICY
           : codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask'),
         ...(model ? { model } : {}),

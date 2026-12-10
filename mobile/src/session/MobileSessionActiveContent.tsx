@@ -5,6 +5,8 @@ import { MobileBrowserClientHostNotice } from '../browser/MobileBrowserClientHos
 import { TerminalPaneView } from './TerminalPaneView'
 import { useCallback, useEffect } from 'react'
 import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
+import { MobileChatHostMcp } from './MobileChatHostMcp'
+import { CHAT_HOST_MCP_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers-capability'
 import { openMobilePeerSessionTab } from './mobile-native-chat-peer-session-tab'
 import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibility'
 import { colors } from '../theme/mobile-theme'
@@ -328,6 +330,20 @@ export function MobileSessionActiveContent({
         sendSurfaceId={controller.nativeChatScopeKey ?? ''}
         sessionId={chatSessionId}
         {...(activeTab?.type === 'agent-session' && chatSessionId ? { fork: chatFork } : {})}
+        composerAccessory={
+          client &&
+          activeTab?.type === 'agent-session' &&
+          activeTab.agent !== 'pi' &&
+          !nativeChatController.nativeChatConsult?.peerSession &&
+          controller.hostCapabilities?.includes(CHAT_HOST_MCP_RUNTIME_CAPABILITY) ? (
+            <MobileChatHostMcp
+              key={chatSessionId}
+              client={client}
+              agent={activeTab.agent}
+              worktreeId={worktreeId}
+            />
+          ) : null
+        }
         getSendCompletionGeneration={controller.getSendCompletionGeneration}
         keyboardInset={keyboardLift}
         onConsultError={nativeChatSendError.show}

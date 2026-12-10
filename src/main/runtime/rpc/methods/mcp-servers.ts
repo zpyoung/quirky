@@ -37,7 +37,10 @@ import {
   discoveredMcpServers,
   readAgentMcpServers
 } from '../../../mcp-servers/agent-mcp-config-read'
+import { STRUCTURED_AGENT_IDS } from '../../structured-agent-ids'
 import { defineMethod, type RpcContext } from '../core'
+
+const CHAT_MCP_ENGINES = STRUCTURED_AGENT_IDS.filter((agent) => agent !== 'pi')
 
 /**
  * Runs `work`; when the list was written since the call began, tells every client to re-read,
@@ -105,7 +108,7 @@ export const MCP_SERVER_METHODS = [
     params: null,
     handler: (_params, context) =>
       onHost(context, async () => {
-        const list = await readMcpHostList()
+        const list = { ...(await readMcpHostList()), chatAgents: CHAT_MCP_ENGINES }
         // A server's URL or command line stays on this host's own desktop and CLI.
         return isOwnerCaller(context)
           ? list
