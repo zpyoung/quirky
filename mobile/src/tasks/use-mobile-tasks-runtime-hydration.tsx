@@ -1,3 +1,4 @@
+import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../src/shared/task-source-runtime-capabilities'
 import { settingsRead } from '../transport/settings-read-operations'
 import type { ClientSettingsActionsModel } from './use-mobile-tasks-client-settings-actions'
 import { jiraConnectionStatusProbe } from './mobile-jira-operations'
@@ -241,7 +242,11 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
         setTaskStateHydrated(false)
         return
       }
-      setTasksSupportState({ kind: 'supported', client })
+      setTasksSupportState({
+        kind: 'supported',
+        client,
+        jiraConnect: status.capabilities.includes(JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY)
+      })
       setError('')
       // Jira is advisory and must not delay the other providers.
       const jiraRequestId = ++jiraStatusRequestIdRef.current

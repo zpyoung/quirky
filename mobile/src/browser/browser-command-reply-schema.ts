@@ -30,3 +30,7 @@ export const browserNavigationSettledSchema = z
  * behind it.
  */
 export const browserCommandUnreadReplySchema = z.unknown()
+
+export const browserCertificateProceedSchema = z.looseObject({
+  ok: z.boolean()
+})

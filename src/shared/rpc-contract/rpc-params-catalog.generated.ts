@@ -239,7 +239,6 @@ import {
   MouseWheel,
   MouseXY,
   ProfileClearCookies,
-  ProfileClearGoogleCookies,
   ProfileDelete,
   ProfileImportFromBrowser,
   Screencast,
@@ -592,6 +591,17 @@ import {
   ManagedServerSelector,
   ManagedServerUpdate
 } from './managed-server-params'
+import {
+  McpServerAdd,
+  McpServerConnect,
+  McpServerCopy,
+  McpServerPreviewPaste,
+  McpServerSetAgentDelivery,
+  McpServerSetAgentEnabled,
+  McpServerSetWorkspaces,
+  McpServerTarget,
+  McpServerUpdate
+} from './mcp-servers-params'
 import { NativeChatSession, NativeChatUnsubscribe } from './native-chat-params'
 import {
   NeedsYouAnswerParams,
@@ -1131,7 +1141,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.pdf': BrowserTarget,
   'browser.profileClearCookies': ProfileClearCookies,
   'browser.profileClearDefaultCookies': null,
-  'browser.profileClearGoogleCookies': ProfileClearGoogleCookies,
+  'browser.profileClearGoogleCookies': ProfileClearCookies,
   'browser.profileCreate': ProfileCreate,
   'browser.profileDelete': ProfileDelete,
   'browser.profileDetectBrowsers': null,
@@ -1286,8 +1296,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generateCommitMessage': GitGenerateCommitMessage,
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
-  'git.localBranches': WorktreeSelectorOfGitParams,
   'git.localBaseBranchSync': GitLocalBaseBranchSync,
+  'git.localBranches': WorktreeSelectorOfGitParams,
   'git.pausedOperation': WorktreeSelectorOfGitParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
@@ -1509,6 +1519,18 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedServer.update': ManagedServerUpdate,
   'markdown.readTab': ActivateTab,
   'markdown.saveTab': SaveMarkdownTab,
+  'mcpServers.add': McpServerAdd,
+  'mcpServers.connect': McpServerConnect,
+  'mcpServers.copy': McpServerCopy,
+  'mcpServers.details': McpServerTarget,
+  'mcpServers.discover': null,
+  'mcpServers.list': null,
+  'mcpServers.previewPaste': McpServerPreviewPaste,
+  'mcpServers.remove': McpServerTarget,
+  'mcpServers.setAgentDelivery': McpServerSetAgentDelivery,
+  'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
+  'mcpServers.setWorkspaces': McpServerSetWorkspaces,
+  'mcpServers.update': McpServerUpdate,
   'mobileRelay.projectSections': null,
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.manifest': null,

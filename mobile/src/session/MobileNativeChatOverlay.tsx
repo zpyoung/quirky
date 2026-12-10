@@ -1,12 +1,16 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
 import {
   readNativeChatReply,
   withNativeChatReply,
   type NativeChatReply
 } from '../../../src/shared/native-chat-reply'
 import { indexNativeChatSubagentDetails } from '../../../src/shared/native-chat-subagent-details'
+import { colors } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { MobileChatOutbox } from './MobileChatOutbox'
 import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
-import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
 import { useMobileNativeChatFoldReuse } from './mobile-native-chat-fold-reuse'
@@ -116,6 +120,7 @@ export function MobileNativeChatOverlay({
   onOpenPeerSession,
   fork
 }: Props): React.JSX.Element | null {
+  useMobileColorScheme()
   const session = controller.nativeChatSession
   // The chat is drawn only with a resolved agent; the fallback never reaches the screen.
   const agent = controller.nativeChatAgent ?? ''
@@ -190,13 +195,19 @@ export function MobileNativeChatOverlay({
     }
     return accepted
   }
+  const snapshotLabelStyle = controller.nativeChatSavedAt == null ? undefined : snapshotStyles.label
   const undoSource = controller.nativeChatRewindUndoSource
   const undoBusy =
     controller.nativeChatAgentWorking ||
     Boolean(controller.nativeChatPermission || controller.nativeChatQuestion)
   const trayWithAccessory = useMemo(
     () =>
-      composerAccessory || hasForkActions || undoSource
+      composerAccessory ||
+      hasForkActions ||
+      controller.nativeChatOffline ||
+      controller.nativeChatOutbox?.cards.length ||
+      controller.nativeChatSavedAt != null ||
+      undoSource
         ? {
             ...composerTray,
             content: (
@@ -212,6 +223,14 @@ export function MobileNativeChatOverlay({
                   />
                 ) : null}
                 {composerAccessory}
+                {controller.nativeChatSavedAt != null ? (
+                  <Text style={snapshotLabelStyle}>
+                    Last saved {new Date(controller.nativeChatSavedAt).toLocaleString()}
+                  </Text>
+                ) : null}
+                {controller.nativeChatOutbox ? (
+                  <MobileChatOutbox outbox={controller.nativeChatOutbox} />
+                ) : null}
                 {undoSource ? (
                   <MobileNativeChatUndoRewind
                     key={`${undoSource.sessionId}:${undoSource.epoch}`}
@@ -227,9 +246,13 @@ export function MobileNativeChatOverlay({
     [
       composerAccessory,
       composerTray,
+      controller.nativeChatOffline,
+      controller.nativeChatOutbox,
+      controller.nativeChatSavedAt,
       controller.setChatComposerText,
       fork,
       hasForkActions,
+      snapshotLabelStyle,
       undoBusy,
       undoSource
     ]
@@ -297,7 +320,9 @@ export function MobileNativeChatOverlay({
                       folded={folded}
                       status={session.status}
                       error={session.error}
-                      readFailedFinally={session.readFailedFinally === true}
+                      readFailedFinally={
+                        !controller.nativeChatOffline && session.readFailedFinally === true
+                      }
                       agent={controller.nativeChatAgent}
                       agentWorking={controller.nativeChatAgentWorking}
                       canStop={controller.nativeChatCanStop}
@@ -352,7 +377,8 @@ export function MobileNativeChatOverlay({
                       dictationMode={dictationMode}
                       onMicPressIn={onMicPressIn}
                       onMicPressOut={onMicPressOut}
-                      inputLockReason={inputLockReason}
+                      inputLockReason={controller.nativeChatOffline ? null : inputLockReason}
+                      queueOffline={controller.nativeChatOffline}
                       sendErrorMessage={sendErrorMessage}
                       onClearSendError={onClearSendError}
                       filePaths={controller.nativeChatFilePaths}
@@ -389,3 +415,7 @@ export function MobileNativeChatOverlay({
 const styles = StyleSheet.create({
   overlay: StyleSheet.absoluteFillObject
 })
+
+const snapshotStyles = themedStyleSheet(() => ({
+  label: { color: colors.textMuted, paddingHorizontal: 12, paddingVertical: 4, fontSize: 12 }
+}))

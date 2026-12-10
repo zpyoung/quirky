@@ -452,7 +452,7 @@ describe('recovery follows the shell view contract', () => {
 })
 
 describe('try again', () => {
-  it('clears both latches and restarts the flow', () => {
+  it('reopens the verified build without deleting or downloading it again', () => {
     const first = run(readySession().session, {
       type: 'shell-failed',
       reason: 'document-load-failed'
@@ -464,10 +464,19 @@ describe('try again', () => {
     expect(retried.session.remountedOnce).toBe(false)
     expect(retried.session.cached).toBeNull()
     expect(retried.effects).toEqual([{ kind: 'open-cache' }])
-    // And the delete-and-refetch is available again.
+    const manifest = run(retried.session, { type: 'cache-read', generation: CACHED })
+    expect(manifest.effects).toEqual([{ kind: 'read-manifest' }])
+    const reopened = run(manifest.session, { type: 'manifest-read', manifest: MANIFEST })
+    expect(reopened.effects).toEqual([
+      {
+        kind: 'open-generation',
+        directory: CACHED.directory,
+        buildId: CACHED.buildId,
+        totalBytes: CACHED.totalBytes
+      }
+    ])
     const again = run(
-      run(retried.session, { type: 'cache-read', generation: CACHED }).session,
-      { type: 'manifest-read', manifest: MANIFEST },
+      reopened.session,
       {
         type: 'activated',
         generationDirectory: CACHED.directory,
@@ -478,7 +487,8 @@ describe('try again', () => {
       },
       { type: 'shell-failed', reason: 'document-load-failed' }
     )
-    expect(again.effects).toEqual([{ kind: 'delete-cache' }, { kind: 'open-cache' }])
+    expect(again.effects).toEqual([])
+    expect(again.session.state).toMatchObject({ kind: 'failed', reason: 'document-load-failed' })
   })
 
   it('stays walled rather than looping when the host still serves no bundle', () => {

@@ -7,6 +7,8 @@ import { BottomDrawer } from '../components/BottomDrawer'
 import { useClipboardWriter } from '../platform/clipboard'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { nativeChatMessagePlainText } from './mobile-native-chat-message-plain-text'
 import type { MobileNativeChatMessageDetails } from './mobile-native-chat-row-overlays'
 import type { MobileChatFork } from './use-mobile-chat-fork'
@@ -29,6 +31,7 @@ export function MobileNativeChatMessageActionsSheet({
   onClose,
   onReply
 }: Props): React.JSX.Element {
+  useMobileColorScheme()
   const clipboard = useClipboardWriter()
   const t = useMobileTranslation()
   const [sheetVisible, setSheetVisible] = useState(true)
@@ -101,6 +104,7 @@ function SelectTextScreen({
   text: string
   onClose: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const insets = useWindowSafeAreaInsets()
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
@@ -137,7 +141,7 @@ function SelectTextScreen({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   screen: { flex: 1, backgroundColor: colors.bgBase },
   header: {
     flexDirection: 'row',
@@ -152,4 +156,4 @@ const styles = StyleSheet.create({
   close: { padding: spacing.xs },
   body: { padding: spacing.lg },
   text: { color: colors.textPrimary, fontSize: typography.bodySize, lineHeight: 22 }
-})
+}))

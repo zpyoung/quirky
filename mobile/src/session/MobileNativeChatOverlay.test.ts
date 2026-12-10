@@ -9,6 +9,7 @@ import type { MobileNativeChatController } from './use-mobile-native-chat-contro
 import type { MobileChatFork } from './use-mobile-chat-fork'
 
 vi.mock('react-native', () => ({
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
   StyleSheet: { create: (styles: unknown) => styles, absoluteFillObject: {} },
   View: 'View',
   Pressable: 'Pressable',
@@ -52,6 +53,7 @@ type Tick = {
   stopping?: boolean
   acceptsImages?: boolean
   fork?: MobileChatFork
+  outbox?: MobileNativeChatController['nativeChatOutbox']
   undo?: { client: Pick<RpcClient, 'sendRequest'>; sessionId: string; epoch: string }
   send?: (text: string) => Promise<boolean>
 }
@@ -72,6 +74,8 @@ function overlayElement(tick: Tick): ReturnType<typeof createElement> {
     nativeChatStreamingText: tick.streamingText,
     nativeChatStreamLive: tick.streamLive ?? false,
     nativeChatStreamScopeKey: tick.identity ?? 'tab-a',
+    nativeChatOffline: tick.outbox?.offline ?? false,
+    nativeChatOutbox: tick.outbox,
     nativeChatRewindUndoSource: tick.undo,
     chatPending: [],
     chatImagePreviewsByMessageId: {},
@@ -272,6 +276,72 @@ describe('MobileNativeChatOverlay attach button', () => {
     const view = renderer!.root.find((node) => node.type === 'ChatView')
     expect(typeof view.props.onAttachImage === 'function').toBe(accepts)
   })
+})
+
+it('shows the offline outbox without any fork or undo controls', async () => {
+  const send = vi.fn(async () => true)
+  let rendered: ReactTestRenderer | undefined
+  try {
+    await act(async () => {
+      rendered = create(
+        overlayElement({
+          send,
+          outbox: {
+            offline: true,
+            cards: [],
+            sessionId: 'chat-a',
+            send: vi.fn(async () => 'queued' as const),
+            resume: vi.fn(),
+            discard: vi.fn(),
+            edit: vi.fn()
+          }
+        })
+      )
+    })
+    const root = rendered!.root
+    expect(
+      root.findAll(
+        (node) =>
+          node.type === 'Text' &&
+          node.props.children === 'Offline · Messages will wait for your desktop'
+      )
+    ).toHaveLength(1)
+    const view = root.find((node) => node.type === 'ChatView')
+    await expect(view.props.onSend('Keep this for later')).resolves.toBe(true)
+    expect(send).toHaveBeenCalledWith('Keep this for later')
+  } finally {
+    act(() => rendered?.unmount())
+  }
+})
+
+it('leaves /btw to a host that does not support finished-response forks', async () => {
+  const send = vi.fn(async () => true)
+  const run = vi.fn(async () => false)
+  let rendered: ReactTestRenderer | undefined
+  try {
+    await act(async () => {
+      rendered = create(
+        overlayElement({
+          send,
+          fork: {
+            supported: false,
+            unavailable: 'Update the host to fork from a finished response.',
+            pending: false,
+            latest: 'previous-reply',
+            responses: new Map<string, number>(),
+            reportError: vi.fn(),
+            run
+          }
+        })
+      )
+    })
+    const view = rendered?.root.find((node) => node.type === 'ChatView')
+    await expect(view?.props.onSend('/btw A side question')).resolves.toBe(true)
+    expect(send).toHaveBeenCalledWith('/btw A side question')
+    expect(run).not.toHaveBeenCalled()
+  } finally {
+    act(() => rendered?.unmount())
+  }
 })
 
 it('routes /btw away from the live source and leaves the draft when the side send is unconfirmed', async () => {

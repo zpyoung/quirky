@@ -1,7 +1,9 @@
-import { Pressable, StyleSheet } from 'react-native'
+import { Pressable } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus } from 'lucide-react-native'
 import { colors, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 // Diameter of the phone "new workspace" floating action button. Exported so the
 // worktree list can reserve matching bottom padding and keep the last row tappable.
@@ -15,6 +17,7 @@ type NewWorkspaceFabProps = {
 // Phone-only floating "+" for creating a workspace. Absolutely positioned so it
 // never intercepts list row taps, and lifted above the home indicator.
 export function NewWorkspaceFab({ onPress, disabled }: NewWorkspaceFabProps): React.JSX.Element {
+  useMobileColorScheme()
   const insets = useSafeAreaInsets()
   return (
     <Pressable
@@ -35,7 +38,7 @@ export function NewWorkspaceFab({ onPress, disabled }: NewWorkspaceFabProps): Re
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   fab: {
     position: 'absolute',
     right: spacing.lg,
@@ -58,4 +61,4 @@ const styles = StyleSheet.create({
   fabDisabled: {
     opacity: 0.5
   }
-})
+}))

@@ -9,6 +9,7 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
   return {
     'react-native': () => ({
       ActivityIndicator: 'ActivityIndicator',
+      AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
       Easing: { in: (fn: unknown) => fn, quad: 'quad' },
       // Enough of it for the cover to mount, fade and unmount. What the fade looks like is not this
       // test's business; that the cover is up until the page paints is, and that is the `visible` prop.
@@ -91,8 +92,10 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
     }),
     'expo-image-picker': () => ({
       launchImageLibraryAsync: () => Promise.resolve({ canceled: true }),
-      requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: false })
+      requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: false }),
+      UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' }
     }),
+    '../device-store/device-store': () => ({ processDeviceStore: vi.fn() }),
     'expo-file-system': () => ({
       File: class {
         readonly size = 0
@@ -101,9 +104,16 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
       Paths: { cache: 'file:///cache' }
     }),
     'lucide-react-native': () => ({ X: 'Icon' }),
-    'react-native-safe-area-context': () => ({
-      useSafeAreaInsets: () => ({ bottom: 8, left: 0, right: 0, top: 44 })
-    }),
+    'react-native-safe-area-context': async () => {
+      const { createContext } = await import('react')
+      return {
+        useSafeAreaInsets: () => ({ bottom: 8, left: 0, right: 0, top: 44 }),
+        useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
+        SafeAreaFrameContext: createContext(null),
+        SafeAreaInsetsContext: createContext(null),
+        SafeAreaProvider: ({ children }: { children: unknown }) => children
+      }
+    },
     'expo-router': () => ({
       router: { replace: vi.fn() },
       useRouter: () => ({
@@ -114,7 +124,12 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
       // Read by the pop latch, which clears on the route this shell is mounted at changing.
       usePathname: () => dependencies.pathname,
       // The screen's own place on the stack, which is where the iOS swipe-back is taken away.
-      useNavigation: () => ({ setOptions: dependencies.setScreenOptions }),
+      useNavigation: () => ({
+        setOptions: dependencies.setScreenOptions,
+        dispatch: dependencies.dispatch,
+        isFocused: () => dependencies.screenFocused
+      }),
+      useNavigationContainerRef: () => ({ getRootState: () => dependencies.rootState }),
       useFocusEffect: (effect: () => undefined | (() => void)) => React.useEffect(effect, [effect])
     }),
     // A component rather than a host string: the React key is what makes a retry a rebuilt WebView,
@@ -169,6 +184,7 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
         // down and rebuilt on every render of this screen — and every pending request settled with it.
         snapshot: SCREEN_SNAPSHOT,
         unreadable: dependencies.snapshotUnreadable,
+        retry: () => {},
         readStorage: () => ({ storage: {}, storageOversize: [] }),
         refreshStorage: () => {
           dependencies.storageRefreshes += 1
@@ -191,7 +207,8 @@ export function screenModuleMocks(dependencies: ScreenDependencies) {
         reportPageBackClaim: dependencies.reportPageBackClaim,
         pageReady: dependencies.pageReady,
         pageFrame: dependencies.pageFrame,
-        backClaimed: dependencies.backClaimed
+        backClaimed: dependencies.backClaimed,
+        ownsHostArea: dependencies.ownsHostArea
       })
     })
   }

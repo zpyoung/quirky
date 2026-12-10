@@ -73,7 +73,7 @@ export const TAP_KEY_LABEL = 'Escape'
 
 /**
  * The session's command dock with a stub controller, in buffered mode. The repeat cadence is
- * `use-mobile-session-accessory-selection.ts`'s (send on press-in, repeat after 400 ms, then every
+ * `use-mobile-session-accessory-selection.ts`'s (the controller sends on press-in, repeats after 400 ms, then every
  * 45 ms, stop on press-out), restated here because that hook is bound to the whole session.
  */
 export function commandDockProbeRouteSource({ commandDockModule, keyDefinitionsModule }) {
@@ -98,6 +98,7 @@ export default function CommandDockProbeRoute() {
   }
   const start = (input) => {
     stop()
+    void send(input)
     timersRef.current.timeout = setTimeout(() => {
       timersRef.current.interval = setInterval(() => void send(input), 45)
     }, 400)
