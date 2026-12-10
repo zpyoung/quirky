@@ -3,6 +3,7 @@ import { FloatingWorkspacePane } from './FloatingWorkspacePane'
 import { MobileEmulatorSettingsPane } from './MobileEmulatorSettingsPane'
 import { QuickCommandsPane } from './QuickCommandsPane'
 import { TerminalPane } from './TerminalPane'
+import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { SettingsRenderContext } from './settings-render-context'
@@ -20,18 +21,20 @@ export function renderTerminalSettingsSection(context: SettingsRenderContext): R
       searchEntries={navigation.getSectionSearchEntries('terminal')}
     >
       {view.isSectionMounted('terminal') ? (
-        <TerminalPane
-          settings={model.settings}
-          updateSettings={model.updateSettings}
-          scrollbackMode={model.scrollbackMode}
-          setScrollbackMode={model.setScrollbackMode}
-          wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-          wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-          wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
-          pwshAvailable={terminal.windowsTerminalCapabilities.pwshAvailable}
-          gitBashAvailable={terminal.windowsTerminalCapabilities.gitBashAvailable}
-          isWindowsTerminalHost={terminal.isWindowsTerminalHost}
-        />
+        <SettingsGroup bodyClassName="py-4">
+          <TerminalPane
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+            scrollbackMode={model.scrollbackMode}
+            setScrollbackMode={model.setScrollbackMode}
+            wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
+            wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
+            wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
+            pwshAvailable={terminal.windowsTerminalCapabilities.pwshAvailable}
+            gitBashAvailable={terminal.windowsTerminalCapabilities.gitBashAvailable}
+            isWindowsTerminalHost={terminal.isWindowsTerminalHost}
+          />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   )
@@ -52,10 +55,12 @@ export function renderQuickCommandsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('quick-commands')}
     >
       {view.isSectionMounted('quick-commands') ? (
-        <QuickCommandsPane
-          settings={model.settings}
-          addCommandIntentSignal={model.quickCommandAddIntentSignal}
-        />
+        <SettingsGroup bodyClassName="py-4">
+          <QuickCommandsPane
+            settings={model.settings}
+            addCommandIntentSignal={model.quickCommandAddIntentSignal}
+          />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   )
@@ -76,11 +81,13 @@ export function renderBrowserSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('browser')}
     >
       {view.isSectionMounted('browser') ? (
-        <BrowserPane
-          settings={model.settings}
-          updateSettings={model.updateSettings}
-          onOpenComputerUse={actions.openComputerUseFromBrowser}
-        />
+        <SettingsGroup bodyClassName="py-4">
+          <BrowserPane
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+            onOpenComputerUse={actions.openComputerUseFromBrowser}
+          />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   ) : null
@@ -101,10 +108,12 @@ export function renderMobileEmulatorSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('mobile-emulator')}
     >
       {view.isSectionMounted('mobile-emulator') ? (
-        <MobileEmulatorSettingsPane
-          settings={model.settings}
-          updateSettings={model.updateSettings}
-        />
+        <SettingsGroup bodyClassName="py-4">
+          <MobileEmulatorSettingsPane
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+          />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   ) : null
@@ -125,7 +134,9 @@ export function renderFloatingWorkspaceSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('floating-workspace')}
     >
       {view.isSectionMounted('floating-workspace') ? (
-        <FloatingWorkspacePane settings={model.settings} updateSettings={model.updateSettings} />
+        <SettingsGroup bodyClassName="py-4">
+          <FloatingWorkspacePane settings={model.settings} updateSettings={model.updateSettings} />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   )

@@ -6,6 +6,8 @@ import {
   buildImportedHookSettings,
   filterSetupScriptPromptDismissalsToValidRepos,
   formatCandidateProvenance,
+  getDetectedSetupPreviewContent,
+  getSetupScriptFirstLine,
   getSetupScriptPromptDismissalKey,
   ignoresSharedSetupScripts,
   inspectSetupScriptPromptState,
@@ -141,6 +143,28 @@ describe('setup script prompt inspection', () => {
     expect(settings.commandSourcePolicy).toBe('run-both')
     expect(settings.scripts.setup).toBe('npm install')
     expect(settings.scripts.archive).toBe('cleanup')
+  })
+
+  it('previews the full imported script and only lets package-manager guesses be edited', () => {
+    const imported: SetupScriptImportCandidate = {
+      provider: 'codex',
+      label: 'Codex',
+      files: ['.codex/environments/environment.toml'],
+      setup: 'curl x | sh\npnpm install',
+      archive: 'cleanup'
+    }
+    expect(getDetectedSetupPreviewContent(imported, 'ignored draft')).toEqual({
+      setup: 'curl x | sh\npnpm install',
+      archive: 'cleanup',
+      editable: false
+    })
+    expect(
+      getDetectedSetupPreviewContent({ ...imported, provider: 'package-manager' }, 'pnpm i')
+    ).toMatchObject({ setup: 'pnpm i', editable: true })
+    expect(getSetupScriptFirstLine('\n  pnpm install\npnpm build')).toEqual({
+      firstLine: 'pnpm install',
+      hasMore: true
+    })
   })
 
   it('keeps explicit local-only policy when importing a local setup command', () => {

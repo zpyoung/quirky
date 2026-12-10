@@ -6,11 +6,11 @@ import {
 } from '../../shared/keybindings'
 import type { WindowShortcutInput } from '../../shared/window-shortcut-policy'
 
-// Why: neither acts on a page (open-markdown has no app-wide owner, rename only renames terminal and
-// chat tabs), so claiming them would only take the chord from the page.
+// These actions either have no guest owner or need the guest page ID instead of generic replay.
 const TAB_ACTIONS_WITHOUT_KEYBOARD_OWNER = new Set<KeybindingActionId>([
   'tab.rename',
-  'tab.openMarkdown'
+  'tab.openMarkdown',
+  'tab.newBrowserSplitRight'
 ])
 
 /** A focused page hands every tab-scope chord to Quirky, as Chrome reserves its tab shortcuts. */

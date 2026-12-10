@@ -246,6 +246,10 @@ export function GitPane({
             ) : null}
             {isBranchPrefixInputMode && !(scopedToServer && branchPrefix === 'git-username') && (
               <Input
+                aria-label={translate(
+                  'auto.components.settings.GitPane.330f584b50',
+                  'Branch Prefix'
+                )}
                 value={branchPrefixInputValue}
                 onChange={(e) => {
                   const next = e.target.value

@@ -1,3 +1,4 @@
+import { Suspense, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { TerminalPaneFileDropOwner } from './TerminalPaneFileDropOwner'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
@@ -6,7 +7,6 @@ import { DaemonActionDialog } from '@/components/shared/useDaemonActions'
 import { AgentSessionContinuationDialog } from '@/components/agent-session-continuation/fork-session-handoff/AgentSessionContinuationDialog'
 import { WORKSPACE_FILE_PATH_MIME, WORKSPACE_FILE_PATHS_MIME } from '@/lib/workspace-file-drag'
 import CloseTerminalDialog from './CloseTerminalDialog'
-import TerminalContextMenu from './TerminalContextMenu'
 import TerminalPaneHeaderOverlay from './TerminalPaneHeaderOverlay'
 import { isPaneOwnerRecoveryError, TerminalErrorToast } from './TerminalErrorToast'
 import { openTerminalBesideTab } from './open-terminal-beside-tab'
@@ -31,6 +31,9 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import { useTerminalPaneDockSurface } from './fork-terminal-dock/use-terminal-pane-dock-surface'
 import { useTerminalPaneLoopRail } from '@/fork-loops/use-terminal-pane-loop-rail'
+import { lazyWithRetry } from '@/lib/lazy-with-retry'
+
+const TerminalContextMenu = lazyWithRetry(() => import('./TerminalContextMenu'))
 
 export function TerminalPaneSurface({
   controller
@@ -126,6 +129,10 @@ export function TerminalPaneSurface({
   const { dockMounts, contextMenuProps: terminalDockMenuProps } =
     useTerminalPaneDockSurface(controller)
   const loopRail = useTerminalPaneLoopRail(controller)
+  const [hasOpenedContextMenu, setHasOpenedContextMenu] = useState(contextMenu.open)
+  if (contextMenu.open && !hasOpenedContextMenu) {
+    setHasOpenedContextMenu(true)
+  }
 
   return (
     <>
@@ -252,54 +259,58 @@ export function TerminalPaneSurface({
       />
       {dockMounts}
       {loopRail}
-      <TerminalContextMenu
-        {...terminalDockMenuProps}
-        open={Boolean(terminalManager) && contextMenu.open}
-        onOpenChange={contextMenu.setOpen}
-        menuPoint={contextMenu.point}
-        menuOpenedAtRef={contextMenu.menuOpenedAtRef}
-        canClosePane={contextMenu.paneCount > 1}
-        canExpandPane={contextMenu.paneCount > 1}
-        canEqualizePaneSizes={contextMenu.paneCount > 1 && expandedPaneId === null}
-        menuPaneIsExpanded={
-          contextMenu.menuPaneId !== null && contextMenu.menuPaneId === expandedPaneId
-        }
-        onCopy={() => void contextMenu.onCopy()}
-        onSelectAll={contextMenu.onSelectAll}
-        onPaste={() => void contextMenu.onPaste()}
-        onSplitRight={contextMenu.onSplitRight}
-        onSplitDown={contextMenu.onSplitDown}
-        keybindings={keybindings}
-        onEqualizePaneSizes={contextMenu.onEqualizePaneSizes}
-        onClosePane={contextMenu.onClosePane}
-        onClearScreen={contextMenu.onClearScreen}
-        onResetTerminal={contextMenu.onResetTerminal}
-        canContinueAgentSessionInNewSession={contextMenuCanContinueInNewSession}
-        onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
-        onForkAgentSession={() => void contextMenu.onForkAgentSession()}
-        canResumeInChat={contextMenuCanResumeInChat}
-        resumeInChatHostUpdateRequired={contextMenuResumeInChatHostUpdate}
-        onResumeInChat={handleContextMenuResumeInChat}
-        onCopyAgentSessionContext={() => void contextMenu.onCopyAgentSessionContext()}
-        quickCommandHosts={visibleQuickCommandHosts}
-        quickCommandHostLoadFailed={quickCommandHostLoadFailed}
-        quickCommandHostOwnershipPending={quickCommandHostOwnershipPending}
-        quickCommandRepoLabel={quickCommandRepoLabel}
-        onQuickCommand={contextMenu.onQuickCommand}
-        onAddQuickCommand={(hostId) =>
-          quickCommandRepoId
-            ? openQuickCommandEditor({ type: 'repo', repoId: quickCommandRepoId }, hostId)
-            : openQuickCommandEditor({ type: 'global' }, hostId)
-        }
-        onToggleExpand={contextMenu.onToggleExpand}
-        onSetTitle={contextMenu.onSetTitle}
-        onClearPaneTitle={contextMenu.onClearPaneTitle}
-        canClearPaneTitle={menuPaneHasCustomTitle}
-        onCopyTerminalId={() => void contextMenu.onCopyTerminalId()}
-        onCopyPaneId={contextMenu.onCopyPaneId}
-        canCopyAgentSessionId={menuAgentSessionId !== null}
-        onCopyAgentSessionId={() => void contextMenu.onCopyAgentSessionId()}
-      />
+      {terminalManager && (contextMenu.open || (isActive && hasOpenedContextMenu)) ? (
+        <Suspense fallback={null}>
+          <TerminalContextMenu
+            {...terminalDockMenuProps}
+            open={contextMenu.open}
+            onOpenChange={contextMenu.setOpen}
+            menuPoint={contextMenu.point}
+            menuOpenedAtRef={contextMenu.menuOpenedAtRef}
+            canClosePane={contextMenu.paneCount > 1}
+            canExpandPane={contextMenu.paneCount > 1}
+            canEqualizePaneSizes={contextMenu.paneCount > 1 && expandedPaneId === null}
+            menuPaneIsExpanded={
+              contextMenu.menuPaneId !== null && contextMenu.menuPaneId === expandedPaneId
+            }
+            onCopy={() => void contextMenu.onCopy()}
+            onSelectAll={contextMenu.onSelectAll}
+            onPaste={() => void contextMenu.onPaste()}
+            onSplitRight={contextMenu.onSplitRight}
+            onSplitDown={contextMenu.onSplitDown}
+            keybindings={keybindings}
+            onEqualizePaneSizes={contextMenu.onEqualizePaneSizes}
+            onClosePane={contextMenu.onClosePane}
+            onClearScreen={contextMenu.onClearScreen}
+            onResetTerminal={contextMenu.onResetTerminal}
+            canContinueAgentSessionInNewSession={contextMenuCanContinueInNewSession}
+            onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
+            onForkAgentSession={() => void contextMenu.onForkAgentSession()}
+            canResumeInChat={contextMenuCanResumeInChat}
+            resumeInChatHostUpdateRequired={contextMenuResumeInChatHostUpdate}
+            onResumeInChat={handleContextMenuResumeInChat}
+            onCopyAgentSessionContext={() => void contextMenu.onCopyAgentSessionContext()}
+            quickCommandHosts={visibleQuickCommandHosts}
+            quickCommandHostLoadFailed={quickCommandHostLoadFailed}
+            quickCommandHostOwnershipPending={quickCommandHostOwnershipPending}
+            quickCommandRepoLabel={quickCommandRepoLabel}
+            onQuickCommand={contextMenu.onQuickCommand}
+            onAddQuickCommand={(hostId) =>
+              quickCommandRepoId
+                ? openQuickCommandEditor({ type: 'repo', repoId: quickCommandRepoId }, hostId)
+                : openQuickCommandEditor({ type: 'global' }, hostId)
+            }
+            onToggleExpand={contextMenu.onToggleExpand}
+            onSetTitle={contextMenu.onSetTitle}
+            onClearPaneTitle={contextMenu.onClearPaneTitle}
+            canClearPaneTitle={menuPaneHasCustomTitle}
+            onCopyTerminalId={() => void contextMenu.onCopyTerminalId()}
+            onCopyPaneId={contextMenu.onCopyPaneId}
+            canCopyAgentSessionId={menuAgentSessionId !== null}
+            onCopyAgentSessionId={() => void contextMenu.onCopyAgentSessionId()}
+          />
+        </Suspense>
+      ) : null}
       <LinkActionPopover
         request={terminalManager ? terminalLinkActionRequest : null}
         onClose={closeTerminalLinkActions}

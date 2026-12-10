@@ -93,6 +93,7 @@ export function MobileEmulatorSettingsPane({
   const [availability, setAvailability] = useState<EmulatorAvailability | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const enabled = settings.mobileEmulatorEnabled !== false
+  const checking = enabled && refreshing
 
   const refreshAvailability = useCallback(async (): Promise<void> => {
     setRefreshing(true)
@@ -119,8 +120,10 @@ export function MobileEmulatorSettingsPane({
   }, [])
 
   useEffect(() => {
-    void refreshAvailability()
-  }, [refreshAvailability])
+    if (enabled) {
+      void refreshAvailability()
+    }
+  }, [enabled, refreshAvailability])
 
   const devices = availability?.devices ?? []
   return (
@@ -159,14 +162,16 @@ export function MobileEmulatorSettingsPane({
                   'Availability'
                 )}
               </Label>
-              <p className="text-xs text-muted-foreground">{availabilityDetail(availability)}</p>
+              {enabled ? (
+                <p className="text-xs text-muted-foreground">{availabilityDetail(availability)}</p>
+              ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <Badge
                 variant="outline"
                 className={cn('text-[11px]', statusBadgeClassName(availability, enabled))}
               >
-                {refreshing ? <Loader2 className="size-3 animate-spin" /> : null}
+                {checking ? <Loader2 className="size-3 animate-spin" /> : null}
                 {statusText(availability, enabled)}
               </Badge>
               <Button
@@ -178,9 +183,9 @@ export function MobileEmulatorSettingsPane({
                   'Refresh emulator availability'
                 )}
                 onClick={() => void refreshAvailability()}
-                disabled={refreshing}
+                disabled={!enabled || refreshing}
               >
-                {refreshing ? (
+                {checking ? (
                   <Loader2 className="size-3.5 animate-spin" />
                 ) : (
                   <RefreshCw className="size-3.5" />

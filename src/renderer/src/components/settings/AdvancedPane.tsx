@@ -6,10 +6,14 @@ import { Button } from '../ui/button'
 import { Label } from '../ui/label'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { AdvancedNetworkSettingsSection } from './AdvancedNetworkSettingsSection'
+import { useAppStore } from '../../store'
+import { matchesSettingsSearch } from './settings-search'
 import { SearchableSetting } from './SearchableSetting'
+import { QuirkyUninstallSection } from './uninstall/QuirkyUninstallSection'
 import { SettingsSubsectionHeader, SettingsSwitch } from './SettingsFormControls'
 import { getAdvancedPaneSearchEntries, getAdvancedSearchEntry } from './advanced-search'
 import { translate } from '@/i18n/i18n'
+import { cn } from '@/lib/utils'
 
 export { getAdvancedPaneSearchEntries }
 
@@ -19,6 +23,7 @@ type AdvancedPaneProps = {
 }
 
 export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): React.JSX.Element {
+  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const mountedRef = useMountedRef()
   const http1CompatibilityInitialRef = useRef(Boolean(settings.electronHttp1CompatibilityMode))
   const [http1CompatibilityRelaunching, setHttp1CompatibilityRelaunching] = useState(false)
@@ -146,6 +151,26 @@ export function AdvancedPane({ settings, updateSettings }: AdvancedPaneProps): R
           )}
         />
         <AdvancedNetworkSettingsSection settings={settings} updateSettings={updateSettings} />
+      </section>
+
+      {/* hidden, not unmounted, so filtering mid-run keeps the run's progress */}
+      <section
+        id="advanced-uninstall"
+        className={cn(
+          'scroll-mt-6 space-y-3',
+          !matchesSettingsSearch(searchQuery, [getAdvancedSearchEntry().uninstall]) && 'hidden'
+        )}
+      >
+        <SettingsSubsectionHeader
+          title={translate('settings.uninstall.groupTitle', 'Uninstall')}
+          description={translate(
+            'settings.uninstall.groupDescription',
+            'Remove what Quirky installed outside its own folder before you delete the app.'
+          )}
+        />
+        <div className="max-w-3xl">
+          <QuirkyUninstallSection />
+        </div>
       </section>
     </div>
   )

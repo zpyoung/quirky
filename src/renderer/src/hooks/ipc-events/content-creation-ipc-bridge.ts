@@ -1,14 +1,30 @@
+import { dispatchAppCommandWithResult } from '@/lib/app-command-dispatch'
 import { ensureSimulatorTab } from '@/lib/ensure-simulator-tab'
 import {
   isManualSimulatorLaunchPending,
   rememberPrelaunchedSimulatorSession
 } from '@/lib/simulator-launch-coordination'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { useAppStore } from '@/store'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/worktree-creation-surface'
 
 export function registerContentCreationIpcBridge(
   unsubs: (() => void)[],
   isRuntimeEnvironmentActive: () => boolean
 ): void {
+  const unsubscribeBrowserSplit = window.api.ui.onNewBrowserTabSplitRight?.((browserPageId) => {
+    const state = useAppStore.getState()
+    if (state.activeView !== 'terminal' || selectWorktreeCreationSurfaceShown(state)) {
+      return
+    }
+    dispatchAppCommandWithResult('tab.newBrowserSplitRight', 'keyboard', {
+      sourceBrowserPageId: browserPageId
+    })
+  })
+  if (unsubscribeBrowserSplit) {
+    unsubs.push(unsubscribeBrowserSplit)
+  }
+
   const unsubscribeEmulatorAutoAttach = window.api.emulator?.onAutoAttach(
     ({ worktreeId, info }) => {
       if (isRuntimeEnvironmentActive()) {

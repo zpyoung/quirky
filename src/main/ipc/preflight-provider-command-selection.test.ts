@@ -119,7 +119,7 @@ describe.skipIf(process.platform === 'win32')(
       const refreshing = findRunnableLocalCommand('gh')
       await expect(providerCommand('gh')).resolves.toMatchObject({ stdout: 'good-api\n' })
       await expect(refreshing).resolves.toMatchObject({ status: 'exec_failed' })
-      expect(resolveSelectedLocalCommand('gh')).toBe('gh')
+      await expect(resolveSelectedLocalCommand('gh')).resolves.toBe('gh')
     })
 
     it.each(CLIS)('also uses the recovered %s from a known install directory', async (cli) => {
@@ -205,7 +205,7 @@ describe.skipIf(process.platform === 'win32')(
 
       vi.stubEnv('PATH', path.relative(process.cwd(), path.dirname(good)))
       await findRunnableLocalCommand('gh')
-      expect(resolveSelectedLocalCommand('gh', { cwd: root })).toBe('gh')
+      await expect(resolveSelectedLocalCommand('gh', { cwd: root })).resolves.toBe('gh')
     })
 
     it('discards a replaced binary and clears a selection when the next probe fails', async () => {
@@ -215,14 +215,14 @@ describe.skipIf(process.platform === 'win32')(
       await findRunnableLocalCommand('gh')
       await writeFile(good, '#!/bin/sh\necho changed >&2\nexit 126\n')
 
-      expect(resolveSelectedLocalCommand('gh')).toBe('gh')
+      await expect(resolveSelectedLocalCommand('gh')).resolves.toBe('gh')
       await expect(findRunnableLocalCommand('gh')).resolves.toMatchObject({ status: 'exec_failed' })
-      expect(resolveSelectedLocalCommand('gh')).toBe('gh')
+      await expect(resolveSelectedLocalCommand('gh')).resolves.toBe('gh')
       await fixtureCli('gh', 'good')
       await findRunnableLocalCommand('gh')
-      expect(resolveSelectedLocalCommand('gh')).toBe(good)
+      await expect(resolveSelectedLocalCommand('gh')).resolves.toBe(good)
       await rm(good)
-      expect(resolveSelectedLocalCommand('gh')).toBe('gh')
+      await expect(resolveSelectedLocalCommand('gh')).resolves.toBe('gh')
     })
 
     it('keeps an older concurrent probe from replacing the newer selection', async () => {
@@ -234,7 +234,7 @@ describe.skipIf(process.platform === 'win32')(
       await older(first)
       await older(null)
 
-      expect(resolveSelectedLocalCommand('gh')).toBe(second)
+      await expect(resolveSelectedLocalCommand('gh')).resolves.toBe(second)
     })
   }
 )
@@ -250,9 +250,9 @@ describe('Windows selection across working folders', () => {
       vi.stubEnv('PATH', directory)
       const publish = beginLocalCommandSelection('gh')
       await publish(binary)
-      expect(resolveSelectedLocalCommand('gh', { cwd: path.join(directory, 'project') })).toBe(
-        binary
-      )
+      await expect(
+        resolveSelectedLocalCommand('gh', { cwd: path.join(directory, 'project') })
+      ).resolves.toBe(binary)
     } finally {
       vi.unstubAllEnvs()
       if (descriptor) {
@@ -273,8 +273,10 @@ describe('Windows selection across working folders', () => {
       vi.stubEnv('PATH', path.join(directory, 'other'))
       const publish = beginLocalCommandSelection('gh')
       await publish(binary)
-      expect(resolveSelectedLocalCommand('gh')).toBe(binary)
-      expect(resolveSelectedLocalCommand('gh', { cwd: path.join(directory, 'project') })).toBe('gh')
+      await expect(resolveSelectedLocalCommand('gh')).resolves.toBe(binary)
+      await expect(
+        resolveSelectedLocalCommand('gh', { cwd: path.join(directory, 'project') })
+      ).resolves.toBe('gh')
     } finally {
       cwd.mockRestore()
       vi.unstubAllEnvs()

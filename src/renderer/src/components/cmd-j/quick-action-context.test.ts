@@ -130,7 +130,12 @@ describe('Cmd+J quick action context', () => {
   })
 
   it('applies the availability matrix across curated actions', () => {
-    const workspaceActions = ['new-browser-tab', 'new-markdown-file', 'new-terminal-tab']
+    const workspaceActions = [
+      'new-browser-tab',
+      'new-browser-tab-split-right',
+      'new-markdown-file',
+      'new-terminal-tab'
+    ]
     const currentWorkspaceActions = ['delete-workspace']
     const workspaceAgnosticActions = ['create-workspace', 'add-quick-command']
     const actionById = new Map(getCmdJQuickActions().map((action) => [action.id, action]))
@@ -365,14 +370,17 @@ describe('Cmd+J quick action context', () => {
       openAddQuickCommand: () => {}
     } satisfies CmdJQuickActionContext
 
-    expect(actions.get('new-browser-tab')?.isAvailable(context)).toEqual({
-      available: false,
-      reason: 'client-action-unsupported'
-    })
-    await expect(actions.get('new-browser-tab')?.run(context)).resolves.toEqual({
-      status: 'unavailable',
-      reason: 'client-action-unsupported'
-    })
+    for (const actionId of ['new-browser-tab', 'new-browser-tab-split-right']) {
+      const action = actions.get(actionId)
+      expect(action?.isAvailable(context)).toEqual({
+        available: false,
+        reason: 'client-action-unsupported'
+      })
+      await expect(action?.run(context)).resolves.toEqual({
+        status: 'unavailable',
+        reason: 'client-action-unsupported'
+      })
+    }
     expect(actions.get('new-markdown-file')?.isAvailable(context)).toEqual({ available: true })
     expect(actions.get('new-terminal-tab')?.isAvailable(context)).toEqual({ available: true })
     await actions.get('new-markdown-file')?.run(context)

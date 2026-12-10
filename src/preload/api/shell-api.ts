@@ -6,6 +6,7 @@ import type {
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../shared/shell-open-types'
 import type { RuntimeFileOpenPosition } from '../../shared/runtime-file-contracts'
@@ -13,6 +14,7 @@ import type { RuntimeFileOpenPosition } from '../../shared/runtime-file-contract
 export type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../shared/shell-open-types'
 
@@ -34,7 +36,7 @@ export type ShellApi = {
     ownerHostId: ExecutionHostId,
     location?: RuntimeFileOpenPosition
   ) => Promise<boolean>
-  openFileUri: (uri: string, ownerHostId: ExecutionHostId) => Promise<void>
+  openFileUri: (uri: string, ownerHostId: ExecutionHostId) => Promise<ShellOpenFileResult>
   pathsExist?: (paths: string[]) => Promise<boolean[]>
   pathExists: (path: string) => Promise<boolean>
   pickAttachment: () => Promise<string | null>

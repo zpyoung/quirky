@@ -323,6 +323,7 @@ export type BrowserSlice = {
     serverClearsAnyProfile?: boolean
   }) => Promise<boolean>
   browserUrlHistory: BrowserHistoryEntry[]
+  mergeImportedBrowserHistory: (entries: readonly BrowserHistoryEntry[]) => number
   /** A load or route change counts one visit; a title or icon refresh (bump: false) only renames the row. */
   addBrowserHistoryEntry: (
     url: string,

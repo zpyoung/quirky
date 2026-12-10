@@ -28,6 +28,26 @@ const SCRIPT_KIND_TRIGGER: Record<ScriptKind, string> = {
   vmRecipe: 'before provisioning a VM'
 }
 
+/** Copy for a created workspace whose branch has different setup commands than the ones approved. */
+function getCreatedBranchCopy(repoName: string): {
+  title: string
+  description: string
+  heading: string
+} {
+  return {
+    title: translate(
+      'worktree.setupTrust.branchDiffersTitle',
+      "This workspace's branch has different setup commands"
+    ),
+    description: translate(
+      'worktree.setupTrust.branchDiffersBody',
+      "The workspace was created, but its setup didn't run: its branch's quirky.yaml differs from what you approved. Run these for this workspace only if you trust {{repo}}.",
+      { repo: repoName }
+    ),
+    heading: translate('worktree.setupTrust.branchSetupScript', "Branch's setup script")
+  }
+}
+
 const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
   const activeModal = useAppStore((s) => s.activeModal)
   const modalData = useAppStore((s) => s.modalData)
@@ -67,6 +87,8 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
   const scriptContent = typeof modalData.scriptContent === 'string' ? modalData.scriptContent : ''
   const contentHash = typeof modalData.contentHash === 'string' ? modalData.contentHash : ''
   const previouslyApproved = modalData.previouslyApproved === true
+  const isCreatedBranchReview = modalData.createdBranchReview === true
+  const createdBranchCopy = isCreatedBranchReview ? getCreatedBranchCopy(repoName) : null
   const sharedFolder = typeof modalData.sharedFolder === 'string' ? modalData.sharedFolder : null
   const onResolve =
     typeof modalData.onResolve === 'function'
@@ -78,7 +100,8 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
       if (decision === 'run' && repoId) {
         if (alwaysTrust && allowRepoWide) {
           markQuirkyHookRepoAlwaysTrusted(repoId)
-        } else if (contentHash) {
+        } else if (contentHash && !isCreatedBranchReview) {
+          // A created branch's content runs once; recording it would replace the primary's approval.
           markQuirkyHookScriptConfirmed(repoId, scriptKind, contentHash)
         }
       }
@@ -90,6 +113,7 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
       alwaysTrust,
       closeModal,
       contentHash,
+      isCreatedBranchReview,
       markQuirkyHookRepoAlwaysTrusted,
       markQuirkyHookScriptConfirmed,
       onResolve,
@@ -107,25 +131,29 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
     [resolveAndClose]
   )
 
+  const defaultTitle = previouslyApproved
+    ? translate(
+        'auto.components.sidebar.QuirkyYamlTrustDialog.02b0ede5ad',
+        "{{value0}}'s {{value1}} changed — run the new version?",
+        { value0: repoName, value1: SCRIPT_KIND_LABEL[scriptKind] }
+      )
+    : translate(
+        'auto.components.sidebar.QuirkyYamlTrustDialog.e4a51dc4b3',
+        'Run {{value0}} from {{value1}}?',
+        { value0: SCRIPT_KIND_LABEL[scriptKind], value1: repoName }
+      )
+
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent surface="security" className="max-w-md sm:max-w-md" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="text-sm">
-            {previouslyApproved
-              ? translate(
-                  'auto.components.sidebar.QuirkyYamlTrustDialog.02b0ede5ad',
-                  "{{value0}}'s {{value1}} changed — run the new version?",
-                  { value0: repoName, value1: SCRIPT_KIND_LABEL[scriptKind] }
-                )
-              : translate(
-                  'auto.components.sidebar.QuirkyYamlTrustDialog.e4a51dc4b3',
-                  'Run {{value0}} from {{value1}}?',
-                  { value0: SCRIPT_KIND_LABEL[scriptKind], value1: repoName }
-                )}
+            {createdBranchCopy ? createdBranchCopy.title : defaultTitle}
           </DialogTitle>
           <DialogDescription className="text-xs">
-            {localFolderArchive ? (
+            {createdBranchCopy ? (
+              createdBranchCopy.description
+            ) : localFolderArchive ? (
               translate(
                 'sidebar.groupScripts.archiveConfirmation',
                 'This script runs in a shared folder. Removing the workspace does not delete the folder.'
@@ -189,17 +217,19 @@ const QuirkyYamlTrustDialog = React.memo(function QuirkyYamlTrustDialog() {
         {scriptContent && (
           <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2">
             <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              {previouslyApproved
-                ? translate(
-                    'auto.components.sidebar.QuirkyYamlTrustDialog.9e52effffd',
-                    'New {{value0}} script',
-                    { value0: scriptKind }
-                  )
-                : translate(
-                    'auto.components.sidebar.QuirkyYamlTrustDialog.95bf974a1a',
-                    '{{value0}} script',
-                    { value0: scriptKind }
-                  )}
+              {createdBranchCopy
+                ? createdBranchCopy.heading
+                : previouslyApproved
+                  ? translate(
+                      'auto.components.sidebar.QuirkyYamlTrustDialog.9e52effffd',
+                      'New {{value0}} script',
+                      { value0: scriptKind }
+                    )
+                  : translate(
+                      'auto.components.sidebar.QuirkyYamlTrustDialog.95bf974a1a',
+                      '{{value0}} script',
+                      { value0: scriptKind }
+                    )}
             </div>
             <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-foreground scrollbar-sleek">
               {scriptContent}

@@ -7,6 +7,13 @@ import {
 } from './ai-vault-types'
 import { AiVaultSearchScopeIdentitySchema } from './ai-vault-search-scope'
 
+/** The stored-instant form of a `since` filter, so an offset or sub-millisecond spelling compares as the same instant. */
+export function sinceAsStoredInstant(since: string): string {
+  const subMillisecond = /\.\d{3}(\d+)/.exec(since)?.[1] ?? ''
+  const cutoffMs = Date.parse(since) + (/[1-9]/.test(subMillisecond) ? 1 : 0)
+  return new Date(cutoffMs).toISOString()
+}
+
 export const AiVaultSearchFiltersSchema = z.object({
   agents: z.array(z.enum(AI_VAULT_AGENTS)).optional(),
   scopePaths: z.array(z.string().min(1).max(4096)).max(AI_VAULT_SCOPE_PATHS_MAX_COUNT).optional(),

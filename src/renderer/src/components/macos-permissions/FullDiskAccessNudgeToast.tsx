@@ -36,10 +36,13 @@ export function FullDiskAccessNudgeToast({
     promptCount > 1
       ? translate(
           'auto.hooks.useMacosTccPromptNotice.titleMany',
-          'macOS interrupted your agents {{count}}×',
+          'macOS showed {{count}} file access prompts',
           { count: promptCount }
         )
-      : translate('auto.hooks.useMacosTccPromptNotice.titleOne', 'macOS just interrupted an agent')
+      : translate(
+          'auto.hooks.useMacosTccPromptNotice.titleOne',
+          'macOS showed a file access prompt'
+        )
 
   return (
     <div className="@container relative w-[26rem] max-w-full rounded-lg border border-border bg-popover px-3.5 py-3.5 text-popover-foreground shadow-floating">
@@ -60,7 +63,7 @@ export function FullDiskAccessNudgeToast({
           <p className="text-[12.5px] leading-snug text-muted-foreground">
             {translate(
               'auto.hooks.useMacosTccPromptNotice.subtitle',
-              'Full Disk Access stops these file prompts.'
+              'Full Disk Access reduces prompts when Quirky or its tools open protected files.'
             )}
           </p>
         </div>

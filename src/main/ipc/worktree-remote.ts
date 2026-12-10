@@ -13,6 +13,7 @@ import type {
   CreateWorktreeArgs,
   CreateWorktreeProgressEvent,
   CreateWorktreeResult,
+  SetupTrustMismatch,
   WorktreeCheckoutProgress,
   WorktreeCreateBaseFallback
 } from '../../shared/worktree/create-types'
@@ -56,6 +57,10 @@ import {
   getEffectiveHooksFromConfig,
   shouldRunSetupForCreate
 } from '../effective-hook-config'
+import {
+  checkCreatedWorktreeSetupTrust,
+  defaultTabsWithoutCommands
+} from '../created-worktree-setup-trust'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
 
@@ -1747,21 +1752,29 @@ async function performLocalWorktreeCreate(
 
   let setup: CreateWorktreeResult['setup']
   let defaultTabs: CreateWorktreeResult['defaultTabs']
+  let setupTrustMismatch: SetupTrustMismatch | undefined
   await timing.time('prepare_setup', async () => {
     const createdYamlHooks = loadHooks(worktreePath)
     const createdEffectiveHooks = getEffectiveHooksFromConfig(repo, createdYamlHooks)
+    setupTrustMismatch = checkCreatedWorktreeSetupTrust(
+      repo,
+      createdYamlHooks,
+      args.setupDecision,
+      args.approvedSetupHash
+    )
     const savedApprovals = store.getUI?.().trustedQuirkyHooks
     const approved =
-      args.setupDecision === 'skip' ||
-      sharedSetupIsApproved({
-        repo,
-        yaml: createdYamlHooks,
-        contentHash: args.approvedSetupHash,
-        trusted:
-          savedApprovals && store.getRepos().filter((row) => row.id === repo.id).length === 1
-            ? savedApprovals
-            : undefined
-      })
+      !setupTrustMismatch &&
+      (args.setupDecision === 'skip' ||
+        sharedSetupIsApproved({
+          repo,
+          yaml: createdYamlHooks,
+          contentHash: args.approvedSetupHash,
+          trusted:
+            savedApprovals && store.getRepos().filter((row) => row.id === repo.id).length === 1
+              ? savedApprovals
+              : undefined
+        }))
     const setupDecision = approved ? args.setupDecision : 'skip'
     if (!approved) {
       includeCopyWarning = appendWorktreeCreateWarning(
@@ -1770,7 +1783,8 @@ async function performLocalWorktreeCreate(
       )
     }
     try {
-      defaultTabs = getDefaultTabsLaunch(createdYamlHooks, repo, setupDecision)
+      const launch = getDefaultTabsLaunch(createdYamlHooks, repo, setupDecision)
+      defaultTabs = setupTrustMismatch ? defaultTabsWithoutCommands(launch) : launch
     } catch (error) {
       // Why: default tab commands share setup's run policy; if the target branch adds commands without a renderer decision, create the tabs but don't run them.
       console.warn(`[hooks] default tab commands skipped for ${worktreePath}:`, error)
@@ -1866,6 +1880,7 @@ async function performLocalWorktreeCreate(
               : {}),
           ...(defaultTabs ? { defaultTabs } : {})
         }),
+    ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
     ...(addResult.localBaseRefRefresh
       ? { localBaseRefRefresh: addResult.localBaseRefRefresh }
       : {}),

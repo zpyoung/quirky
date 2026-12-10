@@ -175,9 +175,20 @@ export class RuntimeGitHubReviewMutationCommands {
   async markRepoPRReadyForReview(
     repoSelector: string,
     prNumber: number,
-    prRepo?: GitHubOwnerRepo | null
+    prRepo?: GitHubOwnerRepo | null,
+    draft?: boolean
   ): Promise<Awaited<ReturnType<typeof markPRReadyForReview>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
+    if (draft) {
+      return markPRReadyForReview(
+        repo.path,
+        prNumber,
+        getRepoRoutingConnectionId(repo),
+        prRepo ?? null,
+        this.deps.getLocalGitArgs(repo)[0],
+        true
+      )
+    }
     return markPRReadyForReview(
       repo.path,
       prNumber,

@@ -52,11 +52,14 @@ export type GitHistoryItem = {
   timestamp?: number
   statistics?: GitHistoryItemStatistics
   references?: GitHistoryItemRef[]
+  pushed?: boolean
 }
 
 export type GitHistoryOptions = {
   limit?: number
   baseRef?: string | null
+  branchOnly?: boolean
+  skip?: number
 }
 
 export type GitHistoryResult = {
@@ -69,6 +72,7 @@ export type GitHistoryResult = {
   hasOutgoingChanges: boolean
   hasMore: boolean
   limit: number
+  branch?: { baseRef: GitHistoryItemRef; headOid: string; skip: number }
 }
 
 export type GitHistoryExecutor = (

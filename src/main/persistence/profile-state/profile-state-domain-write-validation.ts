@@ -1,4 +1,8 @@
 import { PROFILE_STATE_DOCUMENT_VERSION } from './profile-state-database-schema'
+import {
+  splitProfileStateDocument,
+  type ProfileStateDocumentPart
+} from './profile-state-document-parts'
 import { hashProfileStateJson } from './profile-state-documents'
 import type { AutomationRunsWritePreparation } from './profile-state-automation-runs'
 import type {
@@ -12,6 +16,7 @@ export type PreparedProfileStateMutation = ProfileStateDomainMutation & {
   // Keep the checked history value only for this write so normalization does not parse it again.
   automationRunsValue?: unknown
   automationRuns?: AutomationRunsWritePreparation
+  parts?: readonly ProfileStateDocumentPart[]
 }
 
 export function validateProfileStateDomainTransaction(
@@ -58,7 +63,11 @@ export function prepareProfileStateDomainMutation(
     now: replacement.now,
     domainVersion: replacement.domainVersion ?? PROFILE_STATE_DOCUMENT_VERSION,
     payloadHash,
-    automationRunsValue: replacement.domain === 'automationRuns' ? parsed : undefined
+    automationRunsValue: replacement.domain === 'automationRuns' ? parsed : undefined,
+    parts:
+      replacement.payload === null
+        ? undefined
+        : splitProfileStateDocument(replacement.domain, replacement.payload, parsed)
   }
 }
 

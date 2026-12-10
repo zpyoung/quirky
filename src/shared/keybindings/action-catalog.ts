@@ -82,6 +82,7 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
     'a hold gesture that needs a focused text field; use `quirky terminal send`'
   ),
   'view.tasks': rpc('Open the Tasks page.'),
+  'view.plugins': rpc('Open Settings at Plugins.'),
   'view.ledger': rpc('Open the Issues page.'),
   'issues.create': rpc('Open the new issue dialog.'),
 
@@ -116,9 +117,8 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'tab.newAgent': rpc('Open a new tab with the default agent.'),
   ...buildAgentTabEntries(),
   'tab.newBrowser': rpc('Open a new browser tab in the active workspace.'),
-  'tab.newBrowserSplitRight': uiOnly(
-    'Open a new browser tab in a split to the right of the focused pane.',
-    'splits beside the focused pane in the window; use `quirky tab create`'
+  'tab.newBrowserSplitRight': rpc(
+    'Open a new browser tab in a split to the right of the focused pane.'
   ),
   'tab.newSimulator': uiOnly(
     'Open a new mobile emulator tab.',

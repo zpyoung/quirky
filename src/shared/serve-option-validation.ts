@@ -17,7 +17,7 @@ export function getServeOptionValidationError(options: ServeOptionValidationInpu
     return 'Use either --mobile-pairing or --no-pairing, not both.'
   }
   if (options.mobilePairing && options.bind && options.bind !== '0.0.0.0') {
-    // Mobile offers widen the listener to all interfaces, which a pinned --bind refuses, so the QR could never be served.
+    // Mobile offers widen the listener to all interfaces, which a pinned --bind refuses.
     return '--mobile-pairing needs --bind 0.0.0.0 (or no --bind); a narrower --bind cannot serve the mobile pairing offer.'
   }
   if (options.grantDesktopControl && (options.noPairing || options.mobilePairing)) {

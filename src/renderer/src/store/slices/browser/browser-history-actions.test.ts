@@ -47,3 +47,39 @@ describe('addBrowserHistoryEntry', () => {
     ])
   })
 })
+
+it('merges imports idempotently, keeps live titles, and clears imported rows through the same history owner', () => {
+  const {
+    addBrowserHistoryEntry,
+    clearBrowserHistory,
+    mergeImportedBrowserHistory,
+    restoreBrowserHistory
+  } = useAppStore.getState()
+  addBrowserHistoryEntry(URL, 'Live title')
+  const imported = {
+    url: URL,
+    normalizedUrl: URL,
+    title: 'Imported title',
+    lastVisitedAt: 2_000,
+    visitCount: 3
+  }
+  expect(mergeImportedBrowserHistory([imported])).toBe(1)
+  expect(mergeImportedBrowserHistory([imported])).toBe(0)
+  expect(useAppStore.getState().browserUrlHistory).toEqual([
+    { ...imported, title: 'Live title', imported: true }
+  ])
+  const removed = clearBrowserHistory()
+  expect(useAppStore.getState().browserUrlHistory).toEqual([])
+  restoreBrowserHistory(removed)
+  expect(useAppStore.getState().browserUrlHistory[0]?.imported).toBe(true)
+})
+
+it('keeps the newest history first when the clock goes backwards after import', () => {
+  const { addBrowserHistoryEntry, mergeImportedBrowserHistory } = useAppStore.getState()
+  mergeImportedBrowserHistory([
+    { url: URL, normalizedUrl: URL, title: 'Imported', lastVisitedAt: 2_000, visitCount: 3 }
+  ])
+  const newUrl = 'https://example.com/after-clock-adjustment'
+  addBrowserHistoryEntry(newUrl, 'New visit')
+  expect(useAppStore.getState().browserUrlHistory.map((entry) => entry.url)).toEqual([URL, newUrl])
+})

@@ -259,13 +259,17 @@ export function RepositorySourceControlAiActionRows({
                 />
               </div>
               <div className="space-y-2">
-                <Label className="text-[11px] text-muted-foreground">
+                <Label
+                  className="text-xs"
+                  htmlFor={`repo-${repoId}-source-control-action-${actionId}-template`}
+                >
                   {translate(
                     'auto.components.settings.RepositorySourceControlAiActionRows.548a6e1281',
                     'Command template'
                   )}
                 </Label>
                 <textarea
+                  id={`repo-${repoId}-source-control-action-${actionId}-template`}
                   rows={3}
                   value={templateValue}
                   onChange={(event) => onActionTemplateChange(actionId, event.target.value)}

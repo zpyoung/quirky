@@ -7,7 +7,7 @@ import {
   migrateMobilePairingDataToCanonicalUserDataPath
 } from '../persistence'
 import { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
-import { WS_BIND_HOST_LOOPBACK } from '../runtime/runtime-rpc/runtime-rpc-pairing-types'
+import { resolveServePinnedBindHost } from './serve-pinned-bind-host'
 import { isQuirkydSidecarLaunch } from '../window/foreground-activation-policy'
 import { registerMobileHandlers } from '../ipc/mobile'
 import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
@@ -81,6 +81,10 @@ function installRuntimeRpc(
   }
   // Why: pin dev to 6779 so `pnpm dev` doesn't race packaged Quirky on 6778 and fall back to a random port, breaking deterministic mobile pairing/repro (STA-1511).
   const devWsPort = is.dev && !isE2E ? 6779 : undefined
+  const pinnedBindHost = resolveServePinnedBindHost({
+    quirkydSidecar: isQuirkydSidecarLaunch(),
+    serveOptions
+  })
   const runtimeRpc = new QuirkyRuntimeRpcServer({
     runtime,
     // Why: mobile pairing needs the stable pre-setName() path (getCanonicalUserDataPath), not a late app.getPath('userData') that drops paired devices across restarts.
@@ -89,12 +93,7 @@ function installRuntimeRpc(
     // Why: STA-2370 — the desktop app binds the WS listener to loopback until the user pairs a device;
     // `quirky serve` is an explicit remote opt-in, and E2E keeps the wide bind its harness connects over.
     exposeNetworkByDefault: Boolean(serveOptions) || isE2E,
-    // Why: quirkyd reaches its browser sidecar over Unix; only an ordinary serve may widen its bind.
-    ...(isQuirkydSidecarLaunch()
-      ? { pinnedBindHost: WS_BIND_HOST_LOOPBACK }
-      : serveOptions?.bind !== undefined
-        ? { pinnedBindHost: serveOptions.bind }
-        : {}),
+    ...(pinnedBindHost !== undefined ? { pinnedBindHost } : {}),
     ...(serveOptions
       ? {
           serveNetworkSources: {

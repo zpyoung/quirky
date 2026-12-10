@@ -160,6 +160,7 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   pair: { excluded: 'user-only' },
   pdf: { excluded: 'gui' },
   'plugins *': { excluded: 'local-admin' },
+  ports: { excluded: 'local-admin' },
   'profile *': { excluded: 'local-admin' },
   'project *': { excluded: 'local-admin' },
   'project list': { verb: 'project.list' },

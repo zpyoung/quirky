@@ -3,6 +3,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'external-worktree-visibility':
     '--external-worktree-visibility show|hide|inherit  Override or inherit non-Quirky worktree visibility',
   agent: '--agent <id>          Launch a known TUI agent in the first terminal',
+  'agent-wait': "--agent-wait           Add each agent row's terminal wait verdict to JSON output",
   'base-branch': '--base-branch <ref>    Base branch/ref to create the worktree from',
   command: '--command <text>       Command to run in the terminal on startup',
   comment: '--comment <text>       Comment stored in Quirky metadata',
@@ -16,7 +17,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--direction <dir>      Direction: up|down|left|right for scroll, horizontal|vertical for split',
   'display-name': '--display-name <name>  Override the Quirky display name',
   environment:
-    '--environment <selector> Run against a saved paired Quirky server (id or name); terminal handles belong to the server that issued them',
+    "--environment <selector> Run against a saved paired Quirky server (id or name), or `local` for this machine's own Quirky over QUIRKY_ENVIRONMENT/QUIRKY_PAIRING_CODE; terminal handles belong to the server that issued them",
   'pairing-code':
     '--pairing-code <code>  Run against a remote Quirky server using an quirky://pair?... code',
   'element-index': '--element-index <n>   Element index from get-app-state',

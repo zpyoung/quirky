@@ -2,7 +2,7 @@ import type { BrowserHistoryEntry } from './browser-workspace-types'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
 import { redactKagiSessionToken } from './browser-url'
 
-export const MAX_BROWSER_HISTORY_ENTRIES = 200
+export const MAX_BROWSER_HISTORY_ENTRIES = 1_000
 
 function normalizeRedactedBrowserHistoryUrl(url: string): string {
   try {

@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { vi, type Mock } from 'vitest'
+import { vi } from 'vitest'
 import type { ClaudeUsagePersistedFile, ClaudeUsagePersistedState } from './types'
 import { readClaudeUsageScanFile } from './transcript-record-parser'
 import { projectClaudeUsageScanFile } from './transcript-usage-projection'
@@ -14,14 +14,14 @@ import {
 import { normalizeClaudeUsageSourceFiles } from './persisted-projection-validation'
 import { usageSourceCachePath } from '../usage/usage-source-cache-file'
 
-import { ClaudeUsageStore, initClaudeUsagePath } from './store'
+import { ClaudeUsageStore } from './store'
 import { listClaudeTranscriptFiles } from './transcript-file-discovery'
 import {
   scanClaudeUsageFilesViaWorker,
   splitUsageCacheFileViaWorker
 } from '../usage/usage-scan-worker-spawn'
 
-export async function createPersistedUsageTestFixture(getPath: Mock<() => string>) {
+export async function createPersistedUsageTestFixture() {
   const directory = await mkdtemp(join(tmpdir(), 'quirky-claude-persisted-usage-'))
   const transcript = join(directory, 'session.jsonl')
   const reportPath = join(directory, 'quirky-claude-usage.json')
@@ -32,8 +32,6 @@ export async function createPersistedUsageTestFixture(getPath: Mock<() => string
     reuse: true
   }
   const transcripts = [transcript]
-  getPath.mockReturnValue(directory)
-  initClaudeUsagePath()
   vi.mocked(listClaudeTranscriptFiles).mockReset()
   vi.mocked(listClaudeTranscriptFiles).mockImplementation(async () => [...transcripts].sort())
   vi.mocked(splitUsageCacheFileViaWorker).mockReset()
@@ -118,7 +116,8 @@ export async function createPersistedUsageTestFixture(getPath: Mock<() => string
     project,
     state,
     writeResumable,
-    createStore: () => new ClaudeUsageStore({ getRepos: () => [], getAllWorktreeMeta: () => ({}) }),
+    createStore: () =>
+      new ClaudeUsageStore({ getRepos: () => [], getAllWorktreeMeta: () => ({}) }, directory),
     decodedSources: async () => {
       const read = await readClaudeUsageSourceCache(sourceRef)
       return normalizeClaudeUsageSourceFiles(read.sources, read.verifiedSources).processedFiles

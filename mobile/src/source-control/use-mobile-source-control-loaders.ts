@@ -16,7 +16,8 @@ import { gitStatusHostPayloadRead } from './mobile-git-read-operations'
 import {
   isMobileGitTransientRefreshError,
   isMobileGitUnavailableReply,
-  readMobileGitRefusal
+  readMobileGitRefusal,
+  readMobileGitStatusReadError
 } from './mobile-git-status'
 import {
   SELECTOR_RETRY_COUNT,
@@ -187,6 +188,14 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
             const refusal = readMobileGitRefusal(reply)
             if (!refusal) {
               const result = gitStatusHostPayloadRead.interpret(reply)
+              const readError = readMobileGitStatusReadError(result)
+              if (readError && /not a git repository/i.test(readError)) {
+                setScreenState({
+                  kind: 'unavailable',
+                  message: 'This workspace is not a Git repository.'
+                })
+                return false
+              }
               setScreenState({ kind: 'ready', status: result })
               void loadBranchCompare({ preserveReadyOnFailure: true })
               if (options?.clearActionErrorOnSuccess !== false) {
@@ -196,6 +205,13 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
               // snapshot; a fresh status means that snapshot may be stale.
               onStatusLoadSuccess?.()
               return true
+            }
+            if (refusal.message && /not a git repository/i.test(refusal.message)) {
+              setScreenState({
+                kind: 'unavailable',
+                message: 'This workspace is not a Git repository.'
+              })
+              return false
             }
             if (isMobileGitUnavailableReply(reply)) {
               setScreenState({

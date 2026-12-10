@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { AdvancedPane } from './AdvancedPane'
 import { ExperimentalPane } from './ExperimentalPane'
 import { PluginsSettingsSection } from './PluginsSettingsSection'
+import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { SettingsRenderContext } from './settings-render-context'
@@ -25,7 +26,9 @@ export function renderAdvancedSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('advanced')}
     >
       {view.isSectionMounted('advanced') ? (
-        <AdvancedPane settings={model.settings} updateSettings={model.updateSettings} />
+        <SettingsGroup bodyClassName="py-4">
+          <AdvancedPane settings={model.settings} updateSettings={model.updateSettings} />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   ) : null
@@ -44,9 +47,11 @@ export function renderDevSettingsSection(context: SettingsRenderContext): React.
       searchEntries={navigation.getSectionSearchEntries('dev')}
     >
       {DevToolsPane && view.isSectionMounted('dev') ? (
-        <Suspense fallback={null}>
-          <DevToolsPane />
-        </Suspense>
+        <SettingsGroup bodyClassName="py-4">
+          <Suspense fallback={null}>
+            <DevToolsPane />
+          </Suspense>
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   ) : null
@@ -65,8 +70,6 @@ export function renderExperimentalSettingsSection(
         'New features that are still taking shape. Give them a try.'
       )}
       searchEntries={navigation.getSectionSearchEntries('experimental')}
-      // Why: Option-click the page title unlocks the hidden staff group
-      // (session-only) — same idiom as Option-click on the Updates header.
       onTitleClick={(event) => {
         if (event.altKey) {
           model.setHiddenExperimentalUnlocked((previous) => !previous)
@@ -74,11 +77,13 @@ export function renderExperimentalSettingsSection(
       }}
     >
       {view.isSectionMounted('experimental') ? (
-        <ExperimentalPane
-          settings={model.settings}
-          updateSettings={model.updateSettings}
-          hiddenExperimentalUnlocked={model.hiddenExperimentalUnlocked}
-        />
+        <SettingsGroup bodyClassName="py-4">
+          <ExperimentalPane
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+            hiddenExperimentalUnlocked={model.hiddenExperimentalUnlocked}
+          />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   )

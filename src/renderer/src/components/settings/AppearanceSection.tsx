@@ -1,6 +1,7 @@
 import type React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useSettingsTargetReveal } from './settings-target-highlight'
 
 type AppearanceSectionProps = {
   /** Stable id used for the section toggle + aria wiring. */
@@ -31,10 +32,17 @@ export function AppearanceSection({
   children
 }: AppearanceSectionProps): React.JSX.Element {
   const contentId = `appearance-section-${id}`
+  const revealRef = useSettingsTargetReveal<HTMLDivElement>(() => {
+    if (!open) {
+      onToggle()
+    }
+  })
   return (
     <div
+      ref={revealRef}
+      data-settings-group-card=""
       className={cn(
-        'overflow-hidden rounded-xl border border-border/50 bg-card transition-colors',
+        'overflow-hidden rounded-xl border border-border bg-card/50 shadow-xs transition-colors',
         open && 'border-ring/40'
       )}
     >

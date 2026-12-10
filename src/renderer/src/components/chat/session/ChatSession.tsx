@@ -10,6 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
+import { isWebClientLocation } from '@/lib/web-client-location'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import {
   NativeChatInstallSlot,
@@ -118,6 +119,15 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const agent = useLiveChatAgent(sessionId, target, props.agent)
   const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(tabId)
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, sessionId)
+  const launchFailure = provisionalLaunch.failure
+  const hasCodexVersionProblem =
+    launchFailure?.code === 'agent_session_operation_invalid' &&
+    launchFailure.details?.codexInstallation?.installedVersion != null
+  const codexVersionHost = useAppStore((state) =>
+    hasCodexVersionProblem && target.kind === 'environment'
+      ? state.runtimeEnvironments.find(({ id }) => id === target.environmentId)?.name
+      : undefined
+  )
   const hostExecution = useStructuredAgentSessionHostExecution(sessionId, target)
   const paneKey = useMemo(() => structuredAgentSessionPaneKey(tabId, sessionId), [sessionId, tabId])
   const queueFollowUpsSetting = useAppStore(
@@ -259,6 +269,12 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const notices = structuredSessionNotices({
     launch: install.slot.kind === 'install' ? { ...launch, lifecycle: null } : launch,
     agentLabel,
+    hostLabel: hasCodexVersionProblem
+      ? (codexVersionHost ??
+        (target.kind === 'local' && !isWebClientLocation()
+          ? translate('components.managed-runtime.thisComputer', 'this computer')
+          : translate('components.native-chat.launchNotice.chatHost', 'the chat host')))
+      : undefined,
     sessionError: readFailure ? readFailure.text : controller.error,
     composerError,
     claudeSignIn,

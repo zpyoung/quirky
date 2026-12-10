@@ -37,6 +37,7 @@ export type MobileRichMarkdownEditorComponentProps = Omit<
   'onOpenLink'
 > & {
   onOpenLink?: (url: string) => void
+  toolbarAtBottom?: boolean
 }
 
 export type MobileRichMarkdownEditorHandle = {
@@ -60,7 +61,13 @@ export type MobileRichMarkdownEditorHandle = {
  * screen's own bar twice. The mount supplies no inset source, so there is nothing to report.
  */
 function MobileRichMarkdownEditorWebInner(
-  { content, editable, onChange, onOpenLink }: MobileRichMarkdownEditorComponentProps,
+  {
+    content,
+    editable,
+    onChange,
+    onOpenLink,
+    toolbarAtBottom
+  }: MobileRichMarkdownEditorComponentProps,
   ref: ForwardedRef<MobileRichMarkdownEditorHandle>
 ) {
   const colorScheme = useMobileColorScheme()
@@ -210,8 +217,13 @@ function MobileRichMarkdownEditorWebInner(
 
   return (
     <View style={styles.container}>
-      <MobileRichMarkdownToolbar editable={editable} onCommand={runCommand} />
+      {!toolbarAtBottom ? (
+        <MobileRichMarkdownToolbar editable={editable} onCommand={runCommand} />
+      ) : null}
       <View ref={hostRef} style={styles.host} />
+      {toolbarAtBottom ? (
+        <MobileRichMarkdownToolbar editable={editable} onCommand={runCommand} />
+      ) : null}
       <TextInputModal
         visible={urlPromptKind !== null}
         title={urlPromptKind === null ? '' : RICH_MARKDOWN_URL_PROMPT_LABELS[urlPromptKind]}

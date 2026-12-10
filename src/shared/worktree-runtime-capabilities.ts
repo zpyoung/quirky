@@ -59,6 +59,9 @@ export const UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY = 'ui.notifications-mute.v
 export const WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY =
   'worktree.rows-changed-event.v1' as const
 
+// Hosts that run an existing worktree's setup once the user approves that worktree's content.
+export const WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY =
+  'worktree.run-approved-setup.v1' as const
 // settings.get reports and settings.update accepts the host-owned settings (host-owned-settings.ts),
 // and the host applies its own copies of the create settings to every workspace it creates.
 export const HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY = 'settings.host-owned.v1' as const
@@ -84,6 +87,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_ARCHIVE_SLEEPS_RUNTIME_CAPABILITY,
   WORKTREE_PORT_BLOCKS_RUNTIME_CAPABILITY,
   WORKSPACE_UNREAD_SOURCE_RUNTIME_CAPABILITY,
+  WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY,
   UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY,
   ...(QUIRKY_SIDEBAR_INPUTS_IS_MAIN ? [] : [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY])
 ] as const

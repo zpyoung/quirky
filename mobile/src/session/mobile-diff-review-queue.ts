@@ -31,6 +31,7 @@ export type MobileDiffReviewQueueItem = {
   area: MobileGitStagingArea | 'branch'
   filePath: string
   oldPath?: string
+  commit?: { oid: string; parentOid?: string | null }
   status: MobileGitFileStatus
   title: string
   subtitle: string
@@ -55,6 +56,7 @@ export type BuildMobileDiffReviewQueueInput = {
   branchEntries: readonly MobileGitBranchChangeEntry[]
   branchHeadOid?: string | null
   branchMergeBase?: string | null
+  commit?: MobileDiffReviewQueueItem['commit']
   comments: readonly DiffComment[]
   reviewState: MobileDiffReviewState
 }
@@ -124,11 +126,19 @@ function isGeneratedOrLockFile(filePath: string): boolean {
   )
 }
 
+type ReviewCommentTarget = Pick<
+  MobileDiffReviewQueueItem,
+  'filePath' | 'oldPath' | 'scope' | 'diffIdentity' | 'commit'
+>
+
 export function mobileDiffReviewCommentMatchesItem(
   comment: DiffComment,
-  item: Pick<MobileDiffReviewQueueItem, 'filePath' | 'oldPath' | 'scope' | 'diffIdentity'>
+  item: ReviewCommentTarget
 ): boolean {
   if (comment.source === 'markdown' || comment.filePath !== item.filePath) {
+    return false
+  }
+  if (item.commit && comment.diffIdentity !== item.diffIdentity) {
     return false
   }
   if (comment.scope !== undefined && comment.scope !== item.scope) {
@@ -141,7 +151,7 @@ export function mobileDiffReviewCommentMatchesItem(
 }
 
 function queueNoteCounts(
-  item: Pick<MobileDiffReviewQueueItem, 'filePath' | 'oldPath' | 'scope' | 'diffIdentity'>,
+  item: ReviewCommentTarget,
   comments: readonly DiffComment[]
 ): { noteCount: number; unsentNoteCount: number; staleNoteCount: number } {
   let noteCount = 0
@@ -211,17 +221,23 @@ function branchEntryToQueueItem(
   comments: readonly DiffComment[]
 ): MobileDiffReviewQueueItem {
   const scope: DiffReviewScope = 'branch'
-  const key = createMobileDiffReviewFileKey(scope, 'branch', entry.path, entry.oldPath)
-  const diffIdentity = branchEntryIdentity(entry, input.branchHeadOid, input.branchMergeBase)
+  const branchKey = createMobileDiffReviewFileKey(scope, 'branch', entry.path, entry.oldPath)
+  const key = input.commit ? `${branchKey}\0${input.commit.oid}` : branchKey
+  const diffIdentity = branchEntryIdentity(
+    entry,
+    input.commit?.oid ?? input.branchHeadOid,
+    input.commit?.parentOid ?? input.branchMergeBase
+  )
   const reviewFileState = input.reviewState.files[key]
   const counts = queueNoteCounts(
-    { filePath: entry.path, oldPath: entry.oldPath, scope, diffIdentity },
+    { filePath: entry.path, oldPath: entry.oldPath, scope, diffIdentity, commit: input.commit },
     comments
   )
   return {
     key,
     scope,
     area: 'branch',
+    ...(input.commit ? { commit: input.commit } : {}),
     filePath: entry.path,
     oldPath: entry.oldPath,
     status: entry.status,

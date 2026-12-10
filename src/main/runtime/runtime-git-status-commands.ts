@@ -7,6 +7,7 @@ import type {
 import type { RuntimeGitCheckoutResult, RuntimeGitLocalBranches } from '../../shared/runtime-types'
 import type { GitProviderStatusOptions } from '../providers/git-provider-contract'
 import { requireRuntimeGitProvider, type RuntimeGitCommandHost } from './runtime-git-command-target'
+import { resolveSourceControlAiEnabled } from '../../shared/source-control-ai'
 
 export class RuntimeGitStatusCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -17,9 +18,16 @@ export class RuntimeGitStatusCommands {
   ): Promise<GitStatusResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const provider = requireRuntimeGitProvider(target)
-    return options
-      ? provider.getStatus(target.worktree.path, options)
-      : provider.getStatus(target.worktree.path)
+    const status = options
+      ? await provider.getStatus(target.worktree.path, options)
+      : await provider.getStatus(target.worktree.path)
+    return {
+      ...status,
+      sourceControlAiEnabled: resolveSourceControlAiEnabled({
+        settings: this.host.getRuntimeSettings(),
+        repo: target.repo
+      })
+    }
   }
 
   async getRuntimeGitSubmoduleStatus(

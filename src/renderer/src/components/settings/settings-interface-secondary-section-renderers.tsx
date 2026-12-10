@@ -4,6 +4,7 @@ import { ChatSettingsSection } from './ChatSettingsSection'
 import { InputPane } from './InputPane'
 import { NotificationsPane } from './NotificationsPane'
 import { ShortcutsPane } from './ShortcutsPane'
+import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { SettingsHostScopeUnavailableNotice } from './SettingsHostScopePicker'
 import { translate } from '@/i18n/i18n'
@@ -42,6 +43,7 @@ export type ChatSettingsRenderContext = {
   model: Pick<
     SettingsRenderContext['model'],
     | 'settings'
+    | 'settingsHostScope'
     | 'updateSettings'
     | 'setHasUnsavedChatPromptChanges'
     | 'sourceControlAiPromptDiscardSignal'
@@ -58,6 +60,7 @@ export function renderChatSettingsSection(context: ChatSettingsRenderContext): R
   return (
     <ChatSettingsSection
       settings={model.settings}
+      hostScope={model.settingsHostScope}
       updateSettings={model.updateSettings}
       writeSourceControlAiSettings={interactions.writeSourceControlAiSettingsOrThrow}
       onChatPromptDirtyChange={model.setHasUnsavedChatPromptChanges}
@@ -82,7 +85,9 @@ export function renderInputSettingsSection(context: SettingsRenderContext): Reac
       )}
       searchEntries={navigation.getSectionSearchEntries('input')}
     >
-      <InputPane settings={model.settings} updateSettings={model.updateSettings} />
+      <SettingsGroup bodyClassName="py-4">
+        <InputPane settings={model.settings} updateSettings={model.updateSettings} />
+      </SettingsGroup>
     </SettingsSection>
   )
 }
@@ -102,7 +107,9 @@ export function renderNotificationsSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('notifications')}
     >
       {view.isSectionMounted('notifications') ? (
-        <NotificationsPane settings={model.settings} updateSettings={model.updateSettings} />
+        <SettingsGroup bodyClassName="py-4">
+          <NotificationsPane settings={model.settings} updateSettings={model.updateSettings} />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   ) : null
@@ -124,7 +131,14 @@ export function renderShortcutsSettingsSection(context: SettingsRenderContext): 
       }
       bodyClassName={view.isFocusedShortcutsPane ? 'min-h-0 flex-1 overflow-hidden' : undefined}
     >
-      {view.isSectionMounted('shortcuts') ? <ShortcutsPane /> : null}
+      {view.isSectionMounted('shortcuts') ? (
+        <SettingsGroup
+          className="flex min-h-0 flex-1 flex-col"
+          bodyClassName="flex min-h-0 flex-1 flex-col py-4"
+        >
+          <ShortcutsPane />
+        </SettingsGroup>
+      ) : null}
     </SettingsSection>
   )
 }
@@ -144,14 +158,20 @@ export function renderStatsSettingsSection(context: SettingsRenderContext): Reac
     >
       {!view.isSectionMounted('stats') ? null : !available ? (
         <SettingsHostScopeUnavailableNotice />
-      ) : target.kind === 'environment' ? (
-        <RemoteStatsPane
-          key={target.environmentId}
-          environmentId={target.environmentId}
-          hostName={model.runtimeEnvironments.find(({ id }) => id === target.environmentId)?.name}
-        />
       ) : (
-        <StatsPane />
+        <SettingsGroup bodyClassName="py-4">
+          {target.kind === 'environment' ? (
+            <RemoteStatsPane
+              key={target.environmentId}
+              environmentId={target.environmentId}
+              hostName={
+                model.runtimeEnvironments.find(({ id }) => id === target.environmentId)?.name
+              }
+            />
+          ) : (
+            <StatsPane />
+          )}
+        </SettingsGroup>
       )}
     </SettingsSection>
   )

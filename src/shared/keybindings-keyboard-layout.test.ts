@@ -22,6 +22,26 @@ describe('keybindings', () => {
     ).toBe(true)
   })
 
+  it('zooms in on the plus key whether or not the layout needs Shift for it', () => {
+    const cmd = { meta: true, control: false, alt: false }
+    // German/Swiss put '+' on BracketRight and Nordic layouts on Minus, both unshifted.
+    for (const input of [
+      { key: '+', code: 'BracketRight', shift: false },
+      { key: '+', code: 'Minus', shift: false },
+      { key: '+', code: 'Equal', shift: true }
+    ]) {
+      expect(keybindingMatchesAction('zoom.in', { ...cmd, ...input }, 'darwin')).toBe(true)
+    }
+    // Shift on the German '+' key types '*', which must not zoom.
+    expect(
+      keybindingMatchesAction(
+        'zoom.in',
+        { ...cmd, key: '*', code: 'BracketRight', shift: true },
+        'darwin'
+      )
+    ).toBe(false)
+  })
+
   it('matches file explorer undo and redo by produced logical key', () => {
     expect(getEffectiveKeybindingsForAction('fileExplorer.undo', 'darwin')).toEqual(['Mod+Z'])
     expect(getEffectiveKeybindingsForAction('fileExplorer.redo', 'darwin')).toEqual(['Mod+Shift+Z'])

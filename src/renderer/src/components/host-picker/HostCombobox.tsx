@@ -19,6 +19,7 @@ export type HostComboboxOption = {
   id: string
   /** What search matches and the trigger shows. */
   label: string
+  searchText?: string
   /** Secondary text after the label, such as "SSH" or "disconnected". */
   detail?: string
   /** Replaces label and detail in the result row. */
@@ -75,8 +76,11 @@ export function HostCombobox({
 
   return (
     <Popover
-      open={open}
+      open={open && !disabled}
       onOpenChange={(next) => {
+        if (next && disabled) {
+          return
+        }
         setOpen(next)
         if (next) {
           setQuery('')
@@ -90,7 +94,7 @@ export function HostCombobox({
           variant="outline"
           size={size}
           role="combobox"
-          aria-expanded={open}
+          aria-expanded={open && !disabled}
           aria-label={ariaLabel}
           disabled={disabled}
           className={cn('w-full justify-between', className)}

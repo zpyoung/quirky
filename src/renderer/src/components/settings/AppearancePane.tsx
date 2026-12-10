@@ -162,7 +162,7 @@ export function AppearancePane({
     getSidebarSectionSeparatorEntry(),
     ...getLayoutEntries(),
     getLeftSidebarAppearanceEntry(),
-    getWorkspaceCardLayoutEntry()
+    ...(settings.experimentalNewWorktreeCardStyle === true ? [] : [getWorkspaceCardLayoutEntry()])
   ]
 
   const interfaceMatches = matchesSettingsSearch(searchQuery, interfaceSearchEntries)

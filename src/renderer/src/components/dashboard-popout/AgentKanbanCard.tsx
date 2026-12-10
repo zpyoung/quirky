@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ChevronRight,
@@ -193,6 +193,8 @@ type AgentKanbanCardProps = {
   /** The card repo's icon. null renders the default folder glyph. */
   repoIcon?: RepoIcon | null
   now: number
+  subagentsOpen: boolean
+  onToggleSubagents: (paneKey: string) => void
   /** Opens the board-level terminal dialog. The dialog is NOT owned by the
    *  card: bucket moves remount the card, and an embedded dialog would close
    *  the chat mid-conversation. */
@@ -205,10 +207,11 @@ export const AgentKanbanCard = memo(
     card,
     repoIcon = null,
     now,
+    subagentsOpen,
+    onToggleSubagents,
     onOpenTerminal
   }: AgentKanbanCardProps): React.JSX.Element {
     useTranslation()
-    const [subagentsOpen, setSubagentsOpen] = useState(false)
     // Why: the two outcomes worth scanning for get a tinted card — the
     // --agent-question accent for "answer me", green for "finished, look at
     // it". Everything else stays neutral so the tint keeps meaning something.
@@ -296,7 +299,7 @@ export const AgentKanbanCard = memo(
             <button
               type="button"
               aria-expanded={subagentsOpen}
-              onClick={() => setSubagentsOpen((open) => !open)}
+              onClick={() => onToggleSubagents(card.paneKey)}
               className="flex items-center gap-1 text-[10.5px] text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
               <ChevronRight
@@ -357,6 +360,8 @@ export const AgentKanbanCard = memo(
   },
   (previous, next) =>
     previous.onOpenTerminal === next.onOpenTerminal &&
+    previous.subagentsOpen === next.subagentsOpen &&
+    previous.onToggleSubagents === next.onToggleSubagents &&
     sameCard(previous.card, next.card) &&
     sameRepoIcon(previous.repoIcon, next.repoIcon) &&
     (displayTimestamp(previous.card) <= 0 ||

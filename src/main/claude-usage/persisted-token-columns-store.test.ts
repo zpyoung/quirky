@@ -6,8 +6,6 @@ import {
   type PersistedUsageTestFixture
 } from './persisted-usage-test-fixture'
 
-const { getPath } = vi.hoisted(() => ({ getPath: vi.fn<() => string>() }))
-vi.mock('electron', () => ({ app: { getPath } }))
 vi.mock('../usage/usage-scan-worker-spawn', () => ({
   scanClaudeUsageFilesViaWorker: vi.fn(),
   splitUsageCacheFileViaWorker: vi.fn()
@@ -20,7 +18,7 @@ vi.mock('./transcript-file-discovery', () => ({
 let fixture: PersistedUsageTestFixture
 
 beforeEach(async () => {
-  fixture = await createPersistedUsageTestFixture(getPath)
+  fixture = await createPersistedUsageTestFixture()
 })
 
 afterEach(async () => {

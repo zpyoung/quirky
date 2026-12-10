@@ -15,10 +15,9 @@ describe('SetupScriptPromptCardShell', () => {
           isInspectionError={false}
           sharedSetupIgnored={false}
           isPackageManagerSuggestion={false}
-          hasCandidate={false}
           candidateSource={null}
           candidateProvenance={null}
-          detectedSetupDraft=""
+          detectedSetupPreview={null}
           isImporting={false}
           renderedStateOk
           onDismiss={vi.fn()}

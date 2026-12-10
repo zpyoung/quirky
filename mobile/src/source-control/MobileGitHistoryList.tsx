@@ -1,6 +1,10 @@
-import { memo, useCallback, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { useClipboardWriter } from '../platform/clipboard'
+import { normalizePRHeadSha } from '../../../src/shared/github/pull-request-head-sha'
+import type { MobileGitHistoryResult } from './git-history-reply-schema'
+import { openMobilePrUrl } from '../components/mobile-pr-url'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -31,6 +35,11 @@ type Props = {
   bottomInset: number
   // Bumped by the hub header refresh so History reloads without remounting.
   refreshNonce?: number
+  baseRef?: string
+  onOpenFile?: (commitOid: string, filePath: string) => void
+  onPush?: () => void
+  onUpdateBranch?: (baseRef: string) => void
+  busy?: boolean
 }
 
 // Headerless commit-history list. Extracted from the /history route so the hub's
@@ -43,9 +52,16 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   worktreeId,
   hostId,
   bottomInset,
-  refreshNonce = 0
+  refreshNonce = 0,
+  baseRef,
+  onOpenFile,
+  onPush,
+  onUpdateBranch,
+  busy = false
 }: Props) {
   const colorScheme = useMobileColorScheme()
+  const clipboard = useClipboardWriter()
+  const [clipboardError, setClipboardError] = useState<string | null>(null)
   const forceReconnect = useForceReconnect()
   const [rows, setRows] = useState<MobileCommitRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -53,6 +69,11 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const [expanded, setExpanded] = useState<string | null>(null)
   const [filesById, setFilesById] = useState<Record<string, CommitFilesState>>({})
   const [filesReloadNonce, setFilesReloadNonce] = useState(0)
+  const [page, setPage] = useState<MobileGitHistoryResult | null>(null)
+  const [paging, setPaging] = useState(false)
+  const [pageError, setPageError] = useState<string | null>(null)
+  const generation = useRef(0)
+  const pagingLock = useRef(false)
 
   // Host or worktree identity change must wipe history immediately — even while
   // disconnected — so a kept-mounted hub segment never shows another tree's commits.
@@ -61,10 +82,15 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     setError(null)
     setExpanded(null)
     setFilesById({})
+    setPage(null)
   }, [hostId, worktreeId])
 
   useEffect(() => {
     let active = true
+    generation.current += 1
+    pagingLock.current = false
+    setPaging(false)
+    setPageError(null)
     if (!client || connState !== 'connected' || !worktreeId) {
       // Why: leave already-loaded rows (and expand state) alone across a drop —
       // resolveMobileHistoryScreenView keeps them visible (STA-1511).
@@ -75,8 +101,14 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     setError(null)
     void (async () => {
       try {
-        const result = await fetchMobileGitHistory(client, worktreeId)
+        const result = await fetchMobileGitHistory(
+          client,
+          worktreeId,
+          50,
+          baseRef ? { baseRef } : undefined
+        )
         if (active) {
+          setPage(result)
           setRows(mapMobileCommitRows(result, Date.now()))
         }
       } catch (err) {
@@ -87,8 +119,53 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     })()
     return () => {
       active = false
+      generation.current += 1
     }
-  }, [client, connState, reloadNonce, refreshNonce, worktreeId])
+  }, [baseRef, client, connState, hostId, reloadNonce, refreshNonce, worktreeId])
+
+  async function loadMore() {
+    if (
+      !client ||
+      connState !== 'connected' ||
+      !baseRef ||
+      !page?.branch ||
+      !page.hasMore ||
+      pagingLock.current
+    ) {
+      return
+    }
+    const lease = generation.current
+    const skip = page.branch.skip + page.items.length
+    pagingLock.current = true
+    setPaging(true)
+    setPageError(null)
+    try {
+      const next = await fetchMobileGitHistory(client, worktreeId, 50, { baseRef, skip })
+      if (lease !== generation.current) {
+        return
+      }
+      if (
+        next.branch?.skip !== skip ||
+        next.branch.headOid !== page.branch.headOid ||
+        next.branch.baseRef.revision !== page.branch.baseRef.revision
+      ) {
+        setPageError('The branch changed. Refresh commits before loading more.')
+        setPage(null)
+        return
+      }
+      setRows((previous) => [...(previous ?? []), ...mapMobileCommitRows(next, Date.now())])
+      setPage(next)
+    } catch (err) {
+      if (lease === generation.current) {
+        setPageError(err instanceof Error ? err.message : 'Unable to load more commits')
+      }
+    } finally {
+      if (lease === generation.current) {
+        pagingLock.current = false
+        setPaging(false)
+      }
+    }
+  }
 
   // Why: retrying the fetch is useless while the transport's reconnect loop
   // is parked at its backoff cap — revive the connection instead (mirrors
@@ -169,11 +246,21 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
               </Text>
               <Text style={styles.commitMeta} numberOfLines={1}>
                 {item.shortId} · {item.author} · {item.relativeTime}
+                {item.pushed === undefined
+                  ? null
+                  : item.pushed
+                    ? ' · On upstream'
+                    : ' · Not pushed'}
               </Text>
             </View>
           </Pressable>
           {isOpen ? (
             <View style={styles.files}>
+              {item.message && item.message !== item.subject ? (
+                <Text style={styles.commitSubject} selectable>
+                  {item.message}
+                </Text>
+              ) : null}
               {filesState?.error ? (
                 <View>
                   <Text style={styles.empty}>{filesState.error}</Text>
@@ -206,7 +293,13 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
                   <Text style={styles.empty}>No file changes</Text>
                 ) : (
                   files.map((file) => (
-                    <View key={file.path} style={styles.fileRow}>
+                    <Pressable
+                      key={file.path}
+                      style={styles.fileRow}
+                      disabled={!onOpenFile || !normalizePRHeadSha(item.id)}
+                      accessibilityRole={onOpenFile ? 'button' : undefined}
+                      onPress={() => onOpenFile?.(item.id, file.path)}
+                    >
                       <Text style={styles.filePath} numberOfLines={1}>
                         {file.path}
                       </Text>
@@ -214,7 +307,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
                         {file.added ? <Text style={styles.add}>+{file.added} </Text> : null}
                         {file.removed ? <Text style={styles.del}>-{file.removed}</Text> : null}
                       </Text>
-                    </View>
+                    </Pressable>
                   ))
                 )
               ) : null}
@@ -223,7 +316,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
         </View>
       )
     },
-    [colorScheme, connected, connState, expanded, filesById, retryAction, toggleCommit]
+    [colorScheme, connected, connState, expanded, filesById, onOpenFile, retryAction, toggleCommit]
   )
 
   const view = resolveMobileHistoryScreenView({ connected, rows, error })
@@ -252,17 +345,113 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   if (view.kind === 'empty') {
     return (
       <View style={styles.state}>
-        <Text style={styles.stateText}>No commits.</Text>
+        <Text style={styles.stateText}>
+          {page?.branch ? `No commits ahead of ${page.branch.baseRef.name}.` : 'No commits.'}
+        </Text>
       </View>
     )
   }
   return (
     <FlatList
-      data={view.rows}
+      data={expanded ? view.rows.filter((row) => row.id === expanded) : view.rows}
       extraData={colorScheme}
       renderItem={renderCommit}
       keyExtractor={(row) => row.id}
       contentContainerStyle={{ paddingBottom: spacing.lg + bottomInset }}
+      ListHeaderComponent={
+        expanded ? (
+          <View style={styles.files}>
+            <Pressable
+              style={styles.retryButton}
+              onPress={() => {
+                setClipboardError(null)
+                setExpanded(null)
+              }}
+              accessibilityRole="button"
+            >
+              <Text style={styles.retryText}>Back to commits</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setClipboardError(null)
+                void clipboard
+                  .writeText(expanded)
+                  .catch(() => setClipboardError('Could not copy commit SHA.'))
+              }}
+            >
+              <Text style={styles.retryText}>Copy SHA</Text>
+            </Pressable>
+            {connected && client && normalizePRHeadSha(expanded) ? (
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => {
+                  setClipboardError(null)
+                  void client
+                    .sendRequest('git.remoteCommitUrl', {
+                      worktree: `id:${worktreeId}`,
+                      sha: expanded
+                    })
+                    .then((reply) => {
+                      if (
+                        !reply.ok ||
+                        typeof reply.result !== 'string' ||
+                        !/^https?:\/\//i.test(reply.result)
+                      ) {
+                        throw new Error('No web link is available for this commit.')
+                      }
+                      openMobilePrUrl(reply.result)
+                    })
+                    .catch(() => setClipboardError('No web link is available for this commit.'))
+                }}
+              >
+                <Text style={styles.retryText}>Open commit on web</Text>
+              </Pressable>
+            ) : null}
+            {clipboardError ? <Text style={styles.empty}>{clipboardError}</Text> : null}
+          </View>
+        ) : page?.branch && onPush ? (
+          <Pressable
+            style={styles.retryButton}
+            onPress={onPush}
+            disabled={!connected || busy}
+            accessibilityRole="button"
+          >
+            <Text style={styles.retryText}>Push commits</Text>
+          </Pressable>
+        ) : null
+      }
+      ListFooterComponent={
+        expanded ? null : (
+          <View style={styles.files}>
+            {pageError ? <Text style={styles.empty}>{pageError}</Text> : null}
+            {page?.branch && page.hasMore ? (
+              <Pressable
+                style={styles.retryButton}
+                onPress={() => void loadMore()}
+                disabled={paging || !connected}
+                accessibilityRole="button"
+              >
+                <Text style={styles.retryText}>{paging ? 'Loading…' : 'Load more commits'}</Text>
+              </Pressable>
+            ) : page?.branch ? (
+              <>
+                <Text style={styles.empty}>Branched from {page.branch.baseRef.name}</Text>
+                {onUpdateBranch && page.branch.baseRef.category === 'remote branches' ? (
+                  <Pressable
+                    style={styles.retryButton}
+                    onPress={() => onUpdateBranch(page.branch!.baseRef.name)}
+                    disabled={!connected || busy}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.retryText}>Update branch</Text>
+                  </Pressable>
+                ) : null}
+              </>
+            ) : null}
+          </View>
+        )
+      }
     />
   )
 })

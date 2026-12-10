@@ -48,4 +48,9 @@ describe('mobile RPC method routing census', () => {
     expect(MOBILE_RPC_METHOD_ROUTES.get('git.switchLocalBranch')).toBe('execution-host')
     expect(MOBILE_RPC_METHOD_ROUTES.has('git.scmMutate')).toBe(false)
   })
+
+  it.each(['git.pausedOperation', 'git.updatePausedOperation', 'github.markPRReadyForReview'])(
+    'routes %s to the workspace execution host',
+    (method) => expect(MOBILE_RPC_METHOD_ROUTES.get(method)).toBe('execution-host')
+  )
 })

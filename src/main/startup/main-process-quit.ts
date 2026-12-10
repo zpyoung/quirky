@@ -240,14 +240,8 @@ function installWillQuitHandler(): void {
     const sshShutdown = Promise.resolve(finalSaves).then((saves) => saves.sshShutdown)
     const storeFlush = Promise.resolve(finalSaves).then((saves) => saves.storeFlush)
     const watcherShutdown = Promise.resolve(finalSaves).then((saves) => saves.watcherShutdown)
-    // Why: usage-cache writes are queued off the main thread, so a quit right after setEnabled or a
-    // scan completion would drop the final snapshot. Captured before any await; joins the barrier below.
-    const usageCacheFlush = Promise.all([
-      state.claudeUsage?.flush(),
-      state.codexUsage?.flush(),
-      state.openCodeUsage?.flush(),
-      state.museUsage?.flush()
-    ]).then(() => {})
+    // Drain accepted usage work and cache writes before the owning process exits.
+    const usageCacheFlush = state.usage?.stop() ?? Promise.resolve()
     disposeDesktopBrowserBridge()
     const browserClientHostShutdown = shutdownPairedRuntimeBrowserClientHosts()
     // Why: capture pid/runtimeId synchronously (before any await) so a later teardown path can't null them out mid-chain.

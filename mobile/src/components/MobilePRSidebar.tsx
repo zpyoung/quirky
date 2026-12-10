@@ -336,6 +336,7 @@ function PrSidebarSections({
             bare
           />
           <PRActionsSection
+            key={`${worktreeId}\0${data.pr.url}`}
             pr={data.pr}
             actions={actions}
             client={client}

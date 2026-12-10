@@ -123,12 +123,21 @@ it('rolls a whole file back when a write throws part way through its transaction
   })
   const before = counts(index.db)
 
-  failOnStatement((sql) => sql.startsWith('INSERT INTO messages('), 50)
-  replayTranscriptRead({
-    messages: userMessages('crashedgeneration', 100),
-    outcome: { byteOffset: 900 }
-  })
-  vi.restoreAllMocks()
+  index.db.exec(`
+    CREATE TRIGGER interrupt_message_insert BEFORE INSERT ON messages
+    WHEN (SELECT count(*) FROM messages WHERE session_row_id = NEW.session_row_id) >= 49
+    BEGIN
+      SELECT RAISE(ABORT, 'interrupted index write');
+    END
+  `)
+  try {
+    replayTranscriptRead({
+      messages: userMessages('crashedgeneration', 100),
+      outcome: { byteOffset: 900 }
+    })
+  } finally {
+    index.db.exec('DROP TRIGGER interrupt_message_insert')
+  }
 
   // Not one of the 49 rows that were already inserted survived, the previous
   // generation is untouched, and the cursor still describes what is really here.

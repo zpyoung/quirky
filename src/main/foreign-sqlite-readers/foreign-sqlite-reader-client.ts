@@ -16,6 +16,11 @@ import type {
   ForeignSqliteReaderRequest,
   ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
+import {
+  parseBrowserHistoryReadResult,
+  type BrowserHistoryFormat,
+  type BrowserHistoryReadResult
+} from './browser-history-result'
 
 // Why: an open of another app's database can block for seconds on a large -wal,
 // so it never runs on the main thread. Each reader gets its own lazily started
@@ -25,13 +30,15 @@ import type {
 const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Covers the 4-6 s WAL-index rebuild reported in #24360 with margin.
   cursorProfile: 10_000,
-  openCodeBinderSessions: 60_000
+  openCodeBinderSessions: 60_000,
+  browserHistory: 15_000
 }
 // Why per reader: a thread torn down between a poller's rounds is respawned every round.
 const DEFAULT_IDLE_TEARDOWN_MS: Record<ForeignSqliteReaderKind, number> = {
   cursorProfile: 30_000,
   // The OpenCode binder polls every 60 s.
-  openCodeBinderSessions: 120_000
+  openCodeBinderSessions: 120_000,
+  browserHistory: 10_000
 }
 const MAX_CONSECUTIVE_DEATHS = 2
 // Reads are deduped per key, so a backlog past this is pile-up, not demand.
@@ -126,6 +133,7 @@ export class ForeignSqliteReaderLane<T> {
 export class ForeignSqliteReaderClient {
   private readonly cursorProfile: ForeignSqliteReaderLane<CursorDesktopProfileReadResult>
   private readonly openCodeBinderSessions: ForeignSqliteReaderLane<BinderSessionRow[]>
+  private readonly browserHistory: ForeignSqliteReaderLane<BrowserHistoryReadResult>
 
   constructor(options: {
     workerFactory: WorkerThreadFactory
@@ -150,6 +158,12 @@ export class ForeignSqliteReaderClient {
       parseOpenCodeBinderSessions,
       openCodeBinderSessionsFailure,
       settings('openCodeBinderSessions')
+    )
+    this.browserHistory = new ForeignSqliteReaderLane<BrowserHistoryReadResult>(
+      'browserHistory',
+      parseBrowserHistoryReadResult,
+      () => ({ status: 'error' }),
+      settings('browserHistory')
     )
   }
 
@@ -184,9 +198,22 @@ export class ForeignSqliteReaderClient {
     }))
   }
 
+  readBrowserHistory(
+    dbPath: string,
+    format: BrowserHistoryFormat
+  ): Promise<BrowserHistoryReadResult> {
+    return this.browserHistory.read(JSON.stringify([dbPath, format]), (id) => ({
+      id,
+      kind: 'browserHistory',
+      dbPath,
+      format
+    }))
+  }
+
   dispose(): void {
     this.cursorProfile.dispose()
     this.openCodeBinderSessions.dispose()
+    this.browserHistory.dispose()
   }
 }
 

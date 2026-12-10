@@ -40,12 +40,29 @@ function resolvePaintedSnapshotDimensions(
   return null
 }
 
+// The queued callback must not retain the reattach transaction and its replay buffers.
+function deferredGridPush(
+  session: ReattachPayloadSession,
+  gridPush: { shouldContinue: () => boolean; continuation: () => void },
+  skippedAltFrameCaptureCols: number | null
+): () => void {
+  return () => {
+    gridPush.continuation()
+    if (gridPush.shouldContinue() && skippedAltFrameCaptureCols === session.pane.terminal.cols) {
+      session.markHiddenOutputRestoreNeeded()
+    }
+  }
+}
+
 /** Fits a reattached pane and pushes the resulting grid to its PTY. */
 export async function fitReattachedPaneToGrid(
   session: ReattachPayloadSession,
   ctx: ReattachPayloadContext
 ): Promise<void> {
   const paintedSnapshotDimensions = resolvePaintedSnapshotDimensions(ctx)
+  const skippedAltFrameCaptureCols = ctx.skippedAltFrameCaptureCols
+  ctx.connectResult = null
+  ctx.prefetchedParkModelSnapshot = null
   if (!ctx.isCurrentReattachPayload()) {
     return
   }
@@ -62,16 +79,7 @@ export async function fitReattachedPaneToGrid(
   const gridPush = session.createReattachGridPush(ctx.attemptGeneration, reattachPtyId, {
     paintedSnapshotDimensions
   })
-  const continuation = (): void => {
-    gridPush.continuation()
-    // Why: a fit that lands back on the capture grid sends only a same-size SIGWINCH, which apps like OpenTUI ignore; the model still holds the omitted frame.
-    if (
-      gridPush.shouldContinue() &&
-      ctx.skippedAltFrameCaptureCols === session.pane.terminal.cols
-    ) {
-      session.markHiddenOutputRestoreNeeded()
-    }
-  }
+  const continuation = deferredGridPush(session, gridPush, skippedAltFrameCaptureCols)
   const fit = safeFitAndThen(session.pane, 'reattach-pty-resize', continuation, {
     shouldContinue: gridPush.shouldContinue,
     retryIfUnmeasurable: true,

@@ -6,6 +6,13 @@ import type * as NodeFs from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { registerKeyedJsonCacheTestWorker } from './sqlite/keyed-json-cache-test-worker'
+import { readKeyedJsonRows } from './sqlite/keyed-json-row-cache'
+
+const writeCache = registerKeyedJsonCacheTestWorker()
+vi.mock('./sqlite/keyed-json-row-cache-worker', () => ({
+  writeKeyedJsonRowsInBackground: (...args: Parameters<typeof writeCache>) => writeCache(...args)
+}))
 
 // Why these tests exist: will-quit used to run stats.flush() and store.flush() synchronously,
 // before preventDefault(). On a stalled network profile mount those fsync/rename syscalls park
@@ -22,11 +29,9 @@ const fsCalls = vi.hoisted(() => {
     syncCalls: [] as string[],
     /** Set to park every in-scope async fs call — a stalled mount, without stalling the thread. */
     holdAsync: null as Promise<void> | null,
-    waitAsync: null as ((fn: string, target: string) => Promise<void> | null) | null,
     reset(): void {
       calls.syncCalls.length = 0
       calls.holdAsync = null
-      calls.waitAsync = null
     },
     inScope(target: unknown): target is string {
       return (
@@ -79,9 +84,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     patched[name] = async (...args: unknown[]): Promise<unknown> => {
       if (fsCalls.inScope(args[0]) && fsCalls.holdAsync) {
         await fsCalls.holdAsync
-      }
-      if (fsCalls.inScope(args[0]) && typeof args[0] === 'string') {
-        await fsCalls.waitAsync?.(name, args[0])
       }
       return fn(...args)
     }
@@ -196,7 +198,6 @@ describe('quit-path durable writes never park the main thread', () => {
       release()
     }
     fsCalls.holdAsync = null
-    fsCalls.waitAsync = null
     vi.useRealTimers()
     await Promise.all(stores.splice(0).map((store) => store.freezeWritesAsync()))
     await Promise.all(statsCollectors.splice(0).map((stats) => stats.flushAsync()))
@@ -267,7 +268,7 @@ describe('quit-path durable writes never park the main thread', () => {
     )
   })
 
-  it('store.flushAsync() also moves the active-view and github-cache sidecars off the thread', async () => {
+  it('flushes the active-view and GitHub cache off the main thread', async () => {
     const dir = makeDir()
     const staleCacheTemp = join(dir, 'quirky-github-cache.json.999999.1.orphan.tmp')
     writeFileSync(staleCacheTemp, 'stale', 'utf-8')
@@ -275,7 +276,7 @@ describe('quit-path durable writes never park the main thread', () => {
     utimesSync(staleCacheTemp, staleSeconds, staleSeconds)
     const store = await createStore(dir)
     store.updateUI({ activeView: 'activity' })
-    store.setGitHubCache({ pr: {}, issue: {} })
+    store.setGitHubCache({ pr: { test: { data: null, fetchedAt: 1 } }, issue: {} })
 
     fsCalls.dirPrefix = dir
     fsCalls.recording = true
@@ -284,7 +285,9 @@ describe('quit-path durable writes never park the main thread', () => {
 
     expect(fsCalls.syncCalls).toEqual([])
     expect(JSON.parse(readFileSync(activeViewFile(dir), 'utf-8')).activeView).toBe('activity')
-    expect(existsSync(join(dir, 'quirky-github-cache.json'))).toBe(true)
+    expect(
+      readKeyedJsonRows({ path: join(dir, 'quirky-github-cache.db'), version: 1 })?.rows
+    ).toEqual([{ key: 'pr:test', value: { data: null, fetchedAt: 1 } }])
     expect(existsSync(staleCacheTemp)).toBe(false)
   })
 
@@ -430,43 +433,21 @@ describe('quit-path durable writes never park the main thread', () => {
     expect(readState(dir).ui.sidebarWidth).toBe(777)
   })
 
-  it('serializes github-cache snapshots and keeps the newest generation', async () => {
+  it('includes a GitHub cache mutation admitted while the final profile checkpoint is pending', async () => {
     const dir = makeDir()
     const store = await createStore(dir)
-    let releaseWrite!: () => void
-    const writeRelease = new Promise<void>((resolve) => {
-      releaseWrite = resolve
-    })
-    let signalWrite!: () => void
-    releases.push(releaseWrite)
-    const writeStarted = new Promise<void>((resolve) => {
-      signalWrite = resolve
-    })
-    let held = false
-    fsCalls.dirPrefix = dir
-    fsCalls.recording = true
-    fsCalls.waitAsync = (fn, target) => {
-      if (held || fn !== 'writeFile' || !target.includes('quirky-github-cache.json')) {
-        return null
-      }
-      held = true
-      signalWrite()
-      return writeRelease
-    }
-
+    const gate = stallCommit(dir)
+    store.updateUI({ sidebarWidth: 808 })
     store.setGitHubCache({ pr: { test: { data: null, fetchedAt: 1 } }, issue: {} })
     const finalFlush = store.flushAsync()
-    await writeStarted
+    await gate.started
     store.setGitHubCache({ pr: { test: { data: null, fetchedAt: 2 } }, issue: {} })
-
-    releaseWrite()
+    gate.release()
     await finalFlush
-    fsCalls.recording = false
 
-    expect(JSON.parse(readFileSync(join(dir, 'quirky-github-cache.json'), 'utf-8'))).toEqual({
-      pr: { test: { data: null, fetchedAt: 2 } },
-      issue: {}
-    })
+    expect(
+      readKeyedJsonRows({ path: join(dir, 'quirky-github-cache.db'), version: 1 })?.rows
+    ).toEqual([{ key: 'pr:test', value: { data: null, fetchedAt: 2 } }])
   })
 
   it('stats.flushAsync() wins over a debounced write already in flight', async () => {

@@ -4,7 +4,7 @@ import { ipcMain } from 'electron'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { isFolderRepo } from '../../../shared/repo-kind'
 import { joinWorktreeRelativePath } from '../../runtime/runtime-relative-paths'
-import { readIssueCommand, writeIssueCommand } from '../../issue-command-file'
+import { readIssueCommandWithTrust, writeIssueCommand } from '../../issue-command-file'
 import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
@@ -39,7 +39,9 @@ export function registerWorktreeHookFileHandlers(context: WorktreeIpcContext): v
           source: 'none' as const
         }
       }
-      return readIssueCommand(repo.path)
+      return readIssueCommandWithTrust(repo.path, () =>
+        getLocalProjectWorktreeGitOptions(store, repo)
+      )
     }
   )
 

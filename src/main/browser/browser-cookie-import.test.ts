@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CookiesGetFilter } from 'electron'
 import type * as NodeFs from 'node:fs'
+import { getSecretStore } from '../../shared/secret-store'
 
 const {
   appGetPathMock,
@@ -75,7 +76,6 @@ import {
   importCookiesFromFile,
   importCookiesFromBrowser,
   detectInstalledBrowsers,
-  summarizeCookieImportError,
   type DetectedBrowser
 } from './browser-cookie-import'
 import {
@@ -108,19 +108,6 @@ const unreachableCookieSet = vi.fn(async (details: { name: string }) => {
 })
 
 const LARGE_SAFARI_COOKIE_COUNT = 150_000
-
-describe('summarizeCookieImportError', () => {
-  it('folds a bounded error preview without full-string whitespace replacement', () => {
-    const replaceSpy = vi.spyOn(String.prototype, 'replace')
-    const message = `Import failed\n\t${'secret-cookie-value '.repeat(20_000)}`
-
-    const summary = summarizeCookieImportError(new Error(message))
-
-    expect(summary.length).toBeLessThanOrEqual(180)
-    expect(summary).toContain('Import failed secret-cookie-value')
-    expect(replaceSpy).not.toHaveBeenCalled()
-  })
-})
 
 function buildSafariBinaryCookies(cookieCount: number): Buffer {
   const cookies: Buffer[] = []
@@ -214,6 +201,24 @@ describe('importCookiesFromFile', () => {
     writeFileSync(filePath, JSON.stringify(cookies))
     return filePath
   }
+
+  it('refuses before reading or writing a file when secure encryption is unavailable', async () => {
+    const gap = vi.spyOn(getSecretStore(), 'describeProtectionGap').mockReturnValue('weak backend')
+    try {
+      const result = await importCookiesFromFile(
+        join(tmpDir, 'does-not-exist.json'),
+        'persist:test'
+      )
+      expect(result).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining('secure storage is unavailable')
+      })
+      expect(sessionFromPartitionMock).not.toHaveBeenCalled()
+      expect(cookieWriteMock).not.toHaveBeenCalled()
+    } finally {
+      gap.mockRestore()
+    }
+  })
 
   it('imports valid cookies', async () => {
     const filePath = writeCookieFile([
@@ -370,7 +375,7 @@ describe('importCookiesFromFile', () => {
 
   it('normalizes sameSite values', async () => {
     const filePath = writeCookieFile([
-      { domain: '.test.com', name: 'a', value: '1', sameSite: 'None' },
+      { domain: '.test.com', name: 'a', value: '1', sameSite: 'None', secure: true },
       { domain: '.test.com', name: 'b', value: '2', sameSite: 'Lax' },
       { domain: '.test.com', name: 'c', value: '3', sameSite: 'Strict' },
       { domain: '.test.com', name: 'd', value: '4', sameSite: 'unknown' },
@@ -511,7 +516,7 @@ describe('importCookiesFromBrowser Chromium', () => {
     const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     try {
       expect(existsSync(`${sourceCookiesPath}-wal`)).toBe(true)
-      const sourceFilesBefore = ['', '-wal', '-shm'].map((suffix) =>
+      const sourceFilesBefore = ['', '-wal'].map((suffix) =>
         readFileSync(sourceCookiesPath + suffix)
       )
 
@@ -529,15 +534,10 @@ describe('importCookiesFromBrowser Chromium', () => {
         })
       )
       expect(runProcessSyncMock).not.toHaveBeenCalled()
-      expect(copyFileSyncMock.mock.calls.some(([source]) => source === sourceCookiesPath)).toBe(
-        true
+      expect(copyFileSyncMock).not.toHaveBeenCalled()
+      expect(['', '-wal'].map((suffix) => readFileSync(sourceCookiesPath + suffix))).toEqual(
+        sourceFilesBefore
       )
-      expect(
-        copyFileSyncMock.mock.calls.some(([source]) => source === `${sourceCookiesPath}-wal`)
-      ).toBe(true)
-      expect(
-        ['', '-wal', '-shm'].map((suffix) => readFileSync(sourceCookiesPath + suffix))
-      ).toEqual(sourceFilesBefore)
       expect(cookiesRemoveMock).not.toHaveBeenCalled()
       expect(clearDataMock).not.toHaveBeenCalled()
       // Why: STA-3514 — imports must never impersonate the source browser; the

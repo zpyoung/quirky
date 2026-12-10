@@ -8,6 +8,7 @@ export const RETENTION_DELETE_ROWS_PER_STEP = 256
 // asking for a whole purge's worth at once is one long stall (40 ms per 22 MB
 // freed, measured) instead of many short ones.
 const RECLAIM_PAGES_PER_STEP = 2000
+const RECLAIM_FREE_PAGE_SHARE = 0.25
 
 /**
  * Drops every file older than the cutoff, then hands its rows back in bounded
@@ -91,12 +92,21 @@ export async function drainOrphanedMessages(
       db.exec('ROLLBACK')
       throw error
     }
-    db.pragma(`incremental_vacuum(${RECLAIM_PAGES_PER_STEP})`)
+    reclaimFreePages(db)
     if (deleted < RETENTION_DELETE_ROWS_PER_STEP) {
       orphan = (nextOrphan.get() as { session_row_id: number } | undefined)?.session_row_id
     }
     await yieldStep()
   }
-  // A `removeFile` frees its pages outside this loop and may leave none to drain.
-  db.pragma(`incremental_vacuum(${RECLAIM_PAGES_PER_STEP})`)
+  // A `removeFile` can free pages without leaving messages to drain.
+  if (!closed()) {
+    reclaimFreePages(db)
+  }
+}
+
+function reclaimFreePages(db: SyncDatabase): void {
+  const freePages = Number(db.pragma('freelist_count', { simple: true }))
+  if (freePages > Number(db.pragma('page_count', { simple: true })) * RECLAIM_FREE_PAGE_SHARE) {
+    db.pragma(`incremental_vacuum(${RECLAIM_PAGES_PER_STEP})`)
+  }
 }

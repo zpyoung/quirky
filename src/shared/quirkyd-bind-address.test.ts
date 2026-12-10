@@ -25,7 +25,7 @@ describe('resolveQuirkydBindHost', () => {
     expect(() => resolveQuirkydBindHost('internal.example')).toThrow(QuirkydBindAddressError)
     expect(() => resolveQuirkydBindHost('')).toThrow(QuirkydBindAddressError)
     expect(() => resolveQuirkydBindHost('0.0.0.0:80')).toThrow(QuirkydBindAddressError)
-    expect(() => resolveQuirkydBindHost('fe80::2008%eth0')).toThrow(
+    expect(() => resolveQuirkydBindHost('fe80::1%en0')).toThrow(
       'does not support scoped IPv6 addresses'
     )
   })
