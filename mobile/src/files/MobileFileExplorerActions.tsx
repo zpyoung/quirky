@@ -74,11 +74,15 @@ export function MobileFileExplorerActions({
   const [error, setError] = useState<string>()
   const busyRef = useRef(false)
   const lease = useRef(0)
+  const currentClient = useRef(client)
+  useLayoutEffect(() => {
+    currentClient.current = client
+  }, [client])
   useLayoutEffect(
     () => () => {
       lease.current++
     },
-    [client, worktreeId]
+    [worktreeId]
   )
 
   const run = async (selected: ActionForm, name?: string) => {
@@ -107,11 +111,17 @@ export function MobileFileExplorerActions({
             ? { kind, path: destination }
             : { kind, path, destination }
       }
-      const pin = await pinWorkspaceFileMutation(client, worktreeId, active)
+      const pin = await pinWorkspaceFileMutation(
+        client,
+        worktreeId,
+        () => active() && currentClient.current === client
+      )
       await mutateWorkspaceFile(client, pin, mutation)
       if (active()) {
         setForm(null)
-        onChanged(parent)
+        if (currentClient.current === client) {
+          onChanged(parent)
+        }
       }
     } catch (failure) {
       if (active()) {
@@ -127,7 +137,7 @@ export function MobileFileExplorerActions({
         } else {
           setError(message)
         }
-        if (uncertain) {
+        if (uncertain && currentClient.current === client) {
           onChanged(parent)
         }
       }
@@ -149,7 +159,11 @@ export function MobileFileExplorerActions({
     let skipped = 0
     let name = ''
     try {
-      const pin = await pinWorkspaceFileMutation(client, worktreeId, active)
+      const pin = await pinWorkspaceFileMutation(
+        client,
+        worktreeId,
+        () => active() && currentClient.current === client
+      )
       const files = photos ? picker.pickImages('library', true) : picker.pickFiles()
       for await (const file of files) {
         pin.ensureCurrent()
@@ -203,7 +217,7 @@ export function MobileFileExplorerActions({
         )
       }
     } finally {
-      if (active() && (completed || name)) {
+      if (active() && currentClient.current === client && (completed || name)) {
         onChanged(parent)
       }
       busyRef.current = false

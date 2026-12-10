@@ -4,11 +4,9 @@
 // toggle; everything else stays on the existing text/syntax path.
 export type MobileArtifactKind = 'image' | 'html' | 'other'
 
-// Raster image extensions React Native's <Image> can decode from a base64 data
-// URI (host returns these via files.readPreview). SVG is intentionally excluded:
-// RN <Image> can't render image/svg+xml data URIs, so .svg falls through to the
-// text path and renders as (meaningful) XML source instead of a blank image.
-const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico'])
+// Raster files use the host image read. SVG stays on the text path so the page can draw an inert
+// image from its markup and still offer an editable source.
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'avif'])
 
 const HTML_EXTENSIONS = new Set(['html', 'htm'])
 

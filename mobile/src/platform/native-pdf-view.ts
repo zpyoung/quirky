@@ -64,7 +64,15 @@ export function createNativePdfViewer(
     current = controller
     const root = new Directory(Paths.cache, mode === 'pdf' ? 'quirky-pdf' : 'quirky-file-handoff')
     if (root.exists) {
-      root.delete()
+      if (mode === 'pdf') {
+        root.delete()
+      } else {
+        // A share target can still be reading the previous completed download.
+        const staged = root.list().sort((a, b) => b.name.localeCompare(a.name))
+        for (const old of staged.slice(1)) {
+          old.delete()
+        }
+      }
     }
     const folder = new Directory(root, `${Date.now()}-${Math.random().toString(36).slice(2)}`)
     folder.create({ intermediates: true })
