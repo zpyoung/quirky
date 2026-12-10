@@ -184,6 +184,10 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "mobile": {
+      "allowPairedPhoneUpdates": "Permitir actualizaciones desde teléfonos emparejados",
+      "allowPairedPhoneUpdatesDescription": "Los teléfonos emparejados directamente con este ordenador pueden actualizar Quirky, las CLI de agentes compatibles y los servidores gestionados. Actualizar Quirky puede reiniciar la aplicación."
+    },
     "chat": {
       "permissionsTitle": "Permisos para chats nuevos",
       "permissionsDescription": "Se aplica solo a chats nuevos. Los agentes que abres en una terminal usan Configuración → Agentes → Permisos de agentes.",
