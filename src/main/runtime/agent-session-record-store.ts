@@ -167,8 +167,7 @@ export class AgentSessionRecordStore {
           'journal_sessions',
           'journal_repairs',
           'journal_imports',
-          'journal_set_aside',
-          'queued_messages'
+          'journal_set_aside'
         ]) {
           db.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(sessionId)
         }
