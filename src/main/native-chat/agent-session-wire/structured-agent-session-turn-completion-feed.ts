@@ -34,7 +34,8 @@ import type { StructuredAgentSessionStatusState } from './structured-agent-sessi
 export type StructuredPromptSnapshot = {
   scope: AgentSessionExecutionLocation
   sessionId: string
-  prompts: { promptId: string; body: AgentJournalItemBody }[]
+  epoch: string
+  prompts: { promptId: string; revision: number; body: AgentJournalItemBody }[]
   /** The host let go of the session, so its prompts were not answered: they cannot be until it is held again. */
   closed?: true
 }
@@ -78,6 +79,7 @@ type RequestMark = Pick<StructuredAgentSessionLatestRequest, 'kind' | 'id'>
 type SessionBaseline = CompletionFeedCursor & {
   settled: RequestMark | null
   prompts: ReadonlySet<string>
+  promptRevisions: ReadonlyMap<string, number>
   scope: AgentSessionExecutionLocation
 }
 
@@ -116,7 +118,13 @@ export class StructuredAgentSessionTurnCompletionFeed {
     const baseline = this.baselines.get(sessionId)
     this.baselines.delete(sessionId)
     if (baseline && baseline.prompts.size > 0) {
-      this.publishPrompts({ scope: baseline.scope, sessionId, prompts: [], closed: true })
+      this.publishPrompts({
+        scope: baseline.scope,
+        sessionId,
+        epoch: baseline.epoch,
+        prompts: [],
+        closed: true
+      })
     }
   }
 
@@ -143,6 +151,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
     const request = state.latestRequest
     const prompts = new Set(state.pendingPromptIds)
     const baseline = this.baselines.get(sessionId)
+    const pending = this.pendingPrompts(session, journal, state.pendingPromptIds)
+    const revisions = new Map(pending.map(({ promptId, revision }) => [promptId, revision]))
     // Only a restore or a prompt leaving the set can strand a delivered alert.
     if (!baseline || options?.historical || [...baseline.prompts].some((id) => !prompts.has(id))) {
       this.publishState(session, sessionId, state.pendingPromptIds)
@@ -150,13 +160,15 @@ export class StructuredAgentSessionTurnCompletionFeed {
     if (
       !baseline ||
       options?.historical ||
-      prompts.size !== baseline.prompts.size ||
-      [...prompts].some((id) => !baseline.prompts.has(id))
+      baseline.epoch !== cursor.epoch ||
+      revisions.size !== baseline.promptRevisions.size ||
+      pending.some(({ promptId, revision }) => baseline.promptRevisions.get(promptId) !== revision)
     ) {
       this.publishPrompts({
         scope: session.params.location,
         sessionId,
-        prompts: this.pendingPrompts(session, journal, state.pendingPromptIds)
+        epoch: cursor.epoch,
+        prompts: pending
       })
     }
     if (!baseline || options?.historical) {
@@ -165,10 +177,12 @@ export class StructuredAgentSessionTurnCompletionFeed {
         ...cursor,
         settled: settledMark(request),
         prompts,
+        promptRevisions: revisions,
         scope: session.params.location
       })
       return
     }
+    baseline.promptRevisions = revisions
     if (baseline.epoch !== cursor.epoch || cursor.sequence < baseline.sequence) {
       // Epoch replacement (rewind or legacy import) republishes history with a new
       // identity. It is not a provider edge, so re-baseline silently instead of announcing the
@@ -220,7 +234,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     for (const promptId of pendingPromptIds) {
       const item = read?.(promptId)
       if (item) {
-        prompts.push({ promptId, body: item.body })
+        prompts.push({ promptId, revision: item.revision, body: item.body })
       }
     }
     return prompts

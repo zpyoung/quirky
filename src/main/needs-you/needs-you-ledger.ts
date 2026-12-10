@@ -115,6 +115,19 @@ export class NeedsYouLedger {
     }
   }
 
+  openItemForHoldKey(holdKey: string): NeedsYouItem | null {
+    const item = this.deps.persistence.findByHoldKey(holdKey, OPEN_STATES)
+    return item?.hostId === this.deps.hostId ? toView(item) : null
+  }
+
+  /** A chat can publish a replacement under the same hold key while an older answer is in flight. */
+  resolveItem(itemId: string): void {
+    const item = this.deps.persistence.get(itemId)
+    if (item?.hostId === this.deps.hostId && OPEN_STATES.includes(item.state)) {
+      this.finish(item, undefined)
+    }
+  }
+
   /** `resolve` for every open item of this host whose key `matches`, for a source deleted with its items. */
   resolveWhere(matches: (holdKey: string) => boolean, resolution?: NeedsYouResolution): void {
     try {

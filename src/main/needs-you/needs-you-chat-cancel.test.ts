@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { describe, expect, it } from 'vitest'
-import { writeChatSession } from './avatar-chat-session-write'
+import { cancelChatSession } from './needs-you-chat-cancel'
 
 type Row = {
   itemId: string
@@ -28,6 +28,7 @@ function historyRunner(rows: Row[], pageSize: number) {
       ok: true,
       page: {
         fence: 1,
+        epoch: 'e',
         items: rows.slice(start, end),
         hasOlder: start > 0,
         window: { nextCursor: { epoch: 'e', sequence: start } }
@@ -37,7 +38,7 @@ function historyRunner(rows: Row[], pageSize: number) {
   return { run, calls }
 }
 
-describe('writeChatSession prompt lookup', () => {
+describe('Needs you chat cancellation', () => {
   const pending: Row = {
     itemId: 'pending',
     revision: 3,
@@ -51,27 +52,23 @@ describe('writeChatSession prompt lookup', () => {
 
   it('pages back past the newest page to find a pending prompt', async () => {
     const { run, calls } = historyRunner([pending, ...filler], 200)
-    await writeChatSession(run, 'local', 's1', {
-      method: 'agentSession.respondToApproval',
-      fingerprintMethod: 'agentSession.respondTo',
-      fields: { optionId: 'allow' },
-      prompt: { itemId: 'pending', kinds: ['approval'] }
+    await cancelChatSession(run, 'local', 's1', {
+      itemId: 'pending',
+      kind: 'approval',
+      epoch: 'e',
+      revision: 3
     })
     expect(calls.map((call) => call.direction ?? call.method)).toEqual([
       'tail',
       'before',
       'before',
-      'agentSession.respondToApproval'
+      'agentSession.cancel'
     ])
   })
 
   it('writes against the fence of the history result envelope', async () => {
     const { run, calls } = historyRunner(filler, 200)
-    await writeChatSession(run, 'local', 's1', {
-      method: 'agentSession.cancel',
-      fingerprintMethod: 'agentSession.cancel',
-      fields: {}
-    })
+    await cancelChatSession(run, 'local', 's1')
     expect(calls.map((call) => call.direction ?? call.method)).toEqual([
       'tail',
       'agentSession.cancel'
@@ -80,23 +77,32 @@ describe('writeChatSession prompt lookup', () => {
 
   it('refuses a history reset as unreadable', async () => {
     const run = async (): Promise<unknown> => ({ ok: false, reset: 'epoch', page: { fence: 1 } })
+    await expect(cancelChatSession(run, 'local', 's1')).rejects.toMatchObject({
+      reason: 'chat-unreadable'
+    })
+  })
+
+  it('does not stop a later revision of the same request', async () => {
+    const { run, calls } = historyRunner([{ ...pending, revision: 4 }], 200)
     await expect(
-      writeChatSession(run, 'local', 's1', {
-        method: 'agentSession.cancel',
-        fingerprintMethod: 'agentSession.cancel',
-        fields: {}
+      cancelChatSession(run, 'local', 's1', {
+        itemId: pending.itemId,
+        kind: 'approval',
+        epoch: 'e',
+        revision: pending.revision
       })
-    ).rejects.toMatchObject({ reason: 'chat-unreadable' })
+    ).rejects.toMatchObject({ reason: 'prompt-gone' })
+    expect(calls).toEqual([{ method: 'agentSession.history', direction: 'tail' }])
   })
 
   it('reports the prompt gone once history is exhausted', async () => {
     const { run } = historyRunner(filler, 200)
     await expect(
-      writeChatSession(run, 'local', 's1', {
-        method: 'agentSession.respondToApproval',
-        fingerprintMethod: 'agentSession.respondTo',
-        fields: { optionId: 'allow' },
-        prompt: { itemId: 'pending', kinds: ['approval'] }
+      cancelChatSession(run, 'local', 's1', {
+        itemId: 'pending',
+        kind: 'approval',
+        epoch: 'e',
+        revision: 3
       })
     ).rejects.toMatchObject({ reason: 'prompt-gone' })
   })

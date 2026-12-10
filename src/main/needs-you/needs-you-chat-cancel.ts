@@ -4,7 +4,10 @@ import {
   structuredAgentSessionPayloadFingerprint,
   createStructuredAgentSessionOperationId
 } from '../../shared/structured-agent-session-mutation'
-import { AvatarItemActionError, type AvatarItemActionRunner } from './avatar-item-action-errors'
+import {
+  AvatarItemActionError,
+  type AvatarItemActionRunner
+} from '../avatar/avatar-item-action-errors'
 
 function fail(reason: string, message: string): never {
   throw new AvatarItemActionError(reason, message)
@@ -12,6 +15,7 @@ function fail(reason: string, message: string): never {
 
 const CHAT_PAGE = z.looseObject({
   fence: z.number().int().positive().optional(),
+  epoch: z.string().optional(),
   hasOlder: z.boolean().optional(),
   window: z
     .looseObject({
@@ -69,22 +73,12 @@ async function findChatPrompt(
   }
 }
 
-/**
- * Sends one fenced mutation to a chat on its host, as the chat's own client would: it reads the
- * session's current fence and the prompt it names from the tail of its history, and signs the
- * fields the way every client does so the host accepts the write.
- */
-export async function writeChatSession(
+/** Stops the exact pending chat request named by a Needs you row. */
+export async function cancelChatSession(
   run: AvatarItemActionRunner,
   hostId: string,
   sessionId: string,
-  write: {
-    method: string
-    fingerprintMethod: string
-    fields: Record<string, unknown>
-    /** The pending prompt the write answers; its current revision joins the signed fields. */
-    prompt?: { itemId: string; kinds: readonly string[] }
-  }
+  target?: { itemId: string; kind: 'approval' | 'question'; epoch: string; revision: number }
 ): Promise<void> {
   const history = CHAT_HISTORY_RESULT.safeParse(
     await run(hostId, 'agentSession.history', {
@@ -98,29 +92,31 @@ export async function writeChatSession(
   }
   const page = history.data.page
   const fence = history.data.page.fence
-  let fields = write.fields
-  let fingerprintMethod = write.fingerprintMethod
-  if (write.prompt !== undefined) {
-    const { itemId, kinds } = write.prompt
+  let fields: { prompt?: { itemId: string; expectedRevision: number } } = {}
+  if (target !== undefined) {
+    const { itemId, kind, epoch, revision } = target
+    if (page.epoch !== epoch) {
+      fail('prompt-gone', 'That prompt is no longer waiting.')
+    }
     const prompt = await findChatPrompt(run, hostId, sessionId, page, itemId)
     if (
       prompt === undefined ||
-      !kinds.includes(prompt.body.kind) ||
+      prompt.revision !== revision ||
+      prompt.body.kind !== kind ||
       prompt.body.resolution?.state !== 'pending'
     ) {
       fail('prompt-gone', 'That prompt is no longer waiting.')
     }
-    fields = { ...fields, itemId, expectedRevision: prompt.revision }
-    fingerprintMethod = `${fingerprintMethod}:${prompt.body.kind}`
+    fields = { prompt: { itemId, expectedRevision: revision } }
   }
   const result = CHAT_WRITE_RESULT.safeParse(
-    await run(hostId, write.method, {
+    await run(hostId, 'agentSession.cancel', {
       envelope: {
         sessionId,
         clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
         expectedRuntimeFence: fence,
         payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-          method: fingerprintMethod,
+          method: 'agentSession.cancel',
           sessionId,
           fields
         })
@@ -131,7 +127,7 @@ export async function writeChatSession(
   if (!result.success || !result.data.ok) {
     fail(
       'chat-refused',
-      (result.success ? result.data.refusal?.message : undefined) ?? 'The chat refused the answer.'
+      (result.success ? result.data.refusal?.message : undefined) ?? 'The chat refused the stop.'
     )
   }
 }

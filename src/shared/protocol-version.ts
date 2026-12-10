@@ -27,7 +27,8 @@ import { HOSTED_REVIEW_VERBS_RUNTIME_CAPABILITY } from './rpc-contract/hosted-re
 import {
   AVATAR_AGENT_CAPABILITY,
   AVATAR_INBOX_CAPABILITY,
-  NEEDS_YOU_CAPABILITY
+  NEEDS_YOU_CAPABILITY,
+  NEEDS_YOU_CHAT_PROMPTS_CAPABILITY
 } from './avatar/avatar-capability'
 import { ACCOUNT_RUNTIME_CAPABILITIES } from './account-runtime-capabilities'
 import * as agentLaunchCapabilities from './agent-launch-runtime-capability'
@@ -239,6 +240,7 @@ export const RUNTIME_CAPABILITIES = [
   AVATAR_INBOX_CAPABILITY,
   AVATAR_AGENT_CAPABILITY,
   NEEDS_YOU_CAPABILITY,
+  NEEDS_YOU_CHAT_PROMPTS_CAPABILITY,
   ...AI_VAULT_RUNTIME_CAPABILITIES
 ] as const
 

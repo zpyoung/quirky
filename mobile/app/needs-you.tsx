@@ -12,7 +12,7 @@ import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
 /** The Needs you tab: one list of everything waiting on you across the paired hosts. */
 export default function NeedsYouRoute() {
   useMobileColorScheme()
-  const { itemId } = useLocalSearchParams<{ itemId?: string }>()
+  const { itemId, hostId } = useLocalSearchParams<{ itemId?: string; hostId?: string }>()
   const { known, pairedHostIds } = usePairedAvatarHostId()
   const openHostStackRoute = useOpenHostStackRoute()
 
@@ -27,6 +27,7 @@ export default function NeedsYouRoute() {
     <NeedsYouScreen
       pairedHostIds={pairedHostIds}
       focusItemId={typeof itemId === 'string' && itemId !== '' ? itemId : null}
+      focusHostId={typeof hostId === 'string' ? hostId : null}
       onOpenSource={(target) => openHostStackRoute(target.hostId, mobileSessionRouteTarget(target))}
       footer={<RootTabBar active="needs-you" pairedHostIds={pairedHostIds} />}
     />

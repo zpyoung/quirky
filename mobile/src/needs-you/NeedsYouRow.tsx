@@ -149,6 +149,11 @@ export function NeedsYouRow({
             {item.command}
           </Text>
         ) : null}
+        {item.kind === 'chat-prompt' && item.context && !row.ended ? (
+          <Text style={styles.detailText} selectable>
+            {item.context}
+          </Text>
+        ) : null}
         {row.ended ? (
           <Text style={styles.message}>{resolutionSummary(item.resolution)}</Text>
         ) : (
