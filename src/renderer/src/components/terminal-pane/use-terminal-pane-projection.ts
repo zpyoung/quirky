@@ -23,8 +23,11 @@ import { resolvePaneAgentSessionId } from './pane-agent-session-id'
 import { canPaneOfferResumeInNewChat } from '../tab-bar/tab-session-history-switch'
 import { resolveCliChatResumeSource } from '../tab-bar/cli-chat-resume-source'
 import { runCliChatResume } from '../tab-bar/cli-chat-resume-run'
+import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 
-export function useTerminalPaneProjection(controller: TerminalPaneMobileController) {
+export function useTerminalPaneProjection(
+  controller: TerminalPaneMobileController & Pick<TerminalPaneMountedController, 'terminalManager'>
+) {
   const {
     applyNativeChatLeafRoute,
     chatLeafId,
@@ -36,7 +39,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     isActive,
     isChatViewMode,
     isVisible,
-    managerRef,
+    terminalManager,
     paneTitles,
     resolveTitleAgentForLeaf,
     setTerminalError,
@@ -81,8 +84,8 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
       DEFAULT_TERMINAL_DIVIDER_DARK
     )
   }
-  const activePane = managerRef.current?.getActivePane()
-  const managedPanes = managerRef.current?.getPanes() ?? []
+  const activePane = terminalManager?.getActivePane()
+  const managedPanes = terminalManager?.getPanes() ?? []
   const showSshReconnectOverlay = isActive && isVisible && sshReconnectOwnsTerminalErrors
   // Why: SSH reconnect owns its failures even while this tab is hidden; clear only those lines so
   // unrelated pane errors survive and no stale connect failure flashes after recovery.
@@ -110,6 +113,9 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     ? managedPanes.some((pane) => pane.leafId === chatLeafId)
     : false
   useEffect(() => {
+    if (!terminalManager) {
+      return
+    }
     const activeLeafId = activePane?.leafId ?? null
     applyNativeChatLeafRoute(
       resolveNativeChatLeafRoute({
@@ -125,6 +131,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     chatLeafId,
     activePane?.leafId,
     chatLeafStillMounted,
+    terminalManager,
     applyNativeChatLeafRoute
   ])
   const resolveAgentForLeaf = (leafId: string | null): string | null => {

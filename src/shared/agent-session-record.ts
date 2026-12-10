@@ -78,6 +78,14 @@ export type AgentSessionOwnerRuntimeKind = 'native'
 /** The acquisition stage. Stages only older builds wrote are mapped away at decode. */
 export type AgentSessionHandoffStage = 'new-owner-proving' | 'recovering'
 
+/** Exact terminal daemon incarnation that can replay this provider's output. */
+export type AgentSessionRelayDaemon = {
+  protocolVersion: number
+  daemonInstance: string
+}
+
+export type AgentSessionRelayPlacement = AgentSessionRelayDaemon & { relayId: string }
+
 /**
  * PID-reuse-safe process identity. `spawnToken` is the only element available on every platform:
  * process start time costs a CIM query on Windows and is absent in some containers.
@@ -90,6 +98,7 @@ export type AgentSessionProcessIdentity = {
   /** The Quirky runtime that started this process and holds its transport, stamped when the owner is
    *  recorded; absent on owners older builds recorded. */
   runtime?: string
+  relay?: AgentSessionRelayPlacement
 }
 
 /**
@@ -137,6 +146,8 @@ export type AgentSessionLease = {
    *  `recovering` proves nothing, so it leaves this alone. */
   lastRenewedAt: number
   handoffOperationId: string | null
+  /** A relay launch may exist before its spawn reply can record an owner process. */
+  pendingRelay?: AgentSessionRelayDaemon & { clientId: string }
   /** Key id that minted the HMAC claim this lease was granted under. */
   claimKeyId: string
   claimStatus: AgentSessionClaimStatus
@@ -272,8 +283,46 @@ export function isAgentSessionProcessIdentity(
       (Number.isSafeInteger(identity.processStartTimeMs) &&
         (identity.processStartTimeMs as number) >= 0)) &&
     isBoundedString(identity.spawnToken, MAX_ID_LENGTH) &&
-    (identity.runtime === undefined || isBoundedString(identity.runtime, MAX_ID_LENGTH))
+    (identity.runtime === undefined || isBoundedString(identity.runtime, MAX_ID_LENGTH)) &&
+    (identity.relay === undefined || isAgentSessionRelayPlacement(identity.relay))
   )
+}
+
+function isAgentSessionRelayDaemon(value: unknown): value is AgentSessionRelayDaemon {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'protocolVersion' in value &&
+    typeof value.protocolVersion === 'number' &&
+    Number.isSafeInteger(value.protocolVersion) &&
+    value.protocolVersion > 0 &&
+    'daemonInstance' in value &&
+    isBoundedString(value.daemonInstance, MAX_ID_LENGTH)
+  )
+}
+
+function isAgentSessionRelayPlacement(value: unknown): value is AgentSessionRelayPlacement {
+  return (
+    isAgentSessionRelayDaemon(value) &&
+    'relayId' in value &&
+    isBoundedString(value.relayId, MAX_ID_LENGTH)
+  )
+}
+
+/** Only an agent that proved its conversation can be reattached as the same run. */
+export function restorableAgentSessionRelay(
+  record: AgentSessionRecord
+): AgentSessionRelayPlacement | null {
+  const { lease } = record
+  const placement = lease.ownerProcess?.relay
+  const current = record.providerHandleChain.at(-1)
+  return placement &&
+    current &&
+    current.linkId === lease.provenHandleLinkId &&
+    current.mintedAtFence === lease.runtimeFence &&
+    lease.claimStatus !== 'conflicted'
+    ? placement
+    : null
 }
 
 export function isAgentSessionOptions(value: unknown): value is Record<string, string> {
@@ -343,6 +392,13 @@ function isPersistedAgentSessionLease(value: unknown): value is PersistedAgentSe
     (lease.handoffStage === null || isPersistedAgentSessionHandoffStage(lease.handoffStage)) &&
     (lease.provenHandleLinkId === null || isBoundedString(lease.provenHandleLinkId, 128)) &&
     (lease.ownerProcess === null || isAgentSessionProcessIdentity(lease.ownerProcess)) &&
+    (lease.pendingRelay === undefined ||
+      (lease.ownerProcess === null &&
+        lease.claimStatus === 'reserved' &&
+        typeof lease.reservedSpawnToken === 'string' &&
+        isAgentSessionRelayDaemon(lease.pendingRelay) &&
+        'clientId' in lease.pendingRelay &&
+        isBoundedString(lease.pendingRelay.clientId, MAX_ID_LENGTH))) &&
     (lease.reservedSpawnToken === null ||
       isBoundedString(lease.reservedSpawnToken, MAX_ID_LENGTH)) &&
     Number.isSafeInteger(lease.leaseDeadlineAt) &&

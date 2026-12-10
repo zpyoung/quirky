@@ -37,6 +37,8 @@ export type WorkspaceSessionHostRead = {
   runtimeHostIdByWorkspaceSessionKey: Record<string, ExecutionHostId>
   contestedHostWorkspaceSessions: HostSessionSlices
   contestedPrimaryHostBySessionKey: Record<string, ExecutionHostId>
+  /** Runtime partitions this read actually loaded, so a later write may speak for all of their rows. */
+  hydratedRuntimeSessionHostIds: ExecutionHostId[]
 }
 
 const WORKSPACE_SESSION_KEYED_FIELDS = [
@@ -250,7 +252,8 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     // still name its host as the owner, or startup builds runtime placeholders for a local row.
     runtimeHostIdByWorkspaceSessionKey: buildRuntimeHostIdByWorkspaceSessionKey(merged.slices),
     contestedHostWorkspaceSessions: shadow,
-    contestedPrimaryHostBySessionKey: primaryHostBySessionKey
+    contestedPrimaryHostBySessionKey: primaryHostBySessionKey,
+    hydratedRuntimeSessionHostIds: [...runtimeHostIds].filter((hostId) => slices[hostId])
   }
 }
 

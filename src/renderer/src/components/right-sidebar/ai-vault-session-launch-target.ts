@@ -7,6 +7,11 @@ import {
 import { translate } from '@/i18n/i18n'
 import { findWorktreeById } from '@/store/slices/worktree-helpers'
 import type { AiVaultSession } from '../../../../shared/ai-vault-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import {
   isKnownAiVaultResumeWorkspaceTarget,
@@ -15,13 +20,20 @@ import {
 
 export function resolveAiVaultTargetWorkspacePath(
   state: AiVaultSessionResumeTargetState,
-  workspaceId: string
+  workspaceId: string,
+  executionHostId?: ExecutionHostId
 ): string | null {
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
     return (
-      state.folderWorkspaces.find((workspace) => workspace.id === scope.folderWorkspaceId)
-        ?.folderPath ?? null
+      state.folderWorkspaces.find(
+        (workspace) =>
+          workspace.id === scope.folderWorkspaceId &&
+          // a paired host and this machine can hold the same folder id at different paths
+          (!executionHostId ||
+            (normalizeExecutionHostId(workspace.executionHostId) ?? LOCAL_EXECUTION_HOST_ID) ===
+              executionHostId)
+      )?.folderPath ?? null
     )
   }
   const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId

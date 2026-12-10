@@ -184,7 +184,7 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
     })
   })
 
-  it('drops scrollback for explicitly local execution hosts', () => {
+  it('drops inline captures but keeps snapshot refs for explicitly local execution hosts', () => {
     const result = pruneLocalTerminalScrollbackBuffers(makeRuntimeSession(), [
       {
         id: 'runtime-repo',
@@ -197,11 +197,12 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
       root: null,
       activeLeafId: null,
       expandedLeafId: null,
+      scrollbackRefsByLeafId: { 'pane:1': 'v1-runtime' },
       ptyIdsByLeafId: { 'pane:1': 'runtime-pty' }
     })
   })
 
-  it('drops local scrollback while preserving SSH scrollback and PTY bindings', () => {
+  it('prunes local inline scrollback while preserving durable refs and SSH scrollback', () => {
     const result = pruneLocalTerminalScrollbackBuffers(makeSession(), [
       { id: 'local-repo', connectionId: null },
       { id: 'remote-repo', connectionId: 'ssh-target-1' }
@@ -211,6 +212,7 @@ describe('pruneLocalTerminalScrollbackBuffers', () => {
       root: null,
       activeLeafId: null,
       expandedLeafId: null,
+      scrollbackRefsByLeafId: { 'pane:1': 'v1-local' },
       ptyIdsByLeafId: { 'pane:1': 'local-pty' }
     })
     expect(result.terminalLayoutsByTabId['remote-tab'].buffersByLeafId).toEqual({

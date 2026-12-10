@@ -13,7 +13,13 @@ export type ProviderRelaySpawnSpec = {
 }
 
 export type ProviderRelayRequest =
-  | { id: string; type: 'relaySpawn'; payload: { spec: ProviderRelaySpawnSpec; chatKey: string } }
+  | {
+      id: string
+      type: 'relaySpawn'
+      payload:
+        | { spec: ProviderRelaySpawnSpec; chatKey: string; retry?: never }
+        | { chatKey: string; retry: true; spec?: never }
+    }
   | { id: string; type: 'relayAttach'; payload: { relayId: string; fromSeq: number } }
   /**
    * Must be a request, never a notification: a full agent input refuses it, and only a reply can say
@@ -94,7 +100,12 @@ export type ProviderRelayInfo = {
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */
-export type ProviderRelayListResult = { relays: ProviderRelayInfo[]; daemonInstance?: string }
+export type ProviderRelayListResult = {
+  relays: ProviderRelayInfo[]
+  daemonInstance?: string
+  /** Present when a census can also prove that a launch key is not awaiting admission. */
+  pendingChatKeys?: string[]
+}
 
 /** A line longer than one frame piece arrives as consecutive pieces of one seq; `more` marks all but the last. */
 export type ProviderRelayDataEvent = {

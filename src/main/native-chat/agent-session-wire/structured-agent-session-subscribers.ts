@@ -171,6 +171,11 @@ export class AgentSessionSubscribers {
     }
   }
 
+  forgetSession(sessionId: string): void {
+    this.activityBySession.delete(sessionId)
+    this.bySession.get(sessionId)?.forEach((_subscriber, id) => this.close(sessionId, id))
+  }
+
   publish(
     sessionId: string,
     journal: AgentSessionJournal,

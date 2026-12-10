@@ -85,7 +85,7 @@ export function createWebWorkspaceSessionApi(): Partial<PreloadApi> {
       closeTerminalSurface: async () => {},
       // localStorage writes synchronously, so there is no deferred web flush.
       flush: async () => {},
-      readTerminalScrollback: () => null
+      readTerminalScrollback: async () => null
     }
   }
 }

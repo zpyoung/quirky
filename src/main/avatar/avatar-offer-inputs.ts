@@ -350,6 +350,7 @@ export function askOfferInput(ask: {
   spec: AskSpec
   worktreeId: string | null
   paneKey: string | null
+  botItemId?: string
 }): InboxItemInput {
   const answerOptions = askAnswerOptions(ask.spec)
   return {
@@ -357,6 +358,7 @@ export function askOfferInput(ask: {
     source: {
       kind: 'ask',
       id: ask.askId,
+      ...(ask.botItemId === undefined ? {} : { botItemId: ask.botItemId }),
       ...(ask.worktreeId ? { worktreeId: ask.worktreeId } : {})
     },
     originalText: verbatim(ask.spec.questions.map((question) => question.question).join('\n')),

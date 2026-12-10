@@ -1,6 +1,6 @@
 import type { QuirkydOptions } from './quirkyd-start-contract'
 import { DEFAULT_WS_PORT } from '../runtime/runtime-rpc/runtime-rpc-pairing-types'
-import { QUIRKYD_LOOPBACK_BIND_HOST } from './quirkyd-bind-address'
+import { QUIRKYD_LOOPBACK_BIND_HOST } from '../../shared/quirkyd-bind-address'
 import { getServeOptionValidationError } from '../../shared/serve-option-validation'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -17,6 +17,14 @@ Options:
                            Use an SSH port-forward or a network IP for remote access.
   --pairing-address <addr> Address advertised in pairing offers when different
                            from the bind address (for example, a public hostname).
+  --allow-public           Accept clients from public addresses. Without it only
+                           localhost, LAN and Tailscale addresses connect, unless a
+                           paired device has already connected from a public one.
+  --refuse-public          Refuse public addresses even when older pairings, a
+                           remembered public connection or --pairing-address
+                           would accept them.
+  --require-e2ee-v2        Refuse clients that do not open with E2EE v2 (older
+                           clients and apps that only speak the legacy framing).
   --json                   Print the one-line server readiness JSON to stdout.
   --no-pairing             Do not create a client pairing offer at startup.
   --mobile-pairing         Create a mobile-scoped pairing offer with a QR code.
@@ -26,6 +34,10 @@ Options:
   --project-root <dir>     Existing absolute project directory for --recipe-json.
   --web-client-root <dir>  Serve the browser client from this directory (holds web-index.html).
   --help, -h               Print this text and exit without starting the server.
+  --reclaim-stale-lock [--yes]
+                           Without starting the server, check whether this data root's
+                           instance lock belongs to a quirkyd that stopped (same host,
+                           an earlier boot, nothing answering) and, with --yes, clear it.
 
 Environment:
   QUIRKY_USER_DATA           Data directory for this instance's profile and state.
@@ -54,6 +66,12 @@ export function parseArgs(argv: string[]): QuirkydCommandArguments {
       i += 1
     } else if (arg === '--json') {
       options.json = true
+    } else if (arg === '--allow-public') {
+      options.allowPublic = true
+    } else if (arg === '--refuse-public') {
+      options.refusePublic = true
+    } else if (arg === '--require-e2ee-v2') {
+      options.requireE2EEV2 = true
     } else if (arg === '--no-pairing') {
       options.noPairing = true
     } else if (arg === '--mobile-pairing') {
@@ -95,9 +113,12 @@ export function parseArgs(argv: string[]): QuirkydCommandArguments {
     }
   }
   const validationError = getServeOptionValidationError({
+    bind: options.bind,
     noPairing: options.noPairing === true,
     mobilePairing: options.mobilePairing === true,
     grantDesktopControl: options.grantDesktopControl,
+    allowPublic: options.allowPublic,
+    refusePublic: options.refusePublic,
     recipeJson: options.recipeJson === true,
     projectRoot: options.projectRoot
   })

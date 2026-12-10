@@ -34,6 +34,7 @@ import type {
   StructuredAgentRuntimeAdapter,
   StructuredAgentRuntimeRegistration
 } from './structured-agent-runtime-registration-types'
+import { desktopOwnsChatRelays, openStructuredProviderRelay } from './structured-provider-relay'
 
 export type {
   StructuredAgentAdapterContext,
@@ -70,6 +71,9 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
     ),
     readLaunch: composeStructuredLaunchRead(CODEX_STRUCTURED_AGENT, sources, part),
     ...(deps.openCodexConnection ? { openConnection: deps.openCodexConnection } : {}),
+    ...(!deps.openCodexConnection && desktopOwnsChatRelays()
+      ? { openRelay: openStructuredProviderRelay(context.store) }
+      : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
     modelCatalog: agentModelCatalogStore,
     onChildWorkEvidence: (sessionId, evidence, producer) =>

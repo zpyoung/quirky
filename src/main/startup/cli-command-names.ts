@@ -61,6 +61,7 @@ export const CLI_COMMAND_NAMES = [
   'open',
   'open-url',
   'orchestration',
+  'pair',
   'pdf',
   'plugins',
   'profile',

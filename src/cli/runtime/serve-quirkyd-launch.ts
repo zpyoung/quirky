@@ -14,6 +14,7 @@ import type { ProcessSpec } from '@quirky/process-host/process-spec'
 import {
   QUIRKYD_LOCAL_SERVE_SELECTION_ENTRY,
   QUIRKYD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS,
+  SERVE_RUNTIME_ENV,
   parseServeRuntimeSelection,
   type ServeRuntimeSelection
 } from '../../shared/quirkyd-local-serve-selection'
@@ -23,6 +24,7 @@ import { isSupervisedSpawnHeld } from './serve-supervised-stop'
 import { redactingSpawn, shouldRedactSupervisedStdout } from './serve-pairing-redaction'
 import { quirkydServeArgs, type ServeQuirkyAppArgs } from '../../shared/quirkyd-serve-argv'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '../../shared/speech/native-recognizer/speech-recognizer-package'
+import { QUIRKY_SERVE_SUPERVISED_ENV } from '../../shared/serve-supervised-terminal-durability'
 
 /** A first run may download and verify the pinned Node; bound it well past that. */
 const SELECTION_TIMEOUT_MS = 10 * 60_000
@@ -34,12 +36,17 @@ export async function resolveLocalServeRuntime(
     appRoot: string
     userDataPath: string
     usesMacUpdateHandoff: boolean
+    env?: NodeJS.ProcessEnv
   },
   run: typeof runProcess = runProcess
 ): Promise<ServeRuntimeSelection> {
   // Why: only packaged macOS serve can take a remote app update, through Electron's updater and
-  // this CLI's supervisor; quirkyd has no updater, so switching would drop that.
-  if (options.usesMacUpdateHandoff) {
+  // this CLI's supervisor; quirkyd has no updater, so switching would drop that. An explicit
+  // QUIRKY_SERVE_RUNTIME=quirkyd opts out, e.g. over SSH with no desktop login where Electron cannot start.
+  if (
+    options.usesMacUpdateHandoff &&
+    (options.env ?? process.env)[SERVE_RUNTIME_ENV] !== 'quirkyd'
+  ) {
     return {
       kind: 'electron',
       reason:
@@ -118,7 +125,9 @@ export function serveWithQuirkyd(
       ...(userDataPath ? { QUIRKY_USER_DATA: userDataPath } : {}),
       QUIRKY_VERSION: selection.version,
       // Always set: a value inherited from an Quirky terminal would name another install's copy.
-      [SPEECH_RECOGNIZER_DIR_ENV]: speechRecognizerDir ?? ''
+      [SPEECH_RECOGNIZER_DIR_ENV]: speechRecognizerDir ?? '',
+      // A service manager restarts this server, so it must not run terminals that die with it.
+      [QUIRKY_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : ''
     }
   }
   const spawnChild = shouldRedactSupervisedStdout(args.supervise === true)

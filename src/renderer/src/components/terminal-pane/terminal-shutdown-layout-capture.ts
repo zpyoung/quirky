@@ -27,6 +27,7 @@ type CaptureTerminalShutdownLayoutArgs = {
   /** Merge prior for buffers, resolved across both scrollback homes; defaults to the shared layout's. */
   priorBuffersByLeafId?: Record<string, string>
   captureBuffers?: boolean
+  failedSnapshotRefs?: ReadonlySet<string>
   clearedScrollbackLeafIds?: ReadonlySet<string>
 }
 
@@ -100,6 +101,7 @@ export function captureTerminalShutdownLayout({
   existingLayout,
   priorBuffersByLeafId = existingLayout.buffersByLeafId,
   captureBuffers = true,
+  failedSnapshotRefs,
   clearedScrollbackLeafIds
 }: CaptureTerminalShutdownLayoutArgs): TerminalLayoutSnapshot {
   const panes = manager.getPanes()
@@ -107,11 +109,16 @@ export function captureTerminalShutdownLayout({
 
   if (captureBuffers) {
     for (const pane of panes) {
+      const leafId = pane.leafId
+      const ref = existingLayout.scrollbackRefsByLeafId?.[leafId]
+      // Capturing partial output into the same ref would overwrite history we couldn't replay.
+      if (ref !== undefined && failedSnapshotRefs?.has(ref)) {
+        continue
+      }
       try {
         // Why: non-focused panes may have renderer-throttled PTY bytes queued;
         // push them into xterm before taking the shutdown scrollback snapshot.
         flushTerminalOutput(pane.terminal)
-        const leafId = pane.leafId
         let scrollback = pane.terminal.options.scrollback ?? 10_000
         // Why serializeWithAbsoluteCursor: these buffers replay into fresh
         // xterms on session restore, and SerializeAddon's relative cursor
