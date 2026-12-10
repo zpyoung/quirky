@@ -83,7 +83,7 @@ test('Session History continues a subfolder CLI chat and opens its relative file
       }, worktreeId)
     )
     .toBe(subfolder)
-  await chat.getByText('Open the continuation note', { exact: true }).click()
+  await chat.getByRole('button', { name: 'Open the continuation note', exact: true }).click()
   await expect
     .poll(() =>
       page.evaluate(
