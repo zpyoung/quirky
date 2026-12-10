@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { BrowserExtensionApproval } from '../../../../shared/browser-extensions'
 import { Button } from '../ui/button'
+import { BrowserExtensionAccessReview } from './BrowserExtensionAccessReview'
 import {
   Dialog,
   DialogContent,
@@ -9,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../ui/dialog'
+import type { BrowserExtensionImportReview } from './browser-extension-import-review'
 
 type Props = {
   approval: BrowserExtensionApproval | null
@@ -27,64 +29,83 @@ export function BrowserExtensionApprovalDialog({
     <Dialog open={approval !== null} onOpenChange={(open) => !open && onCancel()}>
       <DialogContent surface="security" scrollable className="sm:max-w-lg">
         {approval ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>
-                {translate(
-                  'settings.browser.extensions.installTitle',
-                  'Install browser extension?'
-                )}
-              </DialogTitle>
-              <DialogDescription>
-                {translate(
-                  'settings.browser.extensions.installDescription',
-                  'This extension can run in the {{profile}} browser profile. Only install extensions you trust.',
-                  { profile: profileLabel }
-                )}
-              </DialogDescription>
-            </DialogHeader>
-            <p className="break-words text-sm font-medium">
-              {approval.name} ({approval.version})
-            </p>
-            <p className="break-all font-mono text-xs text-muted-foreground">{approval.id}</p>
-            {approval.hostPermissions.length > 0 ? (
-              <div className="space-y-1">
-                <p className="text-sm font-medium">
-                  {translate('settings.browser.extensions.siteAccess', 'Requested site access')}
-                </p>
-                <ul className="space-y-1 break-all pl-4 font-mono text-xs text-muted-foreground">
-                  {approval.hostPermissions.map((site) => (
-                    <li key={site} className="list-disc">
-                      {site}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {approval.permissions.length > 0 ? (
-              <div className="space-y-1">
-                <p className="text-sm font-medium">
-                  {translate(
-                    'settings.browser.extensions.apiAccess',
-                    'Requested browser permissions'
-                  )}
-                </p>
-                <p className="break-words font-mono text-xs text-muted-foreground">
-                  {approval.permissions.join(', ')}
-                </p>
-              </div>
-            ) : null}
-            <DialogFooter>
-              <Button variant="ghost" autoFocus onClick={onCancel}>
-                {translate('settings.browser.extensions.cancel', 'Cancel')}
-              </Button>
-              <Button onClick={onApprove}>
-                {translate('settings.browser.extensions.install', 'Install')}
-              </Button>
-            </DialogFooter>
-          </>
+          <BrowserExtensionApprovalContent
+            approval={approval}
+            profileLabel={profileLabel}
+            onCancel={onCancel}
+            onApprove={onApprove}
+          />
         ) : null}
       </DialogContent>
     </Dialog>
+  )
+}
+
+export function BrowserExtensionApprovalContent({
+  approval,
+  profileLabel,
+  progress,
+  onCancel,
+  onApprove,
+  onStop
+}: Omit<Props, 'approval'> & {
+  approval: BrowserExtensionApproval
+  progress?: Pick<BrowserExtensionImportReview, 'index' | 'total'>
+  onStop?: () => void
+}): React.JSX.Element {
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          {approval.previousVersion
+            ? translate('settings.browser.extensions.updateTitle', 'Update browser extension?')
+            : translate('settings.browser.extensions.installTitle', 'Install browser extension?')}
+        </DialogTitle>
+        <DialogDescription>
+          {translate(
+            'settings.browser.extensions.installDescription',
+            'This extension can run in the {{profile}} browser profile. Only install extensions you trust.',
+            { profile: profileLabel }
+          )}
+        </DialogDescription>
+      </DialogHeader>
+      {progress ? (
+        <p className="text-xs text-muted-foreground" role="status">
+          {translate(
+            'browser.dataImport.extensionProgress',
+            'Extension {{index}} of {{total}}',
+            progress
+          )}
+        </p>
+      ) : null}
+      <p className="break-words text-sm font-medium">
+        {approval.name}{' '}
+        {approval.previousVersion
+          ? translate('settings.browser.extensions.updateVersion', '({{previous}} → {{next}})', {
+              previous: approval.previousVersion,
+              next: approval.version
+            })
+          : `(${approval.version})`}
+      </p>
+      <p className="break-all font-mono text-xs text-muted-foreground">{approval.id}</p>
+      <BrowserExtensionAccessReview access={approval} />
+      <DialogFooter>
+        {onStop ? (
+          <Button variant="ghost" onClick={onStop}>
+            {translate('browser.dataImport.stopExtensions', 'Stop importing extensions')}
+          </Button>
+        ) : null}
+        <Button variant="ghost" autoFocus onClick={onCancel}>
+          {progress
+            ? translate('browser.dataImport.skipExtension', 'Skip extension')
+            : translate('settings.browser.extensions.cancel', 'Cancel')}
+        </Button>
+        <Button onClick={onApprove}>
+          {approval.previousVersion
+            ? translate('settings.browser.extensions.update', 'Update')
+            : translate('settings.browser.extensions.install', 'Install')}
+        </Button>
+      </DialogFooter>
+    </>
   )
 }

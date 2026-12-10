@@ -192,7 +192,8 @@ export function emitBrowserCookieImportToast(
         0,
         summary.skippedCookies -
           (summary.googleCookiesSkipped ?? 0) -
-          (summary.partitionSkippedCookies ?? 0)
+          (summary.partitionSkippedCookies ?? 0) -
+          (summary.writeRejectedCookies ?? 0)
       )
   const skippedSuffix =
     skipped > 0
@@ -205,15 +206,24 @@ export function emitBrowserCookieImportToast(
     cookieImportLocationDescription(execution),
     warningIsTitle ? null : warningNote,
     partitionNote,
-    googleNote
+    googleNote,
+    summary.writeRejectedCookies
+      ? translate(
+          'browser.dataImport.writeRejected',
+          'Cookies the browser rejected: {{rejected}}.',
+          { rejected: summary.writeRejectedCookies }
+        )
+      : null
   ].filter((note): note is string => note !== null)
   // Google cookies are withheld by design, so on their own they leave the import a success.
-  const show = warning || partitionNote ? toast.warning : toast.success
+  const show =
+    warning || partitionNote || summary.writeRejectedCookies ? toast.warning : toast.success
   show(title, {
     ...(notes.length > 0
       ? { description: notes.join('\n'), classNames: { description: 'whitespace-pre-line' } }
       : {}),
     // Notes need longer than the default 4 s to read.
-    duration: warning || partitionNote || googleNote ? 12000 : undefined
+    duration:
+      warning || partitionNote || googleNote || summary.writeRejectedCookies ? 12000 : undefined
   })
 }

@@ -3,7 +3,6 @@ import type { BrowserCookieImportSummary } from '../../shared/browser-workspace-
 import type { CookieImportOptions } from './browser-cookie-import-pipeline'
 import type { ImportedCookieFields, ImportWritePlanResult } from './browser-cookie-import-write'
 import type { SourcePartitionRead } from './browser-cookie-source-partition'
-import type { ChromiumCookieSnapshot } from './chromium-cookie-snapshot'
 import type { EncryptionKeyResult } from './browser-cookie-sqlite'
 import type { DetectedBrowser } from './browser-cookie-detection-types'
 
@@ -24,7 +23,6 @@ export type ChromiumImportContext = {
   browser: DetectedBrowser
   options: CookieImportOptions
   targetSession: Session
-  sourceSnapshot: ChromiumCookieSnapshot
   sourceRows: ChromiumSourceRow[]
   nativePlan: ChromiumImportPlan
   plannedSourceRows: Set<ChromiumSourceRow>

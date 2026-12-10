@@ -11,6 +11,14 @@ const storedExtensionSchema = z.object({
   version: z.string().min(1),
   permissions: z.array(z.string()),
   hostPermissions: z.array(z.string()),
+  optionalPermissions: z.array(z.string()).optional(),
+  optionalHostPermissions: z.array(z.string()).optional(),
+  externallyConnectable: z
+    .object({
+      sites: z.array(z.string()),
+      extensionIds: z.array(z.string())
+    })
+    .optional(),
   enabled: z.boolean(),
   removed: z.literal(true).optional()
 })

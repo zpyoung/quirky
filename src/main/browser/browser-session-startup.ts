@@ -7,6 +7,7 @@ import { configureBrowserSiteDisplayStore } from './browser-site-display-store'
 import { configurePairedRuntimeBrowserClientHostsForQuirkyProfile } from './paired-runtime-browser-client-host-runtime'
 import { configureBrowserSessionCookieSnapshots } from './browser-session-cookie-snapshot-file'
 import { restoreBrowserSessionCookies } from './browser-session-cookie-persistence'
+import { sweepAbandonedBrowserExtensionStages } from './extensions/browser-extension-staging'
 import { listenForBrowserPasskeyRequests } from './browser-passkey-requests'
 import { listenForBrowserPrintDialogs } from './browser-print-dialog'
 import { listenForBrowserGuestPageVisibility } from './browser-guest-page-visibility'
@@ -52,6 +53,9 @@ export function initializeBrowserSessionsForApp(
   listenForBrowserPrintDialogs()
   listenForBrowserGuestPageVisibility()
   initialized = true
+  void sweepAbandonedBrowserExtensionStages().catch(() => {
+    console.warn('[browser-extensions] Could not remove abandoned install packages')
+  })
 }
 
 const LAUNCH_COOKIE_RESTORE_TIMEOUT_MS = 3_000

@@ -1,5 +1,6 @@
 import { BrowserWindow, type Session } from 'electron'
 import { acquireElectronDebugger } from './electron-debugger-lease'
+import { CookieSessionUnavailable } from './browser-cookie-import-clear'
 
 export type CookieClearDebugger = {
   sendCommand: (method: string, params?: Record<string, unknown>) => Promise<unknown>
@@ -43,7 +44,7 @@ async function attachCookieClearSession(
     signal.throwIfAborted()
     const contents = window.webContents
     if (contents.isDestroyed()) {
-      throw new Error('Could not attach to the cookie session')
+      throw new CookieSessionUnavailable('Could not attach to the cookie session')
     }
     const lease = acquireElectronDebugger(contents)
     return {
@@ -57,10 +58,10 @@ async function attachCookieClearSession(
         }
       }
     }
-  } catch (error) {
+  } catch {
     signal.removeEventListener('abort', retire)
     retire()
-    throw error
+    throw new CookieSessionUnavailable('Could not attach to the cookie session')
   }
 }
 
@@ -80,7 +81,7 @@ export function openCookieDebuggerSession(targetSession: Session) {
   }
   const bounded = async <T>(operation: () => Promise<T>): Promise<T> => {
     if (disposed) {
-      throw new Error('Cookie clear store was disposed')
+      throw new CookieSessionUnavailable('Cookie clear store was disposed')
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
@@ -90,7 +91,7 @@ export function openCookieDebuggerSession(targetSession: Session) {
           timer = setTimeout(() => {
             // Destroy/detach synchronously before allowing the mutation lock to be released.
             dispose()
-            reject(new Error('Cookie session command timed out'))
+            reject(new CookieSessionUnavailable('Cookie session command timed out'))
           }, COOKIE_COMMAND_DEADLINE_MS)
         })
       ])
@@ -100,7 +101,7 @@ export function openCookieDebuggerSession(targetSession: Session) {
   }
   const attach = async () => {
     if (disposed) {
-      throw new Error('Cookie clear store was disposed')
+      throw new CookieSessionUnavailable('Cookie clear store was disposed')
     }
     if (attached) {
       return attached
@@ -112,13 +113,27 @@ export function openCookieDebuggerSession(targetSession: Session) {
       (session) => {
         if (disposed) {
           session.dispose()
-          throw new Error('Cookie clear store was disposed during debugger attachment')
+          throw new CookieSessionUnavailable('Cookie clear store was disposed during attachment')
         }
         attached = {
           dispose: session.dispose,
           debugger: {
             sendCommand: (method, params) =>
-              bounded(() => session.debugger.sendCommand(method, params))
+              bounded(async () => {
+                try {
+                  return await session.debugger.sendCommand(method, params)
+                } catch (error) {
+                  if (
+                    error instanceof Error &&
+                    /debugger is not attached|target closed|webcontents.*destroyed/i.test(
+                      error.message
+                    )
+                  ) {
+                    throw new CookieSessionUnavailable('Cookie debugger disconnected')
+                  }
+                  throw error
+                }
+              })
           }
         }
         return attached

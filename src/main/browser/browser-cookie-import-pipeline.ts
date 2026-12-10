@@ -16,6 +16,10 @@ import {
 } from './browser-cookie-import-clear'
 import { openCookieClearStore } from './browser-cookie-clear-store'
 import {
+  BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE,
+  canProtectBrowserData
+} from './browser-data-encryption'
+import {
   emptyImportWritePhase,
   planImportWrites,
   writeImportedCookies,
@@ -111,13 +115,13 @@ export async function importValidatedCookies(
   if (cookieClearStore) {
     const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
     try {
-      const stripNonPrintable = (s: string): string => s.replace(/[^\x20-\x7E]/g, '')
-      phase = await writeImportedCookies(
-        cookieClearStore,
-        plan.writes.map((cookie) => ({ ...cookie, value: stripNonPrintable(cookie.value) })),
-        { log: diag }
-      )
-      skipped += phase.writeRejected + phase.expired
+      if (!canProtectBrowserData()) {
+        return { ok: false, reason: BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE }
+      }
+      phase = await writeImportedCookies(cookieClearStore, plan.writes)
+      skipped += phase.writeRejected + phase.expired + phase.limited
+    } catch {
+      return { ok: false, reason: 'Could not write cookies into this profile.' }
     } finally {
       try {
         cookieClearStore.dispose()
@@ -130,8 +134,8 @@ export async function importValidatedCookies(
   if (phase.importedCount > 0) {
     try {
       await target.flushStore?.()
-    } catch (error) {
-      diag(`  cookie flush failed: ${String(error)}`)
+    } catch {
+      diag('  cookie flush failed')
     }
   }
 
@@ -143,6 +147,7 @@ export async function importValidatedCookies(
     totalCookies: totalInput,
     importedCookies: phase.importedCount,
     skippedCookies: skipped,
+    ...(phase.writeRejected > 0 ? { writeRejectedCookies: phase.writeRejected } : {}),
     ...(googleCookiesSkipped > 0 ? { googleCookiesSkipped } : {}),
     ...summarizePartitionSkips(plan.skips),
     domains: [...phase.domains].sort()
