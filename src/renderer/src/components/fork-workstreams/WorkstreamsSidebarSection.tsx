@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { activateWorktreeFromSidebar } from '@/lib/sidebar-worktree-activation'
 import { activateStructuredAgentSessionById } from '@/lib/structured-agent-session-tab-activation'
 import {
-  selectActiveWorkstreams,
+  selectListedWorkstreams,
   selectWorkstreamHasDashboard,
   selectWorkstreamHomeHostId,
   selectWorkstreamMemberSessions,
@@ -142,7 +142,7 @@ function WorkstreamGroup({ workstream }: { workstream: Workstream }): React.JSX.
 
 /** Active workstreams above the project list; members leave their repo groups via the diversion set. */
 export default function WorkstreamsSidebarSection(): React.JSX.Element {
-  const workstreams = useAppStore(selectActiveWorkstreams)
+  const workstreams = useAppStore(selectListedWorkstreams)
   const openModal = useAppStore((s) => s.openModal)
   const setActiveView = useAppStore((s) => s.setActiveView)
 
