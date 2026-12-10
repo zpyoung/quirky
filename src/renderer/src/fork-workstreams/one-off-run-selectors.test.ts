@@ -81,7 +81,7 @@ function oneOff(
     hostId,
     workspaceLabel: 'branch',
     goal: 'fix it',
-    startedBy: 'user',
+    startedBy: { kind: 'user' },
     startedAt: '2026-01-01T00:00:00.000Z',
     outcome: null,
     prUrl: null

@@ -60,6 +60,7 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/close-all-context-menus'
 import {
   getExecutionHostLabel,
   getWorktreeExecutionHostId,
+  normalizeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host'
 import type { WorkspaceKey } from '../../../../shared/folder-workspace-types'
@@ -102,7 +103,7 @@ function WorktreeOneOffRunMenuItems({
     reason = translate(
       'auto.components.sidebar.WorktreeContextMenu.runPipelineHostTooOld',
       'Update Quirky on {{host}} to run pipelines there',
-      { host: getExecutionHostLabel(hostId) }
+      { host: getExecutionHostLabel(normalizeExecutionHostId(hostId)) }
     )
   } else if (activeRun) {
     reason = stage
