@@ -70,6 +70,7 @@ import { useChatFind } from './use-chat-find'
 import { useChatSessionErrorActions } from './use-chat-session-error-actions'
 import { useLiveChatAgent } from './use-live-chat-agent'
 import { useChatSplitShortcut } from './use-chat-split-shortcut'
+import { useChatFork } from './use-chat-fork'
 import { workspaceImageReaderFor } from './workspace-image-reading'
 
 export type ChatSessionProps = {
@@ -200,7 +201,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
         ? {
             ...controller.queuedMessages,
             steer: async () => undefined,
-            steerNewest: () => false,
+            steerFirst: () => false,
             ...(hostHeld ? { resume: async () => false } : {})
           }
         : hostHeld
@@ -208,7 +209,10 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
               ...controller.queuedMessages,
               steer: async () => undefined,
               resume: async () => false,
-              steerNewest: () => false
+              steerFirst: () => false,
+              ...(controller.queuedMessages.sendAll
+                ? { sendAll: { ...controller.queuedMessages.sendAll, enabled: false } }
+                : {})
             }
           : controller.queuedMessages,
     [controller.queuedMessages, hostHeld, neverSteers]
@@ -376,6 +380,16 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     },
     [agent, ownerWorktreeId, tabId, target]
   )
+  const fork = useChatFork({
+    target,
+    sessionId,
+    tabId,
+    worktreeId: ownerWorktreeId,
+    items: controller.journalItems,
+    working: controller.isWorking,
+    fence: controller.fence,
+    onForked
+  })
 
   const onBrainstormResumedElsewhere = useCallback(
     (resumedSessionId: string, resumedAgent: string) => {
@@ -494,6 +508,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           onOpenPlan={onOpenPlan}
           onOpenVisual={onOpenVisual}
           onForked={onForked}
+          {...(avatar ? {} : { fork })}
           {...(composerReady && !avatar && !brainstormAwaitsIdea ? { onReply: startReply } : {})}
           workspaceRoot={imageRuntimeContext?.worktreePath ?? null}
           worktreeId={ownerWorktreeId}
@@ -578,6 +593,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                   {...(avatar
                     ? { avatar: { takeMessagePrefix: avatar.takeMessagePrefix } }
                     : {
+                        fork,
                         brainstorm: { awaitingIdea: brainstormAwaitsIdea, start: startBrainstorm },
                         consult
                       })}

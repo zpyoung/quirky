@@ -12,8 +12,11 @@ import { serveNativeClipboardVerb } from './native-clipboard'
 import { createNativeMediaVerbServer } from './native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './native-media-device'
 
-/** The storage read is the shell's own store, answered before this dispatcher is reached. */
-export type NativeDeviceVerb = Exclude<BridgeNativeVerb, 'native.storage.read'>
+/** The storage read and the PDF viewer are served by the shell itself, before this dispatcher. */
+export type NativeDeviceVerb = Exclude<
+  BridgeNativeVerb,
+  'native.storage.read' | 'native.pdf.view' | 'native.store.row'
+>
 
 /**
  * Every `native.` verb this device serves, behind the one function the host dispatches to.

@@ -471,6 +471,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   zcodePlanSite?: ZcodePlanSite
   /** Extract OAuth credentials from the local Gemini CLI for rate-limit fetching. Off by default (explicit opt-in). */
   geminiCliOAuthEnabled: boolean
+  /** Read quota through Claude's OAuth usage endpoint in addition to its live statusline. Defaults on. */
+  claudeOAuthUsageEnabled?: boolean
   /** Per-agent CLI command overrides. A missing key means use the catalog default binary name. */
   agentCmdOverrides: Partial<Record<TuiAgent, string>>
   /** Custom CODEX_HOME for Codex session-history discovery (defaults to ~/.codex).
@@ -481,6 +483,8 @@ export type GlobalSettings = GlobalSettingsBase & {
     /** Per-WSL-distro absolute Linux path; missing distro falls back to <wslHome>/.codex. */
     wsl?: Record<string, string>
   }
+  /** Off stops linking new history between accounts without removing existing rollouts. Defaults on. */
+  codexShareHistoryAcrossAccounts?: boolean
   /** Per-agent default CLI arguments appended after the binary/path and before prompts. */
   agentDefaultArgs?: Partial<Record<TuiAgent, string>>
   agentLaunchDefaults?: AgentLaunchDefaults

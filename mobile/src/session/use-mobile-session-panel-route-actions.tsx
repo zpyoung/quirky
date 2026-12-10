@@ -1,4 +1,6 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { persistMirrored } from '../storage/mirrored-storage-keys'
 import type { LayoutChangeEvent } from 'react-native'
 import { Bot, MessageSquare } from 'lucide-react-native'
 import {
@@ -23,6 +25,9 @@ import { getAgentSessionOptionLaunchCatalog } from '../../../src/shared/agent-se
 import { useHostDescriptor } from '../transport/host-descriptor-store'
 import { hostCanPickTerminalLaunchOptions } from './mobile-new-tab-agent-options'
 
+const LAUNCH_SURFACE_KEY = 'quirky:new-tab-launch-surface'
+type NewTabLaunchSurface = 'chat' | 'terminal'
+
 export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentationModel) {
   const executionHost = useWorkspaceExecutionHost()
   const {
@@ -43,6 +48,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     creating,
     creatingBrowser,
     creatingMarkdown,
+    showCreateTabDrawer,
     setShowCreateTabDrawer,
     setNewChatComposerStart,
     setTerminalLaunchDraft,
@@ -53,6 +59,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     agentSessionHistorySupported,
     clearDeliveredDiffComments,
     sendDiffNotesToNewAgent,
+    showToast,
     handleCreateTerminal
   } = scope
   const hostName = useHostDescriptor(hostId)?.machineName ?? 'this host'
@@ -73,6 +80,34 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
   const unavailableChatReason = chatOption
     ? newChatUnavailableMessage(chatOption, hostCapabilities)
     : null
+  const [savedLaunchSurface, setSavedLaunchSurface] = useState<NewTabLaunchSurface | null>(null)
+  const launchSurfaceRevision = useRef(0)
+  useEffect(() => {
+    if (!showCreateTabDrawer) {
+      return
+    }
+    let stale = false
+    const revision = launchSurfaceRevision.current
+    void AsyncStorage.getItem(LAUNCH_SURFACE_KEY).then(
+      (value) => {
+        if (!stale && revision === launchSurfaceRevision.current) {
+          setSavedLaunchSurface(value === 'chat' || value === 'terminal' ? value : null)
+        }
+      },
+      () => {}
+    )
+    return () => {
+      stale = true
+    }
+  }, [showCreateTabDrawer])
+  const launchSurface = savedLaunchSurface ?? (chatOption?.opensByDefault ? 'chat' : 'terminal')
+  const selectLaunchSurface = (surface: NewTabLaunchSurface) => {
+    launchSurfaceRevision.current++
+    setSavedLaunchSurface(surface)
+    void persistMirrored(LAUNCH_SURFACE_KEY, surface).catch(() => {
+      showToast('Could not save the agent launch preference.')
+    })
+  }
   const chatActions = chatOption
     ? [
         {
@@ -108,8 +143,14 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
             ...chatActions,
             ...(agentOptions.length > 0
               ? agentOptions.map((option) => {
+                  const canOpenChat =
+                    launchSurface === 'chat' &&
+                    unavailableChatReason === null &&
+                    chatOption?.engines.includes(option.agent)
                   const supportsOptions =
-                    !option.ssh && getAgentSessionOptionLaunchCatalog(option.agent) !== null
+                    !canOpenChat &&
+                    !option.ssh &&
+                    getAgentSessionOptionLaunchCatalog(option.agent) !== null
                   const opensPicker = supportsOptions && canPickTerminalOptions
                   return {
                     label: option.label,
@@ -120,10 +161,13 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
                     onPress: () => {
                       if (opensPicker) {
                         setTerminalLaunchDraft({ client, worktreeId, option })
-                      } else {
-                        setShowCreateTabDrawer(false)
-                        void handleCreateTerminal(option.agent)
+                        return
                       }
+                      setShowCreateTabDrawer(false)
+                      void handleCreateTerminal(
+                        option.agent,
+                        canOpenChat ? { chat: { prompt: '' } } : undefined
+                      )
                     }
                   }
                 })
@@ -247,6 +291,8 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
   const createTabBusy = creating || creatingBrowser || creatingMarkdown
   return {
     createTabAgentActions,
+    launchSurface,
+    selectLaunchSurface,
     sendDiffNotesAgentActions,
     handleSessionContentRowLayout,
     handlePanelTap,

@@ -52,13 +52,11 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
     setItemAddAssigneesDraft,
     setItemAddLabelsDraft,
     setItemBodyDraft,
-    setItemCommentDraft,
     setItemRemoveAssigneesDraft,
     setItemRemoveLabelsDraft,
     setItemReplyDrafts,
     setItemReviewersDraft,
     setItemTitleDraft,
-    setLinearCommentDraft,
     setLinearStates,
     setLinearStatesLoading,
     setLinearSubIssueTitle,
@@ -247,13 +245,11 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
   useEffect(() => {
     if (!tasksSupported || !linearMetadataItem || !client) {
       setLinearStates([])
-      setLinearCommentDraft('')
       setLinearSubIssueTitle('')
       return
     }
     let stale = false
     setLinearStatesLoading(true)
-    setLinearCommentDraft('')
     setLinearSubIssueTitle('')
     const baseParams = {
       teamId: linearMetadataItem.source.team.id,
@@ -287,7 +283,6 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
     if (!actionItem) {
       setItemTitleDraft('')
       setItemBodyDraft('')
-      setItemCommentDraft('')
       setItemAddLabelsDraft('')
       setItemRemoveLabelsDraft('')
       setItemAddAssigneesDraft('')
@@ -303,7 +298,6 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
     }
     setItemTitleDraft(actionItem.title)
     setItemBodyDraft('')
-    setItemCommentDraft('')
     setItemAddLabelsDraft('')
     setItemRemoveLabelsDraft('')
     setItemAddAssigneesDraft('')

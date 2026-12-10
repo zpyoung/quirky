@@ -125,7 +125,7 @@ describe('Claude profile refresh from the default home', () => {
     await provision(f)
     expect(fs.statSync(join(f.profileHome, 'statusline.sh')).mode & 0o777).toBe(0o755)
   })
-  it('copies settings whole, proxy key and auth included, over profile edits', async () => {
+  it('preserves account model and effort until the corresponding personal key changes', async () => {
     const f = fixture()
     const settings = {
       futureFeature: true,
@@ -143,25 +143,30 @@ describe('Claude profile refresh from the default home', () => {
     f.json(join(f.source, 'settings.json'), settings)
     await provision(f)
     expect(f.read(join(f.profileHome, 'settings.json'))).toEqual(settings)
-    // A `/model` change made on the account lasts only until the next refresh.
-    f.json(join(f.profileHome, 'settings.json'), { ...settings, model: 'private' })
+    const profileSettings = { ...settings, model: 'private', effortLevel: 'high' }
+    f.json(join(f.profileHome, 'settings.json'), profileSettings)
+    expect((await provision(f)).surfaces['settings.json']).toBe('unchanged')
+    expect(f.read(join(f.profileHome, 'settings.json'))).toEqual(profileSettings)
     f.json(join(f.source, 'settings.json'), { model: 'b' })
     expect((await provision(f)).surfaces['settings.json']).toBe('synced')
-    expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({ model: 'b' })
+    expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({
+      model: 'b',
+      effortLevel: 'high'
+    })
     expect((await provision(f)).surfaces['settings.json']).toBe('unchanged')
     fs.rmSync(join(f.source, 'settings.json'))
     await provision(f)
-    expect(fs.existsSync(join(f.profileHome, 'settings.json'))).toBe(false)
+    expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({ effortLevel: 'high' })
   })
   itLinks(
-    'restores settings the profile changed and leaves a linked settings file alone',
+    'does not restore a deliberately removed key and leaves a linked settings file alone',
     async () => {
       const f = fixture()
       f.json(join(f.source, 'settings.json'), { model: 'a', theme: 'x' })
       await provision(f)
       f.json(join(f.profileHome, 'settings.json'), { theme: 'x' })
       await provision(f)
-      expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({ model: 'a', theme: 'x' })
+      expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({ theme: 'x' })
       const elsewhere = join(f.root, 'elsewhere.json')
       f.json(elsewhere, { mine: true })
       fs.rmSync(join(f.profileHome, 'settings.json'))

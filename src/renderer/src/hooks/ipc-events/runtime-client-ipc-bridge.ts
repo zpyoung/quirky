@@ -1,3 +1,4 @@
+import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { applyHostWorktreeTerminalSleepState } from '@/components/terminal-pane/pty-shutdown-exit-deferral'
 import { dispatchTerminalSideEffectBatch } from '@/components/terminal-pane/terminal-side-effect-facts-handler'
 import { emitAutomationsChangedWindowEvent } from '@/lib/automations-changed-window-event'
@@ -188,11 +189,19 @@ export function registerRuntimeClientIpcBridge(
     if (event.type === 'sidebarInputsChanged') {
       return
     }
+    if (event.type === 'mcpServersChanged') {
+      emitMcpServersChangedWindowEvent({ environmentId })
+      return
+    }
     if (event.type === 'issuesChanged') {
       useAppStore.getState().applyIssuesChanged(environmentId, {
         projectKeys: event.projectKeys,
         revision: event.revision
       })
+      return
+    }
+    // Row-change pushes are for phone catalogs; this window's rows come from its own store.
+    if (event.type === 'worktreeRowsChanged') {
       return
     }
     // Older hosts broadcast local/CLI activation without an address; that is not this viewer's intent.

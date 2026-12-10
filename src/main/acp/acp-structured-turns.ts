@@ -26,7 +26,7 @@ import { ACP_COMPACT_PROMPT } from './acp-compaction-turn'
 import { AcpAgentError, AcpAuthRequiredError, AcpConnectionClosedError } from './acp-errors'
 import type { AcpStructuredConnection } from './acp-structured-connection'
 import type { AcpStructuredLane } from './acp-structured-lane'
-import type { ContentBlock } from './generated/acp-protocol.generated'
+import type { ContentBlock, PromptResponse } from './generated/acp-protocol.generated'
 
 export type AcpDispatchSettlement = { clientMessageId: string } & (
   | { providerIdentity: AgentJournalItemIdentity }
@@ -34,7 +34,8 @@ export type AcpDispatchSettlement = { clientMessageId: string } & (
   | { state: 'unknown'; reason: string }
 )
 
-type Send = { clientMessageId: string; prompt: ContentBlock[]; requestedAt: number }
+type PromptOwner = { clientMessageId: string }
+type Send = PromptOwner & { prompt: ContentBlock[]; requestedAt: number }
 
 export type AcpStructuredTurnsDeps = {
   connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel'>
@@ -47,9 +48,9 @@ export type AcpStructuredTurnsDeps = {
 }
 
 export class AcpStructuredTurns {
-  private active: Send | null = null
+  private active: PromptOwner | null = null
   /** The running send a steer already cancelled: one cancel per prompt, retried if its write failed. */
-  private steerCancelled: Send | null = null
+  private steerCancelled: PromptOwner | null = null
   /** Steers waiting for the prompt ahead of them to answer its cancel. */
   private readonly steers: Send[] = []
   private readonly unsettled = new Set<string>()
@@ -107,6 +108,19 @@ export class AcpStructuredTurns {
       return Promise.resolve()
     }
     return new Promise((resolve) => this.idleWaiters.add(resolve))
+  }
+
+  /** Watch the prompt that the prior app already sent, without issuing another one. */
+  keep(clientMessageId: string, dispatched: boolean, answer: Promise<PromptResponse>): void {
+    if (this.active) {
+      throw new Error('ACP prompt overlaps a prompt or load')
+    }
+    const owner = { clientMessageId }
+    this.active = owner
+    if (!dispatched) {
+      this.unsettled.add(clientMessageId)
+    }
+    this.watchAnswer(owner, answer)
   }
 
   dispatch(send: Send): void {
@@ -196,16 +210,20 @@ export class AcpStructuredTurns {
   }
 
   private run(send: Send, promptId: string): void {
-    const { lane } = this.deps
     // An agent whose dialect echoes this id on every event of the turn gets it, so its rows join the
     // turn Quirky opened; no other agent is sent the extension.
-    const meta = lane.translator.injectsPromptIdentity
+    const meta = this.deps.lane.translator.injectsPromptIdentity
       ? { promptId, requestId: promptId }
       : undefined
     const answered = this.deps.connection.prompt(send.prompt, meta)
     if (this.steers.length > 0) {
       this.cancelForSteer()
     }
+    this.watchAnswer(send, answered)
+  }
+
+  private watchAnswer(send: PromptOwner, answered: Promise<PromptResponse>): void {
+    const { lane } = this.deps
     answered.then(
       (result) => {
         if (this.active !== send) {
@@ -238,7 +256,7 @@ export class AcpStructuredTurns {
     )
   }
 
-  private agentFailed(send: Send, error: AcpAgentError): void {
+  private agentFailed(send: PromptOwner, error: AcpAgentError): void {
     const { lane } = this.deps
     const refusal = lane.translator.promptRefused(send.clientMessageId, error)
     if (refusal !== null) {
@@ -257,7 +275,7 @@ export class AcpStructuredTurns {
     this.finish(send)
   }
 
-  private finish(send: Send): void {
+  private finish(send: PromptOwner): void {
     if (this.active === send) {
       this.active = null
     }

@@ -33,6 +33,7 @@ import type { CliApi } from './api/cli-install-api'
 import type { CrashReportsApi } from './api/crash-report-api'
 import type { DashboardApi, TerminalPreviewApi } from './api/dashboard-api'
 import type { DocPreviewApi } from './api/doc-preview-api'
+import type { LocalArtifactsApi } from '../shared/local-artifacts'
 import type { EmulatorApi } from './api/emulator-api'
 import type { EphemeralVmApi } from './api/ephemeral-vm-api'
 import type { ExportApi, FilesystemApi } from './api/filesystem-api'
@@ -84,6 +85,7 @@ import type { HistorySwipeUiApi } from './api/ui-history-swipe-api'
 import type { UpdaterApi } from './api/updater-api'
 import type { LedgerApi } from './api/ledger-api'
 import type { IssuesApi } from './api/issues-bridge'
+import type { McpServersApi } from './api/mcp-servers-bridge'
 import type { WorkspaceCleanupApi, WorkspaceSpaceApi } from './api/workspace-cleanup-api'
 import type { LocalhostWorktreeLabelsApi, WorkspacePortsApi } from './api/workspace-port-api'
 import type { WorkspaceSessionApi } from './api/workspace-session-api'
@@ -104,6 +106,7 @@ export type PreloadApi = {
   forkSessionInfo: ForkSessionInfoApi
   ledger: LedgerApi
   issues: IssuesApi
+  mcpServers: McpServersApi
   app: AppApi
   quirkyProfiles: QuirkyProfileApi
   platform: PlatformApi
@@ -154,6 +157,7 @@ export type PreloadApi = {
   updater: UpdaterApi
   notebook: FilesystemApi['notebook']
   docPreview: DocPreviewApi['docPreview']
+  localArtifacts: LocalArtifactsApi
   stats: StatsApi
   memory: MemoryApi
   claudeUsage: ClaudeUsageApi

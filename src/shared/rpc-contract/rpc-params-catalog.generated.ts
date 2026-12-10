@@ -95,12 +95,14 @@ import {
   BeginClaudeSignInParams,
   ConsumeCodexResetCreditParams,
   FinishClaudeSignInParams,
+  HostAccountSignInParams,
   ListAccountsParams,
   RemoveAccountParams,
   RemoveDataAccountParams,
   SelectAccountParams,
   SelectCodexAccountForTargetParams,
-  SelectDataAccountParams
+  SelectDataAccountParams,
+  UpdateAccountPresentationParams
 } from './accounts-params'
 import { AgentCliUpdateRunParams } from './agent-cli-update-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch-params'
@@ -148,10 +150,12 @@ import {
   AiVaultSessionTitlesParams
 } from './ai-vault-params'
 import {
+  AntigravityAccountEditParams,
   AntigravityAccountMutationParams,
   AntigravityAccountTargetParams,
   AntigravityChatSignInCompleteParams,
-  AntigravityChatSignInFlowParams
+  AntigravityChatSignInFlowParams,
+  AntigravityTerminalAutoSwitchParams
 } from './antigravity-accounts-params'
 import {
   AskAnswerParams,
@@ -237,7 +241,6 @@ import {
   MouseWheel,
   MouseXY,
   ProfileClearCookies,
-  ProfileClearGoogleCookies,
   ProfileDelete,
   ProfileImportFromBrowser,
   Screencast,
@@ -590,6 +593,17 @@ import {
   ManagedServerSelector,
   ManagedServerUpdate
 } from './managed-server-params'
+import {
+  McpServerAdd,
+  McpServerConnect,
+  McpServerCopy,
+  McpServerPreviewPaste,
+  McpServerSetAgentDelivery,
+  McpServerSetAgentEnabled,
+  McpServerSetWorkspaces,
+  McpServerTarget,
+  McpServerUpdate
+} from './mcp-servers-params'
 import { NativeChatSession, NativeChatUnsubscribe } from './native-chat-params'
 import {
   NeedsYouAnswerParams,
@@ -765,6 +779,7 @@ import {
   QueuedMessageActionParams,
   QueuedMessageMoveParams,
   QueuedMessagesResumeParams,
+  QueuedMessagesSendAllParams,
   RespondParams,
   RespondToQuestionParams,
   RestartResumableParams,
@@ -882,13 +897,17 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityChatSignInComplete': AntigravityChatSignInCompleteParams,
   'accounts.antigravityChatSignInStart': null,
   'accounts.antigravityChatSignInSubscribe': null,
+  'accounts.antigravityEdit': AntigravityAccountEditParams,
   'accounts.antigravityList': AntigravityAccountTargetParams,
+  'accounts.antigravityRefreshUsage': AntigravityAccountTargetParams,
   'accounts.antigravityRemove': AntigravityAccountMutationParams,
   'accounts.antigravitySelect': AntigravityAccountMutationParams,
+  'accounts.antigravitySetTerminalAutoSwitch': AntigravityTerminalAutoSwitchParams,
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
   'accounts.cancelClaudeSignIn': FinishClaudeSignInParams,
   'accounts.consumeCodexResetCredit': ConsumeCodexResetCreditParams,
   'accounts.finishClaudeSignIn': FinishClaudeSignInParams,
+  'accounts.hostSignIn': HostAccountSignInParams,
   'accounts.list': ListAccountsParams,
   'accounts.listData': null,
   'accounts.minimaxClearApiKey': null,
@@ -906,6 +925,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
+  'accounts.updatePresentation': UpdateAccountPresentationParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
@@ -975,6 +995,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessageSend': QueuedMessageActionParams,
   'agentSession.queuedMessageUpdate': QueuedMessageUpdateParams,
   'agentSession.queuedMessagesResume': QueuedMessagesResumeParams,
+  'agentSession.queuedMessagesSendAll': QueuedMessagesSendAllParams,
   'agentSession.readSkillFile': ReadSkillFileParams,
   'agentSession.readVisual': ReadVisualParams,
   'agentSession.regenerateName': OptionsParams,
@@ -1125,7 +1146,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.pdf': BrowserTarget,
   'browser.profileClearCookies': ProfileClearCookies,
   'browser.profileClearDefaultCookies': null,
-  'browser.profileClearGoogleCookies': ProfileClearGoogleCookies,
+  'browser.profileClearGoogleCookies': ProfileClearCookies,
   'browser.profileCreate': ProfileCreate,
   'browser.profileDelete': ProfileDelete,
   'browser.profileDetectBrowsers': null,
@@ -1280,8 +1301,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generateCommitMessage': GitGenerateCommitMessage,
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
-  'git.localBranches': WorktreeSelectorOfGitParams,
   'git.localBaseBranchSync': GitLocalBaseBranchSync,
+  'git.localBranches': WorktreeSelectorOfGitParams,
   'git.pausedOperation': WorktreeSelectorOfGitParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
@@ -1503,6 +1524,18 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedServer.update': ManagedServerUpdate,
   'markdown.readTab': ActivateTab,
   'markdown.saveTab': SaveMarkdownTab,
+  'mcpServers.add': McpServerAdd,
+  'mcpServers.connect': McpServerConnect,
+  'mcpServers.copy': McpServerCopy,
+  'mcpServers.details': McpServerTarget,
+  'mcpServers.discover': null,
+  'mcpServers.list': null,
+  'mcpServers.previewPaste': McpServerPreviewPaste,
+  'mcpServers.remove': McpServerTarget,
+  'mcpServers.setAgentDelivery': McpServerSetAgentDelivery,
+  'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
+  'mcpServers.setWorkspaces': McpServerSetWorkspaces,
+  'mcpServers.update': McpServerUpdate,
   'mobileRelay.projectSections': null,
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.manifest': null,

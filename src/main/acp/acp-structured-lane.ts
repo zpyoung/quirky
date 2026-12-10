@@ -14,6 +14,7 @@ import type { ProviderTimelineSink } from '../native-chat/agent-session-timeline
 import type { StructuredAgentSessionCommandRun } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { AcpChildStops, AcpDialect } from './acp-dialects/acp-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
+import type { AcpKeptPrompt } from './acp-kept-prompt'
 import {
   acpBackgroundTaskChildWork,
   isAcpBackgroundTaskChildWorkEvent
@@ -88,6 +89,30 @@ export class AcpStructuredLane {
 
   get openTurnId(): string | null {
     return this.assembler.openTurnId
+  }
+
+  keepPrompt({ submission, running }: AcpKeptPrompt): void {
+    const at = running?.turn.requestedAt ?? submission.handedOverAt ?? submission.submittedAt
+    if (running) {
+      this.assembler.adoptTurn(running.identity, running.turn, running.nativeTurn)
+      this.translator.keepPrompt(
+        submission.clientMessageId,
+        running.nativeTurn,
+        at,
+        running.compacting
+      )
+    } else {
+      this.apply(this.translator.openPrompt(submission.clientMessageId, at).events)
+    }
+  }
+
+  flushRelayOutput(): boolean {
+    this.retry()
+    if (this.failed || this.backlog.length > 0) {
+      return false
+    }
+    this.flush()
+    return true
   }
 
   /** The host already opened this command's turn; the agent's frames and end join that turn. */

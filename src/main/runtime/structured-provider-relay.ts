@@ -84,10 +84,27 @@ export async function probeStructuredProviderRelay(
   }
 }
 
+export type StructuredProviderRelayPlacement = {
+  channel: ProviderRelayChannel
+  relayId: string
+  pid: number
+  reattaching: boolean
+  fromSeq: number
+  knownReleasedThrough?: number
+  process?: AgentSessionProcessIdentity
+}
+
+export type OpenStructuredProviderRelay = (
+  input: StructuredAgentSessionAcquireInput,
+  launch?: ProviderProcessLaunch,
+  inheritedEnv?: NodeJS.ProcessEnv
+) => Promise<StructuredProviderRelayPlacement | null>
+
 export function openStructuredProviderRelay(
-  store: Pick<AgentSessionRecordStore, 'getRecord' | 'transitionHandoff'>
-) {
-  return async (input: StructuredAgentSessionAcquireInput, launch: ProviderProcessLaunch) => {
+  store: Pick<AgentSessionRecordStore, 'getRecord' | 'transitionHandoff'>,
+  { keepAcpPrompt = false }: { keepAcpPrompt?: boolean } = {}
+): OpenStructuredProviderRelay {
+  return async (input, launch, inheritedEnv) => {
     const { sessionId } = input.identity
     const lease = store.getRecord(sessionId)?.lease
     const owner = lease?.ownerProcess
@@ -123,19 +140,22 @@ export function openStructuredProviderRelay(
       }
     }
 
-    if (!launch.cwd || isDaemonTerminalAdmissionClosed()) {
+    if (!launch?.cwd || isDaemonTerminalAdmissionClosed()) {
       return null
     }
     // No relay command was sent: a missing or older host is safe to launch directly on.
     const clientId = randomUUID()
     const channel = await connectProviderRelayChannel(undefined, clientId).catch(() => null)
-    if (!channel?.supportsKeptSpawns) {
+    if (!channel?.supportsKeptSpawns || (keepAcpPrompt && !channel.supportsAcpPrompt)) {
       channel?.disconnect()
       return null
     }
     let submitted = false
     try {
-      const spec = providerRelaySpawnSpec(launch)
+      const spec = providerRelaySpawnSpec(launch, inheritedEnv)
+      if (keepAcpPrompt) {
+        spec.keepAcpPrompt = true
+      }
       await store.transitionHandoff(sessionId, (record) => {
         const lease = record.lease
         if (

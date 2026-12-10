@@ -788,7 +788,7 @@ describe('against a host without the capability', () => {
   it('steering the newest card is inert', () => {
     queuedMessages = [draft('draft-1')]
     const { result } = render()
-    expect(result.current.queuedMessages.steerNewest()).toBe(false)
+    expect(result.current.queuedMessages.steerFirst()).toBe(false)
     expect(
       mocks.call.mock.calls.filter(([, method]) =>
         String(method).startsWith('agentSession.queuedMessage')

@@ -19,7 +19,7 @@ import type {
 } from '../../../shared/agent-session-journal-types'
 import type { JournalStopEvent, JournalTombstoneRow } from './journal-row-schema'
 
-export type QueuePauseReason = 'stopped' | 'cleared' | 'restarted'
+export type QueuePauseReason = 'stopped' | 'failed' | 'cleared' | 'restarted'
 
 /** What a person's Stop that named no turn binds, held in memory and never read from a row, so a
  *  reopen binds nothing: while it settles, every turn that ends; once settled, the turn it stopped.
@@ -41,6 +41,7 @@ export type JournalQueuePauseMarks = {
   latestStop: { sequence: number; event: JournalStopEvent; settle?: JournalStopSettle } | null
   /** 0 when none. */
   resumedSequence: number
+  failureResumeSequence?: number
   /** 0 when none. */
   reopenedSequence: number
 }
@@ -84,6 +85,9 @@ export function foldJournalQueuePauseMark(
     marks.latestStop = { sequence: row.seq, event: row.stopEvent }
   } else if (row.queueResume === true) {
     marks.resumedSequence = row.seq
+    if (row.queueResumeKeepsFailure !== true) {
+      marks.failureResumeSequence = row.seq
+    }
   } else if (row.queueReopen === true) {
     // Never earlier than a mark before it: a late mark of one send narrows no wider one.
     const since = row.queueReopenSince
@@ -135,6 +139,7 @@ export function journalUserStopInForce(
  *  a card, in that order so the lift never ends either. */
 export type JournalQueuePauseRestatement = {
   lifted: boolean
+  keepsFailure?: true
   liveStop: JournalStopEvent | null
   reopened: boolean
   cleared?: { operationId: string; messageIds: string[]; lifted?: true }
@@ -147,6 +152,7 @@ export function journalQueuePauseRestatement(
 ): JournalQueuePauseRestatement {
   return {
     lifted: latestAcceptedTurnSequence > 0 || marks.resumedSequence > 0,
+    ...(pauses.some((pause) => pause.reason === 'failed') ? { keepsFailure: true } : {}),
     liveStop: journalUserStopInForce(marks, latestAcceptedTurnSequence)?.event ?? null,
     reopened: pauses.some((pause) => pause.reason === 'restarted'),
     ...(marks.cleared
@@ -170,6 +176,7 @@ export function deriveQueuePauses(input: {
   epoch: string
   marks: JournalQueuePauseMarks
   latestAcceptedTurnSequence: number
+  failedAt?: number
   cards: readonly QueueCard[]
   /** Where the reopen's pause begins when this handle could not mark it; null otherwise. */
   reopenFloor: AgentJournalCursor | null
@@ -179,6 +186,10 @@ export function deriveQueuePauses(input: {
   const stop = journalUserStopInForce(marks, latestAcceptedTurnSequence)
   if (stop) {
     pauses.push({ reason: 'stopped', since: { epoch, sequence: stop.sequence } })
+  }
+  const failedAt = input.failedAt ?? 0
+  if (failedAt > (marks.failureResumeSequence ?? 0)) {
+    pauses.push({ reason: 'failed', since: { epoch, sequence: failedAt } })
   }
   const waiting = input.cards.filter((card) => card.state === 'waiting')
   const cleared = marks.cleared
@@ -229,6 +240,9 @@ function reopenPause(input: {
 
 /** Clear holds recorded IDs; other pauses compare queued positions within the journal epoch. */
 function queuedBefore(pause: DerivedQueuePause, card: QueueCard): boolean {
+  if (pause.reason === 'failed') {
+    return true
+  }
   if (pause.reason === 'cleared') {
     return pause.messageIds?.includes(card.messageId ?? '') ?? false
   }

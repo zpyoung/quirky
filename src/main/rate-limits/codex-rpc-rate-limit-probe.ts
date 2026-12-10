@@ -16,7 +16,10 @@ import { mapCodexCredits } from './codex-credit-balance'
 import { classifyCodexRpcErrorFailureKind } from './codex-rpc-failure-kind'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
-import { mapCodexRateLimitWindow } from './codex-rate-limit-window-mapper'
+import {
+  mapCodexIndividualLimitWindow,
+  mapCodexRateLimitWindow
+} from './codex-rate-limit-window-mapper'
 import {
   mapRpcRateLimitResetCredits,
   type RpcRateLimitResetCredits
@@ -249,11 +252,18 @@ export function readCodexRateLimitsViaRpc(
           const classified = classifyCodexRateLimitWindows(wrapper?.rateLimits)
           const credits = mapRpcRateLimitResetCredits(wrapper?.rateLimitResetCredits)
           const extraUsage = mapCodexCredits(wrapper?.rateLimits?.credits)
+          const session = mapCodexRateLimitWindow(classified.session, CODEX_SESSION_WINDOW_MINUTES)
+          const weekly = mapCodexRateLimitWindow(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
+          const monthly =
+            session || weekly
+              ? null
+              : mapCodexIndividualLimitWindow(wrapper?.rateLimits?.individualLimit)
           settle(
             {
               provider: 'codex',
-              session: mapCodexRateLimitWindow(classified.session, CODEX_SESSION_WINDOW_MINUTES),
-              weekly: mapCodexRateLimitWindow(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES),
+              session,
+              weekly,
+              ...(monthly ? { monthly } : {}),
               ...(credits !== undefined ? { rateLimitResetCredits: credits } : {}),
               ...(extraUsage ? { extraUsage } : {}),
               updatedAt: Date.now(),

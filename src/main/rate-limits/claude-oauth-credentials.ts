@@ -17,6 +17,7 @@ export type ClaudeOAuthCredentialReadResult = {
   token: string | null
   hasRefreshableCredentials: boolean
   source: ClaudeOAuthCredentialSource
+  planType?: string
   keychainUnavailable?: boolean
   unavailable?: boolean
 }
@@ -30,7 +31,9 @@ const schema = z.object({
   claudeAiOauth: z
     .object({
       accessToken: z.string().optional(),
-      refreshToken: z.string().optional()
+      refreshToken: z.string().optional(),
+      subscriptionType: z.string().nullish().catch(undefined),
+      rateLimitTier: z.string().nullish().catch(undefined)
     })
     .optional()
 })
@@ -40,10 +43,13 @@ export function parseClaudeOAuthCredentialsJson(
 ): ClaudeOAuthCredentialReadResult {
   try {
     const oauth = schema.parse(JSON.parse(raw)).claudeAiOauth
+    const maxTier = oauth?.rateLimitTier?.match(/^(?:default_claude_)?(max_(?:5|20)x)$/i)?.[1]
+    const planType = maxTier ?? oauth?.subscriptionType
     // Why: expiresAt is not authoritative for the usage endpoint; let the server decide.
     return {
       token: oauth?.accessToken || null,
       hasRefreshableCredentials: Boolean(oauth?.refreshToken),
+      ...(planType ? { planType } : {}),
       source
     }
   } catch {

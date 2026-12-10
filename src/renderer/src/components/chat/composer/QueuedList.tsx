@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import {
@@ -76,11 +77,38 @@ export function QueuedList({
     >
       <div className="flex items-center gap-1 py-1 pr-1 pl-2.5 text-xs text-muted-foreground">
         <p className={cn('flex-1 truncate', pause && 'font-medium text-foreground')}>
-          {pause
-            ? translate('components.chat.composer.queuePaused', 'Paused')
-            : translate('components.chat.composer.queueQueued', 'Queued')}{' '}
+          {pause?.reason === 'failed'
+            ? translate(
+                'components.chat.composer.queuePausedAfterFailure',
+                'Paused after the turn failed'
+              )
+            : pause
+              ? translate('components.chat.composer.queuePaused', 'Paused')
+              : translate('components.chat.composer.queueQueued', 'Queued')}{' '}
           <span aria-hidden>·</span> {cards.length}
         </p>
+        {cards.length > 1 && queue.sendAll ? (
+          <>
+            {queue.sendAll.needsHostUpdate ? (
+              <span>
+                {translate(
+                  'components.chat.composer.queueSendAllUpdate',
+                  'Update the host to use Send all.'
+                )}
+              </span>
+            ) : null}
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={!queue.sendAll.enabled || working || steerHeld}
+              onClick={() => void queue.sendAll?.run()}
+            >
+              <Send />
+              {translate('components.chat.composer.queueSendAll', 'Send all')}
+            </Button>
+          </>
+        ) : null}
         {pause ? (
           <>
             <Button
@@ -178,6 +206,17 @@ export function QueuedList({
                     {ping ? (
                       <p className="truncate text-xs text-muted-foreground">
                         {pingTurnCaption(ping)}
+                      </p>
+                    ) : null}
+                    {card.agent ? (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {[
+                          structuredAgentLabel(card.agent),
+                          card.options?.model,
+                          card.options?.effort
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
                     ) : null}
                     <p className="truncate" title={text}>

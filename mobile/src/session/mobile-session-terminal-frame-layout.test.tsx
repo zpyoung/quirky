@@ -34,6 +34,7 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 }
 }))
 vi.mock('../storage/preferences', () => ({ saveTerminalTextScale: () => Promise.resolve() }))
+vi.mock('../terminal/use-terminal-font-style', () => ({ useTerminalFontStyle: () => ({}) }))
 vi.mock('../browser/MobileBrowserPane', () => ({ MobileBrowserPane: () => null }))
 vi.mock('./TerminalPaneView', () => ({ TerminalPaneView: () => null }))
 vi.mock('./MobileNativeChatOverlay', () => ({ MobileNativeChatOverlay: () => null }))
@@ -61,7 +62,15 @@ function controller(
     terminals: [],
     notifyTerminalFrame,
     dictation: { isRecording: false },
-    nativeChatSendError: { message: null, clear: () => {} }
+    nativeChatController: {
+      nativeChatAgentWorking: false,
+      nativeChatTurnJournal: null
+    } satisfies Pick<
+      Controller['nativeChatController'],
+      'nativeChatAgentWorking' | 'nativeChatTurnJournal'
+    >,
+    nativeChatSendError: { message: null, clear: () => {}, show: () => {} },
+    getSendCompletionGeneration: () => 0
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the loading and terminal-frame branches read only these members; every other branch is off.
   return scope as unknown as Controller

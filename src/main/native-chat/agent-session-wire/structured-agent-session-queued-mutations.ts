@@ -124,7 +124,10 @@ export function sendQueuedStructuredAgentMessage(
     conversationWrite: true,
     // Its own submission's row, or the row of the hand-off that already took the card.
     commandReceipt: {
-      result: (row) => journalRowReceiptResult(row, 'submission'),
+      result: (row) =>
+        row?.kind === 'tombstone'
+          ? { kind: 'queued-draft', messageId }
+          : journalRowReceiptResult(row, 'submission'),
       unwritten: (value, ctx) =>
         submissionRowReceipt(ctx, 'submission' in value ? value.submission : undefined)
     },
@@ -136,9 +139,6 @@ export function sendQueuedStructuredAgentMessage(
       const hold = structuredQueueHold({ record, work })
       if (hold === 'blocked') {
         return structuredAgentSessionSendBlock(record) ?? invalid('This conversation cannot send.')
-      }
-      if (hold === 'prompt') {
-        return invalid('Answer the pending request before sending this message.')
       }
       const row = ctx.journal.queuedMessages.get(messageId)
       if (!row) {
@@ -153,6 +153,33 @@ export function sendQueuedStructuredAgentMessage(
         return submission
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
+      }
+      if (row.agent && record && row.agent !== record.provider) {
+        try {
+          await ctx.journal.armQueueGroups(
+            { groups: [[row]], operationId, fence: ctx.fence, front: true },
+            ctx.operationReceipt
+          )
+        } catch (error) {
+          if (error instanceof QueuedMessageNotConsumableError) {
+            return invalid('The queued message changed underneath this Send; try again.')
+          }
+          throw error
+        }
+        return {
+          ok: true,
+          value: {
+            clientMessageId: operationId,
+            queued: {
+              messageId,
+              position: ctx.journal.queuedMessages.get(messageId)?.position ?? row.position,
+              state: 'waiting'
+            }
+          }
+        }
+      }
+      if (hold === 'prompt') {
+        return invalid('Answer the pending request before sending this message.')
       }
       // A command never steers: handed over mid-turn it would only be refused. Clients offer its
       // Send only while the agent is idle; this answers an older one that offers it mid-turn.
@@ -194,6 +221,13 @@ export function sendQueuedStructuredAgentMessage(
     },
     // The hand-off the receipt points at, never whichever one the card holds now.
     replay: (ctx, _outcome, receipt) => {
+      if (receipt?.kind === 'queued-draft' && receipt.messageId === messageId) {
+        const card = ctx.journal.queuedMessages.get(messageId)
+        return {
+          clientMessageId: operationId,
+          queued: { messageId, position: card?.position ?? 0, state: card?.state ?? 'withdrawn' }
+        }
+      }
       const submission =
         receipt?.kind === 'journal-row' && receipt.epoch === ctx.journal.epoch
           ? ctx.journal.submissions().find((entry) => entry.submittedSequence === receipt.sequence)

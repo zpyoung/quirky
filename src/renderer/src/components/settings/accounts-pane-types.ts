@@ -6,6 +6,7 @@ import type {
 } from '../../../../shared/managed-account-types'
 import type {
   ProviderRateLimits,
+  RateLimitState,
   RateLimitRuntimeTarget
 } from '../../../../shared/rate-limit-types'
 import type { CodexConfigSyncStatus } from '../../../../shared/codex-config-sync-types'
@@ -39,6 +40,7 @@ export type CodexAccountAction =
   | `reauth:${string}`
   | `remove:${string}`
   | `select:${string}`
+  | `presentation:${string}`
 
 export type ClaudeAccountAction = CodexAccountAction
 
@@ -68,6 +70,8 @@ export type AccountsPaneSectionModel = {
   settings: GlobalSettings
   /** Host whose accounts the pane lists and mutates. */
   accountOwner: RuntimeClientTarget
+  canEditPresentation: boolean
+  accountUsage: RateLimitState | null
   updateSettings: (updates: Partial<GlobalSettings>) => void
   searchQuery: string
   recordFeatureInteraction: (featureId: FeatureInteractionId) => void

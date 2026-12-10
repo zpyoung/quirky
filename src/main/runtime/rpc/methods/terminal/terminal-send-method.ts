@@ -76,7 +76,8 @@ export async function sendTerminalInput(
   if (
     queryReplyClientId &&
     leaf?.ptyId &&
-    !runtime.isMobileTerminalQueryReplyAuthority(leaf.ptyId, queryReplyClientId)
+    (!runtime.isMobileTerminalQueryReplyAuthority(leaf.ptyId, queryReplyClientId) ||
+      !runtime.shouldForwardTerminalQueryReply(leaf.ptyId, params.text!))
   ) {
     return {
       send: {

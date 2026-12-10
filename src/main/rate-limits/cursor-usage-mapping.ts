@@ -38,6 +38,12 @@ const cursorUsageSummarySchema = z
 type CursorPool = z.infer<typeof cursorPoolSchema>
 export type CursorUsageSummary = z.infer<typeof cursorUsageSummarySchema>
 
+const cursorCurrentPeriodSchema = z.object({
+  billingCycleStart: z.unknown(),
+  billingCycleEnd: z.unknown(),
+  planUsage: cursorPoolSchema
+})
+
 /** Accepts the raw dashboard body; an unrecognised shape maps to "nothing reported". */
 export function parseCursorUsageSummary(data: unknown): CursorUsageSummary {
   const parsed = cursorUsageSummarySchema.safeParse(data)
@@ -160,6 +166,31 @@ export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageM
     planType: typeof membership === 'string' && membership.trim() ? membership.trim() : null,
     isUnlimited: summary.isUnlimited === true
   }
+}
+
+export function mapCursorCurrentPeriodUsage(payload: unknown): CursorUsageMapping | null {
+  const parsed = cursorCurrentPeriodSchema.safeParse(payload)
+  if (!parsed.success) {
+    return null
+  }
+  const { billingCycleStart, billingCycleEnd, planUsage } = parsed.data
+  const start = parseCursorTimestampMs(billingCycleStart)
+  const end = parseCursorTimestampMs(billingCycleEnd)
+  if (
+    start === null ||
+    end === null ||
+    end <= start ||
+    Math.abs(start) > 8.64e15 ||
+    Math.abs(end) > 8.64e15
+  ) {
+    return null
+  }
+  const usage = mapCursorUsageSummary({
+    billingCycleStart,
+    billingCycleEnd,
+    individualUsage: { plan: planUsage }
+  })
+  return usage.monthly || usage.buckets.length ? usage : null
 }
 
 /**

@@ -17,20 +17,7 @@
         "message": "Browser unavailable"
       }
     },
-    "d9a882adde26": {
-      "name": "browser.tabCreate#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"browser.tabCreate\",\"params\":{\"worktree\":\"id:workspace-1\",\"url\":\"https://example.com/\",\"activate\":true}}"
-    },
-    "dd0b5e7b9130": {
-      "createError": "Browser unavailable",
-      "creatingBrowser": false,
-      "creatingMarkdown": false,
-      "pendingBrowserFocusPageId": {
-        "$rpc": "null"
-      }
-    },
-    "eb4b8e1128bd": {
+    "d42650b695c3": {
       "name": "browser.tabCreate#1",
       "ordinal": 1,
       "args": [
@@ -42,6 +29,7 @@
           "name": "params",
           "value": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           }
@@ -66,6 +54,19 @@
           "ok": false
         }
       }
+    },
+    "dd0b5e7b9130": {
+      "createError": "Browser unavailable",
+      "creatingBrowser": false,
+      "creatingMarkdown": false,
+      "pendingBrowserFocusPageId": {
+        "$rpc": "null"
+      }
+    },
+    "e36617856d6f": {
+      "name": "browser.tabCreate#1",
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"browser.tabCreate\",\"params\":{\"worktree\":\"id:workspace-1\",\"page\":\"00000000-0000-4000-8000-000000000001\",\"url\":\"https://example.com/\",\"activate\":true}}"
     }
   },
   "recording": {
@@ -74,8 +75,8 @@
       {
         "id": "refused",
         "observation": {
-          "sender": ["eb4b8e1128bd"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["d42650b695c3"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "7ed3d39f0607"
           },

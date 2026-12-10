@@ -14,7 +14,10 @@ import {
   QueuedMessageEditHoldParams,
   QueuedMessagesResumeParams
 } from './structured-agent-session-schemas'
-import { QueuedMessageMoveParams } from '../../../../shared/rpc-contract/structured-agent-session-params'
+import {
+  QueuedMessageMoveParams,
+  QueuedMessagesSendAllParams
+} from '../../../../shared/rpc-contract/structured-agent-session-params'
 import { readsQueuedImageCards } from './structured-agent-session-queued-image-capability'
 
 export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
@@ -68,6 +71,16 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
           ? {}
           : { expectedRevision: params.expectedRevision })
       })
+  }),
+  defineMethod({
+    name: 'agentSession.queuedMessagesSendAll',
+    permission: 'workspace',
+    params: QueuedMessagesSendAllParams,
+    handler: async (params, ctx) =>
+      requireSessionHost(ctx, params.envelope.sessionId).queuedMessagesSendAll(
+        callerFor(ctx),
+        params
+      )
   }),
   defineMethod({
     name: 'agentSession.queuedMessagesResume',

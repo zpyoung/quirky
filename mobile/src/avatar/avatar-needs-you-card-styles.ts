@@ -1,8 +1,8 @@
-import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 
 /** The look shared by every card in the Avatar tab's one-at-a-time queue. */
-export const needsYouCardStyles = StyleSheet.create({
+export const needsYouCardStyles = themedStyleSheet(() => ({
   card: {
     marginHorizontal: spacing.lg,
     marginVertical: spacing.md,
@@ -62,4 +62,4 @@ export const needsYouCardStyles = StyleSheet.create({
   error: { fontSize: typography.metaSize, color: colors.statusRed },
   next: { alignSelf: 'flex-start', paddingVertical: spacing.xs },
   nextLabel: { fontSize: typography.bodySize, color: colors.accent }
-})
+}))

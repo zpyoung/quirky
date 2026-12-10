@@ -34,13 +34,7 @@ test('panel consent enables real local transcript search; clearing restores hist
       .map((record) => JSON.stringify(record))
       .join('\n')}\n`
   )
-  await quirkyPage.evaluate(() => {
-    const state = window.__store?.getState()
-    state?.setRightSidebarOpen(true)
-    state?.setRightSidebarTab('vault')
-    state?.setRightSidebarWidth(400)
-  })
-  await quirkyPage.getByRole('button', { name: 'Agents', exact: true }).click()
+  await quirkyPage.locator('[data-rail-tool="agent-sessions"]').click()
   await quirkyPage.getByRole('radio', { name: 'All', exact: true }).click()
   const input = quirkyPage.getByRole('textbox', { name: 'Search sessions', exact: true })
   await input.fill('nebulariver')

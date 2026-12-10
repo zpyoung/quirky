@@ -8,7 +8,13 @@ import type { ActionSheetAction } from '../components/ActionSheetModal'
 
 const sheets = vi.hoisted(() => ({ labelsByTitle: new Map<string, string[]>() }))
 
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  View: 'View',
+  Text: 'Text',
+  Pressable: 'Pressable',
+  StyleSheet: { create: (styles: unknown) => styles }
+}))
 vi.mock('lucide-react-native', () => ({
   Copy: 'Icon',
   FileText: 'Icon',
@@ -56,7 +62,8 @@ async function newTabLabels(executionHost?: string): Promise<string[]> {
     nativeChatController: { isTabChatView: () => false },
     createTabAgentActions: [],
     sendDiffNotesAgentActions: [],
-    closeWithBulkActions: () => []
+    closeWithBulkActions: () => [],
+    bulkCloseConfirm: { visible: false, title: 'Close other tabs?', onCancel: () => {} }
   })
   await act(async () => {
     create(

@@ -1,6 +1,8 @@
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import type { ConnectionState } from '../../transport/types'
 import type { RpcClient } from '../../transport/rpc-client'
 import type { MobileGitStatusResult } from '../../source-control/mobile-git-status'
@@ -11,6 +13,7 @@ type Props = {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
+  hostId?: string
   branch: string | null
   headSha: string | null
   gitStatus: MobileGitStatusResult | null
@@ -27,6 +30,7 @@ export function MobilePrViewPanelBody({
   client,
   connState,
   worktreeId,
+  hostId,
   branch,
   headSha,
   gitStatus,
@@ -35,6 +39,7 @@ export function MobilePrViewPanelBody({
   controller,
   workspaceLabel
 }: Props) {
+  useMobileColorScheme()
   const insets = useSafeAreaInsets()
 
   const sidebarState = !branchContextLoaded
@@ -60,6 +65,7 @@ export function MobilePrViewPanelBody({
         client={client}
         connState={connState}
         worktreeId={worktreeId}
+        hostId={hostId}
         gitBranch={branch}
         gitStatus={gitStatus}
         headSha={headSha}
@@ -72,9 +78,9 @@ export function MobilePrViewPanelBody({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   container: {
     flex: 1,
     backgroundColor: colors.bgBase
   }
-})
+}))

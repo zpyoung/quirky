@@ -1,20 +1,23 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-tab-key'
 import { AppRails } from './AppRails'
 import { DockFrame } from './DockFrame'
 import {
   dockGroups,
+  dockHome,
   DOCK_SLOTS,
   isPageHidden,
   resolveDockOpen,
   toolApplies,
   type DockSlot,
+  type DockOpenTools,
   type DockToolId,
   type DockWorkspace,
   type RailPageId
 } from './dock-layout'
 import { dockLayoutStore, useDockLayout } from './dock-layout-store'
 import type { RailPageItem, RailToolItem } from './rail-items'
+import { RailToolShortcut, useRailShortcuts } from './RailToolShortcut'
 
 type AppRailShellProps = {
   workspace: DockWorkspace
@@ -25,9 +28,9 @@ type AppRailShellProps = {
   onBackToWorkspace: () => void
   onSelectRailPage: (id: RailPageId) => void
   onOpenToolPage: (id: DockToolId) => void
-  configureShortcut: (id: DockToolId) => void
+  onVisibleToolsChange: (open: DockOpenTools | null) => void
   renderTool: (id: DockToolId, visible: boolean) => ReactNode
-  windowBar: ReactNode
+  windowBar: (open: DockOpenTools, toggleTool: (id: DockToolId) => boolean) => ReactNode
   center: ReactNode
   page: ReactNode
   account: ReactNode
@@ -42,7 +45,7 @@ export function AppRailShell({
   onBackToWorkspace,
   onSelectRailPage,
   onOpenToolPage,
-  configureShortcut,
+  onVisibleToolsChange,
   renderTool,
   windowBar,
   center,
@@ -50,6 +53,7 @@ export function AppRailShell({
   account
 }: AppRailShellProps) {
   const layout = useDockLayout()
+  const [shortcutTool, setShortcutTool] = useState<DockToolId | null>(null)
   const plugins = tools.map(({ id }) => id).filter(isPluginPanelTabKey)
   const placements = dockGroups(layout, plugins)
   const toolById = new Map(tools.map((tool) => [tool.id, tool]))
@@ -85,9 +89,37 @@ export function AppRailShell({
     list.push(item)
   }
   const dispatch = dockLayoutStore.dispatch
+
+  useLayoutEffect(() => {
+    onVisibleToolsChange(pageOpen ? null : open)
+  }, [onVisibleToolsChange, open, pageOpen])
+
+  function toggleTool(id: DockToolId): boolean {
+    const tool = toolById.get(id)
+    if (!tool || !toolApplies(id, workspace)) {
+      return false
+    }
+    const slot = dockHome(layout, id)
+    if (pageOpen) {
+      onBackToWorkspace()
+    } else if (open[slot] === id) {
+      dispatch({ type: 'close', slot })
+      return true
+    }
+    dispatch({ type: 'open', id })
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>(`[data-dock-tool="${id}"]`)
+        ?.focus({ preventScroll: true })
+    )
+    return true
+  }
+
+  useRailShortcuts(toggleTool)
+  const shortcutItem = shortcutTool ? toolById.get(shortcutTool) : undefined
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-sidebar" data-app-rail-shell="">
-      {windowBar}
+      {windowBar(open, toggleTool)}
       <AppRails
         groups={groups}
         open={open}
@@ -97,18 +129,9 @@ export function AppRailShell({
         activePage={activePage}
         pageOpen={pageOpen}
         dispatch={dispatch}
-        selectTool={(id, slot) => {
-          if (pageOpen) {
-            onBackToWorkspace()
-            dispatch({ type: 'open', id })
-          } else if (open[slot] === id) {
-            dispatch({ type: 'close', slot })
-          } else {
-            dispatch({ type: 'open', id })
-          }
-        }}
+        selectTool={toggleTool}
         selectPage={(id) => (id === activePage ? onBackToWorkspace() : onSelectRailPage(id))}
-        configureShortcut={configureShortcut}
+        configureShortcut={setShortcutTool}
         account={account}
       >
         <DockFrame
@@ -123,6 +146,13 @@ export function AppRailShell({
           pageOpen={pageOpen}
         />
       </AppRails>
+      {shortcutItem ? (
+        <RailToolShortcut
+          key={shortcutItem.id}
+          item={shortcutItem}
+          close={() => setShortcutTool(null)}
+        />
+      ) : null}
     </div>
   )
 }

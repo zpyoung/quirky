@@ -72,6 +72,7 @@ import { resolveNativeChatVisualsSkillLocation } from '../native-chat/native-cha
 import type { StructuredAgentSessionSharedSkillsDeps } from '../native-chat/agent-session-wire/structured-agent-session-shared-skills'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { DirectoryEnvironmentResolver } from './direnv-directory-environment'
+import { switchAccountHomeResolves } from './structured-agent-switch-account'
 import { offerFailedAvatarTurn } from '../avatar/avatar-started-work'
 import type {
   AgentSessionStatusSummary,
@@ -398,6 +399,14 @@ async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.resolveAgentAccountHome
+      ? {
+          queuedHarnessSwitch: {
+            resolveAccountHome: deps.resolveAgentAccountHome,
+            accountHomeResolves: switchAccountHomeResolves
+          }
+        }
+      : {}),
     ...(deps.hasWorkingTerminalAgent
       ? { hasWorkingTerminalAgent: deps.hasWorkingTerminalAgent }
       : {}),

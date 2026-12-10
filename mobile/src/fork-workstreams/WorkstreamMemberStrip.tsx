@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { FileText } from 'lucide-react-native'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host'
 import type { WorkspaceKey } from '../../../src/shared/folder-workspace-types'
@@ -8,6 +8,8 @@ import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-hos
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   getWorktreeStatus,
   workspaceKeyOfRow,
@@ -90,6 +92,7 @@ export function WorkstreamMemberStrip({
   hostId: string
   worktreeId: string
 }) {
+  useMobileColorScheme()
   const router = useRouteHandoff()
   const executionHostId = useWorkspaceExecutionHost() ?? LOCAL_EXECUTION_HOST_ID
   const workstreams = useWorkstreams({ client, connState, hostCapabilities })
@@ -171,7 +174,7 @@ export function WorkstreamMemberStrip({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   strip: {
     borderBottomWidth: 1,
     borderBottomColor: colors.borderSubtle,
@@ -203,4 +206,4 @@ const styles = StyleSheet.create({
     fontSize: typography.metaSize,
     color: colors.textPrimary
   }
-})
+}))

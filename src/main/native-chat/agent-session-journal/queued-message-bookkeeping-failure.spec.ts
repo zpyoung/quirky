@@ -97,7 +97,7 @@ export function registerQueuedMessageBookkeepingFailureTests(): void {
       await queueAndConsume(journal, 'draft-1')
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
       vi.spyOn(JournalQueuedMessages.prototype, 'onRowInTransaction').mockImplementationOnce(() => {
-        throw new Error('table queued_messages has no column named returned_rejection')
+        throw new Error('SQLITE_FULL')
       })
       await journal.resolveDispatch({
         clientMessageId: 'sub-draft-1',
@@ -128,7 +128,6 @@ export function registerQueuedMessageBookkeepingFailureTests(): void {
       // The table is healed when the host opens its database, so the host restarts around the edit.
       closeTestJournalHostDatabases()
       const db = new Database(journalDatabasePath(root))
-      db.exec('DROP TABLE queued_messages')
       // The shape an earlier build of the draft table wrote: no returned_rejection.
       db.exec(`CREATE TABLE queued_messages (
       session_id TEXT NOT NULL, message_id TEXT NOT NULL, position INTEGER NOT NULL,

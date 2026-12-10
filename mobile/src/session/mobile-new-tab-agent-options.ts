@@ -25,6 +25,7 @@ export type MobileNewTabAgentSettings = {
   defaultTuiAgent?: TuiAgent | 'blank' | null
   disabledTuiAgents?: unknown
   newChatEngine?: unknown
+  defaultAgentOpensChat?: unknown
   nativeChatProviders?: unknown
   agentLaunchDefaults?: Partial<Record<TuiAgent, unknown>>
 }
@@ -45,6 +46,7 @@ export type MobileNewTabChatOption = {
   engine: TuiAgent | null
   model?: string
   unavailable?: 'no-engine' | 'ssh'
+  opensByDefault?: true
 }
 
 export type MobileNewTabOption =
@@ -144,6 +146,7 @@ export function buildMobileNewTabChatOption(
     label: 'Chat',
     engines: [engine, ...engines.filter((candidate) => candidate !== engine)],
     engine,
+    ...(settings?.defaultAgentOpensChat === true ? { opensByDefault: true as const } : {}),
     ...('model' in resolved && resolved.model ? { model: resolved.model } : {})
   }
 }

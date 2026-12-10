@@ -1,6 +1,9 @@
 import { dirname } from 'node:path'
 import type { DaemonFileLog } from '../daemon-file-log'
-import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../daemon-provider-relay-protocol'
+import {
+  providerRelayCapabilities,
+  type ProviderRelayCapabilities
+} from '../daemon-provider-relay-protocol'
 import { ProviderRelayHost } from './provider-relay-host'
 
 type DaemonProviderRelayOptions = {
@@ -18,7 +21,7 @@ type DaemonProviderRelayOptions = {
 /** The daemon's chat-agent host and the hello capability that tells an app it may use it. */
 export function createDaemonProviderRelays(options: DaemonProviderRelayOptions): {
   relays: ProviderRelayHost
-  identity: { providerRelay?: true; providerRelayKeep?: true }
+  identity: Readonly<ProviderRelayCapabilities>
 } {
   const relays = new ProviderRelayHost({
     runtimeDir: dirname(options.tokenPath),
@@ -29,6 +32,8 @@ export function createDaemonProviderRelays(options: DaemonProviderRelayOptions):
     onLiveCountChanged: options.onLiveCountChanged,
     log: (event, details) => options.log.log(event, details)
   })
-  const advertised = relays.supported && options.protocolVersion >= PROVIDER_RELAY_PROTOCOL_VERSION
-  return { relays, identity: advertised ? { providerRelay: true, providerRelayKeep: true } : {} }
+  return {
+    relays,
+    identity: relays.supported ? providerRelayCapabilities(options.protocolVersion) : {}
+  }
 }

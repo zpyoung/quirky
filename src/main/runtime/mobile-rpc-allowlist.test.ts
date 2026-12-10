@@ -129,9 +129,10 @@ function registeredRuntimeMethods(): Set<string> {
 }
 
 describe('mobile RPC allowlist', () => {
-  it('grants Jira reads while keeping credentials, writes, and desktop site selection private', () => {
+  it('allows Jira setup and reads without exposing issue writes or account removal', () => {
     const allowed = mobileRpcAllowlist()
     for (const method of [
+      'jira.connect',
       'jira.status',
       'jira.listIssues',
       'jira.searchIssues',
@@ -141,7 +142,6 @@ describe('mobile RPC allowlist', () => {
       expect(allowed.has(method), method).toBe(true)
     }
     for (const method of [
-      'jira.connect',
       'jira.disconnect',
       'jira.selectSite',
       'jira.createIssue',
@@ -247,6 +247,7 @@ describe('mobile RPC allowlist', () => {
       'agentSession.queuedMessageUpdate',
       'agentSession.queuedMessageEditHold',
       'agentSession.queuedMessagesResume',
+      'agentSession.queuedMessagesSendAll',
       'agentSession.close',
       'agentSession.respondToApproval',
       'agentSession.respondToQuestion',
@@ -258,6 +259,7 @@ describe('mobile RPC allowlist', () => {
       'agentSession.commands',
       'agentSession.readSkillFile',
       'agentSession.history',
+      'agentSession.fork',
       'agentSession.currentRequests',
       'agentSession.subscribe',
       'agentSession.unsubscribe',

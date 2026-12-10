@@ -34,10 +34,10 @@ import type { JournalReplacementItem } from '../agent-session-journal/journal-ep
 import {
   newSegmentId,
   nextSwitchOrdinal,
-  savedCatalogModels,
   type HarnessSwitchHost
 } from '../harness-switch/harness-switch-operation'
 import { leaseReleasedAfterExit, reopenUnderLiveAgent } from '../harness-switch/harness-switch-undo'
+import { savedCatalogModels } from '../harness-switch/harness-switch-target'
 import { closeStructuredAgentSessionConversationUnderSerialize } from './structured-agent-session-host-lifetime'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-host-mutations'

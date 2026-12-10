@@ -67,6 +67,7 @@ export type RuntimePtySpawnState = {
   env: Record<string, string> | undefined
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
+  codexAutoFromAccountId?: string
   codexResumeHomeSelected: boolean
   codexResumeArgvDropped: boolean
   skipCodexHomeEnv: boolean

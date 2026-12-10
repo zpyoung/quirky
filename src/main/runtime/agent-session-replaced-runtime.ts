@@ -1,10 +1,8 @@
-// What this runtime took over from the Quirky runtimes that ran chats on this state directory before
-// it. It loaded their records holding the profile's instance lock, so none of them is still running:
-// every provider they started lost its pipes with them, and nothing it did after can reach the chat.
-// That is the execution host's own proof that a turn those runtimes left running is over, whether or
-// not the provider process itself can still be proven gone.
+// The instance lock proves earlier app runtimes lost their direct provider pipes. A kept relay's
+// pipes belong to the daemon, so replacing the app says nothing about that generation's work.
 
 import type { AgentSessionQuirkyStopCause } from '../../shared/agent-session-quirky-stop'
+import { restorableAgentSessionRelay } from '../../shared/agent-session-record'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 
 export type AgentSessionReplacedRuntime = {
@@ -22,7 +20,8 @@ export function agentSessionReplacedRuntimes(
   args: { hostId: string; incarnation: string }
 ): ReadonlyMap<string, AgentSessionReplacedRuntime> {
   const replaced = new Map<string, AgentSessionReplacedRuntime>()
-  for (const [sessionId, { lease }] of state.records) {
+  for (const [sessionId, record] of state.records) {
+    const { lease } = record
     const owner = lease.ownerProcess
     // A terminal's own agent never wrote through Quirky's pipes; another host's runtime is not one this
     // replaced; and an owner this runtime recorded (a host reinstalled in one process) may still be held.
@@ -30,6 +29,12 @@ export function agentSessionReplacedRuntimes(
       lease.claimStatus === 'conflicted' ||
       (owner && (owner.hostId !== args.hostId || owner.runtime === args.incarnation))
     ) {
+      continue
+    }
+    if (restorableAgentSessionRelay(record)) {
+      if (lease.runtimeFence > 0) {
+        replaced.set(sessionId, { fence: lease.runtimeFence - 1 })
+      }
       continue
     }
     const runtimeEnd = owner?.runtime ? state.runtimeEnds?.get(owner.runtime) : undefined
