@@ -324,6 +324,9 @@ export function useMobileNativeChatController(args: {
       activeChatStructured && agentSessionHostSupport?.itemDetail === true
         ? structuredNativeChat.visualSource
         : null,
+    ...(activeChatStructured && structuredNativeChat.rewindUndoSource
+      ? { nativeChatRewindUndoSource: structuredNativeChat.rewindUndoSource }
+      : {}),
     nativeChatConsult: activeChatStructured ? structuredConsult : null,
     nativeChatAgentWorking,
     nativeChatTurnIndicator: activeChatStructured ? structuredNativeChat.turnIndicator : null,

@@ -818,6 +818,7 @@ import {
   SubscribeParams,
   SubscribeTurnCompletionsParams,
   UndoRewindFilesParams,
+  UndoRewindParams,
   UnsubscribeParams
 } from './structured-agent-session-params'
 import {
@@ -1037,6 +1038,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
   'agentSession.switchHarness': AgentSessionSwitchHarnessParams,
   'agentSession.turnDiff': AgentSessionTurnDiffParams,
+  'agentSession.undoRewind': UndoRewindParams,
   'agentSession.undoRewindFiles': UndoRewindFilesParams,
   'agentSession.unsubscribe': UnsubscribeParams,
   'agentSession.view.close': AgentSessionViewCloseParams,
