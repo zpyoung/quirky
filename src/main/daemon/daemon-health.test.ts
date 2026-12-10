@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { createServer, connect, type Server } from 'node:net'
 import { DaemonServer } from './daemon-server'
+import { selectDaemonEndpoint } from './daemon-endpoint-generation'
 import { getDaemonPidPath, serializeDaemonPidFile } from './daemon-spawner'
 import type { SocketProbeOutcome } from './daemon-endpoint-probe'
 import {
@@ -600,28 +601,37 @@ describe('killStaleDaemon ownership decisions', () => {
     }
   )
 
-  it('preserves a daemon that cannot be proven dead', async () => {
-    const record = serializeDaemonPidFile({
-      pid: process.pid,
-      startedAtMs: null,
-      launchNonce: 'live-owner'
-    })
-    writeFileSync(getDaemonPidPath(dir), record, { mode: 0o600 })
-    const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
-      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
-    })
+  it.each([
+    { appVersion: null, outcome: 'unknown' },
+    { appVersion: '2026.1210.0', outcome: 'missing' }
+  ] as const)(
+    'preserves a daemon that cannot be proven dead (release $appVersion, endpoint $outcome)',
+    async ({ appVersion, outcome }) => {
+      selectDaemonEndpoint(dir, appVersion)
+      const record = serializeDaemonPidFile({
+        pid: process.pid,
+        startedAtMs: null,
+        launchNonce: 'live-owner'
+      })
+      writeFileSync(getDaemonPidPath(dir), record, { mode: 0o600 })
+      const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+      })
 
-    try {
-      await expect(
-        killStaleDaemon(dir, socketPath, tokenPath, undefined, {
-          probeEndpoint: async () => 'unknown'
-        })
-      ).resolves.toEqual({ killed: false, liveOwnerSurvived: true })
-      expect(readFileSync(getDaemonPidPath(dir), 'utf8')).toBe(record)
-    } finally {
-      killSpy.mockRestore()
+      try {
+        await expect(
+          killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+            probeEndpoint: async () => outcome
+          })
+        ).resolves.toEqual({ killed: false, liveOwnerSurvived: true })
+        expect(readFileSync(getDaemonPidPath(dir), 'utf8')).toBe(record)
+        expect(killSpy.mock.calls.every(([, signal]) => signal === 0)).toBe(true)
+      } finally {
+        killSpy.mockRestore()
+        selectDaemonEndpoint(dir, null)
+      }
     }
-  })
+  )
 
   it.each(['', ' \n', '{truncated'])(
     'reclaims %j only once the endpoint is dead',

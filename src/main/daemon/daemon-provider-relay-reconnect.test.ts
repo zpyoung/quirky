@@ -8,6 +8,7 @@ import type { ProviderRelayChannel } from '../provider-relay/provider-relay-chan
 import compatibilityJson from '../../shared/local-build-compatibility-contract.json'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../shared/local-build-compatibility-contract'
 import { DaemonClient } from './client'
+import { selectDaemonEndpoint } from './daemon-endpoint-generation'
 import type {
   ProviderRelayAttachResult,
   ProviderRelayListResult,
@@ -153,86 +154,103 @@ it('keeps one chat agent across concurrent launches, retries, and reconnect', as
   }
 }, 20_000)
 
-it('starts the current daemon without replacing the previous chat owner', async () => {
-  profile = await mkdtemp(join(tmpdir(), 'qru-'))
-  const runtime = getDaemonRuntimeDir()
-  const gate = join(profile, 'continue')
-  const settings = (version: number) => ({
-    socketPath: getDaemonSocketPath(runtime, version),
-    tokenPath: getDaemonTokenPath(runtime, version),
-    protocolVersion: version,
-    spawnSubprocess: () => {
-      throw new Error('A provider relay must not spawn a PTY')
-    }
-  })
-  const previous = new DaemonServer(settings(52))
-  const current = new DaemonServer(settings(PROTOCOL_VERSION))
-  let before: ProviderRelayChannel | null = null
-  let after: ProviderRelayChannel | null = null
-  let recovered: ProviderRelayChannel | null = null
-  try {
-    await writeFile(gate, '')
-    await previous.start()
-    before = await connectProviderRelayChannel(52)
-    if (!before) {
-      throw new Error('Expected the previous relay endpoint')
-    }
-    expect(before.supportsKeptSpawns).toBe(false)
-    expect(before.supportsAcpPrompt).toBe(false)
-    const launch = {
-      command: process.execPath,
-      args: ['-e', provider, gate],
-      cwd: profile,
-      env: {}
-    }
-    const original = await before.spawn(launch, 'before-update')
-    if (!('relayId' in original)) {
-      throw new Error('Could not start the provider in the previous daemon')
-    }
-    const { relayId, pid } = original
-    const sink = { line: vi.fn(), exit: vi.fn(), ackWanted: vi.fn(), disconnected: vi.fn() }
-    before.bind(relayId, sink)
-    await before.attach(relayId, 0)
-    await vi.waitFor(() => expect(sink.line).toHaveBeenCalledWith('relayData', 1, `ready ${pid}`))
-    await before.ack(relayId, 1)
-    before.disconnect()
-    await writeFile(gate, 'continue')
-
-    await current.start()
-    after = await connectProviderRelayChannel()
-    const exactOwner = await connectProviderRelayChannel(52)
-    recovered = exactOwner
-    if (!after || !exactOwner) {
-      throw new Error('Both daemon generations must still be available')
-    }
-    expect(after.daemonInstance).not.toBe(before.daemonInstance)
-    expect(after.supportsKeptSpawns).toBe(true)
-    expect(after.supportsAcpPrompt).toBe(true)
-    expect(exactOwner.daemonInstance).toBe(before.daemonInstance)
-    expect((await after.list()).relays).toEqual([])
-    await vi.waitFor(async () => {
-      expect((await exactOwner.list()).relays).toEqual([
-        expect.objectContaining({ relayId, pid, attached: false, nextSeq: 3, exit: null })
-      ])
+it.each([52, 53, PROTOCOL_VERSION])(
+  'starts the current daemon without replacing the v%i chat owner',
+  async (legacyProtocol) => {
+    profile = await mkdtemp(join(tmpdir(), 'qru-'))
+    const runtime = getDaemonRuntimeDir()
+    const gate = join(profile, 'continue')
+    const sameWire = legacyProtocol === PROTOCOL_VERSION
+    const settings = (version: number, generation?: number) => ({
+      socketPath: getDaemonSocketPath(runtime, generation),
+      tokenPath: getDaemonTokenPath(runtime, generation),
+      protocolVersion: version,
+      spawnSubprocess: () => {
+        throw new Error('A provider relay must not spawn a PTY')
+      }
     })
-    const replay = { ...sink, line: vi.fn() }
-    exactOwner.bind(relayId, replay)
-    await exactOwner.attach(relayId, 1)
-    expect(replay.line.mock.calls).toEqual([['relayData', 2, 'while disconnected']])
-    const newChat = await after.spawn(
-      { ...launch, args: ['-e', 'process.stdin.resume()'] },
-      'after-update'
+    if (sameWire) {
+      selectDaemonEndpoint(runtime, '2026.1209.0')
+    }
+    const previous = new DaemonServer(
+      settings(legacyProtocol, sameWire ? undefined : legacyProtocol)
     )
-    expect(newChat).toMatchObject({ daemonInstance: after.daemonInstance })
-    expect((await exactOwner.list()).relays.map((relay) => relay.relayId)).toEqual([relayId])
-  } finally {
-    before?.disconnect()
-    after?.disconnect()
-    recovered?.disconnect()
-    await Promise.all([current.shutdown(), previous.shutdown()])
-    await rm(profile, { recursive: true, force: true })
-  }
-}, 20_000)
+    let before: ProviderRelayChannel | null = null
+    let after: ProviderRelayChannel | null = null
+    let recovered: ProviderRelayChannel | null = null
+    let current: DaemonServer | undefined
+    try {
+      await writeFile(gate, '')
+      await previous.start()
+      before = await connectProviderRelayChannel(legacyProtocol)
+      if (!before) {
+        throw new Error('Expected the previous relay endpoint')
+      }
+      expect(before.supportsKeptSpawns).toBe(legacyProtocol >= 53)
+      expect(before.supportsAcpPrompt).toBe(legacyProtocol >= 53)
+      const launch = {
+        command: process.execPath,
+        args: ['-e', provider, gate],
+        cwd: profile,
+        env: {}
+      }
+      const original = await before.spawn(launch, 'before-update')
+      if (!('relayId' in original)) {
+        throw new Error('Could not start the provider in the previous daemon')
+      }
+      const { relayId, pid } = original
+      const sink = { line: vi.fn(), exit: vi.fn(), ackWanted: vi.fn(), disconnected: vi.fn() }
+      before.bind(relayId, sink)
+      await before.attach(relayId, 0)
+      await vi.waitFor(() => expect(sink.line).toHaveBeenCalledWith('relayData', 1, `ready ${pid}`))
+      await before.ack(relayId, 1)
+      before.disconnect()
+      await writeFile(gate, 'continue')
+
+      selectDaemonEndpoint(runtime, '2026.1210.0')
+      current = new DaemonServer(settings(PROTOCOL_VERSION))
+      await current.start()
+      after = await connectProviderRelayChannel()
+      const exactOwner = await connectProviderRelayChannel(
+        legacyProtocol,
+        undefined,
+        before.daemonInstance
+      )
+      recovered = exactOwner
+      if (!after || !exactOwner) {
+        throw new Error('Both daemon generations must still be available')
+      }
+      expect(after.daemonInstance).not.toBe(before.daemonInstance)
+      expect(after.supportsKeptSpawns).toBe(true)
+      expect(after.supportsAcpPrompt).toBe(true)
+      expect(exactOwner.daemonInstance).toBe(before.daemonInstance)
+      expect((await after.list()).relays).toEqual([])
+      await vi.waitFor(async () => {
+        expect((await exactOwner.list()).relays).toEqual([
+          expect.objectContaining({ relayId, pid, attached: false, nextSeq: 3, exit: null })
+        ])
+      })
+      const replay = { ...sink, line: vi.fn() }
+      exactOwner.bind(relayId, replay)
+      await exactOwner.attach(relayId, 1)
+      expect(replay.line.mock.calls).toEqual([['relayData', 2, 'while disconnected']])
+      const newChat = await after.spawn(
+        { ...launch, args: ['-e', 'process.stdin.resume()'] },
+        'after-update'
+      )
+      expect(newChat).toMatchObject({ daemonInstance: after.daemonInstance })
+      expect((await exactOwner.list()).relays.map((relay) => relay.relayId)).toEqual([relayId])
+    } finally {
+      before?.disconnect()
+      after?.disconnect()
+      recovered?.disconnect()
+      await Promise.all([current?.shutdown(), previous.shutdown()])
+      selectDaemonEndpoint(runtime, null)
+      await rm(profile, { recursive: true, force: true })
+    }
+  },
+  20_000
+)
 
 it('packages the new launch epoch and keeps previous daemon endpoints attachable', () => {
   for (const contract of [compatibilityJson, LOCAL_BUILD_COMPATIBILITY_CONTRACT]) {

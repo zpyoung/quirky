@@ -203,14 +203,14 @@ async function assertDaemonEndpointOwner(
   expectedPid: number,
   endpointMayBeGone: boolean
 ): Promise<void> {
-  const socketPath = getDaemonSocketPath(runtimeDir, PROTOCOL_VERSION)
+  const socketPath = getDaemonSocketPath(runtimeDir)
   // Only a proven-dead endpoint skips the check; a timeout or EPERM proves nothing.
   if (endpointMayBeGone && endpointIsProvenDead(await probeSocketConnect(socketPath))) {
     return
   }
   const client = new DaemonClient({
     socketPath,
-    tokenPath: getDaemonTokenPath(runtimeDir, PROTOCOL_VERSION)
+    tokenPath: getDaemonTokenPath(runtimeDir)
   })
   try {
     await client.ensureConnected()

@@ -1,5 +1,10 @@
 import { readFileSync, unlinkSync } from 'node:fs'
 import {
+  activeDaemonEndpoint,
+  daemonEndpointProtocol,
+  listDaemonEndpoints
+} from './daemon-endpoint-generation'
+import {
   getDaemonHistoryDir as getHistoryDir,
   probeDaemonSocket as probeSocket
 } from './daemon-launch-paths'
@@ -8,18 +13,18 @@ import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS } from './types'
 
-function legacyDaemonProcessMayBeAlive(runtimeDir: string, protocolVersion: number): boolean {
+function legacyDaemonProcessMayBeAlive(runtimeDir: string, generation: number): boolean {
   try {
     const parsed = parseDaemonPidFile(
-      readFileSync(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
+      readFileSync(getDaemonPidPath(runtimeDir, generation), 'utf8')
     )
     if (!parsed) {
       return false
     }
     process.kill(parsed.pid, 0)
     return true
-  } catch {
-    return false
+  } catch (error) {
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'EPERM'
   }
 }
 
@@ -29,16 +34,33 @@ export async function createLegacyDaemonAdapters(
   historyPath = getHistoryDir()
 ): Promise<DaemonPtyAdapter[]> {
   const adapters: DaemonPtyAdapter[] = []
-  for (const protocolVersion of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
-    const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
-    const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
-    if (!(await probeSocket(socketPath))) {
+  const active = activeDaemonEndpoint(runtimeDir)
+  const endpoints = new Set<number>([
+    ...PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
+    ...(await listDaemonEndpoints(runtimeDir))
+  ])
+  for (const generation of endpoints) {
+    const protocolVersion = daemonEndpointProtocol(generation)
+    if (
+      generation === active ||
+      (protocolVersion !== daemonEndpointProtocol(active) &&
+        !PREVIOUS_DAEMON_PROTOCOL_VERSIONS.some((version) => version === protocolVersion))
+    ) {
+      continue
+    }
+    const socketPath = getDaemonSocketPath(runtimeDir, generation)
+    const tokenPath = getDaemonTokenPath(runtimeDir, generation)
+    const responsive = await probeSocket(socketPath)
+    if (
+      !responsive &&
+      (generation === protocolVersion || !legacyDaemonProcessMayBeAlive(runtimeDir, generation))
+    ) {
       // Why: a recycled stale pid later turns an identity check into a PowerShell spawn, so delete leaked pid/token files — but only when the pid-process is provably gone (a live daemon can transiently fail the probe, and dropping its token makes its sessions permanently unadoptable).
-      if (!legacyDaemonProcessMayBeAlive(runtimeDir, protocolVersion)) {
-        for (const stalePath of [
-          getDaemonPidPath(runtimeDir, protocolVersion),
-          getDaemonTokenPath(runtimeDir, protocolVersion)
-        ]) {
+      if (
+        generation === protocolVersion &&
+        !legacyDaemonProcessMayBeAlive(runtimeDir, generation)
+      ) {
+        for (const stalePath of [getDaemonPidPath(runtimeDir, generation), tokenPath]) {
           try {
             unlinkSync(stalePath)
           } catch {
@@ -54,7 +76,7 @@ export async function createLegacyDaemonAdapters(
       new DaemonPtyAdapter({
         socketPath,
         tokenPath,
-        pidPath: getDaemonPidPath(runtimeDir, protocolVersion),
+        pidPath: getDaemonPidPath(runtimeDir, generation),
         profileScope: runtimeDir,
         runtimeDir,
         protocolVersion,

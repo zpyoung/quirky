@@ -2,6 +2,7 @@ import { getAppEnvironment } from '../../shared/app-environment'
 import { migrateLegacyDaemonScope } from './daemon-cgroup-scope'
 import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
+import { activeDaemonEndpoint } from './daemon-endpoint-generation'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from './daemon-health'
 import {
   DAEMON_SOCKET_PROBE_TIMEOUT_MS,
@@ -51,7 +52,12 @@ export async function prepareDaemonReplacement(
     launchNonce
   } = options
   let guardedShutdown = false
-  const relaysPreventReplacement = async (): Promise<boolean> => {
+  const ownerPreventsReplacement = async (): Promise<boolean> => {
+    // A different release gets its own endpoint. On an existing release, never use
+    // a prior idle census to authorize taking down a daemon that can still accept work.
+    if (activeDaemonEndpoint(runtimeDir) !== PROTOCOL_VERSION) {
+      return true
+    }
     const result = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, undefined, {
       relayPolicy: options.knownRelayHost ? 'keep-known' : 'probe'
     })
@@ -88,7 +94,7 @@ export async function prepareDaemonReplacement(
         return preserveDaemon('degraded-new-pty-fallback')
       }
       console.warn('[daemon] Replacing idle daemon whose AppImage files are gone')
-      if (await relaysPreventReplacement()) {
+      if (await ownerPreventsReplacement()) {
         return preserveDaemon('degraded-new-pty-fallback')
       }
     } else if (resolverHealth === 'unhealthy') {
@@ -106,7 +112,7 @@ export async function prepareDaemonReplacement(
         return preserveDaemon()
       }
       console.warn('[daemon] Replacing daemon with unavailable macOS system resolver')
-      if (await relaysPreventReplacement()) {
+      if (await ownerPreventsReplacement()) {
         return preserveDaemon()
       }
     } else {
@@ -140,7 +146,7 @@ export async function prepareDaemonReplacement(
             ? '[daemon] Replacing daemon launched before the current app bundle was installed'
             : '[daemon] Replacing daemon launched from a different app path'
         )
-        if (await relaysPreventReplacement()) {
+        if (await ownerPreventsReplacement()) {
           return preserveDaemon()
         }
       } else {
@@ -161,7 +167,7 @@ export async function prepareDaemonReplacement(
             console.warn(
               '[daemon] Replacing daemon whose macOS TCC attribution is severed (spawning app binary no longer exists)'
             )
-            if (await relaysPreventReplacement()) {
+            if (await ownerPreventsReplacement()) {
               return preserveDaemon()
             }
           } else {
@@ -213,7 +219,7 @@ export async function prepareDaemonReplacement(
       return preserveDaemon()
     }
     if (options.knownRelayHost) {
-      if (liveSessionCount === null || (await relaysPreventReplacement())) {
+      if (liveSessionCount === null || (await ownerPreventsReplacement())) {
         return preserveDaemon('degraded-new-pty-fallback')
       }
       return null

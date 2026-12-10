@@ -267,6 +267,7 @@ export async function loadLocalBuildCandidate(
     compatibility: target.compatibility,
     manifestContent: stringify({
       version: manifest.version,
+      vendor: { daemonProtocolVersion: target.compatibility.daemonProtocolVersion },
       files: [sanitizedFile],
       path: sanitizedFile.url,
       sha512: sanitizedFile.sha512

@@ -21,6 +21,7 @@ import { resolveBundledQuirkydRuntime } from '../../src/main/quirkyd/quirkyd-bun
 import { QUIRKYD_EXIT_CONFIGURATION } from '../../src/main/quirkyd/quirkyd-configuration-exit'
 import {
   buildDaemonSessionClient,
+  runDaemonSessionClient,
   type DaemonSessionClientResult
 } from '../../src/main/quirkyd/quirkyd-daemon-session-client-fixture'
 import { expect, test } from './helpers/quirky-app'
@@ -78,16 +79,23 @@ function daemonPid(userDataDir: string): number | null {
 async function terminal(
   host: HeadlessPairedRuntimeHost,
   op: 'create' | 'attach',
-  marker: string
+  marker: string,
+  ownerPid = daemonPid(host.userDataDir)
 ): Promise<DaemonSessionClientResult> {
-  const result = await runProcess({
-    program: process.execPath,
-    args: [clientScript, op, path.join(host.userDataDir, 'daemon'), 'serve-d7', marker, scratch],
-    env: host.env,
-    timeoutMs: 30_000
+  if (ownerPid === null) {
+    throw new Error('Serve profile has no daemon PID')
+  }
+  return runDaemonSessionClient({
+    executable: process.execPath,
+    client: clientScript,
+    op,
+    userData: host.userDataDir,
+    ownerPid,
+    sessionId: 'serve-d7',
+    marker,
+    cwd: scratch,
+    env: host.env
   })
-  expect(result.code, result.stderr).toBe(0)
-  return JSON.parse(result.stdout.trim().split('\n').at(-1) ?? '{}')
 }
 
 type QuirkydServe = { daemonPid: number; stop: () => Promise<void> }
@@ -156,7 +164,7 @@ test('a terminal survives Electron serve → quirkyd serve → Electron serve on
         const quirkyd = await startQuirkydServe(host)
         try {
           expect(quirkyd.daemonPid).toBe(electronDaemon)
-          expect(await terminal(host, 'attach', 'QUIRKYD')).toEqual({
+          expect(await terminal(host, 'attach', 'QUIRKYD', electronDaemon)).toEqual({
             pid: created.pid,
             isReattach: true,
             output: true
@@ -199,7 +207,7 @@ test("Electron serve adopts a terminal quirkyd's daemon owns", async () => {
         try {
           quirkydDaemon = quirkyd.daemonPid
           expect(quirkydDaemon).not.toBe(previous)
-          created = await terminal(host, 'create', 'QUIRKYD')
+          created = await terminal(host, 'create', 'QUIRKYD', quirkyd.daemonPid)
           expect(created).toMatchObject({ isReattach: false, output: true })
         } finally {
           await quirkyd.stop()
@@ -207,7 +215,7 @@ test("Electron serve adopts a terminal quirkyd's daemon owns", async () => {
       }
     })
     expect(daemonPid(host.userDataDir)).toBe(quirkydDaemon)
-    expect(await terminal(host, 'attach', 'ELECTRON')).toEqual({
+    expect(await terminal(host, 'attach', 'ELECTRON', quirkydDaemon)).toEqual({
       pid: created!.pid,
       isReattach: true,
       output: true

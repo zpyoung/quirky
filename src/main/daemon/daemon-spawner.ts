@@ -10,7 +10,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { join } from 'node:path'
-import { PROTOCOL_VERSION } from './types'
+import { activeDaemonEndpoint } from './daemon-endpoint-generation'
 import { resolveDaemonUnixSocketPath } from './daemon-socket-endpoint-path'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from './daemon-respawn-throttle'
 
@@ -137,24 +137,30 @@ export class DaemonSpawner {
 
 export function getDaemonSocketPath(
   runtimeDir: string,
-  protocolVersion = PROTOCOL_VERSION
+  generation = activeDaemonEndpoint(runtimeDir)
 ): string {
   // Why: Windows IPC servers use named pipes rather than filesystem socket
   // files. Include the protocol version in the endpoint name so a daemon from
   // an older build is never reused after a breaking protocol change.
   if (process.platform === 'win32') {
     const suffix = createHash('sha256').update(runtimeDir).digest('hex').slice(0, 12)
-    return `\\\\?\\pipe\\quirky-terminal-host-v${protocolVersion}-${suffix}`
+    return `\\\\?\\pipe\\quirky-terminal-host-v${generation}-${suffix}`
   }
-  return resolveDaemonUnixSocketPath(runtimeDir, `daemon-v${protocolVersion}.sock`)
+  return resolveDaemonUnixSocketPath(runtimeDir, `daemon-v${generation}.sock`)
 }
 
-export function getDaemonTokenPath(runtimeDir: string, protocolVersion = PROTOCOL_VERSION): string {
-  return join(runtimeDir, `daemon-v${protocolVersion}.token`)
+export function getDaemonTokenPath(
+  runtimeDir: string,
+  generation = activeDaemonEndpoint(runtimeDir)
+): string {
+  return join(runtimeDir, `daemon-v${generation}.token`)
 }
 
-export function getDaemonPidPath(runtimeDir: string, protocolVersion = PROTOCOL_VERSION): string {
-  return join(runtimeDir, `daemon-v${protocolVersion}.pid`)
+export function getDaemonPidPath(
+  runtimeDir: string,
+  generation = activeDaemonEndpoint(runtimeDir)
+): string {
+  return join(runtimeDir, `daemon-v${generation}.pid`)
 }
 
 export function serializeDaemonPidFile(pidFile: DaemonPidFile): string {
