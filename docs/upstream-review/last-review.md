@@ -1,5 +1,5 @@
 # Last upstream review
 
-Last reviewed upstream version: `v1.4.237`
+Last reviewed upstream version: `v1.4.299`
 
-The first review covers `v1.4.238` onward.
+The next review covers `v1.4.300` onward. The previous review is [2026-12-08.md](2026-12-08.md).
