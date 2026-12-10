@@ -474,3 +474,14 @@ export const RewindCheckpointParams = z
   .strict()
 
 export const UndoRewindFilesParams = z.object({ sessionId: SessionId }).strict()
+
+export const UndoRewindParams = z.discriminatedUnion('action', [
+  z.object({ sessionId: SessionId, action: z.literal('status') }).strict(),
+  z
+    .object({
+      sessionId: SessionId,
+      action: z.literal('restore'),
+      operationId: Identifier('Invalid rewind operation id')
+    })
+    .strict()
+])

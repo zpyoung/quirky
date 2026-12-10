@@ -232,6 +232,8 @@ export function paramsFor(method: string): unknown {
       const fields = { itemId: 'item-1', expectedEpoch: 'current-epoch' }
       return { envelope: envelope({ method, fields, fence }), ...fields }
     }
+    case 'agentSession.undoRewind':
+      return { sessionId: SESSION, action: 'status' }
     case 'agentSession.rewindCheckpoint':
       return { sessionId: SESSION, itemId: 'item-1' }
     case 'agentSession.undoRewindFiles':

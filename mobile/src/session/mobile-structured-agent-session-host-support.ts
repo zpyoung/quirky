@@ -19,6 +19,7 @@ import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
@@ -61,6 +62,7 @@ export type StructuredAgentSessionHostSupport = {
   sharedSkills?: boolean
   /** The host serves `agentSession.consult.*`: `@@`, `/debate` and the consult rows act. */
   consult?: boolean
+  rewindUndo?: boolean
 }
 
 export function structuredAgentSessionHostSupport(
@@ -87,6 +89,7 @@ export function structuredAgentSessionHostSupport(
     itemDetail: capabilities.includes(AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY),
     phoneAttachments: capabilities.includes(AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY),
     switchHarness: capabilities.includes(AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY),
+    rewindUndo: capabilities.includes(AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
     sharedSkills: capabilities.includes(AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY),
     consult: capabilities.includes(AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY)

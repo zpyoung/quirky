@@ -357,11 +357,16 @@ export function useMobileStructuredAgentSession(
     () => (client && sessionId ? { client, sessionId } : null),
     [client, sessionId]
   )
+  const rewindUndoSource = useMemo(() => {
+    const epoch = state.epoch
+    return hostSupport?.rewindUndo && visualSource && epoch ? { ...visualSource, epoch } : undefined
+  }, [hostSupport?.rewindUndo, state.epoch, visualSource])
 
   return {
     ...options,
     consultActions,
     visualSource,
+    ...(rewindUndoSource ? { rewindUndoSource } : {}),
     switchHarness,
     messageAgent: activePick?.agent ?? null,
     pickMessageAgent,

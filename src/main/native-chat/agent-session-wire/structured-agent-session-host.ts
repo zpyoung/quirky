@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import type { AgentSessionRewindParams } from '../../../shared/agent-session-rewind'
 import type {
   AgentSessionSwitchHarnessParams,
   AgentSessionSwitchHarnessResult
@@ -9,7 +8,6 @@ import {
   type HarnessSwitchHost,
   type HarnessSwitchPorts
 } from '../harness-switch/harness-switch-operation'
-import { rewindStructuredAgentSession } from './structured-agent-session-rewind'
 import { createStructuredAgentSessionRewindCheckpoints } from '../checkpoints/rewind-checkpoint-host'
 import { StructuredConversationCommandController } from './structured-conversation-command-controller'
 // Structured agent-session host: where the lease, journal, and provider adapter meet.
@@ -33,7 +31,7 @@ import * as lifetime from './structured-agent-session-conversation-lifetime'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import { createStructuredAgentSessionTabSurface as createTabs } from './structured-agent-session-host-tabs'
 import {
-  structuredAgentSessionMutationDelegates,
+  structuredAgentSessionMutationDelegates as createMutations,
   type StructuredAgentSessionMutationContext
 } from './structured-agent-session-host-mutations'
 import { flushStructuredAgentSessionHost } from './structured-agent-session-host-teardown'
@@ -54,12 +52,9 @@ import * as sessionLogger from './structured-agent-session-logger'
 import { createHostTurnObserver } from './structured-agent-session-turn-observer'
 import {
   createHostPlanObserver,
-  recordPermissionMode
+  observePlanPermissionOption
 } from './structured-agent-session-plan-observer'
-import {
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  isAgentChatPermissionMode
-} from '../../../shared/agent-chat-permission-mode'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-chat-permission-mode'
 import { sleepStructuredAgentSessionWorkspace } from './structured-agent-session-workspace-sleep'
 import {
   BRAINSTORM_CALLER_KEY,
@@ -73,7 +68,6 @@ import {
 } from '../consult/consult-service-contract'
 import {
   endClosedChatTabSession,
-  rewindWithConsults,
   withoutPeerStatus,
   type ConsultSessionLifecycle
 } from '../consult/consult-session-lifecycle-hooks'
@@ -329,17 +323,15 @@ export class StructuredAgentSessionHost {
   }
 
   /** The host's half of attaching, named so it cannot grow dependencies unnoticed. */
-  private attachContext(): StructuredAgentSessionAttachContext {
-    return {
-      ...this.lifetimeContext(),
-      subscribers: this.subscribers,
-      tasks: this.tasks,
-      reconcileLeases: (sessionId) => this.reconcileLeases(sessionId),
-      serialize: (sessionId, task) => this.serialize(sessionId, task),
-      openProviderChild: this.eventRecovery.openProviderChild,
-      openConversation: this.conversationDelivery.open
-    }
-  }
+  private attachContext = (): StructuredAgentSessionAttachContext => ({
+    ...this.lifetimeContext(),
+    subscribers: this.subscribers,
+    tasks: this.tasks,
+    reconcileLeases: (sessionId) => this.reconcileLeases(sessionId),
+    serialize: (sessionId, task) => this.serialize(sessionId, task),
+    openProviderChild: this.eventRecovery.openProviderChild,
+    openConversation: this.conversationDelivery.open
+  })
   /** Releases a session's resources without ending the conversation; see the lifetime's close.
    *  `user-close` makes a turn it cuts short the user's cancellation; an `evict` leaves it news. */
   close: lifetime.StructuredAgentSessionConversationLifetime['close'] = (sessionId, cause, admit) =>
@@ -451,30 +443,19 @@ export class StructuredAgentSessionHost {
 
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
-  private mutations = structuredAgentSessionMutationDelegates(() => this.mutationContext())
+  private mutations = createMutations(this.mutationContext, this.attachContext, this)
   cancel = this.mutations.cancel
   respondToPrompt = this.mutations.respondToPrompt
-  setOption: typeof this.mutations.setOption = async (caller, params) => {
-    const { sessionId } = params.envelope
-    const before = recordPermissionMode(this.deps.store.getRecord(sessionId))
-    const result = await this.mutations.setOption(caller, params)
-    const journal = this.sessions.get(sessionId)?.journal
-    if (
-      result.ok &&
-      journal &&
-      params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
-      isAgentChatPermissionMode(params.value)
-    ) {
-      this.planObserver.recordPermissionMode(sessionId, journal, params.value, before)
-    }
-    return result
-  }
+  setOption = observePlanPermissionOption({
+    setOption: this.mutations.setOption,
+    readRecord: (id) => this.deps.store.getRecord(id),
+    readJournal: (id) => this.sessions.get(id)?.journal,
+    observer: this.planObserver
+  })
   readOptions = this.mutations.readOptions
 
-  rewind = (caller: HostTypes.StructuredAgentSessionCaller, params: AgentSessionRewindParams) =>
-    rewindWithConsults(this.consultLifecycle, params, () =>
-      rewindStructuredAgentSession(this.mutationContext(), this.attachContext(), caller, params)
-    )
+  rewind = this.mutations.rewind
+  undoRewind = this.mutations.undoRewind
 
   private readonly switchAnswers = new Map<string, AgentSessionSwitchHarnessResult>()
 
