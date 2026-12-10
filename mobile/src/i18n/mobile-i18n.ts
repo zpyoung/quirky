@@ -1,9 +1,10 @@
 import type { SupportedUiLocale } from '../../../src/shared/ui-locale'
-import catalog from './mobile-language-catalog.json'
+import { mobileLanguageCatalog } from './mobile-language-catalog'
 
 export type Translate = (key: string, fallback: string, options?: Record<string, unknown>) => string
 
-const resources: Partial<Record<SupportedUiLocale, Readonly<Record<string, string>>>> = catalog
+const resources: Partial<Record<SupportedUiLocale, Readonly<Record<string, string>>>> =
+  mobileLanguageCatalog
 const subscribers = new Set<() => void>()
 let mobileLocale: SupportedUiLocale = 'en'
 
