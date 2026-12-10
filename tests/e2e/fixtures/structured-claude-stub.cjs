@@ -2,6 +2,7 @@
 // and can opt into a gated turn instead of the default timed reply.
 const { randomUUID } = require('node:crypto')
 const fs = require('node:fs')
+const { homedir } = require('node:os')
 const { dirname, join } = require('node:path')
 
 const [launchLog, ...args] = process.argv.slice(2)
@@ -59,8 +60,8 @@ const initializeResponse = {
 const TURN_MS = 500
 const SLOW_TURN_MS = 60_000
 let turnTimer = null
-const transcriptDir = path.join(
-  process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude'),
+const transcriptDir = join(
+  process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
   'projects',
   'quirky-e2e-stub'
 )
@@ -120,7 +121,18 @@ function waitForGate(name, proceed) {
 function startTurn(frame) {
   recordPausedEvent('turn-start')
   // The CLI's --replay-user-messages echo, which opens the turn.
-  write({ ...frame, isReplay: true })
+  const replay = {
+    ...frame,
+    uuid: frame.uuid ?? randomUUID(),
+    session_id: sessionId,
+    isReplay: true
+  }
+  fs.mkdirSync(transcriptDir, { recursive: true })
+  fs.appendFileSync(
+    join(transcriptDir, `${sessionId}.jsonl`),
+    `${JSON.stringify({ ...replay, sessionId, parentUuid: null })}\n`
+  )
+  write(replay)
   if (pausedTurnDir) {
     const reply = 'Claude wrote this while Quirky was closed.'
     waitForGate('continue', () => {
