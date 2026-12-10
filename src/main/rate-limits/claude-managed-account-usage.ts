@@ -20,7 +20,11 @@ export async function fetchInactiveClaudeAccountUsage(
     // Why the router: a covered account's usage is System default's, as its launches are.
     const authPreparation = getClaudeProfileRouter()?.accountUsagePreparation(account.id)
     return authPreparation
-      ? fetchActiveClaudeRateLimits({ signal: options.signal, authPreparation })
+      ? fetchActiveClaudeRateLimits({
+          signal: options.signal,
+          authPreparation,
+          networkProxySettings: options.networkProxySettings
+        })
       : signInAgain()
   }
   return signInAgain()

@@ -6,10 +6,14 @@ const fetchMock = vi.fn()
 const fsState = vi.hoisted<{
   credentials: string | null
   readError: Error | null
+  config: string | null
+  scopedCredentials: string | null
   readPaths: string[]
 }>(() => ({
   credentials: null,
   readError: null,
+  config: null,
+  scopedCredentials: null,
   readPaths: []
 }))
 
@@ -19,12 +23,19 @@ vi.mock('node:fs/promises', () => ({
     if (fsState.readError) {
       throw fsState.readError
     }
-    if (fsState.credentials === null) {
+    const contents = path.endsWith('config.toml')
+      ? fsState.config
+      : path.endsWith('kimi-code-env-d44abaad1d85681f.json')
+        ? fsState.scopedCredentials
+        : path.endsWith('kimi-code.json')
+          ? fsState.credentials
+          : null
+    if (contents === null) {
       const error = new Error('ENOENT: no such file or directory') as NodeJS.ErrnoException
       error.code = 'ENOENT'
       throw error
     }
-    return fsState.credentials
+    return contents
   }
 }))
 
@@ -70,6 +81,11 @@ describe('fetchKimiRateLimits', () => {
     fetchMock.mockReset()
     fsState.credentials = null
     fsState.readError = null
+    fsState.config = null
+    fsState.scopedCredentials = null
+    vi.stubEnv('KIMI_CODE_BASE_URL', undefined)
+    vi.stubEnv('KIMI_CODE_OAUTH_HOST', undefined)
+    vi.stubEnv('KIMI_OAUTH_HOST', undefined)
     fsState.readPaths = []
   })
 
@@ -185,7 +201,7 @@ describe('fetchKimiRateLimits', () => {
     const result = await fetchKimiRateLimits()
 
     expect(result.status).toBe('ok')
-    expect(fsState.readPaths).toEqual([hostCredentialsPath('/home/test/.kimi-code')])
+    expect(fsState.readPaths.at(-1)).toBe(hostCredentialsPath('/home/test/.kimi-code'))
   })
 
   it('honors KIMI_CODE_HOME for the host home', async () => {
@@ -196,7 +212,7 @@ describe('fetchKimiRateLimits', () => {
     const result = await fetchKimiRateLimits()
 
     expect(result.status).toBe('ok')
-    expect(fsState.readPaths).toEqual([hostCredentialsPath('/custom/kimi-home')])
+    expect(fsState.readPaths.at(-1)).toBe(hostCredentialsPath('/custom/kimi-home'))
   })
 
   it('ignores a blank KIMI_CODE_HOME instead of reading from the process cwd', async () => {
@@ -206,6 +222,29 @@ describe('fetchKimiRateLimits', () => {
 
     await fetchKimiRateLimits()
 
-    expect(fsState.readPaths).toEqual([hostCredentialsPath('/home/test/.kimi-code')])
+    expect(fsState.readPaths.at(-1)).toBe(hostCredentialsPath('/home/test/.kimi-code'))
+  })
+
+  it('uses the scoped login and does not fall back to the shared token', async () => {
+    fsState.config = '[providers."managed:kimi-code"]\nbase_url = "https://api.kimi.ai/coding/v1/"'
+    fsState.credentials = freshCredentials()
+    await expect(fetchKimiRateLimits()).resolves.toMatchObject({ status: 'unavailable' })
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    fsState.scopedCredentials = JSON.stringify({
+      access_token: 'scoped-token',
+      expires_at: 99_999_999_999
+    })
+    fetchMock.mockResolvedValueOnce(jsonResponse(USAGE_RESPONSE))
+    await expect(fetchKimiRateLimits()).resolves.toMatchObject({
+      status: 'ok',
+      session: { usedPercent: 60 }
+    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.kimi.ai/coding/v1/usages',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer scoped-token' })
+      })
+    )
   })
 })

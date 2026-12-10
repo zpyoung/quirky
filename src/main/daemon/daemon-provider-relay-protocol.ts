@@ -1,6 +1,24 @@
 // Frozen relay RPC set: newer apps must be able to drive a daemon of this version unchanged.
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 52
 
+export type ProviderRelayCapabilities = {
+  providerRelay?: true
+  providerRelayKeep?: true
+  providerRelayAcp?: true
+}
+
+// Older v52 builds varied. An existing daemon's authenticated hello supplies its actual flags.
+const RELAY_CAPABILITIES: Readonly<Partial<Record<number, Readonly<ProviderRelayCapabilities>>>> = {
+  52: { providerRelay: true },
+  53: { providerRelay: true, providerRelayKeep: true, providerRelayAcp: true }
+}
+
+export function providerRelayCapabilities(
+  protocolVersion: number
+): Readonly<ProviderRelayCapabilities> {
+  return RELAY_CAPABILITIES[protocolVersion] ?? {}
+}
+
 /** An agent launch the daemon owns; env is complete because the daemon's own env is not the app's. */
 export type ProviderRelaySpawnSpec = {
   command: string
@@ -10,6 +28,8 @@ export type ProviderRelaySpawnSpec = {
   /** The launching app's bundle; a daemon from another bundle refuses so stale code never starts chats. */
   appVersion?: string
   entryPath?: string
+  /** Only sent to a daemon advertising `providerRelayAcp`. */
+  keepAcpPrompt?: true
 }
 
 export type ProviderRelayRequest =
@@ -69,12 +89,23 @@ export type ProviderRelayExit = {
 /** One stdout line; `pending` entries are agent requests still unanswered, kept apart from the spool. */
 export type ProviderRelayRecord = { seq: number; line: string }
 
+export type ProviderRelayAcpOptions = {
+  sessionId: string
+  initial: { configOptions?: unknown; models?: unknown }
+  config?: { seq: number; options: unknown }
+  modelId?: string
+}
+
 export type ProviderRelayAttachResult = {
   /** Spool records after `fromSeq` arrive as `relayData` events up to and including this seq. */
   replayThroughSeq: number
   /** Seqs of unanswered agent requests; their lines arrive first as `relayPending` events. */
   pending: number[]
   maxClientRequestId: number | null
+  /** The latest accepted ACP prompt and its actual stdout response seq, even if already acked. */
+  acpPrompt?: { requestId: number; responseSeq?: number }
+  /** Bounded session option evidence, kept independently of the replay cursor. */
+  acpOptions?: ProviderRelayAcpOptions
   /** The agent's answer to the client's first `initialize` arrived before this reply as `relayInitialize` events (seq 0). */
   initializeResultSent: boolean
   stderrTail: string

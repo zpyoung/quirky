@@ -11,7 +11,7 @@ vi.mock('electron', () => ({
   shell: { openExternal: mocks.openExternal }
 }))
 
-import type { BrowserPagePromptRequest } from '../../shared/browser-page-prompt'
+import type { BrowserLocalPagePrompt } from '../../shared/browser-page-prompt'
 import { requestBrowserExternalAppLaunch } from './browser-external-app-launch'
 import {
   BROWSER_PAGE_PROMPT_TIMEOUT_MS,
@@ -51,7 +51,7 @@ function ask(rawUrl = OKTA_URL, requestingUrl: string | null = 'https://acme.okt
   })
 }
 
-function sentRequests(renderer: Electron.WebContents): BrowserPagePromptRequest[] {
+function sentRequests(renderer: Electron.WebContents): BrowserLocalPagePrompt[] {
   return vi
     .mocked(renderer.send)
     .mock.calls.filter(([channel]) => channel === 'browser:page-prompt-requested')
@@ -85,6 +85,7 @@ describe('browser external app launch', () => {
     const [request] = sentRequests(renderer)
     expect(request).toEqual({
       requestId: expect.any(String),
+      browserPageId: 'page-1',
       kind: 'external-app',
       details: {
         appName: process.platform === 'linux' ? null : 'Okta Verify',

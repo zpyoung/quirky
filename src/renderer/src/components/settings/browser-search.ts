@@ -280,6 +280,10 @@ export function getBrowserPaneSearchEntries(
       title: getBrowserSshWorkspaceRoutingTitle(),
       description: getBrowserSshWorkspaceRoutingDescription(),
       keywords: [
+        translate(
+          'remoteHostBrowserControl.stoppedHosts',
+          'SSH hosts with browser control stopped'
+        ),
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.ssh',

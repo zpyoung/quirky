@@ -14,12 +14,12 @@ import {
 } from '../../shared/protocol-version'
 import type { RuntimeStatus } from '../../shared/runtime-types'
 import { isSafeTimerDelayMs, MAX_TIMER_DELAY_MS } from '../../shared/timer-delay'
+import { remoteRuntimeTimeoutError } from '../../shared/remote-runtime-request-frames'
+import { readRuntimeRpcStagedReply } from '../../shared/read-runtime-rpc-staged-reply'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
-  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
-  type RuntimeRpcStagedReplyPart
+  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 } from '../../shared/runtime-rpc-staged-reply'
-import { readRuntimeRpcStagedReply } from '../../shared/runtime-rpc-staged-reply-read'
 import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeRpcResponse } from './types'
 
 /**
@@ -29,8 +29,11 @@ import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeRpcResponse } f
  */
 export const CLI_REMOTE_CLIENT_CAPABILITIES: readonly RuntimeCapability[] = [
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
-  AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
-  // a full-page screenshot can outgrow one reply
+  AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY
+]
+
+const CLI_ONE_SHOT_CAPABILITIES = [
+  ...CLI_REMOTE_CLIENT_CAPABILITIES,
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ]
 
@@ -49,7 +52,7 @@ export async function sendWebSocketRequest<TResult>(
       timeoutMs,
       envelope,
       undefined,
-      CLI_REMOTE_CLIENT_CAPABILITIES
+      CLI_ONE_SHOT_CAPABILITIES
     )
     return await readStagedReply(connection, response, timeoutMs)
   } catch (error) {
@@ -76,7 +79,7 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       timeoutMs,
       validateStatus,
       envelope,
-      CLI_REMOTE_CLIENT_CAPABILITIES
+      CLI_ONE_SHOT_CAPABILITIES
     )
     return await readStagedReply(connection, response, timeoutMs)
   } catch (error) {
@@ -87,23 +90,28 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
   }
 }
 
-// a host that staged a reply too large for one frame hands it back in parts, one request each
-async function readStagedReply<TResult>(
+function readStagedReply<TResult>(
   connection: PairedRuntimeConnection,
   response: RuntimeRpcResponse<TResult>,
   timeoutMs: number
 ): Promise<RuntimeRpcResponse<TResult>> {
-  return await readRuntimeRpcStagedReply(response, (params) =>
-    sendRemoteRuntimeRequest<RuntimeRpcStagedReplyPart>(
+  let deadline: number | undefined
+  return readRuntimeRpcStagedReply(response, (params) => {
+    deadline ??= performance.now() + timeoutMs
+    const remainingMs = Math.ceil(deadline - performance.now())
+    if (remainingMs <= 0) {
+      throw remoteRuntimeTimeoutError()
+    }
+    return sendRemoteRuntimeRequest(
       connection,
       RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
       params,
-      timeoutMs,
+      remainingMs,
       undefined,
       undefined,
-      CLI_REMOTE_CLIENT_CAPABILITIES
+      CLI_ONE_SHOT_CAPABILITIES
     )
-  )
+  })
 }
 
 export type WebSocketStreamOptions = {

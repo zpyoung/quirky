@@ -3,6 +3,35 @@ const webviews = new Map<string, Electron.WebviewTag>()
 const visibility = new Map<string, { visible: boolean; generation: number }>()
 let nextGeneration = 0
 
+// Why: hidden guests can still paint for automation or remote viewers.
+const shownPages = new Set<string>()
+const shownPageListeners = new Set<(pageId: string) => void>()
+
+export function setBrowserGuestShown(pageId: string, shown: boolean): void {
+  if (shown) {
+    if (shownPages.has(pageId)) {
+      return
+    }
+    shownPages.add(pageId)
+  } else if (!shownPages.delete(pageId)) {
+    return
+  }
+  for (const listener of shownPageListeners) {
+    listener(pageId)
+  }
+}
+
+export function isBrowserGuestShown(pageId: string): boolean {
+  return shownPages.has(pageId)
+}
+
+export function onBrowserGuestShownChange(listener: (pageId: string) => void): () => void {
+  shownPageListeners.add(listener)
+  return () => {
+    shownPageListeners.delete(listener)
+  }
+}
+
 export function registerBrowserGuestActivity(pageId: string, webview: Electron.WebviewTag): void {
   webviews.set(pageId, webview)
   reportBrowserGuestVisibility(pageId)

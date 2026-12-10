@@ -114,6 +114,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.cancelGrabOp(browserTabId, 'evicted')
     cancelBrowserPagePrompts(browserTabId)
     this.notifyAudioStateChanged(browserTabId, false)
+    this.agentActivity.end(browserTabId)
 
     // Why: remove attachGuestPolicies listeners so their guest-WebContents closures don't block GC.
     const guestWebContentsId = this.webContentsIdByTabId.get(browserTabId)
@@ -201,6 +202,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.attachGuestPolicies(guest)
     const previousWebContentsId = this.webContentsIdByTabId.get(browserPageId)
     if (previousWebContentsId !== undefined && previousWebContentsId !== webContentsId) {
+      this.cancelGrabOp(browserPageId, 'evicted')
       this.retireStaleGuestWebContents(previousWebContentsId)
       this.viewportPresetByTabId.delete(browserPageId)
       this.viewportScrollStateByTabId.delete(browserPageId)
@@ -212,6 +214,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       this.worktreeIdByTabId.set(browserPageId, worktreeId)
     }
     this.certificateTrustController?.onGuestRegistered(webContentsId, browserPageId)
+    this.siteDisplayController?.onGuestRegistered(guest, sessionProfileId ?? null)
     return true
   }
 
@@ -224,6 +227,9 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     browserDownloadDestinationReservations.clear()
     for (const browserTabId of this.webContentsIdByTabId.keys()) {
       this.unregisterGuest(browserTabId)
+    }
+    for (const guestId of this.policyAttachedGuestIds) {
+      this.releaseAgentLead(guestId)
     }
     this.policyAttachedGuestIds.clear()
     this.offscreenGuestIds.clear()

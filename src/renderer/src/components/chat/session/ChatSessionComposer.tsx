@@ -65,6 +65,7 @@ import { useAgentMentionDirectory } from './use-agent-mention-directory'
 import { useComposerHarnessSwitch } from '../composer/use-composer-harness-switch'
 import { SwitchErrorRow } from '../turn/SwitchErrorRow'
 import { SwitchConfirmDialog } from './SwitchConfirmDialog'
+import type { ChatForkActions } from './use-chat-fork'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
 
@@ -180,6 +181,7 @@ export type ChatSessionComposerProps = {
   avatar?: { takeMessagePrefix: () => string | null }
   /** The chat's consults and debates; `@@` mentions, `/debate` and the Debate button need `served`. */
   consult?: ConsultController
+  fork?: ChatForkActions
   reply?: ChatReplyTarget
   dismissReply?: (target: ChatReplyTarget) => void
   revealReply?: (itemId: string) => void
@@ -214,6 +216,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       brainstorm,
       avatar,
       consult,
+      fork,
       reply,
       dismissReply,
       revealReply
@@ -536,6 +539,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           acceptsImages={acceptsImages}
           commands={commands}
           onRunCommand={onRunCommand}
+          {...(fork ? { fork } : {})}
           planModeAvailable={planModeAvailable}
           working={working}
           canStop={controller.canStop}

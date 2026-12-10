@@ -4,7 +4,7 @@
 // illusion a reader can catch us on: the document names itself and its owning machine instead of
 // showing the internal preview scheme, Back/Forward really drive the guest's history, and the chip
 // hands over the path the owner spells rather than the one the grant was minted with.
-import { act } from 'react'
+import { act } from '@testing-library/react'
 import type { BrowserPage, BrowserWorkspace } from '../../../../../shared/browser-workspace-types'
 import type * as WebviewRegistryModule from '../host-guest/webview-registry'
 import { createRoot, type Root } from 'react-dom/client'
@@ -12,6 +12,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { acquireWebviewsDragPassthrough } from '@/components/browser-pane/host-guest/webview-drag-passthrough'
+import { destroyWorktreeBrowserGuests } from '@/store/slices/browser-webview-cleanup'
+import { HtmlDocPreview } from './HtmlDocPreview'
+import { hasLiveBrowserGuest, webviewRegistry } from '../host-guest/webview-registry'
+import {
+  worktreeHoldsLiveBrowserGuests,
+  selectBrowserGuestEvictionWorktreeIds
+} from '../host-guest/browser-guest-worktree-retention'
 
 const confirmExternalLink = async (): Promise<boolean> => false
 
@@ -95,6 +102,7 @@ const storeState = {
   settings: { activeRuntimeEnvironmentId: 'env-1' },
   keybindings: {},
   browserAnnotationsByPageId: {} as Record<string, unknown[]>,
+  browserAnnotationMarkerIdsByPageId: {},
   activeGroupIdByWorktree: {} as Record<string, string>,
   agentSendPopoverTargetMode: null,
   openAgentSendPopoverTargetMode: () => undefined,
@@ -143,7 +151,6 @@ async function renderPreview(
   root: Root,
   options: { holdsGuestFocus?: boolean; isActive?: boolean } = {}
 ): Promise<StubWebview> {
-  const { HtmlDocPreview } = await import('./HtmlDocPreview')
   await act(async () => {
     root.render(
       <ConfirmationDialogContext.Provider value={confirmExternalLink}>
@@ -188,6 +195,24 @@ function button(container: HTMLDivElement, label: string): HTMLButtonElement {
   const element = container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
   expect(element).not.toBeNull()
   return element as HTMLButtonElement
+}
+
+async function openPreviewOptions(container: HTMLDivElement): Promise<void> {
+  await act(async () => {
+    button(container, 'Preview options').dispatchEvent(
+      new window.PointerEvent('pointerdown', { bubbles: true, button: 0 })
+    )
+  })
+}
+
+function previewOption(label: string): HTMLElement {
+  const option = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (item) => item.textContent?.trim() === label
+  )
+  if (!option) {
+    throw new Error(`Missing preview option: ${label}`)
+  }
+  return option
 }
 
 describe('HtmlDocPreview browser chrome', () => {
@@ -243,10 +268,6 @@ describe('HtmlDocPreview browser chrome', () => {
   })
 
   it('counts document guests in the workspace budget and restores only on activation', async () => {
-    const { hasLiveBrowserGuest, webviewRegistry } = await import('../host-guest/webview-registry')
-    const { worktreeHoldsLiveBrowserGuests, selectBrowserGuestEvictionWorktreeIds } =
-      await import('../host-guest/browser-guest-worktree-retention')
-    const { destroyWorktreeBrowserGuests } = await import('@/store/slices/browser-webview-cleanup')
     const guest = await renderPreview(container, root)
     expect(hasLiveBrowserGuest('preview-1')).toBe(true)
     expect(await renderPreview(container, root, { isActive: false })).toBe(guest)
@@ -451,22 +472,8 @@ describe('HtmlDocPreview browser chrome', () => {
   it('copies the absolute path the owning machine spells, not the workspace-relative one', async () => {
     await renderPreview(container, root)
 
-    await act(async () => {
-      // Why not click(): the Radix trigger opens on pointerdown, which happy-dom does not synthesize.
-      button(container, 'Preview options').dispatchEvent(
-        new window.PointerEvent('pointerdown', { bubbles: true, button: 0 })
-      )
-    })
-    const absoluteCopy = [...document.querySelectorAll('[role="menuitem"]')].find(
-      (item) =>
-        item.textContent?.includes('Copy file path') &&
-        !item.textContent.includes('Copy relative path')
-    )
-    expect(absoluteCopy).toBeDefined()
-
-    await act(async () => {
-      ;(absoluteCopy as HTMLElement).click()
-    })
+    await openPreviewOptions(container)
+    await act(async () => previewOption('Copy file path').click())
 
     expect(clipboard.writes).toEqual([ABSOLUTE_PATH])
   })
@@ -525,27 +532,14 @@ describe('HtmlDocPreview browser chrome', () => {
   })
 
   describe('tools', () => {
-    it('offers the same tool cluster the browsing pane does', async () => {
-      await renderPreview(container, root)
-
-      for (const label of [
-        'Grab page element',
-        'Annotate page element',
-        'Draw on screenshot',
-        'Open source file',
-        'Open with default app',
-        'Preview options'
-      ]) {
-        expect(button(container, label)).not.toBeNull()
-      }
-    })
-
     // Why: cookies land in a browsing session, and a preview reads workspace disk over a grant —
     // there is no session for an import to reach.
     it('hides cookie import, which a preview has no session for', async () => {
       await renderPreview(container, root)
 
-      expect(container.querySelector('button[aria-label="Import cookies from browser"]')).toBeNull()
+      await openPreviewOptions(container)
+      expect(document.querySelector('[role="menu"]')?.textContent).toContain('Copy file path')
+      expect(document.querySelector('[role="menu"]')?.textContent).not.toMatch(/Import Cookies/i)
     })
 
     // The picker is driven through main, which resolves the page to whichever guest is rendering
@@ -554,7 +548,7 @@ describe('HtmlDocPreview browser chrome', () => {
       await renderPreview(container, root)
 
       await act(async () => {
-        button(container, 'Grab page element').click()
+        button(container, 'Annotate page element').click()
       })
 
       expect(grabCalls).toEqual([{ browserPageId: 'preview-1', enabled: true }])
@@ -563,9 +557,8 @@ describe('HtmlDocPreview browser chrome', () => {
     it('opens the document source as its own editor tab', async () => {
       await renderPreview(container, root)
 
-      await act(async () => {
-        button(container, 'Open source file').click()
-      })
+      await openPreviewOptions(container)
+      await act(async () => previewOption('Open source file').click())
 
       expect(store.openedFiles).toEqual([
         expect.objectContaining({
@@ -582,9 +575,8 @@ describe('HtmlDocPreview browser chrome', () => {
     it('downloads a runtime-owned document before handing it to the OS', async () => {
       await renderPreview(container, root)
 
-      await act(async () => {
-        button(container, 'Open with default app').click()
-      })
+      await openPreviewOptions(container)
+      await act(async () => previewOption('Open with default app').click())
 
       expect(store.downloads).toEqual([ABSOLUTE_PATH])
       expect(osOpens).toEqual([])
@@ -607,20 +599,8 @@ describe('HtmlDocPreview browser chrome', () => {
   it('still offers the workspace-relative path the hidden editor header used to copy', async () => {
     await renderPreview(container, root)
 
-    await act(async () => {
-      // Why not click(): the Radix trigger opens on pointerdown, which happy-dom does not synthesize.
-      button(container, 'Preview options').dispatchEvent(
-        new window.PointerEvent('pointerdown', { bubbles: true, button: 0 })
-      )
-    })
-    const relativeCopy = [...document.querySelectorAll('[role="menuitem"]')].find((item) =>
-      item.textContent?.includes('Copy relative path')
-    )
-    expect(relativeCopy).toBeDefined()
-
-    await act(async () => {
-      ;(relativeCopy as HTMLElement).click()
-    })
+    await openPreviewOptions(container)
+    await act(async () => previewOption('Copy relative path').click())
 
     expect(clipboard.writes).toEqual([ENTRY_RELATIVE_PATH])
   })

@@ -52,9 +52,9 @@ test.describe('Agent Session History live log', () => {
       .poll(() => readProbeOrNull(quirkyPage), { timeout: 120_000 })
       .toMatchObject({ filePath: fixture.filePath, valueLength: fixture.initialLength })
     await quirkyPage.setViewportSize({ width: 900, height: 720 })
+    await quirkyPage.locator('[data-rail-tool="agent-sessions"]').click()
     await quirkyPage.evaluate(async () => {
       const state = window.__store?.getState()
-      state?.setRightSidebarOpen(false)
       state?.setEditorFontZoomLevel(0)
       await state?.updateSettings({ terminalFontSize: 13 })
     })
@@ -175,9 +175,7 @@ async function seedSyntheticSession(
 }
 
 async function openSessionHistory(page: Page): Promise<void> {
-  // Why: startup hydration can overwrite a direct store route; use the same
-  // activity-bar action a user takes so the Agents panel wins that race.
-  await page.getByRole('button', { name: 'Agents', exact: true }).click()
+  await page.locator('[data-rail-tool="agent-sessions"]').click()
   await page.evaluate(async () => window.api.aiVault.listSessions({ force: true }))
   await page.getByRole('button', { name: 'Refresh Session History' }).click()
 }

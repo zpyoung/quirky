@@ -10,12 +10,12 @@ import {
 } from '../../../shared/rpc-contract/rpc-param-primitives'
 import {
   InterceptEnable,
-  Screenshot,
   Scroll,
   TabClose,
   TabSwitch,
   Wait
 } from '../../../shared/rpc-contract/browser-params'
+import { Screenshot } from '../../../shared/rpc-contract/browser-observation-params'
 import { TERMINAL_METHODS } from './methods/terminal'
 import { TERMINAL_ORPHAN_METHODS } from './methods/terminal-orphan'
 import { WORKTREE_METHODS } from './methods/worktree'

@@ -1,16 +1,21 @@
 import { toast } from 'sonner'
-import type { BrowserDownloadFinishedEvent } from '../../../../shared/browser-guest-events'
+import type {
+  BrowserDownloadFinishedEvent,
+  BrowserRemoteDownloadDestination
+} from '../../../../shared/browser-guest-events'
 import { translate } from '@/i18n/i18n'
 
-export function formatBrowserRemoteDownloadMessage(destination: {
-  workspaceRelativePath: string
-  hostLabel: string
-}): string {
+export function formatBrowserRemoteDownloadMessage(
+  destination: BrowserRemoteDownloadDestination
+): string {
   return translate(
     'auto.components.browser.pane.download.savedToRemote',
     'Saved to {{value1}} on {{value2}}',
     {
-      value1: destination.workspaceRelativePath,
+      value1:
+        'workspaceRelativePath' in destination
+          ? destination.workspaceRelativePath
+          : destination.hostFilename,
       value2: destination.hostLabel
     }
   )

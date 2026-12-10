@@ -1,3 +1,5 @@
+import { RailPageToolbar } from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { cn } from '@/lib/utils'
 import TaskProjectSourceCombobox from '@/components/task-project-source-combobox'
@@ -40,6 +42,8 @@ export function TaskPageGitLabFilters({
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
+  const railPage = useRailPageMode()
+  const Toolbar = railPage ? RailPageToolbar : 'div'
   const {
     updateSettings,
     eligibleRepos,
@@ -62,7 +66,7 @@ export function TaskPageGitLabFilters({
   } = model
   return (
     <>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <Toolbar className={railPage ? undefined : 'flex min-w-0 flex-wrap items-center gap-2'}>
         <div className="flex items-center gap-1 text-xs">
           {(['issues', 'mrs', 'todos'] as const).map((view) => {
             const active = gitlabView === view
@@ -120,9 +124,13 @@ export function TaskPageGitLabFilters({
             triggerClassName="h-8 w-full rounded-md border border-border/50 bg-muted/50 px-2 text-xs font-medium shadow-sm transition hover:bg-muted/50 focus:ring-2 focus:ring-ring/20 focus:outline-none"
           />
         </div>
-      </div>
-      <div
-        className="min-w-0 rounded-md rounded-b-none border border-border/50 bg-muted/50 px-3 pt-2 pb-0 shadow-sm"
+      </Toolbar>
+      <Toolbar
+        className={
+          railPage
+            ? 'block'
+            : 'min-w-0 rounded-md rounded-b-none border border-border/50 bg-muted/50 px-3 pt-2 pb-0 shadow-sm'
+        }
         data-contextual-tour-target="tasks-search-presets"
       >
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
@@ -199,7 +207,7 @@ export function TaskPageGitLabFilters({
             </Tooltip>
           </div>
         </div>
-      </div>
+      </Toolbar>
     </>
   )
 }

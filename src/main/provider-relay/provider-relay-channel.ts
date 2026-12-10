@@ -48,7 +48,8 @@ export class ProviderRelayChannel {
     private readonly client: RelayClient,
     readonly protocolVersion: number,
     readonly daemonInstance: string,
-    readonly supportsKeptSpawns = false
+    readonly supportsKeptSpawns = false,
+    readonly supportsAcpPrompt = false
   ) {
     this.stopEvents = client.onEvent((event) => {
       if (isProviderRelayEvent(event)) {

@@ -7,8 +7,6 @@ import {
 import type { BrowserLoadError } from '../../../../../shared/browser-workspace-types'
 import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from './browser-page-guest-recovery'
 import { rememberLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
-import type { BrowserOverlayViewport } from '../describe-page/browser-annotation-geometry'
-import { consumeBrowserAnnotationViewportMessage } from '../annotate/browser-annotation-viewport-message'
 import {
   getBrowserDisplayTitle,
   isChromiumErrorPage,
@@ -29,7 +27,7 @@ export type BrowserPageWebviewNavigationHandlersArgs = {
   webview: Electron.WebviewTag
   browserTabId: string
   browserTabUrl: string
-  invalidateBrowserAnnotationDocumentRef: MutableRefObject<() => void>
+  invalidateBrowserAnnotationDocument: () => void
   recoveryNavigationValidationRef: MutableRefObject<BrowserPageRecoveryNavigationValidation | null>
   activeLoadFailureRef: MutableRefObject<BrowserLoadError | null>
   lastKnownWebviewUrlRef: MutableRefObject<string | null>
@@ -39,8 +37,6 @@ export type BrowserPageWebviewNavigationHandlersArgs = {
   addBrowserHistoryEntryRef: MutableRefObject<BrowserSlice['addBrowserHistoryEntry']>
   faviconUrlRef: MutableRefObject<string | null>
   setAddressBarValue: Dispatch<SetStateAction<string>>
-  annotationViewportBridgeTokenRef: MutableRefObject<string>
-  setBrowserOverlayViewport: Dispatch<SetStateAction<BrowserOverlayViewport>>
 }
 
 export type BrowserPageWebviewNavigationHandlers = {
@@ -50,7 +46,6 @@ export type BrowserPageWebviewNavigationHandlers = {
   handleDidNavigateInPage: (event: BrowserPageNavigateEvent) => void
   handleTitleUpdate: (event: { title?: string }) => void
   handleFaviconUpdate: (event: { favicons?: string[] }) => void
-  handleAnnotationViewportMessage: (event: { message?: string }) => void
 }
 
 /** Observe main-document starts, including page-initiated navigation; did-start-loading also includes iframe loads. */
@@ -65,7 +60,7 @@ export function createBrowserPageWebviewNavigationHandlers({
   webview,
   browserTabId,
   browserTabUrl,
-  invalidateBrowserAnnotationDocumentRef,
+  invalidateBrowserAnnotationDocument,
   recoveryNavigationValidationRef,
   activeLoadFailureRef,
   lastKnownWebviewUrlRef,
@@ -74,9 +69,7 @@ export function createBrowserPageWebviewNavigationHandlers({
   onUpdatePageStateRef,
   addBrowserHistoryEntryRef,
   faviconUrlRef,
-  setAddressBarValue,
-  annotationViewportBridgeTokenRef,
-  setBrowserOverlayViewport
+  setAddressBarValue
 }: BrowserPageWebviewNavigationHandlersArgs): BrowserPageWebviewNavigationHandlers {
   let visitPending = true
   const clearFaviconIfOriginChanges = (
@@ -102,12 +95,11 @@ export function createBrowserPageWebviewNavigationHandlers({
   }
 
   const handleDidStartNavigation = (event: Electron.DidStartNavigationEvent): void => {
-    if (event.isMainFrame && event.url) {
-      invalidateBrowserAnnotationDocumentRef.current()
-    }
     if (!isPageDocumentNavigationStart(event) || !event.url) {
       return
     }
+    // Same-URL reloads replace the document too; in-place updates are judged once they commit.
+    invalidateBrowserAnnotationDocument()
     onUpdatePageStateRef.current(browserTabId, { loading: true })
     const pendingRecoveryNavigation = recoveryNavigationValidationRef.current
     const browserStartedUrl = redactKagiSessionToken(event.url)
@@ -141,8 +133,9 @@ export function createBrowserPageWebviewNavigationHandlers({
     const normalizedBrowserModelUrl =
       normalizeBrowserNavigationUrl(browserModelUrl) ?? browserModelUrl
     const urlChanged = lastKnownWebviewUrlRef.current !== normalizedBrowserModelUrl
-    if (urlChanged) {
-      invalidateBrowserAnnotationDocumentRef.current()
+    // In-place route changes swap content, but fragment-only updates (scroll spies, anchors) keep the layout.
+    if (lastKnownWebviewUrlRef.current?.split('#')[0] !== normalizedBrowserModelUrl.split('#')[0]) {
+      invalidateBrowserAnnotationDocument()
     }
     lastKnownWebviewUrlRef.current = normalizedBrowserModelUrl
     rememberLiveBrowserUrl(browserTabId, browserModelUrl)
@@ -200,21 +193,12 @@ export function createBrowserPageWebviewNavigationHandlers({
     onUpdatePageStateRef.current(browserTabId, { faviconUrl: faviconUrlRef.current })
   }
 
-  const handleAnnotationViewportMessage = (event: { message?: string }): void => {
-    consumeBrowserAnnotationViewportMessage(
-      event,
-      annotationViewportBridgeTokenRef.current,
-      setBrowserOverlayViewport
-    )
-  }
-
   return {
     handleDidStartNavigation,
     handleDidRedirectNavigation,
     handleFullDidNavigate,
     handleDidNavigateInPage,
     handleTitleUpdate,
-    handleFaviconUpdate,
-    handleAnnotationViewportMessage
+    handleFaviconUpdate
   }
 }

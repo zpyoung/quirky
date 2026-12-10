@@ -13,6 +13,7 @@ export type CodexRateWindowSnapshot = {
 export type CodexRateLimitWindowsSnapshot = {
   primary?: CodexRateWindowSnapshot | null
   secondary?: CodexRateWindowSnapshot | null
+  individualLimit?: { remainingPercent?: unknown; resetsAt?: unknown } | null
   /** Pay-as-you-go credit balance, when the app-server reports one. */
   credits?: {
     hasCredits?: boolean

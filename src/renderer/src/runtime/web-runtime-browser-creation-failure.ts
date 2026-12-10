@@ -12,17 +12,11 @@ import {
 } from './web-runtime-browser-tab-staging'
 import type { WebRuntimeBrowserCreationContext } from './web-runtime-browser-creation-context'
 
-const DEFINITIVE_BROWSER_CREATE_FAILURE_CODES = [
-  'browser_error',
-  'capability_unsupported',
-  'invalid_argument',
-  'invalid_params',
-  'method_not_found',
-  'runtime_rpc_queue_overloaded',
-  'selector_ambiguous',
-  'selector_not_found',
-  'unauthorized'
-] as const
+import {
+  DEFINITIVE_BROWSER_CREATE_FAILURE_CODES,
+  browserCreateFailureCode,
+  type RuntimeBrowserOpenFailure
+} from './web-runtime-browser-create-failure-code'
 
 function isDefinitiveBrowserCreateFailure(error: unknown): boolean {
   return DEFINITIVE_BROWSER_CREATE_FAILURE_CODES.some((code) => hasRuntimeRpcErrorCode(error, code))
@@ -91,10 +85,16 @@ export function finishWebRuntimeBrowserCreationFailure(
   ) {
     useAppStore.getState().closeEmptyGroup(args.worktreeId, args.clientTargetGroupId)
   }
-  if (error instanceof StagedWebRuntimeBrowserTabCancelledError) {
+  const cancelled = error instanceof StagedWebRuntimeBrowserTabCancelledError
+  const info: RuntimeBrowserOpenFailure = {
+    stage: context.createdPageId ? 'materialize' : context.createAttempted ? 'create' : 'prepare',
+    code: cancelled ? 'closed_before_open' : browserCreateFailureCode(error)
+  }
+  args.onFailure?.(info)
+  if (cancelled) {
     console.warn('[web-runtime-session] browser tab was closed before its create finished')
   } else if (args.failureLogMode === 'operation-only') {
-    console.warn('[web-runtime-session] failed to create browser tab')
+    console.warn(`[web-runtime-session] failed to open browser tab at ${info.stage} (${info.code})`)
   } else {
     console.warn(
       '[web-runtime-session] failed to create browser tab:',

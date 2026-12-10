@@ -22,6 +22,9 @@ export function buildMobileBrowserTab(
     title,
     browserWorkspaceId: workspace.id,
     browserPageId: activePage?.id ?? workspace.activePageId ?? null,
+    ...(activePage?.browserRuntimeEnvironmentId
+      ? { hostRuntimeEnvironmentId: activePage.browserRuntimeEnvironmentId }
+      : {}),
     browserProfileId:
       workspace.sessionProfileId === undefined || activePage?.browserRuntimeEnvironmentId
         ? undefined

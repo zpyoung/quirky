@@ -8,7 +8,10 @@ export const MOBILE_WEB_BUNDLE_SCHEMA_VERSION = 1 as const
  * The page's build number, written into every manifest. A shell requires a page at least as new as
  * its own floor and walls an older desktop; bump this when a shell stops handling an older page.
  */
-export const MOBILE_WEB_PAGE_VERSION = 1
+export const MOBILE_WEB_PAGE_VERSION = 2
+
+// The shell can still open older documents; don't advertise rows they can't render.
+export const MOBILE_WEB_CLIENT_HOST_ROWS_PAGE_VERSION = 2
 
 /** The only stable-named asset, and the only one that references the content-addressed names. */
 export const MOBILE_WEB_BUNDLE_ENTRYPOINT = 'index.html'

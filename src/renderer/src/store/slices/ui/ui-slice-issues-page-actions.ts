@@ -15,6 +15,10 @@ export function createUiIssuesPageActions(set: UISliceSet): UISliceIssuesPage {
           view === 'issues' || view === 'ledger' ? state.previousViewBeforeIssues : view
         return { activeView: 'issues', previousViewBeforeIssues, issuesPageData: data }
       }),
-    closeIssuesPage: () => set((state) => ({ activeView: state.previousViewBeforeIssues }))
+    closeIssuesPage: () =>
+      set((state) => ({
+        activeView:
+          state.desktopDockSlots !== undefined ? 'terminal' : state.previousViewBeforeIssues
+      }))
   }
 }

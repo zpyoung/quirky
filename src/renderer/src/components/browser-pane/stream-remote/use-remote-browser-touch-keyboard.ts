@@ -4,7 +4,7 @@ import {
   getRemoteBrowserKeypressKey
 } from './remote-browser-keyboard'
 
-type SendKeyboardInput = (input: { key: string } | { text: string }) => boolean
+import type { SendRemoteBrowserKeyboardInput } from './use-remote-browser-page-keyboard'
 const TAP_SLOP_PX = 10
 
 function imeKey(inputType: string): string | null {
@@ -21,8 +21,9 @@ function imeKey(inputType: string): string | null {
   }
 }
 
-export function useRemoteBrowserTouchKeyboard(send: SendKeyboardInput) {
+export function useRemoteBrowserTouchKeyboard(send: SendRemoteBrowserKeyboardInput) {
   const proxy = useRef<HTMLTextAreaElement | null>(null)
+  const active = useRef(false)
   const sendRef = useRef(send)
   const composing = useRef(false)
   const lastKeyDown = useRef<string | null>(null)
@@ -36,6 +37,7 @@ export function useRemoteBrowserTouchKeyboard(send: SendKeyboardInput) {
     const field = proxy.current
     if (
       !field ||
+      !active.current ||
       !(event instanceof InputEvent) ||
       event.defaultPrevented ||
       field.value !== '' ||
@@ -60,6 +62,9 @@ export function useRemoteBrowserTouchKeyboard(send: SendKeyboardInput) {
   const attach = useCallback(
     (node: HTMLTextAreaElement | null) => {
       proxy.current?.removeEventListener('beforeinput', beforeInput)
+      if (node === null) {
+        active.current = false
+      }
       proxy.current = node
       node?.addEventListener('beforeinput', beforeInput)
     },
@@ -85,12 +90,15 @@ export function useRemoteBrowserTouchKeyboard(send: SendKeyboardInput) {
 
   return {
     attach,
+    isActive: () => active.current,
     trackDown(event: PointerEvent<HTMLImageElement>) {
       if (event.pointerType === 'touch' || event.pointerType === 'pen') {
         tap.current =
           event.isPrimary && event.button === 0 && tap.current === null
             ? { id: event.pointerId, x: event.clientX, y: event.clientY }
             : null
+      } else {
+        active.current = false
       }
     },
     trackMove(event: PointerEvent<HTMLImageElement>) {
@@ -117,11 +125,17 @@ export function useRemoteBrowserTouchKeyboard(send: SendKeyboardInput) {
         if (field && document.activeElement === field) {
           field.blur()
         }
-        field?.focus({ preventScroll: true })
+        if (field) {
+          field.focus({ preventScroll: true })
+          active.current = document.activeElement === field
+        }
       }
     },
     proxyHandlers: {
-      onKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+      onKeyDown(
+        event: React.KeyboardEvent<HTMLTextAreaElement>,
+        handleKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void
+      ) {
         lastKeyDown.current = null
         suppressedEnter.current = false
         if (
@@ -135,15 +149,18 @@ export function useRemoteBrowserTouchKeyboard(send: SendKeyboardInput) {
         const key =
           getRemoteBrowserKeyboardShortcut(event) ??
           (event.key.length !== 1 ? getRemoteBrowserKeypressKey(event) : null)
-        if (key && send({ key })) {
-          lastKeyDown.current = key
-          event.preventDefault()
+        if (key) {
+          handleKeyDown(event)
+          if (event.defaultPrevented) {
+            lastKeyDown.current = key
+          }
         }
       },
       onKeyUp() {
         lastKeyDown.current = null
       },
       onBlur(event: React.FocusEvent<HTMLTextAreaElement>) {
+        active.current = false
         composing.current = false
         lastKeyDown.current = null
         suppressedEnter.current = false

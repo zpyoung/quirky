@@ -47,6 +47,13 @@ export function InlineUsageBars({
           used: clampUsedPercent(limits.fableWeekly.usedPercent),
           label: translate('auto.components.status.bar.StatusBar.54e8d6bb2d', 'Fable')
         }
+      : null,
+    limits.monthly && !limits.session && !limits.weekly
+      ? {
+          key: 'monthly',
+          used: clampUsedPercent(limits.monthly.usedPercent),
+          label: formatRateLimitWindowChipLabel(limits.monthly)
+        }
       : null
   ].filter((window): window is { key: string; used: number; label: string } => window !== null)
 
@@ -81,7 +88,13 @@ export function InlineUsageBars({
 }
 
 export function isUnavailableInactiveUsage(limits: ProviderRateLimits | null | undefined): boolean {
-  return limits?.status === 'error' && !limits.session && !limits.weekly && !limits.fableWeekly
+  return (
+    limits?.status === 'error' &&
+    !limits.session &&
+    !limits.weekly &&
+    !limits.fableWeekly &&
+    !limits.monthly
+  )
 }
 
 export function InlineUsageSignInAction({

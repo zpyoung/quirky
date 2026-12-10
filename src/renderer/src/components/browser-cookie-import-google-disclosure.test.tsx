@@ -13,10 +13,8 @@ const DISCLOSURE_TITLE = "Google logins aren't imported"
 const DISCLOSURE_DESCRIPTION = 'Sign in to Google directly in Quirky.'
 
 vi.mock('@/components/ui/dropdown-menu', () => dropdownMenuStubs())
-vi.mock('../ui/dropdown-menu', () => dropdownMenuStubs())
 vi.mock('@/components/ui/popover', () => popoverStubs())
 vi.mock('@/store', () => ({ useAppStore: appStoreStub() }))
-vi.mock('../../store', () => ({ useAppStore: appStoreStub() }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 import { BrowserCookieImportDisclosure } from './BrowserCookieImportDisclosure'
@@ -57,18 +55,32 @@ describe('cookie-import Google disclosure footer', () => {
           browserPageId="page-1"
           menuOpen
           onMenuOpenChange={vi.fn()}
-          allProfiles={[]}
-          effectiveProfileId="default"
-          onSwitchProfile={vi.fn()}
-          onNewProfile={vi.fn()}
-          detectedBrowsers={DETECTED_BROWSERS}
-          detectedBrowsersLoaded
-          importPickerOpen
-          onImportPickerOpenChange={vi.fn()}
-          onFetchDetectedBrowsers={vi.fn()}
-          browserSessionImportState={null}
-          onImportFromBrowser={vi.fn()}
-          onImportFromFile={vi.fn()}
+          profile={{
+            browserPageId: 'page-1',
+            allProfiles: [],
+            effectiveProfileId: 'default',
+            onSwitchProfile: vi.fn(),
+            onNewProfile: vi.fn()
+          }}
+          cookieImport={{
+            browserPageId: 'page-1',
+            effectiveProfileId: 'default',
+            detectedBrowsers: DETECTED_BROWSERS,
+            detectedBrowsersLoaded: true,
+            onFetchDetectedBrowsers: vi.fn(),
+            browserSessionImportState: null,
+            pageRoute: null,
+            pickerOpen: true,
+            onPickerOpenChange: vi.fn(),
+            onImportFromBrowser: vi.fn(),
+            onImportFromFile: vi.fn()
+          }}
+          pageActions={{
+            onFind: vi.fn(),
+            onHardReload: vi.fn(),
+            onOpenDevTools: vi.fn(),
+            onOpenExternal: null
+          }}
           viewportPresetId={null}
           onApplyViewportPreset={vi.fn()}
           siteDisplay={null}
@@ -76,7 +88,6 @@ describe('cookie-import Google disclosure footer', () => {
           onSetSiteColorScheme={vi.fn()}
           overflow={{
             triggerRef: createRef<HTMLButtonElement>(),
-            tools: [],
             deferUntilClose: vi.fn(),
             onMenuCloseAutoFocus: vi.fn()
           }}
@@ -93,7 +104,6 @@ describe('cookie-import Google disclosure footer', () => {
         <BrowserUseCookieImportStep
           cookiesImported={false}
           isImportingDefault={false}
-          disabled={false}
           sourceLabel={null}
         />
       )
