@@ -1,7 +1,9 @@
 import { Activity } from 'lucide-react-native'
-import { Animated, StyleSheet, View } from 'react-native'
+import { Animated, View } from 'react-native'
 import type { AgentDotState } from '../worktree/agent-row-display'
-import { colors } from '../theme/mobile-theme'
+import { colors, paletteForScheme } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useWorkingRingRotation } from './use-working-ring-rotation'
 
 // Per-agent state indicator, 1:1 with desktop AgentStateDot
@@ -10,7 +12,10 @@ import { useWorkingRingRotation } from './use-working-ring-rotation'
 // ('interrupted'), amber for 'unconfirmed' (desktop's missing-evidence tone), neutral for idle. Distinct from the
 // worktree-level AgentSpinner, which collapses the agent vocabulary into the 5-state
 // rollup the sidebar dot uses.
-const DOT_COLORS: Record<Exclude<AgentDotState, 'working' | 'monitoring'>, string> = {
+const dotColors = (): Record<
+  Exclude<AgentDotState, 'working' | 'monitoring' | 'unverifiable'>,
+  string
+> => ({
   done: colors.statusGreen,
   blocked: colors.statusAmber,
   waiting: colors.statusAmber,
@@ -18,12 +23,13 @@ const DOT_COLORS: Record<Exclude<AgentDotState, 'working' | 'monitoring'>, strin
   failed: colors.statusRed,
   unconfirmed: colors.statusAmber,
   idle: 'rgba(115,115,115,0.4)'
-}
-export const AGENT_WORKING_COLOR = colors.statusBlue
+})
+export const AGENT_WORKING_COLOR = paletteForScheme('dark').statusBlue
 
-/** `unverifiable` is a child row's lost contact: desktop's dashed amber ring, a missing-evidence
+/** `unverifiable` is a row's lost contact: desktop's dashed amber ring, a missing-evidence
  *  mark rather than a state claim. */
-export function AgentStateDot({ state }: { state: AgentDotState | 'unverifiable' }) {
+export function AgentStateDot({ state }: { state: AgentDotState }) {
+  useMobileColorScheme()
   const rotate = useWorkingRingRotation(state === 'working')
 
   if (state === 'working') {
@@ -37,7 +43,7 @@ export function AgentStateDot({ state }: { state: AgentDotState | 'unverifiable'
   if (state === 'monitoring') {
     return (
       <View style={styles.wrapper} accessibilityLabel="Monitoring background tasks">
-        <Activity size={10} color={AGENT_WORKING_COLOR} />
+        <Activity size={10} color={colors.statusBlue} />
       </View>
     )
   }
@@ -52,12 +58,12 @@ export function AgentStateDot({ state }: { state: AgentDotState | 'unverifiable'
 
   return (
     <View style={styles.wrapper}>
-      <View style={[styles.dot, { backgroundColor: DOT_COLORS[state] }]} />
+      <View style={[styles.dot, { backgroundColor: dotColors()[state] }]} />
     </View>
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   wrapper: { width: 10, height: 10, alignItems: 'center', justifyContent: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3 },
   dashedRing: {
@@ -73,7 +79,7 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     borderWidth: 1.5,
-    borderColor: AGENT_WORKING_COLOR,
+    borderColor: colors.statusBlue,
     borderTopColor: 'transparent'
   }
-})
+}))

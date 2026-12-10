@@ -95,7 +95,8 @@ describe('useHostStatusGates', () => {
         capabilities: ['browser.screencast.v1'],
         floatingWorkspaceEnabled: true,
         machineName: 'studio',
-        hostPlatform: 'darwin'
+        hostPlatform: 'darwin',
+        deviceScope: 'runtime'
       }
     })
     const client = { sendRequest } as unknown as RpcClient
@@ -115,7 +116,8 @@ describe('useHostStatusGates', () => {
       expect(gates).toMatchObject({
         desktopAppVersion: '1.4.191',
         hostCapabilities: ['browser.screencast.v1'],
-        floatingWorkspaceEnabled: true
+        floatingWorkspaceEnabled: true,
+        deviceScope: 'runtime'
       })
 
       expect(sendRequest).toHaveBeenCalledOnce()

@@ -11,6 +11,8 @@ import {
 } from 'react-native'
 import { Check, X } from 'lucide-react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { mobileNativeChatInputStyles } from './mobile-native-chat-input-styles'
 import type { MobileQueuedMessageInlineEditor } from './use-mobile-structured-queued-edit'
 import { useTextInputContentHeight } from '../platform/text-input-content-height'
@@ -38,6 +40,7 @@ export function MobileNativeChatQueuedMessageEditor({
   /** The card's "From <name>" line, kept above the text. */
   attribution: string | null
 }): React.JSX.Element {
+  useMobileColorScheme()
   const input = useRef<TextInput>(null)
   // Grows from one line to four, then scrolls inside.
   const contentHeight = useTextInputContentHeight(input, editor.text)
@@ -131,6 +134,7 @@ function EditorButton({
   onPress: () => void
   children: React.ReactNode
 }): React.JSX.Element {
+  useMobileColorScheme()
   // Pressable only styles its own box, which here is the invisible target, not the square.
   const [pressed, setPressed] = useState(false)
   return (
@@ -153,7 +157,7 @@ function EditorButton({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   // No row fill: the field's own fill marks the edit, as the composer's field does in its bar.
   editor: {
     paddingVertical: spacing.sm,
@@ -226,4 +230,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.textSecondary
   },
   disabled: { opacity: 0.5 }
-})
+}))

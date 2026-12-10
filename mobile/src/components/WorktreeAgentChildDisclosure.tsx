@@ -1,6 +1,8 @@
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { colors, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { AgentDotState } from '../worktree/agent-row-display'
 import { AgentStateDot } from './AgentStateDot'
 import { AGENT_ROW_INDENT_PER_DEPTH } from './WorktreeAgentRow'
@@ -23,6 +25,7 @@ export function WorktreeAgentChildToggle({
   signalState,
   onToggle
 }: ChildToggleProps) {
+  useMobileColorScheme()
   const unit = count === 1 ? 'child agent' : 'child agents'
   const label = `${expanded ? 'Hide' : 'Show'} ${count} ${unit}`
   return (
@@ -61,6 +64,7 @@ type IdleGroupProps = {
 
 /** Idle children fold behind one quiet row so held-but-idle sub-agents don't crowd live work. */
 export function WorktreeAgentIdleGroupRow({ count, depth, expanded, onToggle }: IdleGroupProps) {
+  useMobileColorScheme()
   return (
     <Pressable
       style={({ pressed }) => [
@@ -92,7 +96,7 @@ export function WorktreeAgentIdleGroupRow({ count, depth, expanded, onToggle }: 
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   toggle: {
     height: 14,
     flexDirection: 'row',
@@ -123,4 +127,4 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     opacity: 0.8
   }
-})
+}))

@@ -11,6 +11,8 @@ import type { MobileAsk } from '../ask/ask-registry-state'
 import { askAnswerRun, askCancelRun, askUpdatePartialRun } from '../ask/mobile-ask-operations'
 import type { RpcClient } from '../transport/rpc-client'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileQuirkyAskQuestionField } from './MobileQuirkyAskQuestionField'
 
 const DRAFT_SYNC_DELAY_MS = 600
@@ -37,6 +39,7 @@ export function MobileQuirkyAskCard({
   connected,
   queuedCount
 }: Props): React.JSX.Element {
+  useMobileColorScheme()
   const { spec, askId } = ask
   const [drafts, setDrafts] = useState<AskDrafts>(() => initialAskDrafts(spec, ask.partial))
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -153,7 +156,7 @@ export function MobileQuirkyAskCard({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   card: {
     maxHeight: '60%',
     backgroundColor: colors.bgPanel,
@@ -202,4 +205,4 @@ const styles = StyleSheet.create({
   submitDisabled: { backgroundColor: colors.bgRaised },
   submitText: { color: colors.bgBase, fontSize: typography.bodySize, fontWeight: '700' },
   submitTextDisabled: { color: colors.textMuted }
-})
+}))

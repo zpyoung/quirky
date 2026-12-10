@@ -5,15 +5,16 @@ import {
   groupDetailComments
 } from './mobile-tasks-legacy-foundation'
 import { useMemo, useRef, useState } from './mobile-tasks-dependencies'
+import { useDurableTextField } from '../device-store/use-durable-text-field'
 
-export function useMobileTasksItemState() {
+export function useMobileTasksItemState(commentScope: string | null = null) {
   const [detailPayload, setDetailPayload] = useState<DetailPayload | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState('')
   const [detailRefreshSeq, setDetailRefreshSeq] = useState(0)
   const [itemTitleDraft, setItemTitleDraft] = useState('')
   const [itemBodyDraft, setItemBodyDraft] = useState('')
-  const [itemCommentDraft, setItemCommentDraft] = useState('')
+  const [itemCommentDraft, setItemCommentDraft] = useDurableTextField('task-comment', commentScope)
   const [itemAddLabelsDraft, setItemAddLabelsDraft] = useState('')
   const [itemRemoveLabelsDraft, setItemRemoveLabelsDraft] = useState('')
   const [itemAddAssigneesDraft, setItemAddAssigneesDraft] = useState('')

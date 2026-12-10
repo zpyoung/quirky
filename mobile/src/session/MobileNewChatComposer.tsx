@@ -1,19 +1,13 @@
 import { useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View
-} from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-type-label'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { MobileAgentIcon } from '../components/MobileAgentIcon'
 import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
 import { colors, radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import type { RpcClient } from '../transport/rpc-client'
 import type { MobileNewTabChatOption } from './mobile-new-tab-agent-options'
@@ -49,6 +43,7 @@ export type MobileNewChatComposerProps = {
 
 /** The screen before a chat exists: engine, model and effort are picked here, and Send starts it. */
 export function MobileNewChatComposer(props: MobileNewChatComposerProps) {
+  useMobileColorScheme()
   const lastStart = useRef(props.start)
   if (props.start) {
     lastStart.current = props.start
@@ -68,6 +63,7 @@ function NewChatComposerBody({
   onClose,
   onSend
 }: MobileNewChatComposerProps & { start: MobileNewTabChatOption }) {
+  useMobileColorScheme()
   const [engine, setEngine] = useState(start.engine)
   const [message, setMessage] = useState('')
   const [sending, setSending] = useState(false)
@@ -201,6 +197,7 @@ function DescriptorChips({
   disabled: boolean
   pick: (value: string) => void
 }) {
+  useMobileColorScheme()
   if (!descriptor || descriptor.kind.type !== 'select') {
     return null
   }
@@ -221,6 +218,7 @@ function DescriptorChips({
 }
 
 function ChipRow({ label, children }: { label: string; children: React.ReactNode }) {
+  useMobileColorScheme()
   return (
     <View style={styles.chipGroup}>
       <Text style={styles.chipGroupLabel}>{label}</Text>
@@ -242,6 +240,7 @@ function Chip({
   disabled: boolean
   onPress: () => void
 }) {
+  useMobileColorScheme()
   return (
     <Pressable
       style={({ pressed }) => [
@@ -260,7 +259,7 @@ function Chip({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   body: {
     flex: 1,
     gap: spacing.md
@@ -371,4 +370,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.72
   }
-})
+}))

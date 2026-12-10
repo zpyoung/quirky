@@ -4,6 +4,7 @@ import {
   SOURCE_CONTROL_HUB_TAB_LABELS,
   type SourceControlHubTab
 } from './mobile-source-control-hub-tab'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { hubStyles } from './mobile-source-control-hub-styles'
 
 type Props = {
@@ -14,6 +15,7 @@ type Props = {
 // The hub's top-level lens switcher. Switching is local state (no route push) so
 // scroll position and the shared branch card persist across Changes/PR/History.
 export function MobileSourceControlSegments({ active, onSelect }: Props) {
+  useMobileColorScheme()
   return (
     <View style={hubStyles.segments} accessibilityRole="tablist">
       {SOURCE_CONTROL_HUB_TABS.map((tab) => {

@@ -28,12 +28,13 @@ import {
   styles,
   TEXT_SIZE
 } from './mobile-native-chat-message-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
 
 export function Prose({
   block,
   text,
-  invert,
+  userMessage,
   tone,
   fontScale,
   onOpenFile,
@@ -45,7 +46,7 @@ export function Prose({
 }: {
   block: NativeChatBlock
   text: string
-  invert?: boolean
+  userMessage?: boolean
   /** Interim prose on a turn's rail reads quieter than the answer. */
   tone?: 'rail'
   fontScale: number
@@ -60,6 +61,7 @@ export function Prose({
   /** Android only: routes a long press on a link span to the row's actions sheet. */
   onLongPress?: () => void
 }): React.JSX.Element | null {
+  useMobileColorScheme()
   const { openAttachment } = useContext(MobileNativeChatRowOverlaysContext)
   if (isTextBlock(block)) {
     // A host line standing in for a message too large to send, on the person's own row.
@@ -73,7 +75,7 @@ export function Prose({
         </Text>
       )
     }
-    if (invert) {
+    if (userMessage) {
       const files = openAttachment ? chatFileReferences(text) : []
       let offset = 0
       let words = ''
@@ -87,7 +89,7 @@ export function Prose({
           {words.trim() ? (
             <MobileMarkdown
               content={words}
-              tone="onBright"
+              tone="userMessage"
               rangeSelectable
               textScale={CHAT_PROSE_SCALE * fontScale}
               onOpenFile={onOpenFile}
@@ -145,6 +147,7 @@ function ImageAttachment({
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const { openImage, openAttachment } = useContext(MobileNativeChatRowOverlaysContext)
   const uri = block.url ?? block.path
   const label = block.alt ?? 'Attached image'

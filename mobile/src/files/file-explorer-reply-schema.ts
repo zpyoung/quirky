@@ -27,6 +27,12 @@ export const fileDirectoryEntriesSchema = salvagingArray(
   })
 )
 
+export const fileDirectoryPageSchema = z.looseObject({
+  entries: fileDirectoryEntriesSchema,
+  total: z.number().int().nonnegative(),
+  hasMore: z.boolean()
+})
+
 /**
  * The capped flat list an older desktop answers when `files.readDir` is not allowlisted.
  *
