@@ -15,6 +15,7 @@ import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-hos
 import { FileReader } from './MobileSessionFileReader'
 import { MarkdownReader } from './MobileSessionMarkdownReader'
 import { useTerminalFontStyle } from '../terminal/use-terminal-font-style'
+import { useMobileChatFork } from './use-mobile-chat-fork'
 import { useMountedTerminalHandles } from './use-mounted-terminal-handles'
 
 export function MobileSessionActiveContent({
@@ -97,6 +98,20 @@ export function MobileSessionActiveContent({
   } = controller
   const { sessionTabsRef, fetchSessionTabs, switchSessionTab } = controller
   const activeTab = controller.activeSessionTab
+  const chatSessionId = resolveMobileNativeChatSessionId(activeTab)
+  const chatFork = useMobileChatFork({
+    client,
+    sessionId: chatSessionId,
+    hostCapabilities: controller.hostCapabilities,
+    connected: connState === 'connected',
+    working: nativeChatController.nativeChatAgentWorking,
+    items: nativeChatController.nativeChatTurnJournal?.items,
+    getGeneration: controller.getSendCompletionGeneration,
+    fetchTabs: fetchSessionTabs,
+    getTabs: () => sessionTabsRef.current,
+    switchTab: switchSessionTab,
+    reportError: nativeChatSendError.show
+  })
   const { terminalHostSettings } = controller
   const { style: terminalFontStyle } = useTerminalFontStyle()
   const terminalFrameShown =
@@ -297,7 +312,8 @@ export function MobileSessionActiveContent({
         sendErrorMessage={nativeChatSendError.message}
         onClearSendError={nativeChatSendError.clear}
         sendSurfaceId={controller.nativeChatScopeKey ?? ''}
-        sessionId={resolveMobileNativeChatSessionId(controller.activeSessionTab)}
+        sessionId={chatSessionId}
+        {...(activeTab?.type === 'agent-session' && chatSessionId ? { fork: chatFork } : {})}
         getSendCompletionGeneration={controller.getSendCompletionGeneration}
         keyboardInset={keyboardLift}
         onConsultError={nativeChatSendError.show}

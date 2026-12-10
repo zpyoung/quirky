@@ -10,6 +10,7 @@ export const ATTENTION_READ = {
   observedCursor: { epoch: 'attention-epoch', sequence: 7 }
 } as const
 export const REWIND_METHOD = 'agentSession.rewind'
+export const FORK_METHOD = 'agentSession.fork'
 export const CONVERSATION_OUTLINE_METHOD = 'agentSession.conversationOutline'
 export const ITEM_DETAIL_METHOD = 'agentSession.item'
 export const STATUS_FEED_METHOD = 'agentSession.subscribeStatus'
@@ -261,7 +262,8 @@ export const STRUCTURED_CALLS: {
   // Surfaces added after the cross-version gate was last extended. Bare additions: an older host
   // answers `method_not_found` and the client treats the feature as unavailable. `refusal` marks a
   // method whose declared answer against this stub host is a typed refusal.
-  { method: 'agentSession.fork', hostMethod: null, result: { ok: false, reason: 'failed' } },
+  // The legacy shape still uses this method; completed forks and side questions extend its params.
+  { method: FORK_METHOD, hostMethod: 'getRecord', result: { ok: false, reason: 'failed' } },
   {
     method: 'agentSession.queuedMessageMove',
     hostMethod: 'queuedMessageMove',

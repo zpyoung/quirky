@@ -242,6 +242,48 @@ it('does not submit a held draft after a failed upload and retry', async () => {
   expect(readNativeChatComposerDraft(SCOPE).text).toBe('caption')
 })
 
+describe('Fork commands', () => {
+  const offered = {
+    supported: true,
+    unavailable: null,
+    latest: 'reply-1',
+    responses: new Map([['reply-1', 0]]),
+    pending: false
+  }
+
+  it('sends a side question through its pill and keeps edits made before it was accepted', async () => {
+    const answer = Promise.withResolvers<boolean>()
+    const { onSubmit, content } = setup(
+      {
+        working: true,
+        fork: {
+          ...offered,
+          run: (fields) =>
+            fields.sideQuestion === 'A separate question' ? answer.promise : Promise.resolve(false)
+        }
+      },
+      '/side A separate question'
+    )
+    expect(screen.getByText('Side chat')).toBeInTheDocument()
+    press(content, { key: 'Enter' })
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('aria-busy', 'true')
+    act(() => updateNativeChatComposerDraft(SCOPE, { text: 'My next source message' }, 'immediate'))
+    await act(async () => answer.resolve(true))
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('My next source message')
+  })
+
+  it('does not hand a typed /fork with arguments to the source agent or remove its text', async () => {
+    const run = vi.fn(async () => true)
+    const { onSubmit, content } = setup({ fork: { ...offered, run } }, '/fork keep this')
+    press(content, { key: 'Enter' })
+    expect(screen.getByRole('alert')).toHaveTextContent('Send /fork on its own')
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(run).not.toHaveBeenCalled()
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('/fork keep this')
+  })
+})
+
 describe('Composer modes', () => {
   it('shows the queue and the model and mode chips, in that order, in chat mode', () => {
     setup({ queue, settings: pickerSession(pickerSnapshot('ask')).settings })

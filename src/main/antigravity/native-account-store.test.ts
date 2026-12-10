@@ -80,6 +80,19 @@ describe('protected Antigravity account snapshots', () => {
     const state = await h.service.addCurrentAccount()
     const vault = h.getVault()
     vault.selectedAccountId = state.activeAccountId
+    vault.accounts[0].displayName = 'Work'
+    vault.accounts[0].usage = {
+      updatedAt: 123,
+      buckets: [
+        {
+          name: 'Gemini Models',
+          usedPercent: 35,
+          windowMinutes: 10_080,
+          resetsAt: null,
+          resetDescription: null
+        }
+      ]
+    }
     const path = join(dir, 'accounts', 'vault')
     createEncryptedAntigravityAccountStore(path).write(vault)
     expect(readFileSync(path, 'utf8')).not.toContain('synthetic-1')

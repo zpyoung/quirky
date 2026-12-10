@@ -7,7 +7,7 @@ import { TEST_REPO_PATH_FILE } from './global-setup'
 import { buildShellCommandFromArgv } from '../../src/shared/tui-agent-startup-shell'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { createChatOnHost } from './helpers/structured-claude-stub'
-import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
+import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-view'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/quirky-restart'
 import { waitForSessionReady } from './helpers/store'
 
@@ -91,9 +91,10 @@ test('the same Codex turn keeps writing while the application is closed', async 
     const reopened = chatView(second.page)
     const answer = reopened.getByText('Before restart. Produced while closed.', { exact: true })
     await expect(answer).toBeVisible({ timeout: 30_000 })
-    await expect(chatStopButton(reopened)).toBeVisible()
+    const stop = reopened.getByTitle('Stop (Esc)', { exact: true })
+    await expect(stop).toBeVisible()
     writeFileSync(join(dir, 'finish'), 'finish')
-    await expect(chatStopButton(reopened)).toHaveCount(0)
+    await expect(stop).toHaveCount(0)
     await expect(answer).toHaveCount(1)
     const events = providerEvents(dir)
     expect(events.filter(({ event }) => event === 'turn-start')).toEqual([active])

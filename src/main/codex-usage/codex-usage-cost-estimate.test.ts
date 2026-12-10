@@ -69,6 +69,13 @@ describe('estimateCostUsd', () => {
     )
   })
 
+  it('uses GPT-6.1 Sol cached input rates, including for dated long-context requests', () => {
+    expect(estimateCostUsd('gpt-6.1-sol', shortContext(100_000, 100_000, 0))).toBeCloseTo(0.01)
+    expect(estimateCostUsd('gpt-6.1-sol-2026-10-20', longContext(300_000, 300_000, 0))).toBeCloseTo(
+      0.06
+    )
+  })
+
   it('returns null for an unpriced model', () => {
     expect(estimateCostUsd('gpt-7-unreleased', shortContext(1, 0, 1))).toBeNull()
   })

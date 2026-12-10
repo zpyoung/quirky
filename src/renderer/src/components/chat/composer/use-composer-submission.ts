@@ -47,7 +47,7 @@ export function useComposerSubmission({
   setNotice: (value: string | null) => void
   isComposing: () => boolean
   onSubmit: ComposerSubmit
-  runLocal: (value: string) => boolean
+  runLocal: (value: string) => boolean | Promise<void>
   steerFirst?: () => boolean
   clearTrigger: () => void
 }) {
@@ -59,8 +59,9 @@ export function useComposerSubmission({
         return
       }
       const value = editor.current?.getValue() ?? ''
-      if (runLocal(value)) {
-        return
+      const local = runLocal(value)
+      if (local) {
+        return local === true ? undefined : local
       }
       if (kind === 'steer' && value.trim() === '' && images.length === 0 && steerFirst?.()) {
         return

@@ -1,47 +1,30 @@
-// `agentSession.fork`: a new chat that continues this one, on the harness that made the turn it
-// forks from. When that harness is the chat's live one and copies its conversation, the provider
-// conversation is copied through the same machinery "Resume in New CLI" uses
-// (`copyStructuredChatRecordConversation`), the new chat adopts that copy through the ordinary create
-// path, and its journal opens with a `fork` row ahead of the adopted history. Otherwise the new
-// chat starts on that harness with the journal's history up to the turn copied into its journal, and
-// the first message carries a handoff of it. Additive: a host without it lacks the method, and a
-// client hides Fork when the host does not advertise `agent-session.v1-chat-methods.v1`.
+// The header's whole-chat fork still uses the provider copy. Completed-response forks only read a
+// frozen journal prefix and continue on the response's harness via the existing seeded handoff.
 
 import { randomUUID } from 'node:crypto'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session-account-home'
-import {
-  agentJournalItemKey,
-  parseAgentJournalItemKey
-} from '../../../../shared/agent-session-journal-item-key'
-import {
-  agentJournalLinkageFields,
-  isRootAgentJournalItem
-} from '../../../../shared/agent-session-journal-producer'
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalRenderItem
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSnapshot
 } from '../../../../shared/agent-session-journal-types'
-import type { AgentJournalForkItem } from '../../../../shared/agent-session-journal-v1-items'
 import {
   agentSessionProviderHandleChainHead,
   type StructuredAgentId
 } from '../../../../shared/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../../shared/agent-session-record'
+import { agentSessionSendSubmission } from '../../../../shared/agent-session-wire'
+import { SendBody } from '../../../../shared/rpc-contract/structured-agent-session-message-params'
 import type { AgentSessionFoundingSeed } from '../../agent-session-reservation-admission'
-import type {
-  AgentSessionDormantSegment,
-  AgentSessionPendingHandoff
-} from '../../../../shared/agent-session-segment'
-import {
-  switchItemIdentity,
-  type AgentJournalSwitchItem
-} from '../../../../shared/agent-session-switch-item'
 import {
   AgentSessionForkParams,
+  type AgentSessionCompletedFork,
   type AgentSessionForkResult
 } from '../../../../shared/rpc-contract/structured-agent-session-params'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../../../shared/structured-agent-session-mutation'
 import { createStructuredAgentSessionId } from '../../../../shared/structured-agent-session-create'
-import { createStructuredAgentSessionOperationId } from '../../../../shared/structured-agent-session-mutation'
 import {
   copyStructuredChatRecordConversation,
   deleteStructuredChatRecordConversationCopy
@@ -50,11 +33,11 @@ import type { JournalReplacementItem } from '../../../native-chat/agent-session-
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/structured-agent-session-logger'
+import { forkedConsultItems } from '../../../native-chat/consult/consult-session-lifecycle-hooks'
 import {
-  forkedConsultItems,
-  settledForFork
-} from '../../../native-chat/consult/consult-session-lifecycle-hooks'
-import { segmentOfItem } from '../../../native-chat/harness-switch/segment-attribution'
+  segmentOfItem,
+  type ItemSegment
+} from '../../../native-chat/harness-switch/segment-attribution'
 import { structuredAgentRuntimeMetadata } from '../../structured-agent-runtime-metadata'
 import { defineMethod, type RpcContext } from '../core'
 import { requireStructuredSessionHost, structuredCallerFor } from './structured-agent-session-gate'
@@ -64,8 +47,8 @@ import {
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
-
-export const FORK_ITEM_IDENTITY = { provider: 'quirky', clientMessageId: 'fork' } as const
+import { forkOpeningItem, seededFork } from './structured-agent-session-fork-seed'
+import { frozenForkSource } from './structured-agent-session-fork-source'
 
 /** The harness stretch a fork continues: what the new chat is created with. */
 export type StructuredAgentSessionForkSegment = {
@@ -81,6 +64,7 @@ export type StructuredAgentSessionForkCreateInput = {
   providerSessionId?: string
   segment?: StructuredAgentSessionForkSegment
   openingItems: JournalReplacementItem[]
+  activate?: false
   /** A seeded fork's segments and owed handoff, written with the record so no crash splits them. */
   seed?: AgentSessionFoundingSeed
 }
@@ -100,6 +84,8 @@ export type StructuredAgentSessionForkPorts = {
   ) => Promise<boolean>
   /** The chat's journal as it stands, for attributing the fork point and seeding a copy from it. */
   history: (sessionId: string) => Promise<readonly AgentJournalRenderItem[]>
+  snapshot?: (sessionId: string) => Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'>>
+  askSideQuestion?: (sessionId: string, question: string) => Promise<boolean | undefined>
   /**
    * Creates the chat, its journal opening with `openingItems`. With `providerSessionId` it adopts
    * that copy. Without, it starts empty on `segment`, its record carrying `seed`.
@@ -116,203 +102,65 @@ export type StructuredAgentSessionForkPorts = {
 /** A provider copy a fork made: its conversation id, and the file it was saved to when known. */
 export type StructuredAgentSessionForkCopy = { providerSessionId: string; filePath?: string }
 
-export function forkOpeningItem(
-  record: AgentSessionRecord,
-  fromItemId: string | undefined
-): JournalReplacementItem {
-  const body: AgentJournalForkItem = {
-    kind: 'fork',
-    fromSessionId: record.sessionId,
-    ...(fromItemId ? { fromItemId } : {}),
-    ...(record.conversationName ? { fromTitle: record.conversationName } : {})
-  }
-  return {
-    identity: FORK_ITEM_IDENTITY,
-    body,
-    observedAt: Date.now(),
-    turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-    ownerFence: 0
-  }
-}
-
-/** The rows of the history a seeded fork carries: everything up to the end of the turn `fromItemId`
- *  opens, in journal order. The source's own `fork` rows are left out, so the new chat's journal
- *  opens with the one that names its direct source. The switch rows stay, so each turn keeps the harness that made it, with
- *  `segmentOf` mapping their segment ids to the ones the new chat knows. */
-function seededHistory(
-  items: readonly AgentJournalRenderItem[],
-  fromItemId: string | undefined,
-  segmentOf: (segmentId: string) => string
-): { rows: JournalReplacementItem[]; lastItemId: string | null } {
-  const from = fromItemId ? items.findIndex((item) => item.itemId === fromItemId) : -1
-  let end = from === -1 ? items.length : from + 1
-  const opensTurn = (item: AgentJournalRenderItem): boolean =>
-    isRootAgentJournalItem(item) &&
-    ((item.body.kind === 'message' && item.body.role === 'user') || item.body.kind === 'switch')
-  while (from !== -1 && end < items.length && !opensTurn(items[end]!)) {
-    end += 1
-  }
-  const kept = items
-    .slice(0, end)
-    .filter((item) => isRootAgentJournalItem(item) && item.body.kind !== 'fork')
-  const rows = kept.flatMap((item): JournalReplacementItem[] => {
-    const identity = parseAgentJournalItemKey(item.itemId)
-    return identity
-      ? [
-          {
-            identity,
-            body:
-              item.body.kind === 'switch'
-                ? {
-                    ...item.body,
-                    fromSegmentId: segmentOf(item.body.fromSegmentId),
-                    toSegmentId: segmentOf(item.body.toSegmentId)
-                  }
-                : settledForFork(item.body),
-            observedAt: item.observedAt,
-            ...(item.turnScope ? { turnScope: item.turnScope } : {}),
-            ownerFence: 0,
-            ...agentJournalLinkageFields(item)
-          }
-        ]
-      : []
-  })
-  return { rows, lastItemId: kept.findLast((item) => item.body.kind !== 'switch')?.itemId ?? null }
-}
-
-/** The segments a seeded history names besides the one the new chat runs on, kept as records of
- *  who made those turns and with the account to fork them from. They carry no provider session, so
- *  none of them can be resumed. */
-function carriedSegments(
-  record: AgentSessionRecord,
-  rows: readonly JournalReplacementItem[],
-  sourceSegmentId: string | null
-): AgentSessionDormantSegment[] {
-  const named = new Set(
-    rows.flatMap(({ body }) =>
-      body.kind === 'switch' ? [body.fromSegmentId, body.toSegmentId] : []
-    )
-  )
-  const known: AgentSessionDormantSegment[] = [
-    ...(record.dormantSegments ?? []),
-    ...(record.liveSegmentId
-      ? [
-          {
-            segmentId: record.liveSegmentId,
-            provider: record.provider,
-            providerHandleChain: [],
-            accountHome: record.accountHome,
-            ...(record.options ? { options: record.options } : {}),
-            ...(record.permissionMode ? { permissionMode: record.permissionMode } : {}),
-            endedAtFence: 0,
-            endedAfterItemId: null
-          }
-        ]
-      : [])
-  ]
-  return known
-    .filter(({ segmentId }) => named.has(segmentId) && segmentId !== sourceSegmentId)
-    .map(({ segmentId, provider, accountHome, options, permissionMode }) => ({
-      segmentId,
-      provider,
-      providerHandleChain: [],
-      accountHome,
-      ...(options ? { options } : {}),
-      ...(permissionMode ? { permissionMode } : {}),
-      endedAtFence: 0,
-      endedAfterItemId: null
-    }))
-}
-
-/** The new chat's journal for a fork the harness cannot copy natively: the `fork` row, the history
- *  up to the fork point with its switch rows, and the switch row the first send's handoff is
- *  recorded on. `segmentId` is the source segment that made the fork point. */
-function seededFork(
-  record: AgentSessionRecord,
-  agent: StructuredAgentId,
-  items: readonly AgentJournalRenderItem[],
-  fromItemId: string | undefined,
-  segmentId: string | null
-): {
-  openingItems: JournalReplacementItem[]
-  pendingHandoff?: AgentSessionPendingHandoff
-  liveSegmentId: string
-  dormantSegments: AgentSessionDormantSegment[]
-} {
-  const sourceSegmentId = segmentId ?? record.liveSegmentId ?? null
-  const liveSegmentId = `seg_${randomUUID()}`
-  const history = seededHistory(items, fromItemId, (id) =>
-    id === sourceSegmentId ? liveSegmentId : id
-  )
-  const taken = new Set(history.rows.map((row) => agentJournalItemKey(row.identity)))
-  let ordinal = 1
-  while (taken.has(agentJournalItemKey(switchItemIdentity(ordinal)))) {
-    ordinal += 1
-  }
-  const identity = switchItemIdentity(ordinal)
-  const body: AgentJournalSwitchItem = {
-    kind: 'switch',
-    fromAgent: agent,
-    toAgent: agent,
-    fromSegmentId: liveSegmentId,
-    toSegmentId: liveSegmentId,
-    resumed: false,
-    permission: null,
-    handoff: history.lastItemId
-      ? { state: 'pending' }
-      : { state: 'fresh-fallback', reason: 'not-resumable' },
-    origin: 'fork'
-  }
-  return {
-    openingItems: [
-      forkOpeningItem(record, fromItemId),
-      ...history.rows,
-      {
-        identity,
-        body,
-        observedAt: Date.now(),
-        turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-        ownerFence: 0
-      }
-    ],
-    ...(history.lastItemId
-      ? {
-          pendingHandoff: {
-            switchItemId: agentJournalItemKey(identity),
-            kind: 'full' as const,
-            sinceItemId: null,
-            untilItemId: history.lastItemId,
-            carriedPrompts: [],
-            planDraft: null
-          }
-        }
-      : {}),
-    liveSegmentId,
-    dormantSegments: carriedSegments(record, history.rows, sourceSegmentId)
-  }
-}
-
-/** The new chat continues on the harness that made `fromItemId`: a native copy when that harness is
- *  the chat's live one and copies its conversation (whole: `fromItemId` is recorded on the `fork`
- *  row, since no agent's copy can stop at an item), else a fresh chat seeded from the journal up to
- *  that turn. */
+/** Whole-chat and legacy clients keep their existing path; exact forks never copy a moving provider tip. */
 export async function forkStructuredAgentSession(
   ports: StructuredAgentSessionForkPorts,
-  params: { sessionId: string; fromItemId?: string; title?: string }
+  params: {
+    sessionId: string
+    fromItemId?: string
+    title?: string
+    completed?: AgentSessionCompletedFork
+    expectedRuntimeFence?: number | null
+  }
 ): Promise<AgentSessionForkResult> {
-  const record = ports.record(params.sessionId)
+  let record = ports.record(params.sessionId)
   if (!record) {
     return { ok: false, reason: 'failed' }
   }
-  let newSessionId = ports.newSessionId(record, record.provider)
+  let newSessionId: string | undefined
+  let forkAgent: StructuredAgentId | undefined
+  const { completed } = params
+  const sideQuestion = completed?.sideQuestion?.trim()
   let copied: StructuredAgentSessionForkCopy | null = null
   try {
-    if (await ports.isWorking(params.sessionId)) {
-      return { ok: false, reason: 'busy' }
+    let items: readonly AgentJournalRenderItem[]
+    let fromItemId = params.fromItemId
+    let origin: ItemSegment | null = null
+    if (completed) {
+      if (!ports.snapshot || (sideQuestion && !ports.askSideQuestion)) {
+        return { ok: false, reason: 'unsupported' }
+      }
+      if (
+        params.expectedRuntimeFence !== undefined &&
+        params.expectedRuntimeFence !== record.lease.runtimeFence
+      ) {
+        return { ok: false, reason: 'busy' }
+      }
+      const frozen = await frozenForkSource(
+        { record: ports.record, isWorking: ports.isWorking, snapshot: ports.snapshot },
+        record,
+        completed.throughItemId
+      )
+      if ('reason' in frozen) {
+        return { ok: false, reason: frozen.reason }
+      }
+      record = frozen.record
+      items = frozen.items
+      fromItemId = frozen.throughItemId
+      origin = frozen.origin
+    } else {
+      if (await ports.isWorking(params.sessionId)) {
+        return { ok: false, reason: 'busy' }
+      }
+      items = await ports.history(params.sessionId)
+      origin = fromItemId ? segmentOfItem(items, record, fromItemId) : null
     }
-    const items = await ports.history(params.sessionId)
-    const origin = params.fromItemId ? segmentOfItem(items, record, params.fromItemId) : null
-    if (origin?.live !== false && ports.canCopy(record)) {
+    // A provider started from a handoff does not own the journal prefix it inherited.
+    const hasSeededHistory = items.some(
+      ({ body }) => body.kind === 'switch' && body.origin === 'fork'
+    )
+    if (!completed && !hasSeededHistory && origin?.live !== false && ports.canCopy(record)) {
+      newSessionId = ports.newSessionId(record, record.provider)
       copied = await ports.copy(record)
       await ports.create({
         sessionId: newSessionId,
@@ -329,19 +177,22 @@ export async function forkStructuredAgentSession(
       if (!source) {
         return { ok: false, reason: 'failed' }
       }
-      newSessionId = ports.newSessionId(record, source.provider)
+      forkAgent = source.provider
+      newSessionId = ports.newSessionId(record, forkAgent)
       const seeded = seededFork(
         record,
         source.provider,
         items,
-        params.fromItemId,
-        origin?.segmentId ?? null
+        fromItemId,
+        origin?.segmentId ?? null,
+        completed ? newSessionId : undefined
       )
       const { openingItems, liveSegmentId, dormantSegments, pendingHandoff } = seeded
       const { accountHome } = source
       await ports.create({
         sessionId: newSessionId,
         record,
+        ...(completed ? { activate: false } : {}),
         segment: {
           agent: source.provider,
           accountHome,
@@ -365,18 +216,37 @@ export async function forkStructuredAgentSession(
       error
     })
     // A refusal after the durable create (its tab unconfirmed) leaves a usable chat: that is the answer.
-    if (ports.exists(newSessionId)) {
-      return { ok: true, sessionId: newSessionId }
+    if (!newSessionId || !ports.exists(newSessionId)) {
+      if (copied) {
+        await discardUnadoptedCopy(ports, record, copied)
+      }
+      return { ok: false, reason: 'failed' }
     }
-    if (copied) {
-      await discardUnadoptedCopy(ports, record, copied)
-    }
+  }
+  if (newSessionId === undefined) {
     return { ok: false, reason: 'failed' }
   }
   if (params.title) {
     await ports.rename(newSessionId, params.title).catch(() => undefined)
   }
-  return { ok: true, sessionId: newSessionId }
+  let questionAccepted: boolean | undefined
+  if (sideQuestion && ports.askSideQuestion) {
+    try {
+      questionAccepted = await ports.askSideQuestion(newSessionId, sideQuestion)
+    } catch (error) {
+      ports.warn('sending a side question could not be confirmed', {
+        scope: 'agent-session-side-chat',
+        sessionId: newSessionId,
+        error
+      })
+    }
+  }
+  return {
+    ok: true,
+    sessionId: newSessionId,
+    ...(forkAgent && completed ? { agent: forkAgent } : {}),
+    ...(questionAccepted === undefined ? {} : { questionAccepted })
+  }
 }
 
 /** Deletes a copy the failed fork made, so it does not linger in the agent's history. Never throws:
@@ -440,6 +310,61 @@ function hostPorts(
         ...(copy.filePath ? { filePath: copy.filePath } : {})
       }),
     history: async (sessionId) => (await host.journalSnapshot(sessionId)).items,
+    snapshot: host.journalSnapshot,
+    askSideQuestion: async (sessionId, question) => {
+      const record = store.getRecord(sessionId)
+      if (!record) {
+        return false
+      }
+      const parsed = SendBody.safeParse({
+        kind: 'message',
+        role: 'user',
+        blocks: [
+          {
+            type: 'text',
+            text: question.startsWith('/') ? `Side question:\n${question}` : question
+          }
+        ]
+      })
+      if (!parsed.success) {
+        return false
+      }
+      const fields = { body: parsed.data }
+      const result = await host.send(structuredCallerFor(ctx), {
+        envelope: {
+          sessionId,
+          clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+          expectedRuntimeFence: record.lease.runtimeFence,
+          payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+            method: 'agentSession.send',
+            sessionId,
+            fields
+          })
+        },
+        ...fields,
+        userSend: true
+      })
+      if (!result.ok) {
+        return false
+      }
+      let submission = agentSessionSendSubmission(result.value)
+      if (submission?.dispatchState === 'pending') {
+        const settled = await host.waitForSendSettlement(sessionId, result.value.clientMessageId, {
+          until: 'answered',
+          budgetMs: 12_000,
+          ...(ctx.signal ? { signal: ctx.signal } : {})
+        })
+        submission = agentSessionSendSubmission(settled?.value)
+      }
+      switch (submission?.dispatchState) {
+        case 'accepted':
+          return true
+        case 'rejected':
+          return false
+        default:
+          return undefined
+      }
+    },
     create: async (input) => {
       const { record } = input
       const agent = input.segment?.agent ?? record.provider
@@ -493,7 +418,7 @@ function hostPorts(
           openingItems: input.openingItems,
           ...(input.seed ? { foundingSeed: input.seed } : {})
         },
-        activate: true
+        activate: input.activate !== false
       })
       if (!result.ok) {
         throw new Error(result.refusal.message)
@@ -519,6 +444,12 @@ export const STRUCTURED_AGENT_SESSION_FORK_METHODS = [
       return forkStructuredAgentSession(hostPorts(host, ctx), {
         sessionId,
         ...(params.fromItemId ? { fromItemId: params.fromItemId } : {}),
+        ...(params.completed
+          ? {
+              completed: params.completed,
+              expectedRuntimeFence: params.envelope.expectedRuntimeFence
+            }
+          : {}),
         ...(params.title ? { title: params.title } : {})
       })
     }

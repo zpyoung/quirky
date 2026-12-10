@@ -3,7 +3,13 @@ import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/s
 import { EditorView, placeholder as placeholderExtension } from '@codemirror/view'
 import { composerKeymap, wrapSelection } from './keymap'
 import { markdownStyling } from './markdown'
-import { pillTransaction, pillsExtension, reparsePills } from './pills'
+import {
+  leadingSkillPicked,
+  pillTransaction,
+  pillsExtension,
+  reparsePills,
+  sideChatPill
+} from './pills'
 import { composerTheme } from './theme'
 import { transferHandlers } from './transfer'
 import { detectTrigger } from './triggers'
@@ -28,6 +34,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     latest.current = props
     const editable = useRef(new Compartment())
     const placeholder = useRef(new Compartment())
+    const sideChat = useRef(new Compartment())
 
     useEffect(() => {
       const read = () => latest.current
@@ -35,6 +42,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         doc: latest.current.initialValue,
         extensions: [
           pillsExtension,
+          sideChat.current.of(sideChatPill.of(latest.current.sideChatPill === true)),
           markdownStyling,
           composerTheme,
           composerKeymap(read),
@@ -76,6 +84,12 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         ]
       })
     }, [props.disabled, props.placeholder])
+
+    useEffect(() => {
+      view.current?.dispatch({
+        effects: sideChat.current.reconfigure(sideChatPill.of(props.sideChatPill === true))
+      })
+    }, [props.sideChatPill])
 
     useImperativeHandle(ref, () => ({
       focus: () => view.current?.focus(),
@@ -143,6 +157,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         })
       },
       getValue: () => view.current?.state.doc.toString() ?? '',
+      leadingSkillPicked: () => (view.current ? leadingSkillPicked(view.current.state) : false),
       selection: () => {
         const main = view.current?.state.selection.main
         return { from: main?.from ?? 0, to: main?.to ?? 0 }

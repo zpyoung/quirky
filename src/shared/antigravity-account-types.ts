@@ -1,9 +1,18 @@
+import type { ProviderRateLimits, RateLimitBucket } from './rate-limit-types'
+
+export type AntigravitySavedUsage = {
+  buckets: RateLimitBucket[]
+  updatedAt: number
+}
+
 export type AntigravityAccountSummary = {
   id: string
   email: string | null
   subject: string | null
   authMethod: string
   createdAt: number
+  displayName?: string
+  usage?: AntigravitySavedUsage
   updatedAt: number
 }
 
@@ -17,6 +26,17 @@ export type AntigravityAccountState = {
     identityKnown: boolean
   } | null
   selectedAccountId: string | null
+  terminalAccountSettings?: true
+  terminalAutoSwitch?: boolean
+}
+
+export type AntigravityAccountEdit =
+  | { kind: 'rename'; displayName: string }
+  | { kind: 'move'; direction: 'up' | 'down' }
+
+export type AntigravityAccountUsageRefresh = {
+  state: AntigravityAccountState
+  limits: ProviderRateLimits
 }
 
 export const ANTIGRAVITY_CHAT_SIGN_IN_PHASES = [

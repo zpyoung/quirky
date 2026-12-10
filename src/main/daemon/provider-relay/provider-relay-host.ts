@@ -412,13 +412,20 @@ export class ProviderRelayHost {
         return
       }
       const entries = await opendir(directory)
+      const protectedOwners = new Set<number>()
       for await (const entry of entries) {
         if (!entry.isFile()) {
           continue
         }
         const pid = Number(RELAY_SPOOL_NAME.exec(entry.name)?.[1])
-        if (pid <= 0x7fffffff && pid !== process.pid && inspectProcessSignal(pid) === 'missing') {
+        if (!(pid <= 0x7fffffff) || pid === process.pid || protectedOwners.has(pid)) {
+          continue
+        }
+        // Cache only owners we won't touch; a reused PID can create new spools during this sweep.
+        if (inspectProcessSignal(pid) === 'missing') {
           await unlink(join(directory, entry.name)).catch(() => {})
+        } else {
+          protectedOwners.add(pid)
         }
       }
     } catch {
