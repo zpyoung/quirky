@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   showSaveDialog: vi.fn(),
   stat: vi.fn(),
   open: vi.fn(),
-  rename: vi.fn(),
+  link: vi.fn(),
   rm: vi.fn()
 }))
 vi.mock('electron', () => ({
@@ -75,7 +75,7 @@ beforeEach(() => {
   mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: destination })
   mocks.stat.mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
   mocks.open.mockImplementation(async () => makeHandle())
-  mocks.rename.mockResolvedValue(undefined)
+  mocks.link.mockResolvedValue(undefined)
   mocks.rm.mockResolvedValue(undefined)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Download handlers never access the store; unrelated handlers are not registered.
   const store = {} as Store
@@ -327,16 +327,17 @@ describe('chunked download renderer ownership', () => {
     expect(handle.close).toHaveBeenCalledOnce()
   })
 
-  it('keeps ownership cleanup when promotion fails or handle close rejects', async () => {
+  it.each(['promotion failed', 'close failed'])('releases ownership after %s', async (failure) => {
     const sender = makeSender(),
       handle = makeHandle()
-    handle.close.mockRejectedValueOnce(new Error('close failed'))
+    if (failure === 'close failed') {
+      handle.close.mockRejectedValueOnce(new Error(failure))
+    } else {
+      mocks.link.mockRejectedValueOnce(new Error(failure))
+    }
     mocks.open.mockResolvedValueOnce(handle)
-    mocks.rename.mockRejectedValueOnce(new Error('promotion failed'))
     const transferId = await start(sender)
-    await expect(invoke('finishDownloadedFile', sender, { transferId })).rejects.toThrow(
-      'promotion failed'
-    )
+    await expect(invoke('finishDownloadedFile', sender, { transferId })).rejects.toThrow(failure)
     expectNoListeners(sender)
     expect(mocks.rm).toHaveBeenCalledOnce()
     expect(handle.close).toHaveBeenCalledOnce()

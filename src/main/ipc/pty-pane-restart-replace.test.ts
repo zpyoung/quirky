@@ -253,6 +253,18 @@ describe('pty:spawn replacing a pane owner', () => {
     expect(store.setWorkspaceSession).not.toHaveBeenCalled()
   })
 
+  it('keeps the running PTY when its saved pane binding has lost its tab', async () => {
+    const { shutdown, store, runtime } = installRestartHarness()
+    delete store.getWorkspaceSession().tabsByWorktree[worktreeId]
+    registerWithFakes(mainWindow, runtime, store)
+
+    await expect(
+      handlers.get('pty:spawn')!(null, restartSpawnArgs({ replacesPtyId: 'pty-old' }))
+    ).rejects.toThrow('terminal_pane_owner_changed')
+    expect(shutdown).not.toHaveBeenCalled()
+    expect(exitPayloads('pty-old')).toEqual([])
+  })
+
   it('reaps the replacement when a successor binds the pane during its spawn', async () => {
     const { provider, providerSpawn, store, runtime, leafBinding } = installRestartHarness()
     providerSpawn.mockImplementationOnce(async () => {

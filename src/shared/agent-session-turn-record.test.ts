@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AGENT_SESSION_JOURNAL_SCHEMA_VERSION,
   journalRowSchemaVersion,
   type AgentJournalTurnLifecycle
 } from './agent-session-journal-types'
@@ -203,8 +202,7 @@ describe('legacyAgentJournalTurnStatusBody', () => {
 })
 
 describe('journalRowSchemaVersion', () => {
-  it('stamps only rows that carry a turn item with the current version', () => {
-    expect(AGENT_SESSION_JOURNAL_SCHEMA_VERSION).toBe(3)
+  it('stamps turn items at v3 and keeps other transcript rows at v2', () => {
     expect(journalRowSchemaVersion([agentJournalTurnBody(turn)])).toBe(3)
     expect(journalRowSchemaVersion([{ kind: 'message' }, { kind: 'status' }])).toBe(2)
     expect(journalRowSchemaVersion([])).toBe(2)

@@ -2,6 +2,7 @@ import { toSshExecutionHostId } from '../../../../shared/execution-host'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import type { Store } from '../../../persistence'
 import type { PersistPtyBindingArgs } from '../../../persistence/loading-store/pty-binding-persistence'
+import { replacedPaneBindingState } from '../../../persistence/loading-store/replaced-pane-binding'
 import type { QuirkyRuntimeService } from '../../../runtime/quirky-runtime'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
 import { resolveStablePaneOwner } from './stable-owner'
@@ -30,20 +31,28 @@ export async function stopReplacedPaneOwner(
   if (owner && owner.ptyId !== args.replacesPtyId) {
     throw new Error('terminal_pane_owner_changed')
   }
-  await deps.stopReplacedPty(args.replacesPtyId)
-  const pane = args.paneKey ? parsePaneKey(args.paneKey) : null
-  return {
-    ptyId: args.replacesPtyId,
-    pane:
-      pane && args.worktreeId
-        ? {
-            worktreeId: args.worktreeId,
-            tabId: pane.tabId,
-            leafId: pane.leafId,
-            hostId: args.connectionId ? toSshExecutionHostId(args.connectionId) : undefined
-          }
-        : null
+  const parsed = args.paneKey ? parsePaneKey(args.paneKey) : null
+  const pane =
+    parsed && args.worktreeId
+      ? {
+          worktreeId: args.worktreeId,
+          tabId: parsed.tabId,
+          leafId: parsed.leafId,
+          hostId: args.connectionId ? toSshExecutionHostId(args.connectionId) : undefined
+        }
+      : null
+  // A live owner can outlast its saved tab; don't stop it when durable binding would refuse.
+  if (pane && !owner?.hasPersistedBinding) {
+    const saved = deps.store?.getWorkspaceSession?.(pane.hostId)
+    if (
+      saved &&
+      replacedPaneBindingState(saved, { ...pane, ptyId: args.replacesPtyId }) === 'taken'
+    ) {
+      throw new Error('terminal_pane_owner_changed')
+    }
   }
+  await deps.stopReplacedPty(args.replacesPtyId)
+  return { ptyId: args.replacesPtyId, pane }
 }
 
 /**

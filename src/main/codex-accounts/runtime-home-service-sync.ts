@@ -141,7 +141,7 @@ export abstract class CodexRuntimeHomeSync extends CodexRuntimeHomeAuthProvenanc
 
   protected safeRecoverInterruptedRuntimeAuthOperation(): void {
     try {
-      recoverInterruptedGuardedFileOperation(this.getRuntimeAuthPath())
+      recoverInterruptedGuardedFileOperation(this.getRuntimeAuthPath(), { credential: true })
     } catch (error) {
       console.warn('[codex-runtime-home] Failed to recover interrupted auth update:', error)
     }

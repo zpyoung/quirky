@@ -5,6 +5,7 @@
 
 import type Database from '../../sqlite/sync-database'
 import type { QueuedMessageHoldReason } from './queued-message-table'
+import { queueColumn, QUEUE_ROWS_FOR_SESSION, updateQueueFields } from './journal-queue-storage'
 
 /** Hold waiting drafts from auto-sending. The hold retires with the row: consume
  *  and withdraw clear it in their own UPDATE. Returns how many rows it newly reached. */
@@ -17,9 +18,9 @@ export function holdQueuedMessages(
   }
 ): number {
   const update = db.prepare(
-    `UPDATE queued_messages SET hold_reason = ?
-     WHERE session_id = ? AND message_id = ? AND state = 'waiting'
-       AND (hold_reason IS NULL OR hold_reason <> ?)`
+    `${updateQueueFields(['hold_reason'])}
+     WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${queueColumn('message_id')} = ?
+       AND ${queueColumn('state')} = 'waiting' AND ${queueColumn('hold_reason')} IS NOT ?`
   )
   let held = 0
   for (const messageId of input.messageIds) {

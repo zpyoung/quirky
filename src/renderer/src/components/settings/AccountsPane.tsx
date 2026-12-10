@@ -4,6 +4,9 @@ import type {
   CodexRateLimitAccountsState
 } from '../../../../shared/managed-account-types'
 import type { CodexConfigSyncStatus } from '../../../../shared/codex-config-sync-types'
+import type { RateLimitState } from '../../../../shared/rate-limit-types'
+import { ACCOUNT_PRESENTATION_RUNTIME_CAPABILITY } from '../../../../shared/account-runtime-capabilities'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import { toast } from 'sonner'
 import { useAppStore } from '../../store'
 import { translate } from '@/i18n/i18n'
@@ -88,6 +91,7 @@ export function AccountsPane({
 }: AccountsPaneProps): React.JSX.Element {
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
   const codexRateLimits = useAppStore((s) => s.rateLimits.codex)
+  const localAccountUsage = useAppStore((s) => s.rateLimits)
   const codexRateLimitTarget = useAppStore((s) => s.rateLimits.codexTarget)
   const miniMaxRateLimits = useAppStore((s) => s.rateLimits.minimax)
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
@@ -112,6 +116,15 @@ export function AccountsPane({
   // Why: a select/remove can outlive a host change; its result
   // belongs to the owner it was sent to, not the one now shown.
   const accountOwnerKey = getProviderAccountsOwnerKey(accountOwner)
+  const presentationCapability = useStructuredAgentSessionHostCapabilityState(
+    isRemoteAccountScope ? accountOwner : null,
+    ACCOUNT_PRESENTATION_RUNTIME_CAPABILITY
+  )
+  const canEditPresentation = !isRemoteAccountScope || presentationCapability === 'supported'
+  const [remoteUsage, setRemoteUsage] = useState<{
+    environmentId: string
+    rateLimits: RateLimitState
+  } | null>(null)
   const currentAccountOwnerKeyRef = useRef(accountOwnerKey)
   useEffect(() => {
     currentAccountOwnerKeyRef.current = accountOwnerKey
@@ -254,6 +267,9 @@ export function AccountsPane({
     // path resolves once and the close() is a no-op.
     const watcher = watchProviderAccounts(owner, {
       onSnapshot: (snapshot) => {
+        if (scopeEnvironmentId && snapshot.rateLimits) {
+          setRemoteUsage({ environmentId: scopeEnvironmentId, rateLimits: snapshot.rateLimits })
+        }
         // Why: a failed provider's half is a substituted empty roster, not
         // authoritative data; keep prior state and leave the loaded gate shut.
         if (!snapshot.failedProviders?.includes('codex')) {
@@ -276,6 +292,14 @@ export function AccountsPane({
     })
     return () => {
       watcher.close()
+    }
+  }, [scopeEnvironmentId])
+
+  useEffect(() => {
+    if (!scopeEnvironmentId) {
+      const app = useAppStore.getState()
+      void app.fetchInactiveClaudeAccountUsage()
+      void app.fetchInactiveCodexAccountUsage()
     }
   }, [scopeEnvironmentId])
 
@@ -306,6 +330,12 @@ export function AccountsPane({
   const model: AccountsPaneSectionModel = {
     settings,
     accountOwner,
+    canEditPresentation,
+    accountUsage: isRemoteAccountScope
+      ? remoteUsage?.environmentId === scopeEnvironmentId
+        ? remoteUsage.rateLimits
+        : null
+      : localAccountUsage,
     updateSettings,
     searchQuery,
     recordFeatureInteraction,

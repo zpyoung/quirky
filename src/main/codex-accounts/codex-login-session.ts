@@ -6,6 +6,11 @@ import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../shared/codex-auth-errors'
 import { resolveCodexCommand } from '../codex-cli/command'
 import { parseCodexLoginAuthUrl } from './codex-login-auth-url'
 import { loginAuthChanged, readLoginAuthSnapshot } from './codex-login-auth-snapshot'
+import {
+  CODEX_DEVICE_AUTH_TIMEOUT_MS,
+  parseCodexDeviceAuthPrompt
+} from './codex-device-auth-prompt'
+import type { HostAccountSignInChannel } from '../../shared/host-account-sign-in'
 
 // Why: matches Claude's window. Signing in through a copied link — a second
 // browser, a password manager, an incognito window — routinely outlasts two
@@ -50,6 +55,7 @@ type CodexLoginSessionDependencies = {
   setCancel: (cancel: () => boolean) => void
   /** The browser link codex printed, published as soon as it is complete. */
   onAuthUrl: (url: string) => void
+  deviceAuth?: Pick<HostAccountSignInChannel, 'onPrompt'>
 }
 
 type LoginCancellation = {
@@ -97,7 +103,8 @@ async function runCodexLoginProcess(
   }
 
   await new Promise<void>((resolvePromise, rejectPromise) => {
-    const spawnConfig = createHostLoginSpawn(managedHomePath)
+    const deviceAuth = dependencies.deviceAuth
+    const spawnConfig = createHostLoginSpawn(managedHomePath, deviceAuth !== undefined)
     const child = dependencies.spawn({
       command: spawnConfig.command,
       args: spawnConfig.args,
@@ -125,6 +132,14 @@ async function runCodexLoginProcess(
         return
       }
       stdoutText = `${stdoutText}${chunk.toString()}`.slice(-MAX_LOGIN_OUTPUT_CHARS)
+      if (deviceAuth) {
+        const prompt = parseCodexDeviceAuthPrompt(stdoutText)
+        if (prompt) {
+          publishedAuthUrl = true
+          deviceAuth.onPrompt(prompt)
+        }
+        return
+      }
       const authUrl = parseCodexLoginAuthUrl(stdoutText)
       if (authUrl) {
         publishedAuthUrl = true
@@ -184,10 +199,13 @@ async function runCodexLoginProcess(
     })
 
     const timeoutError = new Error('Codex sign-in took too long to finish. Please try again.')
-    timeout = setTimeout(() => {
-      dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
-      settle(() => rejectPromise(timeoutError))
-    }, LOGIN_TIMEOUT_MS)
+    timeout = setTimeout(
+      () => {
+        dependencies.killProcessTree(child, spawnConfig.interactiveLogin)
+        settle(() => rejectPromise(timeoutError))
+      },
+      deviceAuth ? CODEX_DEVICE_AUTH_TIMEOUT_MS : LOGIN_TIMEOUT_MS
+    )
 
     // Why: on Windows the codex login CLI can linger after writing auth.json,
     // and its open handles on the managed home (log/codex-login.log) make the
@@ -258,7 +276,10 @@ async function runCodexLoginProcess(
   })
 }
 
-function createHostLoginSpawn(managedHomePath: string): {
+function createHostLoginSpawn(
+  managedHomePath: string,
+  deviceAuth: boolean
+): {
   command: string
   args: string[]
   env: NodeJS.ProcessEnv
@@ -274,7 +295,7 @@ function createHostLoginSpawn(managedHomePath: string): {
       : null
   const { spawnCmd, spawnArgs } = interactiveLogin
     ? { spawnCmd: interactiveLogin.command, spawnArgs: interactiveLogin.args }
-    : { spawnCmd: codexCommand, spawnArgs: ['login'] }
+    : { spawnCmd: codexCommand, spawnArgs: deviceAuth ? ['login', '--device-auth'] : ['login'] }
   return {
     command: spawnCmd,
     args: spawnArgs,
