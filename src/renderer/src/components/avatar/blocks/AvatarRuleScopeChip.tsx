@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { selectListedWorkstreams } from '@/fork-workstreams/workstream-selectors'
+import { selectListedWorkstreams } from '@/fork-workstreams/one-off-run-selectors'
 import type { AvatarRule, RuleScope } from '../../../../../shared/avatar/avatar-types'
 
 const SPECIFICITY: Record<RuleScope['kind'], number> = {

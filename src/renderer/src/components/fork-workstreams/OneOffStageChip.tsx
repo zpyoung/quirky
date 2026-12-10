@@ -3,9 +3,9 @@ import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   selectActiveOneOffByWorkspace,
-  selectCurrentPipelineStage,
   selectOneOffWaitingDecisionCount
-} from '@/fork-workstreams/workstream-selectors'
+} from '@/fork-workstreams/one-off-run-selectors'
+import { selectCurrentPipelineStage } from '@/fork-workstreams/workstream-selectors'
 import { selectStageStuckSummary } from '@/fork-workstreams/workstreams-slice'
 import { translate } from '@/i18n/i18n'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'

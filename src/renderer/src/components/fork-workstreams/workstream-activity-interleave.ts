@@ -4,7 +4,7 @@ import type {
   ActivityEntry,
   Workstream
 } from '../../../../shared/fork-workstreams/workstream-types'
-import { selectListedWorkstreams } from '../../fork-workstreams/workstream-selectors'
+import { selectListedWorkstreams } from '../../fork-workstreams/one-off-run-selectors'
 import type { ChatBlock, ChatTurn } from '../chat/chat-turns'
 
 /** The workstream whose orchestrator is this chat session, or null for any other session. */

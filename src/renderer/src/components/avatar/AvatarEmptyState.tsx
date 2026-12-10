@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { selectListedWorkstreams } from '@/fork-workstreams/workstream-selectors'
+import { selectListedWorkstreams } from '@/fork-workstreams/one-off-run-selectors'
 
 function projectsText(count: number): string {
   return count === 1
