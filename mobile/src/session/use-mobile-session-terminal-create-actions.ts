@@ -36,7 +36,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     setTerminals,
     terminalsRef,
     setSessionTabs,
-    defaultTerminalHandlesToLiveInput,
     setActiveHandle,
     activeSessionTabId,
     setActiveSessionTabId,
@@ -215,7 +214,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
       }
       if (typeof created.terminal === 'string') {
         const createdHandle = created.terminal
-        defaultTerminalHandlesToLiveInput([createdHandle])
         // Why: snapshots lag the create RPC; without this marker applySessionTabs reverts the active handle, blanking the new pane.
         pendingSelectionRef.current = { kind: 'terminal', handle: createdHandle, tabId: created.id }
         activeHandleRef.current = createdHandle

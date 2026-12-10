@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { NeedsYouAnswerControls } from './NeedsYouAnswerControls'
 import { NeedsYouButton } from './NeedsYouButton'
 import { describeOutcome } from './NeedsYouRow'
@@ -32,6 +33,7 @@ export function NeedsYouFloorDetail({
   onOpenSource: (target: NeedsYouSourceTarget) => void
   onAnswerFocusChange?: (focused: boolean) => void
 }) {
+  useMobileColorScheme()
   const { item } = row
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<ReturnType<typeof describeOutcome> | null>(null)

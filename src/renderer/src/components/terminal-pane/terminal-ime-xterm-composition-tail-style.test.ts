@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { Terminal } from '@xterm/xterm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { contrastRatio, parseCssRgbColor } from '@/lib/terminal-title-contrast'
+import { contrastRatio, parseCssRgbColor } from '../../../../shared/terminal-title-contrast'
 import { createTerminalIosHangulPreeditRenderer } from './terminal-ios-hangul-preedit-overlay'
 
 const THEME = { background: '#112233', foreground: '#aabbcc' }

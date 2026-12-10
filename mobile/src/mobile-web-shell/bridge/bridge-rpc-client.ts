@@ -14,7 +14,6 @@ import { createBridgeInitHandshake, createPageReadyFrame } from './bridge-client
 import {
   BridgeClientCapExceededError,
   BridgeClientClosedError,
-  BridgeClientNotNativeVerbError,
   BridgeClientNotReadyError,
   BridgeRequestOversizedError,
   BridgeSendFailedError,
@@ -28,7 +27,8 @@ import { createPageBackConsumers, type PageBackConsumer } from './page-back-cons
 import { BridgeClientRequests } from './bridge-client-requests'
 import { readBridgeRequestFrameOptions, readBridgeRpcEnvelope } from './bridge-client-rpc-envelope'
 import { BridgeClientSubscriptions } from './bridge-client-subscriptions'
-import { isBridgeNativeMethod, type BridgeNativeVerb } from './bridge-native-verbs'
+import type { BridgeNativeVerb } from './bridge-native-verbs'
+import { callBridgeNativeVerb } from './bridge-native-verb-call'
 import { BRIDGE_ROUTE_PARAM_CLEAR, type BridgeClearableRouteParam } from './bridge-route-update'
 import {
   BRIDGE_PROTOCOL_VERSION,
@@ -82,6 +82,7 @@ export type BridgeRpcClient = RpcClient & {
   onSafeAreaInsetsUpdate: (listener: (insets: BridgeSafeAreaInsets) => void) => () => void
   /** Fires when an `init` moved the keyboard height; the value itself is on `getShellSession`. */
   onKeyboardInsetUpdate: (listener: (height: number) => void) => () => void
+  onColorSchemeUpdate: (listener: (scheme: BridgeShellSession['colorScheme']) => void) => () => void
   getShellSession: () => BridgeShellSession | null
   /**
    * Asks the shell to open a screen this page does not render. False when the shell granted no
@@ -115,6 +116,8 @@ export type BridgeRpcClient = RpcClient & {
    * shell sees a document commit and a page say `ready`, and neither of those is a painted tree.
    */
   notifyPagePainted: () => void
+  // Older shells refuse the frame with a diagnostic only; they reopen the host route after a fold.
+  notifyPageLocation: (href: string) => void
   /**
    * Claims the device Back key for this document until the dispose is called.
    *
@@ -370,7 +373,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   function subscribe(
     method: string,
     params: unknown,
-    onData: (result: unknown) => void,
+    onData: Parameters<RpcClient['subscribe']>[2],
     subscribeOptions?: Parameters<RpcClient['subscribe']>[3]
   ): () => void {
     requireSession()
@@ -447,34 +450,19 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyNavigate: notifications.notifyNavigate,
     notifyNavigateBack: notifications.notifyNavigateBack,
     notifyExternalLink: notifications.notifyExternalLink,
-    callNativeVerb: (verb, params) => {
-      // Typed to the table, and checked anyway: the type is the fence for every caller the
-      // compiler can see, and this is the one for a caller that reached the member through a
-      // widened one. Without it the member is a raw port the inventory cannot count, because a
-      // bare-identifier call is not a shape its scan looks for.
-      if (!isBridgeNativeMethod(verb)) {
-        return Promise.reject(new BridgeClientNotNativeVerbError(verb))
-      }
-      return sendRequest(verb, params).then((reply) => {
-        // A refusal crosses as an `error` frame and rejects above, and nothing forwards a native
-        // method, so no host `RpcFailure` can arrive on one. Narrowed here rather than at every
-        // caller, which is what lets this member promise a success or a rejection and nothing else.
-        if (!reply.ok) {
-          throw new Error(reply.error.message)
-        }
-        return reply
-      })
-    },
+    callNativeVerb: (verb, params) => callBridgeNativeVerb(sendRequest, verb, params),
     notifyStorageWrite: notifications.notifyStorageWrite,
     notifyHaptics: notifications.notifyHaptics,
     notifyPageFault: notifications.notifyPageFault,
     notifyPagePainted: notifications.notifyPagePainted,
+    notifyPageLocation: notifications.notifyPageLocation,
     claimBack: back.claim,
     close,
     onReady: shellSession.onReady,
     onRouteUpdate: shellSession.onRouteUpdate,
     onSafeAreaInsetsUpdate: shellSession.onSafeAreaInsetsUpdate,
     onKeyboardInsetUpdate: shellSession.onKeyboardInsetUpdate,
+    onColorSchemeUpdate: shellSession.onColorSchemeUpdate,
     getShellSession: shellSession.current,
     clearRouteParam: (param, value) =>
       posted({

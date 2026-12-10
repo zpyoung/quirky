@@ -314,8 +314,14 @@ describe('the bundled native document', () => {
     // 50: `laid-out-cell-box` reads the cell box xterm laid out, for web-ready and each render;
     // `terminal-grid-fit` is the one fit of that box and `terminal-cell-box` its one comparison,
     // both shared with the app. 52: `cell-metrics` and `selection-mode` split out to break cycles.
-    // 53: `file-link-location` validates line numbers with the leaf `positive-safe-integer`.
-    expect(inputs).toHaveLength(53)
+    // 53: the bottom row backdrop extends a uniform row into the fractional gap.
+    // 55: OSC 52 copies reach the device through desktop's own parser, `src/shared/osc52-clipboard`.
+    // 61: desktop's Kitty keyboard tracker and the OSC 7501 responder, so the phone answers and encodes keys like a pane.
+    // 68: desktop's contrast floor, word separators, Unicode width provider, scrollback and viewport limits.
+    // 69: `surface-interaction-lifecycle` retires gestures when the pane is hidden or backgrounded.
+    // 71: terminal typography and its display options stay inside the document.
+    // 72: `file-link-location` validates line numbers with the leaf `positive-safe-integer`.
+    expect(inputs).toHaveLength(72)
     expect(script).not.toContain('__commonJS')
     // `__esm` wrappers are esbuild's answer to a cycle, and a cycle would make a module's top level
     // run at first import rather than where the bundle places it.

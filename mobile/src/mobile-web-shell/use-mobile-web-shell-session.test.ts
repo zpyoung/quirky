@@ -71,6 +71,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => undefined }
 }))
 vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: { cache: '' } }))
+vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 vi.mock('../transport/encode-base64url', () => ({
   encodeBase64Url: () => 'session-id'
 }))
@@ -492,7 +493,7 @@ describe('the wait for the page to speak', () => {
     })
     expect(
       live(mounted.timers.armed).filter((timer) => timer.delayMs === DOCUMENT_LOAD_DEADLINE_MS)
-    ).toHaveLength(2)
+    ).toHaveLength(1)
     await act(async () => {
       mounted.timers.fire()
     })

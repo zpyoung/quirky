@@ -9,9 +9,9 @@ import {
   COMPOSER_CONTROL_SIZE,
   mobileNativeChatComposerStyles as composerInputStyles
 } from '../session/mobile-native-chat-composer-styles'
-import { spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   MobileDictationGrapes,
   MobileDictationTimer,
@@ -37,8 +37,7 @@ export function MobileDictationCancelButton({
   // After a failure, ✕ throws the kept recording away.
   discards?: boolean
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  useMobileColorScheme()
   const t = useMobileTranslation()
   return (
     <Pressable
@@ -77,7 +76,7 @@ export function MobileDictationMicIcon({
   micSize: number
   micStroke: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
+  useMobileColorScheme()
   return processing ? (
     <ActivityIndicator pointerEvents="none" size="small" color={colors.textSecondary} />
   ) : active ? (
@@ -101,8 +100,7 @@ export function MobileDictationFailureNote({
   reason: string
   compact?: boolean
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  useMobileColorScheme()
   const t = useMobileTranslation()
   const kept = dictationControlsCopy.recordingKept(t)
   return (
@@ -139,8 +137,7 @@ export function MobileDictationRetryButton({
   onRetry: () => void
   labelled: boolean
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  useMobileColorScheme()
   const t = useMobileTranslation()
   return (
     <Pressable
@@ -186,8 +183,7 @@ export function MobileDictationRecordingMeter({
   computerName: string | null
   dotSize: number
 }): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  useMobileColorScheme()
   const t = useMobileTranslation()
   const { now, elapsedSeconds } = useMobileDictationElapsed(meter)
   const kind = engine?.kind ?? null
@@ -225,8 +221,7 @@ export function MobileDictationFinishingNote({
   engine: MobileDictationEngineShown | null
   computerName: string | null
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  useMobileColorScheme()
   const t = useMobileTranslation()
   const onComputer = engine?.kind === 'computer'
   const [slow, setSlow] = useState(false)
@@ -250,7 +245,7 @@ export function MobileDictationFinishingNote({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const styles = themedStyleSheet(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',

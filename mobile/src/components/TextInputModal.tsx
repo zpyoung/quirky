@@ -1,14 +1,8 @@
 import { useState } from 'react'
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  Platform,
-  type KeyboardTypeOptions
-} from 'react-native'
+import { View, Text, TextInput, Pressable, Platform, type KeyboardTypeOptions } from 'react-native'
 import { colors, spacing, radii, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
 import { BottomDrawer } from './BottomDrawer'
 
@@ -17,9 +11,12 @@ type Props = {
   title: string
   message?: string
   defaultValue?: string
+  inputValue?: string
+  onChangeInput?: (value: string) => void
   placeholder?: string
   submitLabel?: string
   selectTextOnFocus?: boolean
+  submitDisabled?: boolean
   allowEmpty?: boolean
   keyboardType?: KeyboardTypeOptions
   onSubmit: (value: string) => void
@@ -33,16 +30,21 @@ export function TextInputModal({
   title,
   message,
   defaultValue = '',
+  inputValue,
+  onChangeInput,
   placeholder,
   submitLabel = 'Save',
   selectTextOnFocus = false,
+  submitDisabled = false,
   allowEmpty = false,
   keyboardType,
   onSubmit,
   onCancel,
   onAfterClose
 }: Props) {
-  const [value, setValue] = useState(defaultValue)
+  useMobileColorScheme()
+  const [localValue, setValue] = useState(defaultValue)
+  const value = inputValue ?? localValue
   const [previousVisible, setPreviousVisible] = useState(visible)
   const [previousDefaultValue, setPreviousDefaultValue] = useState(defaultValue)
 
@@ -59,12 +61,12 @@ export function TextInputModal({
 
   function handleSubmit() {
     const trimmed = value.trim()
-    if (trimmed || allowEmpty) {
+    if (!submitDisabled && (trimmed || allowEmpty)) {
       onSubmit(trimmed)
     }
   }
 
-  const canSubmit = allowEmpty || value.trim().length > 0
+  const canSubmit = !submitDisabled && (allowEmpty || value.trim().length > 0)
 
   return (
     <BottomDrawer visible={visible} onClose={onCancel} onAfterClose={onAfterClose}>
@@ -76,7 +78,7 @@ export function TextInputModal({
       <TextInput
         style={styles.input}
         value={value}
-        onChangeText={setValue}
+        onChangeText={onChangeInput ?? setValue}
         placeholder={placeholder}
         placeholderTextColor={colors.textMuted}
         autoFocus
@@ -112,7 +114,7 @@ export function TextInputModal({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   header: {
     paddingHorizontal: spacing.xs,
     paddingBottom: spacing.sm
@@ -174,4 +176,4 @@ const styles = StyleSheet.create({
     fontSize: typography.bodySize,
     fontWeight: '600'
   }
-})
+}))

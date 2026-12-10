@@ -11,9 +11,11 @@ import {
 import { hostScreenStyles as styles } from './host-screen-styles'
 import type { HostScreenController } from './use-host-screen-controller'
 import { CheckRow, OptionRowList } from './workspace-option-rows'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 /** The desktop's views to switch between; the choice stays on this phone, and none can be saved here. */
 export function WorkspaceViewsSection({ controller }: { controller: HostScreenController }) {
+  useMobileColorScheme()
   const { settings, state, needsYouCount } = controller
   const { activeViewId, hiddenBuiltinViews, savedViews } = state.view
   const orderedViews = [...savedViews].sort((a, b) => Number(b.starred) - Number(a.starred))

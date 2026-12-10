@@ -2,6 +2,7 @@ import { gzipSync } from 'node:zlib'
 import {
   COMPRESSED_FRAMES_CLIENT_CAPABILITY,
   COMPRESSED_FRAME_MIN_BYTES,
+  COMPRESSED_FRAME_HEADER_BYTES,
   compressedFramesDisabled,
   encodeCompressedFrame
 } from '../../../shared/paired-e2ee-compressed-frame'
@@ -28,8 +29,8 @@ export function compressMobileE2EEV2Item(
   }
   const payload = item.kind === 'text' ? Buffer.from(item.plaintext, 'utf8') : item.plaintext
   const gzipped = gzipSync(payload)
-  // Why: already-dense payloads can grow under gzip; the plain frame then costs less.
-  if (gzipped.byteLength >= payload.byteLength) {
+  // Why: include the frame header when deciding whether gzip saves bytes.
+  if (gzipped.byteLength + COMPRESSED_FRAME_HEADER_BYTES >= payload.byteLength) {
     return item
   }
   return {

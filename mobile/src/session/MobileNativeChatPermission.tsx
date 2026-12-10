@@ -5,6 +5,8 @@ import { approvalBlockedPathToShow } from '../../../src/shared/agent-session-app
 import { MobileNativeChatCardHeaderAction } from './MobileNativeChatCardHeaderAction'
 import { MobileMarkdown } from '../components/MobileMarkdown'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   isNewerApprovalSubject,
   isPlanApprovalSubject
@@ -26,6 +28,7 @@ function MobileNativeChatPermissionImpl({
   /** Fold the card to a strip and free Send, writing nothing. */
   onCollapse?: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
   // A newer Quirky's subject: its detail is shown, and only the card's cancel answers.
@@ -100,6 +103,7 @@ function MobileNativeChatPermissionContext({
   permission: MobileChatPermission
   newerSubject: boolean
 }): React.JSX.Element | null {
+  useMobileColorScheme()
   const neededPath = approvalBlockedPathToShow(permission)
   if (
     !permission.description &&
@@ -149,7 +153,7 @@ function MobileNativeChatPermissionContext({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   card: {
     marginHorizontal: spacing.lg,
     marginVertical: spacing.sm,
@@ -236,4 +240,4 @@ const styles = StyleSheet.create({
   optionTextPrimary: {
     color: colors.onAccent
   }
-})
+}))

@@ -9,6 +9,7 @@ import {
   type NativeChatTaskList as TaskList
 } from '../../../src/shared/native-chat-task-list'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileNativeChatOpenedDetail } from './mobile-native-chat-opened-detail'
 import { toolStyles as styles, toolType } from './mobile-native-chat-tool-styles'
 import { useMobileNativeChatDisclosure } from './mobile-native-chat-disclosure-store'
@@ -39,6 +40,7 @@ function TaskRow({
   label?: string
   fontScale: number
 }): React.JSX.Element {
+  useMobileColorScheme()
   const Icon =
     task.status === 'completed' ? CircleCheck : task.status === 'in_progress' ? CircleDot : Circle
   const active = task.status === 'in_progress'
@@ -69,6 +71,7 @@ function TaskRow({
 }
 
 function Checklist({ list, fontScale }: { list: TaskList; fontScale: number }) {
+  useMobileColorScheme()
   return list.tasks.length === 0 ? (
     <Text style={[styles.lineMeta, toolType(fontScale).meta]}>
       {NATIVE_CHAT_TASK_LIST_COPY.empty}
@@ -92,6 +95,7 @@ function FullList({
   fontScale: number
   disclosureKey?: string
 }) {
+  useMobileColorScheme()
   const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
   return (
     <View>
@@ -114,6 +118,7 @@ function FullList({
 }
 
 function OpenedChecklist({ list, fontScale }: { list: TaskList; fontScale: number }) {
+  useMobileColorScheme()
   const onLayout = useMobileNativeChatOpenedDetail()
   return (
     <View onLayout={onLayout}>
@@ -135,6 +140,7 @@ export function MobileNativeChatTaskList({
   fontScale: number
   disclosureKey?: string
 }): React.JSX.Element {
+  useMobileColorScheme()
   const completed = list.tasks.filter((task) => task.status === 'completed').length
   const changes = previous ? diffNativeChatTaskLists(previous, list) : null
   const type = toolType(fontScale)

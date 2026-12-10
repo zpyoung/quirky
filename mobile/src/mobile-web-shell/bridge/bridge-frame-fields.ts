@@ -71,6 +71,7 @@ export const BRIDGE_NAVIGATE_BACK_NOTIFY = 'navigate-back'
  * to say so.
  */
 export const BRIDGE_EXTERNAL_LINK_GRANT = 'externalLink'
+export const BRIDGE_LONG_EXTERNAL_LINK_GRANT = 'externalLinkLong'
 
 /**
  * The shell copies a `request` or `subscribe` frame's `envelope` onto the wire request, under the

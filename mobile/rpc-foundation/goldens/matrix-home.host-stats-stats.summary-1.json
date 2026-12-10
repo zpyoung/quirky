@@ -74,11 +74,6 @@
       }
     },
     "44136fa355b3": {},
-    "556edbbc8712": {
-      "host-1": {
-        "$rpc": "null"
-      }
-    },
     "5691d0e49e5a": {
       "name": "stats.summary#1",
       "ordinal": 1,
@@ -110,15 +105,6 @@
           "result": {
             "error": "refused"
           }
-        }
-      }
-    },
-    "570b0ab475a2": {
-      "name": "stats",
-      "ordinal": 3,
-      "value": {
-        "host-1": {
-          "$rpc": "null"
         }
       }
     },
@@ -311,11 +297,6 @@
         "error": "refused"
       }
     },
-    "c5bfd5f18460": {
-      "host-1": {
-        "$rpc": "undefined"
-      }
-    },
     "c60ee6b032a7": {
       "name": "stats.summary#1",
       "ordinal": 1,
@@ -426,15 +407,6 @@
       "name": "stats.summary#1",
       "ordinal": 2,
       "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"stats.summary\"}"
-    },
-    "db6e2ff86f92": {
-      "name": "stats",
-      "ordinal": 3,
-      "value": {
-        "host-1": {
-          "$rpc": "undefined"
-        }
-      }
     },
     "dccf8acd7784": {
       "name": "stats.summary#1",
@@ -549,8 +521,8 @@
           "settlements": {
             "load": "eb79a9b3682a"
           },
-          "state": "c5bfd5f18460",
-          "effects": ["db6e2ff86f92"]
+          "state": "44136fa355b3",
+          "effects": []
         }
       },
       {
@@ -561,8 +533,8 @@
           "settlements": {
             "load": "eb79a9b3682a"
           },
-          "state": "556edbbc8712",
-          "effects": ["570b0ab475a2"]
+          "state": "44136fa355b3",
+          "effects": []
         }
       },
       {

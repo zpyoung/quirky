@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 import { COMPOSER_INSET_TOP } from './mobile-native-chat-composer-styles'
 
 // A card's actions touch as 44pt targets (platform floor) inside its row: Android drops touches
@@ -11,7 +12,7 @@ const META_LINE_HEIGHT = typography.metaSize + spacing.xs
 // How far the box runs under the composer's top edge, so the two read as one piece.
 const COMPOSER_TUCK = 12
 
-export const queuedMessageStyles = StyleSheet.create({
+export const queuedMessageStyles = themedStyleSheet(() => ({
   // Inset from the composer's sides, and pulled down behind it: the composer draws after it.
   list: {
     marginHorizontal: spacing.lg,
@@ -176,4 +177,4 @@ export const queuedMessageStyles = StyleSheet.create({
   disabled: {
     opacity: 0.5
   }
-})
+}))

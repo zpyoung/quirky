@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { decodeAccountsSnapshot } from '../components/AccountUsage'
+import { saveAccountsSnapshot } from '../accounts/account-snapshot-cache'
 import { subscribeToDesktopNotifications } from '../notifications/mobile-notifications'
 import { usePrimeHosts } from '../transport/host-client-hooks'
 import { createHostConnectRefetchGate } from '../transport/host-connect-refetch-gate'
@@ -37,26 +38,32 @@ function wireMobileHomeHostSubscriptions(
 ): () => void {
   let unsubscribeNotifications: (() => void) | null = null
   let unsubscribeAccounts: (() => void) | null = null
+  let accountsEpoch = 0
   const refetchGate = createHostConnectRefetchGate()
   const wireState = (state: ConnectionState): void => {
     const reconnected = refetchGate.observe(state)
     if (state === 'connected') {
       unsubscribeNotifications ??= subscribeToDesktopNotifications(entry.client, entry.hostId)
-      unsubscribeAccounts ??= entry.client.subscribe('accounts.subscribe', null, (payload) => {
-        if (!payload || typeof payload !== 'object') {
-          return
-        }
-        const event = payload as { type?: string; snapshot?: unknown }
-        if (event.type !== 'ready' && event.type !== 'snapshot') {
-          return
-        }
-        try {
-          const snapshot = decodeAccountsSnapshot(event.snapshot)
-          setters.setAccounts((previous) => ({ ...previous, [entry.hostId]: snapshot }))
-        } catch {
-          // Keep the last proven snapshot when a mixed-version host publishes malformed data.
-        }
-      })
+      if (!unsubscribeAccounts) {
+        const epoch = ++accountsEpoch
+        unsubscribeAccounts = entry.client.subscribe('accounts.subscribe', null, (payload) => {
+          if (epoch !== accountsEpoch || !payload || typeof payload !== 'object') {
+            return
+          }
+          // SAFETY: the snapshot decoder validates the payload before admission.
+          const event = payload as { type?: string; snapshot?: unknown }
+          if (event.type !== 'ready' && event.type !== 'snapshot') {
+            return
+          }
+          try {
+            const snapshot = decodeAccountsSnapshot(event.snapshot)
+            saveAccountsSnapshot(entry.hostId, snapshot)
+            setters.setAccounts((previous) => ({ ...previous, [entry.hostId]: snapshot }))
+          } catch {
+            // Keep the last good snapshot on a malformed update.
+          }
+        })
+      }
       if (reconnected) {
         fetchMobileHomeStats(entry.client, entry.hostId, setters.setStats, () => false)
         void fetchHomeHostWorktreeInfo(
@@ -74,6 +81,15 @@ function wireMobileHomeHostSubscriptions(
       }
       return
     }
+    accountsEpoch += 1
+    setters.setAccounts((previous) => {
+      if (!(entry.hostId in previous)) {
+        return previous
+      }
+      const next = { ...previous }
+      delete next[entry.hostId]
+      return next
+    })
     unsubscribeNotifications?.()
     unsubscribeNotifications = null
     unsubscribeAccounts?.()
@@ -82,6 +98,7 @@ function wireMobileHomeHostSubscriptions(
   wireState(entry.state)
   const unsubscribeState = entry.client.onStateChange(wireState)
   return () => {
+    accountsEpoch += 1
     unsubscribeState()
     unsubscribeNotifications?.()
     unsubscribeAccounts?.()

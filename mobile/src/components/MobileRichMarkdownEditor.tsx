@@ -9,12 +9,15 @@ import {
   useState,
   type ForwardedRef
 } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 import { colors } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { openExternalLink } from '../platform/external-link'
 import { MobileRichMarkdownToolbar } from './MobileRichMarkdownToolbar'
 import { TextInputModal } from './TextInputModal'
 import {
+  ensureDocumentStyle,
   mountRichMarkdownWebDocument,
   type RichMarkdownWebDocument
 } from './rich-markdown/rich-markdown-web-document-mount'
@@ -60,6 +63,7 @@ function MobileRichMarkdownEditorWebInner(
   { content, editable, onChange, onOpenLink }: MobileRichMarkdownEditorComponentProps,
   ref: ForwardedRef<MobileRichMarkdownEditorHandle>
 ) {
+  const colorScheme = useMobileColorScheme()
   const hostRef = useRef<View>(null)
   const documentRef = useRef<RichMarkdownWebDocument | null>(null)
   // The document reports itself ready from inside the mount call, so the controller answers it —
@@ -198,6 +202,12 @@ function MobileRichMarkdownEditorWebInner(
     // prop above changes identity on each render.
   }, [])
 
+  useEffect(() => {
+    if (documentRef.current) {
+      ensureDocumentStyle()
+    }
+  }, [colorScheme])
+
   return (
     <View style={styles.container}>
       <MobileRichMarkdownToolbar editable={editable} onCommand={runCommand} />
@@ -218,7 +228,7 @@ function MobileRichMarkdownEditorWebInner(
 
 export const MobileRichMarkdownEditor = memo(forwardRef(MobileRichMarkdownEditorWebInner))
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   container: { flex: 1, minHeight: 0, backgroundColor: colors.bgBase },
   host: { flex: 1, minHeight: 0, backgroundColor: colors.bgBase }
-})
+}))
