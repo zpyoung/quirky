@@ -39,6 +39,12 @@ import {
   workstreamSessionHref,
   type WorkstreamEntry
 } from '../fork-workstreams/use-workstreams'
+import {
+  buildOneOffRowSummaries,
+  oneOffRowKey,
+  splitOneOffEntries,
+  type OneOffRowSummary
+} from '../fork-workstreams/one-off-entries'
 import { repoColor } from '../worktree/repo-color'
 import { getWorktreeCardDetails } from '../../../src/shared/worktree/card-properties'
 import { hostScreenStyles as styles } from './host-screen-styles'
@@ -72,16 +78,22 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     state
   } = controller
   const { repoById } = sectionsResult
-  const workstreams = useWorkstreams({ client, connState, hostCapabilities })
+  const allWorkstreamEntries = useWorkstreams({ client, connState, hostCapabilities })
+  const { workstreams, oneOffs } = useMemo(
+    () => splitOneOffEntries(allWorkstreamEntries),
+    [allWorkstreamEntries]
+  )
+  const oneOffByRow = useMemo(() => buildOneOffRowSummaries(oneOffs), [oneOffs])
   const workstreamClaims = useMemo(
     () =>
-      workstreams.map(({ summary, members }) => ({
+      allWorkstreamEntries.map(({ summary, members }) => ({
         id: summary.id,
         archivedAt: summary.archivedAt,
         home: summary.home,
-        members: [...members]
+        members: [...members],
+        oneOff: summary.oneOff
       })),
-    [workstreams]
+    [allWorkstreamEntries]
   )
   const rawSections = useMemo(
     () =>
@@ -122,13 +134,22 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     },
     [actions, displayWorktrees, hostId, state.repoHostIdByRepoId]
   )
-  const openWorkstreamDashboard = useCallback(
-    ({ summary }: WorkstreamEntry) => {
+  const openWorkstreamScreen = useCallback(
+    (id: string, name: string) => {
       actions.navigateFromHostList(
-        `/h/${encodeURIComponent(hostId ?? '')}/workstream/${encodeURIComponent(summary.id)}?name=${encodeURIComponent(summary.name)}`
+        `/h/${encodeURIComponent(hostId ?? '')}/workstream/${encodeURIComponent(id)}?name=${encodeURIComponent(name)}`
       )
     },
     [actions, hostId]
+  )
+  const openWorkstreamDashboard = useCallback(
+    ({ summary }: WorkstreamEntry) => openWorkstreamScreen(summary.id, summary.name),
+    [openWorkstreamScreen]
+  )
+  const openOneOff = useCallback(
+    (summary: OneOffRowSummary) =>
+      openWorkstreamScreen(summary.workstreamId, summary.workstreamName),
+    [openWorkstreamScreen]
   )
   const { pending } = settings.pendingViewChanges
   // A collapse the desktop has not answered spins on its header.
@@ -312,6 +333,15 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
           renderItem={({ item }) => (
             <WorktreeListRow
               item={item}
+              oneOff={
+                oneOffByRow.get(
+                  oneOffRowKey(
+                    resolveWorktreeHostId(item, state.repoHostIdByRepoId),
+                    workspaceKeyOfRow(item.worktreeId)
+                  )
+                ) ?? null
+              }
+              onOpenOneOff={openOneOff}
               isReadOnly={isReadOnly}
               now={now}
               status={getWorktreeStatus(item)}

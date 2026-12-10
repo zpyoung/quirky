@@ -13,6 +13,7 @@ import type { RuntimeWorktreeAgentRow } from '../../../src/shared/runtime-types'
 import { WorktreeAgentRow } from './WorktreeAgentRow'
 import type { Worktree } from '../worktree/workspace-list-types'
 import { WorktreeListRow } from './WorktreeListRow'
+import type { OneOffRowSummary } from '../fork-workstreams/one-off-entries'
 import {
   DEFAULT_WORKTREE_CARD_PROPERTIES,
   getWorktreeCardDetails,
@@ -299,6 +300,66 @@ describe('memoized worktree rows', () => {
     })
     expect(agentStateDotRender).toHaveBeenCalledTimes(2)
     expect(agentStateDotRender).toHaveBeenLastCalledWith({ state: 'monitoring' })
+  })
+
+  describe('one-off run chip', () => {
+    const oneOff: OneOffRowSummary = {
+      workstreamId: 'ws-1',
+      workstreamName: 'One-off',
+      stageLabel: 'Build 2/4',
+      stuck: false,
+      waitingDecisionCount: 2,
+      waitingDecisionLabel: 'Stage approval'
+    }
+
+    const renderRow = async (props: {
+      oneOff?: OneOffRowSummary | null
+      onOpenOneOff?: (summary: OneOffRowSummary) => void
+    }) => {
+      await act(async () => {
+        renderer = create(
+          createElement(WorktreeListRow, {
+            item: baseItem,
+            isReadOnly: false,
+            now: 2_000,
+            repoColor: '#000000',
+            cardDetails: ALL_DETAILS,
+            agentActivityDisplayMode: 'compact',
+            status: 'active',
+            onPress: () => undefined,
+            ...props
+          })
+        )
+      })
+      return renderer!.root
+    }
+
+    it('shows the stage and the waiting count, and opens the run from the chip', async () => {
+      const onOpenOneOff = vi.fn()
+      const root = await renderRow({ oneOff, onOpenOneOff })
+      const texts = root.findAllByType(Text).map((node) => node.props.children)
+      expect(texts).toContain('Build 2/4')
+      expect(texts).toContain(2)
+
+      const chip = root.findByProps({ accessibilityLabel: 'One-off run, Build 2/4' })
+      chip.props.onPress({ stopPropagation: vi.fn() })
+      expect(onOpenOneOff).toHaveBeenCalledWith(oneOff)
+    })
+
+    it('marks a stuck stage and hides the count when nothing waits', async () => {
+      const root = await renderRow({
+        oneOff: { ...oneOff, stuck: true, waitingDecisionCount: 0, waitingDecisionLabel: null }
+      })
+      expect(
+        root.findAllByProps({ accessibilityLabel: 'One-off run, Build 2/4, stuck' })
+      ).not.toHaveLength(0)
+      expect(root.findAllByType(Text).map((node) => node.props.children)).not.toContain(0)
+    })
+
+    it('renders no chip for a worktree without a one-off', async () => {
+      const root = await renderRow({ oneOff: null })
+      expect(root.findAllByType(Text).map((node) => node.props.children)).not.toContain('Build 2/4')
+    })
   })
 
   it('passes workspace monitoring mode to the status indicator', async () => {
