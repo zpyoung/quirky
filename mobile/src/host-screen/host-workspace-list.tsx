@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import {
   ActivityIndicator,
   Platform,
@@ -39,8 +39,7 @@ import {
 import {
   buildOneOffRowSummaries,
   oneOffRowKey,
-  splitOneOffEntries,
-  type OneOffRowSummary
+  splitOneOffEntries
 } from '../fork-workstreams/one-off-entries'
 import { getWorktreeDotStatus } from '../worktree/workspace-list-ordering'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../src/shared/repo-badge-color'
@@ -145,11 +144,16 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     ({ summary }: WorkstreamEntry) => openWorkstreamScreen(summary.id, summary.name),
     [openWorkstreamScreen]
   )
-  const openOneOff = useCallback(
-    (summary: OneOffRowSummary) =>
-      openWorkstreamScreen(summary.workstreamId, summary.workstreamName),
-    [openWorkstreamScreen]
-  )
+  const oneOffTargets = useRef({ openWorkstreamScreen, oneOffs })
+  oneOffTargets.current = { openWorkstreamScreen, oneOffs }
+  // stable identity so memoized rows don't re-render when the controller's actions object changes
+  const openOneOff = useCallback((workstreamId: string) => {
+    const { openWorkstreamScreen: open, oneOffs: current } = oneOffTargets.current
+    const target = current.find((entry) => entry.summary.id === workstreamId)
+    if (target) {
+      open(target.summary.id, target.summary.name)
+    }
+  }, [])
   const { pending } = settings.pendingViewChanges
   // A collapse the desktop has not answered spins on its header.
   const pendingCollapseKeys = useMemo(

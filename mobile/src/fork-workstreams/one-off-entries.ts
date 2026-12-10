@@ -42,7 +42,9 @@ function summarize(entry: WorkstreamEntry): OneOffRowSummary | null {
   const { stages } = pipelineRun.definition
   const index = stages.findIndex((stage) => stage.id === pipelineRun.currentStageId)
   const stageLabel =
-    index >= 0 ? `${stages[index].name} ${index + 1}/${stages.length}` : pipelineRun.definition.name
+    index !== -1
+      ? `${stages[index].name} ${index + 1}/${stages.length}`
+      : pipelineRun.definition.name
   const waiting = entry.decisions.find(isDecisionWaitingOnYou)
   return {
     workstreamId: entry.summary.id,
