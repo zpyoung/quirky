@@ -40,6 +40,7 @@ import {
 } from '../worker/worker-worktree-creation'
 import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host'
+import { assertOneOffWorkerStartAllowed } from '../../../workstream-boundary-gate'
 
 export async function startFederatedWorker(args: {
   params: WorkerStartInput
@@ -125,8 +126,22 @@ export async function startFederatedWorker(args: {
         ? ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION
         : 1
 
-  const workstream = createsWorktree ? getWorkstreamWorkerHooks().workstreamForRun(runId) : null
+  const runWorkstream = getWorkstreamWorkerHooks().workstreamForRun(runId)
   const workstreamHostId = toRuntimeExecutionHostId(server.environmentId)
+  if (runWorkstream) {
+    assertOneOffWorkerStartAllowed(
+      runtime,
+      runWorkstream.workstreamId,
+      createsWorktree
+        ? { kind: 'creates-worktree' }
+        : {
+            kind: 'existing',
+            hostId: workstreamHostId,
+            worktreeId: worktree.startsWith('id:') ? worktree.slice('id:'.length) : worktree
+          }
+    )
+  }
+  const workstream = createsWorktree ? runWorkstream : null
   const newWorktreeBranch =
     workstream && params.repo
       ? await getWorkstreamWorkerHooks().allocateBranch(workstream.workstreamId, {
