@@ -12,6 +12,7 @@
 
 import {
   adoptedTranscriptSourceObserver,
+  assertAdoptedSourceIdentity,
   validateAdoptedOpenCodeSource,
   type AdoptedTranscriptSource
 } from './adopted-transcript-source'
@@ -36,6 +37,7 @@ import { decodeKimiWireLine } from '../../kimi/kimi-transcript-decoder'
 import { createKimiActiveBranch } from '../../kimi/kimi-wire-active-branch'
 import { decodeTranscriptStream } from '../transcript-stream-lines'
 import { readOpenCodeNativeChatTranscriptFull } from '../transcript-opencode'
+import { readHermesChatTranscriptViaWorker } from '../../ai-vault/session-scanner-opencode-sqlite-worker-spawn'
 import { boundSubagentEntryId } from '../subagent-entry-id-bounds'
 import { codexInheritedRolloutSegments } from '../../codex/codex-rollout-history-base'
 import { createLegacyIdentityTracker } from './journal-legacy-identity'
@@ -111,6 +113,46 @@ export async function prepareLegacyTranscriptImport(input: {
 }): Promise<PreparedLegacyImport> {
   const options = input.options ?? {}
   const limits = options.limits ?? LEGACY_IMPORT_BLOCK_LIMITS
+  if (input.agent === 'hermes' && options.filePath?.endsWith('/state.db')) {
+    try {
+      const read = await readHermesChatTranscriptViaWorker(
+        { dbPath: options.filePath, sessionId: input.sessionId },
+        options.signal
+      )
+      const launchDirectory = options.source
+        ? await assertAdoptedSourceIdentity(
+            options.source,
+            { sessionId: read ? input.sessionId : null, cwd: read?.cwd ?? null },
+            true,
+            options.signal,
+            'hermes'
+          )
+        : undefined
+      const retained = createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES)
+      for (const message of read?.messages ?? []) {
+        retained.push(
+          replacementItem(
+            message,
+            {
+              provider: 'legacy',
+              agent: 'hermes',
+              sessionId: input.sessionId,
+              recordId: message.id
+            },
+            limits
+          )
+        )
+      }
+      return {
+        ok: true,
+        items: retained.items(),
+        sourceEmpty: !read?.messages.length,
+        launchDirectory
+      }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    }
+  }
   // OMP is a Pi fork that kept Pi's session format, so OMP's decoder reads Pi's sessions too.
   const transcriptAgent =
     input.agent === 'pi'

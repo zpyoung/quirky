@@ -55,10 +55,14 @@ Quirky is macOS only, so later upstream diffs to `checkpoints/` touch code that 
 | -------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Kimi Code      | Ported | [Orca #41661](https://github.com/stablyai/orca/pull/41661), [#50245](https://github.com/stablyai/orca/pull/50245)                                                        | Native chat with Kimi Code 2.5.0 or later. Open a Kimi terminal conversation from History on the host where it ran.                        |
 | GitHub Copilot | Ported | [Orca #41055](https://github.com/stablyai/orca/pull/41055), [#55845](https://github.com/stablyai/orca/pull/55845), [#56242](https://github.com/stablyai/orca/pull/56242) | Native chat with Copilot CLI 1.0.88 or later. Approve for me requires 1.0.119. Open a saved Copilot conversation on the host where it ran. |
+| Cursor         | Ported | [Orca #42193](https://github.com/stablyai/orca/pull/42193), [#45295](https://github.com/stablyai/orca/pull/45295)                                                        | Pick Cursor’s model, effort and Fast setting from the Chat picker. A Cursor terminal conversation stays in its separate store.             |
+| Hermes         | Ported | [Orca #42895](https://github.com/stablyai/orca/pull/42895), [#43343](https://github.com/stablyai/orca/pull/43343), [#43370](https://github.com/stablyai/orca/pull/43370) | Hermes 0.23.0 or newer. Chats stay with the profile they started in; saved SQLite sessions can continue in Chat on the recording host.     |
 
 Kimi Code and Copilot use the existing Chat engine picker and kept-process relay on desktop. The phone can pick either engine on a host that advertises it, but cannot select Full access. An older phone gets an update row for existing chats.
 
 Switching or rewinding into either engine from a paired device lowers inherited Full access to Ask. The engines use their selected account directories rather than credentials inherited from the launch environment.
+
+Cursor and Hermes also use the desktop relay when available, or normal resume. A host needs the matching engine capability to offer each pair; older phones retain the update row rather than offering actions.
 
 ## Restart survival
 

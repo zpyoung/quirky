@@ -43,6 +43,7 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
   'COPILOT_HOME',
   'DEVIN_HOME',
   'GROK_HOME',
+  'HERMES_HOME',
   'KIMI_CODE_HOME',
   'KIRO_HOME',
   'OMP_CODING_AGENT_DIR',
@@ -110,7 +111,7 @@ export function buildRelayAiVaultServiceEnv(
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
   return pickAllowedEnv(
-    [...RUNTIME_ENV_ALLOWLIST, 'XDG_DATA_HOME', 'OPENCODE_DB', 'KIRO_HOME'],
+    [...RUNTIME_ENV_ALLOWLIST, 'XDG_DATA_HOME', 'OPENCODE_DB', 'KIRO_HOME', 'HERMES_HOME'],
     baseEnv,
     platform
   )

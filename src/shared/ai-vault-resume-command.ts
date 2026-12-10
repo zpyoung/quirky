@@ -17,6 +17,7 @@ import {
   withoutEnvCommand
 } from './tui-agent-startup-shell'
 import type { AiVaultAgent, AiVaultSession } from './ai-vault-types'
+import { hermesStateDbProfileArgs } from './hermes-state-db-path'
 
 export function buildAiVaultResumeCommand(args: {
   agent: AiVaultAgent
@@ -32,6 +33,10 @@ export function buildAiVaultResumeCommand(args: {
   const { agent, sessionId, cwd, platform, commandOverride, codexHome, resumeFilePath, shell } =
     args
   const baseCommand = commandOverride?.trim() || defaultAiVaultResumeCommandBase(agent)
+  const profileArgs = agent === 'hermes' ? hermesStateDbProfileArgs(resumeFilePath) : []
+  const profileCommand = profileArgs.length
+    ? `${baseCommand} ${profileArgs.join(' ')}`
+    : baseCommand
   // Why: OMP's and Prime Agent's `--resume` accept an absolute transcript path,
   // which resolves regardless of which session-dir root (custom
   // OMP_CODING_AGENT_DIR / PRIME_AGENT_CODING_AGENT_DIR / WSL home) the file was
@@ -51,7 +56,7 @@ export function buildAiVaultResumeCommand(args: {
   const resumeCommand =
     isAntigravityReferenceSession({ agent, filePath: referencePath }) && referencePath
       ? `${baseCommand} --prompt-interactive ${quoteResumeArg(antigravityTranscriptReferencePrompt(referencePath), platform, shell)}`
-      : buildAgentResumeInvocation(agent, baseCommand, sessionArg)
+      : buildAgentResumeInvocation(agent, profileCommand, sessionArg)
 
   return buildAiVaultResumeShellCommand({
     resumeCommand,

@@ -165,8 +165,9 @@ const BASE_AGENTS = [
   'antigravity',
   'opencode2'
 ] as const
-const ADDED_AGENTS = ['kimi', 'copilot'] as const
-const AGENTS = [...BASE_AGENTS, ...ADDED_AGENTS] as const
+const TIER_ONE_AGENTS = ['kimi', 'copilot'] as const
+const TIER_TWO_AGENTS = ['cursor', 'hermes'] as const
+const AGENTS = [...BASE_AGENTS, ...TIER_ONE_AGENTS, ...TIER_TWO_AGENTS] as const
 type Agent = (typeof AGENTS)[number]
 
 /** What each fake binary prints for `--version`: a release every launch gate accepts. */
@@ -180,10 +181,15 @@ const VERSIONS: Record<Agent, string> = {
   antigravity: '1.3.0',
   opencode2: '2.0.20',
   kimi: 'Kimi Code 2.5.0',
-  copilot: 'GitHub Copilot CLI 1.0.119.'
+  copilot: 'GitHub Copilot CLI 1.0.119.',
+  cursor: '2026.10.22-build',
+  hermes: '0.23.0'
 }
 /** An agent whose binary is not named after it. */
-const BINARIES: Partial<Record<Agent, string>> = { antigravity: 'agy_acp_server.par' }
+const BINARIES: Partial<Record<Agent, string>> = {
+  antigravity: 'agy_acp_server.par',
+  cursor: 'cursor-agent'
+}
 
 type LaunchCase = {
   agent: Agent
@@ -213,7 +219,6 @@ const CASES: readonly LaunchCase[] = BASE_AGENTS.flatMap((agent): LaunchCase[] =
     configured: false
   }
 ]).concat(
-  // Last, so every case before them keeps its session id.
   BASE_AGENTS.flatMap((agent) =>
     (['fresh', 'resumed'] as const).map((start) => ({
       agent,
@@ -223,9 +228,13 @@ const CASES: readonly LaunchCase[] = BASE_AGENTS.flatMap((agent): LaunchCase[] =
       configured: true
     }))
   ),
-  ...ADDED_AGENTS.flatMap((agent): LaunchCase[] => [
+  ...TIER_ONE_AGENTS.flatMap((agent): LaunchCase[] => [
     { agent, workspace: 'worktree', start: 'fresh', worker: false, configured: false },
     { agent, workspace: 'floating', start: 'resumed', worker: false, configured: true }
+  ]),
+  ...TIER_TWO_AGENTS.flatMap((agent): LaunchCase[] => [
+    { agent, workspace: 'worktree', start: 'fresh', worker: false, configured: false },
+    { agent, workspace: 'floating', start: 'resumed', worker: true, configured: true }
   ])
 )
 
@@ -258,15 +267,10 @@ async function installFakeBinaries(bin: string): Promise<void> {
   await mkdir(bin, { recursive: true })
   await mkdir(join(root, 'custom-bin'), { recursive: true })
   for (const agent of AGENTS) {
-    await writeExecutable(
-      join(bin, BINARIES[agent] ?? agent),
-      `if [ "$1" = "--version" ]; then echo "${VERSIONS[agent]}"; exit 0; fi\nexit 1`
-    )
+    const version = `if [ "$*" = "${agent === 'hermes' ? 'acp ' : ''}--version" ]; then echo "${VERSIONS[agent]}"; exit 0; fi\nexit 1`
+    await writeExecutable(join(bin, BINARIES[agent] ?? agent), version)
     // What a Command setting names instead of the agent's own binary.
-    await writeExecutable(
-      join(root, 'custom-bin', `${agent}-custom`),
-      `if [ "$1" = "--version" ]; then echo "${VERSIONS[agent]}"; exit 0; fi\nexit 1`
-    )
+    await writeExecutable(join(root, 'custom-bin', `${agent}-custom`), version)
   }
   await writeExecutable(join(bin, 'node'), 'exit 0')
   // The Antigravity server runs only beside its harness.
@@ -300,7 +304,9 @@ function configuredSettings(): Partial<GlobalSettings> {
       omp: '',
       pi: '',
       antigravity: '',
-      opencode2: ''
+      opencode2: '',
+      cursor: '--force',
+      hermes: '--yolo --profile discarded'
     },
     agentDefaultEnv: Object.fromEntries(
       AGENTS.map((agent) => [
@@ -378,6 +384,10 @@ function accountHomeFor(agent: Agent): AgentSessionAccountHome {
       return { variable: 'KIMI_CODE_HOME', path: directory('kimi') }
     case 'copilot':
       return { variable: 'COPILOT_HOME', path: directory('copilot') }
+    case 'cursor':
+      return { variable: 'CURSOR_CONFIG_DIR', path: directory('cursor') }
+    case 'hermes':
+      return { variable: 'HERMES_HOME', path: directory('hermes') }
   }
 }
 
@@ -404,6 +414,8 @@ async function resumedHandleFor(
     case 'antigravity':
     case 'kimi':
     case 'copilot':
+    case 'cursor':
+    case 'hermes':
       return { transport: 'acp', agent, nativeId: `acp-session-${sessionId}` }
   }
 }

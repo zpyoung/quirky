@@ -168,6 +168,9 @@ function mergedModels(
     const defaultEffort = [configuredEffort, listed?.defaultEffort, reported?.defaultEffort].find(
       (effort) => effort !== undefined && efforts.some((choice) => choice.value === effort)
     )
+    const supportsFastMode =
+      model.supportsFastMode ?? listed?.supportsFastMode ?? reported?.supportsFastMode
+    const defaultFastMode = listed?.defaultFastMode ?? reported?.defaultFastMode
     const { defaultEffort: _own, ...rest } = model
     return {
       ...rest,
@@ -178,7 +181,9 @@ function mergedModels(
           ? listed?.isDefault === true
           : model.isDefault,
       efforts,
-      ...(defaultEffort ? { defaultEffort } : {})
+      ...(defaultEffort ? { defaultEffort } : {}),
+      ...(supportsFastMode !== undefined ? { supportsFastMode } : {}),
+      ...(defaultFastMode !== undefined ? { defaultFastMode } : {})
     }
   })
 }

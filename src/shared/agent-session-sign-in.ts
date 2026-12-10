@@ -4,6 +4,8 @@ export const AGENT_SESSION_SIGN_IN = [
   { agent: 'claude', loginCommand: ['claude', 'auth', 'login'] },
   { agent: 'codex', loginCommand: ['codex', 'login'] },
   { agent: 'grok', loginCommand: ['grok', 'login'] },
+  { agent: 'cursor', loginCommand: ['cursor-agent', 'login'] },
+  { agent: 'hermes', loginCommand: ['hermes', 'setup'] },
   { agent: 'opencode', loginCommand: ['opencode', 'auth', 'login'] },
   { agent: 'opencode2', loginCommand: ['opencode2', 'auth', 'login'] },
   { agent: 'pi', loginCommand: ['pi'], slashCommand: '/login' },

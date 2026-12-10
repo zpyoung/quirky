@@ -143,7 +143,7 @@ function createAcpAdapter(
     return new AcpStructuredSessionAdapter({
       spec,
       readJournal,
-      resolveLaunch: composeStructuredLaunch(definition, sources, part),
+      resolveLaunch: composeStructuredLaunch(definition, sources, part, spec.sharedToolProcess),
       readLaunch: composeStructuredLaunchRead(definition, sources, part),
       dataDirectory: deps.stateDirectory,
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
