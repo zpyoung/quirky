@@ -47,7 +47,7 @@ export function MobileHomeEmptyState(props: {
         </Text>
         <Pressable style={styles.primaryButton} onPress={props.onPairDesktop}>
           <QrCode size={17} color={colors.bgBase} />
-          <Text style={styles.primaryButtonText}>Pair Desktop</Text>
+          <Text style={styles.primaryButtonText}>Connect computer</Text>
         </Pressable>
       </View>
       <View style={styles.stepsSection}>

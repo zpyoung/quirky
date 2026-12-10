@@ -50,31 +50,40 @@ export type MobileSettingsMenuItem = {
 
 export function MobileSettingsSection({
   items,
+  title,
   spaced = false
 }: {
   items: MobileSettingsMenuItem[]
+  title?: string
   spaced?: boolean
 }) {
   useMobileColorScheme()
   return (
-    <View style={[styles.section, spaced && styles.sectionSpacer]}>
-      {items.map(({ label, icon: Icon, onPress, external, disabled }, index) => (
-        <View key={label}>
-          {index > 0 && <View style={styles.separator} />}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={label}
-            accessibilityState={{ disabled: Boolean(disabled) }}
-            disabled={disabled}
-            style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-            onPress={onPress}
-          >
-            <Icon size={16} color={colors.textSecondary} />
-            <Text style={styles.rowLabel}>{label}</Text>
-            {!external && <ChevronRight size={16} color={colors.textMuted} />}
-          </Pressable>
-        </View>
-      ))}
+    <View style={(spaced || title) && styles.sectionSpacer}>
+      {title ? (
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          {title}
+        </Text>
+      ) : null}
+      <View style={styles.section}>
+        {items.map(({ label, icon: Icon, onPress, external, disabled }, index) => (
+          <View key={label}>
+            {index > 0 && <View style={styles.separator} />}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              accessibilityState={{ disabled: Boolean(disabled) }}
+              disabled={disabled}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              onPress={onPress}
+            >
+              <Icon size={16} color={colors.textSecondary} />
+              <Text style={styles.rowLabel}>{label}</Text>
+              {!external && <ChevronRight size={16} color={colors.textMuted} />}
+            </Pressable>
+          </View>
+        ))}
+      </View>
     </View>
   )
 }
@@ -93,6 +102,13 @@ const styles = themedStyleSheet(() => ({
   heading: { fontSize: 20, fontWeight: '700', color: colors.textPrimary },
   section: { backgroundColor: colors.bgPanel, borderRadius: 12, overflow: 'hidden' },
   sectionSpacer: { marginTop: spacing.md },
+  sectionTitle: {
+    color: colors.textSecondary,
+    fontSize: typography.metaSize,
+    fontWeight: '600',
+    marginBottom: spacing.xs,
+    paddingHorizontal: spacing.xs
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

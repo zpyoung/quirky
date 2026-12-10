@@ -20,7 +20,6 @@ export function MobileHomeQuickActions(props: Props) {
 
   return (
     <>
-      <Text style={styles.sectionHeading}>Quick Actions</Text>
       <View style={styles.quickActions}>
         <Pressable
           accessibilityRole="button"
@@ -30,7 +29,7 @@ export function MobileHomeQuickActions(props: Props) {
           <View style={styles.quickActionIcon}>
             <QrCode size={16} color={colors.textSecondary} />
           </View>
-          <Text style={styles.quickActionLabel}>Pair Desktop</Text>
+          <Text style={styles.quickActionLabel}>Connect computer</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -55,16 +54,6 @@ export function MobileHomeQuickActions(props: Props) {
 }
 
 const styles = themedStyleSheet(() => ({
-  sectionHeading: {
-    marginTop: spacing.xl,
-    marginBottom: spacing.sm,
-    paddingHorizontal: spacing.xs,
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6
-  },
   quickActions: {
     flexDirection: 'row',
     gap: spacing.sm

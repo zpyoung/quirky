@@ -2,7 +2,6 @@ import { memo, useCallback, type ReactElement } from 'react'
 import { FlatList, StyleSheet, View } from 'react-native'
 import type { ListRenderItemInfo } from 'react-native'
 import { MobileHostCard } from '../components/MobileHostCard'
-import type { HomeStatsSummary } from '../stats/home-stats-total'
 import { spacing } from '../theme/mobile-theme'
 import { classifyConnection } from '../transport/connection-health'
 import { resolveHomeHostConnectionState } from '../transport/home-host-auto-connect'
@@ -13,7 +12,6 @@ import { MobileHomeListHeader } from './MobileHomeListHeader'
 
 type MobileHomeHostListProps = {
   autoConnectHostIds: string[]
-  bottomInset: number
   contentMaxWidth: number
   footer: ReactElement
   hostAttempts: Record<string, number>
@@ -22,8 +20,6 @@ type MobileHomeHostListProps = {
   hosts: HostCatalogEntry[]
   hostStates: Record<string, ConnectionState>
   isWideLayout: boolean
-  stats: HomeStatsSummary | null
-  statsLastKnown?: boolean
   worktreeInfo: Record<string, HostWorktreeInfo>
   onOpen: (host: HostCatalogEntry) => void
   onLongPress: (host: HostCatalogEntry) => void
@@ -65,16 +61,14 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
       keyExtractor={(host) => host.id}
       contentContainerStyle={[
         styles.list,
-        { paddingBottom: spacing.xl + props.bottomInset },
+        { paddingBottom: spacing.lg },
         props.isWideLayout && {
           maxWidth: props.contentMaxWidth,
           width: '100%',
           alignSelf: 'center'
         }
       ]}
-      ListHeaderComponent={
-        <MobileHomeListHeader stats={props.stats} lastKnown={props.statsLastKnown} />
-      }
+      ListHeaderComponent={MobileHomeListHeader}
       ItemSeparatorComponent={CardGap}
       renderItem={renderHost}
       ListFooterComponent={props.footer}

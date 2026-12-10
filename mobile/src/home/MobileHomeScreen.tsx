@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert } from 'react-native'
+import { Alert, Linking, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { useAvatarCapabilityProbe, useAvatarHostId } from '../avatar/avatar-host-store'
 import { getProvenCachedWorktrees } from '../cache/worktree-cache'
 import { ActionSheetModal } from '../components/ActionSheetModal'
+import { MobileHomeQuickActions } from '../components/MobileHomeQuickActions'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
 import { hostNewWorktreeRoute } from '../host-route-action-state'
@@ -16,7 +17,11 @@ import { RootTabBar } from '../navigation/RootTabBar'
 import { triggerMediumImpact } from '../platform/haptics'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
-import { colors } from '../theme/mobile-theme'
+import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
+import { SettingsMenuContent } from '../settings/settings-menu-screen'
+import { PendingCredentialCleanupCard } from '../settings/pending-credential-cleanup-card'
+import { SettingsAppUpdateSection } from '../settings/settings-app-update-section'
+import { colors, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
@@ -32,11 +37,23 @@ import type { HostCatalogEntry, HostProfile } from '../transport/types'
 import { useOpenMobileHostEdit } from '../transport/use-open-mobile-host-edit'
 import type { HomeWorktreeSummary } from '../worktree/home-worktree-info'
 import { isResumeTargetConfirmedMissing, type HomeResumeCard } from '../worktree/home-resume-card'
+import { MobileHomeAutomations } from './MobileHomeAutomations'
+import { MobileHomeSection } from './MobileHomeSection'
+import { MobileHomeUsage } from './MobileHomeUsage'
 import { MobileHomeEmptyState } from './MobileHomeEmptyState'
 import { MobileHomeHostList } from './MobileHomeHostList'
 import { MobileHomeListFooter } from './MobileHomeListFooter'
 import { MobileHomeTopBar } from './MobileHomeTopBar'
 import { useMobileHomeData } from './use-mobile-home-data'
+
+const HOME_TABS = [
+  { value: 'feed', label: 'Feed' },
+  { value: 'usage', label: 'Usage' },
+  { value: 'automations', label: 'Automations' },
+  { value: 'settings', label: 'Settings' }
+] as const
+
+type HomeTab = (typeof HOME_TABS)[number]['value']
 
 // Avatar is the default tab once per launch, and only while home is the first screen you see.
 let avatarDefaultSettled = false
@@ -81,6 +98,7 @@ export function MobileHomeScreen() {
   const disconnectHostClient = useDisconnectHostClient()
   const forgetHostClient = useForgetHostClient()
   const forceReconnectHost = useForceReconnect()
+  const [tab, setTab] = useState<HomeTab>('feed')
   const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null)
 
@@ -141,48 +159,81 @@ export function MobileHomeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <MobileHomeTopBar onOpenSettings={() => data.router.push('/settings')} />
-      {data.hostCatalog.length === 0 ? (
-        <MobileHomeEmptyState
-          bottomInset={bottomInset}
-          contentMaxWidth={contentMaxWidth}
-          isWideLayout={isWideLayout}
-          onPairDesktop={() => data.router.push('/pair-scan')}
-        />
-      ) : (
-        <MobileHomeHostList
-          autoConnectHostIds={data.autoConnectHostIds}
-          bottomInset={bottomInset}
-          contentMaxWidth={contentMaxWidth}
-          footer={
-            <MobileHomeListFooter
-              accountsHosts={data.accountsHosts}
-              connectedHosts={data.connectedHosts}
-              resumeCard={data.resumeCard}
-              taskProvidersByHost={data.taskProvidersByHost}
-              onCreateWorkspace={(hostId) => data.router.push(hostNewWorktreeRoute(hostId))}
-              onOpenAccounts={openMobileAccounts}
-              onOpenResume={openResume}
-              onOpenTasks={openMobileTasks}
-              onPairDesktop={() => data.router.push('/pair-scan')}
+      <MobileHomeTopBar />
+      <View style={[styles.tabs, { maxWidth: contentMaxWidth }]}>
+        <MobileSegmentedControl segments={HOME_TABS} selected={tab} onSelect={setTab} fill />
+      </View>
+      {tab === 'feed' ? (
+        data.hostCatalog.length === 0 ? (
+          <MobileHomeEmptyState
+            bottomInset={bottomInset}
+            contentMaxWidth={contentMaxWidth}
+            isWideLayout={isWideLayout}
+            onPairDesktop={() => data.router.push('/pair-scan')}
+          />
+        ) : (
+          <>
+            <MobileHomeHostList
+              autoConnectHostIds={data.autoConnectHostIds}
+              contentMaxWidth={contentMaxWidth}
+              footer={
+                <MobileHomeListFooter
+                  connectedHosts={data.connectedHosts}
+                  resumeCard={data.resumeCard}
+                  taskProvidersByHost={data.taskProvidersByHost}
+                  onOpenResume={openResume}
+                  onOpenTasks={openMobileTasks}
+                />
+              }
+              hostAttempts={data.hostAttempts}
+              hostLastConnected={data.hostLastConnected}
+              hostConnections={data.hostConnections}
+              hosts={data.sortedHostCatalog}
+              hostStates={data.hostStates}
+              isWideLayout={isWideLayout}
+              worktreeInfo={data.worktreeInfo}
+              onOpen={openHost}
+              onLongPress={(host) => {
+                triggerMediumImpact()
+                openHostActions(host)
+              }}
+              onOpenActions={openHostActions}
             />
-          }
-          hostAttempts={data.hostAttempts}
-          hostLastConnected={data.hostLastConnected}
-          hostConnections={data.hostConnections}
-          hosts={data.sortedHostCatalog}
-          hostStates={data.hostStates}
-          isWideLayout={isWideLayout}
-          stats={data.stats}
-          statsLastKnown={data.statsLastKnown}
-          worktreeInfo={data.worktreeInfo}
-          onOpen={openHost}
-          onLongPress={(host) => {
-            triggerMediumImpact()
-            openHostActions(host)
-          }}
-          onOpenActions={openHostActions}
-        />
+            <View
+              style={[
+                styles.feedActions,
+                { maxWidth: contentMaxWidth, paddingBottom: bottomInset + spacing.sm }
+              ]}
+            >
+              <MobileHomeQuickActions
+                connectedHosts={data.connectedHosts}
+                onCreateWorkspace={(hostId) => data.router.push(hostNewWorktreeRoute(hostId))}
+                onPairDesktop={() => data.router.push('/pair-scan')}
+              />
+            </View>
+          </>
+        )
+      ) : (
+        <MobileHomeSection bottomInset={bottomInset} contentMaxWidth={contentMaxWidth}>
+          {tab === 'usage' ? (
+            <MobileHomeUsage
+              accountsHosts={data.accountsHosts}
+              stats={data.stats}
+              statsLastKnown={data.statsLastKnown}
+              onOpenAccounts={openMobileAccounts}
+            />
+          ) : tab === 'automations' ? (
+            <MobileHomeAutomations hosts={data.connectedHosts} clients={data.allClients} />
+          ) : (
+            <SettingsMenuContent
+              push={(route) => data.router.push(route)}
+              openExternal={(url) => Linking.openURL(url)}
+            >
+              <SettingsAppUpdateSection />
+              <PendingCredentialCleanupCard />
+            </SettingsMenuContent>
+          )}
+        </MobileHomeSection>
       )}
       <ActionSheetModal
         visible={actionTarget != null}
@@ -225,5 +276,19 @@ export function MobileHomeScreen() {
 }
 
 const styles = themedStyleSheet(() => ({
-  container: { flex: 1, backgroundColor: colors.bgBase }
+  container: { flex: 1, backgroundColor: colors.bgBase },
+  tabs: {
+    width: '100%',
+    alignSelf: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm
+  },
+  feedActions: {
+    width: '100%',
+    alignSelf: 'center',
+    borderTopWidth: 1,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm
+  }
 }))
