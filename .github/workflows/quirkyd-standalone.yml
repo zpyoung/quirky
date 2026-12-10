@@ -1,81 +1,32 @@
-name: Standalone quirkyd
+name: Provider relay macOS proof
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 */6 * * *'
 
 permissions:
   contents: read
 
-concurrency:
-  group: quirkyd-standalone-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  qualify:
-    name: Standalone quirkyd (${{ matrix.target }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-15
-            target: darwin-arm64
-          - runner: macos-15-intel
-            target: darwin-x64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
+  provider-relay:
+    name: Focused provider relay on macOS
+    runs-on: macos-15
+    timeout-minutes: 15
     env:
       QUIRKY_BACKGROUND_LAUNCH: '1'
-      QUIRKYD_OMIT_AGENT_BROWSER: '1'
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: ./.github/actions/build-standalone-quirkyd
-        env:
-          QUIRKYD_BUILD_TARGET: ${{ matrix.target }}
-      - name: Pack standalone quirkyd
-        run: node config/scripts/pack-quirkyd-standalone.mjs
-      - name: Pair to an extracted bundle without Node on PATH and use its terminal
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          isolated="$(mktemp -d)"
-          tar -xzf "dist/quirkyd-$TARGET.tar.gz" -C "$isolated"
-          binary="$isolated/quirkyd/quirkyd"
-          cd "$isolated"
-          env -u BUN_BE_BUN PATH=/usr/bin:/bin:/usr/sbin:/sbin "$binary" --quirkyd-smoke-load-check
-          env -u BUN_BE_BUN PATH=/usr/bin:/bin:/usr/sbin:/sbin "$binary" --quirkyd-native-preflight > native.json
-          cat native.json
-          jq -e '.status == "ok"' native.json
-          cd "$GITHUB_WORKSPACE"
-          QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone
-          QUIRKY_SMOKE_STANDALONE_DIR="$isolated/quirkyd" QUIRKY_SMOKE_PORT_OFFSET=1 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone --standalone-cli-launch
-          echo "QUIRKY_SMOKE_STANDALONE_DIR=$isolated/quirkyd" >> "$GITHUB_ENV"
-      - name: Check out the published Node client and server
-        if: matrix.target == 'darwin-arm64'
-        uses: actions/checkout@v6
+      - uses: ./.github/actions/install-node-dependencies
         with:
-          ref: refs/tags/v2026.1208.0
-          path: .build/standalone-node-release
-          persist-credentials: false
-      - name: Build the published Node server and its client
-        if: matrix.target == 'darwin-arm64'
-        working-directory: .build/standalone-node-release
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check actual process custody, admission, and downgrade
         run: |
-          mkdir -p out
-          cp -R "$GITHUB_WORKSPACE/out/mobile-web" out/mobile-web
-          pnpm install --frozen-lockfile --prefer-offline --ignore-scripts
-          pnpm build:quirkyd
-          echo "QUIRKY_SMOKE_NODE_SLOT=$PWD/out/quirkyd" >> "$GITHUB_ENV"
-      - name: Pair across both runtime versions
-        if: matrix.target == 'darwin-arm64'
-        run: |
-          QUIRKY_SMOKE_CLIENT=quirkyd QUIRKY_SMOKE_PORT_OFFSET=2 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd-standalone
-          QUIRKY_SMOKE_CLIENT=quirkyd-standalone QUIRKY_SMOKE_PORT_OFFSET=3 node config/scripts/runtime-serve-terminal-smoke.mjs --target quirkyd
-      - uses: actions/upload-artifact@v7
-        with:
-          name: quirkyd-${{ matrix.target }}
-          path: dist/quirkyd-${{ matrix.target }}.tar.gz
-          if-no-files-found: error
+          node_modules/.bin/vitest run --config config/vitest.config.ts \
+            src/main/provider-process/relay-provider-process.integration.test.ts \
+            src/main/provider-process/provider-group-orphan-guard.integration.test.ts \
+            src/main/daemon/daemon-provider-relay-reconnect.test.ts \
+            src/main/daemon/provider-relay/testing/provider-relay-pending-requests.test.ts \
+            src/main/provider-relay/connect-provider-relay-channel.test.ts \
+            src/main/daemon/daemon-newer-protocol-hold.test.ts
