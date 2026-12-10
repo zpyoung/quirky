@@ -21,7 +21,10 @@ import {
 import { QUIRKYD_LOCK_FILE_NAME } from './quirkyd-instance-lock'
 import { resolveBundledQuirkydRuntime } from './quirkyd-bundled-runtime'
 import { skipForMissingInputs } from './quirkyd-node-slot-fixture'
-import { buildDaemonSessionClient } from './quirkyd-daemon-session-client-fixture'
+import {
+  buildDaemonSessionClient,
+  runDaemonSessionClient
+} from './quirkyd-daemon-session-client-fixture'
 import { ServeCleanupDiagnostics } from './quirkyd-serve-cleanup-diagnostics.test-fixture'
 import {
   killAndAwaitExit,
@@ -234,16 +237,18 @@ describe.skipIf(skip)('quirky serve on quirkyd', () => {
     roots.push(userData)
     const client = join(userData, 'daemon-client.cjs')
     await buildDaemonSessionClient(client)
-    const session = async (op: 'create' | 'attach', marker: string) => {
-      const result = await runProcess({
-        program: runtime!,
-        args: [client, op, join(userData, 'daemon'), 'serve-d7', marker, userData, String(first)],
-        env: serveEnv(userData),
-        timeoutMs: 30_000
+    const session = (op: 'create' | 'attach', marker: string) =>
+      runDaemonSessionClient({
+        executable: runtime!,
+        client,
+        op,
+        userData,
+        ownerPid: first,
+        sessionId: 'serve-d7',
+        marker,
+        cwd: userData,
+        env: serveEnv(userData)
       })
-      expect(result.code, result.stderr).toBe(0)
-      return JSON.parse(result.stdout.trim().split('\n').at(-1) ?? '{}')
-    }
     const first = await serveDaemonPid(userData)
     let shellPid: number | null = null
     try {

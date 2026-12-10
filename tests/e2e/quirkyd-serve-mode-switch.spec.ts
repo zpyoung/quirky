@@ -21,6 +21,7 @@ import { resolveBundledQuirkydRuntime } from '../../src/main/quirkyd/quirkyd-bun
 import { QUIRKYD_EXIT_CONFIGURATION } from '../../src/main/quirkyd/quirkyd-configuration-exit'
 import {
   buildDaemonSessionClient,
+  runDaemonSessionClient,
   type DaemonSessionClientResult
 } from '../../src/main/quirkyd/quirkyd-daemon-session-client-fixture'
 import { expect, test } from './helpers/quirky-app'
@@ -81,23 +82,20 @@ async function terminal(
   marker: string,
   ownerPid = daemonPid(host.userDataDir)
 ): Promise<DaemonSessionClientResult> {
-  expect(ownerPid).toBeTruthy()
-  const result = await runProcess({
-    program: process.execPath,
-    args: [
-      clientScript,
-      op,
-      path.join(host.userDataDir, 'daemon'),
-      'serve-d7',
-      marker,
-      scratch,
-      String(ownerPid)
-    ],
-    env: host.env,
-    timeoutMs: 30_000
+  if (ownerPid === null) {
+    throw new Error('Serve profile has no daemon PID')
+  }
+  return runDaemonSessionClient({
+    executable: process.execPath,
+    client: clientScript,
+    op,
+    userData: host.userDataDir,
+    ownerPid,
+    sessionId: 'serve-d7',
+    marker,
+    cwd: scratch,
+    env: host.env
   })
-  expect(result.code, result.stderr).toBe(0)
-  return JSON.parse(result.stdout.trim().split('\n').at(-1) ?? '{}')
 }
 
 type QuirkydServe = { daemonPid: number; stop: () => Promise<void> }

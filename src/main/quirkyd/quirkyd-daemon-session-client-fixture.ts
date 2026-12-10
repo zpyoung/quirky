@@ -1,8 +1,41 @@
 // Test fixture: a terminal client that talks to a profile's terminal daemon directly, the way a
 // paired client's terminal does, so a test can prove a session outlives a serve-host switch.
 import { build } from 'esbuild'
+import { runProcess } from '@quirky/process-host'
+import { join } from 'node:path'
 
 export type DaemonSessionClientResult = { pid: number; isReattach: boolean; output: boolean }
+
+export async function runDaemonSessionClient(options: {
+  executable: string
+  client: string
+  op: 'create' | 'attach'
+  userData: string
+  ownerPid: number
+  sessionId: string
+  marker: string
+  cwd: string
+  env: NodeJS.ProcessEnv
+}): Promise<DaemonSessionClientResult> {
+  const result = await runProcess({
+    program: options.executable,
+    args: [
+      options.client,
+      options.op,
+      join(options.userData, 'daemon'),
+      options.sessionId,
+      options.marker,
+      options.cwd,
+      String(options.ownerPid)
+    ],
+    env: options.env,
+    timeoutMs: 30_000
+  })
+  if (result.code !== 0) {
+    throw new Error(`Daemon session client exited with ${result.code}: ${result.stderr}`)
+  }
+  return JSON.parse(result.stdout.trim().split('\n').at(-1) ?? '')
+}
 
 /** Bundles the client; run it as `create|attach <daemonDir> <sessionId> <marker> <cwd> <daemonPid>`. */
 export async function buildDaemonSessionClient(outfile: string): Promise<void> {
