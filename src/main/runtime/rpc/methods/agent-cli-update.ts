@@ -4,6 +4,7 @@ import {
   runAgentCliUpdate
 } from '../../../agent-cli-update/agent-cli-update-service'
 import { defineMethod } from '../core'
+import { assertMobileMaintenanceAllowed } from '../mobile-maintenance-authority'
 
 export const AGENT_CLI_UPDATE_METHODS = [
   defineMethod({
@@ -16,7 +17,9 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.run',
     permission: 'host-admin',
     params: AgentCliUpdateRunParams,
-    handler: ({ agent }, { runtime }) =>
-      runAgentCliUpdate(agent, runtime.requireStore().getSettings())
+    handler: ({ agent }, context) => {
+      assertMobileMaintenanceAllowed(context)
+      return runAgentCliUpdate(agent, context.runtime.requireStore().getSettings())
+    }
   })
 ] as const

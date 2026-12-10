@@ -65,6 +65,7 @@ import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../shared/desktop-
 import { darkSwitchRuntimeCapabilities } from './dark-switch-runtime-capabilities'
 import { avatarRuntimeCapabilities } from '../avatar/avatar-runtime-capability'
 import { botsCapabilities } from '../bots/bot-capability'
+import { MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY } from '../../shared/mobile-runtime-capabilities'
 
 type RuntimeStatusHost = {
   getAvailableAuthoritativeWindow(): unknown
@@ -129,6 +130,8 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
         (capability !== TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY ||
           supportsDurableTerminalPromptDelivery()) &&
         (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || isRemoteServerUpdaterConfigured()) &&
+        (capability !== MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY ||
+          this.store?.getSettings?.().allowPairedPhoneUpdates === true) &&
         // Why: only a host with its own usage poller reads keys saved through these methods.
         (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY ||
           statusHost.getUsageRateLimits() !== null)

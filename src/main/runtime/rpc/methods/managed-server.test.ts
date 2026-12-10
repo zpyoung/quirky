@@ -52,6 +52,34 @@ function actions(): ManagedServerActions {
 afterEach(() => registerManagedServerActions(null))
 
 describe('managed server RPC', () => {
+  it('requires a local opt-in before a directly paired phone can update a server', async () => {
+    let allowPairedPhoneUpdates = false
+    const registered = actions()
+    registerManagedServerActions(registered)
+    const runtime = {
+      getRuntimeId: () => 'runtime-1',
+      requireStore: () => ({ getSettings: () => ({ allowPairedPhoneUpdates }) })
+      // SAFETY: server mutation admission reads the local policy before dispatching through the registry.
+    } as unknown as QuirkyRuntimeService
+    const dispatch = new RpcDispatcher({ runtime, methods: MANAGED_SERVER_METHODS })
+    const update = request('managedServer.update', { selector: 'server-id' })
+    const phone = { clientKind: 'mobile', pairedDeviceId: 'phone-1' } as const
+    await expect(dispatch.dispatch(update, phone)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument' }
+    })
+    allowPairedPhoneUpdates = true
+    await expect(
+      dispatch.dispatch(update, { ...phone, pairedDeviceParentId: 'other-computer' })
+    ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    expect(registered.update).not.toHaveBeenCalled()
+    await expect(dispatch.dispatch(update, phone)).resolves.toMatchObject({
+      ok: true,
+      result: { outcome: 'deferred' }
+    })
+    expect(registered.update).toHaveBeenCalledWith('server-id', false, undefined, false)
+  })
+
   it('lists managed servers and refuses a phone update that would bypass terminal safety', async () => {
     const registered = actions()
     registerManagedServerActions(registered)

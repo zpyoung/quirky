@@ -1,6 +1,7 @@
 import { SearchableSetting } from './SearchableSetting'
 import { SettingsSwitchRow } from './SettingsFormControls'
 import { MobilePane } from './MobilePane'
+import { SecuritySurface } from '@/components/ui/security-surface'
 import {
   getMobileOverviewSearchEntry,
   getMobileSidebarShortcutSearchEntry,
@@ -17,6 +18,7 @@ export { getMobileSettingsPaneSearchEntries }
 export function MobileSettingsPane(): React.JSX.Element {
   const iosInstallUrl = QUIRKY_IOS_INSTALL_URL
   const showMobileButton = useAppStore((s) => s.settings?.showMobileButton !== false)
+  const allowPhoneUpdates = useAppStore((s) => s.settings?.allowPairedPhoneUpdates === true)
   const updateSettings = useAppStore((s) => s.updateSettings)
 
   return (
@@ -93,6 +95,21 @@ export function MobileSettingsPane(): React.JSX.Element {
           onChange={() => updateSettings({ showMobileButton: !showMobileButton })}
         />
       </SearchableSetting>
+
+      <SecuritySurface>
+        <SettingsSwitchRow
+          label={translate(
+            'settings.mobile.allowPairedPhoneUpdates',
+            'Allow updates from paired phones'
+          )}
+          description={translate(
+            'settings.mobile.allowPairedPhoneUpdatesDescription',
+            'Phones paired directly to this computer can update Quirky, supported agent CLIs, and managed servers. A Quirky update can restart this app.'
+          )}
+          checked={allowPhoneUpdates}
+          onChange={() => updateSettings({ allowPairedPhoneUpdates: !allowPhoneUpdates })}
+        />
+      </SecuritySurface>
 
       <div className="rounded-xl border border-border/60 bg-card/50 p-4">
         <MobilePane />

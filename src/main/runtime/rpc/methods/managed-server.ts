@@ -8,6 +8,7 @@ import {
   type ManagedServerActions
 } from '../../managed-server-actions-registry'
 import { defineMethod, InvalidArgumentError } from '../core'
+import { assertMobileMaintenanceAllowed } from '../mobile-maintenance-authority'
 
 // Why a refusal and not a crash: only the desktop main process registers these actions, and a
 // client must read their absence the same way it reads an older host's method_not_found.
@@ -42,6 +43,7 @@ export const MANAGED_SERVER_METHODS = [
           'Force updates that may stop terminals must be confirmed on the desktop.'
         )
       }
+      assertMobileMaintenanceAllowed(context)
       return actions().update(selector, force === true, undefined, endInProcessTerminals === true)
     }
   }),
