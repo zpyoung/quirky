@@ -212,7 +212,6 @@ const MAIN_PROCESS_INTERCEPTED_ACTIONS: Partial<
   'worktree.quickOpen': 'afterBrowserChords',
   'workspace.create': 'afterBrowserChords',
   'workspace.delete': 'afterBrowserChords',
-  'tab.newBrowserSplitRight': 'afterBrowserChords',
   'workspace.openBoard': 'afterBrowserChords',
   'view.tasks': 'afterBrowserChords',
   'dashboard.toggle': 'afterBrowserChords',

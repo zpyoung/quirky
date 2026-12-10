@@ -55,15 +55,9 @@ export function registerUIHandlers(
   store: Store,
   options: { isDashboardPopoutRenderer?: (sender: WebContents) => boolean } = {}
 ): void {
-  // Why: UI view-state is shared between the desktop renderer and mobile (ui.set
-  // RPC). Broadcast every change so the desktop re-hydrates when mobile (or
-  // another window) updates it — bi-directional sync, mirroring settings:changed.
+  // Other windows do not own the app's persisted UI.
   store.onUIChanged((ui) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
-        window.webContents.send('ui:stateChanged', ui)
-      }
-    }
+    sendToTrustedUIRenderer('ui:stateChanged', ui)
   })
 
   ipcMain.handle('ui:getJiraQuickFilters', () =>

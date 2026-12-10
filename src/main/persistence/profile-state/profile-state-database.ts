@@ -224,6 +224,8 @@ function configureProfileStatePragmas(db: Database.Database): void {
   // a row's pages from two versions; checkpoint fullfsync uses F_FULLFSYNC.
   db.pragma('synchronous = FULL')
   db.pragma('checkpoint_fullfsync = ON')
+  // After a checkpoint, don't retain the largest WAL this profile has ever needed.
+  db.pragma('journal_size_limit = 8388608')
 }
 
 function migrateProfileStateSchema(
