@@ -12,6 +12,47 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1210.5] - 2026-12-10
+
+### Added
+
+- You can run a pipeline on a single worktree without building a workstream first: right-click the
+  worktree and pick **Run pipeline…**, or use `quirky pipeline run`. The worktree row shows the
+  stage and any decision waiting on you, and **Pipeline runs** lists past runs. Each worktree can
+  have one active run, and a worktree that's already in a workstream can't start one.
+- In Claude, Codex and Antigravity chats, you can pick another saved account on the host running the
+  chat, and your next message uses it once the chat is idle. After a usage limit, **Continue**
+  resumes the same conversation without sending your draft. Quirky never switches or continues on
+  its own.
+- Chat approvals and questions now show up in the phone's **Needs you** tab, and you can answer them
+  there. An approval given from the phone covers only that one request.
+- You can rewind a chat from the phone to put an earlier prompt back in your draft. This leaves
+  workspace files alone.
+- Phone chat now follows your desktop's follow-up setting, and holding **Send** lets you queue or
+  steer a single message. It also shows the latest plan and context usage, can attach long clipboard
+  text as a file, and opens usage and MCP screens from `/usage` and `/mcp`. In the phone's web view
+  you can quote a selected passage.
+- Claude's suggested next message appears in phone chat. Tap it or swipe right to put it in an empty
+  draft, then send it when you're ready.
+- Phone History can be filtered by agent and sorted by last activity or creation time. You can hand
+  a saved session to another agent, copy it into a new CLI, or continue a local Pi session in Chat.
+- Workspaces on the phone have an Items view for linked tasks, reviews and notes. The iOS app icon
+  counts unread workspaces, and Usage shows the providers each connected host reports.
+- You can create group folder workspaces from the phone, swipe a workspace to pin it or mark it read
+  or unread, and mute its notifications.
+
+### Changed
+
+- Removing a workspace from the phone shows you the archive command to review first, and a worktree
+  with uncommitted changes asks again before they're discarded. Removing a folder workspace leaves
+  the directory on disk.
+- The phone's web version is smaller because it loads its startup code only once.
+
+### Security
+
+- Antigravity chats now hide and reject `/permissions`, `/config` and `/settings`, which could change
+  approval settings in a running chat.
+
 ## [2026.1210.4] - 2026-12-10
 
 ### Changed
