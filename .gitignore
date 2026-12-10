@@ -153,6 +153,7 @@ playwright-report/
 # Fork-owned, versioned with the repo (not an installation).
 !/.claude/skills/release/
 !/.claude/skills/upstream-review/
+!/.claude/skills/upstream-port/
 /.agents/skills/
 /skills-lock.json
 # Machine-local agent settings; carries this checkout's remote test-host address.
