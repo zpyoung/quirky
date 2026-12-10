@@ -19,10 +19,15 @@ import { readBridgeExternalLinkUrl } from '../mobile-web-shell/bridge/bridge-cap
 type ExternalLinkOpener = (url: string) => boolean
 
 let post: ExternalLinkOpener = () => false
+let requestOpen: ((url: string) => Promise<boolean>) | undefined
 
 /** Called once by the entry, with the page client's own notify. */
-export function publishExternalLinkOpener(opener: ExternalLinkOpener): void {
+export function publishExternalLinkOpener(
+  opener: ExternalLinkOpener,
+  request?: (url: string) => Promise<boolean>
+): void {
   post = opener
+  requestOpen = request
 }
 
 export function openExternalLink(url: string): void {
@@ -36,4 +41,16 @@ export function openExternalLink(url: string): void {
   if (!post(url)) {
     console.warn('[page] the shell did not take a URL to open')
   }
+}
+
+export function canOpenBrowserPromptLink(url: string): boolean {
+  return readBridgeExternalLinkUrl(url) !== null
+}
+
+export async function tryOpenExternalLink(url: string): Promise<boolean> {
+  const target = readBridgeExternalLinkUrl(url)
+  if (!target) {
+    return false
+  }
+  return requestOpen ? requestOpen(target) : post(target)
 }

@@ -35,6 +35,7 @@ function createRig() {
   const guestCalls: unknown[] = []
   const guest = {
     destroyed: false,
+    getType: () => 'webview',
     isDestroyed: () => guest.destroyed,
     setBackgroundThrottling: (allowed: boolean) => guestCalls.push(allowed),
     capturePage: async (rect: unknown, opts: unknown) => {
@@ -56,6 +57,7 @@ function createRig() {
         close = resolve
       })
       pageStreams.push({ options, close })
+      const lane = { stop: vi.fn(), updateFrameBudget: vi.fn(async () => {}) }
       return {
         stop: () => {
           if (!stopControl.hold) {
@@ -64,7 +66,8 @@ function createRig() {
         },
         done,
         updateViewport: vi.fn(async () => {}),
-        updateFrameBudget: vi.fn(async () => {})
+        firstLane: lane,
+        openLane: vi.fn(async () => lane)
       }
     }
   )

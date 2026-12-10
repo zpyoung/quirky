@@ -104,6 +104,17 @@ export function useMobileWebShellSession(args: {
   const [state, setState] = useState(sessionRef.current.state)
   const [pageReady, setPageReady] = useState(sessionRef.current.pageReady)
   const [pageFrame, setPageFrame] = useState(() => shellPageFrame(sessionRef.current))
+  const clientHostedBrowserRows =
+    state.kind === 'ready' && pageReady && state.clientHostedBrowserRows === true
+  useEffect(() => {
+    void client?.setClientHostedBrowserRows?.(clientHostedBrowserRows)
+  }, [client, clientHostedBrowserRows])
+  useEffect(
+    () => () => {
+      void client?.setClientHostedBrowserRows?.(false)
+    },
+    [client]
+  )
   const [backClaimed, setBackClaimed] = useState(() => shellPageBackClaimed(sessionRef.current))
   const hostKey = useMemo(() => deriveHostCacheKey(hostId), [hostId])
   const startedAtRef = useRef(runtime.now())
@@ -209,7 +220,8 @@ export function useMobileWebShellSession(args: {
             sessionId: runtime.mintSessionId(),
             buildId: effect.buildId,
             totalBytes: effect.totalBytes,
-            elapsedMs: runtime.now() - startedAtRef.current
+            elapsedMs: runtime.now() - startedAtRef.current,
+            ...(effect.clientHostedBrowserRows ? { clientHostedBrowserRows: true as const } : {})
           })
           return
         case 'remount':

@@ -35,16 +35,18 @@ export type BrowserClientPageRenderer = {
   retirePage(page: BrowserClientPageRendererIdentity): void | Promise<void>
 }
 
+type BrowserClientPageCleanupTarget = {
+  guestMayExist: boolean
+  lifecycleClaim: BrowserRouteGuestLifecycleClaim | null
+  renderer: BrowserClientPageRenderer | null
+  rendererPages: BrowserClientPageRendererIdentity[]
+  routeSession: BrowserRouteSessionHandle | null
+  route: BrowserClientPageNetworkRoute | null
+}
+
 export async function cleanupBrowserClientPage(
   routeWebContents: Pick<BrowserRouteWebContentsRegistry, 'beginGuestRetirement'>,
-  target: {
-    guestMayExist: boolean
-    lifecycleClaim: BrowserRouteGuestLifecycleClaim | null
-    renderer: BrowserClientPageRenderer | null
-    rendererPages: readonly BrowserClientPageRendererIdentity[]
-    routeSession: BrowserRouteSessionHandle | null
-    route: BrowserClientPageNetworkRoute | null
-  }
+  target: BrowserClientPageCleanupTarget
 ): Promise<void> {
   const failures: unknown[] = []
   const guestDestruction = target.lifecycleClaim?.whenDestroyed ?? null
@@ -63,20 +65,29 @@ export async function cleanupBrowserClientPage(
   }
   const renderer = target.renderer
   if (renderer) {
-    for (const rendererPage of target.rendererPages) {
-      await collectCleanupFailure(() => renderer.retirePage(rendererPage), failures)
+    for (let index = 0; index < target.rendererPages.length;) {
+      const rendererPage = target.rendererPages[index]
+      if (await collectCleanupFailure(() => renderer.retirePage(rendererPage), failures)) {
+        target.rendererPages.splice(index, 1)
+      } else {
+        index += 1
+      }
     }
   }
   if (guestDestruction) {
     guestDestroyed = await collectCleanupFailure(() => guestDestruction, failures)
   }
-  const routeSession = target.routeSession
-  if (routeSession && guestDestroyed) {
-    await collectCleanupFailure(() => routeSession.release(), failures)
-  }
-  const route = target.route
-  if (route && guestDestroyed) {
-    await collectCleanupFailure(() => route.release(), failures)
+  if (guestDestroyed) {
+    target.guestMayExist = false
+    target.lifecycleClaim = null
+    const routeSession = target.routeSession
+    if (routeSession && (await collectCleanupFailure(() => routeSession.release(), failures))) {
+      target.routeSession = null
+    }
+    const route = target.route
+    if (route && (await collectCleanupFailure(() => route.release(), failures))) {
+      target.route = null
+    }
   }
   if (failures.length > 0) {
     throw new AggregateError(failures, 'Browser client page cleanup failed')

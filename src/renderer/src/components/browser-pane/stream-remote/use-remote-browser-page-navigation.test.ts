@@ -130,6 +130,24 @@ describe('useRemoteBrowserPageNavigation history recording', () => {
     ])
   })
 
+  it('adds the late icon to its own history row without adding a visit or borrowing it for the next site', () => {
+    const { result } = renderNavigation()
+    const url = 'https://remote.internal/docs'
+    const faviconUrl = 'https://remote.internal/icon.png'
+    act(() => result.current.applyRemoteTabInfo({ url, title: 'Docs' }))
+    act(() => result.current.applyRemoteTabInfo({ url, title: 'Docs', faviconUrl }))
+    act(() => result.current.applyRemoteTabInfo({ url: 'https://other.internal/', title: 'Other' }))
+
+    expect(
+      useAppStore
+        .getState()
+        .browserUrlHistory.map((entry) => [entry.url, entry.faviconUrl, entry.visitCount])
+    ).toEqual([
+      ['https://other.internal/', undefined, 1],
+      [url, faviconUrl, 1]
+    ])
+  })
+
   it('never files a blank page, which is what a new tab reports before it navigates', () => {
     const { result } = renderNavigation()
 

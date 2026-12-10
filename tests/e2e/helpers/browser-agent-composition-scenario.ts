@@ -48,20 +48,31 @@ export async function runAgentClickDuringUserCompositionScenario(page: Page): Pr
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Input.imeSetComposition', { text: 'zhong', selectionStart: 5, selectionEnd: 5 })
 
-    const refused: unknown = await page.evaluate(
-      (id) =>
-        window.api.runtime.call({
-          method: 'browser.click',
-          params: { page: id, element: '#target' }
-        }),
-      pageId
-    )
-    expect(JSON.stringify(refused)).toContain('typing with an input method')
+    for (const method of ['browser.click', 'browser.fill', 'browser.focus'] as const) {
+      const refused: unknown = await page.evaluate(
+        ({ id, action }) =>
+          window.api.runtime.call({
+            method: action,
+            params: {
+              page: id,
+              element: action === 'browser.click' ? '#target' : '#probe',
+              ...(action === 'browser.fill' ? { value: 'blocked value' } : {})
+            }
+          }),
+        { id: pageId, action: method }
+      )
+      expect(JSON.stringify(refused)).toContain('typing with an input method')
+    }
     expect(await evalInPage(page, pageId, 'window.__clicks')).toBe('0')
+    expect(await evalInPage(page, pageId, 'document.querySelector("#probe").value')).toBe('')
     expect(await readCompositionLog(page)).toEqual([])
 
     await cdp.send('Input.insertText', { text: '中' })
     await rpc(page, 'browser.click', { page: pageId, element: '#target' })
+    await rpc(page, 'browser.fill', { page: pageId, element: '#probe', value: 'accepted' })
+    expect(await evalInPage(page, pageId, 'document.querySelector("#probe").value')).toBe(
+      'accepted'
+    )
     await expect.poll(() => evalInPage(page, pageId, 'window.__clicks')).toBe('1')
     expect((await readCompositionLog(page))[0]).toBe('compositionend:中')
     await expect

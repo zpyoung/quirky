@@ -3,7 +3,10 @@ import { z } from 'zod'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/browser-command-contracts'
 import { BrowserError } from '../browser/browser-error'
 import { normalizeBrowserNavigationUrl } from '../../shared/browser-url'
-import type { ExternalChromiumBrowserSession } from './external-chromium-browser-session'
+import type {
+  AgentBrowserTab,
+  ExternalChromiumBrowserSession
+} from './external-chromium-browser-session'
 import {
   externalChromiumTabInfo,
   type ExternalChromiumPageRecord
@@ -74,12 +77,14 @@ export class ExternalChromiumTabRegistry {
     this.pagesByPublicId.set(publicPageId, page)
     this.pagesByAgentId.set(agentPageId, page)
     this.setActivePage(page)
-    host.markHeadlessBrowserSessionTabActive?.(worktreeId, publicPageId, {
-      ...(typeof params.targetGroupId === 'string' ? { targetGroupId: params.targetGroupId } : {}),
-      // Why true: an external-Chromium create has no paired-device caller to stay local for, so it
-      // steers every screen exactly as this call did before create learned to stay local.
-      focusesHost: true
-    })
+    if (params.activate !== false) {
+      host.markHeadlessBrowserSessionTabActive?.(worktreeId, publicPageId, {
+        ...(typeof params.targetGroupId === 'string'
+          ? { targetGroupId: params.targetGroupId }
+          : {}),
+        focusesHost: true
+      })
+    }
     if (worktreeId) {
       host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)
     }
@@ -202,6 +207,13 @@ export class ExternalChromiumTabRegistry {
 
   async describePage(page: ExternalChromiumPageRecord): Promise<Record<string, unknown>> {
     const tabs = await this.session.readTabs()
+    return this.describePageFromTabs(page, tabs)
+  }
+
+  describePageFromTabs(
+    page: ExternalChromiumPageRecord,
+    tabs: readonly AgentBrowserTab[]
+  ): Record<string, unknown> {
     const scopedTabs = tabs.filter(
       (tab) => this.pagesByAgentId.get(tab.tabId)?.worktreeId === page.worktreeId
     )

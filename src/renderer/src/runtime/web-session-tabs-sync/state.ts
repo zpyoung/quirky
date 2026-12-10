@@ -214,6 +214,9 @@ export type MirroredBrowserTab = {
   workspace: BrowserWorkspace
   page: BrowserPage
   certificateFailure: BrowserCertificateFailure | null
+  audible: boolean
+  audioMuted: boolean
+  agentDriving: boolean
   remotePageId: string
   browserProfileId?: string
   placement?: RuntimeBrowserPlacement
@@ -257,6 +260,8 @@ export type WebSessionTabsSyncState = Pick<
     Pick<
       AppState,
       | 'acknowledgedAgentsByPaneKey'
+      | 'browserAudiblePageIds'
+      | 'browserAudioMutedTabIds'
       | 'activityClearedAtByPaneKey'
       | 'agentLaunchConfigByPaneKey'
       | 'automaticAgentResumeClaimsByTabId'
@@ -274,6 +279,7 @@ export type WebSessionTabsSyncState = Pick<
       | 'recentlyRetiredAgentStatusPaneKeys'
       | 'retainedAgentsByPaneKey'
       | 'retentionSuppressedPaneKeys'
+      | 'runtimeEnvironments'
       | 'runtimePaneTitlesByTabId'
       | 'settings'
       | 'terminalDockPendingMutationsByPaneKey'
@@ -289,6 +295,8 @@ export type WebSessionTabsBatchRecordKey =
   | 'agentStatusByPaneKey'
   | 'automaticAgentResumeClaimsByTabId'
   | 'browserCertificateFailuresByPageId'
+  | 'browserAudiblePageIds'
+  | 'browserAudioMutedTabIds'
   | 'browserPagesByWorkspace'
   | 'browserTabsByWorktree'
   | 'groupsByWorktree'

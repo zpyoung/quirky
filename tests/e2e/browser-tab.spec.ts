@@ -106,15 +106,14 @@ async function startBrowserWindowCloseServer(): Promise<{
   close: () => Promise<void>
 }> {
   const server = createServer((request, response) => {
-    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-    const pathname = new URL(request.url ?? '/', origin).pathname
+    const pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
     if (pathname === '/source') {
       response.end(`
         <!doctype html>
         <html>
           <head><title>Close link source</title></head>
-          <body><a id="window-close-link" href="${origin}/window-close" target="_blank">Open close page</a></body>
+          <body><a id="window-close-link" href="/window-close" target="_blank">Open close page</a></body>
         </html>
       `)
       return
@@ -124,13 +123,15 @@ async function startBrowserWindowCloseServer(): Promise<{
       <html>
         <head><title>Window close repro</title></head>
         <body>
-          <p id="s">Attempting close…</p>
+          <button id="attempt-close">Close this page</button>
+          <p id="s">Waiting to close</p>
           <script>
-            window.close()
-            setTimeout(() => {
-              document.getElementById('s').textContent =
-                'window.close() was blocked (expected).'
-            }, 200)
+            document.getElementById('attempt-close').addEventListener('click', () => {
+              window.close()
+              setTimeout(() => {
+                document.getElementById('s').textContent = 'window.close() was blocked.'
+              }, 200)
+            })
           </script>
         </body>
       </html>
@@ -189,35 +190,43 @@ async function clickBrowserLink(
 ): Promise<void> {
   await page.evaluate(
     async ({ targetBrowserTabId, targetSelector, inputModifiers, button, frameSelector }) => {
-      const slot = [...document.querySelectorAll('[data-browser-overlay-tab-id]')].find(
-        (candidate) => candidate.getAttribute('data-browser-overlay-tab-id') === targetBrowserTabId
-      )
-      const webview = slot?.querySelector('webview') as Electron.WebviewTag | null
-      if (!webview) {
-        throw new Error(`Missing webview for browser tab ${targetBrowserTabId}`)
-      }
-      const point = (await webview.executeJavaScript(`(async () => {
-        const deadline = Date.now() + 5000
-        while (Date.now() < deadline) {
-          const frame = ${JSON.stringify(frameSelector)}
-            ? document.querySelector(${JSON.stringify(frameSelector)})
-            : null
-          const root = frame?.contentDocument ?? document
-          const linkRect = root.querySelector(${JSON.stringify(targetSelector)})?.getBoundingClientRect()
-          if (linkRect) {
-            const frameRect = frame?.getBoundingClientRect()
-            return {
-              x: (frameRect?.left ?? 0) + linkRect.left + linkRect.width / 2,
-              y: (frameRect?.top ?? 0) + linkRect.top + linkRect.height / 2
-            }
-          }
-          await new Promise((resolve) => setTimeout(resolve, 25))
+      const slotSelector = `[data-browser-overlay-tab-id="${targetBrowserTabId}"]`
+      const probe = `(() => {
+        const frame = ${JSON.stringify(frameSelector)}
+          ? document.querySelector(${JSON.stringify(frameSelector)})
+          : null
+        const root = frame?.contentDocument ?? document
+        const link = root.querySelector(${JSON.stringify(targetSelector)})?.getBoundingClientRect()
+        if (!link) return null
+        const box = frame?.getBoundingClientRect()
+        return {
+          x: (box?.left ?? 0) + link.left + link.width / 2,
+          y: (box?.top ?? 0) + link.top + link.height / 2
         }
-        return null
-      })()`)) as { x: number; y: number } | null
-      if (!point) {
-        throw new Error(`Missing browser link ${targetSelector}`)
+      })()`
+      let target: { webview: Electron.WebviewTag; point: { x: number; y: number } } | undefined
+      const deadline = Date.now() + 5000
+      while (!target && Date.now() < deadline) {
+        const webview = document
+          .querySelector(slotSelector)
+          ?.querySelector<Electron.WebviewTag>('webview')
+        if (webview) {
+          try {
+            const point: { x: number; y: number } | null = await webview.executeJavaScript(probe)
+            if (point) {
+              target = { webview, point }
+              break
+            }
+          } catch {
+            // Extension preparation can leave the element present before its guest is ready.
+          }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25))
       }
+      if (!target) {
+        throw new Error(`Missing browser link ${targetSelector} in tab ${targetBrowserTabId}`)
+      }
+      const { webview, point } = target
       const holdShift = inputModifiers.includes('shift')
       if (holdShift) {
         await webview.sendInputEvent({ type: 'keyDown', keyCode: 'Shift', modifiers: ['shift'] })
@@ -644,7 +653,7 @@ test.describe('Browser Tab', () => {
     }
   })
 
-  test('blocked window.close in a link-created tab does not break tab switching', async ({
+  test('a page-opened browser tab can close itself without breaking tab switching', async ({
     quirkyPage
   }) => {
     const closeServer = await startBrowserWindowCloseServer()
@@ -674,22 +683,23 @@ test.describe('Browser Tab', () => {
           return closeTabId
         })
         .not.toBeNull()
+      await clickBrowserLink(quirkyPage, closeTabId!, '#attempt-close')
+      await expect
+        .poll(async () =>
+          (await getBrowserTabs(quirkyPage, worktreeId)).some((tab) => tab.id === closeTabId)
+        )
+        .toBe(false)
 
       await quirkyPage.locator(`[data-tab-id="${neighboringTab!.id}"]`).click()
       await expect
         .poll(async () => getActiveTabType(quirkyPage), { timeout: 5_000 })
         .toBe('browser')
-      await expect
-        .poll(() => readBrowserWindowCloseStatus(quirkyPage, closeTabId!), { timeout: 5_000 })
-        .toContain('window.close() was blocked')
     } finally {
       await closeServer.close()
     }
   })
 
-  test('directly created browser tabs block window.close and remain usable', async ({
-    quirkyPage
-  }) => {
+  test('a pinned browser tab blocks window.close and remains usable', async ({ quirkyPage }) => {
     const closeServer = await startBrowserWindowCloseServer()
     try {
       const worktreeId = (await getActiveWorktreeId(quirkyPage))!
@@ -700,6 +710,10 @@ test.describe('Browser Tab', () => {
         'Direct close tab'
       )
       expect(directTab?.id).toBeTruthy()
+      const tab = quirkyPage.locator(`[data-tab-id="${directTab!.id}"]`)
+      await tab.click({ button: 'right' })
+      await quirkyPage.getByRole('menuitem', { name: 'Pin Tab', exact: true }).click()
+      await clickBrowserLink(quirkyPage, directTab!.id, '#attempt-close')
 
       await expect
         .poll(() => readBrowserWindowCloseStatus(quirkyPage, directTab!.id), { timeout: 5_000 })

@@ -31,6 +31,9 @@ export function streamsOnLocalSocket(method: string): boolean {
   )
 }
 
+// Why: short calls that stop on disconnect without long-poll keepalives or admission slots.
+const DISCONNECT_FORWARDED_METHODS = new Set(['browser.eval', 'browser.openUrl'])
+
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
   // Why: Unix socket dispatch is one-shot and auths via the shared token from the 0o600 metadata file. See §3.1.
   protected async handleMessage(
@@ -81,7 +84,10 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       }
       return await this.dispatcher.dispatch(request, {
         signal:
-          longPoll || awaitsApproval || forwardsLinearCallerAbort(request.method)
+          longPoll ||
+          awaitsApproval ||
+          DISCONNECT_FORWARDED_METHODS.has(request.method) ||
+          forwardsLinearCallerAbort(request.method)
             ? context?.signal
             : undefined,
         callerScope,

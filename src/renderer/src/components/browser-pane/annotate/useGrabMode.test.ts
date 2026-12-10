@@ -22,6 +22,7 @@ function createReactHookHarness() {
         effects.push({ effect, deps })
       },
       useLayoutEffect: () => {},
+      useMemo: <T>(compute: () => T): T => compute(),
       useRef: <T>(initialValue: T): { current: T } => {
         const index = refIndex
         refIndex += 1
@@ -66,7 +67,7 @@ describe('useGrabMode', () => {
         browser: {
           setGrabMode,
           awaitGrabSelection: vi.fn(() => new Promise(() => {})),
-          cancelGrab: vi.fn()
+          cancelGrab: vi.fn(async () => true)
         }
       }
     })
@@ -102,7 +103,7 @@ describe('useGrabMode', () => {
         browser: {
           setGrabMode: vi.fn(async () => ({ ok: false, reason: 'injection-failed' })),
           awaitGrabSelection: vi.fn(),
-          cancelGrab: vi.fn()
+          cancelGrab: vi.fn(async () => true)
         }
       }
     })
@@ -114,11 +115,11 @@ describe('useGrabMode', () => {
     }
 
     render().toggle()
-    await Promise.resolve()
-
-    const grab = render()
-    expect(grab.state).toBe('error')
-    expect(grab.error).toBe('Could not start element selection on this page.')
+    await vi.waitFor(() => {
+      const grab = render()
+      expect(grab.state).toBe('error')
+      expect(grab.error).toBe('Could not start element selection on this page.')
+    })
   })
 
   it('arms immediately and treats a second toggle as cancellation while enable is pending', async () => {
@@ -131,7 +132,7 @@ describe('useGrabMode', () => {
       enabled ? pendingEnable : ({ ok: true } as const)
     )
     const awaitGrabSelection = vi.fn(() => new Promise(() => {}))
-    const cancelGrab = vi.fn()
+    const cancelGrab = vi.fn(async () => true)
     vi.doMock('react', () => harness.react)
     vi.doMock('@/hooks/useMountedRef', () => ({
       useMountedRef: () => ({ current: true })
@@ -172,7 +173,7 @@ describe('useGrabMode', () => {
     const harness = createReactHookHarness()
     const setGrabMode = vi.fn(async () => ({ ok: true }))
     const awaitGrabSelection = vi.fn(() => new Promise(() => {}))
-    const cancelGrab = vi.fn()
+    const cancelGrab = vi.fn(async () => true)
     vi.doMock('react', () => harness.react)
     vi.doMock('@/hooks/useMountedRef', () => ({
       useMountedRef: () => ({ current: true })
@@ -222,6 +223,7 @@ describe('useGrabMode', () => {
       .mockResolvedValueOnce({
         kind: 'selected',
         payload: {
+          page: {},
           target: {
             rectViewport: { x: 0, y: 0, width: 1, height: 1 }
           }
@@ -241,7 +243,7 @@ describe('useGrabMode', () => {
           setGrabMode: vi.fn(async () => ({ ok: true })),
           awaitGrabSelection,
           captureSelectionScreenshot,
-          cancelGrab: vi.fn()
+          cancelGrab: vi.fn(async () => true)
         }
       }
     })
@@ -291,7 +293,7 @@ describe('useGrabMode', () => {
         browser: {
           setGrabMode,
           awaitGrabSelection: vi.fn(() => new Promise(() => {})),
-          cancelGrab: vi.fn()
+          cancelGrab: vi.fn(async () => true)
         }
       }
     })
@@ -344,7 +346,7 @@ describe('useGrabMode', () => {
         browser: {
           setGrabMode,
           awaitGrabSelection: vi.fn(() => new Promise(() => {})),
-          cancelGrab: vi.fn()
+          cancelGrab: vi.fn(async () => true)
         }
       }
     })

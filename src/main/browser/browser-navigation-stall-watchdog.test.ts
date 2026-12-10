@@ -67,7 +67,7 @@ function navigate(
   }
   reportBrowserSessionWebRequest(guest.session, 'onBeforeRequest', details)
   if (stage === 'sent') {
-    reportBrowserSessionWebRequest(guest.session, 'onBeforeSendHeaders', details)
+    reportBrowserSessionWebRequest(guest.session, 'onSendHeaders', details)
   }
 }
 

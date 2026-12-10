@@ -14,6 +14,16 @@ import {
   pickDisplayableFaviconUrl,
   remoteTabFaviconUrl
 } from '../../shared/browser-favicon-url'
+import {
+  clearBrowserGuestSubframeUserAgentDemand,
+  installBrowserGuestSubframeUserAgentTracking,
+  noteBrowserGuestSubframeNavigation
+} from './browser-guest-frame-user-agent-demand'
+import { clearBrowserGuestUserAgentDemand } from './browser-session-ua-demand'
+import {
+  clearBrowserGuestFormData,
+  preserveBrowserGuestFormData
+} from './browser-guest-discard-protection'
 
 export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManagerGuestPopupPolicy {
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
@@ -54,7 +64,11 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       _isInPlace: boolean,
       isMainFrame: boolean
     ): void => {
-      if (!navigationGuard(event, url) || !isMainFrame || isChromiumInternalErrorUrl(url)) {
+      if (!navigationGuard(event, url) || isChromiumInternalErrorUrl(url)) {
+        return
+      }
+      if (!isMainFrame) {
+        noteBrowserGuestSubframeNavigation(guest, url, event.frame)
         return
       }
       this.updatePendingNavigationForRedirect(
@@ -121,8 +135,17 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       isInPlace: boolean,
       isMainFrame: boolean
     ): void => {
-      if (!isMainFrame || isChromiumInternalErrorUrl(url)) {
+      if (!isMainFrame) {
+        if (!isInPlace) {
+          noteBrowserGuestSubframeNavigation(guest, url, event.frame)
+        }
         return
+      }
+      if (isChromiumInternalErrorUrl(url)) {
+        return
+      }
+      if (isInPlace) {
+        preserveBrowserGuestFormData(guest)
       }
       // Why: a load that fails on the new origin never commits to clear the old site's icon.
       if (!isInPlace && browserNavigationLeavesFaviconOrigin(guest.getURL(), url)) {
@@ -156,6 +179,9 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       publishedUrl = guest.getURL()
       // Why: once committed, getURL() reports this url, so the pending target is redundant.
       this.pendingNavigationByGuestId.delete(guest.id)
+      this.settleUserAgentDemand(guest)
+      clearBrowserGuestSubframeUserAgentDemand(guest)
+      clearBrowserGuestFormData(guest)
       // Why: a committed nav makes the did-start-navigation stash obsolete; drop it so a later ERR_ABORTED can't restore an error over it.
       this.clearedLoadErrorsByGuestId.delete(guest.id)
       this.certificateTrustController?.onMainFrameNavigationCommitted(guest.id, url)
@@ -165,12 +191,19 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
-    // Why: renderer webviews keep their own icon. An offscreen page's icon arriving publishes; later
-    // swaps (animated or status icons) ride the page's next publish instead of one per frame.
-    const faviconUpdatedHandler = (_event: Electron.Event, favicons: string[]): void => {
-      if (!this.offscreenGuestIds.has(guest.id)) {
-        return
+    const didNavigateInPageHandler = (
+      _event: Electron.Event,
+      url: string,
+      isMainFrame: boolean
+    ): void => {
+      if (isMainFrame && url !== publishedUrl) {
+        publishedUrl = url
+        this.notifyBrowserGuestStateChanged(guest.id)
       }
+    }
+
+    // Offscreen pages publish the first icon; later swaps ride the next page-state update.
+    const faviconUpdatedHandler = (_event: Electron.Event, favicons: string[]): void => {
       const next = remoteTabFaviconUrl(pickDisplayableFaviconUrl(favicons))
       const hadIcon = this.remoteTabFaviconUrlByGuestId.has(guest.id)
       if (next) {
@@ -178,8 +211,15 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       } else {
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)
       }
-      if (next && !hadIcon) {
+      if (next && !hadIcon && this.isListedAsServerPage(guest.id)) {
         this.notifyBrowserGuestStateChanged(guest.id)
+      }
+    }
+
+    // Offscreen pages have no renderer; titles parse after commit and loads finish later.
+    const offscreenStateChangedHandler = (): void => {
+      if (this.isListedAsServerPage(guest.id)) {
+        this.offscreenGuestStateNotices.schedule(String(guest.id))
       }
     }
 
@@ -187,9 +227,14 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
     guest.on('will-redirect', willRedirectHandler)
     guest.on('did-start-navigation', didStartNavigationHandler)
     guest.on('did-navigate', didNavigateHandler)
+    guest.on('did-navigate-in-page', didNavigateInPageHandler)
     guest.on('page-favicon-updated', faviconUpdatedHandler)
+    guest.on('page-title-updated', offscreenStateChangedHandler)
+    guest.on('did-start-loading', offscreenStateChangedHandler)
+    guest.on('did-stop-loading', offscreenStateChangedHandler)
     guest.on('did-fail-load', didFailLoadHandler)
     guest.on('will-prevent-unload', allowPageUnload)
+    const disposeSubframeTracking = installBrowserGuestSubframeUserAgentTracking(guest)
     const handleDestroyed = (): void => {
       const browserTabId = this.tabIdByWebContentsId.get(guest.id)
       // A destroyed primary guest also owns per-page callbacks that capture its WebContents.
@@ -202,6 +247,9 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
     guest.on('destroyed', handleDestroyed)
 
     return () => {
+      disposeSubframeTracking()
+      clearBrowserGuestUserAgentDemand(guest)
+      clearBrowserGuestFormData(guest)
       try {
         guest.off('destroyed', handleDestroyed)
       } catch {
@@ -212,7 +260,11 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         guest.off('will-redirect', willRedirectHandler)
         guest.off('did-start-navigation', didStartNavigationHandler)
         guest.off('did-navigate', didNavigateHandler)
+        guest.off('did-navigate-in-page', didNavigateInPageHandler)
         guest.off('page-favicon-updated', faviconUpdatedHandler)
+        guest.off('page-title-updated', offscreenStateChangedHandler)
+        guest.off('did-start-loading', offscreenStateChangedHandler)
+        guest.off('did-stop-loading', offscreenStateChangedHandler)
         guest.off('did-fail-load', didFailLoadHandler)
         guest.off('will-prevent-unload', allowPageUnload)
       }

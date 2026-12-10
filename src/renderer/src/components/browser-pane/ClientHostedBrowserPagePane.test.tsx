@@ -729,7 +729,7 @@ describe('ClientHostedBrowserPagePane address bar parity', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('Address'))
   })
 
-  it('files guest navigations into the URL history the address bar suggests from', () => {
+  it('updates This-device history when the icon arrives and clears it on cross-origin navigation', () => {
     const { webview, setUrl, setTitle } = createWebview()
     mocks.attach.mockReturnValue(retainedAttachment(webview))
     render(
@@ -751,9 +751,24 @@ describe('ClientHostedBrowserPagePane address bar parity', () => {
     setUrl('https://remote.internal/docs')
     setTitle('Remote docs')
     act(() => webview.dispatchEvent(new Event('did-navigate')))
+    const faviconUrl = 'https://remote.internal/icon.png'
+    act(() =>
+      webview.dispatchEvent(
+        Object.assign(new Event('page-favicon-updated'), { favicons: [faviconUrl] })
+      )
+    )
 
-    expect(useAppStore.getState().browserUrlHistory).toEqual([
-      expect.objectContaining({ url: 'https://remote.internal/docs', title: 'Remote docs' })
+    setUrl('https://other.internal/')
+    setTitle('Other')
+    act(() => webview.dispatchEvent(new Event('did-navigate')))
+
+    expect(
+      useAppStore
+        .getState()
+        .browserUrlHistory.map((entry) => [entry.url, entry.faviconUrl, entry.visitCount])
+    ).toEqual([
+      ['https://other.internal/', undefined, 1],
+      ['https://remote.internal/docs', faviconUrl, 1]
     ])
   })
 })

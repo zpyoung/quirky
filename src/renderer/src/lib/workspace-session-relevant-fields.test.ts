@@ -22,6 +22,7 @@ describe('SESSION_RELEVANT_FIELDS', () => {
     activeTabTypeByWorktree: true,
     browserTabsByWorktree: true,
     browserPagesByWorkspace: true,
+    browserAnnotationsByPageId: true,
     activeBrowserTabIdByWorktree: true,
     browserUrlHistory: true,
     workspaceDocHistory: true,

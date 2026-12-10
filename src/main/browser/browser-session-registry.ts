@@ -1,4 +1,4 @@
-import { app, session } from 'electron'
+import { app, session, type Session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { QUIRKY_BROWSER_PARTITION } from '../../shared/constants'
@@ -26,6 +26,7 @@ import {
   installBrowserSessionPartitionPolicies,
   retireBrowserSessionUserAgentPolicy
 } from './browser-session-partition-policies'
+import { unregisterBrowserSessionPagePreload } from './browser-session-frame-preloads'
 import {
   isValidPersistedBrowserSessionProfile,
   inspectRetiredBrowserSessionProfileUserAgentModes
@@ -179,6 +180,15 @@ class BrowserSessionRegistry {
     return [...this.profiles.values()]
   }
 
+  isLocalProfileSession(candidate: Session): boolean {
+    for (const profile of this.profiles.values()) {
+      if (session.fromPartition(profile.partition) === candidate) {
+        return true
+      }
+    }
+    return false
+  }
+
   isAllowedPartition(partition: string): boolean {
     if (partition === this.defaultPartition) {
       return true
@@ -308,6 +318,7 @@ class BrowserSessionRegistry {
       const sess = session.fromPartition(profile.partition)
       forgetBrowserSessionPartitionConfiguration(profile.partition)
       retireBrowserSessionUserAgentPolicy(sess)
+      unregisterBrowserSessionPagePreload(sess)
       invalidateBrowserSessionProxyApplication(sess)
       const release = retireProxySessionApplication(sess)
       // Why: persistent partitions can retain service workers after every WebContents dies, so a retired session's deny policies must remain permanent.

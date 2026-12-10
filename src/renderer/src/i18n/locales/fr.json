@@ -281,7 +281,8 @@
       "streamedDetail": "La page s'exécute sur l'hôte distant et est diffusée sur cet appareil."
     },
     "remote": {
-      "findUnavailable": "Rechercher dans la page n'est pas disponible pendant la diffusion de cette page à partir de l'hôte distant."
+      "findUnavailable": "Rechercher dans la page n'est pas disponible pendant la diffusion de cette page à partir de l'hôte distant.",
+      "selectionTooLargeToCopy": "La sélection est trop volumineuse pour être copiée depuis une page diffusée par l’hôte distant."
     },
     "userAgentMigration": {
       "degradedDescription": "Un ancien choix d'identité de navigateur n'a pas pu être inspecté. Choisissez Nettoyé ou Natif dans les paramètres du navigateur ; les modifications prennent effet après un redémarrage.",
@@ -1564,9 +1565,11 @@
         "unreadableSkillSource": "Un dossier de skill n'a pas répondu ; cet état peut donc être incomplet."
       },
       "useMacosTccPromptNotice": {
-        "title": "Vous voyez des invites « Quirky souhaite accéder à… » ?",
-        "description": "Des messages d'autorisation macOS peuvent apparaître quand un agent ou un outil de terminal exécuté dans Quirky tente d'accéder à des fichiers protégés. Accordez l'Accès complet au disque dans les paramètres pour réduire ces invites.",
-        "openSettings": "Ouvrir les paramètres",
+        "titleOne": "macOS vient d’interrompre un agent",
+        "titleMany": "macOS a interrompu vos agents {{count}} fois",
+        "subtitle": "L’accès complet au disque évite ces demandes d’accès aux fichiers.",
+        "enable": "Activer l’accès complet au disque",
+        "close": "Fermer",
         "dismiss": "Ne plus afficher"
       },
       "useMacTccAttributionSeveredNotice": {
@@ -16458,8 +16461,6 @@
             "27d863542c": "Annotations du navigateur",
             "e48569ac6d": "Impossible d'accéder à ce site.",
             "bbe8f15e83": "Ce volet est rendu depuis le serveur runtime actif.",
-            "8b7e6d1f5a": "Les annotations du navigateur ne sont disponibles que dans les onglets locaux.",
-            "deb5293610": "Annotations du navigateur indisponibles dans un runtime distant",
             "90d021f2ad": "Ajouter",
             "0cb3bd6221": "Intention d'annotation",
             "532bac48c5": "Décrivez ce que l'agent doit modifier ici...",
@@ -16568,7 +16569,8 @@
                     "annotations": {
                       "0c7b9b2b7a": "Copied",
                       "c937229f19": "Capture effectuée",
-                      "1f5cb19034": "Annotation ajoutée"
+                      "1f5cb19034": "Annotation ajoutée",
+                      "limitReached": "Limite de {{limit}} annotations atteinte. Envoyez, supprimez ou effacez-en pour en ajouter d’autres."
                     }
                   }
                 }
@@ -16583,7 +16585,10 @@
                     "024467ceac": "Annuler",
                     "449d2c2629": "Intention d'annotation",
                     "38d320108c": "Réduire les annotations",
-                    "9f209891a7": "Développer les annotations"
+                    "9f209891a7": "Développer les annotations",
+                    "includePageDetails": "Inclure les détails de la page",
+                    "copyFeedback": "Copier les commentaires",
+                    "copyFeedbackWithPageDetails": "Copier les commentaires avec les détails de la page"
                   }
                 }
               }
@@ -17738,6 +17743,13 @@
           "externalLinkTitle": "Ouvrir le lien vers {{host}} ?",
           "externalLinkConfirm": "Ouvrir le lien",
           "externalLinkCancel": "Annuler"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} indique",
+          "anonymousTitle": "Cette page indique",
+          "confirm": "OK",
+          "cancel": "Annuler",
+          "answer": "Réponse"
         }
       },
       "HostedReviewUnlinkMenuItem": {
@@ -18334,6 +18346,8 @@
         "runFileChangeMany": "Fichiers {{value0}} modifiés",
         "runWebSearchOne": "J'ai cherché sur le Web 1 fois",
         "runWebSearchMany": "Recherche sur le Web {{value0}} fois",
+        "runBrowserOne": "Navigateur utilisé",
+        "runBrowserMany": "Navigateur utilisé {{value0}} fois",
         "runIntegrationOne": "Utilisé 1 intégration",
         "runIntegrationMany": "Intégrations {{value0}} utilisées",
         "runAgentOne": "J'ai couru 1 agent",
@@ -18356,6 +18370,8 @@
         "runLiveFileChangeMany": "Modification des fichiers {{value0}}",
         "runLiveWebSearchOne": "Recherche sur le Web 1 fois",
         "runLiveWebSearchMany": "Recherche sur le Web {{value0}} fois",
+        "runLiveBrowserOne": "Utilisation du navigateur",
+        "runLiveBrowserMany": "Utilisation du navigateur {{value0}} fois",
         "runLiveIntegrationOne": "Utiliser 1 intégration",
         "runLiveIntegrationMany": "Utilisation des intégrations {{value0}}",
         "runLiveAgentOne": "Exécuter 1 agent",
@@ -18363,7 +18379,9 @@
         "runLivePlanOne": "Mise à jour du plan",
         "runLivePlanMany": "Mettre à jour le plan {{value0}} fois",
         "runLiveToolOne": "Utiliser 1 outil",
-        "runLiveToolMany": "Utiliser les outils {{value0}}"
+        "runLiveToolMany": "Utiliser les outils {{value0}}",
+        "showBrowserPage": "Afficher",
+        "showBrowserPageLabel": "Afficher {{value0}}"
       },
       "status": {
         "responding": "L'agent répond",
@@ -21148,6 +21166,9 @@
   },
   "chatProvider": {
     "tabTitle": "Chat"
+  },
+  "browserTab": {
+    "agentDriving": "Un agent utilise cette page"
   },
   "resourceManager": {
     "pty": {

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserSessionProfile } from '../../shared/browser-workspace-types'
 
 const mocks = vi.hoisted(() => ({
+  awaitsHostRelayedDownload: vi.fn((_guestWebContentsId: number) => false),
   handleGuestWillDownload: vi.fn(),
   noticeDocPreviewDownloadBlocked: vi.fn(),
   clearBrowserWebAuthnAccessHandlers: vi.fn(),
@@ -79,6 +80,7 @@ vi.mock('./desktop-browser-bridge/remote-cli-driven-workspaces', () => ({
 }))
 vi.mock('./browser-manager', () => ({
   browserManager: {
+    awaitsHostRelayedDownload: mocks.awaitsHostRelayedDownload,
     handleGuestWillDownload: mocks.handleGuestWillDownload,
     installCertificateRequestGuard: vi.fn(),
     removeCertificateRequestGuard: vi.fn(),
@@ -119,6 +121,7 @@ type PartitionPolicyInstaller = (
     downloads?: 'route' | 'deny'
     permissions?: 'browser' | 'deny'
     sitePermissions?: 'saved' | 'session'
+    clipboardRead?: boolean
   }
 ) => void
 
@@ -403,6 +406,25 @@ describe('partition permission policy', () => {
     expect(check('persist:paired-default')).toBe(false)
   })
 
+  it('rejects programmatic clipboard reads even when the paired session had allowed them', async () => {
+    const install = await loadInstaller()
+    const { sessionBrowserSitePermissions } = await import('./browser-site-permission-prompt')
+    const partition = 'persist:paired-no-clipboard'
+    sessionBrowserSitePermissions(partition).set('https://a.test', ['clipboard'], 'allow')
+    install(profileFor(partition), { sitePermissions: 'session', clipboardRead: false })
+    const session = sessionsByPartition.get(partition)
+    if (!session) {
+      throw new Error('Expected the paired session')
+    }
+    const guest = { id: 1, getURL: () => 'https://a.test/' }
+    const result = vi.fn()
+    const request = session.setPermissionRequestHandler.mock.calls[0]?.[0]
+    const check = session.setPermissionCheckHandler.mock.calls[0]?.[0]
+    request(guest, 'clipboard-read', result, { requestingUrl: 'https://a.test/' })
+    expect(result).toHaveBeenCalledWith(false)
+    expect(check(guest, 'clipboard-read', 'https://a.test')).toBe(false)
+  })
+
   it("keeps a paired partition's answers after its last page closes and it reopens", async () => {
     const install = await loadInstaller()
     const policies = await import('./browser-session-partition-policies')
@@ -526,15 +548,24 @@ describe('partition permission policy', () => {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the installer registered exactly this handler on the fake session.
     const requestHandler = sess.setPermissionRequestHandler.mock.calls[0]?.[0] as (
-      webContents: { id: number; getURL: () => string },
+      webContents: typeof guest,
       permission: string,
       callback: (allowed: boolean) => void,
-      details: { externalURL?: string; requestingUrl?: string }
+      details: { externalURL?: string; requestingUrl?: string; isMainFrame: boolean }
     ) => void
-    const guest = { id: 9, getURL: () => 'https://acme.okta.com/signin' }
+    const guest = {
+      id: 9,
+      getURL: () => 'https://acme.okta.com/signin',
+      mainFrame: {
+        framesInSubtree: [
+          { url: 'https://login.acme.okta.com/frame', origin: 'https://login.acme.okta.com' }
+        ]
+      }
+    }
     const details = {
       externalURL: 'com-okta-authenticator:/deviceChallenge',
-      requestingUrl: 'https://login.acme.okta.com/frame'
+      requestingUrl: 'https://login.acme.okta.com/frame',
+      isMainFrame: false
     }
     const decisions: boolean[] = []
 
@@ -542,8 +573,7 @@ describe('partition permission policy', () => {
     requestHandler(guest, 'openExternal', (allowed) => decisions.push(allowed), details)
     const [launchGuest, launchUrl, requestingUrl] = mocks.requestExternalAppLaunch.mock.calls[0]
     expect([launchGuest, launchUrl]).toEqual([guest, 'com-okta-authenticator:/deviceChallenge'])
-    // The frame that asked, not the top page.
-    expect(requestingUrl()).toBe('https://login.acme.okta.com/frame')
+    expect(requestingUrl()).toBe('https://login.acme.okta.com')
     expect(mocks.notifyPermissionDenied).not.toHaveBeenCalled()
 
     // A link Quirky refuses to ask about keeps the denial notice.
@@ -563,6 +593,18 @@ describe('partition permission policy', () => {
 
     expect(fireWillDownload('persist:browsing-3')).toEqual({ cancelled: true })
     expect(mocks.handleGuestWillDownload).not.toHaveBeenCalled()
+  })
+
+  it('lets a claimed SSH-host download reach staging instead of desktop Downloads', async () => {
+    mocks.isRemoteCliDrivenGuest.mockReturnValueOnce(true)
+    mocks.awaitsHostRelayedDownload.mockReturnValueOnce(true)
+    const install = await loadInstaller()
+    install(profileFor('persist:host-relayed'))
+
+    expect(fireWillDownload('persist:host-relayed')).toEqual({ cancelled: false })
+    expect(mocks.handleGuestWillDownload).toHaveBeenCalledWith(
+      expect.objectContaining({ guestWebContentsId: 42 })
+    )
   })
 
   it('denies every request and check on a strict partition without WebAuthn handlers', async () => {

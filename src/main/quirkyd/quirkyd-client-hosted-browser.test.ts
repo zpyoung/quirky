@@ -117,7 +117,7 @@ it('refuses open-url with what to do when no paired desktop hosts this server’
     commands.browserOpenUrlOnClient({ url: 'https://example.org/', worktree: 'id:wt-1' })
   ).rejects.toMatchObject({
     code: 'browser_host_unavailable',
-    message: expect.stringContaining("open a browser tab in one of this server's workspaces")
+    message: expect.stringContaining('open a browser tab in one of this server’s workspaces')
   })
   await startup.stop()
 })
@@ -142,6 +142,12 @@ it('creates a client-placed tab without an engine, and only in the default profi
       { pairedDeviceId: 'device-a', clientKind: 'runtime' }
     )
   ).rejects.toMatchObject({ code: 'invalid_argument' })
+  await expect(
+    commands.browserTabSetProfile({ worktree: 'id:wt-1', page: 'page-a', profileId: 'default' })
+  ).resolves.toEqual({ browserPageId: 'page-a', profileId: 'default', profileLabel: 'Default' })
+  await expect(
+    commands.browserTabSetProfile({ worktree: 'id:wt-other', page: 'page-a', profileId: 'default' })
+  ).rejects.toMatchObject({ code: 'browser_tab_not_found' })
   await startup.stop()
 })
 
@@ -160,7 +166,9 @@ it('sends the CLI’s unplaced tab to the paired desktop, and refuses as before 
   ).toThrow(/unavailable/)
 
   const unattached = createRuntimeBrowserCommands(pairedHost({ desktopAttached: false }).host)
-  expect(() => unattached.browserTabCreate({ worktree: 'id:wt-1' })).toThrow(/unavailable/)
+  await expect(unattached.browserTabCreate({ worktree: 'id:wt-1' })).rejects.toMatchObject({
+    code: 'browser_host_unavailable'
+  })
   await startup.stop()
 })
 
@@ -240,6 +248,24 @@ async function startWithEngine() {
   return { startup, engine }
 }
 
+it('opens terminal URLs on the available engine when no desktop accepts them', async () => {
+  const { startup, engine } = await startWithEngine()
+  try {
+    const commands = createRuntimeBrowserCommands(pairedHost({ desktopAttached: false }).host)
+    const params = { url: 'https://example.org/', worktree: 'id:wt-1' }
+    await expect(commands.browserOpenUrlOnClient(params)).resolves.toEqual({
+      browserPageId: 'engine-page'
+    })
+    expect(engine.browserTabCreate).toHaveBeenCalledWith({
+      ...params,
+      placement: { kind: 'server' },
+      activate: false
+    })
+  } finally {
+    await startup.stop()
+  }
+})
+
 it('closes the current desktop-hosted page itself instead of the engine’s current tab', async () => {
   const { startup, engine } = await startWithEngine()
   const paired = pairedHost({ desktopAttached: true })
@@ -288,6 +314,29 @@ it('keeps the engine’s own per-workspace current tab where no desktop page is 
     tab: { browserPageId: 'engine-page' }
   })
   expect(engine.browserTabCurrent).toHaveBeenCalledWith({ worktree: 'id:wt-a' })
+  await expect(commands.browserTabAnnotations({ worktree: 'id:wt-a' })).resolves.toMatchObject({
+    tab: { browserPageId: 'engine-page' }
+  })
+  await expect(commands.browserTabAnnotations({ worktree: 'id:wt-c' })).rejects.toMatchObject({
+    code: 'browser_annotations_unavailable'
+  })
+  await startup.stop()
+})
+
+it('does not fall back to a hidden engine without an explicit placement', async () => {
+  const { startup } = await startWithEngine()
+  const commands = createRuntimeBrowserCommands(pairedHost({ desktopAttached: false }).host)
+  const requested = { worktree: 'id:wt-1', url: 'https://example.org/' }
+  await expect(commands.browserTabCreate(requested)).rejects.toMatchObject({
+    code: 'browser_host_unavailable',
+    message: expect.stringContaining('--headless')
+  })
+  await expect(
+    commands.browserTabCreate({ ...requested, url: 'file:///tmp/page.html' })
+  ).rejects.toMatchObject({ code: 'invalid_argument' })
+  await expect(
+    commands.browserTabCreate({ ...requested, placement: { kind: 'server' } })
+  ).resolves.toEqual({ browserPageId: 'engine-page' })
   await startup.stop()
 })
 
@@ -302,7 +351,11 @@ it('hands workspace commands back to the engine once it creates or selects a tab
     worktree: 'id:wt-1'
   })
 
-  await commands.browserTabCreate({ worktree: 'id:wt-1', url: 'https://engine.test/' })
+  await commands.browserTabCreate({
+    worktree: 'id:wt-1',
+    url: 'https://engine.test/',
+    placement: { kind: 'server' }
+  })
   expect(engine.browserTabCreate).toHaveBeenCalled()
   expect(isActive(opened.browserPageId)).toBe(false)
 

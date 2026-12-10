@@ -23,6 +23,7 @@ import {
   PRELOAD_BROWSER_GUEST_NATIVE_THEME_UPDATED,
   PRELOAD_BROWSER_TAB_SCROLLBARS_ARGUMENT
 } from './browser/scrollbars/browser-guest-dark-scrollbar'
+import { installBrowserWindowPrompt } from './browser-window-prompt-installation'
 import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import type { ContextBridge, IpcRenderer, WebFrame } from 'electron'
 
@@ -70,3 +71,6 @@ if (process.isMainFrame && process.argv.includes(PRELOAD_BROWSER_TAB_SCROLLBARS_
     ipcRenderer.on(PRELOAD_BROWSER_GUEST_NATIVE_THEME_UPDATED, listener)
   )
 }
+
+// Every frame this preload runs in also got Electron's throwing prompt.
+contextBridge.executeInMainWorld({ func: installBrowserWindowPrompt, args: [] })

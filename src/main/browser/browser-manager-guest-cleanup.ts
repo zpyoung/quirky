@@ -21,7 +21,9 @@ export abstract class BrowserManagerGuestCleanup extends BrowserManagerGuestNavi
       this.policyCleanupByGuestId.delete(guestWebContentsId)
     }
     this.policyAttachedGuestIds.delete(guestWebContentsId)
+    this.releaseAgentLead(guestWebContentsId)
     this.offscreenGuestIds.delete(guestWebContentsId)
+    this.offscreenGuestStateNotices.cancel(String(guestWebContentsId))
     this.popupOwnerContextByGuestId.delete(guestWebContentsId)
     this.pageInitiatedTabBudgetByRootGuestId.delete(guestWebContentsId)
     this.cdpUserAgentOverrideStateByGuestId.delete(guestWebContentsId)

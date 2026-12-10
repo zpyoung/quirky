@@ -123,8 +123,8 @@ final class AttributeValueCoercionTests: XCTestCase {
             (AttributeValueCoercion(existingValue: kCFBooleanFalse, requested: "true"), kCFBooleanTrue, "true"),
         ]
 
-        for (coercion, readback, preview) in cases {
-            XCTAssertEqual(coercion.compare(readback: readback), .match(actualPreview: preview))
+        for (coercion, readback, _) in cases {
+            XCTAssertEqual(coercion.compare(readback: readback), .match)
         }
     }
 

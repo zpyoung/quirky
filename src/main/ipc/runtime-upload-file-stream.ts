@@ -55,6 +55,7 @@ export type ExternalFileSliceStreamArgs = {
   expected: StagedRuntimeUploadFileIdentity
   signal?: AbortSignal
   maxFileBytes: number
+  sliceBytes?: number
   /** Names the ceiling in the refusal, e.g. "per-file remote import limit". */
   limitLabel: string
   /** Sends one base64 slice; `offset` is in source bytes. An empty file sends one empty slice. */
@@ -115,7 +116,9 @@ export async function streamExternalFileSlices(
       // has to exist before commitUpload renames it into place.
       await args.writeSlice('', 0)
     } else {
-      const buffer = Buffer.allocUnsafe(Math.min(RUNTIME_UPLOAD_SLICE_BYTES, totalBytes))
+      const buffer = Buffer.allocUnsafe(
+        Math.min(args.sliceBytes ?? RUNTIME_UPLOAD_SLICE_BYTES, totalBytes)
+      )
       let offset = 0
       while (offset < totalBytes) {
         // Why: checked per slice, so an abort stops the transfer at the next
