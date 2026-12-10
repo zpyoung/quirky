@@ -183,5 +183,5 @@ export function useComposerSend({
       submitting.current = false
     }
   }
-  return { interaction, interactionAvailable, planning, pickInteractionMode, submit }
+  return { interaction, interactionAvailable, planning, pickInteractionMode, submit, submitting }
 }

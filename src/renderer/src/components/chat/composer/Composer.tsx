@@ -253,7 +253,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     setNotice
   })
 
-  const { interaction, interactionAvailable, planning, pickInteractionMode, submit } =
+  const { interaction, interactionAvailable, planning, pickInteractionMode, submit, submitting } =
     useComposerSend({
       chat,
       settings,
