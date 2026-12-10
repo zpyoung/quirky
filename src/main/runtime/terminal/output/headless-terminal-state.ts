@@ -22,9 +22,12 @@ export abstract class QuirkyRuntimeWithCreatePtyHeadlessTerminalState extends Qu
   ): RuntimeHeadlessTerminal {
     let state: RuntimeHeadlessTerminal | null = null
     const pathFlavor = this.pathFlavorForPty(this.ptysById.get(ptyId))
+    const providerOwnsScrollback =
+      this.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
     const emulator = new HeadlessEmulator({
       cols: dims.cols,
       rows: dims.rows,
+      ...(providerOwnsScrollback ? { scrollback: 0 } : {}),
       pathFlavor,
       remotePosixFileUriAuthority:
         !!this.ptysById.get(ptyId)?.connectionId && pathFlavor !== 'win32',
@@ -66,6 +69,7 @@ export abstract class QuirkyRuntimeWithCreatePtyHeadlessTerminalState extends Qu
       emulator,
       outputSequence: 0,
       writeChain: Promise.resolve(),
+      ...(providerOwnsScrollback ? { providerOwnsScrollback: true } : {}),
       ownership: new PtyShellOwnershipMirror(async () => {
         const controller = this.ptyController
         const lifecycleGeneration = this.getPtyLifecycleGeneration(ptyId)

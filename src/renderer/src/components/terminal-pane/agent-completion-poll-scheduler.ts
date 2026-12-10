@@ -57,7 +57,7 @@ export function createAgentCompletionPollScheduler(args: {
       return 'idle'
     }
     if (
-      options.isProcessInspectionCostly?.() === true &&
+      options.relaxQuietProcessCadence === true &&
       (state.lastPaneActivityAt === null ||
         Date.now() - state.lastPaneActivityAt >= NO_EVIDENCE_ACTIVITY_HOT_WINDOW_MS)
     ) {
