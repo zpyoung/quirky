@@ -9,6 +9,7 @@ export type NewWorktreeDrawerView =
   | 'project'
   | 'runTarget'
   | 'agent'
+  | 'addProject'
   | 'trust'
 
 // Why: iOS cannot reliably present a second native modal until the first drawer's

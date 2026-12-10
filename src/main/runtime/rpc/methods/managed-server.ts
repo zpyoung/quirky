@@ -7,7 +7,7 @@ import {
   getManagedServerActions,
   type ManagedServerActions
 } from '../../managed-server-actions-registry'
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError } from '../core'
 
 // Why a refusal and not a crash: only the desktop main process registers these actions, and a
 // client must read their absence the same way it reads an older host's method_not_found.
@@ -21,6 +21,12 @@ function actions(): ManagedServerActions {
 
 export const MANAGED_SERVER_METHODS = [
   defineMethod({
+    name: 'managedServer.list',
+    permission: 'workspace',
+    params: null,
+    handler: () => ({ servers: actions().list() })
+  }),
+  defineMethod({
     name: 'managedServer.status',
     permission: 'workspace',
     params: ManagedServerSelector,
@@ -30,8 +36,14 @@ export const MANAGED_SERVER_METHODS = [
     name: 'managedServer.update',
     permission: 'host-admin',
     params: ManagedServerUpdate,
-    handler: ({ selector, force, endInProcessTerminals }) =>
-      actions().update(selector, force === true, undefined, endInProcessTerminals === true)
+    handler: ({ selector, force, endInProcessTerminals }, context) => {
+      if (context.clientKind === 'mobile' && (force || endInProcessTerminals)) {
+        throw new InvalidArgumentError(
+          'Force updates that may stop terminals must be confirmed on the desktop.'
+        )
+      }
+      return actions().update(selector, force === true, undefined, endInProcessTerminals === true)
+    }
   }),
   defineMethod({
     name: 'managedServer.rollback',

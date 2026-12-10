@@ -18,7 +18,8 @@ export const UPDATER_METHODS = [
     name: 'updater.check',
     permission: 'host-admin',
     params: UpdaterCheckParams,
-    handler: (params, { runtime }) => checkRemoteServerUpdater(runtime.getRuntimeId(), params)
+    handler: (params, { runtime, clientKind }) =>
+      checkRemoteServerUpdater(runtime.getRuntimeId(), clientKind === 'mobile' ? undefined : params)
   }),
   defineMethod({
     name: 'updater.download',
