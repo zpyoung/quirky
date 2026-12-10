@@ -79,7 +79,7 @@ directories, globs or flags, or use raw `tsrs`, `tsc` or `oxlint` commands.
 
 Use the package scripts for folder or project checks. They take one non-blocking lock shared across
 all local checkouts. If the lock is busy, use CI; do not retry, remove the lock file or bypass it.
-Keep `pnpm check:changed` in CI because it can build packages and run tests.
+Keep benchmarks and `pnpm check:changed` in CI. The latter can build packages and run tests.
 
 For CI verification:
 
