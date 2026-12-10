@@ -16,7 +16,8 @@ import {
   spawnCodexStdioTransport,
   type CodexAppServerTransport
 } from './codex-app-server-transport'
-import { createCodexRelayTransport, type CodexRelayPlacement } from './codex-app-server-relay'
+import { createCodexRelayTransport } from './codex-app-server-relay'
+import type { StructuredProviderRelayPlacement } from '../runtime/structured-provider-relay'
 import { withProviderRequestTimeout } from '../provider-process/provider-request-timeout'
 import type {
   CodexAppServerConnection,
@@ -281,7 +282,7 @@ export async function openCodexAppServerConnection(
 }
 
 export function attachCodexAppServerConnection(
-  placement: CodexRelayPlacement,
+  placement: StructuredProviderRelayPlacement,
   handlers: CodexAppServerConnectionHandlers
 ): Promise<CodexAppServerConnection> {
   return connectCodexAppServer(createCodexRelayTransport(placement), handlers, false)

@@ -169,7 +169,7 @@ export class ProfilePreferences {
         ...updates.checklist
       }
     }
-    scheduleSave(this[profilePreferencesContext].scheduling)
+    scheduleSave(this[profilePreferencesContext].scheduling, ['onboarding'])
     return this.getOnboarding()
   }
 
@@ -197,7 +197,7 @@ export class ProfilePreferences {
       return
     }
     runtime.state.chatProviderUpgradeNotice = 'shown'
-    scheduleSave(scheduling)
+    scheduleSave(scheduling, ['chatProviderUpgradeNotice'])
   }
 
   getGitHubCache(): PersistedState['githubCache'] {
@@ -228,7 +228,11 @@ export function notifyUIChanged(owner: ProfilePreferences): void {
   }
   const ui = owner.getUI()
   for (const listener of owner[profilePreferencesContext].runtime.uiChangeListeners) {
-    listener(ui)
+    try {
+      listener(ui)
+    } catch (error) {
+      console.error('[persistence] Could not publish UI state:', error)
+    }
   }
 }
 
@@ -254,7 +258,7 @@ export function getUIUpdateOperations(owner: ProfilePreferences): UIUpdateOperat
     setActiveView: (activeView) =>
       owner[profilePreferencesContext].runtime.activeViewPreference.set(activeView),
     getUI: () => owner.getUI(),
-    scheduleSave: () => scheduleSave(owner[profilePreferencesContext].scheduling),
+    scheduleSave: () => scheduleSave(owner[profilePreferencesContext].scheduling, ['ui']),
     notifyUIChanged: () => notifyUIChanged(owner)
   }
 }

@@ -92,7 +92,7 @@ export function buildClaudeStatusSwitchGroups(
         },
         ...accountsForTarget.map((account) => ({
           id: account.id,
-          label: account.email,
+          label: account.displayName ?? account.email,
           active: account.id === activeId,
           runtimeTarget: target,
           ...(account.needsSignIn

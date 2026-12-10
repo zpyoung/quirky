@@ -63,6 +63,7 @@ export function structuredHostStub(
     cancel: vi.fn(async () => ({ ok: true, replayed: false })),
     queuedMessageSend: vi.fn(async () => ({ ok: true, replayed: false })),
     queuedMessageDelete: vi.fn(async () => ({ ok: true, replayed: false })),
+    queuedMessagesSendAll: vi.fn(async () => ({ ok: true, replayed: false })),
     queuedMessagesResume: vi.fn(async () => ({ ok: true, replayed: false })),
     queuedMessageMove: vi.fn(async () => ({ ok: true, replayed: false })),
     queuedMessageUpdate: vi.fn(async () => ({ ok: true, replayed: false })),

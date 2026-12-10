@@ -38,6 +38,21 @@ describe('the runtimes a new server replaced, as it loads their records', () => 
     ).toEqual({ fence: 7, lastProvenAliveAt: 30_000, runtimeEnd: 'crash' })
   })
 
+  it('does not treat a daemon-kept generation as ended when replacing its app', () => {
+    const ownerProcess = {
+      ...OWNER,
+      runtime: 'earlier',
+      relay: { protocolVersion: 52, daemonInstance: 'daemon-start', relayId: 'relay-1' }
+    }
+
+    expect(replacedFor(loaded({ ownerProcess }, 'crash'))).toEqual({ fence: 6 })
+    expect(replacedFor(loaded({ ownerProcess, provenHandleLinkId: null }, 'crash'))).toEqual({
+      fence: 7,
+      lastProvenAliveAt: 30_000,
+      runtimeEnd: 'crash'
+    })
+  })
+
   it('covers a chat an earlier runtime released, which no owner holds now', () => {
     expect(
       replacedFor(loaded({ ownerProcess: null, reservedSpawnToken: null, claimStatus: 'released' }))
