@@ -19,7 +19,11 @@ import {
   mediaNameResultSchema
 } from './bridge-media-verbs'
 import { PAGE_STORAGE_MAX_KEY_CHARS } from '../page-storage-keys'
-import { mobileFileMediaMime, PDF_MIME_TYPE } from '../../files/mobile-file-media'
+import {
+  mobileFileMediaMime,
+  mobileOfficeDocumentMime,
+  PDF_MIME_TYPE
+} from '../../files/mobile-file-media'
 import {
   BRIDGE_DEVICE_ROW_VERB,
   deviceRowParamsSchema,
@@ -58,7 +62,8 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   BRIDGE_SPEECH_VERB,
   'native.storage.read',
   BRIDGE_DEVICE_ROW_VERB,
-  'native.pdf.view'
+  'native.pdf.view',
+  'native.file.handoff'
 ] as const
 
 export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
@@ -128,6 +133,34 @@ export type BridgePdfOpenParams = Omit<
   'action'
 >
 
+export const fileHandoffParamsSchema = z
+  .discriminatedUnion('action', [
+    z.strictObject({
+      action: z.enum(['open', 'share']),
+      worktreeId: z.string().min(1),
+      relativePath: z
+        .string()
+        .min(1)
+        .refine(
+          (path) =>
+            !path.includes('\\') &&
+            !path.includes('\0') &&
+            path.split('/').every((part) => part && part !== '.' && part !== '..')
+        ),
+      executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
+    }),
+    z.strictObject({ action: z.literal('cancel') })
+  ])
+  .refine(
+    (request) =>
+      request.action !== 'open' || mobileOfficeDocumentMime(request.relativePath) !== null
+  )
+
+export type BridgeFileHandoffParams = Exclude<
+  z.infer<typeof fileHandoffParamsSchema>,
+  { action: 'cancel' }
+>
+
 export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNativeVerbSpec>> = {
   'native.clipboard.write': {
     params: clipboardWriteParamsSchema,
@@ -185,7 +218,8 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   'native.pdf.view': {
     params: pdfViewParamsSchema,
     result: pdfViewResultSchema
-  }
+  },
+  'native.file.handoff': { params: fileHandoffParamsSchema, result: pdfViewResultSchema }
 }
 
 /** Whether a method the page named is one this seam answers rather than one the desktop serves. */

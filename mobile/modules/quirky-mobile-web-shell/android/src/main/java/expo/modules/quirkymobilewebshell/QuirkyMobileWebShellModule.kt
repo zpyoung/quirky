@@ -1,6 +1,7 @@
 package expo.modules.quirkymobilewebshell
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import expo.modules.kotlin.exception.CodedException
@@ -37,6 +38,22 @@ class QuirkyMobileWebShellModule : Module() {
         // The bridge forwards this code to the page as a refusal it can name.
         throw CodedException("native_pdf_no_viewer", "No installed app opens PDFs", error)
       }
+    }
+
+    AsyncFunction("handOffFile") { uri: String, mime: String, share: Boolean ->
+      val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+      val file = Uri.parse(uri)
+      val intent = Intent(if (share) Intent.ACTION_SEND else Intent.ACTION_VIEW).apply {
+        if (share) {
+          type = mime
+          putExtra(Intent.EXTRA_STREAM, file)
+          clipData = ClipData.newRawUri("Quirky file", file)
+        } else {
+          setDataAndType(file, mime)
+        }
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      activity.startActivity(if (share) Intent.createChooser(intent, null) else intent)
     }
 
     View(QuirkyMobileWebShellView::class) {

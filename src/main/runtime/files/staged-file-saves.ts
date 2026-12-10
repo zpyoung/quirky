@@ -158,7 +158,7 @@ export class StagedFileSaves {
     )
   }
 
-  private finish<T>(
+  private async finish<T>(
     owner: string,
     saveId: string,
     kind: StagedFileKind,

@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useFocusEffect } from 'expo-router'
 import {
   Clipboard,
   Copy,
@@ -7,12 +8,14 @@ import {
   ImagePlus,
   Pencil,
   Trash2,
+  Share,
   Upload
 } from 'lucide-react-native'
 import { ActionSheetModal, type ActionSheetAction } from '../components/ActionSheetModal'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { TextInputModal } from '../components/TextInputModal'
 import { useClipboardWriter } from '../platform/clipboard'
+import { useMobileFileHandoff } from './use-mobile-file-handoff'
 import { isRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import type { RpcClient } from '../transport/rpc-client'
 import { base64DecodedByteLength } from '../../../src/shared/agent-session-attachments'
@@ -62,6 +65,9 @@ export function MobileFileExplorerActions({
   onMessage: (message: string) => void
 }) {
   const clipboard = useClipboardWriter()
+  const handoff = useMobileFileHandoff()
+  const pendingShare = useRef<(() => void) | null>(null)
+  useFocusEffect(useCallback(() => () => pendingShare.current?.(), []))
   const picker = useMediaPicker()
   const [form, setForm] = useState<ActionForm | null>(null)
   const [busy, setBusy] = useState(false)
@@ -242,6 +248,38 @@ export function MobileFileExplorerActions({
       )
     }
     if (target.relativePath) {
+      if (client && handoff && target.kind !== 'directory') {
+        actions.push({
+          label: 'Share file',
+          icon: Share,
+          closeBeforePress: true,
+          onPress: () => {
+            pendingShare.current?.()
+            let pending = true
+            pendingShare.current = () => {
+              if (pending) {
+                pending = false
+                handoff.cancel()
+              }
+            }
+            onMessage(`Preparing ${target.name}…`)
+            void handoff.open({ worktreeId, relativePath: target.relativePath }, 'share').then(
+              () => {
+                if (pending) {
+                  pending = false
+                  onMessage('')
+                }
+              },
+              (error: unknown) => {
+                if (pending) {
+                  pending = false
+                  onMessage(error instanceof Error ? error.message : 'Unable to share this file.')
+                }
+              }
+            )
+          }
+        })
+      }
       if (canMutate) {
         named('rename')
         if (target.kind !== 'directory' && !target.isSymlink) {
