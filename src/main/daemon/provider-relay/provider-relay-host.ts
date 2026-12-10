@@ -66,6 +66,10 @@ function validSpec(spec: ProviderRelaySpawnSpec | undefined): spec is ProviderRe
     typeof spec.env === 'object' &&
     !Array.isArray(spec.env) &&
     Object.entries(spec.env).every(([key, value]) => launchString(key) && launchString(value)) &&
+    (spec.exclusiveSessionId === undefined ||
+      (launchString(spec.exclusiveSessionId) &&
+        spec.exclusiveSessionId.length > 0 &&
+        spec.exclusiveSessionId.length <= MAX_CHAT_KEY_CHARS)) &&
     (spec.appVersion === undefined || typeof spec.appVersion === 'string') &&
     (spec.entryPath === undefined || typeof spec.entryPath === 'string')
   )
@@ -80,6 +84,7 @@ async function privateRelayDirectory(directory: string): Promise<boolean> {
 export class ProviderRelayHost {
   private readonly relays = new Map<string, ProviderRelay>()
   private readonly starting = new Set<string>()
+  private readonly startingSessions = new Set<string>()
   private readonly launchReceipts = new Map<string, LaunchReceipt>()
   private readonly expiries = new Map<ProviderRelay, ReturnType<typeof setTimeout>>()
   private ready: Promise<PreparedRelayHost> | null = null
@@ -139,6 +144,12 @@ export class ProviderRelayHost {
     if (typeof chatKey !== 'string' || chatKey.length > MAX_CHAT_KEY_CHARS || !validSpec(spec)) {
       throw new Error('Invalid relay launch')
     }
+    const sessionId = spec.exclusiveSessionId
+    if (sessionId !== undefined && this.hasProviderForSession(sessionId)) {
+      return {
+        spawnError: { code: 'RELAY_CHAT_BUSY', message: 'Chat already has a running provider' }
+      }
+    }
     if (this.staleFor(spec)) {
       return { refused: 'stale-bundle' }
     }
@@ -147,9 +158,15 @@ export class ProviderRelayHost {
     }
     const relayId = `r-${process.pid}-${randomUUID()}`
     this.starting.add(chatKey)
+    if (sessionId !== undefined) {
+      this.startingSessions.add(sessionId)
+    }
     const receipt: LaunchReceipt = {
       outcome: this.spawnReserved(spec, chatKey, relayId, clientStillConnected).finally(() => {
         receipt.settled = true
+        if (sessionId !== undefined) {
+          this.startingSessions.delete(sessionId)
+        }
         if (this.starting.delete(chatKey)) {
           this.retainReceipt(receipt)
           this.options.onLiveCountChanged()
@@ -161,6 +178,18 @@ export class ProviderRelayHost {
     this.launchReceipts.set(chatKey, receipt)
     this.options.onLiveCountChanged()
     return receipt.outcome
+  }
+
+  private hasProviderForSession(sessionId: string): boolean {
+    if (this.startingSessions.has(sessionId)) {
+      return true
+    }
+    for (const relay of this.relays.values()) {
+      if (relay.blocksNewProvider(sessionId)) {
+        return true
+      }
+    }
+    return false
   }
 
   private async spawnReserved(
@@ -180,6 +209,7 @@ export class ProviderRelayHost {
     const relay = new ProviderRelay({
       relayId,
       chatKey,
+      exclusiveSessionId: spec.exclusiveSessionId,
       managed,
       exitProof,
       spoolPath: join(directory, `${relayId}.ndjson`),

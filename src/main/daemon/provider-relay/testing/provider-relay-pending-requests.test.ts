@@ -46,6 +46,7 @@ describe('provider relay pending requests', () => {
     const relay = new ProviderRelay({
       relayId: 'r-group',
       chatKey: 'chat',
+      exclusiveSessionId: 'session-1',
       managed,
       exitProof: { groupSwept: sweep.promise, groupGone: () => groupGone },
       spoolPath: join(dir, 'r-group.ndjson'),
@@ -64,6 +65,7 @@ describe('provider relay pending requests', () => {
       await tick()
       await relay.close()
       expect(relay.info()).toMatchObject({ pid: 123, exit: null, nextSeq: 2 })
+      expect(relay.blocksNewProvider('session-1')).toBe(true)
       expect(frames).toEqual([
         {
           type: 'event',
@@ -76,6 +78,7 @@ describe('provider relay pending requests', () => {
       sweep.resolve()
       await tick()
       expect(relay.info().exit).toEqual({ code: 0, signal: null })
+      expect(relay.blocksNewProvider('session-1')).toBe(false)
       expect(frames[1]).toEqual({
         type: 'event',
         event: 'relayExit',

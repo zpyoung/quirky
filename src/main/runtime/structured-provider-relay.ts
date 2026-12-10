@@ -170,6 +170,7 @@ export function openStructuredProviderRelay(
     let submitted = false
     try {
       const spec = providerRelaySpawnSpec(launch, inheritedEnv)
+      spec.exclusiveSessionId = sessionId
       if (keepAcpPrompt) {
         spec.keepAcpPrompt = true
       }

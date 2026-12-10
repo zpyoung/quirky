@@ -25,6 +25,8 @@ export type ProviderRelaySpawnSpec = {
   args: string[]
   cwd: string
   env: Record<string, string>
+  /** One running provider per durable session. The separate chat key identifies a launch attempt. */
+  exclusiveSessionId?: string
   /** The launching app's bundle; a daemon from another bundle refuses so stale code never starts chats. */
   appVersion?: string
   entryPath?: string

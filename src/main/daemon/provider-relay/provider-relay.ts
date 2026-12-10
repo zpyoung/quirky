@@ -25,6 +25,7 @@ type RelayProcess = Pick<ManagedProviderProcess, 'onExit' | 'stderrTail' | 'clos
 type RelayOptions = {
   relayId: string
   chatKey: string
+  exclusiveSessionId?: string
   managed: RelayProcess
   exitProof?: RelayProviderExitProof
   spoolPath: string
@@ -127,6 +128,14 @@ export class ProviderRelay {
 
   get live(): boolean {
     return this.exitStatus === null
+  }
+
+  blocksNewProvider(sessionId: string): boolean {
+    if (this.options.exclusiveSessionId !== sessionId) {
+      return false
+    }
+    this.confirmExit()
+    return this.live
   }
 
   get attachedClientId(): string | null {
