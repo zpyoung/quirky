@@ -323,6 +323,31 @@ export async function ensureTerminalVisible(page: Page, timeoutMs = 10_000): Pro
     .toBe(true)
 }
 
+/**
+ * Close any open right-side sidebar or app-rail dock slots (e.g. default Avatar
+ * in `right-top` and panels in `right-bottom`) so viewport-width tests measure
+ * the terminal without a 280px right column consuming horizontal space.
+ */
+export async function closeRightDock(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const store = window.__store
+    if (store?.getState().rightSidebarOpen) {
+      store.getState().setRightSidebarOpen(false)
+    }
+  })
+  for (const slot of ['right-top', 'right-bottom'] as const) {
+    const panel = page.locator(`[data-dock-slot="${slot}"]`)
+    if ((await panel.count()) === 0) {
+      continue
+    }
+    const toolId = await panel.getAttribute('data-dock-tool')
+    if (toolId) {
+      await page.locator(`[data-rail-tool="${toolId}"]`).click()
+      await expect(panel).toHaveCount(0)
+    }
+  }
+}
+
 /** Check if a worktree exists in the store. */
 export async function worktreeExists(page: Page, name: string): Promise<boolean> {
   return page.evaluate((name) => {
