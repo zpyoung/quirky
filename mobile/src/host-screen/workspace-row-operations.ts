@@ -145,6 +145,23 @@ export const folderWorkspaceArchiveList = bindDeferredRpcOperation(
     )
   })
 )
+
+export const dirtyWorktreeRemovalError = z.object({
+  code: z.literal('conflict'),
+  message: z.string(),
+  data: z
+    .object({
+      reason: z.literal('worktree_removal_dirty'),
+      dirtyStatus: z.string(),
+      confirmationToken: z
+        .string()
+        .refine((token) => token.trim().length > 0)
+        .optional()
+    })
+    .refine(({ dirtyStatus, confirmationToken }) => !confirmationToken || dirtyStatus.trim() !== '')
+})
+export type DirtyWorktreeRemoval = z.infer<typeof dirtyWorktreeRemovalError>['data']
+
 export type ArchiveDeleteReview = {
   kind: 'git' | 'folder' | 'group-folder'
   script: string | null

@@ -35,6 +35,7 @@ vi.mock('fs/promises', async () => {
 
 import { resetWorktreeRemovalState } from './remove-worktree-test-harness'
 
+import { DirtyWorktreeRemovalError } from './worktree-removal-preflight'
 import { assertWorktreeCleanForRemoval, WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS } from './worktree'
 
 beforeEach(() => {
@@ -66,7 +67,9 @@ describe('assertWorktreeCleanForRemoval', () => {
   it('throws a dedicated dirty/untracked error when status output is non-empty', async () => {
     gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: '?? scratch.txt\n', stderr: '' })
 
-    await expect(assertWorktreeCleanForRemoval('/repo-feature')).rejects.toMatchObject({
+    const preflight = assertWorktreeCleanForRemoval('/repo-feature')
+    await expect(preflight).rejects.toBeInstanceOf(DirtyWorktreeRemovalError)
+    await expect(preflight).rejects.toMatchObject({
       message: 'Worktree has uncommitted or untracked changes.',
       stdout: '?? scratch.txt\n'
     })

@@ -44,6 +44,29 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   } = controller
   const actionTarget = state.actionTarget
   const targetOwner = actionTarget ? actions.ownerForRow(actionTarget) : null
+  const deleteRow = state.confirmDelete === actionTarget ? state.confirmDelete : null
+  const deleteOwner = deleteRow ? targetOwner : null
+  const deleteClient = controller.connState === 'connected' ? (deleteOwner?.client ?? null) : null
+  const deleteHost = deleteOwner?.hostId
+  const [deleteScope, setDeleteScope] = useState({
+    row: deleteRow,
+    client: deleteClient,
+    host: deleteHost,
+    key: 0
+  })
+  // Remount the review if either the selected row or its execution owner changes.
+  if (
+    deleteScope.row !== deleteRow ||
+    deleteScope.client !== deleteClient ||
+    deleteScope.host !== deleteHost
+  ) {
+    setDeleteScope({
+      row: deleteRow,
+      client: deleteClient,
+      host: deleteHost,
+      key: deleteScope.key + 1
+    })
+  }
   const isFolder = actionTarget?.workspaceKind === 'folder-workspace'
   const canWriteFolder = hostCapabilities.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY)
   const mute = useWorkspaceNotificationMute(
@@ -61,6 +84,11 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     target ? `${target.hostId}\0${target.row.hostId ?? ''}\0${target.row.worktreeId}` : null,
     oldName
   )
+  const closeWorktreeActions = () => {
+    state.setConfirmDelete(null)
+    state.setActionTarget(null)
+  }
+
   const handleRename = async (displayName: string): Promise<void> => {
     if (!target || writingRename.current) {
       return
@@ -112,29 +140,14 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
       <WorkspaceOptionsSheet controller={controller} />
 
       {/* Worktree long-press action sheet (inline confirm to avoid double-Modal lag) */}
-      <BottomDrawer
-        visible={actionTarget != null}
-        onClose={() => {
-          state.setConfirmDelete(null)
-          state.setActionTarget(null)
-        }}
-      >
-        {state.confirmDelete ? (
+      <BottomDrawer visible={actionTarget != null} onClose={closeWorktreeActions}>
+        {deleteRow ? (
           <WorkspaceArchiveDelete
-            key={state.confirmDelete.worktreeId}
-            row={state.confirmDelete}
-            client={
-              controller.connState === 'connected'
-                ? actions.ownerForRow(state.confirmDelete).client
-                : null
-            }
-            onRemove={(review) => {
-              if (state.confirmDelete) {
-                void actions.handleDeleteWorktree(state.confirmDelete, review)
-              }
-              state.setConfirmDelete(null)
-              state.setActionTarget(null)
-            }}
+            key={deleteScope.key}
+            row={deleteRow}
+            client={deleteClient}
+            onRemove={(review, token) => actions.handleDeleteWorktree(deleteRow, review, token)}
+            onComplete={closeWorktreeActions}
             onCancel={() => state.setConfirmDelete(null)}
           />
         ) : (

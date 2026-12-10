@@ -1,7 +1,7 @@
 import { bytesToHex } from '@noble/hashes/utils'
 import { sha256 } from '@noble/hashes/sha256'
-import { useEffect, useRef, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { parseWorkspaceKey } from '../../../src/shared/workspace-scope'
 import type { RpcClient } from '../transport/rpc-client'
 import type { Worktree } from '../worktree/workspace-list-types'
@@ -10,7 +10,8 @@ import {
   folderWorkspaceArchiveGroups,
   folderWorkspaceArchiveList,
   workspaceArchiveReview,
-  type ArchiveDeleteReview
+  type ArchiveDeleteReview,
+  type DirtyWorktreeRemoval
 } from './workspace-row-operations'
 
 async function readArchive(client: RpcClient, row: Worktree): Promise<ArchiveDeleteReview | null> {
@@ -36,22 +37,37 @@ async function readArchive(client: RpcClient, row: Worktree): Promise<ArchiveDel
   return { kind: 'group-folder', script, hash: script ? bytesToHex(sha256(script)) : '' }
 }
 
+type DeleteAttempt = {
+  archive: ArchiveDeleteReview | null
+  dirty: DirtyWorktreeRemoval | null
+  pending: boolean
+}
+
 export function WorkspaceArchiveDelete({
   client,
   row,
   onRemove,
+  onComplete,
   onCancel
 }: {
   client: RpcClient | null
   row: Worktree
-  onRemove: (review: ArchiveDeleteReview | null) => void
+  onRemove: (
+    review: ArchiveDeleteReview | null,
+    dirtyConfirmationToken?: string
+  ) => Promise<DirtyWorktreeRemoval | undefined>
+  onComplete: () => void
   onCancel: () => void
 }) {
-  const [read, setRead] = useState<{ owner: RpcClient; review: ArchiveDeleteReview | null } | null>(
-    null
-  )
-  const submitting = useRef(false)
-  const answered = read && read.owner === client ? read : null
+  const [answered, setAnswered] = useState<{ review: ArchiveDeleteReview | null } | null>(null)
+  const [attempt, setAttempt] = useState<DeleteAttempt | null>(null)
+  const currentAttempt = useRef<DeleteAttempt | null | undefined>(undefined)
+  useLayoutEffect(() => {
+    currentAttempt.current = null
+    return () => {
+      currentAttempt.current = undefined
+    }
+  }, [])
   const folder = row.workspaceKind === 'folder-workspace' || answered?.review?.kind === 'folder'
   useEffect(() => {
     if (!client) {
@@ -61,12 +77,12 @@ export function WorkspaceArchiveDelete({
     void readArchive(client, row).then(
       (review) => {
         if (active) {
-          setRead({ owner: client, review })
+          setAnswered({ review })
         }
       },
       () => {
         if (active) {
-          setRead({ owner: client, review: null })
+          setAnswered({ review: null })
         }
       }
     )
@@ -77,21 +93,63 @@ export function WorkspaceArchiveDelete({
 
   const verb = folder ? 'Remove' : 'Delete'
   const script = answered?.review?.script
-  function remove(review: ArchiveDeleteReview | null): void {
-    if (!submitting.current) {
-      submitting.current = true
-      onRemove(review)
+  const dirty = attempt?.dirty
+  const confirmationToken = dirty?.confirmationToken
+  function remove(archive: ArchiveDeleteReview | null, token?: string): void {
+    if (currentAttempt.current !== attempt || attempt?.pending) {
+      return
     }
+    const pending = { archive, dirty: dirty ?? null, pending: true }
+    currentAttempt.current = pending
+    if (parseWorkspaceKey(row.worktreeId)?.type === 'folder') {
+      void onRemove(archive)
+      onComplete()
+      return
+    }
+    setAttempt(pending)
+    void onRemove(archive, token).then((refusal) => {
+      if (currentAttempt.current !== pending) {
+        return
+      }
+      if (!refusal) {
+        onComplete()
+        return
+      }
+      const next = { archive, dirty: refusal, pending: false }
+      currentAttempt.current = next
+      setAttempt(next)
+    })
   }
   return (
     <View>
       <View style={styles.confirmContent}>
-        <Text style={styles.confirmTitle}>{verb} workspace</Text>
+        <Text style={styles.confirmTitle}>
+          {dirty ? 'Review uncommitted changes' : `${verb} workspace`}
+        </Text>
         <Text style={styles.confirmMessage}>
           {verb} “{row.displayName || row.repo}”?{' '}
           {folder ? 'The folder and its files stay on disk.' : ''}
         </Text>
-        {!client ? (
+        {dirty ? (
+          <>
+            <Text accessibilityRole="alert" style={styles.confirmMessage}>
+              {confirmationToken
+                ? 'Deleting this workspace will discard these changes.'
+                : 'Review and delete this workspace in the desktop app.'}
+            </Text>
+            {dirty.dirtyStatus ? (
+              <ScrollView
+                key={dirty.confirmationToken}
+                style={styles.dirtyStatusScroll}
+                nestedScrollEnabled
+              >
+                <Text selectable style={styles.dirtyStatusText}>
+                  {dirty.dirtyStatus}
+                </Text>
+              </ScrollView>
+            ) : null}
+          </>
+        ) : !client ? (
           <Text accessibilityRole="alert" style={styles.confirmMessage}>
             Reconnect to this workspace’s host to continue.
           </Text>
@@ -118,28 +176,43 @@ export function WorkspaceArchiveDelete({
         <Pressable
           accessibilityRole="button"
           style={[styles.confirmBtn, styles.confirmBtnCancel]}
-          onPress={onCancel}
+          onPress={() => {
+            currentAttempt.current = undefined
+            onCancel()
+          }}
         >
           <Text style={styles.confirmBtnCancelText}>Cancel</Text>
         </Pressable>
-        {answered && (script || answered.review === null) ? (
+        {!dirty && answered && (script || answered.review === null) ? (
           <Pressable
             accessibilityRole="button"
+            disabled={attempt?.pending}
             style={[styles.confirmBtn, styles.confirmBtnCancel]}
             onPress={() => remove(null)}
           >
             <Text style={styles.confirmBtnCancelText}>{verb} without archive</Text>
           </Pressable>
         ) : null}
-        {answered?.review ? (
+        {!dirty && answered?.review ? (
           <Pressable
             accessibilityRole="button"
+            disabled={attempt?.pending}
             style={[styles.confirmBtn, styles.confirmBtnDestructive]}
             onPress={() => remove(answered.review)}
           >
             <Text style={styles.confirmBtnDestructiveText}>
               {script ? `Run archive and ${verb.toLowerCase()}` : verb}
             </Text>
+          </Pressable>
+        ) : null}
+        {attempt && confirmationToken ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={attempt.pending}
+            style={[styles.confirmBtn, styles.confirmBtnDestructive]}
+            onPress={() => remove(attempt.archive, confirmationToken)}
+          >
+            <Text style={styles.confirmBtnDestructiveText}>Delete anyway</Text>
           </Pressable>
         ) : null}
       </View>

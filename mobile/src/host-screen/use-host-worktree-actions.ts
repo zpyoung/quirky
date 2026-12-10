@@ -25,6 +25,8 @@ import type { HostScreenState } from './use-host-screen-state'
 import {
   archiveDeleteOptions,
   type ArchiveDeleteReview,
+  dirtyWorktreeRemovalError,
+  type DirtyWorktreeRemoval,
   folderWorkspaceDelete,
   folderWorkspaceUpdate,
   worktreeUnreadWrite,
@@ -282,7 +284,11 @@ export function useHostWorktreeActions(args: {
   )
 
   const handleDeleteWorktree = useCallback(
-    async (item: Worktree, review?: ArchiveDeleteReview | null) => {
+    async (
+      item: Worktree,
+      review?: ArchiveDeleteReview | null,
+      dirtyConfirmationToken?: string
+    ): Promise<DirtyWorktreeRemoval | undefined> => {
       const owner = ownerForRow(item)
       if (!owner.client || connState !== 'connected') {
         setActionError('Reconnect to this workspace’s host to remove it.')
@@ -309,14 +315,27 @@ export function useHostWorktreeActions(args: {
             owner.client,
             {
               worktree: `id:${item.worktreeId}`,
-              force: true,
+              ...(dirtyConfirmationToken ? { force: true, dirtyConfirmationToken } : {}),
               ...(item.hostId ? { hostId: owner.hostId } : {}),
               ...options
             },
             { timeoutMs, failWhenDisconnected: true }
           )
           if (!reply.ok) {
-            setActionError(reply.error.message)
+            const dirty = dirtyWorktreeRemovalError.safeParse(reply.error)
+            if (dirty.success) {
+              return dirty.data.data
+            }
+            const { code, message } = reply.error
+            // Older hosts may flatten the porcelain status into the generic Git removal error.
+            const legacyRemovalError =
+              (code === 'runtime_error' && message.startsWith('Failed to delete worktree at ')) ||
+              /uncommitted or untracked changes|contains modified or untracked files/i.test(message)
+            setActionError(
+              legacyRemovalError
+                ? `${message}\nReview the workspace in the desktop app before deleting it.`
+                : message
+            )
             return
           }
           if (!worktreeRemove.interpret(reply).accepted) {

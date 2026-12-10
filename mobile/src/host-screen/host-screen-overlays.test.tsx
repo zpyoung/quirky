@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, useEffect } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -7,11 +7,16 @@ vi.mock('react-native', () => ({
   Linking: { openURL: vi.fn() },
   Platform: { OS: 'ios', select: (options: { ios?: unknown }) => options.ios },
   Pressable: 'Pressable',
+  ScrollView: 'ScrollView',
   StyleSheet: { create: <T,>(styles: T) => styles },
   Text: 'Text',
   View: 'View'
 }))
 vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked' }))
+vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
+vi.mock('../storage/preferences', () => ({ savePinnedIds: async () => {} }))
+vi.mock('../transport/host-removal-lifecycle', () => ({ removeHostAndCloseClient: async () => {} }))
+vi.mock('../host-route-exit', () => ({ leaveHostRoute: () => {} }))
 vi.mock('lucide-react-native', () => ({
   Archive: 'Archive',
   ArchiveRestore: 'ArchiveRestore',
@@ -35,12 +40,16 @@ vi.mock('../components/NewWorktreeModalController', () => ({
 vi.mock('./workspace-options-sheet', () => ({ WorkspaceOptionsSheet: 'WorkspaceOptionsSheet' }))
 vi.mock('./workspace-details-sheet', () => ({ WorkspaceDetailsSheet: 'WorkspaceDetailsSheet' }))
 
+import { useRouter } from 'expo-router'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-desktop-relay-contract'
 import { FakeSession } from '../transport/rpc-session-test-fake'
+import type { RpcResponse } from '../transport/types'
 import type { Worktree } from '../worktree/workspace-list-types'
 import type { HostScreenController } from './use-host-screen-controller'
 import { INITIAL_MOBILE_VIEW } from '../worktree/workspace-view-settings'
 import { HostScreenOverlays } from './host-screen-overlays'
+import { useHostScreenState } from './use-host-screen-state'
+import { useHostWorktreeActions } from './use-host-worktree-actions'
 
 let renderer: ReactTestRenderer | null = null
 
@@ -142,5 +151,243 @@ describe('the workspace long-press sheet', () => {
   it("shows the workspace's details above its actions", async () => {
     const { details } = await renderSheet({ comment: 'Check iPad' })
     expect(details.props.row).toMatchObject({ worktreeId: 'wt', comment: 'Check iPad' })
+  })
+})
+
+const removalRow: Worktree = {
+  worktreeId: 'wt',
+  repoId: 'repo',
+  repo: 'quirky',
+  branch: 'topic',
+  displayName: 'Topic',
+  path: '/repos/quirky',
+  liveTerminalCount: 0,
+  hasAttachedPty: false,
+  unread: false,
+  isPinned: false,
+  linkedPR: null
+}
+const archiveParams = {
+  worktree: `id:${removalRow.worktreeId}`,
+  runHooks: true,
+  approvedArchiveHash: 'archive-hash'
+}
+const firstToken = '10000000-0000-4000-8000-000000000000'
+const secondToken = '20000000-0000-4000-8000-000000000000'
+
+function dirtyReply(dirtyStatus: string, confirmationToken?: string): RpcResponse {
+  return {
+    id: 'remove',
+    ok: false,
+    error: {
+      code: 'conflict',
+      message: 'Worktree has uncommitted changes.',
+      data: {
+        reason: 'worktree_removal_dirty',
+        next: [],
+        dirtyStatus,
+        ...(confirmationToken ? { confirmationToken } : {})
+      }
+    }
+  }
+}
+
+function removalClient(...replies: (RpcResponse | Promise<RpcResponse>)[]) {
+  const client = new FakeSession('connected')
+  client.sendRequest.mockImplementation(async (method) => {
+    if (method === 'repo.hooks') {
+      return {
+        id: 'hooks',
+        ok: true,
+        result: { archiveReview: { kind: 'git', script: 'echo archive', hash: 'archive-hash' } }
+      }
+    }
+    const reply = method === 'worktree.rm' && replies.shift()
+    if (!reply) {
+      throw new Error(`Unexpected request: ${method}`)
+    }
+    return reply
+  })
+  return client
+}
+
+const removalRequests = (client: FakeSession) =>
+  client.sendRequest.mock.calls.flatMap(([method, params]) =>
+    method === 'worktree.rm' ? [params] : []
+  )
+
+async function renderRemoval(initialClient: FakeSession) {
+  let actionError = ''
+  const hostCapabilities = [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
+  const connState = 'connected'
+  const hostId = 'host-1'
+  function Probe({ client }: { client: FakeSession }) {
+    const state = useHostScreenState(undefined, undefined)
+    const { setActionTarget } = state
+    useEffect(() => setActionTarget(removalRow), [setActionTarget])
+    const actions = useHostWorktreeActions({
+      client,
+      connState,
+      embedded: false,
+      fetchWorktrees: async () => {},
+      forgetHostClient: () => {},
+      hostId,
+      hostCapabilities,
+      pathname: '/h/host-1',
+      router: useRouter(),
+      state
+    })
+    actionError = state.actionError
+    const controller = {
+      actions,
+      catalog: {},
+      client,
+      connState,
+      existingWorktreePaths: [],
+      hostCapabilities,
+      hostId,
+      showNewWorktree: false,
+      state
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the overlay receives the actual state and actions; mocked sibling screens don't read the remaining controller members.
+    return <HostScreenOverlays controller={controller as unknown as HostScreenController} />
+  }
+  await act(async () => {
+    renderer = create(<Probe client={initialClient} />)
+  })
+  const root = renderer!.root
+  const sheet = root.find((node) => String(node.type) === 'ActionSheetContent')
+  const deleteAction = sheet.props.actions.find(
+    (action: { label: string }) => action.label === 'Delete'
+  )
+  await act(async () => deleteAction.onPress())
+
+  const button = (label: string) =>
+    root.findAll(
+      (node) =>
+        String(node.type) === 'Pressable' &&
+        node.findAll((child) => String(child.type) === 'Text' && child.props.children === label)
+          .length > 0
+    )[0]
+  return {
+    button,
+    async press(label: string) {
+      const target = button(label)
+      if (!target || target.props.disabled) {
+        throw new Error(`Could not press ${label}`)
+      }
+      await act(async () => target.props.onPress())
+    },
+    isOpen: () => root.findAll((node) => String(node.type) === 'BottomDrawer')[0]?.props.visible,
+    text: (value: string) =>
+      root.findAll((node) => String(node.type) === 'Text' && node.props.children === value)[0],
+    actionError: () => actionError,
+    async setClient(client: FakeSession) {
+      await act(async () => renderer!.update(<Probe client={client} />))
+    }
+  }
+}
+
+describe('worktree deletion review', () => {
+  it('keeps the drawer open, and requires a new tap when the dirty list changes', async () => {
+    const initial = Promise.withResolvers<RpcResponse>()
+    const status = ' M notes.txt\n?? "new  file.txt"\n'
+    const revisedStatus = 'MM notes.txt\n?? scratch.txt\n'
+    const client = removalClient(initial.promise, dirtyReply(revisedStatus, secondToken), {
+      id: 'removed',
+      ok: true,
+      result: { removed: true }
+    })
+    const sheet = await renderRemoval(client)
+    await sheet.press('Run archive and delete')
+    expect(removalRequests(client)).toEqual([archiveParams])
+    expect(sheet.isOpen()).toBe(true)
+    expect(sheet.button('Run archive and delete')?.props.disabled).toBe(true)
+    expect(sheet.button('Delete anyway')).toBeUndefined()
+
+    await act(async () => initial.resolve(dirtyReply(status, firstToken)))
+    const statusText = sheet.text(status)
+    expect(statusText?.props.selectable).toBe(true)
+    expect(String(statusText?.parent?.type)).toBe('ScrollView')
+    expect(sheet.button('Run archive and delete')).toBeUndefined()
+    await sheet.press('Delete anyway')
+
+    const firstRetry = { ...archiveParams, force: true, dirtyConfirmationToken: firstToken }
+    expect(removalRequests(client)).toEqual([archiveParams, firstRetry])
+    expect(sheet.text(status)).toBeUndefined()
+    expect(sheet.text(revisedStatus)?.props.selectable).toBe(true)
+    expect(sheet.isOpen()).toBe(true)
+    await sheet.press('Delete anyway')
+    expect(removalRequests(client)).toEqual([
+      archiveParams,
+      firstRetry,
+      { ...firstRetry, dirtyConfirmationToken: secondToken }
+    ])
+    expect(sheet.isOpen()).toBe(false)
+  })
+
+  it('shows the status without offering a forced delete when there is no token', async () => {
+    const status = ' M notes.txt'
+    const client = removalClient(dirtyReply(status))
+    const sheet = await renderRemoval(client)
+    await sheet.press('Delete without archive')
+    expect(sheet.text(status)?.props.selectable).toBe(true)
+    expect(sheet.text('Review and delete this workspace in the desktop app.')).toBeDefined()
+    expect(sheet.button('Delete anyway')).toBeUndefined()
+    expect(removalRequests(client)).toEqual([{ worktree: 'id:wt' }])
+  })
+
+  it('closes on an older host’s dirty error and directs the user to desktop without retrying', async () => {
+    const message = 'Failed to delete worktree at /repos/quirky. M notes.txt'
+    const client = removalClient({
+      id: 'remove',
+      ok: false,
+      error: { code: 'runtime_error', message }
+    })
+    const sheet = await renderRemoval(client)
+    await sheet.press('Run archive and delete')
+    expect(sheet.isOpen()).toBe(false)
+    expect(sheet.actionError()).toContain(message)
+    expect(sheet.actionError()).toContain('desktop app')
+    expect(sheet.button('Delete anyway')).toBeUndefined()
+    expect(removalRequests(client)).toEqual([archiveParams])
+  })
+
+  it('treats a malformed dirty refusal as a normal error even if it carries a token', async () => {
+    const message = 'Worktree removal was refused.'
+    const client = removalClient({
+      id: 'remove',
+      ok: false,
+      error: {
+        code: 'conflict',
+        message,
+        data: {
+          reason: 'worktree_removal_dirty',
+          dirtyStatus: [' M notes.txt'],
+          confirmationToken: firstToken
+        }
+      }
+    })
+    const sheet = await renderRemoval(client)
+    await sheet.press('Run archive and delete')
+    expect(sheet.isOpen()).toBe(false)
+    expect(sheet.actionError()).toBe(message)
+    expect(sheet.button('Delete anyway')).toBeUndefined()
+    expect(removalRequests(client)).toEqual([archiveParams])
+  })
+
+  it('does not reuse a dirty response after the execution-owner client changes', async () => {
+    const initial = Promise.withResolvers<RpcResponse>()
+    const previousClient = removalClient(initial.promise)
+    const sheet = await renderRemoval(previousClient)
+    await sheet.press('Run archive and delete')
+    await sheet.setClient(removalClient())
+    await sheet.setClient(previousClient)
+    await act(async () => initial.resolve(dirtyReply(' M stale.txt', firstToken)))
+    expect(sheet.button('Delete anyway')).toBeUndefined()
+    expect(sheet.text(' M stale.txt')).toBeUndefined()
+    expect(sheet.button('Run archive and delete')).toBeDefined()
+    expect(sheet.button('Run archive and delete')?.props.disabled).toBeFalsy()
+    expect(removalRequests(previousClient)).toEqual([archiveParams])
   })
 })
