@@ -8,6 +8,7 @@ import {
 } from '../../../src/shared/usage-percentage-display'
 import { UsageBar, type AccountsSnapshot, type RateLimitWindow } from '../components/AccountUsage'
 import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { HomeStatsSummary } from '../stats/home-stats-total'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
@@ -50,6 +51,7 @@ export function MobileHomeUsage({
   onOpenAccounts: (hostId: string) => void
 }) {
   useMobileColorScheme()
+  const t = useMobileTranslation()
   const [display, setDisplay] = useState<UsagePercentageDisplay>('used')
   const touched = useRef(false)
   useEffect(() => {
@@ -95,7 +97,10 @@ export function MobileHomeUsage({
       ) : (
         <>
           <MobileSegmentedControl
-            segments={DISPLAY_OPTIONS}
+            segments={DISPLAY_OPTIONS.map(({ value, label }) => ({
+              value,
+              label: t(`settings.appearance.usage.${value}`, label)
+            }))}
             selected={display}
             onSelect={selectDisplay}
           />

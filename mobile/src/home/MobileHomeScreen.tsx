@@ -11,6 +11,7 @@ import { ConfirmModal } from '../components/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
 import { hostNewWorktreeRoute } from '../host-route-action-state'
 import { hostRouteWithNotice } from '../host-route-notice'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import { useNeedsYouCapabilityProbe, useNeedsYouHostId } from '../needs-you/needs-you-capable-hosts'
 import { RootTabBar } from '../navigation/RootTabBar'
@@ -47,10 +48,10 @@ import { MobileHomeTopBar } from './MobileHomeTopBar'
 import { useMobileHomeData } from './use-mobile-home-data'
 
 const HOME_TABS = [
-  { value: 'feed', label: 'Feed' },
-  { value: 'usage', label: 'Usage' },
-  { value: 'automations', label: 'Automations' },
-  { value: 'settings', label: 'Settings' }
+  { value: 'feed', key: 'home.tabs.feed', label: 'Feed' },
+  { value: 'usage', key: 'home.tabs.usage', label: 'Usage' },
+  { value: 'automations', key: 'home.tabs.automations', label: 'Automations' },
+  { value: 'settings', key: 'common.settings', label: 'Settings' }
 ] as const
 
 type HomeTab = (typeof HOME_TABS)[number]['value']
@@ -157,11 +158,16 @@ export function MobileHomeScreen() {
     }
   }
 
+  const t = useMobileTranslation()
+  const tabs = useMemo(
+    () => HOME_TABS.map(({ value, key, label }) => ({ value, label: t(key, label) })),
+    [t]
+  )
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <MobileHomeTopBar />
       <View style={[styles.tabs, { maxWidth: contentMaxWidth }]}>
-        <MobileSegmentedControl segments={HOME_TABS} selected={tab} onSelect={setTab} fill />
+        <MobileSegmentedControl segments={tabs} selected={tab} onSelect={setTab} fill />
       </View>
       {tab === 'feed' ? (
         data.hostCatalog.length === 0 ? (
