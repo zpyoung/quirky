@@ -132,7 +132,7 @@ function draftPrUrlOf(run: PipelineRun | undefined): string | null {
 export function recordOneOffEnd(draft: Workstream, outcome: OneOffOutcome): void {
   if (draft.oneOff) {
     draft.oneOff.outcome = outcome
-    draft.oneOff.prUrl = draftPrUrlOf(draft.pipelineRun)
+    draft.oneOff.prUrl = draftPrUrlOf(draft.pipelineRun ?? undefined)
   }
 }
 
