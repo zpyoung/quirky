@@ -58,6 +58,7 @@ import {
   requestMobileHarnessSwitch,
   type MobileHarnessSwitchMode
 } from './mobile-native-chat-harness-switch'
+import { useMobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
 
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
@@ -96,7 +97,7 @@ export function useMobileStructuredAgentSession(
   // Against a host that predates the quiet repeated Stop, a Stop of a turn still being stopped joins it.
   const inFlightStopsRef = useRef(new Map<string, Promise<boolean>>())
   const stateArgs = { client, sessionId, sessionKey, enabled, connected }
-  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier } =
+  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier, refresh } =
     useMobileStructuredAgentState(stateArgs)
 
   const mutate = useMobileStructuredAgentMutate({
@@ -282,6 +283,31 @@ export function useMobileStructuredAgentSession(
     const prompts = { items, currentRequests, actionablePromptIds }
     return [actionableStructuredApproval(prompts), actionableStructuredQuestion(prompts)] as const
   }, [items, currentRequests, actionablePromptIds])
+  const usageLimitContinuation = useMobileUsageLimitContinuation({
+    client,
+    sessionId,
+    sessionKey,
+    agent,
+    enabled:
+      enabled && connected && hostSupport?.hostAccountSwitch === true && !options.peerSession,
+    busy:
+      isWorking ||
+      stopping ||
+      turnId !== null ||
+      Boolean(state.nextQueuedMessageId) ||
+      Boolean(queuedMessages?.length) ||
+      sends.optimistic.length > 0 ||
+      backgroundTasks.view.isMonitoring ||
+      approvalPrompt !== null ||
+      questionPrompt !== null,
+    state,
+    stateRef,
+    commandPending: commandPendingRef,
+    accept: sends.accept,
+    refresh,
+    onSendError,
+    onActionResolved
+  })
   // What a refused command's line on the phone stands on.
   const commandRefusalCauses = useMemo(
     () => ({
@@ -386,6 +412,7 @@ export function useMobileStructuredAgentSession(
     isWorking,
     turnId,
     turnIndicator,
+    usageLimitContinuation,
     ...turnTiming,
     sendWithOutcome,
     cancel: () => void stopPress.track(() => requestCancel()),

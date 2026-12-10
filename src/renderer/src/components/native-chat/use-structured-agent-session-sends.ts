@@ -18,6 +18,7 @@ import {
   stopStructuredAgentSessionSends
 } from './structured-agent-session-message-sender'
 import {
+  getStructuredAgentSessionContinuation,
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,
   structuredAgentSessionSendsHeld,
@@ -75,6 +76,9 @@ export function useStructuredAgentSessionSends(args: {
     getStructuredAgentSessionSendNotice(sessionId)
   )
   const held = useSyncExternalStore(subscribe, () => structuredAgentSessionSendsHeld(sessionId))
+  const continuation = useSyncExternalStore(subscribe, () =>
+    getStructuredAgentSessionContinuation(sessionId)
+  )
 
   useEffect(() => {
     noteStructuredAgentSessionFence(sessionId, fence)
@@ -108,9 +112,16 @@ export function useStructuredAgentSessionSends(args: {
       if (!text.trim() && attachments.length === 0) {
         return false
       }
+      const continuing = request?.usageLimitContinuationOfTurnItemId !== undefined
       const delivery =
-        request?.steer && !stopping ? undefined : structuredAgentSessionQueueRequest(queue)
-      const options = request?.queuedAgent ? request.options : sendOptions?.()
+        continuing || (request?.steer && !stopping)
+          ? undefined
+          : structuredAgentSessionQueueRequest(queue)
+      const options = continuing
+        ? undefined
+        : request?.queuedAgent
+          ? request.options
+          : sendOptions?.()
       const sent = sendStructuredAgentSessionMessage({
         sessionId,
         target,
@@ -120,6 +131,7 @@ export function useStructuredAgentSessionSends(args: {
         ...(request?.usageLimitContinuationOfTurnItemId
           ? { usageLimitContinuationOfTurnItemId: request.usageLimitContinuationOfTurnItemId }
           : {}),
+        ...(request?.continuationScope ? { continuationScope: request.continuationScope } : {}),
         ...(delivery ? { delivery } : {}),
         ...(request?.queuedAgent ? { queuedAgent: request.queuedAgent } : {}),
         ...(options ? { options } : {}),
@@ -147,6 +159,7 @@ export function useStructuredAgentSessionSends(args: {
 
   return {
     pending,
+    continuation,
     /** A write such as a /clear keeps every send out meanwhile. */
     held,
     /** Why the last message came back to the composer, until the next send. */

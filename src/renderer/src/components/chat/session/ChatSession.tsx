@@ -65,6 +65,7 @@ import { BackgroundTasksPanel } from './BackgroundTasksPanel'
 import type { AvatarFeed } from '../../avatar/blocks/avatar-block-feed'
 import { ChatFindBar } from './ChatFindBar'
 import { chatFindGeometry, chatFindScrollDelta } from './chat-find-visibility'
+import { ChatUsageLimitActions } from './ChatUsageLimitActions'
 import { ChatSessionComposer } from './ChatSessionComposer'
 import { useChatFind } from './use-chat-find'
 import { useChatSessionErrorActions } from './use-chat-session-error-actions'
@@ -132,7 +133,6 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const queueFollowUpsSetting = useAppStore(
     (store) => store.settings?.nativeChatQueueFollowUps !== false
   )
-  const queueFollowUps = avatar !== undefined || queueFollowUpsSetting
   const rootRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<ComposerHandle>(null)
   const [replyDraft, setReplyDraft] = useState<{
@@ -174,7 +174,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     agent,
     isVisible,
     composerScopeKey: structuredAgentSessionDraftScopeKey(sessionId),
-    queueFollowUps,
+    queueFollowUps: avatar !== undefined || queueFollowUpsSetting,
     hostStopping: hostExecution.stopping,
     hostOptionStamp: hostExecution.optionStamp,
     providerStarting: hostExecution.phase === 'starting',
@@ -441,6 +441,8 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   )
   const brainstormState = brainstorm.state
   const brainstormAwaitsIdea = useBrainstormPending([tabId, sessionId]) && brainstormState === null
+  const continuation =
+    !avatar && !brainstormAwaitsIdea && !hostOutage ? controller.usageLimitContinuation : null
   const startBrainstorm = useChatBrainstormStart({
     tabId,
     sessionId,
@@ -567,11 +569,9 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                 onStartFresh={
                   consult.served && !peer.retired
                     ? async () => {
-                        const took = await consult.actions.startFresh(peer.peerKey)
-                        if (took) {
+                        if (await consult.actions.startFresh(peer.peerKey)) {
                           refreshPeer()
                         }
-                        return took
                       }
                     : undefined
                 }
@@ -584,6 +584,11 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                 {isVisible && !avatar && ownerWorktreeId ? (
                   <ChatHostMcp target={target} agent={agent} worktreeId={ownerWorktreeId} />
                 ) : null}
+                <ChatUsageLimitActions
+                  target={target}
+                  continuation={continuation}
+                  blocked={hostHeld || install.sendBlockedReason !== null}
+                />
                 <ChatSessionComposer
                   ref={composerRef}
                   controller={controller}

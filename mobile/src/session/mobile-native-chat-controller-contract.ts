@@ -1,3 +1,4 @@
+import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { MobilePeerSession } from './mobile-native-chat-peer-session'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
@@ -59,6 +60,7 @@ export type MobileNativeChatController = {
     peerSession: MobilePeerSession | null | undefined
   } | null
   nativeChatAgentWorking: boolean
+  nativeChatUsageLimitContinuation?: MobileUsageLimitContinuation
   /** What labels the live turn's one indicator row; null off the structured lane. */
   nativeChatTurnIndicator: NativeChatLiveTurnIndicator | null
   /** Structured lane: host-recorded turn timing for the per-turn status rows. */

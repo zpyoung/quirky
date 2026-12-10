@@ -36,9 +36,12 @@ type Args = {
 
 const carrying = new Set<string>()
 const liveSends = new Set<string>()
+const idleActions = new Set<string>()
 
 export type MobileChatOutboxControls = {
   send: Send
+  runWhenIdle: (action: () => Promise<void>) => Promise<void>
+  idle: boolean
   cards: readonly MobileChatOutboxMessage[]
   offline: boolean
   sessionId: string | null
@@ -151,7 +154,7 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
   const send: Send = useCallback(
     async (text, images, deadline, attachments, sentAt) => {
       const current = active.current
-      if (current.key !== key) {
+      if (current.key !== key || (key !== null && idleActions.has(key))) {
         return 'rejected'
       }
       if (!key) {
@@ -201,6 +204,25 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
 
   return {
     send,
+    idle: entries.length === 0,
+    runWhenIdle: async (action) => {
+      if (
+        !key ||
+        active.current.key !== key ||
+        active.current.offline ||
+        idleActions.has(key) ||
+        carrying.has(key) ||
+        readChatOutbox(key).length > 0
+      ) {
+        return
+      }
+      idleActions.add(key)
+      try {
+        await action()
+      } finally {
+        idleActions.delete(key)
+      }
+    },
     offline: args.offline,
     sessionId,
     cards: liveSends.size > 0 ? entries.filter((entry) => !liveSends.has(entry.id)) : entries,

@@ -92,6 +92,7 @@ export async function resolveClaudeAcquisitionLaunch(args: {
       .resolveLaunch({
         identity: launchIdentity,
         spawnToken: input.spawnToken,
+        ...(input.selectedAccountHome ? { selectedAccountHome: input.selectedAccountHome } : {}),
         ...(input.permissionMode ? { permissionMode: input.permissionMode } : {})
       })
       .catch((error: unknown) => {

@@ -156,6 +156,10 @@ export class RuntimeAccountController {
     return this.requireServices().rateLimits
   }
 
+  chatCodexRuntimeHome() {
+    return this.services?.codexAccounts.runtimeHomeService
+  }
+
   getClaudeConfigDirectory(target: ClaudeAccountSelectionTarget): string | null {
     return this.services?.claudeAccounts.getRuntimeConfigDir(target) ?? null
   }

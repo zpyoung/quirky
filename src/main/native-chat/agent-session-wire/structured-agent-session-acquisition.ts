@@ -16,6 +16,11 @@ import { rethrowAfterAgentSessionAcquisitionCleanup } from './structured-agent-s
 import { journalIdentityFor } from './structured-agent-session-attach'
 import type { AttachFlowInput } from './structured-agent-session-attach-flow'
 import { mintStructuredAgentSessionStartupAttempt } from './structured-agent-session-startup-attempt'
+import { agentSessionAccountHomesEqual } from '../../../shared/agent-session-account-home'
+import {
+  agentSessionLaunchedAccount,
+  selectedChatAccountHome
+} from '../../../shared/agent-session-launched-account'
 
 /** The same process, whatever Quirky runtime the store stamped on its record (`runtime`): that stamp
  *  is about who holds the process, not which process it is. */
@@ -49,6 +54,32 @@ export async function acquireOwner(
       throw new AgentSessionPreSpawnError(error)
     }
     const permissionMode = await input.launchPermissionMode?.(record)
+    const previousAccount = agentSessionLaunchedAccount(record)
+    const reattaching = Boolean(record.lease.ownerProcess?.relay)
+    const selected = reattaching ? previousAccount?.home : input.chatAccounts?.resolve(record)
+    const source = selectedChatAccountHome(record)
+    if (!reattaching && selected && source && !agentSessionAccountHomesEqual(selected, source)) {
+      await input.chatAccounts?.validate(record, selected)
+    }
+    let antigravityAccountForResume: string | undefined
+    if (
+      record.provider === 'antigravity' &&
+      record.providerHandleChain.length > 0 &&
+      (input.pendingAntigravityAccountMove || previousAccount?.accountKey)
+    ) {
+      const key = await input.chatAccounts?.antigravity?.readSelected()
+      if (!key && input.pendingAntigravityAccountMove) {
+        throw new AgentSessionPreSpawnError(
+          new Error('The selected Antigravity login is unavailable.'),
+          {
+            reason: 'notSignedIn'
+          }
+        )
+      }
+      if (key && (input.pendingAntigravityAccountMove || previousAccount?.accountKey !== key)) {
+        antigravityAccountForResume = key
+      }
+    }
     // Right before the spawn: a close, Stop or quit that landed during any wait above launches nothing.
     if (input.acquireSignal?.aborted) {
       throw new AgentSessionPreSpawnError(abortSignalReason(input.acquireSignal))
@@ -59,6 +90,8 @@ export async function acquireOwner(
       // Retries must recover the original reservation, not mint a second child.
       spawnToken,
       ...(permissionMode ? { permissionMode } : {}),
+      ...(selected ? { selectedAccountHome: selected } : {}),
+      ...(antigravityAccountForResume ? { antigravityAccountForResume } : {}),
       ...(input.eventSink ? { events: input.eventSink } : {}),
       ...(input.acquireSignal ? { signal: input.acquireSignal } : {}),
       ...(input.startupOptions ? { startupOptions: input.startupOptions } : {}),
@@ -99,6 +132,16 @@ export async function acquireOwner(
       sessionId: record.sessionId,
       fence,
       ...(acquired.link ? { link: acquired.link } : {}),
+      ...(selected
+        ? {
+            launchedAccount: {
+              provider: record.provider,
+              ...(record.liveSegmentId ? { segmentId: record.liveSegmentId } : {}),
+              fence,
+              home: selected
+            }
+          }
+        : {}),
       now: input.now()
     })
     return { record: proved, acquisitionGeneration: acquired.acquisitionGeneration }

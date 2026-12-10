@@ -1,5 +1,6 @@
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session-account-home'
+import { agentSessionLaunchedAccount } from '../../../shared/agent-session-launched-account'
 import { isNativeLocalLocation } from '../../../shared/execution-host'
 import type { AgentModelCatalogConfiguredChoice } from './agent-model-catalog-entry'
 import type { AgentModelCatalogStore } from './agent-model-catalog-store'
@@ -80,7 +81,7 @@ export async function recordConfiguredDefault(
   fingerprint: string,
   choice: AgentModelCatalogConfiguredChoice | null
 ): Promise<void> {
-  const accountHome = record.accountHome
+  const accountHome = agentSessionLaunchedAccount(record)?.home ?? record.accountHome
   if (!deps.workspaceMayOverrideDefaultModel) {
     return
   }

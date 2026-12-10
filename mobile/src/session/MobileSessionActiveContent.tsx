@@ -20,6 +20,8 @@ import { MarkdownReader } from './MobileSessionMarkdownReader'
 import { useTerminalFontStyle } from '../terminal/use-terminal-font-style'
 import { useMobileChatFork } from './use-mobile-chat-fork'
 import { useMountedTerminalHandles } from './use-mounted-terminal-handles'
+import { MobileChatUsageLimitActions } from './MobileChatUsageLimitActions'
+import { PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../src/shared/account-runtime-capabilities'
 
 export function MobileSessionActiveContent({
   controller
@@ -103,6 +105,25 @@ export function MobileSessionActiveContent({
   const { sessionTabsRef, fetchSessionTabs, switchSessionTab } = controller
   const activeTab = controller.activeSessionTab
   const chatSessionId = resolveMobileNativeChatSessionId(activeTab)
+  const usageLimitContinuation = nativeChatController.nativeChatUsageLimitContinuation
+  const chatMcp =
+    client &&
+    activeTab?.type === 'agent-session' &&
+    activeTab.agent !== 'pi' &&
+    !nativeChatController.nativeChatConsult?.peerSession &&
+    controller.hostCapabilities.includes(CHAT_HOST_MCP_RUNTIME_CAPABILITY) ? (
+      <MobileChatHostMcp
+        key={chatSessionId}
+        client={client}
+        agent={activeTab.agent}
+        worktreeId={worktreeId}
+      />
+    ) : null
+  // This route opens the paired host's Accounts, not the server behind a relayed workspace.
+  const canOpenChatAccounts =
+    (!executionHost || executionHost === 'local') &&
+    (nativeChatController.nativeChatAgent !== 'antigravity' ||
+      controller.hostCapabilities.includes(PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY))
   const chatFork = useMobileChatFork({
     client,
     sessionId: chatSessionId,
@@ -331,18 +352,18 @@ export function MobileSessionActiveContent({
         sessionId={chatSessionId}
         {...(activeTab?.type === 'agent-session' && chatSessionId ? { fork: chatFork } : {})}
         composerAccessory={
-          client &&
-          activeTab?.type === 'agent-session' &&
-          activeTab.agent !== 'pi' &&
-          !nativeChatController.nativeChatConsult?.peerSession &&
-          controller.hostCapabilities?.includes(CHAT_HOST_MCP_RUNTIME_CAPABILITY) ? (
-            <MobileChatHostMcp
-              key={chatSessionId}
-              client={client}
-              agent={activeTab.agent}
-              worktreeId={worktreeId}
-            />
-          ) : null
+          chatMcp || usageLimitContinuation ? (
+            <>
+              {chatMcp}
+              {usageLimitContinuation ? (
+                <MobileChatUsageLimitActions
+                  action={usageLimitContinuation}
+                  accountsHostId={canOpenChatAccounts ? hostId : null}
+                  locked={nativeChatOverlayInputLockReason !== null}
+                />
+              ) : null}
+            </>
+          ) : undefined
         }
         getSendCompletionGeneration={controller.getSendCompletionGeneration}
         keyboardInset={keyboardLift}

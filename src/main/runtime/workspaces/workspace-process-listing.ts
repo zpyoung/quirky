@@ -74,6 +74,7 @@ import {
 } from '../orchestration/chat-worker-turn-stops'
 import { WorkerStallWatch } from '../orchestration/worker-stall'
 import { WorkerAutoReleaseActivity } from '../orchestration/worker-auto-release-activity'
+import { createStructuredChatAccountSelection } from '../structured-chat-account-selection'
 
 export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWorktreePsDependencies {
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
@@ -375,6 +376,13 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       resolveCodexAccountKind: (home) =>
         resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent),
+      chatAccounts: createStructuredChatAccountSelection({
+        dataDirectory: getProfileUserDataPath(),
+        settings: () => this.requireStore().getSettings(),
+        codex: () => this.accounts.chatCodexRuntimeHome(),
+        launchEnv: (provider) =>
+          this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
+      }),
       ...(this.prepareCodexCatalogProbeHomeFn
         ? { prepareCodexCatalogProbeHome: this.prepareCodexCatalogProbeHomeFn }
         : {}),

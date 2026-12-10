@@ -1,3 +1,9 @@
+import {
+  isNativeChatSavedAccountEngine,
+  latestNativeChatSavedAccountUsageLimitCut,
+  NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+} from '../../../../shared/native-chat-usage-limit-cut'
+import { encodeNativeChatTranscriptIdentity } from '../../../../shared/native-chat-transcript-retention'
 import { refreshStructuredAgentSessionCommands } from './structured-agent-session-command-refresh'
 import { useMemo, useRef } from 'react'
 import { useStructuredAgentSessionSendOptions } from './use-structured-agent-session-send-options'
@@ -7,10 +13,14 @@ import { structuredAgentSessionNewSendsQueue } from './structured-agent-session-
 import type { AgentType } from '../../../../shared/agent-status-types'
 import type { AgentSessionCancelResult } from '../../../../shared/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
-import { AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_HOST_ACCOUNT_SWITCH_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY
+} from '../../../../shared/agent-session-runtime-capabilities'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { useStructuredLegacyLaunchStop } from '@/lib/structured-agent-session-legacy-launch-stop'
 import {
+  structuredAgentSessionHostKey,
   useStructuredAgentSessionHostQueuesCommands,
   useStructuredAgentSessionHostEditsQueuedMessages,
   useStructuredAgentSessionHostEditsQueuedImages,
@@ -92,6 +102,7 @@ export function useStructuredAgentSession(args: {
     loadingOlder,
     olderHistoryGeneration,
     loadOlder,
+    refresh,
     mutate,
     write,
     providerVisible
@@ -212,6 +223,69 @@ export function useStructuredAgentSession(args: {
     [isWorking, pending, queuedMessageIds]
   )
   const contextClear = useNativeChatContextClearFloor(state.epoch, transportState.journalItems)
+  const accountEngine = isNativeChatSavedAccountEngine(agent) ? agent : null
+  const hostCanSwitchAccounts =
+    useStructuredAgentSessionHostCapabilityState(
+      accountEngine && transportEnabled ? target : null,
+      AGENT_SESSION_HOST_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
+    ) === 'supported'
+  const usageLimitCut = useMemo(
+    () =>
+      hostCanSwitchAccounts
+        ? latestNativeChatSavedAccountUsageLimitCut(contextClear.rows, transportState.submissions)
+        : null,
+    [contextClear.rows, hostCanSwitchAccounts, transportState.submissions]
+  )
+  const continuationScope =
+    usageLimitCut &&
+    accountEngine &&
+    state.epoch &&
+    encodeNativeChatTranscriptIdentity([
+      structuredAgentSessionHostKey(target),
+      sessionId,
+      accountEngine,
+      state.epoch,
+      usageLimitCut.turnItemId
+    ])
+  const priorContinuation =
+    sends.continuation?.scope === continuationScope ? sends.continuation : undefined
+  const continuationBusy =
+    conversationBusy ||
+    isWorking ||
+    stopControl.stopping ||
+    sends.held ||
+    pending.length > 0 ||
+    queuedMessageIds.length > 0 ||
+    args.providerStarting === true
+  const usageLimitContinuation =
+    accountEngine &&
+    usageLimitCut &&
+    continuationScope &&
+    readCurrent &&
+    !priorContinuation?.closed &&
+    !transportState.submissions.some(
+      ({ clientMessageId }) => clientMessageId === priorContinuation?.clientMessageId
+    )
+      ? {
+          agent: accountEngine,
+          busy: continuationBusy,
+          continue: () => {
+            if (continuationBusy || commandPending.current || rewind.blockedRef.current) {
+              return
+            }
+            send(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE, [], {
+              callerKeepsText: true,
+              usageLimitContinuationOfTurnItemId: usageLimitCut.turnItemId,
+              continuationScope,
+              onSettled: (outcome) => {
+                if (outcome === 'superseded') {
+                  refresh()
+                }
+              }
+            })
+          }
+        }
+      : null
   // What the transcript reads: the journal since the latest /clear, plus the one notice a cut turn
   // with no row gets.
   const transcriptItems = useMemo(
@@ -254,6 +328,7 @@ export function useStructuredAgentSession(args: {
     /** The transcript has caught up with the host since this pane last started reading. */
     readCurrent: transportEnabled && readCurrent,
     rewind,
+    usageLimitContinuation,
     conversationCommands,
     ...structuredConversationCommandRunner({
       agentName,

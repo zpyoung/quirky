@@ -1,4 +1,5 @@
 import type { AgentSessionSendResult } from '../../../src/shared/agent-session-wire'
+import type { AgentSessionRefusalReference } from '../../../src/shared/agent-session-wire-refusals'
 import type {
   AgentJournalCursor,
   AgentJournalSkillRef
@@ -31,6 +32,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   queuedAgent?: string
   /** Sent only when the host advertises `agent-session.send-options.v1`. */
   options?: Readonly<Record<string, string>>
+  usageLimitContinuationOfTurnItemId?: string
   /** Sent only when the host advertises `agent-session.send-skills.v1`. */
   skills?: readonly AgentJournalSkillRef[]
   deadline?: number
@@ -38,6 +40,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   clientMessageId: string
   onError: MobileNativeChatSendErrorReporter
   onAccepted?: (cursor: AgentJournalCursor | undefined) => void
+  onRefusal?: (refusal: AgentSessionRefusalReference) => void
 }): Promise<MobileNativeChatSendOutcome> {
   const timeoutMs = timeoutForDeadline(input.deadline)
   if (timeoutMs === null) {
@@ -60,9 +63,13 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
       body,
       ...(input.delivery ? { delivery: input.delivery } : {}),
       ...(input.queuedAgent ? { queuedAgent: input.queuedAgent } : {}),
-      ...(input.options ? { options: input.options } : {})
+      ...(input.options ? { options: input.options } : {}),
+      ...(input.usageLimitContinuationOfTurnItemId
+        ? { usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId }
+        : {})
     },
     clientOperationId: input.clientMessageId,
+    onRefusal: input.onRefusal,
     timeoutMs
   })
   const outcome = mobileStructuredSendDelivery(result)

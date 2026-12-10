@@ -264,6 +264,10 @@ async function runAttachUnderAbort(
       launchPermissionMode: async (record) =>
         (await lock.wait(structuredAgentSessionLaunchPermission(context.deps, record))) ??
         undefined,
+      ...(context.deps.chatAccounts ? { chatAccounts: context.deps.chatAccounts } : {}),
+      ...(context.sessions.get(sessionId)?.pendingAntigravityAccountMove
+        ? { pendingAntigravityAccountMove: true as const }
+        : {}),
       ...(options.onAcquisitionFailed ? { onAcquisitionFailed: options.onAcquisitionFailed } : {}),
       openConversation: async (record) => {
         const conversation = await context.openConversation(record.sessionId, { acquisition: true })

@@ -4,6 +4,7 @@ import type {
   AgentSessionRecord
 } from '../../../shared/agent-session-record'
 import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session-account-home'
+import { agentSessionLaunchedAccount } from '../../../shared/agent-session-launched-account'
 import {
   agentModelCatalogFingerprint,
   agentModelCatalogFingerprintForRecord
@@ -209,7 +210,10 @@ export function createAgentModelCatalogService(
       if (scoped) {
         fingerprint = agentModelCatalogFingerprintForRecord(scoped, folder)
         // Probes spawn natively; a WSL-pinned record has no host-side lister.
-        probeHome = scoped.location.wslDistro === null ? scoped.accountHome : null
+        probeHome =
+          scoped.location.wslDistro === null
+            ? (agentSessionLaunchedAccount(scoped)?.home ?? scoped.accountHome)
+            : null
       } else {
         const key = await newChatCatalogKey(deps, params.agent, folder)
         if (!key) {

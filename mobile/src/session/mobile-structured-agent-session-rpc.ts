@@ -121,6 +121,9 @@ function phoneWriteKind(
   fingerprintMethod: string,
   fields: Record<string, unknown>
 ): AgentSessionWriteKind {
+  if (fields.usageLimitContinuationOfTurnItemId !== undefined) {
+    return 'send'
+  }
   const write = agentSessionWriteKindForMethod(fingerprintMethod, fields)
   return write === 'send' ? 'composer-send' : write
 }
@@ -136,6 +139,7 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
   timeoutMs?: number
   /** The chat's agent, which a refusal about it names. */
   agentName?: string
+  onRefusal?: (refusal: AgentSessionRefusalReference) => void
 }): Promise<StructuredAgentSessionMutationCallResult<TValue>> {
   const {
     client,
@@ -144,6 +148,7 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
     sessionId,
     expectedRuntimeFence,
     fields,
+    onRefusal,
     clientOperationId,
     timeoutMs,
     agentName
@@ -168,6 +173,9 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
       },
       timeoutMs
     )
+    if (!result.ok) {
+      onRefusal?.(result.refusal)
+    }
     if (
       !result.ok &&
       (method === 'agentSession.cancel' || method === 'agentSession.conversationCommand') &&
@@ -191,7 +199,11 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
       error instanceof AgentSessionRpcResponseError
         ? agentSessionThrownFailure(error, error.code)
         : null
-    if (answered && answered.kind !== 'unconfirmed') {
+    if (
+      answered &&
+      answered.kind !== 'unconfirmed' &&
+      fields.usageLimitContinuationOfTurnItemId === undefined
+    ) {
       // The host turned the request away before running it; its text is written for a log.
       return {
         status: 'failed',

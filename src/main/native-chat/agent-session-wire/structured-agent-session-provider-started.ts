@@ -21,6 +21,7 @@ import { noteStructuredAgentSessionReportedOptions } from './structured-agent-se
 import type { StructuredAgentSessionAcquireAborts } from './structured-agent-session-acquire-aborts'
 import { recordAgentSessionProviderHandle } from '../../runtime/agent-session-provider-handle-transition'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session-account-home'
 import {
   applyStructuredRewindRecovery,
   readStructuredRewindRecovery,
@@ -87,6 +88,7 @@ export async function settleStructuredAgentSessionProviderStarted(
     ) {
       return null
     }
+    delete session.pendingAntigravityAccountMove
     context.runtimeState.startupAttempts.ready(event.sessionId, child)
     await noteStructuredAgentSessionReportedOptions(
       context,
@@ -201,9 +203,35 @@ async function recordStartedHandle(
     return store.getRecord(event.sessionId)?.lease.provenHandleLinkId != null
   }
   try {
-    await store.transitionHandoff(event.sessionId, (record) =>
-      recordAgentSessionProviderHandle({ record, fence: event.fence, link, now: context.now() })
-    )
+    await store.transitionHandoff(event.sessionId, (record) => {
+      const started = recordAgentSessionProviderHandle({
+        record,
+        fence: event.fence,
+        link,
+        now: context.now()
+      })
+      const account =
+        record.provider === 'antigravity'
+          ? context.deps.chatAccounts?.antigravity?.readLaunched(event.sessionId, event.fence)
+          : null
+      if (
+        account?.accountKey &&
+        account.generation === event.acquisitionGeneration &&
+        isLegacyAgentSessionAccountHome(record.accountHome)
+      ) {
+        return {
+          ...started,
+          launchedAccount: {
+            provider: record.provider,
+            ...(record.liveSegmentId ? { segmentId: record.liveSegmentId } : {}),
+            fence: event.fence,
+            home: record.accountHome,
+            accountKey: account.accountKey
+          }
+        }
+      }
+      return started
+    })
     return true
   } catch (error) {
     logger.warn('recording the handle a started provider answered with failed', {

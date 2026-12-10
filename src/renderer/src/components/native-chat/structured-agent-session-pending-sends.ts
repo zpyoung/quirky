@@ -14,6 +14,7 @@ export type StructuredAgentSessionPendingSend = {
   queuedAgent?: string
   options?: Readonly<Record<string, string>>
   usageLimitContinuationOfTurnItemId?: string
+  continuationScope?: string
   /**
    * `sending`: on its way, its one request out or about to be; the chat takes no other send meanwhile.
    * `recorded`: the host holds it; an open chat draws it until the host's row or card arrives.
@@ -35,6 +36,7 @@ type SessionSends = {
   entries: readonly StructuredAgentSessionPendingSend[]
   /** Why the last message went back to the composer; cleared by the next send. */
   notice: string | null
+  continuation?: { scope: string; clientMessageId: string; closed: boolean } | undefined
   /** Writes that keep every send out meanwhile: a /clear, whose host refuses them. */
   holds: number
   listeners: Set<() => void>
@@ -130,6 +132,10 @@ export function getStructuredAgentSessionSendNotice(sessionId: string): string |
   return sessions.get(sessionId)?.notice ?? null
 }
 
+export function getStructuredAgentSessionContinuation(sessionId: string) {
+  return sessions.get(sessionId)?.continuation
+}
+
 /** Says once, on the chat's line, why text came back to its composer. */
 export function setStructuredAgentSessionSendNotice(sessionId: string, notice: string): void {
   publishStructuredAgentSessionSends(sessionId, { notice })
@@ -152,6 +158,7 @@ export function clearStructuredAgentSessionPendingSends(sessionId: string): void
   if (state) {
     publishStructuredAgentSessionSends(sessionId, {
       entries: EMPTY_STRUCTURED_AGENT_SESSION_SENDS,
+      continuation: undefined,
       notice: null
     })
     if (state.listeners.size === 0 && state.holds === 0) {

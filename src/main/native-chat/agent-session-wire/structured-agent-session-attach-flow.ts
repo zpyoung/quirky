@@ -58,6 +58,7 @@ import {
   heldStructuredAgentSessionAttachLock,
   type StructuredAgentSessionAttachLock
 } from './structured-agent-session-attach-lock'
+import type { StructuredChatAccountSelection } from './structured-chat-account-selection'
 
 export type AttachedOwner = 'acquired' | 'kept' | 'none'
 
@@ -90,6 +91,8 @@ export type AttachFlowInput = {
   launchPermissionMode?: (
     record: AgentSessionRecord
   ) => Promise<AgentChatPermissionMode | undefined>
+  chatAccounts?: StructuredChatAccountSelection
+  pendingAntigravityAccountMove?: true
   /** Publishes the journal before clients can send against the new owner. `owner` says whether
    *  this attach spawned the child (then `starting`), kept a live one, or left the chat at rest. */
   onAttached: (

@@ -7,9 +7,13 @@
 import { realpath } from 'node:fs/promises'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
 import { compareAppVersions, isValidAppVersion } from '../../shared/app-version'
-import type { StructuredAgentSessionAcquireInput } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { readDeliveredMcpServers } from '../mcp-servers/mcp-launch-servers'
 import type { McpServer } from './generated/acp-protocol.generated'
+import {
+  AgentSessionAcquisitionRefusal,
+  type StructuredAgentSessionAcquireInput
+} from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { readAntigravityChatLaunchAccount } from '../antigravity/antigravity-session-process'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
 import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
 import { readAcpKeptPrompt } from './acp-kept-prompt'
@@ -72,6 +76,22 @@ export async function initializeAcpStructuredSession(
   })
   const setup = { authMethodId, resumePreference: launch.spec.resumePreference }
   const resume = launch.resume
+  const expectedAccount = acquire.antigravityAccountForResume
+  if (expectedAccount) {
+    const actual = readAntigravityChatLaunchAccount(sessionId, acquire.fence)
+    if (actual?.generation !== input.generation || actual.accountKey !== expectedAccount) {
+      throw new AgentSessionAcquisitionRefusal(
+        'The Antigravity launch used a different account.',
+        'accountSwitchInProgress'
+      )
+    }
+    if (!resume) {
+      throw new AgentSessionAcquisitionRefusal(
+        'The previous Antigravity conversation cannot be reopened.',
+        'historyInOtherAccount'
+      )
+    }
+  }
   const relay = connection.relay
   const kept = relay?.placement.reattaching === true
   const mode = launch.spec.permissionModeConfig
@@ -134,6 +154,12 @@ export async function initializeAcpStructuredSession(
         ...setup
       })
       assertStarting()
+      if (expectedAccount && (started.kind === 'new' || started.sessionId !== resume.sessionId)) {
+        throw new AgentSessionAcquisitionRefusal(
+          'Antigravity did not reopen the same conversation.',
+          'historyInOtherAccount'
+        )
+      }
       if (!kept) {
         input.lanes.finishLoad()
         attaching.translator.finishLoad()
@@ -143,6 +169,12 @@ export async function initializeAcpStructuredSession(
         throw new AgentSessionRelayAdoptionError(error)
       }
       assertStarting()
+      if (expectedAccount) {
+        throw new AgentSessionAcquisitionRefusal(
+          'Antigravity could not reopen the previous conversation.',
+          'historyInOtherAccount'
+        )
+      }
       if (resume.requireRestore) {
         throw error
       }

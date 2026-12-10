@@ -20,7 +20,10 @@ import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { AgentChildWorkView } from '../../../shared/agent-status-child-work-view'
 import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
 import type { AgentSessionFailureWordsContext } from '../../../shared/agent-session-failure-words'
-import type { StructuredAgentSessionAdapter } from './structured-agent-session-adapter'
+import {
+  AgentSessionPreSpawnError,
+  type StructuredAgentSessionAdapter
+} from './structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from './structured-agent-registry'
 import { structuredAgentSessionStartFailure } from './structured-agent-session-failure-text'
 import type { StructuredAgentSessionStartClaim } from './structured-agent-session-agent-start'
@@ -64,7 +67,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   /** Claims the start for the queued head inside the ordered preparation. */
   startProviderChild: (sessionId: string, startedFor: string) => StructuredAgentSessionStartClaim
   /** Stops a child the chat outgrew (a new login or permission mode); inside `serialize`. */
-  retireOutgrownChild: (sessionId: string) => Promise<void>
+  retireOutgrownChild: (sessionId: string, checkAccount?: boolean) => Promise<void>
   readiness: (
     sessionId: string,
     child: StructuredAgentSessionProviderChildIdentity
@@ -193,7 +196,7 @@ export class StructuredAgentSessionDeliveryLoop {
         }
         await prepared.before
         const handed = await this.deps.serialize(sessionId, () =>
-          this.handOver(sessionId, prepared.awaited, prepared.readiness !== null)
+          this.handOver(sessionId, prepared.awaited)
         )
         if (handed === 'stop') {
           return
@@ -280,8 +283,7 @@ export class StructuredAgentSessionDeliveryLoop {
 
   private async handOver(
     sessionId: string,
-    awaited: StructuredAgentSessionProviderChildIdentity,
-    waited: boolean
+    awaited: StructuredAgentSessionProviderChildIdentity
   ): Promise<'continue' | 'stop' | StructuredAgentSessionPendingHandover> {
     const session = this.deps.sessions.get(sessionId)
     if (!session || this.disposed) {
@@ -319,12 +321,16 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!next) {
       return this.stop(sessionId)
     }
-    if (waited) {
-      // Re-check launch permission only after proving the awaited child still exists.
-      await this.deps.retireOutgrownChild(sessionId)
-      if (session.child !== awaitedChild) {
-        return 'continue'
+    try {
+      await this.deps.retireOutgrownChild(sessionId, true)
+    } catch (error) {
+      if (!(error instanceof AgentSessionPreSpawnError)) {
+        throw error
       }
+      return this.fail(sessionId, { startKey: null, cause: { error } })
+    }
+    if (session.child !== awaitedChild || awaitedChild.close) {
+      return 'continue'
     }
     if (
       waitsForCodexTurnOptions(this.deps.record(sessionId), session.journal, next, awaitedChild)

@@ -19248,7 +19248,7 @@
         "accountSwitchInProgress": "{{agent}}'s setup is changing on this host. Try again after it finishes.",
         "managedAccountUnsupported": "While a Claude account is added in WSL, Claude chats need a Windows Claude account.",
         "launchFolderMissing": "The folder this chat ran in no longer exists. Restore it to continue this chat.",
-        "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
+        "historyInOtherAccount": "The selected account couldn't reopen this chat's history. Switch back to the previous account to continue.",
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must be a program path or name Quirky can find, with no arguments or variables. Change it or reset it.",
@@ -21277,6 +21277,11 @@
       "label": "Request waiting for your answer"
     },
     "chat": {
+      "usageLimit": {
+        "accountSelection": "Choose a saved {{agent}} account on this host. Quirky tries it on the next idle send, including Continue.",
+        "continue": "Continue",
+        "openAccounts": "Open Accounts"
+      },
       "reply": {
         "action": "Reply to message",
         "toAuthor": "Replying to {{author}}",

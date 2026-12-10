@@ -1,6 +1,8 @@
 import { activeProviderContext } from '../../shared/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../claude-accounts/claude-profile-installed-router'
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-path'
+import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type {
   Options as ClaudeAgentSdkOptions,
   PermissionMode
@@ -283,7 +285,19 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
-    const launchHome = await resolveClaudeStructuredLaunchHome(router, env, accountHome.path)
+    const selected = basis.selectedAccountHome?.path
+    const launchHome =
+      selected && record.lease.ownerProcess?.relay
+        ? selected
+        : await resolveClaudeStructuredLaunchHome(router, env, accountHome.path)
+    if (
+      selected &&
+      normalizeRuntimePathForComparison(selected) !== normalizeRuntimePathForComparison(launchHome)
+    ) {
+      throw new AgentSessionPreSpawnError(new Error('The host account selection changed.'), {
+        reason: 'accountSwitchInProgress'
+      })
+    }
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
     if (fork?.throughEntryId && !resumesTranscript) {
       // The fork reads its source, so a source only another account holds is refused as a resume is.
