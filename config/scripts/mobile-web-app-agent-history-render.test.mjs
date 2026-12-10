@@ -285,6 +285,21 @@ describeRender('the agent-history route in a real browser', () => {
     await opened.page.close()
   }, 60_000)
 
+  it('greys out the new session actions on an older recording host', async () => {
+    const route = `${HOST_ROUTE}/agent-history/${HISTORY_WORKTREE}`
+    const opened = await openRoute(route, SESSION_TITLE, { replies: CORPUS_REPLIES })
+    await opened.page.getByLabel(`Actions for ${SESSION_TITLE}`, { exact: true }).click()
+    await opened.page.getByText('Hand off to another agent', { exact: true }).waitFor()
+    expect(
+      await opened.page
+        .getByText('Update Quirky on the recording host.', { exact: true })
+        .first()
+        .isVisible()
+    ).toBe(true)
+    expect(opened.errors).toEqual([])
+    await opened.page.close()
+  }, 60_000)
+
   it('hands its Back button to the shell, which no unit test can prove in a browser', async () => {
     const route = `${HOST_ROUTE}/agent-history/wt-1`
     const opened = await openRoute(route, 'Agent Session History', {

@@ -50,6 +50,8 @@ vi.mock('react-native-svg', () => ({ default: 'Svg', Path: 'Path' }))
 vi.mock('lucide-react-native', () => ({ ChevronLeft: 'Icon', Play: 'Icon', RefreshCw: 'Icon' }))
 vi.mock('../platform/haptics', () => ({ triggerError: () => {}, triggerSuccess: () => {} }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
+vi.mock('../components/BottomDrawer', () => ({ BottomDrawer: () => null }))
+vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText: vi.fn() }) }))
 vi.mock('../navigation/route-handoff', async () => await import('../navigation/route-handoff.web'))
 vi.mock('../transport/client-context', async () => await import('../transport/client-context.web'))
 vi.mock('../transport/host-client-hooks', () => ({

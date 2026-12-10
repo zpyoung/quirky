@@ -20,6 +20,8 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/workspace-layout-minted-ids'
 import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
+import { prepareSavedSessionCliFork } from '../../../ai-vault/mobile-saved-session'
+import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 
 function resolveSavedChatForkAnchor(
   session: WorkspaceSessionState | null,
@@ -61,7 +63,7 @@ export abstract class QuirkyRuntimeWithMobileChatForkCreate extends QuirkyRuntim
     const sourceId = opts.sourceChatFork?.sessionId
     const mutationId = opts.clientMutationId
     if (
-      !sourceId ||
+      (!sourceId && !opts.sourceHistoryFork) ||
       !mutationId ||
       workspace.connectionId ||
       isWslUncPath(workspace.path) ||
@@ -73,16 +75,20 @@ export abstract class QuirkyRuntimeWithMobileChatForkCreate extends QuirkyRuntim
     const preflight = await (async () => {
       try {
         await this.ensureStructuredAgentSessionHost()
-        const prepared = await prepareStructuredChatCliFork(
-          { sourceChat: { sessionId: sourceId, workspaceId: worktreeId }, fork: true },
-          (prepareArgs) => this.aiVault.prepare(prepareArgs)
-        )
+        const prepare = this.aiVault.prepare.bind(this.aiVault)
+        const prepared = opts.sourceHistoryFork
+          ? await prepareSavedSessionCliFork(opts.sourceHistoryFork, prepare, opts.signal)
+          : await prepareStructuredChatCliFork(
+              { sourceChat: { sessionId: sourceId ?? '', workspaceId: worktreeId }, fork: true },
+              prepare
+            )
         this.assertStableReadyGraph(graphEpoch)
         if (
-          !isStructuredChatCliForkSourceCurrent(sourceId, worktreeId) ||
-          !this.mobileSessionTabsByWorktree
-            .get(worktreeId)
-            ?.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sourceId)
+          sourceId &&
+          (!isStructuredChatCliForkSourceCurrent(sourceId, worktreeId) ||
+            !this.mobileSessionTabsByWorktree
+              .get(worktreeId)
+              ?.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sourceId))
         ) {
           throw new Error('chat_fork_source_unavailable')
         }
@@ -94,6 +100,9 @@ export abstract class QuirkyRuntimeWithMobileChatForkCreate extends QuirkyRuntim
           throw new Error('chat_fork_source_unavailable')
         }
         const settings = store.getSettings()
+        if (opts.sourceHistoryFork && !isTuiAgentEnabled(sourceAgent, settings.disabledTuiAgents)) {
+          throw new Error('chat_fork_source_unavailable')
+        }
         const launchRuntime = this.resolveAgentLaunchRuntime(workspace, sourceAgent)
         const startup = applyRemoteViewerLaunchEnv(
           buildMobileTerminalChatFork({

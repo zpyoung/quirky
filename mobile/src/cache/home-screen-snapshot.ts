@@ -7,6 +7,7 @@ export const homeWorktreeInfoSchema = z.object({
   hostId: z.string(),
   totalWorktrees: z.number().int().nonnegative(),
   activeCount: z.number().int().nonnegative(),
+  unreadCount: z.number().int().nonnegative().optional().catch(undefined),
   lastActiveWorktree: z
     .looseObject({
       worktreeId: z.string(),

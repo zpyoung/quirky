@@ -43,24 +43,6 @@
         }
       }
     },
-    "07d517ec3da6": {
-      "name": "info",
-      "ordinal": 3,
-      "value": {
-        "host-1": {
-          "activeCount": 2,
-          "countsProvenAt": 1767225600000,
-          "hostId": "host-1",
-          "lastActiveWorktree": {
-            "displayName": "One",
-            "repo": "Repo",
-            "status": "working",
-            "worktreeId": "w-1"
-          },
-          "totalWorktrees": 2
-        }
-      }
-    },
     "1eb24863b43f": {
       "name": "worktree.ps#1",
       "ordinal": 1,
@@ -218,20 +200,6 @@
         "totalWorktrees": 0
       }
     },
-    "6624fb97ea31": {
-      "host-1": {
-        "activeCount": 2,
-        "countsProvenAt": 1767225600000,
-        "hostId": "host-1",
-        "lastActiveWorktree": {
-          "displayName": "One",
-          "repo": "Repo",
-          "status": "working",
-          "worktreeId": "w-1"
-        },
-        "totalWorktrees": 2
-      }
-    },
     "703497622bcc": {
       "name": "worktree.ps#1",
       "ordinal": 1,
@@ -263,6 +231,25 @@
           "category": "Error",
           "message": "",
           "isRpcDeliveryUnknown": true
+        }
+      }
+    },
+    "73a2d399af72": {
+      "name": "info",
+      "ordinal": 3,
+      "value": {
+        "host-1": {
+          "activeCount": 2,
+          "countsProvenAt": 1767225600000,
+          "hostId": "host-1",
+          "lastActiveWorktree": {
+            "displayName": "One",
+            "repo": "Repo",
+            "status": "working",
+            "worktreeId": "w-1"
+          },
+          "totalWorktrees": 2,
+          "unreadCount": 0
         }
       }
     },
@@ -417,6 +404,21 @@
         }
       }
     },
+    "caa420aa321c": {
+      "host-1": {
+        "activeCount": 2,
+        "countsProvenAt": 1767225600000,
+        "hostId": "host-1",
+        "lastActiveWorktree": {
+          "displayName": "One",
+          "repo": "Repo",
+          "status": "working",
+          "worktreeId": "w-1"
+        },
+        "totalWorktrees": 2,
+        "unreadCount": 0
+      }
+    },
     "ccaecdb423f6": {
       "name": "worktree.ps#1",
       "ordinal": 1,
@@ -541,8 +543,8 @@
           "settlements": {
             "load": "eb79a9b3682a"
           },
-          "state": "6624fb97ea31",
-          "effects": ["07d517ec3da6"]
+          "state": "caa420aa321c",
+          "effects": ["73a2d399af72"]
         }
       },
       {

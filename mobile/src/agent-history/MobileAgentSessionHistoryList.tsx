@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, Text, View } from 'react-native'
-import { MessagesSquare, Play } from 'lucide-react-native'
+import { Ellipsis, MessagesSquare, Play } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
 import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 import { MobileAgentIcon } from '../components/MobileAgentIcon'
@@ -27,6 +27,8 @@ type Props = {
   resumeActionStateBySessionId?: ReadonlyMap<string, { disabled: boolean; loading: boolean }>
   onResume?: (session: AiVaultSession) => void | Promise<void>
   onResumeInChat?: (session: AiVaultSession, surface: 'chat') => void | Promise<void>
+  canContinueInChat?: (session: AiVaultSession) => boolean
+  onOpenActions?: (session: AiVaultSession) => void
   onRefresh: () => void
 }
 
@@ -38,6 +40,8 @@ export function MobileAgentSessionHistoryList({
   resumeActionStateBySessionId,
   onResume,
   onResumeInChat,
+  canContinueInChat,
+  onOpenActions,
   onRefresh
 }: Props) {
   const paletteKey = useMobilePaletteKey()
@@ -57,6 +61,8 @@ export function MobileAgentSessionHistoryList({
         resumeActionState={resumeActionStateBySessionId?.get(item.id)}
         onResume={onResume}
         onResumeInChat={onResumeInChat}
+        canContinueInChat={canContinueInChat}
+        onOpenActions={onOpenActions}
         onPress={() => toggleExpanded(item.id)}
       />
     ),
@@ -64,6 +70,8 @@ export function MobileAgentSessionHistoryList({
       expandedId,
       onResume,
       onResumeInChat,
+      canContinueInChat,
+      onOpenActions,
       resumeActionStateBySessionId,
       sessionsById,
       showCurrentWorktreeBadges,
@@ -106,6 +114,8 @@ function AgentHistoryCardRow({
   resumeActionState,
   onResume,
   onResumeInChat,
+  canContinueInChat,
+  onOpenActions,
   onPress
 }: {
   card: MobileAgentHistoryCard
@@ -115,6 +125,8 @@ function AgentHistoryCardRow({
   resumeActionState?: { disabled: boolean; loading: boolean }
   onResume?: (session: AiVaultSession) => void | Promise<void>
   onResumeInChat?: Props['onResumeInChat']
+  canContinueInChat?: Props['canContinueInChat']
+  onOpenActions?: Props['onOpenActions']
   onPress: () => void
 }) {
   useMobilePaletteKey()
@@ -154,7 +166,7 @@ function AgentHistoryCardRow({
         onResumeInChat &&
         session.executionHostId === 'local' &&
         !session.structuredSession &&
-        isAgentSessionHandleProvider(session.agent) &&
+        (canContinueInChat?.(session) ?? isAgentSessionHandleProvider(session.agent)) &&
         isAiVaultSessionResumableContent(session) ? (
           <Pressable
             style={({ pressed }) => [
@@ -192,13 +204,32 @@ function AgentHistoryCardRow({
             disabled={resumeActionState?.disabled}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Resume agent session"
+            accessibilityLabel={
+              session.structuredSession ? 'Open saved chat' : 'Resume agent session'
+            }
           >
             {resumeActionState?.loading ? (
               <ActivityIndicator size="small" color={colors.textPrimary} />
             ) : (
               <Play size={17} color={colors.textPrimary} strokeWidth={2.4} />
             )}
+          </Pressable>
+        ) : null}
+        {session &&
+        onOpenActions &&
+        session.executionHostId === 'local' &&
+        isAiVaultSessionResumableContent(session) ? (
+          <Pressable
+            style={styles.rowActionsButton}
+            disabled={resumeActionState?.disabled}
+            onPress={(event) => {
+              event.stopPropagation()
+              onOpenActions(session)
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Actions for ${card.title}`}
+          >
+            <Ellipsis size={17} color={colors.textSecondary} />
           </Pressable>
         ) : null}
       </View>

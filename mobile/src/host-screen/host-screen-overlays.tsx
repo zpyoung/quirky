@@ -9,6 +9,7 @@ import {
   ArchiveRestore,
   Bell,
   BellOff,
+  List,
   Moon,
   Pencil,
   Pin,
@@ -29,6 +30,8 @@ import { WorkspaceOptionsSheet } from './workspace-options-sheet'
 import { WorkspaceDetailsSheet } from './workspace-details-sheet'
 import { useWorkspaceNotificationMute } from './use-workspace-notification-mute'
 import type { HostScreenController } from './use-host-screen-controller'
+import { useWorkspaceServer } from '../transport/workspace-server'
+import { MobileWorkspaceItemsPage } from './MobileWorkspaceItemsPage'
 
 export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
   useMobileColorScheme()
@@ -44,6 +47,15 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
   } = controller
   const actionTarget = state.actionTarget
   const targetOwner = actionTarget ? actions.ownerForRow(actionTarget) : null
+  const { server } = useWorkspaceServer({
+    client,
+    connState: controller.connState,
+    desktopCapabilities: hostCapabilities,
+    executionHost: targetOwner?.executionHost ?? undefined
+  })
+  const targetCapabilities = server?.gates.hostCapabilities ?? hostCapabilities
+  const [items, setItems] = useState<Worktree | null>(null)
+  const pendingItems = useRef<Worktree | null>(null)
   const deleteRow = state.confirmDelete === actionTarget ? state.confirmDelete : null
   const deleteOwner = deleteRow ? targetOwner : null
   const deleteClient = controller.connState === 'connected' ? (deleteOwner?.client ?? null) : null
@@ -140,7 +152,16 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
       <WorkspaceOptionsSheet controller={controller} />
 
       {/* Worktree long-press action sheet (inline confirm to avoid double-Modal lag) */}
-      <BottomDrawer visible={actionTarget != null} onClose={closeWorktreeActions}>
+      <BottomDrawer
+        visible={actionTarget != null}
+        onClose={closeWorktreeActions}
+        onAfterClose={() => {
+          if (pendingItems.current) {
+            setItems(pendingItems.current)
+            pendingItems.current = null
+          }
+        }}
+      >
         {deleteRow ? (
           <WorkspaceArchiveDelete
             key={deleteScope.key}
@@ -160,14 +181,28 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                           hostId,
                           worktreeId: actionTarget.worktreeId,
                           worktreeName: actionTarget.displayName || actionTarget.repo,
-                          hostCapabilities,
-                          navigate: (href) =>
-                            actions.navigateFromHostList(
-                              workspaceRouteHref(href, targetOwner?.executionHost ?? undefined)
-                            ),
+                          hostCapabilities: targetCapabilities,
+                          ...(targetOwner?.executionHost
+                            ? { executionHost: targetOwner.executionHost }
+                            : {}),
+                          ...(targetOwner?.executionHost?.startsWith('ssh:')
+                            ? {
+                                historyUnavailableHint:
+                                  'Pair with the recording host to open History.'
+                              }
+                            : {}),
+                          navigate: actions.navigateFromHostList,
                           onDone: () => state.setActionTarget(null)
                         })
                       : []),
+                    {
+                      label: 'Items',
+                      icon: List,
+                      onPress: () => {
+                        pendingItems.current = actionTarget
+                        closeWorktreeActions()
+                      }
+                    },
                     ...(hostId && (!isFolder || canWriteFolder)
                       ? [
                           {
@@ -263,6 +298,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           </ActionSheetContent>
         )}
       </BottomDrawer>
+      {items ? <MobileWorkspaceItemsPage row={items} onClose={() => setItems(null)} /> : null}
 
       {target ? (
         <TextInputModal

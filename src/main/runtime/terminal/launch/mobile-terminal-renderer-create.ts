@@ -18,11 +18,14 @@ import {
 import { rendererPublicationThrottle } from '../../../window/renderer-publication-throttle'
 import { deterministicAgentSessionUuid } from '../../runtime-agent-launch-resolution'
 import { assertMobileTerminalShellSupported } from './mobile-terminal-shell-refusal'
+import type { z } from 'zod'
+import type { AiVaultSavedSessionRef } from '../../../../shared/rpc-contract/ai-vault-params'
 
 export type MobileTerminalCreateOptions = {
   terminalImageViewerSupported?: boolean
   afterTabId?: string
   sourceChatFork?: { sessionId: string }
+  sourceHistoryFork?: z.infer<typeof AiVaultSavedSessionRef>
   targetGroupId?: string
   command?: string
   shellOverride?: string
@@ -99,7 +102,7 @@ export abstract class QuirkyRuntimeWithRunCreateMobileSessionTerminal extends Qu
       opts.clientNavigationId && opts.supportsSplitGroupPlacement === false
         ? undefined
         : requestedAfterTabId
-    if (opts.sourceChatFork) {
+    if (opts.sourceChatFork || opts.sourceHistoryFork) {
       return this.createMobileChatForkTerminal({
         workspace,
         worktreeId,

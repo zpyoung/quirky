@@ -22,6 +22,7 @@ vi.mock('lucide-react-native', () => ({
   ArchiveRestore: 'ArchiveRestore',
   Bell: 'Bell',
   BellOff: 'BellOff',
+  List: 'List',
   Moon: 'Moon',
   Pencil: 'Pencil',
   Pin: 'Pin',
@@ -39,6 +40,9 @@ vi.mock('../components/NewWorktreeModalController', () => ({
 }))
 vi.mock('./workspace-options-sheet', () => ({ WorkspaceOptionsSheet: 'WorkspaceOptionsSheet' }))
 vi.mock('./workspace-details-sheet', () => ({ WorkspaceDetailsSheet: 'WorkspaceDetailsSheet' }))
+vi.mock('./MobileWorkspaceItemsPage', () => ({
+  MobileWorkspaceItemsPage: 'MobileWorkspaceItemsPage'
+}))
 
 import { useRouter } from 'expo-router'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-desktop-relay-contract'

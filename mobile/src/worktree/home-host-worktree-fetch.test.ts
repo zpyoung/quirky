@@ -95,6 +95,7 @@ describe('fetchHomeHostWorktreeInfo', () => {
       hostId: 'host-1',
       totalWorktrees: 12,
       activeCount: 2,
+      unreadCount: 0,
       lastActiveWorktree: expect.objectContaining({ worktreeId: 'wt-0' }),
       catalogUnavailable: true,
       staleCounts: true,
@@ -108,8 +109,14 @@ describe('fetchHomeHostWorktreeInfo', () => {
     const host = fakeSession()
     const row = { repo: 'quirky', branch: 'b', displayName: 'w', liveTerminalCount: 0 }
     const worktrees = [
-      { ...row, worktreeId: 'archived', isArchived: true, status: 'working' },
-      { ...row, worktreeId: 'tab-only', status: 'inactive', hasHostSidebarActivity: true },
+      { ...row, worktreeId: 'archived', isArchived: true, status: 'working', unread: true },
+      {
+        ...row,
+        worktreeId: 'tab-only',
+        status: 'inactive',
+        hasHostSidebarActivity: true,
+        unread: true
+      },
       { ...row, worktreeId: 'idle', status: 'inactive', hasHostSidebarActivity: false }
     ]
 
@@ -118,7 +125,11 @@ describe('fetchHomeHostWorktreeInfo', () => {
     host.settle(response)
     await loaded
 
-    expect(store.current['host-1']).toMatchObject({ totalWorktrees: 2, activeCount: 1 })
+    expect(store.current['host-1']).toMatchObject({
+      totalWorktrees: 2,
+      activeCount: 1,
+      unreadCount: 1
+    })
   })
 
   it('stamps when the host proved the counts', async () => {
