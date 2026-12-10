@@ -4,7 +4,18 @@
   "family": "session.browser-tab-create",
   "namedDeltas": [],
   "values": {
-    "4a842fa3c9c1": {
+    "6248a3dd0710": {
+      "name": "fetch-session-tabs",
+      "ordinal": 3,
+      "value": {}
+    },
+    "84e5ca07cb7a": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": true
+    },
+    "c00cd22f407d": {
       "name": "browser.tabCreate#1",
       "ordinal": 1,
       "args": [
@@ -16,6 +27,7 @@
           "name": "params",
           "value": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           }
@@ -40,26 +52,15 @@
         }
       }
     },
-    "6248a3dd0710": {
-      "name": "fetch-session-tabs",
-      "ordinal": 3,
-      "value": {}
-    },
-    "84e5ca07cb7a": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": true
-    },
-    "d9a882adde26": {
-      "name": "browser.tabCreate#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"browser.tabCreate\",\"params\":{\"worktree\":\"id:workspace-1\",\"url\":\"https://example.com/\",\"activate\":true}}"
-    },
     "dfb723df461a": {
       "name": "fetch-pending-browser-tabs",
       "ordinal": 5,
       "value": {}
+    },
+    "e36617856d6f": {
+      "name": "browser.tabCreate#1",
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"browser.tabCreate\",\"params\":{\"worktree\":\"id:workspace-1\",\"page\":\"00000000-0000-4000-8000-000000000001\",\"url\":\"https://example.com/\",\"activate\":true}}"
     },
     "eda7d625e4b6": {
       "name": "fetch-pending-browser-tabs",
@@ -79,8 +80,8 @@
       {
         "id": "created",
         "observation": {
-          "sender": ["4a842fa3c9c1"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["c00cd22f407d"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "84e5ca07cb7a"
           },

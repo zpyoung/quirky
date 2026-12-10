@@ -11,7 +11,6 @@ import type {
   RuntimeRendererSyncWindowGraph
 } from '../../../../shared/runtime-types'
 import { isTerminalLeafId } from '../../../../shared/stable-pane-id'
-import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import { applyNativeChatLaunchDraftResolved } from '../native-chat-launch-draft-runtime-resolution'
 import { resolveTerminalLayoutRoot } from '../remote-terminal-layout-resolution'
 import { buildMobileSessionTabSnapshots } from './mobile-session-snapshots'
@@ -27,6 +26,7 @@ import {
 import {
   collectAmbiguousTerminalTabIds,
   graphState,
+  indexTerminalTabsByWorktree,
   mobilePublicationEpoch,
   NO_TRANSPORT_GRACE_MS
 } from './graph-state'
@@ -47,20 +47,10 @@ export async function syncRuntimeGraph(): Promise<void> {
   const state = graphState.getStoreState()
   const systemPrefersDark = getSystemPrefersDark()
   const ambiguousTerminalTabIds = collectAmbiguousTerminalTabIds(state.tabsByWorktree)
-  const terminalTabsByWorktree = new Map<string, Map<string, TerminalTab>>()
-  for (const [worktreeId, tabs] of Object.entries(state.tabsByWorktree)) {
-    const tabsById = new Map<string, TerminalTab>()
-    for (const tab of tabs) {
-      // Duplicate ids in one worktree are malformed persisted state; don't
-      // guess which PTY a mounted surface owns.
-      if (tabsById.has(tab.id)) {
-        tabsById.delete(tab.id)
-        continue
-      }
-      tabsById.set(tab.id, tab)
-    }
-    terminalTabsByWorktree.set(worktreeId, tabsById)
-  }
+  const terminalTabsByWorktree = indexTerminalTabsByWorktree(
+    state.tabsByWorktree,
+    ambiguousTerminalTabIds
+  )
   const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
   const mobileSessionTabs = buildMobileSessionTabSnapshots(
     state,

@@ -1,3 +1,4 @@
+import type { MobileTerminalHostSettings, TerminalFontStyle } from './terminal-display-options'
 import type { RuntimeMobileTerminalTheme } from '../../../src/shared/runtime-types'
 import type { TerminalOscLinkRange } from '../../../src/shared/terminal-osc-link-ranges'
 import type { StyleProp, ViewStyle } from 'react-native'
@@ -12,6 +13,9 @@ export type TerminalModes = {
   mouseTrackingMode: TerminalMouseTrackingMode
   sgrMouseMode: boolean
   sgrMousePixelsMode: boolean
+  applicationCursorKeysMode: boolean
+  kittyKeyboardFlags: number
+  modifyOtherKeys: number
 }
 
 export type TerminalKeyboardAvoidanceMetrics = {
@@ -62,14 +66,23 @@ function toNonNegativeInteger(value: unknown): number {
 
 export type MobileTerminalTheme = RuntimeMobileTerminalTheme
 
+/** What a terminal-input notification carries besides its bytes. */
+export type TerminalPointerInput = {
+  /** A click the program may answer by moving its cursor to the clicked cell. */
+  readonly click: boolean
+}
+
 export type TerminalSelectionEvents = {
   onSelectionMode?: (active: boolean) => void
   onSelectionCopy?: (text: string) => void
   onSelectionEvicted?: () => void
+  // A program in the terminal copied text through OSC 52.
+  onClipboardWrite?: (text: string) => void
   onModesChanged?: (modes: TerminalModes) => void
   onKeyboardAvoidanceMetrics?: (metrics: TerminalKeyboardAvoidanceMetrics) => void
   onHaptic?: (kind: 'selection' | 'success' | 'error' | 'edge-bump') => void
-  onTerminalInput?: (bytes: string) => void
+  // Only a tap's click passes `input`; wheel and drag reports keep the bytes-only call.
+  onTerminalInput?: (bytes: string, input?: TerminalPointerInput) => void
   onTerminalQueryReply?: (bytes: string) => void
   onTerminalTap?: () => void
   // Tap landed on a detected file path; RN resolves + opens it.
@@ -86,11 +99,14 @@ export type TerminalSelectionEvents = {
 export type TerminalWebViewProps = {
   style?: StyleProp<ViewStyle>
   terminalTheme?: MobileTerminalTheme
+  terminalHostSettings?: MobileTerminalHostSettings
+  terminalFontStyle?: TerminalFontStyle
   // Why: baseline zoom multiplier applied on top of fit-to-width scale; raw
   // xterm fontSize alone cannot drive apparent size because fitting cancels it.
   textScale?: number
   // Why: only a view shown when it mounts builds its terminal before ready (one WebGL context each).
   shownAtMount?: boolean
+  interactionActive?: boolean
   onWebReady?: () => void
   onEngineError?: (message: string) => void
 } & TerminalSelectionEvents
@@ -102,6 +118,8 @@ export type TerminalInit = {
   initialData?: string
   preserveScroll?: boolean
   oscLinks?: TerminalOscLinkRange[]
+  // The host snapshot's proven Kitty keyboard flags, unvalidated.
+  kittyFlags?: unknown
   frame: TerminalFrame | null
 }
 
@@ -110,6 +128,7 @@ export type TerminalWebViewHandle = {
   // state; foreground recovery must wait for the document to answer before replay.
   prepareForForegroundRecovery: () => void
   write: (data: string) => void
+  writeWithParseAck?: (data: string, onParsed: () => void) => void
   init: (init: TerminalInit) => void
   resize: (cols: number, rows: number, frame: TerminalFrame | null) => void
   // Why: reflow the local xterm buffer (scrollback included) to a new width

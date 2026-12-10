@@ -33,6 +33,7 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
   protected abstract clearAgentPromptCorrelationForPty(ptyId: string): void
   protected abstract collectAgentStatusPaneKeysForPty(ptyId: string): Set<string>
   protected abstract markPaneLiveTitlesDirty(): void
+  protected abstract onTitleAgentStatusChanged(): void
 
   observeClaudeTerminalEvidence(ptyId: string, evidence: ClaudeTerminalEvidence): void {
     if (!this.onClaudeTerminalEvidence || this.ptysById.get(ptyId)?.connectionId) {
@@ -130,6 +131,7 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
           (agentStatus === 'idle' && !statusOnly && prevTitle !== recordedTitle))
       const observedAt = this.nextTitleObservationSequence()
       const observedAtEpochMs = identityOnlyTitle ? null : Date.now()
+      const retiresDisplayClear = !statusOnly && pty.titleDisplayClear != null
       if (!statusOnly) {
         pty.titleDisplayClear = null
         pty.lastOscTitle = recordedTitle
@@ -143,6 +145,9 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
       }
       if (prevStatus !== agentStatus) {
         pty.lastAgentStatusStartedAtEpochMs = observedAtEpochMs
+      }
+      if (prevStatus !== agentStatus || retiresDisplayClear) {
+        this.onTitleAgentStatusChanged()
       }
       if (
         identityOnlyTitle ||
@@ -239,6 +244,7 @@ export abstract class QuirkyRuntimeWithApplyTrackedPtyTitle extends QuirkyRuntim
     if (nativeStatus === clearedStatus) {
       return previousTitle !== normalizedTitle
     }
+    this.onTitleAgentStatusChanged()
     const foregroundRefresh = this.ptyForegroundAgent.refresh(ptyId, observedAt)
     if (this.shouldDelayPtyBackedMobileSnapshotForForegroundAgent(pty, normalizedTitle)) {
       this.delayPtyBackedMobileSnapshotForForegroundAgent(ptyId, observedAt, foregroundRefresh)

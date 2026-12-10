@@ -1,5 +1,6 @@
 import { Pressable, Text } from 'react-native'
 import { authFailedBannerStyles as styles } from './auth-failed-banner-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 /**
  * The page offers Re-pair alone: its push of `/pair-scan` is handed to the shell
@@ -15,6 +16,7 @@ export function AuthFailedBannerActions({
   onRepair: () => void
   onRemove: () => void
 }) {
+  useMobileColorScheme()
   return (
     <>
       <Pressable style={styles.action} onPress={onRepair}>

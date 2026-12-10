@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, StyleSheet } from 'react-native'
+import { Alert } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
@@ -17,6 +17,8 @@ import { triggerMediumImpact } from '../platform/haptics'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
 import { colors } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   useDisconnectHostClient,
   useForceReconnect,
@@ -59,6 +61,7 @@ function useAvatarDefaultTab(avatarHostId: string | null, openAvatar: () => void
 }
 
 export function MobileHomeScreen() {
+  useMobileColorScheme()
   const data = useMobileHomeData()
   const insets = useSafeAreaInsets()
   const pairedHostIds = useMemo(() => data.hostCatalog.map((host) => host.id), [data.hostCatalog])
@@ -171,6 +174,7 @@ export function MobileHomeScreen() {
           hostStates={data.hostStates}
           isWideLayout={isWideLayout}
           stats={data.stats}
+          statsLastKnown={data.statsLastKnown}
           worktreeInfo={data.worktreeInfo}
           onOpen={openHost}
           onLongPress={(host) => {
@@ -220,6 +224,6 @@ export function MobileHomeScreen() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   container: { flex: 1, backgroundColor: colors.bgBase }
-})
+}))

@@ -45,21 +45,22 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
       setDiffState(keepLoadedDiff({ kind: 'error', itemKey, message: 'Waiting for desktop...' }))
       return
     }
-    let stale = false
+    const controller = new AbortController()
     setDiffState(keepLoadedDiff({ kind: 'loading', itemKey }))
     void loadMobileDiffReviewDiff({
       client,
       worktreeId,
       item: currentItem,
-      branchCompare
+      branchCompare,
+      signal: controller.signal
     })
       .then((nextState) => {
-        if (!stale) {
+        if (!controller.signal.aborted) {
           setDiffState(nextState)
         }
       })
       .catch((err: unknown) => {
-        if (!stale) {
+        if (!controller.signal.aborted) {
           // Why (F10): a rejected reconnect refetch must not erase the diff on screen.
           setDiffState(
             keepLoadedDiff({
@@ -71,7 +72,7 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
         }
       })
     return () => {
-      stale = true
+      controller.abort()
     }
   }, [client, connState, currentItem, screenReady, branchCompare, setActiveHunkIndex, worktreeId])
 

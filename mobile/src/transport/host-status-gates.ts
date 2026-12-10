@@ -24,6 +24,7 @@ export type HostStatusGates = {
    *  the feature" from "nobody answered" — and the mobile web shell's wall is terminal, so it must
    *  never be shown for the second. */
   statusReadable: boolean
+  deviceScope?: HostStatusReply['deviceScope']
 }
 
 // statusPending is not stored: pending-ness belongs to the live connection, not to the answer.
@@ -99,6 +100,7 @@ export function useHostStatusGates(args: {
     compatVerdict: proven.compatVerdict,
     hostProtocolWindow: proven.hostProtocolWindow,
     statusReadable: proven.statusReadable,
+    ...(proven.deviceScope ? { deviceScope: proven.deviceScope } : {}),
     // Why (F10): unchanged pending timing — the reconnect refetch is still "unknown", it just no
     // longer blanks the capabilities this same host already proved.
     statusPending: connState === 'connected' && unverified
@@ -153,7 +155,8 @@ function startHostStatusRead(
           protocolVersion: status.protocolVersion,
           minCompatibleMobileVersion: status.minCompatibleMobileVersion
         },
-        statusReadable: true
+        statusReadable: true,
+        ...(status.deviceScope ? { deviceScope: status.deviceScope } : {})
       })
       if (verdict.kind === 'blocked') {
         // Why: support breadcrumb to confirm a block fired vs a render bug; no PII, just version ints.

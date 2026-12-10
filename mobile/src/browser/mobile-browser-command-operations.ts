@@ -3,6 +3,7 @@ import type { RpcMethodName } from '../transport/rpc-params-contract'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { RpcCompatibleReader } from '../transport/rpc-operation-contract'
 import {
+  browserCertificateProceedSchema,
   browserCommandUnreadReplySchema,
   browserNavigationSettledSchema
 } from './browser-command-reply-schema'
@@ -69,4 +70,9 @@ export const browserDialogAccept = browserPageCommand(
 export const browserDialogDismiss = browserPageCommand(
   'browser.dialog-dismiss',
   'browser.dialogDismiss'
+)
+export const browserCertificateProceed = browserPageCommandReading(
+  'browser.certificate-proceed',
+  'browser.certificate.proceed',
+  rpcResultVariant('browser-certificate-proceed', browserCertificateProceedSchema)
 )

@@ -40,7 +40,8 @@ describe('startHostWorktreeRefresh', () => {
   })
 
   function start(
-    sidebarFeed: Parameters<typeof startHostWorktreeRefresh>[0]['sidebarFeed'] = null
+    sidebarFeed: Parameters<typeof startHostWorktreeRefresh>[0]['sidebarFeed'] = null,
+    rowEvents = false
   ): void {
     const client = {
       subscribe: vi.fn(
@@ -55,6 +56,7 @@ describe('startHostWorktreeRefresh', () => {
       fetchWorktrees,
       fetchRepoMetadata,
       syncViewSettings,
+      rowEvents,
       sidebarFeed,
       appState: AppState
     })
@@ -75,6 +77,23 @@ describe('startHostWorktreeRefresh', () => {
 
     appState.currentState = 'active'
     await vi.advanceTimersByTimeAsync(3_000)
+    expect(fetchWorktrees).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads on row events and polls as a backstop on a capable host', async () => {
+    start(null, true)
+    fetchWorktrees.mockClear()
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(fetchWorktrees).not.toHaveBeenCalled()
+
+    eventListener?.({ type: 'worktreeRowsChanged' })
+    expect(fetchWorktrees).toHaveBeenCalledWith({ queueIfInFlight: true })
+    appState.currentState = 'background'
+    eventListener?.({ type: 'worktreeRowsChanged' })
+    expect(fetchWorktrees).toHaveBeenCalledTimes(1)
+
+    appState.currentState = 'active'
+    await vi.advanceTimersByTimeAsync(7_000)
     expect(fetchWorktrees).toHaveBeenCalledTimes(2)
   })
 

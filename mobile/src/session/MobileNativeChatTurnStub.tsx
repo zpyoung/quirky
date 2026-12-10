@@ -1,7 +1,9 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { NATIVE_CHAT_TURN_STATUS_COPY } from '../../../src/shared/native-chat-turn-status'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 /** The earlier turn's folded rail, as one line that says what is inside and opens it. Desktop
  *  parity: `TurnStub`. */
@@ -15,6 +17,7 @@ export function MobileNativeChatTurnStub({
   expanded: boolean
   onToggle: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const text = label.length > 0 ? label : NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails
   return (
     <Pressable
@@ -35,7 +38,7 @@ export function MobileNativeChatTurnStub({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -54,4 +57,4 @@ const styles = StyleSheet.create({
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   }
-})
+}))

@@ -1,6 +1,7 @@
 import type { MobileProjectSectionCatalog } from '../../../../shared/mobile-project-sections-contract'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import type { AppState } from '@/store/types'
+import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTabsSnapshot
@@ -70,10 +71,20 @@ export const graphState = {
   publishedActiveGroups: NO_PUBLISHED_ACTIVE_GROUPS
 }
 
+const ambiguousIdsByTabSource = new WeakMap<AppState['tabsByWorktree'], ReadonlySet<string>>()
+const tabIndexBySource = new WeakMap<
+  AppState['tabsByWorktree'],
+  ReadonlyMap<string, ReadonlyMap<string, TerminalTab>>
+>()
+
 /** IDs occurring more than once cannot address the legacy tab-keyed runtime maps safely. */
 export function collectAmbiguousTerminalTabIds(
   tabsByWorktree: AppState['tabsByWorktree']
 ): ReadonlySet<string> {
+  const cached = ambiguousIdsByTabSource.get(tabsByWorktree)
+  if (cached) {
+    return cached
+  }
   const seen = new Set<string>()
   const ambiguous = new Set<string>()
   for (const tabs of Object.values(tabsByWorktree)) {
@@ -85,7 +96,30 @@ export function collectAmbiguousTerminalTabIds(
       }
     }
   }
+  ambiguousIdsByTabSource.set(tabsByWorktree, ambiguous)
   return ambiguous
+}
+
+export function indexTerminalTabsByWorktree(
+  tabsByWorktree: AppState['tabsByWorktree'],
+  ambiguous: ReadonlySet<string>
+): ReadonlyMap<string, ReadonlyMap<string, TerminalTab>> {
+  const cached = tabIndexBySource.get(tabsByWorktree)
+  if (cached) {
+    return cached
+  }
+  const index = new Map<string, Map<string, TerminalTab>>()
+  for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
+    const byId = new Map<string, TerminalTab>()
+    for (const tab of tabs) {
+      if (!ambiguous.has(tab.id)) {
+        byId.set(tab.id, tab)
+      }
+    }
+    index.set(worktreeId, byId)
+  }
+  tabIndexBySource.set(tabsByWorktree, index)
+  return index
 }
 
 // Structural equality under JSON-serialization semantics (undefined-valued keys are absent).
