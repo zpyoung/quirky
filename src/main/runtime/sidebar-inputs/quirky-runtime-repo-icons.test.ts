@@ -1,6 +1,7 @@
 // Runs on plain Node, as quirkyd does: no encoder, so small images pass through.
 import { describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService } from '../quirky-runtime'
+import { eraseRpcMethods, isStreamingMethod } from '../rpc/core'
 import { ALL_RPC_METHODS } from '../rpc/methods'
 import type { RuntimeStore } from '../runtime-store-contract'
 import { MAX_REPO_ICON_IDS_PER_READ } from '../../../shared/sidebar-list/repo-icon-data-urls-contract'
@@ -16,9 +17,11 @@ const upload = {
 }
 
 function repoIconsMethod() {
-  const method = ALL_RPC_METHODS.find((entry) => entry.name === 'sidebarInputs.repoIcons')
-  if (!method?.params) {
-    throw new Error('sidebarInputs.repoIcons is not registered with params')
+  const method = eraseRpcMethods(ALL_RPC_METHODS).find(
+    (entry) => entry.name === 'sidebarInputs.repoIcons'
+  )
+  if (!method?.params || isStreamingMethod(method)) {
+    throw new Error('sidebarInputs.repoIcons must be registered as a one-shot method with params')
   }
   return { method, params: method.params }
 }
