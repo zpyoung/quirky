@@ -27,7 +27,11 @@ import {
   ALL_WORKSPACE_VIEW_ID,
   BUILTIN_NEEDS_YOU_VIEW_ID
 } from '../../../src/shared/workspace-view/workspace-view-ui'
-import { divertWorkstreamMembers, workspaceKeyOfRow } from '../worktree/workspace-list-sections'
+import {
+  divertWorkstreamMembers,
+  isWorktreePinned,
+  workspaceKeyOfRow
+} from '../worktree/workspace-list-sections'
 import { resolveWorktreeHostId } from '../worktree/worktree-host-context-labels'
 import { useActiveWorktreeScroll } from '../hooks/use-active-worktree-scroll'
 import { WorkstreamListSection } from '../fork-workstreams/WorkstreamListSection'
@@ -45,7 +49,6 @@ import { HostPendingCreationRow } from './host-pending-creation-row'
 import type { HostScreenController } from './use-host-screen-controller'
 import { WorkspaceSwipeActions } from './WorkspaceSwipeActions'
 import { MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
-import { isWorktreePinned } from '../worktree/workspace-list-sections'
 
 export function HostWorkspaceList({ controller }: { controller: HostScreenController }) {
   const colorScheme = useMobileColorScheme()
