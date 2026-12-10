@@ -5,6 +5,7 @@
 // declared capability always has the adapter method behind it.
 
 import type { AgentSessionCapabilities } from '../../../shared/agent-session-capabilities'
+import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { StructuredAgentDefinition } from './structured-agent-definition'
 import type { StructuredAgentSessionAdapter } from './structured-agent-session-adapter'
 
@@ -71,5 +72,13 @@ export class StructuredAgentRegistry {
   /** What `agent` declares; a live session may narrow it (see `rewindSupport`), never widen it. */
   capabilities(agent: string): AgentSessionCapabilities | null {
     return this.definition(agent)?.capabilities ?? null
+  }
+
+  supportsPortableRewind(record: AgentSessionRecord): boolean {
+    const registration = this.registration(record.provider)
+    return (
+      registration?.definition.capabilities.rewind === false &&
+      registration.adapter.supportsCreate?.(record.location, record.provider) === true
+    )
   }
 }
