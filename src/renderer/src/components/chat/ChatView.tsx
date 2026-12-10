@@ -40,6 +40,8 @@ import { useChatSubagentSheet } from './panels/use-chat-subagent-sheet'
 import { useChatWorkstreamWorkers } from './panels/use-chat-workstream-workers'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { ChatTurnList } from './turn/ChatTurnList'
+import { ChatMediaGalleryProvider } from './ChatMediaGallery'
+import { attachmentPairingRevision } from './chat-attachment-reader'
 import { useAgentsCardsOnScreen } from './turn/use-agents-cards-on-screen'
 import { useChatMarkdownWiring } from './turn/use-chat-markdown-wiring'
 import { interleaveAvatarFeed, type AvatarFeed } from '../avatar/blocks/avatar-block-feed'
@@ -342,7 +344,7 @@ export function ChatView({
     void controller.loadOlder()
   }
 
-  return (
+  const view = (
     <AvatarChatContext.Provider value={avatarFeed ?? null}>
       <ChatTurnEnvContext.Provider value={env}>
         <BrainstormEnvContext.Provider value={brainstormEnv}>
@@ -415,6 +417,7 @@ export function ChatView({
                         <div
                           ref={transcriptColumn}
                           data-native-chat-transcript-column=""
+                          data-chat-media-transcript=""
                           className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-4 px-3 py-4 sm:px-4"
                         >
                           {controller.hasOlder && (
@@ -496,5 +499,10 @@ export function ChatView({
         </BrainstormEnvContext.Provider>
       </ChatTurnEnvContext.Provider>
     </AvatarChatContext.Provider>
+  )
+  return (
+    <ChatMediaGalleryProvider key={`${childScope}:${attachmentPairingRevision(target) ?? ''}`}>
+      {view}
+    </ChatMediaGalleryProvider>
   )
 }

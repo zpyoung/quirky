@@ -15,6 +15,7 @@ import type { OpenFenceAtEnd } from './fences'
 import { explainMath, readMathFailure } from './math-errors'
 import { isPathCandidate } from './remark-path-candidates'
 import { FilesContext, ImagesContext, RuntimeContext } from './runtime'
+import { useChatMediaTrigger } from '../chat-media-gallery-context'
 
 export const BUILT_IN_RENDERERS: CustomRenderer[] = [
   { language: 'mermaid', component: MermaidFence },
@@ -130,6 +131,46 @@ function decodedPath(src: string): string {
   }
 }
 
+function WorkspaceMarkdownImage({
+  url,
+  written,
+  alt
+}: {
+  url: string
+  written: string
+  alt?: string
+}) {
+  const runtime = useContext(RuntimeContext)
+  const name = alt || written
+  const entry = {
+    name,
+    image: true,
+    resolveImage: async () =>
+      (await runtime.current.assets?.resolveImages([written]))?.[written] ?? null
+  }
+  const { gallery, trigger } = useChatMediaTrigger(entry)
+  const image = <img src={url} alt={alt ?? ''} loading="lazy" />
+  return (
+    <figure className="qmd-figure" data-streamdown="image-wrapper">
+      {gallery ? (
+        <button
+          type="button"
+          ref={trigger}
+          data-chat-media-image=""
+          className="block max-w-full rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          aria-label={`Preview ${name}`}
+          onClick={(event) => gallery.open(event.currentTarget, entry)}
+        >
+          {image}
+        </button>
+      ) : (
+        image
+      )}
+      <figcaption>{written}</figcaption>
+    </figure>
+  )
+}
+
 function Image({ src, alt }: ComponentProps<'img'> & ExtraProps) {
   const images = useContext(ImagesContext)
   if (typeof src !== 'string' || src === '') {
@@ -147,12 +188,7 @@ function Image({ src, alt }: ComponentProps<'img'> & ExtraProps) {
   if (!url) {
     return <>{alt ?? ''}</>
   }
-  return (
-    <figure className="qmd-figure" data-streamdown="image-wrapper">
-      <img src={url} alt={alt ?? ''} loading="lazy" />
-      <figcaption>{written}</figcaption>
-    </figure>
-  )
+  return <WorkspaceMarkdownImage url={url} written={written} alt={alt} />
 }
 
 /** A paragraph holding an image is a div, because a local image renders as a figure and a figure cannot sit in a p. */

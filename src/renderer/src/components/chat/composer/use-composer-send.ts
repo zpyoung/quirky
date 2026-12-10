@@ -18,6 +18,8 @@ import { skillPicksIn } from './composer-skill-picks'
 import type { ComposerProps } from './composer-types'
 import type { ComposerEditorHandle } from './editor/types'
 import type { ComposerImage } from './use-composer-attachments'
+import { useComposerSubmission } from './use-composer-submission'
+import type { NativeChatAttachmentOwner } from '../../native-chat/native-chat-attachment-upload'
 
 const noSettingsSubscription = () => () => {}
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -38,6 +40,9 @@ type ComposerSendInput = {
   setTrigger: (value: null) => void
   setNotice: (notice: string | null) => void
   onSubmit: ComposerProps['onSubmit']
+  notice: string | null
+  resolveOwner: () => NativeChatAttachmentOwner
+  isComposing: () => boolean
 }
 
 export function useComposerSend({
@@ -55,7 +60,10 @@ export function useComposerSend({
   runPickerCommand,
   setTrigger,
   setNotice,
-  onSubmit
+  onSubmit,
+  notice,
+  resolveOwner,
+  isComposing
 }: ComposerSendInput) {
   const submitting = useRef(false)
   const interaction = useSyncExternalStore(
@@ -96,46 +104,53 @@ export function useComposerSend({
     }
   }
 
-  const submit = async (kind: 'send' | 'steer') => {
-    if (disabled || quarantined) {
-      return
-    }
-    const value = editor.current?.getValue() ?? ''
-    const forkSubmit = submitFork(value)
-    if (forkSubmit) {
-      return forkSubmit
-    }
-    if (submitting.current) {
-      return
-    }
-    const exact = value.trimEnd()
-    const interactionCommand =
-      exact === '/plan'
-        ? 'plan'
-        : exact === '/default' && workspace?.agent === 'codex'
-          ? 'default'
-          : null
-    if (
-      chat &&
-      interaction &&
-      interactionCommand &&
-      images.length === 0 &&
-      skillPicksIn(value, commands).length === 0
-    ) {
-      const typed = readNativeChatComposerDraft(draftScopeKey)
-      submitting.current = true
-      try {
-        if (await pickInteractionMode(interactionCommand)) {
-          clearNativeChatComposerDraftIfUnchanged(draftScopeKey, typed)
-          setTrigger(null)
-        }
-      } finally {
-        submitting.current = false
+  const submission = useComposerSubmission({
+    chat,
+    disabled: disabled || quarantined,
+    editor,
+    images,
+    scope: draftScopeKey,
+    notice,
+    resolveOwner,
+    isComposing,
+    onSubmit,
+    submitting,
+    submitFork,
+    steerFirst: queue?.steerFirst,
+    setNotice,
+    clearTrigger: () => setTrigger(null),
+    runLocal(value) {
+      const exact = value.trimEnd()
+      const interactionCommand =
+        exact === '/plan'
+          ? 'plan'
+          : exact === '/default' && workspace?.agent === 'codex'
+            ? 'default'
+            : null
+      if (
+        chat &&
+        interaction &&
+        interactionCommand &&
+        images.length === 0 &&
+        skillPicksIn(value, commands).length === 0
+      ) {
+        const typed = readNativeChatComposerDraft(draftScopeKey)
+        submitting.current = true
+        return pickInteractionMode(interactionCommand)
+          .then((accepted) => {
+            if (accepted) {
+              clearNativeChatComposerDraftIfUnchanged(draftScopeKey, typed)
+              setTrigger(null)
+            }
+          })
+          .finally(() => {
+            submitting.current = false
+          })
       }
-      return
-    }
-    const pickerCommand = chat && settings ? parsePickerCommand(value) : null
-    if (pickerCommand) {
+      const pickerCommand = chat && settings ? parsePickerCommand(value) : null
+      if (!pickerCommand) {
+        return false
+      }
       const typed = readNativeChatComposerDraft(draftScopeKey)
       runPickerCommand(pickerCommand.command, pickerCommand.argument)
       setNotice(null)
@@ -143,45 +158,15 @@ export function useComposerSend({
       if (readNativeChatComposerDraft(draftScopeKey).text === typed.text) {
         updateNativeChatComposerDraft(draftScopeKey, { text: '' }, 'immediate')
       }
-      return
+      return true
     }
-    const empty = value.trim() === '' && images.length === 0
-    if (kind === 'steer' && empty && queue?.steerFirst()) {
-      return
-    }
-    if (images.some((image) => image.pending)) {
-      setNotice('Wait for the attachment to finish uploading.')
-      return
-    }
-    const unavailable = images.find((image) => image.unavailableName !== undefined)
-    if (unavailable) {
-      setNotice(`Attach ${unavailable.unavailableName} again before sending.`)
-      return
-    }
-    const attached = images.map(({ path, connectionId }) => ({
-      path,
-      previewUri: path,
-      ...(connectionId ? { connectionId } : {})
-    }))
-    if (value.trim() === '' && attached.length === 0) {
-      return
-    }
-    const submitted = readNativeChatComposerDraft(draftScopeKey)
-    submitting.current = true
-    try {
-      const result = await (kind === 'steer' && chat
-        ? onSubmit(value, attached, { intent: 'steer' })
-        : onSubmit(value, attached))
-      if (result !== false) {
-        setNotice(null)
-        setTrigger(null)
-        clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)
-      }
-    } catch (error) {
-      setNotice(`Could not send: ${messageOf(error)}`)
-    } finally {
-      submitting.current = false
-    }
+  })
+  return {
+    interaction,
+    interactionAvailable,
+    planning,
+    pickInteractionMode,
+    ...submission,
+    submitting
   }
-  return { interaction, interactionAvailable, planning, pickInteractionMode, submit, submitting }
 }

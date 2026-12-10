@@ -17,7 +17,7 @@ export async function createDesktopTerminal(
   }
   opts = applyRemoteViewerLaunchEnv(opts, opts.terminalImageViewerSupported)
   runtime.assertGraphReady()
-  const win = runtime.getAuthoritativeWindow()
+  const sender = runtime.getAuthoritativeWindow().webContents
   const requestId = dependencies.randomUUID()
   const reply = await new Promise<{ tabId: string; title: string }>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -33,7 +33,7 @@ export async function createDesktopTerminal(
         error?: string
       }
     ): void => {
-      if (event.sender !== win.webContents || response.requestId !== requestId) {
+      if (event.sender !== sender || response.requestId !== requestId) {
         return
       }
       clearTimeout(timer)
@@ -45,7 +45,7 @@ export async function createDesktopTerminal(
       }
     }
     dependencies.getRuntimeDesktopSurface().onIpc('terminal:tabCreateReply', handler)
-    win.webContents.send('terminal:requestTabCreate', {
+    sender.send('terminal:requestTabCreate', {
       requestId,
       command: opts.command,
       cwd: opts.cwd,

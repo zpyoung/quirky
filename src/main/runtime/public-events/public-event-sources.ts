@@ -43,7 +43,7 @@ type PublicEventSourceDeps = {
     Partial<Pick<QuirkyRuntimeService, 'getAgentStatusTerminalHandleForPaneKey'>>
   store: Pick<RuntimeStore, 'onSettingsChanged'> | null
   /** The window whose renderer reports focus; other senders are ignored. */
-  getWindow: () => { webContents: unknown } | null
+  getWindow: () => { isDestroyed(): boolean; webContents: unknown } | null
 }
 
 type TabsReport = z.infer<typeof TabsChangedPayload>
@@ -357,8 +357,13 @@ export function installPublicEventSources({
 
   stops.push(followAgentSessionHost(bus))
 
+  const isCurrentRenderer = (event: IpcMainEvent): boolean => {
+    const window = getWindow()
+    return Boolean(window && !window.isDestroyed() && event.sender === window.webContents)
+  }
+
   const onFocusChanged = (event: IpcMainEvent, payload: unknown): void => {
-    if (event.sender !== getWindow()?.webContents) {
+    if (!isCurrentRenderer(event)) {
       return
     }
     const parsed = FocusChangedPayload.safeParse(payload)
@@ -368,7 +373,7 @@ export function installPublicEventSources({
   }
   const publishTabChanges = createTabEventTracker(bus)
   const onTabsChanged = (event: IpcMainEvent, payload: unknown): void => {
-    if (event.sender !== getWindow()?.webContents) {
+    if (!isCurrentRenderer(event)) {
       return
     }
     const parsed = TabsChangedPayload.safeParse(payload)

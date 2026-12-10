@@ -2761,7 +2761,8 @@
         "e57db40c11": "Impossible de construire la commande de lancement pour {{value0}}.",
         "5b2c1a9e44": "Aucun CLI d'agent détecté — installez-en un ou choisissez un agent par défaut dans les paramètres.",
         "b7c1f0a934": "Un hôte distant n'a pas pu être atteint, Quirky ne peut donc pas savoir si le travail est toujours en cours là-bas. Fermer la fenêtre quand même ?",
-        "quitSnapshotSaveFailed": "Quitter annulé : l'instantané de session n'a pas pu être enregistré ({{value0}})."
+        "quitSnapshotSaveFailed": "Quitter annulé : l'instantané de session n'a pas pu être enregistré ({{value0}}).",
+        "reloadSnapshotSaveFailed": "Rechargement annulé : l'instantané de session n'a pas pu être enregistré ({{value0}})."
       },
       "TerminalSearch": {
         "db234b7519": "Fermer",

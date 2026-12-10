@@ -241,7 +241,12 @@ export async function prepareNativeChatSessionAttachmentUpload(
  */
 export function uploadNativeChatSessionAttachmentPaths(
   paths: string[],
-  target: AgentSessionAttachmentUploadTarget
+  target: AgentSessionAttachmentUploadTarget,
+  transferId?: string
 ): Promise<AgentSessionAttachmentPathUploadResult> {
-  return window.api.fs.uploadPathsToAgentSessionAttachments({ ...target, paths })
+  return window.api.fs.uploadPathsToAgentSessionAttachments({
+    ...target,
+    paths,
+    ...(transferId ? { transferId } : {})
+  })
 }

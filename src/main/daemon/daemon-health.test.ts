@@ -623,15 +623,27 @@ describe('killStaleDaemon ownership decisions', () => {
     }
   })
 
-  it('removes a malformed pid record', async () => {
-    writeFileSync(getDaemonPidPath(dir), '{truncated', { mode: 0o600 })
+  it.each(['', ' \n', '{truncated'])(
+    'reclaims %j only once the endpoint is dead',
+    async (record) => {
+      const pidPath = getDaemonPidPath(dir)
+      writeFileSync(pidPath, record, { mode: 0o600 })
+      for (const outcome of ['connected', 'unknown'] as const) {
+        await expect(
+          killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+            probeEndpoint: async () => outcome
+          })
+        ).resolves.toEqual({ killed: false, liveOwnerSurvived: true })
+        expect(readFileSync(pidPath, 'utf8')).toBe(record)
+      }
 
-    await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
-      probeEndpoint: async () => 'missing'
-    })
+      await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+        probeEndpoint: async () => 'missing'
+      })
 
-    expect(existsSync(getDaemonPidPath(dir))).toBe(false)
-  })
+      expect(existsSync(getDaemonPidPath(dir))).toBe(false)
+    }
+  )
 
   it('removes a legacy bare-integer pid record', async () => {
     writeFileSync(getDaemonPidPath(dir), String(999_999), { mode: 0o600 })

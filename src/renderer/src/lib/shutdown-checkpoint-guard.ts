@@ -55,7 +55,8 @@ export function createShutdownCheckpointGuard(
 }
 
 export function createShutdownCheckpointBeforeUnloadHandler(
-  guard: ShutdownCheckpointGuard
+  guard: ShutdownCheckpointGuard,
+  onNativeUnloadVetoed?: () => void
 ): (event: Event) => void {
   return (event): void => {
     if (!guard.persistOnce()) {
@@ -63,6 +64,10 @@ export function createShutdownCheckpointBeforeUnloadHandler(
         new Event(QUIRKY_RENDERER_SHUTDOWN_CHECKPOINT_FAILED_EVENT)
       )
       event.preventDefault()
+      // Synthetic restart and close requests report their own veto.
+      if (event.isTrusted) {
+        onNativeUnloadVetoed?.()
+      }
     }
   }
 }

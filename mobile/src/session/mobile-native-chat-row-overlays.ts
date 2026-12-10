@@ -2,6 +2,7 @@ import { createContext } from 'react'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 
 export type MobileNativeChatViewedImage = { uri: string; label: string }
+export type MobileNativeChatViewedAttachment = { path: string; name: string }
 
 /** What the actions sheet says about a row above its actions, and the text its Copy writes when
  *  the row's own words are only a summary, as a peer card's are. */
@@ -12,6 +13,7 @@ export type MobileNativeChatMessageDetails = { title: string; message: string; c
  *  streaming reply by the row it became. */
 export type MobileNativeChatRowOverlays = {
   openImage: (image: MobileNativeChatViewedImage) => void
+  openAttachment?: (file: MobileNativeChatViewedAttachment) => void
   openActions: (message: NativeChatMessage, details?: MobileNativeChatMessageDetails) => void
 }
 

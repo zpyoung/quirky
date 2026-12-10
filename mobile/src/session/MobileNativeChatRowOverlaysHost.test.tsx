@@ -25,6 +25,7 @@ vi.mock('lucide-react-native', () => ({ X: 'X' }))
 vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
   MobileNativeChatMessageActionsSheet: 'MessageActionsSheet'
 }))
+vi.mock('./MobileChatAttachmentSheet', () => ({ MobileChatAttachmentSheet: 'AttachmentSheet' }))
 
 let overlays: MobileNativeChatRowOverlays | null = null
 function Row(): null {
@@ -52,7 +53,12 @@ afterEach(() => {
 
 describe.each([
   ['picture', 'Modal', () => overlays!.openImage({ uri: 'file:///a.jpg', label: 'a photo' })],
-  ['actions sheet', 'MessageActionsSheet', () => overlays!.openActions(message)]
+  ['actions sheet', 'MessageActionsSheet', () => overlays!.openActions(message)],
+  [
+    'attachment',
+    'AttachmentSheet',
+    () => overlays!.openAttachment?.({ path: '/host/note.txt', name: 'note.txt' })
+  ]
 ])("a row's %s", (_, type, open) => {
   /** Opens it in the first conversation, then moves through the rest; one shown flag each. */
   function shownAcross(conversations: MobileNativeChatConversation[]): boolean[] {
