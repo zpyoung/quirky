@@ -213,6 +213,15 @@ function startTurn(frame) {
       if (prompt.includes('Delegate the release notes')) {
         writeSubagentTurn()
       }
+      if (prompt.includes('Show the compaction marker')) {
+        write({
+          type: 'system',
+          subtype: 'compact_boundary',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          compact_metadata: { trigger: 'auto', pre_tokens: 150_000, post_tokens: 12_000 }
+        })
+      }
       finishTurn('Stub reply.')
     },
     prompt.includes('slow') ? SLOW_TURN_MS : TURN_MS

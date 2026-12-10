@@ -17,9 +17,9 @@
 // never by changing a field's type, a bound or a closed set this build checks (the closed sets are
 // pinned in journal-closed-sets.test.ts). Open unions (a body's `kind`, a block's `type`, a goal's
 // `state`, an approval subject's `kind`) keep a value this build does not know as-is and nobody
-// draws it; the chat stays writable. Unreadable context usage is dropped
-// (journal-row-unusable-annotations.ts). Any other failure is damage: the chat fails to load and
-// nothing is deleted. A new value of an open string (turn, resolution, tool or goal `state`) is
+// draws it; the chat stays writable. Unreadable context usage or compaction counts are dropped.
+// Other malformed data can stop the chat from loading; nothing is deleted.
+// A new value of an open string (turn, resolution, tool or goal `state`) is
 // read as-is too, except that an older build's rewind replaces an unknown turn, tool or resolution
 // state with a placeholder row and turns an unknown block into a text block of its raw JSON
 // (structured-rewind-journal-body.ts); an unknown body kind is carried as-is. History pages carry
@@ -56,6 +56,14 @@ const ProviderFrame = z.object({
   payload: BoundedPayload
 })
 
+const CompactionTokens = z
+  .object({
+    tokensBefore: z.number().int().positive().optional(),
+    tokensAfter: z.number().int().positive().optional()
+  })
+  .optional()
+  .catch(undefined)
+
 const ToolMetadata = {
   mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
   exitCode: z.number().int().optional(),
@@ -88,6 +96,7 @@ const Block = openDiscriminatedUnion(
       type: z.literal('text'),
       text: z.string(),
       presentation: z.string().optional(),
+      compaction: CompactionTokens,
       tone: z.string().optional(),
       providerFrame: ProviderFrame.optional()
     }),
@@ -269,6 +278,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     kind: z.literal('status'),
     text: z.string(),
     presentation: z.string().optional(),
+    compaction: CompactionTokens,
     contextClear: z
       .object({
         operationId: z.string().min(1).max(512),

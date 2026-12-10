@@ -120,6 +120,68 @@ function harness() {
   return { translator, rows, writes, frame, begin, replay, commandTurn, drawn }
 }
 
+it('records an automatic root boundary once and ignores child boundaries', () => {
+  const { frame, drawn } = harness()
+  const boundary = {
+    type: 'system',
+    subtype: 'compact_boundary',
+    uuid: 'root-boundary',
+    compact_metadata: { trigger: 'auto', pre_tokens: 150_000 }
+  }
+  frame(boundary)
+  frame(boundary)
+  frame({ ...boundary, uuid: 'child-boundary', parent_tool_use_id: 'toolu_child' })
+  expect(drawn()).toEqual([
+    {
+      key: agentJournalItemKey({
+        provider: 'claude',
+        sessionId: CAPTURED_COMPACT_SESSION_ID,
+        uuid: boundary.uuid
+      }),
+      body: {
+        kind: 'status',
+        text: 'Context compacted',
+        presentation: 'compaction',
+        compaction: { tokensBefore: 150_000 }
+      },
+      turnScope: { kind: 'thread' }
+    }
+  ])
+})
+
+it.each([true, false])(
+  'reports an automatic compaction failure only for a failed root result (%s)',
+  (failed) => {
+    const { frame, drawn } = harness()
+    frame(
+      {
+        type: 'user',
+        uuid: 'owner-message',
+        message: { role: 'user', content: [{ type: 'text', text: 'continue' }] }
+      },
+      { startsTurn: true }
+    )
+    frame({
+      type: 'system',
+      subtype: 'status',
+      compact_result: 'failed',
+      compact_error: 'Context remains too large',
+      uuid: 'compact-failed'
+    })
+    frame({
+      type: 'result',
+      subtype: failed ? 'error_during_execution' : 'success',
+      is_error: failed
+    })
+    const notices = drawn().filter(
+      ({ body }) => body.kind === 'status' && body.failure?.kind === 'compactionFailed'
+    )
+    expect(notices).toHaveLength(failed ? 1 : 0)
+    if (failed) {
+      expect(notices[0]?.body).toMatchObject({ failure: { kind: 'compactionFailed' } })
+    }
+  }
+)
 describe('a captured /compact as the open Claude turn', () => {
   it('ends a finished compaction as a success, drawing only the compaction separator', () => {
     const { replay, commandTurn, drawn, translator } = harness()
@@ -137,7 +199,12 @@ describe('a captured /compact as the open Claude turn', () => {
     expect(drawn()).toEqual([
       {
         key: agentJournalItemKey({ provider: 'quirky', clientMessageId: 'command-result:cmd-1' }),
-        body: { kind: 'status', text: 'Context compacted', presentation: 'compaction' },
+        body: {
+          kind: 'status',
+          text: 'Context compacted',
+          presentation: 'compaction',
+          compaction: { tokensBefore: 13576, tokensAfter: 1011 }
+        },
         turnScope: IN_COMMAND
       }
     ])

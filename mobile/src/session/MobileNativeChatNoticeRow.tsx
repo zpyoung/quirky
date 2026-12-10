@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, Info } from 'lucide-react-native'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../src/shared/agent-session-host-status-rows'
+import { describeCompactionTokens } from '../../../src/shared/agent-session-compaction'
 import {
   NATIVE_CHAT_NOTICE_COPY,
   nativeChatNoticeBlock,
@@ -57,7 +58,19 @@ export function MobileNativeChatNoticeRow({
   const look = nativeChatNoticeLook(notice)
   switch (look.kind) {
     case 'divider': {
-      const label = NATIVE_CHAT_NOTICE_COPY[look.label]
+      const size =
+        look.label === 'compaction' ? describeCompactionTokens(notice.compaction) : undefined
+      const detail =
+        size?.kind === 'change'
+          ? `${size.before} → ${size.after} tokens`
+          : size?.kind === 'before'
+            ? `Before: ${size.count} tokens`
+            : size?.kind === 'after'
+              ? `After: ${size.count} tokens`
+              : null
+      const label = detail
+        ? `${NATIVE_CHAT_NOTICE_COPY[look.label]} · ${detail}`
+        : NATIVE_CHAT_NOTICE_COPY[look.label]
       return (
         <View style={styles.divider} accessibilityRole="text" accessibilityLabel={label}>
           <View style={styles.rule} />

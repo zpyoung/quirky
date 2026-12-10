@@ -19022,6 +19022,9 @@
       "notices": {
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
+        "compactionChange": "{{before}} → {{after}} tokens",
+        "compactionBefore": "Before: {{countText}} tokens",
+        "compactionAfter": "After: {{countText}} tokens",
         "details": "Details",
         "plan": "Plan",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",

@@ -400,15 +400,22 @@ describe('MobileNativeChatMessage', () => {
     expect(Object.assign({}, ...text.props.style)).toMatchObject({ color })
   })
 
-  it('draws a compaction as a divider, not as a reply', () => {
+  it.each([
+    [undefined, 'Context compacted'],
+    [{ tokensBefore: 150_000, tokensAfter: 12_000 }, 'Context compacted · 150K → 12K tokens']
+  ] as const)('draws a compaction with %j as a divider, not a reply', (compaction, label) => {
     const tree = render(
-      statusRow({ kind: 'status', text: 'Context compacted', presentation: 'compaction' })
+      statusRow({
+        kind: 'status',
+        text: 'Context compacted',
+        presentation: 'compaction',
+        ...(compaction ? { compaction } : {})
+      })
     )
     expect(tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')).toHaveLength(0)
     expect(
       tree.root.findAll(
-        (node) =>
-          String(node.type) === 'View' && node.props.accessibilityLabel === 'Context compacted'
+        (node) => String(node.type) === 'View' && node.props.accessibilityLabel === label
       )
     ).toHaveLength(1)
   })
