@@ -14,6 +14,7 @@ import {
   claimBrowserExtensionSurface,
   grantBrowserExtensionSurface
 } from '../browser-extension-surface-admission'
+import { captureNativeWorkerProtocol } from './worker-api-native-protocol-fixture'
 import {
   EXTENSION_WORKER_CALL,
   EXTENSION_WORKER_CUSTOM_SCHEME,
@@ -117,18 +118,7 @@ async function exercise(
   await mkdir(join(directory, 'scripts'), { recursive: true, mode: 0o700 })
   const report = Promise.withResolvers<unknown>()
   const proofs: string[] = []
-  const protocolStatuses: number[] = []
-  const successfulInitiators = new Set<unknown>()
-  const handleProtocol = ses.protocol.handle.bind(ses.protocol)
-  ses.protocol.handle = (scheme, handler) =>
-    handleProtocol(scheme, async (request) => {
-      const response = await handler(request)
-      protocolStatuses.push(response.status)
-      if (request.url === EXTENSION_WORKER_CALL && response.ok) {
-        successfulInitiators.add('initiatorOrigin' in request ? request.initiatorOrigin : null)
-      }
-      return response
-    })
+  const { protocolStatuses, successfulInitiators } = captureNativeWorkerProtocol(ses)
   const menuReady = Promise.withResolvers<void>()
   const actionReady = Promise.withResolvers<void>()
   ses.serviceWorkers.on('console-message', (_event, details) => {
