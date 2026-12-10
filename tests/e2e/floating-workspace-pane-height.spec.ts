@@ -116,7 +116,7 @@ test('floating splits retain both tab strips and their own creation targets', as
     await quirkyPage.locator('[data-rail-tool="avatar"]').click()
   }
   await expect(rightDock).toBeVisible()
-  const trigger = quirkyPage.locator('[data-floating-terminal-toggle]')
+  const trigger = quirkyPage.locator('button[data-floating-terminal-toggle]')
   if ((await quirkyPage.locator(OPEN_PANEL_SELECTOR).count()) > 0) {
     await trigger.click()
   }

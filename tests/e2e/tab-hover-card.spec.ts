@@ -129,7 +129,7 @@ test('clipped tab titles preview independently and fitting titles stay quiet', a
     await expect(cardTitle).toHaveText(REVIEW_TITLE)
 
     await first.click({ button: 'right' })
-    await expect(quirkyPage.getByRole('menuitem', { name: /rename tab/i })).toBeVisible()
+    await expect(quirkyPage.getByRole('menuitem', { name: /^Change Title/ })).toBeVisible()
     await quirkyPage.keyboard.press('Escape')
     await expect(quirkyPage.getByRole('menu')).toHaveCount(0)
     const cdp = await quirkyPage.context().newCDPSession(quirkyPage)

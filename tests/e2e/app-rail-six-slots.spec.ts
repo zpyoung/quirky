@@ -58,7 +58,7 @@ test('Files and Agent sessions retain their view when a dock is reopened', async
     await files.click()
   }
   const filesPanel = page.locator('[data-dock-tool="files"]')
-  const fileSearch = filesPanel.getByRole('textbox', { name: 'Search files' })
+  const fileSearch = filesPanel.getByRole('combobox', { name: 'Search files' })
   await filesPanel.locator('[data-explorer-search-toggle]').click()
   await expect(fileSearch).toBeVisible()
   await fileSearch.fill('retained-file-query')
