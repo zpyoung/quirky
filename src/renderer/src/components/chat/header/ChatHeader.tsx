@@ -14,6 +14,7 @@ import type { AgentJournalRenderItem } from '../../../../../shared/agent-session
 import { cacheExpiresSoon, cacheMsRemaining, formatCacheClock } from './cache-timer'
 import { useClock } from './use-clock'
 import { ChatHandleField } from './ChatHandleField'
+import { ChatUndoRewindAction } from './ChatUndoRewindAction'
 
 export type ChatHeaderStatus =
   | { kind: 'working'; startedAt: number | null }
@@ -140,6 +141,7 @@ export function ChatHeader({
   status,
   contextUsage,
   journalItems,
+  journalEpoch,
   sessionAgent,
   target,
   sessionId,
@@ -157,6 +159,7 @@ export function ChatHeader({
   contextUsage: StructuredAgentContextUsage | null
   /** The loaded journal, which carries the newest turn's cache facts. */
   journalItems: readonly AgentJournalRenderItem[]
+  journalEpoch?: string | null
   sessionAgent: string
   target: RuntimeClientTarget
   sessionId: string
@@ -257,6 +260,14 @@ export function ChatHeader({
           })}
         </span>
       )}
+      {journalEpoch ? (
+        <ChatUndoRewindAction
+          target={target}
+          sessionId={sessionId}
+          epoch={journalEpoch}
+          busy={turnBusy}
+        />
+      ) : null}
       {forkAvailable && !forkUnsupported && (
         <Button
           type="button"
