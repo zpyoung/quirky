@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { createServer, connect, type Server } from 'node:net'
 import { DaemonServer } from './daemon-server'
+import { selectDaemonEndpoint } from './daemon-endpoint-generation'
 import { getDaemonPidPath, serializeDaemonPidFile } from './daemon-spawner'
 import type { SocketProbeOutcome } from './daemon-endpoint-probe'
 import {
@@ -620,6 +621,31 @@ describe('killStaleDaemon ownership decisions', () => {
       expect(readFileSync(getDaemonPidPath(dir), 'utf8')).toBe(record)
     } finally {
       killSpy.mockRestore()
+    }
+  })
+
+  it('keeps a release-scoped owner and its PID record when its socket is missing', async () => {
+    selectDaemonEndpoint(dir, '2026.1210.0')
+    const record = serializeDaemonPidFile({
+      pid: process.pid,
+      startedAtMs: null,
+      launchNonce: 'release-owner'
+    })
+    writeFileSync(getDaemonPidPath(dir), record, { mode: 0o600 })
+    const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+    })
+    try {
+      await expect(
+        killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+          probeEndpoint: async () => 'missing'
+        })
+      ).resolves.toEqual({ killed: false, liveOwnerSurvived: true })
+      expect(readFileSync(getDaemonPidPath(dir), 'utf8')).toBe(record)
+      expect(killSpy.mock.calls.every(([, signal]) => signal === 0)).toBe(true)
+    } finally {
+      killSpy.mockRestore()
+      selectDaemonEndpoint(dir, null)
     }
   })
 

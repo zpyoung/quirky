@@ -11,7 +11,7 @@ import {
 } from './daemon-endpoint-probe'
 import { parseDaemonPidFile, type ParsedDaemonPid } from './daemon-pid-file-parse'
 import { inspectDaemonProcessIdentity, isNoSuchProcessError } from './daemon-pid-identity'
-import { activeDaemonEndpoint } from './daemon-endpoint-generation'
+import { activeDaemonEndpoint, daemonEndpointProtocol } from './daemon-endpoint-generation'
 
 const KILL_WAIT_MS = 3_000
 const KILL_POLL_MS = 100
@@ -80,6 +80,11 @@ export async function killStaleDaemon(
           parsedPid.startedAtMs
         )
       : 'mismatch'
+    if (generation !== daemonEndpointProtocol(generation) && identity !== 'mismatch') {
+      // A reinstall or rollback is not permission to signal an incumbent whose PTYs
+      // or relay leases could still be live, even if its socket stopped answering.
+      return { killed: false, liveOwnerSurvived: true }
+    }
     if (
       parsedPid &&
       identity === 'unknown' &&
