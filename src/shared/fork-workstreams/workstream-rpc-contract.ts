@@ -66,6 +66,18 @@ export const WORKSTREAM_PIPELINE_RPC_METHODS = [
   'pipeline.readMemberState'
 ] as const
 
+export * from './one-off-run-contract'
+
+/** Gated on `workstream-one-off-runs.v1`; kept out of WORKSTREAM_RPC_METHODS and the mobile lists. */
+export const WORKSTREAM_ONE_OFF_RPC_METHODS = [
+  'workstream.oneOffPreflight',
+  'workstream.oneOffStart',
+  'workstream.oneOffStop',
+  'workstream.oneOffList'
+] as const
+
+export type WorkstreamOneOffRpcMethod = (typeof WORKSTREAM_ONE_OFF_RPC_METHODS)[number]
+
 export type WorkstreamPipelineRpcMethod = (typeof WORKSTREAM_PIPELINE_RPC_METHODS)[number]
 
 export const WORKSTREAM_RPC_METHODS = [

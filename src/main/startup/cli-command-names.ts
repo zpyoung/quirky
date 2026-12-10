@@ -65,6 +65,7 @@ export const CLI_COMMAND_NAMES = [
   'orchestration',
   'pair',
   'pdf',
+  'pipeline',
   'plugins',
   'ports',
   'profile',

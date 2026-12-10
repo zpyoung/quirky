@@ -1,0 +1,18 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "oneOffArchive": {
+        "outcomeFinished": "완료",
+        "outcomeStopped": "중지됨",
+        "outcomeWorktreeRemoved": "워크트리 삭제됨",
+        "outcomeUnknown": "닫힘",
+        "rowDetail": "일회성 실행 · {{outcome}}",
+        "filterLabel": "보관된 실행 필터",
+        "filterAll": "전체",
+        "filterWorkstreams": "워크스트림",
+        "filterOneOff": "일회성 실행",
+        "noFilterMatches": "이 필터에 해당하는 보관 항목이 없습니다."
+      }
+    }
+  }
+}

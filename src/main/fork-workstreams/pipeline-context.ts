@@ -135,6 +135,7 @@ export type WorkstreamPipelinesDeps = {
   forwardWorkerAnswer?: (sessionId: string, answer: UserAnswer) => void | Promise<void>
   onTimersReset?: (workstreamId: string, sessionId: string) => void
   onSessionStopped?: (workstreamId: string, sessionId: string) => void
+  onPipelineCompleted?: (workstreamId: string) => void
   now?: () => number
 }
 

@@ -1,0 +1,80 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "one-off-dialogs": {
+        "run": {
+          "title": "{{name}} でパイプラインを実行",
+          "subtitle": "ステージはこのワークツリーで作業します。",
+          "subtitleFolder": "フォルダーワークスペースです。git を必要とするゲートを持つパイプラインは使用できません。",
+          "loading": "このワークツリーを確認しています…",
+          "preflightFailed": "このワークツリーを確認できませんでした。閉じてもう一度お試しください。",
+          "pipelineLabel": "パイプライン",
+          "pipelinePlaceholder": "パイプラインを選択",
+          "fromIssue": "{{name}}（リンクされた課題 {{key}} より）",
+          "lastUsed": "{{name}}（前回使用）",
+          "unavailableOption": "{{name}} · {{reason}}",
+          "reasonInvalid": "設定 › パイプラインでこのパイプラインを修正してください",
+          "reasonNeedsGitBase": "git が必要（ベースコミットの確認）",
+          "reasonNeedsGitPr": "git が必要（ドラフト PR ゲート）",
+          "goalLabel": "目標",
+          "goalPlaceholder": "この実行で何を達成しますか？",
+          "linkedIssue": "リンクされた課題 {{key}}: {{title}}",
+          "goalRequired": "実行するには目標を入力してください",
+          "options": "オプション",
+          "startStage": "開始ステージ",
+          "orchestrator": "オーケストレーター",
+          "cleanTree": "作業ツリーに変更はありません。",
+          "dirtyOne": "未コミットの 1 個のファイルがこの実行に含まれます:",
+          "dirtyOther": "未コミットの {{count}} 個のファイルがこの実行に含まれます:",
+          "dirtyMore": "ほか {{count}} 個",
+          "liveAgentOne": "このワークツリーでは {{label}} のセッションが動作中です。ステージの Agent は、その間に同じファイルを編集します。",
+          "liveAgentMany": "このワークツリーでは {{count}} 件の Agent セッションが動作中です。ステージの Agent は、その間に同じファイルを編集します。",
+          "activeRun": "{{name}} はすでにここで実行中です。",
+          "inWorkstream": "ワークストリーム {{name}} に含まれています。代わりにそのパイプラインを使用してください。",
+          "openThatRun": "その実行を開く",
+          "raceLostAgent": "開始できませんでした: 少し前に Agent がこのワークツリーで {{pipeline}} パイプラインを開始しました。",
+          "raceLost": "開始できませんでした: このワークツリーではすでに {{pipeline}} パイプラインが実行中です。",
+          "startFailed": "実行を開始できませんでした。もう一度お試しください。",
+          "cancel": "キャンセル",
+          "run": "実行",
+          "starting": "開始中…"
+        },
+        "runs": {
+          "title": "パイプラインの実行 · {{name}}",
+          "loading": "実行を読み込み中…",
+          "loadFailed": "パイプラインの実行を読み込めませんでした。",
+          "retry": "再試行",
+          "detailsFailed": "この実行を読み込めませんでした。",
+          "empty": "このワークツリーではまだパイプラインが実行されていません。",
+          "runPipeline": "パイプラインを実行…",
+          "close": "閉じる",
+          "open": "開く",
+          "outcomeActive": "実行中",
+          "outcomeFinished": "完了",
+          "outcomeStopped": "停止",
+          "outcomeWorktreeRemoved": "ワークツリー削除済み",
+          "prLink": "PR",
+          "stagesReached": "{{total}} ステージ中 {{reached}}",
+          "starterUser": "あなた",
+          "starterAgent": "{{label}} が開始",
+          "starterAgentUnnamed": "Agent が開始"
+        },
+        "details": {
+          "back": "実行一覧に戻る",
+          "goal": "目標",
+          "stages": "ステージ",
+          "stageWaiting": "未到達",
+          "stageOpen": "オープン",
+          "stageInRound": "進行中",
+          "stageCheckingGate": "ゲートを確認中",
+          "stageWaitingOnYou": "あなたの対応待ち",
+          "stagePassed": "合格",
+          "stageSkipped": "スキップ",
+          "noHandoff": "引き継ぎメモはありません。",
+          "pr": "プルリクエストを開く",
+          "noPr": "プルリクエストはありません。"
+        }
+      }
+    }
+  }
+}

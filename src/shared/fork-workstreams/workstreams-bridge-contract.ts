@@ -1,4 +1,14 @@
 import type {
+  WorkstreamOneOffListParams,
+  WorkstreamOneOffListResult,
+  WorkstreamOneOffPreflightParams,
+  WorkstreamOneOffPreflightResult,
+  WorkstreamOneOffStartParams,
+  WorkstreamOneOffStartResult,
+  WorkstreamOneOffStopParams,
+  WorkstreamOneOffStopResult
+} from './one-off-run-contract'
+import type {
   PipelineCreateParams,
   PipelineCreateResult,
   PipelineGetParams,
@@ -94,4 +104,10 @@ export type WorkstreamsBridge = {
     params: WorkstreamStageSkipRequestParams
   ) => Promise<WorkstreamStageSkipRequestResult>
   onPipelinesChanged: (callback: () => void) => () => void
+  oneOffPreflight: (
+    params: WorkstreamOneOffPreflightParams
+  ) => Promise<WorkstreamOneOffPreflightResult>
+  oneOffStart: (params: WorkstreamOneOffStartParams) => Promise<WorkstreamOneOffStartResult>
+  oneOffStop: (params: WorkstreamOneOffStopParams) => Promise<WorkstreamOneOffStopResult>
+  oneOffList: (params: WorkstreamOneOffListParams) => Promise<WorkstreamOneOffListResult>
 }

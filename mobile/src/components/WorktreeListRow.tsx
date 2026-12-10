@@ -11,6 +11,7 @@ import type { Worktree } from '../worktree/workspace-list-types'
 import type { WorktreeCardDetails } from '../../../src/shared/worktree/card-properties'
 import { isRemoteExecutionHostId } from '../../../src/shared/execution-host'
 import type { AgentActivityDisplayMode } from '../../../src/shared/ui-chrome-types'
+import type { OneOffRowSummary } from '../fork-workstreams/one-off-entries'
 import { foldTagChips } from '../worktree/tag-chip-fold'
 import { NEEDS_YOU_REASON_LABELS } from '../worktree/workspace-options-copy'
 import type { WorktreeStatus } from '../../../src/shared/worktree-status-rollup'
@@ -45,6 +46,9 @@ type Props = {
   statusLive?: boolean
   onLongPress?: (item: Worktree) => void
   onToggleLineage?: (item: Worktree) => void
+  /** The one-off run active on this worktree, if any. */
+  oneOff?: OneOffRowSummary | null
+  onOpenOneOff?: (workstreamId: string) => void
 }
 
 function WorktreeListRowComponent({
@@ -60,7 +64,9 @@ function WorktreeListRowComponent({
   onAgentPress,
   statusLive,
   onLongPress,
-  onToggleLineage
+  onToggleLineage,
+  oneOff = null,
+  onOpenOneOff
 }: Props) {
   useMobileColorScheme()
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
@@ -229,6 +235,34 @@ function WorktreeListRowComponent({
           />
         ) : null}
         <LoopWorktreeLabel loop={item.loop} />
+        {oneOff ? (
+          <View style={styles.oneOffRow}>
+            <Pressable
+              style={[styles.oneOffChip, oneOff.stuck && styles.oneOffChipStuck]}
+              accessibilityRole="button"
+              accessibilityLabel={`One-off run, ${oneOff.stageLabel}${oneOff.stuck ? ', stuck' : ''}`}
+              onPress={(event) => {
+                event.stopPropagation()
+                onOpenOneOff?.(oneOff.workstreamId)
+              }}
+            >
+              <Text
+                style={[styles.oneOffChipText, oneOff.stuck && styles.oneOffChipTextStuck]}
+                numberOfLines={1}
+              >
+                {oneOff.stageLabel}
+              </Text>
+            </Pressable>
+            {oneOff.waitingDecisionCount > 0 ? (
+              <View
+                style={styles.reasonBadge}
+                accessibilityLabel={`${oneOff.waitingDecisionCount} waiting on you${oneOff.waitingDecisionLabel ? `, ${oneOff.waitingDecisionLabel}` : ''}`}
+              >
+                <Text style={styles.reasonBadgeText}>{oneOff.waitingDecisionCount}</Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
         {lineageChildCount > 0 && onToggleLineage ? (
           <Pressable
             style={styles.lineageToggle}
@@ -363,6 +397,30 @@ const styles = themedStyleSheet(() => ({
   reasonBadgeText: {
     fontSize: 10,
     color: colors.statusAmber
+  },
+  oneOffRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: spacing.xs,
+    gap: spacing.xs
+  },
+  oneOffChip: {
+    flexShrink: 1,
+    backgroundColor: colors.bgRaised,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4
+  },
+  oneOffChipStuck: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.statusRed
+  },
+  oneOffChipText: {
+    fontSize: 10,
+    color: colors.textSecondary
+  },
+  oneOffChipTextStuck: {
+    color: colors.statusRed
   },
   folderBadge: {
     backgroundColor: colors.bgRaised,

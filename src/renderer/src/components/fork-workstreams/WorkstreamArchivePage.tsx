@@ -2,16 +2,43 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Archive, FolderOpen, Workflow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { translate } from '@/i18n/i18n'
 import { revealInFileManager } from '@/lib/reveal-in-file-manager'
 import { useAppStore } from '@/store'
 import { normalizeExecutionHostId } from '../../../../shared/execution-host'
+import { isOneOffWorkstream } from '../../../../shared/fork-workstreams/one-off-run'
 import type { WorkstreamSummary } from '../../../../shared/fork-workstreams/workstream-types'
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
 import { workstreamRepoLabel } from './WorkstreamBreadcrumb'
 import { openWorkstreamHome } from './workstream-home-navigation'
 
 const SEARCH_DEBOUNCE_MS = 250
+
+type ArchiveFilter = 'all' | 'workstreams' | 'one-off'
+
+function matchesArchiveFilter(summary: WorkstreamSummary, filter: ArchiveFilter): boolean {
+  if (filter === 'all') {
+    return true
+  }
+  return isOneOffWorkstream(summary) === (filter === 'one-off')
+}
+
+function oneOffOutcomeLabel(outcome: NonNullable<WorkstreamSummary['oneOff']>['outcome']): string {
+  switch (outcome) {
+    case 'finished':
+      return translate('components.fork-workstreams.oneOffArchive.outcomeFinished', 'Finished')
+    case 'stopped':
+      return translate('components.fork-workstreams.oneOffArchive.outcomeStopped', 'Stopped')
+    case 'worktree-removed':
+      return translate(
+        'components.fork-workstreams.oneOffArchive.outcomeWorktreeRemoved',
+        'Worktree removed'
+      )
+    case null:
+      return translate('components.fork-workstreams.oneOffArchive.outcomeUnknown', 'Closed')
+  }
+}
 
 function formatClosedDate(archivedAt: string | null): string | null {
   if (!archivedAt) {
@@ -37,7 +64,19 @@ function ArchiveRow({
   reopening: boolean
   onReopen: () => void
 }): React.JSX.Element {
-  const detail = [formatClosedDate(summary.archivedAt), repoLabels?.join(', ')]
+  const oneOff = isOneOffWorkstream(summary) ? summary.oneOff : null
+  const detail = [
+    oneOff
+      ? translate(
+          'components.fork-workstreams.oneOffArchive.rowDetail',
+          'One-off run · {{outcome}}',
+          { outcome: oneOffOutcomeLabel(oneOff.outcome) }
+        )
+      : null,
+    oneOff?.workspaceLabel,
+    formatClosedDate(summary.archivedAt),
+    repoLabels?.join(', ')
+  ]
     .filter((part): part is string => Boolean(part))
     .join(' · ')
   return (
@@ -61,11 +100,13 @@ function ArchiveRow({
         <FolderOpen aria-hidden="true" />
         {translate('components.fork-workstreams.dialogs.archive.openFolder', 'Open folder')}
       </Button>
-      <Button type="button" variant="outline" size="sm" disabled={reopening} onClick={onReopen}>
-        {reopening
-          ? translate('components.fork-workstreams.dialogs.archive.reopening', 'Reopening…')
-          : translate('components.fork-workstreams.dialogs.archive.reopen', 'Reopen')}
-      </Button>
+      {oneOff ? null : (
+        <Button type="button" variant="outline" size="sm" disabled={reopening} onClick={onReopen}>
+          {reopening
+            ? translate('components.fork-workstreams.dialogs.archive.reopening', 'Reopening…')
+            : translate('components.fork-workstreams.dialogs.archive.reopen', 'Reopen')}
+        </Button>
+      )}
     </li>
   )
 }
@@ -82,6 +123,7 @@ export default function WorkstreamArchivePage(): React.JSX.Element {
       .join()
   )
   const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<ArchiveFilter>('all')
   const [listing, setListing] = useState<{ query: string; items: WorkstreamSummary[] } | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [repoLabelsById, setRepoLabelsById] = useState<Record<string, readonly string[]>>({})
@@ -172,7 +214,9 @@ export default function WorkstreamArchivePage(): React.JSX.Element {
     }
   }
 
-  const results = listing?.items ?? null
+  const results = listing
+    ? listing.items.filter((item) => matchesArchiveFilter(item, filter))
+    : null
   const nothingArchived = listing !== null && listing.items.length === 0 && listing.query === ''
 
   if (nothingArchived) {
@@ -224,6 +268,36 @@ export default function WorkstreamArchivePage(): React.JSX.Element {
             )}
             onChange={(event) => setQuery(event.target.value)}
           />
+          <ToggleGroup
+            type="single"
+            variant="segmented"
+            size="xs"
+            spacing={1}
+            value={filter}
+            className="mt-3"
+            aria-label={translate(
+              'components.fork-workstreams.oneOffArchive.filterLabel',
+              'Filter archived runs'
+            )}
+            onValueChange={(next) => {
+              if (next === 'all' || next === 'workstreams' || next === 'one-off') {
+                setFilter(next)
+              }
+            }}
+          >
+            <ToggleGroupItem value="all">
+              {translate('components.fork-workstreams.oneOffArchive.filterAll', 'All')}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="workstreams">
+              {translate(
+                'components.fork-workstreams.oneOffArchive.filterWorkstreams',
+                'Workstreams'
+              )}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="one-off">
+              {translate('components.fork-workstreams.oneOffArchive.filterOneOff', 'One-off runs')}
+            </ToggleGroupItem>
+          </ToggleGroup>
         </div>
         {loadFailed ? (
           <p role="alert" className="text-sm text-destructive">
@@ -248,11 +322,16 @@ export default function WorkstreamArchivePage(): React.JSX.Element {
         ) : null}
         {results !== null && results.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            {translate(
-              'components.fork-workstreams.dialogs.archive.noMatches',
-              'No archived workstreams match “{{query}}”.',
-              { query: listing?.query ?? '' }
-            )}
+            {listing?.query
+              ? translate(
+                  'components.fork-workstreams.dialogs.archive.noMatches',
+                  'No archived workstreams match “{{query}}”.',
+                  { query: listing.query }
+                )
+              : translate(
+                  'components.fork-workstreams.oneOffArchive.noFilterMatches',
+                  'Nothing archived under this filter.'
+                )}
           </p>
         ) : null}
         {results !== null && results.length > 0 ? (

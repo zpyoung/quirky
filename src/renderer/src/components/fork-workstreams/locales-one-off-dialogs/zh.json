@@ -1,0 +1,80 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "one-off-dialogs": {
+        "run": {
+          "title": "在 {{name}} 上运行流水线",
+          "subtitle": "各阶段都在此工作树中工作。",
+          "subtitleFolder": "文件夹工作区。包含需要 git 的关卡的流水线不可用。",
+          "loading": "正在检查此工作树…",
+          "preflightFailed": "无法检查此工作树。请关闭后重试。",
+          "pipelineLabel": "流水线",
+          "pipelinePlaceholder": "选择流水线",
+          "fromIssue": "{{name}}（来自关联问题 {{key}}）",
+          "lastUsed": "{{name}}（上次使用）",
+          "unavailableOption": "{{name}} · {{reason}}",
+          "reasonInvalid": "请在“设置 › 流水线”中修复此流水线",
+          "reasonNeedsGitBase": "需要 git（基线提交检查）",
+          "reasonNeedsGitPr": "需要 git（草稿 PR 关卡）",
+          "goalLabel": "目标",
+          "goalPlaceholder": "此次运行要完成什么？",
+          "linkedIssue": "关联问题 {{key}}：{{title}}",
+          "goalRequired": "添加目标后才能运行",
+          "options": "选项",
+          "startStage": "起始阶段",
+          "orchestrator": "编排器",
+          "cleanTree": "工作树是干净的。",
+          "dirtyOne": "1 个未提交的文件将成为此次运行的一部分：",
+          "dirtyOther": "{{count}} 个未提交的文件将成为此次运行的一部分：",
+          "dirtyMore": "另有 {{count}} 个",
+          "liveAgentOne": "此工作树中有一个 {{label}} 会话正在运行。它工作期间，阶段代理会编辑相同的文件。",
+          "liveAgentMany": "此工作树中有 {{count}} 个代理会话正在运行。它们工作期间，阶段代理会编辑相同的文件。",
+          "activeRun": "{{name}} 已在此处运行。",
+          "inWorkstream": "位于工作流 {{name}} 中。请改用它的流水线。",
+          "openThatRun": "打开该运行",
+          "raceLostAgent": "无法启动：刚才有代理在此工作树上启动了 {{pipeline}} 流水线。",
+          "raceLost": "无法启动：{{pipeline}} 流水线已在此工作树上运行。",
+          "startFailed": "无法启动运行。请重试。",
+          "cancel": "取消",
+          "run": "运行",
+          "starting": "正在启动…"
+        },
+        "runs": {
+          "title": "流水线运行 · {{name}}",
+          "loading": "正在加载运行…",
+          "loadFailed": "无法加载流水线运行。",
+          "retry": "重试",
+          "detailsFailed": "无法加载此运行。",
+          "empty": "此工作树上尚未运行任何流水线。",
+          "runPipeline": "运行流水线…",
+          "close": "关闭",
+          "open": "打开",
+          "outcomeActive": "运行中",
+          "outcomeFinished": "已完成",
+          "outcomeStopped": "已停止",
+          "outcomeWorktreeRemoved": "工作树已移除",
+          "prLink": "PR",
+          "stagesReached": "共 {{total}} 个阶段，已到 {{reached}} 个",
+          "starterUser": "你",
+          "starterAgent": "由 {{label}} 启动",
+          "starterAgentUnnamed": "由代理启动"
+        },
+        "details": {
+          "back": "返回运行列表",
+          "goal": "目标",
+          "stages": "阶段",
+          "stageWaiting": "未到达",
+          "stageOpen": "进行中",
+          "stageInRound": "进行中",
+          "stageCheckingGate": "正在检查关卡",
+          "stageWaitingOnYou": "等待你处理",
+          "stagePassed": "已通过",
+          "stageSkipped": "已跳过",
+          "noHandoff": "没有交接说明。",
+          "pr": "打开拉取请求",
+          "noPr": "没有拉取请求。"
+        }
+      }
+    }
+  }
+}

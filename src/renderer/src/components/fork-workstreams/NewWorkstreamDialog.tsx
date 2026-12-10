@@ -48,6 +48,7 @@ import type {
   Workstream,
   WorkstreamCreateParams
 } from '../../../../shared/fork-workstreams/workstream-types'
+import { selectListedWorkstreams } from '../../fork-workstreams/one-off-run-selectors'
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
 import type { NewWorkstreamModalData } from '../../fork-workstreams/workstreams-slice'
 import { issueStatusLabel } from '../issues/issue-display'
@@ -376,9 +377,8 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     }
     const wanted = trackerKey?.toLowerCase()
     return wanted
-      ? Object.values(workstreamsById).find(
+      ? selectListedWorkstreams({ workstreamsById }).find(
           (workstream) =>
-            workstream.archivedAt === null &&
             workstream.tracker?.key.toLowerCase() === wanted &&
             (trackerProvider === null || workstream.tracker.provider === trackerProvider)
         )

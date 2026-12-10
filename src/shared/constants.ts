@@ -181,6 +181,7 @@ export function getDefaultPersistedState(homedir: string): PersistedState {
 export function getDefaultUIState(): PersistedUIState {
   return {
     lastActiveRepoId: null,
+    lastOneOffPipelineId: null,
     lastActiveWorktreeId: null,
     activeView: 'terminal',
     sidebarWidth: 280,
