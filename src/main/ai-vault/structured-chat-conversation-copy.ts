@@ -34,7 +34,8 @@ export async function copyStructuredChatConversation(
 
 export async function copyStructuredChatRecordConversation(
   record: AgentSessionRecord,
-  providerSessionId: string
+  providerSessionId: string,
+  targetSessionId?: string
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const host = getStructuredAgentSessionHost()
   const copy = host?.deps.adapter.copyConversation
@@ -44,6 +45,7 @@ export async function copyStructuredChatRecordConversation(
   const forkedSession = await copy.call(host.deps.adapter, {
     identity: recordJournalIdentity(record),
     providerSessionId,
+    targetSessionId,
     accountHome: record.accountHome
   })
   if (
@@ -71,7 +73,8 @@ export async function copyStructuredChatRecordConversation(
  *  it. Answers whether it is gone: false when the agent cannot delete one. */
 export async function deleteStructuredChatRecordConversationCopy(
   record: AgentSessionRecord,
-  copy: AiVaultConversationCopy
+  copy: AiVaultConversationCopy,
+  targetSessionId?: string
 ): Promise<boolean> {
   const adapter = getStructuredAgentSessionHost()?.deps.adapter
   if (!adapter?.deleteConversationCopy) {
@@ -79,6 +82,7 @@ export async function deleteStructuredChatRecordConversationCopy(
   }
   return adapter.deleteConversationCopy({
     identity: recordJournalIdentity(record),
+    targetSessionId,
     copy,
     accountHome: record.accountHome
   })

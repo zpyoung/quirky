@@ -260,6 +260,79 @@ export class AntigravityAccountService {
     })
   }
 
+  /** Reads a snapshot for a private child without changing agy's shared login. */
+  readSelectedChatLogin(): Promise<{ contents: string; accountId: string } | null> {
+    return this.serialize(async () => {
+      const vault = this.store.read()
+      const selected = vault.accounts.find((account) => account.id === vault.selectedAccountId)
+      return selected ? { contents: selected.credentials, accountId: selected.id } : null
+    })
+  }
+
+  resolveNativeChatLogin(contents: string): Promise<{ contents: string; accountId?: string }> {
+    return this.serialize(async () => {
+      const native = parseAntigravityNativeCredential(contents)
+      // Do not label or save a native login that changed while launch preparation was queued.
+      const current = await this.backend.read()
+      const vault = this.store.read()
+      const selected = vault.accounts.find((account) => account.id === vault.selectedAccountId)
+      const fallback = selected
+        ? { contents: selected.credentials, accountId: selected.id }
+        : { contents }
+      if (current?.contents !== native.contents) {
+        if (!selected) {
+          throw new Error('The native Antigravity login changed. Start the chat again.')
+        }
+        return fallback
+      }
+      const holders = vault.accounts.filter((account) => matches(account, native))
+      if (holders.length > 1) {
+        throw new Error('The native Antigravity login matches more than one saved account.')
+      }
+      const holder = holders[0]
+      if (holder) {
+        if (this.updateSnapshot(vault, native)) {
+          this.store.write(vault)
+        }
+        return selected && selected.id !== holder.id ? fallback : { contents, accountId: holder.id }
+      }
+      if (!native.identity) {
+        return fallback
+      }
+      const accountId = randomUUID()
+      const timestamp = this.now()
+      vault.accounts.push({
+        id: accountId,
+        email: native.identity.email,
+        subject: native.identity.subject,
+        authMethod: native.authMethod,
+        credentials: contents,
+        createdAt: timestamp,
+        updatedAt: timestamp
+      })
+      vault.selectedAccountId = accountId
+      this.nativeSelectionRevision++
+      this.autoSwitchEvidence.clear()
+      this.store.write(vault)
+      return { contents, accountId }
+    })
+  }
+
+  /** A stale child cannot restore a removed account or overwrite a newer snapshot. */
+  saveChatLoginRefresh(accountId: string, expected: string, contents: string): Promise<void> {
+    return this.serialize(async () => {
+      const vault = this.store.read()
+      const account = vault.accounts.find((entry) => entry.id === accountId)
+      if (account?.credentials !== expected || contents === expected) {
+        return
+      }
+      const current = parseAntigravityNativeCredential(contents)
+      if (matches(account, current) && this.updateSnapshot(vault, current)) {
+        this.store.write(vault)
+      }
+    })
+  }
+
   prepareForLaunch(allowAutoSwitch = false): Promise<void> {
     const revision = this.nativeSelectionRevision
     return this.serialize(async () => {

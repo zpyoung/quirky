@@ -19,16 +19,21 @@ import {
 } from '../acp/acp-launch-specs'
 import { acpPrivateTempConnect } from '../acp/acp-private-temp'
 import type { ConnectAcpAgent } from '../acp/acp-structured-connection'
-import { resolveAcpLaunchInvocation } from '../acp/acp-structured-launch-resolution'
+import {
+  probeAcpLaunchVersion,
+  resolveAcpLaunchInvocation
+} from '../acp/acp-structured-launch-resolution'
 import { prepareAcpLaunch } from '../acp/acp-structured-launch-preparation'
 import { AcpAgentError, AcpConnectionClosedError } from '../acp/acp-errors'
 import { saveSignInModels } from './antigravity-sign-in-models'
 import { isAgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { structuredAgentHostLaunchSources } from '../runtime/structured-agent-launch-support'
+import type { AgentSessionAccountHome } from '../../shared/agent-session-account-home'
 import {
   AntigravitySignInCloseUnprovenError,
   AntigravitySignInSentence,
   antigravityChatSignIn,
+  answerAntigravityChatAuth,
   closeAntigravitySignInOwner
 } from './antigravity-chat-account'
 import {
@@ -38,6 +43,11 @@ import {
 } from './antigravity-sign-in-callback'
 import { removeAntigravitySignInSessionFiles } from './antigravity-sign-in-session-files'
 import { antigravitySignInUrl } from './antigravity-sign-in-url'
+import {
+  ANTIGRAVITY_NATIVE_COMMAND,
+  openAntigravityProcessHome
+} from './antigravity-session-process'
+import { readAntigravityProcessLogin, saveAntigravityChatLogin } from './antigravity-isolated-login'
 
 // The server's own wait for the browser.
 const FLOW_DEADLINE_MS = 300_000
@@ -58,6 +68,7 @@ type Flow = {
   ended: AbortController
   done: Promise<void>
   pending?: { url: string } & AntigravitySignInPending
+  native?: boolean
   callbackSent?: boolean
   /** The pasted address on its way to the server, which the flow's end aborts. */
   forwarding?: Promise<void>
@@ -68,6 +79,8 @@ export type AntigravityChatSignInHost = {
   /** Rejects when a chat is not proven stopped. */
   stopLiveChats(): Promise<void>
   connect?: ConnectAcpAgent<AcpAgentConnection>
+  /** Native OAuth is completed in the execution host's own browser, not by a paired client. */
+  allowNativeSignIn?: boolean
 }
 
 // The operation from its accepted Start until its work has unwound, whatever its shown phase.
@@ -132,11 +145,22 @@ export function startAntigravityChatSignIn(
 
 async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<void> {
   const deadline = setTimeout(() => publish(current, { phase: 'expired' }), FLOW_DEADLINE_MS)
-  let signingIn = false
+  let waitingForGate = false
   try {
+    const resolved = await resolveSignInLaunch(host)
+    current.ended.signal.throwIfAborted()
+    current.native =
+      acpLaunchSpecForProgram(ANTIGRAVITY_LAUNCH_SPEC, resolved.launch.command).command ===
+      ANTIGRAVITY_NATIVE_COMMAND
+    if (current.native && host.allowNativeSignIn === false) {
+      throw new AntigravitySignInSentence(
+        'Sign in to Antigravity on the execution host, then reopen this chat.'
+      )
+    }
+    waitingForGate = true
     await ANTIGRAVITY_LAUNCH_SPEC.launchGate.run(host.stopLiveChats, () => {
-      signingIn = true
-      return signIn(current, host)
+      waitingForGate = false
+      return signIn(current, host, resolved)
     })
     publish(current, { phase: 'signedIn' })
   } catch (error) {
@@ -145,11 +169,13 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
       (phase === 'cancelled' || phase === 'expired') &&
       (error instanceof AcpConnectionClosedError || error === current.ended.signal.reason)
     if (!expected) {
-      console.warn('[antigravity] chat sign-in failed:', error)
+      console.warn(
+        '[antigravity] chat sign-in failed:',
+        current.native ? antigravitySignInFailure(error) : error
+      )
     }
-    // Before the sign-in runs, a refusal is the gate's or the chat stop's own sentence.
     const message =
-      signingIn || !(error instanceof Error) ? antigravitySignInFailure(error) : error.message
+      waitingForGate && error instanceof Error ? error.message : antigravitySignInFailure(error)
     publish(
       current,
       { phase: 'failed', error: message },
@@ -165,20 +191,56 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
   }
 }
 
-async function signIn(current: Flow, host: AntigravityChatSignInHost): Promise<void> {
+type AntigravitySignInLaunch = {
+  accountHome: AgentSessionAccountHome
+  dataDirectory: string
+  launch: { command: string; env: Record<string, string>; envToDelete: string[] }
+}
+
+async function resolveSignInLaunch(
+  host: AntigravityChatSignInHost
+): Promise<AntigravitySignInLaunch> {
+  const spec = ANTIGRAVITY_LAUNCH_SPEC
+  const { accountHome, env, commandSettings, dataDirectory } = await host.launchSources()
+  const invocation = {
+    resolveEnvironment: async () => env,
+    resolveCommandSettings: () => commandSettings,
+    dataDirectory
+  }
+  let launch = await resolveAcpLaunchInvocation(spec, accountHome, invocation)
+  const program = acpLaunchSpecForProgram(spec, launch.command)
+  if (program.command === ANTIGRAVITY_NATIVE_COMMAND) {
+    const { supported } = await probeAcpLaunchVersion(
+      program,
+      { ...launch, cwd: dataDirectory },
+      false
+    )
+    if (!supported) {
+      launch = await resolveAcpLaunchInvocation(spec, accountHome, {
+        ...invocation,
+        preferManaged: true
+      })
+    }
+  }
+  return { accountHome, dataDirectory, launch }
+}
+
+async function signIn(
+  current: Flow,
+  host: AntigravityChatSignInHost,
+  resolved: AntigravitySignInLaunch
+): Promise<void> {
   const spec: AcpLaunchSpec = ANTIGRAVITY_LAUNCH_SPEC
+  const { accountHome, dataDirectory } = resolved
   const { signal } = current.ended
   const closed = (): void => signal.throwIfAborted()
-  const { accountHome, env, commandSettings, dataDirectory } = await host.launchSources()
   const deps = { spec, dataDirectory, connect: host.connect ?? createAcpAgentConnection }
-  const resolve = () =>
-    resolveAcpLaunchInvocation(spec, accountHome, {
-      resolveEnvironment: async () => env,
-      resolveCommandSettings: () => commandSettings,
-      dataDirectory
-    })
-  // Never downloads: an unresolved runtime refuses as a chat start does.
-  const launch = await prepareAcpLaunch(deps, resolve, closed)
+  const launch = await prepareAcpLaunch(deps, async () => resolved.launch, closed)
+  const program = acpLaunchSpecForProgram(spec, launch.command)
+  if (program.command === ANTIGRAVITY_NATIVE_COMMAND) {
+    await signInNative(current, deps, launch, program)
+    return
+  }
   const connect = await acpPrivateTempConnect(deps, closed)
   const home = launch.env.GEMINI_HOME
   const cwd = await mkdtemp(join(tmpdir(), 'quirky-antigravity-sign-in-'))
@@ -237,6 +299,59 @@ async function signIn(current: Flow, host: AntigravityChatSignInHost): Promise<v
     owned.done = true
     owned.exited ||= !connection || connection.exited
     await disposeWhenGone()
+  }
+}
+
+async function signInNative(
+  current: Flow,
+  deps: { dataDirectory: string; connect: ConnectAcpAgent<AcpAgentConnection> },
+  launch: { command: string; env: Record<string, string>; envToDelete: string[] },
+  spec: AcpLaunchSpec
+): Promise<void> {
+  const processHome = await openAntigravityProcessHome(
+    deps.dataDirectory,
+    true,
+    launch.env,
+    spec.args({ fullAccess: false })
+  )
+  const { signal } = current.ended
+  let connection: AcpAgentConnection | undefined
+  try {
+    signal.throwIfAborted()
+    const server = deps.connect(
+      { ...launch, args: processHome.args, env: processHome.env, cwd: processHome.env.GEMINI_HOME },
+      {
+        clientInfo: { name: 'quirky', version: '1' },
+        signIn: { ...ANTIGRAVITY_LAUNCH_SPEC.signIn, link: (link) => receiveLink(current, link) }
+      }
+    )
+    connection = server
+    const stop = (): void => void server.close().catch(() => false)
+    signal.addEventListener('abort', stop, { once: true })
+    try {
+      await server.authenticate('oauth-personal')
+      publish(current, { phase: 'verifying' })
+      await server.start({ cwd: processHome.env.GEMINI_HOME, mcpServers: [] })
+    } finally {
+      signal.removeEventListener('abort', stop)
+      await closeAntigravitySignInOwner(processHome.env.GEMINI_HOME, server)
+    }
+    signal.throwIfAborted()
+    const contents = await readAntigravityProcessLogin(processHome.appData)
+    if (!contents) {
+      throw new AntigravitySignInSentence(
+        'Antigravity did not return an isolated login. Sign in with agy on this host and retry.'
+      )
+    }
+    signal.throwIfAborted()
+    saveAntigravityChatLogin(deps.dataDirectory, contents)
+    answerAntigravityChatAuth(true)
+  } finally {
+    if (connection && !connection.exited) {
+      connection.onExit(() => void processHome.cleanup())
+    } else {
+      await processHome.cleanup()
+    }
   }
 }
 
@@ -312,6 +427,9 @@ export async function completeAntigravityChatSignIn(
   callbackUrl: string
 ): Promise<AntigravityChatSignInState | null> {
   const current = ownFlow(owner, flowId)
+  if (current.native) {
+    throw new Error('Finish Antigravity sign-in in the execution host’s browser.')
+  }
   if (current.callbackSent) {
     throw new Error('That address was already sent. Wait for Google to finish signing in.')
   }

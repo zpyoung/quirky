@@ -62,10 +62,14 @@ export type AcpStructuredLaunch = {
   env: Record<string, string>
   /** Keys the child must not inherit from this process's own environment. */
   envToDelete: string[]
+  intendedOptions?: Readonly<Record<string, string>>
   fullAccess: boolean
   version?: string
+  /** No host MCP servers are delivered to read-only consult peers. */
+  mcpWorkspaceId?: string
   /** The provider session to load; null starts a new one. */
   resume: {
+    cursor?: string
     sessionId: string
     /** The chain key of the session to load, which a fresh session names if it takes over. */
     key: string
@@ -104,6 +108,7 @@ export type AcpLaunchInvocationDeps = {
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   /** Where the program starts, for a PATH entry relative to it; Quirky's own when absent. */
   resolveWorkingDirectory?: () => Promise<string> | string
+  preferManaged?: boolean
 } & Pick<
   AcpStructuredLaunchPartDeps,
   'resolveCommand' | 'homePath' | 'inheritedEnv' | 'dataDirectory'
@@ -122,6 +127,7 @@ export function resolveAcpLaunchCommand(
     resolveCommand?: typeof resolveCliCommand
     homePath?: string
     dataDirectory: string | null
+    preferManaged?: boolean
   }
 ): string {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
@@ -140,6 +146,17 @@ export function resolveAcpLaunchCommand(
       }
     )
   const { managedRuntime } = spec
+  const alternate = spec.alternateProgram?.command
+  const findAlternate = () => {
+    const found = alternate ? resolve(pathEnv, alternate) : null
+    return found !== alternate ? found : null
+  }
+  if (spec.alternateProgram?.prefer && !options.preferManaged) {
+    const preferred = findAlternate()
+    if (preferred) {
+      return preferred
+    }
+  }
   if (!managedRuntime || hasExplicitTuiLaunchCommand(settings, spec.agent)) {
     return resolve(pathEnv)
   }
@@ -154,9 +171,7 @@ export function resolveAcpLaunchCommand(
   if (copy) {
     return copy
   }
-  const alternate = spec.alternateProgram?.command
-  const foundAlternate = alternate ? resolve(pathEnv, alternate) : null
-  return foundAlternate && foundAlternate !== alternate ? foundAlternate : spec.command
+  return options.preferManaged ? spec.command : (findAlternate() ?? spec.command)
 }
 
 /** Whether `command` is a release the spec runs a structured chat on (true when it names none),
@@ -240,23 +255,32 @@ export function acpStructuredLaunchPart(
   return async (launchBasis, identity) => {
     const basis = consultPeerLaunchBasis(launchBasis)
     const { record } = basis
-    const { env, envToDelete, command } = await resolveAcpLaunchInvocation(
-      spec,
-      record.accountHome,
-      {
-        resolveEnvironment: basis.baseEnvironment,
-        resolveLaunchEnv: () => basis.launchEnv(),
-        resolveCommandSettings: basis.commandSettings,
-        refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
-        resolveWorkingDirectory: basis.launchDirectory,
-        ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
-        ...(deps.homePath ? { homePath: deps.homePath } : {}),
-        ...(deps.inheritedEnv ? { inheritedEnv: deps.inheritedEnv } : {}),
-        dataDirectory: deps.dataDirectory
-      }
-    )
-    const program = acpLaunchSpecForProgram(spec, command)
+    const invocation: AcpLaunchInvocationDeps = {
+      resolveEnvironment: basis.baseEnvironment,
+      resolveLaunchEnv: () => basis.launchEnv(),
+      resolveCommandSettings: basis.commandSettings,
+      refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
+      resolveWorkingDirectory: basis.launchDirectory,
+      ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
+      ...(deps.homePath ? { homePath: deps.homePath } : {}),
+      ...(deps.inheritedEnv ? { inheritedEnv: deps.inheritedEnv } : {}),
+      dataDirectory: deps.dataDirectory
+    }
     const cwd = await basis.launchDirectory()
+    let resolved = await resolveAcpLaunchInvocation(spec, record.accountHome, invocation)
+    const preferred = acpLaunchSpecForProgram(spec, resolved.command)
+    const preferredProbe =
+      preferred !== spec && spec.alternateProgram?.prefer
+        ? await probeAcpLaunchVersion(preferred, { ...resolved, cwd }, false, deps.probeVersion)
+        : undefined
+    if (preferredProbe && !preferredProbe.supported) {
+      resolved = await resolveAcpLaunchInvocation(spec, record.accountHome, {
+        ...invocation,
+        preferManaged: true
+      })
+    }
+    const { env, envToDelete, command } = resolved
+    const program = acpLaunchSpecForProgram(spec, command)
     const visuals = spec.visualsSkill ? await basis.visuals() : null
     // Asked for the agent's own channel first: the release check below can still take it away.
     const attempted = await basis.sharedSkills(
@@ -264,12 +288,14 @@ export function acpStructuredLaunchPart(
     )
     const delivers = attempted?.view.entries.some(({ state }) => state === 'delivered') ?? false
     // Again at every launch: the binary on PATH may have changed since the chat was created.
-    const launchVersion = await probeAcpLaunchVersion(
-      program,
-      { command, cwd, env },
-      visuals !== null || delivers,
-      deps.probeVersion
-    )
+    const launchVersion = preferredProbe?.supported
+      ? preferredProbe
+      : await probeAcpLaunchVersion(
+          program,
+          { command, cwd, env },
+          visuals !== null || delivers,
+          deps.probeVersion
+        )
     if (!launchVersion.supported) {
       throw agentSessionRefusalError('structured_agent_session_unsupported', {
         reason: 'hostUnsupported'
@@ -317,9 +343,18 @@ export function acpStructuredLaunchPart(
         }),
         fullAccess,
         ...(launchVersion.version ? { version: launchVersion.version } : {}),
+        ...(program.configureStartupModel && record.options
+          ? { intendedOptions: record.options }
+          : {}),
+        ...(!isConsultPeerRecord(record.peerOf)
+          ? { mcpWorkspaceId: record.location.workspaceId }
+          : {}),
         resume: head
           ? {
               sessionId: head.handle.nativeId,
+              ...(head.handle.resumeCursor !== undefined
+                ? { cursor: head.handle.resumeCursor }
+                : {}),
               key: agentSessionProviderHandleKey(head.handle),
               ...(spec.dialect.reopenMovesSession && head.origin === 'adopted'
                 ? { requireRestore: true as const }

@@ -1,4 +1,6 @@
 const { randomUUID } = require('node:crypto')
+const { lstatSync, readFileSync } = require('node:fs')
+const { join } = require('node:path')
 const { createInterface } = require('node:readline')
 
 const [, , agent, ...args] = process.argv
@@ -21,6 +23,12 @@ const specs = {
     key: 'edit_policy',
     initial: 'session',
     choices: ['ask', 'workspace_session', 'session']
+  },
+  antigravity: {
+    version: 'agy 1.5.5',
+    key: 'mode',
+    initial: 'accept-edits',
+    choices: ['default', 'accept-edits']
   }
 }
 const spec = specs[agent]
@@ -30,6 +38,19 @@ if (args.includes('--version')) {
 }
 if (!args.includes(agent === 'copilot' ? '--acp' : 'acp') || args.includes('--force')) {
   process.exit(1)
+}
+if (agent === 'antigravity') {
+  const home = process.env.GEMINI_HOME
+  const appData = home && join(home, 'antigravity-acp')
+  if (
+    args.includes('--dangerously-skip-permissions') ||
+    !appData ||
+    process.env.TMPDIR !== home ||
+    !lstatSync(join(appData, 'conversations')).isSymbolicLink() ||
+    readFileSync(join(appData, 'antigravity-oauth-token'), 'utf8') !== 'scripted-e2e-login'
+  ) {
+    process.exit(1)
+  }
 }
 
 let permission = spec.initial

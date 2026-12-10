@@ -406,6 +406,7 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
    *  answering the copy's id; the chat keeps its own. Runs whether or not the chat's agent is
    *  running. Absent where the agent has no in-chat copy. */
   copyConversation?(input: {
+    targetSessionId?: string
     identity: AgentSessionJournalIdentity
     providerSessionId: string
     accountHome: AgentSessionAccountHome
@@ -416,6 +417,7 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
    *  the agent has no in-chat copy. */
   deleteConversationCopy?(input: {
     identity: AgentSessionJournalIdentity
+    targetSessionId?: string
     copy: AiVaultConversationCopy
     accountHome: AgentSessionAccountHome
   }): Promise<boolean>
