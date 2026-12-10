@@ -401,11 +401,15 @@ export class AgentSessionJournal {
     return this.epochController.replace(...args)
   }
 
-  stageRewindUndo(record: AgentSessionRecord, operationId: string): Promise<void> {
+  stageRewindUndo(
+    record: AgentSessionRecord,
+    operationId: string,
+    checkpointItemIds: readonly string[]
+  ): Promise<void> {
     return this.queue.serialize(() => {
       assertJournalWritable(this.database.readOnly, this.identity.sessionId)
       this.database.transaction((db) =>
-        stageJournalRewindUndo(db, record, this.cursor(), operationId)
+        stageJournalRewindUndo(db, record, this.cursor(), operationId, checkpointItemIds)
       )
     })
   }
@@ -413,12 +417,13 @@ export class AgentSessionJournal {
   confirmRewindUndo(
     operationId: string,
     cursor: AgentJournalCursor,
+    filesRestored: boolean,
     receipt?: JournalOperationReceipt
   ): JournalOperationReceipt {
     return {
       write: (db, row) => {
         receipt?.write(db, row)
-        confirmJournalRewindUndo(db, this.identity.sessionId, operationId, cursor)
+        confirmJournalRewindUndo(db, this.identity.sessionId, operationId, cursor, filesRestored)
       },
       committed: () => receipt?.committed()
     }

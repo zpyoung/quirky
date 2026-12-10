@@ -18,8 +18,8 @@ import type { StructuredAgentSessionAttachContext } from './structured-agent-ses
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 import {
-  pruneStructuredRewoundCheckpoints,
-  restoreStructuredRewindFilesFirst
+  restoreStructuredRewindFilesFirst,
+  stageStructuredRewindUndo
 } from './structured-rewind-files'
 import { rewindRefusal } from './structured-rewind-refusal'
 import {
@@ -89,7 +89,7 @@ export async function rewindPortableStructuredAgentSession(input: {
   if (handoff) {
     switchRow.body.handoff = { state: 'pending' }
   }
-  await journal.stageRewindUndo(input.original, clientOperationId)
+  await stageStructuredRewindUndo(context, journal, input.original, params)
   const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
   if (!restored.ok) {
     return rewindRefusal(restored.reason)
@@ -100,6 +100,7 @@ export async function rewindPortableStructuredAgentSession(input: {
       journal.confirmRewindUndo(
         clientOperationId,
         next,
+        restored.files.filesRestored === true,
         writeReceipt(
           store.conversationReceipts.portableRewind(
             sessionId,
@@ -143,6 +144,5 @@ export async function rewindPortableStructuredAgentSession(input: {
       throw error
     })
   context.publish(sessionId, journal)
-  await pruneStructuredRewoundCheckpoints(context, sessionId, params.itemId)
   return { ok: true, value: { itemId: params.itemId, epoch: cursor.epoch, ...restored.files } }
 }

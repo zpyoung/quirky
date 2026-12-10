@@ -235,6 +235,7 @@ export async function applyStructuredRewindRecovery(
       journal.confirmRewindUndo(
         completed.operationId,
         cursor,
+        completed.filesRestored === true,
         receipt?.(completed, fence, cursor) ??
           store.conversationReceipts.rewind(sessionId, fence, completed, cursor)
       )
@@ -259,6 +260,7 @@ export async function applyStructuredRewindRecovery(
         journal.confirmRewindUndo(
           completed.operationId,
           cursor,
+          completed.filesRestored === true,
           receipt?.(completed, fence, cursor) ??
             store.conversationReceipts.rewind(sessionId, fence, completed, cursor)
         )
@@ -268,7 +270,7 @@ export async function applyStructuredRewindRecovery(
   const cursor = alreadyReplaced
     ? journal.cursor()
     : await journal.replaceEpochItems('handle_forked', fence, cut!.kept, (next) =>
-        journal.confirmRewindUndo(evidence.rewind.operationId, next)
+        journal.confirmRewindUndo(evidence.rewind.operationId, next, rewind.filesRestored === true)
       )
   await persistRewindRecord(store, sessionId, fence, {
     ...rewind,

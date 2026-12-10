@@ -46,9 +46,9 @@ import {
 } from './structured-rewind-segments'
 import { rewindInDoubt, sendPreparation } from './structured-agent-session-send-preparation'
 import {
-  pruneStructuredRewoundCheckpoints,
   restoreStructuredRewindFilesFirst,
-  settleStructuredRewindProvider
+  settleStructuredRewindProvider,
+  stageStructuredRewindUndo
 } from './structured-rewind-files'
 import { rewindPortableStructuredAgentSession } from './structured-rewind-portable'
 
@@ -183,7 +183,7 @@ async function rewindOnLiveSegment(
           if (!cut) {
             return rewindRefusal('invalid-target')
           }
-          await ctx.journal.stageRewindUndo(original ?? record, clientOperationId)
+          await stageStructuredRewindUndo(context, ctx.journal, original ?? record, params)
           const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
           if (!restored.ok) {
             return rewindRefusal(restored.reason)
@@ -474,9 +474,11 @@ async function rewindIntoFreshSegment(
           if (!kept) {
             return rewindRefusal('invalid-target')
           }
-          await ctx.journal.stageRewindUndo(
+          await stageStructuredRewindUndo(
+            context,
+            ctx.journal,
             original ?? store.getRecord(sessionId)!,
-            clientOperationId
+            params
           )
           const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
           if (!restored.ok) {
@@ -497,6 +499,7 @@ async function rewindIntoFreshSegment(
               return ctx.journal.confirmRewindUndo(
                 clientOperationId,
                 replaced,
+                files.filesRestored === true,
                 ctx.operationReceipt!
               )
             })
@@ -505,7 +508,6 @@ async function rewindIntoFreshSegment(
               throw error
             })
           context.publish(sessionId, ctx.journal)
-          await pruneStructuredRewoundCheckpoints(context, sessionId, params.itemId)
           return { ok: true, value: { itemId: params.itemId, epoch: cursor.epoch, ...files } }
         }
       }

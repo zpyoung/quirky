@@ -1,6 +1,8 @@
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
 import { AgentSessionJournal } from '../agent-session-journal/journal-store'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { promisify } from 'node:util'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -35,6 +37,11 @@ import {
   type AgentSessionSwitchHarnessParams
 } from '../../../shared/rpc-contract/structured-agent-session-switch-params'
 import { structuredAgentSessionPayloadFingerprint } from '../../../shared/structured-agent-session-mutation'
+import { RewindCheckpointService } from '../checkpoints/rewind-checkpoint-service'
+import { rewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-storage'
+import { expireJournalRewindUndo } from '../agent-session-journal/journal-rewind-undo'
+import { openAgentSessionJournal } from '../agent-session-journal/journal-store-factory'
+import { journalIdentityFor } from './structured-agent-session-attach'
 import { claudeProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
 import { claudeAndCodexAgents } from './structured-agent-session-adapter-router-test-support'
 
@@ -59,12 +66,11 @@ afterEach(async () => {
   await host.flushAllStreamedEvents()
   await rm(directory, { recursive: true, force: true })
 })
-
-async function params(itemId: string, epoch?: string) {
+async function params(itemId: string, epoch?: string, restoreFiles = false) {
   const expectedEpoch = epoch ?? (await host.journalSnapshot(HOST_TEST_SESSION)).cursor.epoch
+  const fields = { itemId, expectedEpoch, ...(restoreFiles ? { restoreFiles } : {}) }
   return {
-    itemId,
-    expectedEpoch,
+    ...fields,
     envelope: {
       sessionId: HOST_TEST_SESSION,
       clientOperationId: hostTestOperationId(),
@@ -72,7 +78,7 @@ async function params(itemId: string, epoch?: string) {
       payloadFingerprint: computeAgentSessionPayloadFingerprint({
         method: 'agentSession.rewind',
         sessionId: HOST_TEST_SESSION,
-        fields: { itemId, expectedEpoch }
+        fields
       })
     }
   }
@@ -310,6 +316,92 @@ describe('host rewind across harness segments', () => {
       ok: false,
       reason: 'undo-unavailable'
     })
+  })
+
+  it.each(['undo', 'expire'] as const)('retains workspace checkpoints until %s', async (mode) => {
+    await openChat('codex', false)
+    const sessionId = HOST_TEST_SESSION
+    const itemId = codexKey('turn-2')
+    const cwd = join(directory, 'workspace')
+    await mkdir(cwd)
+    const git = promisify(execFile)
+    await git('git', ['init', '-b', 'main'], { cwd })
+    await git(
+      'git',
+      [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '--allow-empty',
+        '-m',
+        'initial'
+      ],
+      { cwd }
+    )
+    const file = join(cwd, 'work.txt')
+    await writeFile(file, 'before the turn')
+    const database = openTestJournalHostDatabase(directory)
+    const storage = rewindCheckpointStorage(database)
+    const checkpoints = new RewindCheckpointService(storage, createStructuredAgentSessionLogger())
+    await checkpoints.captureTurnBaseline({ sessionId, itemId, cwd })
+    await writeFile(file, 'after the turn')
+    codexTurn('turn-1', 'user')
+    codexTurn('turn-2', 'user')
+    codexTurn('turn-2-reply', 'assistant')
+    await host.flushStreamedEvents(sessionId)
+    const request = await params(itemId, undefined, true)
+    const action = {
+      sessionId,
+      action: 'restore' as const,
+      operationId: request.envelope.clientOperationId
+    }
+    expect(await host.rewind(caller, request)).toMatchObject({
+      ok: true,
+      value: { filesRestored: true }
+    })
+    expect(await readFile(file, 'utf8')).toBe('before the turn')
+    expect((await storage.read({ kind: 'lookup', sessionId, itemId }))?.status).toBe('ready')
+    if (mode === 'expire') {
+      expect(expireJournalRewindUndo(database, sessionId)).toBe(false)
+      const journal = await openAgentSessionJournal({
+        identity: journalIdentityFor(store.getRecord(sessionId)!, hostTestAttachParams(null)),
+        database
+      })
+      try {
+        await journal.appendItem(
+          { provider: 'quirky', clientMessageId: 'later-work' },
+          hostTestMessage('later work'),
+          {
+            fence: store.getRecord(sessionId)!.lease.runtimeFence,
+            turnScope: AGENT_JOURNAL_THREAD_SCOPE
+          }
+        )
+      } finally {
+        await journal.close()
+      }
+      expect(expireJournalRewindUndo(database, sessionId)).toBe(true)
+      await checkpoints.drainDeletingCheckpoints()
+      expect(await storage.read({ kind: 'list-session', sessionId })).toEqual([])
+      expect(await host.undoRewind(action)).toEqual({ ok: false, reason: 'undo-unavailable' })
+      expect(await readFile(file, 'utf8')).toBe('before the turn')
+      return
+    }
+    database.db.exec(`CREATE TRIGGER reject_undo_cut BEFORE INSERT ON journal_rows
+      WHEN json_extract(NEW.row_json, '$.reason') = 'handle_forked'
+      BEGIN SELECT RAISE(ABORT, 'journal unavailable'); END`)
+    try {
+      expect(await host.undoRewind(action)).toEqual({ ok: false, reason: 'file-restore-failed' })
+      expect(await readFile(file, 'utf8')).toBe('before the turn')
+      expect(await texts()).toEqual(['turn-1'])
+    } finally {
+      database.db.exec('DROP TRIGGER reject_undo_cut')
+    }
+    expect(await host.undoRewind(action)).toMatchObject({ ok: true })
+    expect(await readFile(file, 'utf8')).toBe('after the turn')
+    expect(await texts()).toEqual(['turn-1', 'turn-2', 'turn-2-reply'])
+    expect((await storage.read({ kind: 'lookup', sessionId, itemId }))?.status).toBe('ready')
   })
 
   it('retains the original handle and transcript when the portable cut cannot commit', async () => {

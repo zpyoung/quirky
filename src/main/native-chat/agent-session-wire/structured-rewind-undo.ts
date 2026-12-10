@@ -11,6 +11,7 @@ import type {
   AgentSessionRewindUndoResult
 } from '../../../shared/agent-session-rewind'
 import type { AgentSessionPendingHandoff } from '../../../shared/agent-session-segment'
+import { expireJournalRewindUndo } from '../agent-session-journal/journal-rewind-undo'
 import { newSegmentId, restChat } from '../harness-switch/harness-switch-operation'
 import { reopenUnderLiveAgent } from '../harness-switch/harness-switch-undo'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
@@ -32,6 +33,9 @@ export function undoStructuredAgentSessionRewind(
     const live = store.getRecord(sessionId)
     const undo = session?.journal.rewindUndo()
     if (!session || !live || !undo) {
+      if (expireJournalRewindUndo(context.deps.journalDatabase, sessionId)) {
+        drainRewindCheckpointDeletes(context)
+      }
       return { ok: false, reason: 'undo-unavailable' }
     }
     if (rewindInDoubt(live)) {
@@ -110,31 +114,66 @@ export function undoStructuredAgentSessionRewind(
       ownerFence: 0,
       turnScope: AGENT_JOURNAL_THREAD_SCOPE
     })
-    const fence = store.getRecord(sessionId)!.lease.runtimeFence
-    await journal.replaceEpochItems('handle_forked', fence, items, () =>
-      journal.consumeRewindUndo(
-        store.conversationReceipts.undoRewind(sessionId, record, {
-          outgoingSegmentId: segmentId,
-          endedAfterItemId: null,
-          discardOutgoing: true,
-          target: {
-            kind: 'fresh',
-            segmentId,
-            provider: record.provider,
-            accountHome: record.accountHome,
-            ...(record.options ? { options: record.options } : {}),
-            ...(record.permissionMode === undefined
-              ? {}
-              : { permissionMode: record.permissionMode }),
-            contextOperationId: randomUUID()
-          },
-          pendingHandoff: handoff,
-          now: context.now()
-        })
+    const commit = async () => {
+      if (journal.rewindUndo()?.operationId !== undo.operationId) {
+        throw new Error('The chat changed while undoing the rewind.')
+      }
+      const fence = store.getRecord(sessionId)!.lease.runtimeFence
+      await journal.replaceEpochItems('handle_forked', fence, items, () =>
+        journal.consumeRewindUndo(
+          store.conversationReceipts.undoRewind(sessionId, record, {
+            outgoingSegmentId: segmentId,
+            endedAfterItemId: null,
+            discardOutgoing: true,
+            target: {
+              kind: 'fresh',
+              segmentId,
+              provider: record.provider,
+              accountHome: record.accountHome,
+              ...(record.options ? { options: record.options } : {}),
+              ...(record.permissionMode === undefined
+                ? {}
+                : { permissionMode: record.permissionMode }),
+              contextOperationId: randomUUID()
+            },
+            pendingHandoff: handoff,
+            now: context.now()
+          })
+        )
       )
-    )
+    }
+    const filesRestored =
+      undo.filesRestored ??
+      (live.rewind?.operationId === undo.operationId && live.rewind.filesRestored === true)
+    if (filesRestored) {
+      if (!context.rewindCheckpoints) {
+        return { ok: false, reason: 'undo-unavailable' }
+      }
+      const result = await context.rewindCheckpoints.undoRewindFiles(sessionId, {
+        operationId: undo.operationId,
+        commit
+      })
+      if (!result.ok) {
+        return {
+          ok: false,
+          reason: result.rollbackIncomplete ? 'file-rollback-incomplete' : result.reason
+        }
+      }
+    } else {
+      await commit()
+    }
+    drainRewindCheckpointDeletes(context)
     await reopenUnderLiveAgent(host, sessionId)
     host.publishStatus(sessionId)
     return { ok: true, operationId: undo.operationId }
+  })
+}
+
+function drainRewindCheckpointDeletes(context: StructuredAgentSessionMutationContext): void {
+  void context.rewindCheckpoints?.drainDeletingCheckpoints().catch((error: unknown) => {
+    context.deps.logger.warn('retiring rewind checkpoints failed', {
+      scope: 'rewind-checkpoint-cleanup',
+      error
+    })
   })
 }
