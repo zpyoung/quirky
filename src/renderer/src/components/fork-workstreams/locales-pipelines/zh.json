@@ -11,6 +11,10 @@
         "activityStageVerdictRefused": "已拒绝裁定",
         "activityStageStuck": "阶段会话停滞",
         "activityPipelineCompleted": "流水线已完成",
+        "activityTaskMerged": "已合并任务",
+        "activityTaskStopped": "已停止任务",
+        "activityCheckpointClosed": "已关闭检查点",
+        "activityReviewRoundClosed": "已关闭评审轮次",
         "newWorkstream": {
           "label": "流水线",
           "none": "无",

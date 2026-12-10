@@ -443,6 +443,47 @@ describe('stageDecisionFloor', () => {
       )
     }
   })
+
+  it.each(['HIGH', 'CRITICAL'] as const)(
+    'floors a round-cap on an optional stage when an open finding is %s',
+    (openSeverity) => {
+      expect(
+        stageDecisionFloor(
+          { required: false },
+          { kind: 'round-cap', degradedFrom: [] },
+          openSeverity
+        )
+      ).toBe('required-stage')
+    }
+  )
+
+  it('does not floor a round-cap on an optional stage for lower or absent open severity', () => {
+    expect(
+      stageDecisionFloor({ required: false }, { kind: 'round-cap', degradedFrom: [] }, 'MEDIUM')
+    ).toBeNull()
+    expect(
+      stageDecisionFloor({ required: false }, { kind: 'round-cap', degradedFrom: [] }, 'LOW')
+    ).toBeNull()
+    expect(
+      stageDecisionFloor({ required: false }, { kind: 'round-cap', degradedFrom: [] }, null)
+    ).toBeNull()
+  })
+
+  it('keeps the required-stage rule for a round-cap with low open severity', () => {
+    expect(
+      stageDecisionFloor({ required: true }, { kind: 'round-cap', degradedFrom: [] }, 'LOW')
+    ).toBe('required-stage')
+  })
+
+  it('ignores open severity for other decision kinds', () => {
+    expect(
+      stageDecisionFloor(
+        { required: false },
+        { kind: 'graph-approval', degradedFrom: [] },
+        'CRITICAL'
+      )
+    ).toBeNull()
+  })
 })
 
 describe('nextNonSkippedHandoff, findingsSignature, and effective caps', () => {

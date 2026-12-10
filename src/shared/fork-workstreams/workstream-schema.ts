@@ -13,6 +13,7 @@ import {
 import {
   PIPELINE_ACTIVITY_KIND_VALUES,
   authorRecordSchema,
+  ledgerEntrySchema,
   pipelineRunSchema
 } from './workstream-pipeline-schema'
 import type {
@@ -172,7 +173,8 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   anchorRepoId: z.string().nullable().default(null),
   pipelineRun: pipelineRunSchema.nullable().default(null),
   authorship: z.record(z.string(), z.array(authorRecordSchema)).default({}),
-  authorshipTrackedSince: isoTimestampSchema.nullable().default(null)
+  authorshipTrackedSince: isoTimestampSchema.nullable().default(null),
+  rulingsLedger: z.array(ledgerEntrySchema).optional()
 })
 
 const countSchema = z.number().int().min(0)

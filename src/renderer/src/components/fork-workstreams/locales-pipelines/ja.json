@@ -11,6 +11,10 @@
         "activityStageVerdictRefused": "判定を拒否しました",
         "activityStageStuck": "ステージセッションが停滞しています",
         "activityPipelineCompleted": "パイプライン完了",
+        "activityTaskMerged": "タスクをマージしました",
+        "activityTaskStopped": "タスクを停止しました",
+        "activityCheckpointClosed": "チェックポイントを閉じました",
+        "activityReviewRoundClosed": "レビューラウンドを閉じました",
         "newWorkstream": {
           "label": "パイプライン",
           "none": "なし",

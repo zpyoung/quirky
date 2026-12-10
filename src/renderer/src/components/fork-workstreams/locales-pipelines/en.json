@@ -11,6 +11,10 @@
         "activityStageVerdictRefused": "Refused verdict",
         "activityStageStuck": "Stage session stuck",
         "activityPipelineCompleted": "Pipeline complete",
+        "activityTaskMerged": "Merged task",
+        "activityTaskStopped": "Stopped task",
+        "activityCheckpointClosed": "Closed checkpoint",
+        "activityReviewRoundClosed": "Closed review round",
         "newWorkstream": {
           "label": "Pipeline",
           "none": "None",

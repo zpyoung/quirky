@@ -2,7 +2,40 @@ import type { WorkspaceKey } from '../folder-workspace-types'
 import type { IssueKind } from '../issues/issue-types'
 import type { TuiAgent } from '../tui-agent'
 import type { Decision } from './workstream-decision-types'
+import type {
+  GateCacheEntry,
+  ReviewRunState,
+  ReviewStageConfig,
+  StageKind,
+  TaskGraphRunState,
+  TaskGraphStageConfig
+} from './pipeline-stage-kinds-types'
 import type { Workstream } from './workstream-types'
+
+export type {
+  CheckpointRecord,
+  CiGateSpec,
+  Finding,
+  FixPacketRecord,
+  FixPacketSpec,
+  GateCacheEntry,
+  GateCommandSpec,
+  GateRecord,
+  LedgerEntry,
+  LensReport,
+  LensRoundRecord,
+  LensSpec,
+  ReviewRunState,
+  ReviewStageConfig,
+  Ruling,
+  Severity,
+  StageKind,
+  TaskGraphRunState,
+  TaskGraphStageConfig,
+  TaskRunRecord,
+  TaskSpec,
+  TaskStatus
+} from './pipeline-stage-kinds-types'
 
 export type ModelFamily =
   | 'claude'
@@ -101,6 +134,9 @@ export type PipelineStage = {
   skipConditions: StageSkipCondition[]
   required: boolean
   limits: StageLimits
+  kind?: StageKind
+  taskGraph?: TaskGraphStageConfig | null
+  review?: ReviewStageConfig | null
 }
 
 export type PipelineDefinition = {
@@ -255,6 +291,8 @@ export type StageRunState = {
   skipReason: string | null
   openedAt: string | null
   finishedAt: string | null
+  taskGraph?: TaskGraphRunState | null
+  review?: ReviewRunState | null
 }
 
 export type PipelineRun = {
@@ -268,6 +306,7 @@ export type PipelineRun = {
   rewakeSentAt: string | null
   appliedAt: string
   updatedAt: string
+  gateCache?: Record<string, GateCacheEntry>
 }
 
 export type StageDecisionKind =
@@ -282,6 +321,8 @@ export type StageDecisionKind =
   | 'missing-skill'
   | 'stuck-hard-limit'
   | 'unanswered-question'
+  | 'graph-approval'
+  | 'stage-stalled'
 
 export type StageDecisionDegradedReason = 'folder' | 'remote-host-unsupported' | 'remote-check'
 
@@ -314,6 +355,10 @@ export type PipelineValidationTab =
   | 'skip'
   | 'limits'
   | 'meta'
+  | 'tasks'
+  | 'checkpoints'
+  | 'lenses'
+  | 'exit'
 
 export type PipelineValidationIssue = {
   stageId?: string
@@ -391,6 +436,10 @@ export type PipelineActivityKind =
   | 'stage-verdict-refused'
   | 'stage-stuck'
   | 'pipeline-completed'
+  | 'stage-task-merged'
+  | 'stage-task-stopped'
+  | 'stage-checkpoint-closed'
+  | 'stage-review-round-closed'
 
 export type PipelineLiaisonSignalKind =
   | 'pipeline-applied'
@@ -424,6 +473,21 @@ export type PipelineSignalKind =
   | 'stage-question-unanswered'
   | 'stage-orchestrator-unresponsive'
   | 'stage-rewake'
+  | 'stage-graph-accepted'
+  | 'stage-graph-rejected'
+  | 'stage-task-returned'
+  | 'stage-task-stopped'
+  | 'stage-task-superseded'
+  | 'stage-merge-gate'
+  | 'stage-checkpoint-opened'
+  | 'stage-checkpoint-closed'
+  | 'stage-lens-reported'
+  | 'stage-lens-blocked'
+  | 'stage-round-ready-for-rulings'
+  | 'stage-finding-recurring'
+  | 'stage-fix-packet-merged'
+  | 'stage-slot-wait'
+  | 'stage-main-tree-paused'
 
 export type PipelineStarterKind = 'feature' | 'bug-fix' | 'blank'
 

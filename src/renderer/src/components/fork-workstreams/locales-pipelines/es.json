@@ -11,6 +11,10 @@
         "activityStageVerdictRefused": "Veredicto rechazado",
         "activityStageStuck": "Sesión de etapa bloqueada",
         "activityPipelineCompleted": "Pipeline completado",
+        "activityTaskMerged": "Tarea fusionada",
+        "activityTaskStopped": "Tarea detenida",
+        "activityCheckpointClosed": "Punto de control cerrado",
+        "activityReviewRoundClosed": "Ronda de revisión cerrada",
         "newWorkstream": {
           "label": "Pipeline",
           "none": "Ninguno",
