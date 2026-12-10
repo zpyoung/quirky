@@ -371,7 +371,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           ? brainstormIdeaFrom(text, brainstorm.awaitingIdea)
           : null
       if (brainstorm && idea !== null) {
-        return starting ? false : brainstorm.start(idea)
+        return brainstorm.start(idea)
       }
       const route = consult?.served ? consultSendRoute(text, attachments.length > 0) : null
       if (consult && route) {

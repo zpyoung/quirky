@@ -9,6 +9,7 @@ import { eraseRpcMethods, type RpcContext } from '../core'
 import { SESSION_CALLER_ONLY_METHODS } from '../orchestration-session-caller'
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from '../../runtime-rpc/runtime-rpc-mobile-agent-session-methods'
 import { STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS } from './structured-agent-session-brainstorm'
+import { isAgentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
 
 const SESSION = 'session-alpha'
 const envelope = {
@@ -86,13 +87,16 @@ function fakeBrainstorms(files: Record<string, string> = {}) {
 
 type FakeBrainstorms = ReturnType<typeof fakeBrainstorms>
 
+let runtimeFence = 1
+
 function installHost(brainstorms: FakeBrainstorms) {
   const host = {
     sessionAgent: (): string | null => 'claude',
     brainstorms,
-    brainstormAgentLaunch: undefined
+    brainstormAgentLaunch: undefined,
+    deps: { store: { getRecord: () => ({ lease: { runtimeFence } }) } }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the brainstorm methods use only sessionAgent, brainstorms and brainstormAgentLaunch of the host.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the brainstorm methods use only sessionAgent, brainstorms, brainstormAgentLaunch and the record store of the host.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
   return host
 }
@@ -383,6 +387,27 @@ describe('the client-side methods', () => {
       idea: 'CSV export',
       instructions: 'Ask about mobile.'
     })
+  })
+
+  it.each([
+    ['start', { idea: 'CSV export' }],
+    ['submit', { stepId: '0001', answer: { kind: 'approaches', pick: 'client' } }]
+  ])('%s is refused when the chat moved to a newer runtime', async (name, params) => {
+    runtimeFence = 3
+    try {
+      const error = await run(`agentSession.brainstorm.${name}`, { envelope, ...params }).then(
+        () => null,
+        (caught: unknown) => caught
+      )
+      expect(isAgentSessionRefusalError(error) && error.refusal.details).toEqual({
+        reason: 'fenceStale',
+        currentFence: 3
+      })
+      expect(brainstorms.start).not.toHaveBeenCalled()
+      expect(brainstorms.ownerAction).not.toHaveBeenCalled()
+    } finally {
+      runtimeFence = 1
+    }
   })
 
   it('start sends no instructions that are not text or are over 8000 characters', async () => {

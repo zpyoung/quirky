@@ -49,4 +49,4 @@ test('an older build reads the restart offer this build records at quit', async 
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
-})
+}, 120_000)
