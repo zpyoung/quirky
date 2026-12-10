@@ -7,7 +7,7 @@
  * click the real button so the wiring (intent flag, runtime target, restart
  * workflow, toasts) cannot pass while the handler is mis-wired.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
@@ -16,6 +16,8 @@ import type {
   CodexRateLimitAccountsState
 } from '../../../../shared/managed-account-types'
 import type { ProviderRateLimits } from '../../../../shared/rate-limit-types'
+import { createEmptyRateLimitState } from '../../../../shared/rate-limit-state-factory'
+import { fetchProviderAccountsSnapshot } from '@/runtime/runtime-provider-accounts-client'
 
 const markLiveCodexSessionsForRestart = vi.fn(async () => {})
 const toastSuccess = vi.fn()
@@ -174,8 +176,11 @@ const codexProvider: ProviderRateLimits = {
   updatedAt: 1
 } as unknown as ProviderRateLimits
 
+// Defer loading the switcher until this fixture's store and sign-in mocks are initialized.
+const loadCodexSwitcher = () => import('./StatusBar')
+
 async function renderSwitcherAndOpenAccounts(summaryLabel: string): Promise<void> {
-  const { CodexSwitcherMenu } = await import('./StatusBar')
+  const { CodexSwitcherMenu } = await loadCodexSwitcher()
   render(
     React.createElement(CodexSwitcherMenu, {
       codex: codexProvider,
@@ -201,6 +206,72 @@ describe('status bar Codex sign-in action', () => {
 
   afterEach(() => {
     cleanup()
+  })
+
+  it.each([null, 'account-1'])('shows live quota on the selected local row: %s', async (id) => {
+    storeSettings = settingsWithActive(id)
+    const { CodexSwitcherMenu } = await loadCodexSwitcher()
+    const codex = {
+      ...codexProvider,
+      status: 'ok' as const,
+      error: null,
+      session: { usedPercent: 32, windowMinutes: 300, resetsAt: null, resetDescription: null }
+    }
+    render(React.createElement(CodexSwitcherMenu, { codex, compact: false, iconOnly: false }))
+    const name = id ? `${id}@example.com` : 'System default'
+    fireEvent.click(screen.getByText(name))
+    const row = screen.getAllByText(name).at(-1)?.closest('[role="menuitem"]')
+    expect(row).not.toBeNull()
+    expect(row?.textContent).toContain('32% used')
+  })
+
+  it('uses one remote snapshot for active and inactive rows and never reads the local roster', async () => {
+    const { CodexSwitcherMenu } = await loadCodexSwitcher()
+    const codex = {
+      ...codexProvider,
+      status: 'ok' as const,
+      error: null,
+      session: { usedPercent: 64, windowMinutes: 300, resetsAt: null, resetDescription: null }
+    }
+    render(
+      React.createElement(CodexSwitcherMenu, {
+        codex,
+        compact: false,
+        iconOnly: false,
+        ownerUsage: {
+          remoteOwner: { environmentId: 'devbox', label: 'Devbox' },
+          remoteCodexAccounts: {
+            accounts: [codexAccount('host-selected', 1), codexAccount('account-2', 2)],
+            activeAccountId: 'host-selected'
+          },
+          rateLimits: createEmptyRateLimitState({
+            codex,
+            inactiveCodexAccounts: [
+              {
+                accountId: 'account-2',
+                rateLimits: { ...codex, session: { ...codex.session, usedPercent: 18 } },
+                updatedAt: 1,
+                isFetching: false
+              }
+            ]
+          }),
+          refreshRemote: null
+        }
+      })
+    )
+    fireEvent.click(screen.getByText('host-selected@example.com'))
+    const activeRow = screen
+      .getAllByText('host-selected@example.com')
+      .at(-1)
+      ?.closest<HTMLElement>('[role="menuitem"]')
+    const inactiveRow = screen
+      .getByText('account-2@example.com')
+      .closest<HTMLElement>('[role="menuitem"]')
+    expect(activeRow?.textContent).toContain('64% used')
+    expect(inactiveRow?.textContent).toContain('18% used')
+    expect(inactiveRow && within(inactiveRow).queryByRole('button', { name: /Sign in/ })).toBeNull()
+    expect(fetchProviderAccountsSnapshot).not.toHaveBeenCalled()
+    expect(fetchInactiveCodexAccountUsage).not.toHaveBeenCalled()
   })
 
   it.each([null, 'Enterprise'])(

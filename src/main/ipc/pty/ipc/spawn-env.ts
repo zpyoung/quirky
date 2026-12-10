@@ -142,6 +142,13 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
     connectionId: args.connectionId,
     isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
     env: ctx.spawnEnv ?? ctx.baseEnv,
-    envToDelete: args.envToDelete
+    envToDelete: args.envToDelete,
+    hostOwnedFreshLaunch:
+      Boolean(ctx.paneAgentLaunch) &&
+      !ctx.preAdoptedStablePane &&
+      !args.sessionId &&
+      !args.resumeProviderSession &&
+      !args.replacesPtyId &&
+      !args.spawnIntent
   })
 }

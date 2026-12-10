@@ -15,6 +15,12 @@ describe('formatPlanLabel', () => {
     expect(formatPlanLabel('pro trial')).toBe('Pro Trial')
   })
 
+  it('renames only Claude Max tier aliases', () => {
+    expect(formatPlanLabel('max_5x', 'claude')).toBe('Max')
+    expect(formatPlanLabel('Max 20x', 'claude')).toBe('Ultra')
+    expect(formatPlanLabel('max_20x', 'codex')).toBe('Max 20x')
+  })
+
   it('returns null when there is no usable plan', () => {
     expect(formatPlanLabel(null)).toBeNull()
     expect(formatPlanLabel(undefined)).toBeNull()

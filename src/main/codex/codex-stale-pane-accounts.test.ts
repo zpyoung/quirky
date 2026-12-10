@@ -105,6 +105,36 @@ describe('codex pane account registry', () => {
     })
   })
 
+  it('remembers an automatic route without treating it as stale until the manual choice changes', () => {
+    const destination = {
+      id: 'other',
+      email: 'other@example.invalid',
+      managedHomePath: '/test/other',
+      createdAt: 1,
+      updatedAt: 1,
+      lastAuthenticatedAt: 1
+    }
+    recordCodexPaneAccount('pty-auto', {
+      selectionKey: 'host',
+      accountId: destination.id,
+      homeRoute: 'account-home',
+      autoRoutedFromAccountId: 'exhausted'
+    })
+    _internals.resetCache()
+    expect(
+      listStaleCodexPanes({
+        ptyIds: ['pty-auto'],
+        settings: { ...settingsWithSelection('exhausted'), codexManagedAccounts: [destination] }
+      })
+    ).toEqual([])
+    expect(
+      listStaleCodexPanes({
+        ptyIds: ['pty-auto'],
+        settings: { ...settingsWithSelection('manual'), codexManagedAccounts: [destination] }
+      })
+    ).toEqual([{ ptyId: 'pty-auto', launchAccountId: 'other', activeAccountId: 'manual' }])
+  })
+
   it('runs legacy reconciliation only for host panes that may use the shared home', () => {
     recordCodexPaneAccount('pty-real', {
       selectionKey: 'host',

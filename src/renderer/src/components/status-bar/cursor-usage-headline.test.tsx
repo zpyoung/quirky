@@ -56,7 +56,8 @@ describe('Cursor compact usage headline', () => {
       const segment = renderToStaticMarkup(
         <ProviderSegment p={p} compact={false} mode="compact" display={display} />
       )
-      expect(segment).toContain(`>${shown}% Cursor Models<`)
+      expect(segment).toContain(`>${shown}<span`)
+      expect(segment).not.toContain('Cursor Models')
       const row = renderToStaticMarkup(
         <UsageRow
           p={p}
