@@ -1,5 +1,6 @@
-import { randomUUID } from 'node:crypto'
-import { existsSync, linkSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, linkSync, lstatSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { nodeFileContentsEqualSync } from '../../shared/node-file-content-equality'
 import {
   copyFileWithWindowsRetry,
@@ -24,21 +25,26 @@ export function writeFileAtomically(
   }
 }
 
+// A conflicting credential must not outlive a logout as a kept copy.
+type GuardedFileOptions = { mode?: number; credential?: boolean }
+
 export function writeFileAtomicallyIfUnchanged(
   targetPath: string,
   expectedContents: string | null,
   contents: string,
-  options?: { mode?: number }
+  options?: GuardedFileOptions
 ): boolean {
   return attemptGuardedAtomicWrite(targetPath, expectedContents, contents, options)
 }
 
 export function removeFileAtomicallyIfUnchanged(
   targetPath: string,
-  expectedContents: string
+  expectedContents: string,
+  options?: GuardedFileOptions
 ): boolean {
   const heldPath = getGuardedOperationHeldPath(targetPath)
-  recoverInterruptedGuardedOperation(heldPath, targetPath)
+  const keep = !options?.credential
+  releaseHeldFile(heldPath, targetPath, true, keep)
   try {
     assertHardLinkPublicationSupported(targetPath, targetPath)
   } catch (error) {
@@ -55,52 +61,97 @@ export function removeFileAtomicallyIfUnchanged(
     }
     throw error
   }
+  let removed = false
   try {
     if (!nodeFileContentsEqualSync(heldPath, expectedContents)) {
-      restoreMovedFileWithoutOverwrite(heldPath, targetPath)
       return false
     }
     rmSync(heldPath, { force: true })
+    removed = true
     return !existsSync(targetPath)
-  } catch (error) {
-    restoreMovedFileWithoutOverwrite(heldPath, targetPath)
-    throw error
+  } finally {
+    if (!removed) {
+      releaseHeldFile(heldPath, targetPath, true, keep)
+    }
   }
 }
 
-export function recoverInterruptedGuardedFileOperation(targetPath: string): void {
-  recoverInterruptedGuardedOperation(getGuardedOperationHeldPath(targetPath), targetPath)
-}
-
-function restoreMovedFileWithoutOverwrite(sourcePath: string, targetPath: string): void {
-  if (!existsSync(sourcePath)) {
-    return
-  }
-  publishFileWithoutOverwrite(sourcePath, targetPath)
-  rmSync(sourcePath, { force: true })
+export function recoverInterruptedGuardedFileOperation(
+  targetPath: string,
+  options?: GuardedFileOptions
+): void {
+  releaseHeldFile(getGuardedOperationHeldPath(targetPath), targetPath, true, !options?.credential)
 }
 
 function getGuardedOperationHeldPath(targetPath: string): string {
   return `${targetPath}.quirky-guarded`
 }
 
-function recoverInterruptedGuardedOperation(heldPath: string, targetPath: string): void {
-  if (!existsSync(heldPath)) {
-    return
+function releaseHeldFile(
+  heldPath: string,
+  targetPath: string,
+  restore: boolean,
+  keep: boolean
+): void {
+  try {
+    if (!lstatSync(heldPath, { throwIfNoEntry: false })) {
+      return
+    }
+    if (restore && publishFileWithoutOverwrite(heldPath, targetPath)) {
+      rmSync(heldPath, { force: true })
+      return
+    }
+    if (!keep) {
+      rmSync(heldPath, { force: true })
+      return
+    }
+    // Only conflicts need a read. Use content names so a crash or repeated conflict reuses its copy.
+    const bytes = readFileSync(heldPath)
+    if (fileMatches(targetPath, bytes)) {
+      rmSync(heldPath, { force: true })
+      return
+    }
+    const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 16)
+    const base = `${targetPath}.quirky-kept-${hash}`
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const keptPath = attempt === 0 ? base : `${base}-${attempt}`
+      // Linking keeps the held file's mode and never replaces a name another writer took.
+      if (publishFileWithoutOverwrite(heldPath, keptPath) || fileMatches(keptPath, bytes)) {
+        rmSync(heldPath, { force: true })
+        return
+      }
+    }
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return
+    }
+    throw error
   }
-  publishFileWithoutOverwrite(heldPath, targetPath)
-  rmSync(heldPath, { force: true })
+  // Leave the original at the held name when it cannot be kept; the next write can retry.
+  throw new Error(`Could not keep an earlier version of ${targetPath}`)
+}
+
+function fileMatches(path: string, bytes: Buffer): boolean {
+  try {
+    return nodeFileContentsEqualSync(path, bytes)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
+  }
 }
 
 function attemptGuardedAtomicWrite(
   targetPath: string,
   expectedContents: string | null,
   contents: string,
-  options?: { mode?: number }
+  options?: GuardedFileOptions
 ): boolean {
   const tmpPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`
   const heldPath = getGuardedOperationHeldPath(targetPath)
-  recoverInterruptedGuardedOperation(heldPath, targetPath)
+  const keep = !options?.credential
+  releaseHeldFile(heldPath, targetPath, true, keep)
   try {
     writeFileSync(tmpPath, contents, { encoding: 'utf-8', mode: options?.mode })
     if (expectedContents === null) {
@@ -115,19 +166,22 @@ function attemptGuardedAtomicWrite(
       }
       throw error
     }
-    if (!nodeFileContentsEqualSync(heldPath, expectedContents)) {
-      restoreMovedFileWithoutOverwrite(heldPath, targetPath)
-      return false
+    let published: boolean | undefined
+    try {
+      if (!nodeFileContentsEqualSync(heldPath, expectedContents)) {
+        return false
+      }
+      published = publishFileWithoutOverwrite(tmpPath, targetPath)
+      if (published) {
+        rmSync(heldPath, { force: true })
+      }
+      return published
+    } finally {
+      if (!published) {
+        // A different writer already won if publishing returned false, even if its file vanishes.
+        releaseHeldFile(heldPath, targetPath, published === undefined, keep)
+      }
     }
-    if (!publishFileWithoutOverwrite(tmpPath, targetPath)) {
-      rmSync(heldPath, { force: true })
-      return false
-    }
-    rmSync(heldPath, { force: true })
-    return true
-  } catch (error) {
-    restoreMovedFileWithoutOverwrite(heldPath, targetPath)
-    throw error
   } finally {
     rmSync(tmpPath, { force: true })
   }
