@@ -25,7 +25,7 @@ import {
 } from './rewind-checkpoint-capture-transaction'
 import { RewindCheckpointCleaner } from './rewind-checkpoint-cleaner'
 import { executeRewindCheckpointRestore } from './rewind-checkpoint-restore-transaction'
-import { isRewindUndoItemId, rewindUndoItemId } from './rewind-checkpoint-schema'
+import { rewindUndoItemId } from './rewind-checkpoint-schema'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 
 export {
@@ -33,6 +33,11 @@ export {
   turnCheckpointRef,
   type RewindCheckpointWorkspaceBusyCheck,
   type RewindFileRestoreOutcome
+}
+
+export type RewindFileUndoOptions = {
+  operationId?: string
+  commit?: () => Promise<void>
 }
 
 export class RewindCheckpointService {
@@ -266,49 +271,110 @@ export class RewindCheckpointService {
     }
     return this.workspaceLocks.runRestore(
       row.cwd,
-      () =>
-        executeRewindCheckpointRestore({
+      async () => {
+        const undoItemId = rewindUndoItemId(input.operationId)
+        let captured = false
+        const outcome = await executeRewindCheckpointRestore({
           ...input,
           row,
           logger: this.logger,
-          captureUndo: () => this.captureRewindUndo(input.sessionId, input.operationId, row.cwd)
-        }),
+          captureUndo: async () => {
+            captured = await this.captureRewindUndo(input.sessionId, undoItemId, row.cwd)
+            return captured
+          }
+        })
+        if (!outcome.ok && captured) {
+          await this.updateUndoStatus(input.sessionId, undoItemId, 'ready', 'stale')
+        }
+        return outcome
+      },
       this.restoreOwner(input)
     )
   }
 
-  /** Puts back the files the chat's latest file rewind replaced. One-shot: the snapshot is
-   *  dropped once restored, and a later file rewind of the chat replaces it. */
-  async undoRewindFiles(input: {
-    sessionId: string
-    workspaceId?: string
-    isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
-  }): Promise<RewindFileRestoreOutcome> {
-    const rows = this.storage.isClosed
-      ? []
-      : await this.storage
-          .read({ kind: 'list-session', sessionId: input.sessionId })
-          .catch(() => [])
-    const row = rows.find((entry) => isRewindUndoItemId(entry.itemId) && entry.status === 'ready')
+  /** Legacy Undo is one-shot; exact combined Undo can commit after that snapshot was applied. */
+  async undoRewindFiles(
+    input: {
+      sessionId: string
+      workspaceId?: string
+      isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
+    },
+    options?: RewindFileUndoOptions
+  ): Promise<RewindFileRestoreOutcome> {
+    const { sessionId } = input
+    const { operationId, commit } = options ?? {}
+    const row = await this.findRewindUndo(sessionId, operationId)
     if (!row) {
       return { ok: false, reason: 'checkpoint-unavailable' }
     }
-    const outcome = await this.workspaceLocks.runRestore(
+    return this.workspaceLocks.runRestore(
       row.cwd,
-      () =>
-        executeRewindCheckpointRestore({
+      async (): Promise<RewindFileRestoreOutcome> => {
+        const current = await this.findRewindUndo(sessionId, operationId)
+        if (
+          !current ||
+          current.itemId !== row.itemId ||
+          current.cwd !== row.cwd ||
+          (current.status !== 'ready' &&
+            !(current.status === 'restored' && operationId !== undefined && commit))
+        ) {
+          return { ok: false, reason: 'checkpoint-unavailable' }
+        }
+        const outcome = await executeRewindCheckpointRestore({
           ...input,
-          itemId: row.itemId,
-          operationId: `undo-${row.itemId}`,
-          row,
-          logger: this.logger
-        }),
+          itemId: current.itemId,
+          operationId: `undo-${current.itemId}`,
+          row: current,
+          logger: this.logger,
+          commit:
+            commit ??
+            (async () => {
+              if (!(await this.updateUndoStatus(sessionId, current.itemId, 'ready', 'restored'))) {
+                throw new Error('could not mark rewind files as restored')
+              }
+            })
+        })
+        if (outcome.ok && commit) {
+          // The journal commit may already have scheduled the snapshot for deletion.
+          await this.updateUndoStatus(sessionId, current.itemId, current.status, 'used')
+        }
+        return outcome
+      },
       this.restoreOwner(input)
     )
-    if (outcome.ok) {
-      await this.cleaner.pruneAfterRewind(input.sessionId, [row.itemId]).catch(() => undefined)
+  }
+
+  private findRewindUndo(
+    sessionId: string,
+    operationId?: string
+  ): Promise<RewindCheckpointRow | null> {
+    if (this.storage.isClosed) {
+      return Promise.resolve(null)
     }
-    return outcome
+    return (
+      operationId === undefined
+        ? this.storage.read({ kind: 'latest-rewind-undo', sessionId })
+        : this.storage.read({ kind: 'lookup', sessionId, itemId: rewindUndoItemId(operationId) })
+    ).catch(() => null)
+  }
+
+  private async updateUndoStatus(
+    sessionId: string,
+    itemId: string,
+    from: 'ready' | 'restored',
+    to: 'restored' | 'used' | 'stale'
+  ): Promise<boolean> {
+    try {
+      return await this.storage.write({ kind: 'update-status', sessionId, itemId, from, to })
+    } catch (error) {
+      this.logger.warn('updating rewind undo snapshot status failed', {
+        scope: 'rewind-checkpoint-undo',
+        sessionId,
+        itemId,
+        error
+      })
+      return false
+    }
   }
 
   private async readyRow(sessionId: string, itemId: string): Promise<RewindCheckpointRow | null> {
@@ -326,20 +392,20 @@ export class RewindCheckpointService {
     }
   }
 
-  /** Snapshots the workspace a file rewind is about to restore, replacing the chat's previous undo
-   *  snapshot. Runs inside the restore's workspace lock, under the restore's budget. */
+  /** Snapshots the workspace under the restore's lock and budget. */
   private async captureRewindUndo(
     sessionId: string,
-    operationId: string,
+    itemId: string,
     cwd: string
   ): Promise<boolean> {
-    const itemId = rewindUndoItemId(operationId)
     const checkpointRef = turnCheckpointRef(sessionId, itemId)
-    const earlier = (await this.storage.read({ kind: 'list-session', sessionId }).catch(() => []))
-      .map((row) => row.itemId)
-      .filter((id) => isRewindUndoItemId(id) && id !== itemId)
     const budget = combineCheckpointSignals(undefined, RESTORE_MUTATION_TIMEOUT_MS)
     try {
+      const latest = await this.storage.read(
+        { kind: 'latest-rewind-undo', sessionId },
+        budget.signal
+      )
+      const now = this.now()
       await executeRewindCheckpointCapture({
         storage: this.storage,
         logger: this.logger,
@@ -354,7 +420,7 @@ export class RewindCheckpointService {
           checkpointRef,
           cwd,
           gitCommonDir: null,
-          capturedAt: this.now()
+          capturedAt: latest ? Math.max(now, latest.capturedAt + 1) : now
         },
         signal: budget.signal
       })
@@ -368,13 +434,7 @@ export class RewindCheckpointService {
     } finally {
       budget.cleanup()
     }
-    if (!(await this.readyRow(sessionId, itemId))) {
-      return false
-    }
-    if (earlier.length > 0) {
-      void this.cleaner.pruneAfterRewind(sessionId, earlier).catch(() => undefined)
-    }
-    return true
+    return (await this.readyRow(sessionId, itemId)) !== null
   }
 
   pruneAfterRewind = (sessionId: string, removedItemIds: readonly string[]) =>

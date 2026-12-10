@@ -22,6 +22,7 @@ import { useMobileNativeChatComposerTray } from './use-mobile-native-chat-compos
 import { useMobileNativeChatVisualRenderer } from './MobileNativeChatVisual'
 import { MobileNativeChatVisualContext } from './mobile-native-chat-visual-context'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
+import { MobileNativeChatUndoRewind } from './MobileNativeChatUndoRewind'
 import { MobileNativeChatSkillFileSheet } from './MobileNativeChatSkillFileSheet'
 import {
   MobileNativeChatSkillFileSheetContext,
@@ -159,12 +160,17 @@ export function MobileNativeChatOverlay({
     backgroundTasks: controller.nativeChatBackgroundTasks
   })
   const snapshotLabelStyle = controller.nativeChatSavedAt == null ? undefined : snapshotStyles.label
+  const undoSource = controller.nativeChatRewindUndoSource
+  const undoBusy =
+    controller.nativeChatAgentWorking ||
+    Boolean(controller.nativeChatPermission || controller.nativeChatQuestion)
   const trayWithAccessory = useMemo(
     () =>
       composerAccessory ||
       controller.nativeChatOffline ||
       controller.nativeChatOutbox?.cards.length ||
-      controller.nativeChatSavedAt != null
+      controller.nativeChatSavedAt != null ||
+      undoSource
         ? {
             ...composerTray,
             content: (
@@ -178,6 +184,13 @@ export function MobileNativeChatOverlay({
                 {controller.nativeChatOutbox ? (
                   <MobileChatOutbox outbox={controller.nativeChatOutbox} />
                 ) : null}
+                {undoSource ? (
+                  <MobileNativeChatUndoRewind
+                    key={`${undoSource.sessionId}:${undoSource.epoch}`}
+                    source={undoSource}
+                    busy={undoBusy}
+                  />
+                ) : null}
                 {composerTray.content}
               </>
             )
@@ -189,7 +202,9 @@ export function MobileNativeChatOverlay({
       controller.nativeChatOffline,
       snapshotLabelStyle,
       controller.nativeChatOutbox,
-      controller.nativeChatSavedAt
+      controller.nativeChatSavedAt,
+      undoBusy,
+      undoSource
     ]
   )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
