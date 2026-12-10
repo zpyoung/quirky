@@ -48,10 +48,7 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import { markBrowserIdentityMigrationNoticePending } from './browser-identity-mode-store'
 import { forgetBrowserSitePermissions } from './browser-site-permission-store'
 import { forgetBrowserSiteDisplay } from './browser-site-display-store'
-import {
-  retireBrowserExtensionProfile,
-  unbindBrowserExtensionRoutePartition
-} from './extensions/browser-extension-sessions'
+import { unbindBrowserExtensionRoutePartition } from './extensions/browser-extension-route-admission'
 
 export type BrowserSessionRegistryProfileOptions = {
   quirkyProfileId: string
@@ -294,9 +291,11 @@ class BrowserSessionRegistry {
       pendingCookieDbPath: typeof defaultPendingImport === 'string' ? defaultPendingImport : null
     })
 
-    await retireBrowserExtensionProfile(profile.partition).catch(() => {
-      console.warn('[browser-session] Failed to retire profile extensions')
-    })
+    await import('./extensions/browser-extension-sessions')
+      .then(({ retireBrowserExtensionProfile }) => retireBrowserExtensionProfile(profile.partition))
+      .catch(() => {
+        console.warn('[browser-session] Failed to retire profile extensions')
+      })
 
     try {
       await this.onProfileDeleted?.(profileId)
