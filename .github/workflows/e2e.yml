@@ -343,13 +343,20 @@ jobs:
           name: e2e-build-out${{ inputs.artifact_suffix }}
           path: out/
 
+      - name: Check out the v52 app manifest and resources
+        uses: actions/checkout@v6
+        with:
+          ref: ba00a430d8bf42c0af4ed9143788514e319e80e5
+          path: .e2e-v52
+          persist-credentials: false
+
       - name: Download the verified daemon v52 app build
         uses: actions/download-artifact@v8
         with:
           name: e2e-build-out
           github-token: ${{ github.token }}
           run-id: 48433280714
-          path: out-v52/
+          path: .e2e-v52/out/
 
       - name: Run changed E2E specs
         env:
