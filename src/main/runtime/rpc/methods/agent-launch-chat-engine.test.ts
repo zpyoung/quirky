@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { AgentLaunch } from '../../../../shared/rpc-contract/agent-launch-params'
 import { STRUCTURED_AGENT_IDS } from '../../structured-agent-ids'
 import { resolveChatLaunchEngine } from './agent-launch-chat-engine'
-import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from '../../structured-agent-runtime-registrations'
 
 const TARGET = { kind: 'existing', worktree: 'id:wt-1' }
 
