@@ -310,7 +310,7 @@ The signed-off mock is `mock/mock.html`, with its inventory in `mock/screens.md`
 
 ## Status & amendments
 
-**Status:** Approved 2026-12-10. The Screens component `[ASK]` items carry into the tech spec.
+**Status:** Approved 2026-12-10. Tech spec authored (tech.md: crosses subsystems). The Screens component `[ASK]` items carry into the tech spec.
 
 **Amendments:**
 
