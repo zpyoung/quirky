@@ -47,6 +47,7 @@ type LoadedStateParsingOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'dataFile'
   | 'githubCacheDirty'
+  | 'githubCacheRows'
   | 'loadNeedsSave'
   | 'protectedSecrets'
   | 'storageAuthority'
@@ -278,16 +279,20 @@ export class LoadedStateParsingOperations {
         nativeChatUpgradeTipAudience ?? this.cohorts.captureNativeChatUpgradeTipAudience(undefined)
     }
 
-    // githubCache is a sidecar file now (see getGithubCacheFile); legacy in-file caches seed the session, then get stripped.
+    // The live profile document never owns GitHub cache data; retain the legacy inline seed.
     const legacyCache = migrated.githubCache
     const hasLegacyCache =
       Object.keys(legacyCache?.pr ?? {}).length > 0 ||
       Object.keys(legacyCache?.issue ?? {}).length > 0
     if (hasLegacyCache) {
       this.runtime.loadNeedsSave = true
-      // Why: mark dirty so the first flush writes the sidecar even without a poll refresh this session, preserving the seed.
       this.runtime.githubCacheDirty = true
-    } else {
+    }
+    if (this.runtime.githubCacheRows) {
+      const loaded = this.runtime.githubCacheRows.load(hasLegacyCache ? legacyCache : undefined)
+      migrated.githubCache = loaded.cache ?? migrated.githubCache
+      this.runtime.githubCacheDirty ||= loaded.needsImport
+    } else if (!hasLegacyCache) {
       migrated.githubCache = readGithubCacheSnapshot(this.runtime.dataFile) ?? migrated.githubCache
     }
 
