@@ -110,6 +110,8 @@ export type AiVaultSessionSubagentInfo = {
   status: AiVaultSubagentRunStatus | null
 }
 
+export type AiVaultSessionTitleKind = 'named' | 'fallback'
+
 export type AiVaultSession = {
   id: string
   executionHostId: ExecutionHostId
@@ -117,6 +119,7 @@ export type AiVaultSession = {
   agent: AiVaultAgent
   sessionId: string
   title: string
+  titleKind?: AiVaultSessionTitleKind
   cwd: string | null
   /** Host-proven spellings of `cwd` for matching scopes and resume targets; launch paths remain separate. */
   cwdAliases?: string[]

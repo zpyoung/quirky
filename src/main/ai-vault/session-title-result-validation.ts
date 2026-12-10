@@ -34,6 +34,7 @@ function parseTitle(value: unknown): AiVaultSessionTitle {
   return {
     agent: record.agent,
     sessionId: record.sessionId,
-    title: record.title.trim()
+    title: record.title.trim(),
+    ...(record.kind === 'named' || record.kind === 'fallback' ? { kind: record.kind } : {})
   }
 }

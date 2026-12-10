@@ -9,6 +9,7 @@ import type { BrowserWorkspace } from '../../../shared/browser-workspace-types'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
 import { isFloatingWorkspaceId } from '../../../shared/floating-workspace-worktree'
+import { findExistingLinkSideGroup } from './adjacent-link-open-group'
 
 export type HttpLinkBrowserPlacement = { targetGroupId: string } | { split: TabSplitTarget }
 
@@ -56,6 +57,14 @@ export function resolveHttpLinkBrowserPlacement(
   // Why: an empty pane covers nothing, so the link fills it instead of splitting beside it.
   if (!groups.find((group) => group.id === sourceGroupId)?.activeTabId) {
     return { targetGroupId: sourceGroupId }
+  }
+  const adjacent = findExistingLinkSideGroup(
+    state.layoutByWorktree?.[worktreeId],
+    visibleGroupIds,
+    sourceGroupId
+  )
+  if (adjacent) {
+    return { targetGroupId: adjacent }
   }
   // Why unactivated: a host snapshot reads an activated empty group as a terminal pane (see file-preview.ts).
   return { split: { sourceGroupId, splitDirection: 'right', activate: false } }

@@ -5,11 +5,22 @@ type DragPointerEvent = Pick<
   'activatorEvent' | 'delta' | 'active'
 >
 
+type TabDragPoint = { x: number; y: number }
+const pointerByActivator = new WeakMap<Event, TabDragPoint>()
+
+export function recordTabDragPointer(activator: Event, point: TabDragPoint): void {
+  pointerByActivator.set(activator, point)
+}
+
 /** Pointer position during a tab drag. Why: sortable tabs stay visually anchored
  *  (no transform) while DragOverlay follows the cursor, so active.rect.translated
  *  never tracks the pointer and panel-edge split targets would stay wrong. */
-export function getDragPointer(event: DragPointerEvent): { x: number; y: number } | null {
+export function getDragPointer(event: DragPointerEvent): TabDragPoint | null {
   const activator = event.activatorEvent
+  const recorded = activator && pointerByActivator.get(activator)
+  if (recorded) {
+    return recorded
+  }
   if (
     activator &&
     typeof activator === 'object' &&

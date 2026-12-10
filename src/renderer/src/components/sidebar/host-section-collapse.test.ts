@@ -131,7 +131,7 @@ it('keeps a collapsed project group on both hosts without leaking an empty neste
     }
   })
   const localRepo = makeRepo()
-  const remoteRepo = { ...localRepo, id: 'remote-repo', executionHostId: 'ssh:remote' }
+  const remoteRepo = { ...localRepo, id: 'remote-repo', executionHostId: 'ssh:remote' as const }
   const local = makeWorktree({
     id: 'local-item',
     instanceId: 'local-item',
