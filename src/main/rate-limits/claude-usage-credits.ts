@@ -1,4 +1,4 @@
-import type { ExtraUsageBalance } from '../../shared/rate-limit-types'
+import type { ExtraUsageBalance, RateLimitWindow } from '../../shared/rate-limit-types'
 
 // Money is reported as minor units plus an exponent (e.g. 200000 @ exp 2 = €2000).
 type OAuthMoney = {
@@ -55,6 +55,32 @@ export function mapClaudeExtraUsage(data: {
   return mapSpend(data.spend) ?? mapLegacyExtraUsage(data.extra_usage)
 }
 
+export function mapClaudeSpendLimitWindow(
+  balance: ExtraUsageBalance | null,
+  legacy: ClaudeOAuthExtraUsage | undefined
+): RateLimitWindow | null {
+  return (
+    spendLimitWindow(balance) ?? (legacy ? spendLimitWindow(mapLegacyExtraUsage(legacy)) : null)
+  )
+}
+
+function spendLimitWindow(balance: ExtraUsageBalance | null): RateLimitWindow | null {
+  if (
+    balance?.unit !== 'currency' ||
+    balance.spendLimit === null ||
+    balance.spendLimit <= 0 ||
+    balance.spentPercent === null
+  ) {
+    return null
+  }
+  return {
+    usedPercent: balance.spentPercent,
+    windowMinutes: 43_200,
+    resetsAt: balance.resetsAt,
+    resetDescription: null
+  }
+}
+
 function mapSpend(spend: ClaudeOAuthSpend | undefined): ExtraUsageBalance | null {
   if (!spend) {
     return null
@@ -107,11 +133,12 @@ function mapLegacyExtraUsage(extra: ClaudeOAuthExtraUsage | undefined): ExtraUsa
     amount_minor: extra.used_credits ?? undefined,
     exponent: extra.decimal_places
   })
+  // Legacy `utilization` can be fractional; the money fields are unambiguous.
   const spentPercent =
-    typeof extra.utilization === 'number' && Number.isFinite(extra.utilization)
-      ? clampPercent(extra.utilization)
-      : spendLimit > 0 && spent !== null
-        ? clampPercent((spent / spendLimit) * 100)
+    spendLimit > 0 && spent !== null
+      ? clampPercent((spent / spendLimit) * 100)
+      : typeof extra.utilization === 'number' && Number.isFinite(extra.utilization)
+        ? clampPercent(extra.utilization)
         : null
   return {
     balance: null,

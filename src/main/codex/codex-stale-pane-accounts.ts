@@ -31,6 +31,12 @@ export function listStaleCodexPanes(args: {
       args.settings,
       parseSelectionLaneKey(record.selectionKey)
     )
+    if (
+      record.autoRoutedFromAccountId === activeAccountId &&
+      args.settings.codexManagedAccounts.some((account) => account.id === record.accountId)
+    ) {
+      continue
+    }
     if (record.accountId !== activeAccountId) {
       stalePanes.push({ ptyId, launchAccountId: record.accountId, activeAccountId })
     }

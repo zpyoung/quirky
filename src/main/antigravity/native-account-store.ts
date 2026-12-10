@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { z } from 'zod'
 import { getSecretStore } from '../../shared/secret-store'
 import { writeCredentialFileAtomic } from '../integration-credential-file'
 import type { AntigravityAccountSummary } from '../../shared/antigravity-account-types'
@@ -9,6 +10,7 @@ export type StoredAntigravityAccount = AntigravityAccountSummary & { credentials
 export type AntigravityAccountVault = {
   accounts: StoredAntigravityAccount[]
   selectedAccountId: string | null
+  terminalAutoSwitch?: boolean
 }
 export type AntigravityAccountStore = {
   read(): AntigravityAccountVault
@@ -16,6 +18,21 @@ export type AntigravityAccountStore = {
 }
 
 const MAX_VAULT_BYTES = 4 * 1024 * 1024
+
+const savedUsageSchema = z.object({
+  updatedAt: z.number().int().nonnegative(),
+  buckets: z.array(
+    z.object({
+      name: z.string(),
+      group: z.string().optional(),
+      windowName: z.string().optional(),
+      usedPercent: z.number().min(0).max(100),
+      windowMinutes: z.number().int().nonnegative(),
+      resetsAt: z.number().int().positive().nullable(),
+      resetDescription: z.string().nullable()
+    })
+  )
+})
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -76,16 +93,33 @@ export function createEncryptedAntigravityAccountStore(path: string): Antigravit
         ) {
           throw new Error('invalid selection')
         }
-        for (const account of value.accounts) {
-          const credential = parseAntigravityNativeCredential(account.credentials)
-          if (
-            credential.authMethod !== account.authMethod ||
-            credential.identity?.subject !== account.subject
-          ) {
+        const accounts = value.accounts.map((account): StoredAntigravityAccount => {
+          const { id, email, subject, authMethod, createdAt, updatedAt, credentials } = account
+          const credential = parseAntigravityNativeCredential(credentials)
+          if (credential.authMethod !== authMethod || credential.identity?.subject !== subject) {
             throw new Error('inconsistent identity')
           }
+          const usage =
+            account.usage === undefined ? undefined : savedUsageSchema.safeParse(account.usage)
+          return {
+            id,
+            email,
+            subject,
+            authMethod,
+            createdAt,
+            updatedAt,
+            credentials,
+            ...(typeof account.displayName === 'string'
+              ? { displayName: account.displayName }
+              : {}),
+            ...(usage?.success ? { usage: usage.data } : {})
+          }
+        })
+        return {
+          accounts,
+          selectedAccountId: value.selectedAccountId,
+          ...(value.terminalAutoSwitch === true ? { terminalAutoSwitch: true } : {})
         }
-        return { accounts: value.accounts, selectedAccountId: value.selectedAccountId }
       } catch {
         throw new Error(
           'Antigravity account snapshots could not be read; the existing vault was preserved.'

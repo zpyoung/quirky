@@ -12,6 +12,7 @@ import type { NativeChatResolvedTarget } from '@/components/native-chat/native-c
 import type { AgentMentionTarget } from '../../../../../shared/agent-mention-types'
 import type { ComposerCommand } from './composer-commands'
 import type { PeerPickerSource } from './use-peer-suggestions'
+import type { ChatForkActions } from '../session/use-chat-fork'
 
 export type ComposerMode = 'chat' | 'terminal'
 
@@ -142,6 +143,7 @@ export type ComposerProps = {
   /** The `/` list; host commands appear only when `onRunCommand` is given. */
   commands?: readonly ComposerCommand[]
   onRunCommand?: (command: ComposerCommand) => void
+  fork?: ChatForkActions
   /** Chat only: the session has a plan mode. */
   planModeAvailable?: boolean
   /** Chat only: switching the chat to another harness; absent where it is not offered. */

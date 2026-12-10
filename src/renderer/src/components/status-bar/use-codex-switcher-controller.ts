@@ -34,8 +34,12 @@ import {
   resolveCodexStatusAccountState
 } from './status-bar-codex-accounts'
 import { signInCodexAccount } from './codex-sign-in-action'
+import { getUsageOwnerHostScope, type OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 
-export function useCodexSwitcherController(codex: ProviderRateLimits) {
+export function useCodexSwitcherController(
+  codex: ProviderRateLimits,
+  ownerUsage?: OwnerUsageRateLimits
+) {
   const [open, setOpen] = useState(false)
   const [accountsExpanded, setAccountsExpanded] = useState(false)
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
@@ -65,14 +69,27 @@ export function useCodexSwitcherController(codex: ProviderRateLimits) {
   const refreshCodexRateLimitsForTarget = useAppStore((s) => s.refreshCodexRateLimitsForTarget)
   const consumeCodexRateLimitResetCredit = useAppStore((s) => s.consumeCodexRateLimitResetCredit)
   const fetchInactiveCodexAccountUsage = useAppStore((s) => s.fetchInactiveCodexAccountUsage)
-  const inactiveCodexAccounts = useAppStore((s) => s.rateLimits.inactiveCodexAccounts)
-  const codexTarget = useAppStore((s) => s.rateLimits.codexTarget)
+  const localInactiveAccounts = useAppStore((s) => s.rateLimits.inactiveCodexAccounts)
+  const localCodexTarget = useAppStore((s) => s.rateLimits.codexTarget)
   const settings = useAppStore((s) => s.settings)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
   // Why: no host picker; the focused workspace's owner, else the default scope host.
-  const { target: runtimeTarget, wslHostDistro } = useActiveAccountOwner(defaultScopeHost(settings))
+  const { target: focusedTarget, wslHostDistro } = useActiveAccountOwner(defaultScopeHost(settings))
+  const runtimeTarget = ownerUsage ? getUsageOwnerHostScope(ownerUsage.remoteOwner) : focusedTarget
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
+  const remoteRateLimits = hasActiveRuntimeEnvironment ? ownerUsage?.rateLimits : undefined
+  const remoteAccounts = ownerUsage?.remoteCodexAccounts ?? null
+  const hasVerifiedRemoteUsage =
+    remoteAccounts !== null && !remoteRateLimits?.codex?.usageMetadata?.unverifiableOwner
+  const inactiveCodexAccounts = hasActiveRuntimeEnvironment
+    ? hasVerifiedRemoteUsage
+      ? (remoteRateLimits?.inactiveCodexAccounts ?? [])
+      : []
+    : localInactiveAccounts
+  const codexTarget = hasActiveRuntimeEnvironment
+    ? (remoteRateLimits?.codexTarget ?? { runtime: 'host' as const, wslDistro: null })
+    : localCodexTarget
   const providerAccountHostLabel = hasActiveRuntimeEnvironment
     ? (runtimeEnvironments.find((environment) => environment.id === activeRuntimeEnvironmentId)
         ?.name ??
@@ -87,22 +104,20 @@ export function useCodexSwitcherController(codex: ProviderRateLimits) {
   const codexAccountSyncKey = useAppStore((s) => getCodexAccountSyncKey(s.settings))
   const accountState = resolveCodexStatusAccountState(
     settings,
-    accounts,
+    hasActiveRuntimeEnvironment ? (remoteAccounts ?? accounts) : accounts,
     activeRuntimeEnvironmentId
   )
 
   // Why: keyed on owner id, not settings identity, so routine settings mutations don't re-run the remote snapshot fetch.
   const loadAccounts = useCallback(async () => {
-    const snapshot = await fetchProviderAccountsSnapshot(runtimeTarget)
-    // Why: a failed Codex half is a substituted empty roster; keep prior state.
-    if (snapshot.failedProviders?.includes('codex')) {
-      console.error('Codex account list failed; keeping previous status bar state.')
+    if (activeRuntimeEnvironmentId !== null) {
       return
     }
-    if (mountedRef.current) {
+    const snapshot = await fetchProviderAccountsSnapshot({ kind: 'local' })
+    if (!snapshot.failedProviders?.includes('codex') && mountedRef.current) {
       setAccounts(snapshot.codex)
     }
-  }, [runtimeTarget])
+  }, [activeRuntimeEnvironmentId])
 
   useEffect(() => {
     mountedRef.current = true
@@ -139,7 +154,7 @@ export function useCodexSwitcherController(codex: ProviderRateLimits) {
         wslDistro: target.wslDistro
       })
       recordFeatureInteraction('codex-account-switching')
-      if (mountedRef.current) {
+      if (mountedRef.current && !hasActiveRuntimeEnvironment) {
         setAccounts(next)
       }
       // Why: remote selections live on the server; local GlobalSettings are untouched, so refetching is pure churn.
@@ -204,7 +219,7 @@ export function useCodexSwitcherController(codex: ProviderRateLimits) {
     const currentKey = getCodexStatusRuntimeKey(
       normalizeCodexStatusRuntimeTarget(accountState, toCodexStatusRuntimeTarget(codexTarget))
     )
-    if (group.key === currentKey) {
+    if (hasActiveRuntimeEnvironment || group.key === currentKey) {
       return
     }
     setAccountsExpanded(false)
@@ -281,25 +296,41 @@ export function useCodexSwitcherController(codex: ProviderRateLimits) {
   const fallbackWslDistro =
     wslHostDistro ??
     getStatusBarPreferredWslDistro(settings, windowsTerminalCapabilities.wslDistros)
-  const switchGroups = buildCodexStatusSwitchGroups(
-    accountState,
-    toCodexStatusRuntimeTarget(codexTarget),
-    {
-      fallbackWslDistro,
-      includeFallbackWsl:
-        wslHostDistro !== null ||
-        (!hasActiveRuntimeEnvironment && shouldIncludeSettingsWslRuntime(settings)),
-      hostLabel: providerAccountHostLabel
-    }
-  )
+  const switchGroups =
+    hasActiveRuntimeEnvironment && remoteAccounts === null
+      ? []
+      : buildCodexStatusSwitchGroups(accountState, toCodexStatusRuntimeTarget(codexTarget), {
+          fallbackWslDistro,
+          includeFallbackWsl:
+            wslHostDistro !== null ||
+            (!hasActiveRuntimeEnvironment && shouldIncludeSettingsWslRuntime(settings)),
+          hostLabel: providerAccountHostLabel
+        })
   const selectedGroup =
     switchGroups.find((group) => group.key === selectedRuntimeKey) ?? switchGroups[0]
   const activeTarget = selectedGroup?.targets.find((target) => target.active)
+  // A fallback group may represent another runtime's selected account.
+  const displayedUsage = hasActiveRuntimeEnvironment
+    ? hasVerifiedRemoteUsage
+      ? remoteRateLimits?.codex
+      : null
+    : codex
+  const activeUsage =
+    !isSwitching &&
+    selectedGroup?.key === selectedRuntimeKey &&
+    (displayedUsage?.status === 'fetching' ||
+      displayedUsage?.session ||
+      displayedUsage?.weekly ||
+      displayedUsage?.monthly)
+      ? displayedUsage
+      : null
   const resetProjection = getCodexResetProjection(codex, hasActiveRuntimeEnvironment)
 
   return {
     accountsExpanded,
     activeTarget,
+    activeUsage,
+    accountOwner: runtimeTarget,
     handleAccountsExpandedToggle,
     handleConfirmReset,
     handleOpenChange,

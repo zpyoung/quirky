@@ -144,10 +144,20 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
         }
       : null
 
+    const claudeBeforeFetch = this.state.claude
+    const claudeFetchGated =
+      !this.claudeOAuthUsageEnabled ||
+      claudeGeneration !== this.claudeFetchGeneration ||
+      (!options?.force && this.shouldSkipAutomatedClaudeFetch(claudeBeforeFetch))
+
     // Mark all providers fetching while keeping previous data visible (Codex is cleared separately on account change).
     this.updateState({
       ...previousState,
-      claude: this.withFetchingStatus(previousState.claude, 'claude'),
+      claude: !this.claudeOAuthUsageEnabled
+        ? this.claudeUsageWithoutOAuth()
+        : claudeFetchGated
+          ? claudeBeforeFetch
+          : this.withFetchingStatus(claudeBeforeFetch, 'claude'),
       // Why: a gated Codex cycle makes no attempt; a "fetching" chip would never settle.
       codex: codexFetchGated
         ? codexStateBeforeFetch
@@ -194,7 +204,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     // Hidden meters avoid the CLI spawn; the separate promise keeps other providers responsive.
     const antigravityResultPromise = (
       antigravityUsageEnabled
-        ? fetchAntigravityRateLimits({ signal })
+        ? fetchAntigravityRateLimits({
+            signal,
+            networkProxySettings: this.networkProxySettingsResolver?.()
+          })
         : Promise.resolve(previousState.antigravity ?? antigravityUsageDisabledSnapshot())
     ).then(
       (value) => ({ status: 'fulfilled', value }) as const,
@@ -211,20 +224,16 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       (reason) => ({ status: 'rejected', reason }) as const
     )
 
-    // Why: skip automated Claude fetches while a Retry-After window is open or a live session feed is fresher than the OAuth poll would be.
-    const claudeFetchGated =
-      !options?.force && this.shouldSkipAutomatedClaudeFetch(previousState.claude)
-
     const [claudeResult, codexResult, geminiResult, opencodeGoResult, kimiResult, miniMaxResult] =
       await Promise.allSettled([
         claudeFetchGated
-          ? Promise.resolve(previousState.claude as ProviderRateLimits)
+          ? Promise.resolve(claudeBeforeFetch ?? this.claudeUsageWithoutOAuth())
           : fetchClaudeRateLimits({
               authPreparation: claudeAuthPreparation,
               allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
               allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
               networkProxySettings: this.networkProxySettingsResolver?.(),
-              signal
+              signal: this.claudeUsageFetchSignal(signal)
             }),
         codexFetchGated
           ? Promise.resolve(previousState.codex as ProviderRateLimits)

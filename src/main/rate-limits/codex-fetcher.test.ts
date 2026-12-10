@@ -179,6 +179,42 @@ describe('fetchCodexRateLimits', () => {
     expect(ptySpawnMock).not.toHaveBeenCalled()
   })
 
+  it('shows the monthly individual cap over HTTP while the index is rebuilding', async () => {
+    isBackfillPendingMock.mockReturnValue(true)
+    readFileMock.mockResolvedValue(
+      JSON.stringify({ tokens: { access_token: 'fixture-token', account_id: 'fixture-account' } })
+    )
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({
+        plan_type: 'team',
+        spend_control: { individual_limit: { remaining_percent: 71, reset_at: 1_800_000_000 } },
+        rate_limit_reset_credits: { available_count: 0, credits: [] }
+      })
+    )
+
+    await expect(fetchCodexRateLimits({ codexHomePath: '/managed-home' })).resolves.toMatchObject({
+      status: 'ok',
+      session: null,
+      weekly: null,
+      monthly: { usedPercent: 29, windowMinutes: 43_200, resetsAt: 1_800_000_000_000 }
+    })
+    expect(childSpawnMock).not.toHaveBeenCalled()
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the individual cap from the app-server when there are no time windows', async () => {
+    const rpcChild = makeRpcChild()
+    childSpawnMock.mockReturnValue(rpcChild)
+    respondToRpcRateLimitRead(rpcChild, { individualLimit: { remainingPercent: 0 } })
+    const pending = fetchCodexRateLimits()
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await expect(pending).resolves.toMatchObject({
+      status: 'ok',
+      monthly: { usedPercent: 100, windowMinutes: 43_200 }
+    })
+  })
+
   it('preserves the aborted result when cancellation lands during the auth check', async () => {
     let resolveAuth!: (presence: 'absent') => void
     vi.mocked(probeCodexAuthPresence).mockReturnValueOnce(

@@ -12,6 +12,8 @@ import {
 } from '../../../../../shared/native-chat-turn-layout'
 import { Badge } from '@/components/ui/badge'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { Button } from '@/components/ui/button'
+import { GitFork } from 'lucide-react'
 import {
   readStructuredAgentSessionItem,
   supportsStructuredAgentSessionItemDetail
@@ -191,7 +193,7 @@ function BlockView({
   turnId: string | null
   agent: string
 }): React.JSX.Element | null {
-  const { roster, watchAgentsCard, sessionId, target, onReply } = useChatTurnEnv()
+  const { roster, watchAgentsCard, sessionId, target, fork, onReply } = useChatTurnEnv()
   const readFullItem = useCallback(
     async (itemId: string): Promise<AgentJournalRenderItem | null> =>
       (await supportsStructuredAgentSessionItemDetail(target))
@@ -209,6 +211,20 @@ function BlockView({
             tone={place === 'rail' ? 'rail' : 'answer'}
             turnId={turnId}
           />
+          {fork?.responses.has(block.itemId) ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="text-chat-foreground-faint"
+              disabled={fork.unavailable !== null || fork.pending}
+              title={fork.unavailable ?? undefined}
+              onClick={() => void fork.run({ throughItemId: block.itemId })}
+            >
+              <GitFork aria-hidden="true" />
+              {translate('components.chat.fork.fromResponse', 'Fork from this response')}
+            </Button>
+          ) : null}
           {onReply && !block.streaming && block.text.trim() ? (
             <div className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/reply:opacity-100">
               <ChatReplyAction

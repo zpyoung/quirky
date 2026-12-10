@@ -27,23 +27,28 @@ import {
 } from './InlineProviderUsage'
 import { ProviderDetailsMenu } from './ProviderDetailsMenu'
 import { useCodexSwitcherController } from './use-codex-switcher-controller'
+import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 
 export function CodexSwitcherMenu({
   codex,
   compact,
   iconOnly,
   asSubmenu = false,
-  triggerContent
+  triggerContent,
+  ownerUsage
 }: {
   codex: ProviderRateLimits
   compact: boolean
   iconOnly: boolean
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
+  ownerUsage?: OwnerUsageRateLimits
 }): React.JSX.Element {
   const {
+    accountOwner,
     accountsExpanded,
     activeTarget,
+    activeUsage,
     canRedeemReset,
     handleAccountsExpandedToggle,
     handleConfirmReset,
@@ -71,7 +76,7 @@ export function CodexSwitcherMenu({
     suppressNextAccountSelect,
     suppressNextAccountSelectRef,
     switchGroups
-  } = useCodexSwitcherController(codex)
+  } = useCodexSwitcherController(codex, ownerUsage)
 
   return (
     <ProviderDetailsMenu
@@ -193,7 +198,12 @@ export function CodexSwitcherMenu({
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="min-w-0 flex-1 truncate text-foreground">
               {activeTarget?.label ??
-                translate('auto.components.status.bar.StatusBar.c676918adc', 'System default')}
+                (hasActiveRuntimeEnvironment
+                  ? translate(
+                      'auto.components.status.bar.StatusBar.codexAccountDetailsUnavailable',
+                      'Account details unavailable'
+                    )
+                  : translate('auto.components.status.bar.StatusBar.c676918adc', 'System default'))}
             </span>
           </div>
         </div>
@@ -209,9 +219,14 @@ export function CodexSwitcherMenu({
             {selectedGroup ? (
               <>
                 {selectedGroup.targets.map((target) => {
-                  const inactiveUsage = target.id
-                    ? inactiveCodexAccounts.find((a) => a.accountId === target.id)
-                    : null
+                  const inactiveUsage =
+                    !target.active && target.id
+                      ? inactiveCodexAccounts.find((a) => a.accountId === target.id)
+                      : null
+                  const limits = target.active ? activeUsage : inactiveUsage?.rateLimits
+                  const isFetching = target.active
+                    ? activeUsage?.status === 'fetching'
+                    : inactiveUsage?.isFetching === true
                   // Why: sign-in spawns a local `codex login`, so a remote-owned account can't be re-authed from this desktop.
                   const showSignInAction =
                     !hasActiveRuntimeEnvironment &&
@@ -251,7 +266,7 @@ export function CodexSwitcherMenu({
                             </span>
                           ) : null}
                         </div>
-                        {inactiveUsage?.isFetching && !inactiveUsage.rateLimits ? (
+                        {isFetching && !limits ? (
                           <InlineUsageSkeleton />
                         ) : showSignInAction ? (
                           <InlineUsageSignInAction
@@ -266,11 +281,8 @@ export function CodexSwitcherMenu({
                               }
                             }}
                           />
-                        ) : inactiveUsage?.rateLimits ? (
-                          <InlineUsageBars
-                            limits={inactiveUsage.rateLimits}
-                            isFetching={inactiveUsage.isFetching}
-                          />
+                        ) : limits ? (
+                          <InlineUsageBars limits={limits} isFetching={isFetching} />
                         ) : null}
                       </div>
                     </DropdownMenuItem>
@@ -288,6 +300,7 @@ export function CodexSwitcherMenu({
           openSettingsTarget({
             pane: 'accounts',
             repoId: null,
+            hostScope: accountOwner,
             sectionId: 'accounts-codex'
           })
           openSettingsPage()

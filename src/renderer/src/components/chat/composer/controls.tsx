@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { ArrowUp, MessagesSquare, Mic, Paperclip, Square } from 'lucide-react'
+import { ArrowUp, Loader2, MessagesSquare, Mic, Paperclip, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { keepFocusPressProps } from '@/lib/focus-keeping-press'
@@ -48,10 +48,12 @@ export function StopButton({ onStop }: { onStop: () => void }): React.JSX.Elemen
 
 export function SendButton({
   disabled,
+  pending = false,
   title,
   onSend
 }: {
   disabled: boolean
+  pending?: boolean
   title: string
   onSend: () => void
 }): React.JSX.Element {
@@ -62,9 +64,10 @@ export function SendButton({
       aria-label={translate('components.chat.composer.send', 'Send')}
       title={title}
       disabled={disabled}
+      aria-busy={pending || undefined}
       onClick={onSend}
     >
-      <ArrowUp />
+      {pending ? <Loader2 className="animate-spin" /> : <ArrowUp />}
     </Button>
   )
 }
