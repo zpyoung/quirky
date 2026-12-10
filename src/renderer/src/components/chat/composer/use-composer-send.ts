@@ -33,6 +33,7 @@ type ComposerSendInput = {
   workspace: ComposerProps['workspace']
   draftScopeKey: string
   queue: ComposerProps['queue']
+  submitFork: (value: string) => Promise<void> | null
   runPickerCommand: (command: PickerCommandName, argument: string | null) => void
   setTrigger: (value: null) => void
   setNotice: (notice: string | null) => void
@@ -50,6 +51,7 @@ export function useComposerSend({
   workspace,
   draftScopeKey,
   queue,
+  submitFork,
   runPickerCommand,
   setTrigger,
   setNotice,
@@ -95,10 +97,17 @@ export function useComposerSend({
   }
 
   const submit = async (kind: 'send' | 'steer') => {
-    if (disabled || quarantined || submitting.current) {
+    if (disabled || quarantined) {
       return
     }
     const value = editor.current?.getValue() ?? ''
+    const forkSubmit = submitFork(value)
+    if (forkSubmit) {
+      return forkSubmit
+    }
+    if (submitting.current) {
+      return
+    }
     const exact = value.trimEnd()
     const interactionCommand =
       exact === '/plan'

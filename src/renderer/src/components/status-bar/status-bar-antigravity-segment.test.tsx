@@ -106,15 +106,14 @@ describe('Antigravity status-bar segment', () => {
     expect(markup.indexOf('5h')).toBeLessThan(markup.indexOf('wk'))
   })
 
-  it('uses the short pool label in compact mode', async () => {
+  it('shows only the tightest pool percentage even with room for its name', async () => {
     const { ProviderSegment } = await import('./StatusBar')
     const markup = renderToStaticMarkup(
       <ProviderSegment p={groupedLimits()} compact={false} display="used" mode="compact" />
     )
 
-    expect(markup).toContain('4%')
-    expect(markup).toContain('Gemini wk')
-    expect(markup).not.toContain('Limit Remaining')
+    expect(markup).toContain('>4<span')
+    expect(markup).not.toContain('Gemini wk')
   })
 
   it('renders no pool label when the compact bar hides labels', async () => {
@@ -123,7 +122,7 @@ describe('Antigravity status-bar segment', () => {
       <ProviderSegment p={groupedLimits()} compact display="used" mode="compact" />
     )
 
-    expect(markup).toContain('4%')
+    expect(markup).toContain('>4<span')
     expect(markup).not.toContain('Gemini')
   })
 

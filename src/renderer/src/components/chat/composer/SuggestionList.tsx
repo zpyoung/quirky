@@ -114,7 +114,11 @@ export type Suggestion =
 
 /** Whether a click, Enter or Tab on the row does anything; notes and disabled peers are inert. */
 export function isPickable(item: Suggestion): boolean {
-  return item.source !== 'note' && !(item.source === 'peer' && item.disabledReason !== undefined)
+  return (
+    item.source !== 'note' &&
+    !(item.source === 'peer' && item.disabledReason !== undefined) &&
+    !(item.source === 'host' && item.command.disabledReason !== undefined)
+  )
 }
 
 /** The row Enter would pick: `active` when pickable, else the next pickable one, else `active`. */

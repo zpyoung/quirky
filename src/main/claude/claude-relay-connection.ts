@@ -13,7 +13,7 @@ import {
 } from './claude-agent-sdk-user-message-queue'
 import { createClaudeKeptRelayProtocol } from './claude-kept-relay-protocol'
 import type { ClaudeRelaySdkChild } from './claude-relay-sdk-child'
-import { ClaudeRelayTransport } from './claude-relay-transport'
+import { ProviderRelayTransport } from '../provider-relay/provider-relay-transport'
 import type {
   ClaudeChildExitVerdict,
   ClaudeStreamJsonConnection,
@@ -48,7 +48,7 @@ function isSignal(signal: string | null): signal is NodeJS.Signals {
 }
 
 function relayConnection(
-  relay: ClaudeRelayTransport,
+  relay: ProviderRelayTransport,
   api: Omit<ClaudeStreamJsonConnection, 'pid' | 'closed' | 'exitVerdict' | 'close' | 'relay'>,
   beforeClose?: () => void
 ): ClaudeStreamJsonConnection {
@@ -75,9 +75,9 @@ export async function openKeptClaudeRelayConnection(
   placement: StructuredProviderRelayPlacement,
   handlers: ClaudeStreamJsonConnectionHandlers
 ): Promise<ClaudeStreamJsonConnection> {
-  let relay: ClaudeRelayTransport
+  let relay: ProviderRelayTransport
   const protocol = createClaudeKeptRelayProtocol({ handlers, write: (line) => relay.write(line) })
-  relay = new ClaudeRelayTransport(placement, {
+  relay = new ProviderRelayTransport(placement, {
     data: (seq, line, replayed) => {
       const frame = parseRelayFrame(line)
       // The daemon delivers still-pending requests separately, even past the acknowledged cursor.
@@ -110,7 +110,7 @@ export async function openKeptClaudeRelayConnection(
 }
 
 export type ClaudeSdkRelayBinding = {
-  relay: ClaudeRelayTransport
+  relay: ProviderRelayTransport
   readExit(): ProviderRelayExit | undefined
 }
 
@@ -120,7 +120,7 @@ export function wireClaudeSdkRelay(
   handlers: ClaudeStreamJsonConnectionHandlers
 ): ClaudeSdkRelayBinding {
   let observedExit: ProviderRelayExit | undefined
-  const relay = new ClaudeRelayTransport(placement, {
+  const relay = new ProviderRelayTransport(placement, {
     data: child.data,
     fault: (error) => {
       handlers.onFault?.(error)
@@ -136,7 +136,7 @@ export function wireClaudeSdkRelay(
 }
 
 export function connectClaudeSdkRelay(input: {
-  relay: ClaudeRelayTransport
+  relay: ProviderRelayTransport
   readExit(): ProviderRelayExit | undefined
   child: ClaudeRelaySdkChild
   query: Query

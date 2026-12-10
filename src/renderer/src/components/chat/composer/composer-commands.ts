@@ -15,6 +15,8 @@ export type ComposerCommand = {
   argumentHint?: string
   /** A host command that fills this text into the composer instead of acting when picked. */
   insertText?: string
+  forkCommand?: true
+  disabledReason?: string
   /** The skill file this skill row stands for. */
   path?: string
   /** Where the row's skill comes from; present only on a unified catalog row. */
