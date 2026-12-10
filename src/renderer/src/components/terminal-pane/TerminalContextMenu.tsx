@@ -1,3 +1,4 @@
+import { cliChatResumeHostUpdateLabel } from '../tab-bar/cli-chat-resume-feedback'
 import { useMemo } from 'react'
 import {
   Clipboard,
@@ -67,6 +68,7 @@ type TerminalContextMenuProps = {
   /** True when this pane may switch between the terminal and native chat views.
    *  Structured sessions are excluded — they have no terminal underneath. */
   canResumeInChat: boolean
+  resumeInChatHostUpdateRequired?: boolean
   onResumeInChat: () => void
   onCopyAgentSessionContext: () => void
   quickCommandHosts: TerminalQuickCommandMenuHost[]
@@ -159,6 +161,7 @@ function TerminalContextMenuItems({
   isTerminalDockDocked,
   onToggleTerminalDock,
   canResumeInChat,
+  resumeInChatHostUpdateRequired,
   onResumeInChat,
   onCopyAgentSessionContext,
   quickCommandHosts,
@@ -253,12 +256,14 @@ function TerminalContextMenuItems({
       ) : null}
       <AgentSessionContextCopyMenuItem onSelect={onCopyAgentSessionContext} />
       {canResumeInChat ? (
-        <DropdownMenuItem onSelect={onResumeInChat}>
+        <DropdownMenuItem onSelect={onResumeInChat} disabled={resumeInChatHostUpdateRequired}>
           <MessageSquare />
-          {translate(
-            'components.tab.bar.SortableTabContextMenu.switchToChatView',
-            'Continue in Chat'
-          )}
+          {resumeInChatHostUpdateRequired
+            ? cliChatResumeHostUpdateLabel()
+            : translate(
+                'components.tab.bar.SortableTabContextMenu.switchToChatView',
+                'Continue in Chat'
+              )}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />

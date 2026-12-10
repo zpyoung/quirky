@@ -10,7 +10,8 @@ export type ProviderRelayCapabilities = {
 // Older v52 builds varied. An existing daemon's authenticated hello supplies its actual flags.
 const RELAY_CAPABILITIES: Readonly<Partial<Record<number, Readonly<ProviderRelayCapabilities>>>> = {
   52: { providerRelay: true },
-  53: { providerRelay: true, providerRelayKeep: true, providerRelayAcp: true }
+  53: { providerRelay: true, providerRelayKeep: true, providerRelayAcp: true },
+  54: { providerRelay: true, providerRelayKeep: true, providerRelayAcp: true }
 }
 
 export function providerRelayCapabilities(

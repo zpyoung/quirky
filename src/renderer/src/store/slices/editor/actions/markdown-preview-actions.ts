@@ -1,3 +1,5 @@
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/constants'
+import { resolveTabCreationTarget } from '../../tab-group-state'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { toast } from 'sonner'
@@ -48,46 +50,59 @@ export function createMarkdownPreviewActions(
   | 'pinFile'
 > {
   return {
-    openNewMarkdownInActiveWorkspace: async (groupId) => {
+    openNewMarkdownInActiveWorkspace: async (target) => {
       const state = get()
-      const worktreeId = state.activeWorktreeId
+      const { worktreeId, groupId } = resolveTabCreationTarget(state, target)
       if (!worktreeId) {
         return
       }
-      const worktree = state.getKnownWorktreeById(worktreeId)
-      if (!worktree) {
-        return
-      }
       try {
-        const operationProvenance = captureEditorFileOperationProvenance(
-          state,
-          worktreeId,
-          undefined,
-          false
-        )
-        const operationContext = getEditorFileOperationContext(
-          state,
-          { worktreeId, operationProvenance },
-          worktree.path
-        )
-        const fileInfo = await createUntitledMarkdownFileWithTemplateSelection(
-          worktree.path,
-          worktreeId,
-          operationContext.connectionId,
-          operationContext.target,
-          operationProvenance,
-          operationContext.expectedSshConnectionGeneration,
-          operationContext.expectedSshTargetId,
-          operationContext.expectedExecutionHostId,
-          () => assertEditorFileOperationCurrent(get(), worktreeId, operationProvenance)
-        )
+        const floating = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+        const directory = floating
+          ? await window.api.app.getFloatingMarkdownDirectory()
+          : state.getKnownWorktreeById(worktreeId)?.path
+        if (!directory) {
+          return
+        }
+        let fileInfo
+        if (floating) {
+          fileInfo = await createUntitledMarkdownFileWithTemplateSelection(
+            directory,
+            worktreeId,
+            undefined,
+            { kind: 'local' }
+          )
+        } else {
+          const operationProvenance = captureEditorFileOperationProvenance(
+            state,
+            worktreeId,
+            undefined,
+            false
+          )
+          const operationContext = getEditorFileOperationContext(
+            state,
+            { worktreeId, operationProvenance },
+            directory
+          )
+          fileInfo = await createUntitledMarkdownFileWithTemplateSelection(
+            directory,
+            worktreeId,
+            operationContext.connectionId,
+            operationContext.target,
+            operationProvenance,
+            operationContext.expectedSshConnectionGeneration,
+            operationContext.expectedSshTargetId,
+            operationContext.expectedExecutionHostId,
+            () => assertEditorFileOperationCurrent(get(), worktreeId, operationProvenance)
+          )
+        }
         if (!fileInfo) {
           return
         }
         get().openFile(fileInfo, {
           preview: false,
           targetGroupId: groupId,
-          focusEditor: true
+          ...(floating ? { suppressActiveRuntimeFallback: true } : { focusEditor: true })
         })
         get().recordFeatureInteraction('markdown-file-created')
       } catch (err) {

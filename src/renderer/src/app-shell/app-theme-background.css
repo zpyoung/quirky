@@ -1,0 +1,25 @@
+/* Retained hosts sit above opaque tab bodies; clip the shared image to eligible panes only. */
+:root[data-app-theme-background] [data-terminal-overlay-tab-id],
+:root[data-app-theme-background] [data-structured-agent-session-overlay-tab-id] [data-chat-view] {
+  background-color: var(--background);
+  background-image: var(--app-theme-background-image);
+  background-attachment: fixed;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+/* Keep the chat canvas token opaque for raised surfaces and veil the transcript only once. */
+:root[data-app-theme-background] [data-structured-agent-session-overlay-tab-id] [data-chat-view] {
+  --app-theme-background-chat-veil: color-mix(
+    in srgb,
+    var(--chat-canvas) calc(max(var(--app-theme-background-surface-opacity), 0.85) * 100%),
+    transparent
+  );
+  background-image:
+    linear-gradient(var(--app-theme-background-chat-veil) 0 0), var(--app-theme-background-image);
+}
+
+:root[data-app-theme-background] [data-terminal-overlay-tab-id] .xterm .xterm-viewport {
+  background-color: transparent;
+}

@@ -11,7 +11,7 @@ import {
 } from './daemon-endpoint-probe'
 import { parseDaemonPidFile, type ParsedDaemonPid } from './daemon-pid-file-parse'
 import { inspectDaemonProcessIdentity, isNoSuchProcessError } from './daemon-pid-identity'
-import { PROTOCOL_VERSION } from './types'
+import { activeDaemonEndpoint, daemonEndpointProtocol } from './daemon-endpoint-generation'
 
 const KILL_WAIT_MS = 3_000
 const KILL_POLL_MS = 100
@@ -58,20 +58,22 @@ export async function killStaleDaemon(
   runtimeDir: string,
   socketPath: string,
   tokenPath: string,
-  protocolVersion = PROTOCOL_VERSION,
+  generation = activeDaemonEndpoint(runtimeDir),
   testHooks?: StaleDaemonKillTestHooks
 ): Promise<StaleDaemonKillOutcome> {
   const probeEndpoint = testHooks?.probeEndpoint ?? probeSocketConnect
-  const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
+  const pidPath = getDaemonPidPath(runtimeDir, generation)
   let killedDaemon = false
   let liveOwnerSurvived = false
   // Why: identity is resolved once, and the record we may later remove is captured here so
   // cleanup can be fenced to this exact incarnation rather than to whatever occupies the path
   // by the time we get there.
   let recordedOwner: ParsedDaemonPid | null = null
+  let malformedRecord = false
   try {
     const parsedPid = parseDaemonPidFile(readFileSync(pidPath, 'utf8'))
     recordedOwner = parsedPid
+    malformedRecord = parsedPid === null
     const identity = parsedPid
       ? await inspectDaemonProcessIdentity(
           parsedPid.pid,
@@ -80,6 +82,11 @@ export async function killStaleDaemon(
           parsedPid.startedAtMs
         )
       : 'mismatch'
+    if (generation !== daemonEndpointProtocol(generation) && identity !== 'mismatch') {
+      // A reinstall or rollback is not permission to signal an incumbent whose PTYs
+      // or relay leases could still be live, even if its socket stopped answering.
+      return { killed: false, liveOwnerSurvived: true }
+    }
     if (
       parsedPid &&
       identity === 'unknown' &&
@@ -178,23 +185,15 @@ export async function killStaleDaemon(
   // replacement's freshly published ownership.
   if (recordedOwner) {
     unlinkOwnedDaemonPidFile(pidPath, recordedOwner.pid, recordedOwner.launchNonce)
-  } else {
-    // Why: a record we cannot parse names no owner to fence against, but leaving it in place
-    // fails the next daemon's exclusive publish with EEXIST — no daemon at all. Reclaim it
-    // under the same rename claim, and only while it is still unparseable, so a valid record
-    // published in the meantime is left alone.
-    unlinkDaemonPidFileWhen(pidPath, (content) => parseDaemonPidFile(content) === null)
   }
 
-  // Why this only reads: removing an endpoint on another daemon's behalf is the whole defect
-  // class this design retires. A replacement takes the name itself, by replacing an entry it
-  // has proven dead in one rename. So the only question left here is whether something is
-  // still answering — and only a positive answer withholds the fork.
-  // An unclassifiable entry is no longer a reason to refuse: the publisher probes again and
-  // will not overwrite anything it cannot prove dead, which makes this judgement a hint
-  // rather than a correctness dependency.
-  if ((await probeEndpoint(socketPath)) === 'connected') {
+  const endpointOutcome = await probeEndpoint(socketPath)
+  if (endpointOutcome === 'connected' || (malformedRecord && endpointOutcome === 'unknown')) {
     return { killed: killedDaemon, liveOwnerSurvived: true }
+  }
+  if (malformedRecord && endpointIsProvenDead(endpointOutcome)) {
+    // A publishing daemon's pid file can be briefly empty; reclaim only after proving its endpoint dead.
+    unlinkDaemonPidFileWhen(pidPath, (content) => parseDaemonPidFile(content) === null)
   }
   return { killed: killedDaemon, liveOwnerSurvived }
 }

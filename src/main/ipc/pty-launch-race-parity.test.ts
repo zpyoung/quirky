@@ -14,7 +14,7 @@ import { getHiddenRendererPtyIds, isHiddenRendererPty } from './pty-hidden-deliv
 import { ptySizes } from './pty/delivery/visibility-state'
 import { clearProviderPtyState } from './pty/provider/state-cleanup'
 import * as paneSpawnReservations from './pty/pane/spawn-reservation'
-import { WORKTREE_TERMINALS_SLEEPING_ERROR } from '../runtime/worktree-terminals-sleeping-error'
+import { WORKTREE_TERMINALS_SLEEPING_ERROR } from '../../shared/worktree-terminals-sleeping-error'
 import { RestoredPaneStarter } from '../runtime/terminal/recovery/restored-pane-start'
 import {
   LAUNCH_RACE_LANES,

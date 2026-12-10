@@ -22,6 +22,8 @@ import {
   resolveDirectWorkItemAgent
 } from '@/lib/launch-work-item-direct-agent-routing'
 import type { AgentLaunchOptionSelection } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import { resolveSourceControlWorkspaceTerminalArgs } from '@/lib/source-control-terminal-launch'
+import { getRepoExecutionHostId, parseExecutionHostId } from '../../../shared/execution-host'
 
 export type DirectWorkItemAgentLaunchPreparation = {
   launchConnectionId: string | null
@@ -85,6 +87,7 @@ export async function prepareDirectWorkItemAgentLaunch(args: {
   repoId: string
   agentOverride?: TuiAgent
   agentArgs?: string | null
+  /** Present for a Source Control recipe, including an empty selection that follows Agents defaults. */
   launchOptions?: AgentLaunchOptionSelection | null
   repoConnectionId: string | null
   repoHost: RepoHostFields & { path: string }
@@ -133,10 +136,21 @@ export async function prepareDirectWorkItemAgentLaunch(args: {
         // Non-critical: activation still has the explicit startup below.
       })
   }
+  const repoHost = parseExecutionHostId(getRepoExecutionHostId(args.repoHost))
+  const terminalArgs =
+    effectiveAgent && args.launchOptions
+      ? await resolveSourceControlWorkspaceTerminalArgs({
+          state: args.latestStore,
+          worktreeId: args.worktreeId,
+          executionEnvironmentId: repoHost?.kind === 'runtime' ? repoHost.environmentId : undefined,
+          agent: effectiveAgent,
+          agentArgs: args.agentArgs,
+          launchOptions: args.launchOptions
+        })
+      : args.agentArgs
   const { startupPlan, draftLaunchedNatively, startupPlanFailed } = buildDirectWorkItemStartup({
     agent: effectiveAgent,
-    agentArgs: args.agentArgs,
-    launchOptions: args.launchOptions,
+    agentArgs: terminalArgs,
     draftContent: args.draftContent,
     promptDelivery: args.promptDelivery,
     settings: args.settings,

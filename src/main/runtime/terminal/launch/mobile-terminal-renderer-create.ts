@@ -173,11 +173,12 @@ export abstract class QuirkyRuntimeWithRunCreateMobileSessionTerminal extends Qu
         }
       )
     }
-    if (win.webContents.isDestroyed?.()) {
+    const sender = win.webContents
+    if (sender.isDestroyed?.()) {
       throw new Error('runtime_unavailable')
     }
     const releasePublicationThrottle = pairedCreate
-      ? rendererPublicationThrottle.acquire(win.webContents)
+      ? rendererPublicationThrottle.acquire(sender)
       : () => {}
     try {
       const requestId = randomUUID()
@@ -199,7 +200,7 @@ export abstract class QuirkyRuntimeWithRunCreateMobileSessionTerminal extends Qu
           event: IpcMainEvent,
           r: { requestId: string; tabId?: string; title?: string; error?: string }
         ): void => {
-          if (event.sender !== win.webContents || r.requestId !== requestId) {
+          if (event.sender !== sender || r.requestId !== requestId) {
             return
           }
           clearTimeout(timer)
@@ -213,7 +214,7 @@ export abstract class QuirkyRuntimeWithRunCreateMobileSessionTerminal extends Qu
         }
         opts.signal?.addEventListener('abort', onAbort, { once: true })
         getRuntimeDesktopSurface().onIpc('terminal:tabCreateReply', handler)
-        win.webContents.send('terminal:requestTabCreate', {
+        sender.send('terminal:requestTabCreate', {
           requestId,
           worktreeId,
           afterTabId: afterDesktopTabId,

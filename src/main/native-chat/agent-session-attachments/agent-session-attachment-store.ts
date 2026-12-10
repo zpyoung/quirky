@@ -12,11 +12,17 @@ import { appendFile, lstat, mkdir, open, rm, writeFile } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
 import { extname, join } from 'node:path'
 import {
+  AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   sanitizeAgentSessionAttachmentName,
   type AgentSessionAttachmentUploadCommitResult
 } from '../../../shared/agent-session-attachments'
 import type { RuntimeFilePreviewResult } from '../../../shared/runtime-types'
-import { readAuthorizedDocPreviewFile } from '../../../shared/doc-preview-file-access'
+import {
+  readAuthorizedDocPreviewFile,
+  readAuthorizedDocPreviewFileChunk,
+  type DocPreviewFileChunk
+} from '../../../shared/doc-preview-file-access'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/windows-retry-file-operations'
 import { IMAGE_FILE_MIME_TYPES } from '../../../shared/image-file-extensions'
 import {
@@ -165,9 +171,9 @@ export class AgentSessionAttachmentStore {
     const uploadDir = join(this.rootDir, randomUUID())
     const finalPath = join(uploadDir, sanitizeAgentSessionAttachmentName(name))
     try {
-      await mkdir(uploadDir, { recursive: true })
+      await mkdir(uploadDir, { recursive: true, mode: 0o700 })
       const partPath = join(uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
-      await writeFile(partPath, bytes, { flag: 'wx' })
+      await writeFile(partPath, bytes, { flag: 'wx', mode: 0o600 })
       await renameFileWithWindowsRetryAsync(partPath, finalPath)
     } catch (error) {
       await removeQuietly(uploadDir)
@@ -283,6 +289,28 @@ export class AgentSessionAttachmentStore {
       { content: read.content, isBinary: true, isImage: true, mimeType: read.mimeType },
       maxContentBytes
     )
+  }
+
+  async readChunk(filePath: string, offset: number): Promise<DocPreviewFileChunk> {
+    if (!parseAgentSessionAttachmentStorePath(this.rootDir, filePath)) {
+      throw new Error(NOT_FOUND)
+    }
+    try {
+      return await readAuthorizedDocPreviewFileChunk(
+        {
+          boundaryPath: this.rootDir,
+          entryPath: filePath,
+          implicitRootPath: null,
+          authorizedRootPaths: [],
+          targetPath: filePath
+        },
+        offset,
+        AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
+        AGENT_SESSION_ATTACHMENT_MAX_BYTES
+      )
+    } catch (error) {
+      throw new Error(isTooLarge(error) ? PREVIEW_TOO_LARGE : NOT_FOUND)
+    }
   }
 
   clearInFlightForTests(): void {

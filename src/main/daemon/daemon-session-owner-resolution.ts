@@ -43,7 +43,7 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
   }
 
   // Why no epoch bump on its own: a proven-gone provider lists nothing, so in-flight inventories stay valid.
-  private forgetProvider(provider: T): void {
+  forgetProvider(provider: T): void {
     const index = this.providers.indexOf(provider)
     if (index !== -1) {
       this.providers.splice(index, 1)

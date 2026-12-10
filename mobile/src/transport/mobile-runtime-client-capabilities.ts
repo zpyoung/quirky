@@ -37,6 +37,7 @@ import { remoteRuntimeClientCapabilities } from '../../../src/shared/remote-runt
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
 import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../src/shared/agent-session-mention-item'
 import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../../src/shared/native-chat-review'
+import { KIMI_COPILOT_CHAT_CAPABILITY } from '../../../src/shared/structured-agent-session-surface-capabilities'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -48,6 +49,7 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   // Pi's confirm/select/input/editor dialogs arrive as the approval and question cards drawn here.
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
+  KIMI_COPILOT_CHAT_CAPABILITY,
   // The model picker reads an options report with no model (OMP, or a chat at rest) as unknown.
   AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY,
   SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,

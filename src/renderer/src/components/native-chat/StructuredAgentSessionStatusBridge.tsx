@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { isFloatingWorkspaceId } from '../../../../shared/floating-workspace-worktree'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session-resume'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session-wire'
 import {
@@ -360,17 +361,15 @@ function StructuredAgentSessionOwnedStatusProjection({
   useEffect(() => {
     projectPromptCacheTimer(structuredAgentSessionPaneKey(tab.id, tab.entityId), summary)
   }, [summary, tab.id, tab.entityId])
-  const launchDirectory = summary?.launchDirectory
+  const launchDirectory =
+    target.kind === 'local' || !isFloatingWorkspaceId(tab.worktreeId)
+      ? summary?.launchDirectory
+      : undefined
   useEffect(() => {
-    // Why local only: a remote host's path is in its syntax, and floating chats only run locally.
     useAppStore
       .getState()
-      .setStructuredSessionLaunchDirectory(
-        tab.id,
-        tab.entityId,
-        target.kind === 'local' ? launchDirectory : undefined
-      )
-  }, [launchDirectory, target.kind, tab.id, tab.entityId])
+      .setStructuredSessionLaunchDirectory(tab.id, tab.entityId, launchDirectory)
+  }, [launchDirectory, tab.id, tab.entityId])
   useEffect(
     () => () => useAppStore.getState().clearStructuredSessionLaunchDirectory(tab.id, tab.entityId),
     [tab.entityId, tab.id]

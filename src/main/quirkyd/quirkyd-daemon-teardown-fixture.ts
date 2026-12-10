@@ -22,6 +22,7 @@ import {
 import { removeTree } from '../../shared/windows-transient-lock-removal'
 import { parseLinuxStartTicks } from '../agent-hooks/managed-hook-owner-identity'
 import { DaemonEndpointOwnershipError } from '../daemon/daemon-endpoint-adoption'
+import { daemonEndpointProtocol } from '../daemon/daemon-endpoint-generation'
 import { parseLinuxProcessState } from '../daemon/daemon-incarnation-evidence'
 import { readDaemonPidRecord } from '../daemon/daemon-endpoint-incarnation'
 import { readLinuxStat } from '../daemon/daemon-process-inspection'
@@ -183,11 +184,11 @@ function collectDaemonDescendants(
   })
 }
 
-function readProfileDaemons(daemonDir: string): { pid: number; protocolVersion: number }[] {
+function readProfileDaemons(daemonDir: string): { pid: number; generation: number }[] {
   return (existsSync(daemonDir) ? readdirSync(daemonDir) : []).flatMap((name) => {
     const match = /^daemon-v(\d+)\.pid$/u.exec(name)
     const pid = match ? readDaemonPidRecord(join(daemonDir, name))?.pid : undefined
-    return pid && match ? [{ pid, protocolVersion: Number(match[1]) }] : []
+    return pid && match ? [{ pid, generation: Number(match[1]) }] : []
   })
 }
 
@@ -254,9 +255,11 @@ export async function killProfileDaemons(userData: string): Promise<void> {
   const results = await Promise.allSettled([
     // Already past its pid record, so only its exit is left to prove.
     waitForProcessExit(retiring),
-    ...daemons.map(async ({ pid, protocolVersion }) => {
+    ...daemons.map(async ({ pid, generation }) => {
       try {
-        await cleanupDaemonForProtocol(daemonDir, protocolVersion, pid)
+        await cleanupDaemonForProtocol(daemonDir, daemonEndpointProtocol(generation), pid, {
+          endpointGeneration: generation
+        })
       } catch (error) {
         // Natural retirement can close authentication; only OS exit proof can finish teardown.
         if (

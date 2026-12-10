@@ -63,6 +63,7 @@ export type AcpStructuredLaunch = {
   /** Keys the child must not inherit from this process's own environment. */
   envToDelete: string[]
   fullAccess: boolean
+  version?: string
   /** The provider session to load; null starts a new one. */
   resume: {
     sessionId: string
@@ -308,6 +309,7 @@ export function acpStructuredLaunchPart(
           ...(readOnlyPeer ? { readOnlyPeer } : {})
         }),
         fullAccess,
+        ...(launchVersion.version ? { version: launchVersion.version } : {}),
         resume: head
           ? {
               sessionId: head.handle.nativeId,

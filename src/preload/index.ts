@@ -36,6 +36,7 @@ import { glApiBridge } from './api/gl-bridge'
 import { linearApi } from './api/linear-bridge'
 import { jiraApi } from './api/jira-bridge'
 import { settingsApi } from './api/settings-bridge'
+import { appThemeBackgroundApi } from './api/app-theme-background-bridge'
 import { agentAwakeApi } from './api/agent-awake-bridge'
 import { localhostWorktreeLabelsApi } from './api/localhost-worktree-labels-bridge'
 import { keybindingsApi } from './api/keybindings-bridge'
@@ -128,6 +129,7 @@ const api = {
   linear: linearApi,
   jira: jiraApi,
   settings: settingsApi,
+  appThemeBackground: appThemeBackgroundApi,
   agentAwake: agentAwakeApi,
   localhostWorktreeLabels: localhostWorktreeLabelsApi,
   keybindings: keybindingsApi,

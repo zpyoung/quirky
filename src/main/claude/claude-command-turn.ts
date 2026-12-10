@@ -7,6 +7,11 @@ import type {
   AgentJournalItemBody,
   AgentJournalItemIdentity
 } from '../../shared/agent-session-journal-types'
+import {
+  agentSessionCompactionStatus,
+  type AgentSessionCompactionTokens
+} from '../../shared/agent-session-compaction'
+import { readClaudeCompactionTokens } from './claude-compaction-notices'
 import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
 import { providerDiagnostic, type ProviderDiagnostic } from '../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
@@ -26,6 +31,7 @@ export type ClaudeCommandTurn = {
   /** The command input's uuid, which the result answering it names. */
   sentUuid: string
   compacted: boolean
+  compaction: AgentSessionCompactionTokens | undefined
   /** Quirky asked Claude to stop the command. */
   interruptRequested: boolean
   /** Claude reported the compaction failed, with its words for a person when it gave any. */
@@ -50,6 +56,7 @@ export function claudeCommandCurrentTurn(start: ClaudeCommandStart): ClaudeCurre
       resultIdentity: start.resultIdentity,
       sentUuid: start.sentUuid,
       compacted: false,
+      compaction: undefined,
       interruptRequested: false,
       failed: null
     }
@@ -65,10 +72,11 @@ export function observeClaudeCommandFrame(
   if (!command) {
     return false
   }
-  if (message.type === 'system') {
+  if (message.type === 'system' && isRootClaudeFrame(message)) {
     // Only the boundary says the history was replaced; `compact_result: 'success'` precedes it.
     if (message.subtype === 'compact_boundary') {
       command.compacted = true
+      command.compaction = readClaudeCompactionTokens(message)
     } else if (message.compact_result === 'failed') {
       const words = claudeText(message.compact_error)
       const detail = words === null ? undefined : providerDiagnostic(words, 'person')
@@ -111,7 +119,7 @@ export function claudeCommandEnd(
       : {})
   }
   if (verdict.outcome === 'success') {
-    return { end, row: { kind: 'status', text: 'Context compacted', presentation: 'compaction' } }
+    return { end, row: agentSessionCompactionStatus(command.compaction) }
   }
   // An error result already draws its own row through the provider fallback.
   return verdict.failure && !shown

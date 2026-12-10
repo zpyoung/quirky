@@ -293,7 +293,6 @@ export function AppWorkspaceShell(props: {
                 {layout.workspaceChromeActive ? <WorkstreamBreadcrumb /> : null}
                 <TerminalSurface layout={layout} />
                 {layout.activeView === 'terminal' ? <PageSurface layout={layout} rail /> : null}
-                {floatingToggle}
               </div>
             }
             page={<PageSurface layout={layout} rail />}
@@ -369,7 +368,6 @@ export function AppWorkspaceShell(props: {
                       <PageSurface layout={layout} rail={false} />
                     </div>
                     {statusBarVisible ? null : <AvatarFloatingButton />}
-                    {floatingToggle}
                   </div>
                 </div>
               </div>
@@ -395,6 +393,8 @@ export function AppWorkspaceShell(props: {
             ) : null}
           </>
         )}
+        {/* Outside the page column so the trigger stacks above either right sidebar. */}
+        {floatingToggle}
       </div>
     </RecoverableRenderErrorBoundary>
   )

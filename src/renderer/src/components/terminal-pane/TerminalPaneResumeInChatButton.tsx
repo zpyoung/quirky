@@ -6,6 +6,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { resolveCliChatResumeSource } from '../tab-bar/cli-chat-resume-source'
 import { runCliChatResume, useCliChatResumePending } from '../tab-bar/cli-chat-resume-run'
+import { cliChatResumeHostUpdateLabel } from '../tab-bar/cli-chat-resume-feedback'
 
 export function TerminalPaneResumeInChatButton({
   tabId,
@@ -25,10 +26,9 @@ export function TerminalPaneResumeInChatButton({
     )
   )
   const pending = useCliChatResumePending(source)
-  const label = translate(
-    'components.tab.bar.SortableTabContextMenu.switchToChatView',
-    'Continue in Chat'
-  )
+  const label = source?.hostUpdateRequired
+    ? cliChatResumeHostUpdateLabel()
+    : translate('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in Chat')
 
   return (
     <Tooltip>
@@ -40,7 +40,7 @@ export function TerminalPaneResumeInChatButton({
           // Same class as split so it shares the hover/active reveal.
           className="pane-title-split-trigger"
           aria-label={label}
-          disabled={!source || pending}
+          disabled={!source || pending || source.hostUpdateRequired}
           aria-busy={pending || undefined}
           onClick={(event) => {
             event.stopPropagation()

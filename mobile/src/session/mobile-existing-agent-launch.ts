@@ -102,6 +102,7 @@ export async function launchAgentInExistingWorkspace(args: {
   placement?: AgentLaunchPlacement
   surface?: AgentLaunchSurface
   sessionOptions?: Readonly<Record<string, string>>
+  agentArgs?: string | null
   /** Names the operation outright, so a retry of one submission replays the host's recorded answer. */
   operationId?: string
   // Injected in tests; each call is one new operation, so a later tap never replays this one.
@@ -119,6 +120,7 @@ export async function launchAgentInExistingWorkspace(args: {
     ...(args.placement ? { placement: args.placement } : {}),
     ...(args.surface ? { surface: args.surface } : {}),
     ...(args.sessionOptions ? { sessionOptions: args.sessionOptions } : {}),
+    ...(args.agentArgs !== undefined ? { agentArgs: args.agentArgs } : {}),
     ...(args.reservation
       ? {
           paneKey: makePaneKey(args.reservation.pane.tabId, args.reservation.pane.leafId),

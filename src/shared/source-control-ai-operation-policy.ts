@@ -135,13 +135,13 @@ export function resolveActionRecipeForTextOperation(
       : globalRecipe.agentId !== undefined
         ? { agentId: globalRecipe.agentId }
         : {}),
-    ...(repoRecipe?.launchOptions === null
-      ? {}
-      : repoRecipe?.launchOptions
-        ? { launchOptions: repoRecipe.launchOptions }
-        : globalRecipe.launchOptions
-          ? { launchOptions: globalRecipe.launchOptions }
-          : {}),
+    ...(repoRecipe?.launchOptions
+      ? { launchOptions: repoRecipe.launchOptions }
+      : repoRecipe?.launchOptions !== null &&
+          (repoRecipe?.agentId === undefined || repoRecipe.agentId === globalRecipe.agentId) &&
+          globalRecipe.launchOptions
+        ? { launchOptions: globalRecipe.launchOptions }
+        : {}),
     ...(repoAgentArgs !== undefined
       ? { agentArgs: repoAgentArgs }
       : globalRecipe.agentArgs !== undefined
@@ -221,7 +221,12 @@ export function resolveSourceControlActionRecipe(input: {
         : {}),
     ...(repoRecipe.launchOptions ? { launchOptions: repoRecipe.launchOptions } : {})
   }
-  if (repoRecipe.launchOptions === null) {
+  if (
+    repoRecipe.launchOptions === null ||
+    (!repoRecipe.launchOptions &&
+      repoRecipe.agentId !== undefined &&
+      repoRecipe.agentId !== globalRecipe.agentId)
+  ) {
     delete resolved.launchOptions
   }
   return resolved

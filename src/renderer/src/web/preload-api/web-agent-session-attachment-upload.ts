@@ -45,7 +45,19 @@ async function callPinned<TResult>(
 }
 
 /** The browser client's paste into a structured chat: the same store the desktop client uses. */
-export async function saveClipboardImageAsWebAgentSessionAttachment(
+export function saveClipboardImageAsWebAgentSessionAttachment(
+  contentBase64: string,
+  target: AgentSessionAttachmentUploadTarget
+): Promise<string> {
+  return saveWebAgentSessionAttachment(
+    agentSessionPastedImageName(Date.now(), createBrowserUuid()),
+    contentBase64,
+    target
+  )
+}
+
+export async function saveWebAgentSessionAttachment(
+  name: string,
   contentBase64: string,
   target: AgentSessionAttachmentUploadTarget
 ): Promise<string> {
@@ -54,7 +66,7 @@ export async function saveClipboardImageAsWebAgentSessionAttachment(
     'agentSessionAttachment.uploadStart',
     {
       sessionId: target.sessionId,
-      name: agentSessionPastedImageName(Date.now(), createBrowserUuid()),
+      name,
       byteLength: base64DecodedByteLength(contentBase64)
     }
   )

@@ -193,12 +193,17 @@ describe('describeOverriddenOptionIds', () => {
 })
 
 describe('agentLaunchOverridesToSessionOptionValues', () => {
-  it('requires an explicit nonblank model', () => {
+  it('requires a model for model-specific options but not permission mode', () => {
     expect(agentLaunchOverridesToSessionOptionValues(undefined)).toBeUndefined()
     expect(agentLaunchOverridesToSessionOptionValues({})).toBeUndefined()
     expect(
       agentLaunchOverridesToSessionOptionValues({ optionValues: { effort: 'high' } })
     ).toBeUndefined()
+    expect(
+      agentLaunchOverridesToSessionOptionValues({
+        optionValues: { permissionMode: 'ask', effort: 'high' }
+      })
+    ).toEqual({ permissionMode: 'ask' })
   })
 
   it('merges valid option values under the authoritative model', () => {

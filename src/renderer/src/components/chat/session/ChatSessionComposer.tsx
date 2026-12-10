@@ -65,6 +65,10 @@ import { useAgentMentionDirectory } from './use-agent-mention-directory'
 import { useComposerHarnessSwitch } from '../composer/use-composer-harness-switch'
 import { SwitchErrorRow } from '../turn/SwitchErrorRow'
 import { SwitchConfirmDialog } from './SwitchConfirmDialog'
+import {
+  CHAT_MESSAGE_TOO_LARGE,
+  structuredChatPromptFits
+} from '../../../../../shared/rpc-contract/structured-agent-session-message-params'
 import type { ChatForkActions } from './use-chat-fork'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
@@ -416,6 +420,15 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       const message = quoted ? withNativeChatReply(text, quoted) : text
       const prefix = avatar?.takeMessagePrefix() ?? null
       const outgoing = prefix === null ? message : `${prefix}\n${message}`
+      if (
+        !structuredChatPromptFits([
+          ...(outgoing.trim() ? [{ type: 'text', text: outgoing.trimEnd() }] : []),
+          ...attachments.map(({ path }) => ({ type: 'image-ref', path }))
+        ])
+      ) {
+        onError(CHAT_MESSAGE_TOO_LARGE)
+        return false
+      }
       const result = sendThroughLaunch(outgoing, attachments.length > 0, () =>
         steer || skills.length > 0
           ? controller.send(outgoing, attachments, {

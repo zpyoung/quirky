@@ -12,6 +12,8 @@ export type HeadlessAutomationDispatchLaunch = {
   workspaceId: string
   workspaceDisplayName?: string | null
   terminalSessionId: string | null
+  chatSessionId?: string
+  chatMessageId?: string
   terminalPaneKey?: string | null
   terminalPtyId?: string | null
   launchSettings?: AutomationRunLaunchSettings | null

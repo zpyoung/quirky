@@ -11,10 +11,17 @@ import {
 const events: string[] = []
 const breadcrumbData = new Map<string, unknown>()
 let profilePath = ''
+let stopStallTrace: (() => void) | undefined
 vi.mock('../persistence', () => ({ getCanonicalUserDataPath: () => profilePath }))
 
 vi.mock('electron', () => ({
-  app: { isPackaged: true, getPath: () => '/tmp/quirky-test' }
+  app: {
+    isPackaged: true,
+    getPath: () => '/tmp/quirky-test',
+    once: (_event: string, callback: () => void) => {
+      stopStallTrace = callback
+    }
+  }
 }))
 vi.mock('../observability', () => ({
   initObservability: () => {
@@ -102,6 +109,7 @@ describe('main thread hang breadcrumb', () => {
       })
       expect(existsSync(`${markerPath}.previous`)).toBe(false)
     } finally {
+      stopStallTrace?.()
       setActiveSink(null)
       rmSync(profilePath, { recursive: true, force: true })
     }

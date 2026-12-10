@@ -10,37 +10,11 @@ type RankedAgent = {
 const NO_MATCH = Number.POSITIVE_INFINITY
 export const AGENT_PICKER_QUERY_MAX_BYTES = 2 * 1024
 
-function isAgentPickerQueryTooLarge(
+export function isAgentPickerQueryTooLarge(
   query: string,
   maxBytes = AGENT_PICKER_QUERY_MAX_BYTES
 ): boolean {
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
-}
-
-export function getAgentPickerCommandValue({
-  blankValue,
-  blankMatchesQuery,
-  currentValue,
-  filteredAgents,
-  rawQuery
-}: {
-  blankValue: string
-  blankMatchesQuery: boolean
-  currentValue: AgentCatalogEntry['id'] | null
-  filteredAgents: readonly AgentCatalogEntry[]
-  rawQuery: string
-}): string {
-  const query = getAgentPickerSearchQuery(rawQuery)
-  if (query === null) {
-    return ''
-  }
-  if (!query) {
-    return currentValue ?? blankValue
-  }
-  if (blankMatchesQuery) {
-    return blankValue
-  }
-  return filteredAgents[0]?.id ?? ''
 }
 
 export function searchAgentPickerEntries(

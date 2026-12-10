@@ -137,3 +137,10 @@ export type AgentSessionAttachmentClipboardTarget = Omit<
 export function agentSessionPastedImageName(now: number, unique: string): string {
   return `quirky-paste-${now}-${unique}.png`
 }
+
+export type AgentSessionAttachmentProgress = {
+  transferId: string
+  sourcePath: string
+  sent: number
+  total: number
+}

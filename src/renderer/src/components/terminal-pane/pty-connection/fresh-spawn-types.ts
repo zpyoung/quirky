@@ -3,6 +3,7 @@ import type {
   ResumableTuiAgent,
   SleepingAgentSessionRecord
 } from '../../../../../shared/agent-session-resume'
+import type { RestoreSpawnIntent } from '../../../../../shared/host-spawn-admission'
 import type { buildAgentResumeStartupPlan } from '@/lib/tui-agent-startup'
 
 export type PendingStartupCommand = {
@@ -12,6 +13,7 @@ export type PendingStartupCommand = {
 
 export type FreshSpawnOptions = {
   forceBlankRestoredViewport?: boolean
+  resumeSpawnIntent?: RestoreSpawnIntent
 }
 
 export type ColdRestoreAgentResumeStartup = PendingStartupCommand & {

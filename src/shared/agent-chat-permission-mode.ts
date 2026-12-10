@@ -40,6 +40,8 @@ export type AgentChatPermissionModeSupport = {
   modes: readonly AgentChatPermissionMode[]
   /** `auto` runs only on a model the agent's listing says supports it. */
   autoNeedsModelSupport?: true
+  /** Full access must be picked in this chat on the host desktop, never inherited. */
+  localExplicitFullAccess?: true
 }
 
 const CLAUDE_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
@@ -61,6 +63,11 @@ const ANTIGRAVITY_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
   modes: ['ask', 'accept-edits', 'full-access']
 }
 
+const KIMI_AND_COPILOT_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
+  modes: ['ask', 'auto', 'full-access'],
+  localExplicitFullAccess: true
+}
+
 const AGENT_CHAT_PERMISSION_MODES_BY_AGENT = new Map<string, AgentChatPermissionModeSupport>([
   ['claude', CLAUDE_CHAT_PERMISSION_MODES],
   ['codex', CODEX_CHAT_PERMISSION_MODES],
@@ -68,6 +75,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT = new Map<string, AgentChatPermission
   ['opencode', ACP_CHAT_PERMISSION_MODES],
   ['opencode2', ACP_CHAT_PERMISSION_MODES],
   ['omp', ACP_CHAT_PERMISSION_MODES],
+  ['kimi', KIMI_AND_COPILOT_CHAT_PERMISSION_MODES],
+  ['copilot', KIMI_AND_COPILOT_CHAT_PERMISSION_MODES],
   ['antigravity', ANTIGRAVITY_CHAT_PERMISSION_MODES]
 ])
 
@@ -127,9 +136,13 @@ export function closestPermissionModeWithin(
   mode: AgentChatPermissionMode,
   targetAgent: string,
   support: AgentChatPermissionModeSupport | null = agentChatPermissionModes(targetAgent),
-  autoSupported = true
+  autoSupported = true,
+  canInheritFullAccess = true
 ): AgentChatPermissionMode {
-  if (!support) {
+  if (
+    !support ||
+    (support.localExplicitFullAccess && !canInheritFullAccess && mode === 'full-access')
+  ) {
     return 'ask'
   }
   const ceiling = AGENT_CHAT_PERMISSION_MODES.indexOf(mode)
@@ -160,7 +173,11 @@ export function newChatPermissionMode(
   setting: unknown
 ): AgentChatPermissionMode | null {
   const support = agentChatPermissionModes(agent)
-  return support ? savedChatPermissionMode(support, setting) : null
+  if (!support) {
+    return null
+  }
+  const mode = savedChatPermissionMode(support, setting)
+  return support.localExplicitFullAccess && mode === 'full-access' ? 'ask' : mode
 }
 
 /** A scoped agent choice takes precedence over the shared new-chat default. */

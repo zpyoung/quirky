@@ -4,6 +4,7 @@ import { tuiAgentToAgentKind } from '../../shared/agent-kind'
 import { getDefaultSettings } from '../../shared/constants'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { AgentLaunchRuntime } from '../../shared/agent-launch-runtime'
+import { tokenizeStartupCommand } from '../../shared/tui-agent-startup-shell'
 
 const mocks = vi.hoisted(() => ({
   detectInstalledAgentsWithShellPathHydration: vi.fn()
@@ -201,6 +202,29 @@ describe('buildWorktreeStartupForAgent blank prompt', () => {
 })
 
 describe('buildWorktreeStartupForDraft agent detection', () => {
+  it('carries the selected model and effort into a linked draft launch', async () => {
+    const result = await buildWorktreeStartupForDraft({
+      repo: makeRepo({}),
+      settings,
+      draft: 'review this issue',
+      requestedAgent: 'claude',
+      launchOverrides: { model: 'sonnet', optionValues: { effort: 'low' } },
+      getLaunchRuntime: () => LINUX
+    })
+    const command = tokenizeStartupCommand(result?.startup.command ?? '', 'posix')
+    expect(command.ok).toBe(true)
+    if (command.ok) {
+      const index = command.tokens.indexOf('--model')
+      expect(command.tokens.slice(index, index + 4)).toEqual([
+        '--model',
+        'sonnet',
+        '--effort',
+        'low'
+      ])
+      expect(command.tokens.slice(-2)).toEqual(['--prefill', 'review this issue'])
+    }
+  })
+
   it('never probes this client for an SSH host named only by executionHostId', async () => {
     mocks.detectInstalledAgentsWithShellPathHydration.mockResolvedValue(['claude'])
 

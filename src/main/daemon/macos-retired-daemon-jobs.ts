@@ -1,6 +1,7 @@
 import { runProcess } from '@quirky/process-host'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { PROTOCOL_VERSION } from './daemon-protocol-version'
+import { daemonEndpointProtocol } from './daemon-endpoint-generation'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
 
 export type RetiredMacDaemonJob = {
@@ -46,7 +47,11 @@ export async function listMacDaemonJobVersions(userDataPath: string): Promise<nu
     }
     const suffix = label.slice(prefix.length)
     const version = Number(suffix)
-    if (/^[1-9]\d*$/.test(suffix) && Number.isSafeInteger(version) && version <= PROTOCOL_VERSION) {
+    if (
+      /^[1-9]\d*$/.test(suffix) &&
+      Number.isSafeInteger(version) &&
+      daemonEndpointProtocol(version) <= PROTOCOL_VERSION
+    ) {
       versions.add(version)
     }
   }
@@ -65,7 +70,7 @@ export async function readMacDaemonRecoveryJob(
   if (
     !Number.isSafeInteger(protocolVersion) ||
     protocolVersion < 1 ||
-    protocolVersion > PROTOCOL_VERSION
+    daemonEndpointProtocol(protocolVersion) > PROTOCOL_VERSION
   ) {
     return null
   }

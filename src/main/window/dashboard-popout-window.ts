@@ -161,10 +161,7 @@ export function createOrFocusDashboardPopout(
     title: 'Quirky Agent Dashboard',
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: resolveWindowBackground(
-      store?.getSettings().theme ?? 'system',
-      nativeTheme.shouldUseDarkColors
-    ),
+    backgroundColor: resolveWindowBackground(store?.getSettings(), nativeTheme.shouldUseDarkColors),
     // Why: the pop-out uses a standard native frame so it is movable, closable,
     // and minimizable on every platform without reimplementing the main
     // window's custom titlebar/drag-region/window-control chrome. The main

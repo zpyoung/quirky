@@ -12,6 +12,7 @@ import type { AppliedSnapshotMarker } from './session-tab-snapshot-gate'
 import { useWorktreeSessionTabsLoaded } from './use-initial-session-terminal-autocreate'
 import { createMobileSessionCreateWarningState } from './mobile-session-create-warning-state'
 import type { DiffComment } from '../../../src/shared/diff-comment-types'
+import type { MobileTerminalLaunchDraft } from './MobileTerminalLaunchPicker'
 import type {
   DiffNotesDelivery,
   DirtyMarkdownDraft,
@@ -82,6 +83,9 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
   const [createTabAgentOptions, setCreateTabAgentOptions] = useState<MobileNewTabOption[]>([])
   // The Chat entry as it stood when tapped, so the composer outlives the menu's option reload.
   const [newChatComposerStart, setNewChatComposerStart] = useState<MobileNewTabChatOption | null>(
+    null
+  )
+  const [terminalLaunchDraft, setTerminalLaunchDraft] = useState<MobileTerminalLaunchDraft | null>(
     null
   )
   const [showCreateBrowserModal, setShowCreateBrowserModal] = useState(false)
@@ -179,6 +183,8 @@ export function useMobileSessionScreenState(scope: MobileSessionFoundationModel)
     setShowCreateTabDrawer,
     newChatComposerStart,
     setNewChatComposerStart,
+    terminalLaunchDraft,
+    setTerminalLaunchDraft,
     showQuickCommands,
     setShowQuickCommands,
     createTabAgentLoadState,

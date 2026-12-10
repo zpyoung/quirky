@@ -1,6 +1,5 @@
 import type React from 'react'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { LeftSidebarAppearanceMode } from '../../../../shared/ui-chrome-types'
 import {
   DEFAULT_LEFT_SIDEBAR_TINT_COLOR,
   DEFAULT_LEFT_SIDEBAR_TINT_OPACITY,
@@ -32,13 +31,13 @@ export function LeftSidebarAppearanceSetting({
           'Left Sidebar Appearance'
         )}
         description={translate(
-          'auto.components.settings.AppearancePane.leftSidebarAppearance.rowDescription',
-          'Make the left sidebar match your terminal, stay default, or use a tint.'
+          'settings.appearance.appTheme.sidebarTintDescription',
+          'Use the app theme or add a tint to the left sidebar.'
         )}
         control={
-          <SettingsSegmentedControl<LeftSidebarAppearanceMode>
+          <SettingsSegmentedControl<'default' | 'tinted'>
             size="sm"
-            value={settings.leftSidebarAppearanceMode ?? 'default'}
+            value={settings.leftSidebarAppearanceMode === 'tinted' ? 'tinted' : 'default'}
             onChange={(leftSidebarAppearanceMode) => updateSettings({ leftSidebarAppearanceMode })}
             ariaLabel={translate(
               'auto.components.settings.AppearancePane.leftSidebarAppearance.title',
@@ -50,13 +49,6 @@ export function LeftSidebarAppearanceSetting({
                 label: translate(
                   'auto.components.settings.AppearancePane.leftSidebarAppearance.default',
                   'Default'
-                )
-              },
-              {
-                value: 'match-terminal',
-                label: translate(
-                  'auto.components.settings.AppearancePane.leftSidebarAppearance.matchTerminal',
-                  'Match Terminal'
                 )
               },
               {

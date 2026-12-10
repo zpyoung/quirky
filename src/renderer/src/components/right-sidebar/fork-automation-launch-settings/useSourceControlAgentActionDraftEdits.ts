@@ -33,9 +33,13 @@ export function useSourceControlAgentActionDraftEdits(args: {
 }) {
   const { resetDeliveryPlan, setSelectedAgent, setLaunchOverrides } = args
   const onSelectedAgentChange = useCallback(
-    (agent: TuiAgent | null): void => {
+    (agent: TuiAgent | null, options?: AgentLaunchOptionSelection): void => {
       setSelectedAgent(agent)
-      setLaunchOverrides((current) => (current.agentArgs ? { agentArgs: current.agentArgs } : {}))
+      setLaunchOverrides((current) => ({
+        ...(options?.model ? { model: options.model } : {}),
+        ...(options?.optionValues ? { optionValues: options.optionValues } : {}),
+        ...(current.agentArgs !== undefined ? { agentArgs: current.agentArgs } : {})
+      }))
       resetDeliveryPlan()
     },
     [resetDeliveryPlan, setLaunchOverrides, setSelectedAgent]

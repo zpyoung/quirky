@@ -145,9 +145,9 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
   nativeTheme.themeSource = store.getSettings().theme ?? 'system'
   nativeTheme.on('updated', () => {
-    const theme = store.getSettings().theme ?? 'system'
-    if (theme === 'system') {
-      repaintAllWindowBackgrounds(theme)
+    const settings = store.getSettings()
+    if (settings.theme === 'system') {
+      repaintAllWindowBackgrounds(settings)
     }
   })
   // Why here, after PATH hydration: the first Codex launch usually finds Codex's hook hash ready,

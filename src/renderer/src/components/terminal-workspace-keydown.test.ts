@@ -41,9 +41,6 @@ vi.mock('../hooks/ipc-tab-switch', () => ({
   handleSwitchTerminalTab: vi.fn()
 }))
 vi.mock('@/lib/floating-workspace-terminal-actions', () => ({
-  createFloatingWorkspaceBrowserTab: vi.fn(),
-  createFloatingWorkspaceMarkdownTab: vi.fn(),
-  createFloatingWorkspaceTerminalTab: vi.fn(),
   handleEmptyFloatingWorkspacePanelCloseShortcut: () => false,
   isEventTargetInsideFloatingWorkspacePanel: () => mocks.targetInsideFloatingPanel,
   isFloatingWorkspaceKeyTarget: () => mocks.targetInsideFloatingPanel || mocks.floatingFocused,

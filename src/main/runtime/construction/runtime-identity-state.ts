@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { BoundedMap } from '../../../shared/bounded-map'
 import { preserveTerminalRetirementProofs } from '../mobile-session-terminal-retirement-proof'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import type { TerminalAgent } from '../../../shared/terminal-agent'
@@ -209,6 +210,9 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
   >()
 
   protected terminalSleepGeneration = 0
+  protected readonly terminalSleepEpochByWorkspace = new BoundedMap<string, number>({
+    maxEntries: 4096
+  })
 
   protected terminalPaneRecoveryByIdentity = new Map<string, Promise<RuntimeTerminalResolvePane>>()
 

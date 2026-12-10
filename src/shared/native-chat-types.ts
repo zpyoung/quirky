@@ -12,6 +12,7 @@ import type {
   AgentSessionBackgroundTaskRunState
 } from './agent-session-background-task-wire'
 import type { AgentSessionTokenUsage } from './agent-session-context-usage'
+import type { AgentSessionCompactionTokens } from './agent-session-compaction'
 import type { AgentSessionQuirkyStop } from './agent-session-quirky-stop'
 import type { AgentSessionFailureFact } from './agent-session-failure'
 import type {
@@ -52,6 +53,7 @@ export type NativeChatTextBlock = {
   /** Optional journal display hints; readers narrow only the values they know. */
   presentation?: string
   contextClear?: AgentSessionProviderContextBoundary
+  compaction?: AgentSessionCompactionTokens
   tone?: string
   /** Optional structured detail for an otherwise ordinary fallback line. */
   providerFrame?: {

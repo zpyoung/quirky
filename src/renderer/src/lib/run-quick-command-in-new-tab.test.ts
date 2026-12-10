@@ -29,6 +29,10 @@ vi.mock('@/store', () => ({
   }
 }))
 
+vi.mock('@/lib/resolved-worktree-execution-host', () => ({
+  getResolvedExecutionHostIdForWorktree: () => 'local'
+}))
+
 vi.mock('@/lib/launch-agent-in-new-tab', () => ({
   launchAgentInNewTab: mocks.launchAgentInNewTab
 }))
@@ -155,7 +159,11 @@ describe('runQuickCommandInNewTab', () => {
         label: 'Review',
         action: 'agent-prompt',
         agent: 'codex',
-        prompt: 'Review this diff'
+        prompt: 'Review this diff',
+        launchOverrides: {
+          model: 'old-model',
+          optionValues: { effort: 'high', permissionMode: 'ask' }
+        }
       },
       worktreeId: 'repo::worktree',
       groupId: 'group-1'
@@ -168,6 +176,9 @@ describe('runQuickCommandInNewTab', () => {
       prompt: 'Review this diff',
       worktreeId: 'repo::worktree',
       groupId: 'group-1',
+      requestedSurface: 'terminal',
+      sessionOptions: { model: 'old-model', effort: 'high', permissionMode: 'ask' },
+      includeSessionOptionCatalogDefaults: false,
       launchSource: 'quick_command',
       quickCommandLabel: 'Review'
     })
@@ -202,6 +213,7 @@ describe('runQuickCommandInNewTab', () => {
       promptDelivery: 'submit-after-ready',
       worktreeId: 'repo::worktree',
       groupId: 'group-1',
+      requestedSurface: 'terminal',
       launchSource: 'quick_command',
       quickCommandLabel: 'OpenCode2 review'
     })
@@ -257,6 +269,7 @@ describe('runQuickCommandInNewTab', () => {
       prompt: 'Review this diff',
       worktreeId: 'repo::worktree',
       groupId: undefined,
+      requestedSurface: 'terminal',
       launchSource: 'quick_command',
       quickCommandLabel: 'Review'
     })

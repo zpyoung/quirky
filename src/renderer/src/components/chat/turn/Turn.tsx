@@ -36,6 +36,8 @@ import { FileChange } from '../cards/FileChange'
 import { TestResults } from '../cards/TestResults'
 import { ChatReviewCard } from '../cards/ChatReviewCard'
 import { readChatReviewNotice } from '../../../../../shared/native-chat-review'
+import type { NativeChatTextBlock } from '../../../../../shared/native-chat-types'
+import { ChatCompactionMarker } from './ChatCompactionMarker'
 import type { ChatBlock, ChatTurn, ChatTurnEnd } from '../chat-turns'
 import { chatBlockRowKind } from '../chat-block-row-kind'
 import { Activity } from './Activity'
@@ -65,24 +67,17 @@ import { parseScreenContextEnvelope } from '../../../../../shared/avatar/avatar-
 import { AvatarContextChip } from '../../avatar/AvatarContextChip'
 import { readNativeChatReply } from '../../../../../shared/native-chat-reply'
 import { ChatReplyAction } from './ChatReply'
+import { ChatUserAttachments } from './ChatUserAttachments'
 
 const timeOf = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-const basename = (path: string): string => path.slice(path.lastIndexOf('/') + 1) || path
-
-function userText(message: AgentJournalMessageItem): { text: string; images: string[] } {
-  const text = message.blocks
-    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-    .join('\n\n')
-  const images = message.blocks.flatMap((block) =>
-    block.type === 'image-ref' ? [block.path ?? block.url ?? block.alt ?? 'image'] : []
-  )
-  return { text, images }
+function userText(message: AgentJournalMessageItem): string {
+  return message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n\n')
 }
 
 function userCopyText(message: AgentJournalMessageItem): string {
-  const { text } = userText(message)
+  const text = userText(message)
   return (
     readNativeChatPingTurn({ from: message.from, text })?.text ??
     parseScreenContextEnvelope(text).rest
@@ -102,7 +97,7 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
   if (!user || user.body.kind !== 'message') {
     return null
   }
-  const { text: sent, images } = userText(user.body)
+  const sent = userText(user.body)
   const ping = readNativeChatPingTurn({ from: user.body.from, text: sent })
   if (ping) {
     return <PingTurnMessage ping={ping} />
@@ -145,19 +140,7 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
             })}
           </p>
         ) : null}
-        {ownText !== '' && <p className="whitespace-pre-wrap">{ownText}</p>}
-        {images.length > 0 && (
-          <div
-            className="mt-1 flex flex-wrap gap-1 text-xs text-muted-foreground"
-            aria-label={translate('components.chat.turn.attachedImages', 'Attached images')}
-          >
-            {images.map((path) => (
-              <span key={path} title={path}>
-                {basename(path)}
-              </span>
-            ))}
-          </div>
-        )}
+        <ChatUserAttachments text={ownText} blocks={user.body.blocks} />
       </div>
       {turn.switched || canRewind || (onReply && ownText.trim()) ? (
         <div className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/user:opacity-100 has-[[aria-expanded=true]]:opacity-100">
@@ -305,12 +288,23 @@ function BlockView({
       if (review) {
         return <ChatReviewCard notice={review} />
       }
+      const body = block.item.body
+      const marker =
+        body.kind === 'status'
+          ? body
+          : body.blocks.find(
+              (candidate): candidate is NativeChatTextBlock =>
+                candidate.type === 'text' && candidate.presentation === 'compaction'
+            )
+      if (marker?.presentation === 'compaction') {
+        return <ChatCompactionMarker compaction={marker.compaction} />
+      }
       return (
         <div className="text-xs text-chat-foreground-faint">
           {block.item.body.kind === 'status'
             ? block.item.body.text
             : block.item.body.kind === 'message'
-              ? userText(block.item.body).text
+              ? userText(block.item.body)
               : null}
         </div>
       )

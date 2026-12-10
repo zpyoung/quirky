@@ -1,10 +1,6 @@
 import { toast } from 'sonner'
 import { useAppStore } from '../../store'
-import { focusTerminalTabSurface } from '../../lib/focus-terminal-tab-surface'
-import { createBrowserUuid } from '../../lib/browser-uuid'
 import { createWebRuntimeSessionBrowserTab } from '../../runtime/web-runtime-browser-creation'
-import { createWebRuntimeSessionTerminal } from '../../runtime/web-runtime-terminal-creation'
-import { isWebRuntimeSessionActive } from '../../runtime/web-runtime-session-environment'
 import { openTabBarEntry, type TabCreateEntryArgs } from '../tab-bar/tab-create-entry-action'
 import { openMobileEmulatorTab } from '@/lib/open-mobile-emulator-tab'
 import { ensureSimulatorTab, getSimulatorTabForWorktree } from '@/lib/ensure-simulator-tab'
@@ -13,6 +9,8 @@ import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/remote-browser-tab-ownership'
 import { getClientCreationActionPolicy } from '@/lib/client-creation-action-policy'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { openFloatingWorkspaceDocument } from '@/lib/floating-workspace-tab-creation'
 
 export function useTabGroupCreationCommands({
   groupId,
@@ -23,9 +21,6 @@ export function useTabGroupCreationCommands({
   worktreeId: string
   worktreeState: TabGroupWorktreeSnapshot
 }) {
-  const createTab = useAppStore((state) => state.createTab)
-  const setActiveTab = useAppStore((state) => state.setActiveTab)
-  const setActiveTabType = useAppStore((state) => state.setActiveTabType)
   const createBrowserTab = useAppStore((state) => state.createBrowserTab)
   const openNewBrowserTabInActiveWorkspace = useAppStore(
     (state) => state.openNewBrowserTabInActiveWorkspace
@@ -36,11 +31,13 @@ export function useTabGroupCreationCommands({
   const openNewTerminalTabInActiveWorkspace = useAppStore(
     (state) => state.openNewTerminalTabInActiveWorkspace
   )
+  const target = { worktreeId, groupId }
+  const floating = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
 
   // Why: these stay unmemoized plain lambdas — the original built them inline in the returned commands object.
   return {
     newBrowserTab: () => {
-      void openNewBrowserTabInActiveWorkspace(groupId).catch((error) => {
+      void openNewBrowserTabInActiveWorkspace(target).catch((error) => {
         toast.error(error instanceof Error ? error.message : String(error))
       })
     },
@@ -100,7 +97,7 @@ export function useTabGroupCreationCommands({
         // Why no targetGroupId: a source-following duplicate joins the source's live group.
         createBrowserTab(worktreeId, source.url, {
           ...buildDuplicatedBrowserTabOptions(source),
-          ...(runtimeEnvironmentId ? { browserRuntimeEnvironmentId: null } : {}),
+          ...(runtimeEnvironmentId || floating ? { browserRuntimeEnvironmentId: null } : {}),
           afterTabId: sourceUnifiedTabId
         })
       })().catch((error) => {
@@ -109,33 +106,14 @@ export function useTabGroupCreationCommands({
     },
     // Why: target the owning group explicitly; the "+" menu can fire from an unfocused panel without updating global group focus.
     newFileTab: async () => {
-      await openNewMarkdownInActiveWorkspace(groupId)
+      await openNewMarkdownInActiveWorkspace(target)
     },
+    openFileTab: floating ? () => void openFloatingWorkspaceDocument(groupId) : undefined,
     newTerminalTab: () => {
-      void openNewTerminalTabInActiveWorkspace(groupId)
+      void openNewTerminalTabInActiveWorkspace(target)
     },
     newTerminalWithShell: (shellOverride: string) => {
-      void (async () => {
-        const environmentId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(
-          useAppStore.getState(),
-          worktreeId
-        )
-        const outcome = await createWebRuntimeSessionTerminal({
-          worktreeId,
-          environmentId,
-          targetGroupId: groupId,
-          shell: shellOverride,
-          activate: true
-        })
-        if (outcome.status === 'created' || isWebRuntimeSessionActive(environmentId)) {
-          return
-        }
-        const tabId = createBrowserUuid()
-        createTab(worktreeId, groupId, shellOverride, { id: tabId })
-        setActiveTab(tabId)
-        setActiveTabType('terminal', worktreeId)
-        focusTerminalTabSurface(tabId)
-      })()
+      void openNewTerminalTabInActiveWorkspace(target, shellOverride)
     }
   }
 }

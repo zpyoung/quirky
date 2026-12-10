@@ -187,7 +187,8 @@
         "fe28c9821f": "view"
       },
       "Terminal": {
-        "cdc9ac4b2d": "editor"
+        "cdc9ac4b2d": "editor",
+        "f0600556b3": "Failed to create untitled markdown file."
       },
       "UpdateCard": {
         "522df222b9": "spinner",
@@ -539,7 +540,8 @@
       "floating": {
         "terminal": {
           "FloatingTerminalPanel": {
-            "25d7817f79": "terminal"
+            "25d7817f79": "terminal",
+            "8b14ba6c17": "New Browser Tab"
           },
           "FloatingTerminalWindowControls": {
             "1e502f1284": "Open"
@@ -3193,6 +3195,15 @@
         "symlink": "Symbolic links cannot be attached.",
         "unsupported": "Unsupported file type."
       },
+      "floating": {
+        "workspace": {
+          "tab": {
+            "creation": {
+              "f3785eddc2": "New Browser Tab"
+            }
+          }
+        }
+      },
       "terminal": {
         "shortcut": {
           "capture": {
@@ -3307,6 +3318,7 @@
         "skillPendingHead_other": "{{count}} skill changes apply on this chat’s next start:"
       },
       "turn": {
+        "attachedImages": "Attached images",
         "failed": "Turn failed",
         "failedAfter": "Turn failed after {{duration}}",
         "stopped": "Stopped",
@@ -3611,7 +3623,6 @@
       "newRowsAnnouncement": "New messages arrived while you were away",
       "newRowsMarker": "New",
       "notices": {
-        "compaction": "Context compacted",
         "contextCleared": "Context cleared",
         "details": "Details",
         "historyItemTooLarge": "This part of the chat was too large to show.",

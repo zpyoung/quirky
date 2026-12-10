@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LEGACY_MAX_QUICK_COMMAND_AGENT_PROMPT_LENGTH } from '../../../../shared/terminal-quick-command-prompt-limit'
 import type { TerminalQuickCommand } from '../../../../shared/terminal-quick-command-types'
-import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from '../../../../shared/terminal-quick-command-capabilities'
+import {
+  TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY,
+  TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY
+} from '../../../../shared/terminal-quick-command-capabilities'
+import {
+  applyTerminalQuickCommandMutation,
+  type TerminalQuickCommandMutation
+} from '../../../../shared/terminal-quick-commands'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import type { RpcRequest } from '../core'
 import { RpcDispatcher } from '../dispatcher'
@@ -42,6 +49,55 @@ describe('quick-command prompts longer than older clients accept', () => {
     } as unknown as QuirkyRuntimeService
     return { dispatcher: new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }), update }
   }
+
+  it('keeps a desktop pick when an older phone changes the prompt', async () => {
+    const review: TerminalQuickCommand = {
+      action: 'agent-prompt',
+      agent: 'codex',
+      id: 'review',
+      label: 'Review',
+      prompt: 'Review the diff',
+      scope: { type: 'global' }
+    }
+    const launchOverrides = {
+      model: 'older-model',
+      optionValues: { effort: 'high', permissionMode: 'ask' }
+    }
+    let commands: TerminalQuickCommand[] = [{ ...review, launchOverrides }]
+    // SAFETY: this RPC pair only uses the runtime methods provided below.
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      getClientTerminalQuickCommands: () => commands,
+      updateClientTerminalQuickCommands: (mutation: TerminalQuickCommandMutation) => {
+        commands = applyTerminalQuickCommandMutation(commands, mutation)
+        return commands
+      }
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+    const read = makeRequest('settings.getTerminalQuickCommands')
+    const olderPhone = { clientKind: 'mobile' as const, clientCapabilities: [] }
+    expect(await dispatcher.dispatch(read, olderPhone)).toMatchObject({
+      ok: true,
+      result: { terminalQuickCommands: [review] }
+    })
+    const edited = { ...review, prompt: 'Review only the changed tests' }
+    expect(
+      await dispatcher.dispatch(
+        makeRequest('settings.updateTerminalQuickCommands', {
+          mutation: { type: 'upsert', command: edited }
+        }),
+        olderPhone
+      )
+    ).toMatchObject({ ok: true, result: { terminalQuickCommands: [edited] } })
+    const capablePhone = {
+      ...olderPhone,
+      clientCapabilities: [TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY]
+    }
+    expect(await dispatcher.dispatch(read, capablePhone)).toMatchObject({
+      ok: true,
+      result: { terminalQuickCommands: [{ ...edited, launchOverrides }] }
+    })
+  })
 
   it('stores a long prompt instead of refusing it', async () => {
     const { dispatcher, update } = makeDispatcher()

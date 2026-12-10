@@ -149,3 +149,46 @@ test.describe('Source Control AI commit messages', () => {
     }
   })
 })
+
+test('uses the Custom command tile without exposing launch permissions', async ({
+  quirkyPage,
+  testRepoPath
+}) => {
+  const { branchName, worktreePath } = createWorktreeWithStagedChange(testRepoPath)
+  try {
+    await waitForSessionReady(quirkyPage)
+    await openSourceControlForWorktree(quirkyPage, testRepoPath, worktreePath)
+    await quirkyPage.evaluate(async () => {
+      const store = window.__store?.getState()
+      if (!store) {
+        throw new Error('Settings store is not available')
+      }
+      await store.updateSettings({
+        sourceControlAi: {
+          enabled: true,
+          agentId: null,
+          selectedModelByAgent: {},
+          selectedThinkingByModel: {},
+          customAgentCommand: `node -e "process.stdout.write('Ran the custom picker recipe')"`,
+          instructionsByOperation: {}
+        }
+      })
+    })
+    await quirkyPage.getByRole('button', { name: 'Generate commit message with AI' }).click()
+    const dialog = quirkyPage.getByRole('dialog', { name: 'Generate Commit Message' })
+    await dialog.locator('[aria-label="Agent"]').click()
+    const custom = quirkyPage.getByRole('button', { name: 'Custom command', exact: true })
+    await expect(custom).toBeVisible()
+    const rail = quirkyPage.getByRole('group', { name: 'Agents' })
+    await expect(rail.getByRole('button', { name: 'Blank Terminal' })).toHaveCount(0)
+    await expect(quirkyPage.getByRole('button', { name: /^Mode\b/ })).toHaveCount(0)
+    await custom.click()
+    await quirkyPage.getByRole('button', { name: /^Done\b/ }).click()
+    await dialog.getByRole('button', { name: 'Generate', exact: true }).click()
+    await expect(quirkyPage.getByRole('textbox', { name: 'Commit message' })).toHaveValue(
+      'Ran the custom picker recipe'
+    )
+  } finally {
+    cleanupWorktree(testRepoPath, worktreePath, branchName)
+  }
+})

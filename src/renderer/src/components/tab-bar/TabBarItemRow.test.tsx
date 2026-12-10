@@ -207,7 +207,6 @@ function Strip({
         runtime,
         actions,
         dropIndicatorByVisibleId: new Map(),
-        includeTopTabBorder: true,
         activeClientHostedBrowserRowId
       })}
     </>

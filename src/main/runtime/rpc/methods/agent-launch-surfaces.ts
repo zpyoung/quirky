@@ -15,6 +15,7 @@ import { terminalImageViewerSupported } from '../../terminal-image-viewer-env'
  */
 
 import { randomUUID } from 'node:crypto'
+import { isAgentChatPermissionMode } from '../../../../shared/agent-chat-permission-mode'
 import { narrowStructuredLaunchSeedOptions } from '../../../../shared/native-chat-session-option-defaults'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/structured-agent-session-mutation'
 import { structuredAgentSessionTabId } from '../../../../shared/structured-agent-session-projection'
@@ -34,6 +35,7 @@ import { AgentLaunchSessionAlreadyExistsError } from '../../../../shared/agent-l
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-create-capabilities'
 import { createStructuredAgentSessionId } from '../../../../shared/structured-agent-session-create'
 import { toAgentLaunchPreferencesWithOptionValues } from '../../../../shared/fork-automation-launch-settings/agent-launch-preferences-with-option-values'
+import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/structured-agent-session-option-codec'
 import { paneIdentity } from '../../runtime-terminal-pane-identity'
 import {
   trackTerminalSpawnDispatch,
@@ -70,7 +72,11 @@ export function agentLaunchSurfaceFactory(
       withoutPrompt
     }) => {
       const sessionId = requested ?? createStructuredAgentSessionId(agent, randomUUID)
-      const seeded = narrowStructuredLaunchSeedOptions(options)
+      const permissionMode = options?.permissionMode
+      const modelOptions = narrowStructuredLaunchSeedOptions(options)
+      const seeded = isAgentChatPermissionMode(permissionMode)
+        ? { ...modelOptions, permissionMode }
+        : modelOptions
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
         withoutPrompt === true &&
@@ -144,9 +150,26 @@ export function agentLaunchSurfaceFactory(
       viewMode,
       accountEnv
     }) => {
-      const launchPreferences = toAgentLaunchPreferencesWithOptionValues(options, {
-        includeOptionValues: options?.permissionMode !== undefined
-      })
+      const launchPreferences =
+        launchSource === 'quick_command' && options
+          ? toAgentLaunchPreferencesWithOptionValues(
+              Object.fromEntries(
+                Object.entries(options).flatMap(([id, value]) => {
+                  const decoded =
+                    typeof value === 'string'
+                      ? decodeStructuredAgentSessionOptionValue(id, value)
+                      : null
+                  return decoded === null ? [] : [[id, decoded]]
+                })
+              ),
+              { includeOptionValues: true }
+            )
+          : toAgentLaunchPreferencesWithOptionValues(options, {
+              includeOptionValues:
+                options?.permissionMode !== undefined ||
+                options?.fastMode !== undefined ||
+                options?.serviceTier !== undefined
+            })
       let promptRodeLaunchCommand = false
       const hasEarlyTab = earlyTab !== null
       if (earlyTab?.closedByUser()) {

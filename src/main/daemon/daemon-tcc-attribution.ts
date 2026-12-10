@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { preferredDaemonEndpoint } from './daemon-endpoint-generation'
 import { getDaemonPidPath } from './daemon-spawner'
 import { parseDaemonPidFile } from './daemon-pid-file-parse'
 import { readVerifiedDaemonPid } from './daemon-pid-identity'
@@ -21,7 +22,10 @@ function getMacDaemonTccAttributionCacheKey(
   protocolVersion: number
 ): string | null {
   try {
-    const pidRecord = readFileSync(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
+    const pidRecord = readFileSync(
+      getDaemonPidPath(runtimeDir, preferredDaemonEndpoint(runtimeDir, protocolVersion)),
+      'utf8'
+    )
     const parsedPid = parseDaemonPidFile(pidRecord)
     if (!parsedPid) {
       return null

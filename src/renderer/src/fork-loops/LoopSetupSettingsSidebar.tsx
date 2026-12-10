@@ -1,5 +1,8 @@
 import { ChevronDown } from 'lucide-react'
-import AgentCombobox from '@/components/agent/AgentCombobox'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
+import type { AgentLaunchOverrides } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS } from '@/components/automations/AutomationEditorDialog'
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
@@ -9,7 +12,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { translate } from '@/i18n/i18n'
-import type { AgentCatalogEntry } from '@/lib/agent-catalog'
 import {
   defaultSessionPolicyForPreset,
   LoopPresetSchema,
@@ -150,7 +152,7 @@ function MaxIterationsSection({ draft, errors, update }: SectionProps): React.JS
 
 /** The right-hand settings column of the loop setup dialog, laid out like the automation editor's. */
 export function LoopSetupSettingsSidebar({
-  agents,
+  target,
   agent,
   defaultAgent,
   showCost,
@@ -158,12 +160,12 @@ export function LoopSetupSettingsSidebar({
   onAgentChange,
   ...section
 }: SectionProps & {
-  agents: AgentCatalogEntry[]
+  target?: AgentDetectionTarget
   agent: TuiAgent | null
-  defaultAgent: React.ComponentProps<typeof AgentCombobox>['defaultAgent']
+  defaultAgent: React.ComponentProps<typeof AgentLaunchPicker>['defaultAgent']
   showCost: boolean
   showCheckpointCommits: boolean
-  onAgentChange: (agent: TuiAgent | null) => void
+  onAgentChange: (agent: TuiAgent, overrides?: AgentLaunchOverrides) => void
 }): React.JSX.Element {
   return (
     <aside className="scrollbar-sleek flex w-[320px] shrink-0 flex-col gap-5 overflow-auto border-l border-border/50 bg-muted/20 px-5 py-5">
@@ -171,14 +173,18 @@ export function LoopSetupSettingsSidebar({
         labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
         label={translate('fork.loops.setup.agent', 'Agent')}
       >
-        <AgentCombobox
-          agents={agents}
-          value={agent}
-          onValueChange={onAgentChange}
+        <AgentLaunchPicker
+          target={target}
+          value={{ agent, overrides: section.draft.launchOverrides }}
+          ariaLabel={translate('fork.loops.setup.agent', 'Agent')}
+          onValueChange={({ agent: next, overrides }) => {
+            if (isTuiAgent(next)) {
+              onAgentChange(next, overrides)
+            }
+          }}
           defaultAgent={defaultAgent}
           allowBlankTerminal={false}
           triggerClassName={`h-9 w-full min-w-0 ${AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS}`}
-          allowNarrowTrigger
         />
       </Field>
       <RunField {...section} />

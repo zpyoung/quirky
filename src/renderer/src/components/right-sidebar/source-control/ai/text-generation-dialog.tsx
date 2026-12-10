@@ -8,6 +8,9 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import {
+  normalizeSourceControlAiSettings,
+  normalizeRepoSourceControlAiOverrides,
+  resolveSourceControlActionRecipe,
   resolveSourceControlAiForOperation,
   type ResolvedSourceControlAiGenerationParams
 } from '../../../../../../shared/source-control-ai'
@@ -23,6 +26,7 @@ import {
   type SourceControlTextGenerationSaveTarget
 } from './text-generation-dialog-form'
 import { translate } from '@/i18n/i18n'
+import { useSourceControlPickerTarget } from '@/components/source-control/source-control-picker-target'
 
 export { buildCommitMessageGenerationParams } from './text-generation-params'
 
@@ -31,6 +35,7 @@ type SourceControlTextGenerationBaseDialogProps = {
   onOpenChange: (open: boolean) => void
   settings: GlobalSettings | null
   repo?: Pick<Repo, 'id' | 'sourceControlAi'> | null
+  worktreeId?: string | null
   discoveryHostKey: string
   /** Omitted by workspace-less callers (Settings dry-run); `null` means "linked to nothing". */
   linkedIssue?: number | null
@@ -91,11 +96,13 @@ export function SourceControlTextGenerationDialog({
   onOpenChange,
   settings,
   repo,
+  worktreeId,
   discoveryHostKey,
   linkedIssue,
   onGenerate,
   onSaveDefaults
 }: SourceControlTextGenerationDialogProps): React.JSX.Element {
+  const target = useSourceControlPickerTarget(worktreeId)
   const resolved = useMemo(
     () =>
       settings
@@ -115,6 +122,14 @@ export function SourceControlTextGenerationDialog({
     [actionId, discoveryHostKey, repo, settings]
   )
   const baseParams = resolved.ok ? resolved.value.params : null
+  const draftRecipe = baseParams
+    ? undefined
+    : resolveSourceControlActionRecipe({ settings, repo, actionId })
+  const customAgentCommand =
+    baseParams?.customAgentCommand ??
+    (normalizeRepoSourceControlAiOverrides(repo?.sourceControlAi)?.customAgentCommand ||
+      normalizeSourceControlAiSettings(settings?.sourceControlAi, settings?.commitMessageAi)
+        .customAgentCommand)
   const recipeLabel =
     actionId === 'commitMessage'
       ? 'commit-message recipe'
@@ -182,7 +197,10 @@ export function SourceControlTextGenerationDialog({
           generateLabel={generateLabel}
           settings={settings}
           repo={repo ?? null}
+          target={target}
+          customAgentCommand={customAgentCommand}
           baseParams={baseParams}
+          draftRecipe={draftRecipe}
           basePromptPreview={buildBasePromptPreview(actionId)}
           linkedIssue={linkedIssue}
           saveTargets={saveTargets}

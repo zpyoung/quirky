@@ -11,5 +11,7 @@ export const STRUCTURED_AGENT_IDS: readonly string[] = [
   'opencode',
   'opencode2',
   'omp',
-  'antigravity'
+  'antigravity',
+  'copilot',
+  'kimi'
 ]

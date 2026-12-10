@@ -190,16 +190,18 @@ export function getCommitMessageModel(
 ): CommitMessageModel | undefined {
   const spec = getCommitMessageAgentSpec(agentId)
   const model = spec?.models.find((m) => m.id === modelId)
-  if (model || !spec || spec.modelSource !== 'dynamic' || modelId.trim().length === 0) {
+  if (model || !spec || modelId.trim().length === 0) {
     return model
   }
   return {
     id: modelId,
     label: labelFromModelId(modelId),
-    ...withOpenAiThinking(
-      modelId,
-      agentId === 'codex' ? CODEX_THINKING_LEVELS : OPENAI_THINKING_LEVELS
-    )
+    ...(spec.modelSource === 'dynamic'
+      ? withOpenAiThinking(
+          modelId,
+          agentId === 'codex' ? CODEX_THINKING_LEVELS : OPENAI_THINKING_LEVELS
+        )
+      : {})
   }
 }
 

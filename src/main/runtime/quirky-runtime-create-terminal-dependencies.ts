@@ -62,7 +62,9 @@ export function callerSpawnScope(
 ): { signal?: AbortSignal; refuseSleptWorktree?: true; spawnIntent?: SpawnIntent } {
   return {
     ...(opts.signal ? { signal: opts.signal } : {}),
-    ...(opts.refuseSleptWorktree ? { refuseSleptWorktree: true } : {}),
+    ...(opts.refuseSleptWorktree || opts.spawnIntent === 'automatic-restore'
+      ? { refuseSleptWorktree: true }
+      : {}),
     ...(opts.spawnIntent ? { spawnIntent: opts.spawnIntent } : {})
   }
 }

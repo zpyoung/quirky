@@ -8,6 +8,17 @@ import type { RuntimeClientTarget } from '../../../../shared/runtime-client-targ
 import { cliConversationExitGuidance } from '@/lib/cli-conversation-exit-guidance'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
+export function cliChatResumeHostUpdateLabel(): string {
+  return translate(
+    'components.native-chat.resumeInNewChat.updateHost',
+    'Continue in Chat (update host)'
+  )
+}
+
+export function reportCliChatResumeHostUpdate(): void {
+  toast.error(cliChatResumeHostUpdateLabel())
+}
+
 export async function reportCliChatResumeFailure(
   source: CliChatResumeSource,
   error: unknown,

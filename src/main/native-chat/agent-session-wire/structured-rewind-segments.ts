@@ -169,6 +169,7 @@ export async function settleOnSegment(
     stale: ReadonlySet<string>
     itemId: string
     native: boolean
+    canInheritFullAccess: boolean
   }
 ): Promise<{ switchItemId: string; switchRow: RewindSwitchRow | null; restore: SegmentRestore }> {
   const restore = segmentRestore(host, sessionId, host.deps.store.getRecord(sessionId)!)
@@ -189,6 +190,7 @@ async function moveToSegment(
     stale: ReadonlySet<string>
     itemId: string
     native: boolean
+    canInheritFullAccess: boolean
   }
 ): Promise<{ switchItemId: string; switchRow: RewindSwitchRow | null }> {
   const { segment, itemId, native } = input
@@ -203,7 +205,8 @@ async function moveToSegment(
     currentMode,
     segment.provider,
     undefined,
-    chatModelSupportsAutoMode(models ?? [], segment.options?.model)
+    chatModelSupportsAutoMode(models ?? [], segment.options?.model),
+    input.canInheritFullAccess
   )
   const outgoingSegmentId = record.liveSegmentId ?? newSegmentId()
   const switchTo = (

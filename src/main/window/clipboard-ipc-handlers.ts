@@ -8,10 +8,14 @@ import {
 } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { open, stat } from 'node:fs/promises'
+import { basename } from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import type { Store } from '../persistence'
 import { PATH_ACCESS_DENIED_MESSAGE } from '../ipc/filesystem-auth'
-import { resolveDesktopAuthorizedPath } from '../ipc/local-file-access-resolution'
+import {
+  resolveDesktopAuthorizedPath,
+  resolveUserNamedRegularFile
+} from '../ipc/local-file-access-resolution'
 import { isENOENT } from '../ipc/filesystem-path-containment'
 import {
   assertClipboardTextWriteWithinLimitWithYield,
@@ -39,7 +43,10 @@ import {
   scheduleLegacyRemoteClipboardFileCleanup
 } from './clipboard-remote-file-copy'
 import { saveClipboardImageBufferInRuntime } from './clipboard-runtime-image-upload'
-import { uploadPastedImageToAgentSessionAttachments } from '../ipc/agent-session-attachment-upload'
+import {
+  uploadBufferToAgentSessionAttachments,
+  uploadPastedImageToAgentSessionAttachments
+} from '../ipc/agent-session-attachment-upload'
 import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
 import { clipboardFormatReader, writeClipboardBuffer, writeClipboardPng } from './clipboard-formats'
 import { readClipboardImageSource } from './clipboard-image-source'
@@ -49,8 +56,23 @@ import { readClipboardNativeImage } from './clipboard-native-image'
 import { publishClipboardText } from './clipboard-text-publisher'
 import { isDashboardPopoutRenderer } from './dashboard-popout-window'
 import { restoreNativeChatPastes } from './native-chat-paste-files'
-import { agentSessionPastedImageName } from '../../shared/agent-session-attachments'
+import {
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  agentSessionPastedImageName,
+  type AgentSessionAttachmentUploadTarget
+} from '../../shared/agent-session-attachments'
 import type { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { convertChatPhotoToJpeg } from '../native-chat/agent-session-attachments/chat-photo-jpeg'
+import { readNodeFileWithinLimit } from '../../shared/node-bounded-file-reader'
+import { resolveEnvironment } from '../../shared/runtime-environment-store'
+import { abortWhenRendererGone } from '../ipc/renderer-lifetime-abort'
+import {
+  CHAT_MARKED_IMAGE_MAX_BYTES,
+  CHAT_PASTED_TEXT_MAX_BYTES,
+  CHAT_PASTED_TEXT_NAME,
+  CHAT_PHOTO_CONVERSION_EXTENSION,
+  type LocalGeneratedChatAttachment
+} from '../../shared/native-chat-file-attachments'
 
 let trustedClipboardRendererWebContentsId: number | null = null
 
@@ -122,6 +144,7 @@ export function registerClipboardHandlers(
   ipcMain.removeHandler('clipboard:hasImage')
   ipcMain.removeHandler('clipboard:readFilePaths')
   ipcMain.removeHandler('clipboard:restoreNativeChatPastes')
+  ipcMain.removeHandler('clipboard:saveChatAttachment')
 
   void cleanupExpiredRemoteClipboardFiles()
   scheduleLegacyRemoteClipboardFileCleanup()
@@ -130,6 +153,83 @@ export function registerClipboardHandlers(
     assertTrustedClipboardTextSender(event)
     return assertClipboardTextWithinLimitWithYield(await clipboard.readText(), options)
   })
+  ipcMain.handle(
+    'clipboard:saveChatAttachment',
+    async (
+      event,
+      payload: LocalGeneratedChatAttachment,
+      target?: AgentSessionAttachmentUploadTarget
+    ) => {
+      assertTrustedClipboardSender(event)
+      const save = async (name: string, bytes: Buffer) => {
+        if (target) {
+          const userDataPath = app.getPath('userData')
+          const lifetime = abortWhenRendererGone(event.sender)
+          try {
+            const { path } = await uploadBufferToAgentSessionAttachments(
+              {
+                ...target,
+                environmentId: resolveEnvironment(userDataPath, target.environmentId).id,
+                userDataPath,
+                signal: lifetime.signal
+              },
+              name,
+              bytes
+            )
+            return path
+          } finally {
+            lifetime.dispose()
+          }
+        }
+        const attachments = await handlerOptions.localChatAttachmentStore?.()
+        if (!attachments) {
+          throw new Error('This chat cannot store attachments.')
+        }
+        return attachments.storeFile(name, bytes)
+      }
+      if (!target && payload?.kind === 'file' && typeof payload.path === 'string') {
+        const path = await resolveUserNamedRegularFile(payload.path, store)
+        const name = basename(payload.path)
+        const { buffer } = await readNodeFileWithinLimit(path, AGENT_SESSION_ATTACHMENT_MAX_BYTES, {
+          regularFileOnly: true
+        })
+        const photo = CHAT_PHOTO_CONVERSION_EXTENSION.test(name)
+          ? await convertChatPhotoToJpeg(buffer, name)
+          : null
+        return photo ? save(photo.name, photo.bytes) : save(name, buffer)
+      }
+      if (
+        payload?.kind === 'paste' &&
+        typeof payload.text === 'string' &&
+        Buffer.byteLength(payload.text, 'utf8') <= CHAT_PASTED_TEXT_MAX_BYTES
+      ) {
+        return save(CHAT_PASTED_TEXT_NAME, Buffer.from(payload.text, 'utf8'))
+      }
+      if (
+        payload?.kind === 'marks' &&
+        typeof payload.name === 'string' &&
+        payload.name.endsWith('.png') &&
+        typeof payload.pngBase64 === 'string' &&
+        payload.pngBase64.length <= Math.ceil(CHAT_MARKED_IMAGE_MAX_BYTES / 3) * 4
+      ) {
+        const bytes = Buffer.from(payload.pngBase64, 'base64')
+        if (
+          bytes.length >= 33 &&
+          bytes.length <= CHAT_MARKED_IMAGE_MAX_BYTES &&
+          bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' &&
+          bytes.readUInt32BE(8) === 13 &&
+          bytes.toString('ascii', 12, 16) === 'IHDR' &&
+          bytes.readUInt32BE(16) > 0 &&
+          bytes.readUInt32BE(16) <= 2000 &&
+          bytes.readUInt32BE(20) > 0 &&
+          bytes.readUInt32BE(20) <= 2000
+        ) {
+          return save(payload.name, bytes)
+        }
+      }
+      throw new Error('Invalid generated chat attachment.')
+    }
+  )
   ipcMain.handle(
     'clipboard:readSelectionText',
     async (event, options?: ReadClipboardTextOptions) => {

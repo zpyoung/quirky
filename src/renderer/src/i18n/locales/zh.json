@@ -225,6 +225,19 @@
       }
     },
     "terminal": {
+      "limit": {
+        "label": "同时运行的终端上限",
+        "description": "限制此主机上所有项目可启动的新终端数量。降低上限不会关闭正在运行的终端。",
+        "keywordCapacity": "容量",
+        "disconnected": "重新连接到此主机以查看或更改终端上限。",
+        "unsupported": "此主机不支持更改终端上限。",
+        "environment": "要在此处更改上限，请先移除此主机上设置上限的环境变量。",
+        "system": "系统 PTY 上限：{{value}}（与其他应用共享的总容量）。",
+        "savedUnreadable": "无法读取已保存的上限。输入数字以替换它。",
+        "failed": "无法确认终端上限。",
+        "range": "请输入 1 到 {{maximum}} 之间的整数。",
+        "retry": "刷新"
+      },
       "optionLayoutAlt": "ABC 或 U.S. — Option 键发送 Alt/Esc 序列",
       "optionLayoutCompose": "此布局使用 Option 键输入 @、€、[、] 等字符",
       "optionLayoutUnknown": "未知布局 — Option 键输入字符（安全的默认设置）",
@@ -268,7 +281,25 @@
         "noSpaceHint": "未包含空格：双击将跨空格选择。"
       }
     },
+    "appThemeBackground": {
+      "label": "背景图片",
+      "description": "选择终端和聊天的背景图片。降低背景不透明度即可显示。",
+      "choose": "选择图片…",
+      "replace": "更换图片…",
+      "remove": "移除图片",
+      "invalidImage": "请选择静态 PNG、JPEG 或 WebP 图片（至少 640 × 360，最大 2 MB）。",
+      "error": "无法更换背景图片。"
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "浅色主题",
+        "dark": "深色主题",
+        "search": "搜索主题…",
+        "description": "选择此模式的应用配色。选择匹配终端后，整个窗口将使用终端配色。",
+        "unavailable": "主题不可用（正在使用 Graphite）",
+        "sidebarTintDescription": "使用应用主题，或为左侧边栏添加色调。"
+      },
       "language": {
         "title": "语言",
         "description": "选择 Quirky 界面使用的语言。",
@@ -2636,7 +2667,8 @@
         "e57db40c11": "无法为 {{value0}} 构建启动命令。",
         "5b2c1a9e44": "未检测到智能体 CLI，请安装一个，或在设置中选择默认智能体。",
         "b7c1f0a934": "无法访问远程主机，因此 Quirky 无法判断工作是否仍在运行。还是关窗吧？",
-        "quitSnapshotSaveFailed": "退出已取消：无法保存会话快照 ({{value0}})。"
+        "quitSnapshotSaveFailed": "退出已取消：无法保存会话快照 ({{value0}})。",
+        "reloadSnapshotSaveFailed": "重新加载已取消：无法保存会话快照 ({{value0}})。"
       },
       "TerminalSearch": {
         "db234b7519": "关闭",
@@ -3413,8 +3445,6 @@
               "e604bd40d6": "支持技能、文件路径和内置命令，例如",
               "79af0c0841": "npm run dev",
               "577a342c7d": "要求智能体调查此工作区",
-              "026cfb232a": "不支持提示命令",
-              "346d409ab2": "选择智能体",
               "0adba8fa0c": "智能体",
               "ec8f081919": "操作",
               "ed04233b3e": "保存的条目会显示在标签栏菜单中，一键即可运行。",
@@ -3740,7 +3770,8 @@
           },
           "TerminalSleepingPaneOverlay": {
             "pausedDetail": "由于主机意外停止，自动恢复已暂停。您的会话已保存。",
-            "liveCapDetail": "此主机上已有足够多的智能体在运行。您的会话已保存。",
+            "liveCapDetail": "此主机已达到运行终端或恢复会话的上限。您的会话已保存。",
+            "sleepingDetail": "此工作区已休眠。恢复工作区即可启动此终端。",
             "pressureDetail": "主机负载过高。您的会话已保存。",
             "deadlineDetail": "主机正忙于恢复其他终端。您的会话已保存。",
             "title": "休眠中 — 点击恢复",
@@ -7067,7 +7098,6 @@
           "0f28e7b30c": "选择 Quirky 在应用程序窗口中的外观。",
           "leftSidebarAppearance": {
             "title": "左侧边栏外观",
-            "rowDescription": "让左侧边栏匹配终端、保持默认，或使用色调。",
             "default": "默认",
             "matchTerminal": "匹配终端",
             "tinted": "色调",
@@ -8255,8 +8285,6 @@
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "提示词模板",
           "7a3a8e431d": "CLI 参数",
-          "2b2f38652b": "自定义命令",
-          "0ffb081b3a": "使用默认智能体",
           "f4310cf63f": "智能体",
           "1cd88d470a": "定制",
           "403876bb48": "使用全局",
@@ -8638,7 +8666,6 @@
           "2576299196": "参数",
           "b3914ecbbc": "放弃",
           "fb09da4345": "提示词模板",
-          "2cb4bb7e5d": "CLI 参数",
           "0740d30915": "自定义命令",
           "ee0e5c2a48": "使用默认智能体",
           "bf84dea6af": "仅当您希望 Quirky 注入上下文时才使用变量。将智能体保留为默认值以遵循您的正常智能体偏好。",
@@ -9485,9 +9512,7 @@
             },
             "leftSidebarAppearance": {
               "title": "左侧边栏外观",
-              "description": "让左侧边栏匹配终端、保持默认，或使用色调。",
               "project": "项目",
-              "terminal": "终端",
               "background": "背景",
               "tint": "着色"
             },
@@ -13243,8 +13268,6 @@
             "15c5d85706": "智能体",
             "3e8f21954f": "错误",
             "74168d7ada": "空闲",
-            "1d47db9bf0": "没有启用智能体",
-            "c7ff8cef11": "检测剂...",
             "013c9ac04a": "保存范围",
             "1bb611240f": "使用 {basePrompt} 作为 Quirky 的默认提示词。",
             "23280cbab1": "此模板不包含 {basePrompt}，因此智能体不会收到 Quirky 的默认提示词。",
@@ -13270,8 +13293,6 @@
             "1f6fcfb6cf": "提示词模板",
             "551ffd111b": "--model sonnet",
             "4eab815004": "CLI 参数",
-            "914c8f6ac2": "自定义命令",
-            "cce2cbd01d": "选择智能体",
             "9c14186dd2": "智能体"
           },
           "activity": {
@@ -14825,15 +14846,10 @@
           "AiCommitPrSettingsCard": {
             "8d4152701a": "例如llama 运行 llama3.1 {{value0}}",
             "9ee54037a4": "自定义命令",
-            "4b2fc4b80c": "思考努力",
-            "be8917699e": "模型",
             "4d9b6d84df": "不支持。选择 Claude、Codex 或 Custom。",
-            "560d4feb00": "自定义",
             "29d119fe95": "智能体",
             "f9382b48a1": "启用AI作者",
-            "1c0cb4fabb": "AI 作者",
-            "bd14e9c42a": "未配置",
-            "1f9468c5c9": "{{value0}} 不支持"
+            "1c0cb4fabb": "AI 作者"
           },
           "BrowserAnimatedVisual": {
             "46df009982": "开始免费试用",
@@ -16845,6 +16861,8 @@
           "ownerChanged": "这种自动化改变了主机。刷新并重试。"
         },
         "CreateFromPicker": {
+          "setAsDefault": "设置为默认值",
+          "currentDefault": "当前默认值",
           "f061f49e3f": "搜索仓库分支...",
           "dd3841b442": "分支来自",
           "ef6d762538": "项目默认",
@@ -17099,14 +17117,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "19522e25ee": "管理智能体",
-          "986f946354": "空白终端",
-          "579c768bde": "没有智能体符合您的搜索。",
-          "48c6a5a9b4": "搜索智能体...",
-          "9c6b59fe58": "设置为默认值",
-          "1b0d6965fa": "当前默认值"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "管理 AI 智能体、设置默认值并自定义命令。",
           "fc0268e4ed": "智能体"
@@ -18374,6 +18384,7 @@
       },
       "resumeInNewChat": {
         "notSavedYet": "{{agent}} 尚未保存此对话。请在它回复后重试。",
+        "updateHost": "在聊天中继续（需更新主机）",
         "cannotResume": "此 {{agent}} 对话无法在本机聊天中恢复。"
       },
       "state": {
@@ -19104,7 +19115,6 @@
       "untitledSession": "当前会话",
       "originalAgent": "原智能体：{{agent}}",
       "agent": "智能体",
-      "selectAgent": "选择智能体",
       "detectingAgents": "正在此工作区主机上检测智能体…",
       "detectionFailed": "无法检测此工作区主机上的智能体。",
       "noAgents": "未在此工作区主机上检测到已启用的智能体。",
@@ -19840,7 +19850,14 @@
       "warning": "警告",
       "caution": "注意"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "请更新{{host}}上的 Quirky，以便在此选择模型和推理强度。",
+      "thisHost": "此主机"
+    },
     "automations": {
+      "chatHostUpdate": "请更新此主机上的 Quirky，以保存聊天自动化。",
+      "runChatNotOpen": "本次运行的聊天已关闭。",
+      "launchPicksFreshSession": "这些选项在启动新会话时生效。",
       "runTerminalUnavailable": "运行终端不可用。"
     },
     "jiraIssueTitleField": {
@@ -19851,9 +19868,6 @@
       "hostUpdateRequired": "生成 Jira 标题需要较新版本的 Quirky 服务器。请更新 Jira 连接的主机并重试。",
       "generating": "正在生成标题。点击停止。",
       "failed": "无法根据描述生成摘要。"
-    },
-    "agentCombobox": {
-      "clearSelection": "清除智能体选择"
     },
     "newWorkspace": {
       "agentOptional": "智能体 [可选]",

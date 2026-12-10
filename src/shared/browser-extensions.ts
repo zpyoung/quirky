@@ -17,9 +17,21 @@ export type BrowserExtensionEntry = BrowserExtensionPackage & {
   loadFailed: boolean
 }
 
+export type BrowserExtensionListResult = {
+  profileId: string
+  extensions: BrowserExtensionEntry[]
+}
+
+export type BrowserExtensionReloadResult = {
+  extensionId: string
+  reloaded: number
+  failed: number
+}
+
 export type BrowserExtensionApproval = BrowserExtensionPackage & {
   id: string
   token: string
+  profileLabel?: string
   previousVersion?: string
 }
 
@@ -27,6 +39,7 @@ export type BrowserExtensionRequest =
   | { kind: 'prepareProfile'; partition: string }
   | { kind: 'list'; profileId: string }
   | { kind: 'prepareInstall'; profileId: string; id: string }
+  | { kind: 'preparePageInstall'; browserPageId: string }
   | { kind: 'prepareUpdate'; profileId: string; id: string }
   | { kind: 'approveInstall' | 'cancelInstall'; token: string }
   | { kind: 'prepareImport'; token: string; id: string }

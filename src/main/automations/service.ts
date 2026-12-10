@@ -63,6 +63,7 @@ export class AutomationService {
   private readonly codexUsage: AutomationUsageClient | null
   private readonly allowRemoteHostScheduling: boolean
   private readonly headlessDispatcher: HeadlessAutomationDispatcher | null
+  private readonly chatDispatcher: HeadlessAutomationDispatcher | null
   private readonly automationLanes = new Map<string, Promise<void>>()
   /** Set on a headless host: closes completed, unused run terminals now; resolves how many. */
   releaseFinishedRunTerminals: (() => Promise<number>) | null = null
@@ -83,6 +84,7 @@ export class AutomationService {
       codexUsage?: AutomationUsageClient
       allowRemoteHostScheduling?: boolean
       headlessDispatcher?: HeadlessAutomationDispatcher
+      chatDispatcher?: HeadlessAutomationDispatcher
       terminalObserver?: AutomationRunTerminalObserver
       isHostQuitting?: () => boolean
       /** False while asleep, in a dark wake, or just woken; scheduled passes wait for it. */
@@ -96,6 +98,7 @@ export class AutomationService {
     this.codexUsage = opts.codexUsage ?? null
     this.allowRemoteHostScheduling = opts.allowRemoteHostScheduling ?? false
     this.headlessDispatcher = opts.headlessDispatcher ?? null
+    this.chatDispatcher = opts.chatDispatcher ?? null
     if (opts.wakeSettled) {
       this.wakeGate.settled = opts.wakeSettled
     }
@@ -325,7 +328,10 @@ export class AutomationService {
     // */5 automation would otherwise write ~288 identical rows a day — past
     // retention, which would evict the automation's real history.
     const target = this.resolveTarget(automation)
-    const canDispatch = this.canDispatchToRenderer() || Boolean(this.headlessDispatcher)
+    const canDispatch =
+      automation.launchSurface === 'chat'
+        ? Boolean(this.chatDispatcher)
+        : this.canDispatchToRenderer() || Boolean(this.headlessDispatcher)
     const refusal = describeScheduledRefusal({ target, canDispatch })
     // The WSL host runs this one now; a skip per tick would only churn the retained local copy.
     if (refusal === WSL_MOVE_OWNED_BY_HOST) {
@@ -379,7 +385,8 @@ export class AutomationService {
           runs: this.runs,
           isActive: () => !this.stopped && generation === this.dispatchGeneration,
           getRenderer: () => (this.canDispatchToRenderer() ? this.webContents : null),
-          headlessDispatcher: this.headlessDispatcher,
+          headlessDispatcher:
+            automation.launchSurface === 'chat' ? this.chatDispatcher : this.headlessDispatcher,
           resolveTarget: (current) => this.resolveTarget(current),
           runPrecheck: () => this.runPrecheck(automation.id, run.id),
           markDispatchResult: (result) => this.markDispatchResult(result),

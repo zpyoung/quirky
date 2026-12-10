@@ -11,6 +11,9 @@ import {
   applySourceControlTextGenerationDefaults
 } from './SourceControlTextGenerationDefaults'
 
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({
+  default: () => React.createElement('button', { type: 'button' }, 'Choose agent')
+}))
 vi.mock('../source-control/SourceControlActionVariableChips', () => ({
   SourceControlActionVariableChips: ({
     variablePreviews

@@ -7,9 +7,11 @@ import type {
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import { buildAutomationRrule } from '../../../../shared/automation-schedule-occurrences'
 import { ensureHooksConfirmed } from '@/lib/ensure-hooks-confirmed'
+import { runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
+import { AUTOMATION_CHAT_LAUNCH_CAPABILITY } from '../../../../shared/automation-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { listAutomationsForTarget } from './automation-host-client'
+import { getAutomationAuthorityTarget, listAutomationsForTarget } from './automation-host-client'
 import {
   dispatchAutomationReread,
   type AutomationDispatchResult
@@ -176,13 +178,17 @@ export async function saveQuirkyAutomation(
       ? { extraAgentArgs: draft.extraAgentArgs }
       : {}),
     ...launchOverridesUpdateFields,
+    ...(draft.launchSurface === 'chat' || currentAutomation?.launchSurface === 'chat'
+      ? { launchSurface: draft.launchSurface ?? 'terminal' }
+      : {}),
     runContext,
     projectId: draft.projectId,
     workspaceMode: draft.workspaceMode,
     workspaceId: draft.workspaceId,
     baseBranch: draft.baseBranch.trim() || null,
     setupDecision,
-    reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession,
+    reuseSession:
+      draft.launchSurface !== 'chat' && draft.workspaceMode === 'existing' && draft.reuseSession,
     timezone,
     missedRunGraceMinutes
   }
@@ -197,13 +203,15 @@ export async function saveQuirkyAutomation(
     agentId: draft.agentId,
     ...(hasExtraAgentArgs(draft.extraAgentArgs) ? { extraAgentArgs: draft.extraAgentArgs } : {}),
     ...launchOverridesCreateFields,
+    ...(draft.launchSurface === 'chat' ? { launchSurface: 'chat' } : {}),
     runContext,
     projectId: draft.projectId,
     workspaceMode: draft.workspaceMode,
     workspaceId: draft.workspaceId,
     baseBranch: draft.baseBranch.trim() || null,
     setupDecision,
-    reuseSession: draft.workspaceMode === 'existing' && draft.reuseSession,
+    reuseSession:
+      draft.launchSurface !== 'chat' && draft.workspaceMode === 'existing' && draft.reuseSession,
     timezone,
     rrule,
     dtstart: updates.dtstart ?? time.now,
@@ -225,6 +233,27 @@ export async function saveQuirkyAutomation(
     return
   }
   const { editDestination, moveTarget } = destinationResult
+  if (draft.launchSurface === 'chat') {
+    const authority =
+      moveTarget?.authority ?? (createCheck?.ok ? createCheck.destination.authority : undefined)
+    const owner = authority ? getAutomationAuthorityTarget(authority) : automationDialogTarget
+    const supported =
+      owner.kind === 'local' ||
+      (await runtimeEnvironmentSupportsCapability(
+        owner.environmentId,
+        AUTOMATION_CHAT_LAUNCH_CAPABILITY,
+        15_000
+      ).catch(() => false))
+    if (!supported) {
+      toast.error(
+        translate(
+          'components.automations.chatHostUpdate',
+          'Update Quirky on this host to save a Chat automation.'
+        )
+      )
+      return
+    }
+  }
 
   let saved: AutomationDispatchResult<Automation>
   let originalRemoved = true

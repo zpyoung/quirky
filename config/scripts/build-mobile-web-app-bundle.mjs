@@ -299,7 +299,11 @@ const ROUTE_FOUNDATION_MODULES = [
   'src/transport/rpc-reader-payload.ts',
   'src/transport/timer-scheduler.ts',
   'src/terminal/terminal-text-scales.ts',
-  'src/layout/host-sidebar-reveal.ts'
+  'src/layout/host-sidebar-reveal.ts',
+  '../src/shared/runtime-rpc-error-code.ts',
+  '../src/shared/file-link-location.ts',
+  'src/mobile-web-shell/bridge/bridge-safe-area-insets.ts',
+  'src/transport/stable-logical-rpc-client.ts'
 ]
 
 // Share the same small foundation from every lazy root, without another route or an entry import.

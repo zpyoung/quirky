@@ -7,6 +7,8 @@ import { GROK_ACP_DIALECT } from './acp-dialects/grok-dialect'
 import { OMP_ACP_DIALECT } from './acp-dialects/omp-dialect'
 import { OPENCODE_ACP_DIALECT } from './acp-dialects/opencode-dialect'
 import { ANTIGRAVITY_ACP_DIALECT } from './acp-dialects/antigravity-dialect'
+import { COPILOT_LAUNCH_SPEC } from '../copilot/copilot-acp-launch-spec'
+import { KIMI_LAUNCH_SPEC } from '../kimi/kimi-acp-launch-spec'
 import { directoryAccountBinding, type AcpAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../opencode/opencode-structured-account-home'
 import { scrubOpenCodeAcpEnvironment } from '../opencode/opencode-acp-environment'
@@ -96,7 +98,11 @@ export type AcpSessionModelDiscovery = {
   listingNamesConfiguredModel: boolean
   /** Arguments that keep the listing's session in `folder` instead of the agent's own store. */
   sessionFolderArgs?(folder: string): string[]
+  /** List in a private cwd; discard proven listing files after the CLI exits. */
+  discardSession?(session: AcpListingSession): Promise<void>
 }
+
+export type AcpListingSession = { sessionId: string; cwd: string; accountHomePath: string }
 
 /** Whether some release lists in a session in the asking chat's folder, so the listing needs one
  *  and reads that folder's project config. */
@@ -153,6 +159,7 @@ export type AcpLaunchSpec = {
   /** Built per launch: `fullAccess` is the chat's own Full access permission mode;
    *  `pluginDirs` are the plugin folders `visualsSkill` asked the agent to load. */
   args(input: AcpLaunchArgsInput): string[]
+  userLaunchArgs?(tokens: readonly string[], env: Readonly<Record<string, string>>): string[]
   /** The config a read-only peer launches with; a spec without one has no peer launch of its own. */
   readOnlyPeerConfig?: string
   /** Laid over the child's environment last, after the account and the user's own variables. */
@@ -188,12 +195,15 @@ export type AcpLaunchSpec = {
   /** The agent's `mode` config option value per chat permission mode, through which it enforces
    *  the mode itself; Quirky then answers none of its permission requests for the person. */
   permissionModeConfig?: {
+    /** Earlier CLI versions use Quirky's per-request Ask/Full access handling. */
+    minimumVersion?: string
     values: { ask: string } & Partial<Record<AgentChatPermissionMode, string>>
   }
   /** Images go to the agent when it also advertises them; off sends text prompts only. */
   imagePrompts?: true
   /** The agent compacts its conversation when sent `/compact` as a prompt; off hides `/compact`. */
   compaction?: true
+  compactionInstructions?: true
   /** Throws when the chat's own arguments would send a copied conversation's CLI elsewhere than
    *  the store the copy is written to. */
   assertCopyLaunchArgs?: (args: readonly string[]) => void
@@ -409,7 +419,9 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   OPENCODE_LAUNCH_SPEC,
   OPENCODE2_LAUNCH_SPEC,
   OMP_LAUNCH_SPEC,
-  ANTIGRAVITY_LAUNCH_SPEC
+  ANTIGRAVITY_LAUNCH_SPEC,
+  COPILOT_LAUNCH_SPEC,
+  KIMI_LAUNCH_SPEC
 ]
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {

@@ -199,11 +199,28 @@ export function useMobileStructuredAgentOptions(args: {
     imageSupport?.sessionId === sessionId &&
     !imageSupport.statesPermissionMode &&
     optionState.permissionMode === null
+  const fullAccessRequiresDesktop = agentChatPermissionModes(agent ?? '')?.localExplicitFullAccess
   const interactionModeHost = hostSupport ? hostSupport.interactionMode === true : undefined
   const optionSnapshot = useMemo(() => {
     const shown = structuredAgentSessionShownSnapshot({ ...optionState, interactionModeHost })
-    return legacyHostPermissions ? [...shown, legacyHostPermissionDescriptor()] : shown
-  }, [interactionModeHost, legacyHostPermissions, optionState])
+    if (legacyHostPermissions) {
+      return [...shown, legacyHostPermissionDescriptor()]
+    }
+    return fullAccessRequiresDesktop
+      ? shown.map((descriptor) =>
+          descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
+          descriptor.kind.type === 'select'
+            ? {
+                ...descriptor,
+                kind: {
+                  ...descriptor.kind,
+                  choices: descriptor.kind.choices.filter(({ value }) => value !== 'full-access')
+                }
+              }
+            : descriptor
+        )
+      : shown
+  }, [fullAccessRequiresDesktop, interactionModeHost, legacyHostPermissions, optionState])
 
   const setStructuredOption = useCallback(
     async (id: string, value: SessionOptionValue): Promise<boolean> => {
@@ -215,6 +232,9 @@ export function useMobileStructuredAgentOptions(args: {
         !sessionId ||
         !optionCatalog ||
         encoded === null ||
+        (fullAccessRequiresDesktop &&
+          id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
+          encoded === 'full-access') ||
         !canSetStructuredAgentSessionOption(
           structuredAgentSessionOptionView({ ...currentState, interactionModeHost }, undefined, {}),
           id,
@@ -313,6 +333,7 @@ export function useMobileStructuredAgentOptions(args: {
       agent,
       client,
       createdHere,
+      fullAccessRequiresDesktop,
       interactionModeHost,
       mutate,
       optionCatalog,

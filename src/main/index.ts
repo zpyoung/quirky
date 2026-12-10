@@ -24,6 +24,7 @@ import {
   profileStateStartupFailureClass
 } from './persistence/profile-state/profile-state-startup-failure'
 import { recordDurableCrashBreadcrumb } from './crash-reporting/durable-crash-breadcrumb'
+import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime-e2ee-v2-host-latch'
 import {
   chooseProfileStateCopy,
@@ -34,6 +35,8 @@ import {
 import { profileStateDesktopRecoveryArgs } from './startup/profile-state-recovery-preflight'
 import { ProfileStateRecoveryRequiredError } from './persistence/profile-state/profile-state-recovery-required'
 import { getProfileUserDataPath } from './quirky-profiles/profile-storage-paths'
+
+installFatalSignalListenerGuard()
 
 function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWindow {
   return openMainWindowController(options)

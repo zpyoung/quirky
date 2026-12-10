@@ -19,7 +19,8 @@ import {
   clearNativeChatPendingAttachments,
   settleNativeChatPendingAttachment,
   settleNativeChatPendingAttachmentReferences,
-  nativeChatPendingAttachmentSnapshot
+  nativeChatPendingAttachmentSnapshot,
+  updateNativeChatPendingUpload
 } from './native-chat-pending-attachment-cache'
 import { useNativeChatComposerImageChips } from './use-native-chat-composer-image-chips'
 import { createUuidV4 } from '../../../../shared/uuid-v4'
@@ -38,6 +39,7 @@ export type UseNativeChatComposerAttachmentsArgs = {
   acceptsImages?: boolean
   /** Structured chats only: each image gets a chip in the prompt where it was attached. */
   imageReferences?: boolean
+  uploadFeedback?: boolean
   allowWithoutTarget?: boolean
   caret: number
   disabled: boolean
@@ -53,6 +55,7 @@ export function useNativeChatComposerAttachments({
   attachmentScopeKey,
   acceptsImages = true,
   imageReferences = false,
+  uploadFeedback = false,
   allowWithoutTarget = false,
   caret,
   disabled,
@@ -286,12 +289,20 @@ export function useNativeChatComposerAttachments({
       begin: beginPendingImageAttachment,
       resolve: resolvePendingImageAttachment,
       drop: dropPendingImageAttachment,
+      ...(uploadFeedback
+        ? {
+            updateUpload: (id, update) =>
+              updateNativeChatPendingUpload(attachmentScopeKey, id, update)
+          }
+        : {}),
       // At the caret, as every attach does; mid-composition or once the composer is gone, into the
       // scope's draft, which keeps it until the composition settles or the composer comes back.
       attachReferences: attachPendingReferences
     }),
     [
       attachPendingReferences,
+      attachmentScopeKey,
+      uploadFeedback,
       beginPendingImageAttachment,
       dropPendingImageAttachment,
       resolvePendingImageAttachment

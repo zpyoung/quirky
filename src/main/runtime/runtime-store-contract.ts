@@ -144,6 +144,7 @@ export type RuntimeStore = {
     disabledTuiAgents?: GlobalSettings['disabledTuiAgents']
     agentCmdOverrides?: GlobalSettings['agentCmdOverrides']
     agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
+    agentLaunchDefaults?: GlobalSettings['agentLaunchDefaults']
     agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
     httpProxyUrl?: GlobalSettings['httpProxyUrl']
     httpProxyBypassRules?: GlobalSettings['httpProxyBypassRules']

@@ -45,6 +45,7 @@ function createSession(opts: { runtimeEnvironmentId?: string } = {}) {
       restoredViewportBlankingPanesRef: { current: new Set<number>() },
       tabId: 'tab',
       worktreeId: 'wt',
+      isVisibleRef: { current: true },
       paneTransportsRef: { current: new Map([[1, transport]]) },
       clearTabPtyId: vi.fn()
     },

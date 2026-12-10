@@ -196,8 +196,19 @@ export function useLaunchPickerCatalog(
   }>()
   const [busy, setBusy] = useState<{ scope: string; agents: ReadonlySet<TuiAgent> }>()
   const requests = useRef(new Map<string, Promise<void>>())
+  const activeScope = useRef<string | null>(scope)
+  const searchedScope = useRef<string | null>(null)
+  useEffect(() => {
+    activeScope.current = scope
+    return () => {
+      activeScope.current = null
+    }
+  }, [scope])
   const load = useCallback(
     (agent: TuiAgent, refresh = false): Promise<void> => {
+      if (activeScope.current !== scope) {
+        return Promise.resolve()
+      }
       const key = `${scope}:${agent}`
       const inFlight = requests.current.get(key)
       if (inFlight) {
@@ -209,6 +220,9 @@ export function useLaunchPickerCatalog(
       }))
       const params = { agent, launchPicker: true, ...(worktree ? { worktree } : {}) }
       const receive = (catalog: AgentSessionModelCatalogResult): void => {
+        if (activeScope.current !== scope) {
+          return
+        }
         if (catalog.origin !== 'unknown') {
           recordHostModelCatalogSnapshot(target, agent, worktree ?? null, catalog)
         }
@@ -262,9 +276,26 @@ export function useLaunchPickerCatalog(
   const catalogOf = (agent: TuiAgent): AgentSessionModelCatalogResult | undefined =>
     (state?.scope === scope ? state.catalogs.get(agent) : undefined) ??
     readHostModelCatalogSnapshot(target, agent, { newLaunch: false, worktree, seedsModel: false })
+  const loadSearch = (agents: readonly TuiAgent[]): void => {
+    if (searchedScope.current === scope) {
+      return
+    }
+    searchedScope.current = scope
+    const pending = agents.filter((agent) => !catalogOf(agent)).values()
+    const list = async (): Promise<void> => {
+      for (const agent of pending) {
+        if (activeScope.current !== scope) {
+          break
+        }
+        await load(agent)
+      }
+    }
+    void Promise.all([list(), list()])
+  }
   return {
     catalogOf,
     load,
+    loadSearch,
     refreshing: busy?.scope === scope && selected !== null && busy.agents.has(selected)
   }
 }

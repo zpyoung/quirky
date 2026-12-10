@@ -1,5 +1,10 @@
 import type { AgentSessionAttachmentClipboardTarget } from '../../../../shared/agent-session-attachments'
-import { saveClipboardImageAsWebAgentSessionAttachment } from './web-agent-session-attachment-upload'
+import {
+  saveClipboardImageAsWebAgentSessionAttachment,
+  saveWebAgentSessionAttachment
+} from './web-agent-session-attachment-upload'
+import { CHAT_PASTED_TEXT_NAME } from '../../../../shared/native-chat-file-attachments'
+import { blobToBase64 } from '@/lib/image-blob-png'
 import { createWebExplorerRootSync } from './web-explorer-root-sync'
 import { createWebJiraFilterStateApi } from './web-jira-filter-state-api'
 import type { PreloadApi } from '../../../../preload/api-types'
@@ -151,6 +156,18 @@ export function createWebUiApi(): NonNullable<Partial<PreloadApi>['ui']> {
       ),
     readSelectionClipboardText: () =>
       Promise.reject(new Error('Selection clipboard is unavailable in the web client')),
+    saveChatAttachment: async (payload, target) => {
+      if (!target || payload.kind === 'file') {
+        throw new Error('A browser chat needs a paired host to store attachments.')
+      }
+      return payload.kind === 'paste'
+        ? saveWebAgentSessionAttachment(
+            CHAT_PASTED_TEXT_NAME,
+            await blobToBase64(new Blob([payload.text])),
+            target
+          )
+        : saveWebAgentSessionAttachment(payload.name, payload.pngBase64, target)
+    },
     saveClipboardImageAsTempFile: async (args?: {
       connectionId?: string | null
       runtimeEnvironmentId?: string | null

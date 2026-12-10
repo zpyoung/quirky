@@ -20,13 +20,14 @@ import {
   resolveAgentSessionReplayOutcome
 } from '../agent-session-wire/structured-agent-session-replay-outcome'
 import type { HarnessSwitchHost } from './harness-switch-operation'
+import type { StructuredAgentSessionCaller } from '../agent-session-wire/structured-agent-session-host-types'
 
 /** What a switch answers: its result, or the refusal a mutation answers with when it was never run. */
 export type HarnessSwitchAnswer =
   | AgentSessionSwitchHarnessResult
   | { ok: false; refusal: AgentSessionWireRefusal }
 
-export type HarnessSwitchCaller = { callerKey: string }
+export type HarnessSwitchCaller = StructuredAgentSessionCaller
 
 type Admission = { kind: 'admitted' } | { kind: 'answered'; answer: HarnessSwitchAnswer }
 

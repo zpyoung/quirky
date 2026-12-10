@@ -15,6 +15,7 @@ import {
 } from './repository-source-control-ai-global-ux'
 import { getSettingOwnershipSummary } from './setting-ownership'
 import { translate } from '@/i18n/i18n'
+import { useSourceControlPickerTarget } from '../source-control/source-control-picker-target'
 
 type RepositorySourceControlAiSectionProps = {
   repo: Repo
@@ -31,6 +32,7 @@ export function RepositorySourceControlAiSection({
   updateRepo
 }: RepositorySourceControlAiSectionProps): React.JSX.Element {
   const settings = useAppStore((state) => state.settings)
+  const target = useSourceControlPickerTarget(null, repo)
   const ownership = getSettingOwnershipSummary('repositorySourceControlAi')
   const source = normalizeSourceControlAiSettings(
     settings?.sourceControlAi,
@@ -98,6 +100,7 @@ export function RepositorySourceControlAiSection({
         repoAi={displayRepoAi}
         source={source}
         defaultTuiAgent={settings?.defaultTuiAgent}
+        target={target}
         savingActionIds={savingActionIds}
         actionDirtyById={actionDirtyById}
         onActionModeChange={updateActionMode}

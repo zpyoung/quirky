@@ -32,6 +32,7 @@ type PanZoomImageDialogProps = Omit<
   background?: string
   /** Shown instead of the image while it has no source or after it fails to load. */
   fallback?: React.ReactNode
+  decodeFailure?: React.ReactNode
   toolbarActions?: React.ReactNode
 }
 
@@ -80,6 +81,7 @@ export function PanZoomImageDialog({
   showTitle = false,
   background,
   fallback,
+  decodeFailure,
   toolbarActions,
   onCloseAutoFocus,
   ...contentProps
@@ -127,6 +129,7 @@ export function PanZoomImageDialog({
           showTitle={showTitle}
           background={background}
           fallback={fallback}
+          decodeFailure={decodeFailure}
           toolbarActions={toolbarActions}
           onClose={() => onOpenChange(false)}
         />
@@ -142,11 +145,19 @@ function PanZoomImageCanvas({
   showTitle,
   background,
   fallback,
+  decodeFailure,
   toolbarActions,
   onClose
 }: Pick<
   PanZoomImageDialogProps,
-  'src' | 'size' | 'title' | 'showTitle' | 'background' | 'fallback' | 'toolbarActions'
+  | 'src'
+  | 'size'
+  | 'title'
+  | 'showTitle'
+  | 'background'
+  | 'fallback'
+  | 'decodeFailure'
+  | 'toolbarActions'
 > & { onClose: () => void }): React.JSX.Element {
   const [loaded, setLoaded] = useState<{ src: string; size: PanZoomSize } | null>(null)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
@@ -172,7 +183,7 @@ function PanZoomImageCanvas({
         className="absolute inset-0"
         background={background}
         backdrop
-        fallback={fallback}
+        fallback={src && src === failedSrc ? (decodeFailure ?? fallback) : fallback}
         onLoad={(event) => {
           const { naturalWidth: width, naturalHeight: height } = event.currentTarget
           if (imageSrc && width > 0 && height > 0) {

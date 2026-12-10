@@ -7,6 +7,7 @@ export type HangWatchdogWorkerData = {
   markerPath: string
   timeoutMs: number
   checkIntervalMs: number
+  nativeSample?: boolean
 }
 
 export type MainToHangWatchdogWorkerMessage = { type: 'heartbeat' } | { type: 'shutdown' }

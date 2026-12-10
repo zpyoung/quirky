@@ -59,6 +59,7 @@ export function NewAgentLaunchMenu({
               worktreeId={worktreeId}
               value={selected}
               allowChat
+              inheritChatDefaults
               allowBlankTerminal={!!onBlank}
               onValueChange={(pick) => {
                 setOpen(false)

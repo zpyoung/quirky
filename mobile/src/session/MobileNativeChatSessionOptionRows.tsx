@@ -272,14 +272,14 @@ export function DescriptorRows({
   disabled: boolean
   grouped?: boolean
   onSetOption: (value: SessionOptionValue) => void
-  onInvokeAction: () => void
+  onInvokeAction?: () => void
   /** A choice whose name reads in a colour of its own, as Full access does. */
   choiceLabelColor?: (value: string) => string | undefined
 }): React.JSX.Element {
   useMobileColorScheme()
   const locked = disabled || !descriptor.settable
   // Why: flip-only without a baseline is an action — never claim On/Off.
-  if (descriptor.action?.type === 'toggle-command') {
+  if (descriptor.action?.type === 'toggle-command' && onInvokeAction) {
     return (
       <ActionRow
         label={`Toggle ${descriptor.label.toLowerCase()}`}
@@ -290,7 +290,7 @@ export function DescriptorRows({
     )
   }
   // Why: agent-picker opens the TUI; it is not a set of radio choices.
-  if (descriptor.action?.type === 'agent-picker') {
+  if (descriptor.action?.type === 'agent-picker' && onInvokeAction) {
     return (
       <ActionRow
         label="Choose in agent picker…"

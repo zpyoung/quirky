@@ -98,6 +98,8 @@ export type Automation = {
   prompt: string
   precheck: AutomationPrecheck | null
   agentId: TuiAgent
+  /** Absent on terminal records written before Chat runs. For Chat, agentId is the engine. */
+  launchSurface?: 'terminal' | 'chat'
   /** Saved text appended to the host's default agent Arguments on each fresh run; absent means none. */
   extraAgentArgs?: string
   launchOverrides?: AgentLaunchOptionSelection | null
@@ -150,8 +152,9 @@ export type AutomationRun = {
   /** Why: run history must remain understandable after the backing workspace
    *  is deleted and its live metadata is gone. */
   workspaceDisplayName?: string | null
-  sessionKind: 'terminal'
+  sessionKind: 'terminal' | 'chat'
   chatSessionId: string | null
+  chatMessageId?: string
   terminalSessionId: string | null
   /** Why: a terminal tab can later point at a different pane/PTY. Automation
    *  run reopening must target the pane that actually executed the run. */
@@ -189,6 +192,7 @@ export type AutomationCreateInput = {
   prompt: string
   precheck?: AutomationPrecheck | null
   agentId: TuiAgent
+  launchSurface?: Automation['launchSurface']
   /** Empty or whitespace means no extras. */
   extraAgentArgs?: string
   launchOverrides?: AgentLaunchOptionSelection | null
@@ -216,6 +220,7 @@ export type AutomationUpdateInput = Partial<
     | 'prompt'
     | 'precheck'
     | 'agentId'
+    | 'launchSurface'
     | 'extraAgentArgs'
     | 'launchOverrides'
     | 'runContext'
@@ -245,6 +250,8 @@ export type AutomationDispatchResult = {
   status: AutomationRunStatus
   workspaceId?: string | null
   workspaceDisplayName?: string | null
+  chatSessionId?: string
+  chatMessageId?: string
   terminalSessionId?: string | null
   terminalPaneKey?: string | null
   terminalPtyId?: string | null

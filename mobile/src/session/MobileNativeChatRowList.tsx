@@ -2,7 +2,7 @@ import type { ComponentProps, ReactElement } from 'react'
 import { FlatList, Platform } from 'react-native'
 import type { MobileNativeChatRowKeys } from './mobile-native-chat-row-keys'
 import { MobileNativeChatPageList } from './MobileNativeChatPageList'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 import {
   mobileNativeChatRowAnchor,
   type MobileNativeChatTailFollow
@@ -32,7 +32,7 @@ type Props = Pick<
 
 /** The chat's rows: the page draws its own keyed window, a native list recycles through FlatList. */
 export function MobileNativeChatRowList(props: Props): ReactElement {
-  const colorScheme = useMobileColorScheme()
+  const paletteKey = useMobilePaletteKey()
   const { tail, rowKeys, rows, renderItem, contentContainerStyle, onScroll, footer } = props
   if (Platform.OS === 'web') {
     const { roots, rowState, header, emptyStateView, layoutKey } = props
@@ -48,7 +48,7 @@ export function MobileNativeChatRowList(props: Props): ReactElement {
     <FlatList
       {...tail.listProps}
       data={rows}
-      extraData={colorScheme}
+      extraData={paletteKey}
       keyExtractor={rowKeys.keyOf}
       renderItem={renderItem}
       contentContainerStyle={contentContainerStyle}

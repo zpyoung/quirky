@@ -106,6 +106,46 @@ describe('initial host-mirror attach against a surface published as pending-hand
     expect(countCalls('session.tabs.activate')).toBeGreaterThan(1)
   })
 
+  it('keeps a capacity refusal on the host-owned tab and retries it at automatic pace', async () => {
+    let capped = true
+    runtimeCall.mockImplementation(async (args: { method: string }) => {
+      if (args.method === 'session.tabs.activate') {
+        if (capped) {
+          throw new Error('terminal_spawn_deferred:live_cap')
+        }
+        return { ok: true, result: hostSessionSnapshot('ready') }
+      }
+      return { ok: true, result: { terminal: { handle: 'duplicate-terminal' } } }
+    })
+    const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+    const transport = createRemoteRuntimePtyTransport('env-1', {
+      worktreeId: 'wt-1',
+      tabId: 'web-terminal-host-tab-1',
+      leafId: 'leaf-1'
+    })
+    const onSpawnDeferred = vi.fn()
+    const onError = vi.fn()
+    const callbacks = { onSpawnDeferred, onError }
+    await expect(transport.connect({ url: '', callbacks })).resolves.toBeUndefined()
+    expect(onSpawnDeferred).toHaveBeenCalledWith('live_cap')
+    expect(onError).not.toHaveBeenCalled()
+
+    capped = false
+    await expect(
+      transport.connect({ url: '', callbacks, resumeSpawnIntent: 'automatic-restore' })
+    ).resolves.toMatchObject({
+      id: 'remote:env-1@@terminal-1'
+    })
+    expect(
+      runtimeCall.mock.calls.filter(([args]) => args.method === 'session.tabs.activate')
+    ).toEqual([
+      [expect.objectContaining({ params: expect.objectContaining({ intent: 'user' }) })],
+      [expect.objectContaining({ params: expect.objectContaining({ intent: 'automatic' }) })]
+    ])
+    expect(countCalls('terminal.create')).toBe(0)
+    transport.destroy?.()
+  })
+
   it('ends the bounded wait in a revivable recovery epoch, never stranded in connecting', async () => {
     runtimeCall.mockImplementation(respondWithPendingHostSurface)
     const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')

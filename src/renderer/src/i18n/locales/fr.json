@@ -346,6 +346,19 @@
       }
     },
     "terminal": {
+      "limit": {
+        "label": "Nombre maximal de terminaux actifs",
+        "description": "Limite les nouveaux terminaux de tous les projets de cet hôte. Réduire la limite ne ferme pas les terminaux ouverts.",
+        "keywordCapacity": "capacité",
+        "disconnected": "Reconnectez-vous à cet hôte pour consulter ou modifier sa limite de terminaux.",
+        "unsupported": "Cet hôte ne permet pas de modifier la limite de terminaux.",
+        "environment": "Supprimez la variable d’environnement qui fixe la limite sur cet hôte pour la modifier ici.",
+        "system": "Limite de PTY du système : {{value}} (capacité totale partagée avec les autres applications).",
+        "savedUnreadable": "Impossible de lire la limite enregistrée. Saisissez un nombre pour la remplacer.",
+        "failed": "Impossible de confirmer la limite de terminaux.",
+        "range": "Saisissez un nombre entier compris entre 1 et {{maximum}}.",
+        "retry": "Actualiser"
+      },
       "optionLayoutAlt": "ABC ou U.S. — Option envoie des séquences Alt/Esc",
       "optionLayoutCompose": "la disposition utilise Option pour composer des caractères comme @, €, [, ]",
       "optionLayoutUnknown": "disposition inconnue — Option compose des caractères (choix sûr par défaut)",
@@ -389,7 +402,25 @@
         "noSpaceHint": "Aucun espace inclus : le double-clic sélectionnera à travers les espaces."
       }
     },
+    "appThemeBackground": {
+      "label": "Image d’arrière-plan",
+      "description": "Choisissez une image pour les terminaux et les conversations. Réduisez l’opacité de l’arrière-plan pour la voir.",
+      "choose": "Choisir une image…",
+      "replace": "Remplacer l’image…",
+      "remove": "Supprimer l’image",
+      "invalidImage": "Choisissez une image statique PNG, JPEG ou WebP (au moins 640 × 360, 2 Mo maximum).",
+      "error": "Impossible de modifier l’image d’arrière-plan."
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "Thème clair",
+        "dark": "Thème sombre",
+        "search": "Rechercher des thèmes…",
+        "description": "Choisissez les couleurs pour ce mode. L’option Assortir au terminal applique ses couleurs à toute la fenêtre.",
+        "unavailable": "Thème indisponible (Graphite est utilisé)",
+        "sidebarTintDescription": "Utilisez le thème de l’application ou teintez la barre latérale gauche."
+      },
       "language": {
         "title": "Langue",
         "description": "Choisissez la langue utilisée par l'interface d'Quirky.",
@@ -2761,7 +2792,8 @@
         "e57db40c11": "Impossible de construire la commande de lancement pour {{value0}}.",
         "5b2c1a9e44": "Aucun CLI d'agent détecté — installez-en un ou choisissez un agent par défaut dans les paramètres.",
         "b7c1f0a934": "Un hôte distant n'a pas pu être atteint, Quirky ne peut donc pas savoir si le travail est toujours en cours là-bas. Fermer la fenêtre quand même ?",
-        "quitSnapshotSaveFailed": "Quitter annulé : l'instantané de session n'a pas pu être enregistré ({{value0}})."
+        "quitSnapshotSaveFailed": "Quitter annulé : l'instantané de session n'a pas pu être enregistré ({{value0}}).",
+        "reloadSnapshotSaveFailed": "Rechargement annulé : l'instantané de session n'a pas pu être enregistré ({{value0}})."
       },
       "TerminalSearch": {
         "db234b7519": "Fermer",
@@ -3538,8 +3570,6 @@
               "e604bd40d6": "Prend en charge les skills, les chemins de fichiers et les commandes intégrées comme",
               "79af0c0841": "npm run dev",
               "577a342c7d": "Demander à l'agent d'examiner cet espace de travail",
-              "026cfb232a": "Ne prend pas en charge les commandes de prompt",
-              "346d409ab2": "Choisir un agent",
               "0adba8fa0c": "Agent",
               "ec8f081919": "Action",
               "ed04233b3e": "Les éléments enregistrés apparaissent dans le menu de la barre d'onglets pour un lancement en un clic.",
@@ -3865,7 +3895,8 @@
           },
           "TerminalSleepingPaneOverlay": {
             "pausedDetail": "Les restaurations automatiques sont en pause car l'hôte s'est arrêté de façon inattendue. Votre session est enregistrée.",
-            "liveCapDetail": "Assez d'agents sont déjà en cours d'exécution sur cet hôte. Votre session est enregistrée.",
+            "liveCapDetail": "Cet hôte a atteint sa limite de terminaux actifs ou de restaurations. Votre session est enregistrée.",
+            "sleepingDetail": "Cet espace de travail est en veille. Reprenez-le pour démarrer ce terminal.",
             "pressureDetail": "L'hôte est fortement sollicité. Votre session est enregistrée.",
             "deadlineDetail": "L'hôte était occupé à restaurer d'autres terminaux. Votre session est enregistrée.",
             "title": "En veille — cliquez pour reprendre",
@@ -7210,7 +7241,6 @@
           "0f28e7b30c": "Choisissez l'apparence d'Quirky dans la fenêtre de l'app.",
           "leftSidebarAppearance": {
             "title": "Apparence de la barre latérale gauche",
-            "rowDescription": "Accordez la barre latérale gauche à votre terminal, gardez-la par défaut ou appliquez une teinte.",
             "default": "Par défaut",
             "matchTerminal": "Comme le terminal",
             "tinted": "Teintée",
@@ -8433,8 +8463,6 @@
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "Modèle de commande",
           "7a3a8e431d": "Arguments CLI",
-          "2b2f38652b": "Commande personnalisée",
-          "0ffb081b3a": "Utiliser l'agent par défaut",
           "f4310cf63f": "Agent",
           "1cd88d470a": "Personnaliser",
           "403876bb48": "Utiliser la valeur globale",
@@ -8816,7 +8844,6 @@
           "2576299196": "args",
           "b3914ecbbc": "Abandonner",
           "fb09da4345": "Modèle de commande",
-          "2cb4bb7e5d": "Arguments CLI",
           "0740d30915": "Commande personnalisée",
           "ee0e5c2a48": "Utiliser l'agent par défaut",
           "bf84dea6af": "Utilisez les variables uniquement si vous voulez qu'Quirky injecte du contexte. Laissez l'agent sur « Par défaut » pour suivre votre préférence d'agent habituelle.",
@@ -9669,9 +9696,7 @@
             },
             "leftSidebarAppearance": {
               "title": "Apparence de la barre latérale gauche",
-              "description": "Accordez la barre latérale gauche à votre terminal, gardez-la par défaut ou appliquez une teinte.",
               "project": "projet",
-              "terminal": "Terminal",
               "background": "arrière-plan",
               "tint": "teinte"
             },
@@ -13376,8 +13401,6 @@
             "15c5d85706": "Agent",
             "3e8f21954f": "error",
             "74168d7ada": "idle",
-            "1d47db9bf0": "Aucun agent activé",
-            "c7ff8cef11": "Détection des agents...",
             "b0da3a4d3e": "Recette de lancement déjà enregistrée",
             "bff4795a6d": "Modifiez l'agent, les arguments ou le modèle de prompt pour mettre à jour la recette enregistrée.",
             "5c75b24735": "Personnalisez ce que reçoit l'agent avant qu'Quirky ne le démarre.",
@@ -13395,8 +13418,6 @@
             "1f6fcfb6cf": "Modèle de commande",
             "551ffd111b": "--model sonnet",
             "4eab815004": "Arguments CLI",
-            "914c8f6ac2": "Commande personnalisée",
-            "cce2cbd01d": "Choisir un agent",
             "9c14186dd2": "Agent"
           },
           "activity": {
@@ -14950,15 +14971,10 @@
           "AiCommitPrSettingsCard": {
             "8d4152701a": "ex. ollama run llama3.1 {{value0}}",
             "9ee54037a4": "Commande personnalisée",
-            "4b2fc4b80c": "Effort de réflexion",
-            "be8917699e": "Modèle",
             "4d9b6d84df": "non pris en charge. Choisissez Claude, Codex ou Personnalisé.",
-            "560d4feb00": "Personnalisé",
             "29d119fe95": "Agent",
             "f9382b48a1": "Activer l'auteur IA",
-            "1c0cb4fabb": "Auteur IA",
-            "bd14e9c42a": "Non configuré",
-            "1f9468c5c9": "{{value0}} non pris en charge"
+            "1c0cb4fabb": "Auteur IA"
           },
           "BrowserAnimatedVisual": {
             "46df009982": "Démarrer l'essai gratuit",
@@ -16947,6 +16963,8 @@
           "55527b7bcf": "Chargement des automatisations"
         },
         "CreateFromPicker": {
+          "setAsDefault": "Définir par défaut",
+          "currentDefault": "Défaut actuel",
           "f061f49e3f": "Rechercher des branches du dépôt...",
           "dd3841b442": "Brancher depuis",
           "ef6d762538": "Défaut du projet",
@@ -17224,14 +17242,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "19522e25ee": "Gérer les agents",
-          "986f946354": "Terminal vierge",
-          "579c768bde": "Aucun agent ne correspond à votre recherche.",
-          "48c6a5a9b4": "Rechercher des agents...",
-          "9c6b59fe58": "Définir par défaut",
-          "1b0d6965fa": "Défaut actuel"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "Gérez les agents IA, définissez-en un par défaut et personnalisez les commandes.",
           "fc0268e4ed": "Agents"
@@ -18495,6 +18505,7 @@
       },
       "resumeInNewChat": {
         "notSavedYet": "{{agent}} n'a pas encore enregistré cette conversation. Réessayez après sa réponse.",
+        "updateHost": "Continuer dans le chat (mettre l’hôte à jour)",
         "cannotResume": "Cette conversation {{agent}} ne peut pas être reprise dans un chat natif."
       },
       "state": {
@@ -19233,7 +19244,6 @@
       "untitledSession": "Session actuelle",
       "originalAgent": "Agent d'origine : {{agent}}",
       "agent": "Agent",
-      "selectAgent": "Sélectionner un Agent",
       "detectingAgents": "Détection des Agents sur cet hôte d'espace de travail…",
       "detectionFailed": "Impossible de détecter des Agents sur cet hôte d'espace de travail.",
       "noAgents": "Aucun Agent activé n'a été détecté sur cet hôte d'espace de travail.",
@@ -19974,7 +19984,14 @@
       "warning": "Avertissement",
       "caution": "Attention"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "Mettez Quirky à jour sur {{host}} pour choisir ici le modèle et le niveau d’effort.",
+      "thisHost": "cet hôte"
+    },
     "automations": {
+      "chatHostUpdate": "Mettez Quirky à jour sur cet hôte pour enregistrer une automatisation de chat.",
+      "runChatNotOpen": "La conversation de cette exécution n’est plus ouverte.",
+      "launchPicksFreshSession": "Ces options s’appliquent au démarrage d’une nouvelle session.",
       "runTerminalUnavailable": "Le terminal d'exécution est indisponible."
     },
     "jiraIssueTitleField": {
@@ -19985,9 +20002,6 @@
       "hostUpdateRequired": "La génération de titres Jira nécessite un serveur Quirky plus récent. Mettez à jour l'hôte de la connexion Jira, puis réessayez.",
       "generating": "Génération du titre. Cliquez pour arrêter.",
       "failed": "Impossible de générer un résumé à partir de la description."
-    },
-    "agentCombobox": {
-      "clearSelection": "Effacer la sélection d'agent"
     },
     "newWorkspace": {
       "agentOptional": "Agent (facultatif)",

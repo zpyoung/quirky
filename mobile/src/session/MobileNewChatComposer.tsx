@@ -20,7 +20,7 @@ import {
   type HeldNewChatAttempt
 } from './mobile-new-chat-launch'
 import type { NewTabChatLaunch } from './new-tab-agent-host-launch'
-import { useMobileNewChatOptions } from './use-mobile-new-chat-options'
+import { useMobileAgentLaunchOptions } from './use-mobile-agent-launch-options'
 
 type SendOutcome =
   | 'created'
@@ -70,7 +70,7 @@ function NewChatComposerBody({
   const [error, setError] = useState('')
   // Held across sends so a retry of an unconfirmed launch replays it rather than starting another.
   const heldAttempt = useRef<HeldNewChatAttempt | null>(null)
-  const options = useMobileNewChatOptions({
+  const options = useMobileAgentLaunchOptions({
     client,
     worktreeId,
     engine,

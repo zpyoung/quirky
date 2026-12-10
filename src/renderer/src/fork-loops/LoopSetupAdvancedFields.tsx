@@ -16,12 +16,14 @@ import { translate } from '@/i18n/i18n'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import type { LoopPreset, LoopSessionPolicy } from '../../../shared/fork-loops/loop-types'
 import type { TuiAgent } from '../../../shared/tui-agent'
+import type { AgentLaunchOverrides } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 
 export type QueueDraftItem = { key: string; body: string }
 
 export type LoopSetupDraft = {
   name: string
   agent: TuiAgent | null
+  launchOverrides?: AgentLaunchOverrides
   preset: LoopPreset
   prompt: string
   repeatQueue: boolean

@@ -4,11 +4,11 @@
  * only once it has retired on its own does a Node daemon take the endpoint. Linux only, where the
  * AppImage moves its daemon from Electron to the bundled Node.
  */
+import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { runProcess } from '@quirky/process-host'
 import {
   buildDaemonLauncherDriver,
   closeLauncherWindows,
@@ -22,6 +22,7 @@ import {
 } from './daemon-launcher-driver-fixture'
 import {
   buildDaemonSessionClient,
+  runDaemonSessionClient,
   type DaemonSessionClientResult
 } from '../quirkyd/quirkyd-daemon-session-client-fixture'
 import {
@@ -58,19 +59,21 @@ function openWindow(
 async function session(
   op: 'create' | 'attach',
   userData: string,
+  ownerPid: number,
   sessionId: string,
   marker: string
 ): Promise<DaemonSessionClientResult> {
-  const result = await runProcess({
-    program: runtimes.node,
-    args: [client, op, join(userData, 'daemon'), sessionId, marker, root],
-    env: daemonTestEnv(),
-    timeoutMs: 30_000
+  const parsed = await runDaemonSessionClient({
+    executable: runtimes.node,
+    client,
+    op,
+    userData,
+    ownerPid,
+    sessionId,
+    marker,
+    cwd: root,
+    env: daemonTestEnv()
   })
-  expect(result.code, result.stderr).toBe(0)
-  const parsed: DaemonSessionClientResult = JSON.parse(
-    result.stdout.trim().split('\n').at(-1) ?? ''
-  )
   shells.add(parsed.pid)
   return parsed
 }
@@ -129,23 +132,23 @@ describe.runIf(linux)('an Electron-hosted daemon meeting a Node-hosted launcher'
       const previous = await openWindow('electron', userData, '1.0.0')
       expect(previous.result).toEqual({ adopted: false, mode: null })
       const pid = profileDaemonPid(userData)
-      expect(pid).not.toBeNull()
-      expect(executableOf(pid!)).toBe(runtimes.electron)
+      assert(pid !== null)
+      expect(executableOf(pid)).toBe(runtimes.electron)
 
-      const created = await session('create', userData, 'e2n-live', 'BEFORE')
+      const created = await session('create', userData, pid, 'e2n-live', 'BEFORE')
       expect(created).toMatchObject({ isReattach: false, output: true })
       await previous.quit()
-      expect(isProcessAlive(pid!)).toBe(true)
+      expect(isProcessAlive(pid)).toBe(true)
 
       const next = await openWindow('node', userData, nextVersion)
       // Adopted as a normal target, never replaced or quarantined, while it owns a live shell.
       expect(next.result).toEqual({ adopted: true, mode: null })
       expect(profileDaemonPid(userData)).toBe(pid)
       expect(isProcessAlive(created.pid)).toBe(true)
-      const attached = await session('attach', userData, 'e2n-live', 'AFTER')
+      const attached = await session('attach', userData, pid, 'e2n-live', 'AFTER')
       expect(attached).toEqual({ pid: created.pid, isReattach: true, output: true })
       await next.quit()
-      expect(isProcessAlive(pid!)).toBe(true)
+      expect(isProcessAlive(pid)).toBe(true)
     }
   )
 
@@ -164,9 +167,10 @@ describe.runIf(linux)('an Electron-hosted daemon meeting a Node-hosted launcher'
       const next = await openWindow('node', userData, '1.1.0')
       expect(next.result).toEqual({ adopted: false, mode: null })
       const newPid = profileDaemonPid(userData)
+      assert(newPid !== null)
       expect(newPid).not.toBe(oldPid)
-      expect(executableOf(newPid!)).toBe(runtimes.node)
-      expect(await session('create', userData, 'e2n-fresh', 'FRESH')).toMatchObject({
+      expect(executableOf(newPid)).toBe(runtimes.node)
+      expect(await session('create', userData, newPid, 'e2n-fresh', 'FRESH')).toMatchObject({
         isReattach: false,
         output: true
       })

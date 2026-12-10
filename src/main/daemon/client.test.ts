@@ -197,6 +197,25 @@ describe('DaemonClient', () => {
       expect(client.getDaemonIdentity()).toBeNull()
     })
 
+    it('fails the connection when control closes before the stream hello replies', async () => {
+      let control: Socket | undefined
+      await startMockDaemon({
+        suppressHelloResponse: 'stream',
+        onHello: (hello, socket) => {
+          if (hello.role === 'control') {
+            control = socket
+          } else {
+            control?.destroy()
+          }
+        }
+      })
+      client = new DaemonClient({ socketPath, tokenPath })
+      await expect(client.ensureConnected()).rejects.toThrow(
+        'Control socket closed during connection'
+      )
+      expect(client.isConnected()).toBe(false)
+    })
+
     it('removes socket startup listeners after connecting', async () => {
       await startMockDaemon()
 

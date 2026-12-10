@@ -132,6 +132,16 @@ export function getAgentRowConversationName(
   if (customTitle) {
     return customTitle
   }
+  // Provider names belong to their session, not every pane in the tab.
+  const aiVaultTitle = tab.aiVaultTitle
+  const providerTitle =
+    aiVaultTitle?.agent === agentType && aiVaultTitle?.sessionId === providerSessionId
+      ? aiVaultTitle?.title.trim()
+      : undefined
+  const namedTitle = aiVaultTitle?.kind === 'named' ? providerTitle : undefined
+  if (namedTitle) {
+    return namedTitle
+  }
   const quickCommandLabel = tab.quickCommandLabel?.trim()
   if (quickCommandLabel) {
     return quickCommandLabel
@@ -141,15 +151,7 @@ export function getAgentRowConversationName(
   if (isMeaningfulOpenCodeTerminalTitle(liveTitle)) {
     return liveTitle
   }
-  // Provider titles belong to their session, not every pane in the tab.
-  const aiVaultTitle = tab.aiVaultTitle
-  const providerTitle = aiVaultTitle?.title.trim()
-  if (
-    aiVaultTitle &&
-    providerTitle &&
-    aiVaultTitle.agent === agentType &&
-    aiVaultTitle.sessionId === providerSessionId
-  ) {
+  if (providerTitle) {
     return providerTitle
   }
   const generatedTitle = generatedTitlesEnabled ? tab.generatedTitle?.trim() : ''

@@ -1,3 +1,4 @@
+import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import React from 'react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { getAgentCatalog } from '@/lib/agent-catalog'
@@ -41,6 +42,7 @@ export type AutomationDraft = {
   name: string
   prompt: string
   agentId: TuiAgent
+  launchSurface?: 'terminal' | 'chat'
   /** Saved as-is; empty means none. */
   extraAgentArgs: string
   launchOverrides: AgentLaunchOptionSelection
@@ -76,6 +78,8 @@ type AutomationEditorDialogProps = {
   isSaving: boolean
   canSave: boolean
   launchOverridesGate: AutomationLaunchOverridesGate
+  agentTarget?: AgentDetectionTarget
+  allowChat?: boolean
   repos: readonly Repo[]
   projectHostSetups: readonly ProjectHostSetup[]
   automationYamlHooksByRepoKey: Record<string, QuirkyHooks | null>
@@ -108,6 +112,8 @@ export function AutomationEditorDialog({
   isSaving,
   canSave,
   launchOverridesGate,
+  agentTarget,
+  allowChat,
   repos,
   projectHostSetups,
   automationYamlHooksByRepoKey,
@@ -238,6 +244,8 @@ export function AutomationEditorDialog({
             draft={draft}
             visibleAgents={visibleAgents}
             launchOverridesGate={launchOverridesGate}
+            agentTarget={agentTarget}
+            allowChat={allowChat}
             pickerTriggerClassName={AUTOMATION_EDITOR_PICKER_TRIGGER_CLASS}
             segmentedGroupClassName={AUTOMATION_EDITOR_SEGMENTED_GROUP_CLASS}
             segmentedItemClassName={AUTOMATION_EDITOR_SEGMENTED_ITEM_CLASS}

@@ -67,6 +67,7 @@ vi.mock('../components/MobileDictationSetupSheet', () => ({
 }))
 vi.mock('./QuickCommandsSheet', () => ({ QuickCommandsSheet: () => null }))
 vi.mock('./MobileNewChatComposer', () => ({ MobileNewChatComposer: () => null }))
+vi.mock('./MobileTerminalLaunchPicker', () => ({ MobileTerminalLaunchPicker: () => null }))
 vi.mock('./MobileBrowserTabActionSheet', () => ({ MobileBrowserTabActionSheet: () => null }))
 vi.mock('./mobile-terminal-action-sheet-actions', () => ({
   getMobileTerminalActionSheetActions: () => []

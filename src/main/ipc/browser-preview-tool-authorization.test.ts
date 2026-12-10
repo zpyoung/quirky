@@ -163,6 +163,8 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:publishClientPageMetadata',
   'browser:cancelDownload',
   'browser:extensions:request',
+  'browser:extensions:surface',
+  'browser:extensions:contextMenuClick',
   'browser:session:listProfiles',
   'browser:session:createProfile',
   'browser:session:deleteProfile',

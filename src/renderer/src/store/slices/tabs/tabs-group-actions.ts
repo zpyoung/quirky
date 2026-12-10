@@ -174,8 +174,10 @@ export function createTabsGroupActions(
       const group = (state.groupsByWorktree[worktreeId] ?? []).find(
         (candidate) => candidate.id === groupId
       )
-      const realIds = new Set((state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => tab.id))
-      if (!group || group.tabOrder.some((id) => realIds.has(id))) {
+      if (
+        !group ||
+        (state.unifiedTabsByWorktree[worktreeId] ?? []).some((tab) => tab.groupId === groupId)
+      ) {
         return false
       }
       set((current) => {

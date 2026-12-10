@@ -20,6 +20,7 @@ export function hostPlannableAgentLaunch(
     !request.agent ||
     !request.startupPlan ||
     request.launchDraftPrompt ||
+    request.launchOverrides ||
     request.agentLaunchRoute === 'structured-native-chat' ||
     request.ephemeralVmRecipe
   ) {

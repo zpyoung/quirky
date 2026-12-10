@@ -1,4 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import {
+  agentLaunchOverridesToSessionOptionValues,
+  inheritAgentLaunchOptions
+} from '../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import { isTuiAgent } from '../../shared/tui-agent-config'
 import { getBranchPrefixIssue } from '../../shared/branch-prefix'
 import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../shared/execution-host'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
@@ -211,16 +216,25 @@ async function nameWorkstreamChat(
 
 async function launchOrchestratorInProcess(
   runtime: QuirkyRuntimeService,
+  store: Store,
   args: Parameters<WorkstreamPorts['launchOrchestrator']>[0],
   workstreamNameFor: WorkstreamNameLookup
 ): Promise<void> {
   const role = args.role ?? 'orchestrator'
+  const sessionOptions = agentLaunchOverridesToSessionOptionValues(
+    inheritAgentLaunchOptions(
+      args.launchOverrides ?? (args.model ? { model: args.model } : undefined),
+      role === 'orchestrator' && isTuiAgent(args.agent)
+        ? store.getSettings().agentLaunchDefaults?.[args.agent]
+        : undefined
+    )
+  )
   await launchHostChat(runtime, {
     agent: args.agent,
     workspaceKey: args.homeWorkspaceKey,
     prompt: args.prompt,
     sessionId: args.sessionId,
-    ...(args.model ? { sessionOptions: { model: args.model } } : {}),
+    ...(sessionOptions ? { sessionOptions } : {}),
     role
   })
   await nameWorkstreamChat(await workstreamNameFor(args.homeWorkspaceKey), args.sessionId, role)
@@ -347,7 +361,8 @@ function createWorkstreamPorts(
         ...(workstreamId === undefined ? {} : { workstreamId })
       }).id
     },
-    launchOrchestrator: (args) => launchOrchestratorInProcess(runtime, args, workstreamNameFor),
+    launchOrchestrator: (args) =>
+      launchOrchestratorInProcess(runtime, store, args, workstreamNameFor),
     stopOrchestrator: async (agentSessionId) => {
       await getStructuredAgentSessionHost()?.close(agentSessionId, 'user-close')
     },

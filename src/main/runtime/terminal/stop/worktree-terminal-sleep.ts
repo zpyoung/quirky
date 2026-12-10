@@ -9,6 +9,7 @@ import { teardownRpcDeadline } from '../../worktree-teardown-deadline'
 import { sleptNothing } from './worktree-terminal-sleep-result'
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
 import { withoutCwdGuesses } from './worktree-pty-collection'
+import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 
 export abstract class QuirkyRuntimeWithSleepResolvedWorktreeTerminals extends QuirkyRuntimeWithWorktreeSleepResumeRecording {
   protected async sleepResolvedWorktreeTerminals(
@@ -85,6 +86,7 @@ export abstract class QuirkyRuntimeWithSleepResolvedWorktreeTerminals extends Qu
         return sleptNothing(livePtyIds)
       }
       generation = ++this.terminalSleepGeneration
+      this.terminalSleepEpochByWorkspace.set(worktreeIdentityKey(worktree.id), generation)
       for (const ptyId of livePtyIds) {
         pendingPtyIds.add(ptyId)
         terminalHandlesByPtyId[ptyId] = this.getTerminalHandlesForPtyId(ptyId)

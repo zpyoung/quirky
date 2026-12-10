@@ -225,6 +225,19 @@
       }
     },
     "terminal": {
+      "limit": {
+        "label": "実行中のターミナルの上限",
+        "description": "このホストの全プロジェクトで新たに起動できるターミナル数を制限します。上限を下げても実行中のターミナルは閉じません。",
+        "keywordCapacity": "容量",
+        "disconnected": "ターミナルの上限を確認または変更するには、このホストに再接続してください。",
+        "unsupported": "このホストではターミナルの上限を変更できません。",
+        "environment": "ここで上限を変更するには、このホストの環境変数による設定を解除してください。",
+        "system": "システムの PTY 上限: {{value}}（他のアプリと共有する総容量）。",
+        "savedUnreadable": "保存された上限を読み取れませんでした。数値を入力して置き換えてください。",
+        "failed": "ターミナルの上限を確認できませんでした。",
+        "range": "1 から {{maximum}} までの整数を入力してください。",
+        "retry": "再読み込み"
+      },
       "optionLayoutAlt": "ABCまたはU.S. — OptionはAlt/Escシーケンスを送信します",
       "optionLayoutCompose": "この配列ではOptionで@、€、[、]などの文字を入力します",
       "optionLayoutUnknown": "不明な配列 — Optionで文字を入力します（安全な既定値）",
@@ -268,7 +281,25 @@
         "noSpaceHint": "スペースが含まれていません。ダブルクリックでスペースをまたいで選択されます。"
       }
     },
+    "appThemeBackground": {
+      "label": "背景画像",
+      "description": "ターミナルとチャットの背景画像を選択します。背景の不透明度を下げると表示されます。",
+      "choose": "画像を選択…",
+      "replace": "画像を変更…",
+      "remove": "画像を削除",
+      "invalidImage": "静止画像の PNG、JPEG、WebP を選択してください（640 × 360 以上、2 MB 以下）。",
+      "error": "背景画像を変更できませんでした。"
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "ライトテーマ",
+        "dark": "ダークテーマ",
+        "search": "テーマを検索…",
+        "description": "このモードの配色を選びます。「ターミナルに合わせる」はウィンドウ全体にターミナルの配色を適用します。",
+        "unavailable": "利用できないテーマ（Graphite を使用）",
+        "sidebarTintDescription": "アプリのテーマを使うか、左サイドバーに色を付けます。"
+      },
       "language": {
         "title": "言語",
         "description": "Quirky インターフェースで使用される言語を選択します。",
@@ -2636,7 +2667,8 @@
         "e57db40c11": "{{value0}} の起動コマンドを作成できませんでした。",
         "5b2c1a9e44": "Agent CLI が検出されません。インストールするか、設定で既定の Agent を選択してください。",
         "b7c1f0a934": "リモートホストに到達できなかったため、Quirky はそこで作業がまだ実行されているかどうかを判断できません。とにかく窓を閉めますか？",
-        "quitSnapshotSaveFailed": "終了がキャンセルされました: セッションのスナップショットを保存できませんでした ({{value0}})。"
+        "quitSnapshotSaveFailed": "終了がキャンセルされました: セッションのスナップショットを保存できませんでした ({{value0}})。",
+        "reloadSnapshotSaveFailed": "再読み込みがキャンセルされました: セッションのスナップショットを保存できませんでした ({{value0}})。"
       },
       "TerminalSearch": {
         "db234b7519": "閉じる",
@@ -3413,8 +3445,6 @@
               "e604bd40d6": "スキル、ファイルパス、および次のような組み込みコマンドに対応しています:",
               "79af0c0841": "npm run dev",
               "577a342c7d": "Agent にこのワークスペースを調査するよう依頼します",
-              "026cfb232a": "プロンプトコマンドをサポートしていません",
-              "346d409ab2": "Agent を選択",
               "0adba8fa0c": "Agent",
               "ec8f081919": "操作",
               "ed04233b3e": "保存した項目はタブバーのメニューに表示され、ワンクリックで実行できます。",
@@ -3740,7 +3770,8 @@
           },
           "TerminalSleepingPaneOverlay": {
             "pausedDetail": "ホストが予期せず停止したため、自動復元は一時停止しています。セッションは保存されています。",
-            "liveCapDetail": "このホストではすでに十分な数の Agent が実行されています。セッションは保存されています。",
+            "liveCapDetail": "このホストは実行中のターミナルまたは復元の上限に達しました。セッションは保存されています。",
+            "sleepingDetail": "このワークスペースはスリープ中です。再開するとターミナルが起動します。",
             "pressureDetail": "ホストに高い負荷がかかっています。セッションは保存されています。",
             "deadlineDetail": "ホストが他のターミナルの復元で忙しかったためです。セッションは保存されています。",
             "title": "スリープ中 — クリックして再開",
@@ -7067,7 +7098,6 @@
           "0f28e7b30c": "アプリウィンドウで Quirky がどのように見えるかを選択します。",
           "leftSidebarAppearance": {
             "title": "左サイドバーの外観",
-            "rowDescription": "左サイドバーをターミナルに合わせるか、既定のままにするか、色合いを加えます。",
             "default": "デフォルト",
             "matchTerminal": "ターミナルに合わせる",
             "tinted": "色合い",
@@ -8292,8 +8322,6 @@
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "コマンドテンプレート",
           "7a3a8e431d": "CLI 引数",
-          "2b2f38652b": "カスタムコマンド",
-          "0ffb081b3a": "デフォルトの Agent を使用する",
           "f4310cf63f": "Agent",
           "1cd88d470a": "カスタマイズ",
           "403876bb48": "グローバルを使用する",
@@ -8675,7 +8703,6 @@
           "2576299196": "引数",
           "b3914ecbbc": "破棄",
           "fb09da4345": "コマンドテンプレート",
-          "2cb4bb7e5d": "CLI 引数",
           "0740d30915": "カスタムコマンド",
           "ee0e5c2a48": "デフォルトの Agent を使用する",
           "bf84dea6af": "Quirky にコンテキストを挿入する場合にのみ変数を使用します。通常の Agent 設定に従い、Agent をデフォルトのままにしておきます。",
@@ -9522,9 +9549,7 @@
             },
             "leftSidebarAppearance": {
               "title": "左サイドバーの外観",
-              "description": "左サイドバーをターミナルに合わせるか、既定のままにするか、色合いを加えます。",
               "project": "プロジェクト",
-              "terminal": "ターミナル",
               "background": "背景",
               "tint": "色合い"
             },
@@ -13243,8 +13268,6 @@
             "15c5d85706": "Agent",
             "3e8f21954f": "エラー",
             "74168d7ada": "idle",
-            "1d47db9bf0": "有効な Agent がありません",
-            "c7ff8cef11": "Agent を検出中…",
             "013c9ac04a": "保存対象",
             "1bb611240f": "Quirky の既定のプロンプトを使うには、{basePrompt} を指定します。",
             "23280cbab1": "このテンプレートには {basePrompt} が含まれていないため、Agent は Quirky の既定のプロンプトを受け取りません。",
@@ -13270,8 +13293,6 @@
             "1f6fcfb6cf": "コマンドテンプレート",
             "551ffd111b": "--model sonnet",
             "4eab815004": "CLI 引数",
-            "914c8f6ac2": "カスタムコマンド",
-            "cce2cbd01d": "Agent を選択",
             "9c14186dd2": "Agent"
           },
           "activity": {
@@ -14825,15 +14846,10 @@
           "AiCommitPrSettingsCard": {
             "8d4152701a": "例: ollama run llama3.1 {{value0}}",
             "9ee54037a4": "カスタムコマンド",
-            "4b2fc4b80c": "考える努力",
-            "be8917699e": "モデル",
             "4d9b6d84df": "サポートされていません。Claude、Codex、またはカスタムを選択します。",
-            "560d4feb00": "カスタム",
             "29d119fe95": "Agent",
             "f9382b48a1": "AI 著者を有効にする",
-            "1c0cb4fabb": "AI作者",
-            "bd14e9c42a": "未設定",
-            "1f9468c5c9": "{{value0}} はサポートされていません"
+            "1c0cb4fabb": "AI作者"
           },
           "BrowserAnimatedVisual": {
             "46df009982": "無料トライアルを開始する",
@@ -16845,6 +16861,8 @@
           "ownerChanged": "この自動化によりホストが変更されました。更新して再試行してください。"
         },
         "CreateFromPicker": {
+          "setAsDefault": "デフォルトとして設定",
+          "currentDefault": "現在のデフォルト",
           "f061f49e3f": "リポジトリブランチを検索…",
           "dd3841b442": "からの分岐",
           "ef6d762538": "プロジェクトのデフォルト",
@@ -17099,14 +17117,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "19522e25ee": "Agent の管理",
-          "986f946354": "ブランクターミナル",
-          "579c768bde": "検索に一致する Agent はありません。",
-          "48c6a5a9b4": "Agent を検索…",
-          "9c6b59fe58": "デフォルトとして設定",
-          "1b0d6965fa": "現在のデフォルト"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "AI Agent を管理し、デフォルトを設定し、コマンドをカスタマイズします。",
           "fc0268e4ed": "Agent"
@@ -18409,6 +18419,7 @@
       },
       "resumeInNewChat": {
         "notSavedYet": "{{agent}} はまだこの会話を保存していません。応答してから再度お試しください。",
+        "updateHost": "チャットで続ける（ホストを更新）",
         "cannotResume": "この {{agent}} の会話はネイティブチャットで再開できません。"
       },
       "state": {
@@ -19139,7 +19150,6 @@
       "untitledSession": "現在のセッション",
       "originalAgent": "元の Agent: {{agent}}",
       "agent": "Agent",
-      "selectAgent": "Agent を選択",
       "detectingAgents": "このワークスペースホストで Agent を検出中…",
       "detectionFailed": "このワークスペースホストで Agent を検出できませんでした。",
       "noAgents": "このワークスペースホストで有効な Agent が検出されませんでした。",
@@ -19840,7 +19850,14 @@
       "warning": "警告",
       "caution": "注意"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "ここでモデルと推論の強度を選ぶには、{{host}}上のQuirkyを更新してください。",
+      "thisHost": "このホスト"
+    },
     "automations": {
+      "chatHostUpdate": "チャットの自動化を保存するには、このホスト上のQuirkyを更新してください。",
+      "runChatNotOpen": "この実行のチャットはすでに閉じています。",
+      "launchPicksFreshSession": "これらのオプションは、新しいセッションを開始するときに適用されます。",
       "runTerminalUnavailable": "実行ターミナルを利用できません。"
     },
     "jiraIssueTitleField": {
@@ -19851,9 +19868,6 @@
       "hostUpdateRequired": "Jira のタイトルを生成するには、更新された Quirky サーバーが必要です。Jira 接続のホストを更新して、再試行してください。",
       "generating": "タイトルを生成しています。クリックして停止します。",
       "failed": "説明から概要を生成できませんでした。"
-    },
-    "agentCombobox": {
-      "clearSelection": "Agent の選択をクリア"
     },
     "newWorkspace": {
       "agentOptional": "Agent [オプション]",

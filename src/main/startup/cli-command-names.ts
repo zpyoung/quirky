@@ -32,6 +32,7 @@ export const CLI_COMMAND_NAMES = [
   'eval',
   'events',
   'exec',
+  'extension',
   'file',
   'fill',
   'find',

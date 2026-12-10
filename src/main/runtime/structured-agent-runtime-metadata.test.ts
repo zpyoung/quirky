@@ -23,20 +23,10 @@ vi.mock('../pi/rpc-session-adapter', () => {
 
 describe('structured agent metadata without adapter implementations', () => {
   it('lists the registered agents before any host or factory is loaded', () => {
-    expect(STRUCTURED_AGENT_RUNTIME_METADATA.map(({ definition }) => definition.agent)).toEqual([
-      'pi',
-      'codex',
-      'claude',
-      'grok',
-      'opencode',
-      'opencode2',
-      'omp',
-      'antigravity'
-    ])
     expect(
       STRUCTURED_AGENT_RUNTIME_METADATA.every((metadata) => !('createAdapter' in metadata))
     ).toBe(true)
-    expect(structuredAgentRuntimeMetadata('cursor')).toBeNull()
+    expect(structuredAgentRuntimeMetadata('gemini')).toBeNull()
   })
 
   it('keeps the literal id list equal to the catalog, in the same order', () => {

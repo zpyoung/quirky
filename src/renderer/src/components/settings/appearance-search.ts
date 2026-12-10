@@ -1,3 +1,4 @@
+import { getAppThemeEntries, getAppThemeBackgroundEntry } from './app-theme-search'
 import type { SettingsSearchEntry } from './settings-search'
 import { getTerminalAppearanceSearchEntries } from './terminal-search'
 import {
@@ -264,6 +265,8 @@ export function getAppearancePaneSearchEntries(
   return [
     ...getAppearanceSectionEntries(),
     ...getThemeEntries(),
+    ...getAppThemeEntries(),
+    ...(options.showDesktopThemeImports === false ? [] : [getAppThemeBackgroundEntry()]),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTypographyEntries(),
     ...getZoomEntries(),

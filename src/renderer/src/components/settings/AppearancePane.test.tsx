@@ -345,24 +345,24 @@ describe('AppearancePane', () => {
     expect(interfaceToggle?.textContent).toContain('Dark · 中文（简体） · Inter')
   })
 
-  it('updates the left sidebar appearance from sidebar settings', async () => {
+  it('keeps sidebar tint in the sidebar section', async () => {
     mocks.state.settingsSearchQuery = 'left sidebar'
     const updateSettings = vi.fn()
     const settings = getDefaultSettings('/tmp')
 
     const container = await renderAppearancePane(settings, updateSettings)
-    const matchTerminalButton = Array.from(
+    const tintedButton = Array.from(
       container.querySelectorAll<HTMLButtonElement>('button[role="radio"]')
-    ).find((button) => button.textContent === 'Match Terminal')
+    ).find((button) => button.textContent === 'Tinted')
 
-    expect(matchTerminalButton).toBeDefined()
+    expect(tintedButton).toBeDefined()
 
     await act(async () => {
-      matchTerminalButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      tintedButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
 
     expect(updateSettings).toHaveBeenCalledWith({
-      leftSidebarAppearanceMode: 'match-terminal'
+      leftSidebarAppearanceMode: 'tinted'
     })
   })
 

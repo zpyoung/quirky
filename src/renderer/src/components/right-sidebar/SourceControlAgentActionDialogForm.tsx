@@ -1,9 +1,13 @@
 import React from 'react'
 import { Info, RefreshCw, RotateCcw, Settings, Sparkles, TriangleAlert } from 'lucide-react'
-import AgentCombobox from '@/components/agent/AgentCombobox'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
+import { SourceControlRecipeArguments } from '../source-control/SourceControlRecipeArguments'
+import { openSourceControlPickerAgentSettings } from '../source-control/source-control-picker-target'
+import { resolveTuiAgentLaunchArgs } from '../../../../shared/tui-agent-launch-defaults'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
-import { SourceControlAgentLaunchOverridesFields } from './fork-automation-launch-settings/SourceControlAgentLaunchOverridesFields'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -38,11 +42,10 @@ type SourceControlAgentActionDialogFormProps = {
   baseCommandInput: string
   agentScopeNote: SourceControlAgentScopeNote | null
   agentOptions: AgentCatalogEntry[]
+  target?: AgentDetectionTarget
   selectedAgent: TuiAgent | null
-  hasEnabledAgents: boolean
-  detecting: boolean
   statusCopy: string | null
-  agentArgs: string
+  agentArgs?: string
   /** False when the launch would be structured native chat; the field is then absent, not disabled. */
   agentArgsApply: boolean
   launchOptions: AgentLaunchOptionSelection
@@ -58,7 +61,7 @@ type SourceControlAgentActionDialogFormProps = {
   canStart: boolean
   isStarting: boolean
   startLabel: string
-  onSelectedAgentChange: (agent: TuiAgent | null) => void
+  onSelectedAgentChange: (agent: TuiAgent | null, options?: AgentLaunchOptionSelection) => void
   onLaunchOverridesChange: (
     updater: (current: AgentLaunchOverrides) => AgentLaunchOverrides
   ) => void
@@ -89,8 +92,7 @@ export function SourceControlAgentActionDialogForm({
   agentScopeNote,
   agentOptions,
   selectedAgent,
-  hasEnabledAgents,
-  detecting,
+  target,
   statusCopy,
   agentArgs,
   agentArgsApply,
@@ -122,7 +124,7 @@ export function SourceControlAgentActionDialogForm({
     ? {
         agentId: selectedAgent,
         commandInputTemplate: commandTemplate,
-        agentArgs,
+        ...(agentArgs !== undefined ? { agentArgs } : {}),
         ...(Object.keys(launchOptions).length > 0 ? { launchOptions } : {})
       }
     : null
@@ -160,54 +162,58 @@ export function SourceControlAgentActionDialogForm({
               'Agent'
             )}
           </Label>
-          {hasEnabledAgents || selectedAgent ? (
-            <AgentCombobox
-              agents={agentOptions}
-              value={selectedAgent}
-              onValueChange={onSelectedAgentChange}
-              allowNarrowTrigger
-              triggerClassName="w-full"
-            />
-          ) : (
-            <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-              <span>
-                {detecting
-                  ? translate(
-                      'auto.components.right.sidebar.SourceControlAgentActionDialogForm.c7ff8cef11',
-                      'Detecting agents...'
-                    )
-                  : translate(
-                      'auto.components.right.sidebar.SourceControlAgentActionDialogForm.1d47db9bf0',
-                      'No enabled agents'
-                    )}
-              </span>
-              {onOpenSettings ? (
-                <Button type="button" variant="ghost" size="xs" onClick={onOpenSettings}>
-                  <Settings className="size-3.5" />
-                  {translate(
-                    'auto.components.right.sidebar.SourceControlAgentActionDialogForm.b99c33cec5',
-                    'Settings'
-                  )}
-                </Button>
-              ) : null}
-            </div>
-          )}
+          <AgentLaunchPicker
+            agents={agentOptions}
+            target={target}
+            value={{ agent: selectedAgent, overrides: launchOptions }}
+            defaultAgent={settings?.defaultTuiAgent}
+            allowChat={false}
+            allowBlankTerminal={false}
+            onValueChange={({ agent, overrides }) => {
+              if (isTuiAgent(agent)) {
+                onSelectedAgentChange(agent, overrides)
+              }
+            }}
+            triggerClassName="w-full"
+            ariaLabel={translate(
+              'auto.components.right.sidebar.SourceControlAgentActionDialogForm.15c5d85706',
+              'Agent'
+            )}
+            onOpenManageAgents={openSourceControlPickerAgentSettings}
+          />
           {statusCopy ? (
             <p className="flex items-start gap-1.5 text-[11px] text-destructive">
               <TriangleAlert className="mt-px size-3 shrink-0" />
               <span>{statusCopy}</span>
             </p>
           ) : null}
+          {statusCopy && onOpenSettings ? (
+            <Button type="button" variant="ghost" size="xs" onClick={onOpenSettings}>
+              <Settings className="size-3.5" />
+              {translate(
+                'auto.components.right.sidebar.SourceControlAgentActionDialogForm.b99c33cec5',
+                'Settings'
+              )}
+            </Button>
+          ) : null}
         </div>
 
-        <SourceControlAgentLaunchOverridesFields
-          agent={selectedAgent}
-          agentArgs={agentArgs}
-          agentArgsApply={agentArgsApply}
-          launchOptions={launchOptions}
-          settings={settings}
-          onChange={onLaunchOverridesChange}
-        />
+        {agentArgsApply ? (
+          <SourceControlRecipeArguments
+            id="source-control-agent-agent-args"
+            agent={selectedAgent}
+            value={agentArgs ?? ''}
+            launchOptions={launchOptions}
+            inheritedValue={
+              selectedAgent && agentArgs === undefined
+                ? resolveTuiAgentLaunchArgs(selectedAgent, settings?.agentDefaultArgs)
+                : null
+            }
+            onChange={(value) =>
+              onLaunchOverridesChange((current) => ({ ...current, agentArgs: value }))
+            }
+          />
+        ) : null}
 
         <div className="space-y-2">
           <div className="flex items-start justify-between gap-3">

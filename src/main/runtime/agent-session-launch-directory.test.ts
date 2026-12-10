@@ -203,16 +203,17 @@ describe('agent session launch directory', () => {
   it.each([
     ['git worktree', WORKTREE],
     ['folder', FOLDER]
-  ])('keeps resolving a %s resume by id, not by its pin', async (_kind, location) => {
-    const record = await reserve(location, '/where/it/first/ran')
+  ])('resumes an adopted %s chat in its pinned folder', async (_kind, location) => {
+    const pinned = await directory('adopted-subfolder')
+    const record = await reserve(location, pinned)
 
     await expect(
       resolveAgentSessionLaunchDirectory(
         { store, resolveWorkspacePath: async (id) => `/resolved/${id}` },
         record
       )
-    ).resolves.toBe(`/resolved/${location.workspaceId}`)
-    expect(store.getRecord(SESSION)?.launchDirectory).toBe('/where/it/first/ran')
+    ).resolves.toBe(pinned)
+    expect(store.getRecord(SESSION)?.launchDirectory).toBe(pinned)
   })
 
   it('founds a /clear replacement already pinned to the folder it inherits', async () => {

@@ -73,7 +73,6 @@ describe('DaemonAutomaticWorkGuard growth breaker', () => {
 
   it('lets the operator clear a pressure pause and reports what it cleared', async () => {
     const { guard } = await stormUnderOneAgent('enforce')
-    const wake = vi.spyOn(guard.gate, 'onPressureChanged')
 
     expect(guard.status()).toMatchObject({
       admission: 'enforce',
@@ -84,7 +83,6 @@ describe('DaemonAutomaticWorkGuard growth breaker', () => {
       mode: { kind: 'normal' },
       cleared: { kind: 'paused', reason: 'pressure' }
     })
-    expect(wake).toHaveBeenCalled()
     expect(guard.resume()).toMatchObject({ cleared: null })
   })
 

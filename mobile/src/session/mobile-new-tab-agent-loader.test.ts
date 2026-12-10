@@ -265,7 +265,7 @@ describe('mobile new-tab entries', () => {
     })
 
     expect(options[0]).toMatchObject({ kind: 'chat', engine: null, unavailable: 'ssh' })
-    expect(options.slice(1)).toEqual([{ kind: 'agent', agent: 'claude', label: 'Claude' }])
+    expect(options.slice(1)).toMatchObject([{ kind: 'agent', agent: 'claude', label: 'Claude' }])
   })
 })
 

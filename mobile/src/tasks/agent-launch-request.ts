@@ -97,6 +97,7 @@ export function agentLaunchExistingParams(args: {
   placement?: AgentLaunchPlacement
   surface?: AgentLaunchSurface
   sessionOptions?: Readonly<Record<string, string>>
+  agentArgs?: string | null
 }): RpcSendParams<'agent.launchReplay'> {
   return {
     agent: args.agent,
@@ -109,7 +110,8 @@ export function agentLaunchExistingParams(args: {
     // An older host drops it and the tab lands in its active group, as before.
     ...(args.placement ? { placement: args.placement } : {}),
     ...(args.surface ? { surface: args.surface } : {}),
-    ...(args.sessionOptions ? { sessionOptions: { ...args.sessionOptions } } : {})
+    ...(args.sessionOptions ? { sessionOptions: { ...args.sessionOptions } } : {}),
+    ...(args.agentArgs !== undefined ? { agentArgs: args.agentArgs } : {})
   }
 }
 

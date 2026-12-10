@@ -1,3 +1,4 @@
+import type { AgentLaunchOptionSelection } from './fork-automation-launch-settings/agent-launch-overrides'
 import type { TuiAgent } from './tui-agent'
 
 export type TerminalQuickCommandScope =
@@ -27,6 +28,7 @@ export type TerminalAgentQuickCommand = TerminalQuickCommandBase & {
   action: 'agent-prompt'
   agent: TuiAgent
   prompt: string
+  launchOverrides?: AgentLaunchOptionSelection
 }
 
 export type TerminalQuickCommand = TerminalCommandQuickCommand | TerminalAgentQuickCommand

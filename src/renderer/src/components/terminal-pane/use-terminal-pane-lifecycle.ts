@@ -1,4 +1,8 @@
 import { useEffect } from 'react'
+import {
+  terminalUsesAppThemeBackground,
+  useAppThemeBackgroundStore
+} from '@/lib/app-theme-background'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { IDisposable } from '@xterm/xterm'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal-scrollback-policy'
@@ -22,6 +26,7 @@ import { listenForHibernatedAgentWake } from './hibernated-agent-wake-listener'
 export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps): PaneManager | null {
   const refs = useTerminalPaneLifecycleRefs()
   const manager = useTerminalPaneMountLifecycle(deps, refs)
+  const appThemeBackgroundActive = useAppThemeBackgroundStore((state) => state.active)
 
   const terminalScrollbackRows = normalizeDesktopTerminalScrollbackRows(
     deps.settings?.terminalScrollbackRows
@@ -108,9 +113,12 @@ export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps): Pa
       deps.paneTransportsRef.current,
       deps.effectiveMacOptionAsAltRef.current,
       deps.paneMode2031Ref.current,
-      deps.paneLastThemeModeRef.current
+      deps.paneLastThemeModeRef.current,
+      appThemeBackgroundActive && terminalUsesAppThemeBackground(deps.containerRef.current)
     )
   }, [
+    appThemeBackgroundActive,
+    deps.containerRef,
     deps.settings,
     deps.systemPrefersDark,
     deps.effectiveMacOptionAsAlt,

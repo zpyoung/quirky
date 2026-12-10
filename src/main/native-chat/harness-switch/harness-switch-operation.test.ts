@@ -14,9 +14,22 @@ import {
 import { switchItemIdentity } from '../../../shared/agent-session-switch-item'
 import { structuredAgentSessionPayloadFingerprint } from '../../../shared/structured-agent-session-mutation'
 import {
+  STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
+} from '../../../shared/protocol-version'
+import { KIMI_COPILOT_CHAT_CAPABILITY } from '../../../shared/structured-agent-session-surface-capabilities'
+import {
   AGENT_SESSION_SWITCH_HARNESS_METHOD,
   type AgentSessionSwitchHarnessParams
 } from '../../../shared/rpc-contract/structured-agent-session-switch-params'
+import {
+  ACP_HANDLE_TRANSPORT,
+  acpStructuredAgentDefinition
+} from '../../acp/acp-structured-agent-definitions'
+import { COPILOT_LAUNCH_SPEC } from '../../copilot/copilot-acp-launch-spec'
+import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
+import type { RpcContext } from '../../runtime/rpc/core'
+import { STRUCTURED_AGENT_SESSION_SWITCH_METHODS } from '../../runtime/rpc/methods/structured-agent-session-switch'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
 import { openTestAgentSessionRecordStore } from '../../runtime/agent-session-record-store-test-harness'
 import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
@@ -25,7 +38,11 @@ import {
   AgentSessionAcquisitionRefusal,
   type StructuredAgentSessionAdapter
 } from '../agent-session-wire/structured-agent-session-adapter'
-import { claudeAndCodexDeclared } from '../agent-session-wire/structured-agent-session-adapter-router-test-support'
+import { StructuredAgentRegistry } from '../agent-session-wire/structured-agent-registry'
+import {
+  claudeAndCodexDeclared,
+  structuredAgentsDeclaringNothing
+} from '../agent-session-wire/structured-agent-session-adapter-router-test-support'
 import type { StructuredAgentSessionEventSink } from '../agent-session-wire/structured-agent-session-event-sink'
 import { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
 import {
@@ -36,6 +53,7 @@ import {
   hostTestOperationId,
   resetHostTestOperationIds
 } from '../agent-session-wire/structured-agent-session-host-test-data'
+import { setStructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-registry'
 import { recordingStructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger-test-support'
 import type { HarnessSwitchPorts } from './harness-switch-operation'
 
@@ -78,7 +96,12 @@ beforeEach(async () => {
   }
   store = await openTestAgentSessionRecordStore(root)
   host = new StructuredAgentSessionHost({
-    agents: claudeAndCodexDeclared(),
+    agents: new StructuredAgentRegistry([
+      ...claudeAndCodexDeclared().registrations(),
+      ...structuredAgentsDeclaringNothing(
+        [KIMI_LAUNCH_SPEC, COPILOT_LAUNCH_SPEC].map(acpStructuredAgentDefinition)
+      ).registrations()
+    ]),
     logger: log.logger,
     store,
     adapter: {
@@ -105,7 +128,9 @@ beforeEach(async () => {
             handle:
               identity.agent === 'claude'
                 ? claudeProviderHandle(CLAUDE_SESSION, 'leaf-1')
-                : codexProviderHandle(THREAD),
+                : identity.agent === 'codex'
+                  ? codexProviderHandle(THREAD)
+                  : { transport: ACP_HANDLE_TRANSPORT, agent: identity.agent, nativeId: THREAD },
             origin: store.getRecord(identity.sessionId)?.providerHandleChain.length
               ? ('resumed' as const)
               : ('created' as const),
@@ -141,6 +166,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  setStructuredAgentSessionHost(null)
   await host.flushAllStreamedEvents()
   await rm(root, { recursive: true, force: true })
 })
@@ -301,6 +327,55 @@ describe('switching an idle chat', () => {
       permission: { from: 'accept-edits', to: 'ask' }
     })
   })
+
+  it.each([
+    ['kimi', 'phone', 'ask'],
+    ['copilot', 'phone', 'ask'],
+    ['kimi', 'desktop', 'full-access'],
+    ['copilot', 'desktop', 'full-access']
+  ] as const)(
+    'switches to %s from %s without granting unapproved access',
+    async (agent, client, mode) => {
+      await store.replaceSessionOptions({
+        sessionId: SESSION,
+        fence: record().lease.runtimeFence,
+        now: NOW,
+        permissionMode: 'full-access'
+      })
+      setStructuredAgentSessionHost(host)
+      const transport =
+        client === 'phone'
+          ? {
+              caller: { kind: 'paired-device' as const, deviceId: 'phone' },
+              clientKind: 'mobile' as const,
+              clientCapabilities: [
+                STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+                STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
+                KIMI_COPILOT_CHAT_CAPABILITY
+              ]
+            }
+          : { caller: { kind: 'desktop' as const } }
+      const context: RpcContext = {
+        ...transport,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the installed host does not need a runtime installer; switch needs only the account resolver.
+        runtime: {
+          resolveStructuredAgentAccountHome: async () => ({
+            variable: agent === 'kimi' ? 'KIMI_CODE_HOME' : 'COPILOT_HOME',
+            path: root
+          })
+        } as unknown as RpcContext['runtime']
+      }
+      const result = await STRUCTURED_AGENT_SESSION_SWITCH_METHODS[0]!.handler(
+        switchCall(agent),
+        context
+      )
+      expect(result).toMatchObject({
+        status: 'switched',
+        permission: mode === 'ask' ? { from: 'full-access', to: 'ask' } : null
+      })
+      expect(record()).toMatchObject({ provider: agent, permissionMode: mode })
+    }
+  )
 
   it('starts the target on the options it was asked for', async () => {
     await switchTo('codex', { options: { model: 'gpt-6' } })

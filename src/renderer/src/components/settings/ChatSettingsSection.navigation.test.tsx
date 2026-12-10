@@ -21,6 +21,9 @@ vi.mock('../../store', () => ({
   useAppStore: (selector: (value: { settingsSearchQuery: string }) => unknown) =>
     selector({ settingsSearchQuery: '' })
 }))
+vi.mock('@/hooks/useDetectedAgents', () => ({
+  useDetectedAgents: () => ({ detectedIds: ['claude'], needsServerUpdate: false, refresh: vi.fn() })
+}))
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()

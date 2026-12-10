@@ -1,4 +1,8 @@
-import type { AgentSessionAttachmentClipboardTarget } from '../../shared/agent-session-attachments'
+import type { LocalGeneratedChatAttachment } from '../../shared/native-chat-file-attachments'
+import type {
+  AgentSessionAttachmentClipboardTarget,
+  AgentSessionAttachmentUploadTarget
+} from '../../shared/agent-session-attachments'
 import type { ClipboardImageThumbnail } from '../../shared/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../shared/clipboard-text'
 import type {
@@ -9,6 +13,10 @@ import type {
 export type UiWindowApi = {
   readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
   readSelectionClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
+  saveChatAttachment: (
+    payload: LocalGeneratedChatAttachment,
+    target?: AgentSessionAttachmentUploadTarget
+  ) => Promise<string>
   saveClipboardImageAsTempFile: (args?: {
     connectionId?: string | null
     runtimeEnvironmentId?: string | null

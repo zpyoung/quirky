@@ -108,8 +108,14 @@ export function CreateFromPicker({
             >
               <Star className="size-3.5" />
               {isDefault
-                ? translate('auto.components.agent.AgentCombobox.1b0d6965fa', 'Current default')
-                : translate('auto.components.agent.AgentCombobox.9c6b59fe58', 'Set as default')}
+                ? translate(
+                    'auto.components.automations.CreateFromPicker.currentDefault',
+                    'Current default'
+                  )
+                : translate(
+                    'auto.components.automations.CreateFromPicker.setAsDefault',
+                    'Set as default'
+                  )}
             </ContextMenuItem>
           </ContextMenuContent>
         </ContextMenu>

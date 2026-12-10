@@ -51,7 +51,7 @@ function install(
       getAgentStatusTerminalHandleForPaneKey: options.handleForPane
     } as never,
     store: null,
-    getWindow: () => ({ webContents: WINDOW_CONTENTS })
+    getWindow: () => ({ isDestroyed: () => false, webContents: WINDOW_CONTENTS })
   })
   const events = () => {
     const replay = bus.since(0, ['ui', 'workspace'])
