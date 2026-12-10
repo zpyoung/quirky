@@ -1,6 +1,4 @@
 import { availableParallelism } from 'node:os'
-import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runProcess } from '@quirky/process-host'
 import { describeProcessFailure } from './process-failure-message.mjs'
@@ -37,21 +35,7 @@ export async function buildCli({
     '--incremental',
     'false'
   ]
-  if (compiler === 'tsrs') {
-    const manifest = createRequire(join(root, 'package.json')).resolve('tsrs/package.json')
-    const result = await execute({
-      program: process.execPath,
-      args: [join(dirname(manifest), 'bin', 'tsrs'), ...emitArguments, '--noEmitOnError'],
-      cwd: root,
-      stdio: 'inherit',
-      timeoutMs: null
-    })
-    if (result.code !== 0) {
-      throw new Error(`CLI compilation failed: ${describeProcessFailure(result)}`)
-    }
-    return
-  }
-  const selection = selectTypecheckCompiler('bun', {
+  const selection = selectTypecheckCompiler(compiler, {
     root,
     resolveBunExecutable,
     fallbackHint: supportsTsrs() ? 'set QUIRKY_CLI_BUILD_COMPILER=tsrs' : null
@@ -60,13 +44,13 @@ export async function buildCli({
     ...selection,
     root,
     projects: [{ config: CONFIG, heapGib: 2 }],
-    bunThreads: availableParallelism()
+    ...(compiler === 'bun' ? { bunThreads: availableParallelism() } : {})
   })
   if (failures.length > 0) {
     throw failures[0]
   }
 
-  // Bun has checked this exact project; retain TypeScript's emitter without checking it twice.
+  // Keep emitted artifacts identical regardless of which checker admitted the build.
   const result = await execute({
     program: process.execPath,
     args: [resolveProjectCompiler(CONFIG, root), ...emitArguments, '--noCheck'],

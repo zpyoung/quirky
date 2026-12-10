@@ -75,6 +75,7 @@ it('looks up exact PR groups without branch or head-SHA inference', async () => 
   await result
   expect(request.mock.calls.map(([, args]) => args.concurrency_group_name)).toEqual([
     'pr-checks-123',
+    'local-checks-123',
     'node-server-123',
     'ssh-hostile-hosts-123',
     'mobile-123',

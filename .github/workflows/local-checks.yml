@@ -1,7 +1,7 @@
 name: Local check contracts
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - .github/workflows/local-checks.yml
       - config/scripts/check-explicit-files*
@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   lock:
-    if: github.event.pull_request.draft != true
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: macos-15
     timeout-minutes: 5
     steps:
@@ -31,7 +31,7 @@ jobs:
           node-version: '24'
       - run: node --test config/scripts/local-check-lock.node-test.mjs
   explicit-files:
-    if: github.event.pull_request.draft != true
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -51,3 +51,7 @@ jobs:
           config/scripts/check-changed-code-quality.test.mjs
           config/scripts/oxc-cli-invocation.test.mjs
           config/scripts/pr-code-change-scope.test.mjs
+          config/scripts/build-cli.test.mjs
+          config/scripts/ci-draft-pr-admission.test.mjs
+          config/scripts/ci-pr-concurrency-keys.test.mjs
+          config/scripts/ci-closed-pr-cancellation.test.mjs
