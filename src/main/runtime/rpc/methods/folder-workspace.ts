@@ -1,4 +1,4 @@
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError } from '../core'
 import type { WorktreeArchiveWarningCode } from '../../../../shared/runtime-worktree-contracts'
 import { resolveRpcWorkspaceCreatorProvenance } from '../workspace-creator-context'
 import {
@@ -45,13 +45,19 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.delete',
     permission: 'workspace',
     params: FolderWorkspaceDelete,
-    handler: async (params, { runtime, clientKind }) =>
-      runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
+    handler: async (params, { runtime, clientKind }) => {
+      if (clientKind === 'mobile' && (params.runHooks || params.allowFailedArchiveHook)) {
+        throw new InvalidArgumentError(
+          'Review the archive command or use the desktop to override removal checks.'
+        )
+      }
+      return runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
         ...params,
         ...(clientKind === 'mobile' && params.approvedArchiveHash
           ? { requireArchiveApproval: true }
           : {})
       })
+    }
   }),
   defineMethod({
     name: 'folderWorkspace.getPathStatus',

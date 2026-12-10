@@ -11,7 +11,7 @@ import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/display-
 import { getWorkspaceStatusWarning } from '../../../../shared/workspace-status-warning'
 import type { WorktreeArchiveWarningCode } from '../../../../shared/runtime-worktree-contracts'
 import { createWorktreeWithStartupAgent } from '../../../agent-launch/startup-agent-worktree-create'
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError } from '../core'
 import { registerOrchestratorCreatedWorktree } from './fork-workstreams/worktree-create-workstream-membership'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { resolvePairedCallerHostId } from './paired-caller-host-id'
@@ -280,6 +280,16 @@ export const WORKTREE_METHODS = [
     params: WorktreeRemove,
     handler: async (params, context) => {
       const { runtime } = context
+      if (
+        context.clientKind === 'mobile' &&
+        (params.allowUnverifiedPtyStop ||
+          params.allowFailedArchiveHook ||
+          (params.runHooks && !(params.approvedArchiveHash || params.approvedFolderArchiveHash)))
+      ) {
+        throw new InvalidArgumentError(
+          'Review the archive command or use the desktop to override removal checks.'
+        )
+      }
       // Translate a paired client's runtime-local host spelling before host-qualified reads.
       let resolvedHostId = resolvePairedCallerHostId(
         () => runtime.listRepos(),
@@ -313,9 +323,7 @@ export const WORKTREE_METHODS = [
         force: params.force === true,
         runHooks: params.runHooks === true,
         approvedArchiveHash: params.approvedArchiveHash,
-        ...(context.clientKind === 'mobile' &&
-        params.runHooks &&
-        params.approvedArchiveHash !== undefined
+        ...(context.clientKind === 'mobile' && params.runHooks
           ? { requireArchiveApproval: true }
           : {}),
         approvedFolderArchiveHash: params.approvedFolderArchiveHash,

@@ -627,6 +627,25 @@ describe('worktree.rm waivers travel on their own fields', () => {
     expect(runtime.removeManagedWorktree).toHaveBeenCalledWith('id:wt-1', expected)
   })
 
+  it.each([{ runHooks: true }, { allowFailedArchiveHook: true }, { allowUnverifiedPtyStop: true }])(
+    'rejects a phone removal override before touching a workspace: %o',
+    async (override) => {
+      const runtime = makeRuntime()
+      const dispatcher = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+      const result = await dispatcher.dispatch(
+        {
+          id: 'req-1',
+          authToken: 'tok',
+          method: 'worktree.rm',
+          params: { worktree: 'id:wt-1', ...override }
+        },
+        { clientKind: 'mobile' }
+      )
+      expect(result).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+      expect(runtime.removeManagedWorktree).not.toHaveBeenCalled()
+    }
+  )
+
   it('resolves the host before forwarding an unqualified removal', async () => {
     const runtime = makeRuntime()
     await dispatchRm(runtime, { force: true, runHooks: false })
