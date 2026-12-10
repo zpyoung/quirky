@@ -150,7 +150,7 @@ async function restartAsFresh(
     }
   }
   try {
-    await reopenUnderLiveAgent(host, sessionId)
+    await reopenUnderLiveAgent(host, sessionId, true)
   } catch (error) {
     logger.warn('reopening the chat journal for a fresh start failed', {
       scope: 'harness-switch',

@@ -3,6 +3,7 @@
 
 import type { UnreadAgentSessionFailureFact } from '../../../shared/agent-session-failure'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
+import { isStructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { readStoredRejectionFact } from './journal-dispatch-reducer'
 import type { QueuedMessageRow } from './queued-message-table'
 import { readAgentSessionExecutionOptions } from '../../../shared/agent-session-execution-options'
@@ -29,6 +30,8 @@ export function readStoredQueuedMessageRow(row: unknown): QueuedMessageRow | nul
     queued_epoch: string | null
     queued_sequence: number | null
     options_json: string | null
+    queued_agent: string | null
+    batch_group: string | null
   }
   let body: AgentJournalMessageItem
   try {
@@ -68,7 +71,9 @@ export function readStoredQueuedMessageRow(row: unknown): QueuedMessageRow | nul
       record.queued_epoch !== null && typeof record.queued_sequence === 'number'
         ? { epoch: record.queued_epoch, sequence: record.queued_sequence }
         : null,
-    ...storedOptions(record.options_json)
+    ...storedOptions(record.options_json),
+    ...(isStructuredAgentId(record.queued_agent) ? { agent: record.queued_agent } : {}),
+    ...(record.batch_group ? { batchGroup: record.batch_group } : {})
   }
 }
 

@@ -141,6 +141,8 @@ export function MobileNativeChatOverlay({
     queued: {
       cards: queued.cards,
       onSend: queued.send,
+      onSendAll: queued.sendAll,
+      sendAllSupported: queued.sendAllSupported,
       onDelete: queued.delete,
       onClearAll: queued.clear,
       onEdit: queued.edit,
