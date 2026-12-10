@@ -10,6 +10,8 @@ export type ProviderRelaySpawnSpec = {
   /** The launching app's bundle; a daemon from another bundle refuses so stale code never starts chats. */
   appVersion?: string
   entryPath?: string
+  /** Only sent to a daemon advertising `providerRelayAcp`. */
+  keepAcpPrompt?: true
 }
 
 export type ProviderRelayRequest =
@@ -69,12 +71,23 @@ export type ProviderRelayExit = {
 /** One stdout line; `pending` entries are agent requests still unanswered, kept apart from the spool. */
 export type ProviderRelayRecord = { seq: number; line: string }
 
+export type ProviderRelayAcpOptions = {
+  sessionId: string
+  initial: { configOptions?: unknown; models?: unknown }
+  config?: { seq: number; options: unknown }
+  modelId?: string
+}
+
 export type ProviderRelayAttachResult = {
   /** Spool records after `fromSeq` arrive as `relayData` events up to and including this seq. */
   replayThroughSeq: number
   /** Seqs of unanswered agent requests; their lines arrive first as `relayPending` events. */
   pending: number[]
   maxClientRequestId: number | null
+  /** The latest accepted ACP prompt and its actual stdout response seq, even if already acked. */
+  acpPrompt?: { requestId: number; responseSeq?: number }
+  /** Bounded session option evidence, kept independently of the replay cursor. */
+  acpOptions?: ProviderRelayAcpOptions
   /** The agent's answer to the client's first `initialize` arrived before this reply as `relayInitialize` events (seq 0). */
   initializeResultSent: boolean
   stderrTail: string

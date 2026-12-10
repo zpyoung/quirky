@@ -148,6 +148,9 @@ function createAcpAdapter(
       dataDirectory: deps.stateDirectory,
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       connect: deps.openAcpConnection ?? createAcpAgentConnection,
+      ...(!deps.openAcpConnection && spec.agent !== 'antigravity' && desktopOwnsChatRelays()
+        ? { openRelay: openStructuredProviderRelay(context.store, { keepAcpPrompt: true }) }
+        : {}),
       onChildWorkEvidence: (sessionId, evidence, producer) =>
         context.host()?.publishChildWorkEvidence(sessionId, evidence, producer),
       ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),

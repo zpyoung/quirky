@@ -12,6 +12,7 @@ import type {
 } from '../../shared/agent-session-wire'
 import type { AcpStructuredConnection } from './acp-structured-connection'
 import type { AcpLaunchSpec } from './acp-launch-specs'
+import type { AcpKeptOptions } from './acp-kept-options'
 import type { AcpDialect } from './acp-dialects/acp-dialect'
 import {
   unpickedSessionConfiguredChoice,
@@ -83,6 +84,15 @@ export class AcpStructuredOptions {
     this.resolvesConfig = origin === 'new'
     this.initialChoice = this.reported()
     this.currentProof = new Set(Object.keys(this.initialChoice))
+  }
+
+  adoptKeptSession(kept: AcpKeptOptions): void {
+    this.adoptSession(kept.initial)
+    this.adoptConfigOptions(kept.config?.options)
+    if (kept.modelId !== undefined) {
+      this.adoptModel(kept.modelId)
+    }
+    this.currentProof = new Set(Object.keys(this.reported()))
   }
 
   /** The native selection before any message changed this child. */

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { DaemonClient } from './client'
 import type {
+  ProviderRelayAttachResult,
   ProviderRelayListResult,
   ProviderRelaySpawnResult
 } from './daemon-provider-relay-protocol'
@@ -40,13 +41,15 @@ it('keeps one chat agent across concurrent launches, retries, and reconnect', as
     await writeFile(gate, '')
     await server.start()
     await first.ensureConnected()
+    expect(first.getDaemonIdentity()?.providerRelayAcp).toBe(true)
     const launch = {
       chatKey: 'test-chat',
       spec: {
         command: process.execPath,
         args: ['-e', provider, gate],
         cwd: dir,
-        env: {}
+        env: {},
+        keepAcpPrompt: true as const
       }
     }
     const retry = { chatKey: launch.chatKey, retry: true }
@@ -77,6 +80,10 @@ it('keeps one chat agent across concurrent launches, retries, and reconnect', as
     await first.request('relayAttach', { relayId, fromSeq: 0 })
     await vi.waitFor(() => expect(firstEvents).toContainEqual(event(1, `ready ${pid}`)))
     await first.request('relayAck', { relayId, seq: 1 })
+    await first.request('relayWrite', {
+      relayId,
+      data: '{"jsonrpc":"2.0","id":12,"method":"session/prompt","params":{}}\n'
+    })
     first.disconnect()
 
     await writeFile(gate, 'continue')
@@ -94,7 +101,11 @@ it('keeps one chat agent across concurrent launches, retries, and reconnect', as
 
     const secondEvents: unknown[] = []
     second.onEvent((frame) => secondEvents.push(frame))
-    await second.request('relayAttach', { relayId, fromSeq: 1 })
+    const attached = await second.request<ProviderRelayAttachResult>('relayAttach', {
+      relayId,
+      fromSeq: 1
+    })
+    expect(attached.acpPrompt).toEqual({ requestId: 12 })
     await vi.waitFor(() => expect(secondEvents).toContainEqual(event(2, 'while disconnected')))
     expect(
       secondEvents.filter(
