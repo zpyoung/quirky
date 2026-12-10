@@ -17,6 +17,7 @@ import {
   type StructuredAgentSessionAdapter,
   type StructuredAgentSessionSetOptionInput
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/structured-agent-session-failure-text'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import { acquireAcpStructuredSession } from './acp-structured-acquire'
@@ -36,7 +37,11 @@ import {
 import { readAcpLiveOptions, writeAcpSessionOption } from './acp-structured-options'
 import { readAcpRecoveryHistory } from './acp-recovery-history'
 import { stopAcpChildren, acpChildStopCapabilities } from './acp-structured-child-stop'
-import { acpStartupFailure, isAcpReadySession } from './acp-structured-child'
+import {
+  acpStartupFailure,
+  isAcpReadySession,
+  type AcpStructuredChild
+} from './acp-structured-child'
 import { AcpStructuredChildren } from './acp-structured-child-lifecycle'
 import { AcpConversationCopies } from './acp-conversation-copies'
 import { supportsAcpStructuredLocation } from './acp-structured-location-support'
@@ -97,7 +102,12 @@ export class AcpStructuredSessionAdapter implements StructuredAgentSessionAdapte
         generation,
         abandoned: () => attempt.signal.aborted,
         track: (connection) => {
-          this.children.starts.track(attempt, connection)
+          if (connection.relay?.placement.reattaching) {
+            attempt.signal.removeEventListener('abort', attempt.stopConnection)
+            attempt.connection = connection
+          } else {
+            this.children.starts.track(attempt, connection)
+          }
           this.deps.spec.launchGate?.retain(connection)
         },
         onExit: (session) => {
@@ -117,6 +127,14 @@ export class AcpStructuredSessionAdapter implements StructuredAgentSessionAdapte
       return acquisition
     } catch (error) {
       const { connection } = attempt
+      const relay = connection?.relay
+      if (relay?.placement.reattaching && !relay.exited) {
+        await relay.detach()
+        relay.release()
+        throw error instanceof AgentSessionRelayAdoptionError
+          ? error
+          : new AgentSessionRelayAdoptionError(error)
+      }
       if (connection && error instanceof AcpConnectionClosedError) {
         // A protocol that broke before the exit was seen: wait (bounded) for that exit, so the
         // failure carries the agent's last words, as a running session's end does.
@@ -161,6 +179,13 @@ export class AcpStructuredSessionAdapter implements StructuredAgentSessionAdapte
     try {
       return await child.open(input.signal)
     } catch (error) {
+      const relay = child.connection.relay
+      if (relay?.placement.reattaching && !relay.exited) {
+        await relay.detach()
+        relay.release()
+        this.releaseRelayReader(child)
+        throw new AgentSessionRelayAdoptionError(error)
+      }
       const failure = acpStartupFailure(child, error)
       if (failure) {
         const refusal = new AgentSessionAcquisitionRefusal(
@@ -286,7 +311,12 @@ export class AcpStructuredSessionAdapter implements StructuredAgentSessionAdapte
 
   holdsLiveProviderProcess = (sessionId: string, generation: string): boolean => {
     const session = this.children.sessions.get(sessionId)
-    return session?.acquisitionGeneration === generation && !session.connection.exited
+    const relay = session?.connection.relay
+    return (
+      session?.acquisitionGeneration === generation &&
+      !session.connection.exited &&
+      (!relay || (relay.reachable && !relay.exited))
+    )
   }
 
   acknowledgeSessionRelease = (sessionId: string): void => {
@@ -307,6 +337,30 @@ export class AcpStructuredSessionAdapter implements StructuredAgentSessionAdapte
   backgroundTaskStops: NonNullable<StructuredAgentSessionAdapter['backgroundTaskStops']> = (
     sessionId
   ) => acpChildStopCapabilities(this.children.sessions.get(sessionId))
+
+  detachForRestart: NonNullable<StructuredAgentSessionAdapter['detachForRestart']> = async (
+    sessionId,
+    fence
+  ) => {
+    const session = this.children.sessions.get(sessionId)
+    if (
+      session?.fence !== fence ||
+      !session.connection.relay ||
+      !(await session.connection.relay.detach())
+    ) {
+      return false
+    }
+    this.releaseRelayReader(session)
+    return true
+  }
+
+  private releaseRelayReader(child: AcpStructuredChild): void {
+    if (this.children.sessions.get(child.sessionId) === child) {
+      this.children.sessions.delete(child.sessionId)
+    }
+    child.unbindReadingControl?.()
+    child.dispose()
+  }
 
   closeSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId)
   disposeSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId)
