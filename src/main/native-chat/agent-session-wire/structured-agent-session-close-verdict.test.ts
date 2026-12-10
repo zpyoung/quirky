@@ -151,7 +151,7 @@ it('retains the retired chat for a purge retry until its provider history is gon
   }
   const { cursor } = await host.journalSnapshot(SESSION)
   const database = openTestJournalHostDatabase(hostTestState().root)
-  database.transaction((db) => stageJournalRewindUndo(db, record, cursor, 'test-rewind'))
+  database.transaction((db) => stageJournalRewindUndo(db, record, cursor, 'test-rewind', []))
   const readUndoArchive = database.db.prepare(
     'SELECT operation_id FROM journal_rewind_undo WHERE session_id = ?'
   )
