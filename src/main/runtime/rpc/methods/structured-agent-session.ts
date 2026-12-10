@@ -43,6 +43,7 @@ import {
   projectConsultItemHistory
 } from './structured-agent-session-consult-item-capability'
 import { defineMethod, defineStreamingMethod } from '../core'
+import { agentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireInstalledStructuredHost as requireInstalledHost,
@@ -118,6 +119,12 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: RewindParams,
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
+      if (ctx.clientKind === 'mobile' && params.restoreFiles) {
+        throw agentSessionRefusalError('agent_session_operation_invalid', {
+          reason: 'rewindRefused',
+          rewindReason: 'unsupported'
+        })
+      }
       await ensureHostInstalled(ctx)
       return requireSessionHost(ctx, params.envelope.sessionId).rewind(
         callerFor(ctx, 'harness-transition'),

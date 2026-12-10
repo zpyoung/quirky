@@ -18,6 +18,7 @@ export function useMobileNativeChatSessionLane({
   transcriptPath,
   sessionId,
   sourceIdentity,
+  draftKey,
   hostSupport,
   skillCatalogRef,
   appendComposerTextRef,
@@ -35,6 +36,7 @@ export function useMobileNativeChatSessionLane({
   transcriptPath: string | null
   sessionId: string | null
   sourceIdentity: Parameters<typeof useMobileNativeChatSession>[0]['sourceIdentity']
+  draftKey?: string | null
   hostSupport: StructuredAgentSessionHostSupport | null
   skillCatalogRef?: MobileStructuredAgentSessionArgs['skillCatalogRef']
   /** The active pane's live composer; a queued card's Edit copies through it.
@@ -64,6 +66,7 @@ export function useMobileNativeChatSessionLane({
     client,
     sessionId: structured ? sessionId : null,
     sourceIdentity,
+    ...(draftKey ? { draftKey } : {}),
     hostSupport,
     ...(skillCatalogRef ? { skillCatalogRef } : {}),
     appendComposerText,

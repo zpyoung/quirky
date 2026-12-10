@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -46,7 +47,11 @@ import { useMobileNativeChatReadability } from './use-mobile-native-chat-readabi
 import { useMobileNativeChatSendError } from './use-mobile-native-chat-send-error'
 import { useMobileSendCompletionGeneration } from './use-mobile-send-completion-generation'
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
-import { AGENT_SESSION_HOST_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_HOST_ACCOUNT_SWITCH_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY
+} from '../../../src/shared/agent-session-runtime-capabilities'
+import { WorkspaceServerContext } from '../transport/use-workspace-client'
 
 const SESSION_ROUTE_NAME = '[hostId]/session/[worktreeId]'
 
@@ -105,6 +110,11 @@ export function useMobileSessionNativeChatDictation(
   const hostAccountSwitch = scope.hostCapabilities.includes(
     AGENT_SESSION_HOST_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
   )
+  const relay = useContext(WorkspaceServerContext)
+  const routesPhoneConversationControl =
+    relay === undefined ||
+    relay.desktopCapabilities?.includes(AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY) ===
+      true
   const nativeChatController = useMobileNativeChatController({
     client,
     hostId,
@@ -117,7 +127,11 @@ export function useMobileSessionNativeChatDictation(
     nativeChatInputLeaseReady,
     connState,
     agentSessionHostSupport: agentSessionHostSupport
-      ? { ...agentSessionHostSupport, hostAccountSwitch }
+      ? {
+          ...agentSessionHostSupport,
+          hostAccountSwitch,
+          ...(routesPhoneConversationControl ? {} : { phoneConversationControl: false })
+        }
       : null,
     onSendError: nativeChatSendError.show,
     onSendResolved: nativeChatSendError.clear

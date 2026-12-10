@@ -1,4 +1,6 @@
 import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
+import type { MobileChatRewind } from './use-mobile-chat-rewind'
+import type { MobileInterruptedContinue } from './use-mobile-interrupted-continue'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { MobilePeerSession } from './mobile-native-chat-peer-session'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
@@ -53,6 +55,8 @@ export type MobileNativeChatController = {
   /** The same chat, where its host serves whole items; null before that host. */
   nativeChatItemSource: MobileNativeChatVisualSource | null
   nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
+  nativeChatRewind?: MobileChatRewind
+  nativeChatInterruptedContinue?: MobileInterruptedContinue
   /** Structured lane: the owner's consult calls (null where the host serves none), and whether the
    *  chat serves another as its peer (undefined until the host says). */
   nativeChatConsult: {

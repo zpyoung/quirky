@@ -22,9 +22,23 @@ export function MobileChatUsageLimitActions({
       <Text style={styles.hint}>
         {t(
           'session.chat.usageLimit.selection',
-          'Choose a saved account in Accounts on this chat’s host. Quirky tries it on the next idle send, including Continue.'
+          'Switch to a saved account on this chat’s host, then continue when you’re ready.'
         )}
       </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !accountsHostId || locked }}
+        disabled={!accountsHostId || locked}
+        onPress={() => {
+          if (accountsHostId) {
+            openAccounts(accountsHostId)
+          }
+        }}
+      >
+        <Text style={!accountsHostId || locked ? styles.disabled : styles.action}>
+          {t('session.chat.usageLimit.switchAccount', 'Switch Account')}
+        </Text>
+      </Pressable>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ disabled }}
@@ -35,13 +49,6 @@ export function MobileChatUsageLimitActions({
           {t('session.chat.usageLimit.continue', 'Continue')}
         </Text>
       </Pressable>
-      {accountsHostId ? (
-        <Pressable accessibilityRole="button" onPress={() => openAccounts(accountsHostId)}>
-          <Text style={styles.action}>
-            {t('session.chat.usageLimit.openAccounts', 'Open Accounts')}
-          </Text>
-        </Pressable>
-      ) : null}
     </View>
   )
 }

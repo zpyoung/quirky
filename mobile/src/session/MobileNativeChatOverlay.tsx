@@ -10,6 +10,7 @@ import { colors } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileChatOutbox } from './MobileChatOutbox'
+import { MobileChatInterruptedContinue } from './MobileChatInterruptedContinue'
 import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
@@ -197,6 +198,7 @@ export function MobileNativeChatOverlay({
   }
   const snapshotLabelStyle = controller.nativeChatSavedAt == null ? undefined : snapshotStyles.label
   const undoSource = controller.nativeChatRewindUndoSource
+  const interruptedContinue = controller.nativeChatInterruptedContinue
   const undoBusy =
     controller.nativeChatAgentWorking ||
     Boolean(controller.nativeChatPermission || controller.nativeChatQuestion)
@@ -207,6 +209,7 @@ export function MobileNativeChatOverlay({
       controller.nativeChatOffline ||
       controller.nativeChatOutbox?.cards.length ||
       controller.nativeChatSavedAt != null ||
+      interruptedContinue ||
       undoSource
         ? {
             ...composerTray,
@@ -223,6 +226,12 @@ export function MobileNativeChatOverlay({
                   />
                 ) : null}
                 {composerAccessory}
+                {interruptedContinue && !controller.nativeChatConsult?.peerSession ? (
+                  <MobileChatInterruptedContinue
+                    action={interruptedContinue}
+                    locked={inputLockReason !== null || controller.nativeChatOutbox?.idle === false}
+                  />
+                ) : null}
                 {controller.nativeChatSavedAt != null ? (
                   <Text style={snapshotLabelStyle}>
                     Last saved {new Date(controller.nativeChatSavedAt).toLocaleString()}
@@ -246,12 +255,16 @@ export function MobileNativeChatOverlay({
     [
       composerAccessory,
       composerTray,
+      controller.nativeChatConsult?.peerSession,
+      controller.nativeChatOutbox?.idle,
       controller.nativeChatOffline,
       controller.nativeChatOutbox,
       controller.nativeChatSavedAt,
       controller.setChatComposerText,
       fork,
       hasForkActions,
+      inputLockReason,
+      interruptedContinue,
       snapshotLabelStyle,
       undoBusy,
       undoSource
@@ -300,6 +313,11 @@ export function MobileNativeChatOverlay({
       conversation={{ surfaceId: sendSurfaceId, sessionId }}
       attachmentSource={controller.nativeChatAttachmentSource}
       {...(hasForkActions ? { fork } : {})}
+      {...(!transcriptHidden &&
+      !controller.nativeChatConsult?.peerSession &&
+      controller.nativeChatRewind
+        ? { rewind: controller.nativeChatRewind }
+        : {})}
       {...(controller.nativeChatStructured &&
       !controller.nativeChatConsult?.peerSession &&
       !controller.nativeChatAsk &&

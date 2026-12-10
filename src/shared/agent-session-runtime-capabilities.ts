@@ -119,6 +119,8 @@ export const AGENT_SESSION_REWIND_RECOVERY_CAPABILITY = 'agent-session.rewind-re
 export const AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY =
   'agent-session.rewind-files.v1' as const
 export const AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY = 'agent-session.rewind-undo.v1' as const
+export const AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY =
+  'agent-session.phone-conversation-control.v1' as const
 // Readers must understand a monitoring roster with no available stop control.
 // Why: a `turn` journal item replaced the status row that used to carry a turn's lifecycle. A
 // client that predates it would render the unknown kind as text, so the host publishes the legacy
@@ -215,6 +217,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_REWIND_RECOVERY_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY,
   AGENT_SESSION_CONVERSATION_OUTLINE_RUNTIME_CAPABILITY,
   AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,

@@ -100,6 +100,7 @@ export function useMobileNativeChatController(args: {
   // Until the drafts mount, nothing is copied, so Edit deletes nothing.
   const appendComposerTextRef = useRef<(text: string) => boolean>(() => false)
   const skillCatalogRef = useRef<readonly AgentSessionSlashCommand[] | undefined>(undefined)
+  const promptScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const { structuredSession: structuredNativeChat, session: nativeChatSession } =
     useMobileNativeChatSessionLane({
       client,
@@ -109,6 +110,7 @@ export function useMobileNativeChatController(args: {
       transcriptPath: activeChatResolution?.transcriptPath ?? null,
       sessionId: activeChatSessionId,
       sourceIdentity,
+      draftKey: promptScopeKey,
       enabled: showNativeChat,
       connState,
       hostSupport: agentSessionHostSupport,
@@ -186,7 +188,6 @@ export function useMobileNativeChatController(args: {
   const nativeChatTranscriptSettled =
     nativeChatSession.status === 'ready' ||
     (nativeChatSession.status === 'error' && nativeChatSession.messages.length > 0)
-  const promptScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const askDismissal = useMobileNativeChatAskDismiss({
     ask: nativeChatAskPrompt,
     detectedAsk: nativeChatDetectedAsk,
@@ -375,6 +376,31 @@ export function useMobileNativeChatController(args: {
         : null,
     ...(activeChatStructured && structuredNativeChat.rewindUndoSource
       ? { nativeChatRewindUndoSource: structuredNativeChat.rewindUndoSource }
+      : {}),
+    ...(activeChatStructured && structuredNativeChat.rewind
+      ? {
+          nativeChatRewind: {
+            ...structuredNativeChat.rewind,
+            unavailable: chatOutbox.idle
+              ? structuredNativeChat.rewind.unavailable
+              : 'Wait for the phone outbox before rewinding.',
+            run: (itemId) =>
+              chatOutbox.runWhenIdle(
+                () => structuredNativeChat.rewind?.run(itemId) ?? Promise.resolve()
+              )
+          }
+        }
+      : {}),
+    ...(activeChatStructured && structuredNativeChat.interruptedContinue
+      ? {
+          nativeChatInterruptedContinue: {
+            ...structuredNativeChat.interruptedContinue,
+            run: () =>
+              chatOutbox.runWhenIdle(
+                () => structuredNativeChat.interruptedContinue?.run() ?? Promise.resolve()
+              )
+          }
+        }
       : {}),
     nativeChatConsult: activeChatStructured ? structuredConsult : null,
     nativeChatAgentWorking,

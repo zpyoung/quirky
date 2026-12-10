@@ -59,6 +59,8 @@ import {
   type MobileHarnessSwitchMode
 } from './mobile-native-chat-harness-switch'
 import { useMobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
+import { useMobileChatRewind } from './use-mobile-chat-rewind'
+import { useMobileInterruptedContinue } from './use-mobile-interrupted-continue'
 
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
@@ -69,6 +71,7 @@ export function useMobileStructuredAgentSession(
     client,
     connected,
     sessionId,
+    draftKey,
     sourceIdentity = '',
     enabled,
     onActionResolved,
@@ -239,6 +242,42 @@ export function useMobileStructuredAgentSession(
       }
     }
   }, [client, consultServed, leadSessionId, refreshPeerSession, servesAsPeer, sessionId, stateRef])
+  const conversationBusy =
+    isWorking ||
+    stopping ||
+    turnId !== null ||
+    sends.optimistic.length > 0 ||
+    backgroundTasks.view.isMonitoring ||
+    actionableStructuredApproval(state) !== null ||
+    actionableStructuredQuestion(state) !== null
+  const rewind = useMobileChatRewind({
+    draftKey: draftKey ?? null,
+    sessionKey,
+    supported: hostSupport ? hostSupport.phoneConversationControl === true : null,
+    connected: enabled && connected,
+    busy: conversationBusy || servesAsPeer,
+    state,
+    items: transcriptItems,
+    ...(hostSupport?.itemDetail && client && sessionId
+      ? { itemSource: { client, sessionId } }
+      : {}),
+    mutate,
+    refresh,
+    reportError: onSendError,
+    ...(onActionResolved ? { onAccepted: onActionResolved } : {})
+  })
+  const interruptedContinue = useMobileInterruptedContinue({
+    client,
+    sessionId,
+    sessionKey,
+    supported: hostSupport ? hostSupport.phoneConversationControl === true : null,
+    connected: enabled && connected,
+    busy: conversationBusy || servesAsPeer || Boolean(queuedMessages?.length),
+    items: transcriptItems,
+    submissions: state.submissions,
+    reportError: onSendError,
+    refresh
+  })
   const sendWithOutcome = useMobileStructuredSendWithOutcome({
     agent,
     client,
@@ -259,7 +298,8 @@ export function useMobileStructuredAgentSession(
     clearMessagePick: () => setPick((current) => (current === activePick ? null : current)),
     skillRefs,
     // a peer's tab has no composer; its own sends never route to the chat it serves
-    consult: options.peerSession ? null : consultActions
+    consult: options.peerSession ? null : consultActions,
+    blocksSend: rewind.blocksSend
   })
   const turnIndicator = useMemo(
     () => ({
@@ -393,6 +433,8 @@ export function useMobileStructuredAgentSession(
     consultActions,
     visualSource,
     ...(rewindUndoSource ? { rewindUndoSource } : {}),
+    ...(rewind.action ? { rewind: rewind.action } : {}),
+    ...(interruptedContinue ? { interruptedContinue } : {}),
     switchHarness,
     messageAgent: activePick?.agent ?? null,
     pickMessageAgent,

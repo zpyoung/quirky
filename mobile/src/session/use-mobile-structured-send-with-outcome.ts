@@ -78,6 +78,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   skillRefs?: (text: string) => readonly AgentJournalSkillRef[]
   /** The chat's consult calls, where its host serves them: `@@` and `/debate` sends go there. */
   consult?: MobileConsultActions | null
+  blocksSend?: () => boolean
 }): (
   text: string,
   images?: string[],
@@ -86,6 +87,7 @@ export function useMobileStructuredSendWithOutcome(args: {
 ) => Promise<MobileNativeChatSendOutcome> {
   const {
     accept,
+    blocksSend,
     agent,
     client,
     commandPending,
@@ -112,6 +114,10 @@ export function useMobileStructuredSendWithOutcome(args: {
       deadline?: number,
       attachments?: readonly StructuredMobileSendAttachment[]
     ): Promise<MobileNativeChatSendOutcome> => {
+      if (blocksSend?.()) {
+        onSendError('Wait for the chat rewind to finish before sending.')
+        return 'rejected'
+      }
       const currentFence = stateRef.current.fence
       if (!client || !sessionId || !enabled || currentFence === null) {
         onSendError('Message not sent (disconnected)')
@@ -223,6 +229,7 @@ export function useMobileStructuredSendWithOutcome(args: {
     },
     [
       accept,
+      blocksSend,
       agent,
       client,
       commandPending,
