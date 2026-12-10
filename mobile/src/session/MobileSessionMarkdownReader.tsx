@@ -1,12 +1,10 @@
-import { useState } from 'react'
 import { DocumentEditDraftOffer } from '../components/DocumentEditDraftOffer'
 import { useDocumentEditDraft } from '../device-store/use-document-edit-draft'
 import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { RefreshCw } from 'lucide-react-native'
 import { MobileRichMarkdownEditor } from '../components/MobileRichMarkdownEditor'
-import { resolveMarkdownFloatingActionsBottom } from './markdown-floating-actions-layout'
 import { markdownReaderStatusText } from './mobile-markdown-reader-status'
-import { colors, spacing } from '../theme/mobile-theme'
+import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-session-styles'
 import type { MarkdownDocState } from './mobile-session-route-types'
@@ -20,6 +18,7 @@ export function MarkdownReader({
   onChange,
   onSave,
   onCopy,
+  onCopyPath,
   onDiscard,
   keyboardLift
 }: {
@@ -30,13 +29,11 @@ export function MarkdownReader({
   onChange: (content: string) => void
   onSave: () => void
   onCopy: () => void
+  onCopyPath?: () => void
   onDiscard: () => void
   keyboardLift: number
 }) {
   useMobileColorScheme()
-  // Native Keyboard events under-report the WebView editor's covered area, so prefer the larger WebView-measured inset.
-  const [webviewKeyboardInset, setWebviewKeyboardInset] = useState(0)
-  const effectiveKeyboardLift = Math.max(keyboardLift, webviewKeyboardInset)
   const editDraft = useDocumentEditDraft({
     hostId,
     documentId,
@@ -61,7 +58,9 @@ export function MarkdownReader({
   const showSave = doc.isDirty || doc.saving
 
   return (
-    <View style={styles.markdownEditor}>
+    <View
+      style={[styles.markdownEditor, keyboardLift > 0 ? { paddingBottom: keyboardLift } : null]}
+    >
       {editDraft.offer !== null ? (
         <DocumentEditDraftOffer
           content={editDraft.offer}
@@ -75,73 +74,71 @@ export function MarkdownReader({
         content={doc.localContent}
         editable={doc.editable && !doc.saving}
         onChange={onChange}
-        onKeyboardInsetChange={setWebviewKeyboardInset}
+        toolbarAtBottom
       />
-      <View
-        pointerEvents="box-none"
-        style={[
-          styles.markdownFloatingBar,
-          // Why: editor focus lives in a WebView, so lift native Save/Discard controls instead of resizing it.
-          {
-            bottom: resolveMarkdownFloatingActionsBottom({
-              keyboardLift: effectiveKeyboardLift,
-              restingBottom: spacing.lg,
-              liftedClearance: spacing.md
-            })
-          }
-        ]}
-      >
-        {statusText ? (
-          <Text
-            style={[styles.markdownFloatingStatus, doc.saveError ? styles.markdownError : null]}
-            numberOfLines={2}
-          >
-            {statusText}
-          </Text>
-        ) : null}
-        <View style={styles.markdownFloatingActions}>
-          <Pressable
-            style={styles.markdownFloatingButton}
-            onPress={onCopy}
-            accessibilityRole="button"
-            accessibilityLabel={
-              doc.truncated ? 'Copy loaded Markdown source' : 'Copy Markdown source'
-            }
-          >
-            <Text style={styles.markdownFloatingButtonText}>
-              {doc.truncated ? 'Copy loaded' : 'Copy'}
-            </Text>
-          </Pressable>
-          {showRefresh ? (
-            <Pressable style={styles.markdownFloatingButton} onPress={onRefresh}>
-              <RefreshCw size={13} color={colors.textPrimary} />
-              <Text style={styles.markdownFloatingButtonText}>Refresh</Text>
-            </Pressable>
-          ) : null}
-          {doc.isDirty ? (
-            <Pressable style={styles.markdownFloatingButton} onPress={onDiscard}>
-              <Text style={styles.markdownFloatingButtonText}>Discard</Text>
-            </Pressable>
-          ) : null}
-          {showSave ? (
-            <Pressable
-              style={[
-                styles.markdownFloatingButton,
-                styles.markdownSaveButton,
-                (!doc.editable || !doc.isDirty || doc.saving) && styles.markdownButtonDisabled
-              ]}
-              disabled={!doc.editable || !doc.isDirty || doc.saving}
-              onPress={onSave}
+      {keyboardLift <= 0 ? (
+        <View style={styles.markdownNoteBar}>
+          {statusText ? (
+            <Text
+              style={[styles.markdownFloatingStatus, doc.saveError ? styles.markdownError : null]}
+              numberOfLines={2}
             >
-              {doc.saving ? (
-                <ActivityIndicator size="small" color={colors.textPrimary} />
-              ) : (
-                <Text style={styles.markdownFloatingButtonText}>Save</Text>
-              )}
-            </Pressable>
+              {statusText}
+            </Text>
           ) : null}
+          <View style={styles.markdownFloatingActions}>
+            <Pressable
+              style={styles.markdownFloatingButton}
+              onPress={onCopy}
+              accessibilityRole="button"
+              accessibilityLabel={
+                doc.truncated ? 'Copy loaded Markdown source' : 'Copy Markdown source'
+              }
+            >
+              <Text style={styles.markdownFloatingButtonText}>
+                {doc.truncated ? 'Copy loaded' : 'Copy'}
+              </Text>
+            </Pressable>
+            {onCopyPath ? (
+              <Pressable
+                style={styles.markdownFloatingButton}
+                onPress={onCopyPath}
+                accessibilityRole="button"
+              >
+                <Text style={styles.markdownFloatingButtonText}>Copy path</Text>
+              </Pressable>
+            ) : null}
+            {showRefresh ? (
+              <Pressable style={styles.markdownFloatingButton} onPress={onRefresh}>
+                <RefreshCw size={13} color={colors.textPrimary} />
+                <Text style={styles.markdownFloatingButtonText}>Refresh</Text>
+              </Pressable>
+            ) : null}
+            {doc.isDirty ? (
+              <Pressable style={styles.markdownFloatingButton} onPress={onDiscard}>
+                <Text style={styles.markdownFloatingButtonText}>Discard</Text>
+              </Pressable>
+            ) : null}
+            {showSave ? (
+              <Pressable
+                style={[
+                  styles.markdownFloatingButton,
+                  styles.markdownSaveButton,
+                  (!doc.editable || !doc.isDirty || doc.saving) && styles.markdownButtonDisabled
+                ]}
+                disabled={!doc.editable || !doc.isDirty || doc.saving}
+                onPress={onSave}
+              >
+                {doc.saving ? (
+                  <ActivityIndicator size="small" color={colors.textPrimary} />
+                ) : (
+                  <Text style={styles.markdownFloatingButtonText}>Save</Text>
+                )}
+              </Pressable>
+            ) : null}
+          </View>
         </View>
-      </View>
+      ) : null}
     </View>
   )
 }

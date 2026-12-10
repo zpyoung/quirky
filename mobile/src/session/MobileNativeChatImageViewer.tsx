@@ -1,45 +1,61 @@
-import { Image, Modal, Pressable, ScrollView, View } from 'react-native'
+import { Image, Modal, Platform, Pressable, ScrollView, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import { colors, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
+import { MobilePanZoomImage } from '../components/MobilePanZoomImage'
+import { useBackClaim } from '../navigation/use-back-claim'
 /** An attached image at full size, over everything, until closed. Desktop opens the same
  *  picture in its full-size preview dialog. iOS also zooms it with a pinch. */
 export function MobileNativeChatImageViewer({
   uri,
   label,
-  onClose
+  onClose,
+  closeLabel = 'Close image'
 }: {
   uri: string
   label: string
   onClose: () => void
+  closeLabel?: string
 }): React.JSX.Element {
   useMobileColorScheme()
   const insets = useWindowSafeAreaInsets()
+  useBackClaim(
+    Platform.OS === 'web'
+      ? () => {
+          onClose()
+          return true
+        }
+      : null
+  )
   return (
     <Modal visible animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <ScrollView
-          contentContainerStyle={styles.stage}
-          maximumZoomScale={4}
-          minimumZoomScale={1}
-          centerContent
-        >
-          <Image
-            source={{ uri }}
-            style={styles.image}
-            resizeMode="contain"
-            accessibilityLabel={label}
-          />
-        </ScrollView>
+        {Platform.OS === 'web' ? (
+          <MobilePanZoomImage uri={uri} label={label} />
+        ) : (
+          <ScrollView
+            contentContainerStyle={styles.stage}
+            maximumZoomScale={4}
+            minimumZoomScale={1}
+            centerContent
+          >
+            <Image
+              source={{ uri }}
+              style={styles.image}
+              resizeMode="contain"
+              accessibilityLabel={label}
+            />
+          </ScrollView>
+        )}
         <Pressable
           style={[styles.close, { top: insets.top + spacing.sm }]}
           onPress={onClose}
           hitSlop={12}
           accessibilityRole="button"
-          accessibilityLabel="Close image"
+          accessibilityLabel={closeLabel}
         >
           <X size={22} color={colors.textPrimary} strokeWidth={2} />
         </Pressable>

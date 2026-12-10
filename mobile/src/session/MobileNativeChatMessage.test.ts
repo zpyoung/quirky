@@ -631,10 +631,13 @@ describe('MobileNativeChatMessage', () => {
     expect(clips(folded)).toHaveLength(1)
     // Native layout fits the cut text to the clip, so it measures at the fold: it stays folded and
     // offers the rest, rather than unfolding to measure taller and folding again.
+    const clip = clips(folded)[0]!
     act(() =>
-      clips(folded)[0]!
+      clip
         .find((node) => node.props.onLayout !== undefined)
-        .props.onLayout({ nativeEvent: { layout: { height: 190 } } })
+        .props.onLayout({
+          nativeEvent: { layout: { height: clip.props.style.maxHeight } }
+        })
     )
     expect(clips(folded)).toHaveLength(1)
     act(() =>
