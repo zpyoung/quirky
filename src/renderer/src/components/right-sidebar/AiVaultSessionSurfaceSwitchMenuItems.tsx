@@ -14,6 +14,7 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   menuKind,
   tooltipSide,
   chatPending,
+  chatUnavailableLabel,
   onResumeInNewChat,
   onResumeInNewCli,
   engine,
@@ -23,6 +24,7 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
   menuKind: 'dropdown' | 'context'
   tooltipSide: 'left' | 'right'
   chatPending?: boolean
+  chatUnavailableLabel?: string
   onResumeInNewChat?: (event: Event) => void
   onResumeInNewCli?: (event: Event) => void
   /** The agent a switch to the terminal continues in. */
@@ -35,19 +37,20 @@ export function AiVaultSessionSurfaceSwitchMenuItems({
       {onResumeInNewChat ? (
         <Item
           onSelect={onResumeInNewChat}
-          disabled={chatPending}
+          disabled={chatPending || !!chatUnavailableLabel}
           aria-busy={chatPending || undefined}
         >
           <MessagesSquare className="size-3.5" />
-          {action === 'resume'
-            ? translate(
-                'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
-                'Resume in New Chat'
-              )
-            : translate(
-                'components.tab.bar.SortableTabContextMenu.switchToChatView',
-                'Continue in Chat'
-              )}
+          {chatUnavailableLabel ??
+            (action === 'resume'
+              ? translate(
+                  'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
+                  'Resume in New Chat'
+                )
+              : translate(
+                  'components.tab.bar.SortableTabContextMenu.switchToChatView',
+                  'Continue in Chat'
+                ))}
         </Item>
       ) : null}
       {onResumeInNewCli ? (

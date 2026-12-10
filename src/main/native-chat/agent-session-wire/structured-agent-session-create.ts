@@ -112,7 +112,7 @@ async function foundConversation(
   if (!prior && isFloatingWorkspaceId(params.location.workspaceId) && !launchDirectory) {
     throw new Error('floating_agent_session_launch_directory_unavailable')
   }
-  const request = {
+  let request = {
     ...reserveRequestFor({
       sessionId,
       params,
@@ -134,7 +134,7 @@ async function foundConversation(
     }),
     ...(options.foundingSeed ? { foundingSeed: options.foundingSeed } : {})
   }
-  const candidate = store.founding.prepare(request)
+  let candidate = store.founding.prepare(request)
   if (!hostCanStartRecord(deps, candidate.record)) {
     return {
       ok: false,
@@ -175,6 +175,10 @@ async function foundConversation(
         ? { ...refusal, createAttemptRefusedBeforeCommit: true }
         : refusal
     }
+  }
+  if (!prior && 'launchDirectory' in prepared && prepared.launchDirectory) {
+    request = { ...request, launchDirectory: prepared.launchDirectory }
+    candidate = store.founding.prepare(request)
   }
   const existing = context.sessions.get(sessionId)
   const opened = existing

@@ -3,12 +3,14 @@ import { isFloatingWorkspaceId } from '../../../../shared/floating-workspace-wor
 import { resolveWorkspaceDirectory, type WorkspaceDirectoryState } from '@/lib/workspace-directory'
 import type { StructuredSessionLaunchDirectory } from '@/store/slices/structured-session-launch-directories'
 import { isStructuredTab } from '../../../../shared/structured-agent-session-tab'
+import { relativePathInsideRoot } from '../../../../shared/cross-platform-path'
 
 type NativeChatDirectoryTab = {
   id: string
   entityId?: string
   contentType?: string
   agentSessionAgent?: unknown
+  executionHostId?: ExecutionHostId
 }
 
 export type NativeChatTabDirectoryState = WorkspaceDirectoryState & {
@@ -22,38 +24,33 @@ export type NativeChatTabDirectoryResolution =
   | { status: 'awaiting-pin' }
   | { status: 'unavailable' }
 
-/**
- * The directory a native chat tab's agent runs in. A floating structured chat is held to the folder
- * its session was pinned to, because the floating setting can move after launch, so it has no
- * directory until the host publishes that pin. Every other tab resolves by workspace id exactly as
- * the host does.
- */
+/** A host-projected pin can name a subfolder; a floating chat must wait for its pin. */
 export function resolveNativeChatTabDirectoryResolution(
   state: NativeChatTabDirectoryState,
   tabId: string,
   worktreeId: string,
   executionHostId?: ExecutionHostId | null
 ): NativeChatTabDirectoryResolution {
-  const structuredTab = isFloatingWorkspaceId(worktreeId)
-    ? // The status bridge's own predicate, so no tab waits on a pin it never mirrors.
-      state.unifiedTabsByWorktree?.[worktreeId]?.find(
-        (tab) => tab.id === tabId && isStructuredTab(tab)
-      )
-    : undefined
-  if (!structuredTab) {
-    const directory = resolveWorkspaceDirectory(state, worktreeId, executionHostId)
-    return directory ? { status: 'resolved', directory } : { status: 'unavailable' }
+  const tab = state.unifiedTabsByWorktree?.[worktreeId]?.find(
+    (candidate) => candidate.id === tabId && isStructuredTab(candidate)
+  )
+  const owner = executionHostId ?? tab?.executionHostId
+  const recorded = state.structuredSessionLaunchDirectoryByTabId?.[tabId]
+  const pinned = tab && recorded?.sessionId === tab.entityId ? recorded?.launchDirectory : undefined
+  if (tab && isFloatingWorkspaceId(worktreeId)) {
+    if (owner && owner !== 'local') {
+      return { status: 'unavailable' }
+    }
+    return pinned ? { status: 'resolved', directory: pinned } : { status: 'awaiting-pin' }
   }
-  // Why: a floating chat only runs on the local host, so no other host holds its folder.
-  if (executionHostId && executionHostId !== 'local') {
+  const root = resolveWorkspaceDirectory(state, worktreeId, owner)
+  if (!root) {
     return { status: 'unavailable' }
   }
-  const pinned = state.structuredSessionLaunchDirectoryByTabId?.[tabId]
-  // Why no setting fallback: absence cannot tell "not delivered yet" from "none", and the setting
-  // may name a folder this session never ran in.
-  return pinned && pinned.sessionId === structuredTab.entityId
-    ? { status: 'resolved', directory: pinned.launchDirectory }
-    : { status: 'awaiting-pin' }
+  return {
+    status: 'resolved',
+    directory: pinned && relativePathInsideRoot(root, pinned) ? pinned : root
+  }
 }
 
 export function resolveNativeChatTabDirectory(

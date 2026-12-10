@@ -18413,6 +18413,7 @@
       },
       "resumeInNewChat": {
         "notSavedYet": "{{agent}} n'a pas encore enregistré cette conversation. Réessayez après sa réponse.",
+        "updateHost": "Continuer dans le chat (mettre l’hôte à jour)",
         "cannotResume": "Cette conversation {{agent}} ne peut pas être reprise dans un chat natif."
       },
       "state": {

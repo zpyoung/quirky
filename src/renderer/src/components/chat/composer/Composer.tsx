@@ -82,6 +82,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     settings,
     engineChoice,
     draftScopeKey,
+    onUnsentTextEdit,
     disabled = false,
     acceptsImages,
     commands = NO_COMMANDS,
@@ -548,6 +549,9 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               initialValue={initialText.current}
               onChange={(value) => {
                 setText(value)
+                if (!submitting.current) {
+                  onUnsentTextEdit?.()
+                }
                 setNotice(null)
               }}
               placeholder={placeholder}
