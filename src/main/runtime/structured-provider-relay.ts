@@ -8,6 +8,7 @@ import {
 import { isDaemonTerminalAdmissionClosed } from '../daemon/daemon-installed-admission-fence'
 import type { ProviderRelayInfo } from '../daemon/daemon-provider-relay-protocol'
 import { endpointIsProvenDead, probeSocketConnect } from '../daemon/daemon-endpoint-probe'
+import { inspectProcessSignal } from '../daemon/daemon-process-inspection'
 import { getDaemonRuntimeDir } from '../daemon/daemon-launch-paths'
 import { getDaemonSocketPath } from '../daemon/daemon-spawner'
 import {
@@ -63,6 +64,22 @@ async function listedOwner(
   )
 }
 
+function providerGroupUnverified(pid: number): boolean {
+  return (
+    !Number.isSafeInteger(pid) ||
+    pid < 2 ||
+    pid > 0x7fffffff ||
+    inspectProcessSignal(-pid) !== 'missing'
+  )
+}
+
+function lostRelayOwner(pid: number): AgentSessionOwnerProbe | null {
+  // A dead leader does not release a group that still holds descendants.
+  return providerGroupUnverified(pid)
+    ? { outcome: 'indeterminate', reason: 'lost relay may still own a provider process group' }
+    : null
+}
+
 /** The inventory includes ended agents whose uncollected output still belongs to the chat. */
 export async function probeStructuredProviderRelay(
   record: AgentSessionRecord
@@ -73,12 +90,12 @@ export async function probeStructuredProviderRelay(
   }
   const channel = await connectKnownRelayDaemon(process.relay.protocolVersion)
   if (!channel) {
-    return null
+    return lostRelayOwner(process.pid)
   }
   try {
     return (await listedOwner(channel, record.sessionId, process))
       ? { outcome: 'identity-matched', matchedOn: ['provider-relay'], relay: process.relay }
-      : null
+      : lostRelayOwner(process.pid)
   } finally {
     channel.disconnect()
   }
@@ -256,7 +273,9 @@ export async function probeIncompleteProviderRelay(
       listing = await channel.list()
       if (
         listing.daemonInstance !== route.daemonInstance ||
-        listing.relays.some((relay) => relay.relayId === row.relayId)
+        listing.relays.some((relay) => relay.relayId === row.relayId) ||
+        listing.pendingChatKeys?.includes(chatKey) ||
+        (row.pid !== null && providerGroupUnverified(row.pid))
       ) {
         return unknown
       }
