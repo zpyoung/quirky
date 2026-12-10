@@ -16,6 +16,7 @@ it('imports only the active Kimi branch, and only into the recorded workspace', 
   roots.push(root)
   const providerSessionId = 'session_kimi'
   const workspaceCwd = join(root, 'workspace')
+  const otherWorkspace = join(root, 'other')
   const filePath = join(
     root,
     'sessions',
@@ -24,6 +25,8 @@ it('imports only the active Kimi branch, and only into the recorded workspace', 
     'agents/main/wire.jsonl'
   )
   await mkdir(dirname(filePath), { recursive: true })
+  await mkdir(workspaceCwd)
+  await mkdir(otherWorkspace)
   await writeFile(
     join(root, 'session_index.jsonl'),
     JSON.stringify({ sessionId: providerSessionId, workDir: workspaceCwd }) + '\n'
@@ -54,7 +57,7 @@ it('imports only the active Kimi branch, and only into the recorded workspace', 
     { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Keep this turn' }] },
     { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Show the new branch' }] }
   ])
-  expect(await read(join(root, 'other'))).toMatchObject({
+  expect(await read(otherWorkspace)).toMatchObject({
     ok: false,
     error: expect.stringContaining('another directory')
   })
