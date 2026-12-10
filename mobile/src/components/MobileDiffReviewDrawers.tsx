@@ -19,6 +19,7 @@ import type { useMobileDiffReviewController } from '../session/use-mobile-diff-r
 import { mobileDiffReviewStyles as styles } from './mobile-diff-review-screen-styles'
 import { hostOs } from '../platform/host-os'
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
+import { MobileDiffReviewFilePicker } from './MobileDiffReviewFilePicker'
 
 type Props = {
   controller: ReturnType<typeof useMobileDiffReviewController>
@@ -41,6 +42,16 @@ function ReviewSheetContent({ controller, sheet }: Props & { sheet: ReviewSheet 
   switch (sheet.kind) {
     case 'actions':
       return <ReviewActionsContent controller={controller} />
+    case 'files':
+      return (
+        <MobileDiffReviewFilePicker
+          items={controller.filteredQueue}
+          onSelect={(index) => {
+            controller.selectFile(index)
+            controller.closeSheet('files')
+          }}
+        />
+      )
     case 'send':
       return <SendNotesContent controller={controller} load={sheet.load} />
     case 'discard':
@@ -238,8 +249,30 @@ function NoteComposerContent({ controller, composer }: Props & { composer: Compo
       />
       <View style={styles.drawerButtonRow}>
         {composer.mode === 'edit' ? <DeleteNoteButton onPress={controller.deleteComment} /> : null}
+        {composer.mode === 'create' && controller.githubReview.canPost(composer.lineNumber) ? (
+          <Pressable
+            style={styles.secondaryButton}
+            accessibilityRole="button"
+            disabled={controller.githubReview.busy || !controller.composerBody.trim()}
+            onPress={() =>
+              void controller.githubReview
+                .post(composer.lineNumber, controller.composerBody)
+                .then((ok) => {
+                  if (ok) {
+                    controller.setComposerBody('')
+                    controller.closeComposer()
+                  }
+                })
+            }
+          >
+            <Text style={styles.secondaryButtonText}>Post to GitHub</Text>
+          </Pressable>
+        ) : null}
         <SaveNoteButton controller={controller} composer={composer} />
       </View>
+      {controller.githubReview.error ? (
+        <Text style={styles.actionErrorText}>{controller.githubReview.error}</Text>
+      ) : null}
     </KeyboardAvoidingView>
   )
 }

@@ -302,7 +302,15 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
                   label: getHostedReviewMergeMethodLabel(method),
                   icon: GitBranch,
                   onPress: () => {
-                    setPendingProjectGitHubMerge({ row: mergeMethodProjectRow, method })
+                    setPendingProjectGitHubMerge({
+                      row: mergeMethodProjectRow,
+                      method,
+                      expectedHeadSha:
+                        model.projectRowItem?.id === mergeMethodProjectRow.id &&
+                        model.projectRowDetail?.provider === 'github'
+                          ? model.projectRowDetail.headSha
+                          : undefined
+                    })
                   }
                 }))
               : []
@@ -330,7 +338,15 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
                   icon: GitBranch,
                   onPress: () => {
                     const item = mergeMethodTaskItem
-                    setPendingHostedMerge({ item, method })
+                    setPendingHostedMerge({
+                      item,
+                      method,
+                      expectedHeadSha:
+                        model.actionItem?.id === item.id &&
+                        model.detailPayload?.provider === 'github'
+                          ? model.detailPayload.headSha
+                          : undefined
+                    })
                   }
                 }))
               : []
@@ -354,7 +370,11 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
             if (!taskUiReady || !pendingHostedMerge) {
               return
             }
-            void mergeHostedReview(pendingHostedMerge.item, pendingHostedMerge.method)
+            void mergeHostedReview(
+              pendingHostedMerge.item,
+              pendingHostedMerge.method,
+              pendingHostedMerge.expectedHeadSha
+            )
           }}
           onCancel={() => setPendingHostedMerge(null)}
         />
@@ -377,7 +397,8 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
             }
             void mergeProjectGitHubPullRequest(
               pendingProjectGitHubMerge.row,
-              pendingProjectGitHubMerge.method
+              pendingProjectGitHubMerge.method,
+              pendingProjectGitHubMerge.expectedHeadSha
             )
           }}
           onCancel={() => setPendingProjectGitHubMerge(null)}

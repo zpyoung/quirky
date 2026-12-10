@@ -8,6 +8,7 @@ import type { RpcClient } from '../../transport/rpc-client'
 import type { MobileGitStatusResult } from '../../source-control/mobile-git-status'
 import type { MobilePrSidebarController } from '../../session/use-mobile-pr-sidebar-controller'
 import { MobilePRSidebar } from '../MobilePRSidebar'
+import { MobilePrPolling } from './MobilePrPolling'
 
 type Props = {
   client: RpcClient | null
@@ -58,6 +59,9 @@ export function MobilePrViewPanelBody({
 
   return (
     <View style={styles.container}>
+      {sidebarState.kind === 'ready' && connState === 'connected' ? (
+        <MobilePrPolling pr={sidebarState.data.pr} load={controller.refetchPRSidebar} />
+      ) : null}
       <MobilePRSidebar
         state={sidebarState}
         onRetry={controller.retryPRSidebar}

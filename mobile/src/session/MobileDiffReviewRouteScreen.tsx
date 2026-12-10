@@ -8,6 +8,7 @@ import { useForceReconnect } from '../transport/host-client-hooks'
 import { useWorkspaceClient } from '../transport/use-workspace-client'
 import { useHostProtocolGates } from '../components/host-protocol-gates-context'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
+import { normalizePRHeadSha } from '../../../src/shared/github/pull-request-head-sha'
 
 /**
  * The review screen as a component rather than a route module: the page's route file mounts it, and
@@ -22,6 +23,8 @@ export function MobileDiffReviewRouteScreen() {
     scope?: string | string[]
     file?: string | string[]
     area?: string | string[]
+    commit?: string | string[]
+    line?: string | string[]
   }>()
   const hostId = firstReviewParam(params.hostId)
   const worktreeId = firstReviewParam(params.worktreeId)
@@ -29,6 +32,8 @@ export function MobileDiffReviewRouteScreen() {
   const initialFilter = normalizeReviewFilterParam(firstReviewParam(params.scope))
   const initialFile = firstReviewParam(params.file)
   const initialArea = normalizeReviewAreaParam(firstReviewParam(params.area))
+  const commitOid = normalizePRHeadSha(firstReviewParam(params.commit))
+  const line = Number(firstReviewParam(params.line))
   const initialTarget = useMemo(
     () => (initialFile && initialArea ? { filePath: initialFile, area: initialArea } : null),
     [initialArea, initialFile]
@@ -58,6 +63,8 @@ export function MobileDiffReviewRouteScreen() {
     name,
     initialFilter,
     initialTarget,
+    commitOid,
+    initialLine: Number.isSafeInteger(line) && line > 0 ? line : undefined,
     onOpenSession: openSession,
     onReconnect: forceReconnect
   })

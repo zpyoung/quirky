@@ -1,5 +1,6 @@
 import type { ProjectReviewCheckActionsModel } from './use-mobile-tasks-project-review-check-actions'
 import { useCallback } from './mobile-tasks-dependencies'
+import { requireMobileGithubMergeHead } from './mobile-github-merge-head'
 import {
   type DetailComment,
   type GitHubDetailFile,
@@ -179,7 +180,11 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectReviewCheckA
   )
 
   const mergeProjectGitHubPullRequest = useCallback(
-    async (row: GitHubProjectRow, method: HostedReviewMergeMethod): Promise<void> => {
+    async (
+      row: GitHubProjectRow,
+      method: HostedReviewMergeMethod,
+      observedHead?: string
+    ): Promise<void> => {
       const repo = findProjectRowRepo(row)
       if (
         !client ||
@@ -203,9 +208,7 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectReviewCheckA
             prNumber: row.content.number,
             prRepo: projectRowGitHubRepository(row, activeGitHubProjectHost),
             method,
-            ...(projectRowDetail?.provider === 'github' && projectRowDetail.headSha
-              ? { expectedHeadSha: projectRowDetail.headSha }
-              : {})
+            expectedHeadSha: await requireMobileGithubMergeHead(client, observedHead)
           },
           { timeoutMs: 60_000 }
         )
@@ -238,7 +241,7 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectReviewCheckA
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, findProjectRowRepo, projectMutating, projectRowDetail]
+    [activeGitHubProjectHost, client, findProjectRowRepo, projectMutating]
   )
 
   const toggleGitHubStatus = useCallback(

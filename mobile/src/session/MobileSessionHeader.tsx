@@ -20,7 +20,6 @@ export function MobileSessionHeader({
   useMobileColorScheme()
   const {
     hostId,
-    isFolderWorkspaceRoute,
     isFloatingWorkspaceRoute,
     connState,
     forceReconnectHost,
@@ -91,7 +90,7 @@ export function MobileSessionHeader({
             onPress={() => handlePanelTap('files')}
           />
         )}
-        {!isFolderWorkspaceRoute && !isFloatingWorkspaceRoute && (
+        {!isFloatingWorkspaceRoute && (
           <MobileSessionHeaderIconButton
             active={activePanel === 'sourceControl'}
             accessibilityLabel="Open source control"

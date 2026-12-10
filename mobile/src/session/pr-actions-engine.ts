@@ -204,7 +204,11 @@ export class PrActionsEngine {
     }
   }
 
-  async setAutoMerge(enabled: boolean, method?: GitHubPRMergeMethod): Promise<void> {
+  async setAutoMerge(
+    enabled: boolean,
+    method?: GitHubPRMergeMethod,
+    expectedHeadSha?: string
+  ): Promise<void> {
     const cfg = this.cfg
     const identity = this.identity
     const seq = this.autoMergeField.begin(enabled)
@@ -215,6 +219,7 @@ export class PrActionsEngine {
         prNumber: cfg.prNumber,
         enabled,
         method,
+        ...(expectedHeadSha ? { expectedHeadSha } : {}),
         prRepo: cfg.prRepo
       })
       await this.settle(identity, outcome, {

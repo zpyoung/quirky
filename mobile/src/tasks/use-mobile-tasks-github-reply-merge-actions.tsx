@@ -1,5 +1,6 @@
 import type { GithubCheckFileActionsModel } from './use-mobile-tasks-github-check-file-actions'
 import { useCallback } from './mobile-tasks-dependencies'
+import { requireMobileGithubMergeHead } from './mobile-github-merge-head'
 import {
   githubIssueCommentWrite,
   githubReviewCommentReplyWrite
@@ -122,7 +123,8 @@ export function useMobileTasksGithubReplyMergeActions(model: GithubCheckFileActi
   const mergeHostedReview = useCallback(
     async (
       item: Extract<TaskItem, { provider: 'github' }> | Extract<TaskItem, { provider: 'gitlab' }>,
-      method: HostedReviewMergeMethod
+      method: HostedReviewMergeMethod,
+      observedHead?: string
     ): Promise<void> => {
       if (!client || mutatingStatus) {
         return
@@ -148,6 +150,7 @@ export function useMobileTasksGithubReplyMergeActions(model: GithubCheckFileActi
                   {
                     repo: `id:${item.source.repoId}`,
                     prNumber: item.source.number,
+                    expectedHeadSha: await requireMobileGithubMergeHead(client, observedHead),
                     method
                   },
                   { timeoutMs: 60_000 }

@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { ScrollView } from 'react-native'
 import { MessageSquare } from 'lucide-react-native'
 import type { DiffComment } from '../../../src/shared/diff-comment-types'
 import type { MobileDiffLine } from '../session/mobile-diff-lines'
@@ -14,8 +15,8 @@ type Props = {
   comments: readonly DiffComment[]
   staleCommentIds: ReadonlySet<string>
   active: boolean
-  onAddNote: (lineNumber: number) => void
-  onEditNote: (comment: DiffComment) => void
+  onAddNote?: (lineNumber: number) => void
+  onEditNote?: (comment: DiffComment) => void
 }
 
 function accessibilityLabelForLine(line: MobileDiffLine): string {
@@ -38,7 +39,7 @@ export function MobileDiffReviewLine({
 }: Props) {
   useMobileColorScheme()
   const lineNumber = mobileDiffLineNumber(line)
-  const canComment = canCommentOnLine(line)
+  const canComment = onAddNote !== undefined && canCommentOnLine(line)
 
   return (
     <View
@@ -48,7 +49,7 @@ export function MobileDiffReviewLine({
         line.kind === 'delete' && styles.deletedRow,
         active && styles.activeRow
       ]}
-      accessible
+      accessible={!canComment && comments.length === 0}
       accessibilityLabel={accessibilityLabelForLine(line)}
     >
       <Text style={styles.prefix}>{mobileDiffLinePrefix(line.kind)}</Text>
@@ -58,7 +59,7 @@ export function MobileDiffReviewLine({
         disabled={!canComment}
         onPress={() => {
           if (canComment && line.newLineNumber !== undefined) {
-            onAddNote(line.newLineNumber)
+            onAddNote?.(line.newLineNumber)
           }
         }}
         accessibilityRole={canComment ? 'button' : 'text'}
@@ -68,9 +69,11 @@ export function MobileDiffReviewLine({
             : accessibilityLabelForLine(line)
         }
       >
-        <Text style={styles.codeText}>
-          <MobileSyntaxSegments segments={line.segments} />
-        </Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <Text style={styles.codeText}>
+            <MobileSyntaxSegments segments={line.segments} />
+          </Text>
+        </ScrollView>
       </Pressable>
       {comments.length > 0 ? (
         <View style={styles.notes}>
@@ -78,7 +81,7 @@ export function MobileDiffReviewLine({
             <Pressable
               key={comment.id}
               style={({ pressed }) => [styles.noteButton, pressed && styles.noteButtonPressed]}
-              onPress={() => onEditNote(comment)}
+              onPress={() => onEditNote?.(comment)}
               accessibilityRole="button"
               accessibilityLabel={`Edit note on line ${comment.lineNumber}`}
             >

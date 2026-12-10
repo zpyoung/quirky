@@ -191,6 +191,8 @@ function initialState(): MobileSourceControlState {
     openHistory: noop,
     checkoutBranch: unusedAsync,
     abortConflictOperation: unusedAsync,
+    pausedOperationsSupported: false,
+    runPausedOperation: unusedAsync,
     runActionSheetCommit: unusedAsync,
     runActionSheetCommitSequence: unusedAsync,
     runActionSheetCommitSync: unusedAsync,

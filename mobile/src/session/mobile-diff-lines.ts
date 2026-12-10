@@ -1,3 +1,5 @@
+import { findMobileDiffLineAnchors } from './mobile-diff-line-anchors'
+
 export type MobileDiffLineKind = 'context' | 'add' | 'delete'
 
 export type MobileDiffLine = {
@@ -163,26 +165,40 @@ function buildPrefixSuffixDiffLines(
       return lines
     }
   }
-  for (let i = prefixLength; i < originalLines.length - suffixLength; i += 1) {
-    if (
-      !appendDiffLine(lines, {
-        kind: 'delete',
-        text: originalLines[i] ?? '',
-        oldLineNumber: i + 1
-      })
-    ) {
-      return lines
+  const oldEnd = originalLines.length - suffixLength
+  const newEnd = modifiedLines.length - suffixLength
+  const anchors =
+    oldEnd > prefixLength && newEnd > prefixLength
+      ? findMobileDiffLineAnchors(originalLines, modifiedLines, prefixLength, oldEnd, newEnd)
+      : []
+  let oldIndex = prefixLength
+  let newIndex = prefixLength
+  for (let index = 0; index <= anchors.length; index += 1) {
+    const anchor = anchors[index]
+    const oldLimit = anchor?.oldIndex ?? oldEnd
+    const newLimit = anchor?.newIndex ?? newEnd
+    while (oldIndex < oldLimit) {
+      const i = oldIndex++
+      if (!appendDiffLine(lines, { kind: 'delete', text: originalLines[i], oldLineNumber: i + 1 }))
+        return lines
     }
-  }
-  for (let i = prefixLength; i < modifiedLines.length - suffixLength; i += 1) {
-    if (
-      !appendDiffLine(lines, {
-        kind: 'add',
-        text: modifiedLines[i] ?? '',
-        newLineNumber: i + 1
-      })
-    ) {
-      return lines
+    while (newIndex < newLimit) {
+      const i = newIndex++
+      if (!appendDiffLine(lines, { kind: 'add', text: modifiedLines[i], newLineNumber: i + 1 }))
+        return lines
+    }
+    if (anchor) {
+      if (
+        !appendDiffLine(lines, {
+          kind: 'context',
+          text: originalLines[oldIndex],
+          oldLineNumber: oldIndex + 1,
+          newLineNumber: newIndex + 1
+        })
+      )
+        return lines
+      oldIndex += 1
+      newIndex += 1
     }
   }
   for (let i = originalLines.length - suffixLength; i < originalLines.length; i += 1) {

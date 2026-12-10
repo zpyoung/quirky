@@ -149,6 +149,33 @@ async function applyPausedOperation(
     gitOptions
   )
   const records = stdout.split('\0').filter(Boolean)
+  if (request.action === 'mark-resolved') {
+    let hasWorkingStage = false
+    for (const record of records) {
+      const separator = record.indexOf('\t')
+      if (record.slice(separator + 1) !== reportedPath) {
+        throw new Error(errors.multiplePaths)
+      }
+      const [mode, , indexStage] = record.slice(0, separator).split(' ')
+      if (mode === '160000') {
+        throw new Error(errors.submodule)
+      }
+      hasWorkingStage ||= indexStage === '2' || indexStage === '3'
+    }
+    if (records.length === 0) {
+      throw new Error(errors.notUnmerged)
+    }
+    const file = await readWorkingPath(join(worktreePath, reportedPath))
+    if (file && !file.isFile() && !file.isSymbolicLink()) {
+      throw new Error(errors.replaced)
+    }
+    if (!file && hasWorkingStage) {
+      throw new Error(errors.missing)
+    }
+    await assertSameRun()
+    await gitExecFileAsync(['add', '--', pathspec], writeOptions)
+    return
+  }
   let stage: { index: '2' | '3'; mode: string; oid: string } | undefined
   let hasBase = false
   for (const record of records) {

@@ -57,6 +57,26 @@ it('continues the same rebase only after the remaining conflicts are staged', as
   })
 })
 
+it('marks an exact working file resolved and completes the same merge', async () => {
+  await withDivergedRepo(async (repo, git) => {
+    expect(() => git(['merge', 'incoming'])).toThrow()
+    const operation = await readGitPausedOperation(repo)
+    if (operation?.kind !== 'merge') throw new Error('Expected a paused merge')
+    await rm(join(repo, 'file.txt'))
+    await expect(
+      updateGitPausedOperation(repo, { action: 'mark-resolved', operation, path: 'file.txt' })
+    ).rejects.toThrow('working file is missing')
+    await writeFile(join(repo, 'file.txt'), 'resolved\n')
+    await updateGitPausedOperation(repo, { action: 'mark-resolved', operation, path: 'file.txt' })
+    await expect(
+      updateGitPausedOperation(repo, { action: 'mark-resolved', operation, path: 'file.txt' })
+    ).rejects.toThrow('no longer has an unresolved conflict')
+    await updateGitPausedOperation(repo, { action: 'continue', operation })
+    expect(git(['rev-parse', 'HEAD^2'])).toBe(git(['rev-parse', 'incoming']))
+    expect(git(['show', 'HEAD:file.txt'])).toBe('resolved')
+  })
+})
+
 it('keeps rebase recovery when a replayed merge also has MERGE_HEAD', async () => {
   await withDivergedRepo(async (repo, git) => {
     expect(() => git(['rebase', 'incoming'])).toThrow()
