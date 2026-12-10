@@ -66,11 +66,10 @@ it('lists shared SQLite history without hidden sessions, and imports bounded mul
     db.prepare('INSERT INTO messages VALUES (1, ?, ?, ?, ?)').run(
       's1',
       'user',
-      '\u0000json:' +
-        JSON.stringify([
-          { type: 'text', text: 'Read this' },
-          { type: 'image_url', image_url: { url: 'data:image/png;base64,DO_NOT_EXPORT' } }
-        ]),
+      `\u0000json:${JSON.stringify([
+        { type: 'text', text: 'Read this' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,DO_NOT_EXPORT' } }
+      ])}`,
       1760000001
     )
   } finally {

@@ -24,10 +24,10 @@ import {
   type AgentModelCatalogConfiguredChoice,
   type AgentModelCatalogLiveListing
 } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
-import {
-  type AvailableCommand,
-  type SessionConfigOption,
-  type SessionModelState
+import type {
+  AvailableCommand,
+  SessionConfigOption,
+  SessionModelState
 } from './generated/acp-protocol.generated'
 import { acpEffortOption, selectChoices, type AcpSelectOption } from './acp-select-choices'
 

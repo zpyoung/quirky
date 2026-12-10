@@ -7,11 +7,11 @@ import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.
 import { readAcpPermissionRequest } from '../acp-permission-requests'
 import { AcpRpcError } from '../acp-errors'
 import { MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS } from '../../native-chat/agent-session-journal/journal-prompt-body-bounds'
-import {
-  type AcpDialect,
-  type AcpListedChatModel,
-  type AcpRequestPresentation,
-  type AcpRequestSettlement
+import type {
+  AcpDialect,
+  AcpListedChatModel,
+  AcpRequestPresentation,
+  AcpRequestSettlement
 } from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import { pendingAcpResolution } from '../acp-timeline-requests'

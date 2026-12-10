@@ -1758,6 +1758,143 @@ exports[`native-chat launch parity > copilot worktree fresh 1`] = `
 }
 `;
 
+exports[`native-chat launch parity > cursor floating resumed worker configured 1`] = `
+{
+  "child": {
+    "args": [
+      "--disable-auto-update",
+      "acp",
+    ],
+    "command": "<root>/custom-bin/cursor-custom",
+    "cwd": "<root>/floating-pinned",
+    "env": {
+      "ANTHROPIC_API_KEY": "parent-api-key",
+      "CLAUDE_CODE_SESSION_ID": "parent-claude-session",
+      "CLAUDE_CONFIG_DIR": "/parent/claude",
+      "CODEX_HOME": "/parent/codex",
+      "CURSOR_CONFIG_DIR": "<root>/accounts/cursor",
+      "HOME": "<root>/home",
+      "INHERITED_ONLY": "overlay",
+      "LANG": "C",
+      "PARITY_OVERLAY": "cursor-configured",
+      "PATH": "<root>/quirky-cli/bin:<root>/bin:/opt/login-shell/bin:/usr/bin:/bin",
+      "QUIRKY_AGENT_SESSION_ID": "00000000-0000-4000-8000-000000000062",
+      "QUIRKY_AGENT_SESSION_SPAWN_TOKEN": "parity-spawn-token",
+      "QUIRKY_CLI_BIN_DIR": "<root>/quirky-cli/bin",
+      "QUIRKY_CLI_COMMAND": "<root>/quirky-cli/bin/quirky",
+      "QUIRKY_DATA_ACCOUNT_PROVIDER": "parent-account",
+      "QUIRKY_ENVIRONMENT": "",
+      "QUIRKY_OPENCODE_CONFIG_DIR": "/parent/opencode-overlay",
+      "QUIRKY_OUTPUT": "json",
+      "QUIRKY_PAIRING_CODE": "",
+      "QUIRKY_REMOTE_PAIRING": "",
+      "QUIRKY_STRUCTURED_SESSION": "1",
+      "QUIRKY_TERMINAL_HANDLE": "structworker_00000000-0000-4000-8000-000000000062",
+      "QUIRKY_USER_DATA_PATH": "<root>/user-data",
+      "SHELL_ONLY": "shell",
+    },
+    "envToDelete": [
+      "QUIRKY_AGENT_HOOK_ENDPOINT",
+      "QUIRKY_AGENT_HOOK_ENV",
+      "QUIRKY_AGENT_HOOK_PORT",
+      "QUIRKY_AGENT_HOOK_TOKEN",
+      "QUIRKY_AGENT_HOOK_TRANSPORT",
+      "QUIRKY_AGENT_HOOK_VERSION",
+      "QUIRKY_AGENT_LAUNCH",
+      "QUIRKY_AGENT_LAUNCH_TOKEN",
+      "QUIRKY_AGENT_PANE",
+      "QUIRKY_CHAT_SCRATCH_DIR",
+      "QUIRKY_CHAT_VISUALS_DIR",
+      "QUIRKY_CLAUDE_AGENT_STATUS_SETTINGS",
+      "QUIRKY_PANE_KEY",
+      "QUIRKY_TAB_ID",
+      "QUIRKY_WORKTREE_ID",
+    ],
+    "supervisor": {
+      "closeRequest": "stdin-end",
+      "cwd": "<root>/floating-pinned",
+      "lifetime": "session",
+      "nodeEnv": {
+        "NODE_OPTIONS": "--max-old-space-size=4096",
+      },
+    },
+  },
+  "launchPosture": {
+    "fullAccess": true,
+  },
+  "pinnedLaunchDirectories": [],
+}
+`;
+
+exports[`native-chat launch parity > cursor worktree fresh 1`] = `
+{
+  "child": {
+    "args": [
+      "--disable-auto-update",
+      "acp",
+    ],
+    "command": "<root>/bin/cursor-agent",
+    "cwd": "<root>/worktree",
+    "env": {
+      "ANTHROPIC_API_KEY": "parent-api-key",
+      "CLAUDE_CODE_SESSION_ID": "parent-claude-session",
+      "CLAUDE_CONFIG_DIR": "/parent/claude",
+      "CODEX_HOME": "/parent/codex",
+      "CURSOR_CONFIG_DIR": "<root>/accounts/cursor",
+      "HOME": "<root>/home",
+      "INHERITED_ONLY": "process",
+      "LANG": "en_US.UTF-8",
+      "PARITY_OVERLAY": "cursor",
+      "PATH": "<root>/quirky-cli/bin:<root>/bin:/opt/login-shell/bin:/usr/bin:/bin",
+      "QUIRKY_AGENT_SESSION_ID": "00000000-0000-4000-8000-000000000061",
+      "QUIRKY_AGENT_SESSION_SPAWN_TOKEN": "parity-spawn-token",
+      "QUIRKY_CLI_BIN_DIR": "<root>/quirky-cli/bin",
+      "QUIRKY_CLI_COMMAND": "<root>/quirky-cli/bin/quirky",
+      "QUIRKY_DATA_ACCOUNT_PROVIDER": "parent-account",
+      "QUIRKY_ENVIRONMENT": "",
+      "QUIRKY_OPENCODE_CONFIG_DIR": "/parent/opencode-overlay",
+      "QUIRKY_OUTPUT": "json",
+      "QUIRKY_PAIRING_CODE": "",
+      "QUIRKY_REMOTE_PAIRING": "",
+      "QUIRKY_STRUCTURED_SESSION": "1",
+      "QUIRKY_TERMINAL_HANDLE": "term_parent",
+      "QUIRKY_USER_DATA_PATH": "<root>/user-data",
+      "SHELL_ONLY": "shell",
+      "SHELL_UNLISTED": "shell",
+    },
+    "envToDelete": [
+      "QUIRKY_AGENT_HOOK_ENDPOINT",
+      "QUIRKY_AGENT_HOOK_ENV",
+      "QUIRKY_AGENT_HOOK_PORT",
+      "QUIRKY_AGENT_HOOK_TOKEN",
+      "QUIRKY_AGENT_HOOK_TRANSPORT",
+      "QUIRKY_AGENT_HOOK_VERSION",
+      "QUIRKY_AGENT_LAUNCH",
+      "QUIRKY_AGENT_LAUNCH_TOKEN",
+      "QUIRKY_AGENT_PANE",
+      "QUIRKY_CHAT_SCRATCH_DIR",
+      "QUIRKY_CHAT_VISUALS_DIR",
+      "QUIRKY_CLAUDE_AGENT_STATUS_SETTINGS",
+      "QUIRKY_PANE_KEY",
+      "QUIRKY_TAB_ID",
+      "QUIRKY_WORKTREE_ID",
+    ],
+    "supervisor": {
+      "closeRequest": "stdin-end",
+      "cwd": "<root>/worktree",
+      "lifetime": "session",
+      "nodeEnv": {
+        "NODE_OPTIONS": "--max-old-space-size=4096",
+      },
+    },
+  },
+  "launchPosture": {
+    "fullAccess": false,
+  },
+  "pinnedLaunchDirectories": [],
+}
+`;
+
 exports[`native-chat launch parity > grok floating fresh 1`] = `
 {
   "child": {
@@ -2250,6 +2387,141 @@ exports[`native-chat launch parity > grok worktree resumed configured 1`] = `
   },
   "launchPosture": {
     "fullAccess": true,
+  },
+  "pinnedLaunchDirectories": [],
+}
+`;
+
+exports[`native-chat launch parity > hermes floating resumed worker configured 1`] = `
+{
+  "child": {
+    "args": [
+      "acp",
+    ],
+    "command": "<root>/custom-bin/hermes-custom",
+    "cwd": "<root>/floating-pinned",
+    "env": {
+      "ANTHROPIC_API_KEY": "parent-api-key",
+      "CLAUDE_CODE_SESSION_ID": "parent-claude-session",
+      "CLAUDE_CONFIG_DIR": "/parent/claude",
+      "CODEX_HOME": "/parent/codex",
+      "HERMES_HOME": "<root>/accounts/hermes",
+      "HOME": "<root>/home",
+      "INHERITED_ONLY": "overlay",
+      "LANG": "C",
+      "PARITY_OVERLAY": "hermes-configured",
+      "PATH": "<root>/quirky-cli/bin:<root>/bin:/opt/login-shell/bin:/usr/bin:/bin",
+      "QUIRKY_CLI_BIN_DIR": "<root>/quirky-cli/bin",
+      "QUIRKY_CLI_COMMAND": "<root>/quirky-cli/bin/quirky",
+      "QUIRKY_DATA_ACCOUNT_PROVIDER": "parent-account",
+      "QUIRKY_ENVIRONMENT": "",
+      "QUIRKY_OPENCODE_CONFIG_DIR": "/parent/opencode-overlay",
+      "QUIRKY_OUTPUT": "json",
+      "QUIRKY_PAIRING_CODE": "",
+      "QUIRKY_REMOTE_PAIRING": "",
+      "QUIRKY_STRUCTURED_SESSION": "1",
+      "QUIRKY_USER_DATA_PATH": "<root>/user-data",
+      "SHELL_ONLY": "shell",
+    },
+    "envToDelete": [
+      "QUIRKY_AGENT_HOOK_ENDPOINT",
+      "QUIRKY_AGENT_HOOK_ENV",
+      "QUIRKY_AGENT_HOOK_PORT",
+      "QUIRKY_AGENT_HOOK_TOKEN",
+      "QUIRKY_AGENT_HOOK_TRANSPORT",
+      "QUIRKY_AGENT_HOOK_VERSION",
+      "QUIRKY_AGENT_LAUNCH",
+      "QUIRKY_AGENT_LAUNCH_TOKEN",
+      "QUIRKY_AGENT_PANE",
+      "QUIRKY_AGENT_SESSION_ID",
+      "QUIRKY_AGENT_SESSION_SPAWN_TOKEN",
+      "QUIRKY_CHAT_SCRATCH_DIR",
+      "QUIRKY_CHAT_VISUALS_DIR",
+      "QUIRKY_CLAUDE_AGENT_STATUS_SETTINGS",
+      "QUIRKY_PANE_KEY",
+      "QUIRKY_TAB_ID",
+      "QUIRKY_TERMINAL_HANDLE",
+      "QUIRKY_WORKTREE_ID",
+    ],
+    "supervisor": {
+      "closeRequest": "stdin-end",
+      "cwd": "<root>/floating-pinned",
+      "lifetime": "session",
+      "nodeEnv": {
+        "NODE_OPTIONS": "--max-old-space-size=4096",
+      },
+    },
+  },
+  "launchPosture": {
+    "fullAccess": true,
+  },
+  "pinnedLaunchDirectories": [],
+}
+`;
+
+exports[`native-chat launch parity > hermes worktree fresh 1`] = `
+{
+  "child": {
+    "args": [
+      "acp",
+    ],
+    "command": "<root>/bin/hermes",
+    "cwd": "<root>/worktree",
+    "env": {
+      "ANTHROPIC_API_KEY": "parent-api-key",
+      "CLAUDE_CODE_SESSION_ID": "parent-claude-session",
+      "CLAUDE_CONFIG_DIR": "/parent/claude",
+      "CODEX_HOME": "/parent/codex",
+      "HERMES_HOME": "<root>/accounts/hermes",
+      "HOME": "<root>/home",
+      "INHERITED_ONLY": "process",
+      "LANG": "en_US.UTF-8",
+      "PARITY_OVERLAY": "hermes",
+      "PATH": "<root>/quirky-cli/bin:<root>/bin:/opt/login-shell/bin:/usr/bin:/bin",
+      "QUIRKY_CLI_BIN_DIR": "<root>/quirky-cli/bin",
+      "QUIRKY_CLI_COMMAND": "<root>/quirky-cli/bin/quirky",
+      "QUIRKY_DATA_ACCOUNT_PROVIDER": "parent-account",
+      "QUIRKY_ENVIRONMENT": "",
+      "QUIRKY_OPENCODE_CONFIG_DIR": "/parent/opencode-overlay",
+      "QUIRKY_OUTPUT": "json",
+      "QUIRKY_PAIRING_CODE": "",
+      "QUIRKY_REMOTE_PAIRING": "",
+      "QUIRKY_STRUCTURED_SESSION": "1",
+      "QUIRKY_USER_DATA_PATH": "<root>/user-data",
+      "SHELL_ONLY": "shell",
+      "SHELL_UNLISTED": "shell",
+    },
+    "envToDelete": [
+      "QUIRKY_AGENT_HOOK_ENDPOINT",
+      "QUIRKY_AGENT_HOOK_ENV",
+      "QUIRKY_AGENT_HOOK_PORT",
+      "QUIRKY_AGENT_HOOK_TOKEN",
+      "QUIRKY_AGENT_HOOK_TRANSPORT",
+      "QUIRKY_AGENT_HOOK_VERSION",
+      "QUIRKY_AGENT_LAUNCH",
+      "QUIRKY_AGENT_LAUNCH_TOKEN",
+      "QUIRKY_AGENT_PANE",
+      "QUIRKY_AGENT_SESSION_ID",
+      "QUIRKY_AGENT_SESSION_SPAWN_TOKEN",
+      "QUIRKY_CHAT_SCRATCH_DIR",
+      "QUIRKY_CHAT_VISUALS_DIR",
+      "QUIRKY_CLAUDE_AGENT_STATUS_SETTINGS",
+      "QUIRKY_PANE_KEY",
+      "QUIRKY_TAB_ID",
+      "QUIRKY_TERMINAL_HANDLE",
+      "QUIRKY_WORKTREE_ID",
+    ],
+    "supervisor": {
+      "closeRequest": "stdin-end",
+      "cwd": "<root>/worktree",
+      "lifetime": "session",
+      "nodeEnv": {
+        "NODE_OPTIONS": "--max-old-space-size=4096",
+      },
+    },
+  },
+  "launchPosture": {
+    "fullAccess": false,
   },
   "pinnedLaunchDirectories": [],
 }
