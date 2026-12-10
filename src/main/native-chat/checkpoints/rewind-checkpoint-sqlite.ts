@@ -1,6 +1,7 @@
 import type Database from '../../sqlite/sync-database'
 import {
   isRewindUndoItemId,
+  rewindUndoItemId,
   type RewindCheckpointEffect,
   type RewindCheckpointEffectValues,
   type RewindCheckpointRead,
@@ -52,6 +53,8 @@ function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {
   const validStatus: RewindCheckpointStatus =
     status === 'capturing' ||
     status === 'ready' ||
+    status === 'restored' ||
+    status === 'used' ||
     status === 'missing' ||
     status === 'error' ||
     status === 'stale' ||
@@ -103,6 +106,9 @@ function lookupCheckpoint(
     .get(sessionId, itemId)
   if (direct) {
     return decodeRow(direct)
+  }
+  if (isRewindUndoItemId(itemId)) {
+    return null
   }
   for (const row of listSessionRows(db, sessionId)) {
     if (providerItemIdOf(sessionId, row.itemId) === itemId) {
@@ -180,12 +186,24 @@ export function readRewindCheckpointStorage(
         .get(operation.sessionId, operation.cwd)
       return row ? decodeRow(row) : null
     }
+    case 'latest-rewind-undo': {
+      const row = db
+        .prepare(
+          `SELECT ${SELECT_COLUMNS} FROM journal_rewind_checkpoints
+           WHERE session_id=? AND item_id GLOB ? AND status IN ('ready', 'restored', 'used')
+           ORDER BY captured_at DESC LIMIT 1`
+        )
+        .get(operation.sessionId, `${rewindUndoItemId('')}*`)
+      return row ? decodeRow(row) : null
+    }
     case 'list-session':
       return listSessionRows(db, operation.sessionId)
     case 'count-session': {
       const row = db
-        .prepare('SELECT COUNT(*) AS count FROM journal_rewind_checkpoints WHERE session_id=?')
-        .get(operation.sessionId)
+        .prepare(
+          'SELECT COUNT(*) AS count FROM journal_rewind_checkpoints WHERE session_id=? AND item_id NOT GLOB ?'
+        )
+        .get(operation.sessionId, `${rewindUndoItemId('')}*`)
       return Number(row?.count ?? 0)
     }
     case 'list-deleting':
@@ -239,6 +257,14 @@ export function applyRewindCheckpointStorage(
       )
       return undefined
     }
+    case 'update-status':
+      return (
+        db
+          .prepare(
+            'UPDATE journal_rewind_checkpoints SET status=? WHERE session_id=? AND item_id=? AND status=?'
+          )
+          .run(operation.to, operation.sessionId, operation.itemId, operation.from).changes > 0
+      )
     case 'mark-deleting': {
       const capturedAt = operation.capturedAt
       const statusGuard = operation.onlyDeleting ? ` AND status='deleting'` : ''
