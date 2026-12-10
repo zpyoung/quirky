@@ -35,21 +35,25 @@ const { macCommandPrefixForArch } = require('./verify-packaged-daemon-entry.cjs'
 const electronBuilderConfig = require('../electron-builder.config.cjs')
 
 const usageDescriptions = electronBuilderConfig.mac.extendInfo
-const appInfo = { CFBundleIdentifier: 'com.zpyoung.quirky', CFBundleShortVersionString: '1.4.300' }
-const INFO = { CFBundleIdentifier: 'com.zpyoung.quirky' }
+const appInfo = {
+  CFBundleIdentifier: 'com.zpyoung.quirky',
+  CFBundleVersion: '1.4.300',
+  CFBundleShortVersionString: '1.4.300'
+}
+const INFO = { CFBundleIdentifier: 'com.zpyoung.quirky.agents' }
 const expectations = { appId: 'com.zpyoung.quirky', usageDescriptions, minimumOs: '13.5' }
 
 describe('terminal host Info.plist', () => {
   const info = buildMacTerminalHostInfo({ appInfo, usageDescriptions, minimumOs: '13.5' })
 
-  it("carries the app's identifier, every purpose string and the Node floor", () => {
+  it("uses the install's Agents identifier, every purpose string and the Node floor", () => {
     expect(info).toMatchObject({
       ...usageDescriptions,
-      CFBundleIdentifier: 'com.zpyoung.quirky',
-      CFBundleName: 'Quirky',
-      CFBundleDisplayName: 'Quirky',
+      CFBundleIdentifier: 'com.zpyoung.quirky.agents',
+      CFBundleName: 'Quirky Agents',
+      CFBundleDisplayName: 'Quirky Agents',
       CFBundleExecutable: 'quirky-terminal-host',
-      CFBundleVersion: '0',
+      CFBundleVersion: '1.4.300',
       LSMinimumSystemVersion: '13.5',
       LSUIElement: true
     })
@@ -57,12 +61,31 @@ describe('terminal host Info.plist', () => {
     expect(findMacTerminalHostInfoProblems(info, expectations)).toEqual([])
   })
 
+  it('keeps separate installs distinct without changing identity across updates', () => {
+    for (const appId of [
+      'com.zpyoung.quirky',
+      'com.zpyoung.quirky-dev',
+      'com.zpyoung.quirky-canary'
+    ]) {
+      for (const version of ['1.0.0', '1.1.0']) {
+        expect(
+          buildMacTerminalHostInfo({
+            appInfo: { CFBundleIdentifier: appId, CFBundleShortVersionString: version },
+            usageDescriptions,
+            minimumOs: '13.5'
+          }).CFBundleIdentifier
+        ).toBe(`${appId}.agents`)
+      }
+    }
+  })
+
   it('rejects link, document and type claims, drifted purpose strings and a stale floor', () => {
     expect(
       findMacTerminalHostInfoProblems(
         {
           ...info,
-          CFBundleIdentifier: 'com.zpyoung.quirky.helper',
+          CFBundleIdentifier: appInfo.CFBundleIdentifier,
+          CFBundleExecutable: 'Quirky Agents',
           CFBundleURLTypes: [],
           CFBundleDocumentTypes: [],
           UTExportedTypeDeclarations: [],
@@ -72,7 +95,8 @@ describe('terminal host Info.plist', () => {
         expectations
       )
     ).toEqual([
-      'CFBundleIdentifier is com.zpyoung.quirky.helper, expected com.zpyoung.quirky',
+      'CFBundleIdentifier is com.zpyoung.quirky, expected com.zpyoung.quirky.agents',
+      'CFBundleExecutable is Quirky Agents, expected quirky-terminal-host',
       'declares CFBundleURLTypes',
       'declares CFBundleDocumentTypes',
       'declares UTExportedTypeDeclarations',
@@ -129,12 +153,12 @@ describe('terminal host packaging config', () => {
     expect(electronBuilderConfig.mac.signIgnore).toEqual(
       expect.arrayContaining(macTerminalHostSignIgnore)
     )
-    const helper = '/out/mac-arm64/Quirky.app/Contents/Helpers/Quirky Terminal Host.app'
+    const helper = '/out/mac-arm64/Quirky.app/Contents/Helpers/Quirky Agents.app'
     expect(pattern.test(helper)).toBe(true)
     expect(pattern.test(`${helper}/Contents/MacOS/quirky-terminal-host`)).toBe(true)
-    expect(
-      pattern.test('/out/mac-arm64/Quirky.app/Contents/Helpers/Quirky Terminal Host.bundle')
-    ).toBe(false)
+    expect(pattern.test('/out/mac-arm64/Quirky.app/Contents/Helpers/Quirky Agents.bundle')).toBe(
+      false
+    )
     expect(pattern.test('/out/mac-arm64/Quirky.app/Contents/Frameworks/Quirky Helper.app')).toBe(
       false
     )
@@ -181,7 +205,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
     rmSync(root, { recursive: true, force: true })
   })
 
-  it("gives the helper executable the main executable's UUID instead of stock Node's", () => {
+  it('gives Agents its own executable UUID instead of sharing the desktop UUID', () => {
     const paths = assembleMacTerminalHost({
       appPath,
       nodeExecutable: join(root, 'node'),
@@ -190,10 +214,9 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
     })
     execFileSync(paths.executable)
     const uuids = execFileSync('dwarfdump', ['--uuid', paths.executable], { encoding: 'utf8' })
-    // Quirky.app's main executable carries these (macos-executable-uuid.test.mjs).
-    expect(uuids).toContain('94D6C974-D457-8087-9BF6-86D49F4D72BB (x86_64)')
-    expect(uuids).toContain('D23E7A05-2F12-83EF-8A8A-75403E349CC5 (arm64e)')
-    assertMacTerminalHostUuid(appPath, INFO.CFBundleIdentifier)
+    expect(uuids).not.toContain('D23E7A05-2F12-83EF-8A8A-75403E349CC5 (arm64e)')
+    assertMacTerminalHostUuid(appPath, appInfo.CFBundleIdentifier)
+    expect(() => assertMacTerminalHostUuid(appPath, 'com.zpyoung.quirky-canary')).toThrow()
   })
 
   it('lays out the pinned Node, daemon JS and runtime node-pty files only', () => {
@@ -205,9 +228,12 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
       info
     })
     expect(paths).toEqual(macTerminalHostPaths(appPath))
-    expect(paths.bundle).toBe(join(appPath, 'Contents', 'Helpers', 'Quirky Terminal Host.app'))
+    expect(paths.bundle).toBe(join(appPath, 'Contents', 'Helpers', 'Quirky Agents.app'))
     expect(statSync(paths.executable).mode & 0o777).toBe(0o755)
     expect(statSync(paths.spawnHelper).mode & 0o777).toBe(0o755)
+    expect(paths.terminalHostBin).toBe(
+      join(paths.bundle, 'Contents', 'Resources', 'daemon', 'bin', 'quirky-terminal-host')
+    )
     expect(readFileSync(paths.terminalHostBin, 'utf8')).toBe('rust-host')
     expect(statSync(paths.terminalHostBin).mode & 0o777).toBe(0o755)
     expect(readFileSync(paths.entry, 'utf8')).toBe('entry')

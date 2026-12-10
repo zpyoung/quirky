@@ -1349,6 +1349,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.stat': FileTreePath,
   'files.statTerminalArtifact': TerminalArtifactFile,
   'files.unwatch': FileUnwatch,
+  'files.uploadBegin': FileSaveBegin,
+  'files.uploadCommit': FileSaveAbort,
   'files.watch': FileWatch,
   'files.write': FileWrite,
   'files.writeBase64': FileWriteBase64,

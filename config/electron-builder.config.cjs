@@ -13,6 +13,7 @@ const {
   verifyPackagedMacTerminalHostBoots
 } = require('./scripts/verify-packaged-daemon-entry.cjs')
 const {
+  assertMacTerminalHostSignature,
   buildMacTerminalHost,
   macTerminalHostSignIgnore,
   verifyMacTerminalHost
@@ -471,6 +472,14 @@ module.exports = {
     }
   },
   afterSign: (context) => {
+    if (context.electronPlatformName === 'darwin' && isMacRelease) {
+      // The outer app's notary submission includes the nested helper with this signature intact.
+      assertMacTerminalHostSignature(
+        join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
+        context.packager.appInfo.id,
+        readReleaseMacTeamId()
+      )
+    }
     if (
       context.electronPlatformName === 'darwin' &&
       process.env.QUIRKY_VERIFY_PACKAGED_SPEECH === '1'

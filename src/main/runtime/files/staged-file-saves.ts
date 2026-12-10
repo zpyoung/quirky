@@ -1,11 +1,19 @@
 /**
- * A text save too large for one remote request: the client sends it in chunks to a temp in this
- * host's private staging folder, and the commit hands the whole text to the same guarded write a
- * one-request save uses, so the result on disk is identical. Bounded per save, per connection and
- * per host; idle saves and a closed socket's saves are dropped, and host start empties the folder.
+ * Large text saves and new binary uploads share private, bounded staging. Text uses the
+ * same disk guard as a one-request save; an upload can never replace a destination.
  */
 import { randomUUID } from 'node:crypto'
-import { appendFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  appendFile,
+  constants,
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
   FileWriteDiskPrecondition,
@@ -16,8 +24,11 @@ import { writeLocalTextFileWithDiskPrecondition } from '../../ipc/filesystem/loc
 import { inspectProcessLiveness } from '../../daemon/daemon-process-inspection'
 import type { ProcessLivenessVerdict } from '../../daemon/daemon-incarnation-evidence-types'
 
+export type StagedFileKind = 'save' | 'upload'
+
 type StagedSave = {
   owner: string
+  kind: StagedFileKind
   /** The target as the client named it, authorized again at commit. */
   requestedPath: string
   /** Its authorized real path at begin. */
@@ -25,6 +36,8 @@ type StagedSave = {
   tempPath: string
   totalBytes: number
   written: number
+  appending: boolean
+  finishing: boolean
   // Every op on a save waits for the one before, so a temp is never removed or read mid-append.
   pending: Promise<void>
   idleTimer: ReturnType<typeof setTimeout>
@@ -55,7 +68,8 @@ export class StagedFileSaves {
   async begin(
     owner: string,
     target: { requestedPath: string; realPath: string },
-    totalBytes: number
+    totalBytes: number,
+    kind: StagedFileKind = 'save'
   ): Promise<{ saveId: string }> {
     const dir = this.processDir()
     if (!dir) {
@@ -76,23 +90,38 @@ export class StagedFileSaves {
     }
     const saveId = randomUUID()
     const tempPath = join(dir, `${saveId}.tmp`)
-    await mkdir(dir, { recursive: true })
-    await writeFile(tempPath, Buffer.alloc(0), { flag: 'wx' })
-    this.saves.set(saveId, {
+    const pending = mkdir(dir, { recursive: true, mode: 0o700 }).then(() =>
+      writeFile(tempPath, Buffer.alloc(0), { flag: 'wx', mode: 0o600 })
+    )
+    const save: StagedSave = {
       owner,
+      kind,
       requestedPath: target.requestedPath,
       targetPath: target.realPath,
       tempPath,
       totalBytes,
       written: 0,
-      pending: Promise.resolve(),
+      appending: false,
+      finishing: false,
+      pending,
       idleTimer: this.idleTimer(owner, saveId)
-    })
+    }
+    this.saves.set(saveId, save)
+    try {
+      await pending
+    } catch (error) {
+      this.release(saveId, save)
+      throw error
+    }
     return { saveId }
   }
 
   async append(owner: string, saveId: string, offset: number, bytes: Buffer): Promise<void> {
     const save = this.require(owner, saveId)
+    if (save.appending || save.finishing) {
+      throw new Error('staged_save_out_of_order')
+    }
+    save.appending = true
     this.touch(owner, saveId, save)
     return this.queue(save, async () => {
       // In order only: a retried or reordered chunk can't land twice or leave a gap.
@@ -101,18 +130,47 @@ export class StagedFileSaves {
       }
       await appendFile(save.tempPath, bytes)
       save.written += bytes.length
+    }).finally(() => {
+      save.appending = false
     })
   }
 
   /** The target is authorized again now; a different real path (a swapped link) refuses the save. */
-  async commit(
+  commit(
     owner: string,
     saveId: string,
     precondition: FileWriteDiskPrecondition | undefined,
     authorize: (requestedPath: string) => Promise<string>
   ): Promise<FileWriteResult> {
+    return this.finish(owner, saveId, 'save', authorize, async (save) => {
+      const content = (await readFile(save.tempPath)).toString('utf8')
+      return writeLocalTextFileWithDiskPrecondition(save.targetPath, content, precondition)
+    })
+  }
+
+  commitUpload(
+    owner: string,
+    saveId: string,
+    authorize: (path: string) => Promise<string>
+  ): Promise<void> {
+    return this.finish(owner, saveId, 'upload', authorize, (save) =>
+      copyFile(save.tempPath, save.targetPath, constants.COPYFILE_EXCL)
+    )
+  }
+
+  private async finish<T>(
+    owner: string,
+    saveId: string,
+    kind: StagedFileKind,
+    authorize: (path: string) => Promise<string>,
+    apply: (save: StagedSave) => Promise<T>
+  ): Promise<T> {
     const save = this.require(owner, saveId)
-    this.release(saveId, save)
+    if (save.kind !== kind || save.finishing) {
+      throw new Error('staged_save_unknown')
+    }
+    save.finishing = true
+    clearTimeout(save.idleTimer)
     return this.queue(save, async () => {
       try {
         // The file itself, not the count: a temp cut short outside this process can't be saved.
@@ -125,11 +183,13 @@ export class StagedFileSaves {
         if ((await authorize(save.requestedPath)) !== save.targetPath) {
           throw new Error('staged_save_target_moved')
         }
-        const content = (await readFile(save.tempPath)).toString('utf8')
-        // The same write a one-request save makes: same locks, compare, and file kept in place.
-        return await writeLocalTextFileWithDiskPrecondition(save.targetPath, content, precondition)
+        return await apply(save)
       } finally {
-        await rm(save.tempPath, { force: true })
+        try {
+          await rm(save.tempPath, { force: true })
+        } finally {
+          this.release(saveId, save)
+        }
       }
     })
   }
@@ -137,7 +197,7 @@ export class StagedFileSaves {
   /** The temp goes once any append in flight settles. */
   async abort(owner: string, saveId: string): Promise<void> {
     const save = this.saves.get(saveId)
-    if (!save || save.owner !== owner) {
+    if (!save || save.owner !== owner || save.finishing) {
       return
     }
     this.release(saveId, save)

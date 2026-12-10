@@ -8,6 +8,12 @@ export const STAGED_FILE_SAVE_METHODS = {
   abort: 'files.saveAbort'
 } as const
 
+export const STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY = 'files.upload.staged.v1'
+export const STAGED_FILE_UPLOAD_METHODS = {
+  begin: 'files.uploadBegin',
+  commit: 'files.uploadCommit'
+} as const
+
 // Raw bytes per chunk; base64 makes 512 KiB, inside REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES.
 export const STAGED_FILE_SAVE_CHUNK_BYTES = 384 * 1024
 

@@ -1,6 +1,9 @@
 import { MobileFileMediaPreview } from './MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
-import { ActivityIndicator, Image, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Platform, Text, View } from 'react-native'
+import { isSvgFilePath, svgMarkupDataUri } from '../../../src/shared/svg-document'
+import { MobileHtmlPreview } from '../components/MobileHtmlPreview'
+import { MobileZoomableFileImage } from './MobileZoomableFileImage'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { MobileFilePreviewResult } from './mobile-file-preview-request'
@@ -63,23 +66,13 @@ export function MobileFilePreviewBody({ preview, ...options }: Props) {
   }
   if (preview.kind === 'image') {
     return (
-      <View style={styles.imageContainer}>
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.imageScrollContent}
-          maximumZoomScale={4}
-          minimumZoomScale={1}
-          centerContent
-        >
-          <Image
-            source={{ uri: preview.dataUri }}
-            style={[styles.image, { width: options.imageWidth, height: options.imageHeight }]}
-            resizeMode="contain"
-            onError={options.onImageError}
-            accessibilityLabel={`${options.title} image`}
-          />
-        </ScrollView>
-      </View>
+      <MobileZoomableFileImage
+        uri={preview.dataUri}
+        width={options.imageWidth}
+        height={options.imageHeight}
+        label={`${options.title} image`}
+        onError={options.onImageError}
+      />
     )
   }
   if (preview.kind === 'markdown') {
@@ -98,23 +91,10 @@ export function MobileFilePreviewBody({ preview, ...options }: Props) {
       />
     )
   }
-  if (preview.kind === 'html') {
-    return options.editable ? (
-      <EditablePreviewSource {...options} />
-    ) : (
-      <MobileFilePreviewSourceText
-        relativePath={options.relativePath}
-        content={preview.content}
-        truncated={preview.truncated}
-        byteLength={preview.byteLength}
-        initialLine={options.lineColumn?.line}
-      />
-    )
-  }
   if (options.editable) {
     return <EditablePreviewSource {...options} />
   }
-  return (
+  const renderSource = () => (
     <MobileFilePreviewSourceText
       relativePath={options.relativePath}
       content={preview.content}
@@ -123,6 +103,30 @@ export function MobileFilePreviewBody({ preview, ...options }: Props) {
       initialLine={options.lineColumn?.line}
     />
   )
+  if (!options.lineColumn && !preview.truncated && Platform.OS === 'web') {
+    if (isSvgFilePath(options.relativePath)) {
+      return (
+        <MobileHtmlPreview
+          html={preview.content}
+          format="SVG"
+          renderSource={renderSource}
+          renderPreview={() => (
+            <MobileZoomableFileImage
+              uri={svgMarkupDataUri(preview.content)}
+              width={options.imageWidth}
+              height={options.imageHeight}
+              label={`${options.title} drawing`}
+              onError={options.onImageError}
+            />
+          )}
+        />
+      )
+    }
+    if (preview.kind === 'html') {
+      return <MobileHtmlPreview html={preview.content} renderSource={renderSource} />
+    }
+  }
+  return renderSource()
 }
 
 function EditablePreviewSource(options: {

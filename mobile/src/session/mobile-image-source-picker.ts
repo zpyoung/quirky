@@ -8,7 +8,10 @@ import {
   assertClipboardImageByteLengthWithinLimit
 } from '../../../src/shared/clipboard-image'
 import { MobileImageBase64Accumulator } from './mobile-image-base64-accumulator'
-import { isPickedImageMime } from '../platform/mobile-picked-file-name'
+import {
+  isPickedImageMime,
+  mobilePickedFileFallbackName
+} from '../platform/mobile-picked-file-name'
 // The seam's contract, which is where these three now live: a screen that catches the permission
 // error must not import this module for it, or the page bundle gets the native picker chain with it.
 import { ImageLibraryPermissionError } from '../platform/media-picker-contract'
@@ -81,7 +84,8 @@ async function* pickFromLibrary(
   multiple: boolean,
   requestPermission: typeof ImagePicker.requestMediaLibraryPermissionsAsync = ImagePicker.requestMediaLibraryPermissionsAsync,
   launch: typeof ImagePicker.launchImageLibraryAsync = ImagePicker.launchImageLibraryAsync,
-  createFile: MobileImageFileFactory = defaultMobileImageFileFactory
+  createFile: MobileImageFileFactory = defaultMobileImageFileFactory,
+  includeNames = false
 ): AsyncGenerator<PickedMobileImage> {
   const permission = await requestPermission()
   // Why: `granted` covers full + limited iOS access; only a hard denial blocks us.
@@ -98,13 +102,24 @@ async function* pickFromLibrary(
   if (result.canceled) {
     return
   }
+  let index = 0
   for (const asset of result.assets) {
+    index++
     if (!asset.uri) {
       continue
     }
     const base64 = await readUriAsBase64(asset.uri, asset.fileSize, createFile)
     if (base64) {
-      yield { base64, uri: asset.uri }
+      yield {
+        base64,
+        uri: asset.uri,
+        ...(includeNames
+          ? {
+              fileName:
+                asset.fileName?.trim() || mobilePickedFileFallbackName(asset.mimeType ?? '', index)
+            }
+          : {})
+      }
     }
   }
 }
@@ -137,6 +152,7 @@ async function* pickFromFiles(
 }
 
 type MobileImagePickerDeps = {
+  readonly includeNames?: boolean
   readonly requestLibraryPermission?: typeof ImagePicker.requestMediaLibraryPermissionsAsync
   readonly launchLibrary?: typeof ImagePicker.launchImageLibraryAsync
   readonly launchFiles?: typeof DocumentPicker.getDocumentAsync
@@ -153,7 +169,8 @@ function pickMobileImagesWithMode(
       multiple,
       deps?.requestLibraryPermission,
       deps?.launchLibrary,
-      deps?.createFile
+      deps?.createFile,
+      deps?.includeNames
     )
   }
   return pickFromFiles(multiple, deps?.launchFiles, deps?.createFile)
