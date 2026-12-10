@@ -267,6 +267,21 @@ const hairlineDevicePixelPlugin = {
   }
 }
 
+// Temml's standalone output is smaller than its ESM build. Keep it module-scoped and lazy.
+const compactMathMlPlugin = {
+  name: 'compact-mathml',
+  setup(build) {
+    build.onLoad({ filter: /[/\\]temml[/\\]dist[/\\]temml\.mjs$/ }, async ({ path }) => {
+      const compact = resolve(path, '../temml.min.js')
+      const source = await readFile(compact, 'utf8')
+      if (!source.startsWith('var temml=')) {
+        throw new Error('Temml changed the export in its compact browser build')
+      }
+      return { contents: `${source}\nexport default temml\n`, loader: 'js', watchFiles: [compact] }
+    })
+  }
+}
+
 /** Split out so a test can read the options MOBILE_WEB_APP_SHIMS claims, without a build. */
 export function mobileWebAppBuildOptions(routes) {
   return {
@@ -311,7 +326,8 @@ export function mobileWebAppBuildOptions(routes) {
     plugins: [
       routeManifestPlugin(renderMobileWebAppRouteManifest(routes)),
       lucideBarrelPlugin,
-      hairlineDevicePixelPlugin
+      hairlineDevicePixelPlugin,
+      compactMathMlPlugin
     ],
     resolveExtensions: [
       '.web.tsx',

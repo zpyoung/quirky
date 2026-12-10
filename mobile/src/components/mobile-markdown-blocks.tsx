@@ -77,7 +77,7 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
         <View key={itemIndex} style={styles.listItem}>
           {item.checked == null ? (
             <NativeText style={[styles.listMarker, ctx.tone.secondary]}>
-              {node.ordered ? `${(node.start ?? 1) + itemIndex}.` : '•'}
+              {node.ordered ? `${(node.start ?? 1) + itemIndex}.` : '-'}
             </NativeText>
           ) : (
             <View
