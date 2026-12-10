@@ -33,7 +33,6 @@ export function renderTabBarItems({
   runtime,
   actions,
   dropIndicatorByVisibleId,
-  includeTopTabBorder,
   activeClientHostedBrowserRowId
 }: {
   items: TabBarItem[]
@@ -41,7 +40,6 @@ export function renderTabBarItems({
   runtime: TabBarItemSurfaceRuntime
   actions: TabBarItemActions
   dropIndicatorByVisibleId: Map<string, DropIndicator>
-  includeTopTabBorder: boolean
   activeClientHostedBrowserRowId: string | null
 }): React.ReactNode[] {
   const {
@@ -61,8 +59,7 @@ export function renderTabBarItems({
     statusByRelativePath
   } = runtime
 
-  // A selected client-hosted row covers the pane, so the tab it covers must stop looking active —
-  // the group's own activeTabId never moves for it, and two underlines would show at once.
+  // The host row covers the pane without changing the group's own active tab.
   const clientHostedRowOwnsActiveState = activeClientHostedBrowserRowId !== null
 
   function isActiveItem(item: TabBarItem): boolean {
@@ -104,7 +101,6 @@ export function renderTabBarItems({
         isActive={isActiveItem(item)}
         isExpanded={item.type === 'terminal' && expandedPaneByTabId[item.id] === true}
         dropIndicator={dropIndicatorByVisibleId.get(item.id) ?? null}
-        includeTopTabBorder={includeTopTabBorder}
         canDuplicate={item.type === 'browser' && managedBrowserCreationEnabled}
         canCloseSplitPane={props.onCloseSplitPane !== undefined}
         gitStatus={

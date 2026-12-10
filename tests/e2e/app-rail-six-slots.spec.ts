@@ -46,6 +46,38 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
   }
 }
 
+test('Files and Agent sessions retain their view when a dock is reopened', async ({
+  quirkyPage: page
+}) => {
+  await waitForSessionReady(page)
+  await waitForActiveWorktree(page)
+  await reset(page)
+
+  const files = tool(page, 'files')
+  if ((await files.getAttribute('aria-pressed')) !== 'true') {
+    await files.click()
+  }
+  const filesPanel = page.locator('[data-dock-tool="files"]')
+  const fileSearch = filesPanel.getByRole('textbox', { name: 'Search files' })
+  await filesPanel.locator('[data-explorer-search-toggle]').click()
+  await expect(fileSearch).toBeVisible()
+  await fileSearch.fill('retained-file-query')
+  await files.click()
+  await expect(filesPanel).toHaveCount(0)
+  await files.click()
+  await expect(fileSearch).toHaveValue('retained-file-query')
+
+  const sessions = tool(page, 'agent-sessions')
+  await sessions.click()
+  const sessionsPanel = page.locator('[data-dock-tool="agent-sessions"]')
+  const sessionSearch = sessionsPanel.getByRole('textbox', { name: 'Search sessions' })
+  await sessionSearch.fill('retained-session-query')
+  await sessions.click()
+  await expect(sessionsPanel).toHaveCount(0)
+  await sessions.click()
+  await expect(sessionSearch).toHaveValue('retained-session-query')
+})
+
 for (const theme of ['dark', 'light'] as const) {
   test(`six slots and Workbench pages in ${theme}`, async ({
     quirkyPage: page,

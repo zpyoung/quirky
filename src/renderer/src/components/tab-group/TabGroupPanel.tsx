@@ -269,7 +269,7 @@ export default function TabGroupPanel({
               touchesBottomEdge || suppressBottomBorder ? '' : 'border-b'
             } border-border ${
               isFocused && !touchesBottomEdge && !suppressBottomBorder ? 'border-b-accent' : ''
-            } ${isFocused ? '' : 'opacity-95'}`
+            } rounded-md ${isFocused ? '' : 'opacity-95'}`
           : ''
       }`}
       onPointerDown={(event) => {
@@ -289,6 +289,7 @@ export default function TabGroupPanel({
         <div
           className="@container/tab-strip h-[32px] shrink-0 border-b border-border bg-card"
           data-tab-group-strip-id={groupId}
+          data-tab-group-focused={isFocused}
           data-terminal-focus-release-surface="true"
           data-worktree-id={worktreeId}
         >

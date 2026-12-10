@@ -6,6 +6,7 @@ import type {
   PaneStyleOptions
 } from './pane-manager-types'
 import type { DragReorderCallbacks } from './pane-drag-reorder'
+import { getSplitDirection } from './pane-tree-equalization'
 import { updateMultiPaneState } from './pane-drag-reorder'
 import {
   captureScrollState,
@@ -211,6 +212,8 @@ function teardownManagedPane(
     return
   }
   const closedLeafId = pane.leafId
+  const successorId =
+    args.activePaneId === pane.id ? findClosedPaneSuccessorId(pane.container) : null
   args.releasePaneIdentity(args.paneId)
   removePaneContainer(args, pane)
   if (reason === 'close') {
@@ -219,7 +222,7 @@ function teardownManagedPane(
     // must still be able to restore it.
     releaseTerminalScrollIntentKey(closedLeafId)
   }
-  const nextActivePaneId = activateReplacementPane(args)
+  const nextActivePaneId = activateReplacementPane(args, successorId)
   applyPaneOpacity(args.panes.values(), nextActivePaneId, args.styleOptions)
   for (const p of args.panes.values()) {
     safeFit(p)
@@ -275,11 +278,31 @@ function removePaneContainer(args: CloseManagedPaneArgs, pane: ManagedPaneIntern
   }
 }
 
-function activateReplacementPane(args: CloseManagedPaneArgs): number | null {
+function findClosedPaneSuccessorId(closed: HTMLElement): number | null {
+  const parent = closed.parentElement
+  if (!parent?.classList.contains('pane-split')) {
+    return null
+  }
+  const [first, second] = findPaneChildren(parent)
+  const closedFirst = first === closed
+  const axis = getSplitDirection(parent)
+  let node: HTMLElement | undefined = closedFirst ? second : first
+  while (node?.classList.contains('pane-split')) {
+    const children = findPaneChildren(node)
+    node = !closedFirst && getSplitDirection(node) === axis ? children.at(-1) : children[0]
+  }
+  return node?.dataset.paneId === undefined ? null : Number(node.dataset.paneId)
+}
+
+function activateReplacementPane(
+  args: CloseManagedPaneArgs,
+  successorId: number | null
+): number | null {
   if (args.activePaneId !== args.paneId) {
     return args.activePaneId
   }
-  const next = args.panes.values().next().value as ManagedPaneInternal | undefined
+  const successor = successorId === null ? undefined : args.panes.get(successorId)
+  const next = successor ?? args.panes.values().next().value
   const nextActivePaneId = next?.id ?? null
   args.setActivePaneId(nextActivePaneId)
   next?.terminal.focus()

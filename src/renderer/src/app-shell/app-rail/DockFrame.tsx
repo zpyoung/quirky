@@ -1,4 +1,4 @@
-import { Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Activity, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, EyeOff, Move, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,6 +27,8 @@ import { dockSlotLabel, type RailToolItem } from './rail-items'
 
 const CARD =
   'absolute flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card text-card-foreground'
+
+const RETAINED_DOCK_TOOLS = ['files', 'agent-sessions'] as const
 
 function HeaderButton({
   label,
@@ -155,6 +157,13 @@ export function DockFrame({
   const frame = useRef<HTMLDivElement>(null)
   const [bounds, setBounds] = useState({ width: 0, height: 0 })
   const [draft, setDraft] = useState<{ dimension: DockDimension; value: number } | null>(null)
+  const [visited, setVisited] = useState<ReadonlySet<DockToolId>>(() => new Set())
+  const newlyOpened = RETAINED_DOCK_TOOLS.filter(
+    (id) => !visited.has(id) && DOCK_SLOTS.some((slot) => open[slot] === id)
+  )
+  if (newlyOpened.length > 0) {
+    setVisited(new Set([...visited, ...newlyOpened]))
+  }
 
   useLayoutEffect(() => {
     const node = frame.current
@@ -190,7 +199,7 @@ export function DockFrame({
           {/* Keep the element order by tool id, not by slot, so moving a tool doesn't reparent its iframe. */}
           {items.map((item) => {
             const slot = DOCK_SLOTS.find((id) => open[id] === item.id)
-            if (!slot) {
+            if (!slot && !visited.has(item.id)) {
               return null
             }
             return (
@@ -198,17 +207,19 @@ export function DockFrame({
                 key={item.id}
                 aria-label={item.label}
                 data-dock-slot={slot}
-                data-dock-tool={item.id}
+                data-dock-tool={slot ? item.id : undefined}
                 tabIndex={-1}
                 className={cn(CARD, 'group/tool focus-within:border-ring')}
-                style={geometry.slots[slot] ?? { display: 'none' }}
+                style={slot ? (geometry.slots[slot] ?? { display: 'none' }) : { display: 'none' }}
               >
-                <DockToolHeader
-                  item={item}
-                  slot={slot}
-                  dispatch={dispatch}
-                  openAsPage={openAsPage}
-                />
+                {slot ? (
+                  <DockToolHeader
+                    item={item}
+                    slot={slot}
+                    dispatch={dispatch}
+                    openAsPage={openAsPage}
+                  />
+                ) : null}
                 <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                   <RecoverableRenderErrorBoundary
                     boundaryId={`dock.${item.id}`}
@@ -216,7 +227,9 @@ export function DockFrame({
                     compact
                   >
                     <Suspense fallback={<DockLoading />}>
-                      {renderTool(item.id, !pageOpen && geometry.slots[slot] !== undefined)}
+                      <Activity mode={slot ? 'visible' : 'hidden'}>
+                        {renderTool(item.id, Boolean(slot && !pageOpen && geometry.slots[slot]))}
+                      </Activity>
                     </Suspense>
                   </RecoverableRenderErrorBoundary>
                 </div>

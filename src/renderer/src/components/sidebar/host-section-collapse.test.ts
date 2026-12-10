@@ -6,6 +6,7 @@ import {
   scopeHostSectionCollapse,
   deferHostSectionCollapse
 } from '../../../../shared/sidebar-list/host-section-collapse'
+import type { GroupHeaderRow } from '../../../../shared/sidebar-list/row-types'
 
 for (const [groupBy, sectionKey, pinned] of [
   ['none', 'pinned', true],
@@ -55,6 +56,7 @@ for (const [groupBy, sectionKey, pinned] of [
       it('keeps remote pins visible while local pins are collapsed', () => {
         const result = scopeHostSectionCollapse({
           rows: sectioned,
+          plannedRows: rows,
           collapsedGroups: new Set([sectionKey])
         })
         expect(result.filter((row) => row.type === 'item').map((row) => row.worktree.id)).toEqual([
@@ -68,6 +70,7 @@ for (const [groupBy, sectionKey, pinned] of [
       it('keeps local pins visible while remote pins are collapsed', () => {
         const result = scopeHostSectionCollapse({
           rows: sectioned,
+          plannedRows: rows,
           collapsedGroups: new Set([`${sectionKey}:host:${hostId}`])
         })
         expect(result.filter((row) => row.type === 'item').map((row) => row.worktree.id)).toEqual([
@@ -79,6 +82,7 @@ for (const [groupBy, sectionKey, pinned] of [
         const remoteRows = buildRows(groupBy, [remote], repoMap, null, new Set())
         const result = scopeHostSectionCollapse({
           rows: remoteRows,
+          plannedRows: remoteRows,
           collapsedGroups: new Set([`${sectionKey}:host:${hostId}`])
         })
         expect(result.filter((row) => row.type === 'item')).toEqual([])
@@ -99,8 +103,84 @@ it('defers only lane collapse and retains unrelated project/lineage collapse', (
     'repo:1',
     'lineage:local|parent'
   ])
-  expect([...deferHostSectionCollapse(groups)]).toEqual(['repo:1', 'lineage:local|parent'])
+  expect([...deferHostSectionCollapse(groups, false)]).toEqual(['repo:1', 'lineage:local|parent'])
   expect(groups.size).toBe(6)
   const unchanged = new Set(['repo:1'])
-  expect(deferHostSectionCollapse(unchanged)).toBe(unchanged)
+  expect(deferHostSectionCollapse(unchanged, false)).toBe(unchanged)
+})
+
+it('keeps a collapsed project group on both hosts without leaking an empty nested group', () => {
+  const group = (id: string, parentGroupId: string | null): GroupHeaderRow => ({
+    type: 'header',
+    key: `project-group:${id}`,
+    label: id,
+    count: 0,
+    icon: { kind: 'project' },
+    projectGroupDepth: parentGroupId ? 1 : 0,
+    projectGroup: {
+      id,
+      name: id,
+      parentGroupId,
+      parentPath: null,
+      createdFrom: 'manual',
+      isCollapsed: false,
+      color: null,
+      tabOrder: 0,
+      createdAt: 0,
+      updatedAt: 0
+    }
+  })
+  const localRepo = makeRepo()
+  const remoteRepo = { ...localRepo, id: 'remote-repo', executionHostId: 'ssh:remote' }
+  const local = makeWorktree({
+    id: 'local-item',
+    instanceId: 'local-item',
+    displayName: 'Local',
+    branch: 'main',
+    sortOrder: 0
+  })
+  const remote = {
+    ...local,
+    id: 'remote-item',
+    repoId: remoteRepo.id,
+    hostId: 'ssh:remote' as const
+  }
+  const members = buildRows(
+    'repo',
+    [local, remote],
+    new Map([
+      [localRepo.id, localRepo],
+      [remoteRepo.id, remoteRepo]
+    ]),
+    null,
+    new Set()
+  ).map((row) => (row.type === 'header' ? { ...row, projectGroupDepth: 1 } : row))
+  const parent = group('shared', null)
+  const empty = group('nested', 'shared')
+  const plannedRows = [parent, ...members, empty]
+  const sectioned = addHostSectionRows({
+    rows: plannedRows,
+    hostOptions: [
+      { id: 'local', kind: 'local', label: 'Local', detail: '', health: 'local' },
+      { id: 'ssh:remote', kind: 'ssh', label: 'Remote', detail: '', health: 'available' }
+    ],
+    workspaceHostScope: 'all',
+    visibleWorkspaceHostIds: ['local', 'ssh:remote'],
+    defaultHostId: 'local',
+    localHostLabel: 'Local'
+  })
+  const collapsed = scopeHostSectionCollapse({
+    rows: sectioned,
+    plannedRows,
+    collapsedGroups: new Set([parent.key])
+  })
+  expect(collapsed.map((row) => (row.type === 'item' ? row.rowKey : row.key))).toEqual([
+    'host:local',
+    parent.key,
+    'host:ssh:remote',
+    parent.key
+  ])
+  expect(collapsed.filter((row) => row.type === 'host-header').map((row) => row.count)).toEqual([
+    1, 1
+  ])
 })

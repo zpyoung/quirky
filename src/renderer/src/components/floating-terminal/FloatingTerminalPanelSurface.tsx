@@ -188,7 +188,6 @@ export function renderFloatingTerminalPanelSurface({
                   onPinFile={pinFile}
                   tabBarOrder={model.tabBarOrder}
                   hoveredTabInsertion={hoveredTabInsertion}
-                  tabStripChrome="floating-panel"
                 />
               </div>
               <FloatingTerminalWindowControls
