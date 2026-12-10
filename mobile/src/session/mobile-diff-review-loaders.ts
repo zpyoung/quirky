@@ -213,7 +213,9 @@ export async function loadMobileDiffReviewDiff(input: DiffLoadInput): Promise<Re
       modifiedDeleted:
         result.modifiedDeleted === true || (item.scope === 'branch' && item.status === 'deleted')
     })
-    if (dataUri) return { kind: 'image', itemKey: item.key, dataUri }
+    if (dataUri) {
+      return { kind: 'image', itemKey: item.key, dataUri }
+    }
     return { kind: 'binary', itemKey: item.key }
   }
   if (result.kind === 'too-large') {

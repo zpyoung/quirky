@@ -148,7 +148,9 @@ export function PRActionsSection({ pr, actions, client, worktreeId, onUnlinked }
       }
       actions.merge(confirm.method, confirm.headSha)
     } else if (confirm.kind === 'draft') {
-      if (!client || !canChangeDraft || changingDraft) return
+      if (!client || !canChangeDraft || changingDraft) {
+        return
+      }
       setChangingDraft(true)
       try {
         const reply = await client.sendRequest(
@@ -160,7 +162,9 @@ export function PRActionsSection({ pr, actions, client, worktreeId, onUnlinked }
             { prRepo: pr.prRepo }
           )
         )
-        if (!reply.ok) throw new Error(reply.error?.message ?? 'Could not update the draft state.')
+        if (!reply.ok) {
+          throw new Error(reply.error?.message ?? 'Could not update the draft state.')
+        }
         const result = reply.result
         if (
           typeof result !== 'object' ||
@@ -228,8 +232,9 @@ export function PRActionsSection({ pr, actions, client, worktreeId, onUnlinked }
           ]}
           onPress={() => {
             setUnlinkError(null)
-            if (headSha && !mergeDisabled)
+            if (headSha && !mergeDisabled) {
               setConfirm({ kind: 'merge', method: effectiveMethod, headSha })
+            }
           }}
           disabled={mergeBusy || mergeDisabled}
           accessibilityRole="button"

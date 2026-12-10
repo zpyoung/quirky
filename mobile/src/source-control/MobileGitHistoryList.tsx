@@ -131,8 +131,9 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       !page?.branch ||
       !page.hasMore ||
       pagingLock.current
-    )
+    ) {
       return
+    }
     const lease = generation.current
     const skip = page.branch.skip + page.items.length
     pagingLock.current = true
@@ -140,7 +141,9 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     setPageError(null)
     try {
       const next = await fetchMobileGitHistory(client, worktreeId, 50, { baseRef, skip })
-      if (lease !== generation.current) return
+      if (lease !== generation.current) {
+        return
+      }
       if (
         next.branch?.skip !== skip ||
         next.branch.headOid !== page.branch.headOid ||
@@ -153,8 +156,9 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       setRows((previous) => [...(previous ?? []), ...mapMobileCommitRows(next, Date.now())])
       setPage(next)
     } catch (err) {
-      if (lease === generation.current)
+      if (lease === generation.current) {
         setPageError(err instanceof Error ? err.message : 'Unable to load more commits')
+      }
     } finally {
       if (lease === generation.current) {
         pagingLock.current = false

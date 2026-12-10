@@ -52,7 +52,9 @@ export function findMobileDiffReviewInitialIndex(
     if (item.area !== target.area) {
       return false
     }
-    if (item.commit) return item.filePath === target.filePath
+    if (item.commit) {
+      return item.filePath === target.filePath
+    }
     if (item.filePath === target.filePath) {
       return item.key === reviewInitialTargetKey(target, item.oldPath)
     }

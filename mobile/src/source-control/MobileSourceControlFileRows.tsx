@@ -47,7 +47,7 @@ export function makeRenderFileRow(state: RowState) {
               {item.path.slice(slash + 1)}
             </Text>
             <Text style={styles.fileMeta} numberOfLines={1}>
-              {slash >= 0 ? `${item.path.slice(0, slash)} · ` : ''}Unresolved conflict
+              {slash !== -1 ? `${item.path.slice(0, slash)} · ` : ''}Unresolved conflict
             </Text>
           </View>
           {state.pausedOperationsSupported &&
@@ -96,7 +96,7 @@ export function makeRenderFileRow(state: RowState) {
             <Text style={styles.fileMeta} numberOfLines={1}>
               from {item.oldPath}
             </Text>
-          ) : slash >= 0 ? (
+          ) : slash !== -1 ? (
             <Text style={styles.fileMeta} numberOfLines={1}>
               {item.path.slice(0, slash)}
             </Text>
@@ -266,9 +266,9 @@ export function BranchFileRow({
         >
           {entry.path.slice(slash + 1)}
         </Text>
-        {slash >= 0 || meta ? (
+        {slash !== -1 || meta ? (
           <Text style={styles.fileMeta} numberOfLines={1}>
-            {[slash >= 0 ? entry.path.slice(0, slash) : '', meta].filter(Boolean).join(' · ')}
+            {[slash !== -1 ? entry.path.slice(0, slash) : '', meta].filter(Boolean).join(' · ')}
           </Text>
         ) : null}
       </View>

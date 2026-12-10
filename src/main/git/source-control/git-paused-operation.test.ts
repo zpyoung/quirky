@@ -61,7 +61,9 @@ it('marks an exact working file resolved and completes the same merge', async ()
   await withDivergedRepo(async (repo, git) => {
     expect(() => git(['merge', 'incoming'])).toThrow()
     const operation = await readGitPausedOperation(repo)
-    if (operation?.kind !== 'merge') throw new Error('Expected a paused merge')
+    if (operation?.kind !== 'merge') {
+      throw new Error('Expected a paused merge')
+    }
     await rm(join(repo, 'file.txt'))
     await expect(
       updateGitPausedOperation(repo, { action: 'mark-resolved', operation, path: 'file.txt' })

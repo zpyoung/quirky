@@ -161,8 +161,9 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
         previousIdentity === loadIdentity &&
         stateRef.current.kind === 'ready' &&
         next.kind === 'error'
-      )
+      ) {
         return
+      }
 
       // Preserve prior details across phase 1 (loadPrSidebarData returns details:null) so soft/PR-tab refresh doesn't blank the comment tree.
       const priorDetails =

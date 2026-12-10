@@ -24,13 +24,17 @@ export function MobilePrPolling({
   })
   useFocusEffect(
     useCallback(() => {
-      if (cadence === null) return
+      if (cadence === null) {
+        return
+      }
       let timer: ReturnType<typeof setTimeout> | undefined
       let stopped = false
       let inFlight = false
       const schedule = () => {
         clearTimeout(timer)
-        if (stopped || inFlight || AppState.currentState !== 'active') return
+        if (stopped || inFlight || AppState.currentState !== 'active') {
+          return
+        }
         timer = setTimeout(() => {
           inFlight = true
           void latest.current({ preserveReadyOnFailure: true }).finally(() => {

@@ -95,7 +95,9 @@ export function fetchSetPRAutoMerge(
   if (args.method) {
     params.method = args.method
   }
-  if (args.expectedHeadSha) params.expectedHeadSha = args.expectedHeadSha
+  if (args.expectedHeadSha) {
+    params.expectedHeadSha = args.expectedHeadSha
+  }
   return settleGithubPrMutation(githubPrAutoMergeSet, () =>
     githubPrAutoMergeSet.request(
       client,

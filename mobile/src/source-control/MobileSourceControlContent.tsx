@@ -64,6 +64,11 @@ export function MobileSourceControlContent({ state }: Props) {
   const generateDisabled = busyAction !== null || generateBlockedByMessage
   const createPrHeroActive =
     createPrAction.visible && !createPrAction.disabled && !createPrAction.pushFirst
+  const conflictConnection =
+    state.pausedOperationsSupported &&
+    status?.entries.some((entry) => entry.conflictStatus === 'unresolved')
+      ? connState
+      : undefined
   const fileList = useMemo(
     () => (
       <MobileSourceControlFileList
@@ -71,7 +76,7 @@ export function MobileSourceControlContent({ state }: Props) {
           sections,
           openFile,
           runGitAction,
-          connState,
+          connState: conflictConnection,
           runPausedOperation: state.runPausedOperation,
           pausedOperationsSupported: state.pausedOperationsSupported,
           setDiscardTarget,
@@ -91,7 +96,7 @@ export function MobileSourceControlContent({ state }: Props) {
       sections,
       openFile,
       runGitAction,
-      connState,
+      conflictConnection,
       state.runPausedOperation,
       state.pausedOperationsSupported,
       setDiscardTarget,

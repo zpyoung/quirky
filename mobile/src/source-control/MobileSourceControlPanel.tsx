@@ -388,7 +388,9 @@ function MobileWorktreeSourceControlPanel({
                     void state
                       .runGitAction('rebase', 'git.rebaseFromBase', { baseRef })
                       .then((ok) => {
-                        if (ok) setHistoryRefreshNonce((n) => n + 1)
+                        if (ok) {
+                          setHistoryRefreshNonce((n) => n + 1)
+                        }
                       })
                 : undefined
             }
@@ -397,7 +399,9 @@ function MobileWorktreeSourceControlPanel({
               status?.upstreamStatus?.hasUpstream && status.upstreamStatus.ahead > 0
                 ? () =>
                     void state.runGitAction('push', 'git.push', {}).then((ok) => {
-                      if (ok) setHistoryRefreshNonce((n) => n + 1)
+                      if (ok) {
+                        setHistoryRefreshNonce((n) => n + 1)
+                      }
                     })
                 : undefined
             }

@@ -179,13 +179,17 @@ function buildPrefixSuffixDiffLines(
     const newLimit = anchor?.newIndex ?? newEnd
     while (oldIndex < oldLimit) {
       const i = oldIndex++
-      if (!appendDiffLine(lines, { kind: 'delete', text: originalLines[i], oldLineNumber: i + 1 }))
+      if (
+        !appendDiffLine(lines, { kind: 'delete', text: originalLines[i], oldLineNumber: i + 1 })
+      ) {
         return lines
+      }
     }
     while (newIndex < newLimit) {
       const i = newIndex++
-      if (!appendDiffLine(lines, { kind: 'add', text: modifiedLines[i], newLineNumber: i + 1 }))
+      if (!appendDiffLine(lines, { kind: 'add', text: modifiedLines[i], newLineNumber: i + 1 })) {
         return lines
+      }
     }
     if (anchor) {
       if (
@@ -195,8 +199,9 @@ function buildPrefixSuffixDiffLines(
           oldLineNumber: oldIndex + 1,
           newLineNumber: newIndex + 1
         })
-      )
+      ) {
         return lines
+      }
       oldIndex += 1
       newIndex += 1
     }

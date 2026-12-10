@@ -18,6 +18,7 @@ import { CommentGroupView } from './pr-sidebar/PRCommentsSection'
 import { getPRCommentGroupId } from '../../../src/shared/pr-comment-groups'
 import type { PRCommentCardActions } from './pr-sidebar/PRCommentCard'
 import { MobilePrPolling } from './pr-sidebar/MobilePrPolling'
+import { useNow } from '../hooks/use-now'
 
 type Props = {
   controller: ReturnType<typeof useMobileDiffReviewController>
@@ -45,7 +46,7 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
     prRepo: github.prRepo,
     draftScope: github.draftScope
   }
-  const now = Date.now()
+  const now = useNow(60_000, github.threads.size > 0)
 
   // The docked sidebar has no trigger to tap, so load its PR data once it becomes
   // visible (the overlay loads on trigger press instead).
@@ -149,7 +150,9 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
                   void controller.markReviewed()
                 } else if (controller.connState === 'connected' && !github.busy) {
                   void github.setViewed(true).then((ok) => {
-                    if (ok) controller.moveFile('next')
+                    if (ok) {
+                      controller.moveFile('next')
+                    }
                   })
                 }
               }}

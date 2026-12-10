@@ -136,7 +136,9 @@ export function mobileDiffReviewCommentMatchesItem(
   if (comment.source === 'markdown' || comment.filePath !== item.filePath) {
     return false
   }
-  if (item.commit && comment.diffIdentity !== item.diffIdentity) return false
+  if (item.commit && comment.diffIdentity !== item.diffIdentity) {
+    return false
+  }
   if (comment.scope !== undefined && comment.scope !== item.scope) {
     return false
   }

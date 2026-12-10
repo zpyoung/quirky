@@ -14,7 +14,9 @@ export function MobilePausedConflictActions({ state }: { state: MobileSourceCont
     operation === 'cherry-pick' ||
     operation === 'revert'
   const unresolved = status?.entries.some((entry) => entry.conflictStatus === 'unresolved') === true
-  if (!canContinue && !unresolved) return null
+  if (!canContinue && !unresolved) {
+    return null
+  }
   if (!pausedOperationsSupported) {
     return (
       <Text style={styles.stateText}>
@@ -22,7 +24,9 @@ export function MobilePausedConflictActions({ state }: { state: MobileSourceCont
       </Text>
     )
   }
-  if (!canContinue || unresolved || status?.didHitLimit) return null
+  if (!canContinue || unresolved || status?.didHitLimit) {
+    return null
+  }
   return (
     <Pressable
       style={styles.bulkButton}
@@ -84,7 +88,9 @@ export function MobileConflictFileActions({
           destructive
           onCancel={() => setConfirmDelete(false)}
           onConfirm={() => {
-            if (!disabled) void run({ action: 'accept-deletion', path: entry.path })
+            if (!disabled) {
+              void run({ action: 'accept-deletion', path: entry.path })
+            }
           }}
         />
       ) : null}

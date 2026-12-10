@@ -15,24 +15,31 @@ export function findMobileDiffLineAnchors(
   // Longest increasing sequence: anchors must be non-overlapping even for moved lines.
   for (const [key, oldIndex] of oldKeys) {
     const newIndex = newKeys.get(key)
-    if (oldIndex < 0 || newIndex === undefined || newIndex < 0 || !key.trim()) continue
+    if (oldIndex < 0 || newIndex === undefined || newIndex < 0 || !key.trim()) {
+      continue
+    }
     const index = candidates.length
     candidates.push({ oldIndex, newIndex })
     let low = 0
     let high = tails.length
     while (low < high) {
       const middle = (low + high) >>> 1
-      if (candidates[tails[middle]].newIndex < newIndex) low = middle + 1
-      else high = middle
+      if (candidates[tails[middle]].newIndex < newIndex) {
+        low = middle + 1
+      } else {
+        high = middle
+      }
     }
     previous.push(low === 0 ? -1 : tails[low - 1])
     tails[low] = index
   }
-  const result: LineAnchor[] = []
-  for (let index = tails.at(-1) ?? -1; index >= 0; index = previous[index]) {
-    result.push(candidates[index])
+  const result = Array<LineAnchor>(tails.length)
+  let anchorIndex = tails.at(-1) ?? -1
+  for (let resultIndex = result.length - 1; resultIndex >= 0; resultIndex -= 1) {
+    result[resultIndex] = candidates[anchorIndex]
+    anchorIndex = previous[anchorIndex]
   }
-  return result.reverse()
+  return result
 }
 
 function uniquePositions(lines: readonly string[], start: number, end: number) {

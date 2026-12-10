@@ -67,7 +67,9 @@ export function MobileFolderSourceControl({
   const response = result?.request === request ? result.value : undefined
 
   useEffect(() => {
-    if (!client || state !== 'connected') return
+    if (!client || state !== 'connected') {
+      return
+    }
     let active = true
     const command: GitScmRead = entry
       ? {
@@ -98,15 +100,18 @@ export function MobileFolderSourceControl({
           : repositoryPath
             ? statusReply.parse(reply.result)
             : repositories.parse(reply.result)
-        if (active) setResult({ request, value })
+        if (active) {
+          setResult({ request, value })
+        }
       })
       .catch((error: unknown) => {
-        if (active)
+        if (active) {
           setResult({
             request,
             value: undefined,
             error: error instanceof Error ? error.message : 'Unable to load source control.'
           })
+        }
       })
     return () => {
       active = false
@@ -114,10 +119,15 @@ export function MobileFolderSourceControl({
   }, [client, entry, repositoryPath, request, state, worktreeId])
 
   const back = () => {
-    if (entry) selectEntry(null)
-    else if (repositoryPath) selectRepository(null)
-    else if (embedded && onRequestClose) onRequestClose()
-    else router.back()
+    if (entry) {
+      selectEntry(null)
+    } else if (repositoryPath) {
+      selectRepository(null)
+    } else if (embedded && onRequestClose) {
+      onRequestClose()
+    } else {
+      router.back()
+    }
   }
   const repoResult = response?.kind === 'repositories' ? response : undefined
   const statusResult = response?.kind === 'status' ? response.status : undefined

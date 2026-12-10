@@ -21,7 +21,9 @@ export function MobileFolderDiff({
 }) {
   const [failedImage, setFailedImage] = useState(false)
   const text = useMemo(() => {
-    if (diff.kind !== 'text') return null
+    if (diff.kind !== 'text') {
+      return null
+    }
     const result = buildMobileDiffLines(diff.originalContent, diff.modifiedContent)
     return {
       ...result,
@@ -47,7 +49,7 @@ export function MobileFolderDiff({
   }
   if (diff.kind === 'binary' && !failedImage) {
     const uri = mobileDiffImageDataUri(diff)
-    if (uri)
+    if (uri) {
       return (
         <Image
           source={{ uri }}
@@ -57,6 +59,7 @@ export function MobileFolderDiff({
           accessibilityLabel="Changed image"
         />
       )
+    }
   }
   return (
     <Text style={styles.stateText}>

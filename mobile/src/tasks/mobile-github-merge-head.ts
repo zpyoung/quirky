@@ -8,7 +8,9 @@ export async function requireMobileGithubMergeHead(
   observed: string | undefined
 ): Promise<string> {
   const head = normalizePRHeadSha(observed)
-  if (!head) throw new Error('Open the pull request details and load its head before merging.')
+  if (!head) {
+    throw new Error('Open the pull request details and load its head before merging.')
+  }
   const status = taskRuntimeStatusRead.interpret(await taskRuntimeStatusRead.request(client))
   if (!status.capabilities?.includes(MERGE_EXPECTED_HEAD_RUNTIME_CAPABILITY)) {
     throw new Error('Update the workspace host to merge safely.')

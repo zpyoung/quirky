@@ -65,11 +65,16 @@ export function useMobileGithubDiffReview({
     if (matches && details && item) {
       for (const group of groupPRComments(details.comments)) {
         const root = getPRCommentGroupRoot(group)
-        if (root.path !== item.filePath || root.isOutdated || root.line === undefined) continue
+        if (root.path !== item.filePath || root.isOutdated || root.line === undefined) {
+          continue
+        }
         const key = `${root.side === 'LEFT' ? 'old' : 'new'}:${root.line}`
         const list = byLine.get(key)
-        if (list) list.push(group)
-        else byLine.set(key, [group])
+        if (list) {
+          list.push(group)
+        } else {
+          byLine.set(key, [group])
+        }
       }
     }
     return byLine
@@ -78,7 +83,9 @@ export function useMobileGithubDiffReview({
   const [busy, setBusy] = useState(false)
   const inFlight = useRef(false)
   async function run(write: () => Promise<void>): Promise<boolean> {
-    if (inFlight.current || connState !== 'connected') return false
+    if (inFlight.current || connState !== 'connected') {
+      return false
+    }
     inFlight.current = true
     setBusy(true)
     setError(null)
@@ -114,7 +121,9 @@ export function useMobileGithubDiffReview({
     draftScope: pr ? `${hostId}\0${pr.url}` : null,
     prRepo: pr?.prRepo ?? null,
     async post(line: number, body: string) {
-      if (!client || !pr || !head || !file || !canPost(line) || !body.trim()) return false
+      if (!client || !pr || !head || !file || !canPost(line) || !body.trim()) {
+        return false
+      }
       return run(async () => {
         const reply = await client.sendRequest(
           'github.addPRReviewComment',
@@ -125,7 +134,9 @@ export function useMobileGithubDiffReview({
             { prRepo: pr.prRepo }
           )
         )
-        if (!reply.ok) throw new Error(reply.error?.message ?? 'Could not post review comment.')
+        if (!reply.ok) {
+          throw new Error(reply.error?.message ?? 'Could not post review comment.')
+        }
         const result = reply.result
         if (
           typeof result !== 'object' ||
@@ -146,7 +157,9 @@ export function useMobileGithubDiffReview({
     },
     async setViewed(viewed: boolean) {
       const pullRequestId = details?.pullRequestId
-      if (!client || !file || !pullRequestId) return false
+      if (!client || !file || !pullRequestId) {
+        return false
+      }
       return run(async () => {
         const reply = await githubPullRequestFileViewedWrite.request(
           client,
@@ -157,8 +170,9 @@ export function useMobileGithubDiffReview({
             { prRepo: pr?.prRepo }
           )
         )
-        if (githubPullRequestFileViewedWrite.interpret(reply) !== true)
+        if (githubPullRequestFileViewedWrite.interpret(reply) !== true) {
           throw new Error('Could not sync viewed state with GitHub.')
+        }
       })
     }
   }
