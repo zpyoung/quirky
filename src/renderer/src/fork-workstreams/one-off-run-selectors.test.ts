@@ -3,6 +3,7 @@ import type { Decision } from '../../../shared/fork-workstreams/workstream-decis
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
 import type { RuntimeEnvironmentStatus } from '../../../shared/runtime-host-status'
 import {
+  oneOffEffectiveHostId,
   selectActiveOneOffByWorkspace,
   selectListedWorkstreams,
   selectOneOffWaitingDecisionCount,
@@ -118,6 +119,18 @@ describe('one-off run selectors', () => {
     expect(selectActiveOneOffByWorkspace(state, 'ssh:other', 'worktree:wt-a')).toBeUndefined()
     expect(selectActiveOneOffByWorkspace(state, 'local', 'worktree:wt-b')).toBeUndefined()
     expect(selectActiveOneOffByWorkspace(state, 'local', 'worktree:wt-c')).toBeUndefined()
+  })
+
+  it('matches a remote-owned record stamped local against the desktop runtime host', () => {
+    const run = makeWorkstream('ws_remote', { oneOff: oneOff('worktree:wt-a', 'local') })
+    const state = {
+      ...makeState([run]),
+      workstreamOwnerEnvironmentById: { ws_remote: 'env-1' }
+    }
+
+    expect(selectActiveOneOffByWorkspace(state, 'runtime:env-1', 'worktree:wt-a')).toBe(run)
+    expect(selectActiveOneOffByWorkspace(state, 'local', 'worktree:wt-a')).toBeUndefined()
+    expect(oneOffEffectiveHostId(state, run)).toBe('runtime:env-1')
   })
 
   it('counts only decisions waiting on you in the run', () => {

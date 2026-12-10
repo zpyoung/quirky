@@ -1,5 +1,6 @@
 import {
   isUnresolvedOwnerHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId
 } from '../../../shared/execution-host'
 import type {
@@ -64,6 +65,11 @@ const LOCAL_CALLS: {
   'workstream.oneOffList': (bridge, params) => bridge.oneOffList(params)
 }
 
+/** The owning runtime sees its own worktrees as local, so a routed call must not carry the desktop's `runtime:<env>` id. */
+function asSeenByOwningRuntime<P extends object>(params: P): P {
+  return 'hostId' in params ? { ...params, hostId: LOCAL_EXECUTION_HOST_ID } : params
+}
+
 /** Routes a one-off call to the local preload bridge, or to the owning remote environment. */
 export async function callOneOffRun<M extends WorkstreamOneOffRpcMethod>(
   target: OneOffRunHostTarget,
@@ -83,6 +89,6 @@ export async function callOneOffRun<M extends WorkstreamOneOffRpcMethod>(
   return callRuntimeRpc<OneOffRunCalls[M]['result']>(
     { kind: 'environment', environmentId: target.environmentId },
     method,
-    params
+    asSeenByOwningRuntime(params)
   )
 }
