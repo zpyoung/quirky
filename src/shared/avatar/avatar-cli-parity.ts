@@ -71,6 +71,7 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   eval: { excluded: 'gui' },
   'events *': { excluded: 'local-admin' },
   exec: { excluded: 'gui' },
+  'extension *': { excluded: 'gui' },
   'file *': { excluded: 'files' },
   fill: { excluded: 'gui' },
   find: { excluded: 'gui' },
