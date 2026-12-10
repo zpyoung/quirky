@@ -294,6 +294,23 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: node config/scripts/assert-github-release-is-draft.mjs "${{ inputs.tag }}"
 
+      - name: Stamp the terminal daemon protocol on the draft update manifest
+        if: ${{ !inputs.qualification_only }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          contract=src/shared/local-build-compatibility-contract.json
+          if [[ -f "$contract" ]]; then
+            protocol="$(jq -er '.daemonProtocolVersion | select(type == "number" and . > 0 and floor == .)' "$contract")"
+            manifest_dir="$(mktemp -d)"
+            gh release download "$TAG" --pattern latest-mac.yml --dir "$manifest_dir"
+            manifest="$manifest_dir/latest-mac.yml"
+            printf '\nvendor:\n  daemonProtocolVersion: %s\n' "$protocol" >> "$manifest"
+            gh release upload "$TAG" "$manifest" --clobber
+          fi
+
       - name: Upload qualification artifacts
         if: inputs.qualification_only
         uses: actions/upload-artifact@v7
