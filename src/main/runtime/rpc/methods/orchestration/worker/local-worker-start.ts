@@ -110,7 +110,7 @@ export async function startLocalWorker(args: {
     params.from,
     callerSession
   )
-  const runWorkstream = getWorkstreamWorkerHooks().workstreamForRun(run.id)
+  const runWorkstream = boundRun ? getWorkstreamWorkerHooks().workstreamForRun(boundRun.id) : null
   if (runWorkstream && createsWorktree) {
     assertOneOffWorkerStartAllowed(runtime, runWorkstream.workstreamId, {
       kind: 'creates-worktree'
