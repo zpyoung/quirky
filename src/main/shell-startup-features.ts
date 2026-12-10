@@ -11,6 +11,8 @@
  * unsets it before the user's own config (or anything it spawns) can see it.
  */
 
+import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../shared/remote-viewer-clipboard-env'
+
 export const SHELL_STARTUP_FEATURE_ENV = 'QUIRKY_SHELL_FEATURES'
 
 export const SHELL_STARTUP_FEATURES = [
@@ -26,6 +28,7 @@ export type ShellStartupFeature = (typeof SHELL_STARTUP_FEATURES)[number]
 
 /** Spawn-env keys that mean this pane carries an Quirky overlay the wrapper must re-apply. */
 const OVERLAY_ENV_KEYS = [
+  REMOTE_VIEWER_CLIPBOARD_ENV,
   'QUIRKY_DATA_ACCOUNT_DATA_HOME',
   'QUIRKY_OPENCODE_CONFIG_DIR',
   'QUIRKY_MIMOCODE_CONFIG_DIR',

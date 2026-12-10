@@ -16,6 +16,10 @@ export type EmulatorDevice = {
   state: 'shutdown' | 'booting' | 'booted'
   detail?: string
   isAvailable: boolean
+  lastUsedAt?: string
+  availabilityError?: string
+  osVersion?: string
+  apiLevel?: string
 }
 
 // Which optional verbs a backend supports. The router uses these to reject

@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import { quotePosixShell } from '../../shared/shell-argument-quoting'
 import type { SshConnectionManager } from './connection/ssh-connection-manager'
 import type { SshExecOptions } from './connection/ssh-exec-options'
@@ -123,11 +124,14 @@ async function runBrowseCommand(
   // Why: login-shell rc output would otherwise be read as the resolved path.
   const fence = options?.wrapCommand === false ? null : buildPosixStdoutFence(command, 'SSH')
   const remoteCommand = fence?.command ?? command
-  const channel = options ? await conn.exec(remoteCommand, options) : await conn.exec(remoteCommand)
+  const channel = await conn.execWithClosedStdin(remoteCommand, options)
 
   return new Promise((resolve, reject) => {
     let stdout = ''
     let stderr = ''
+    // SSH packets can end mid-character; decoders carry partial bytes into the next packet
+    const stdoutDecoder = new StringDecoder('utf8')
+    const stderrDecoder = new StringDecoder('utf8')
     let exitCode: number | null = null
     let exitObserved = false
     let settled = false
@@ -180,10 +184,10 @@ async function runBrowseCommand(
     }
 
     const onStdoutData = (data: Buffer): void => {
-      stdout += data.toString()
+      stdout += stdoutDecoder.write(data)
     }
     const onStderrData = (data: Buffer): void => {
-      stderr += data.toString()
+      stderr += stderrDecoder.write(data)
     }
     // `exit` fires before `close`; capture the code to tell a failed `ls` (that still printed `pwd`) from an empty listing.
     const onExit = (code: number | null): void => {
@@ -198,6 +202,8 @@ async function runBrowseCommand(
       if (!exitObserved && typeof code === 'number') {
         exitCode = code
       }
+      stdout += stdoutDecoder.end()
+      stderr += stderrDecoder.end()
       stdout = fence?.readStdout(stdout) ?? stdout
       // Why: a null exitCode (channel closed without exit status) isn't success; don't treat empty stdout as an empty dir.
       if (exitCode !== 0) {

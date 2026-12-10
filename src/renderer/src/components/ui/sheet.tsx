@@ -78,6 +78,7 @@ function SheetContent({
   showCloseButton = true,
   overlayClassName,
   overlayStyle,
+  portalContainer,
   style,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> &
@@ -85,10 +86,11 @@ function SheetContent({
     showCloseButton?: boolean
     overlayClassName?: string
     overlayStyle?: React.CSSProperties
+    portalContainer?: HTMLElement
   }) {
   const insidePopover = useInsidePopover()
   return (
-    <SheetPortal>
+    <SheetPortal container={portalContainer}>
       <SheetOverlay className={overlayClassName} style={overlayStyle} />
       <SheetPrimitive.Content
         data-slot="sheet-content"

@@ -18,6 +18,8 @@ export type SystemSshBuildArgsOptions = {
    * be read as having answered "nothing claims it". See `sshConfigMayClaimAlias`.
    */
   aliasClaimedByConfig?: boolean
+  /** Server-alive probes for a long-lived unmultiplexed process, which no ControlMaster watches. */
+  keepAlive?: boolean
 }
 
 export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOptions): string[] {
@@ -59,10 +61,25 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     // Why: keep master alive 300s after last command so rapid reconnects
     // (e.g. on tab focus) skip re-handshake without holding a process open.
     args.push('-o', 'ControlPersist=300')
+  }
+  if (options?.keepAlive || (!forceDisableControlMaster && controlPath)) {
     args.push('-o', 'ServerAliveInterval=15')
     args.push('-o', 'ServerAliveCountMax=3')
   }
 
+  appendSshTargetDestinationArgs(args, target, options)
+  return args
+}
+
+/**
+ * Who to log in as and how to reach the host, ending `-- destination`: the part of a dial that
+ * belongs to the saved target rather than to Quirky's transport (multiplexing, batch mode, `-T`).
+ */
+export function appendSshTargetDestinationArgs(
+  args: string[],
+  target: SshTarget,
+  options?: Pick<SystemSshBuildArgsOptions, 'aliasClaimedByConfig' | 'gssapiOnly'>
+): void {
   const useConfigHost = shouldUseOpenSshConfigHost(target)
 
   // Why: a wildcard `Host *` block supplies ProxyCommand/ProxyJump for every alias, so an alias
@@ -80,6 +97,8 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
 
   if (!useConfigHost && target.identityFile) {
     args.push('-i', target.identityFile)
+  } else if (!useConfigHost && target.identityFileNone) {
+    args.push('-o', 'IdentityFile=none')
   }
 
   if (!useConfigHost && target.identityAgent) {
@@ -109,8 +128,6 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
   // must not override a fresh wildcard, Include, or Match result.
   const userHost = useConfigHost ? host : target.username ? `${target.username}@${host}` : host
   args.push('--', userHost)
-
-  return args
 }
 
 /**
@@ -128,7 +145,9 @@ export function buildForwardProcessSshArgs(
   return buildSshArgs(target, {
     ...options,
     suppressQuirkyControlMaster: true,
-    disableControlMaster: true
+    disableControlMaster: true,
+    // a forward over a silently dropped link keeps accepting connections that never complete
+    keepAlive: true
   })
 }
 
@@ -228,7 +247,11 @@ function appendUnclaimedAliasEndpoint(args: string[], target: SshTarget): void {
   const alias = target.configHost
   const storedHost = target.host.trim()
   if (storedHost && alias && storedHost !== alias) {
-    args.push('-o', `Hostname=${storedHost}`)
+    // ssh percent-expands Hostname; escape a literal % (IPv6 zone) but keep %h/%% that older imports stored unexpanded.
+    args.push(
+      '-o',
+      `Hostname=${storedHost.replace(/%[h%]?/g, (token) => (token === '%' ? '%%' : token))}`
+    )
   }
   if (target.port && target.port !== 22) {
     args.push('-p', String(target.port))

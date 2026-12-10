@@ -1,5 +1,6 @@
 import type { AgentJournalItemIdentity } from '../../shared/agent-session-journal-types'
 import type { CodexTurnOrdinals } from './codex-turn-ordinals'
+import { codexRelayContinuedItemId } from './codex-relay-streams'
 
 // Codex thread items → durable journal identities.
 //
@@ -53,6 +54,12 @@ export function codexItemIdentity(input: {
   ordinals: CodexTurnOrdinals
 }): AgentJournalItemIdentity {
   const { item, turnId } = input
+  const continued = codexRelayContinuedItemId(item.id)
+  if (continued && turnId && isCodexMessageItemType(item.type)) {
+    // The split row must not consume another message ordinal.
+    input.ordinals.ordinalFor(input.threadId, turnId, continued)
+    return { provider: 'quirky', clientMessageId: `codex-item:${input.threadId}:${item.id}` }
+  }
   if (turnId && isCodexMessageItemType(item.type)) {
     return {
       provider: 'codex',

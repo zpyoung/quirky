@@ -13,7 +13,8 @@ import { pruneLocalTerminalScrollbackBuffers } from '../../../shared/workspace-s
 import { pruneWorkspaceSessionBrowserHistory } from '../../../shared/workspace-session-browser-history'
 import { withoutRedundantGlobalFields } from '../../../shared/workspace-session-host-field-ownership'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { readTerminalScrollbackSnapshotSync } from '../../terminal-scrollback-snapshots'
+import type { TerminalScrollbackReadResult } from '../../../shared/terminal-tab-types'
+import { readTerminalScrollbackSnapshot } from '../../terminal-scrollback-snapshots'
 import { preserveRuntimeAuthoredWorkspaceSessionFields } from '../runtime-authored-workspace-session-fields'
 import { dropClosedTerminalTabs } from '../closed-terminal-tab-write-fence'
 import { findWorktreeIdForTab } from '../restoring-sessions/pane-identity-migration'
@@ -32,6 +33,11 @@ import {
   sshTargetIdForWorkspaceSessionHost
 } from './workspace-session-terminal-binding-replay'
 import type { TerminalBindingRecoveryOperations } from './terminal-binding-recovery'
+import {
+  keepRuntimePartitionRevisions,
+  noteRuntimeTopologyChange,
+  runtimePartitionFencePrior
+} from './runtime-partition-topology-fence'
 
 type SessionHostPartitionOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -101,8 +107,8 @@ export class SessionHostPartitionOperations {
     )
   }
 
-  readTerminalScrollbackSnapshot(ref: string): string | null {
-    return readTerminalScrollbackSnapshotSync(
+  readTerminalScrollbackSnapshotAsync(ref: string): Promise<TerminalScrollbackReadResult> {
+    return readTerminalScrollbackSnapshot(
       ref,
       this[sessionHostPartitionOperationsContext].runtime.terminalScrollbackSnapshotStorage
     )
@@ -152,9 +158,17 @@ export function removeWorkspaceSessionOwnerInPartition(
     return
   }
   const current = owner.getWorkspaceSession(resolved)
+  const advanceTerminalTopologyRevision = options.advanceTerminalTopologyRevision ?? true
   const session = removeWorkspaceSessionOwner(current, worktreeId, {
-    advanceTerminalTopologyRevision: options.advanceTerminalTopologyRevision ?? true
+    advanceTerminalTopologyRevision
   })
+  if (advanceTerminalTopologyRevision) {
+    noteRuntimeTopologyChange(
+      owner[sessionHostPartitionOperationsContext].runtime,
+      resolved,
+      worktreeId
+    )
+  }
   if (!session) {
     return
   }
@@ -212,7 +226,15 @@ export function setHostWorkspaceSession(
   // straight through, so a per-caller guard leaves the quit write erasing runtime-authored rows.
   session = dropClosedTerminalTabs(preserveRuntimeAuthoredWorkspaceSessionFields(session, prior))
   // Why: each partition owns its topology fence; renderer writes omit it and must rebase locally.
-  session = sanitizeWorkspaceSessionTerminalRetirements(session, prior)
+  const { runtime } = owner[sessionHostPartitionOperationsContext]
+  session = keepRuntimePartitionRevisions(
+    hostId,
+    sanitizeWorkspaceSessionTerminalRetirements(
+      session,
+      runtimePartitionFencePrior(runtime, hostId, session, prior)
+    ),
+    prior
+  )
   session = preserveMissingWorkspaceSessionTerminalBindings(
     session,
     prior,

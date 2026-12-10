@@ -27,6 +27,10 @@ vi.mock('../daemon/daemon-provider-state', () => ({
 }))
 
 const { startQuirkydDaemon, stopQuirkydDaemon } = await import('./quirkyd-daemon-supervision')
+const { QuirkydTerminalsNotDurableError } = await import('./quirkyd-serve-supervision')
+const { resolveQuirkydExitCode } = await import('./quirkyd-exit-code')
+const { QUIRKY_SERVE_SUPERVISED_ENV, QUIRKYD_EXIT_TERMINALS_NOT_DURABLE } =
+  await import('../../shared/serve-supervised-terminal-durability')
 
 beforeEach(() => {
   initDaemonPtyProviderMock.mockResolvedValue()
@@ -92,6 +96,19 @@ describe('startQuirkydDaemon', () => {
       reason: 'node-pty is missing'
     })
     expect(initDaemonPtyProviderMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses to serve a supervised host whose terminals would die with it', async () => {
+    initDaemonPtyProviderMock.mockRejectedValue(new Error('daemon health check rejected'))
+    process.env[QUIRKY_SERVE_SUPERVISED_ENV] = '1'
+    const supervised = startQuirkydDaemon('linux')
+    await expect(supervised).rejects.toBeInstanceOf(QuirkydTerminalsNotDurableError)
+    const error = await supervised.catch((caught: unknown) => caught)
+    expect(resolveQuirkydExitCode(error)).toBe(QUIRKYD_EXIT_TERMINALS_NOT_DURABLE)
+    expect(String(error)).toContain('daemon health check rejected')
+    expect(process.env[QUIRKY_SERVE_SUPERVISED_ENV]).toBeUndefined()
+
+    await expect(startQuirkydDaemon('linux')).resolves.toMatchObject({ state: 'unavailable' })
   })
 })
 

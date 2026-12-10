@@ -13,7 +13,12 @@ import type { CodexSubagentExecutions } from './codex-subagent-executions'
 import type { CodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from './codex-structured-journal-translation'
 import { codexProviderHandleLink } from './codex-structured-owner-identity'
-import { openCodexThread } from './codex-structured-thread-open'
+import {
+  openCodexThread,
+  readKeptCodexThread,
+  type CodexOpenedThread
+} from './codex-structured-thread-open'
+import { readCodexKeptTurns } from './codex-structured-thread-facts'
 import { withCodexVisualsThreadConfig } from './codex-structured-visuals'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../native-chat/native-chat-visuals-delivery'
 import {
@@ -47,8 +52,10 @@ type CodexOpenContext = {
   translator: CodexJournalTranslator | null
   dispatchEchoes: CodexDispatchEchoes
   subagentExecutions: CodexSubagentExecutions
+  keptThreadId: string | null
   setPrimaryThreadId: (threadId: string) => void
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
+  hasUnadmittedNotifications: () => boolean
   unbindReadingControl?: () => void
 }
 
@@ -58,6 +65,8 @@ export async function openCodexStructuredSession(
   openInput: StructuredAgentSessionProviderOpenInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { input, deps, launch, sessions, acquisitions, attempt, connection, translator } = start
+  const relay = connection.relay
+  const kept = relay?.reattaching === true
   const sessionId = input.identity.sessionId
   const generation = attempt.acquisitionGeneration
   if (
@@ -70,48 +79,70 @@ export async function openCodexStructuredSession(
   }
   const current = (): void => {
     throwIfSignalAborted(openInput.signal)
-    if (attempt.exitError) {
+    const replayingExit = kept && relay.exited
+    if (!replayingExit && attempt.exitError) {
       throw attempt.exitError
     }
     acquisitions.assertCurrent(sessionId, attempt)
-    assertCodexConnectionOpen(connection, sessionId)
+    if (!replayingExit) {
+      assertCodexConnectionOpen(connection, sessionId)
+    }
   }
   current()
-  await waitForPromiseWithSignal(
-    initializeCodexAppServerConnection(connection, null),
-    openInput.signal
-  )
-  current()
-  const threadLaunch = await waitForPromiseWithSignal(
-    withCodexVisualsThreadConfig(connection, launch, {
-      sessionId,
-      ...(deps.logger ? { logger: deps.logger } : {})
-    }),
-    openInput.signal
-  )
-  current()
-  const commandEnv = {
-    ...launch.commandEnv,
-    ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
-  }
-  const opened = await waitForPromiseWithSignal(
-    openCodexThread(
-      connection,
-      { ...threadLaunch, commandEnv },
-      // No deadline of its own: resuming a long rollout or starting MCP servers takes what it
-      // takes. The host's start ceiling, a close and a Stop end the wait through the signal.
-      deps.requestTimeoutMs ?? null,
+  let opened: CodexOpenedThread
+  if (kept) {
+    const threadId = start.keptThreadId
+    if (!threadId) {
+      throw new Error('A kept Codex app-server has no proved thread')
+    }
+    let snapshot: CodexOpenedThread | undefined
+    if (!relay.exited) {
+      try {
+        await waitForPromiseWithSignal(
+          initializeCodexAppServerConnection(connection, null),
+          openInput.signal
+        )
+        current()
+        if (!relay.exited) {
+          snapshot = await waitForPromiseWithSignal(
+            readKeptCodexThread(connection, threadId, deps.requestTimeoutMs),
+            openInput.signal
+          )
+        }
+      } catch (error) {
+        if (!relay.exited) {
+          throw error
+        }
+      }
+    }
+    if (!snapshot) {
+      translator?.beginReplayWithoutSnapshot()
+    }
+    opened = snapshot ?? { threadId }
+  } else {
+    await waitForPromiseWithSignal(
+      initializeCodexAppServerConnection(connection, null),
       openInput.signal
-    ),
-    openInput.signal
-  )
+    )
+    current()
+    opened = await waitForPromiseWithSignal(
+      openFreshThread(start, openInput, current),
+      openInput.signal
+    )
+  }
   current()
   start.setPrimaryThreadId(opened.threadId)
-  const restored = translator?.restoreThread(opened.threadId, opened.thread ?? {})
+  const keptTurns = kept ? readCodexKeptTurns(opened.thread?.turns) : []
+  const restored = kept
+    ? undefined
+    : translator?.restoreThread(opened.threadId, opened.thread ?? {})
   if (restored && !restored.accepted) {
     throw AgentSessionAcquisitionRefusal.historyTooLarge(
       'Codex thread history exceeds the bounded restore queue; history was not partially imported.'
     )
+  }
+  if (kept) {
+    translator?.seedKeptThread(opened.threadId, keptTurns)
   }
   const catalogAccess = codexAcquireCatalogAccess(deps, launch)
   const session: CodexSession = {
@@ -121,7 +152,7 @@ export async function openCodexStructuredSession(
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,
     historyMode: opened.historyMode,
-    activeTurnIds: new Set(),
+    activeTurnIds: new Set(keptTurns.filter((turn) => turn.running).map((turn) => turn.id)),
     abortedTurnIds: new Set(),
     prompts: attempt.window.prompts,
     options: restoredCodexSessionOptions(input.options),
@@ -146,35 +177,82 @@ export async function openCodexStructuredSession(
   for (const event of attempt.window.drain()) {
     event()
   }
+  const written = input.events?.written
+  if (connection.relay) {
+    await waitForPromiseWithSignal(
+      connection.relay.releaseReplay(
+        written && translator
+          ? {
+              flush: () => !start.hasUnadmittedNotifications() && translator.flushRelayOutput(),
+              written: () => written.call(input.events)
+            }
+          : undefined
+      ),
+      openInput.signal
+    )
+  }
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
-  session.skillReport = new CodexSkillReport({
-    connection,
-    cwd: launch.cwd,
-    sessionId,
-    isCurrent: () => sessions.get(sessionId) === session && !session.ended,
-    publish: () => input.events?.publish(),
-    ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
-    ...(deps.logger ? { logger: deps.logger } : {})
-  })
-  session.skillReport.refresh()
-  startBackgroundCodexCatalogRefresh({
-    session,
-    sessionId,
-    sessions,
-    timeoutMs: deps.requestTimeoutMs,
-    logger: deps.logger
-  })
+  if (!relay?.exited) {
+    session.skillReport = new CodexSkillReport({
+      connection,
+      cwd: launch.cwd,
+      sessionId,
+      isCurrent: () => sessions.get(sessionId) === session && !session.ended,
+      publish: () => input.events?.publish(),
+      ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
+      ...(deps.logger ? { logger: deps.logger } : {})
+    })
+    session.skillReport.refresh()
+    startBackgroundCodexCatalogRefresh({
+      session,
+      sessionId,
+      sessions,
+      timeoutMs: deps.requestTimeoutMs,
+      logger: deps.logger
+    })
+  }
   return {
-    link: codexProviderHandleLink({
-      threadId: opened.threadId,
-      ...(opened.supersededThreadId
-        ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
-        : { resumed: launch.resumeThreadId !== null }),
-      fence: input.fence,
-      linkId: deps.mintLinkId?.(),
-      observedAt: deps.now?.() ?? Date.now()
-    }),
+    ...(!kept
+      ? {
+          link: codexProviderHandleLink({
+            threadId: opened.threadId,
+            ...(opened.supersededThreadId
+              ? { resumed: false, supersedesThreadId: opened.supersededThreadId }
+              : { resumed: launch.resumeThreadId !== null }),
+            fence: input.fence,
+            linkId: deps.mintLinkId?.(),
+            observedAt: deps.now?.() ?? Date.now()
+          })
+        }
+      : {}),
     reportedOptions: reportedCodexSessionOptions(session)
   }
+}
+
+async function openFreshThread(
+  start: CodexOpenContext,
+  openInput: StructuredAgentSessionProviderOpenInput,
+  current: () => void
+) {
+  const { connection, launch, deps } = start
+  const threadLaunch = await waitForPromiseWithSignal(
+    withCodexVisualsThreadConfig(connection, launch, {
+      sessionId: openInput.sessionId,
+      ...(deps.logger ? { logger: deps.logger } : {})
+    }),
+    openInput.signal
+  )
+  current()
+  const commandEnv = {
+    ...launch.commandEnv,
+    ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
+  }
+  // The host's start ceiling, a close and a Stop own the deadline for thread resume.
+  return openCodexThread(
+    connection,
+    { ...threadLaunch, commandEnv },
+    deps.requestTimeoutMs ?? null,
+    openInput.signal
+  )
 }

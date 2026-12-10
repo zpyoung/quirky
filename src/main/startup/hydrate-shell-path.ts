@@ -5,6 +5,7 @@ import type { ShellHydrationFailureReason } from '../../shared/shell-path-hydrat
 import { resolveWindowsShellStartupFamily } from '../../shared/windows-terminal-shell'
 import { SHELL_PATH_DELIMITER as DELIMITER, shellPathProbe } from './shell-path-probe'
 import { WindowsShellPathOwnership, createWindowsPathKey } from './windows-shell-path-ownership'
+import { bindShellProbeLifetime } from './shell-probe-lifetime'
 
 // Why: GUI-launched Electron can miss PATH entries added by shell profiles.
 // Tools installed into ~/.opencode/bin, ~/.cargo/bin, pyenv/volta/fnm
@@ -202,13 +203,14 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
         // and we don't want that in Quirky's console.
         env: shellProbeEnv(),
         stdio: ['ignore', 'pipe', 'ignore'],
-        detached: false
+        detached: probe.detached
       })
     } catch {
       // Why: a synchronous throw (EPERM from a Store pwsh.exe) must reach the fallback shell.
       resolve({ segments: [], ok: false, failureReason: 'spawn_error' })
       return
     }
+    const lifetime = bindShellProbeLifetime(child)
 
     const cleanup = (): void => {
       if (timer) {
@@ -218,6 +220,7 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
       child.stdout?.off('data', onStdoutData)
       child.off('error', onError)
       child.off('close', onClose)
+      lifetime.release()
     }
     const finish = (result: HydrationResult): void => {
       if (finished) {
@@ -232,11 +235,7 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
       // Why: slow rc files (corporate env setup, nvm eager init) can exceed
       // our budget. Kill the shell and fall back to process.env rather than
       // blocking the Agents pane indefinitely.
-      try {
-        child.kill('SIGKILL')
-      } catch {
-        // ignore
-      }
+      lifetime.kill()
       finish({ segments: [], ok: false, failureReason: 'timeout' })
     }, SPAWN_TIMEOUT_MS)
 

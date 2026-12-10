@@ -3,6 +3,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
 import type { WorkspacePortScanResult } from '../../../shared/workspace-ports'
 import {
   openHttpLink,
+  openOwnedHttpLink,
   registerHttpLinkStoreAccessor,
   registerWorkspaceHttpLinkBrowserOpener,
   resolveLocalhostHttpLinkDisplayUrl
@@ -18,7 +19,9 @@ const openUrlMock = vi.fn()
 const registerLocalhostLabelMock = vi.fn()
 const setActiveWorktreeMock = vi.fn()
 const createBrowserTabMock = vi.fn()
-const openRuntimeBrowserTabMock = vi.fn(() => Promise.resolve())
+const setActiveViewMock = vi.fn()
+const openRuntimeBrowserTabMock = vi.fn((): Promise<string | null> => Promise.resolve(null))
+const dispatchEventMock = vi.fn()
 
 function noActiveWorkspace(): {
   activeWorktreeId: string | null
@@ -27,17 +30,22 @@ function noActiveWorkspace(): {
   return { activeWorktreeId: null, activeWorkspaceExecutionHostId: null }
 }
 
+type LinkTestSettings = {
+  openLinksInApp?: boolean
+  openLinksInAppModifierInverts?: boolean
+  openLinksInAppInBackground?: boolean
+  openLinksInAppPreferencePrompted?: boolean
+  activeRuntimeEnvironmentId?: string | null
+  localhostWorktreeLabelsEnabled?: boolean
+}
+const noSettings = (): LinkTestSettings | undefined => undefined
+const terminalView = (): 'terminal' | 'activity' => 'terminal'
+
 const storeState = {
-  settings: undefined as
-    | {
-        openLinksInApp?: boolean
-        openLinksInAppModifierInverts?: boolean
-        openLinksInAppPreferencePrompted?: boolean
-        activeRuntimeEnvironmentId?: string | null
-        localhostWorktreeLabelsEnabled?: boolean
-      }
-    | undefined,
+  settings: noSettings(),
   setActiveWorktree: setActiveWorktreeMock,
+  activeView: terminalView(),
+  setActiveView: setActiveViewMock,
   ...noActiveWorkspace(),
   createBrowserTab: createBrowserTabMock,
   repos: [] as { id: string; displayName: string; repoIcon?: null; badgeColor?: string }[],
@@ -56,11 +64,13 @@ const storeState = {
 beforeEach(() => {
   vi.clearAllMocks()
   storeState.settings = undefined
+  storeState.activeView = 'terminal'
   Object.assign(storeState, noActiveWorkspace())
   storeState.workspacePortScansByKey = {}
   registerHttpLinkStoreAccessor(() => storeState)
   registerWorkspaceHttpLinkBrowserOpener(openRuntimeBrowserTabMock)
   vi.stubGlobal('window', {
+    dispatchEvent: dispatchEventMock,
     api: {
       shell: {
         openUrl: openUrlMock
@@ -78,7 +88,39 @@ afterEach(() => {
 })
 
 describe('openHttpLink', () => {
+  it.each([
+    { kind: 'local' },
+    { kind: 'runtime', runtimeEnvironmentId: 'env-1' },
+    { kind: 'ssh', connectionId: 'ssh-1' }
+  ] as const)('opens required owner %j without reading Active Server', (sourceOwner) => {
+    storeState.settings = {
+      openLinksInApp: true,
+      localhostWorktreeLabelsEnabled: true,
+      get activeRuntimeEnvironmentId(): never {
+        throw new Error('An owned link must not read Active Server')
+      }
+    }
+    openOwnedHttpLink('http://localhost:5180/', {
+      worktreeId: 'wt-1',
+      allowRemoteInApp: true,
+      sourceOwner
+    })
+    expect(openRuntimeBrowserTabMock).toHaveBeenCalledExactlyOnceWith({
+      workspaceId: 'wt-1',
+      url: 'http://localhost:5180/',
+      intent: { kind: 'url' },
+      linkContext: expect.objectContaining({ linkIntent: null, canReveal: expect.any(Function) }),
+      ...(sourceOwner.kind === 'runtime'
+        ? { expectedRuntimeEnvironmentId: 'env-1' }
+        : sourceOwner.kind === 'ssh'
+          ? { expectedSshConnectionId: 'ssh-1' }
+          : {})
+    })
+    expect(openUrlMock).not.toHaveBeenCalled()
+    expect(registerLocalhostLabelMock).not.toHaveBeenCalled()
+  })
   it('keeps the selected host of the active workspace a link opens in', () => {
+    registerWorkspaceHttpLinkBrowserOpener(null)
     storeState.settings = { openLinksInApp: true }
     storeState.activeWorktreeId = 'wt-1'
     storeState.activeWorkspaceExecutionHostId = 'ssh:box'
@@ -89,6 +131,7 @@ describe('openHttpLink', () => {
   })
 
   it('routes into Quirky when openLinksInApp is on and a worktree is known', () => {
+    registerWorkspaceHttpLinkBrowserOpener(null)
     storeState.settings = { openLinksInApp: true }
 
     openHttpLink('https://example.com/', { worktreeId: 'wt-1' })
@@ -98,6 +141,30 @@ describe('openHttpLink', () => {
       activate: true
     })
     expect(openUrlMock).not.toHaveBeenCalled()
+  })
+
+  // Why: #31530 — queued links must not pull focus or the selected workspace away from the source.
+  it('opens in the background without selecting the tab or its workspace', () => {
+    registerWorkspaceHttpLinkBrowserOpener(null)
+    storeState.settings = { openLinksInApp: true, openLinksInAppInBackground: true }
+
+    openHttpLink('https://example.com/', { worktreeId: 'wt-1' })
+
+    expect(setActiveWorktreeMock).not.toHaveBeenCalled()
+    expect(createBrowserTabMock).toHaveBeenCalledWith('wt-1', 'https://example.com/', {
+      activate: false
+    })
+  })
+
+  // Why: #7813 — a link clicked in Agents View landed in a tab layout that was not on screen.
+  it('brings the workspace tabs on screen for a link clicked in Agents View', () => {
+    registerWorkspaceHttpLinkBrowserOpener(null)
+    storeState.settings = { openLinksInApp: true }
+    storeState.activeView = 'activity'
+
+    openHttpLink('https://example.com/', { worktreeId: 'wt-1' })
+
+    expect(setActiveViewMock).toHaveBeenCalledWith('terminal')
   })
 
   it('defaults to the system browser when settings have not hydrated', () => {
@@ -110,6 +177,7 @@ describe('openHttpLink', () => {
   })
 
   it('routes floating workspace links into Quirky without changing the active repo worktree', () => {
+    registerWorkspaceHttpLinkBrowserOpener(null)
     storeState.settings = { openLinksInApp: true }
 
     openHttpLink('https://example.com/', { worktreeId: FLOATING_TERMINAL_WORKTREE_ID })
@@ -133,6 +201,7 @@ describe('openHttpLink', () => {
   })
 
   it('forceInApp opens a local link in Quirky when the setting is off', () => {
+    registerWorkspaceHttpLinkBrowserOpener(null)
     storeState.settings = { openLinksInApp: false }
 
     openHttpLink('https://example.com/', {
@@ -161,6 +230,7 @@ describe('openHttpLink', () => {
   })
 
   it('keeps explicitly local links local while a remote runtime is active', () => {
+    registerWorkspaceHttpLinkBrowserOpener(null)
     storeState.settings = { openLinksInApp: true, activeRuntimeEnvironmentId: 'remote-1' }
 
     openHttpLink('https://example.com/', {
@@ -189,7 +259,8 @@ describe('openHttpLink', () => {
     expect(openRuntimeBrowserTabMock).toHaveBeenCalledExactlyOnceWith({
       workspaceId: 'wt-1',
       url: 'https://github.com/acme/widgets/pull/123',
-      intent: { kind: 'url' }
+      intent: { kind: 'url' },
+      linkContext: expect.objectContaining({ linkIntent: null, canReveal: expect.any(Function) })
     })
     expect(createBrowserTabMock).not.toHaveBeenCalled()
     expect(openUrlMock).not.toHaveBeenCalled()
@@ -206,6 +277,7 @@ describe('openHttpLink', () => {
   })
 
   it('honors an explicit local document owner despite an unrelated active runtime', () => {
+    registerWorkspaceHttpLinkBrowserOpener(null)
     storeState.settings = { openLinksInApp: true, activeRuntimeEnvironmentId: 'env-other' }
 
     openHttpLink('https://example.com/', {
@@ -237,13 +309,15 @@ describe('openHttpLink', () => {
       workspaceId: 'wt-1',
       url: 'http://localhost:5180/runtime',
       intent: { kind: 'url' },
-      expectedRuntimeEnvironmentId: 'env-1'
+      expectedRuntimeEnvironmentId: 'env-1',
+      linkContext: expect.objectContaining({ linkIntent: null, canReveal: expect.any(Function) })
     })
     expect(openRuntimeBrowserTabMock).toHaveBeenNthCalledWith(2, {
       workspaceId: 'wt-1',
       url: 'http://localhost:5180/ssh',
       intent: { kind: 'url' },
-      expectedSshConnectionId: 'ssh-1'
+      expectedSshConnectionId: 'ssh-1',
+      linkContext: expect.objectContaining({ linkIntent: null, canReveal: expect.any(Function) })
     })
     expect(openUrlMock).not.toHaveBeenCalled()
     expect(createBrowserTabMock).not.toHaveBeenCalled()
@@ -652,6 +726,7 @@ describe('openHttpLink modifier routing', () => {
   })
 
   it('opens in Quirky when inverting is on and links open externally', () => {
+    registerWorkspaceHttpLinkBrowserOpener(null)
     storeState.settings = { openLinksInApp: false, openLinksInAppModifierInverts: true }
 
     openHttpLink('https://example.com/', { worktreeId: 'wt-1', modifierHeld: true })

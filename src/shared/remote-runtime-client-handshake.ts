@@ -1,26 +1,6 @@
-import {
-  createPairedE2EEClientHandshake,
-  type PairedE2EEClientHandshake
-} from './paired-e2ee-client-handshake'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from './paired-e2ee-node-primitives'
-import { serializeRemoteRuntimePayload } from './remote-runtime-memory-limits'
-import { parseRemoteRuntimeJsonText } from './remote-runtime-request-frames'
+import type { PairedE2EEClientHandshake } from './paired-e2ee-client-handshake'
 
 export type RemoteRuntimeHandshakeState = 'awaiting_ready' | 'awaiting_authenticated' | 'ready'
-
-// Desktop and CLI runtime clients: legacy framing, structure-limited parsing,
-// size-limited auth serialization. Throws on an invalid host public key.
-export function createRemoteRuntimeClientHandshake(
-  hostPublicKeyB64: string
-): PairedE2EEClientHandshake {
-  return createPairedE2EEClientHandshake({
-    primitives: NODE_PAIRED_E2EE_PRIMITIVES,
-    hostPublicKeyB64,
-    framing: 'legacy',
-    parseJson: parseRemoteRuntimeJsonText,
-    serializeJson: serializeRemoteRuntimePayload
-  })
-}
 
 // Why: the auth step is async, so the socket can close or be replaced before the frame is
 // sealed; `stillAwaiting` is re-checked then, and a seal failure goes to `fail`.

@@ -1,5 +1,11 @@
 import { z } from 'zod'
+import {
+  BotGmailBindingInput,
+  BotGmailMailboxSchema,
+  type BotGmailSettings
+} from '../bots/bot-gmail-config'
 import { BOT_INSTRUCTIONS_MAX, BOT_NAME_MAX } from '../bots/bot-limits'
+import { SlackBindingInput, type BotSlackSettings } from '../bots/bot-slack-config'
 import {
   BOT_CHANNEL_VALUES,
   type BotChat,
@@ -7,6 +13,8 @@ import {
   type BotDraft,
   type BotItem,
   type BotItemActivity,
+  type BotMemoryProposal,
+  type BotOutsider,
   type BotUsage,
   type BotWait
 } from '../bots/bot-types'
@@ -46,13 +54,21 @@ export type BotsGetResult = {
   memory: string
   journal: string[]
   history: BotMemoryHistoryEntry[]
+  memoryProposals?: BotMemoryProposal[]
+  slack?: BotSlackSettings
+  gmail?: BotGmailSettings
   tidyUp: { lastSlot: number; lastResult: string } | null
   queued: number
   homeChatId: string | null
 }
 
 export const BotsItemParams = z.object({ itemId: NonEmpty }).strict()
-export type BotsItemResult = { item: BotItem; activity: BotItemActivity[]; waits: BotWait[] }
+export type BotsItemResult = {
+  item: BotItem
+  activity: BotItemActivity[]
+  waits: BotWait[]
+  outsider?: BotOutsider
+}
 
 /** Creating a bot sends exactly the words you were shown; a draft id marks the avatar's draft created. */
 export const BotsCreateParams = z
@@ -85,6 +101,22 @@ export const BotsDeleteParams = BotId
 export const BotsScheduleParams = BotId
 export const BotsItemResumeParams = z.object({ itemId: NonEmpty }).strict()
 export const BotsMemoryUndoParams = z.object({ botId: NonEmpty, rowId: NonEmpty }).strict()
+export const BotsMemoryReviewParams = BotId.extend({ proposalId: NonEmpty, accept: z.boolean() })
+export const BotsGmailConnectParams = z.object({}).strict()
+export const BotsGmailConfigureParams = BotId.extend({
+  expectedBindingId: z.uuid().nullable(),
+  binding: BotGmailBindingInput.nullable()
+})
+export const BotsGmailDisconnectParams = z.object({ accountEmail: BotGmailMailboxSchema }).strict()
+export const BotsGmailGrantParams = BotId.extend({ recipient: BotGmailMailboxSchema })
+export const BotsSlackConnectParams = z.object({}).strict()
+export const BotsSlackConfigureParams = BotId.extend({
+  expectedBindingId: z.uuid().nullable(),
+  binding: SlackBindingInput.nullable()
+})
+export const BotsSlackDisconnectParams = z
+  .object({ workspaceId: SlackBindingInput.shape.workspaceId })
+  .strict()
 export const BotsTidyNowParams = BotId
 export const BotsHomeChatParams = BotId
 export type BotsHomeChatResult = { sessionId: string; tabId: string | null; worktreeId: string }

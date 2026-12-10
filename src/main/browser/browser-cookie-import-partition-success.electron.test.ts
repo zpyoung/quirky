@@ -1,14 +1,14 @@
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterAll, describe, expect, it } from 'vitest'
-import { build as buildVite } from 'vite'
+import {
+  buildBrowserCookieFixture,
+  runBrowserCookieFixture
+} from './browser-cookie-electron-fixture'
 import { createChromiumCookieTestDatabase } from './browser-cookie-import-test-database'
 
-const electronBinary = createRequire(import.meta.url)('electron') as string
 const fixtureRoots: string[] = []
 
 afterAll(() => {
@@ -64,7 +64,6 @@ function buildFixtureMain(bundlePath: string, resultPath: string, sourceDbPath: 
   return `
 const { app, BrowserWindow, session } = require('electron')
 const { writeFileSync } = require('node:fs')
-const { importCookiesFromBrowser } = require(${JSON.stringify(bundlePath)})
 const resultPath = ${JSON.stringify(resultPath)}
 let currentStep = 'starting'
 const mark = (step) => {
@@ -77,8 +76,10 @@ async function run() {
     writeFileSync(resultPath, JSON.stringify({ step: 'timed out after ' + currentStep }))
     app.exit(1)
   }, 30000)
+  mark('starting')
   await app.whenReady()
   mark('ready')
+  const { importCookiesFromBrowser } = require(${JSON.stringify(bundlePath)})
   const partition = 'persist:partition-success-cookie-test'
   const targetSession = session.fromPartition(partition)
   const window = new BrowserWindow({ show: false, webPreferences: { partition } })
@@ -156,7 +157,6 @@ async function runFixture(): Promise<{ fixture: FixtureResult; sourceChips: Sour
   const root = mkdtempSync(join(tmpdir(), 'quirky-partition-success-'))
   fixtureRoots.push(root)
   const bundlePath = join(root, 'cookie-import-success.cjs')
-  const bundleEntryPath = join(root, 'cookie-import-success.ts')
   const resultPath = join(root, 'result.json')
   const fixturePath = join(root, 'main.cjs')
   const sourceDbPath = join(root, SOURCE_DB_RELATIVE_PATH)
@@ -184,41 +184,11 @@ async function runFixture(): Promise<{ fixture: FixtureResult; sourceChips: Sour
   ])
   sourceDb.close()
   const sourceChips = readSourceChipsRow(sourceDbPath)
-  writeFileSync(
-    bundleEntryPath,
-    `export { importCookiesFromBrowser } from ${JSON.stringify(join(process.cwd(), 'src/main/browser/browser-cookie-import.ts'))}`
-  )
-  await buildVite({
-    configFile: false,
-    logLevel: 'silent',
-    build: {
-      emptyOutDir: false,
-      lib: {
-        entry: bundleEntryPath,
-        formats: ['cjs'],
-        fileName: () => 'cookie-import-success.cjs'
-      },
-      outDir: root,
-      target: 'node20',
-      rollupOptions: { external: ['electron', /^node:/] }
-    }
-  })
+  await buildBrowserCookieFixture(bundlePath)
   writeFileSync(fixturePath, buildFixtureMain(bundlePath, resultPath, sourceDbPath))
-  const { ELECTRON_RUN_AS_NODE: _electronRunAsNode, ...env } = process.env
-  const electronArgs = [fixturePath, `--user-data-dir=${join(root, 'profile')}`]
-  const executable = process.platform === 'linux' ? 'xvfb-run' : electronBinary
-  const args =
-    process.platform === 'linux'
-      ? ['--auto-servernum', electronBinary, ...electronArgs, '--no-sandbox']
-      : electronArgs
-  const run = spawnSync(executable, args, {
-    encoding: 'utf8',
-    env,
-    timeout: 90_000
+  const fixtureResult = await runBrowserCookieFixture(fixturePath, resultPath, {
+    timeoutMs: 90_000
   })
-  const fixtureResult = existsSync(resultPath) ? readFileSync(resultPath, 'utf8') : 'no result'
-  expect(run.error).toBeUndefined()
-  expect(run.status, `${fixtureResult}\n${run.stdout}\n${run.stderr}`).toBe(0)
   return { fixture: JSON.parse(fixtureResult) as FixtureResult, sourceChips }
 }
 

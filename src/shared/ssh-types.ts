@@ -51,6 +51,8 @@ export type SshTarget = {
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
+  /** True when ssh_config set IdentityFile none with no explicit key path. */
+  identityFileNone?: boolean
   /** SSH agent socket path from IdentityAgent, if configured. */
   identityAgent?: string
   /** Whether OpenSSH IdentitiesOnly should limit public-key auth attempts. */
@@ -79,6 +81,8 @@ export type SshTarget = {
   allowRemoteCliControl?: boolean
   /** Retired: written by earlier builds and ignored now. Kept so a downgrade still finds its stamp. */
   allowRemoteCliControlConsent?: 'desktop-browser-bridge'
+  /** Undefined means on; false leaves this host disconnected at launch until the user connects it. */
+  reconnectOnLaunch?: boolean
   /** Set to true after a successful connection that triggered a credential
    *  prompt (passphrase or password). Persisted so startup reconnect can
    *  partition targets into eager (no passphrase) vs deferred (passphrase)
@@ -115,9 +119,11 @@ export type SshTarget = {
   managedServerLeaveBehind?: { confirmedAt: string }
   /** Main-owned: updating the managed server to this app version failed; retried once it changes. */
   managedServerUpdateFailure?: { reason: string; appVersion: string }
+  /** Main-owned: the user stopped and removed this host's server; only an explicit Connect deploys again. */
+  managedServerRemoved?: { removedAt: string }
   quirkydFence?: {
     environmentId: string
-    /** An older build changed the retained source rows: the host stays on the relay until moved again. */
+    /** The retained source holds projects no move took: the host stays on the relay until moved again. */
     sourceChangedAt?: string
   }
 }
@@ -133,6 +139,7 @@ export type SshTargetCreateInput = Omit<
   | 'managedServerMoveOffered'
   | 'managedServerLeaveBehind'
   | 'managedServerUpdateFailure'
+  | 'managedServerRemoved'
 >
 export type SshTargetUpdateInput = Partial<SshTargetCreateInput>
 
@@ -233,6 +240,13 @@ export type SavedPortForward = {
   remoteHost: string
   remotePort: number
   label?: string
+}
+
+/** A saved forward that isn't open on this connection; `error` is why its last start failed. */
+export type UnrestoredPortForward = SavedPortForward & {
+  error?: string
+  /** It ran, then its process died, rather than never starting. */
+  stopped?: true
 }
 
 export type SshConnectionStatus =
@@ -345,6 +359,8 @@ export type SshManagedServerStatus =
       kind: 'relay'
       reason: SshManagedServerRelayReason
       detail?: string
+      /** The deferral code a stopped setup ended on; absent for thrown errors and older hosts. */
+      code?: string
       /** Relay terminals still running, when that is what keeps the host on the relay. */
       terminals?: number
       /** Those terminals belong to another Quirky desktop or session, so this one offers no move. */

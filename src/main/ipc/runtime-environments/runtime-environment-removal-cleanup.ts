@@ -3,6 +3,7 @@ import { clearBrowserRoutePartitionStorageForEnvironment } from '../../browser/b
 import { retireBrowserRoutePartitionStorageForEnvironment } from '../../browser/browser-route-partition-storage-retirement'
 import { clearRuntimeEnvironmentCapabilityEvidence } from './runtime-environment-capability-evidence'
 import { clearRuntimeEnvironmentManualDisconnect } from './runtime-environment-manual-disconnect'
+import { forgetPairedPortForwards } from '../../ports/paired-port-forwards'
 import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
 import {
   forgetRemoteLayoutSnapshot,
@@ -22,6 +23,8 @@ export function retireRemovedRuntimeEnvironment(
   store: RemovedServerStore
 ): Promise<void> {
   clearRuntimeEnvironmentCapabilityEvidence(environmentId)
+  // Its forwards stop listening here before its pairing credential goes away, and never come back.
+  void forgetPairedPortForwards(environmentId)
   revokeRemoteFilePreviewGrants(environmentId)
   // Why: listings enumerate session partitions as known hosts, so a kept one names a dead server.
   store.removeWorkspaceSessionHost(toRuntimeExecutionHostId(environmentId))

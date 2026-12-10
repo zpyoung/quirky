@@ -5,10 +5,11 @@
  *
  * Frame: [kind u8][body length u32 BE][body]
  * - EVENT: body is the UTF-8 JSON of a stream event.
- * - DATA:  body is [meta length u16 BE][meta JSON][data bytes]; meta is the data event with
- *          `payload.data` removed, which the reader restores from the bytes.
+ * - DATA:  body is [meta length u16 BE][meta JSON][data bytes]. The reader restores
+ *          `payload.data` for PTY events or `payload.line` for relay line events.
  */
 import { NDJSON_MAX_LINE_BYTES } from './ndjson'
+import type { ProviderRelayDataEvent } from './daemon-provider-relay-protocol'
 import type { DaemonEvent } from './types'
 
 export const BINARY_STREAM_FRAMING = 'binary-v1'
@@ -92,8 +93,33 @@ export function encodeBinaryStreamDataFrame(
   if (metaBytes > MAX_DATA_META_BYTES) {
     throw new RangeError(`Stream data frame metadata exceeds ${MAX_DATA_META_BYTES} bytes`)
   }
-  const dataBytes = Buffer.byteLength(data, 'utf8')
-  const bodyBytes = DATA_META_LENGTH_BYTES + metaBytes + dataBytes
+  return encodeRawDataFrame(meta, metaBytes, data, maxFrameBytes)
+}
+
+/** Null means the caller must use the lossless JSON frame instead. */
+export function encodeBinaryRelayLineFrame(
+  sessionId: string,
+  event: ProviderRelayDataEvent['event'],
+  payload: { seq: number; more?: true },
+  line: string
+): Buffer | null {
+  if (!line.isWellFormed()) {
+    return null
+  }
+  const meta = JSON.stringify({ type: 'event', event, sessionId, payload })
+  const metaBytes = Buffer.byteLength(meta, 'utf8')
+  return metaBytes <= MAX_DATA_META_BYTES
+    ? encodeRawDataFrame(meta, metaBytes, line, FRAME_HEADER_BYTES + BINARY_STREAM_MAX_FRAME_BYTES)
+    : null
+}
+
+function encodeRawDataFrame(
+  meta: string,
+  metaBytes: number,
+  data: string,
+  maxFrameBytes: number
+): Buffer | null {
+  const bodyBytes = DATA_META_LENGTH_BYTES + metaBytes + Buffer.byteLength(data, 'utf8')
   if (FRAME_HEADER_BYTES + bodyBytes > maxFrameBytes) {
     return null
   }
@@ -120,10 +146,21 @@ function decodeDataFrame(body: Buffer): DaemonEvent | null {
     return null
   }
   const meta: unknown = JSON.parse(body.toString('utf8', DATA_META_LENGTH_BYTES, metaEnd))
-  if (!isRecord(meta) || meta.event !== 'data' || !isRecord(meta.payload)) {
+  if (!isRecord(meta) || !isRecord(meta.payload)) {
     return null
   }
-  meta.payload.data = body.toString('utf8', metaEnd)
+  switch (meta.event) {
+    case 'data':
+      meta.payload.data = body.toString('utf8', metaEnd)
+      break
+    case 'relayData':
+    case 'relayPending':
+    case 'relayInitialize':
+      meta.payload.line = body.toString('utf8', metaEnd)
+      break
+    default:
+      return null
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same trust boundary as the NDJSON reader, which casts parsed stream records to DaemonEvent; the data shape is checked above.
   return meta as DaemonEvent
 }

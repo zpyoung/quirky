@@ -43,7 +43,13 @@ import {
   retireProvenExitedLeases,
   type CensusHostRelayTerminals
 } from './quirkyd-migration-terminal-gate'
-import { currentQuirkydSourceFingerprint } from './quirkyd-retained-source'
+import {
+  currentQuirkydSourceFingerprint,
+  quirkydCatalogFingerprint,
+  unmovedQuirkydSourceRows,
+  withKeptQuirkydSourceRows
+} from './quirkyd-retained-source'
+import { collectQuirkydMigrationSourceCatalog } from '../persistence/migrating-quirkyd-catalog/quirkyd-source-catalog'
 import type { SshTargetQuirkydClaims } from './targets/ssh-target-quirkyd-claims'
 import { quirkydMigrationRefusalReason } from './quirkyd-migration-refusal-reason'
 import { errorMessage } from '../../shared/error-message'
@@ -248,10 +254,12 @@ export async function keepQuirkydServerVersion(args: {
   if (!environmentId || !args.target.quirkydFence?.sourceChangedAt || !head) {
     throw new Error('quirkyd_delta_not_changed')
   }
+  const current = collectQuirkydMigrationSourceCatalog(args.store, args.target)
+  const unmoved = unmovedQuirkydSourceRows(current, committedQuirkydMigrationChain(chain))
   writeQuirkydMigrationSourceCutover(args.userDataPath, {
-    ...head,
+    ...withKeptQuirkydSourceRows(head, unmoved),
     // Keeping the server's version is the explicit reconcile: the source as it is now is the baseline.
-    sourceBaselineFingerprint: currentQuirkydSourceFingerprint(args.store, args.target)
+    sourceBaselineFingerprint: quirkydCatalogFingerprint(current)
   })
   args.store.updateSshTarget(args.target.id, { quirkydFence: { environmentId } })
   await args.claims.flush()
