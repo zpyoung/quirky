@@ -338,9 +338,11 @@ describe('FloatingTerminalPanel close behavior', () => {
     expect(preventDefault).toHaveBeenCalledWith()
     expect(stopPropagation).toHaveBeenCalledWith()
     expect(stopImmediatePropagation).toHaveBeenCalledWith()
-    expect(mocks.activateTab).toHaveBeenCalledWith('tab-3')
-    expect(mocks.setActiveTab).toHaveBeenCalledWith('tab-3')
-    expect(mocks.focusTerminalTabSurface).toHaveBeenCalledWith('tab-3')
+    expect(mocks.activateTab).toHaveBeenCalledExactlyOnceWith('tab-3', {
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID
+    })
+    expect(mocks.setActiveTab).toHaveBeenCalledWith('tab-3', FLOATING_TERMINAL_WORKTREE_ID)
+    expect(mocks.focusTerminalTabSurface).toHaveBeenCalledWith('tab-3', null)
   })
 
   it('routes focused floating tab index shortcuts across mixed visible tab types', async () => {
@@ -437,7 +439,9 @@ describe('FloatingTerminalPanel close behavior', () => {
     )
 
     expect(preventDefault).toHaveBeenCalledWith()
-    expect(mocks.activateTab).toHaveBeenCalledWith('simulator-tab')
+    expect(mocks.activateTab).toHaveBeenCalledExactlyOnceWith('simulator-tab', {
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID
+    })
   })
 
   // F4: an out-of-range index chord in app context must still be CONSUMED (never leak a raw key to

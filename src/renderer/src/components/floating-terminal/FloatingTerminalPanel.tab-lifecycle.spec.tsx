@@ -42,7 +42,11 @@ describe('FloatingTerminalPanel close behavior', () => {
       { id: expect.any(String) }
     )
     expect(mocks.activateTab).not.toHaveBeenCalled()
-    expect(mocks.focusTerminalTabSurface).toHaveBeenCalledWith(mocks.createTab.mock.calls[0][3]?.id)
+    expect(mocks.focusTerminalTabSurface).toHaveBeenCalledWith(
+      mocks.createTab.mock.calls[0][3]?.id,
+      undefined,
+      { allowUnscopedFallback: false }
+    )
   })
 
   it('keeps floating browser create and duplicate local during active web runtime sessions', async () => {
@@ -239,8 +243,8 @@ describe('FloatingTerminalPanel close behavior', () => {
 
     const element = await renderPanel(true)
     const tabBar = findByTypeName(element, 'TabBar')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rendered TabBar stub supplies this close callback with a tab id.
-    ;(tabBar.props.onCloseBrowserTab as (tabId: string) => void)('tab-browser-1')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared TabBar closes browsers by entity id.
+    ;(tabBar.props.onCloseBrowserTab as (browserId: string) => void)('browser-1')
 
     expect(vi.mocked(closeWorkspaceBrowserTab)).toHaveBeenCalledExactlyOnceWith(
       FLOATING_TERMINAL_WORKTREE_ID,
@@ -329,7 +333,11 @@ describe('FloatingTerminalPanel close behavior', () => {
       { id: expect.any(String) }
     )
     expect(mocks.activateTab).not.toHaveBeenCalled()
-    expect(mocks.focusTerminalTabSurface).toHaveBeenCalledWith(mocks.createTab.mock.calls[0][3]?.id)
+    expect(mocks.focusTerminalTabSurface).toHaveBeenCalledWith(
+      mocks.createTab.mock.calls[0][3]?.id,
+      undefined,
+      { allowUnscopedFallback: false }
+    )
 
     ;(tabBar.props.onClose as (tabId: string) => void)('tab-1')
     expect(mocks.closeWebRuntimeSessionTab).not.toHaveBeenCalled()

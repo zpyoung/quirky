@@ -154,6 +154,7 @@ describe('browser link placement and exact page activation', () => {
 
   it('follows source movement while an explicit request stays pinned', async () => {
     const automatic = context()
+    const layout = store.getState().layoutByWorktree[WORKSPACE]
     store.setState({
       unifiedTabsByWorktree: {
         [WORKSPACE]: store
@@ -163,16 +164,8 @@ describe('browser link placement and exact page activation', () => {
           )
       }
     })
-    const moved = await open(automatic)
-    expect(moved.status).toBe('opened')
-    if (moved.status !== 'opened') {
-      throw new Error('Expected open')
-    }
-    expect(store.getState().layoutByWorktree[WORKSPACE]).toMatchObject({
-      second: {
-        first: { type: 'split', first: { groupId: 'b' }, second: { groupId: moved.result.groupId } }
-      }
-    })
+    expect(await open(automatic)).toMatchObject({ status: 'opened', result: { groupId: 'c' } })
+    expect(store.getState().layoutByWorktree[WORKSPACE]).toEqual(layout)
     const explicit = context(true)
     store.setState({
       unifiedTabsByWorktree: {
@@ -188,6 +181,7 @@ describe('browser link placement and exact page activation', () => {
 
   it('uses destination defaults after the source closes, instead of its captured group', async () => {
     const captured = context()
+    const layout = store.getState().layoutByWorktree[WORKSPACE]
     store.setState({
       unifiedTabsByWorktree: {
         [WORKSPACE]: store
@@ -195,20 +189,8 @@ describe('browser link placement and exact page activation', () => {
           .unifiedTabsByWorktree[WORKSPACE]!.filter((tab) => tab.id !== 'source')
       }
     })
-    const opened = await open(captured)
-    expect(opened.status).toBe('opened')
-    if (opened.status !== 'opened') {
-      throw new Error('Expected open')
-    }
-    expect(store.getState().layoutByWorktree[WORKSPACE]).toMatchObject({
-      second: {
-        second: {
-          type: 'split',
-          first: { groupId: 'c' },
-          second: { groupId: opened.result.groupId }
-        }
-      }
-    })
+    expect(await open(captured)).toMatchObject({ status: 'opened', result: { groupId: 'b' } })
+    expect(store.getState().layoutByWorktree[WORKSPACE]).toEqual(layout)
   })
 
   it('refuses an expired explicit group before creating records or activating a destination', async () => {

@@ -235,10 +235,12 @@ async function finalizeCodexParseState(
     const indexedTitle = await args.titleReader?.(snapshot.accumulator.sessionId)
     if (indexedTitle) {
       snapshot.accumulator.title = indexedTitle
+      snapshot.titleSource = 'meta'
     }
   }
   return finalizeSession(snapshot.accumulator, platform, {
     codexHome: args.codexHome,
+    titleKind: snapshot.titleSource === 'meta' ? 'named' : 'fallback',
     executionHostId: args.executionHostId,
     executionHostPlatform: args.executionHostPlatform
   })

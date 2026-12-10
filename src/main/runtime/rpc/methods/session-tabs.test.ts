@@ -173,33 +173,38 @@ describe('session tab RPC methods', () => {
     expect(runtime.refuseUnattributedMobileSessionTabClose).not.toHaveBeenCalled()
   })
 
-  it('preserves explicit user closes from current runtime clients', async () => {
-    const runtime = {
-      getRuntimeId: () => 'test-runtime',
-      listMobileSessionTabs: vi.fn().mockResolvedValue(visibleSnapshot()),
-      refuseUnattributedMobileSessionTabClose: vi.fn(),
-      closeMobileSessionTab: vi.fn().mockResolvedValue({ closed: true })
-    } as unknown as QuirkyRuntimeService
-    const dispatcher = new RpcDispatcher({ runtime, methods: SESSION_TAB_METHODS })
-    const replies: string[] = []
+  it.each(['user', 'replay'] as const)(
+    'preserves consent for an explicit %s close',
+    async (reason) => {
+      const runtime = {
+        getRuntimeId: () => 'test-runtime',
+        listMobileSessionTabs: vi.fn().mockResolvedValue(visibleSnapshot()),
+        refuseUnattributedMobileSessionTabClose: vi.fn(),
+        closeMobileSessionTab: vi.fn().mockResolvedValue({ closed: true })
+      } as unknown as QuirkyRuntimeService
+      const dispatcher = new RpcDispatcher({ runtime, methods: SESSION_TAB_METHODS })
+      const replies: string[] = []
 
-    await dispatcher.dispatchStreaming(
-      makeRequest('session.tabs.close', {
-        worktree: 'id:wt-1',
-        tabId: 'tab-1',
-        reason: 'user'
-      }),
-      (response) => replies.push(response),
-      { clientKind: 'runtime', pairedDeviceId: 'current-runtime' }
-    )
+      await dispatcher.dispatchStreaming(
+        makeRequest('session.tabs.close', {
+          worktree: 'id:wt-1',
+          tabId: 'tab-1',
+          reason,
+          force: true
+        }),
+        (response) => replies.push(response),
+        { clientKind: 'runtime', pairedDeviceId: 'current-runtime' }
+      )
 
-    expect(replies).toHaveLength(1)
-    expect(runtime.closeMobileSessionTab).toHaveBeenCalledWith('id:wt-1', 'tab-1', {
-      reason: 'user',
-      clientNavigationId: 'current-runtime'
-    })
-    expect(runtime.refuseUnattributedMobileSessionTabClose).not.toHaveBeenCalled()
-  })
+      expect(replies).toHaveLength(1)
+      expect(runtime.closeMobileSessionTab).toHaveBeenCalledWith('id:wt-1', 'tab-1', {
+        reason: 'user',
+        force: true,
+        clientNavigationId: 'current-runtime'
+      })
+      expect(runtime.refuseUnattributedMobileSessionTabClose).not.toHaveBeenCalled()
+    }
+  )
 
   it('preserves reasonless explicit closes from authenticated legacy mobile clients', async () => {
     const runtime = {
@@ -212,7 +217,7 @@ describe('session tab RPC methods', () => {
     const replies: string[] = []
 
     await dispatcher.dispatchStreaming(
-      makeRequest('session.tabs.close', { worktree: 'id:wt-1', tabId: 'tab-1' }),
+      makeRequest('session.tabs.close', { worktree: 'id:wt-1', tabId: 'tab-1', force: true }),
       (response) => replies.push(response),
       { clientKind: 'mobile' }
     )

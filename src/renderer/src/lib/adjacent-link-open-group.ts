@@ -1,4 +1,4 @@
-import type { TabGroup, TabGroupLayoutNode } from '../../../shared/tab-types'
+import type { TabGroupLayoutNode } from '../../../shared/tab-types'
 
 type LayoutRect = { left: number; top: number; right: number; bottom: number }
 type LayoutLeaf = { groupId: string; rect: LayoutRect; layoutOrder: number }
@@ -76,7 +76,7 @@ export function findNeighbor(source: LayoutRect, target: LayoutRect): Neighbor |
 function rankCandidate(candidate: Candidate, sourceGroupId: string): Rank | null {
   const { neighbor, hasMatchingDestination, showsDestinationSurface, layoutOrder } = candidate
   if (candidate.id === sourceGroupId) {
-    return [4, 0, 0, layoutOrder]
+    return [hasMatchingDestination ? 1 : 4, 0, 0, layoutOrder]
   }
   if (!neighbor) {
     return hasMatchingDestination ? [1, 0, 0, layoutOrder] : null
@@ -91,23 +91,22 @@ function compareRanks(a: Rank, b: Rank): number {
 
 export function pickAdjacentLinkOpenGroupId(input: {
   layout: TabGroupLayoutNode
-  groups: readonly TabGroup[]
+  liveGroupIds: ReadonlySet<string>
   sourceGroupId: string
-  facts: ReadonlyMap<string, { hasMatchingDestination: boolean; showsDestinationSurface: boolean }>
+  facts?: ReadonlyMap<string, { hasMatchingDestination: boolean; showsDestinationSurface: boolean }>
 }): string | null {
   const leaves = projectLayoutLeaves(input.layout)
-  const liveGroups = new Set(input.groups.map((group) => group.id))
   const source = leaves.find((leaf) => leaf.groupId === input.sourceGroupId)
-  if (!source || !liveGroups.has(source.groupId)) {
+  if (!source || !input.liveGroupIds.has(source.groupId)) {
     return null
   }
   let bestId: string | null = null
   let bestRank: Rank | null = null
   for (const leaf of leaves) {
-    if (!liveGroups.has(leaf.groupId)) {
+    if (!input.liveGroupIds.has(leaf.groupId)) {
       continue
     }
-    const facts = input.facts.get(leaf.groupId)
+    const facts = input.facts?.get(leaf.groupId)
     const rank = rankCandidate(
       {
         id: leaf.groupId,
@@ -124,4 +123,27 @@ export function pickAdjacentLinkOpenGroupId(input: {
     }
   }
   return bestId
+}
+
+/** Reuse a visible neighboring group before adding to the pane layout. */
+export function findExistingLinkSideGroup(
+  layout: TabGroupLayoutNode | undefined,
+  liveGroupIds: ReadonlySet<string>,
+  sourceGroupId: string
+): string | undefined {
+  if (liveGroupIds.size < 2) {
+    return undefined
+  }
+  const adjacent = layout
+    ? pickAdjacentLinkOpenGroupId({ layout, liveGroupIds, sourceGroupId })
+    : null
+  if (adjacent && adjacent !== sourceGroupId) {
+    return adjacent
+  }
+  for (const groupId of liveGroupIds) {
+    if (groupId !== sourceGroupId) {
+      return groupId
+    }
+  }
+  return undefined
 }

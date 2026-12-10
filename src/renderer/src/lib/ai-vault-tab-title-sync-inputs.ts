@@ -1,6 +1,8 @@
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session-resume'
-import { isAiVaultTitleAgent } from '../../../shared/ai-vault-session-title'
-import type { TerminalTab } from '../../../shared/terminal-tab-types'
+import {
+  isAiVaultTitleAgent,
+  sameAiVaultSessionTitle
+} from '../../../shared/ai-vault-session-title'
 import { getExecutionHostIdForWorktree } from '@/lib/worktree-runtime-owner'
 import type { AppState } from '@/store/types'
 import { collectAiVaultTitleRequests } from './ai-vault-tab-title-requests'
@@ -95,17 +97,6 @@ function agentRecordsEqual(current: AppState, previous: AppState): boolean {
   )
 }
 
-function titleEqual(
-  left: TerminalTab['aiVaultTitle'],
-  right: TerminalTab['aiVaultTitle']
-): boolean {
-  return (
-    left?.agent === right?.agent &&
-    left?.sessionId === right?.sessionId &&
-    left?.title === right?.title
-  )
-}
-
 function terminalTabsEqual(current: AppState, previous: AppState): boolean {
   const currentKeys = Object.keys(current.tabsByWorktree)
   const previousKeys = Object.keys(previous.tabsByWorktree)
@@ -124,7 +115,7 @@ function terminalTabsEqual(current: AppState, previous: AppState): boolean {
       if (
         left.id !== right.id ||
         left.worktreeId !== right.worktreeId ||
-        !titleEqual(left.aiVaultTitle, right.aiVaultTitle)
+        !sameAiVaultSessionTitle(left.aiVaultTitle, right.aiVaultTitle)
       ) {
         return false
       }
@@ -162,6 +153,9 @@ function requestOwnersEqual(current: AppState, previous: AppState): boolean {
 }
 
 export function aiVaultTitleSyncInputsChanged(current: AppState, previous: AppState): boolean {
+  if (current.activeWorktreeId !== previous.activeWorktreeId) {
+    return true
+  }
   const agentRecordsChanged =
     current.agentStatusByPaneKey !== previous.agentStatusByPaneKey ||
     current.retainedAgentsByPaneKey !== previous.retainedAgentsByPaneKey ||
@@ -186,7 +180,6 @@ export function aiVaultTitleSyncInputsChanged(current: AppState, previous: AppSt
     current.folderWorkspaces !== previous.folderWorkspaces ||
     current.projectGroups !== previous.projectGroups ||
     current.settings !== previous.settings ||
-    current.activeWorktreeId !== previous.activeWorktreeId ||
     current.activeWorkspaceExecutionHostId !== previous.activeWorkspaceExecutionHostId ||
     current.restoredRuntimeHostIdByWorkspaceSessionKey !==
       previous.restoredRuntimeHostIdByWorkspaceSessionKey ||

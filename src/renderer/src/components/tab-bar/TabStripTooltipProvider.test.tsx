@@ -10,14 +10,26 @@ function renderTabs(): void {
     <StrictMode>
       <TabStripTooltipProvider>
         <TabHoverCard title="Build" icon={<span />} programName="Terminal">
-          <button>first tab</button>
+          <button>
+            <span className="tab-label">first tab</span>
+          </button>
         </TabHoverCard>
         <TabHoverCard title="Codex Chat" icon={<span />} programName="Codex">
-          <button>second tab</button>
+          <button>
+            <span className="tab-label">second tab</span>
+          </button>
         </TabHoverCard>
       </TabStripTooltipProvider>
     </StrictMode>
   )
+}
+
+function setLabelWidth(name: string, total: number, visible: number): void {
+  const label = screen.getByText(name, { selector: '.tab-label' })
+  Object.defineProperties(label, {
+    scrollWidth: { value: total, configurable: true },
+    clientWidth: { value: visible, configurable: true }
+  })
 }
 
 function hover(name: string): void {
@@ -32,6 +44,8 @@ describe('TabStripTooltipProvider', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     renderTabs()
+    setLabelWidth('first tab', 140, 100)
+    setLabelWidth('second tab', 120, 80)
   })
 
   afterEach(() => {
@@ -39,11 +53,24 @@ describe('TabStripTooltipProvider', () => {
     vi.useRealTimers()
   })
 
-  it('holds the first preview until an 800 ms hover', () => {
+  it('holds the first preview until a 500 ms hover', () => {
     hover('first tab')
-    advance(799)
+    advance(499)
     expect(screen.queryByText('Build')).toBeNull()
     advance(1)
+    expect(screen.getAllByText('Build').length).toBeGreaterThan(0)
+  })
+
+  it('skips a fitting title but opens it once the title is clipped', () => {
+    setLabelWidth('first tab', 100, 100)
+    hover('first tab')
+    advance(TAB_TOOLTIP_DELAY_MS)
+    expect(screen.queryByText('Build')).toBeNull()
+    fireEvent.pointerLeave(screen.getByRole('button', { name: 'first tab' }))
+
+    setLabelWidth('first tab', 100, 99)
+    hover('first tab')
+    advance(TAB_TOOLTIP_DELAY_MS)
     expect(screen.getAllByText('Build').length).toBeGreaterThan(0)
   })
 

@@ -32,6 +32,11 @@ import {
   matchesWebSessionIntentOwner
 } from './web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from './web-runtime-session-snapshot'
+import { runtimeEnvironmentSupportsCapability } from './runtime-rpc-client'
+import {
+  SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY,
+  SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY
+} from '../../../shared/session-tabs-runtime-capabilities'
 
 export async function activateWebRuntimeSessionTab(args: {
   worktreeId: string
@@ -84,6 +89,8 @@ export async function closeWebRuntimeSessionTab(args: {
   terminalHandle?: string | null
   /** A replay's pairing; the call is refused if the environment was re-paired since. */
   expectedPairingRevision?: number
+  force?: true
+  replay?: true
 }): Promise<WebRuntimeSessionTabCloseOutcome> {
   return callWebRuntimeSessionTabMethod('session.tabs.close', args)
 }
@@ -107,13 +114,15 @@ function isUndeliveredCloseFailure(error: unknown): boolean {
 function holdUndeliveredUserClose(
   intentOwner: ReturnType<typeof captureWebSessionIntentOwner>,
   worktreeId: string,
-  hostTabIds: readonly string[]
+  hostTabIds: readonly string[],
+  force?: true
 ): void {
   holdWebSessionCloseForReplay(
     appPairedTerminalTabCloseIntentStore,
     intentOwner,
     worktreeId,
-    hostTabIds
+    hostTabIds,
+    force
   )
   scheduleWebSessionCloseReplayRelist(intentOwner.environmentId, worktreeId)
 }
@@ -144,6 +153,8 @@ export async function replayWebSessionTabCloses(
       tabId: replay.hostTabIds[0],
       environmentId,
       reason: 'user',
+      replay: true,
+      ...(replay.force ? { force: replay.force } : {}),
       ...(replay.owner.pairingRevision !== undefined
         ? { expectedPairingRevision: replay.owner.pairingRevision }
         : {})
@@ -188,14 +199,19 @@ async function callWebRuntimeSessionTabMethod(
     leafId?: string | null
     expectedCurrentLocalTabId?: string | null
     expectedPairingRevision?: number
+    force?: true
+    replay?: true
   }
 ): Promise<WebRuntimeSessionTabCloseOutcome> {
   const environmentId = resolveTabEnvironmentId(args.environmentId)
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
     if (environmentId && method === 'session.tabs.close' && args.reason === 'user') {
-      holdUndeliveredUserClose(captureWebSessionIntentOwner(environmentId), args.worktreeId, [
-        toHostSessionTabId(args.tabId)
-      ])
+      holdUndeliveredUserClose(
+        captureWebSessionIntentOwner(environmentId),
+        args.worktreeId,
+        [toHostSessionTabId(args.tabId)],
+        args.force
+      )
     }
     return 'failed'
   }
@@ -253,6 +269,21 @@ async function callWebRuntimeSessionTabMethod(
         args.expectedCurrentLocalTabId
       )
     }
+    const isUserClose = isClose && !isLifecycleClose
+    const force =
+      isUserClose &&
+      args.force &&
+      (await runtimeEnvironmentSupportsCapability(
+        environmentId,
+        SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY
+      ))
+    const replay =
+      isUserClose &&
+      args.replay &&
+      (await runtimeEnvironmentSupportsCapability(
+        environmentId,
+        SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY
+      ).catch(() => false))
     const response = await callEnvironment({
       // Why: old hosts cannot route this additive method, so a generation
       // cutover fails closed before their destructive legacy close handler.
@@ -278,7 +309,7 @@ async function callWebRuntimeSessionTabMethod(
               terminal: args.terminalHandle
             }
           : isClose
-            ? { reason: args.reason }
+            ? { reason: replay ? 'replay' : args.reason, ...(force ? { force: true } : {}) }
             : {})
       },
       timeoutMs: WEB_SESSION_TAB_RPC_TIMEOUT_MS
@@ -322,7 +353,12 @@ async function callWebRuntimeSessionTabMethod(
     ) {
       // Why: clearing here let the host's next snapshot bring back a tab the user closed (STA-6224).
       // The resolved host id was added last and is the one the host knows.
-      holdUndeliveredUserClose(intentOwner, args.worktreeId, [...closeIntentTabIds].toReversed())
+      holdUndeliveredUserClose(
+        intentOwner,
+        args.worktreeId,
+        [...closeIntentTabIds].toReversed(),
+        args.force
+      )
     } else {
       for (const hostTabId of closeIntentTabIds) {
         if (hostHasNoSuchTab) {

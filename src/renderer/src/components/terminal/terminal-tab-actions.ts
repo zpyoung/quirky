@@ -168,6 +168,11 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
       wireReason === 'user'
         ? null
         : getLatestWebSessionTabsPublicationEpoch(runtimeEnvironmentId, owningWorktreeId)
+    const forcePinnedClose =
+      wireReason === 'user' &&
+      !options.rejectPinned &&
+      isUnifiedTabPinned(state, owningWorktreeId, terminalTabId) &&
+      (options.force || !shouldConfirmPinnedTabClose(state))
     // Why: prune local mirrors immediately so close feels responsive while the
     // host session snapshot catches up.
     closeLocalTerminalTabState(terminalTabId, {
@@ -191,6 +196,7 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
       // Why: lifecycle evidence binds this stale-prone echo to the exact host
       // publication and terminal incarnation that the renderer observed.
       reason: wireReason,
+      ...(forcePinnedClose ? { force: true } : {}),
       ...(wireReason !== 'user'
         ? {
             publicationEpoch,

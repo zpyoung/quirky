@@ -15,8 +15,8 @@ type AdjacentEditorOpenInput = {
 
 /**
  * Minimum-rank destination for a file link: neighbor with the file, any group with the
- * file, neighbor showing an editor, any neighbor, then the source. Null when the source
- * is not a live leaf of this layout.
+ * file (including the source), neighbor showing an editor, any neighbor, then the source.
+ * Null when the source is not a live leaf of this layout.
  */
 export function pickAdjacentEditorOpenGroupId(input: AdjacentEditorOpenInput): string | null {
   const groupsWithFile = new Set<string>()
@@ -39,5 +39,10 @@ export function pickAdjacentEditorOpenGroupId(input: AdjacentEditorOpenInput): s
       ]
     })
   )
-  return pickAdjacentLinkOpenGroupId({ ...input, facts })
+  return pickAdjacentLinkOpenGroupId({
+    layout: input.layout,
+    liveGroupIds: new Set(facts.keys()),
+    sourceGroupId: input.sourceGroupId,
+    facts
+  })
 }

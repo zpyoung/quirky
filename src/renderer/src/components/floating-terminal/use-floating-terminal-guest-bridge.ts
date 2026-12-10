@@ -5,17 +5,11 @@ import {
   type FloatingWorkspaceGuestCloseDetail,
   type FloatingWorkspaceGuestSelectIndexDetail
 } from '@/lib/floating-workspace-guest-bridge'
-import type { FloatingTerminalPanelShortcuts } from './use-floating-terminal-panel-shortcuts'
+import { activateTabNumberShortcut } from '@/lib/tab-number-shortcuts'
+import { dispatchWorkspaceTabCommand } from '@/lib/workspace-tab-commands'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 
-type FloatingTerminalGuestBridgeInput = Pick<
-  FloatingTerminalPanelShortcuts,
-  'floatingShortcutListenersRef'
-> & { open: boolean }
-
-export function useFloatingTerminalGuestBridge({
-  floatingShortcutListenersRef,
-  open
-}: FloatingTerminalGuestBridgeInput): void {
+export function useFloatingTerminalGuestBridge(open: boolean): void {
   useEffect(() => {
     if (!open || typeof window === 'undefined') {
       return
@@ -23,17 +17,21 @@ export function useFloatingTerminalGuestBridge({
     const handleGuestClose = (event: Event): void => {
       const detail = (event as CustomEvent<FloatingWorkspaceGuestCloseDetail>).detail
       if (detail) {
-        floatingShortcutListenersRef.current.closeFloatingItemConfirmed(detail.sourceId, {
-          guestOwned: true
+        dispatchWorkspaceTabCommand({
+          type: 'close',
+          target: {
+            kind: 'browser-source',
+            sourceId: detail.sourceId,
+            worktreeId: FLOATING_TERMINAL_WORKTREE_ID
+          },
+          floatingPanelGuestOwned: true
         })
       }
     }
     const handleGuestSelectIndex = (event: Event): void => {
       const detail = (event as CustomEvent<FloatingWorkspaceGuestSelectIndexDetail>).detail
-      const listeners = floatingShortcutListenersRef.current
-      const visibleId = detail ? listeners.visibleFloatingTabOrder[detail.index] : undefined
-      if (visibleId) {
-        listeners.activateFloatingItem(visibleId)
+      if (detail) {
+        activateTabNumberShortcut(detail.index, FLOATING_TERMINAL_WORKTREE_ID)
       }
     }
     window.addEventListener(FLOATING_WORKSPACE_GUEST_CLOSE_EVENT, handleGuestClose)
@@ -45,5 +43,5 @@ export function useFloatingTerminalGuestBridge({
         handleGuestSelectIndex
       )
     }
-  }, [floatingShortcutListenersRef, open])
+  }, [open])
 }

@@ -2,6 +2,7 @@ import React from 'react'
 import { AlertCircle, Server, ServerOff, Star, Trash2 } from 'lucide-react'
 
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
+import { DetachedHeadBadge } from '@/components/DetachedHeadBadge'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -76,6 +77,7 @@ export function WorktreeCardHeader({
     isRuntimeDisconnected,
     runtimeHostLabel,
     visibleCardTitle,
+    detachedHeadDisplay,
     isDeleting,
     showUnreadEmphasis,
     setTitleRenaming,
@@ -97,6 +99,7 @@ export function WorktreeCardHeader({
     showDeleteQuickAction,
     showTitleRowIndicators,
     titleRowIndicators,
+    showDetachedHeadInMetaRow,
     titleWrapper
   } = presentation
 
@@ -176,6 +179,10 @@ export function WorktreeCardHeader({
             />
           </RepoIdentityChip>
         )}
+
+        {detachedHeadDisplay && !isFolder && !showDetachedHeadInMetaRow ? (
+          <DetachedHeadBadge display={detachedHeadDisplay} variant="icon" tabIndex={0} />
+        ) : null}
 
         {/* Why: unread alert lives in the left status lane; title-row contrast comes from weight and dimmed read titles. */}
         <WorktreeTitleInlineRename

@@ -39,12 +39,16 @@ export function createOpenFileMutations(
 > {
   return {
     setActiveFile: (fileId, targetWorktreeId) => {
-      if (!get().openFiles.some((file) => file.id === fileId)) {
+      const file = get().openFiles.find(
+        (entry) =>
+          entry.id === fileId &&
+          (targetWorktreeId === undefined || entry.worktreeId === targetWorktreeId)
+      )
+      if (!file) {
         return
       }
       set((s) => {
-        const file = s.openFiles.find((f) => f.id === fileId)
-        const worktreeId = file?.worktreeId
+        const worktreeId = file.worktreeId
         // Why the scope guard: an overlay workspace (the floating panel) activates files while a
         // different workspace owns global selection; moving activeFileId would break the
         // agent-auto-ack invariant that the floating active tab never becomes global selection.
@@ -57,10 +61,7 @@ export function createOpenFileMutations(
         }
       })
       const state = get()
-      const worktreeId =
-        targetWorktreeId ??
-        state.openFiles.find((file) => file.id === fileId)?.worktreeId ??
-        state.activeWorktreeId
+      const worktreeId = targetWorktreeId ?? file.worktreeId ?? state.activeWorktreeId
       if (!worktreeId) {
         return
       }
@@ -74,7 +75,7 @@ export function createOpenFileMutations(
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'diff') ??
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'conflict-review')
       if (item) {
-        state.activateTab?.(item.id)
+        state.activateTab?.(item.id, { worktreeId })
       }
     },
 

@@ -1,4 +1,5 @@
 import type { Tab, TabGroup } from '../../../../shared/tab-types'
+import { sameAiVaultSessionTitle } from '../../../../shared/ai-vault-session-title'
 import type { OpenFile } from '../../store/slices/editor'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from './state'
 import { sameStringArray } from './state-equality-core'
@@ -89,9 +90,7 @@ export function tabEqual(a: Tab, b: Tab): boolean {
     // Why: the generated label is the visible tab title; ignoring it let the
     // equality bail keep a unified tab that disagreed with its terminal tab.
     a.generatedLabel === b.generatedLabel &&
-    a.aiVaultTitle?.agent === b.aiVaultTitle?.agent &&
-    a.aiVaultTitle?.sessionId === b.aiVaultTitle?.sessionId &&
-    a.aiVaultTitle?.title === b.aiVaultTitle?.title &&
+    sameAiVaultSessionTitle(a.aiVaultTitle, b.aiVaultTitle) &&
     a.customLabel === b.customLabel &&
     a.color === b.color &&
     a.sortOrder === b.sortOrder &&

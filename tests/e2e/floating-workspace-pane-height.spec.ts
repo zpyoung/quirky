@@ -1,4 +1,6 @@
-import type { Page } from '@stablyai/playwright-test'
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 
 // Why this spec exists: the floating panel once rendered the shared group tree in a block
@@ -12,7 +14,7 @@ const FLOATING_WORKTREE_ID = 'global-floating-terminal'
 const PANEL_SELECTOR = '[data-floating-terminal-panel]'
 const OPEN_PANEL_SELECTOR = `${PANEL_SELECTOR}[aria-hidden="false"]`
 const GROUP_BODY_SELECTOR = '[data-tab-group-body-id]'
-const TOGGLE_EVENT = 'quirky-toggle-floating-terminal'
+const GROUP_STRIP_SELECTOR = '[data-tab-group-strip-id]'
 // The default panel is 560px tall with a 36px titlebar; anything near zero is the regression.
 const MIN_PANE_EDGE_PX = 100
 
@@ -88,20 +90,38 @@ async function seedFloatingSimulatorTabs(page: Page): Promise<E2EUnifiedTab[]> {
   return tabs
 }
 
-async function openFloatingPanel(page: Page): Promise<void> {
-  if ((await page.locator(OPEN_PANEL_SELECTOR).count()) === 0) {
-    await page.evaluate((eventName) => {
-      window.dispatchEvent(new Event(eventName))
-    }, TOGGLE_EVENT)
+async function captureFloatingWorkspace(page: Page, testInfo: TestInfo): Promise<void> {
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    const screenshot = testInfo.outputPath('floating-workspace-screenshots', 'split-workspace.png')
+    await mkdir(path.dirname(screenshot), { recursive: true })
+    await writeFile(screenshot, Buffer.from(data, 'base64'))
+    await testInfo.attach('floating-workspace-split', {
+      path: screenshot,
+      contentType: 'image/png'
+    })
+  } finally {
+    await cdp.detach()
   }
-  await expect(page.locator(OPEN_PANEL_SELECTOR)).toBeVisible()
 }
 
-test('floating panel group bodies and panes own real pixels, single group and split', async ({
+test('floating splits retain both tab strips and their own creation targets', async ({
   quirkyPage
-}) => {
+}, testInfo) => {
+  await quirkyPage.setViewportSize({ width: 1280, height: 900 })
   const [first, second] = await seedFloatingSimulatorTabs(quirkyPage)
-  await openFloatingPanel(quirkyPage)
+  const rightDock = quirkyPage.locator('[data-dock-slot="right-top"]')
+  if ((await rightDock.count()) === 0) {
+    await quirkyPage.locator('[data-rail-tool="avatar"]').click()
+  }
+  await expect(rightDock).toBeVisible()
+  const trigger = quirkyPage.locator('button[data-floating-terminal-toggle]')
+  if ((await quirkyPage.locator(OPEN_PANEL_SELECTOR).count()) > 0) {
+    await trigger.click()
+  }
+  await trigger.click()
+  await expect(quirkyPage.locator(OPEN_PANEL_SELECTOR)).toBeVisible()
 
   const openPanel = quirkyPage.locator(OPEN_PANEL_SELECTOR).first()
   const soleBody = openPanel.locator(GROUP_BODY_SELECTOR)
@@ -140,14 +160,26 @@ test('floating panel group bodies and panes own real pixels, single group and sp
     expect(box!.width, 'split group body width').toBeGreaterThan(MIN_PANE_EDGE_PX)
   }
 
-  // Both tabs stay reachable: the moved tab's pane is on screen, and focusing the other
-  // pane brings the original group's tab back into the titlebar strip.
-  await expect(openPanel.locator(`[data-tab-id="${second.id}"]`)).toBeVisible()
-  const firstBody = openPanel.locator(`[data-tab-group-body-id="${first.groupId}"]`)
-  const firstBodyBox = await firstBody.boundingBox()
-  expect(firstBodyBox).not.toBeNull()
-  // Raw mouse click: the anchored pane overlay covers the body and owns the same
-  // focus-the-group pointerdown, so click whatever is topmost at the body's coords.
-  await quirkyPage.mouse.click(firstBodyBox!.x + 20, firstBodyBox!.y + 20)
-  await expect(openPanel.locator(`[data-tab-id="${first.id}"]`)).toBeVisible()
+  const strips = openPanel.locator(GROUP_STRIP_SELECTOR)
+  await expect(strips).toHaveCount(2)
+  const leftStrip = openPanel.locator(`[data-tab-group-strip-id="${first.groupId}"]`)
+  const rightStrip = strips.filter({ has: quirkyPage.locator(`[data-tab-id="${second.id}"]`) })
+  await expect(leftStrip.locator(`[data-tab-id="${first.id}"]`)).toBeVisible()
+  await expect(rightStrip.locator(`[data-tab-id="${second.id}"]`)).toBeVisible()
+  const activeWorkspace = await quirkyPage.evaluate(
+    () => window.__store?.getState().activeWorktreeId
+  )
+
+  await leftStrip.getByRole('button', { name: 'New tab', exact: true }).click()
+  await quirkyPage.getByRole('menuitem', { name: /^New Terminal/ }).click()
+  const terminal = leftStrip.locator('[data-tab-id]').filter({ hasText: 'Terminal' })
+  await expect(terminal).toBeVisible()
+  await rightStrip.getByRole('button', { name: 'New tab', exact: true }).click()
+  await quirkyPage.getByRole('menuitem', { name: /^New Browser Tab/ }).click()
+  await expect(rightStrip.locator('[data-tab-id]').filter({ hasText: /^New Tab$/ })).toBeVisible()
+  await expect(terminal).toBeVisible()
+  expect(await quirkyPage.evaluate(() => window.__store?.getState().activeWorktreeId)).toBe(
+    activeWorkspace
+  )
+  await captureFloatingWorkspace(quirkyPage, testInfo)
 })

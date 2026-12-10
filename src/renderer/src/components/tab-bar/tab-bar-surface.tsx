@@ -56,8 +56,7 @@ export function renderTabBarSurface({
     terminalOnly = false,
     showAgentLaunchItems = true,
     onNewTerminalTab,
-    onOpenEntry,
-    tabStripChrome = 'default'
+    onOpenEntry
   } = props
   const {
     resolvedGroupId,
@@ -99,14 +98,12 @@ export function renderTabBarSurface({
     scrollTabStrip,
     subscribeToStripResize
   } = tabStripNavigation
-  const includeTopTabBorder = tabStripChrome !== 'floating-panel'
   const renderedItems = renderTabBarItems({
     items: orderedItems,
     props,
     runtime,
     actions: itemActions,
     dropIndicatorByVisibleId,
-    includeTopTabBorder,
     activeClientHostedBrowserRowId
   })
 
@@ -150,9 +147,8 @@ export function renderTabBarSurface({
           <div
             ref={tabStripRef}
             data-active-tab-docked={activeTabDockSide ?? undefined}
-            // Why: only `border-r` here — a strip-level `border-l` would render a heavier L-corner than the first tab's own `border-l`.
             className={[
-              'terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-stretch overflow-x-auto overflow-y-hidden border-r border-border/70',
+              'terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-stretch gap-1 overflow-x-auto overflow-y-hidden py-0.5',
               getTabStripScrollMaskClassName(tabStripOverflowState, activeTabDockSide)
             ]
               .filter(Boolean)
@@ -166,7 +162,6 @@ export function renderTabBarSurface({
                   worktreeId={worktreeId}
                   groupId={resolvedGroupId}
                   groupActiveTabId={props.groupActiveTabId ?? null}
-                  includeTopTabBorder={includeTopTabBorder}
                 />
               ) : null}
             </TabStripTooltipProvider>

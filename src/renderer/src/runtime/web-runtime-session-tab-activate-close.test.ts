@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as TrackingDecisions from './web-session-tabs-sync/tracking-decisions'
+import type * as RuntimeRpcClient from './runtime-rpc-client'
 import {
   activateWebRuntimeSessionTab,
   closeWebRuntimeSessionTab,
@@ -24,8 +25,13 @@ import {
 } from './web-session-close-intent'
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from './web-session-tab-rpc-timeout'
 import { toHostSessionTabId } from '../../../shared/terminal-surface-id'
+import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
 import { ENVIRONMENT_ID, WORKTREE_ID, makeSnapshot } from './web-runtime-session-test-harness'
 import { stubRuntimeEnvironmentBridge } from './runtime-environment-bridge-fixture'
+import {
+  SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY,
+  SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY
+} from '../../../shared/session-tabs-runtime-capabilities'
 
 const mocks = vi.hoisted(() => ({
   getState: vi.fn(),
@@ -45,7 +51,8 @@ const mocks = vi.hoisted(() => ({
   trackTerminalPaneSplit: vi.fn(),
   deliverLaunchPromptToAgentTab: vi.fn(),
   seedNativeChatLaunchDraftForAgentTab: vi.fn(),
-  hasMaterializedWebRuntimeBrowserPage: vi.fn()
+  hasMaterializedWebRuntimeBrowserPage: vi.fn(),
+  supportsCapability: vi.fn()
 }))
 
 vi.mock('../store', () => ({
@@ -54,6 +61,11 @@ vi.mock('../store', () => ({
     setState: mocks.setState,
     subscribe: mocks.subscribe
   }
+}))
+
+vi.mock('./runtime-rpc-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof RuntimeRpcClient>()),
+  runtimeEnvironmentSupportsCapability: mocks.supportsCapability
 }))
 
 vi.mock('./web-session-tabs-sync/tracking-lifecycle', () => ({
@@ -95,6 +107,7 @@ afterEach(() => {
 describe('web runtime session tab actions', () => {
   beforeEach(() => {
     vi.stubGlobal('__QUIRKY_WEB_CLIENT__', true)
+    mocks.supportsCapability.mockReset().mockResolvedValue(false)
     const intents = createPairedTerminalTabCloseIntentTestStore()
     mocks.getState.mockImplementation(() => ({
       settings: {
@@ -763,6 +776,45 @@ describe('web runtime session tab actions', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it.each([true, false])('replays pinned consent only to capable hosts (%s)', async (supported) => {
+    mocks.supportsCapability.mockImplementation(
+      async (_environmentId, capability) =>
+        supported &&
+        (capability === SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY ||
+          capability === SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY)
+    )
+    const runtimeCall = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('connection dropped before close'))
+      .mockResolvedValueOnce({ id: 'close', ok: true, result: { closed: true } })
+      .mockResolvedValueOnce({ id: 'list', ok: true, result: makeSnapshot() })
+    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+    await closeWebRuntimeSessionTab({
+      worktreeId: WORKTREE_ID,
+      tabId: 'local-browser-unified',
+      reason: 'user',
+      force: true
+    })
+    const due = takeDueWebSessionCloseReplays(
+      INTENTS,
+      ENVIRONMENT_ID,
+      WORKTREE_ID,
+      new Set(['host-browser-unified'])
+    )
+    await replayWebSessionTabCloses(ENVIRONMENT_ID, due)
+    expect(runtimeCall).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        method: 'session.tabs.close',
+        params: {
+          worktree: toRuntimeWorktreeSelector(WORKTREE_ID),
+          tabId: 'host-browser-unified',
+          ...(supported ? { reason: 'replay', force: true } : { reason: 'user' })
+        }
+      })
+    )
   })
 
   it('never replays a held close to an environment re-paired since', async () => {
