@@ -51,7 +51,10 @@ export async function spawnRustDaemonPty(
   let bridge: RustPtyHostClient
   try {
     bridge = sharedHost ??= new RustPtyHostClient(path)
-    await bridge.ensureReady()
+    const startup = bridge.waitForStartup()
+    if (startup) {
+      await startup
+    }
     bridge.requireOpen()
   } catch (error) {
     throw new RustPtyHostUnavailableError(error)
@@ -67,6 +70,7 @@ export async function spawnRustDaemonPty(
 /** Stdio is owned by the existing durable TypeScript daemon, not by the runtime client. */
 class RustPtyHostClient {
   private ready: Promise<void> | undefined
+  private qualified = false
   private readonly child: PipedChildProcess
   private readonly reader = new RustPtyFrameReader()
   private readonly pending = new Map<number, PendingSpawn>()
@@ -112,8 +116,8 @@ class RustPtyHostClient {
     })
   }
 
-  ensureReady(): Promise<void> {
-    return (this.ready ??= this.ping())
+  waitForStartup(): Promise<void> | undefined {
+    return this.qualified ? undefined : (this.ready ??= this.ping())
   }
 
   requireOpen(): void {
@@ -131,6 +135,7 @@ class RustPtyHostClient {
         this.retireIfIdle()
         reject(error)
       } else {
+        this.qualified = true
         resolve()
       }
     }
