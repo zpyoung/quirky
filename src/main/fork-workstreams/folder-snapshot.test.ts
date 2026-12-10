@@ -5,6 +5,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -75,6 +76,19 @@ describe('snapshotFolder', () => {
     expect(snapshot.get('secret.txt')).toBe('unreadable')
     expect(snapshot.get('ok.txt')).toMatch(/^[0-9a-f]{64}$/)
   })
+
+  it.skipIf(process.getuid?.() === 0)(
+    'records an unreadable file over the size limit as unreadable',
+    async () => {
+      write('big.bin', '')
+      truncateSync(join(dir, 'big.bin'), 50 * 1024 * 1024 + 1)
+      chmodSync(join(dir, 'big.bin'), 0o000)
+
+      const snapshot = await snapshotFolder(dir)
+
+      expect(snapshot.get('big.bin')).toBe('unreadable')
+    }
+  )
 
   describe('top-level .gitignore subset: name, trailing-slash directory, leading-slash anchor, star, double-star, negation, comment', () => {
     beforeEach(() => {
