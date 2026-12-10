@@ -1,3 +1,4 @@
+import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import type { WebContents } from 'electron'
 import { enablePageFocusEmulation, type AgentInputFocusGuard } from './agent-input-focus-guard'
 import { withAgentInputInjection } from './agent-input-injection'
@@ -11,9 +12,14 @@ import { planCdpKeyEvent, planInsertText, type GuestEditCommand } from './guest-
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import { acquireElectronDebugger } from './electron-debugger-lease'
 import { normalizeCdpPointerButton } from './agent-browser-bridge-mouse'
-import { cdpPointerStateFor, releaseCdpPointerButton } from './cdp-pointer-input'
+import {
+  cancelCdpPointerPress,
+  cdpPointerStateFor,
+  releaseCdpPointerButton
+} from './cdp-pointer-input'
 import {
   assertRemoteCliPageAccess,
+  forgetRemoteCliHeldMousePress,
   trackRemoteCliInput,
   type HeldInputRelease
 } from './remote-cli-page-admission'
@@ -81,7 +87,7 @@ async function focusGuestForCdpInput(
   send: GuestCdpSender,
   guardFocus: AgentInputFocusGuard
 ): Promise<() => void> {
-  await enablePageFocusEmulation(send)
+  await enablePageFocusEmulation(send, webContents)
   const release = await guardFocus()
   webContents.focus()
   return release
@@ -110,48 +116,91 @@ export async function dispatchPageKeyEvent(
   send: GuestCdpSender,
   guardFocus: AgentInputFocusGuard = NO_FOCUS_GUARD
 ): Promise<unknown> {
+  return await dispatchPageKeyEvents(webContents, [params], send, guardFocus)
+}
+
+const isTabDown = (params: Record<string, unknown>): boolean =>
+  params.key === 'Tab' && (params.type === 'keyDown' || params.type === 'rawKeyDown')
+
+/** Deliver a run of key events along one focus route; callers split runs where focus may move. */
+export async function dispatchPageKeyEvents(
+  webContents: WebContents,
+  events: readonly Record<string, unknown>[],
+  send: GuestCdpSender,
+  guardFocus: AgentInputFocusGuard = NO_FOCUS_GUARD
+): Promise<unknown> {
+  let result: unknown = {}
   if (!isEmbeddedGuest(webContents)) {
-    return await send('Input.dispatchKeyEvent', params)
+    assertExpectedPageUrlForStep()
+    for (const params of events) {
+      result = await send('Input.dispatchKeyEvent', params)
+    }
+    return result
   }
-  const route = await resolveFocusedFrameRoute(webContents, send)
-  if (route.kind === 'session') {
-    // Why: Tab from a frame's last field can move focus out of the guest into Quirky's window.
-    const isTabDown =
-      params.key === 'Tab' && (params.type === 'keyDown' || params.type === 'rawKeyDown')
-    const release = isTabDown ? await guardFocus() : () => {}
+  let start = 0
+  let route = await resolveFocusedFrameRoute(webContents, send)
+  // Once per run, after finding the route: a page that rewrites its URL per key still types its run.
+  assertExpectedPageUrlForStep()
+  // A frame's key handler can move focus to another frame, so each key finds its route again.
+  while (route.kind === 'session') {
+    const keyUp = events.findIndex((params, index) => index >= start && params.type === 'keyUp')
+    const end = keyUp === -1 ? events.length : keyUp + 1
+    const key = events.slice(start, end)
+    // Tab from the last frame field can escape into Quirky's window.
+    const release = key.some(isTabDown) ? await guardFocus() : () => {}
     try {
-      return await sendToFrameSession(
-        webContents,
-        send,
-        route.sessionId,
-        'Input.dispatchKeyEvent',
-        params
-      )
+      for (const params of key) {
+        result = await sendToFrameSession(
+          webContents,
+          send,
+          route.sessionId,
+          'Input.dispatchKeyEvent',
+          params
+        )
+      }
     } finally {
       release()
     }
+    if (end >= events.length) {
+      return result
+    }
+    start = end
+    route = await resolveFocusedFrameRoute(webContents, send)
   }
-  const plan = planCdpKeyEvent(params)
-  if (plan && route.kind === 'widget') {
-    // Why: Tab from the page's last field moves focus out of the guest into Quirky's window.
-    const release = plan.events.some((event) => event.type === 'keyDown' && event.keyCode === 'Tab')
-      ? await guardFocus()
-      : () => {}
+  const remaining = events.slice(start)
+  const plans = remaining.map((params) => planCdpKeyEvent(params))
+  if (route.kind === 'widget' && plans.every((plan) => plan !== null)) {
+    // Tab from the last page field can escape into Quirky's window.
+    const release = remaining.some(isTabDown) ? await guardFocus() : () => {}
     try {
-      await withAgentInputInjection(webContents, () =>
-        // Why: widget events skip the CDP send, so this key is recorded on the page's hold here.
-        trackRemoteCliInput(webContents.id, 'Input.dispatchKeyEvent', params, async () => {
-          for (const event of plan.events) {
-            webContents.sendInputEvent(event)
-          }
-          if (plan.commands.length > 0 || plan.events.length > 0) {
-            await waitForPageToHandleInput(send)
-          }
-          for (const command of plan.commands) {
-            runEditCommand(webContents, command)
-          }
-        })
-      )
+      await withAgentInputInjection(webContents, async () => {
+        // One page round trip settles the whole run; edit commands must see the keys before them.
+        let unsettled = false
+        for (const [index, plan] of plans.entries()) {
+          // Widget events bypass CDP send, so track held keys here.
+          await trackRemoteCliInput(
+            webContents.id,
+            'Input.dispatchKeyEvent',
+            remaining[index],
+            async () => {
+              for (const event of plan.events) {
+                webContents.sendInputEvent(event)
+              }
+              unsettled ||= plan.events.length > 0
+              if (plan.commands.length > 0) {
+                await waitForPageToHandleInput(send)
+                unsettled = false
+                for (const command of plan.commands) {
+                  runEditCommand(webContents, command)
+                }
+              }
+            }
+          )
+        }
+        if (unsettled) {
+          await waitForPageToHandleInput(send)
+        }
+      })
     } finally {
       release()
     }
@@ -159,7 +208,12 @@ export async function dispatchPageKeyEvent(
   }
   const release = await focusGuestForCdpInput(webContents, send, guardFocus)
   try {
-    return await withAgentInputInjection(webContents, () => send('Input.dispatchKeyEvent', params))
+    for (const params of remaining) {
+      result = await withAgentInputInjection(webContents, () =>
+        send('Input.dispatchKeyEvent', params)
+      )
+    }
+    return result
   } finally {
     release()
   }
@@ -182,12 +236,13 @@ export async function releaseHeldPageInput(
     if (release.method !== 'Input.dispatchMouseEvent') {
       return await send(release.method, release.params)
     }
-    const button = normalizeCdpPointerButton(String(release.params.button))
-    const state = cdpPointerStateFor(webContents)
+    const button = normalizeCdpPointerButton(release.releaseButton ?? String(release.params.button))
+    const state = cdpPointerStateFor(webContents, 'agent')
     const remaining = { ...state }
     releaseCdpPointerButton(remaining, button)
     // Why the live mask: another caller's button may still be down; reporting none would drop it.
-    const result = await send(release.method, { ...release.params, buttons: remaining.buttons })
+    const result = await cancelCdpPointerPress(send, remaining.buttons)
+    forgetRemoteCliHeldMousePress(webContents.id, button)
     releaseCdpPointerButton(state, button)
     return result
   } finally {
@@ -215,7 +270,7 @@ export async function routePageTextInsertion(
   const sendText = (insertParams: Record<string, unknown>): Promise<unknown> =>
     send('Input.insertText', insertParams)
   if (!isEmbeddedGuest(webContents)) {
-    webContents.focus()
+    await enablePageFocusEmulation(send, webContents)
     return { deliver: sendText, release: () => {} }
   }
   const route = await resolveFocusedFrameRoute(webContents, send)

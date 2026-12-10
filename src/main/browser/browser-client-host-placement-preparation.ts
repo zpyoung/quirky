@@ -36,6 +36,9 @@ export async function prepareBrowserClientHostPlacement(
   const pairingRevision = requireCurrentPairing(initialEnvironment, options.expectedPairingRevision)
   const response = await options.getStatus(initialEnvironment.id)
   if (!response.ok) {
+    if (options.preference === 'client') {
+      throw new Error('browser_client_host_unavailable')
+    }
     // Why server instead of a throw: an unanswered probe never told us whether this host can
     // client-host, and every create probes now that the renderer no longer gates on cached
     // capabilities — so rethrowing would turn one flaky `status.get` (its own fresh socket, 15s
@@ -57,6 +60,9 @@ export async function prepareBrowserClientHostPlacement(
       capabilities: status.capabilities
     })
   ) {
+    if (options.preference === 'client') {
+      throw new Error('browser_client_host_unavailable')
+    }
     return SERVER_PLACEMENT
   }
   if (status.graphStatus !== 'ready') {

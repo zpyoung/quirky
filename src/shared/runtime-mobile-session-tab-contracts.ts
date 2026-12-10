@@ -89,6 +89,11 @@ export type RuntimeMobileSessionFileTab = {
   hostRuntimeEnvironmentId?: string
 }
 
+export type RuntimeMobileSessionBrowserClientHost = {
+  deviceName: string | null
+  offline?: true
+}
+
 export type RuntimeMobileSessionBrowserTab = {
   type: 'browser'
   id: string
@@ -98,12 +103,18 @@ export type RuntimeMobileSessionBrowserTab = {
   browserProfileId?: string
   executionHostKey?: string
   placement?: RuntimeBrowserPlacement
+  clientHost?: RuntimeMobileSessionBrowserClientHost
+  /** Publisher-only ownership; stripped before the runtime serves the tab. */
+  hostRuntimeEnvironmentId?: string
   url: string
   loading: boolean
   canGoBack: boolean
   canGoForward: boolean
   /** From `remoteTabFaviconUrl`; null clears it. Old hosts omit it, so clients keep what they have. */
   faviconUrl?: string | null
+  audible?: true
+  audioMuted?: true
+  agentDriving?: true
   loadError?: BrowserLoadError | null
   certificateFailure?: BrowserCertificateFailure | null
   color?: string | null

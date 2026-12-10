@@ -63,6 +63,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       const browserPageId = this.tabIdByWebContentsId.get(guest.id)
       if (browserPageId) {
         this.notifyAudioStateChanged(browserPageId, event.audible)
+        this.notifyBrowserGuestStateChanged(guest.id)
       }
     }
     guest.on('audio-state-changed', forwardAudioState)

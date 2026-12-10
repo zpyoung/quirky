@@ -18,6 +18,7 @@ import type { ClientHostedBrowserRpcRoute } from '../runtime-browser-client-auto
 import { routeRuntimeBrowserClientAutomation } from '../runtime-browser-client-automation'
 import { getRuntimeBrowserPageRegistry } from '../runtime-browser-page-registry'
 import { getBrowserHostLeaseRegistry } from '../browser-host/browser-host-lease-registry-instance'
+import { getBrowserHostRequestRegistry } from '../browser-host/browser-host-request-registry'
 import {
   routeDesktopBrowserBridgeRpc,
   type DesktopBrowserBridgeRoute
@@ -28,7 +29,10 @@ import {
 } from '../desktop-browser-bridge/desktop-browser-bridge-registry'
 import { runtimeBrowserCommandsFactoryIsAvailable } from '../runtime-browser-commands-factory'
 import { hasPairedPageHost } from '../browser/browser-client-page-opening'
-import { resolveRemoteCliBrowserScopeSelector } from '../desktop-browser-bridge/remote-cli-browser-scope'
+import {
+  remoteCliBrowserScopeWorkspaceId,
+  resolveRemoteCliBrowserScopeSelector
+} from '../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RpcContext } from '../rpc/core'
 
 export abstract class QuirkyRuntimeWithTransitionGraphReloadToTerminalState extends QuirkyRuntimeWithHasTerminalsForWorktree {
@@ -240,11 +244,17 @@ export abstract class QuirkyRuntimeWithTransitionGraphReloadToTerminalState exte
 
   routeClientHostedBrowserRpc(
     method: string,
-    params: unknown
+    params: unknown,
+    context?: Pick<RpcContext, 'caller' | 'signal'>
   ): Promise<ClientHostedBrowserRpcRoute> {
+    if (remoteCliBrowserScopeWorkspaceId()) {
+      return Promise.resolve({ handled: false })
+    }
     return routeRuntimeBrowserClientAutomation({
       method,
       params,
+      caller: context?.caller,
+      signal: context?.signal,
       pages: getRuntimeBrowserPageRegistry(this),
       leases: getBrowserHostLeaseRegistry(this),
       resolveWorkspace: (selector) =>
@@ -270,6 +280,7 @@ export abstract class QuirkyRuntimeWithTransitionGraphReloadToTerminalState exte
       localBrowserAvailable:
         runtimeBrowserCommandsFactoryIsAvailable() ||
         getRuntimeBrowserPageRegistry(this).listPages().length > 0 ||
+        (method === 'browser.openUrl' && getBrowserHostRequestRegistry(this).hasVolunteer()) ||
         hasPairedPageHost({ getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this) }),
       resolveWorkspace: (selector) => this.resolveBrowserWorkspace(selector)
     })

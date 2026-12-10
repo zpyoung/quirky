@@ -140,7 +140,8 @@ export type RuntimeBrowserHostingState = {
  */
 export function runtimeHostsPagesOnThisDesktop(
   state: RuntimeBrowserHostingState,
-  runtimeEnvironmentId: string
+  runtimeEnvironmentId: string,
+  preference?: 'client'
 ): boolean {
   if (isPairedWebClientWindow()) {
     return false
@@ -152,7 +153,7 @@ export function runtimeHostsPagesOnThisDesktop(
   const status = state.runtimeStatusByEnvironmentId?.get(runtimeEnvironmentId)?.status
   return expectsBrowserClientHosting({
     enabled: state.settings?.browserClientHostedRemoteEnabled !== false,
-    preference: undefined,
+    preference,
     deviceScope: status?.deviceScope,
     capabilities: status?.capabilities
   })

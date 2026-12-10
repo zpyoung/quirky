@@ -16,7 +16,11 @@ import {
   stampPageMountState,
   type PageMountTarget
 } from '../src/mobile-web-shell/bridge/page-bootstrap'
-import { storageReadResultSchema } from '../src/mobile-web-shell/bridge/bridge-native-verbs'
+import {
+  linkOpenResultSchema,
+  storageReadResultSchema
+} from '../src/mobile-web-shell/bridge/bridge-native-verbs'
+import { hasRuntimeRpcErrorCode } from '../../src/shared/runtime-rpc-error-code'
 import { publishPageStorage } from '../src/mobile-web-shell/bridge/page-async-storage'
 import { publishDeviceRows } from '../src/device-store/device-rows'
 import { emitAppLeavingForeground } from '../src/device-store/app-foreground'
@@ -173,7 +177,20 @@ bootstrapShellPage({
     })
     // Same reason, and the same shape: the seam is a plain function in render trees the provider
     // does not wrap, so the client's notify is published rather than read from context.
-    publishExternalLinkOpener((url) => client.notifyExternalLink(url))
+    publishExternalLinkOpener(
+      (url) => client.notifyExternalLink(url),
+      async (url) => {
+        try {
+          return linkOpenResultSchema.parse(
+            (await client.callNativeVerb('native.link.open', { url })).result
+          ).opened
+        } catch (error) {
+          return (
+            hasRuntimeRpcErrorCode(error, 'native_verb_unknown') && client.notifyExternalLink(url)
+          )
+        }
+      }
+    )
     // The same shape again, and for the same reason: every haptic on this page is played from a
     // plain function inside a row's press handler, which no provider wraps.
     publishHapticsNotifier((kind) => client.notifyHaptics(kind))

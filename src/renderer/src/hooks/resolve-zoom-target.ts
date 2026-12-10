@@ -19,10 +19,7 @@ const BROWSER_PAGE_ID_ATTRIBUTES = [
   'data-browser-page-menu-id'
 ]
 
-/**
- * The browser page that holds focus: its address bar or toolbar, its open "..." menu, or the
- * page itself. The page's <webview> and the menu both live outside the pane.
- */
+/** Resolve browser page focus from page, address bar/toolbar or external menu, which may live outside the pane. */
 export function focusedBrowserPageId(activeElement: unknown): string | null {
   for (const attribute of BROWSER_PAGE_ID_ATTRIBUTES) {
     const owner = closestFocusedElement(activeElement, `[${attribute}]`)

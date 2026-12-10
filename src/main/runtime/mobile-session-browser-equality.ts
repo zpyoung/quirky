@@ -22,6 +22,9 @@ export function headlessBrowserTabsUnchanged(
       tab.loading === prev.loading &&
       tab.canGoBack === prev.canGoBack &&
       tab.canGoForward === prev.canGoForward &&
+      tab.audible === prev.audible &&
+      tab.audioMuted === prev.audioMuted &&
+      tab.agentDriving === prev.agentDriving &&
       (tab.faviconUrl ?? null) === (prev.faviconUrl ?? null) &&
       tab.browserProfileId === prev.browserProfileId &&
       tab.executionHostKey === prev.executionHostKey &&

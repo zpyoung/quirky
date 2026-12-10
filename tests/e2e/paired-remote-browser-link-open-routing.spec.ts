@@ -8,6 +8,8 @@ import {
   type HeadlessPairedRuntimeHost
 } from './helpers/headless-paired-runtime-host'
 import { readHostBrowserPageUrls } from './helpers/host-session-tabs'
+import { focusMaterializedRemoteBrowserPane } from './helpers/materialized-remote-browser-pane'
+import { callPairedRuntime } from './helpers/paired-client-host-session'
 import { expect, test } from './helpers/quirky-app'
 import {
   launchPairedElectronClient,
@@ -19,6 +21,8 @@ import {
 // the acts below read the host's own record instead of inferring routing from a <webview>.
 
 const PANE_PATH = '/remote-pane'
+const FRAME_PATH = `${PANE_PATH}/frame`
+const LINK_FRAME_PATH = `${FRAME_PATH}/link`
 const LINK_PATH = '/remote-link-target'
 const LINK_MARKER = 'remote link target'
 
@@ -42,16 +46,25 @@ async function startLinkFixtureServer(): Promise<LinkFixtureServer> {
       response.end(`<!doctype html><html><body><h1>${LINK_MARKER}</h1></body></html>`)
       return
     }
+    if (requestPath === LINK_FRAME_PATH) {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      response.end(`<!doctype html><a href="${LINK_PATH}" style="position:fixed;inset:0;display:block">open me</a>
+        <script>document.addEventListener('contextmenu', (event) => {
+          if (event.altKey) {
+            event.preventDefault()
+            document.body.dataset.handledContextMenu = 'yes'
+          }
+        })</script>`)
+      return
+    }
     if (requestPath.startsWith(PANE_PATH)) {
       response.writeHead(200, {
         'cache-control': 'no-store',
         'content-type': 'text/html; charset=utf-8'
       })
-      // Why the viewport-filling anchor: the context menu reads the link with
-      // elementFromPoint over the screencast, so covering the viewport keeps the test off
-      // screencast coordinate mapping — any right-click lands on the link.
+      const framePath = requestPath === FRAME_PATH ? LINK_FRAME_PATH : FRAME_PATH
       response.end(
-        `<!doctype html><html><body style="margin:0"><a href="${LINK_PATH}" style="position:fixed;inset:0;display:block;background:#fff;color:#000;font:24px sans-serif">open me</a></body></html>`
+        `<!doctype html><iframe src="${framePath}" style="position:fixed;inset:0;width:100%;height:100%;border:2px solid;padding:2px"></iframe>`
       )
       return
     }
@@ -378,25 +391,43 @@ test('opens a remote pane link on the pane runtime and refuses to fall back to t
       )
       .toBe(true)
 
-    // The host opens the page on itself: this is the "remote server" whose links must stay remote.
-    await host.client.call(
+    // Request a server-placed page over the pairing; wait on its handle, not a rendered URL.
+    const openedPane = await callPairedRuntime<{ browserPageId: string }>(
+      page,
+      environmentId,
       'browser.tabCreate',
-      { worktree: `id:${worktreeId}`, url: fixture.paneUrl, activate: true },
-      { timeoutMs: 30_000 }
+      { worktree: worktreeSelector, url: fixture.paneUrl, activate: true }
     )
-    await expect
-      .poll(() => findMirroredPage(page, worktreeId, fixture.paneUrl), {
-        timeout: 60_000,
-        message: 'the client never mirrored the host browser page'
-      })
-      .not.toBeNull()
-    const pane = await findMirroredPage(page, worktreeId, fixture.paneUrl)
-    if (!pane) {
-      throw new Error('mirrored host browser page disappeared')
-    }
-    expect(pane.handleEnvironmentId).toBe(environmentId)
-    await focusMirroredPage(page, worktreeId, pane.pageId)
+    const pane = await focusMaterializedRemoteBrowserPane(page, {
+      environmentId,
+      remotePageId: openedPane.browserPageId,
+      worktreeId
+    })
+    await expect(page.getByTestId('remote-browser-frame').first()).toBeVisible({ timeout: 60_000 })
     const paneCountBeforeOpen = await page.getByTestId('remote-browser-pane').count()
+
+    // A genuine native report is absent when the nested page consumes the right-click.
+    await page
+      .locator('[data-testid="remote-browser-frame"]:visible')
+      .first()
+      .click({
+        button: 'right',
+        modifiers: ['Alt'],
+        position: { x: 60, y: 60 }
+      })
+    await expect
+      .poll(
+        async () =>
+          (
+            await host.client.call<{ result: string }>('browser.eval', {
+              worktree: worktreeSelector,
+              page: openedPane.browserPageId,
+              expression: `document.querySelector('iframe')?.contentDocument?.querySelector('iframe')?.contentDocument?.body?.dataset.handledContextMenu ?? ''`
+            })
+          ).result.result
+      )
+      .toContain('yes')
+    await expect(page.getByTestId('remote-browser-context-menu')).toHaveCount(0)
 
     // Act 1: server placement. The user asked for pages to live on the server, so the link must
     // land on the runtime and be streamed back — nothing renders here.

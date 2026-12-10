@@ -73,6 +73,9 @@ function publicCallMayAwaitApproval(method: string): boolean {
 
 const loadWebSocketTransport = async () => await import('./websocket-transport.js')
 
+// The runtime only queues a window request; a stuck one must not hold `quirky open` for a full RPC timeout.
+const OPEN_WINDOW_RPC_TIMEOUT_MS = 5_000
+
 type CallOptions = {
   timeoutMs?: number
   legacyTerminalPrompt?: true
@@ -490,9 +493,13 @@ export class RuntimeClient {
     if (initial.result.app.desktopWindowStatus === 'blocked') {
       throwDesktopActivationBlocked()
     }
-    launchQuirkyApp()
+    // Relaunching a running Quirky would hand it the foreground, so ask it to show its own window.
+    const asked = initial.result.runtime.reachable && (await this.askToOpenWindowInBackground())
     if (initial.result.app.desktopWindowStatus === 'available') {
       return initial
+    }
+    if (!asked) {
+      launchQuirkyApp()
     }
 
     const startedAt = Date.now()
@@ -511,6 +518,20 @@ export class RuntimeClient {
       'runtime_open_timeout',
       'Timed out waiting for an Quirky desktop window. The runtime may still be running headlessly.'
     )
+  }
+
+  private async askToOpenWindowInBackground(): Promise<boolean> {
+    try {
+      const response = await this.call<{ requested: boolean }>(
+        'desktop.openWindowInBackground',
+        {},
+        { timeoutMs: OPEN_WINDOW_RPC_TIMEOUT_MS }
+      )
+      return response.result.requested === true
+    } catch {
+      // Older runtimes lack the method; any failure falls back to relaunching, as open always did.
+      return false
+    }
   }
 }
 

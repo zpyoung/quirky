@@ -10,7 +10,7 @@ import type {
 import type { CommandHandler } from '../dispatch'
 import { printResult } from '../format'
 import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../flags'
-import { getBrowserCommandTarget } from '../selectors'
+import { getBrowserCommandTarget } from './browser-command-target'
 
 export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
   'intercept enable': async ({ flags, client, cwd, json }) => {
@@ -88,7 +88,11 @@ export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
       if (v.entries.length === 0) {
         return 'No network entries'
       }
-      return v.entries.map((e) => `${e.status} ${e.url} (${e.mimeType}, ${e.size}B)`).join('\n')
+      return v.entries
+        .map(
+          (e) => `${e.status ?? '-'} ${e.method} ${e.url}${e.mimeType ? ` (${e.mimeType})` : ''}`
+        )
+        .join('\n')
     })
   }
 }

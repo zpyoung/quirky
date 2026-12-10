@@ -19,7 +19,11 @@ function event(result: unknown): RuntimeRpcResponse<unknown> {
   return { id: 'attach', ok: true, result, _meta: { runtimeId: 'quirkyd' } }
 }
 
-function harness(options: { supports?: boolean } = {}) {
+function harness(
+  options: Pick<DesktopBrowserBridgeManagerDeps, 'onHostDetached'> & {
+    supports?: boolean
+  } = {}
+) {
   let candidates: DesktopBrowserBridgeCandidate[] = [HOST]
   const subscriptions: {
     callbacks: Callbacks
@@ -55,6 +59,7 @@ function harness(options: { supports?: boolean } = {}) {
     subscribe,
     execute,
     log: () => {},
+    onHostDetached: options.onHostDetached,
     setTimer: (run, delayMs) => {
       timers.push({ run, delayMs })
       return setTimeout(() => {}, 0)
@@ -94,12 +99,10 @@ describe('DesktopBrowserBridgeManager', () => {
     )
 
     await vi.waitFor(() => expect(socket.sendRequest).toHaveBeenCalled())
-    expect(h.execute).toHaveBeenCalledWith(
+    expect(h.execute.mock.calls[0]?.slice(0, 2)).toEqual([
       HOST,
-      expect.objectContaining({ requestId: 'req-1' }),
-      expect.any(AbortSignal),
-      expect.any(AbortSignal)
-    )
+      expect.objectContaining({ requestId: 'req-1' })
+    ])
     expect(socket.sendRequest).toHaveBeenCalledWith(
       'desktopBrowserBridge.result',
       { attachmentId: 'att-1', requestId: 'req-1', ok: true, result: { url: 'https://a.test/' } },
@@ -183,9 +186,14 @@ describe('DesktopBrowserBridgeManager', () => {
     expect(h.subscriptions).toHaveLength(1)
   })
 
-  it('revokes a command still running when the host detaches', async () => {
-    const h = harness()
+  it('revokes a running command before clearing the detached host’s activity', async () => {
     let seen: AbortSignal | null = null
+    let abortedWhenDetached = false
+    const h = harness({
+      onHostDetached: (targetId) => {
+        abortedWhenDetached = targetId === HOST.targetId && seen?.aborted === true
+      }
+    })
     h.execute.mockImplementationOnce(async (_candidate, _request, signal) => {
       seen = signal
       return { ok: true, result: {} }
@@ -203,6 +211,7 @@ describe('DesktopBrowserBridgeManager', () => {
     h.manager.reconcile()
 
     expect(seen!.aborted).toBe(true)
+    expect(abortedWhenDetached).toBe(true)
   })
 
   it('resetting an environment drops its socket and attaches again on a fresh one', async () => {

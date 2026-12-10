@@ -1,16 +1,26 @@
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
 import type { RuntimeNavigationTarget } from '../../../shared/runtime-navigation'
 import type { BrowserPageCreationPlacement } from '../../../shared/browser-client-host-placement'
+import type { BrowserTabSplitDirection } from '../../../shared/browser-tab-split-direction'
 import {
   publishCreatedBrowserSessionTab,
   resolveBrowserTabCreateFocus
 } from '../browser-tab-create-publication'
 import { browserSessionRegistry } from '../../browser/browser-session-registry'
 import { BrowserError } from '../../browser/browser-error'
-import { waitForTabRegistration } from '../../ipc/browser-tab-registration-wait'
+import {
+  waitForTabFirstLoad,
+  waitForTabRegistration
+} from '../../ipc/browser-tab-registration-wait'
 import type { RuntimeBrowserCommandHost } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
-import { createBrowserClientPage, openBrowserUrlOnClient } from './browser-client-page-opening'
+import {
+  createBrowserClientPage,
+  openBrowserUrlOnClient,
+  requestPairedBrowserHost,
+  DEFAULT_BROWSER_PROFILE_ID
+} from './browser-client-page-opening'
+import { normalizeBrowserNavigationUrl } from '../../../shared/browser-url'
 
 export class RuntimeBrowserTabCreation {
   constructor(
@@ -20,6 +30,7 @@ export class RuntimeBrowserTabCreation {
       | 'resolveBrowserWorkspace'
       | 'resolveBrowserNetworkExecutionHost'
       | 'getBrowserHostLeaseRegistry'
+      | 'getBrowserHostRequestRegistry'
       | 'getRuntimeBrowserPageRegistry'
       | 'getAvailableAuthoritativeWindow'
       | 'getOffscreenBrowserBackend'
@@ -28,10 +39,7 @@ export class RuntimeBrowserTabCreation {
       | 'notifyHeadlessBrowserSessionTabsChanged'
       | 'serveBrowserTabs'
     >,
-    private readonly targets: Pick<
-      RuntimeBrowserCommandTargets,
-      'requireAgentBrowserBridge' | 'notifyRendererNavigation'
-    >
+    private readonly targets: Pick<RuntimeBrowserCommandTargets, 'requireAgentBrowserBridge'>
   ) {}
 
   async browserTabCreate(
@@ -45,8 +53,16 @@ export class RuntimeBrowserTabCreation {
       navigation?: RuntimeNavigationTarget
       targetGroupId?: string
       placement?: BrowserPageCreationPlacement
+      split?: BrowserTabSplitDirection
+      splitFromTabId?: string
     },
-    caller?: { pairedDeviceId?: string; clientKind?: 'mobile' | 'runtime' }
+    caller?: {
+      pairedDeviceId?: string
+      clientKind?: 'mobile' | 'runtime'
+      opensPageLink?: boolean
+      followsFromTabId?: string
+      signal?: AbortSignal
+    }
   ): Promise<{ browserPageId: string }> {
     const url = params.url ?? 'about:blank'
     const focus = resolveBrowserTabCreateFocus({
@@ -58,12 +74,23 @@ export class RuntimeBrowserTabCreation {
     const worktree = params.worktree
       ? await this.host.resolveBrowserWorkspace(params.worktree)
       : undefined
+    caller?.signal?.throwIfAborted()
     const worktreeId = worktree?.id
     const sessionPartition = browserSessionRegistry.resolveKnownPartition(params.profileId)
     if (!sessionPartition) {
       throw new BrowserError(
         'invalid_argument',
         `Browser profile ${params.profileId} was not found`
+      )
+    }
+    // Why reject rather than ignore: a caller asking for a split pane should learn it got none.
+    if (
+      params.split &&
+      (params.placement?.kind === 'client' || !this.host.getAvailableAuthoritativeWindow())
+    ) {
+      throw new BrowserError(
+        'invalid_argument',
+        'Opening a browser tab in a split pane needs a Quirky desktop window on this host.'
       )
     }
     if (params.placement?.kind === 'client') {
@@ -78,7 +105,45 @@ export class RuntimeBrowserTabCreation {
       )
     }
     // Why: headless serve has no renderer <webview>, so back the page with a main-process offscreen WebContents instead.
-    if (!this.host.getAvailableAuthoritativeWindow()) {
+    if (caller?.opensPageLink || !this.host.getAvailableAuthoritativeWindow()) {
+      if (
+        worktree &&
+        !caller?.pairedDeviceId &&
+        !caller?.opensPageLink &&
+        !params.placement &&
+        !params.page &&
+        !params.profileId &&
+        this.host.getBrowserHostRequestRegistry?.().hasVolunteer()
+      ) {
+        const desktopUrl = normalizeBrowserNavigationUrl(url)
+        if (
+          desktopUrl === 'about:blank' ||
+          desktopUrl?.startsWith('https://') ||
+          desktopUrl?.startsWith('http://')
+        ) {
+          const lease = await requestPairedBrowserHost(this.host).catch((error: unknown) => {
+            if (!(error instanceof BrowserError && error.code === 'browser_host_unavailable')) {
+              throw error
+            }
+            return null
+          })
+          if (lease) {
+            return createBrowserClientPage(
+              this.host,
+              {
+                ...params,
+                url: desktopUrl,
+                placement: { kind: 'client', browserHostClientId: lease.browserHostClientId }
+              },
+              {
+                worktree,
+                browserProfileId: DEFAULT_BROWSER_PROFILE_ID,
+                caller: { pairedDeviceId: lease.pairedDeviceId, clientKind: 'runtime' }
+              }
+            )
+          }
+        }
+      }
       const offscreen = this.host.getOffscreenBrowserBackend()
       if (!offscreen) {
         throw new BrowserError('browser_error', 'This host does not support browser panes.')
@@ -106,9 +171,17 @@ export class RuntimeBrowserTabCreation {
         worktreeId,
         focus,
         ...(caller?.pairedDeviceId ? { clientNavigationId: caller.pairedDeviceId } : {}),
+        opensPageLink: caller?.opensPageLink,
+        followsFromTabId: caller?.followsFromTabId,
         targetGroupId: params.targetGroupId
       })
       return { browserPageId: created.browserPageId }
+    }
+    if (params.placement?.kind === 'server' && !caller?.pairedDeviceId) {
+      throw new BrowserError(
+        'invalid_argument',
+        '--headless is available only on a windowless Quirky host.'
+      )
     }
     const { browserPageId } = await createBrowserTabInRenderer(
       this.host,
@@ -117,7 +190,8 @@ export class RuntimeBrowserTabCreation {
       params.profileId,
       params.profileId ? sessionPartition : undefined,
       focus.focusesHost,
-      params.page
+      params.page,
+      params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined
     )
 
     // Why: the webview must mount and register before the tab is operable, so wait here (returning the ID anyway on timeout).
@@ -129,7 +203,7 @@ export class RuntimeBrowserTabCreation {
       }
     }
 
-    const bridge = this.targets.requireAgentBrowserBridge()
+    this.targets.requireAgentBrowserBridge()
     publishCreatedBrowserSessionTab(this.host, {
       placementKind: 'renderer',
       browserPageId,
@@ -139,33 +213,33 @@ export class RuntimeBrowserTabCreation {
       targetGroupId: params.targetGroupId
     })
 
-    // Why: the webview loads about:blank first; route navigation through the bridge so its registered owner remains authoritative.
-    if (url && url !== 'about:blank') {
-      const navigate = async (): Promise<void> => {
-        const result = await bridge.goto(url, worktreeId, browserPageId)
-        this.targets.notifyRendererNavigation(browserPageId, result.url, result.title)
-        if (!this.host.getAvailableAuthoritativeWindow() && worktreeId) {
-          this.host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)
-        }
-      }
-      if (params.waitForRegistration === true) {
-        void navigate().catch(() => {})
-        return { browserPageId }
-      }
-      try {
-        await navigate()
-      } catch {
-        // Tab exists but navigation failed — caller can retry with explicit goto
-      }
+    // The guest loads the requested src on mount; a second navigation would resend the request.
+    if (url && url !== 'about:blank' && params.waitForRegistration === undefined) {
+      await waitForTabFirstLoad(browserPageId)
     }
 
     return { browserPageId }
   }
 
-  async browserOpenUrlOnClient(params: {
-    url: string
-    worktree: string
-  }): Promise<{ browserPageId: string }> {
-    return openBrowserUrlOnClient(this.host, params)
+  async browserOpenUrlOnClient(
+    params: { url: string; worktree: string; fromTabId?: string },
+    options?: { signal?: AbortSignal }
+  ): Promise<{ browserPageId: string }> {
+    const { url, worktree, fromTabId } = params
+    const fallback =
+      !this.host.getAvailableAuthoritativeWindow() && this.host.getOffscreenBrowserBackend()
+        ? () =>
+            this.browserTabCreate(
+              {
+                url,
+                worktree,
+                placement: { kind: 'server' },
+                activate: Boolean(fromTabId),
+                ...(fromTabId ? { navigation: 'clients' } : {})
+              },
+              { followsFromTabId: fromTabId, signal: options?.signal }
+            )
+        : undefined
+    return openBrowserUrlOnClient(this.host, params, { signal: options?.signal, fallback })
   }
 }

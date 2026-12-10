@@ -94,7 +94,7 @@ export function BrowserPageDownloadList({
                 >
                   {translate('auto.components.browser.pane.BrowserPane.fa6ea61de3', 'Cancel')}
                 </Button>
-              ) : download.status === 'completed' ? (
+              ) : download.status === 'completed' && download.savePath ? (
                 <>
                   <Button
                     size="xs"

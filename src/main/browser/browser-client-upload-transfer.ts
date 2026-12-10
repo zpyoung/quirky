@@ -10,18 +10,47 @@ import type { BrowserClientHostCommandEvent } from '../../shared/browser-client-
 
 export const BROWSER_CLIENT_FILE_CHANNEL_READ_METHOD = 'browser.clientHost.fileChannel.read'
 
-type FileChannelRequest = (method: string, params: unknown) => Promise<unknown>
+type FileChannelRequest = (method: string, params: Record<string, unknown>) => Promise<unknown>
+export type BrowserClientUploadChunkReader = (
+  path: string,
+  offset: number,
+  length: number
+) => Promise<unknown>
 
 export type BrowserClientRemoteUploadFile = { remotePath: string; contents: Buffer }
 
-/**
- * Reads the remote workspace files named by a client-placed `browser.upload` command. The paths are
- * interpreted by the runtime against the page's remote workspace; nothing here touches the desktop
- * filesystem, so a malicious remote cannot name a desktop path and have it read.
- */
+export function fileChannelUploadChunkReader(
+  request: FileChannelRequest,
+  event: Pick<
+    BrowserClientHostCommandEvent,
+    | 'authorityRuntimeId'
+    | 'authorityEpoch'
+    | 'browserHostClientId'
+    | 'browserHostGeneration'
+    | 'browserPageId'
+    | 'pageHostGeneration'
+  >
+): BrowserClientUploadChunkReader {
+  const authority = {
+    fileChannelProtocolVersion: BROWSER_CLIENT_FILE_CHANNEL_PROTOCOL_VERSION,
+    authorityRuntimeId: event.authorityRuntimeId,
+    authorityEpoch: event.authorityEpoch,
+    browserHostClientId: event.browserHostClientId,
+    browserHostGeneration: event.browserHostGeneration,
+    browserPageId: event.browserPageId,
+    pageHostGeneration: event.pageHostGeneration
+  }
+  return (path, offset, length) =>
+    request(BROWSER_CLIENT_FILE_CHANNEL_READ_METHOD, {
+      ...authority,
+      workspaceRelativePath: path,
+      offset,
+      length
+    })
+}
+
 export async function fetchBrowserClientUploadFiles(options: {
-  request: FileChannelRequest
-  event: BrowserClientHostCommandEvent
+  readChunk: BrowserClientUploadChunkReader
   remotePaths: readonly string[]
 }): Promise<BrowserClientRemoteUploadFile[]> {
   if (options.remotePaths.length === 0) {
@@ -30,15 +59,6 @@ export async function fetchBrowserClientUploadFiles(options: {
   if (options.remotePaths.length > BROWSER_CLIENT_FILE_CHANNEL_MAX_FILES_PER_COMMAND) {
     throw new Error('browser_client_upload_file_count_exceeded')
   }
-  const authority = {
-    fileChannelProtocolVersion: BROWSER_CLIENT_FILE_CHANNEL_PROTOCOL_VERSION,
-    authorityRuntimeId: options.event.authorityRuntimeId,
-    authorityEpoch: options.event.authorityEpoch,
-    browserHostClientId: options.event.browserHostClientId,
-    browserHostGeneration: options.event.browserHostGeneration,
-    browserPageId: options.event.browserPageId,
-    pageHostGeneration: options.event.pageHostGeneration
-  }
   const files: BrowserClientRemoteUploadFile[] = []
   let transferredBytes = 0
   for (const remotePath of options.remotePaths) {
@@ -46,12 +66,7 @@ export async function fetchBrowserClientUploadFiles(options: {
     let offset = 0
     for (;;) {
       const parsed = BrowserClientFileChannelReadResult.safeParse(
-        await options.request(BROWSER_CLIENT_FILE_CHANNEL_READ_METHOD, {
-          ...authority,
-          workspaceRelativePath: remotePath,
-          offset,
-          length: BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES
-        })
+        await options.readChunk(remotePath, offset, BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES)
       )
       if (!parsed.success) {
         throw new Error('browser_client_upload_chunk_invalid')

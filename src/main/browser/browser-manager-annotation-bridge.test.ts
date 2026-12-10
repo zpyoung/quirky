@@ -209,7 +209,7 @@ describe('browserManager.setAnnotationViewportBridge', () => {
     }
   )
 
-  it('keeps an in-flight injection and applies the latest fresh markers and token', async () => {
+  it('does not drop the latest enable when the old viewer clears its bridge', async () => {
     const { guest } = makeGuest(5203)
     const release = deferGuestInjection(guest)
     const resolveGuest = resolveFromRegistry('tab-fresh-markers')
@@ -220,40 +220,27 @@ describe('browserManager.setAnnotationViewportBridge', () => {
       resolveGuest
     )
     await flushViewportOps()
+    const olderEnable = browserManager.setAnnotationViewportBridge(
+      'tab-fresh-markers',
+      { ...MARKER_OPTIONS, token: 'secondviewertoken' },
+      resolveGuest
+    )
+    const fresh = browserManager.setAnnotationViewportBridge(
+      'tab-fresh-markers',
+      { ...MARKER_OPTIONS, token: 'latestviewertoken' },
+      resolveGuest
+    )
     const cleared = browserManager.setAnnotationViewportBridge(
       'tab-fresh-markers',
       { ...BRIDGE_OPTIONS, enabled: false },
       resolveGuest
     )
-    const fresh = browserManager.setAnnotationViewportBridge(
-      'tab-fresh-markers',
-      {
-        ...MARKER_OPTIONS,
-        token: 'remintedpreviewtoken',
-        markers: MARKER_OPTIONS.markers.map((marker) => ({ ...marker, id: 'fresh-preview-marker' }))
-      },
-      resolveGuest
-    )
-
     release()
+
     await expect(inFlight).resolves.toBe(true)
-    await expect(cleared).resolves.toBe(false)
+    await expect(olderEnable).resolves.toBe(false)
     await expect(fresh).resolves.toBe(true)
-    expect(guest.executeJavaScriptInIsolatedWorld).toHaveBeenCalledTimes(2)
-    expect(guest.executeJavaScriptInIsolatedWorld).toHaveBeenLastCalledWith(
-      expect.any(Number),
-      [
-        expect.objectContaining({
-          code: expect.stringContaining('fresh-preview-marker')
-        })
-      ],
-      false
-    )
-    expect(guest.executeJavaScriptInIsolatedWorld).toHaveBeenLastCalledWith(
-      expect.any(Number),
-      [expect.objectContaining({ code: expect.stringContaining('remintedpreviewtoken') })],
-      false
-    )
+    await expect(cleared).resolves.toBe(true)
   })
 
   it('continues the queue after an in-flight injection fails', async () => {

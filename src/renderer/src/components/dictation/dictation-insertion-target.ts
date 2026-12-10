@@ -135,6 +135,9 @@ function readFocusedInsertionTarget(): DictationInsertionTarget | null {
     }
     return null
   }
+  if (activeElement.matches(BROWSER_KEYBOARD_PROXY_SELECTOR)) {
+    return null
+  }
 
   // A streamed page's keyboard proxy is cleared after each insertion, so it can't space dictation.
   if (activeElement.matches(BROWSER_KEYBOARD_PROXY_SELECTOR)) {

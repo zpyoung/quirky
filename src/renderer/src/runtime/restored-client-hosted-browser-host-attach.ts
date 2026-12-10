@@ -12,7 +12,7 @@ const preparingEnvironmentIds = new Set<string>()
 // Coalescing an ordinary retry is fine, but a restart must not be swallowed by a preparation still
 // aimed at the runtime that just died -- that request can hang until its RPC times out, and dropping
 // the one signal that the authority changed is exactly how the rows get lost.
-const environmentIdsAwaitingRepreparation = new Set<string>()
+const environmentIdsAwaitingRepreparation = new Map<string, 'auto' | 'client'>()
 
 /**
  * Start this desktop's browser client host for every environment the restored session says it was
@@ -26,7 +26,7 @@ export async function ensureBrowserClientHostsForRestoredPages(
   state: RestoredBrowserHandleSource
 ): Promise<void> {
   for (const environmentId of restoredClientHostEnvironmentIds(state)) {
-    await prepareBrowserClientHost(environmentId)
+    await prepareBrowserClientHost(environmentId, restoredPlacementPreference(state, environmentId))
   }
 }
 
@@ -49,16 +49,25 @@ export async function ensureBrowserClientHostOnRuntimeContact(
     return
   }
   // Why re-prepare: an in-flight preparation began before this contact, so it may have failed.
-  await prepareBrowserClientHost(environmentId, true)
+  await prepareBrowserClientHost(
+    environmentId,
+    restoredPlacementPreference(state, environmentId),
+    true
+  )
 }
 
 async function prepareBrowserClientHost(
   environmentId: string,
+  preference: 'auto' | 'client',
   repreparesWhenBusy = false
 ): Promise<void> {
   if (preparingEnvironmentIds.has(environmentId)) {
     if (repreparesWhenBusy) {
-      environmentIdsAwaitingRepreparation.add(environmentId)
+      const pending = environmentIdsAwaitingRepreparation.get(environmentId)
+      environmentIdsAwaitingRepreparation.set(
+        environmentId,
+        pending === 'client' ? pending : preference
+      )
     }
     return
   }
@@ -68,7 +77,7 @@ async function prepareBrowserClientHost(
     // reserves no per-page state, so this only claims hosting duty.
     const placement = await window.api.runtimeEnvironments.prepareBrowserClientHostPlacement({
       selector: environmentId,
-      preference: 'auto'
+      preference
     })
     if (placement.kind !== 'client') {
       // Why still worth a line: preparation stopped throwing when the probe cannot answer, so
@@ -92,9 +101,22 @@ async function prepareBrowserClientHost(
   } finally {
     preparingEnvironmentIds.delete(environmentId)
   }
-  if (environmentIdsAwaitingRepreparation.delete(environmentId)) {
-    await prepareBrowserClientHost(environmentId)
+  const pending = environmentIdsAwaitingRepreparation.get(environmentId)
+  if (pending) {
+    environmentIdsAwaitingRepreparation.delete(environmentId)
+    await prepareBrowserClientHost(environmentId, pending)
   }
+}
+
+function restoredPlacementPreference(
+  state: RestoredBrowserHandleSource,
+  environmentId: string
+): 'auto' | 'client' {
+  return Object.values(state.remoteBrowserPageHandlesByPageId ?? {}).some(
+    (handle) => handle.environmentId === environmentId && handle.placedOnThisDevice
+  )
+    ? 'client'
+    : 'auto'
 }
 
 function hasLiveClientHostedPage(

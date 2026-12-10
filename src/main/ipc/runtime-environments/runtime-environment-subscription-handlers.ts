@@ -236,21 +236,28 @@ export function registerRuntimeEnvironmentSubscriptionHandlers(args: {
       return { unsubscribed: true }
     }
   )
-  ipcMain.on(
-    'runtimeEnvironments:subscriptionBinary',
-    (event, args: { subscriptionId?: unknown; bytes?: unknown }) => {
-      if (typeof args.subscriptionId !== 'string') {
-        return
-      }
-      const bytes = toBinaryPayload(args.bytes)
-      if (!bytes) {
-        return
-      }
-      const subscription = remoteRuntimeSubscriptions.get(args.subscriptionId)
-      if (subscription?.ownerWebContentsId === event.sender.id) {
-        subscription.sendBinary(bytes)
-      }
+  const sendToOwnedSubscription = (senderId: number, args: unknown): boolean => {
+    if (
+      !args ||
+      typeof args !== 'object' ||
+      !('subscriptionId' in args) ||
+      typeof args.subscriptionId !== 'string' ||
+      !('bytes' in args)
+    ) {
+      return false
     }
+    const subscription = remoteRuntimeSubscriptions.get(args.subscriptionId)
+    if (!subscription || subscription.ownerWebContentsId !== senderId) {
+      return false
+    }
+    const bytes = toBinaryPayload(args.bytes)
+    return bytes !== null && subscription.sendBinary(bytes)
+  }
+  ipcMain.on('runtimeEnvironments:subscriptionBinary', (event, args: unknown) => {
+    sendToOwnedSubscription(event.sender.id, args)
+  })
+  ipcMain.handle('runtimeEnvironments:sendSubscriptionBinary', (event, args: unknown) =>
+    sendToOwnedSubscription(event.sender.id, args)
   )
 }
 

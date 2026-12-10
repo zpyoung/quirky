@@ -200,10 +200,7 @@ export function installBrowserNavigationStallWatchdog(
     if (event === 'onBeforeRequest') {
       load.requestId = typeof details.id === 'number' ? details.id : null
       load.phase = 'held'
-    } else if (
-      event === 'onBeforeSendHeaders' &&
-      (load.requestId === null || details.id === load.requestId)
-    ) {
+    } else if (load.requestId === null || details.id === load.requestId) {
       load.phase = 'sent'
     }
   })
