@@ -13,6 +13,9 @@ import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-ro
 
 vi.mock('lucide-react-native', () => ({ Bot: 'Bot', MessageSquare: 'MessageSquare' }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getItem: vi.fn().mockResolvedValue(null) }
+}))
 
 const CHAT_HOST = [
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
@@ -114,7 +117,22 @@ describe('the New tab menu on an updated phone', () => {
     )
 
     actions()[0]!.onPress()
-    expect(scope.handleCreateTerminal).toHaveBeenCalledWith('claude')
+    expect(scope.handleCreateTerminal).toHaveBeenCalledExactlyOnceWith('claude', undefined)
+    expect(scope.setTerminalLaunchDraft).not.toHaveBeenCalled()
+  })
+
+  it('opens a preferred Chat instead of the terminal picker for a capable engine', async () => {
+    const { scope, actions } = await mountMenu(
+      [...CHAT_HOST, AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY],
+      OPTIONS.map((option) =>
+        option.kind === 'chat' ? { ...option, opensByDefault: true as const } : option
+      )
+    )
+
+    actions()[1]!.onPress()
+    expect(scope.handleCreateTerminal).toHaveBeenCalledExactlyOnceWith('claude', {
+      chat: { prompt: '' }
+    })
     expect(scope.setTerminalLaunchDraft).not.toHaveBeenCalled()
   })
 
