@@ -7,12 +7,14 @@ import { structuredAgentSessionNewSendsQueue } from './structured-agent-session-
 import type { AgentType } from '../../../../shared/agent-status-types'
 import type { AgentSessionCancelResult } from '../../../../shared/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { useStructuredLegacyLaunchStop } from '@/lib/structured-agent-session-legacy-launch-stop'
 import {
   useStructuredAgentSessionHostQueuesCommands,
   useStructuredAgentSessionHostEditsQueuedMessages,
   useStructuredAgentSessionHostEditsQueuedImages,
+  useStructuredAgentSessionHostCapabilityState,
   useStructuredAgentSessionHostQueuesMessagesState
 } from '@/runtime/structured-agent-session-host-capability'
 import { structuredAgentSessionStopControl } from './structured-agent-session-stop-control'
@@ -223,6 +225,10 @@ export function useStructuredAgentSession(args: {
   )
   const editCapable = useStructuredAgentSessionHostEditsQueuedMessages(target)
   const imagesCapable = useStructuredAgentSessionHostEditsQueuedImages(target)
+  const sendAllCapability = useStructuredAgentSessionHostCapabilityState(
+    target,
+    AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY
+  )
   const editTransport = useMemo(
     () => ({ target, sessionId, capable: editCapable, imagesCapable, write }),
     [editCapable, imagesCapable, sessionId, target, write]
@@ -231,6 +237,8 @@ export function useStructuredAgentSession(args: {
     // Its published list, pause and submissions; the rest is named below.
     ...transportState,
     enabled: queueCapability === 'supported' && transportState.fence !== null,
+    sendAllCapability,
+    agent,
     hasPendingPrompt: prompts.length > 0,
     isWorking,
     // Hidden from the transcript, a queue send on its way reads as sending among the cards.

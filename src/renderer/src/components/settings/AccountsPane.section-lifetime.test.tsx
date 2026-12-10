@@ -28,6 +28,7 @@ const fake = vi.hoisted(() => ({
   pending: vi.fn(async () => null),
   subscribe: vi.fn(() => vi.fn()),
   refresh: vi.fn(async () => {}),
+  fetchInactiveUsage: vi.fn(async () => {}),
   write: vi.fn(),
   watcher: vi.fn(() => ({ close: vi.fn() })),
   grokUsage: { updatedAt: 0 }
@@ -41,22 +42,30 @@ vi.mock('@/i18n/i18n', () => ({
     )
 }))
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({
-      settingsSearchQuery: fake.query,
-      rateLimits: {
-        codex: null,
-        codexTarget: { runtime: 'host', wslDistro: null },
-        minimax: null,
-        cursor: fake.cursorUsage,
-        grok: fake.grokUsage
-      },
-      runtimeEnvironments: [],
-      refreshRateLimits: fake.cursorRefresh,
-      refreshGrokRateLimits: fake.refresh,
-      recordFeatureInteraction: fake.write,
-      fetchSettings: fake.write
-    })
+  useAppStore: Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) =>
+      selector({
+        settingsSearchQuery: fake.query,
+        rateLimits: {
+          codex: null,
+          codexTarget: { runtime: 'host', wslDistro: null },
+          minimax: null,
+          cursor: fake.cursorUsage,
+          grok: fake.grokUsage
+        },
+        runtimeEnvironments: [],
+        refreshRateLimits: fake.cursorRefresh,
+        refreshGrokRateLimits: fake.refresh,
+        recordFeatureInteraction: fake.write,
+        fetchSettings: fake.write
+      }),
+    {
+      getState: () => ({
+        fetchInactiveClaudeAccountUsage: fake.fetchInactiveUsage,
+        fetchInactiveCodexAccountUsage: fake.fetchInactiveUsage
+      })
+    }
+  )
 }))
 vi.mock('@/runtime/runtime-provider-accounts-client', () => ({
   emptyClaudeAccountsState: () => ({

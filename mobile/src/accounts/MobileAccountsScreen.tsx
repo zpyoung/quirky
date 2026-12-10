@@ -442,7 +442,13 @@ export function MobileAccountsScreen() {
                   disabled={busyAccountId !== null || resettingCodex || !live || isActive}
                 >
                   <View style={styles.rowMain}>
-                    <AccountEmail text={account.email} style={styles.rowTitle} />
+                    {account.displayName != null ? (
+                      <Text style={styles.rowTitle} numberOfLines={1}>
+                        {account.displayName}
+                      </Text>
+                    ) : (
+                      <AccountEmail text={account.email} style={styles.rowTitle} />
+                    )}
                     <View style={styles.usageRow}>
                       <UsageBar
                         label="5h"

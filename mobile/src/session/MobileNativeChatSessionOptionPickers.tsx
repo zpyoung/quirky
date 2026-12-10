@@ -326,8 +326,17 @@ export function MobileNativeChatSessionOptionPickers({
                 hostName={harness.hostName}
                 currentAgent={harness.currentAgent}
                 roster={harness.roster}
-                disabled={locked}
+                disabled={busy || switching}
+                switchDisabled={isWorking}
                 onPick={(agent) => switchTo(agent, 'plain')}
+                onPickForMessage={
+                  harness.pickMessageAgent
+                    ? (agent) => {
+                        harness.pickMessageAgent?.(agent)
+                        closePicker()
+                      }
+                    : undefined
+                }
               />
             ) : (
               <>

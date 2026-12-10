@@ -130,6 +130,7 @@ export async function attemptStructuredAgentSessionSend(args: {
     expectedRuntimeFence: fence,
     body: entry.body,
     ...(entry.delivery ? { delivery: entry.delivery } : {}),
+    ...(entry.queuedAgent ? { queuedAgent: entry.queuedAgent } : {}),
     ...(entry.options ? { options: entry.options } : {}),
     ...(entry.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: entry.usageLimitContinuationOfTurnItemId }

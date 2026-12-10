@@ -852,6 +852,11 @@
       }
     },
     "agents": {
+      "codexHistorySharing": {
+        "title": "Share Codex history across accounts",
+        "description": "Makes conversations resumable from other Codex accounts on this host. Turning it off leaves existing history in place.",
+        "updateHost": "Update this host to change how it shares Codex history."
+      },
       "codexTerminalServerIsolation": {
         "title": "Run each Codex terminal on its own server",
         "description": "Keeps Quirky's status and closing tabs working correctly. Turn off to use Codex's shared server and its agents overview. Applies to new terminals."
@@ -20842,9 +20847,16 @@
         "sendEnterTitle": "Send (Enter)",
         "removeAttachment": "Remove {{name}}",
         "queuePaused": "Paused",
+        "queuePausedAfterFailure": "Paused after the turn failed",
         "queueQueued": "Queued",
         "queueClearAll": "Clear all",
         "queueResume": "Resume",
+        "queueSendAll": "Send all",
+        "harnessForMessage": "For next message",
+        "harnessPickUpdate": "Update the host to pick an agent for the next message.",
+        "harnessNextMessage": "Next message: {{agent}}",
+        "harnessClearMessage": "Clear pick",
+        "queueSendAllUpdate": "Update the host to use Send all.",
         "queuedMessages": "Queued messages",
         "queueReorderLabel": "Reorder queued message (drag, or Up and Down arrows)",
         "queueDragToReorder": "Drag to reorder",
@@ -22252,6 +22264,30 @@
     "removePath": "Remove {{name}}"
   },
   "accounts": {
+    "pairedSignIn": {
+      "olderHost": "Run {{command}} on the host to add an account.",
+      "title": "Sign in to {{provider}} on {{host}}",
+      "description": "The saved login stays on this host.",
+      "open": "Open sign-in page",
+      "openFailed": "The browser could not open the sign-in page.",
+      "deviceCode": "Enter this one-time code on the sign-in page:",
+      "code": "One-time sign-in code",
+      "continue": "Continue",
+      "codeFailed": "Could not send that code. Check the host connection and try again.",
+      "failed": "Sign-in did not complete. Check that the provider CLI is installed and signed-in accounts are supported on the host.",
+      "starting": "Starting sign-in on the host…",
+      "finishing": "Finishing sign-in on the host…",
+      "close": "Close"
+    },
+    "presentation": {
+      "actions": "Actions for {{account}}",
+      "name": "Account name",
+      "rename": "Rename",
+      "up": "Move up",
+      "down": "Move down",
+      "search": "Search saved accounts",
+      "noMatches": "No accounts match your search."
+    },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
       "description": "Agents there use the distro's default Claude and Codex accounts until Quirky in WSL is updated."

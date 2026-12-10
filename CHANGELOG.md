@@ -17,6 +17,7 @@ This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It i
 ### Changed
 
 - Finished orchestration workers now close automatically unless kept open. The workstream dashboard shows the countdown and lets you choose **Keep open**.
+- Send all combines compatible queued messages into one turn. Chats that have used the new queue format cannot be reopened for writing by an older Quirky host. Rolling back past this release is not supported.
 
 ## [2026.1208.0] - 2026-12-08
 

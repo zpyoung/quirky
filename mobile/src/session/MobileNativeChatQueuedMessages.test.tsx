@@ -178,6 +178,21 @@ describe('MobileNativeChatQueuedMessages', () => {
     expect(nodeTypes(rows[0]!)).not.toContain('AlertCircle')
   })
 
+  it('shows the picked agent and sends instead of steering the running one', async () => {
+    const onSend = vi.fn()
+    const mounted = await mount({
+      cards: [
+        card({ messageId: 'picked', attribution: 'Codex · gpt-6 · high', switchesAgent: true })
+      ],
+      onSend
+    })
+    expect(texts(mounted)).toEqual(['Queued', 1, 'Codex · gpt-6 · high', 'text of picked', 'Send'])
+    await act(async () =>
+      mounted.root.findByProps({ accessibilityLabel: 'Send this message' }).props.onPress()
+    )
+    expect(onSend).toHaveBeenCalledWith('picked')
+  })
+
   // The hidden copy lays the whole text out at the card's width; its line count says if it clips.
   async function layOut(mounted: ReactTestRenderer, text: string, lines: number): Promise<void> {
     const measure = mounted.root.find(

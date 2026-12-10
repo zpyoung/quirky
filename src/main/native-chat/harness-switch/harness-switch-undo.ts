@@ -54,7 +54,8 @@ export async function leaseReleasedAfterExit(
 /** The journal's identity names the agent it was opened for, so the new agent gets its own open. */
 export async function reopenUnderLiveAgent(
   host: HarnessSwitchHost,
-  sessionId: string
+  sessionId: string,
+  keepQueueRunning = false
 ): Promise<void> {
   if (!(await host.closeConversation(sessionId))) {
     host.deps.logger.warn('a harness switch could not close the chat journal to reopen it', {
@@ -63,7 +64,7 @@ export async function reopenUnderLiveAgent(
     })
     return
   }
-  await host.open(sessionId)
+  await host.open(sessionId, keepQueueRunning ? { harnessRebind: true } : undefined)
 }
 
 /** The chat's record while it is still the one this switch made live, else null: a newer switch has
@@ -120,7 +121,7 @@ export async function undoSwitch(
       now: host.now()
     })
     await writeSwitchFailureRow(host, undo, detail)
-    await reopenUnderLiveAgent(host, sessionId)
+    await reopenUnderLiveAgent(host, sessionId, true)
     host.publishStatus(sessionId)
   } catch (error) {
     logger.warn('undoing a harness switch failed', { scope: 'harness-switch', sessionId, error })

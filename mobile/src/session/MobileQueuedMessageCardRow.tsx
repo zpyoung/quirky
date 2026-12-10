@@ -67,7 +67,7 @@ function QueuedMessageCardContents({
   const returned = card.state === 'returned'
   // "Steer" submits beside the running turn, the paused queue's cards too; a card whose own send
   // failed, or a returned one, is sent again.
-  const steers = !returned && !card.paused && !card.command
+  const steers = !returned && !card.paused && !card.command && !card.switchesAgent
   return (
     <View testID="queued-card-row" style={[styles.card, styles.divided]}>
       <View style={styles.row}>

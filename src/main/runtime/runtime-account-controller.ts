@@ -2,13 +2,15 @@ import type { ClaudeAccountService } from '../claude-accounts/service'
 import { retireAtRestCommandContext } from '../native-chat/agent-session-wire/at-rest-command-context'
 import { hasAppEnvironment } from '../../shared/app-environment'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
+import { HostAccountSignIn } from './host-account-sign-in'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
   ClaudeSignInRequest,
   CodexRateLimitAccountsState,
   ManagedDataAccountProvider,
-  ManagedDataAccountsState
+  ManagedDataAccountsState,
+  ProviderAccountPresentationEdit
 } from '../../shared/managed-account-types'
 import type {
   CodexAccountService,
@@ -61,6 +63,27 @@ export class RuntimeAccountController {
 
   setServices(services: RuntimeAccountServices): void {
     this.services = services
+  }
+
+  private readonly accountPresentationListeners = new Set<(snapshot: AccountsSnapshot) => void>()
+  readonly hostSignIn = new HostAccountSignIn(async (provider, channel) => {
+    const { claudeAccounts, codexAccounts } = this.requireServices()
+    return provider === 'claude'
+      ? { phase: 'signed-in', claude: await claudeAccounts.addAccountWithPastedCode(channel) }
+      : { phase: 'signed-in', codex: await codexAccounts.addAccountWithDeviceCode(channel) }
+  })
+
+  async updateAccountPresentation(
+    provider: 'claude' | 'codex',
+    edit: ProviderAccountPresentationEdit
+  ): Promise<AccountsSnapshot> {
+    const { claudeAccounts, codexAccounts } = this.requireServices()
+    await (provider === 'claude' ? claudeAccounts : codexAccounts).editPresentation(edit)
+    const snapshot = this.getSnapshot()
+    for (const listener of this.accountPresentationListeners) {
+      listener(snapshot)
+    }
+    return snapshot
   }
 
   setCommitMessageAgentEnvironment(resolvers: CommitMessageAgentEnvironmentResolvers): void {
@@ -265,6 +288,7 @@ export class RuntimeAccountController {
 
   onChanged(listener: (snapshot: AccountsSnapshot) => void): () => void {
     const services = this.requireServices()
+    this.accountPresentationListeners.add(listener)
     const unsubscribeData = hasAppEnvironment()
       ? getManagedDataAccountService().onChanged(() => listener(this.getSnapshot()))
       : () => {}
@@ -277,6 +301,7 @@ export class RuntimeAccountController {
       })
     })
     return () => {
+      this.accountPresentationListeners.delete(listener)
       unsubscribeData()
       unsubscribeUsage()
     }
