@@ -5,10 +5,9 @@ import { closeSync, constants as fsConstants, openSync } from 'node:fs'
 import { constants as osConstants, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { fileURLToPath } from 'node:url'
 import { isDirectInvocation } from './script-entry-detection.mjs'
 
-const SCRIPT = fileURLToPath(import.meta.url)
+const SCRIPT = import.meta.filename
 const LOCK_FD = 9
 const BUSY_EXIT = 75
 const GROUP_ENV = 'QUIRKY_LOCAL_CHECK_PROCESS_GROUP'
@@ -51,7 +50,7 @@ function acquireLock() {
     if (result.status === BUSY_EXIT) {
       throw Object.assign(
         new Error(
-          'Local check deferred: another Quirky check is running for this macOS user. Retry after it exits.'
+          'Local check deferred: another Quirky check is running for this macOS user. Use CI instead.'
         ),
         { code: 'LOCAL_CHECK_BUSY', exitCode: BUSY_EXIT }
       )
@@ -77,7 +76,9 @@ function needsLocalLock() {
 
 function inSupervisedGroup() {
   const group = process.env[GROUP_ENV]
-  if (!group) return false
+  if (!group) {
+    return false
+  }
   // Ordinary Node spawns drop extra FDs. Reentry is cooperative and scoped to the actual group.
   const result = spawnSync('/bin/ps', ['-o', 'pgid=', '-p', String(process.pid)], {
     encoding: 'utf8'
@@ -96,10 +97,14 @@ export async function withLocalCheckLock(action, { entrypoint = false } = {}) {
       return await runCli([process.execPath, ...process.execArgv, ...process.argv.slice(1)])
     }
     const result = await action()
-    if (typeof result === 'number') process.exitCode = result
+    if (typeof result === 'number') {
+      process.exitCode = result
+    }
     return process.exitCode ?? 0
   }
-  if (!lockNeeded) return await action()
+  if (!lockNeeded) {
+    return await action()
+  }
 
   return await withLockDescriptor(() => action())
 }
@@ -119,8 +124,12 @@ function signalGroup(pid, signal) {
     process.kill(-pid, signal)
     return true
   } catch (error) {
-    if (error.code === 'ESRCH') return false
-    if (error.code === 'EPERM') return true
+    if (error.code === 'ESRCH') {
+      return false
+    }
+    if (error.code === 'EPERM') {
+      return true
+    }
     throw error
   }
 }
@@ -142,11 +151,15 @@ async function waitForChild(child, forward, drainGroup = false) {
     const [code, signal] = await once(child, 'exit')
     // The group may outlive its launcher, even after cancellation. Never expire the lock.
     if (drainGroup) {
-      while (signalGroup(child.pid, 0)) await delay(25)
+      while (signalGroup(child.pid, 0)) {
+        await delay(25)
+      }
     }
     return { code, signal: interrupted ?? signal }
   } finally {
-    for (const [signal, handler] of handlers) process.removeListener(signal, handler)
+    for (const [signal, handler] of handlers) {
+      process.removeListener(signal, handler)
+    }
   }
 }
 

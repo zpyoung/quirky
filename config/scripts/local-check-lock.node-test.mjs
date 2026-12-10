@@ -42,16 +42,22 @@ async function waitForHolder(t, run) {
   t.after(() => reader.close())
   const lines = reader[Symbol.asyncIterator]()
   const { value } = await lines.next()
-  if (value == null) assert.fail((await run.closed).stderr || 'workload did not become ready')
+  if (value == null) {
+    assert.fail((await run.closed).stderr || 'workload did not become ready')
+  }
   assert.match(value, /^ready \d+$/)
   const pid = Number(value.split(' ')[1])
   let released = false
   t.after(() => {
-    if (released) return
+    if (released) {
+      return
+    }
     try {
       process.kill(pid, 'SIGKILL')
     } catch (error) {
-      if (error.code !== 'ESRCH') throw error
+      if (error.code !== 'ESRCH') {
+        throw error
+      }
     }
   })
   return {
