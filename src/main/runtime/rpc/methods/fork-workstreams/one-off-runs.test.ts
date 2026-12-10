@@ -25,11 +25,12 @@ import { QuirkyRuntimeService } from '../../../quirky-runtime'
 import { eraseRpcMethods, type RpcContext } from '../../core'
 import { ALL_RPC_METHODS } from '../index'
 import { WORKSTREAM_ONE_OFF_METHODS } from './one-off-runs'
+import type * as PipelinesModule from './pipelines'
 import { bindWorkstreamService } from './workstreams'
 
 const requireWorkstreamPipelines = vi.hoisted(() => vi.fn())
 vi.mock('./pipelines', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./pipelines')>()),
+  ...(await importOriginal<typeof PipelinesModule>()),
   requireWorkstreamPipelines
 }))
 

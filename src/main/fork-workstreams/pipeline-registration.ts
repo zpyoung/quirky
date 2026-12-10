@@ -218,7 +218,7 @@ export function registerWorkstreamPipelines(args: {
     onSessionStopped: (_workstreamId, sessionId) => {
       monitor.removeSession(sessionId)
     },
-    onPipelineCompleted: (workstreamId) => service.archiveOneOffWhenFinished(workstreamId)
+    onPipelineCompleted: (workstreamId) => service.oneOff.archiveWhenFinished(workstreamId)
   })
 
   monitor = new PipelineMonitor({
