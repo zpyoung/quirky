@@ -3,9 +3,9 @@ import { Text, View } from 'react-native'
 import type { MobileDictationMeter } from '../hooks/mobile-dictation-meter'
 import { useNow } from '../hooks/use-now'
 import { useReducedMotionEnabled } from '../platform/use-reduced-motion'
-import { typography } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { colors, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileDictationGrapeDots } from './MobileDictationGrapeDots'
 
 type MeterProps = { readonly meter: MobileDictationMeter }
@@ -16,8 +16,7 @@ export const MobileDictationGrapes = memo(function MobileDictationGrapes({
   meter,
   dotSize
 }: MeterProps & { dotSize: number }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  useMobileColorScheme()
   const reduceMotion = useReducedMotionEnabled() === true
   const isClipping = useSyncExternalStore(meter.subscribe, () => meter.getSnapshot().isClipping)
   return (
@@ -49,13 +48,13 @@ export function useMobileDictationElapsed(meter: MobileDictationMeter): {
 }
 
 export function MobileDictationTimer({ elapsedSeconds }: { readonly elapsedSeconds: number }) {
-  const styles = useThemedStyles(stylesSheet)
+  useMobileColorScheme()
   const minutes = Math.floor(elapsedSeconds / 60)
   const seconds = String(elapsedSeconds % 60).padStart(2, '0')
   return <Text style={styles.timer}>{`${minutes}:${seconds}`}</Text>
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const styles = themedStyleSheet(() => ({
   grapes: {
     flexDirection: 'row',
     alignItems: 'center',

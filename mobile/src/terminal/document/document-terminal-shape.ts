@@ -1,3 +1,6 @@
+import type { IUnicodeHandling } from '@xterm/xterm'
+import type { XtermUnicodeServiceCore } from '../../../../src/shared/terminal-unicode-provider'
+
 /**
  * The shape of xterm, as the document uses it.
  *
@@ -11,7 +14,7 @@
 export type TerminalOscLinkService = { getLinkData?: (id: number) => { uri?: string } | undefined }
 
 /** The xterm internals the OSC 8 lookup walks. */
-export type TerminalDocumentCore = {
+export type TerminalDocumentCore = XtermUnicodeServiceCore & {
   _renderService?: { dimensions?: { css: { cell: { height: number; width: number } } } }
   _oscLinkService?: TerminalOscLinkService
   _inputHandler?: { _oscLinkService?: TerminalOscLinkService }
@@ -33,7 +36,11 @@ export type TerminalInitialOscLink = {
  * every reader here is a truthiness test rather than a comparison.
  */
 export type TerminalDocumentCell = {
+  getChars?: () => string
+  getWidth?: () => number
   isBgDefault: () => boolean
+  isBgRGB?: () => boolean
+  getBgColor?: () => number
   extended?: { urlId?: number }
   isInverse: () => number
   isUnderline?: () => number
@@ -68,6 +75,12 @@ export type TerminalDocumentTerminalOptions = {
   theme: TerminalDocumentTheme
   minimumContrastRatio: number
   fontSize: number
+  fontFamily?: string
+  fontWeight?: 300 | 400 | 500 | 600
+  fontWeightBold?: 500 | 600 | 700
+  lineHeight?: number
+  scrollback?: number
+  wordSeparator?: string
 }
 
 export type TerminalDocumentTerminal = {
@@ -84,9 +97,15 @@ export type TerminalDocumentTerminal = {
   getSelection?: () => string
   select: (col: number, row: number, length: number) => void
   clearSelection: () => void
-  readonly unicode: { activeVersion: string }
+  readonly unicode: IUnicodeHandling
   attachCustomKeyEventHandler: (handler: () => boolean) => void
   onData: (listener: (data: string) => void) => TerminalDocumentDisposable
+  readonly parser?: {
+    registerOscHandler: (
+      ident: number,
+      callback: (data: string) => boolean
+    ) => { dispose: () => void }
+  }
   readonly textarea?: {
     readOnly: boolean
     tabIndex: number

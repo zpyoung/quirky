@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ListChecks } from 'lucide-react-native'
 import type { AgentJournalBrainstormStateItem } from '../../../../src/shared/agent-session-brainstorm/brainstorm-journal-items'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { BrainstormButton } from './MobileBrainstormControls'
 import { MobileBrainstormDecisionsDrawer } from './MobileBrainstormDecisionsDrawer'
 import type { MobileBrainstormActions } from './mobile-brainstorm-operations'
@@ -27,6 +29,7 @@ type Props = {
  * button with its count, and the one banner the brainstorm needs the owner to act on.
  */
 export function MobileBrainstormHeader({ state, actions }: Props): React.JSX.Element {
+  useMobileColorScheme()
   const [decisionsOpen, setDecisionsOpen] = useState(false)
   const { busy, error, run } = useMobileBrainstormSubmission()
   const disabled = busy || actions === null
@@ -106,7 +109,7 @@ export function MobileBrainstormHeader({ state, actions }: Props): React.JSX.Ele
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   root: {
     gap: spacing.xs,
     paddingHorizontal: spacing.md,
@@ -134,4 +137,4 @@ const styles = StyleSheet.create({
   status: { flex: 1, color: colors.textSecondary, fontSize: typography.metaSize },
   banner: { flex: 1, color: colors.statusAmber, fontSize: typography.metaSize },
   error: { color: colors.statusRed, fontSize: typography.metaSize }
-})
+}))

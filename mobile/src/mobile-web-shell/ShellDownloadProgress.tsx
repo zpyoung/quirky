@@ -1,5 +1,7 @@
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 import { colors } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useHostDisplay, type HostDisplaySource } from '../transport/use-host-display'
 import type { MobileWebShellSessionState } from './mobile-web-shell-session-contract'
 import { ShellWaitingFrame } from './ShellWaitingFrame'
@@ -19,6 +21,7 @@ export function ShellDownloadProgress({
   /** Null until the stored profile is read, which leaves the caption without a name. */
   host: HostDisplaySource | null
 }) {
+  useMobileColorScheme()
   const fraction = state.totalBytes > 0 ? Math.min(1, state.receivedBytes / state.totalBytes) : 0
   const hostTitle = useHostDisplay(host).title
   const source = host === null ? '' : `from ${hostTitle} · `
@@ -41,7 +44,7 @@ export function ShellDownloadProgress({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   track: {
     width: 180,
     height: 4,
@@ -53,4 +56,4 @@ const styles = StyleSheet.create({
     height: '100%',
     backgroundColor: colors.textSecondary
   }
-})
+}))

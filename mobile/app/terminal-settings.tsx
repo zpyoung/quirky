@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { View, Text, Pressable, Switch } from 'react-native'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { View, Text, Pressable } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, {
@@ -10,6 +10,7 @@ import Animated, {
 import { useRouter } from 'expo-router'
 import { ChevronLeft, ChevronRight, Smartphone, Type } from 'lucide-react-native'
 import { colors, spacing } from '../src/theme/mobile-theme'
+import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
 import { loadHosts } from '../src/transport/host-store'
 import type { HostProfile } from '../src/transport/types'
 import { useFocusedSettingsHostClients } from '../src/transport/settings-host-client-connections'
@@ -19,35 +20,42 @@ import { TerminalShortcutSettings } from '../src/components/TerminalShortcutSett
 import { setTerminalAutoRestoreFitMsForHost } from '../src/terminal/terminal-auto-restore-fit-state'
 import { terminalSettingsScreenStyles as styles } from '../src/terminal/terminal-settings-screen-styles'
 import { setTerminalSettingsScrollEnabled } from '../src/terminal/terminal-settings-scroll-lock'
+import { useTerminalTextScaleSetting } from '../src/terminal/use-terminal-text-scale-setting'
 import {
-  loadTerminalAutocompleteEnabled,
-  loadTerminalTextScale,
-  saveTerminalAutocompleteEnabled,
-  saveTerminalTextScale
-} from '../src/storage/preferences'
+  TERMINAL_FONT_FAMILIES,
+  type TerminalFontStyle
+} from '../src/terminal/terminal-display-options'
+import { useTerminalFontStyle } from '../src/terminal/use-terminal-font-style'
+import {
+  MIN_TERMINAL_FONT_POINTS,
+  MAX_TERMINAL_FONT_POINTS,
+  TERMINAL_BASE_FONT_POINTS
+} from '../src/terminal/terminal-text-scales'
 
 type RestoreValue = 'indefinite' | '60s' | '5m' | '30m'
 
-type TextSizeValue = 'smallest' | 'smaller' | 'default' | 'large' | 'larger' | 'largest'
-
-// scale = baseline zoom the terminal WebView applies on top of fit-to-width.
-// Keep in sync with TERMINAL_TEXT_SCALES; pinch-to-zoom snaps to these values.
-const TEXT_SIZE_OPTIONS: (PickerOption<TextSizeValue> & { scale: number })[] = [
-  { value: 'smallest', label: 'Smallest (50%)', scale: 0.5 },
-  { value: 'smaller', label: 'Smaller (75%)', scale: 0.75 },
-  { value: 'default', label: 'Default (100%)', scale: 1 },
-  { value: 'large', label: 'Large (125%)', scale: 1.25 },
-  { value: 'larger', label: 'Larger (150%)', scale: 1.5 },
-  { value: 'largest', label: 'Largest (200%)', scale: 2 }
+const TEXT_SIZE_OPTIONS: PickerOption[] = Array.from(
+  { length: MAX_TERMINAL_FONT_POINTS - MIN_TERMINAL_FONT_POINTS + 1 },
+  (_, index) => {
+    const points = index + MIN_TERMINAL_FONT_POINTS
+    return { value: String(points), label: `${points} pt` }
+  }
+)
+const FONT_FAMILY_OPTIONS = TERMINAL_FONT_FAMILIES.map((family) => ({
+  value: family,
+  label: family
+}))
+const LINE_SPACING_OPTIONS = [
+  { value: 'normal', label: 'Normal', lineHeight: 1 },
+  { value: 'relaxed', label: 'Relaxed', lineHeight: 1.15 },
+  { value: 'loose', label: 'Loose', lineHeight: 1.3 }
 ]
-
-function textSizeValueFromScale(scale: number): TextSizeValue {
-  return TEXT_SIZE_OPTIONS.find((o) => o.scale === scale)?.value ?? 'default'
-}
-
-function textSizeSummary(scale: number): string {
-  return (TEXT_SIZE_OPTIONS.find((o) => o.scale === scale) ?? TEXT_SIZE_OPTIONS[0]!).label
-}
+const FONT_WEIGHT_OPTIONS = [
+  { value: 'light', label: 'Light', weight: 300 },
+  { value: 'regular', label: 'Regular', weight: 400 },
+  { value: 'medium', label: 'Medium', weight: 500 },
+  { value: 'semibold', label: 'Semibold', weight: 600 }
+] as const
 
 const AUTO_RESTORE_FIT_OPTIONS: (PickerOption<RestoreValue> & { ms: number | null })[] = [
   { value: 'indefinite', label: 'Keep at phone size (default)', ms: null },
@@ -105,6 +113,7 @@ function HostFitRow({
   ms: number | null | undefined
   onPress: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <Pressable
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
@@ -122,6 +131,7 @@ function HostFitRow({
 }
 
 export default function TerminalSettingsScreen() {
+  useMobileColorScheme()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const [hosts, setHosts] = useState<HostProfile[]>([])
@@ -143,40 +153,19 @@ export default function TerminalSettingsScreen() {
   const [hostMs, setHostMs] = useState<Record<string, number | null | undefined>>({})
   const [pickerHostId, setPickerHostId] = useState<string | null>(null)
 
-  const [textScale, setTextScale] = useState(1)
-  const [textSizePickerOpen, setTextSizePickerOpen] = useState(false)
-  useEffect(() => {
-    void loadTerminalTextScale().then(setTextScale)
-  }, [])
-  const selectTextSize = useCallback((value: TextSizeValue) => {
-    const opt = TEXT_SIZE_OPTIONS.find((o) => o.value === value)
-    if (!opt) {
-      return
-    }
-    setTextScale(opt.scale)
-    void saveTerminalTextScale(opt.scale)
-  }, [])
-
-  const [autocompleteEnabled, setAutocompleteEnabled] = useState(false)
-  // Why: a fast toggle before the initial load resolves must win — otherwise the
-  // delayed read would clobber the user's choice with the stored (stale) value.
-  const userToggledAutocompleteRef = useRef(false)
-  useEffect(() => {
-    let stale = false
-    void loadTerminalAutocompleteEnabled().then((enabled) => {
-      if (!stale && !userToggledAutocompleteRef.current) {
-        setAutocompleteEnabled(enabled)
-      }
-    })
-    return () => {
-      stale = true
-    }
-  }, [])
-  const toggleAutocomplete = useCallback((next: boolean) => {
-    userToggledAutocompleteRef.current = true
-    setAutocompleteEnabled(next)
-    void saveTerminalAutocompleteEnabled(next)
-  }, [])
+  const [textScale, selectTextScale] = useTerminalTextScaleSetting()
+  const [fontPicker, setFontPicker] = useState<'size' | 'family' | 'spacing' | 'weight' | null>(
+    null
+  )
+  const [saveFontError, setSaveFontError] = useState(false)
+  const { style: font, save: saveFontStyle } = useTerminalFontStyle()
+  const points = Math.round(textScale * TERMINAL_BASE_FONT_POINTS)
+  const lineSpacing = LINE_SPACING_OPTIONS.find((option) => option.lineHeight === font.lineHeight)
+  const fontWeight = FONT_WEIGHT_OPTIONS.find((option) => option.weight === font.weight)
+  const selectFont = (next: TerminalFontStyle) => {
+    setSaveFontError(false)
+    void saveFontStyle(next).catch(() => setSaveFontError(true))
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -313,48 +302,58 @@ export default function TerminalSettingsScreen() {
           </View>
         )}
 
-        <Text style={[styles.groupHeading, styles.inputGroupGap]}>TEXT SIZE</Text>
+        <Text style={[styles.groupHeading, styles.inputGroupGap]}>FONT</Text>
         <Text style={styles.groupDescription}>
-          Scale the terminal text. Smaller sizes fit more columns with side margins; larger sizes
-          show fewer columns — drag sideways to pan. You can also pinch to zoom in the terminal
-          itself, which updates this setting. Per-device display only; doesn&apos;t change the
-          desktop terminal.
+          Changes apply to terminals on this device. Pinch in a terminal to change the size.
         </Text>
         <View style={[styles.section, styles.sectionTopGap]}>
+          <Text
+            style={[
+              styles.fontPreview,
+              {
+                ...(font.family === 'System' ? {} : { fontFamily: font.family }),
+                fontSize: points,
+                fontWeight: font.weight,
+                lineHeight: Math.ceil(points * 1.4 * font.lineHeight)
+              }
+            ]}
+          >
+            {'$ git status\nOn branch main'}
+          </Text>
           <Pressable
             style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-            onPress={() => setTextSizePickerOpen(true)}
+            onPress={() => setFontPicker('size')}
           >
             <Type size={16} color={colors.textSecondary} />
             <View style={styles.rowContent}>
               <Text style={styles.rowLabel}>Text size</Text>
-              <Text style={styles.rowSublabel}>{textSizeSummary(textScale)}</Text>
+              <Text style={styles.rowSublabel}>{points} pt</Text>
             </View>
             <ChevronRight size={16} color={colors.textMuted} />
           </Pressable>
+          {(
+            [
+              ['family', 'Font family', font.family],
+              ['spacing', 'Line spacing', lineSpacing?.label],
+              ['weight', 'Font weight', fontWeight?.label]
+            ] as const
+          ).map(([id, label, value]) => (
+            <Pressable
+              key={id}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              onPress={() => setFontPicker(id)}
+            >
+              <View style={styles.rowContent}>
+                <Text style={styles.rowLabel}>{label}</Text>
+                <Text style={styles.rowSublabel}>{value}</Text>
+              </View>
+              <ChevronRight size={16} color={colors.textMuted} />
+            </Pressable>
+          ))}
         </View>
-
-        <Text style={[styles.groupHeading, styles.inputGroupGap]}>KEYBOARD INPUT</Text>
-        <Text style={styles.groupDescription}>
-          Enable phone-style autocomplete, autocorrect, and spelling suggestions in the terminal
-          command bar. Off by default so the keyboard never rewrites commands, flags, or paths.
-          Direct keyboard input (when keys go straight to the terminal) always sends raw keystrokes,
-          so suggestions don&apos;t apply there.
-        </Text>
-        <View style={[styles.section, styles.sectionTopGap]}>
-          <View style={styles.row}>
-            <View style={styles.rowContent}>
-              <Text style={styles.rowLabel}>Autocomplete &amp; autocorrect</Text>
-              <Text style={styles.rowSublabel}>{autocompleteEnabled ? 'On' : 'Off'}</Text>
-            </View>
-            <Switch
-              value={autocompleteEnabled}
-              onValueChange={toggleAutocomplete}
-              trackColor={{ false: colors.bgRaised, true: colors.textSecondary }}
-              thumbColor={colors.textPrimary}
-            />
-          </View>
-        </View>
+        {saveFontError && (
+          <Text style={styles.groupDescription}>Could not save the terminal font.</Text>
+        )}
 
         <TerminalShortcutSettings
           scrollRef={scrollRef}
@@ -377,13 +376,47 @@ export default function TerminalSettingsScreen() {
         onClose={() => setPickerHostId(null)}
       />
 
-      <PickerModal<TextSizeValue>
-        visible={textSizePickerOpen}
+      <PickerModal
+        visible={fontPicker === 'size'}
         title="Terminal text size"
         options={TEXT_SIZE_OPTIONS}
-        selected={textSizeValueFromScale(textScale)}
-        onSelect={selectTextSize}
-        onClose={() => setTextSizePickerOpen(false)}
+        selected={String(points)}
+        onSelect={(size) => selectTextScale(Number(size) / TERMINAL_BASE_FONT_POINTS)}
+        onClose={() => setFontPicker(null)}
+      />
+      <PickerModal
+        visible={fontPicker === 'family'}
+        title="Terminal font family"
+        options={FONT_FAMILY_OPTIONS}
+        selected={font.family}
+        onSelect={(family) => selectFont({ ...font, family })}
+        onClose={() => setFontPicker(null)}
+      />
+      <PickerModal
+        visible={fontPicker === 'spacing'}
+        title="Terminal line spacing"
+        options={LINE_SPACING_OPTIONS}
+        selected={lineSpacing?.value ?? 'normal'}
+        onSelect={(value) => {
+          const option = LINE_SPACING_OPTIONS.find((candidate) => value === candidate.value)
+          if (option) {
+            selectFont({ ...font, lineHeight: option.lineHeight })
+          }
+        }}
+        onClose={() => setFontPicker(null)}
+      />
+      <PickerModal
+        visible={fontPicker === 'weight'}
+        title="Terminal font weight"
+        options={[...FONT_WEIGHT_OPTIONS]}
+        selected={fontWeight?.value ?? 'regular'}
+        onSelect={(value) => {
+          const option = FONT_WEIGHT_OPTIONS.find((candidate) => value === candidate.value)
+          if (option) {
+            selectFont({ ...font, weight: option.weight })
+          }
+        }}
+        onClose={() => setFontPicker(null)}
       />
     </GestureHandlerRootView>
   )

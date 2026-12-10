@@ -1,5 +1,7 @@
 import { optionalSettingsRead } from '../transport/settings-read-operations'
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
+import { readScreenSnapshot, saveScreenSnapshot } from '../cache/screen-snapshot'
+import { WORKSPACE_REPOS_KEY } from '../cache/workspace-snapshot'
 import { getRepoExecutionHostId, parseExecutionHostId } from '../../../src/shared/execution-host'
 import { setCachedRepos } from '../cache/repo-cache'
 import type { RpcAcceptedResult } from '../transport/rpc-accepted-result'
@@ -11,7 +13,7 @@ import {
 } from '../worktree/worktree-host-context-labels'
 import { buildSshHostHealthById } from '../worktree/worktree-host-health'
 import type { SectionRepo } from '../worktree/workspace-list-types'
-import type { HostRepoCatalogRow } from './host-screen-reply-schema'
+import { hostRepoCatalogSchema, type HostRepoCatalogRow } from './host-screen-reply-schema'
 import {
   hostPlatformRead,
   hostRepoCatalogRead,
@@ -79,6 +81,30 @@ export function useHostRepoMetadata(args: {
     setRepoHostIdByRepoId
   } = state
 
+  useEffect(() => {
+    if (!hostId) {
+      return
+    }
+    let stale = false
+    void readScreenSnapshot(hostId, WORKSPACE_REPOS_KEY).then((snapshot) => {
+      if (
+        stale ||
+        repoMetadataFetchedAtRef.current ||
+        clientRef.current?.getState() === 'auth-failed'
+      ) {
+        return
+      }
+      const restored = hostRepoCatalogSchema.safeParse(snapshot?.data)
+      if (restored.success) {
+        setDesktopRepos(restored.data.map(desktopSectionRepo))
+        setRepoHostIdByRepoId(buildRepoHostIdByRepoId(restored.data))
+      }
+    })
+    return () => {
+      stale = true
+    }
+  }, [hostId])
+
   const fetchRepoMetadata = useCallback(
     async (options: { force?: boolean; queueIfInFlight?: boolean } = {}) => {
       if (!client || connState !== 'connected' || !hostId) {
@@ -113,6 +139,7 @@ export function useHostRepoMetadata(args: {
           const catalog = repos.value
           repoMetadataFetchedAtRef.current = Date.now()
           setCachedRepos(requestHostId, catalog)
+          saveScreenSnapshot(requestHostId, WORKSPACE_REPOS_KEY, { repos: catalog })
           setDesktopRepos(catalog.map(desktopSectionRepo))
           setRepoHostIdByRepoId(buildRepoHostIdByRepoId(catalog))
           // Why: rows name their host when the list spans hosts or an SSH host may be unhealthy,

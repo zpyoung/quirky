@@ -19,9 +19,8 @@ enum MobileWebShellNavigationVerdict: Equatable {
 enum MobileWebShellNavigationPolicy {
   /// Longest URL the shell hands back to JS for a cancelled navigation.
   ///
-  /// The page's own bound is `BRIDGE_MAX_EXTERNAL_LINK_CHARS` (2048) and the filter that applies it
-  /// is `readBridgeExternalLinkUrl`, in TypeScript. This is not a second copy of that rule: it is a
-  /// cap on what crosses the native boundary at all, so an artifact cannot spend the bridge on a URL
+  /// TypeScript applies its own legacy URL limit and scheme filter. This caps what crosses
+  /// the native boundary at all, so an artifact cannot spend the bridge on a URL
   /// the opener will refuse anyway.
   static let maxCancelledNavigationUrlCharacters = 4096
 

@@ -1,11 +1,13 @@
 import type { ConnectionPresentationModel } from './use-mobile-tasks-connection-presentation'
+import { ScrollView } from 'react-native'
 import {
   View,
   Text,
   ActivityIndicator,
   colors,
   TaskProviderLogo,
-  Pressable
+  Pressable,
+  type MobileColorScheme
 } from './mobile-tasks-dependencies'
 import { styles } from './mobile-tasks-legacy-styles'
 import { renderMobileTasksGitHubProjectList } from './mobile-tasks-github-project-list'
@@ -13,7 +15,11 @@ import { renderMobileTasksLinearList } from './mobile-tasks-linear-list'
 import { renderMobileTasksProviderItemList } from './mobile-tasks-provider-item-list'
 import { JiraConnectPrompt } from '../components/JiraConnectPrompt'
 
-export function renderMobileTasksListSurface(model: ConnectionPresentationModel) {
+export function renderMobileTasksListSurface(
+  model: ConnectionPresentationModel,
+  colorScheme: MobileColorScheme,
+  onConnectJira?: () => void
+) {
   const {
     githubMode,
     linearConnected,
@@ -29,6 +35,24 @@ export function renderMobileTasksListSurface(model: ConnectionPresentationModel)
     tasksSupported,
     tasksUnsupported
   } = model
+  if (!tasksUnsupported && model.cachedTaskList) {
+    return (
+      <ScrollView>
+        <Text style={styles.centeredHint}>
+          Last saved {new Date(model.cachedTaskList.at).toLocaleString()}
+        </Text>
+        {model.cachedTaskList.rows.map((row) => (
+          <View key={row.key} style={styles.cachedTaskRow}>
+            <Text style={styles.cachedTaskTitle}>{row.title}</Text>
+            <Text style={styles.centeredHint}>
+              {row.subtitle}
+              {row.status ? ` · ${row.status}` : ''}
+            </Text>
+          </View>
+        ))}
+      </ScrollView>
+    )
+  }
   return !tasksSupported ? (
     tasksUnsupported ? (
       <View style={styles.centered}>
@@ -47,6 +71,7 @@ export function renderMobileTasksListSurface(model: ConnectionPresentationModel)
       credentialError={jiraConnection.credentialError}
       unavailableReason={jiraConnection.unavailableReason}
       disabled={!taskUiReady}
+      onConnect={onConnectJira}
       onCheckAgain={() => {
         void refreshJiraConnection().catch((err: unknown) => {
           setError(err instanceof Error ? err.message : 'Failed to read Jira status')
@@ -77,15 +102,18 @@ export function renderMobileTasksListSurface(model: ConnectionPresentationModel)
       </Pressable>
     </View>
   ) : provider === 'github' && githubMode === 'project' ? (
-    renderMobileTasksGitHubProjectList(model)
+    renderMobileTasksGitHubProjectList(model, colorScheme)
   ) : (
-    renderMobileTasksNonProjectLists(model)
+    renderMobileTasksNonProjectLists(model, colorScheme)
   )
 }
 
-export function renderMobileTasksNonProjectLists(model: ConnectionPresentationModel) {
+export function renderMobileTasksNonProjectLists(
+  model: ConnectionPresentationModel,
+  colorScheme: MobileColorScheme
+) {
   const { provider } = model
   return provider === 'linear'
-    ? renderMobileTasksLinearList(model)
-    : renderMobileTasksProviderItemList(model)
+    ? renderMobileTasksLinearList(model, colorScheme)
+    : renderMobileTasksProviderItemList(model, colorScheme)
 }

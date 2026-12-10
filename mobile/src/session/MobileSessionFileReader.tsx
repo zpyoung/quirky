@@ -22,6 +22,7 @@ import {
 } from './mobile-file-syntax'
 import { MobileHtmlPreview } from '../components/MobileHtmlPreview'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-session-styles'
 import type { DiffComment } from '../../../src/shared/diff-comment-types'
 import type {
@@ -59,6 +60,7 @@ function FileReaderDocument({
   language,
   diffCommentActions
 }: FileReaderProps) {
+  const colorScheme = useMobileColorScheme()
   const syntaxLanguage = useMemo(
     () => resolveMobileSyntaxLanguage(relativePath || title, language),
     [language, relativePath, title]
@@ -249,6 +251,7 @@ function FileReaderDocument({
         ) : null}
         <FlatList
           data={activeDiffSyntax ?? plainDiffLines}
+          extraData={colorScheme}
           style={styles.filePreviewScroll}
           contentContainerStyle={styles.filePreviewContent}
           keyExtractor={(line, index) =>

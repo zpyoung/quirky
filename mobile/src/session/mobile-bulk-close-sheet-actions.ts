@@ -5,6 +5,7 @@ import {
   selectBulkCloseTabs,
   type BulkTabCloseMode
 } from './mobile-tab-close-selection'
+import { closeTabsAfterConfirmation } from '../../../src/shared/bulk-tab-close-confirmation'
 
 /** Session-route state the bulk close orchestration reads and drives. */
 type BulkCloseSheetDeps = {
@@ -13,6 +14,7 @@ type BulkCloseSheetDeps = {
   activeSessionTabIdRef: { readonly current: string | null }
   switchSessionTab: (tab: MobileSessionTab) => void
   closeSessionTab: (tab: MobileSessionTab) => Promise<void>
+  confirmBulkClose: (mode: BulkTabCloseMode) => Promise<boolean>
 }
 
 /**
@@ -33,8 +35,8 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
       return !(doc?.status === 'ready' && doc.isDirty)
     })
 
-  const bulkClose = async (anchor: MobileSessionTab, mode: BulkTabCloseMode) => {
-    const targets = selectClosable(anchor.id, mode)
+  const bulkClose = async (anchor: MobileSessionTab, tabIds: readonly string[]) => {
+    const targets = deps.sessionTabsRef.current.filter((candidate) => tabIds.includes(candidate.id))
     const activeWasTargeted = targets.some(
       (candidate) => candidate.id === deps.activeSessionTabIdRef.current
     )
@@ -48,7 +50,7 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
     }
   }
 
-  return (anchorTabId: string | null | undefined, dismiss: () => void): ActionSheetAction[] => {
+  return (anchorTabId: string | null | undefined): ActionSheetAction[] => {
     const anchor =
       anchorTabId == null
         ? undefined
@@ -61,9 +63,14 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
     ).map(({ mode, label }) => ({
       label,
       destructive: true,
+      // Why: the confirm is its own drawer; wait for this sheet to unmount first.
+      closeBeforePress: true,
       onPress: () => {
-        dismiss()
-        void bulkClose(anchor, mode)
+        void closeTabsAfterConfirmation(
+          () => selectClosable(anchor.id, mode).map((candidate) => candidate.id),
+          () => deps.confirmBulkClose(mode),
+          (tabIds) => void bulkClose(anchor, tabIds)
+        )
       }
     }))
   }
@@ -88,6 +95,6 @@ export function createCloseWithBulkActions(
         }
       }
     },
-    ...bulkActions(target?.id, dismiss)
+    ...bulkActions(target?.id)
   ]
 }

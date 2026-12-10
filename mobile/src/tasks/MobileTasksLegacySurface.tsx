@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { MobileTasksJiraConnectDrawer } from './MobileTasksJiraConnectDrawer'
 import type { ConnectionPresentationModel } from './use-mobile-tasks-connection-presentation'
 import {
   SafeAreaView,
@@ -9,7 +11,8 @@ import {
   ActionSheetModal,
   BottomDrawerModalHost,
   GitBranch,
-  ConfirmModal
+  ConfirmModal,
+  useMobileColorScheme
 } from './mobile-tasks-dependencies'
 import { styles } from './mobile-tasks-legacy-styles'
 import {
@@ -80,6 +83,22 @@ import {
 import { renderMobileTasksItemDetailDrawer } from './mobile-tasks-item-detail-drawer'
 
 export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentationModel }) {
+  const colorScheme = useMobileColorScheme()
+  const [jiraSheet, setJiraSheet] = useState<{ client: NonNullable<typeof model.client> } | null>(
+    null
+  )
+  const { client, tasksSupportState } = model
+  const canConnectJira =
+    client !== null &&
+    tasksSupportState.kind === 'supported' &&
+    tasksSupportState.client === client &&
+    tasksSupportState.jiraConnect === true
+  if (
+    jiraSheet &&
+    (jiraSheet.client !== client || model.provider !== 'jira' || !model.taskUiReady)
+  ) {
+    setJiraSheet(null)
+  }
   const {
     error,
     githubMode,
@@ -179,11 +198,26 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
         </View>
       ) : null}
 
-      {renderMobileTasksListSurface(model)}
+      {renderMobileTasksListSurface(
+        model,
+        colorScheme,
+        client && canConnectJira ? () => setJiraSheet({ client }) : undefined
+      )}
 
       {/* Why: Tasks stacks sheets (an issue detail under Create Workspace or a confirm), and iOS
           refuses a native modal over a presented sibling, so they share one Modal, ordered by zIndex. */}
       <BottomDrawerModalHost>
+        {jiraSheet &&
+        jiraSheet.client === client &&
+        canConnectJira &&
+        taskUiReady &&
+        provider === 'jira' ? (
+          <MobileTasksJiraConnectDrawer
+            client={jiraSheet.client}
+            refreshConnection={() => model.refreshJiraConnection(true)}
+            onClose={() => setJiraSheet((current) => (current === jiraSheet ? null : current))}
+          />
+        ) : null}
         {renderMobileTasksProviderPicker(model)}
 
         {renderMobileTasksRepoPicker(model)}
