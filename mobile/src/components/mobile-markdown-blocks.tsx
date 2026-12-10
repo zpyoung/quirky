@@ -82,9 +82,13 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
             </NativeText>
           ) : (
             <View
-              style={styles.listMarker}
+              style={[styles.taskMarker, { height: styles.listText.lineHeight * ctx.textScale }]}
               accessible
               accessibilityRole="checkbox"
+              focusable={false}
+              role="checkbox"
+              aria-checked={item.checked}
+              aria-disabled
               accessibilityState={{ checked: item.checked, disabled: true }}
               accessibilityLabel={item.checked ? 'Completed task' : 'Incomplete task'}
             >
@@ -191,24 +195,28 @@ function renderBlock(
         </MarkdownText>
       )
     }
-    case 'heading':
+    case 'heading': {
+      const headingSize =
+        node.depth === 1
+          ? styles.headingTitle
+          : node.depth === 2
+            ? styles.headingLarge
+            : styles.heading
       return (
         <MarkdownText
           key={key}
           selectable
           style={[
             styles.heading,
-            node.depth <= 2 ? styles.headingLarge : null,
-            scaledMarkdownText(
-              node.depth <= 2 ? styles.headingLarge : styles.heading,
-              ctx.textScale
-            ),
+            headingSize,
+            scaledMarkdownText(headingSize, ctx.textScale),
             ctx.tone.text
           ]}
         >
           {renderInline(node.children, ctx)}
         </MarkdownText>
       )
+    }
     case 'blockquote': {
       const first = node.children[0]
       const leading = first?.type === 'paragraph' ? first.children[0] : null
