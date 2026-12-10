@@ -72,7 +72,7 @@ export type AsyncProfileStateAuthority = Omit<
   | 'close'
 > & {
   readonly asynchronous: true
-  assertWritable(): void
+  assertWritable(): void | Promise<void>
   abort(): Promise<void>
   assertCurrentRevision(): Promise<void>
   writeSerializedDomains(replacements: readonly ProfileStateDomainReplacement[]): Promise<void>

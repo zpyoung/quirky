@@ -73,9 +73,8 @@ export async function resolveClaudeAcquisitionError(input: {
   return acquisitionError
 }
 
-export function settleClaudeExitedSession(session: ClaudeSession): void {
-  // The child is gone, so no replay can start these turns. Nothing else ends a
-  // waiter's life now that no deadline does.
+export function releaseClaudeLocalSession(session: ClaudeSession): void {
+  // A detached reader can no longer settle its local waiters.
   retireClaudeDispatchWaiters(session)
   settleClaudeTurnEndWaiters(session)
   for (const prompt of session.prompts.clear()) {

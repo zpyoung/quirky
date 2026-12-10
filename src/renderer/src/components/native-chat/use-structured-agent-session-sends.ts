@@ -108,8 +108,9 @@ export function useStructuredAgentSessionSends(args: {
       if (!text.trim() && attachments.length === 0) {
         return false
       }
-      const delivery = structuredAgentSessionQueueRequest(queue)
-      const options = sendOptions?.()
+      const delivery =
+        request?.steer && !stopping ? undefined : structuredAgentSessionQueueRequest(queue)
+      const options = request?.queuedAgent ? request.options : sendOptions?.()
       const sent = sendStructuredAgentSessionMessage({
         sessionId,
         target,
@@ -120,6 +121,7 @@ export function useStructuredAgentSessionSends(args: {
           ? { usageLimitContinuationOfTurnItemId: request.usageLimitContinuationOfTurnItemId }
           : {}),
         ...(delivery ? { delivery } : {}),
+        ...(request?.queuedAgent ? { queuedAgent: request.queuedAgent } : {}),
         ...(options ? { options } : {}),
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})

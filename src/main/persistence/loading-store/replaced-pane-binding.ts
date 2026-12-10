@@ -1,6 +1,24 @@
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import type { RetiredTerminalSurface } from '../../runtime/mobile-session-terminal-retirement'
 
+export function replacedPaneBindingState(
+  session: WorkspaceSessionState,
+  binding: { worktreeId: string; tabId: string; leafId: string; ptyId: string }
+): 'current' | 'unbound' | 'taken' {
+  const savedPtyId =
+    session.terminalLayoutsByTabId?.[binding.tabId]?.ptyIdsByLeafId?.[binding.leafId]
+  if (!savedPtyId) {
+    return 'unbound'
+  }
+  if (
+    savedPtyId !== binding.ptyId ||
+    !session.tabsByWorktree?.[binding.worktreeId]?.some((tab) => tab.id === binding.tabId)
+  ) {
+    return 'taken'
+  }
+  return 'current'
+}
+
 /** The caller fences the old owner; a restart keeps the pane and removes only its process binding. */
 export function clearReplacedPaneBinding(
   session: WorkspaceSessionState,

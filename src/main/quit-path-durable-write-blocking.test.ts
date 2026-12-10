@@ -139,7 +139,7 @@ function stallFilesystem(): void {
   fsCalls.holdAsync = gate.promise
 }
 
-function stallCommit(dir: string) {
+function stallCommit(dir: string, kind: 'complete' | 'domains' = 'complete') {
   const profile = profiles.get(dir)
   if (!profile) {
     throw new Error('Missing test profile')
@@ -147,14 +147,13 @@ function stallCommit(dir: string) {
   const started = Promise.withResolvers<void>()
   const finish = Promise.withResolvers<void>()
   releases.push(finish.resolve)
-  const original = profile.authority.writeCompleteSerializedDomains.bind(profile.authority)
-  vi.spyOn(profile.authority, 'writeCompleteSerializedDomains').mockImplementationOnce(
-    async (rows) => {
-      started.resolve()
-      await finish.promise
-      await original(rows)
-    }
-  )
+  const method = kind === 'complete' ? 'writeCompleteSerializedDomains' : 'writeSerializedDomains'
+  const original = profile.authority[method].bind(profile.authority)
+  vi.spyOn(profile.authority, method).mockImplementationOnce(async (rows) => {
+    started.resolve()
+    await finish.promise
+    await original(rows)
+  })
   return { started: started.promise, release: finish.resolve }
 }
 
@@ -402,7 +401,7 @@ describe('quit-path durable writes never park the main thread', () => {
   it('store.flushAsync() drains an in-flight debounced write before writing', async () => {
     const dir = makeDir()
     const store = await createStore(dir)
-    const gate = stallCommit(dir)
+    const gate = stallCommit(dir, 'domains')
     vi.useFakeTimers()
     store.updateUI({ sidebarWidth: 100 })
     await vi.advanceTimersByTimeAsync(1_000)

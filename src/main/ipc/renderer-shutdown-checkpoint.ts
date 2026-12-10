@@ -13,6 +13,7 @@ import { isFrozenQuirkydSourceSessionPartition } from '../ssh/quirkyd-retained-s
 import { windowViewSaveForMain, type ReconnectFactsFor } from '../persistence/window-save-view'
 import { reportWindowSaveDrift } from '../persistence/window-save-divergence'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
+import { formatShutdownCheckpointFailureReason } from '../../shared/renderer-shutdown-events'
 
 type StageBeforeUnloadSyncArgs = {
   sessions: { state: WorkspaceSessionState; hostId?: ExecutionHostId }[]
@@ -109,7 +110,6 @@ export function registerRendererShutdownCheckpointHandler(
   let pendingCheckpoint: Promise<ShutdownCheckpointResult> = Promise.resolve({ ok: true })
 
   ipcMain.on('app:stage-before-unload-sync', (event, args: StageBeforeUnloadSyncArgs) => {
-    let ok = true
     try {
       for (const { state, hostId } of args.sessions) {
         if (!isFrozenQuirkydSourceSessionPartition(store, hostId)) {
@@ -124,10 +124,12 @@ export function registerRendererShutdownCheckpointHandler(
       store.updateUI(args.ui)
     } catch (error) {
       console.error('[app] Failed to stage renderer state before unload:', error)
-      ok = false
+      pendingCheckpoint = Promise.resolve({ ok: false })
+      event.returnValue = { ok: false, error: formatShutdownCheckpointFailureReason(error) }
+      return
     }
-    pendingCheckpoint = ok ? flushStagedStateWithDeadline(store) : Promise.resolve({ ok: false })
-    event.returnValue = { ok }
+    pendingCheckpoint = flushStagedStateWithDeadline(store)
+    event.returnValue = { ok: true }
   })
 
   ipcMain.handle(
