@@ -252,9 +252,6 @@
     }
   },
   "browser": {
-    "toolbar": {
-      "profile": "Profile"
-    },
     "cookieImport": {
       "notice": {
         "importedCount_one": "Imported {{countLabel}} cookie",
@@ -351,6 +348,20 @@
     "loadStall": {
       "waitingForHost": "Waiting for {{host}}…"
     },
+    "deviceMove": {
+      "toDesktop": "Open on this computer",
+      "toServer": "Open on {{host}}",
+      "tooltip": "Opens this address on the other device. You may need to sign in again.",
+      "failed": "Could not open the page on the other device.",
+      "keptSource": "Opened the page there and kept the original tab."
+    },
+    "openFailure": {
+      "notWebLink": "Not a web link.",
+      "computerNotFound": "Workspace’s computer wasn’t found.",
+      "blocked": "Link open was blocked.",
+      "stageCode": "Error · {{stage}} · {{code}}",
+      "groupRefused": "Couldn't open the link in this group"
+    },
     "clientHosted": {
       "preparationFailed": "Couldn't start the remote browser on this desktop. Check the paired connection and try again.",
       "runsOnServerTitle": "This tab runs on your server",
@@ -416,7 +427,35 @@
       "streamedDetail": "The page runs on the remote host and streams to this device."
     },
     "remote": {
-      "findUnavailable": "Find in page is not available while this page streams from the remote host."
+      "findUnavailable": "Find in page is not available while this page streams from the remote host.",
+      "frameClipboardUnavailable": "This frame does not allow clipboard access from the page menu.",
+      "imageChangedDuringCopy": "The image changed while it was being copied.",
+      "pageInput": "Remote page input",
+      "stopLoading": "Stop loading",
+      "selectionTooLargeToCopy": "The selection is too large to copy from a page streamed from the remote host."
+    },
+    "serverPage": {
+      "download": {
+        "started": "Downloading to {{path}} on {{host}}",
+        "saveHere": "Save to this computer",
+        "copying": "Downloading {{filename}} to this computer…",
+        "cancelCopy": "Cancel",
+        "copied": "Saved to {{path}}",
+        "showInFinder": "Show in Finder",
+        "copyFailed": "Couldn’t save {{filename}} to this computer."
+      },
+      "print": {
+        "failed": "Couldn’t save the page as a PDF",
+        "saved": "Saved PDF to {{path}}",
+        "open": "Open PDF",
+        "openFailed": "Couldn’t open the saved PDF"
+      }
+    },
+    "viewerFiles": {
+      "tooMany": "Select up to {{count}} files.",
+      "tooLarge": "Select files totaling {{size}} MB or less.",
+      "uploading": "Uploading files…",
+      "failed": "Could not send the files to the page."
     },
     "userAgentMigration": {
       "degradedDescription": "An old browser identity choice could not be inspected. Choose Cleaned or Native in Browser settings; changes take effect after a restart.",
@@ -469,6 +508,39 @@
       "title": "History",
       "today": "Today",
       "yesterday": "Yesterday"
+    },
+    "annotatePalette": {
+      "capturing": "Capturing page…",
+      "close": "Close annotation tools",
+      "discarded": "Drawing discarded",
+      "label": "Browser annotation tools",
+      "move": "Move annotation tools",
+      "moveHint": "Drag or use the arrow keys to move; double-click to reset",
+      "notes": "Notes ({{count}})",
+      "pickHint": "Shift-click to select more. Hold Option to see through the palette.",
+      "toggle": "Toggle annotation tools",
+      "undo": "Undo"
+    },
+    "annotateSelection": {
+      "clear": "Clear selection",
+      "copy": "Copy selected elements",
+      "copyFailed": "Could not copy selection",
+      "cut": "Cut selected elements",
+      "cutDone": "Cut selection",
+      "label": "Selected elements",
+      "remove": "Remove element {{index}}"
+    },
+    "toolbar": {
+      "annotate": "Annotate",
+      "grab": "Grab",
+      "draw": "Draw",
+      "annotateOptions": "More annotate tools",
+      "copyAllNotes": "Copy all notes",
+      "clearNotes": "Clear notes",
+      "resetZoom": "Reset zoom",
+      "resetViewport": "Reset viewport size",
+      "findOnPage": "Find on page",
+      "profile": "Profile"
     },
     "managedProfile": {
       "createFailed": "Couldn't create this workspace's browser profile. Close this tab and open a new one to try again."
@@ -790,7 +862,7 @@
         "profile": "Browser profile",
         "empty": "No sites have been allowed or blocked yet.",
         "title": "Site permissions",
-        "description": "Sites ask before using your camera, microphone, location and more. Change what you allowed or blocked for each site.",
+        "description": "Sites ask before using your camera, microphone, location, opening other apps and more. Change what you allowed or blocked for each site.",
         "search": {
           "permissions": "permissions",
           "camera": "camera",
@@ -798,7 +870,8 @@
           "location": "location",
           "notifications": "notifications",
           "clipboard": "clipboard",
-          "localNetwork": "local network"
+          "localNetwork": "local network",
+          "apps": "apps"
         }
       },
       "profileScope": {
@@ -1925,6 +1998,7 @@
       "useIpcEvents": {
         "0e3cf53060": "Browser tab {{value0}} not found",
         "2f6637fe6c": "Browser tab {{value0}} is pinned",
+        "unsent_notes_close_canceled": "Browser tab {{value0}} has unsent notes, and the user kept it open",
         "a8d2bf8e9e": "No active browser tab to close",
         "f000b2ff76": "No active worktree",
         "56d3ec4203": "Failed to create untitled markdown file.",
@@ -2023,9 +2097,11 @@
         "unreadableSkillSource": "A skill folder did not respond, so this status may be incomplete."
       },
       "useMacosTccPromptNotice": {
-        "title": "Seeing “Quirky would like to access…” prompts?",
-        "description": "Permission messages from macOS may appear when an agent or terminal tool running in Quirky attempts to access protected files. Grant Full Disk Access in Settings to reduce these prompts.",
-        "openSettings": "Open Settings",
+        "titleOne": "macOS just interrupted an agent",
+        "titleMany": "macOS interrupted your agents {{count}}×",
+        "subtitle": "Full Disk Access stops these file prompts.",
+        "enable": "Turn on Full Disk Access",
+        "close": "Close",
         "dismiss": "Don't show again"
       },
       "useMacTccAttributionSeveredNotice": {
@@ -4295,7 +4371,9 @@
             "0d1963f4a6": "This tab is pinned. Are you sure you want to close it?",
             "dont_ask_again": "Don't ask again for pinned tabs",
             "0b38ee2f86": "Cancel",
-            "c337c9d75c": "Close"
+            "c337c9d75c": "Close",
+            "unsent_notes_title": "Discard unsent notes?",
+            "unsent_notes_description": "This tab has notes you haven't sent. Closing it discards them."
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Authentication failed for {{value0}}. Connect again to continue this terminal session.",
@@ -8011,6 +8089,7 @@
           "7801ac08ec": "Computer Use permissions are only required on macOS",
           "740766c291": "Computer Use setup is already complete",
           "697005758f": "Opened macOS Privacy & Security",
+          "794807aa21": "Queued macOS Privacy & Security; a newer request or a reset may replace it",
           "2168fa5ab0": "Could not load Computer Use permissions",
           "0c9a33f468": "Capture app windows so agents can inspect visual state.",
           "07bbe4c4cb": "Screenshots",
@@ -15294,6 +15373,8 @@
         },
         "MobilePage": {
           "e17393c6a3": "Phone preview",
+          "deviceLoadFailed": "Could not load paired devices.",
+          "loadingDevices": "Loading paired devices…",
           "baea63c445": "Failed to copy link",
           "fad833de8d": "Install link copied",
           "6a66e38943": "Failed to copy pairing code",
@@ -17147,8 +17228,6 @@
             "27d863542c": "Browser annotations",
             "e48569ac6d": "This site could not be reached.",
             "bbe8f15e83": "This pane is rendered from the active runtime server.",
-            "8b7e6d1f5a": "Browser annotations are only available in local browser tabs.",
-            "deb5293610": "Browser annotations unavailable in remote runtime",
             "90d021f2ad": "Add",
             "0cb3bd6221": "Annotation intent",
             "532bac48c5": "Describe what the agent should change here...",
@@ -17288,7 +17367,8 @@
                     "annotations": {
                       "0c7b9b2b7a": "Copied",
                       "c937229f19": "Screenshotted",
-                      "1f5cb19034": "Annotation added"
+                      "1f5cb19034": "Annotation added",
+                      "limitReached": "Limit of {{limit}} annotations reached. Send, delete or clear some to add more."
                     }
                   }
                 }
@@ -17303,7 +17383,10 @@
                     "024467ceac": "Cancel",
                     "449d2c2629": "Annotation intent",
                     "38d320108c": "Collapse annotations",
-                    "9f209891a7": "Expand annotations"
+                    "9f209891a7": "Expand annotations",
+                    "includePageDetails": "Include page details",
+                    "copyFeedback": "Copy feedback",
+                    "copyFeedbackWithPageDetails": "Copy feedback with page details"
                   }
                 }
               }
@@ -17507,6 +17590,7 @@
           "b264564427": "and its run history. Workspaces created by previous runs are not deleted.",
           "080dcb5fbb": "Delete Automation",
           "19a6e30eae": "Refresh automations",
+          "loadFailed": "Could not load automations.",
           "8d1afa8269": "Add automation",
           "77c2778945": "Automations",
           "0329f9bef1": "Close · Esc",
@@ -17823,6 +17907,9 @@
           "move": "Saving creates this automation on {host} and deletes the original and its run history."
         },
         "AutomationListToolbar": {
+          "failing": "Failing",
+          "projectCountOne": "across 1 project",
+          "projectCountMany": "across {{count}} projects",
           "runs": "Runs"
         },
         "AutomationRunsDashboard": {
@@ -18393,6 +18480,53 @@
         "streamCapabilityUnsupported": "The selected runtime does not support remote browser streaming."
       },
       "artifacts": {
+        "title": "Artifacts",
+        "refresh": "Refresh",
+        "search": "Search artifacts",
+        "name": "Name",
+        "type": "Type",
+        "size": "Size",
+        "updated": "Updated",
+        "expires": "Expires",
+        "expired": "Expired",
+        "filter": {
+          "title": "Filter",
+          "anyTime": "Any time",
+          "today": "Today",
+          "pastWeek": "Past 7 days",
+          "pastMonth": "Past 30 days",
+          "anyExpiry": "Any expiry",
+          "withinWeek": "Within 7 days",
+          "noExpiry": "No expiry",
+          "clear": "Clear filters",
+          "remove": "Remove {{label}} filter: {{value}}"
+        },
+        "selectAll": "Select all matching artifacts",
+        "selectNamed": "Select {{name}}",
+        "selected": "{{count}} selected",
+        "clearSelection": "Clear",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "confirmTitle": "Delete selected artifacts?",
+        "confirmOne": "“{{name}}” will be moved to Trash. A bundled artifact includes its supporting files.",
+        "confirmMany": "{{count}} artifacts will be moved to Trash. Bundled artifacts include their supporting files.",
+        "deletedOne": "Moved 1 artifact to Trash.",
+        "deletedMany": "Moved {{count}} artifacts to Trash.",
+        "trashChanged": "Could not delete “{{name}}” because it changed or is missing. Refresh to try again.",
+        "trashStopped": "Could not move “{{name}}” to Trash. Deletion stopped.",
+        "trashFailed": "Could not delete the selected artifacts.",
+        "revealNamed": "Show {{name}} in Finder",
+        "revealFailed": "Could not show the artifact in Finder. Refresh to check whether it changed.",
+        "openFolder": "Open artifacts folder",
+        "openFolderFailed": "Could not open the artifacts folder.",
+        "permissionDenied": "Could not read the artifacts folder (permission denied).",
+        "loadFailed": "Could not read the artifacts folder.",
+        "retry": "Retry",
+        "loading": "Loading artifacts",
+        "empty": "No artifacts",
+        "emptyDescription": "Reports and pages agents publish locally show up here.",
+        "noMatches": "No matching artifacts",
+        "resetSearch": "Clear search and filters",
         "ArtifactsPage": {
           "openArtifact": "Open artifact"
         },
@@ -18403,7 +18537,7 @@
       "BrowserCookieImportMachineNotice": {
         "clientLabel": "Browsers on this device",
         "remoteLabel": "Browsers on {{value0}}",
-        "clientNoteLocalStorage": "Imports read this device’s browsers. Cookies are stored locally.",
+        "clientNoteLocalStorage": "Imports read this device’s browsers and store cookies locally. Agents on the paired server can use your sign-ins, but cookie commands are unavailable to them.",
         "remoteNoteRemoteStorage": "Imports read browsers on {{value0}}. Cookies are stored on that machine, and a permission prompt may appear on its screen."
       },
       "native": {
@@ -18436,7 +18570,11 @@
           "confirm": "Open {{app}}",
           "confirmLink": "Open link",
           "cancel": "Cancel",
-          "launchFailed": "Couldn't open an app for this {{scheme}} link. It may not be installed."
+          "launchFailed": "Couldn't open an app for this {{scheme}} link. It may not be installed.",
+          "localFileDescription": "A local file wants to open another application.",
+          "tabSiteDescription": "A page on {{site}} wants to open another application.",
+          "alwaysAllowLocalFiles": "Always allow local files to open {{scheme}} links",
+          "alwaysAllow": "Always allow {{site}} to open {{scheme}} links"
         },
         "httpAuth": {
           "title": "Sign in",
@@ -18448,6 +18586,13 @@
           "confirm": "Sign in",
           "cancel": "Cancel"
         },
+        "javaScriptDialog": {
+          "title": "{{origin}} says",
+          "anonymousTitle": "This page says",
+          "confirm": "OK",
+          "cancel": "Cancel",
+          "answer": "Answer"
+        },
         "sitePermission": {
           "label": {
             "camera": "Camera",
@@ -18458,7 +18603,8 @@
             "midi": "MIDI devices",
             "windowManagement": "Window management",
             "idleDetection": "Device use",
-            "localNetwork": "Local network"
+            "localNetwork": "Local network",
+            "externalApp": "Open {{scheme}} links"
           },
           "ask": {
             "camera": "Use your camera",
@@ -19224,6 +19370,8 @@
         "runFileChangeMany": "Edited {{value0}} files",
         "runWebSearchOne": "Searched the web 1 time",
         "runWebSearchMany": "Searched the web {{value0}} times",
+        "runBrowserOne": "Used the browser",
+        "runBrowserMany": "Used the browser {{value0}} times",
         "runIntegrationOne": "Used 1 integration",
         "runIntegrationMany": "Used {{value0}} integrations",
         "runAgentOne": "Ran 1 agent",
@@ -19246,6 +19394,8 @@
         "runLiveFileChangeMany": "Editing {{value0}} files",
         "runLiveWebSearchOne": "Searching the web 1 time",
         "runLiveWebSearchMany": "Searching the web {{value0}} times",
+        "runLiveBrowserOne": "Using the browser",
+        "runLiveBrowserMany": "Using the browser {{value0}} times",
         "runLiveIntegrationOne": "Using 1 integration",
         "runLiveIntegrationMany": "Using {{value0}} integrations",
         "runLiveAgentOne": "Running 1 agent",
@@ -19253,7 +19403,9 @@
         "runLivePlanOne": "Updating the plan",
         "runLivePlanMany": "Updating the plan {{value0}} times",
         "runLiveToolOne": "Using 1 tool",
-        "runLiveToolMany": "Using {{value0}} tools"
+        "runLiveToolMany": "Using {{value0}} tools",
+        "showBrowserPage": "Show",
+        "showBrowserPageLabel": "Show {{value0}}"
       },
       "providerFrame": {
         "byteLength": "{{value0}} bytes"
@@ -23151,6 +23303,23 @@
       "loading": "Start work",
       "loadingBody": "Loading the issue…"
     }
+  },
+  "browserTab": {
+    "agentDriving": "An agent is using this page",
+    "pendingPrompt": "Page is waiting for a response",
+    "controlledByHost": "Controlled by {{host}}"
+  },
+  "remoteHostBrowserControl": {
+    "loadFailed": "Couldn’t load stopped SSH hosts.",
+    "reenable": "Re-enable browser control",
+    "saveFailed": "Couldn’t save the browser control change for {{host}}.",
+    "scope": "This SSH host can use desktop browser tabs in its own workspaces.",
+    "settings": "Browser settings",
+    "started": "{{host}} started controlling a browser tab",
+    "stop": "Stop controlling",
+    "stopped": "Stopped browser control for {{host}}",
+    "stoppedDescription": "Re-enable browser control in Browser settings.",
+    "stoppedHosts": "SSH hosts with browser control stopped"
   },
   "resourceManager": {
     "pty": {

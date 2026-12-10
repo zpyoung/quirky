@@ -2,30 +2,39 @@ import { z } from 'zod'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../runtime/browser/browser-commands'
 import { BrowserError } from '../browser/browser-error'
+import { assertUploadFilesExist } from '../browser/browser-upload-files'
 import {
   ExternalChromiumBrowserSession,
+  agentBrowserEvalCommand,
   type ExternalChromiumLaunch
 } from './external-chromium-browser-session'
 import { normalizeBrowserNavigationUrl } from '../../shared/browser-url'
 import {
   externalChromiumCommandArguments,
+  externalChromiumWaitCommand,
   normalizeExternalChromiumCommandResult
 } from './external-chromium-command-arguments'
-import {
-  externalChromiumSnapshotResult,
-  type ExternalChromiumPageRecord as PageRecord
-} from './external-chromium-tab-projection'
+import type { ExternalChromiumPageRecord as PageRecord } from './external-chromium-tab-projection'
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
-const AgentBrowserSnapshot = z.object({
-  refs: z
-    .record(z.string(), z.object({ name: z.string().optional(), role: z.string().optional() }))
-    .optional(),
-  snapshot: z.string().optional()
-})
+import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
+import { deleteBrowserCookiesByName } from '../browser/browser-cookie-delete-by-name'
+import { captureExternalChromiumSnapshot } from './external-chromium-snapshot-fallback'
+import { updatePointerFromPassthroughExec } from './external-chromium-mouse-input'
+import { createCdpPointerState } from '../browser/cdp-pointer-input'
+import { runExternalChromiumPageInput } from './external-chromium-page-input'
+import { resolvePassthroughFrameScopeEffect } from '../browser/agent-browser-passthrough-frame-scope'
+import { maskExternalChromiumExecSnapshotResult } from './external-chromium-password-mask'
+import { ExpectedPageUrlGuard } from '../browser/browser-expected-page-url'
+
+const AgentBrowserCurrentUrl = z.object({ url: z.string() })
+const ELEMENT_PARAMS = ['element', 'selector', 'from', 'to'] as const
 
 export class ExternalChromiumBrowserProcess {
   private readonly session: ExternalChromiumBrowserSession
   private readonly tabs: ExternalChromiumTabRegistry
+  private readonly pointer = createCdpPointerState()
+  private childFrameScopedPage: string | null = null
+  private snapshotNeedsFullTree = false
   private queue: Promise<void> = Promise.resolve()
   private available = false
 
@@ -101,6 +110,10 @@ export class ExternalChromiumBrowserProcess {
     if (method === 'browserTabClose') {
       return this.tabs.closeTab(host, params)
     }
+    if (method === 'browserTabSetProfile' && params.profileId === 'default') {
+      const tab = await this.tabs.describeTab(host, params)
+      return { browserPageId: tab.browserPageId, profileId: 'default', profileLabel: 'Default' }
+    }
     if (
       method.startsWith('browserProfile') ||
       method === 'browserTabSetProfile' ||
@@ -134,9 +147,75 @@ export class ExternalChromiumBrowserProcess {
     }
 
     const page = await this.tabs.resolveTargetPage(host, params)
-    await this.session.selectPage(page.agentPageId)
+    if (await this.session.selectPage(page.agentPageId)) {
+      this.childFrameScopedPage = null
+    }
+    if (
+      method !== 'browserExec' &&
+      ELEMENT_PARAMS.some((key) => {
+        const value = params[key]
+        return typeof value === 'string' && value.startsWith('-')
+      })
+    ) {
+      throw new BrowserError('invalid_argument', 'Element selector cannot start with "-".')
+    }
+    if (typeof params.expectUrl !== 'string') {
+      return this.runOnPage(this.session, page, method, params)
+    }
+    const guard = new ExpectedPageUrlGuard(params.expectUrl, page.publicPageId)
+    const verify = async (): Promise<void> => {
+      const { url } = AgentBrowserCurrentUrl.parse(
+        method === 'browserDialogAccept' || method === 'browserDialogDismiss'
+          ? await this.tabs.describePage(page)
+          : await this.session.run(['get', 'url'])
+      )
+      guard.verifyStep([url])
+    }
+    return guard.withReceipt(
+      await this.runOnPage(
+        {
+          run: async (...args) => {
+            await verify()
+            return this.session.run(...args)
+          },
+          runSteps: async (...args) => {
+            await verify()
+            return this.session.runSteps(...args)
+          }
+        },
+        page,
+        method,
+        params,
+        verify
+      )
+    )
+  }
+
+  private async runOnPage(
+    session: Pick<ExternalChromiumBrowserSession, 'run' | 'runSteps'>,
+    page: PageRecord,
+    method: string,
+    params: Record<string, unknown>,
+    verifyExpectedUrl?: () => Promise<void>
+  ): Promise<unknown> {
     if (method === 'browserSnapshot') {
-      return this.snapshot(page)
+      try {
+        const result = await captureExternalChromiumSnapshot({
+          session: this.session,
+          page,
+          params,
+          forceFullTree: this.snapshotNeedsFullTree,
+          describePageFromTabs: (tabs) => this.tabs.describePageFromTabs(page, tabs),
+          skipDomFallback: this.childFrameScopedPage === page.agentPageId
+        })
+        if (params.delta || params.full) {
+          this.snapshotNeedsFullTree = false
+        }
+        return result
+      } catch (error) {
+        this.snapshotNeedsFullTree = true
+        throw error
+      }
     }
     if (method === 'browserScreenshot') {
       return this.session.screenshot(params, false)
@@ -155,22 +234,58 @@ export class ExternalChromiumBrowserProcess {
           `Unsupported browser URL: ${String(params.url ?? '')}`
         )
       }
-      return this.session.run(['open', url])
+      const result = await session.run(['open', url])
+      this.childFrameScopedPage = null
+      return result
     }
     if (method === 'browserEval') {
-      return this.session.run(['eval', String(params.expression ?? '')])
+      return session.run(agentBrowserEvalCommand(String(params.expression ?? '')))
+    }
+    if (method === 'browserWait') {
+      const { args, processTimeoutMs } = externalChromiumWaitCommand(params)
+      await this.session.run(args, { timeoutMs: processTimeoutMs })
+      return { waited: true }
     }
     if (method === 'browserSelectAll') {
-      await this.session.run(['focus', String(params.element ?? '')])
-      await this.session.run(['press', 'Control+a'])
+      await session.run(['focus', String(params.element ?? '')])
+      await session.run(['press', 'Meta+a'])
       return { selected: String(params.element ?? '') }
     }
+    if (method === 'browserCookieDelete') {
+      return withExternalChromiumPageCdp(session, this.session, page.agentPageId, (send, tab) =>
+        deleteBrowserCookiesByName(send, String(params.name ?? ''), {
+          domain: typeof params.domain === 'string' ? params.domain : undefined,
+          url: typeof params.url === 'string' ? params.url : undefined,
+          pageUrl: tab.url
+        })
+      )
+    }
+    if (method === 'browserReload' && params.ignoreCache === true) {
+      throw new BrowserError(
+        'browser_command_unavailable',
+        'This browser provider cannot reload without the cache.'
+      )
+    }
     if (method === 'browserBack' || method === 'browserForward' || method === 'browserReload') {
-      await this.session.run([method.slice('browser'.length).toLowerCase()])
+      await session.run([method.slice('browser'.length).toLowerCase()])
       const tab = await this.tabs.describePage(page)
       return { url: tab.url, title: tab.title }
     }
 
+    const input = await runExternalChromiumPageInput(session, method, params, {
+      withPageCdp: (run) =>
+        withExternalChromiumPageCdp(session, this.session, page.agentPageId, (send) => run(send)),
+      verifyExpectedUrl,
+      pointer: this.pointer,
+      childFrameScoped: this.childFrameScopedPage === page.agentPageId
+    })
+    if (input !== null) {
+      return input
+    }
+    if (method === 'browserUpload') {
+      const files: unknown[] = Array.isArray(params.files) ? params.files : []
+      await assertUploadFilesExist(files.map(String))
+    }
     const command = externalChromiumCommandArguments(method, params)
     if (!command) {
       throw new BrowserError(
@@ -178,12 +293,22 @@ export class ExternalChromiumBrowserProcess {
         `${method} is not supported by this browser provider.`
       )
     }
-    const result = await this.session.run(command)
+    if (method === 'browserExec') {
+      let raw: unknown
+      let failed = true
+      try {
+        raw = await session.run(command, { cliArgv: true })
+        failed = false
+        updatePointerFromPassthroughExec(this.pointer, command, raw)
+        return await maskExternalChromiumExecSnapshotResult(this.session, raw)
+      } finally {
+        const effect = resolvePassthroughFrameScopeEffect(command, raw, failed)
+        if (effect !== 'unchanged') {
+          this.childFrameScopedPage = effect === 'child' ? page.agentPageId : null
+        }
+      }
+    }
+    const result = await session.run(command)
     return normalizeExternalChromiumCommandResult(method, params, result)
-  }
-
-  private async snapshot(page: PageRecord): Promise<unknown> {
-    const data = AgentBrowserSnapshot.parse(await this.session.run(['snapshot']))
-    return externalChromiumSnapshotResult(page, data, await this.tabs.describePage(page))
   }
 }

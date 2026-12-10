@@ -5,9 +5,11 @@ import { repairTranslatedValue } from './locale-translation-policy.mjs'
 
 const LOCALES = ['es', 'ja', 'ko', 'zh']
 const KEYS = [
-  'auto.hooks.useMacosTccPromptNotice.title',
-  'auto.hooks.useMacosTccPromptNotice.description',
-  'auto.hooks.useMacosTccPromptNotice.openSettings',
+  'auto.hooks.useMacosTccPromptNotice.titleOne',
+  'auto.hooks.useMacosTccPromptNotice.titleMany',
+  'auto.hooks.useMacosTccPromptNotice.subtitle',
+  'auto.hooks.useMacosTccPromptNotice.enable',
+  'auto.hooks.useMacosTccPromptNotice.close',
   'auto.hooks.useMacosTccPromptNotice.dismiss',
   'auto.components.settings.DeveloperPermissionsPane.7ca17b62c8',
   'auto.components.settings.DeveloperPermissionsPane.c566bca278'
@@ -34,7 +36,11 @@ describe('macOS TCC prompt localization', () => {
       for (const key of KEYS) {
         const enValue = getValue(english, key)
         const localeValue = getValue(catalog, key)
-        expect(repairTranslatedValue({ key, enValue, localeValue, locale })).toBe(localeValue)
+        expect(localeValue, `${locale}: ${key}`).toEqual(expect.any(String))
+        expect(
+          repairTranslatedValue({ key, enValue, localeValue, locale }),
+          `${locale}: ${key}`
+        ).toBe(localeValue)
       }
     }
   })

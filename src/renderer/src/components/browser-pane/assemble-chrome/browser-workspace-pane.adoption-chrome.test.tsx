@@ -39,21 +39,6 @@ vi.mock('@/lib/workspace-browser-tab-open', () => ({
   openWorkspaceBrowserTab: vi.fn(async () => {})
 }))
 
-vi.mock('../annotate/markup-clipboard-delivery', () => ({
-  deliverMarkupToClipboard: vi.fn(async () => {})
-}))
-
-vi.mock('../annotate/useMarkupMode', () => ({
-  useMarkupMode: () => ({
-    isActive: false,
-    baseImage: null,
-    state: 'idle',
-    start: vi.fn(),
-    cancel: vi.fn(),
-    complete: vi.fn()
-  })
-}))
-
 vi.mock('../stream-remote/use-remote-browser-page-lifecycle', () => ({
   useRemoteBrowserPageLifecycle: () => ({
     lifecycle: {
@@ -91,22 +76,27 @@ vi.mock('../stream-remote/use-remote-browser-page-stream', () => ({
   useRemoteBrowserPageStream: () => ({ reconnectRemoteStream: vi.fn() })
 }))
 
-vi.mock('../stream-remote/use-remote-browser-page-input', () => ({
-  useRemoteBrowserPageInputQueue: () => ({
-    enqueueRemoteInput: vi.fn(),
-    clearPendingRemoteWheel: vi.fn(),
-    resetRemoteInputQueue: vi.fn(),
-    pendingRemoteWheelRef: { current: null },
-    remoteWheelFrameRef: { current: null },
-    remoteWheelInFlightRef: { current: false }
-  }),
-  useRemoteBrowserPageInput: () => ({
-    getRemoteImagePoint: () => null,
-    handleRemotePointerDown: vi.fn(),
-    handleRemotePointerUp: vi.fn(),
-    handleRemoteScreenshotKeyDown: vi.fn()
-  })
-}))
+vi.mock('../stream-remote/use-remote-browser-page-input', async () => {
+  const { RemoteBrowserInputQueue } = await import('../stream-remote/remote-browser-input-queue')
+  const inputQueue = new RemoteBrowserInputQueue()
+  return {
+    useRemoteBrowserPageInputQueue: () => ({
+      inputQueue,
+      enqueueRemoteInput: vi.fn(),
+      clearPendingRemoteInput: vi.fn(),
+      resetRemoteInputQueue: vi.fn()
+    }),
+    useRemoteBrowserPageInput: () => ({
+      getRemoteImagePoint: () => null,
+      handleRemotePointerDown: vi.fn(),
+      handleRemotePointerUp: vi.fn(),
+      handleRemotePointerMove: undefined,
+      handleRemoteScreenshotKeyDown: vi.fn(),
+      handleRemoteScreenshotPaste: vi.fn(),
+      runRemoteEditCommand: vi.fn()
+    })
+  }
+})
 
 vi.mock('../stream-remote/use-remote-browser-page-wheel', () => ({
   useRemoteBrowserPageWheel: vi.fn()
@@ -116,7 +106,8 @@ vi.mock('../stream-remote/remote-browser-page-context-menu', () => ({
   RemoteBrowserPageContextMenu: () => null,
   useRemoteBrowserPageContextMenu: () => ({
     contextMenu: null,
-    setContextMenu: vi.fn(),
+    dismissContextMenu: vi.fn(),
+    hostActions: {},
     handleRemoteContextMenu: vi.fn()
   })
 }))

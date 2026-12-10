@@ -22,7 +22,7 @@ export type RpcCallerIdentity =
 
 export const DESKTOP_RPC_CALLER: RpcCallerIdentity = { kind: 'desktop' }
 
-/** True for CLI and in-process agent callers, never for the desktop app or a paired device. */
+/** The quirky CLI agents run, locally or forwarded from a remote host, and in-process agents; relayed devices are people. */
 export function isAgentRpcCaller(caller: RpcCallerIdentity | undefined): boolean {
   return caller?.kind === 'local-cli' || caller?.kind === 'avatar'
 }

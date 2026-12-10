@@ -21,11 +21,11 @@ import {
   decideBrowserSitePermissions,
   isBrowserSitePermissionAllowed,
   savedBrowserSitePermissions,
-  sessionBrowserSitePermissions,
-  type BrowserSitePermissionMemory
+  sessionBrowserSitePermissions
 } from './browser-site-permission-prompt'
 import {
   configureBrowserSitePermissionStore,
+  type BrowserSitePermissionMemory,
   listBrowserSitePermissions
 } from './browser-site-permission-store'
 

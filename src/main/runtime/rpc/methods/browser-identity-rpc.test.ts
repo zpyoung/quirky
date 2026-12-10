@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../../browser/browser-identity-mode-store', () => ({
   getBrowserIdentityModeStatus: mocks.get,
+  isBrowserIdentityModeStoreInitialized: () => true,
   setBrowserIdentityMode: mocks.set
 }))
 

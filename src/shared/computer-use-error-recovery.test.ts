@@ -30,13 +30,13 @@ describe('computerUseErrorRecoveryData', () => {
     ])
   })
 
-  it('points missing windows at list-windows before a single restore retry', () => {
+  it('points missing windows at list-windows and asks the user before any restore retry', () => {
     const recovery = computerUseErrorRecoveryData('window_not_found')
 
     expect(recovery?.nextSteps).toEqual([
       expect.stringContaining('list-windows'),
-      expect.stringContaining('--restore-window'),
-      expect.stringContaining('does not launch closed desktop apps')
+      expect.stringContaining('Do not add `--restore-window` on your own'),
+      expect.stringContaining('ask the user to open one')
     ])
   })
 
@@ -48,7 +48,7 @@ describe('computerUseErrorRecoveryData', () => {
 
     expect(recovery?.nextSteps).toEqual([
       expect.stringContaining('verify whether the intended action already occurred'),
-      expect.stringContaining('Do not retry the click if it already took effect')
+      expect.stringContaining('Do not retry if it already took effect')
     ])
     expect(recovery?.nextSteps.join('\n')).not.toContain('Retry once with `--restore-window`')
   })
@@ -58,6 +58,7 @@ describe('computerUseErrorRecoveryData', () => {
 
     expect(recovery?.nextSteps).toEqual([
       expect.stringContaining('list-apps'),
+      expect.stringContaining('launch-app <app>'),
       expect.stringContaining('desktop browser app/window'),
       expect.stringContaining('--app <web app>'),
       expect.stringContaining('list-windows --app <browser>')

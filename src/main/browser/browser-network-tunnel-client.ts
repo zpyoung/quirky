@@ -300,6 +300,7 @@ export class BrowserNetworkTunnelClient {
     error?: Error,
     destroySocket = true
   ): void {
+    this.frameSender.discardWindowUpdate(stream.id)
     this.frameReceiver.connectionCredit.forget(stream)
     retireBrowserNetworkTunnelClientStream(stream, {
       error,

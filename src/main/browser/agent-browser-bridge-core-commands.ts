@@ -1,3 +1,4 @@
+import type { BrowserSnapshotOptions } from '../../shared/rpc-contract/browser-observation-params'
 import type {
   BrowserSnapshotResult,
   BrowserClickResult,
@@ -6,26 +7,72 @@ import type {
 } from '../../shared/runtime-types'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../shared/clipboard-text'
 import { normalizeBrowserNavigationUrl } from '../../shared/browser-url'
+import { redactBrowserMetadata } from '../../shared/browser-metadata-redaction'
 import { BrowserError } from './cdp-bridge'
 import { QUIRKY_TAB_SESSION_PREFIX } from './agent-browser-orphan-sweep'
-import { focusedValueSetExpression } from './agent-browser-bridge-input'
+import { FILL_ELEMENT_FUNCTION } from './browser-element-functions'
 import { EMBEDDED_NAVIGATION_TIMEOUT_MS } from './agent-browser-bridge-types'
 import {
   isAbortedNavigationError,
   waitForAbortedNavigationReplacement
 } from './agent-browser-bridge-process'
 import { AgentBrowserBridgeQueue } from './agent-browser-bridge-queue'
+import { assertRemoteCliPageAccess } from './remote-cli-page-admission'
+import { agentBrowserSnapshotArgs } from './agent-browser-snapshot-arguments'
+import { getBrowserPasskeyRequest } from './browser-passkey-requests'
+import { enrichSnapshotWithDomInteractiveFallback } from './agent-browser-snapshot-dom-fallback'
 
 export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQueue {
-  async snapshot(worktreeId?: string, browserPageId?: string): Promise<BrowserSnapshotResult> {
-    // Why: snapshot creates fresh refs so it must bypass the stale-ref guard
+  async snapshot(
+    worktreeId?: string,
+    browserPageId?: string,
+    options: BrowserSnapshotOptions = {}
+  ): Promise<BrowserSnapshotResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      const result = (await this.execAgentBrowser(sessionName, [
-        'snapshot'
-      ])) as BrowserSnapshotResult
-      return {
-        ...result,
-        browserPageId: target.browserPageId
+      const wc = this.requireTargetWebContents(target)
+      const initialUrl = wc.getURL()
+      let navigated = false
+      const onNavigate = (): void => {
+        navigated = true
+      }
+      wc.on('did-navigate', onNavigate)
+      try {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the helper returns the snapshot and refs; Quirky adds page metadata.
+        const result = (await this.execAgentBrowser(
+          sessionName,
+          agentBrowserSnapshotArgs(options)
+        )) as BrowserSnapshotResult
+        this.forgetDeltaBaseline(sessionName)
+        const live = this.requireTargetWebContents(target)
+        assertRemoteCliPageAccess(live.id)
+        const url = live.getURL()
+        const title = live.getTitle()
+        const enriched = await enrichSnapshotWithDomInteractiveFallback(
+          live,
+          result.snapshot,
+          options,
+          {
+            skip:
+              this.sessions.get(sessionName)?.clearChildFrameNavListener !== undefined ||
+              navigated ||
+              live !== wc ||
+              url !== initialUrl,
+            isStale: () => navigated
+          }
+        )
+        assertRemoteCliPageAccess(live.id)
+        return redactBrowserMetadata({
+          ...result,
+          ...enriched,
+          browserPageId: target.browserPageId,
+          url,
+          title,
+          passkeyRequest: getBrowserPasskeyRequest(live.id)
+        })
+      } finally {
+        if (!wc.isDestroyed()) {
+          wc.removeListener('did-navigate', onNavigate)
+        }
       }
     })
   }
@@ -35,9 +82,14 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserClickResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['click', element])) as BrowserClickResult
-    })
+    return this.enqueuePageAction(
+      worktreeId,
+      browserPageId,
+      async (sessionName) => {
+        return (await this.execAgentBrowser(sessionName, ['click', element])) as BrowserClickResult
+      },
+      { elements: [element] }
+    )
   }
 
   async dblclick(
@@ -45,13 +97,27 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserClickResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['dblclick', element])) as BrowserClickResult
-    })
+    return this.enqueuePageAction(
+      worktreeId,
+      browserPageId,
+      async (sessionName) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's dblclick --json answers the BrowserClickResult shape.
+        return (await this.execAgentBrowser(sessionName, [
+          'dblclick',
+          element
+        ])) as BrowserClickResult
+      },
+      { elements: [element] }
+    )
   }
 
-  async goto(url: string, worktreeId?: string, browserPageId?: string): Promise<BrowserGotoResult> {
-    return this.enqueueTargetedCommand(
+  async goto(
+    url: string,
+    worktreeId?: string,
+    browserPageId?: string,
+    options: { reportEffects?: boolean } = {}
+  ): Promise<BrowserGotoResult> {
+    return this.enqueueInertAction(
       worktreeId,
       browserPageId,
       async (_sessionName, target) => {
@@ -135,7 +201,7 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
         }
         return { url: navigatedWebContents.getURL(), title: navigatedWebContents.getTitle() }
       },
-      { ensureSession: false }
+      { ensureSession: false, ...options }
     )
   }
 
@@ -146,24 +212,19 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
     browserPageId?: string
   ): Promise<BrowserFillResult> {
     await assertClipboardTextWriteWithinLimitWithYield(value)
-    // Why: agent-browser's CDP text insertion loses focus in Electron guests; edit through the browser's input pipeline instead.
-    return this.enqueueTargetedCommand(
+    // Why: agent-browser's fill types into whatever holds focus and sends text per character; set the
+    // resolved element's value in one call instead.
+    return this.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        if (!(await this.isExplicitContentEditableTarget(sessionName, element))) {
-          await this.execAgentBrowser(sessionName, ['focus', element])
-          // One stdin edit avoids argv limits and repeated copying of the growing field value.
-          await this.execAgentBrowser(sessionName, ['eval', '--stdin'], {
-            stdinText: focusedValueSetExpression(JSON.stringify(value), { dispatchEvents: true })
-          })
-          return { filled: element } as BrowserFillResult
-        }
-
-        await this.fillExplicitContentEditable(sessionName, element, value)
-        return { filled: element } as BrowserFillResult
+        await this.actOnElement(sessionName, element, 'fill', FILL_ELEMENT_FUNCTION, {
+          args: [value],
+          movesFocus: true
+        })
+        return { filled: element }
       },
-      { requireScopedTarget: true }
+      { requireScopedTarget: true, elements: [element] }
     )
   }
 }

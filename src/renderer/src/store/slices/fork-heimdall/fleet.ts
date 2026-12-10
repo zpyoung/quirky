@@ -101,7 +101,8 @@ export const createHeimdallFleetSlice: StateCreator<AppState, [], [], HeimdallFl
   },
   closeHeimdallPage: () =>
     set((state) => ({
-      activeView: state.previousViewBeforeHeimdall,
+      activeView:
+        state.desktopDockSlots !== undefined ? 'terminal' : state.previousViewBeforeHeimdall,
       heimdallSelectedTarget: null,
       worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'heimdall')
     }))

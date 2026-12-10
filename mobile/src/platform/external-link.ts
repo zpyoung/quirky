@@ -1,4 +1,5 @@
 import { Linking } from 'react-native'
+import { readBridgeExternalLinkUrl } from '../mobile-web-shell/bridge/bridge-caps'
 
 /**
  * Opening a URL outside the app, which is one call on a phone and a request to the shell on the web.
@@ -21,6 +22,23 @@ export function openExternalLink(url: string): void {
     // for an empty string — so this arm is the only one that sees that failure. The `catch` above
     // is attached to a promise which, in that case, never exists.
     report(url, error)
+  }
+}
+
+export function canOpenBrowserPromptLink(url: string): boolean {
+  return readBridgeExternalLinkUrl(url) !== null
+}
+
+export async function tryOpenExternalLink(url: string): Promise<boolean> {
+  const target = readBridgeExternalLinkUrl(url)
+  if (!target) {
+    return false
+  }
+  try {
+    await Linking.openURL(target)
+    return true
+  } catch {
+    return false
   }
 }
 

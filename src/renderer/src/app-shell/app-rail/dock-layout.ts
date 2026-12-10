@@ -15,7 +15,14 @@ const DEFAULT_GROUPS = {
   'left-top': ['worktrees'],
   'left-bottom': ['needs-you', 'issues', 'heimdall', 'workstreams', 'bots'],
   'right-top': ['avatar'],
-  'right-bottom': ['files', 'source-control', 'checks'],
+  'right-bottom': [
+    'files',
+    'source-control',
+    'checks',
+    'folder-source-control',
+    'folder-checks',
+    'attached-worktrees'
+  ],
   'bottom-left': ['agent-sessions', 'loops'],
   'bottom-right': ['session-info', 'ports']
 } as const satisfies Record<DockSlot, readonly string[]>
@@ -31,7 +38,7 @@ export const RAIL_PAGES = [
 export type RailPage = (typeof RAIL_PAGES)[number]
 export type DockToolId = (typeof DEFAULT_GROUPS)[DockSlot][number] | `plugin:${string}`
 export type RailPageId = RailPage | `plugin:${string}`
-export type DockWorkspace = { kind: 'git' | 'folder' | 'none'; ssh: boolean }
+export type DockWorkspace = { kind: 'git' | 'folder' | 'none'; ssh: boolean; aggregate?: boolean }
 
 const BUILTIN_TOOLS = DOCK_SLOTS.flatMap<Exclude<DockToolId, `plugin:${string}`>>(
   (slot) => DEFAULT_GROUPS[slot]
@@ -42,7 +49,7 @@ export const DOCK_DIMENSIONS = {
   rightWidth: { initial: 280, min: 220, max: 2000 },
   leftSplit: { initial: 50, min: 20, max: 80 },
   rightSplit: { initial: 50, min: 20, max: 80 },
-  bottomHeight: { initial: 200, min: 104, max: 2000 },
+  bottomHeight: { initial: 272, min: 104, max: 2000 },
   bottomSplit: { initial: 50, min: 20, max: 80 }
 }
 
@@ -58,6 +65,7 @@ export type DockLayout = {
   hiddenTools: readonly DockToolId[]
   hiddenPages: readonly RailPage[]
   visiblePluginPages: readonly `plugin:${string}`[]
+  shortcuts: readonly { id: DockToolId; binding: string }[]
 }
 
 export const DEFAULT_DOCK_LAYOUT: DockLayout = {
@@ -79,9 +87,10 @@ export const DEFAULT_DOCK_LAYOUT: DockLayout = {
     bottomHeight: DOCK_DIMENSIONS.bottomHeight.initial,
     bottomSplit: DOCK_DIMENSIONS.bottomSplit.initial
   },
-  hiddenTools: ['bots'],
+  hiddenTools: ['bots', 'folder-source-control', 'folder-checks', 'attached-worktrees'],
   hiddenPages: [],
-  visiblePluginPages: []
+  visiblePluginPages: [],
+  shortcuts: []
 }
 
 export function isDockTool(value: unknown): value is DockToolId {
@@ -138,6 +147,10 @@ export function toolApplies(id: DockToolId, workspace: DockWorkspace): boolean {
     case 'source-control':
     case 'checks':
       return workspace.kind === 'git'
+    case 'folder-source-control':
+    case 'folder-checks':
+    case 'attached-worktrees':
+      return Boolean(workspace.aggregate)
     case 'ports':
       return workspace.ssh
     default:
@@ -183,6 +196,7 @@ export type DockLayoutAction =
   | { type: 'move'; id: DockToolId; slot: DockSlot }
   | { type: 'tool-visibility'; id: DockToolId; hidden: boolean }
   | { type: 'page-visibility'; id: RailPageId; hidden: boolean }
+  | { type: 'shortcut'; id: DockToolId; binding: string | null }
   | { type: 'resize'; dimension: DockDimension; value: number }
   | { type: 'reset' }
 
@@ -244,6 +258,13 @@ export function updateDockLayout(layout: DockLayout, action: DockLayoutAction): 
         ? layout
         : { ...layout, visiblePluginPages }
     }
+    case 'shortcut': {
+      const shortcuts = layout.shortcuts.filter(({ id }) => id !== action.id)
+      if (action.binding) {
+        shortcuts.push({ id: action.id, binding: action.binding })
+      }
+      return { ...layout, shortcuts }
+    }
     case 'resize': {
       const old = layout.sizes[action.dimension]
       const value = sizeValue(action.dimension, action.value, old)
@@ -252,7 +273,7 @@ export function updateDockLayout(layout: DockLayout, action: DockLayoutAction): 
         : { ...layout, sizes: { ...layout.sizes, [action.dimension]: value } }
     }
     case 'reset':
-      return DEFAULT_DOCK_LAYOUT
+      return { ...DEFAULT_DOCK_LAYOUT, shortcuts: layout.shortcuts }
   }
 }
 
@@ -274,7 +295,17 @@ const LEGACY_TOOL: Partial<Record<RightSidebarTab, DockToolId>> = {
   bots: 'bots'
 } satisfies Record<Exclude<RightSidebarTab, `plugin:${string}`>, DockToolId>
 
-export function legacyDockTool(tab: RightSidebarTab): DockToolId {
+export function legacyDockTool(tab: RightSidebarTab, aggregateFolder = false): DockToolId {
+  if (aggregateFolder) {
+    switch (tab) {
+      case 'source-control':
+        return 'folder-source-control'
+      case 'pr-checks':
+        return 'folder-checks'
+      case 'workspaces':
+        return 'attached-worktrees'
+    }
+  }
   return isPluginPanelTabKey(tab) ? tab : (LEGACY_TOOL[tab] ?? 'files')
 }
 

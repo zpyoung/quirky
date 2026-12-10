@@ -32,6 +32,40 @@ describe('RemoteBrowserStreamLifecycle', () => {
     expect(isBrowserPaneUiRuntimeRpcParams(harness.streams[0].params)).toBe(true)
   })
 
+  it('asks once and sends prompt text back to the streamed page', async () => {
+    const harness = createHarness()
+    await openStreamAndConfirmReady(harness)
+    const stream = harness.streams[0]
+
+    stream.emitDialog('prompt', 'Name?')
+    stream.emitDialog('prompt', 'Name?')
+    expect(harness.dialogAsks).toHaveLength(1)
+    expect(harness.dialogAsks[0].dialog.message).toBe('Name?')
+    harness.dialogAsks[0].answer({ accept: true, promptText: 'Ada' })
+    await settle()
+
+    expect(harness.rpcParams.get('browser.dialogAccept')).toEqual({
+      worktree: 'worktree:wt-1',
+      page: 'page-1',
+      text: 'Ada'
+    })
+  })
+
+  it('does not send a stale answer after the host closes a streamed dialog', async () => {
+    const harness = createHarness()
+    await openStreamAndConfirmReady(harness)
+    const stream = harness.streams[0]
+    stream.emitDialog('confirm', 'Proceed?')
+    stream.emitDialogClosed()
+    stream.emitDialog('alert', 'Saved')
+    harness.dialogAsks[0].answer({ accept: true, promptText: '' })
+    await settle()
+
+    expect(harness.dialogAsks[0].signal.aborted).toBe(true)
+    expect(harness.dialogAsks[1].dialog.message).toBe('Saved')
+    expect(harness.rpcLog).not.toContain('browser.dialogAccept')
+  })
+
   it('unsubscribes the live stream when the pane closes it', async () => {
     const harness = createHarness()
     const close = await openStreamAndConfirmReady(harness)

@@ -40,6 +40,8 @@ quirky open --json
 quirky status --json
 ```
 
+`quirky open` starts Quirky without taking keyboard focus from the app you're using. If a Quirky window is already open, it does nothing.
+
 Use `--json` when another tool will parse the result. Human-readable output is for quick terminal checks.
 
 ## Selectors
@@ -265,6 +267,8 @@ quirky screenshot --worktree active --json
 
 Refs such as `@e3` come from `snapshot`. Re-snapshot after navigation, tab switches, clicks that change the page, and any stale-ref error.
 
+`snapshot --interactive` lists only controls and links, `--delta` returns only what changed since the last `--delta` snapshot, and `--selector <css>` or `--depth <n>` narrow the tree. `screenshot` and `full-screenshot` save the image where the CLI runs and print its path; `screenshot` is in CSS pixels in Quirky's desktop browser.
+
 Tab and capture commands:
 
 ```bash
@@ -294,6 +298,7 @@ Use `quirky computer` for native desktop apps outside the built-in browser:
 ```bash
 quirky computer permissions --json
 quirky computer list-apps --json
+quirky computer launch-app Safari --json
 quirky computer get-app-state --app com.apple.Safari --json
 quirky computer click --app com.apple.Safari --element-index 12 --json
 quirky computer paste-text --app com.apple.Safari --text "hello" --json

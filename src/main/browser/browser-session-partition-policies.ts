@@ -1,6 +1,7 @@
 import { session } from 'electron'
 import type { Session } from 'electron'
 import type { BrowserSessionProfile } from '../../shared/browser-workspace-types'
+import { DOC_PREVIEW_PARTITION } from '../../shared/doc-preview-scheme'
 import { browserManager } from './browser-manager'
 import { clearProxySessionCredentials } from '../network/proxy-settings'
 import {
@@ -18,7 +19,12 @@ import {
   savedBrowserSitePermissions,
   sessionBrowserSitePermissions
 } from './browser-site-permission-prompt'
+import { setBrowserPermissionMemory } from './browser-site-permission-store'
 import { installBrowserSessionUserAgentPolicy } from './browser-session-ua'
+import {
+  registerBrowserSessionPagePreload,
+  unregisterBrowserSessionPagePreload
+} from './browser-session-frame-preloads'
 import { getBrowserProcessUserAgentIdentity } from './browser-process-user-agent'
 import {
   allowsBrowserWebAuthnPermission,
@@ -64,11 +70,6 @@ function configureBrowserSessionUserAgentPolicy(sess: Session, installExceptions
   )
 }
 
-// Why: an SSH host scripting a page must not read the desktop clipboard through it.
-function deniesRemoteCliDrivenClipboardRead(permission: string, webContentsId?: number): boolean {
-  return permission === 'clipboard-read' && isRemoteCliDrivenGuest(webContentsId)
-}
-
 /** Drop only the installer memo; retired-session guards remain fail-closed. */
 export function forgetBrowserSessionPartitionConfiguration(partition: string): void {
   configuredPartitions.delete(partition)
@@ -91,7 +92,10 @@ export const handleWillDownload = (
   webContents: Electron.WebContents
 ): void => {
   // Why: a host-driven page could otherwise write a host-chosen file into this desktop's Downloads.
-  if (isRemoteCliDrivenGuest(webContents.id)) {
+  if (
+    isRemoteCliDrivenGuest(webContents.id) &&
+    !browserManager.awaitsHostRelayedDownload(webContents.id)
+  ) {
     event.preventDefault()
     console.info('[desktop-browser-bridge] refused a download from a page an SSH host drives')
     closeDownloadOnlyPopup(webContents, item)
@@ -177,6 +181,7 @@ export async function installBrowserSessionPartitionPolicies(
     applyAppWideProxy?: boolean
     /** Off where another machine can script pages and reuse their stored file handles. */
     fileSystemAccess?: boolean
+    clipboardRead?: boolean
     userAgentExceptions?: boolean
     /** `session`: answers last until Quirky quits instead of being saved to the profile. */
     sitePermissions?: 'saved' | 'session'
@@ -184,10 +189,16 @@ export async function installBrowserSessionPartitionPolicies(
 ): Promise<void> {
   const { partition } = profile
   const sess = session.fromPartition(partition)
-  configureBrowserSessionUserAgentPolicy(sess, options.userAgentExceptions !== false)
+  const isDocPreview = partition === DOC_PREVIEW_PARTITION
+  configureBrowserSessionUserAgentPolicy(
+    sess,
+    !isDocPreview && options.userAgentExceptions !== false
+  )
   // Why: route partitions own a SOCKS transport policy that the app proxy must not overwrite.
   const proxyReady = (
-    options.applyAppWideProxy === false ? Promise.resolve() : applyProxyToBrowserSession(sess)
+    isDocPreview || options.applyAppWideProxy === false
+      ? Promise.resolve()
+      : applyProxyToBrowserSession(sess)
   ).catch((error: unknown) => {
     clearProxySessionCredentials(sess)
     throw error
@@ -195,8 +206,11 @@ export async function installBrowserSessionPartitionPolicies(
   if (configuredPartitions.has(partition)) {
     return proxyReady
   }
+  registerBrowserSessionPagePreload(sess)
 
-  browserManager.installCertificateRequestGuard(sess)
+  if (!isDocPreview) {
+    browserManager.installCertificateRequestGuard(sess)
+  }
   if (options?.permissions === 'deny') {
     sess.setPermissionRequestHandler((_webContents, permission, callback) =>
       callback(isGrantedInPermissionDenyingSession(permission))
@@ -212,17 +226,26 @@ export async function installBrowserSessionPartitionPolicies(
     const isAutoGranted = (permission: string): boolean =>
       isAutoGrantedBrowserSessionPermission(permission) ||
       (grantsFileSystem && permission === 'fileSystem')
+    const deniesClipboardRead = (permission: string, webContentsId?: number): boolean =>
+      permission === 'clipboard-read' &&
+      (options.clipboardRead === false || isRemoteCliDrivenGuest(webContentsId))
     const siteMemory =
       options.sitePermissions === 'session'
         ? sessionBrowserSitePermissions(partition)
         : savedBrowserSitePermissions(profile.id)
+    setBrowserPermissionMemory(sess, siteMemory)
     sess.setPermissionRequestHandler((webContents, permission, callback, details) => {
       if (
         permission === 'openExternal' &&
         browserManager.requestExternalAppLaunch(
           webContents,
           'externalURL' in details ? details.externalURL : undefined,
-          () => resolvePermissionNoticeUrl(webContents, details) || null
+          () =>
+            details.isMainFrame
+              ? webContents.getURL()
+              : details.requestingUrl
+                ? browserSitePermissionRequestingOrigin(webContents, details)
+                : null
         )
       ) {
         // Why: Quirky launches the app itself after the user says yes, so Chromium's own launch stays denied.
@@ -237,7 +260,7 @@ export async function installBrowserSessionPartitionPolicies(
           permission,
           rawUrl
         })
-      if (deniesRemoteCliDrivenClipboardRead(permission, webContents.id)) {
+      if (deniesClipboardRead(permission, webContents.id)) {
         notifyDenied()
         callback(false)
         return
@@ -275,7 +298,7 @@ export async function installBrowserSessionPartitionPolicies(
       })
     })
     sess.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
-      if (deniesRemoteCliDrivenClipboardRead(permission, webContents?.id)) {
+      if (deniesClipboardRead(permission, webContents?.id)) {
         return false
       }
       if (allowsBrowserWebAuthnPermission(permission, details)) {
@@ -338,7 +361,11 @@ export function clearBrowserSessionPartitionPolicies(partition: string, sess: Se
   invalidateBrowserSessionProxyApplication(sess)
   retireBrowserSessionUserAgentPolicy(sess)
   configuredPartitions.delete(partition)
-  browserManager.removeCertificateRequestGuard(sess)
+  setBrowserPermissionMemory(sess, null)
+  unregisterBrowserSessionPagePreload(sess)
+  if (partition !== DOC_PREVIEW_PARTITION) {
+    browserManager.removeCertificateRequestGuard(sess)
+  }
   sess.removeListener('will-download', handleWillDownload)
   sess.removeListener('will-download', handleDeniedWillDownload)
   sess.removeListener('file-system-access-restricted', denyRestrictedFileSystemAccess)

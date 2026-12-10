@@ -3,6 +3,7 @@ import { isAbsolute, join } from 'node:path'
 import { getRequiredStringFlag, getRequiredStringFlagAllowingEmpty } from './flags'
 import { RuntimeClientError } from './runtime-client'
 import { decodeTextWithByteOrderMark } from '../shared/byte-order-mark'
+import { readStdinBytes } from './flag-or-stdin-payload'
 
 type BodyOptions = {
   required: boolean
@@ -79,14 +80,7 @@ async function readBodyFile(path: string, cwd: string): Promise<string> {
     const resolved = isAbsolute(path) ? path : join(cwd, path)
     return decodeInputText(await readFile(resolved), resolved)
   }
-  if (process.stdin.isTTY) {
-    throw new RuntimeClientError('invalid_argument', 'stdin body requested but stdin is a TTY')
-  }
-  const chunks: Buffer[] = []
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
-  }
-  return decodeInputText(Buffer.concat(chunks), 'stdin')
+  return decodeInputText(await readStdinBytes('body'), 'stdin')
 }
 
 function decodeInputText(bytes: Uint8Array, source: string): string {

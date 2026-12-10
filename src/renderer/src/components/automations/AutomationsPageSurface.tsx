@@ -1,6 +1,9 @@
 import React, { useMemo } from 'react'
 import { translate } from '@/i18n/i18n'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
+import { RailPage, RailPageNotice } from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
+import { AutomationOwnerConflictNotice } from './AutomationOwnerConflictNotice'
 import { AutomationEditorDialog } from './AutomationEditorDialog'
 import { AutomationsDetailPane } from './AutomationsDetailPane'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
@@ -18,6 +21,7 @@ export function AutomationsPageSurface({
 }: {
   controller: AutomationsPageController
 }): React.JSX.Element {
+  const railPage = useRailPageMode()
   const {
     store,
     local,
@@ -138,20 +142,43 @@ export function AutomationsPageSurface({
     setIsDetailOpen(true)
     setActivePaneTab('runs')
   }
+  const loadingList = isLoading && !hasListItems
+  const showDetail = !loadingList && isDetailOpen && (selected || selectedExternal)
+  const listOwnsBands = railPage && pageView === 'automations' && !showDetail
+  const conflictNotice = ownerAction ? (
+    <AutomationOwnerConflictNotice
+      notice={ownerAction.notice}
+      className={railPage ? undefined : 'mx-4 mb-2'}
+      onRecover={recoverOwnerAction}
+      onDismiss={() => setOwnerAction(null)}
+    />
+  ) : null
+  const notice =
+    railPage && conflictNotice ? <RailPageNotice>{conflictNotice}</RailPageNotice> : conflictNotice
+  const Frame = railPage ? RailPage : 'main'
   return (
-    <main className="relative flex h-full min-h-0 flex-col bg-background pt-5 text-foreground md:pt-6">
-      <AutomationsPageTopBar
-        pageView={pageView}
-        isDetailOpen={isDetailOpen}
-        selectedAutomationName={selected?.name}
-        runPageOrigin={runPageOrigin}
-        ownerNotice={ownerAction?.notice ?? null}
-        recoverOwnerAction={recoverOwnerAction}
-        dismissOwnerAction={() => setOwnerAction(null)}
-        showAutomationsList={showAutomationsList}
-        showRunsDashboard={showRunsDashboard}
-        showAutomationDetails={showAutomationDetails}
-      />
+    <Frame
+      role={railPage ? 'main' : undefined}
+      className={
+        railPage
+          ? undefined
+          : 'relative flex h-full min-h-0 flex-col bg-background pt-5 text-foreground md:pt-6'
+      }
+    >
+      {!listOwnsBands ? (
+        <>
+          <AutomationsPageTopBar
+            pageView={pageView}
+            isDetailOpen={isDetailOpen}
+            selectedAutomationName={selected?.name}
+            runPageOrigin={runPageOrigin}
+            showAutomationsList={showAutomationsList}
+            showRunsDashboard={showRunsDashboard}
+            showAutomationDetails={showAutomationDetails}
+          />
+          {notice}
+        </>
+      ) : null}
       <AutomationEditorDialog
         open={createOpen}
         isEditing={editingAutomationId !== null}
@@ -267,9 +294,9 @@ export function AutomationsPageSurface({
         />
       ) : pageView === 'run' ? (
         <AutomationsPageSkeleton />
-      ) : isLoading && !hasListItems ? (
+      ) : loadingList && !railPage ? (
         <AutomationsPageSkeleton />
-      ) : isDetailOpen && (selected || selectedExternal) ? (
+      ) : showDetail ? (
         <AutomationsDetailPane
           selected={selected}
           selectedExternal={selectedExternal}
@@ -322,9 +349,10 @@ export function AutomationsPageSurface({
       ) : (
         <AutomationsPageListPanel
           controller={controller}
+          notice={listOwnsBands ? notice : null}
           onOpenDetail={() => setIsDetailOpen(true)}
         />
       )}
-    </main>
+    </Frame>
   )
 }

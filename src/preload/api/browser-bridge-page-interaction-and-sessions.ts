@@ -4,16 +4,41 @@ import type {
   BrowserProfileCookieImportArgs
 } from '../../shared/browser-workspace-types'
 import { ipcRenderer } from 'electron'
+import type {
+  BrowserServerDownloadCopyArgs,
+  BrowserServerDownloadCopyResult
+} from '../../shared/browser-server-download-copy'
+import {
+  BROWSER_AGENT_ACTIVITY_CHANNEL,
+  BROWSER_AGENT_CURSOR_ARRIVED_CHANNEL,
+  BROWSER_AGENT_CURSOR_CHANNEL,
+  BROWSER_AGENT_VIEWPORT_CHANNEL,
+  type BrowserAgentActivityEvent,
+  type BrowserAgentCursorEvent,
+  type BrowserAgentViewportEvent
+} from '../../shared/browser-agent-activity-contract'
 import type { PreloadApi } from '../api-types'
 import type { BrowserUserAgentMode } from '../../shared/browser-user-agent-mode'
 import type { ManagedBrowserProfileOwner } from '../../shared/browser-profile-scope'
-import type { GrabIntent } from '../../shared/browser-grab-types'
+import type {
+  BrowserAwaitGrabSelectionArgs,
+  BrowserCancelGrabArgs,
+  BrowserCaptureSelectionScreenshotArgs,
+  BrowserExtractHoverArgs,
+  BrowserGrabActionShortcutArgs,
+  BrowserGrabPickedElementPresentArgs,
+  BrowserNavigateGrabArgs,
+  BrowserSetGrabLabelAvoidAreaArgs,
+  BrowserSetGrabModeArgs,
+  GrabIntent
+} from '../../shared/browser-grab-types'
+import type { BrowserCaptureCleanPageArgs } from '../../shared/browser-grab-clean-capture'
 import type {
   BrowserContextMenuRequestedEvent,
   BrowserTargetUrlChangedEvent
 } from '../../shared/browser-guest-events'
 import type {
-  BrowserSitePermission,
+  BrowserSitePermissionKey,
   BrowserSitePermissionDecision
 } from '../../shared/browser-site-permission'
 
@@ -68,6 +93,12 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.on('browser:capturePaintHold', listener)
     return () => ipcRenderer.removeListener('browser:capturePaintHold', listener)
   },
+  onAgentViewportApplied: (callback: (data: BrowserAgentViewportEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserAgentViewportEvent) =>
+      callback(data)
+    ipcRenderer.on(BROWSER_AGENT_VIEWPORT_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_AGENT_VIEWPORT_CHANNEL, listener)
+  },
   onAgentInputFocusGuard: (
     callback: (data: { browserPageId: string; token: string; active: boolean }) => void
   ): (() => void) => {
@@ -80,6 +111,21 @@ export const browserPageInteractionAndSessionsApi = {
   },
   agentInputFocusGuardReady: (token: string, composing: boolean): void => {
     ipcRenderer.send('browser:agentInputFocusGuardReady', { token, composing })
+  },
+  onAgentActivity: (callback: (data: BrowserAgentActivityEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserAgentActivityEvent) =>
+      callback(data)
+    ipcRenderer.on(BROWSER_AGENT_ACTIVITY_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_AGENT_ACTIVITY_CHANNEL, listener)
+  },
+  onAgentCursor: (callback: (data: BrowserAgentCursorEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserAgentCursorEvent) =>
+      callback(data)
+    ipcRenderer.on(BROWSER_AGENT_CURSOR_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_AGENT_CURSOR_CHANNEL, listener)
+  },
+  agentCursorArrived: (sequence: number): void => {
+    ipcRenderer.send(BROWSER_AGENT_CURSOR_ARRIVED_CHANNEL, { sequence })
   },
   onPaneFocus: (
     callback: (data: { worktreeId: string | null; browserPageId: string }) => void
@@ -103,18 +149,29 @@ export const browserPageInteractionAndSessionsApi = {
   },
   cancelDownload: (args: { downloadId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:cancelDownload', args),
-  setGrabMode: (args: { browserPageId: string; enabled: boolean }) =>
-    ipcRenderer.invoke('browser:setGrabMode', args),
-  awaitGrabSelection: (args: { browserPageId: string; opId: string }) =>
+  copyServerDownload: (
+    args: BrowserServerDownloadCopyArgs
+  ): Promise<BrowserServerDownloadCopyResult> =>
+    ipcRenderer.invoke('browser:copyServerDownload', args),
+  cancelServerDownloadCopy: (args: { copyId: string }): Promise<boolean> =>
+    ipcRenderer.invoke('browser:cancelServerDownloadCopy', args),
+  setGrabMode: (args: BrowserSetGrabModeArgs) => ipcRenderer.invoke('browser:setGrabMode', args),
+  awaitGrabSelection: (args: BrowserAwaitGrabSelectionArgs) =>
     ipcRenderer.invoke('browser:awaitGrabSelection', args),
-  cancelGrab: (args: { browserPageId: string }): Promise<boolean> =>
+  cancelGrab: (args: BrowserCancelGrabArgs): Promise<boolean> =>
     ipcRenderer.invoke('browser:cancelGrab', args),
-  captureSelectionScreenshot: (args: {
-    browserPageId: string
-    rect: { x: number; y: number; width: number; height: number }
-  }) => ipcRenderer.invoke('browser:captureSelectionScreenshot', args),
-  extractHoverPayload: (args: { browserPageId: string }) =>
+  captureSelectionScreenshot: (args: BrowserCaptureSelectionScreenshotArgs) =>
+    ipcRenderer.invoke('browser:captureSelectionScreenshot', args),
+  extractHoverPayload: (args: BrowserExtractHoverArgs) =>
     ipcRenderer.invoke('browser:extractHoverPayload', args),
+  navigateGrabSelection: (args: BrowserNavigateGrabArgs) =>
+    ipcRenderer.invoke('browser:navigateGrabSelection', args),
+  captureCleanPage: (args: BrowserCaptureCleanPageArgs) =>
+    ipcRenderer.invoke('browser:captureCleanPage', args),
+  grabPickedElementPresent: (args: BrowserGrabPickedElementPresentArgs) =>
+    ipcRenderer.invoke('browser:grabPickedElementPresent', args),
+  setGrabLabelAvoidArea: (args: BrowserSetGrabLabelAvoidAreaArgs) =>
+    ipcRenderer.invoke('browser:setGrabLabelAvoidArea', args),
   onGrabModeToggle: (
     callback: (browserPageId: string, intent: GrabIntent) => void
   ): (() => void) => {
@@ -126,13 +183,9 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.on('browser:grabModeToggle', listener)
     return () => ipcRenderer.removeListener('browser:grabModeToggle', listener)
   },
-  onGrabActionShortcut: (
-    callback: (args: { browserPageId: string; key: 'c' | 's' }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: { browserPageId: string; key: 'c' | 's' }
-    ) => callback(data)
+  onGrabActionShortcut: (callback: (args: BrowserGrabActionShortcutArgs) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserGrabActionShortcutArgs) =>
+      callback(data)
     ipcRenderer.on('browser:grabActionShortcut', listener)
     return () => ipcRenderer.removeListener('browser:grabActionShortcut', listener)
   },
@@ -191,7 +244,7 @@ export const browserPageInteractionAndSessionsApi = {
   sitePermissionsSet: (args: {
     profileId: string
     origin: string
-    permission: BrowserSitePermission
+    permission: BrowserSitePermissionKey
     decision: BrowserSitePermissionDecision | null
   }) => ipcRenderer.invoke('browser:sitePermissions:set', args),
   sessionClearCookiesForClientHost: (args: { environmentId: string; profileId: string }) =>

@@ -2,8 +2,15 @@ import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../shared/browser-c
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { app } from 'electron'
-import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../shared/browser-client-automation-protocol'
-import { BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY } from '../../shared/browser-client-file-channel-protocol'
+import {
+  BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
+  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY
+} from '../../shared/browser-client-automation-protocol'
+import { BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY } from '../../shared/browser-runtime-capabilities'
+import {
+  BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY,
+  BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
+} from '../../shared/browser-client-file-channel-protocol'
 import type { BrowserClientHostLeaseAuthority } from '../../shared/browser-client-host-protocol'
 import type { PairedRuntimeConnection } from '../../shared/paired-runtime-connection'
 import {
@@ -29,7 +36,10 @@ import {
   executeBrowserClientPageAutomation,
   retireBrowserClientPageAutomation
 } from './browser-client-page-automation-runtime'
-import { selectBrowserClientPageRenderer } from './browser-client-page-renderer-runtime'
+import {
+  selectBrowserClientPageRenderer,
+  whenBrowserClientPageRendererAvailable
+} from './browser-client-page-renderer-runtime'
 import { PairedRuntimeBrowserClientHostComposition } from './paired-runtime-browser-client-host-composition'
 import { PairedRuntimeBrowserClientHost } from './paired-runtime-browser-client-host'
 import {
@@ -107,7 +117,12 @@ const browserClientHosts =
             retireAutomation: retireBrowserClientPageAutomation,
             fileChannel,
             uploadStaging,
-            onPageUnavailable
+            claimRelayedDownload: (webContentsId, pairedTransferId) =>
+              browserManager.claimNextDownload(webContentsId, { pairedTransferId }),
+            onPageUnavailable: (browserPageId, generation) =>
+              whenBrowserClientPageRendererAvailable(() =>
+                onPageUnavailable(browserPageId, generation)
+              )
           })
           return executor
         },
@@ -123,7 +138,10 @@ const browserClientHosts =
               'webview',
               BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY,
               BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
-              BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
+              BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
+              BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY,
+              BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY,
+              BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY
             ],
             handler,
             getPageInventory,

@@ -76,7 +76,7 @@ export function BrowserCookieImportMachineNotice({
         {clientHosted
           ? translate(
               'auto.components.BrowserCookieImportMachineNotice.clientNoteLocalStorage',
-              'Imports read this device’s browsers. Cookies are stored locally.'
+              'Imports read this device’s browsers and store cookies locally. Agents on the paired server can use your sign-ins, but cookie commands are unavailable to them.'
             )
           : translate(
               'auto.components.BrowserCookieImportMachineNotice.remoteNoteRemoteStorage',

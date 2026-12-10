@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '../store'
+import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import {
   capturePersistedUIWriteBaseline,
   diffPersistedUIWriteFields,
@@ -225,10 +226,9 @@ export function usePersistedUIWriter(): void {
     return () => window.clearTimeout(timer)
   }, [controller, persistedUIReady, ui])
 
-  // Why (#9002): activeView has its own tiny profile preference, so it can track
-  // every switch without scheduling the multi-MB durable-state writer.
+  // The legacy web layout restores its last view. Desktop pages are window-local.
   useEffect(() => {
-    if (!persistedUIReady) {
+    if (!persistedUIReady || !isPairedWebClientWindow()) {
       return
     }
     void window.api.ui.set({ activeView })

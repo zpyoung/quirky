@@ -90,6 +90,7 @@ export function createViewportGuestFactory(
       isDestroyed: vi.fn(() => false),
       isCrashed: vi.fn(() => rendererCrashed),
       isCurrentlyAudible: vi.fn(() => false),
+      isLoadingMainFrame: vi.fn(() => false),
       send: vi.fn(),
       getType: vi.fn(() => 'webview'),
       getURL: vi.fn(() => committedUrl),

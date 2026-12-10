@@ -120,6 +120,21 @@ describe('runtime environment browser client host handler', () => {
     expect(closeHostMock).not.toHaveBeenCalled()
   })
 
+  it('honors an explicit desktop move even when the server is the default', async () => {
+    register(false)
+    const prepare = handler<
+      { selector: string; preference: 'client' },
+      { kind: 'client'; browserHostClientId: string }
+    >('runtimeEnvironments:prepareBrowserClientHostPlacement')
+
+    await expect(
+      prepare(null, { selector: 'environment-a', preference: 'client' })
+    ).resolves.toEqual({
+      kind: 'client',
+      browserHostClientId: 'browser-client-a'
+    })
+  })
+
   it('leaves an attached host untouched and routes only later preparations to server', async () => {
     let enabled = true
     registerRuntimeEnvironmentBrowserClientHostHandler({

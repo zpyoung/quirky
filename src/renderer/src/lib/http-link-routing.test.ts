@@ -353,10 +353,9 @@ describe('openHttpLink', () => {
       sourceOwner: { kind: 'runtime', runtimeEnvironmentId: 'env-1' }
     })
 
-    await vi.waitFor(() => expect(openRuntimeBrowserTabMock).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(toastErrorMock).toHaveBeenCalledWith('Unable to open URL.'))
     expect(openUrlMock).not.toHaveBeenCalled()
     expect(createBrowserTabMock).not.toHaveBeenCalled()
-    expect(toastErrorMock).toHaveBeenCalledWith('runtime unavailable')
   })
 
   it('keeps an explicit runtime system-browser action on the viewing client', () => {

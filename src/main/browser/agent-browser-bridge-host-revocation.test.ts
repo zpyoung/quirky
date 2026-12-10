@@ -48,6 +48,7 @@ import {
   runUnderRemoteCliPageAdmission
 } from './remote-cli-page-admission'
 import {
+  answerAgentBrowserCommands,
   createFakeAgentBrowserChild,
   mockBrowserManager,
   mockWebContents,
@@ -84,6 +85,42 @@ describe('AgentBrowserBridge under a host revocation', () => {
     bridge.setActiveTab(100)
   })
 
+  it('stops a long type at the next run once the host is revoked', async () => {
+    const wc = mockWebContents(100)
+    wc.getType.mockReturnValue('webview')
+    let resumeTyping = (): void => {}
+    const paused = new Promise<void>((resolve) => {
+      resumeTyping = resolve
+    })
+    let evaluations = 0
+    wc.debugger.sendCommand.mockImplementation(async (method: string) => {
+      if (method === 'Runtime.evaluate') {
+        evaluations += 1
+        // The first run's settle wait: hold it while the host is revoked.
+        if (evaluations === 2) {
+          await paused
+        }
+        return { result: { type: 'object', subtype: 'null' } }
+      }
+      return {}
+    })
+    webContentsFromIdMock.mockReturnValue(wc)
+    const revoked = new AbortController()
+
+    const typing = runInRemoteCliBrowserScope(
+      WORKSPACE,
+      () => bridge.type('x'.repeat(2000), undefined, 'tab-1'),
+      revoked.signal
+    )
+    await vi.waitFor(() => expect(evaluations).toBe(2))
+    const sentBeforeRevocation = wc.sendInputEvent.mock.calls.length
+    revoked.abort()
+    resumeTyping()
+
+    await expect(typing).rejects.toMatchObject({ code: 'desktop_browser_bridge_unavailable' })
+    expect(wc.sendInputEvent.mock.calls.length).toBe(sentBeforeRevocation)
+  })
+
   it('never presses the mouse once the host is revoked during a running click', async () => {
     const wc = mockWebContents(100)
     let answerHitTest = (): void => {}
@@ -116,16 +153,13 @@ describe('AgentBrowserBridge under a host revocation', () => {
 
   it('holds the page against a running helper click once the host is revoked', async () => {
     const helperCallbacks: ExecFileCallback[] = []
-    execFileMock.mockImplementation(
-      (_bin: string, args: string[], _opts: unknown, cb: ExecFileCallback) => {
-        if (args.includes('click')) {
-          helperCallbacks.push(cb)
-        } else {
-          cb(null, JSON.stringify({ success: true, data: null }), '')
-        }
-        return createFakeAgentBrowserChild({ stdin: { on: vi.fn(), end: vi.fn() } })
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, cb) => {
+      if (command[0] === 'click') {
+        helperCallbacks.push(cb)
+      } else {
+        cb(null, JSON.stringify({ success: true, data: null }), '')
       }
-    )
+    })
     const revoked = new AbortController()
 
     const click = runInRemoteCliBrowserScope(
@@ -233,7 +267,13 @@ describe('AgentBrowserBridge under a host revocation', () => {
     grantFocus()
 
     await expect(click).rejects.toMatchObject({ code: 'desktop_browser_bridge_unavailable' })
-    expect(wc.debugger.sendCommand).not.toHaveBeenCalledWith('Runtime.evaluate', expect.anything())
+    // Only the read-only first-paint probe, sent before the focus wait, may reach the page.
+    expect(wc.debugger.sendCommand).not.toHaveBeenCalledWith(
+      'Runtime.evaluate',
+      expect.not.objectContaining({
+        expression: expect.stringContaining("getEntriesByType('paint')")
+      })
+    )
     expect(dispatchedMouseEvents(wc)).toHaveLength(0)
     expect(release).toHaveBeenCalled()
   })
@@ -265,8 +305,12 @@ describe('AgentBrowserBridge under a host revocation', () => {
 
     await expect(click).rejects.toMatchObject({ code: 'desktop_browser_bridge_unavailable' })
     expect(dispatchedMouseEvents(wc)).toEqual([
+      ['Input.dispatchMouseEvent', expect.objectContaining({ type: 'mouseMoved', x: 10, y: 20 })],
       ['Input.dispatchMouseEvent', expect.objectContaining({ type: 'mousePressed', x: 10 })],
-      ['Input.dispatchMouseEvent', expect.objectContaining({ type: 'mouseReleased', x: -1, y: -1 })]
+      [
+        'Input.dispatchMouseEvent',
+        expect.objectContaining({ type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
+      ]
     ])
   })
 
@@ -285,11 +329,18 @@ describe('AgentBrowserBridge under a host revocation', () => {
         .map((call) =>
           typeof call === 'object' && call !== null && 1 in call ? call[1] : undefined
         )
-        .map((params) =>
-          typeof params === 'object' && params !== null && 'type' in params
-            ? params.type
-            : undefined
-        )
+        .map((params) => {
+          if (typeof params !== 'object' || params === null || !('type' in params)) {
+            return undefined
+          }
+          return params.type === 'mouseMoved' &&
+            'x' in params &&
+            params.x === -1 &&
+            'y' in params &&
+            params.y === -1
+            ? 'cancelled'
+            : params.type
+        })
         .filter((type) => type !== 'mouseMoved')
     }
 
@@ -306,10 +357,16 @@ describe('AgentBrowserBridge under a host revocation', () => {
 
       host.abort()
 
-      await vi.waitFor(() => expect(mouseTypes(wc)).toEqual(['mousePressed', 'mouseReleased']))
+      await vi.waitFor(() => expect(mouseTypes(wc)).toEqual(['mousePressed', 'cancelled']))
       expect(dispatchedMouseEvents(wc)[1]).toEqual([
         'Input.dispatchMouseEvent',
-        expect.objectContaining({ type: 'mouseReleased', x: -1, y: -1, button: 'left' })
+        expect.objectContaining({
+          type: 'mouseMoved',
+          x: -1,
+          y: -1,
+          button: 'none',
+          buttons: 0
+        })
       ])
     })
 
@@ -342,7 +399,7 @@ describe('AgentBrowserBridge under a host revocation', () => {
       expect(mouseTypes(wc)).toEqual(['mousePressed'])
 
       host.abort()
-      await vi.waitFor(() => expect(mouseTypes(wc)).toEqual(['mousePressed', 'mouseReleased']))
+      await vi.waitFor(() => expect(mouseTypes(wc)).toEqual(['mousePressed', 'cancelled']))
     })
 
     it("is no longer the host's once the desktop presses that button itself", async () => {
@@ -371,8 +428,8 @@ describe('AgentBrowserBridge under a host revocation', () => {
       host.abort()
       await bridge.mouseDown('left', undefined, 'tab-1')
 
-      expect(mouseTypes(wc)).toEqual(['mousePressed', 'mouseReleased', 'mousePressed'])
-      expect(dispatchedMouseEvents(wc)[2]).toEqual([
+      expect(mouseTypes(wc)).toEqual(['mousePressed', 'cancelled', 'mousePressed'])
+      expect(dispatchedMouseEvents(wc).at(-1)).toEqual([
         'Input.dispatchMouseEvent',
         expect.objectContaining({ type: 'mousePressed', buttons: 1 })
       ])
@@ -412,7 +469,7 @@ describe('AgentBrowserBridge under a host revocation', () => {
       await hostCommand(host, () => bridge.mouseDown('left', undefined, 'tab-1'))
       await bridge.mouseMove(1, 2, undefined, 'tab-1')
 
-      expect(mouseTypes(wc)).toEqual(['mousePressed', 'mouseReleased'])
+      expect(mouseTypes(wc)).toEqual(['mousePressed', 'cancelled'])
     })
 
     it("stays the host's when the desktop's own press of it fails", async () => {
@@ -421,13 +478,19 @@ describe('AgentBrowserBridge under a host revocation', () => {
       webContentsFromIdMock.mockReturnValue(wc)
       const host = new AbortController()
       await hostCommand(host, () => bridge.mouseDown('left', undefined, 'tab-1'))
-      wc.debugger.sendCommand.mockRejectedValueOnce(new Error('page busy'))
+      wc.debugger.sendCommand.mockImplementation(async (method: string) => {
+        if (method === 'Input.dispatchMouseEvent') {
+          wc.debugger.sendCommand.mockResolvedValue({})
+          throw new Error('page busy')
+        }
+        return {}
+      })
       await expect(bridge.mouseDown('left', undefined, 'tab-1')).rejects.toThrow()
 
       host.abort()
 
       await vi.waitFor(() =>
-        expect(mouseTypes(wc)).toEqual(['mousePressed', 'mousePressed', 'mouseReleased'])
+        expect(mouseTypes(wc)).toEqual(['mousePressed', 'mousePressed', 'cancelled'])
       )
     })
 
@@ -444,7 +507,7 @@ describe('AgentBrowserBridge under a host revocation', () => {
       await vi.waitFor(() => expect(mouseTypes(wc)).toHaveLength(3))
       expect(dispatchedMouseEvents(wc)[2]).toEqual([
         'Input.dispatchMouseEvent',
-        expect.objectContaining({ type: 'mouseReleased', button: 'left', buttons: 2 })
+        expect.objectContaining({ type: 'mouseMoved', x: -1, y: -1, button: 'right', buttons: 2 })
       ])
     })
 
@@ -464,7 +527,7 @@ describe('AgentBrowserBridge under a host revocation', () => {
           'mousePressed',
           'mouseReleased',
           'mousePressed',
-          'mouseReleased'
+          'cancelled'
         ])
       )
     })
@@ -491,5 +554,28 @@ describe('AgentBrowserBridge under a host revocation', () => {
     await runInRemoteCliBrowserScope(WORKSPACE, () => bridge.click('@e1', undefined, 'tab-1'))
 
     expect(startedInHostScope).toBe(false)
+  })
+
+  it('never reports the URL or title of a desktop page a snapshot ended up on', async () => {
+    let admitted = true
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, cb) => {
+      if (command[0] === 'snapshot') {
+        // The page navigates to a desktop-local document while agent-browser answers.
+        admitted = false
+      }
+      cb(null, JSON.stringify({ success: true, data: { snapshot: 'tree' } }), '')
+    })
+    webContentsFromIdMock.mockReturnValue(
+      mockWebContents(100, 'file:///Users/me/notes.txt', 'notes')
+    )
+
+    await expect(
+      runInRemoteCliBrowserScope(
+        WORKSPACE,
+        () => bridge.snapshot(undefined, 'tab-1'),
+        undefined,
+        () => admitted
+      )
+    ).rejects.toMatchObject({ code: 'desktop_browser_bridge_unrouted' })
   })
 })

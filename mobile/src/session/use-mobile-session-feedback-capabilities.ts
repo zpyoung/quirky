@@ -28,6 +28,7 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
     activeSessionTab
   } = scope
   const [browserScreencastSupported, setBrowserScreencastSupported] = useState<boolean | null>(null)
+  const [browserLoadControlsSupported, setBrowserLoadControlsSupported] = useState(false)
   // Why: hosts without aiVault.v1 reject listSessions, so hide the header entry instead of a dead-end "update this host" panel.
   const [agentSessionHistorySupported, setAgentSessionHistorySupported] = useState<boolean | null>(
     null
@@ -131,6 +132,8 @@ export function useMobileSessionFeedbackCapabilities(scope: MobileSessionTermina
   return {
     browserScreencastSupported,
     setBrowserScreencastSupported,
+    browserLoadControlsSupported,
+    setBrowserLoadControlsSupported,
     agentSessionHistorySupported,
     setAgentSessionHistorySupported,
     quickCommandsSupported,

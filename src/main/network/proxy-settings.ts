@@ -16,13 +16,15 @@ import {
 import { runBoundedProxyApplication } from './bounded-proxy-application'
 import { defaultProxySession, type ProxySession } from './electron-default-proxy-session'
 import { resolveProxyPolicyWithoutSession, type ProxyApplyResult } from './proxy-policy-resolution'
+import { notifyProxySessionReadinessChanged } from './proxy-session-readiness-listeners'
 
 export { setDefaultProxySessionResolver } from './electron-default-proxy-session'
 export type { ProxyApplyResult } from './proxy-policy-resolution'
-const PROXY_PROBE_URL = 'https://api.anthropic.com/'
+export const PROXY_PROBE_URL = 'https://api.anthropic.com/'
 type SessionProxyApplicationState = {
   appliedKey: string | null
   settledKey: string | null
+  settledSource: ProxyApplyResult['source'] | null
   appliedResult: Extract<ProxyApplyResult, { source: 'settings' | 'env' }> | null
   credentials: ElectronProxyCredentials | null
   tail: Promise<unknown>
@@ -93,6 +95,12 @@ export function getProxySessionApplicationReadiness(
   return awaitProxySessionApplication(proxySession)
 }
 
+/** Per-URL checks are still required: a system PAC or bypass list can be selective. */
+export function isProxySessionDirect(proxySession: ProxySession): boolean {
+  const state = sessionProxyApplications.get(proxySession)
+  return state?.readiness === 'ready' && !state.retired && state.settledSource === 'none'
+}
+
 export async function releaseProxySessionApplication(
   proxySession: ProxySession,
   allowRetired = false
@@ -102,7 +110,7 @@ export async function releaseProxySessionApplication(
     async (state) => {
       await releaseSessionProxyPin(proxySession, state)
       clearElectronProxyCredentialsForSession(proxySession)
-      return { source: 'none' }
+      return null
     },
     allowRetired
   )
@@ -112,6 +120,8 @@ export async function releaseProxySessionApplication(
 export async function retireProxySessionApplication(proxySession: ProxySession): Promise<void> {
   const state = getSessionProxyApplicationState(proxySession)
   state.retired = true
+  state.settledSource = null
+  notifyProxySessionReadinessChanged(proxySession)
   try {
     await releaseProxySessionApplication(proxySession, true)
   } finally {
@@ -125,6 +135,7 @@ function getSessionProxyApplicationState(proxySession: ProxySession): SessionPro
     state = {
       appliedKey: null,
       settledKey: null,
+      settledSource: null,
       appliedResult: null,
       credentials: null,
       tail: Promise.resolve(),
@@ -136,11 +147,11 @@ function getSessionProxyApplicationState(proxySession: ProxySession): SessionPro
   return state
 }
 
-async function enqueueSessionProxyApplication(
+async function enqueueSessionProxyApplication<T extends ProxyApplyResult | null>(
   proxySession: ProxySession,
-  apply: (state: SessionProxyApplicationState) => Promise<ProxyApplyResult>,
+  apply: (state: SessionProxyApplicationState) => Promise<T>,
   allowRetired = false
-): Promise<ProxyApplyResult> {
+): Promise<T> {
   const state = getSessionProxyApplicationState(proxySession)
   if (state.retired && !allowRetired) {
     throw new Error('Proxy session is retired')
@@ -150,15 +161,20 @@ async function enqueueSessionProxyApplication(
     .then(() => runBoundedProxyApplication(() => apply(state)))
   state.tail = operation
   state.readiness = 'pending'
+  state.settledSource = null
+  notifyProxySessionReadinessChanged(proxySession)
   void operation.then(
-    () => {
+    (result) => {
       if (state.tail === operation) {
         state.readiness = 'ready'
+        state.settledSource = result?.source ?? null
+        notifyProxySessionReadinessChanged(proxySession)
       }
     },
     () => {
       if (state.tail === operation) {
         state.readiness = 'failed'
+        notifyProxySessionReadinessChanged(proxySession)
       }
     }
   )

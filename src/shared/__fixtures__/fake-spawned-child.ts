@@ -15,6 +15,7 @@ export function createFakeSpawnedChild(pid = 4321): ChildProcess {
   const child = new EventEmitter() as EventEmitter & Record<string, unknown>
   child.pid = pid
   child.kill = vi.fn(() => true)
+  child.unref = vi.fn()
   child.stdin = Object.assign(new EventEmitter(), { end: vi.fn() })
   child.stdout = new EventEmitter()
   child.stderr = new EventEmitter()

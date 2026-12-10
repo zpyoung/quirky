@@ -40,7 +40,7 @@ test('agent keys and text reach a focused cross-site frame without moving the us
   await runAgentCrossSiteFrameScenario(quirkyPage)
 })
 
-test('an agent click is refused while the user composes with an IME in the terminal', async ({
+test('agent click, fill, and focus are refused during terminal IME composition', async ({
   quirkyPage
 }) => {
   test.setTimeout(120_000)

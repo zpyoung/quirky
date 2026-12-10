@@ -92,6 +92,7 @@ export async function openLocalBrowserLink(params: {
   let createdTabId: string | undefined
   let createdPageId: string | undefined
   let retainCreatedTab = false
+  let creating = false
   try {
     validate(state)
     let result = selection.match
@@ -107,6 +108,7 @@ export async function openLocalBrowserLink(params: {
         return { status: 'refused' }
       }
     } else {
+      creating = true
       const created = state.createBrowserTab(destination.worktreeId, params.url, {
         ...params.options,
         targetGroupId: selection.groupId,
@@ -119,6 +121,7 @@ export async function openLocalBrowserLink(params: {
         focusAddressBar: false,
         validateLinkPlacement: validate
       })
+      creating = false
       createdTabId = created.id
       createdPageId = created.activePageId ?? undefined
       validate(useAppStore.getState())
@@ -128,7 +131,7 @@ export async function openLocalBrowserLink(params: {
         : null
     }
     if (!result) {
-      return { status: 'failed' }
+      return { status: 'failed', failure: { kind: 'stage', stage: 'materialize', code: 'unknown' } }
     }
     if (context.linkIntent?.targetGroupId && result.groupId !== context.linkIntent.targetGroupId) {
       return { status: 'refused' }
@@ -176,7 +179,12 @@ export async function openLocalBrowserLink(params: {
     if (error instanceof BrowserLinkPlacementRefused) {
       return { status: 'refused' }
     }
-    return { status: 'failed' }
+    return creating
+      ? {
+          status: 'failed',
+          failure: { kind: 'stage', stage: 'create', code: 'client_create_rejected' }
+        }
+      : { status: 'failed' }
   } finally {
     reveal.dispose()
     if (createdTabId && !retainCreatedTab) {

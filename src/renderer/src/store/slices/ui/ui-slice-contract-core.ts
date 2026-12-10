@@ -14,6 +14,7 @@ import type { LaunchSource } from '../../../../../shared/agent-kind'
 import type { TaskSourceContext } from '../../../../../shared/task-source-context'
 import type { ExecutionHostId } from '../../../../../shared/execution-host'
 import type { TaskResumeState, TopLevelView } from '../../../../../shared/ui-chrome-types'
+import type { DockOpenTools } from '@/app-shell/app-rail/dock-layout'
 
 export type PendingSidebarWorktreeReveal = {
   worktreeId: string
@@ -113,21 +114,7 @@ export type NewWorkspaceDraft = {
   compareBaseRef?: string
 }
 
-export type UiViewHistory =
-  | 'terminal'
-  | 'settings'
-  | 'tasks'
-  | 'activity'
-  | 'automations'
-  | 'space'
-  | 'skills'
-  | 'mobile'
-  | 'ledger'
-  | 'issues'
-  | 'heimdall'
-  | 'workstreams-archive'
-  | 'workstream-dashboard'
-  | 'avatar-rules'
+export type UiViewHistory = TopLevelView
 
 export type UISliceCore = {
   sidebarOpen: boolean
@@ -160,6 +147,8 @@ export type UISliceCore = {
   manuallyUnreadTurnsByPaneKey: Record<string, number>
   clearManuallyUnreadTurns: (paneKeys: string[]) => void
   activeView: TopLevelView
+  activePluginPage?: `plugin:${string}`
+  desktopDockSlots?: DockOpenTools | null
   previousViewBeforeTasks: Exclude<UiViewHistory, 'tasks'>
   previousViewBeforeSettings: Exclude<UiViewHistory, 'settings'>
   previousViewBeforeAutomations: Exclude<UiViewHistory, 'automations'>

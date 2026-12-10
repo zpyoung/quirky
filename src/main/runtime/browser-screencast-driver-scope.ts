@@ -7,6 +7,11 @@ export type BrowserScreencastSubscriber = {
   connectionKey: string
   /** Whether this subscriber owns the page's mobile presence lock. */
   drivesAsMobile: boolean
+  viewer?: {
+    pairedDeviceId: string
+    subscriptionId: string
+    emitDriver: (driver: RuntimeBrowserDriverState) => void
+  }
 }
 
 /**

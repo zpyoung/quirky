@@ -44,7 +44,9 @@ vi.mock('../durable-file-write', async (importOriginal) => {
 })
 
 vi.mock('electron', () => ({
+  ipcMain: { on: vi.fn() },
   protocol: { handle: mocks.handleProtocol },
+  powerMonitor: { on: vi.fn() },
   app: {
     on: vi.fn(),
     setName: vi.fn(),
@@ -126,6 +128,7 @@ vi.mock('../browser/browser-manager', () => ({
     removeCertificateRequestGuard: vi.fn(),
     notifyPermissionDenied: vi.fn(),
     handleGuestWillDownload: vi.fn(),
+    setAgentLeadListener: vi.fn(),
     setSiteDisplayController: vi.fn()
   }
 }))
@@ -155,6 +158,7 @@ vi.mock('../browser/browser-session-proxy', () => ({
 vi.mock('../browser/doc-preview-protocol', () => ({ installDocPreviewProtocolHandler: vi.fn() }))
 vi.mock('../media/media-preview-protocol', () => ({ installMediaPreviewProtocolHandler: vi.fn() }))
 vi.mock('../ipc/doc-preview-grant-ipc', () => ({ registerDocPreviewGrantHandlers: vi.fn() }))
+vi.mock('../ipc/local-artifacts', () => ({ registerLocalArtifactsHandlers: vi.fn() }))
 
 // browser-session-startup and browser-session-registry are deliberately NOT mocked: they are the
 // one ready-phase path that can write the identity record, and stubbing them is what made the

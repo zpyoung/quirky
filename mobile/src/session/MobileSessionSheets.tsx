@@ -69,6 +69,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     showDictationSetup,
     closeDictationSetup,
     browserScreencastSupported,
+    browserLoadControlsSupported,
     quickCommandsSupported,
     quickCommandAgentPromptMaxLength,
     showToast,
@@ -321,6 +322,8 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       />
       <MobileBrowserTabActionSheet
         target={browserActionTarget}
+        loadControlsSupported={browserLoadControlsSupported}
+        onToast={showToast}
         onClose={() => setBrowserActionTarget(null)}
         onNavigate={handleBrowserNavigationCommand}
         onCloseTab={handleCloseSessionTab}

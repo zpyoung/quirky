@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   connect: vi.fn(),
+  getTarget: vi.fn(),
+  disconnect: vi.fn(async () => {}),
   remove: vi.fn(async () => {})
 }))
 
@@ -10,6 +12,7 @@ vi.mock('./ssh/targets/ssh-target-registry', () => ({
 }))
 vi.mock('./ipc/ssh/ssh', () => ({
   getSshConnectionStore: () => ({
+    getTarget: mocks.getTarget,
     upsertRuntimeOwnedTarget: (runtimeId: string) => ({
       id: `runtime-ssh-${runtimeId}`,
       label: 'VM',
@@ -20,7 +23,7 @@ vi.mock('./ipc/ssh/ssh', () => ({
   })
 }))
 vi.mock('./ipc/ssh/ssh-session-teardown', () => ({
-  disconnectRegisteredSshTarget: vi.fn(),
+  disconnectRegisteredSshTarget: mocks.disconnect,
   removeRegisteredSshTarget: mocks.remove
 }))
 
@@ -65,5 +68,20 @@ describe('connectRuntimeOwnedSshTarget', () => {
     )
     expect(Date.now() - started).toBeLessThan(1_000)
     expect(mocks.remove).toHaveBeenCalledWith('runtime-ssh-vm-1')
+  })
+
+  it('retains the existing SSH registration when a recipe VM cannot reconnect', async () => {
+    mocks.getTarget.mockReturnValueOnce({
+      ...connection.target,
+      id: 'runtime-ssh-vm-1',
+      desktopBrowserControlStopped: true
+    })
+    mocks.connect.mockRejectedValueOnce(new Error('Connection refused'))
+
+    await expect(connectRuntimeOwnedSshTarget({ runtimeId: 'vm-1', connection })).rejects.toThrow(
+      'Connection refused'
+    )
+    expect(mocks.disconnect).toHaveBeenCalledWith('runtime-ssh-vm-1')
+    expect(mocks.remove).not.toHaveBeenCalled()
   })
 })

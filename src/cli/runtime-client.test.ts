@@ -325,14 +325,22 @@ describe.skipIf(process.platform === 'win32')('RuntimeClient', () => {
     expect(status.result.graph.state).toBe('unavailable')
   })
 
-  it('openQuirky activates the app even when a desktop runtime is already reachable', async () => {
+  it('asks a reachable desktop to open in the background without relaunching it', async () => {
     const userDataPath = makeRuntimeClientFixture()
     const endpoint = join(userDataPath, 'runtime.sock')
+    const methods: string[] = []
     const server = createServer((socket) => {
       sockets.add(socket)
       socket.once('close', () => sockets.delete(socket))
       socket.once('data', (data) => {
-        const request = JSON.parse(String(data).trim()) as { id: string }
+        const request = JSON.parse(String(data).trim()) as { id: string; method: string }
+        methods.push(request.method)
+        if (request.method === 'desktop.openWindowInBackground') {
+          socket.write(
+            `${JSON.stringify({ id: request.id, ok: true, result: { requested: true }, _meta: { runtimeId: 'runtime-1' } })}\n`
+          )
+          return
+        }
         socket.write(
           `${JSON.stringify({
             id: request.id,
@@ -359,7 +367,8 @@ describe.skipIf(process.platform === 'win32')('RuntimeClient', () => {
 
     expect(status.result.runtime.state).toBe('ready')
     expect(status.result.runtime.reachable).toBe(true)
-    expect(launchQuirkyApp).toHaveBeenCalledOnce()
+    expect(methods).toContain('desktop.openWindowInBackground')
+    expect(launchQuirkyApp).not.toHaveBeenCalled()
   })
 
   it('openQuirky waits for a reachable headless runtime to expose a desktop window', async () => {

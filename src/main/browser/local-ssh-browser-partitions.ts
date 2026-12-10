@@ -135,9 +135,7 @@ async function prepareFresh(
   browserSessionRegistry.requireRouteBrowserProfile(input.browserProfileId)
   const proxyEndpoint = await retainLocalSshBrowserRoute(input.targetId)
   if (!input.skipProbe) {
-    // Why: AllowTcpForwarding no is the one enterprise config that breaks every
-    // page while the terminal works; catching it here puts a plain-language
-    // explanation on the gate card instead of opaque per-page SOCKS errors.
+    // Route resolution probes SSH policy and tries the host relay before showing the gate error.
     const verdict = await probeLocalSshBrowserRouteForwarding(input.targetId)
     if (verdict === 'forwarding-blocked') {
       throw new Error('browser_local_route_forwarding_blocked')

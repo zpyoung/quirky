@@ -3,7 +3,7 @@ import { getWorkspaceAttachments } from '../../../../shared/workspace-attachment
 import { toast } from 'sonner'
 
 import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
-import { translate } from '@/i18n/i18n'
+import { showBrowserOpenFailure } from '@/lib/workspace-browser-tab-presentation'
 import { openWorkspaceBrowserTab } from '@/lib/workspace-browser-tab-open'
 import { hasWorktreeCardDetails } from './WorktreeCardMeta'
 import { usePromptCacheCountdownStartedAt } from './CacheTimer'
@@ -145,13 +145,7 @@ export function useWorktreeCardSecondaryDetails({
         workspaceId: worktree.id,
         url,
         intent: { kind: 'url' }
-      }).catch((error: unknown) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : translate('auto.lib.workspace.browser.tab.open.urlFailed', 'Unable to open URL.')
-        )
-      })
+      }).catch(showBrowserOpenFailure)
     },
     [worktree.id]
   )

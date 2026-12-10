@@ -18,7 +18,7 @@ export type PluginHostPanel = {
   icon?: string
   tabKey: `plugin:${string}`
   /** Absent means 'sidebar'. */
-  location?: 'sidebar' | 'main'
+  location?: 'sidebar' | 'main' | 'page'
 }
 
 export type PluginHostServiceState = 'stopped' | 'starting' | 'running' | 'restarting' | 'failed'

@@ -63,6 +63,7 @@ import { cacheApi } from './api/cache-bridge'
 import { sessionApi } from './api/session-bridge'
 import { updaterApi } from './api/updater-bridge'
 import { docPreviewApi } from './api/doc-preview-bridge'
+import { localArtifactsApi } from './api/local-artifacts-bridge'
 import { notebookApi } from './api/notebook-bridge'
 import { fsApi } from './api/fs-bridge'
 import { gitApi } from './api/git-bridge'
@@ -153,6 +154,7 @@ const api = {
   session: sessionApi,
   updater: updaterApi,
   docPreview: docPreviewApi,
+  localArtifacts: localArtifactsApi,
   notebook: notebookApi,
   fs: fsApi,
   git: gitApi,

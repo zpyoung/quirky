@@ -1,15 +1,40 @@
 import type { Session } from 'electron'
 import { getProxySessionApplicationReadiness } from './proxy-settings'
 
-/** Hold default-session requests until the newest app-wide proxy transition settles. */
-export function installElectronProxyRequestGuard(proxySession: Session): void {
-  proxySession.webRequest.onBeforeRequest((_details, callback) => {
-    const readiness = getProxySessionApplicationReadiness(proxySession)
-    const answer = (ready: boolean): void => callback(ready ? {} : { cancel: true })
-    if (typeof readiness === 'boolean') {
-      answer(readiness)
-    } else {
-      void readiness.then(answer)
-    }
+type RequestDetails = Electron.OnBeforeRequestListenerDetails
+type RequestCallback = (response: Electron.CallbackResponse) => void
+type RequestBlock = (details: RequestDetails) => boolean
+
+function answerWhenProxyReady(
+  session: Session,
+  details: RequestDetails,
+  callback: RequestCallback,
+  shouldBlock: RequestBlock | undefined
+): void {
+  const readiness = getProxySessionApplicationReadiness(session)
+  if (readiness === true) {
+    callback(shouldBlock?.(details) ? { cancel: true } : {})
+  } else if (readiness === false) {
+    callback({ cancel: true })
+  } else {
+    // Another proxy transition can start between settling the wait and forwarding the request.
+    void readiness.then((ready) => {
+      if (ready) {
+        answerWhenProxyReady(session, details, callback, shouldBlock)
+      } else {
+        callback({ cancel: true })
+      }
+    })
+  }
+}
+
+export function installElectronProxyRequestGuard(
+  session: Session,
+  shouldBlock?: RequestBlock,
+  onRequest?: (details: RequestDetails) => void
+): void {
+  session.webRequest.onBeforeRequest((details, callback) => {
+    onRequest?.(details)
+    answerWhenProxyReady(session, details, callback, shouldBlock)
   })
 }

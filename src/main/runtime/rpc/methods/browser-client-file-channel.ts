@@ -1,13 +1,20 @@
+import { isAbsolute } from 'node:path'
 import {
   BrowserClientFileChannelAbortParams,
   BrowserClientFileChannelReadParams,
   BrowserClientFileChannelWriteParams
 } from '../../../../shared/browser-client-file-channel-protocol'
 import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../../shared/protocol-version'
+import type { RuntimeFileReadChunkResult } from '../../../../shared/runtime-types'
 import { getBrowserClientDownloadTransferStore } from '../../browser-client-download-transfer-store'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../runtime-browser-page-registry'
 import { defineMethod, type RpcContext } from '../core'
+import { readLocalFileRange } from '../../../ipc/filesystem/local-file-range-read'
+import {
+  browserClientPathDownloads,
+  canReadClientPageUpload
+} from '../../browser-client-agent-file-transfers'
 
 type FileChannelAuthorityParams = {
   browserHostClientId: string
@@ -15,6 +22,7 @@ type FileChannelAuthorityParams = {
   browserPageId: string
   pageHostGeneration: number
   authorityRuntimeId: string
+  authorityEpoch: string
 }
 
 function requireFileChannelPage(
@@ -35,6 +43,9 @@ function requireFileChannelPage(
     throw new Error('browser_client_host_authority_mismatch')
   }
   const leases = getBrowserHostLeaseRegistry(runtime)
+  if (params.authorityEpoch !== leases.authorityEpoch) {
+    throw new Error('browser_client_host_authority_mismatch')
+  }
   const placement = {
     kind: 'client' as const,
     browserHostClientId: params.browserHostClientId,
@@ -72,13 +83,30 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     params: BrowserClientFileChannelReadParams,
     handler: async (params, context) => {
       const page = requireFileChannelPage(params, context)
-      const chunk = await context.runtime.readFileExplorerChunk(
-        page.workspaceId,
-        params.workspaceRelativePath,
-        params.offset,
-        params.length
-      )
-      const totalBytes = params.offset + chunk.bytesRead
+      const {
+        browserPageId,
+        pageHostGeneration,
+        workspaceRelativePath: path,
+        offset,
+        length
+      } = params
+      const pages = getRuntimeBrowserPageRegistry(context.runtime)
+      let chunk: RuntimeFileReadChunkResult
+      if (isAbsolute(path)) {
+        const granted = () =>
+          canReadClientPageUpload(pages, browserPageId, pageHostGeneration, path)
+        if (!granted()) {
+          throw new Error('browser_client_upload_read_not_granted')
+        }
+        chunk = await readLocalFileRange(path, offset, length)
+        requireFileChannelPage(params, context)
+        if (!granted()) {
+          throw new Error('browser_client_upload_read_not_granted')
+        }
+      } else {
+        chunk = await context.runtime.readFileExplorerChunk(page.workspaceId, path, offset, length)
+      }
+      const totalBytes = offset + chunk.bytesRead
       return {
         contentBase64: chunk.contentBase64,
         bytesRead: chunk.bytesRead,
@@ -93,6 +121,13 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     params: BrowserClientFileChannelWriteParams,
     handler: async (params, context) => {
       const page = requireFileChannelPage(params, context)
+      if (params.agentDownload) {
+        const downloads = browserClientPathDownloads(getRuntimeBrowserPageRegistry(context.runtime))
+        return {
+          accepted: true as const,
+          ...(await downloads.write(params.browserPageId, params, params.pageHostGeneration))
+        }
+      }
       const commit = await getBrowserClientDownloadTransferStore(context.runtime).accept({
         transferId: params.transferId,
         browserPageId: params.browserPageId,
@@ -115,6 +150,16 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     params: BrowserClientFileChannelAbortParams,
     handler: async (params, context) => {
       requireFileChannelPage(params, context)
+      if (params.agentDownload) {
+        const downloads = browserClientPathDownloads(getRuntimeBrowserPageRegistry(context.runtime))
+        return {
+          released: downloads.abort(
+            params.browserPageId,
+            params.transferId,
+            params.pageHostGeneration
+          )
+        }
+      }
       const released = await getBrowserClientDownloadTransferStore(context.runtime).abort({
         transferId: params.transferId,
         browserPageId: params.browserPageId

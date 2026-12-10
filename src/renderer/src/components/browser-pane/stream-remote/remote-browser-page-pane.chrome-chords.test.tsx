@@ -8,6 +8,7 @@ import {
   REMOTE_BROWSER_STREAM_LIVE,
   type RemoteBrowserStreamStatus
 } from './remote-browser-stream-status'
+import type * as RemoteBrowserInputModule from './use-remote-browser-page-input'
 
 // Everything the streamed pane wraps is inert here; this suite is about which chords the pane
 // answers itself instead of forwarding to the remote page as raw keystrokes.
@@ -66,20 +67,16 @@ vi.mock('./use-remote-browser-page-lifecycle', () => ({
 vi.mock('./use-remote-browser-page-stream', () => ({
   useRemoteBrowserPageStream: () => ({ reconnectRemoteStream: vi.fn() })
 }))
-vi.mock('./use-remote-browser-page-input', () => ({
-  useRemoteBrowserPageInputQueue: () => ({
-    enqueueRemoteInput: vi.fn(),
-    clearPendingRemoteWheel: vi.fn(),
-    resetRemoteInputQueue: vi.fn(),
-    pendingRemoteWheelRef: { current: null },
-    remoteWheelFrameRef: { current: null },
-    remoteWheelInFlightRef: { current: false }
-  }),
+vi.mock('./use-remote-browser-page-input', async (importOriginal) => ({
+  ...(await importOriginal<typeof RemoteBrowserInputModule>()),
   useRemoteBrowserPageInput: () => ({
     getRemoteImagePoint: () => null,
     handleRemotePointerDown: vi.fn(),
     handleRemotePointerUp: vi.fn(),
-    handleRemoteScreenshotKeyDown: mocks.handleRemoteScreenshotKeyDown
+    handleRemotePointerMove: undefined,
+    handleRemoteScreenshotKeyDown: mocks.handleRemoteScreenshotKeyDown,
+    handleRemoteScreenshotPaste: vi.fn(),
+    runRemoteEditCommand: vi.fn()
   })
 }))
 vi.mock('./use-remote-browser-page-wheel', () => ({ useRemoteBrowserPageWheel: vi.fn() }))
@@ -87,7 +84,8 @@ vi.mock('./remote-browser-page-context-menu', () => ({
   RemoteBrowserPageContextMenu: () => null,
   useRemoteBrowserPageContextMenu: () => ({
     contextMenu: null,
-    setContextMenu: vi.fn(),
+    dismissContextMenu: vi.fn(),
+    hostActions: {},
     handleRemoteContextMenu: vi.fn()
   })
 }))

@@ -154,7 +154,7 @@ describe('registerFilesystemHandlers', () => {
   it('streams runtime download chunks to a temp sibling then promotes on finish', async () => {
     const writeFile = vi.fn().mockResolvedValue(undefined)
     const close = vi.fn().mockResolvedValue(undefined)
-    openMock.mockResolvedValue({ writeFile, close })
+    openMock.mockResolvedValue({ writeFile, close, sync: vi.fn().mockResolvedValue(undefined) })
     showSaveDialogMock.mockResolvedValue({ canceled: false, filePath: '/downloads/report.pdf' })
     statMock.mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
     registerFilesystemHandlers(store as never)
@@ -235,7 +235,7 @@ describe('registerFilesystemHandlers', () => {
   it('fails rather than overwriting a destination that appears after the dialog', async () => {
     showSaveDialogMock.mockResolvedValue({ canceled: false, filePath: '/downloads/report.pdf' })
     statMock.mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
-    linkMock.mockRejectedValueOnce(Object.assign(new Error('exists'), { code: 'EEXIST' }))
+    linkMock.mockRejectedValueOnce(Object.assign(new Error('taken'), { code: 'EEXIST' }))
     writeFileMock.mockResolvedValue(undefined)
     registerFilesystemHandlers(store as never)
 
@@ -251,26 +251,9 @@ describe('registerFilesystemHandlers', () => {
     expect(rmMock).toHaveBeenCalledWith(tempPath, { force: true })
   })
 
-  it('atomically replaces the destination approved in the save dialog', async () => {
+  it('leaves an existing destination alone if the approved replacement fails', async () => {
     showSaveDialogMock.mockResolvedValue({ canceled: false, filePath: '/downloads/report.pdf' })
     statMock.mockResolvedValue({ isDirectory: () => false })
-    writeFileMock.mockResolvedValue(undefined)
-    registerFilesystemHandlers(store as never)
-
-    await expect(
-      handlers.get('fs:saveDownloadedFile')!(
-        { sender: {} },
-        { suggestedName: 'report.pdf', content: 'hello' }
-      )
-    ).resolves.toEqual({ canceled: false, destinationPath: '/downloads/report.pdf' })
-
-    const tempPath = writeFileMock.mock.calls[0][0]
-    expect(renameMock.mock.calls).toEqual([[tempPath, '/downloads/report.pdf']])
-    expect(rmMock).not.toHaveBeenCalled()
-  })
-
-  it('leaves the approved destination alone when atomic replacement fails', async () => {
-    showSaveDialogMock.mockResolvedValue({ canceled: false, filePath: '/downloads/report.pdf' })
     writeFileMock.mockResolvedValue(undefined)
     renameMock.mockRejectedValueOnce(new Error('rename failed'))
     registerFilesystemHandlers(store as never)
@@ -283,8 +266,29 @@ describe('registerFilesystemHandlers', () => {
     ).rejects.toThrow('rename failed')
 
     const tempPath = writeFileMock.mock.calls[0][0]
-    expect(renameMock.mock.calls).toEqual([[tempPath, '/downloads/report.pdf']])
-    expect(rmMock.mock.calls).toEqual([[tempPath, { force: true }]])
+    expect(renameMock).toHaveBeenCalledExactlyOnceWith(tempPath, '/downloads/report.pdf')
+    expect(rmMock).toHaveBeenCalledExactlyOnceWith(tempPath, { force: true })
+  })
+
+  it('atomically replaces the destination approved in the save dialog', async () => {
+    const destinationPath = '/downloads/report.pdf'
+    showSaveDialogMock.mockResolvedValue({ canceled: false, filePath: destinationPath })
+    statMock.mockResolvedValue({ isDirectory: () => false })
+    writeFileMock.mockResolvedValue(undefined)
+    renameMock.mockResolvedValue(undefined)
+    registerFilesystemHandlers(store as never)
+
+    await expect(
+      handlers.get('fs:saveDownloadedFile')!(
+        { sender: {} },
+        { suggestedName: 'report.pdf', content: 'hello' }
+      )
+    ).resolves.toEqual({ canceled: false, destinationPath })
+
+    const tempPath = writeFileMock.mock.calls[0][0]
+    expect(renameMock).toHaveBeenCalledExactlyOnceWith(tempPath, destinationPath)
+    expect(linkMock).not.toHaveBeenCalled()
+    expect(rmMock).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -310,6 +314,7 @@ describe('registerFilesystemHandlers', () => {
         if (writeError) {
           throw new Error(writeError)
         }
+        return { bytesWritten: bytes.length }
       })
       openMock
         .mockResolvedValueOnce({
@@ -322,7 +327,11 @@ describe('registerFilesystemHandlers', () => {
             .mockResolvedValue({ bytesRead: 0 }),
           close: sourceClose
         })
-        .mockResolvedValueOnce({ writeFile: destinationWrite, close: destinationClose })
+        .mockResolvedValueOnce({
+          write: destinationWrite,
+          sync: vi.fn(async () => {}),
+          close: destinationClose
+        })
       registerFilesystemHandlers(store as never)
 
       const save = handlers.get('fs:saveDownloadedFile')!(
@@ -348,7 +357,10 @@ describe('registerFilesystemHandlers', () => {
   )
 
   it('discards a streamed download rather than promoting it when staging close fails', async () => {
-    openMock.mockResolvedValue({ close: vi.fn().mockRejectedValue(new Error('lost write')) })
+    openMock.mockResolvedValue({
+      sync: vi.fn(async () => {}),
+      close: vi.fn().mockRejectedValue(new Error('lost write'))
+    })
     showSaveDialogMock.mockResolvedValue({ canceled: false, filePath: '/downloads/report.pdf' })
     statMock.mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
     registerFilesystemHandlers(store as never)

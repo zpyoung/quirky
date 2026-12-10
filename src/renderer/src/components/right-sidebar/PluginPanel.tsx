@@ -18,6 +18,7 @@ import { buildPanelDesignTokenCss, currentPanelColorScheme } from './plugin-pane
 import { usePluginPanelThemeRevision } from './use-plugin-panel-theme-revision'
 import { usePluginPanels, usePluginPanelsStore } from '@/store/plugin-panels'
 import { translate } from '@/i18n/i18n'
+import { Button } from '@/components/ui/button'
 
 type PluginPanelProps = {
   tabKey: string
@@ -31,7 +32,7 @@ type PluginPanelEntryState =
 
 function PluginPanelMessage({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
       {children}
     </div>
   )
@@ -55,6 +56,7 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
   const [entryState, setEntryState] = useState<PluginPanelEntryState>({ status: 'loading' })
   const [sessionToken, setSessionToken] = useState<string | null>(null)
   const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null)
+  const [reloads, setReloads] = useState(0)
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const themeRevision = usePluginPanelThemeRevision()
 
@@ -128,6 +130,7 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
     let cancelled = false
     let currentHtml: string | null = null
     let documentRevision = 0
+    setLoadedFrameKey(null)
     setEntryState({ status: 'loading' })
     setSessionToken(null)
     const pluginsApi = window.api?.plugins
@@ -183,7 +186,7 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
       loadGeneration += 1
       unsubscribe?.()
     }
-  }, [panelId, pluginKey, setPanelHealth, tabKey])
+  }, [panelId, pluginKey, reloads, setPanelHealth, tabKey])
 
   // Persisted plugin tabs can outlive their plugin (uninstalled/disabled);
   // render a graceful empty state instead of a broken frame.
@@ -206,24 +209,23 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
     )
   }
 
-  if (entryState.status === 'unresponsive') {
+  if (entryState.status === 'unresponsive' || entryState.status === 'error') {
     return (
       <PluginPanelMessage>
-        {translate(
-          'auto.components.right.sidebar.PluginPanel.unresponsive',
-          'This plugin panel stopped responding and was suspended.'
-        )}
-      </PluginPanelMessage>
-    )
-  }
-
-  if (entryState.status === 'error') {
-    return (
-      <PluginPanelMessage>
-        {translate(
-          'auto.components.right.sidebar.PluginPanel.loadFailed',
-          'The plugin panel could not be loaded.'
-        )}
+        <p role="alert">
+          {entryState.status === 'unresponsive'
+            ? translate(
+                'auto.components.right.sidebar.PluginPanel.unresponsive',
+                'This plugin panel stopped responding and was suspended.'
+              )
+            : translate(
+                'auto.components.right.sidebar.PluginPanel.loadFailed',
+                'The plugin panel could not be loaded.'
+              )}
+        </p>
+        <Button variant="outline" size="xs" onClick={() => setReloads((value) => value + 1)}>
+          {translate('appRail.reloadPanel', 'Reload')}
+        </Button>
       </PluginPanelMessage>
     )
   }
