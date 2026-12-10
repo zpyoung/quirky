@@ -38,10 +38,10 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  * refused asset on a phone. Splitting barely moves it — the same code is emitted in more files —
  * so shrinking this still means cutting code.
  *
- * The merged bundle uses 9,261,464 of 9,437,184 budgeted bytes,
- * leaving 175,720 under the ceiling.
+ * The 64 KiB above the original 9 MiB covers the remaining download cost of the lazy
+ * MathML engine and editor parity. The first-route byte limit is unchanged.
  */
-export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 64 * 1024
 
 // Only these licensed terminal fonts have their own allowance; other fonts and code count.
 export const MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES = 1300 * 1024

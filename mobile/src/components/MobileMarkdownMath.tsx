@@ -16,15 +16,14 @@ export function MobileMarkdownMath({
       return
     }
     let active = true
-    void import('katex')
-      .then(({ default: katex }) => {
+    void import('temml')
+      .then(({ default: temml }) => {
         if (active) {
-          const mathml = katex.renderToString(source, {
+          const mathml = temml.renderToString(source, {
             displayMode: display,
-            output: 'mathml',
             trust: false,
             maxExpand: 100,
-            maxSize: 20,
+            maxSize: [20, 20],
             throwOnError: true
           })
           setResult({ key, mathml })
@@ -41,7 +40,7 @@ export function MobileMarkdownMath({
   if (result?.key !== key) {
     return <MarkdownText selectable>{source}</MarkdownText>
   }
-  // KaTeX emits the MathML; trust is disabled and no user-supplied HTML goes into this span.
+  // Temml emits MathML with trust disabled; this span never receives raw document HTML.
   return (
     <span
       style={display ? { display: 'block', overflowX: 'auto' } : undefined}
