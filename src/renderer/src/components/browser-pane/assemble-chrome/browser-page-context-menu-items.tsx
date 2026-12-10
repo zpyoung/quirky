@@ -12,9 +12,8 @@ import {
 } from '../../../../../shared/browser-url'
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
 
-// `focus:` rather than `focus-visible:` — items are only ever focused programmatically
-// while the menu is open, so every focus here is keyboard navigation.
-const MENU_ITEM_CLASS =
+// Programmatic focus in this menu also marks keyboard navigation.
+export const BROWSER_PAGE_MENU_ITEM_CLASS =
   'relative flex w-full cursor-default items-center gap-2 rounded-sm px-2 py-0.5 text-xs leading-5 font-medium outline-none select-none hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground disabled:pointer-events-none disabled:opacity-50'
 
 const SEARCH_LABEL_MAX_CHARS = 32
@@ -57,6 +56,7 @@ export type BrowserPageContextMenuItemsProps = {
   canGoForward: boolean
   actions: BrowserPageContextMenuActions
   onClose: () => void
+  extensionItems?: { content: React.ReactNode; submenu: boolean }
 }
 
 /**
@@ -310,6 +310,9 @@ export function BrowserPageContextMenuItems(
   props: BrowserPageContextMenuItemsProps
 ): React.JSX.Element {
   const searchEngine = useAppStore((s) => s.browserDefaultSearchEngine) ?? DEFAULT_SEARCH_ENGINE
+  if (props.extensionItems?.submenu) {
+    return <>{props.extensionItems.content}</>
+  }
   const sections = buildMenuSections({ ...props, searchEngine })
   return (
     <>
@@ -321,7 +324,7 @@ export function BrowserPageContextMenuItems(
               key={itemIndex}
               role="menuitem"
               disabled={menuItem.disabled}
-              className={MENU_ITEM_CLASS}
+              className={BROWSER_PAGE_MENU_ITEM_CLASS}
               onClick={menuItem.run}
             >
               {menuItem.label}
@@ -329,6 +332,7 @@ export function BrowserPageContextMenuItems(
           ))}
         </Fragment>
       ))}
+      {props.extensionItems?.content}
     </>
   )
 }

@@ -11,6 +11,11 @@ import {
 } from './history-swipe-tracking'
 import { isAgentInjectingInput } from './agent-input-injection'
 import { BrowserManagerGrab } from './browser-manager-grab'
+import {
+  buildExtensionGuestMenu,
+  clearExtensionGuestMenu,
+  routeExtensionGuestShortcut
+} from './extensions/browser-extension-browser-input'
 
 export abstract class BrowserManagerBindings extends BrowserManagerGrab {
   protected setupContextMenu(browserTabId: string, guest: Electron.WebContents): void {
@@ -19,7 +24,9 @@ export abstract class BrowserManagerBindings extends BrowserManagerGrab {
       setupGuestContextMenu({
         browserTabId,
         guest,
-        resolveRenderer: (tabId) => this.resolveRendererForBrowserTab(tabId)
+        resolveRenderer: (tabId) => this.resolveRendererForBrowserTab(tabId),
+        extensionMenu: (host, params) => buildExtensionGuestMenu(host, guest, params),
+        clearExtensionMenu: (host) => clearExtensionGuestMenu(host, guest)
       })
     )
   }
@@ -60,6 +67,13 @@ export abstract class BrowserManagerBindings extends BrowserManagerGrab {
       guest,
       resolveRenderer,
       shouldForwardDictationShortcut: () => this.shouldForwardDictationShortcut?.() ?? false,
+      extensionShortcut: (input, keybindings) => {
+        const host = resolveRenderer(browserTabId)
+        return (
+          host !== null &&
+          routeExtensionGuestShortcut(host, guest, browserTabId, input, keybindings)
+        )
+      },
       isMobileEmulatorEnabled: () => this.settingsResolver?.().mobileEmulatorEnabled !== false,
       getKeybindings: () => this.settingsResolver?.().keybindings,
       resolveWorktreeId: (tabId) => this.worktreeIdByTabId.get(tabId) ?? null,

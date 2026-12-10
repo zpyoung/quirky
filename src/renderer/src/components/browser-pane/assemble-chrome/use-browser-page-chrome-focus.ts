@@ -60,6 +60,7 @@ export function useBrowserPageChromeFocus({
    * selection to resume an edit already in progress instead of selecting the bar's whole text.
    */
   startAddressBarFocusGrab: (selection?: BrowserAddressBarSelection) => () => void
+  cancelAddressBarFocusGrab: () => void
   /** Set while a focus grab is in flight, so panes don't hand focus back to the guest mid-retry. */
   keepAddressBarFocusRef: MutableRefObject<boolean>
 } {
@@ -372,5 +373,11 @@ export function useBrowserPageChromeFocus({
     return () => cancelGuestFocus({ requeue: false })
   }, [dragPassthroughActive, inputLocked, isActive, startGuestFocusRetry])
 
-  return { focusAddressBarNow, focusGuestNow, startAddressBarFocusGrab, keepAddressBarFocusRef }
+  return {
+    focusAddressBarNow,
+    focusGuestNow,
+    startAddressBarFocusGrab,
+    cancelAddressBarFocusGrab,
+    keepAddressBarFocusRef
+  }
 }

@@ -44,7 +44,9 @@ describe('default-session proxy request guard', () => {
     )
     resetSessionProxyApplicationForTests(proxySession)
     const onRequest = vi.fn()
-    installElectronProxyRequestGuard(proxySession as never, undefined, onRequest)
+    const redirect = { redirectURL: 'https://redirect.example/' }
+    const onAllowed = vi.fn(() => redirect)
+    installElectronProxyRequestGuard(proxySession as never, undefined, onRequest, onAllowed)
 
     const applying = applyProxySettingsToSession(
       proxySession,
@@ -55,11 +57,12 @@ describe('default-session proxy request guard', () => {
     request(callback)
     expect(onRequest).toHaveBeenCalledOnce()
     expect(callback).not.toHaveBeenCalled()
+    expect(onAllowed).not.toHaveBeenCalled()
 
     await vi.waitFor(() => expect(proxySession.setProxy).toHaveBeenCalledOnce())
     finishWrite?.()
     await applying
-    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith({}))
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledWith(redirect))
     expect(onRequest).toHaveBeenCalledOnce()
   })
 
@@ -161,6 +164,17 @@ describe('default-session proxy request guard', () => {
     request(callback)
 
     expect(callback).toHaveBeenCalledWith({ cancel: true })
+  })
+
+  it('does not run an extension redirect after the request has been blocked', async () => {
+    const { proxySession, request } = createSession()
+    await applyProxySettingsToSession(proxySession, { httpProxyUrl: '' }, { env: {} })
+    const onAllowed = vi.fn(() => ({ redirectURL: 'https://redirect.example/' }))
+    installElectronProxyRequestGuard(proxySession as never, () => true, undefined, onAllowed)
+    const callback = vi.fn()
+    request(callback)
+    expect(callback).toHaveBeenCalledWith({ cancel: true })
+    expect(onAllowed).not.toHaveBeenCalled()
   })
 
   it('cancels session requests after permanent retirement without a WebContents', async () => {

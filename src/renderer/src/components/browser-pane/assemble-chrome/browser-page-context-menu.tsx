@@ -1,9 +1,58 @@
-import { useCallback, useEffect, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useState, type KeyboardEvent, type MutableRefObject } from 'react'
 import { windowDipToCssPx } from '@/lib/ui-zoom'
 import { openUrlInTabBesideBrowserPage } from '@/lib/browser-page-tab-opening'
 import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
 import { BrowserPageContextMenuSurface } from './browser-page-context-menu-surface'
+import { BROWSER_PAGE_MENU_ITEM_CLASS } from './browser-page-context-menu-items'
+import { BrowserPageExtensionMenuRows } from './browser-page-extension-menu-rows'
+import type { BrowserExtensionGuestMenuRow } from '../../../../../shared/browser-guest-events'
+
+type OpenPageMenu = BrowserPageContextMenuState & {
+  extensionLevels: BrowserExtensionGuestMenuRow[][]
+}
+
+function handleExtensionMenuKeyDown(event: KeyboardEvent<HTMLDivElement>, back?: () => void): void {
+  const active = event.target
+  if (!(active instanceof HTMLButtonElement)) {
+    return
+  }
+  if (event.key === 'ArrowRight' && active.getAttribute('aria-haspopup') === 'menu') {
+    event.preventDefault()
+    event.stopPropagation()
+    active.click()
+    return
+  }
+  if (event.key === 'ArrowLeft' && back) {
+    event.preventDefault()
+    event.stopPropagation()
+    back()
+    return
+  }
+  const { key } = event
+  if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') {
+    return
+  }
+  // The shared surface's ordinary menu traversal does not include checkbox and radio rows.
+  const menu = active.closest('[role="menu"]')
+  if (!menu) {
+    return
+  }
+  const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:enabled'))
+  const index = items.indexOf(active)
+  if (index === -1) {
+    return
+  }
+  const next =
+    key === 'Home'
+      ? 0
+      : key === 'End'
+        ? items.length - 1
+        : (index + (key === 'ArrowDown' ? 1 : items.length - 1)) % items.length
+  event.preventDefault()
+  event.stopPropagation()
+  items[next]?.focus()
+}
 
 export function BrowserPageContextMenu({
   browserPageId,
@@ -20,7 +69,7 @@ export function BrowserPageContextMenu({
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
   onReload: () => void
 }): React.JSX.Element | null {
-  const [contextMenu, setContextMenu] = useState<BrowserPageContextMenuState | null>(null)
+  const [contextMenu, setContextMenu] = useState<OpenPageMenu | null>(null)
 
   useEffect(() => {
     return window.api.browser.onContextMenuRequested((event) => {
@@ -38,7 +87,9 @@ export function BrowserPageContextMenu({
         pageUrl: event.pageUrl,
         selectionText: event.selectionText ?? '',
         editable: event.editable,
-        image: event.image
+        image: event.image,
+        extensionMenu: event.extensionMenu,
+        extensionLevels: []
       })
     })
   }, [browserPageId])
@@ -64,13 +115,47 @@ export function BrowserPageContextMenu({
     return null
   }
 
-  return (
+  const { extensionMenu, extensionLevels } = contextMenu
+  const depth = extensionLevels.length
+  const back =
+    depth > 0
+      ? () => setContextMenu({ ...contextMenu, extensionLevels: extensionLevels.slice(0, -1) })
+      : undefined
+  const surface = (
     <BrowserPageContextMenuSurface
       testId="browser-context-menu"
       menu={contextMenu}
       canGoBack={canGoBack}
       canGoForward={canGoForward}
       onClose={closeMenu}
+      extensionItems={
+        extensionMenu
+          ? {
+              submenu: depth > 0,
+              content: (
+                <BrowserPageExtensionMenuRows
+                  key={depth}
+                  rows={extensionLevels.at(-1) ?? extensionMenu.rows}
+                  itemClass={BROWSER_PAGE_MENU_ITEM_CLASS}
+                  back={back}
+                  open={(rows) =>
+                    setContextMenu({ ...contextMenu, extensionLevels: [...extensionLevels, rows] })
+                  }
+                  select={(command) => {
+                    void window.api.browser
+                      .selectExtensionContextMenuItem?.({
+                        browserPageId,
+                        id: extensionMenu.id,
+                        command
+                      })
+                      .catch(() => {})
+                    closeMenu()
+                  }}
+                />
+              )
+            }
+          : undefined
+      }
       actions={{
         edit: (command) => webviewRef.current?.[command](),
         replaceMisspelling: (word) => webviewRef.current?.replaceMisspelling(word),
@@ -89,5 +174,12 @@ export function BrowserPageContextMenu({
         reload: onReload
       }}
     />
+  )
+  return extensionMenu ? (
+    <div className="contents" onKeyDownCapture={(event) => handleExtensionMenuKeyDown(event, back)}>
+      {surface}
+    </div>
+  ) : (
+    surface
   )
 }

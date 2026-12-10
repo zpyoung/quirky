@@ -73,6 +73,28 @@ export type BrowserDownloadFinishedEvent = {
   error: string | null
 }
 
+export const BROWSER_EXTENSION_CONTEXT_MENU_CLICK_CHANNEL = 'browser:extensions:contextMenuClick'
+
+export type BrowserExtensionGuestMenuRow = {
+  title: string
+  type: 'normal' | 'checkbox' | 'radio' | 'separator'
+  checked: boolean
+  enabled: boolean
+  children: BrowserExtensionGuestMenuRow[]
+  command?: number
+}
+
+export type BrowserExtensionGuestMenu = {
+  id: string
+  rows: BrowserExtensionGuestMenuRow[]
+}
+
+export type BrowserExtensionGuestMenuClick = {
+  browserPageId: string
+  id: string
+  command: number
+}
+
 export type BrowserContextMenuTarget = {
   x: number
   y: number
@@ -93,6 +115,7 @@ export type BrowserContextMenuTarget = {
   } | null
   /** Null unless the click landed on an image. `url` is the raw src, which may be data: or blob:. */
   image: { url: string; canCopy: boolean } | null
+  extensionMenu?: BrowserExtensionGuestMenu
 }
 
 export type BrowserContextMenuRequestedEvent = BrowserContextMenuTarget & {
