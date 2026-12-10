@@ -12,7 +12,15 @@ import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-ses
 import { latestNativeChatUsageLimitCut } from '../../../shared/native-chat-usage-limit-cut'
 import { refuse } from '../../../shared/agent-session-wire'
 import { createStructuredAgentSessionOperationId } from '../../../shared/structured-agent-session-mutation'
-import type { AgentSessionRewindUndoParams } from '../../../shared/agent-session-rewind'
+import type {
+  AgentSessionRewindParams,
+  AgentSessionRewindUndoParams
+} from '../../../shared/agent-session-rewind'
+import {
+  rewindWithConsults,
+  type ConsultSessionLifecycle
+} from '../consult/consult-session-lifecycle-hooks'
+import { rewindStructuredAgentSession } from './structured-agent-session-rewind'
 import { undoStructuredAgentSessionRewind } from './structured-rewind-undo'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/structured-agent-session-send-mutation'
@@ -264,7 +272,8 @@ export async function setStructuredAgentSessionOption(
  *  map or fence that moves between calls is never captured by a stale closure. */
 export function structuredAgentSessionMutationDelegates(
   context: () => StructuredAgentSessionMutationContext,
-  attachContext: () => StructuredAgentSessionAttachContext
+  attachContext: () => StructuredAgentSessionAttachContext,
+  consultLifecycle: () => ConsultSessionLifecycle | null
 ) {
   return {
     cancel: (
@@ -284,6 +293,10 @@ export function structuredAgentSessionMutationDelegates(
       sessionId: string,
       reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
     ) => readStructuredAgentSessionOptions(context(), sessionId, reader),
+    rewind: (caller: StructuredAgentSessionCaller, params: AgentSessionRewindParams) =>
+      rewindWithConsults(consultLifecycle(), params, () =>
+        rewindStructuredAgentSession(context(), attachContext(), caller, params)
+      ),
     undoRewind: (params: AgentSessionRewindUndoParams) =>
       undoStructuredAgentSessionRewind(context(), attachContext(), params),
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>
