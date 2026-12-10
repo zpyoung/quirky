@@ -1,6 +1,8 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { NOTHING_NEEDS_YOU_TEXT, SHOW_ALL_WORKTREES_LABEL } from './workspace-options-copy'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   selectHostWorkspaceListState,
   type HostWorkspaceListStateInput
@@ -14,6 +16,7 @@ export function HostWorkspaceListStates(
     onShowAll?: () => void
   }
 ) {
+  useMobileColorScheme()
   const state = selectHostWorkspaceListState(props)
   if (state === 'loading') {
     return (
@@ -57,6 +60,7 @@ export function HostWorkspaceListStates(
 
 /** The host serves a list this page cannot build: a page from the host's own build can. */
 export function HostWorkspaceListReopen() {
+  useMobileColorScheme()
   return (
     <View style={styles.centered}>
       <Text style={styles.emptyText}>Reopen to update</Text>
@@ -67,7 +71,7 @@ export function HostWorkspaceListReopen() {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   centered: {
     flex: 1,
     alignItems: 'center',
@@ -84,4 +88,4 @@ const styles = StyleSheet.create({
     fontSize: typography.metaSize,
     textAlign: 'center'
   }
-})
+}))

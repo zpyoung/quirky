@@ -75,16 +75,24 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     tasksSupported
   } = model
   // Desktop connection changes need an explicit status refresh on mobile.
-  const refreshJiraConnection = useCallback(async (): Promise<void> => {
-    if (!client || connState !== 'connected' || !tasksSupported) {
-      return
-    }
-    const requestId = ++jiraStatusRequestIdRef.current
-    const next = await readJiraConnection(client)
-    if (clientRef.current === client && jiraStatusRequestIdRef.current === requestId) {
-      setJiraConnection((current) => reconcileJiraConnection(current, next))
-    }
-  }, [client, clientRef, connState, tasksSupported, setJiraConnection, jiraStatusRequestIdRef])
+  const refreshJiraConnection = useCallback(
+    async (requireConnected = false): Promise<void> => {
+      if (!client || connState !== 'connected' || !tasksSupported) {
+        return
+      }
+      const requestId = ++jiraStatusRequestIdRef.current
+      const next = await readJiraConnection(client)
+      if (clientRef.current === client && jiraStatusRequestIdRef.current === requestId) {
+        setJiraConnection((current) => reconcileJiraConnection(current, next))
+      }
+      if (requireConnected && !next.connected) {
+        throw new Error(
+          next.credentialError ?? next.unavailableReason ?? 'Jira is not connected. Check again.'
+        )
+      }
+    },
+    [client, clientRef, connState, tasksSupported, setJiraConnection, jiraStatusRequestIdRef]
+  )
 
   const loadLinearContext = useCallback(async (): Promise<void> => {
     if (!client || connState !== 'connected' || !tasksSupported) {
@@ -135,7 +143,8 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     async (
       requestClient: RpcClient,
       queriedRepos: RepoSummary[],
-      taskPage = 0
+      taskPage = 0,
+      isCurrent: () => boolean = () => true
     ): Promise<{
       items: Array<Extract<TaskItem, { provider: 'github' }>>
       failedCount: number
@@ -152,6 +161,9 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
         queriedRepos,
         GITHUB_REPO_CONCURRENCY,
         async (repo) => {
+          if (!isCurrent()) {
+            return { items: [], repoId: repo.id }
+          }
           try {
             // Same paging as desktop's task page: numbered pages, the display budget split per repo.
             const reply = await githubWorkItemSearchRead.request(requestClient, {
@@ -221,11 +233,18 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
   )
 
   const countGitHubItemPages = useCallback(
-    async (requestClient: RpcClient, queriedRepos: RepoSummary[]): Promise<number> => {
+    async (
+      requestClient: RpcClient,
+      queriedRepos: RepoSummary[],
+      isCurrent: () => boolean = () => true
+    ): Promise<number> => {
       const counts = await mapWithConcurrency(
         queriedRepos,
         GITHUB_REPO_CONCURRENCY,
         async (repo) => {
+          if (!isCurrent()) {
+            return 0
+          }
           try {
             const reply = await githubWorkItemCountRead.request(
               requestClient,

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { TextInput, View } from 'react-native'
 import type { NeedsYouItem } from '../../../src/shared/needs-you/needs-you-types'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { NeedsYouButton } from './NeedsYouButton'
 import type { NeedsYouAnswer } from './needs-you-operations'
 import { itemTitle } from './needs-you-item-text'
@@ -37,6 +38,7 @@ export function NeedsYouAnswerControls({
   onAnswer: (answer: NeedsYouAnswer) => void
   onFocusChange?: (focused: boolean) => void
 }) {
+  useMobileColorScheme()
   const [draft, setDraft] = useState('')
   const [rejecting, setRejecting] = useState(false)
   const options = item.answerOptions ?? []

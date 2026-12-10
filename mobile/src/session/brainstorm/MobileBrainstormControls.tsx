@@ -4,10 +4,13 @@ import { Check } from 'lucide-react-native'
 import { MobileMarkdown } from '../../components/MobileMarkdown'
 import { TEXT_INPUT_FONT_SIZE } from '../../platform/text-input-font-size'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { MobileNativeChatVisualFrame } from '../MobileNativeChatVisualFrame'
 
 /** Agent markdown, drawn by the chat's own markdown renderer. */
 export function BrainstormMarkdown({ text }: { text: string }): React.JSX.Element {
+  useMobileColorScheme()
   return <MobileMarkdown content={text} />
 }
 
@@ -19,6 +22,7 @@ export function BrainstormPreview({
   html: string
   title: string
 }): React.JSX.Element | null {
+  useMobileColorScheme()
   const [failed, setFailed] = useState(false)
   if (failed) {
     return null
@@ -54,6 +58,7 @@ export function BrainstormChoiceRow({
   onPress: () => void
   children?: React.ReactNode
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <View>
       <Pressable
@@ -98,6 +103,7 @@ export function BrainstormTextField({
   disabled: boolean
   multiline?: boolean
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <TextInput
       style={[styles.input, multiline && styles.inputMultiline]}
@@ -122,6 +128,7 @@ export function BrainstormButton({
   disabled: boolean
   primary?: boolean
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <Pressable
       style={[
@@ -146,6 +153,7 @@ export function BrainstormActionRow({
   error: string | null
   children: React.ReactNode
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -154,7 +162,7 @@ export function BrainstormActionRow({
   )
 }
 
-export const brainstormStyles = StyleSheet.create({
+export const brainstormStyles = themedStyleSheet(() => ({
   section: { gap: spacing.xs, marginBottom: spacing.md },
   heading: {
     color: colors.textPrimary,
@@ -169,9 +177,9 @@ export const brainstormStyles = StyleSheet.create({
   },
   muted: { color: colors.textSecondary, fontSize: typography.metaSize },
   fieldError: { color: colors.statusRed, fontSize: typography.metaSize }
-})
+}))
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   preview: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
@@ -239,4 +247,4 @@ const styles = StyleSheet.create({
   buttonDisabled: { opacity: 0.5 },
   buttonText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' },
   buttonTextPrimary: { color: colors.bgBase, fontWeight: '700' }
-})
+}))

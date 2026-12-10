@@ -35,6 +35,7 @@ const dependencies = vi.hoisted((): Dependencies => {
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
   BackHandler: { addEventListener: () => ({ remove: () => {} }) },
   Keyboard: { addListener: () => ({ remove: () => {} }) },
   Linking: { openURL: vi.fn() },
@@ -76,6 +77,7 @@ vi.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: () => Promise.resolve({ canceled: true }),
   requestMediaLibraryPermissionsAsync: () => Promise.resolve({ granted: false })
 }))
+vi.mock('../device-store/device-store', () => ({ processDeviceStore: vi.fn() }))
 vi.mock('expo-file-system', () => ({
   File: class {
     readonly size = 0
@@ -88,9 +90,16 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }))
 // The notice banner above a served page draws one icon; nothing here measures it.
 vi.mock('lucide-react-native', () => ({ X: 'Icon' }))
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ bottom: 8, left: 0, right: 0, top: 44 })
-}))
+vi.mock('react-native-safe-area-context', async () => {
+  const { createContext } = await import('react')
+  return {
+    useSafeAreaInsets: () => ({ bottom: 8, left: 0, right: 0, top: 44 }),
+    useSafeAreaFrame: () => ({ x: 0, y: 0, width: 390, height: 844 }),
+    SafeAreaFrameContext: createContext(null),
+    SafeAreaInsetsContext: createContext(null),
+    SafeAreaProvider: ({ children }: { children: unknown }) => children
+  }
+})
 vi.mock('expo-router', () => ({
   router: { replace: vi.fn() },
   useLocalSearchParams: () => dependencies.params,
@@ -101,7 +110,8 @@ vi.mock('expo-router', () => ({
     canGoBack: () => false
   }),
   usePathname: () => '/h/host-1',
-  useNavigation: () => ({ setOptions: vi.fn() }),
+  useNavigation: () => ({ setOptions: vi.fn(), isFocused: () => true }),
+  useNavigationContainerRef: () => ({ getRootState: () => undefined }),
   useFocusEffect: () => {}
 }))
 vi.mock('../../modules/quirky-mobile-web-shell/src', async () => {
@@ -122,6 +132,7 @@ vi.mock('./use-page-host-snapshot', () => ({
   usePageHostSnapshot: () => ({
     snapshot: SNAPSHOT,
     unreadable: false,
+    retry: () => {},
     readStorage: () => ({ storage: {}, storageOversize: [] }),
     refreshStorage: () => {},
     writeStorage: () => {}

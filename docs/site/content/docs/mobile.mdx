@@ -5,7 +5,7 @@ description: Pair the Quirky mobile app to your desktop to monitor agents and un
 
 import { Callout } from '@/components/docs/prose'
 
-The Quirky mobile companion is an iOS/Android app that pairs with your desktop Quirky and gives you a read-mostly view of running agents — agent status, recent terminal scrollback, and the controls you actually want from a phone (replying to a prompt, sleeping a worktree, reviewing source control, switching agent accounts). Pairing is one-time and the desktop is always the source of truth.
+The Quirky mobile companion lets you monitor and control agents on a paired host from iOS or Android. You can check agent status and terminal scrollback, send input, review source control, and switch supported agent accounts. Pairing grants persistent access to that host.
 
 <Callout title="Beta">
   The mobile companion is in beta. Install iOS from the [App
@@ -37,12 +37,27 @@ The mobile app is intentionally not a full editor — it's a remote control for 
 
 ## Pairing
 
-1. On desktop, open Quirky's pairing flow from the account / status menu. Quirky shows a one-time pairing code.
+1. On desktop, open **Settings → Mobile** to show a pairing code. Treat it as a secret and share it only with the phone you want to authorize.
 1. On mobile, open the Quirky companion app and choose **Pair**, then paste the code. (You can also follow a deep link from the desktop directly into the mobile pairing screen.)
 1. Pairing runs over your local network (same Wi‑Fi or Tailscale). Pick the address your phone can reach in the network address picker.
 1. The pairing exchange establishes a device token for that phone; keep the desktop reachable on that network.
 
 Closing the desktop app drops the session until you reopen it.
+
+The phone stays authorized until you revoke it. Do not assume every unused pairing code expires automatically. Generate a new code if the one you displayed may have been exposed.
+
+### Access and trust
+
+A paired phone can read workspace files, send terminal input, and control agents. Pair only with a host you trust and whose access is appropriate for the phone's user.
+
+The paired host can deliver the mobile web interface and its JavaScript without a store update. The phone checks the assets against the host's manifest. That check verifies what the host sent; it is not a separate publisher signature or store review.
+
+### Revoke a lost or retired phone
+
+1. On each host the phone was paired with, open **Settings → Mobile** and remove the phone from the paired-device list. Removing a saved host from the phone does not revoke its access.
+1. Confirm removal on each host. If a host is offline and you cannot revoke access yet, restrict its network access until you can.
+1. For a lost phone, use your device-management tools to lock or wipe it and review any separately granted access. Revoking Quirky access does not erase files, screenshots, or other data already saved on the phone.
+1. If a pairing code may have leaked, generate a new one and review the paired-device list before pairing a replacement.
 
 ## Chat UI
 
@@ -107,7 +122,7 @@ The mobile terminal has a dedicated **Terminal settings** screen (Settings → T
 ## Troubleshooting
 
 - **Stuck spinner on a worktree** — the phone tracks a heartbeat from the desktop agent process. If the desktop says idle but the phone shows working, force-refresh the worktree row to sync state.
-- **Pairing fails** — make sure your desktop and phone are signed into the same Quirky account. Pairing codes expire after a few minutes; generate a fresh one if it's been sitting on the screen.
+- **Pairing fails** — check that the phone can reach the host on the LAN or Tailscale address shown in the offer. If the code is old or has been replaced, generate a fresh one on the host.
 - **Authentication failed / pairing invalid** — the desktop no longer accepts this device token (for example after desktop cleared paired devices). Try **Retry** on the banner first (transient rejections can recover without re-pairing). If it keeps failing, use **Re-pair** from desktop, or **Remove** the host and pair again.
 - **Update Quirky Mobile / Update Quirky on your computer** — the phone and desktop speak a versioned mobile protocol. If either side is too old, mobile blocks that host and points you at the App Store (iOS), [GitHub Releases](https://github.com/zpyoung/quirky/releases) (Android APK or desktop), then back to hosts. After updating, refresh the connection; if the message stays, remove the host and pair again.
 - **Quick Commands unavailable** — update the paired desktop so it advertises the quick-commands capability.

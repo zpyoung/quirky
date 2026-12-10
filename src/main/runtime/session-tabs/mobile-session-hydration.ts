@@ -212,7 +212,8 @@ export abstract class QuirkyRuntimeWithHydrateHeadlessMobileSessionTabsFromWorks
       const terminalTabs = buildHeadlessMobileSessionTerminalTabs(
         entryWorktreeId,
         persistedTabs,
-        session
+        session,
+        this.store?.getSettings?.()?.tabAutoGenerateTitle === true
       ).filter(
         (tab) =>
           !runtimeOwnedOnly ||

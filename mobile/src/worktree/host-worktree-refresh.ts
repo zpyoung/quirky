@@ -3,6 +3,7 @@ import type { RpcClient } from '../transport/rpc-client'
 import type { HostSidebarFeedTriggers } from '../host-screen/host-sidebar-feed-reader'
 
 const WORKTREE_REFRESH_MS = 3000
+const WORKTREE_BACKSTOP_MS = 10_000
 
 type WorktreeRefreshOptions = { allowDuringModal?: boolean; queueIfInFlight?: boolean }
 type RepoRefreshOptions = { force?: boolean; queueIfInFlight?: boolean }
@@ -19,6 +20,7 @@ type HostWorktreeRefreshArgs = {
   fetchRepoMetadata: (options?: RepoRefreshOptions) => Promise<void>
   /** Re-reads the Workspace options the phone shares with the desktop; `resend` retries unanswered changes. */
   syncViewSettings: (options?: { resend?: boolean }) => Promise<void>
+  rowEvents?: boolean
   /** The host's sidebar feed, which replaces the poll: its notices say when anything changed. */
   sidebarFeed?: HostSidebarFeedTriggers | null
   /** React Native's AppState; passed in so the lifecycle also runs off the device. */
@@ -30,11 +32,12 @@ export function startHostWorktreeRefresh({
   fetchWorktrees,
   fetchRepoMetadata,
   syncViewSettings,
+  rowEvents,
   sidebarFeed,
   appState
 }: HostWorktreeRefreshArgs): () => void {
   let stale = false
-  let eventStreamReady = false
+  let needsReconnectRead = false
 
   const refreshOnForeground = (): void => {
     if (appState.currentState !== 'active') {
@@ -52,18 +55,21 @@ export function startHostWorktreeRefresh({
   })
   const interval = sidebarFeed
     ? null
-    : setInterval(() => {
-        if (appState.currentState !== 'active') {
-          return
-        }
-        void fetchWorktrees()
-        // Why: desktop Settings repo edits (icon/color/name, repo removal) now emit `reposChanged`
-        // (#11994), but a host on an older build does not; keep this periodic repo.list as the
-        // convergence safety-net. fetchRepoMetadata self-throttles to REPO_METADATA_REFRESH_MS
-        // (60s), so this is ~1 request/min while foregrounded — the AppState gate is what removes
-        // the waste (both stop while backgrounded).
-        void fetchRepoMetadata()
-      }, WORKTREE_REFRESH_MS)
+    : setInterval(
+        () => {
+          if (appState.currentState !== 'active') {
+            return
+          }
+          void fetchWorktrees()
+          // Why: desktop Settings repo edits (icon/color/name, repo removal) now emit `reposChanged`
+          // (#11994), but a host on an older build does not; keep this periodic repo.list as the
+          // convergence safety-net. fetchRepoMetadata self-throttles to REPO_METADATA_REFRESH_MS
+          // (60s), so this is ~1 request/min while foregrounded — the AppState gate is what removes
+          // the waste (both stop while backgrounded).
+          void fetchRepoMetadata()
+        },
+        rowEvents ? WORKTREE_BACKSTOP_MS : WORKTREE_REFRESH_MS
+      )
   const unsubscribe = client.subscribe(
     'runtime.clientEvents.subscribe',
     null,
@@ -75,18 +81,18 @@ export function startHostWorktreeRefresh({
       if (event.type === 'ready') {
         // Every ready: a change between the last read and this subscription sent no notice.
         sidebarFeed?.refresh()
-        const replayedAfterReconnect = eventStreamReady
-        eventStreamReady = true
+        const replayedAfterReconnect = needsReconnectRead
+        needsReconnectRead = true
         if (replayedAfterReconnect) {
           // Why: client events are not queued while disconnected, so re-read both snapshots after replay.
-          void fetchWorktrees()
+          void fetchWorktrees({ queueIfInFlight: true })
           void fetchRepoMetadata({ force: true, queueIfInFlight: true })
           void syncViewSettings({ resend: true })
         }
         return
       }
       if (event.type === 'end' || event.type === 'error') {
-        eventStreamReady = false
+        needsReconnectRead = true
         return
       }
       if (event.type === 'sidebarInputsChanged') {
@@ -98,7 +104,9 @@ export function startHostWorktreeRefresh({
       } else if (event.type === 'workspaceViewChanged') {
         void syncViewSettings()
       } else if (event.type === 'worktreesChanged') {
-        void fetchWorktrees()
+        void fetchWorktrees({ queueIfInFlight: true })
+      } else if (event.type === 'worktreeRowsChanged' && appState.currentState === 'active') {
+        void fetchWorktrees({ queueIfInFlight: true })
       } else if (event.type === 'sshStateChanged') {
         // Why: host badges carry SSH health, read with the labels from ssh.listTargetSummaries.
         void fetchRepoMetadata({ force: true, queueIfInFlight: true })

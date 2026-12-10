@@ -10,6 +10,7 @@ import {
 } from 'lucide-react-native'
 import { triggerSelection } from '../platform/haptics'
 import { colors, spacing } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { type FileExplorerRow, isMarkdownPath, type TreeNode } from './file-tree'
 import { fileExplorerStyles as styles } from './mobile-file-explorer-styles'
 import { canPreviewMobileFileRow } from './mobile-file-preview-navigation'
@@ -20,10 +21,31 @@ type Props = {
   onPreviewFile: (relativePath: string, displayName: string) => void
   onRetryDirectory: (relativePath: string) => void
   onToggleDirectory: (relativePath: string) => void
+  onMoreDirectory: (relativePath: string) => void
 }
 
 export function MobileFileExplorerRow(props: Props) {
+  useMobileColorScheme()
   const { item, expanded, onPreviewFile, onRetryDirectory, onToggleDirectory } = props
+
+  if (item.kind === 'more') {
+    return (
+      <Pressable
+        style={[styles.inlineStatusRow, { paddingLeft: spacing.lg + item.depth * 18 }]}
+        accessibilityRole="button"
+        disabled={item.loading}
+        onPress={() => props.onMoreDirectory(item.relativePath)}
+      >
+        <Text style={styles.inlineRetryText}>
+          {item.loading
+            ? 'Loading…'
+            : `Show ${Math.min(500, Math.max(1, item.total - item.loaded))} more`}
+          {` · ${item.loaded} of ${item.total}`}
+          {item.error ? ` · ${item.error}` : ''}
+        </Text>
+      </Pressable>
+    )
+  }
 
   if (item.kind === 'loading') {
     return (
@@ -80,6 +102,7 @@ function TreeRow(props: {
   onPreviewFile: (relativePath: string, displayName: string) => void
   onToggleDirectory: (relativePath: string) => void
 }) {
+  useMobileColorScheme()
   const { item, expanded, onPreviewFile, onToggleDirectory } = props
   const isDirectory = item.kind === 'directory'
   const isExpanded = expanded.has(item.relativePath)

@@ -4,6 +4,13 @@
   "family": "session.tab-rename",
   "namedDeltas": [],
   "values": {
+    "04025c5aa40e": {
+      "name": "toast",
+      "ordinal": 3,
+      "value": {
+        "message": "Could not confirm the rename. Check the terminal name before retrying."
+      }
+    },
     "056772c9ebd6": {
       "name": "terminal.rename#1",
       "ordinal": 1,
@@ -190,6 +197,13 @@
           "title": "build"
         }
       ]
+    },
+    "5bdd8163724a": {
+      "name": "toast",
+      "ordinal": 3,
+      "value": {
+        "message": "Could not rename the terminal. Try again."
+      }
     },
     "5edef2bfcf88": {
       "name": "terminal.rename#1",
@@ -530,7 +544,7 @@
             "rename": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["5bdd8163724a"]
         }
       },
       {
@@ -542,7 +556,7 @@
             "rename": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["5bdd8163724a"]
         }
       },
       {
@@ -554,7 +568,7 @@
             "rename": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["5bdd8163724a"]
         }
       },
       {
@@ -566,7 +580,7 @@
             "rename": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["04025c5aa40e"]
         }
       },
       {
@@ -578,7 +592,7 @@
             "rename": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["04025c5aa40e"]
         }
       }
     ]

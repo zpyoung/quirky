@@ -1,6 +1,8 @@
 import { useContext } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { ConsultRowButton, useConsultCall } from './MobileNativeChatConsultRowButton'
@@ -16,6 +18,7 @@ export function MobileNativeChatDebateControls({
   /** The debate's newest round, while it still runs. */
   round: ConsultItemOf<'debate-round'>
 }): React.JSX.Element | null {
+  useMobileColorScheme()
   const consult = useContext(MobileNativeChatConsultContext)
   const { busy, run } = useConsultCall()
   if (!consult) {
@@ -38,7 +41,7 @@ export function MobileNativeChatDebateControls({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   strip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -51,4 +54,4 @@ const styles = StyleSheet.create({
     borderTopColor: colors.borderSubtle
   },
   title: { flex: 1, color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }
-})
+}))
