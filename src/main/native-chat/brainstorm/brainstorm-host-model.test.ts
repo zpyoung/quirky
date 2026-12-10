@@ -71,33 +71,6 @@ describe('start', () => {
     expect(h.sent).toHaveLength(1)
   })
 
-  it('answers a retried start with the brainstorm it began, and refuses a new one', async () => {
-    const h = await harness()
-    const first = await h.model.start(SESSION, {
-      idea: IDEA,
-      instructions: '',
-      operationId: 'op-1'
-    })
-    await h.model.idle()
-
-    const staleFence = (): void => {
-      throw new Error('stale fence')
-    }
-    // the retry carries the fence from before the start moved it
-    expect(
-      await h.model.start(SESSION, {
-        idea: IDEA,
-        instructions: '',
-        operationId: 'op-1',
-        admit: staleFence
-      })
-    ).toEqual(first)
-    expect(
-      await h.model.start(SESSION, { idea: IDEA, instructions: '', operationId: 'op-2' })
-    ).toEqual({ ok: false, reason: 'already-active' })
-    expect(h.events('brainstorm-start')).toHaveLength(1)
-  })
-
   it('lets only one of two concurrent starts in a chat through', async () => {
     const h = await harness()
 

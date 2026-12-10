@@ -30,7 +30,7 @@ import { excludeFromGitLocally } from '../../git/git-info-exclude'
 export const BRAINSTORMS_RELATIVE_DIR = join('.quirky', 'brainstorms')
 const SLUG_MAX_LENGTH = 40
 const STEP_ID_PATTERN = /^\d{4}$/
-const BRAINSTORMS_EXCLUDE_LINE = '/.quirky/brainstorms/'
+const BRAINSTORMS_EXCLUDE_LINE = '**/.quirky/brainstorms/'
 
 /** A path param that is not a regular file the scratch dir holds, or is not readable text. */
 export class BrainstormPathError extends Error {}
@@ -44,8 +44,6 @@ export type BrainstormSessionRecord = {
   createdAt: string
   idea: string
   priorPermissionMode?: string
-  /** The owner's operation that started it, so a retried start is answered instead of refused. */
-  startOperationId?: string
 }
 
 export type StoredBrainstorm = {
@@ -61,8 +59,7 @@ const SessionRecord = z.looseObject({
   agent: z.string().min(1),
   createdAt: z.string(),
   idea: z.string(),
-  priorPermissionMode: z.string().optional(),
-  startOperationId: z.string().optional()
+  priorPermissionMode: z.string().optional()
 })
 const StateRecord = BRAINSTORM_ITEM_ARMS[1]
 const StepRecord = BRAINSTORM_ITEM_ARMS[0]

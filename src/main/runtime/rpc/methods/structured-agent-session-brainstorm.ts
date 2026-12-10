@@ -192,18 +192,11 @@ async function ownerSessionHost(
   envelope: AgentSessionMutationEnvelope
 ): Promise<StructuredAgentSessionHost> {
   const host = await requireInstalledStructuredHost(ctx, envelope.sessionId)
-  requireCurrentOwnerFence(host, envelope)
-  return host
-}
-
-function requireCurrentOwnerFence(
-  host: StructuredAgentSessionHost,
-  envelope: AgentSessionMutationEnvelope
-): void {
   const record = host.deps.store.getRecord(envelope.sessionId)
   if (record) {
     refuseStaleOwnerFence(record, envelope)
   }
+  return host
 }
 
 async function ownerAction(
@@ -366,14 +359,11 @@ export const STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS = [
     permission: 'workspace',
     params: AgentSessionBrainstormStartParams,
     handler: async (params, ctx): Promise<AgentSessionBrainstormStartResult> => {
-      const { envelope } = params
-      const host = await requireInstalledStructuredHost(ctx, envelope.sessionId)
-      // the start itself moves the fence, so a retry is matched by operation id before the fence check
-      const result = await host.brainstorms.start(envelope.sessionId, {
+      const { sessionId } = params.envelope
+      const host = await ownerSessionHost(ctx, params.envelope)
+      const result = await host.brainstorms.start(sessionId, {
         idea: params.idea,
-        instructions: savedInstructions(ctx),
-        operationId: envelope.clientOperationId,
-        admit: () => requireCurrentOwnerFence(host, envelope)
+        instructions: savedInstructions(ctx)
       })
       if (!result.ok) {
         throw refused(result.reason)

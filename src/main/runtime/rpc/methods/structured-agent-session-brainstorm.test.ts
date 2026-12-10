@@ -73,10 +73,11 @@ function fakeBrainstorms(files: Record<string, string> = {}) {
       version: input.version
     })),
     spec: vi.fn(async (): Promise<unknown> => ({ ok: true, path: '/folder/logic.md' })),
-    start: vi.fn(async (_sessionId: string, input: { admit?: () => void }): Promise<unknown> => {
-      input.admit?.()
-      return { ok: true, brainstormId: 'b-1', slug: 'idea' }
-    }),
+    start: vi.fn(async (): Promise<unknown> => ({
+      ok: true,
+      brainstormId: 'b-1',
+      slug: 'idea'
+    })),
     ownerAction: vi.fn(async (): Promise<unknown> => ({ ok: true })),
     readMock: vi.fn(async (): Promise<unknown> => ({ html: '<p>x</p>', screens: [] })),
     readSpec: vi.fn(async (): Promise<unknown> => ({ markdown: '# S', path: '/folder/logic.md' })),
@@ -384,9 +385,7 @@ describe('the client-side methods', () => {
     })
     expect(brainstorms.start).toHaveBeenCalledWith(SESSION, {
       idea: 'CSV export',
-      instructions: 'Ask about mobile.',
-      operationId: envelope.clientOperationId,
-      admit: expect.any(Function)
+      instructions: 'Ask about mobile.'
     })
   })
 
@@ -404,6 +403,7 @@ describe('the client-side methods', () => {
         reason: 'fenceStale',
         currentFence: 3
       })
+      expect(brainstorms.start).not.toHaveBeenCalled()
       expect(brainstorms.ownerAction).not.toHaveBeenCalled()
     } finally {
       runtimeFence = 1
@@ -418,19 +418,8 @@ describe('the client-side methods', () => {
       contextFor(SESSION, 'x'.repeat(8001))
     )
 
-    const operationId = envelope.clientOperationId
-    expect(brainstorms.start).toHaveBeenNthCalledWith(1, SESSION, {
-      idea: 'a',
-      instructions: '',
-      operationId,
-      admit: expect.any(Function)
-    })
-    expect(brainstorms.start).toHaveBeenNthCalledWith(2, SESSION, {
-      idea: 'b',
-      instructions: '',
-      operationId,
-      admit: expect.any(Function)
-    })
+    expect(brainstorms.start).toHaveBeenNthCalledWith(1, SESSION, { idea: 'a', instructions: '' })
+    expect(brainstorms.start).toHaveBeenNthCalledWith(2, SESSION, { idea: 'b', instructions: '' })
   })
 
   it.each([['already-active'], ['unwritable'], ['no-workspace']])(

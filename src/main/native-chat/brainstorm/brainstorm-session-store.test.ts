@@ -113,7 +113,7 @@ describe('BrainstormSessionStore session folders', () => {
 
     expect(await readFile(join(root, '.gitignore'), 'utf8')).toBe('node_modules')
     const exclude = await readFile(join(root, '.git', 'info', 'exclude'), 'utf8')
-    expect(exclude.split('\n').filter((line) => line === '/.quirky/brainstorms/')).toHaveLength(1)
+    expect(exclude.split('\n').filter((line) => line === '**/.quirky/brainstorms/')).toHaveLength(1)
     const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], {
       cwd: root,
       encoding: 'utf8'

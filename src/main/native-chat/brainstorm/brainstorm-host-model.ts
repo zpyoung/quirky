@@ -22,7 +22,6 @@ import type {
   BrainstormOwnerActionResult,
   BrainstormOwnerContext,
   BrainstormPostStepResult,
-  BrainstormStartInput,
   BrainstormStartResult,
   StructuredAgentSessionBrainstormsDeps
 } from './brainstorm-host-types'
@@ -87,24 +86,23 @@ export class StructuredAgentSessionBrainstorms {
   /** Resolves once every event turn queued so far has reached the host; for tests. */
   idle = (): Promise<void> => this.runtime.idle()
 
-  async start(sessionId: string, input: BrainstormStartInput): Promise<BrainstormStartResult> {
+  async start(
+    sessionId: string,
+    input: { idea: string; instructions: string }
+  ): Promise<BrainstormStartResult> {
     const { runtime } = this
     return runtime.store.withLock(`start:${sessionId}`, () => this.startLocked(sessionId, input))
   }
 
   private async startLocked(
     sessionId: string,
-    input: BrainstormStartInput
+    input: { idea: string; instructions: string }
   ): Promise<BrainstormStartResult> {
     const { runtime } = this
     const existing = await runtime.find(sessionId)
     if (existing && !existing.state.done) {
-      return input.operationId !== undefined &&
-        existing.session.startOperationId === input.operationId
-        ? { ok: true, brainstormId: existing.state.brainstormId, slug: existing.session.slug }
-        : { ok: false, reason: 'already-active' }
+      return { ok: false, reason: 'already-active' }
     }
-    input.admit?.()
     const workspace = await runtime.deps.workspace(sessionId)
     if (!workspace) {
       return { ok: false, reason: 'no-workspace' }
@@ -120,8 +118,7 @@ export class StructuredAgentSessionBrainstorms {
           agent: workspace.agent,
           createdAt: runtime.iso(),
           idea: input.idea,
-          ...(prior === undefined ? {} : { priorPermissionMode: prior }),
-          ...(input.operationId === undefined ? {} : { startOperationId: input.operationId })
+          ...(prior === undefined ? {} : { priorPermissionMode: prior })
         })
         const active: ActiveBrainstorm = {
           sessionId,
