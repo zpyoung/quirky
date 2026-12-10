@@ -12,6 +12,12 @@ import {
   waitForRunToSettle
 } from './pipeline-handlers'
 
+function ok(result: unknown) {
+  return { id: '1', ok: true, result, _meta: { runtimeId: 'r' } }
+}
+
+const STATUS_OK = ok({ capabilities: [WORKSTREAM_ONE_OFF_RUNS_RUNTIME_CAPABILITY] })
+
 type RunState = Pick<Workstream, 'oneOff' | 'decisions'>
 
 function run(outcome: OneOffOutcome | null, decisions: RunState['decisions'] = []): RunState {
@@ -166,6 +172,9 @@ describe('pipeline run refusals', () => {
           _meta: { runtimeId: 'r' }
         }
       }
+      if (method === 'worktree.show') {
+        return ok({ worktree: { id: 'repo::/tmp/wt', path: '/tmp/wt' } })
+      }
       throw new RuntimeClientError('one_off_run_active', reason)
     })
     const context: HandlerContext = {
@@ -183,5 +192,133 @@ describe('pipeline run refusals', () => {
     const error = await handler(context).catch((caught: unknown) => caught)
     expect(error).toMatchObject({ code: 'invalid_argument', message: reason })
     expect(exitCodeFor(error)).toBe(2)
+  })
+})
+
+describe('pipeline run host resolution', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  function contextWith(
+    call: (method: string, params?: unknown) => unknown,
+    flags: [string, string | boolean][],
+    json = true
+  ): HandlerContext {
+    return {
+      flags: new Map<string, string | boolean>([['pipeline', 'bug'], ...flags]),
+      // SAFETY: the handler only calls client.call
+      client: { call } as never,
+      cwd: '/remote/wt/src',
+      json
+    }
+  }
+
+  const startResult = ok({ workstream: { id: 'run-1', pipelineRun: null }, warnings: [] })
+
+  it('sends the host of the enclosing worktree when --worktree is omitted', async () => {
+    vi.stubEnv('QUIRKY_ORCHESTRATION_COMPATIBILITY_HOST_KIND', 'ssh')
+    vi.stubEnv('QUIRKY_ORCHESTRATION_COMPATIBILITY_HOST_ID', 'box')
+    vi.stubEnv('QUIRKY_ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION', 'inc')
+    vi.stubEnv('QUIRKY_ORCHESTRATION_COMPATIBILITY_ATTACHMENT', 'att')
+    const hostId = 'ssh:box'
+    const call = vi.fn(async (method: string) => {
+      if (method === 'status.get') {
+        return STATUS_OK
+      }
+      if (method === 'worktree.list') {
+        return ok({ worktrees: [{ id: 'repo::/remote/wt', path: '/remote/wt', hostId }] })
+      }
+      return startResult
+    })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await PIPELINE_HANDLERS['pipeline run'](contextWith(call, []))
+    expect(call).toHaveBeenCalledWith(
+      'workstream.oneOffStart',
+      expect.objectContaining({ hostId, workspaceKey: 'worktree:repo::/remote/wt' })
+    )
+  })
+
+  it('resolves a worktree workspace key to its host', async () => {
+    const call = vi.fn(async (method: string) => {
+      if (method === 'status.get') {
+        return STATUS_OK
+      }
+      if (method === 'worktree.show') {
+        return ok({ worktree: { id: 'repo::/remote/wt', path: '/remote/wt', hostId: 'ssh:box' } })
+      }
+      return startResult
+    })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await PIPELINE_HANDLERS['pipeline run'](
+      contextWith(call, [['worktree', 'worktree:repo::/remote/wt']])
+    )
+    expect(call).toHaveBeenCalledWith('worktree.show', { worktree: 'id:repo::/remote/wt' })
+    expect(call).toHaveBeenCalledWith(
+      'workstream.oneOffStart',
+      expect.objectContaining({ hostId: 'ssh:box', workspaceKey: 'worktree:repo::/remote/wt' })
+    )
+  })
+
+  it('resolves a folder workspace key to its execution host', async () => {
+    const call = vi.fn(async (method: string) => {
+      if (method === 'status.get') {
+        return STATUS_OK
+      }
+      if (method === 'folderWorkspace.list') {
+        return ok({ folderWorkspaces: [{ id: 'abc', executionHostId: 'ssh:box' }] })
+      }
+      return startResult
+    })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await PIPELINE_HANDLERS['pipeline run'](contextWith(call, [['worktree', 'folder:abc']]))
+    expect(call).toHaveBeenCalledWith(
+      'workstream.oneOffStart',
+      expect.objectContaining({ hostId: 'ssh:box', workspaceKey: 'folder:abc' })
+    )
+  })
+
+  it('prints one JSON document with the start summary and the wait result for --wait --json', async () => {
+    const finished = {
+      id: 'run-1',
+      ...run('finished'),
+      pipelineRun: null
+    }
+    const call = vi.fn(async (method: string) => {
+      if (method === 'status.get') {
+        return STATUS_OK
+      }
+      if (method === 'worktree.show') {
+        return ok({ worktree: { id: 'repo::/tmp/wt', path: '/tmp/wt' } })
+      }
+      if (method === 'workstream.get') {
+        return ok({ workstream: finished })
+      }
+      return ok({
+        workstream: { id: 'run-1', pipelineRun: null },
+        warnings: [{ kind: 'dirty-files', count: 2 }]
+      })
+    })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await PIPELINE_HANDLERS['pipeline run'](
+      contextWith(call, [
+        ['worktree', 'worktree:repo::/tmp/wt'],
+        ['wait', true]
+      ])
+    )
+    expect(log).toHaveBeenCalledTimes(1)
+    const printed = JSON.parse(String(log.mock.calls[0]?.[0]))
+    expect(printed.result).toMatchObject({
+      runId: 'run-1',
+      stage: null,
+      stageIndex: 0,
+      stageCount: 0,
+      warnings: [{ kind: 'dirty-files', count: 2 }],
+      outcome: 'finished',
+      waitingDecisions: 0,
+      prUrl: null
+    })
   })
 })
