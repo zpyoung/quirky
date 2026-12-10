@@ -18,13 +18,7 @@ export type ComposerMode = 'chat' | 'terminal'
 /** What `onSubmit` answers: `false` keeps the draft, anything else means the message was taken. */
 export type ComposerSubmitResult = void | boolean | 'queued'
 
-/**
- * `steer` is the steering chord pressed over a non-empty draft in chat mode; a plain send otherwise.
- * The session controller has no steer field on `StructuredAgentSessionSendRequest`, so for `steer`
- * the caller sends with `send(text, attachments)` (no request, which queues the text as a card while a
- * turn runs and returns `'queued'`) and then steers that card into the running turn with
- * `queue.steer(messageId)` / `queue.steerNewest()`. When the agent is idle it is an ordinary send.
- */
+/** The send chord queues normally; the steer chord sends the non-empty draft immediately. */
 export type ComposerSubmitOptions = { intent: 'send' | 'steer' }
 
 export type ComposerSubmit = (
@@ -92,6 +86,7 @@ export type ComposerHarnessSwitch = {
   /** Starts reading the harness's models; the picker calls it when a harness is looked at. */
   prepare(agent: string): void
   switchTo(agent: string, options?: Record<string, string>): void
+  pickForMessage?: (agent: string, options?: Record<string, string>) => void
 }
 
 /** Where a queue reorder is sent; without it the queue offers no drag handle. */

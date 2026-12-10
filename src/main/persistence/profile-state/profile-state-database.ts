@@ -223,6 +223,8 @@ function configureProfileStatePragmas(db: Database.Database): void {
   // as the current temp-file + fsync writer rather than the orchestration DB's
   // cache-oriented NORMAL setting.
   db.pragma('synchronous = FULL')
+  // After a checkpoint, don't retain the largest WAL this profile has ever needed.
+  db.pragma('journal_size_limit = 8388608')
 }
 
 function migrateProfileStateSchema(

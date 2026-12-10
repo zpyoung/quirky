@@ -30,10 +30,12 @@ function search(query: string, includePattern?: string) {
 
 async function matchesByFile(query: string, includePattern?: string): Promise<unknown[]> {
   const result = await search(query, includePattern)
-  return result.files.map(({ relativePath, matches }) => [
-    relativePath,
-    matches.map(({ line, column, matchLength }) => [line, column, matchLength])
-  ])
+  return result.files
+    .sort((left, right) => left.relativePath.localeCompare(right.relativePath))
+    .map(({ relativePath, matches }) => [
+      relativePath,
+      matches.map(({ line, column, matchLength }) => [line, column, matchLength])
+    ])
 }
 
 it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', async () => {

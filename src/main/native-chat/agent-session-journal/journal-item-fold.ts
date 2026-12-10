@@ -46,6 +46,7 @@ export function upsertJournalItem(
   }
   if (!existing) {
     state.items.set(itemId, next)
+    state.queueFailure.observe(next, state.items, next.sequence)
     state.itemFences.set(itemId, fences.ownerFence ?? fences.fence)
     state.tombstones.delete(itemId)
     return
@@ -60,7 +61,7 @@ export function upsertJournalItem(
     existing.body.role === 'user' &&
     parseAgentJournalItemKey(itemId)?.provider === 'quirky'
   const { sequenceIndex: _revisedAt, ...revised } = next
-  state.items.set(itemId, {
+  const adopted = {
     ...revised,
     // Settlements, prompt answers and reopen sweeps revise rows any agent wrote
     // without naming one; each would otherwise hand a subagent's row to the session.
@@ -71,7 +72,9 @@ export function upsertJournalItem(
     ...(existing.sequenceIndex !== undefined ? { sequenceIndex: existing.sequenceIndex } : {}),
     observedAt: existing.observedAt,
     turnScope: existing.turnScope ?? next.turnScope
-  })
+  }
+  state.items.set(itemId, adopted)
+  state.queueFailure.observe(adopted, state.items, next.sequence)
   state.tombstones.delete(itemId)
 }
 
@@ -102,6 +105,7 @@ export function removeJournalItem(
   }
   state.tombstones.set(itemId, revision)
   state.items.delete(itemId)
+  state.queueFailure.remove(itemId, state.items, state.lastSequence)
   state.itemFences.delete(itemId)
   state.itemExecutionOwners.delete(itemId)
 }

@@ -226,6 +226,8 @@ function render(
     // Unused by the Claude section; present only so the model is the real type.
     updateSettings: vi.fn(),
     accountOwner: { kind: 'local' },
+    canEditPresentation: false,
+    accountUsage: null,
     searchQuery: '',
     recordFeatureInteraction: vi.fn(),
     wslSupportedPlatform: false,

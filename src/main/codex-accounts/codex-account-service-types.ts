@@ -65,6 +65,7 @@ export function toCodexManagedAccountSummary(
   return {
     id: account.id,
     email: account.email,
+    ...(account.displayName ? { displayName: account.displayName } : {}),
     managedHomeRuntime: account.managedHomeRuntime ?? 'host',
     wslDistro: account.wslDistro ?? null,
     providerAccountId: account.providerAccountId ?? null,

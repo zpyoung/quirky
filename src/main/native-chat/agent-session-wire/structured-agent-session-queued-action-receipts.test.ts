@@ -6,10 +6,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import { agentSessionSendBodyFingerprint } from '../../../shared/structured-agent-session-send-mutation'
+import { queueBatchSelection } from '../../../shared/agent-session-queue-batch'
+import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session-mutation-envelope'
 import { holdLane } from './structured-agent-session-delivery-hold.test-fixture'
 import { structuredAgentSessionHostInstance } from './structured-agent-session-queued-pause'
 import { AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS } from '../../../shared/agent-session-host-authority'
-import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
+import {
+  deleteTestQueueCards,
+  openTestJournalHostDatabase
+} from '../agent-session-journal/journal-host-database-test-support'
 import {
   createQueuedMessageTestRig,
   eventually,
@@ -95,6 +100,67 @@ const CONFLICT = {
   ok: false,
   refusal: { code: 'agent_session_operation_conflict', details: { reason: 'operationIdReused' } }
 }
+
+it('sends the displayed queue as one turn, refusing a stale order and replaying the accepted batch', async () => {
+  const running = await rig.workingSend()
+  const first = await queuedDraft('first queued prompt')
+  const second = await queuedDraft('second queued prompt')
+  await rig.stop()
+  await rig.settleAccepted(running, 'stopped')
+  const history = await rig.host.history({ sessionId: SESSION, direction: 'tail' })
+  if (!history.ok) {
+    throw new Error('expected the stopped chat history')
+  }
+  const entries = queueBatchSelection(SESSION, history.page.queuedMessages ?? null)
+  if (!entries) {
+    throw new Error('expected a selectable queue')
+  }
+  const batch = (selected: typeof entries) => {
+    const method = 'agentSession.queuedMessagesSendAll'
+    return {
+      envelope: {
+        sessionId: SESSION,
+        clientOperationId: opId(),
+        expectedRuntimeFence: rig.store.getRecord(SESSION)!.lease.runtimeFence,
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({
+          method,
+          sessionId: SESSION,
+          fields: { entries: selected }
+        })
+      },
+      entries: selected
+    }
+  }
+  expect(await rig.host.queuedMessagesSendAll(CALLER, batch(entries.toReversed()))).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      message: 'The queue changed. Check the messages and try again.'
+    }
+  })
+  expect((await rig.drafts()).map(({ messageId }) => messageId)).toEqual([first, second])
+  const accepted = batch(entries)
+  const result = await rig.host.queuedMessagesSendAll(CALLER, accepted)
+  expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
+  expect(await rig.host.queuedMessagesSendAll(CALLER, accepted)).toMatchObject({
+    ok: true,
+    replayed: true
+  })
+  expect(await rig.drafts()).toEqual([])
+  const id = accepted.envelope.clientOperationId
+  const { items, submissions } = await rig.host.journalSnapshot(SESSION)
+  expect(submissions.filter(({ clientMessageId }) => clientMessageId === id)).toHaveLength(1)
+  const body = items.find(
+    ({ itemId }) => itemId === agentJournalItemKey({ provider: 'quirky', clientMessageId: id })
+  )?.body
+  expect(body).toMatchObject({
+    kind: 'message',
+    blocks: [
+      { type: 'text', text: 'Queued #1\n\nfirst queued prompt' },
+      { type: 'text', text: '\n\n---\n\nQueued #2\n\nsecond queued prompt' }
+    ]
+  })
+})
 
 describe('Send now', () => {
   it.each([
@@ -182,9 +248,7 @@ describe('Send now', () => {
     await rig.sendNow(draftId, first)
     const ack = opId()
     await rig.sendNow(draftId, ack)
-    openTestJournalHostDatabase(rig.root)
-      .db.prepare('DELETE FROM queued_messages WHERE session_id = ? AND message_id = ?')
-      .run(SESSION, draftId)
+    deleteTestQueueCards(openTestJournalHostDatabase(rig.root).db, SESSION, draftId)
     for (const id of [first, ack]) {
       expect(await rig.sendNow(draftId, id)).toMatchObject({
         ok: true,
@@ -632,6 +696,7 @@ describe('source-bound ordinary Continue', () => {
     expect(journal.queuedMessages.list()).toHaveLength(0)
     await rig.settleRejected(journal.submissions()[0]!.clientMessageId, 'done')
     const current = await limitedTurn('current')
+    await journal.appendQueueResume(1)
     const release = holdLane(rig.host, SESSION)
     try {
       const body = hostTestMessage('backlog')

@@ -3,6 +3,7 @@ import { Check, ChevronRight } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import type { ComposerHarnessRow, ComposerHarnessSwitch } from './composer-types'
 import { harnessRowSummary } from './harness-row-summary'
 
@@ -105,27 +106,41 @@ export function HarnessSection({
             </p>
           ) : (
             choices.choices.map((choice, index) => (
-              <button
-                key={choice.id}
-                type="button"
-                aria-current={index === 0 ? 'true' : undefined}
-                className={ROW_CLASS}
-                onClick={() => {
-                  harness.switchTo(row.agent, choice.options)
-                  onSwitched()
-                }}
-              >
-                <span className="min-w-0 flex-1 truncate">{choice.label}</span>
-                {choice.lastUsed ? (
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {translate(
-                      'components.chat.composer.harnessLastUsedHere',
-                      'last used in this chat'
-                    )}
-                  </span>
+              <div key={choice.id} className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-current={index === 0 ? 'true' : undefined}
+                  className={ROW_CLASS}
+                  onClick={() => {
+                    harness.switchTo(row.agent, choice.options)
+                    onSwitched()
+                  }}
+                >
+                  <span className="min-w-0 flex-1 truncate">{choice.label}</span>
+                  {choice.lastUsed ? (
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {translate(
+                        'components.chat.composer.harnessLastUsedHere',
+                        'last used in this chat'
+                      )}
+                    </span>
+                  ) : null}
+                  {index === 0 ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
+                </button>
+                {harness.pickForMessage ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => {
+                      harness.pickForMessage?.(row.agent, choice.options)
+                      onSwitched()
+                    }}
+                  >
+                    {translate('components.chat.composer.harnessForMessage', 'For next message')}
+                  </Button>
                 ) : null}
-                {index === 0 ? <Check className="size-3.5 shrink-0" aria-hidden /> : null}
-              </button>
+              </div>
             ))
           )}
         </div>

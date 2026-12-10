@@ -55,8 +55,28 @@ export async function openClaudeStructuredSession(input: {
       })
   })
   const result = await waitForPromiseWithSignal(opened, request.signal)
+  const relay = session.connection.relay
+  if (relay) {
+    const written = session.events?.written
+    const translator = session.translator
+    await waitForPromiseWithSignal(
+      relay.releaseReplay(
+        written && translator
+          ? {
+              flush: () => {
+                translator.flush()
+                return translator.retryPendingTaskRows?.().accepted ?? true
+              },
+              written: () => written.call(session.events),
+              turnId: () => translator.currentTurnId
+            }
+          : undefined
+      ),
+      request.signal
+    )
+  }
   if (sessions.get(request.sessionId) !== session || request.signal.aborted) {
     throw new Error('claude session closed before startup completed')
   }
-  return { link: session.link, ...result }
+  return session.link ? { link: session.link, ...result } : result
 }
