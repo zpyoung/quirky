@@ -8,7 +8,6 @@ import {
   canSealSessionCookies,
   hasSessionCookieClearMarker,
   hasSessionCookieSnapshotFile,
-  isSavedSessionCookie,
   readSessionCookieSnapshot,
   removeSessionCookieClearMarker,
   removeSessionCookieSnapshot,
@@ -17,6 +16,7 @@ import {
   writeSessionCookieSnapshot,
   type SavedSessionCookie
 } from './browser-session-cookie-snapshot-file'
+import { openCookieClearStore, readSessionCookieIdentities } from './browser-cookie-clear-store'
 
 // Chromium commits its own cookie store about this often.
 const SAVE_DELAY_MS = 30_000
@@ -43,8 +43,15 @@ type SessionCookieTracker = {
 const trackers = new Map<string, SessionCookieTracker>()
 let quitting = false
 
-function scopeKey(cookie: { name: string; domain?: string; path?: string }): string {
-  return `${cookie.name}\n${(cookie.domain ?? '').replace(/^\./, '').toLowerCase()}\n${cookie.path ?? ''}`
+function scopeKey(cookie: SavedSessionCookie): string {
+  return JSON.stringify([
+    cookie.name,
+    cookie.domain.replace(/^\./, '').toLowerCase(),
+    cookie.path,
+    cookie.hostOnly,
+    cookie.partitionKey?.topLevelSite,
+    cookie.partitionKey?.hasCrossSiteAncestor
+  ])
 }
 
 function snapshotKey(cookies: readonly SavedSessionCookie[]): string {
@@ -52,7 +59,6 @@ function snapshotKey(cookies: readonly SavedSessionCookie[]): string {
     cookies
       .map((cookie) => [
         scopeKey(cookie),
-        cookie.hostOnly,
         cookie.value,
         cookie.sameSite,
         cookie.secure,
@@ -62,23 +68,6 @@ function snapshotKey(cookies: readonly SavedSessionCookie[]): string {
   )
 }
 
-function toSavedCookie(cookie: Cookie): SavedSessionCookie | null {
-  if (cookie.session !== true) {
-    return null
-  }
-  const saved = {
-    name: cookie.name,
-    value: cookie.value,
-    domain: cookie.domain ?? '',
-    hostOnly: cookie.hostOnly ?? !(cookie.domain ?? '').startsWith('.'),
-    path: cookie.path ?? '/',
-    secure: cookie.secure === true,
-    httpOnly: cookie.httpOnly === true,
-    sameSite: cookie.sameSite
-  }
-  return isSavedSessionCookie(saved) ? saved : null
-}
-
 function isPersistentPartition(partition: string): boolean {
   return partition.startsWith('persist:')
 }
@@ -86,13 +75,7 @@ function isPersistentPartition(partition: string): boolean {
 async function readLiveSessionCookies(
   tracker: SessionCookieTracker
 ): Promise<SavedSessionCookie[]> {
-  const live: SavedSessionCookie[] = []
-  for (const cookie of await tracker.target.cookies.get({})) {
-    const saved = toSavedCookie(cookie)
-    if (saved) {
-      live.push(saved)
-    }
-  }
+  const live = await readSessionCookieIdentities(tracker.target)
   const liveKeys = new Set(live.map(scopeKey))
   // A site that set its own copy has settled the cookie the jar once refused.
   tracker.unrestored = tracker.unrestored.filter((cookie) => !liveKeys.has(scopeKey(cookie)))
@@ -140,8 +123,8 @@ async function save(tracker: SessionCookieTracker): Promise<void> {
         await writeIfChanged(tracker, await readLiveSessionCookies(tracker))
       }
     })
-  } catch (error) {
-    console.warn('[browser-session-cookies] Save failed:', error)
+  } catch {
+    console.warn('[browser-session-cookies] Save failed')
   }
 }
 
@@ -168,28 +151,39 @@ async function restoreCookies(
     return
   }
   // A cookie the jar already holds is newer than the file: a restored tab or an import beat us to it.
-  const present = new Set((await tracker.target.cookies.get({})).map(scopeKey))
-  for (const cookie of saved) {
-    if (!isCurrent(tracker)) {
-      return
+  const partitioned = saved.some((cookie) => cookie.partitionKey)
+  const present = new Set((await readSessionCookieIdentities(tracker.target, true)).map(scopeKey))
+  const store = partitioned ? openCookieClearStore(tracker.target) : null
+  try {
+    for (const cookie of saved) {
+      if (!isCurrent(tracker)) {
+        return
+      }
+      if (present.has(scopeKey(cookie))) {
+        continue
+      }
+      const url = `${cookie.secure ? 'https' : 'http'}://${cookie.domain.replace(/^\./, '')}${cookie.path}`
+      try {
+        if (store) {
+          await store.writeCookieIdentity({ ...cookie, url })
+          continue
+        }
+        await tracker.target.cookies.set({
+          url,
+          name: cookie.name,
+          value: cookie.value,
+          ...(cookie.hostOnly ? {} : { domain: cookie.domain }),
+          path: cookie.path,
+          secure: cookie.secure,
+          httpOnly: cookie.httpOnly,
+          sameSite: cookie.sameSite
+        })
+      } catch {
+        tracker.unrestored.push(cookie)
+      }
     }
-    if (present.has(scopeKey(cookie))) {
-      continue
-    }
-    try {
-      await tracker.target.cookies.set({
-        url: `${cookie.secure ? 'https' : 'http'}://${cookie.domain.replace(/^\./, '')}${cookie.path}`,
-        name: cookie.name,
-        value: cookie.value,
-        ...(cookie.hostOnly ? {} : { domain: cookie.domain }),
-        path: cookie.path,
-        secure: cookie.secure,
-        httpOnly: cookie.httpOnly,
-        sameSite: cookie.sameSite
-      })
-    } catch {
-      tracker.unrestored.push(cookie)
-    }
+  } finally {
+    store?.dispose()
   }
 }
 
@@ -217,10 +211,10 @@ async function readAndRestore(tracker: SessionCookieTracker): Promise<void> {
     if (snapshot.length > 0) {
       await restoreCookies(tracker, snapshot)
     }
-  } catch (error) {
+  } catch {
     // The file may still be fine; never replace it after a failed launch restore.
     tracker.fileUnread = true
-    console.warn('[browser-session-cookies] Restore failed for', tracker.partition, error)
+    console.warn('[browser-session-cookies] Restore failed')
   } finally {
     tracker.reading = false
   }
@@ -401,7 +395,8 @@ export async function clearPartialWithSessionCookieSnapshot<T>(
     if (tracker.fileUnread) {
       return { result, persisted: false }
     }
-    tracker.unrestored = tracker.unrestored.filter((cookie) => !options.match(cookie))
+    const { match } = options
+    tracker.unrestored = tracker.unrestored.filter((cookie) => !match(cookie))
     try {
       const remaining = await readLiveSessionCookies(tracker)
       const key = snapshotKey(remaining)
@@ -412,8 +407,8 @@ export async function clearPartialWithSessionCookieSnapshot<T>(
         await writeSessionCookieSnapshot(tracker.filePath, remaining)
         tracker.savedKey = key
       }
-    } catch (error) {
-      console.warn('[browser-session-cookies] Partial clear save failed:', error)
+    } catch {
+      console.warn('[browser-session-cookies] Partial clear save failed')
       return { result, persisted: false }
     }
     clearTimeout(tracker.timer ?? undefined)
@@ -438,8 +433,8 @@ export async function flushBrowserSessionCookiesOnQuit(): Promise<void> {
         await enqueueWrite(tracker, async () =>
           writeIfChanged(tracker, await readLiveSessionCookies(tracker))
         )
-      } catch (error) {
-        console.warn('[browser-session-cookies] Final save failed:', error)
+      } catch {
+        console.warn('[browser-session-cookies] Final save failed')
       }
     })
   )

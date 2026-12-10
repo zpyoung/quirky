@@ -15,18 +15,14 @@ import {
 } from 'react'
 import { useImeEnterGestureOwnership } from '@/lib/ime-composition-keyboard-event'
 import { cn } from '@/lib/utils'
-import {
-  clearNativeChatComposerDraftIfUnchanged,
-  readNativeChatComposerDraft,
-  updateNativeChatComposerDraft
-} from '@/components/native-chat/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/components/native-chat/native-chat-composer-draft-store'
 import { AttachButton, DebateButton, SendButton, StopButton } from './controls'
 import { useComposerDictation } from './use-composer-dictation'
+import { useComposerSend } from './use-composer-send'
 import { ComposerEditor } from './editor/ComposerEditor'
 import type { ComposerEditorHandle, Trigger } from './editor/types'
 import { useComposerDraftText } from './composer-draft'
 import {
-  parsePickerCommand,
   switchArgumentQuery,
   type ComposerCommand,
   type LocalCommandName,
@@ -37,6 +33,7 @@ import { ImageChip } from './ImageChip'
 import { useFileSearch } from './Mentions'
 import { QueuedList } from './QueuedList'
 import { ModeChip } from './ModeChip'
+import { InteractionModeButton } from './InteractionModeButton'
 import { ModelChip } from './ModelChip'
 import { usePickerNotices } from './picker-notice'
 import { skillMenuNotes } from './skill-menu-notes'
@@ -59,7 +56,6 @@ import './composer.css'
 
 const NO_COMMANDS: readonly ComposerCommand[] = []
 const NO_WORKSPACE = { terminalTabId: '' } as const
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
  * The CodeMirror message composer, in two modes. `chat` is the structured chat's: the queue above the
@@ -122,7 +118,6 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   const [focusControl, setFocusControl] = useState<PickerCommandName | 'harness' | null>(null)
   const [focused, setFocused] = useState(false)
   const lastQuery = useRef('')
-  const submitting = useRef(false)
   const setNotice = useCallback((next: string | null) => setNoticeText(next), [])
   const picks = usePickerNotices(chat ? settings : undefined)
 
@@ -261,74 +256,36 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     setNotice
   })
 
-  const submit = async (kind: 'send' | 'steer') => {
-    if (disabled || quarantined) {
-      return
-    }
-    const value = editor.current?.getValue() ?? ''
-    const forkSubmit = forkCommand.submit(value)
-    if (forkSubmit) {
-      return forkSubmit
-    }
-    if (submitting.current) {
-      return
-    }
-    const pickerCommand = chat && settings ? parsePickerCommand(value) : null
-    if (pickerCommand) {
-      const typed = readNativeChatComposerDraft(draftScopeKey)
-      runPickerCommand(pickerCommand.command, pickerCommand.argument)
-      setNotice(null)
-      setTrigger(null)
-      if (readNativeChatComposerDraft(draftScopeKey).text === typed.text) {
-        updateNativeChatComposerDraft(draftScopeKey, { text: '' }, 'immediate')
-      }
-      return
-    }
-    const empty = value.trim() === '' && images.length === 0
-    if (kind === 'steer' && empty && queue?.steerFirst()) {
-      return
-    }
-    if (images.some((image) => image.pending)) {
-      setNotice('Wait for the attachment to finish uploading.')
-      return
-    }
-    const unavailable = images.find((image) => image.unavailableName !== undefined)
-    if (unavailable) {
-      setNotice(`Attach ${unavailable.unavailableName} again before sending.`)
-      return
-    }
-    const attached = images.map(({ path, connectionId }) => ({
-      path,
-      previewUri: path,
-      ...(connectionId ? { connectionId } : {})
-    }))
-    if (value.trim() === '' && attached.length === 0) {
-      return
-    }
-    const submitted = readNativeChatComposerDraft(draftScopeKey)
-    submitting.current = true
-    try {
-      const result = await (kind === 'steer' && chat
-        ? onSubmit(value, attached, { intent: 'steer' })
-        : onSubmit(value, attached))
-      if (result !== false) {
-        setNotice(null)
-        setTrigger(null)
-        clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)
-      }
-    } catch (error) {
-      setNotice(`Could not send: ${messageOf(error)}`)
-    } finally {
-      submitting.current = false
-    }
-  }
-
+  const { interaction, interactionAvailable, planning, pickInteractionMode, submit } =
+    useComposerSend({
+      chat,
+      settings,
+      disabled,
+      quarantined,
+      editor,
+      images,
+      commands,
+      workspace,
+      draftScopeKey,
+      queue,
+      submitFork: forkCommand.submit,
+      runPickerCommand,
+      setTrigger,
+      setNotice,
+      onSubmit
+    })
   const dictation = useComposerDictation({ editor, draftScopeKey, disabled, submit })
 
   const localCommands = useMemo(() => {
     const available = new Set<LocalCommandName>()
     if (chat && settings) {
       available.add('model').add('effort').add('mode')
+    }
+    if (interactionAvailable) {
+      available.add('plan')
+      if (workspace?.agent === 'codex') {
+        available.add('default')
+      }
     }
     if (chat && working && canStop && onStop) {
       available.add('stop')
@@ -337,7 +294,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       available.add('switch')
     }
     return available
-  }, [canStop, chat, harness, onStop, settings, working])
+  }, [canStop, chat, harness, interactionAvailable, onStop, settings, working, workspace?.agent])
   const slashCommands = useMemo(
     () =>
       forkCommand.rows.filter(
@@ -410,6 +367,8 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     openPicker,
     stop,
     runPickerCommand,
+    draftScopeKey,
+    pickInteractionMode,
     items,
     activeRow,
     listKey,
@@ -577,6 +536,14 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
                   onPickMode={(value) => void picks.pickMode(value)}
                 />
               </>
+            ) : null}
+            {chat && interaction ? (
+              <InteractionModeButton
+                planning={planning}
+                updateRequired={Boolean(interaction.description)}
+                disabled={!interactionAvailable}
+                onToggle={() => void pickInteractionMode(planning ? 'default' : 'plan')}
+              />
             ) : null}
             {chat && debate ? <DebateButton disabled={disabled} onOpen={debate.open} /> : null}
             <span className="flex-1" />

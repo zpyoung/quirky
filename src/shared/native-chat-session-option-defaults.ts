@@ -1,4 +1,5 @@
 import type { AgentType } from './agent-status-types'
+import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from './agent-session-interaction-mode'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   isAgentChatPermissionMode,
@@ -51,7 +52,8 @@ export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
 /** What a launch may hold and a create may seed; the permission mode never rewrites the selection. */
 export const STRUCTURED_LAUNCH_OPTION_IDS = [
   ...STRUCTURED_LAUNCH_SEED_OPTION_IDS,
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  AGENT_SESSION_INTERACTION_MODE_OPTION_ID
 ] as const
 
 /** Any chosen option set narrowed to what a structured create may seed: the seedable ids only,

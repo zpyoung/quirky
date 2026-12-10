@@ -1,7 +1,7 @@
 import type { CommandHandler } from '../../dispatch'
 import { readTextOrFileFlag } from '../../command-body-input'
 import { printResult } from '../../format'
-import { getOptionalStringFlag } from '../../flags'
+import { getOptionalStringFlag, getPresentStringFlag } from '../../flags'
 import { RuntimeClientError } from '../../runtime-client'
 import type { RuntimeStatus } from '../../../shared/runtime-types'
 import {
@@ -21,6 +21,7 @@ import { reconcileWorkerStartTimeout, type WorkerLaunchReceipt } from './worker-
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async ({ flags, client, cwd, json }) => {
+    const targetTerminal = getPresentStringFlag(flags, 'terminal')
     const task = getOptionalStringFlag(flags, 'task')
     if (task && (flags.has('spec') || flags.has('spec-file'))) {
       throw new RuntimeClientError(
@@ -98,7 +99,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
         ...(engine ? { engine } : {}),
         model,
         effort,
-        terminal: getOptionalStringFlag(flags, 'terminal'),
+        terminal: targetTerminal,
         retryOf: getOptionalStringFlag(flags, 'retry-of'),
         timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
         run: getOptionalStringFlag(flags, 'run'),

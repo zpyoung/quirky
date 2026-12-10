@@ -2,6 +2,11 @@ import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-inputs-sw
 
 /** Phone methods the relaying Mac always answers itself, even when the call names a server. */
 export const PAIRED_DESKTOP_METHODS = [
+  // The scheduler checks each row's stored execution owner rather than trusting a route target.
+  'automation.list',
+  'automation.runNow',
+  'automation.runs',
+  'automation.update',
   // The avatar and its inbox live on the paired desktop; the phone answers items and confirms rules there.
   'avatar.answer',
   'avatar.reopen',

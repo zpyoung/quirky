@@ -91,7 +91,7 @@ export class ProviderRelayTransport {
       this.unbind = channel.bind(relayId, {
         line: this.line,
         exit: (exit) => this.observeExit(exit),
-        ackWanted: () => this.scheduleAck(),
+        ackWanted: () => this.ackWanted(),
         disconnected: () => this.fail(new Error('Lost contact with the provider relay'))
       })
       const result = await channel.attach(relayId, fromSeq, knownReleasedThrough)
@@ -127,7 +127,13 @@ export class ProviderRelayTransport {
     if (pending && !this.placement.reattaching) {
       return
     }
-    if (!pending && this.replayReleased && !this.paused && this.queue.length === 0) {
+    if (
+      !pending &&
+      this.replayReleased &&
+      !this.paused &&
+      !this.detaching &&
+      this.queue.length === 0
+    ) {
       this.deliver(seq, line)
       return
     }
@@ -181,10 +187,14 @@ export class ProviderRelayTransport {
   }
 
   private drain(): void {
-    if (!this.replayReleased) {
+    if (!this.replayReleased || this.detaching) {
       return
     }
-    for (let row = this.queue[this.head]; row && !this.paused; row = this.queue[this.head]) {
+    for (
+      let row = this.queue[this.head];
+      row && !this.paused && !this.detaching;
+      row = this.queue[this.head]
+    ) {
       this.queue[this.head++] = undefined
       this.queuedChars -= row.line.length
       if (row.seq > this.replayThrough) {
@@ -244,6 +254,15 @@ export class ProviderRelayTransport {
       (this.consumed > this.acknowledged ||
         (this.consumed === this.acknowledged && this.keepFrom !== this.acknowledgedKeepFrom))
     )
+  }
+
+  private ackWanted(): void {
+    if (!this.detaching && !this.disconnected && this.owesAck) {
+      clearTimeout(this.ackTimer)
+      delete this.ackTimer
+      this.ack()
+      this.scheduleAck()
+    }
   }
 
   private scheduleAck(): void {
@@ -313,7 +332,7 @@ export class ProviderRelayTransport {
   private observeExit(exit: ProviderRelayExit): void {
     this.exit ??= exit
     this.exitProof.resolve(true)
-    if (this.replayReleased && this.head === this.queue.length) {
+    if (this.replayReleased && !this.detaching && this.head === this.queue.length) {
       this.deliverExit()
     }
   }
@@ -359,8 +378,10 @@ export class ProviderRelayTransport {
     const { channel, relayId, pid } = this.placement
     let sent = false
     try {
-      this.ack()
       await Promise.allSettled([this.ackInFlight, this.lastWrite])
+      // Delivery is frozen: include rows written while an earlier ack was in flight.
+      this.ack()
+      await this.ackInFlight
       if (this.disconnected || this.closing || this.exit) {
         return false
       }
@@ -380,6 +401,9 @@ export class ProviderRelayTransport {
       this.detaching = false
       if (sent) {
         this.release()
+      } else {
+        this.drain()
+        this.scheduleAck()
       }
     }
   }

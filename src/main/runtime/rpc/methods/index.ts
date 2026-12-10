@@ -98,9 +98,10 @@ import {
 } from './workspace-layout'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-inputs-switch'
+import type { RpcAnyMethodDeclaration } from '../core'
 
-// Keep each domain's method type intact without asking TypeScript to reduce one spread-literal union.
-const METHOD_GROUPS = [
+// Keep groups separate during inference; runtime consumers need only the declaration shape.
+const RPC_METHOD_GROUPS = [
   STATUS_METHODS,
   DESKTOP_WINDOW_METHODS,
   QUIRKYD_TERMINAL_CENSUS_METHODS,
@@ -200,11 +201,6 @@ const METHOD_GROUPS = [
   NETWORK_PORT_FORWARD_METHODS
 ] as const
 
-type RegisteredRpcMethod = (typeof METHOD_GROUPS)[number][number]
-const methods: RegisteredRpcMethod[] = []
-for (const group of METHOD_GROUPS) {
-  for (const method of group) {
-    methods.push(method)
-  }
-}
-export const ALL_RPC_METHODS: readonly RegisteredRpcMethod[] = methods
+export type RegisteredRpcMethod = (typeof RPC_METHOD_GROUPS)[number][number]
+
+export const ALL_RPC_METHODS: readonly RpcAnyMethodDeclaration[] = RPC_METHOD_GROUPS.flat()

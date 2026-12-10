@@ -1,3 +1,4 @@
+import { AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AgentSessionConversationCommand } from '../../../../shared/agent-session-conversation-command'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session-wire'
@@ -15,6 +16,7 @@ import type { RuntimeClientTarget } from '../../../../shared/runtime-client-targ
 import { structuredAgentSessionOptionView } from '../../../../shared/structured-agent-session-option-view'
 import { AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-create-capabilities'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
 import { readHostModelCatalogSnapshot } from '@/runtime/host-model-catalog-snapshots'
 import { cloneStructuredAgentSessionOptionRecord } from '../../../../shared/structured-agent-session-option-state'
@@ -219,9 +221,22 @@ export function useStructuredAgentSessionOptionState(args: {
     AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY
   )
 
+  const interactionHost = useStructuredAgentSessionHostCapabilityState(
+    target,
+    AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY
+  )
+  const optionView = useCallback(
+    (...args: Parameters<typeof structuredAgentSessionOptionView>) => {
+      const view = structuredAgentSessionOptionView(...args)
+      return interactionHost === 'unknown'
+        ? view
+        : { ...view, interactionModeHost: interactionHost === 'supported' }
+    },
+    [interactionHost]
+  )
   return {
     // What the picker shows and a send carries.
-    optionView: structuredAgentSessionOptionView,
+    optionView,
     takesSendOptions,
     conversationSupport,
     rereadOptions,

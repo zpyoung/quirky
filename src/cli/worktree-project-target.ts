@@ -1,6 +1,7 @@
 import { normalizeExecutionHostId, type ParsedExecutionHost } from '../shared/execution-host'
 import type { ProjectHostSetup } from '../shared/project-types'
 import { hostFilterMatchesHostId, resolveHostFlagTarget } from './execution-host-flag'
+import { getPresentStringFlag } from './flags'
 import { findProjectSetups, setupHostId } from './project-selector'
 import type { RuntimeClient } from './runtime-client'
 import { RuntimeClientError } from './runtime-client'
@@ -10,20 +11,6 @@ export type ProjectCreateTarget = {
   /** The selected setup's host; a repo id alone is ambiguous once it is set up on two hosts. */
   repoHostId: string
   setup: ProjectHostSetup
-}
-
-function getPresentStringFlag(
-  flags: Map<string, string | boolean>,
-  name: string
-): string | undefined {
-  if (!flags.has(name)) {
-    return undefined
-  }
-  const value = flags.get(name)
-  if (typeof value === 'string' && value.length > 0) {
-    return value
-  }
-  throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
 }
 
 export function hasWorkspaceProjectTarget(flags: Map<string, string | boolean>): boolean {

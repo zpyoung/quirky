@@ -75,7 +75,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['no-parent'],
     summary: 'Create a new Quirky-managed worktree',
     usage:
-      'quirky worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>]|--project-host-setup <id>] [--agent <id|chat>] [--engine <agent>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--setup run|skip|inherit] [--base-branch <ref>] [--reference <url-or-jira-key>...] [--reference-site <id>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector>] [--no-parent] [--run-hooks] [--activate] [--retry-launch <operationId>] [--json]',
+      'quirky worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>]|--project-host-setup <id>] [--agent <id|chat>] [--engine <agent>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--setup run|skip|inherit] [--base-branch <ref>] [--branch <name>] [--reference <url-or-jira-key>...] [--reference-site <id>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector>] [--no-parent] [--run-hooks] [--activate] [--retry-launch <operationId>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'repo',
@@ -91,6 +91,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'surface',
       'retry-launch',
       'base-branch',
+      'branch',
       'reference',
       'reference-site',
       'issue',
@@ -115,6 +116,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       '--host takes local, ssh:<target-id>, runtime:<environment-id>, or the bare host name `quirky host list` prints for any of them.',
       'For related work, use the inferred parent or pass --parent-worktree active, folder:<id>, or worktree:<worktreeId> to make the relationship explicit. Worktree ids are the full <repo-id>::<path> values returned by `quirky worktree list --json`.',
       'Use --no-parent when the new worktree should be independent of the current context.',
+      'Pass --branch to name the Git branch without the configured prefix (a taken name gets a numeric suffix); --base-branch selects the starting ref instead.',
       '--no-parent only affects Quirky lineage; omit --base-branch to use the repo default base, or pass the default base ref explicitly for independent top-level work.',
       'By default this creates the worktree and its first terminal without switching the active Quirky view.',
       'Pass --agent to start an agent in a terminal with the worktree, or --agent chat to start a chat; --engine <agent> picks the agent that runs the chat, and --agent <agent> --surface chat starts the same chat. --prompt sends initial work to it. --model and --effort pick its model and reasoning effort.',
@@ -163,9 +165,12 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['worktree', 'ps'],
     summary: 'Show a compact orchestration summary across worktrees',
-    usage: 'quirky worktree ps [--limit <n>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit'],
-    notes: [...WORKTREE_LISTING_SCOPE_NOTES]
+    usage: 'quirky worktree ps [--limit <n>] [--agent-wait] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'agent-wait'],
+    notes: [
+      ...WORKTREE_LISTING_SCOPE_NOTES,
+      'JSON omits agentWait by default; pass --agent-wait to add the `terminal show` wait verdict to each terminal-backed agent row on the returned page.'
+    ]
   },
   {
     path: ['terminal', 'list'],

@@ -1,7 +1,9 @@
 import type { PermissionMode, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
+import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from '../../shared/agent-session-interaction-mode'
 import type { ClaudePendingPrompt } from './claude-prompt-registry'
 import { readClaudeFrameString } from './claude-structured-init-proof'
 import type { ClaudeSession } from './claude-structured-session-state'
+import type { ClaudeStructuredLaunch } from './claude-structured-launch-resolution'
 
 /** The approval mode this child's first init reported; anything else asks for each edit. */
 export function claudePlanApprovalMode(init: Record<string, unknown> | undefined): PermissionMode {
@@ -18,6 +20,16 @@ export function claudePlanApprovalMode(init: Record<string, unknown> | undefined
   }
 }
 
+/** The launched setting is known even when startup is proved before Claude's first init frame. */
+export function configuredClaudePermissionMode(
+  options: ClaudeStructuredLaunch['options']
+): PermissionMode | undefined {
+  if (options.extraArgs && Object.hasOwn(options.extraArgs, 'dangerously-skip-permissions')) {
+    return 'bypassPermissions'
+  }
+  return options.permissionMode === 'plan' ? undefined : options.permissionMode
+}
+
 function logPlanExitFailure(error: unknown): void {
   try {
     console.warn('[claude] leaving Plan mode after an approved plan failed:', error)
@@ -30,15 +42,17 @@ function logPlanExitFailure(error: unknown): void {
  *  out. The request is written before the allow and never awaited, so its failure can't hold or
  *  reject the approval. */
 export function leaveClaudePlanModeOnApproval(
-  session: Pick<ClaudeSession, 'launchPermissionMode'> & {
-    connection: Pick<ClaudeSession['connection'], 'setPermissionMode'>
-  },
+  session: Pick<ClaudeSession, 'launchPermissionMode'> &
+    Partial<Pick<ClaudeSession, 'appliedInputOptions'>> & {
+      connection: Pick<ClaudeSession['connection'], 'setPermissionMode'>
+    },
   prompt: Pick<ClaudePendingPrompt, 'toolName'>,
   reply: PermissionResult
 ): void {
   if (prompt.toolName !== 'ExitPlanMode' || reply.behavior !== 'allow') {
     return
   }
+  session.appliedInputOptions?.delete(AGENT_SESSION_INTERACTION_MODE_OPTION_ID)
   try {
     session.connection
       .setPermissionMode(session.launchPermissionMode ?? 'default')

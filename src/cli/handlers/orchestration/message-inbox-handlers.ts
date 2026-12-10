@@ -1,6 +1,6 @@
 import type { CommandHandler } from '../../dispatch'
 import { printResult } from '../../format'
-import { getOptionalStringFlag, getPresentStringFlag, getRequiredStringFlag } from '../../flags'
+import { getPresentStringFlag, getRequiredStringFlag } from '../../flags'
 import { getOptionalPositiveIntegerValueFlag } from './numeric-flags'
 import {
   formatMessageReadOnlyTag,
@@ -41,7 +41,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       count: number
     }>('orchestration.inbox', {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
-      terminal: getOptionalStringFlag(flags, 'terminal')
+      terminal: getPresentStringFlag(flags, 'terminal')
     })
     const shown = full
       ? result

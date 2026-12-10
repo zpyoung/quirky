@@ -31,7 +31,7 @@ export function HostAgentEnvironmentEditor({
           aria-label={translate('settings.agents.environmentName', 'Environment variable name')}
           placeholder={translate('settings.agents.environmentName', 'Environment variable name')}
           spellCheck={false}
-          className="h-7"
+          className="h-7 font-mono text-xs md:text-xs"
         />
       </div>
       {newName.trim() ? (
@@ -98,7 +98,7 @@ function EnvironmentValueRow({
               : translate('settings.agents.newEnvironment', 'Value')
           }
           spellCheck={false}
-          className="h-7"
+          className="h-7 font-mono text-xs md:text-xs"
         />
         <Button type="button" size="xs" disabled={!changed || pending} onClick={save}>
           {translate('settings.agents.save', 'Save')}

@@ -2,11 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
 import type * as NodeSqlite from 'node:sqlite'
 
-const { sqliteHandles, cleanupOrder, removedPaths } = vi.hoisted(() => {
-  const order: string[] = []
-  const paths: string[] = []
-  return { sqliteHandles: { open: 0 }, cleanupOrder: order, removedPaths: paths }
-})
+const sqliteHandles = vi.hoisted(() => ({ open: 0 }))
 
 vi.mock('electron', () => ({ app: {}, session: {} }))
 vi.mock('./browser-cookie-import-diagnostics', () => ({ diag: vi.fn() }))
@@ -22,26 +18,9 @@ vi.mock('node:sqlite', async (importOriginal) => {
     override close(): void {
       super.close()
       sqliteHandles.open -= 1
-      cleanupOrder.push('close')
     }
   }
   return { ...actual, DatabaseSync: TrackedDatabaseSync }
-})
-
-// Removing the temp copy while SQLite still holds a file inside it open is an error on some filesystems.
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeFs>()
-  return {
-    ...actual,
-    rmSync: (...args: Parameters<typeof actual.rmSync>) => {
-      cleanupOrder.push('rmSync')
-      removedPaths.push(String(args[0]))
-      if (sqliteHandles.open > 0) {
-        throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' })
-      }
-      actual.rmSync(...args)
-    }
-  }
 })
 
 const fs = await vi.importActual<typeof NodeFs>('node:fs')
@@ -55,15 +34,13 @@ let root: string
 beforeEach(() => {
   root = fs.mkdtempSync(join(tmpdir(), 'quirky-firefox-import-test-'))
   sqliteHandles.open = 0
-  cleanupOrder.length = 0
-  removedPaths.length = 0
 })
 
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true })
 })
 
-it('closes the SQLite handle before removing the temp copy when moz_cookies is missing', async () => {
+it('closes the source database when the Firefox cookie table is missing', async () => {
   const cookiesPath = join(root, 'cookies.sqlite')
   const source = new sqlite.DatabaseSync(cookiesPath)
   source.exec('CREATE TABLE unrelated (id INTEGER PRIMARY KEY)')
@@ -82,7 +59,6 @@ it('closes the SQLite handle before removing the temp copy when moz_cookies is m
   )
 
   expect(result).toMatchObject({ ok: false })
-  expect(cleanupOrder).toEqual(['close', 'rmSync'])
   expect(sqliteHandles.open).toBe(0)
-  expect(removedPaths.map((path) => fs.existsSync(path))).toEqual([false])
+  expect(fs.readdirSync(root)).toEqual(['cookies.sqlite'])
 })

@@ -268,7 +268,7 @@ describe('Store', () => {
 
   it('caps oversized browser history when setting workspace session', async () => {
     const store = await createStore()
-    const oversizedSession = makeSessionWithBrowserHistory(500)
+    const oversizedSession = makeSessionWithBrowserHistory(MAX_BROWSER_HISTORY_ENTRIES * 3)
     const oversizedBytes = Buffer.byteLength(JSON.stringify(oversizedSession))
 
     store.setWorkspaceSession(oversizedSession)
@@ -276,7 +276,9 @@ describe('Store', () => {
     const session = store.getWorkspaceSession()
     const prunedBytes = Buffer.byteLength(JSON.stringify(session))
     expect(session.browserUrlHistory).toHaveLength(MAX_BROWSER_HISTORY_ENTRIES)
-    expect(session.browserUrlHistory?.at(-1)?.url).toBe('https://example.com/199')
+    expect(session.browserUrlHistory?.at(-1)?.url).toBe(
+      `https://example.com/${MAX_BROWSER_HISTORY_ENTRIES - 1}`
+    )
     expect(prunedBytes).toBeLessThan(oversizedBytes / 2)
   })
 
@@ -473,13 +475,15 @@ describe('Store', () => {
       settings: {},
       ui: {},
       githubCache: { pr: {}, issue: {} },
-      workspaceSession: makeSessionWithBrowserHistory(500)
+      workspaceSession: makeSessionWithBrowserHistory(MAX_BROWSER_HISTORY_ENTRIES + 1)
     })
 
     const store = await createStore()
     const session = store.getWorkspaceSession()
     expect(session.browserUrlHistory).toHaveLength(MAX_BROWSER_HISTORY_ENTRIES)
-    expect(session.browserUrlHistory?.at(-1)?.url).toBe('https://example.com/199')
+    expect(session.browserUrlHistory?.at(-1)?.url).toBe(
+      `https://example.com/${MAX_BROWSER_HISTORY_ENTRIES - 1}`
+    )
   })
 
   it('remaps legacy SSH lease leaf ids when loading legacy workspace layouts', async () => {

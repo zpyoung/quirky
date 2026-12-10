@@ -1,6 +1,7 @@
 // Type-only and electron-free: the worker entry and the main-process client both import it.
 
 import type { OpenCodeSessionCursor } from './opencode-binder-sessions-result'
+import type { BrowserHistoryFormat } from './browser-history-result'
 
 type CursorProfileRequest = {
   id: number
@@ -15,7 +16,10 @@ type OpenCodeBinderSessionsRequest = {
   cursor: OpenCodeSessionCursor
 }
 
-export type ForeignSqliteReaderRequest = CursorProfileRequest | OpenCodeBinderSessionsRequest
+export type ForeignSqliteReaderRequest =
+  | CursorProfileRequest
+  | OpenCodeBinderSessionsRequest
+  | { id: number; kind: 'browserHistory'; dbPath: string; format: BrowserHistoryFormat }
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']
 

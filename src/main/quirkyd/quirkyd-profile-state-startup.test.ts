@@ -52,6 +52,7 @@ describe('quirkyd profile-state startup', () => {
     expect(initSshHostKeyStoreFileMock).toHaveBeenCalledWith('/tmp/profile/quirky-data.json')
 
     expect(createProfileStateStoreForStartupMock).toHaveBeenCalledWith({
+      userDataPath: '/tmp/user-data',
       dataFile: '/tmp/profile/quirky-data.json',
       databaseFile: '/tmp/profile/profile-state.db',
       profileId: 'profile-1',

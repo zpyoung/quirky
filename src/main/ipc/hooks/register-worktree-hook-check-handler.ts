@@ -2,7 +2,7 @@ import { getStoredRepoSshConnectionId } from '../../repo-execution-host'
 import { ipcMain } from 'electron'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { isFolderRepo } from '../../../shared/repo-kind'
-import { hasHooksFile, loadHooks, hasUnrecognizedQuirkyYamlKeys } from '../../hooks'
+import { inspectWorkspaceHooks } from '../../workspace-hook-inspection'
 import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 import { readCreateSourceSetupHooks } from '../../create-source-setup-hooks'
@@ -40,17 +40,10 @@ export function registerWorktreeHookCheckHandler(context: WorktreeIpcContext): v
         }
       }
 
-      const has = hasHooksFile(repo.path)
-      const loaded = has ? loadHooks(repo.path) : null
-      const hooks = isFolderRepo(repo) && loaded ? { scripts: loaded.scripts } : loaded
-      // Why: unrecognised top-level keys mean the file is well-formed but from a newer Quirky; suggest updating rather than "could not be parsed".
-      const mayNeedUpdate = has && !hooks && hasUnrecognizedQuirkyYamlKeys(repo.path)
-      return {
-        status: 'ok',
-        hasHooks: has,
-        hooks,
-        mayNeedUpdate
-      }
+      const inspected = await inspectWorkspaceHooks(repo.path)
+      return isFolderRepo(repo) && inspected.hooks
+        ? { ...inspected, hooks: { scripts: inspected.hooks.scripts } }
+        : inspected
     }
   )
 }

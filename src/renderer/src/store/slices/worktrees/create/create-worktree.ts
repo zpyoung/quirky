@@ -30,6 +30,7 @@ import { WORKTREE_BRANCH_INTENT_RUNTIME_CAPABILITY } from '../../../../../../sha
 import { showLocalBaseRefUpdateSuggestionToast } from '@/components/sidebar/local-base-ref-suggestion-toast'
 import { requestWorktreeBaseFallbackNotice } from '@/components/worktree-base-fallback-notice'
 import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'
+import { reviewSetupTrustMismatch } from './created-worktree-setup-trust'
 import { applyCreatedWorktree } from './created-worktree-state-merge'
 import { adoptRuntimeProvisionedRoot } from './runtime-provisioned-root-adoption'
 import { isRuntimeLineageParentMissingError } from '../listing/runtime-worktree-rpc-errors'
@@ -271,6 +272,7 @@ export function createCreateWorktree(
             holdCreatedSidebarWorkspace({ worktree: created })
           }
           const { result } = outcome
+          reviewSetupTrustMismatch(get, repoId, creationHostId, result, target)
           if (result.warning) {
             toast.warning(result.warning)
           }

@@ -12,6 +12,7 @@ import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { useAppStore } from '@/store'
 import { setAvatarEnabled, useAvatarState } from '../avatar/use-avatar-state'
+import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { getAvatarSettingsSearchEntries } from './avatar-settings-nav-section'
 
@@ -44,62 +45,64 @@ export function AvatarSettingsSection(): React.JSX.Element {
       )}
       searchEntries={getAvatarSettingsSearchEntries()}
     >
-      <div className="flex flex-col gap-4" data-testid="avatar-settings">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex flex-col gap-0.5">
-            <Label htmlFor="avatar-enabled">
-              {translate('components.avatar.settings.enabled', 'Run the avatar')}
-            </Label>
-            <span className="text-xs text-muted-foreground">
-              {available
-                ? translate(
-                    'components.avatar.settings.enabledHint',
-                    'While it is off, workstreams, loops and agents reach you directly.'
-                  )
-                : translate(
-                    'components.avatar.settings.unavailable',
-                    "This host doesn't run the avatar."
-                  )}
-            </span>
+      <SettingsGroup bodyClassName="py-4">
+        <div className="flex flex-col gap-4" data-testid="avatar-settings">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-0.5">
+              <Label htmlFor="avatar-enabled">
+                {translate('components.avatar.settings.enabled', 'Run the avatar')}
+              </Label>
+              <span className="text-xs text-muted-foreground">
+                {available
+                  ? translate(
+                      'components.avatar.settings.enabledHint',
+                      'While it is off, workstreams, loops and agents reach you directly.'
+                    )
+                  : translate(
+                      'components.avatar.settings.unavailable',
+                      "This host doesn't run the avatar."
+                    )}
+              </span>
+            </div>
+            <Switch
+              id="avatar-enabled"
+              checked={enabled}
+              disabled={!available || pending}
+              onCheckedChange={toggle}
+            />
           </div>
-          <Switch
-            id="avatar-enabled"
-            checked={enabled}
-            disabled={!available || pending}
-            onCheckedChange={toggle}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex flex-col gap-0.5">
-            <Label htmlFor="avatar-engine">
-              {translate('components.avatar.settings.engine', 'Engine')}
-            </Label>
-            <span className="text-xs text-muted-foreground">
-              {translate(
-                'components.avatar.settings.engineHint',
-                'Claude is the only engine that can run the avatar.'
-              )}
-            </span>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-0.5">
+              <Label htmlFor="avatar-engine">
+                {translate('components.avatar.settings.engine', 'Engine')}
+              </Label>
+              <span className="text-xs text-muted-foreground">
+                {translate(
+                  'components.avatar.settings.engineHint',
+                  'Claude is the only engine that can run the avatar.'
+                )}
+              </span>
+            </div>
+            <Select value={engine} disabled>
+              <SelectTrigger id="avatar-engine" size="sm" className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {AVATAR_ENGINES.map((id) => (
+                  <SelectItem key={id} value={id}>
+                    {structuredAgentLabel(id)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-          <Select value={engine} disabled>
-            <SelectTrigger id="avatar-engine" size="sm" className="w-40">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {AVATAR_ENGINES.map((id) => (
-                <SelectItem key={id} value={id}>
-                  {structuredAgentLabel(id)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {error ? (
+            <p role="alert" className="text-xs text-destructive">
+              {error}
+            </p>
+          ) : null}
         </div>
-        {error ? (
-          <p role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
-        ) : null}
-      </div>
+      </SettingsGroup>
     </SettingsSection>
   )
 }

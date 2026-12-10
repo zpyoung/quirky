@@ -4,7 +4,7 @@ import {
   isNonTransplantableCookieDomain,
   normalizeCookieImportDomain
 } from './browser-cookie-import-policy'
-import { isExpiredImportRow } from './browser-cookie-import-write'
+import { isExpiredImportRow, MAX_COOKIE_IMPORT_ENTRIES } from './browser-cookie-import-write'
 import { chromiumTimestampToUnix } from './browser-cookie-sqlite'
 import { databaseSameSite } from './browser-cookie-validation'
 import {
@@ -14,6 +14,16 @@ import {
 } from './browser-cookie-decryption'
 import { diag } from './browser-cookie-import-diagnostics'
 import type { ChromiumImportContext } from './browser-cookie-chromium-types'
+
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+function decodeValue(bytes: Uint8Array): string {
+  try {
+    return utf8.decode(bytes)
+  } catch {
+    return Buffer.from(bytes).toString('latin1')
+  }
+}
 
 /** Decrypt readable source rows for the live merge. */
 export function scanChromiumCookieRows(
@@ -39,7 +49,7 @@ export function scanChromiumCookieRows(
     // Why: node:sqlite returns BLOBs as Uint8Array; treat any other type as missing, not an empty buffer that would silently blank the cookie value.
     const encBuf = encRaw instanceof Uint8Array ? Buffer.from(encRaw) : null
     const plainRaw = sourceRow.value
-    let decryptedValue: Buffer
+    let value: string
     if (encBuf && encBuf.length > 0) {
       const version = cookieEncryptionVersion(encBuf)
       const appBoundIneligible = version === 'v20'
@@ -64,13 +74,11 @@ export function scanChromiumCookieRows(
         context.skipped++
         continue
       }
-      decryptedValue = raw
+      value = decodeValue(raw)
     } else if (plainRaw instanceof Uint8Array) {
-      decryptedValue = Buffer.from(plainRaw)
-    } else if (typeof plainRaw === 'string') {
-      decryptedValue = Buffer.from(plainRaw, 'latin1')
+      value = decodeValue(plainRaw)
     } else {
-      decryptedValue = Buffer.alloc(0)
+      value = typeof plainRaw === 'string' ? plainRaw : ''
     }
 
     let validDomain = context.sourceDomainValidity.get(domain)
@@ -98,9 +106,11 @@ export function scanChromiumCookieRows(
       context.skipped++
       continue
     }
+    if (context.decryptedCookies.length >= MAX_COOKIE_IMPORT_ENTRIES) {
+      context.skipped++
+      continue
+    }
     const partition = partitionBySourceRow.get(sourceRow)!
-    // Why: cookie values are raw bytes, not UTF-8; latin1 preserves 0x00–0xFF without lossy replacement.
-    const value = decryptedValue.toString('latin1')
     context.decryptedCookies.push({
       value,
       domain,

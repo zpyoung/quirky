@@ -1,8 +1,10 @@
 import { z } from 'zod'
+import { AGENT_SESSION_INTERACTION_MODES } from './agent-session-interaction-mode'
 
 /** Choices fixed when a message is accepted. Permission remains a launch setting. Unknown keys are
  *  stripped: a send's `options` record and a saved row are free-form, and only these keys apply. */
 export const AgentSessionExecutionOptionsSchema = z.object({
+  interactionMode: z.enum(AGENT_SESSION_INTERACTION_MODES).optional(),
   model: z.string().min(1).max(256).optional(),
   effort: z.string().min(1).max(64).optional(),
   personality: z.string().min(1).max(64).optional(),

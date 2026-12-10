@@ -15,11 +15,9 @@ export const mobileBrowserPaneStyles = themedStyleSheet(() => ({
     alignItems: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
+    paddingVertical: 2
   },
+  liveTypingInput: { position: 'absolute', bottom: 0, left: 0, width: 1, height: 1, opacity: 0 },
   viewport: {
     flex: 1,
     minHeight: 0,

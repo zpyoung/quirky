@@ -15,6 +15,7 @@ import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
 import type { SettingsNavigationModel } from './use-settings-navigation-model'
 import type { SettingsTerminalModel } from './use-settings-terminal-model'
+import { LOCAL_SETTINGS_HOST_SCOPE } from './settings-host-scope'
 
 vi.mock('../../store', () => ({
   useAppStore: (selector: (value: { settingsSearchQuery: string }) => unknown) =>
@@ -59,6 +60,7 @@ function NavigationHarness({
     | 'setRepoHooksMap'
     | 'settingsSearchQuery'
     | 'setSettingsSearchQuery'
+    | 'setHighlightedSettingsTarget'
   > = {
     activeSectionId,
     setActiveSectionId,
@@ -67,7 +69,8 @@ function NavigationHarness({
     repos: [],
     setRepoHooksMap: vi.fn(),
     settingsSearchQuery: '',
-    setSettingsSearchQuery: vi.fn()
+    setSettingsSearchQuery: vi.fn(),
+    setHighlightedSettingsTarget: vi.fn()
   }
   const interactions = {
     contentScrollRef,
@@ -97,6 +100,7 @@ function NavigationHarness({
         <output aria-label="Selected settings page">{activeSectionId}</output>
         <ChatSettingsSection
           settings={settings}
+          hostScope={LOCAL_SETTINGS_HOST_SCOPE}
           updateSettings={vi.fn()}
           writeSourceControlAiSettings={async () => {}}
           searchEntries={[

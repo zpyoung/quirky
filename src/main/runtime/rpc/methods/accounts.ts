@@ -18,12 +18,17 @@ import {
   UpdateAccountPresentationParams
 } from '../../../../shared/rpc-contract/accounts-params'
 import { HostAccountLaunchEnvParams } from '../../../../shared/host-account-launch-env'
+import { withTimeout } from '../../../../shared/promise-timeout-fallback'
+import { readHostCodexHistoryDiskUsage } from '../../../codex/codex-history-disk-usage'
+import { resolveHostCodexSessionSourceHome } from '../../../codex/codex-session-source-home'
 
 // Why: monotonically increasing per-process counter avoids the Date.now()
 // collision that fired when two near-simultaneous accounts.subscribe calls
 // collided on the same millisecond and one evicted the other through
 // registerSubscriptionCleanup's existing-key eviction path.
 let accountsSubscriptionSeq = 0
+
+const STALE_USAGE_WAIT_MS = 10_000
 
 export const ACCOUNT_METHODS = [
   // Why runtime clients only: the desktop that owns this host's accounts (a WSL host) pushes them.
@@ -116,9 +121,24 @@ export const ACCOUNT_METHODS = [
       // this the mobile UI would render stale nulls / zeroes.
       if (params.refreshUsage) {
         await runtime.refreshAccountsForMobile()
+      } else if (params.refreshStaleUsage) {
+        await withTimeout(
+          runtime.refreshAccountsForMobileSubscriber(),
+          STALE_USAGE_WAIT_MS,
+          undefined
+        )
       }
       return runtime.getAccountsSnapshot()
     }
+  }),
+  defineMethod({
+    name: 'accounts.codexHistoryDiskUsage',
+    permission: 'accounts-admin',
+    params: null,
+    handler: async (_params, { runtime }) =>
+      readHostCodexHistoryDiskUsage(
+        resolveHostCodexSessionSourceHome(runtime.requireStore().getSettings())
+      )
   }),
   defineMethod({
     name: 'accounts.selectClaude',

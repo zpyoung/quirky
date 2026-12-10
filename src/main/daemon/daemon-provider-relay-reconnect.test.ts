@@ -61,6 +61,7 @@ it('keeps one chat agent across concurrent launches, retries, and reconnect', as
         args: ['-e', provider, gate],
         cwd: dir,
         env: {},
+        exclusiveSessionId: 'session-1',
         keepAcpPrompt: true as const
       }
     }
@@ -68,18 +69,24 @@ it('keeps one chat agent across concurrent launches, retries, and reconnect', as
     await expect(first.request('relaySpawn', retry)).resolves.toMatchObject({
       spawnError: { code: 'RELAY_LAUNCH_UNKNOWN' }
     })
-    const [spawn, joined] = await Promise.all([
+    const successor = { ...launch, chatKey: 'new-launch-key' }
+    const [spawn, joined, competing] = await Promise.all([
       first.request<ProviderRelaySpawnResult>('relaySpawn', launch),
       first.request<ProviderRelaySpawnResult>('relaySpawn', {
         ...launch,
         spec: { ...launch.spec, args: ['-e', 'process.exit(23)'] }
-      })
+      }),
+      first.request<ProviderRelaySpawnResult>('relaySpawn', successor)
     ])
     if (!('relayId' in spawn)) {
       throw new Error(`Provider launch did not succeed: ${JSON.stringify(spawn)}`)
     }
     const { relayId, pid } = spawn
     expect(joined).toEqual(spawn)
+    expect(competing).toMatchObject({ spawnError: { code: 'RELAY_CHAT_BUSY' } })
+    await expect(first.request('relaySpawn', successor)).resolves.toMatchObject({
+      spawnError: { code: 'RELAY_CHAT_BUSY' }
+    })
     await expect(first.request('relaySpawn', retry)).resolves.toEqual(spawn)
     const event = (seq: number, line: string) => ({
       type: 'event',
@@ -134,6 +141,9 @@ it('keeps one chat agent across concurrent launches, retries, and reconnect', as
       sessions: [],
       liveRelays: 0,
       runningRelays: 0
+    })
+    await expect(second.request('relaySpawn', successor)).resolves.toMatchObject({
+      relayId: expect.any(String)
     })
   } finally {
     first.disconnect()

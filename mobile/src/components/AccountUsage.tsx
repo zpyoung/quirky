@@ -1,4 +1,9 @@
 import { View, Text, ActivityIndicator } from 'react-native'
+import {
+  clampUsedPercent,
+  getDisplayedUsagePercentage,
+  type UsagePercentageDisplay
+} from '../../../src/shared/usage-percentage-display'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -25,25 +30,25 @@ export {
   hasRenderableUsage
 } from './account-usage-state'
 
-// Why: matches desktop StatusBar — bars show percent used (consumption), same
-// as Claude/Codex harness meters. Fresh account is empty/green; depleted is
-// full/red.
+// Colors always describe consumption, even when the meter shows remaining capacity.
 export function UsageBar({
   label,
   usedPercent,
   unavailable,
   loading,
-  resetText
+  resetText,
+  display = 'used'
 }: {
   label: string
   usedPercent: number | null
   unavailable: boolean
   loading?: boolean
   resetText?: string | null
+  display?: UsagePercentageDisplay
 }) {
   useMobileColorScheme()
-  // Why: round then clamp so bar width, color, and label share one value (desktop parity).
-  const used = usedPercent == null ? null : Math.max(0, Math.min(100, Math.round(usedPercent)))
+  const used = usedPercent == null ? null : clampUsedPercent(usedPercent)
+  const percentage = used == null ? null : getDisplayedUsagePercentage(used, display)
   // Why: same consumption bands as desktop barColor (green <60, amber <80, red ≥80).
   const barColor =
     used == null
@@ -62,7 +67,7 @@ export function UsageBar({
             style={[
               styles.usageFill,
               {
-                width: `${used ?? 0}%`,
+                width: `${percentage ?? 0}%`,
                 backgroundColor: unavailable ? colors.textMuted : barColor
               }
             ]}
@@ -75,7 +80,9 @@ export function UsageBar({
             style={styles.usageSpinner}
           />
         ) : (
-          <Text style={styles.usageValue}>{unavailable || used == null ? '—' : `${used}%`}</Text>
+          <Text style={styles.usageValue}>
+            {unavailable || percentage == null ? '—' : `${percentage}%`}
+          </Text>
         )}
       </View>
       {resetText ? (

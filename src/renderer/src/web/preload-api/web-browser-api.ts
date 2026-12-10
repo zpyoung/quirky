@@ -95,6 +95,8 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     sessionImportCookiesForClientHost: () => Promise.resolve(null),
     sessionResolvePartition: () => Promise.resolve(null),
     sessionDetectBrowsers: () => Promise.resolve([]),
+    sessionDetectBrowserDataSources: () => Promise.resolve([]),
+    sessionImportBrowserData: () => Promise.resolve({ ok: false, reason: 'unavailable' }),
     sessionDetectBrowsersForClientHost: () => Promise.resolve(null),
     sessionImportFromBrowserForClientHost: () => Promise.resolve(null),
     sessionClientRouteImportSources: () => Promise.resolve({}),

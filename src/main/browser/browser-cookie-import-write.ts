@@ -5,6 +5,10 @@ import type {
   CookieImportWriteStore
 } from './browser-cookie-import-clear'
 import type { SourcePartitionRead } from './browser-cookie-source-partition'
+import { CookieSessionUnavailable } from './browser-cookie-import-clear'
+
+export const MAX_COOKIE_IMPORT_ENTRIES = 1_000
+const COOKIE_BATCH_SIZE = 250
 
 export type ImportedCookieFields = {
   url: string
@@ -76,7 +80,7 @@ export type ImportWritePhase = {
   expired: number
   partitionSkipped: number
   domains: Set<string>
-  failure: unknown
+  limited: number
 }
 
 export function emptyImportWritePhase(): ImportWritePhase {
@@ -86,7 +90,7 @@ export function emptyImportWritePhase(): ImportWritePhase {
     expired: 0,
     partitionSkipped: 0,
     domains: new Set<string>(),
-    failure: null
+    limited: 0
   }
 }
 
@@ -125,55 +129,80 @@ function summaryDomain(domain: string): string {
   return domain.startsWith('.') ? domain.slice(1) : domain
 }
 
-function firstNonPrintable(value: string): string {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    if (code < 0x20 || code > 0x7e) {
-      return `pos=${index} char=U+${code.toString(16).padStart(4, '0')}`
-    }
-  }
-  return 'none found'
-}
-
-export function isExpiredImportRow(cookie: Pick<ImportedCookieFields, 'expirationDate'>): boolean {
+export function isExpiredImportRow(cookie: { expirationDate?: number }): boolean {
   return cookie.expirationDate !== undefined && cookie.expirationDate <= Date.now() / 1_000
 }
 
 export async function writeImportedCookies(
-  store: Pick<CookieImportWriteStore, 'writeCookieIdentity'>,
-  cookies: readonly SourceCookieToWrite[],
-  options: { log: (message: string) => void }
+  store: Pick<CookieImportWriteStore, 'writeCookieIdentity' | 'writeVerifiedCookieBatch'>,
+  cookies: readonly SourceCookieToWrite[]
 ): Promise<ImportWritePhase> {
   const phase = emptyImportWritePhase()
-
+  const batch: CookieClearIdentity[] = []
+  let selected = 0
+  const flush = async (): Promise<void> => {
+    for (let index = batch.length - 1; index >= 0; index--) {
+      if (isExpiredImportRow(batch[index])) {
+        batch.splice(index, 1)
+        phase.expired++
+      }
+    }
+    let confirmed: ReadonlySet<number> | undefined
+    if (batch.length > 1 && store.writeVerifiedCookieBatch) {
+      try {
+        confirmed = await store.writeVerifiedCookieBatch(batch)
+      } catch (error) {
+        if (error instanceof CookieSessionUnavailable) {
+          throw error
+        }
+        // A bad row can reject a whole batch. Try each coordinate without exposing errors.
+      }
+    }
+    for (const [index, identity] of batch.entries()) {
+      if (!confirmed?.has(index)) {
+        if (isExpiredImportRow(identity)) {
+          phase.expired++
+          continue
+        }
+        try {
+          await store.writeCookieIdentity(identity)
+        } catch (error) {
+          if (error instanceof CookieSessionUnavailable) {
+            throw error
+          }
+          phase.writeRejected++
+          continue
+        }
+      }
+      phase.importedCount++
+      if (identity.domain) {
+        phase.domains.add(summaryDomain(identity.domain))
+      }
+    }
+    batch.length = 0
+  }
   for (const cookie of cookies) {
-    // Chromium treats an expired set as deletion of the destination coordinate.
     if (isExpiredImportRow(cookie)) {
-      phase.expired += 1
+      phase.expired++
       continue
     }
     const plan = planImportedCookieWrite(cookie, cookie.partition)
     if (plan.status === 'skip') {
-      phase.partitionSkipped += 1
-      options.log(
-        `  cookie skipped, unreadable partition: domain=${summaryDomain(cookie.domain)} ${plan.reason}`
-      )
+      phase.partitionSkipped++
       continue
     }
-    try {
-      await store.writeCookieIdentity(plan.identity)
-      phase.importedCount += 1
-      phase.domains.add(summaryDomain(cookie.domain))
-    } catch (err) {
-      phase.writeRejected += 1
-      phase.failure = err
-      if (phase.writeRejected <= 5) {
-        options.log(
-          `  cookie write REJECTED: domain=${summaryDomain(cookie.domain)} valLen=${cookie.value.length} badChar=${firstNonPrintable(cookie.value)} err=${String(err)}`
-        )
-      }
+    if (selected >= MAX_COOKIE_IMPORT_ENTRIES) {
+      phase.limited++
+      continue
+    }
+    selected++
+    batch.push(plan.identity)
+    if (batch.length >= COOKIE_BATCH_SIZE) {
+      await flush()
     }
   }
-
+  if (batch.length > 0) {
+    await flush()
+  }
   return phase
 }

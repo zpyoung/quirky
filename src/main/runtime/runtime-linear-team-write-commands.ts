@@ -17,6 +17,7 @@ import type {
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import { RuntimeLinearDedupeCommands } from './runtime-linear-dedupe-commands'
 import { isWslMoveWorktreeBlocked } from '../persistence/moving-wsl-projects/wsl-move-background-backoff'
+import { parseWorkspaceKey } from '../../shared/workspace-scope'
 
 export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands {
   public parseLinearAttachmentUrl(value: string): URL {
@@ -275,7 +276,10 @@ export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands 
       )
       if (backfill?.workspaceId) {
         // The answer still serves this lookup; persisting it waits out a WSL move.
-        if (!isWslMoveWorktreeBlocked(worktree.id, worktree.hostId, worktree.path)) {
+        if (
+          parseWorkspaceKey(worktree.id)?.type !== 'folder' &&
+          !isWslMoveWorktreeBlocked(worktree.id, worktree.hostId, worktree.path)
+        ) {
           this.setWorktreeMeta(worktree, {
             linkedLinearIssueWorkspaceId: backfill.workspaceId,
             linkedLinearIssueOrganizationUrlKey: backfill.organizationUrlKey ?? null

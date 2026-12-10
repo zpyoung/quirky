@@ -421,6 +421,7 @@ describe('runtime composition parity (Electron vs quirkyd)', () => {
       'ctor:agentSessionClaimSigner',
       'rpc-option:webClientRoot',
       'rpc-option:wsPort',
+      'rpc-option:pinnedBindHost',
       'runtime.setAccountServices',
       // #31112: without it `stats.summary` answers {} and mobile home shows zeros.
       'ctor-arg:stats',

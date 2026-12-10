@@ -11,6 +11,11 @@ import {
 } from './native-chat-session-option-defaults'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from './agent-chat-permission-mode'
 import {
+  AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
+  isAgentSessionInteractionMode,
+  type AgentSessionInteractionMode
+} from './agent-session-interaction-mode'
+import {
   structuredAgentSessionDescribedModel,
   structuredAgentSessionShownModel
 } from './structured-agent-session-option-snapshot'
@@ -64,6 +69,9 @@ export type StructuredAgentSessionOptionState = {
   defaultsUnsent?: true
   /** The permission mode the host or launch last stated; null shows no picker. */
   permissionMode: string | null
+  interactionMode?: AgentSessionInteractionMode
+  offersInteractionMode?: boolean
+  interactionModeHost?: boolean
   pendingId: string | null
 }
 
@@ -187,7 +195,9 @@ export function applyStructuredAgentSessionOptions(
     olderHost: current.defaulted === undefined ? true : undefined,
     defaultsUnsent: current.defaulted !== undefined && !launch.newLaunch ? true : undefined,
     verifiedModelIds: result.listedModelIds?.length ? result.listedModelIds : undefined,
-    permissionMode: result.current.permissionMode ?? null
+    permissionMode: result.current.permissionMode ?? null,
+    interactionMode: current.interactionMode,
+    offersInteractionMode: result.offersInteractionMode
   }
 }
 
@@ -208,6 +218,11 @@ export function commitStructuredAgentSessionOption(
 ): StructuredAgentSessionOptionState {
   if (id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
     return { ...state, permissionMode: value, pendingId: null }
+  }
+  if (id === AGENT_SESSION_INTERACTION_MODE_OPTION_ID) {
+    return isAgentSessionInteractionMode(value)
+      ? { ...state, interactionMode: value, pendingId: null }
+      : state
   }
   if (!state.catalog) {
     return state
@@ -231,7 +246,12 @@ export function structuredAgentSessionModelOffers(
   value: SessionOptionValue
 ): boolean {
   const model = structuredAgentSessionDescribedModel(state, modelId)
-  if (id === 'model' || id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID || !model) {
+  if (
+    id === 'model' ||
+    id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID ||
+    id === AGENT_SESSION_INTERACTION_MODE_OPTION_ID ||
+    !model
+  ) {
     return true
   }
   const option = model.options.find((entry) => entry.id === id)

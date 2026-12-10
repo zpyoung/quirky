@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { SettingsGroup } from '../SettingsGroup'
 import { SettingsSection } from '../SettingsSection'
 import { getForkSessionHandoffSearchEntries } from './handoff-settings-search'
 import { HandoffTemplatesPane } from './HandoffTemplatesPane'
@@ -15,7 +16,9 @@ export function ForkSessionHandoffSettingsSection(): React.JSX.Element | null {
       )}
       searchEntries={getForkSessionHandoffSearchEntries()}
     >
-      <HandoffTemplatesPane />
+      <SettingsGroup bodyClassName="py-4">
+        <HandoffTemplatesPane />
+      </SettingsGroup>
     </SettingsSection>
   )
 }

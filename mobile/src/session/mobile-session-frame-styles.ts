@@ -56,13 +56,6 @@ export const mobileSessionFrameStyles = themedStyleSheet(() => ({
     flex: 1,
     minWidth: 0
   },
-  // Landscape phone: the tab strip takes the row's spare width instead of the title.
-  sessionTitleBlockBesideTabs: {
-    // -1, not 0: web reads flex 0 as a zero basis and collapses the title; -1 is natural width,
-    // shrinking only when the row overflows, on both web and native.
-    flex: -1,
-    maxWidth: 160
-  },
   sessionTitle: {
     color: colors.textPrimary,
     fontSize: 14,

@@ -87,7 +87,7 @@ describe('useRemoteBrowserPageNavigation history recording', () => {
     ])
   })
 
-  it('files again once the page really moves', () => {
+  it('records a revisit and puts the most recently visited page first', () => {
     const { result } = renderNavigation()
 
     act(() => result.current.applyRemoteTabInfo({ url: 'https://remote.internal/a', title: 'A' }))
@@ -97,8 +97,8 @@ describe('useRemoteBrowserPageNavigation history recording', () => {
     expect(
       useAppStore.getState().browserUrlHistory.map((entry) => [entry.url, entry.visitCount])
     ).toEqual([
-      ['https://remote.internal/b', 1],
-      ['https://remote.internal/a', 2]
+      ['https://remote.internal/a', 2],
+      ['https://remote.internal/b', 1]
     ])
   })
 

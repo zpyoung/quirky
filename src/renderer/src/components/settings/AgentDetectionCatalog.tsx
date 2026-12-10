@@ -42,10 +42,10 @@ export function AgentDetectionCatalog({
       )}
 
       {detectedAgents.length > 0 && (
-        <section className="space-y-3">
+        <section data-agent-catalog-section="" className="space-y-3">
           <SettingsSubsectionHeader
             title={
-              <span className="flex items-center gap-2">
+              <span className="flex flex-wrap items-center gap-2">
                 {translate('auto.components.settings.AgentsPane.02e0143be5', 'Installed')}
                 <SettingsBadge tone="accent">
                   {detectedAgents.length}{' '}
@@ -96,10 +96,10 @@ export function AgentDetectionCatalog({
       )}
 
       {undetectedAgents.length > 0 && (
-        <section className="space-y-3">
+        <section data-agent-catalog-section="" className="space-y-3">
           <SettingsSubsectionHeader
             title={
-              <span className="flex items-center gap-2 text-muted-foreground">
+              <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
                 {translate(
                   'auto.components.settings.AgentsPane.e8da2af684',
                   'Available to install'

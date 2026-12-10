@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process'
 import type { CommandHandler } from '../dispatch'
+import { rejectRemoteSelectionFlags } from '../remote-selection-flag-rejection'
+import { isLocalEnvironmentSelector } from '../local-environment-selector'
 import { RuntimeClientError } from '../runtime-client'
 import { getRepeatedStringFlag } from '../flags'
 import { writeStdoutLine } from '../stdout-line'
@@ -198,8 +200,30 @@ function formatSkillSelectionHelp(verb: SkillMutationVerb, skillNames: string[])
   ].join('\n')
 }
 
+function rejectNonlocalSkillMutationFlags(
+  flags: ReadonlyMap<string, string | boolean>,
+  verb: SkillMutationVerb
+): void {
+  const nonlocalFlags = new Map(flags)
+  // `--environment local` is this machine, which is the only place this command writes.
+  if (isLocalEnvironmentSelector(nonlocalFlags.get('environment'))) {
+    nonlocalFlags.delete('environment')
+  }
+  rejectRemoteSelectionFlags(
+    nonlocalFlags,
+    `quirky skills ${verb}; it writes on the machine that runs it`,
+    {
+      nextSteps: [
+        `Run \`quirky skills ${verb}\` on the machine whose agents need the skills.`,
+        'Drop the flag to write on this machine.'
+      ]
+    }
+  )
+}
+
 function createSkillMutationHandler(verb: SkillMutationVerb): CommandHandler {
   return async ({ flags, json }) => {
+    rejectNonlocalSkillMutationFlags(flags, verb)
     const guides = await loadCanonicalGuides()
     const skillNames = resolveSelectedSkillNames(flags, guides)
 
@@ -230,7 +254,7 @@ function createSkillMutationHandler(verb: SkillMutationVerb): CommandHandler {
     // which runs ahead of the build this CLI judges freshness against.
     const npxArgs = buildNpxSkillsArgs(skillNames, global, resolveAgentKeys(verb, flags))
     const command = formatNpxCommand(npxArgs)
-    const dryRun = flags.get('dry-run') === true
+    const dryRun = flags.has('dry-run')
 
     if (dryRun) {
       writeStdoutLine(

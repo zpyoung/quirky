@@ -21,6 +21,7 @@ export type CommandSpec = {
   variadicPositional?: boolean
   examples?: string[]
   notes?: string[]
+  browserPageTarget?: boolean
   // Why: `--from`/`--terminal` names either the acting caller or a target, and only the spec can
   // say which. An agent session refuses a caller flag naming anyone else before dispatch.
   identityFlagRoles?: Partial<Record<IdentityFlag, 'caller' | 'target'>>

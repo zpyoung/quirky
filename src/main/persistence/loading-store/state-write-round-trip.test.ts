@@ -160,6 +160,49 @@ describe('persisted state survives a save/load round trip', () => {
     expect(openStore(dataFile).getSettings()).not.toHaveProperty('opencodeGoApiKey')
   })
 
+  it('keeps imported history sealed across a restart and while the keychain is unavailable', () => {
+    const dataFile = join(
+      realpathSync(mkdtempSync(join(tmpdir(), 'quirky-history-round-trip-'))),
+      'state.json'
+    )
+    const imported = {
+      url: 'https://private.test/inbox',
+      normalizedUrl: 'https://private.test/inbox',
+      title: 'Private browsing title',
+      visitCount: 2,
+      lastVisitedAt: 30,
+      imported: true as const
+    }
+    const ordinary = session('local-tab')
+    const store = openStore(dataFile)
+    store.setWorkspaceSession({
+      ...ordinary,
+      browserUrlHistory: [imported, ...(ordinary.browserUrlHistory ?? [])]
+    })
+    store.flush()
+    const raw = readPersistedStateJson(dataFile)
+    expect(raw).not.toContain(imported.url)
+    expect(raw).not.toContain(imported.title)
+    const reopened = openStore(dataFile)
+    expect(reopened.getWorkspaceSession().browserUrlHistory?.[0]).toEqual(imported)
+
+    const unavailable = vi.spyOn(getSecretStore(), 'isEncryptionAvailable').mockReturnValue(false)
+    try {
+      const locked = openStore(dataFile)
+      expect(locked.getWorkspaceSession().browserUrlHistory).toHaveLength(1)
+      locked.updateUI({ browserKagiSessionLink: null })
+      locked.flush()
+      expect(readPersistedStateJson(dataFile)).not.toContain(imported.url)
+    } finally {
+      unavailable.mockRestore()
+    }
+    const restored = openStore(dataFile)
+    expect(restored.getWorkspaceSession().browserUrlHistory?.[0]).toEqual(imported)
+    restored.patchWorkspaceSession({ browserUrlHistory: [] })
+    restored.flush()
+    expect(openStore(dataFile).getWorkspaceSession().browserUrlHistory).toEqual([])
+  })
+
   it('reloads settings, secrets and both session partitions unchanged', () => {
     const dataFile = join(
       realpathSync(mkdtempSync(join(tmpdir(), 'quirky-store-round-trip-'))),

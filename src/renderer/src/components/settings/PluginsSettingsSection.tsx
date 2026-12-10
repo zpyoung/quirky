@@ -3,6 +3,8 @@ import { Plus } from 'lucide-react'
 import type { PluginHostInstallSource, PluginHostListEntry } from '../../../../preload/api-types'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { translate } from '@/i18n/i18n'
+import { useShortcutKeyDetails } from '@/hooks/useShortcutLabel'
+import { ShortcutKeyCombo } from '../ShortcutKeyCombo'
 import {
   RAIL_PAGE_GUTTER_X,
   RAIL_PAGE_HIDE_NARROW,
@@ -19,6 +21,7 @@ import { PluginRemoveDialog } from './PluginRemoveDialog'
 import { PluginRollbackDialog } from './PluginRollbackDialog'
 import { PluginSettingsOverview } from './PluginSettingsOverview'
 import { getPluginsSectionPresentation } from './plugins-search'
+import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { usePluginLogs } from './use-plugin-logs'
 import { usePluginMarketplaceLifecycle } from './use-plugin-marketplace-lifecycle'
@@ -33,6 +36,11 @@ type PluginsSettingsSectionProps = {
 function errorMessage(cause: unknown, fallback: string): string {
   console.warn('[plugins] settings action failed:', cause)
   return fallback
+}
+
+function PluginsShortcutHint(): React.JSX.Element | null {
+  const shortcut = useShortcutKeyDetails('view.plugins')
+  return shortcut.keys.length > 0 ? <ShortcutKeyCombo {...shortcut} /> : null
 }
 
 export function PluginsSettingsSection({
@@ -339,31 +347,34 @@ export function PluginsSettingsSection({
       <span className={railPage ? RAIL_PAGE_HIDE_NARROW : undefined}>{installLabel}</span>
     </Button>
   )
+  const overview = (
+    <PluginSettingsOverview
+      featureEnabled={featureEnabled}
+      featureBusy={featureBusy}
+      settingsError={settingsError}
+      loading={loading}
+      error={error}
+      plugins={plugins}
+      busyPluginKeys={busyPluginKeys}
+      openLogs={pluginLogs.openLogs}
+      logsByPlugin={pluginLogs.logsByPlugin}
+      devPaths={settings.devPluginPaths}
+      devPathsBusy={devPathsBusy}
+      onToggleFeature={() => void toggleFeature()}
+      onRefresh={refresh}
+      onReview={setConsentPluginId}
+      onToggleEnabled={(entry) => void toggleEnabled(entry)}
+      onToggleLogs={pluginLogs.toggleLogs}
+      onMarketplaceInstalled={marketplaceLifecycle.reloadAfterMutation}
+      onRollbackRequest={marketplaceLifecycle.requestRollback}
+      onRemoveRequest={setRemovePluginId}
+      railListRetry={railPage ? { busy: retryingList, retry: () => void retryList() } : undefined}
+      onUpdateDevPaths={updateDevPaths}
+    />
+  )
   const content = (
     <>
-      <PluginSettingsOverview
-        featureEnabled={featureEnabled}
-        featureBusy={featureBusy}
-        settingsError={settingsError}
-        loading={loading}
-        error={error}
-        plugins={plugins}
-        busyPluginKeys={busyPluginKeys}
-        openLogs={pluginLogs.openLogs}
-        logsByPlugin={pluginLogs.logsByPlugin}
-        devPaths={settings.devPluginPaths}
-        devPathsBusy={devPathsBusy}
-        onToggleFeature={() => void toggleFeature()}
-        onRefresh={refresh}
-        onReview={setConsentPluginId}
-        onToggleEnabled={(entry) => void toggleEnabled(entry)}
-        onToggleLogs={pluginLogs.toggleLogs}
-        onMarketplaceInstalled={marketplaceLifecycle.reloadAfterMutation}
-        onRollbackRequest={marketplaceLifecycle.requestRollback}
-        onRemoveRequest={setRemovePluginId}
-        railListRetry={railPage ? { busy: retryingList, retry: () => void retryList() } : undefined}
-        onUpdateDevPaths={updateDevPaths}
-      />
+      {railPage ? overview : <SettingsGroup bodyClassName="py-4">{overview}</SettingsGroup>}
       <PluginInstallDialog open={installOpen} onOpenChange={setInstallOpen} onInstall={install} />
       <PluginConsentDialog
         key={consentPlugin?.pluginKey ?? 'closed'}
@@ -408,7 +419,12 @@ export function PluginsSettingsSection({
     )
   }
   return (
-    <SettingsSection id="plugins" {...sectionPresentation} headerAction={headerAction}>
+    <SettingsSection
+      id="plugins"
+      {...sectionPresentation}
+      badgeAccessory={<PluginsShortcutHint />}
+      headerAction={headerAction}
+    >
       {content}
     </SettingsSection>
   )

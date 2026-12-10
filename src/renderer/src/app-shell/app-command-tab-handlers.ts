@@ -6,6 +6,9 @@ import {
 } from '@/lib/workspace-tab-commands'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/quick-commands-menu-events'
 import { showClientCreationActionError } from '@/lib/client-creation-action-error'
+import { resolveBrowserSourceUnifiedTab } from '@/lib/browser-workspace-source-resolution'
+import type { AppCommandDispatchOptions } from '@/lib/app-command-dispatch'
+import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import {
   findFolderWorkspaceOwner,
   getExecutionHostIdForFolderWorkspace
@@ -33,7 +36,7 @@ type AppStoreState = ReturnType<typeof useAppStore.getState>
 
 /** What a tab command needs from the handler map that composes it. */
 export type TabCommandContext = {
-  options: { worktreeId?: string }
+  options: Pick<AppCommandDispatchOptions, 'worktreeId' | 'sourceBrowserPageId'>
   /** Records why the handler declined and returns false so callers can `return decline(...)`. */
   decline: (actionId: KeybindingActionId, reason: string) => false
   claim: (actionId: KeybindingActionId, run: () => void) => boolean
@@ -121,6 +124,31 @@ function openNewTerminalTab(worktreeId: string): void {
     return
   }
   createNewTerminalTab(worktreeId)
+}
+
+function openBrowserTab(
+  actionId: 'tab.newBrowser' | 'tab.newBrowserSplitRight',
+  splitDirection?: TabSplitDirection
+): TabCommandFactory {
+  return (context) => () => {
+    const worktreeId = context.requireActiveWorkspace(actionId)
+    if (worktreeId === null) {
+      return false
+    }
+    const store = useAppStore.getState()
+    const { sourceBrowserPageId } = context.options
+    const groupId = sourceBrowserPageId
+      ? resolveBrowserSourceUnifiedTab(store, sourceBrowserPageId, worktreeId)?.groupId
+      : activeGroupIdFor(store, worktreeId)
+    if (!groupId) {
+      return context.decline(actionId, `no source tab group in workspace ${worktreeId}`)
+    }
+    return context.claim(actionId, () => {
+      void store
+        .openNewBrowserTabInActiveWorkspace(groupId, splitDirection)
+        .catch(showClientCreationActionError)
+    })
+  }
 }
 
 function tabCommandAction(command: WorkspaceTabCommand): {
@@ -289,22 +317,8 @@ const TAB_FACTORIES: Partial<Record<KeybindingActionId, TabCommandFactory>> = {
       ? false
       : context.claim('tab.newTerminal', () => openNewTerminalTab(worktreeId))
   },
-  'tab.newBrowser': (context) => () => {
-    const worktreeId = context.requireActiveWorkspace('tab.newBrowser')
-    if (worktreeId === null) {
-      return false
-    }
-    const groupId = activeGroupIdFor(useAppStore.getState(), worktreeId)
-    if (!groupId) {
-      return context.decline('tab.newBrowser', `no tab group in workspace ${worktreeId}`)
-    }
-    return context.claim('tab.newBrowser', () => {
-      void useAppStore
-        .getState()
-        .openNewBrowserTabInActiveWorkspace(groupId)
-        .catch(showClientCreationActionError)
-    })
-  },
+  'tab.newBrowser': openBrowserTab('tab.newBrowser'),
+  'tab.newBrowserSplitRight': openBrowserTab('tab.newBrowserSplitRight', 'right'),
   'tab.newMarkdown': (context) => () => {
     const worktreeId = context.requireActiveWorkspace('tab.newMarkdown')
     if (worktreeId === null) {

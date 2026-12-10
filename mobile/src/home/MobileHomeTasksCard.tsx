@@ -5,6 +5,7 @@ import type { TaskProvider } from '../../../src/shared/task-providers'
 import { colors, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 const TASK_PROVIDER_LABELS: Record<TaskProvider, string> = {
   github: 'GitHub',
@@ -19,6 +20,7 @@ export function MobileHomeTasksCard(props: {
   onOpen: (provider?: TaskProvider) => void
 }) {
   useMobileColorScheme()
+  const t = useMobileTranslation()
   return (
     <Pressable
       disabled={!props.enabled}
@@ -33,7 +35,7 @@ export function MobileHomeTasksCard(props: {
         <ListTodo size={18} color={colors.textSecondary} />
       </View>
       <View style={styles.main}>
-        <Text style={styles.title}>Tasks</Text>
+        <Text style={styles.title}>{t('home.sections.tasks', 'Tasks')}</Text>
         <Text style={styles.subtitle} numberOfLines={1}>
           {props.providers.length > 0
             ? props.providers.map((provider) => TASK_PROVIDER_LABELS[provider]).join(' · ')

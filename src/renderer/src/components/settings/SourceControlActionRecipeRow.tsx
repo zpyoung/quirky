@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { AgentLaunchOptionSelection } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { SourceControlRecipeAgentPicker } from '../source-control/SourceControlRecipeAgentPicker'
@@ -83,6 +84,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   onDiscard,
   onSave
 }: SourceControlActionRecipeRowProps<ActionId>): React.JSX.Element {
+  const fieldId = useId()
   const templateDirty =
     hasUnsavedChanges ?? JSON.stringify(draftValue) !== JSON.stringify(baseValue)
   const launchAgent = resolveAgentArgsPlaceholderAgent(selectedAgent, defaultTuiAgent)
@@ -117,7 +119,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-[220px_1fr]">
         <SourceControlRecipeArguments
-          id={`source-control-action-${actionId}-agent-args`}
+          id={`${fieldId}-args`}
           agent={launchAgent}
           value={draftValue.agentArgs ?? ''}
           launchOptions={draftValue.launchOptions}
@@ -125,13 +127,14 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
           onChange={(value) => onAgentArgsChange(actionId, value)}
         />
         <div className="space-y-2">
-          <Label className="text-[11px] text-muted-foreground">
+          <Label className="text-xs" htmlFor={`${fieldId}-template`}>
             {translate(
               'auto.components.settings.SourceControlAiActionRecipeDefaults.fb09da4345',
               'Command template'
             )}
           </Label>
           <textarea
+            id={`${fieldId}-template`}
             value={draftValue.commandInputTemplate}
             rows={3}
             spellCheck={false}

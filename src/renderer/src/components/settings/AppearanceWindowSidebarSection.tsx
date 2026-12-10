@@ -80,6 +80,7 @@ export function AppearanceWindowSidebarSection({
   const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
   const sidebarEntries = getSidebarEntries()
   const workspaceCardLayoutEntry = getWorkspaceCardLayoutEntry()
+  const showWorkspaceCardLayout = settings.experimentalNewWorktreeCardStyle !== true
   const layoutEntries = getLayoutEntries()
   const followSymlinkEntry = getFollowSymlinkedDirectoriesEntry()
   const statusBarTitle = translate(
@@ -106,7 +107,7 @@ export function AppearanceWindowSidebarSection({
       })
     )
   const sidebarAdvancedMatches = matchesSettingsSearch(searchQuery, [
-    workspaceCardLayoutEntry,
+    ...(showWorkspaceCardLayout ? [workspaceCardLayoutEntry] : []),
     ...sidebarEntries
   ])
   const fileExplorerAdvancedMatches = matchesSettingsSearch(searchQuery, layoutEntries)
@@ -212,41 +213,43 @@ export function AppearanceWindowSidebarSection({
                   title={translate('auto.components.settings.AppearancePane.dc29f3cc0d', 'Sidebar')}
                 />
                 <div className="ml-4 divide-y divide-border/40">
-                  <SearchableSetting
-                    title={workspaceCardLayoutEntry.title}
-                    description={workspaceCardLayoutEntry.description}
-                    keywords={workspaceCardLayoutEntry.keywords}
-                  >
-                    <SettingsRow
-                      label={workspaceCardLayoutEntry.title}
+                  {showWorkspaceCardLayout ? (
+                    <SearchableSetting
+                      title={workspaceCardLayoutEntry.title}
                       description={workspaceCardLayoutEntry.description}
-                      control={
-                        <SettingsSegmentedControl
-                          value={settings.compactWorktreeCards ? 'compact' : 'detailed'}
-                          onChange={(value) =>
-                            setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
-                          }
-                          ariaLabel={workspaceCardLayoutEntry.title}
-                          options={[
-                            {
-                              value: 'detailed',
-                              label: translate(
-                                'auto.components.sidebar.SidebarWorkspaceOptionsMenu.cc17bd443b',
-                                'Detailed'
-                              )
-                            },
-                            {
-                              value: 'compact',
-                              label: translate(
-                                'auto.components.sidebar.SidebarWorkspaceOptionsMenu.25105b28cb',
-                                'Compact'
-                              )
+                      keywords={workspaceCardLayoutEntry.keywords}
+                    >
+                      <SettingsRow
+                        label={workspaceCardLayoutEntry.title}
+                        description={workspaceCardLayoutEntry.description}
+                        control={
+                          <SettingsSegmentedControl
+                            value={settings.compactWorktreeCards ? 'compact' : 'detailed'}
+                            onChange={(value) =>
+                              setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
                             }
-                          ]}
-                        />
-                      }
-                    />
-                  </SearchableSetting>
+                            ariaLabel={workspaceCardLayoutEntry.title}
+                            options={[
+                              {
+                                value: 'detailed',
+                                label: translate(
+                                  'auto.components.sidebar.SidebarWorkspaceOptionsMenu.cc17bd443b',
+                                  'Detailed'
+                                )
+                              },
+                              {
+                                value: 'compact',
+                                label: translate(
+                                  'auto.components.sidebar.SidebarWorkspaceOptionsMenu.25105b28cb',
+                                  'Compact'
+                                )
+                              }
+                            ]}
+                          />
+                        }
+                      />
+                    </SearchableSetting>
+                  ) : null}
 
                   <SearchableSetting
                     title={translate(
