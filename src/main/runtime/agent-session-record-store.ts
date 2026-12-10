@@ -107,7 +107,10 @@ export class AgentSessionRecordStore {
     readonly hostId: string
   ) {
     this.founding = createAgentSessionFoundingStore(transactions, this.firstRecordListeners)
-    this.conversationReceipts = createAgentSessionConversationReceipts(transactions)
+    this.conversationReceipts = createAgentSessionConversationReceipts(
+      transactions,
+      switchAgentSessionLiveSegment
+    )
   }
 
   /** Reads every structurally valid row, independently of which agents this host can start. */
@@ -168,6 +171,7 @@ export class AgentSessionRecordStore {
           'journal_repairs',
           'journal_imports',
           'journal_set_aside',
+          'journal_rewind_undo',
           'queued_messages'
         ]) {
           db.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(sessionId)

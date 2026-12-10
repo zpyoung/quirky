@@ -39,6 +39,7 @@ describe('structuredAgentSessionHostSupport', () => {
       itemDetail: false,
       phoneAttachments: false,
       switchHarness: false,
+      rewindUndo: false,
       sendSkills: false,
       sharedSkills: false,
       consult: false
