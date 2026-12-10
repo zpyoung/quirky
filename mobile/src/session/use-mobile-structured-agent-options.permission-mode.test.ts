@@ -113,7 +113,7 @@ async function mountOptions(props: ProbeProps) {
 }
 
 describe('new ACP chat permissions on the phone', () => {
-  it.each(['kimi', 'copilot', 'cursor', 'hermes'])(
+  it.each(['kimi', 'copilot', 'cursor', 'hermes', 'antigravity'])(
     'cannot select Full access for %s',
     async (agent) => {
       const options = await mountOptions({

@@ -117,14 +117,23 @@ export async function acquireAcpStructuredSession(input: {
     }
   }
   // No await for an agent without the flag: nothing may come between the last abort check and spawn.
-  const connect = spec.privateTempDirectory
-    ? await acpPrivateTempConnect(deps, closedBeforeSpawn)
-    : deps.connect
+  const connect =
+    !launch.spec.sessionStore && spec.privateTempDirectory
+      ? await acpPrivateTempConnect(deps, closedBeforeSpawn)
+      : deps.connect
+  const store =
+    launch.spec.sessionStore &&
+    (await launch.spec.sessionStore.prepare({
+      dataDirectory: deps.dataDirectory,
+      sessionId,
+      launch,
+      assertCurrent: closedBeforeSpawn
+    }))
   const processLaunch = {
     command: launch.command,
-    args: launch.args,
+    args: store?.args ?? launch.args,
     cwd: launch.cwd,
-    env: launch.env,
+    env: store?.env ?? launch.env,
     envToDelete: launch.envToDelete
   }
   const handlers: AcpAgentConnectionOptions = {
@@ -230,20 +239,29 @@ export async function acquireAcpStructuredSession(input: {
     // this proven exit.
     onExit: () => input.onExit(session)
   }
-  const placement = deps.openRelay ? await deps.openRelay(acquire, processLaunch) : null
+  const placement = !store && deps.openRelay ? await deps.openRelay(acquire, processLaunch) : null
   const handle = acquire.identity.providerHandle
-  if (!placement) {
-    closedBeforeSpawn()
+  let connection: AcpStructuredConnection
+  try {
+    if (!placement) {
+      closedBeforeSpawn()
+    }
+    connection = placement
+      ? new AcpRelayConnection(
+          placement,
+          handlers,
+          handle?.transport === ACP_HANDLE_TRANSPORT && handle.agent === spec.agent
+            ? handle.nativeId
+            : undefined
+        )
+      : connect(processLaunch, handlers)
+  } catch (error) {
+    await store?.cleanup()
+    throw error
   }
-  const connection = placement
-    ? new AcpRelayConnection(
-        placement,
-        handlers,
-        handle?.transport === ACP_HANDLE_TRANSPORT && handle.agent === spec.agent
-          ? handle.nativeId
-          : undefined
-      )
-    : connect(processLaunch, handlers)
+  if (store) {
+    connection.onExit(() => void store.cleanup())
+  }
   // From here an abort closes this connection (the start's one canceller): whatever the agent left
   // unanswered fails at once and the process ends, whether or not its exit is proven yet.
   input.track(connection)
@@ -310,6 +328,9 @@ export async function acquireAcpStructuredSession(input: {
     throw new AgentSessionPreSpawnError(
       new Error(connection.stderrTail() || `${launch.command} could not be started`)
     )
+  }
+  if (!connection.exited) {
+    store?.onStarted?.(acquire.fence, generation)
   }
   let process
   if (placement) {

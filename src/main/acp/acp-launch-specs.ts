@@ -18,7 +18,7 @@ import { isStableCliVersionFrom, isStableCliVersionOnLine } from '../agent-cli-v
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { AgentSessionModelOption } from '../../shared/agent-session-wire'
 import type { AgentChatPermissionMode } from '../../shared/agent-chat-permission-mode'
-import type { InitializeResponse } from './generated/acp-protocol.generated'
+import type { InitializeResponse, ModelInfo } from './generated/acp-protocol.generated'
 import type { ManagedRuntime } from '../node-runtime/managed-runtime-release'
 import { readGrokModelCatalog } from './acp-dialects/grok-model-catalog'
 import {
@@ -61,6 +61,15 @@ import type { AcpSignInWatch } from './acp-agent-connection'
 import type { AcpLaunchGate } from './acp-launch-gate'
 import { CURSOR_LAUNCH_SPEC } from '../cursor/cursor-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../hermes/hermes-acp-launch-spec'
+import type { AcpSessionStore } from './acp-session-store'
+import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
+import type { AcpStructuredConnection } from './acp-structured-connection'
+import type { AcpStructuredOptions } from './acp-structured-options'
+import {
+  ANTIGRAVITY_NATIVE_COMMAND,
+  ANTIGRAVITY_SESSION_STORE
+} from '../antigravity/antigravity-session-process'
+import { configureAntigravityStartupModel } from '../antigravity/antigravity-startup-model'
 
 /** How an agent lists its models before a chat: from its `initialize` answer (plus extension
  *  requests), from a listing command, from a session it opens and deletes, or not at all. Never
@@ -149,12 +158,24 @@ export type AcpAlternateProgram = Pick<
   'command' | 'args' | 'permissionModeConfig'
 > & {
   supportsVersion(version: string): boolean
+  prefer?: true
+  authMethod?: AcpLaunchSpec['authMethod']
 }
 
 /** The spec as a launch of `command` runs it: the alternate program's when it resolved to that. */
 export function acpLaunchSpecForProgram(spec: AcpLaunchSpec, command: string): AcpLaunchSpec {
   const alternate = spec.alternateProgram
   return alternate && basename(command) === alternate.command ? { ...spec, ...alternate } : spec
+}
+
+export type AcpStartupModelInput = {
+  launch: AcpStructuredLaunch
+  connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel'>
+  options: AcpStructuredOptions
+  signal?: AbortSignal
+  started: 'new' | 'resume' | 'load'
+  availableModels?: readonly ModelInfo[]
+  timeoutMs: number
 }
 
 export type AcpLaunchSpec = {
@@ -210,6 +231,9 @@ export type AcpLaunchSpec = {
     fullAccessAnswersRequests?: true
     reopenReportsEnforcedMode?: true
   }
+  /** Private provider state that must be ready before the process or its copy runs. */
+  sessionStore?: AcpSessionStore
+  configureStartupModel?(input: AcpStartupModelInput): Promise<string>
   /** Images go to the agent when it also advertises them; off sends text prompts only. */
   imagePrompts?: true
   /** The agent compacts its conversation when sent `/compact` as a prompt; off hides `/compact`. */
@@ -378,8 +402,7 @@ const ANTIGRAVITY_SESSION_HISTORY: StructuredAgentSessionHistory = {
   parseResumeArgs: () => null
 }
 
-// Google's Antigravity ACP server, which Quirky installs, else the `agy` CLI's own `acp` server. The
-// installed server signs in to a folder of its own on each host; `agy` uses the person's login.
+// Native agy is preferred; the pinned Google server remains an isolated fallback.
 export const ANTIGRAVITY_LAUNCH_SPEC = {
   agent: 'antigravity',
   command: ANTIGRAVITY_ACP_COMMAND,
@@ -402,13 +425,14 @@ export const ANTIGRAVITY_LAUNCH_SPEC = {
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
   managedRuntime: ANTIGRAVITY_ACP_RUNTIME,
   alternateProgram: {
-    command: 'agy',
-    // It has no yolo mode; its own flag approves everything, as the server's yolo would.
+    command: ANTIGRAVITY_NATIVE_COMMAND,
+    prefer: true,
     args: ({ fullAccess }) => ['acp', ...(fullAccess ? ['--dangerously-skip-permissions'] : [])],
+    authMethod: () => undefined,
     permissionModeConfig: {
       values: { ask: 'default', 'accept-edits': 'accept-edits', 'full-access': 'default' }
     },
-    supportsVersion: (version) => isStableCliVersionFrom(version, '1.5.0')
+    supportsVersion: (version) => isStableCliVersionFrom(version, '1.5.5')
   },
   // Its yolo mode still asks the person questions and administrative reviews.
   permissionModeConfig: {
@@ -421,7 +445,8 @@ export const ANTIGRAVITY_LAUNCH_SPEC = {
   },
   transcriptImport: null,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
-  privateTempDirectory: true,
+  sessionStore: ANTIGRAVITY_SESSION_STORE,
+  configureStartupModel: configureAntigravityStartupModel,
   // `session/load` replays the whole conversation, which the chat already holds.
   resumePreference: 'resume',
   launchGate: ANTIGRAVITY_LAUNCH_GATE

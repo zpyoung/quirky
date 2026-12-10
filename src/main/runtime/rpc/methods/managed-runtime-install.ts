@@ -85,10 +85,10 @@ function acpInstallation(agent: string, runtime: QuirkyRuntimeService): ManagedR
       if (!supported) {
         return null
       }
-      // Only an applicable Command setting beats an installed ACP release.
-      return !spec.ignoreAgentCommandSetting && hasExplicitTuiLaunchCommand(settings, spec.agent)
-        ? 'preferred'
-        : 'fallback'
+      const preferred =
+        (program !== spec && spec.alternateProgram?.prefer === true) ||
+        (!spec.ignoreAgentCommandSetting && hasExplicitTuiLaunchCommand(settings, spec.agent))
+      return preferred ? 'preferred' : 'fallback'
     } catch (error) {
       // An unrunnable Command setting refuses the start itself; it is no copy.
       if (isAgentSessionPreSpawnError(error)) {
