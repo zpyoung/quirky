@@ -2,7 +2,8 @@ import type { ProviderProcessLaunch } from './provider-process-launch'
 import { providerProcessAbsent, type ProviderOwnershipJournal } from './provider-ownership-journal'
 import {
   spawnManagedProviderProcess,
-  type ManagedProviderProcess
+  type ManagedProviderProcess,
+  type ProviderProcessExit
 } from './managed-provider-process'
 import { supervisedProviderSpawnFailure } from './provider-spawn-failure-report'
 
@@ -10,14 +11,29 @@ const PROVIDER_RELAY_START_TIMEOUT_MS = 10_000
 
 type RelayProviderOutcome = { pid: number } | { spawnError: { code: string; message: string } }
 
+export type RelayProviderExitProof = {
+  groupSwept: Promise<void>
+  groupGone: (root: ProviderProcessExit) => boolean
+}
+
 /** Waits for the real provider PID and its ownership proof, not just the supervisor's spawn. */
 export function spawnRelayProviderProcess(
   launch: ProviderProcessLaunch,
   journal: ProviderOwnershipJournal
-): { managed: ManagedProviderProcess; started: Promise<RelayProviderOutcome> } {
+): {
+  managed: ManagedProviderProcess
+  started: Promise<RelayProviderOutcome>
+  exitProof: RelayProviderExitProof
+} {
   const started = Promise.withResolvers<RelayProviderOutcome>()
+  const swept = Promise.withResolvers<void>()
+  let sweepFinished = false
   let pgid: number | undefined
   let publication: Promise<string | null> | undefined
+  const completeSweep = (): void => {
+    sweepFinished = true
+    swept.resolve()
+  }
   const fail = (error: unknown): void => {
     const code =
       error instanceof Error && 'code' in error && typeof error.code === 'string'
@@ -46,20 +62,21 @@ export function spawnRelayProviderProcess(
         )
       },
       onSwept: (verdict) => {
-        if (pgid === undefined) {
+        const pid = pgid
+        if (pid !== undefined && publication && (verdict === 'absent' || verdict === 'killed')) {
+          void publication
+            .then((path) => (path ? journal.retire(path, pid) : undefined))
+            .then(completeSweep, completeSweep)
           return
         }
-        const pid = pgid
-        if (publication) {
-          if (verdict === 'absent' || verdict === 'killed') {
-            void publication.then((path) => (path ? journal.retire(path, pid) : undefined))
+        if (pid !== undefined && !publication) {
+          if (verdict === 'unproven' && providerProcessAbsent(-pid)) {
+            started.resolve({ pid })
+          } else {
+            fail(new Error('Provider ownership could not be proven'))
           }
-        } else if (verdict === 'unproven' && providerProcessAbsent(-pid)) {
-          // A short-lived CLI can finish before `ps` gets an unambiguous birth; nothing remains to own.
-          started.resolve({ pid })
-        } else {
-          fail(new Error('Provider ownership could not be proven'))
         }
+        completeSweep()
       }
     }
   })
@@ -76,6 +93,20 @@ export function spawnRelayProviderProcess(
   managed.child.once('close', onClose)
   return {
     managed,
+    exitProof: {
+      groupSwept: swept.promise,
+      groupGone: (root) => {
+        if (root.processless) {
+          return true
+        }
+        if (pgid !== undefined) {
+          return providerProcessAbsent(-pgid)
+        }
+        return (
+          sweepFinished && supervisedProviderSpawnFailure(root.code, managed.stderrTail()) !== null
+        )
+      }
+    },
     started: started.promise.finally(() => {
       clearTimeout(timeout)
       managed.child.off('error', fail)

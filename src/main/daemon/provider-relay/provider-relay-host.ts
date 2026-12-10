@@ -173,7 +173,7 @@ export class ProviderRelayHost {
     if (this.disposed || !this.options.acceptsWork() || !clientStillConnected()) {
       return { refused: 'unavailable' }
     }
-    const { managed, started } = spawn(
+    const { managed, started, exitProof } = spawn(
       { command: spec.command, args: spec.args, cwd: spec.cwd, env: spec.env },
       journal
     )
@@ -181,6 +181,7 @@ export class ProviderRelayHost {
       relayId,
       chatKey,
       managed,
+      exitProof,
       spoolPath: join(directory, `${relayId}.ndjson`),
       keepAcpPrompt: spec.keepAcpPrompt === true,
       log: this.options.log,

@@ -1,4 +1,8 @@
-import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import type {
+  ManagedProviderProcess,
+  ProviderProcessExit
+} from '../../provider-process/managed-provider-process'
+import type { RelayProviderExitProof } from '../../provider-process/relay-provider-process'
 import type {
   ProviderRelayAttachResult,
   ProviderRelayExit,
@@ -22,6 +26,7 @@ type RelayOptions = {
   relayId: string
   chatKey: string
   managed: RelayProcess
+  exitProof?: RelayProviderExitProof
   spoolPath: string
   keepAcpPrompt?: boolean
   /** Test seam; defaults to the reader's own spill size. */
@@ -44,6 +49,7 @@ export class ProviderRelay {
   private readonly lines: ProviderRelayLineReader
   private readerBusy = false
   private pid: number | null = null
+  private rootExit: ProviderProcessExit | null = null
   private exitStatus: ProviderRelayExit | null = null
   private stdoutEnded = false
   private exitAnnounced = false
@@ -106,11 +112,7 @@ export class ProviderRelay {
     options.managed.child.stdin.on('error', () => {})
     options.managed.child.stderr.on('error', () => {})
     options.managed.onExit((exit) => {
-      this.exitStatus = {
-        code: exit.code,
-        signal: exit.signal,
-        ...(this.failure ? { error: this.failure } : {})
-      }
+      this.rootExit = exit
       this.pending.clear()
       // Held requests no longer hold output back; the tail and stdout end must still drain.
       this.updateReading()
@@ -118,12 +120,9 @@ export class ProviderRelay {
       if (exit.processless) {
         this.stdoutEnded = true
       }
-      this.announceExitIfDone()
-      if (!this.attachment) {
-        this.spool.closeHandle()
-      }
-      options.onSettled()
+      this.confirmExit()
     })
+    void options.exitProof?.groupSwept.then(() => this.confirmExit())
   }
 
   get live(): boolean {
@@ -152,6 +151,7 @@ export class ProviderRelay {
     stream: ProviderRelayStream,
     fromSeq: number
   ): Promise<ProviderRelayAttachResult> {
+    this.confirmExit()
     // Clamped before any wait: output arriving during the attach must stay above the cursor.
     const cursor = Math.min(fromSeq, this.spool.nextSeq - 1)
     // Read before the replay: lines released later through this client's own acks reached it.
@@ -248,9 +248,11 @@ export class ProviderRelay {
     this.spool.ack(seq, keepFrom)
   }
 
-  close(): Promise<unknown> {
+  async close(): Promise<unknown> {
     this.input.flush()
-    return this.options.managed.close()
+    const result = await this.options.managed.close()
+    this.confirmExit()
+    return result
   }
 
   markSpawned(pid: number): void {
@@ -258,6 +260,7 @@ export class ProviderRelay {
   }
 
   info(): ProviderRelayInfo {
+    this.confirmExit()
     return {
       relayId: this.relayId,
       chatKey: this.chatKey,
@@ -291,8 +294,26 @@ export class ProviderRelay {
     void this.close().catch(() => {})
   }
 
+  private confirmExit(): void {
+    const root = this.rootExit
+    if (!root || this.exitStatus || this.options.exitProof?.groupGone(root) === false) {
+      return
+    }
+    this.exitStatus = {
+      code: root.code,
+      signal: root.signal,
+      ...(this.failure ? { error: this.failure } : {})
+    }
+    this.announceExitIfDone()
+    if (!this.attachment) {
+      this.spool.closeHandle()
+    }
+    queueMicrotask(this.options.onSettled)
+  }
+
   private stdoutDone(): void {
     this.stdoutEnded = true
+    this.confirmExit()
     this.announceExitIfDone()
     // A trailing line flushed after exit may have reopened the spool.
     if (!this.live && !this.attachment) {
@@ -305,7 +326,7 @@ export class ProviderRelay {
   private appendLine(line: string, bytes: number): void {
     // Observe before append so a reattaching client sees the request in the pending table.
     const seq = this.spool.nextSeq
-    const live = this.live
+    const live = this.rootExit === null
     if (live || this.pending.awaitingAcpPromptId !== undefined) {
       this.pending.observeAgentLine({ seq, line }, live)
     }
@@ -316,7 +337,8 @@ export class ProviderRelay {
   /** Stdout pauses while the spool is at its cap or the agent is owed too many answers. */
   private updateReading(): void {
     // An exited agent answers nothing, so only the spool may still hold its output back.
-    const paused = this.spoolPaused || this.readerBusy || (this.live && this.pending.full)
+    const paused =
+      this.spoolPaused || this.readerBusy || (this.rootExit === null && this.pending.full)
     if (paused !== this.readingPaused) {
       this.readingPaused = paused
       const { stdout } = this.options.managed.child
