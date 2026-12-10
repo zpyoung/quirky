@@ -1,6 +1,6 @@
 # One-off pipeline runs: tech spec
 
-**Status:** Draft, authored 2026-12-10 (complexity gate: crosses main, renderer, CLI and mobile; well over 3 source files)
+**Status:** Implemented 2026-12-10 on PR #916 (complexity gate: crosses main, renderer, CLI and mobile). The section "As built" at the end records where the code differs from the plan below; it wins on any disagreement.
 
 Logic spec: [logic.md](./logic.md). Engine it builds on: [workstream pipelines tech spec](../2026-12-07-workstream-pipelines/tech.md).
 
@@ -309,3 +309,17 @@ These are the logic spec's non-goals. Beyond them, this tech spec does not cover
 - new activity kinds
 - a separate run engine
 - changes to how ordinary workstreams are created
+
+## As built
+
+Where the shipped code differs from the plan above:
+
+- **Main modules.** The one-off create flow, `oneOffError`, `findActiveOneOff`, PR URL extraction and outcome recording live in `src/main/fork-workstreams/workstream-one-off-create.ts`; the service's one-off methods live on `WorkstreamOneOffRuns` (`workstream-one-off-runs.ts`), exposed as `service.oneOff`. `WorkstreamLifecycle.createOneOff` is a thin delegate.
+- **Create failure paths.** A launch that leaves the orchestrator `stopped` rolls the run back and throws `one_off_orchestrator_unavailable`. If the initial apply already completed the pipeline (every stage skipped), no orchestrator is launched and the archive path sets the outcome.
+- **Ordinary close and reopen.** `closeCommit` without an outcome on a one-off throws `one_off_use_stop`; `reopen` on a one-off throws `one_off_not_reopenable`.
+- **Worker rule.** The boundary gate has no workstream context, so the "member only, no new worktrees" rule is enforced at the worker-start entry points (`local-worker-start.ts`, `federated-worker-start.ts`) through `assertOneOffWorkerStartAllowed` / `assertOneOffWorkerStartAllowedResolving` in `workstream-boundary-gate.ts`. They look the workstream up with the non-throwing `findWorkstreamService`, so runtimes without a workstream service are unaffected. The gate may still ask the user before an entry point refuses a non-member start.
+- **Remote host identity.** When the desktop routes a one-off RPC to a remote environment, `callOneOffRun` rewrites `hostId` to `local`, so the owning runtime stores and checks its own view. Desktop selectors compare a record's host through `oneOffEffectiveHostId` (owner environment mapped with `toRuntimeExecutionHostId`). SSH-hosted worktrees are not remapped (see QRK issue on SSH one-off runs).
+- **Renderer modules.** One-off selectors live in `src/renderer/src/fork-workstreams/one-off-run-selectors.ts`. The Run pipeline dialog is split into `RunPipelineDialog.tsx`, `run-pipeline-options.tsx` (uses `AgentLaunchPicker`), `run-pipeline-dialog-notes.tsx` and `run-pipeline-preselection.ts`. The dirty-files note, live-agent warning and past-run row are new components; the delete-dialog ones need git status entries the preflight does not return.
+- **Liaison.** One-off dashboards do not show the liaison switch.
+- **CLI parity.** `pipeline` is in `CLI_COMMAND_NAMES`; `AVATAR_CLI_PARITY` has `'pipeline *': { excluded: 'user-only' }`.
+- **UI state.** `lastOneOffPipelineId` is in the client UI schema (`client-ui-params.ts`) and is a desktop-global field for the WSL mover.
