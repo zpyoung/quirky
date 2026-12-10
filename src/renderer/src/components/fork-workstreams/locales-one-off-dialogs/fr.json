@@ -1,1 +1,80 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "one-off-dialogs": {
+        "run": {
+          "title": "Lancer le pipeline sur {{name}}",
+          "subtitle": "Les étapes travaillent dans ce worktree.",
+          "subtitleFolder": "Espace de travail de dossier. Les pipelines dont les barrières exigent git sont indisponibles.",
+          "loading": "Vérification de ce worktree…",
+          "preflightFailed": "Impossible de vérifier ce worktree. Fermez et réessayez.",
+          "pipelineLabel": "Pipeline",
+          "pipelinePlaceholder": "Sélectionnez un pipeline",
+          "fromIssue": "{{name}} (depuis le ticket lié {{key}})",
+          "lastUsed": "{{name}} (dernier utilisé)",
+          "unavailableOption": "{{name}} · {{reason}}",
+          "reasonInvalid": "Corrigez ce pipeline dans Réglages › Pipelines",
+          "reasonNeedsGitBase": "nécessite git (vérification du commit de base)",
+          "reasonNeedsGitPr": "nécessite git (barrière de PR brouillon)",
+          "goalLabel": "Objectif",
+          "goalPlaceholder": "Que doit accomplir cette exécution ?",
+          "linkedIssue": "Ticket lié {{key}} : {{title}}",
+          "goalRequired": "Ajoutez un objectif pour lancer",
+          "options": "Options",
+          "startStage": "Commencer à l’étape",
+          "orchestrator": "Orchestrateur",
+          "cleanTree": "L’arbre de travail est propre.",
+          "dirtyOne": "1 fichier non validé fera partie de cette exécution :",
+          "dirtyOther": "{{count}} fichiers non validés feront partie de cette exécution :",
+          "dirtyMore": "et {{count}} de plus",
+          "liveAgentOne": "Une session {{label}} est active dans ce worktree. Les agents d’étape modifieront les mêmes fichiers pendant qu’elle travaille.",
+          "liveAgentMany": "{{count}} sessions d’agent sont actives dans ce worktree. Les agents d’étape modifieront les mêmes fichiers pendant qu’elles travaillent.",
+          "activeRun": "{{name}} s’exécute déjà ici.",
+          "inWorkstream": "Dans le flux de travail {{name}}. Utilisez plutôt son pipeline.",
+          "openThatRun": "Ouvrir cette exécution",
+          "raceLostAgent": "Démarrage impossible : un agent vient de lancer le pipeline {{pipeline}} sur ce worktree.",
+          "raceLost": "Démarrage impossible : le pipeline {{pipeline}} s’exécute déjà sur ce worktree.",
+          "startFailed": "Impossible de lancer l’exécution. Réessayez.",
+          "cancel": "Annuler",
+          "run": "Lancer",
+          "starting": "Démarrage…"
+        },
+        "runs": {
+          "title": "Exécutions de pipeline · {{name}}",
+          "loading": "Chargement des exécutions…",
+          "loadFailed": "Impossible de charger les exécutions de pipeline.",
+          "retry": "Réessayer",
+          "detailsFailed": "Impossible de charger cette exécution.",
+          "empty": "Aucun pipeline n’a encore été exécuté sur ce worktree.",
+          "runPipeline": "Lancer le pipeline…",
+          "close": "Fermer",
+          "open": "Ouvrir",
+          "outcomeActive": "En cours",
+          "outcomeFinished": "Terminée",
+          "outcomeStopped": "Arrêtée",
+          "outcomeWorktreeRemoved": "Worktree supprimé",
+          "prLink": "PR",
+          "stagesReached": "{{reached}} étapes sur {{total}}",
+          "starterUser": "vous",
+          "starterAgent": "lancée par {{label}}",
+          "starterAgentUnnamed": "lancée par un agent"
+        },
+        "details": {
+          "back": "Retour aux exécutions",
+          "goal": "Objectif",
+          "stages": "Étapes",
+          "stageWaiting": "Non atteinte",
+          "stageOpen": "Ouverte",
+          "stageInRound": "En cours",
+          "stageCheckingGate": "Vérification de la barrière",
+          "stageWaitingOnYou": "En attente de votre réponse",
+          "stagePassed": "Réussie",
+          "stageSkipped": "Ignorée",
+          "noHandoff": "Aucune note de passation.",
+          "pr": "Ouvrir la pull request",
+          "noPr": "Aucune pull request."
+        }
+      }
+    }
+  }
+}
