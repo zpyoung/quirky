@@ -26,7 +26,8 @@ import {
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import {
-  selectActiveWorkstreams,
+  selectActiveOneOffByWorkspace,
+  selectListedWorkstreams,
   selectWorkstreamIdForWorkspace
 } from '@/fork-workstreams/workstream-selectors'
 import { getWorkstreamsBridge } from '@/fork-workstreams/workstreams-bridge-access'
@@ -101,8 +102,11 @@ function WorkstreamMembershipProvider({
   hostId: string
   children: React.ReactNode
 }): React.JSX.Element {
-  const workstreams = useAppStore(selectActiveWorkstreams)
+  const workstreams = useAppStore(selectListedWorkstreams)
   const claimingId = useAppStore((s) => selectWorkstreamIdForWorkspace(s, hostId, workspaceKey))
+  const hasActiveOneOff = useAppStore(
+    (s) => selectActiveOneOffByWorkspace(s, hostId, workspaceKey) !== undefined
+  )
   const [confirmOpen, setConfirmOpen] = useState(false)
 
   const claiming = claimingId ? workstreams.find((entry) => entry.id === claimingId) : undefined
@@ -113,7 +117,7 @@ function WorkstreamMembershipProvider({
     () => (claiming && member ? { workstream: claiming, ownership: member.ownership } : null),
     [claiming, member]
   )
-  const isHome = claimingId !== null && !current
+  const isHome = hasActiveOneOff || (claimingId !== null && !current)
 
   const attach = useCallback(
     (workstreamId: string) => {

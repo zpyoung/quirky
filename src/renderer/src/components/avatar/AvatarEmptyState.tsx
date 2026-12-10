@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { selectListedWorkstreams } from '@/fork-workstreams/workstream-selectors'
 
 function projectsText(count: number): string {
   return count === 1
@@ -20,9 +21,7 @@ function workstreamsText(count: number): string {
 /** The avatar's greeting before its first turn, with a line on what is running now. */
 export function AvatarEmptyState({ needsYou }: { needsYou: number }): React.JSX.Element {
   const projects = useAppStore((s) => s.repos.length)
-  const workstreams = useAppStore(
-    (s) => Object.values(s.workstreamsById).filter((ws) => ws.archivedAt === null).length
-  )
+  const workstreams = useAppStore((s) => selectListedWorkstreams(s).length)
   const waiting =
     needsYou === 0
       ? translate('components.avatar.empty.nothingWaiting', 'nothing waiting on you')
