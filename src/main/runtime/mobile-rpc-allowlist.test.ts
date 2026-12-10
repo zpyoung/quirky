@@ -241,6 +241,7 @@ describe('mobile RPC allowlist', () => {
       'agentSession.reveal',
       'agentSession.send',
       'agentSession.cancel',
+      'agentSession.undoRewind',
       'agentSession.queuedMessageSend',
       'agentSession.queuedMessageDelete',
       'agentSession.queuedMessageUpdate',
