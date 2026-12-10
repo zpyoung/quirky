@@ -162,22 +162,34 @@ function runTypecheckPass(root) {
     timeoutMs: null,
     maxOutputBytes: 64 * 1024 * 1024
   })
-  const output = `${result.stdout}\n${result.stderr}`
+  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
   const failing = parseFailingFiles(output)
   const programTestFiles = parseProgramTestFiles(output, cwd)
   // Diagnostics with a complete file list are expected; a failed setup must not prune the baseline.
   if (
-    result.code !== 0 &&
-    ((result.code !== 1 && result.code !== 2) ||
-      failing.length === 0 ||
-      programTestFiles.length === 0 ||
-      /^error TS\d+:/m.test(output))
+    result.signal ||
+    result.timedOut ||
+    result.outputTruncated ||
+    (result.code !== 0 &&
+      ((result.code !== 1 && result.code !== 2) ||
+        failing.length === 0 ||
+        programTestFiles.length === 0 ||
+        /^error TS\d+:/m.test(output)))
   ) {
     throw new Error(
       `tsrs could not check ${PROJECT} (${result.signal ?? `exit ${result.code}`}):\n${output.trimEnd()}`
     )
   }
+  return { output, failing, programTestFiles }
+}
+
+export function collectTypecheckPass(root = process.cwd()) {
+  const { failing, programTestFiles } = runTypecheckPass(root)
   return { failing, programTestFiles }
+}
+
+export function collectCurrentFailingFiles(root = process.cwd()) {
+  return collectTypecheckPass(root).failing
 }
 
 function printAddedFailure(added, tscOutput = '') {
