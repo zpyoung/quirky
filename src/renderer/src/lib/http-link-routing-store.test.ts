@@ -170,10 +170,11 @@ it.each([
     expect(state.groupsByWorktree[WORKSPACE]?.find((group) => group.id === 'a')?.activeTabId).toBe(
       'source'
     )
-    expect(state.groupsByWorktree[WORKSPACE]?.find((group) => group.id === 'b')?.activeTabId).toBe(
-      'terminal-b'
-    )
     if (navigation === 'unchanged') {
+      expect(outcome.result.groupId).toBe('b')
+      expect(
+        state.groupsByWorktree[WORKSPACE]?.find((group) => group.id === 'b')?.activeTabId
+      ).toBe(outcome.result.unifiedTabId)
       expect(state.activeView).toBe('terminal')
       expect(state.activeGroupIdByWorktree[WORKSPACE]).toBe(outcome.result.groupId)
       expect(requestBrowserFocus).toHaveBeenCalledExactlyOnceWith({
@@ -345,10 +346,16 @@ it('keeps the main view and workspace selected when revealing a floating HTTP li
     linkContext: { linkIntent: captureLinkOpenIntent(useAppStore.getState(), floating, 'source') }
   })
   await vi.waitFor(() => expect(opening).toHaveBeenCalledOnce())
-  expect(await opening.mock.results[0]!.value).toMatchObject({ status: 'opened' })
+  expect(await opening.mock.results[0]!.value).toMatchObject({
+    status: 'opened',
+    result: { groupId: 'b' }
+  })
   expect(useAppStore.getState().activeView).toBe('activity')
   expect(useAppStore.getState().activeWorktreeId).toBe(WORKSPACE)
-  expect(['a', 'b', 'c']).not.toContain(useAppStore.getState().activeGroupIdByWorktree[floating])
+  expect(useAppStore.getState().activeGroupIdByWorktree[floating]).toBe('b')
+  expect(useAppStore.getState().layoutByWorktree[floating]).toEqual(
+    state.layoutByWorktree[WORKSPACE]
+  )
 })
 
 it('opens a new page for an HTTP link without source context', async () => {
