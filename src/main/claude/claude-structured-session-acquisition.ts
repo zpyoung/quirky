@@ -1,3 +1,4 @@
+import { configuredClaudePermissionMode } from './claude-plan-approval-mode'
 import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput
@@ -297,6 +298,7 @@ export async function acquireClaudeSession({
       observedAt: deps.now?.() ?? Date.now()
     })
     const session = publication.session
+    session.launchPermissionMode = configuredClaudePermissionMode(launch.options)
     liveSession = session
     adoptClaudeStructuredSpawnOptions(session, launch.savedOptions)
     acquisitions.deleteIfCurrent(sessionId, attempt)

@@ -1,3 +1,4 @@
+import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from '../../shared/agent-session-interaction-mode'
 import type { StructuredAgentDefinition } from '../native-chat/agent-session-wire/structured-agent-definition'
 import type { AcpLaunchSpec } from './acp-launch-specs'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
@@ -37,7 +38,10 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     },
     ...(managedRuntime && { managedRuntime: () => managedRuntime.pin() !== null }),
     restingOptions: {
-      acceptsKey: isAcpStructuredOptionKey,
+      acceptsKey: (key) =>
+        isAcpStructuredOptionKey(key) ||
+        (key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID &&
+          spec.dialect.interactionModes !== undefined),
       // The agent lists its models over the protocol once it runs; Quirky keeps no list of its own.
       fallbackModels: () => null,
       effortDefaultsToModel: false

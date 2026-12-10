@@ -1,3 +1,4 @@
+import type { AgentSessionInteractionMode } from '../../../shared/agent-session-interaction-mode'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session-context-usage'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session-question-answer'
@@ -109,6 +110,7 @@ export type AcpDialect = {
   /** The agent's own `/` commands a chat does not offer: hidden from its list, and a message
    *  that is only one of them is refused before it reaches the agent. */
   withheldCommands?: readonly string[]
+  interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
 }
 
 /** Which of the dialect's stop routes this agent process proved it answers. */
