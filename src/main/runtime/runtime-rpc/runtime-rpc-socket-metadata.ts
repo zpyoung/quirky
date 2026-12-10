@@ -1,14 +1,28 @@
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { RuntimeTransportMetadata } from '../../../shared/runtime-bootstrap'
+import {
+  resolveDaemonUnixSocketPath,
+  shortDaemonSocketDir
+} from '../../daemon/daemon-socket-endpoint-path'
 
 /** Why: MUST stay in lockstep with createRuntimeTransportMetadata()'s `o-${pid}-${suffix}.sock` shape (unit-test enforced). */
 export const RUNTIME_SOCKET_NAME_REGEX = /^o-(\d+)-[A-Za-z0-9_-]+\.sock$/
 
-export function sweepOrphanedRuntimeSockets(userDataPath: string, ownPid: number): void {
+/** Dirs that can hold this userData's runtime sockets: itself and its relocated short dir. */
+export function runtimeSocketDirs(
+  userDataPath: string,
+  uid: number | undefined = process.getuid?.()
+): string[] {
+  return uid === undefined
+    ? [userDataPath]
+    : [userDataPath, shortDaemonSocketDir(userDataPath, uid)]
+}
+
+export function sweepOrphanedRuntimeSockets(socketDir: string, ownPid: number): void {
   let entries: string[]
   try {
-    entries = readdirSync(userDataPath)
+    entries = readdirSync(socketDir)
   } catch {
     // Why: first-launch userData may not exist yet; nothing to sweep.
     return
@@ -32,7 +46,7 @@ export function sweepOrphanedRuntimeSockets(userDataPath: string, ownPid: number
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ESRCH') {
         try {
-          rmSync(join(userDataPath, entry), { force: true })
+          rmSync(join(socketDir, entry), { force: true })
         } catch {
           // Why: best-effort sweep; a later start() or OS reboot cleans any socket we can't unlink.
         }
@@ -57,6 +71,7 @@ export function createRuntimeTransportMetadata(
   }
   return {
     kind: 'unix',
-    endpoint: join(userDataPath, `o-${pid}-${endpointSuffix}.sock`)
+    // Why: a long userData path overflows sun_path (EINVAL), so relocate like the daemon socket.
+    endpoint: resolveDaemonUnixSocketPath(userDataPath, `o-${pid}-${endpointSuffix}.sock`, platform)
   }
 }

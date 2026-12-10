@@ -53,6 +53,7 @@ export function normalizeProjectGroups(value: unknown): ProjectGroup[] {
     seen.add(raw.id)
     const now = Date.now()
     const executionHostId = normalizeExecutionHostId(raw.executionHostId)
+    const folderScripts = raw.folderScripts
     groups.push({
       id: raw.id,
       name: normalizeProjectGroupName(typeof raw.name === 'string' ? raw.name : ''),
@@ -72,12 +73,20 @@ export function normalizeProjectGroups(value: unknown): ProjectGroup[] {
           : 'manual',
       tabOrder:
         typeof raw.tabOrder === 'number' && Number.isFinite(raw.tabOrder) ? raw.tabOrder : 0,
+      ...(typeof raw.rootProjectOrder === 'number' && Number.isFinite(raw.rootProjectOrder)
+        ? { rootProjectOrder: raw.rootProjectOrder }
+        : {}),
       isCollapsed: raw.isCollapsed === true,
       color: typeof raw.color === 'string' ? raw.color : null,
       createdAt:
         typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) ? raw.createdAt : now,
       updatedAt:
         typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : now,
+      ...(folderScripts &&
+      typeof folderScripts.setup === 'string' &&
+      typeof folderScripts.archive === 'string'
+        ? { folderScripts: { setup: folderScripts.setup, archive: folderScripts.archive } }
+        : {}),
       // Why: runtime-owned groups otherwise look local after persistence reload.
       ...(executionHostId ? { executionHostId } : {})
     })

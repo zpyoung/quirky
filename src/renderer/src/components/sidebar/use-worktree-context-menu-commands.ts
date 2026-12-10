@@ -3,7 +3,12 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { useAppStore } from '@/store'
 import type { Repo } from '../../../../shared/repo-types'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import { failProjectGroupCreate } from './worktree-list/rows/project-group-create-failure'
+import { getRepoExecutionHostId, toRuntimeExecutionHostId } from '../../../../shared/execution-host'
+import { findRepoForHost } from '@/store/slices/repo-host-identity'
+import { getRepoWorkspaceCreationTargetHint } from '@/lib/project-host-workspace-target'
+import { getComposerEligibleRepos } from '@/lib/new-workspace-composer-repo'
+import { isGitRepoKind } from '../../../../shared/repo-kind'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../shared/worktree/types'
 import {
   createWorktreeContextMenuDeleteIntent,
@@ -44,8 +49,34 @@ export function useWorktreeContextMenuCommands(args: {
   updateWorktreeMeta: ReturnType<typeof useAppStore.getState>['updateWorktreeMeta']
   validParentWorktreeId: string | null
   worktree: Worktree
-  workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  statusesForWorktree: (worktree: Worktree) => readonly WorkspaceStatusDefinition[]
 }) {
+  const { repos, projectHostSetups } = args.getState()
+  const parentRepo =
+    !args.isMultiContext && !args.folderWorkspaceId && !args.worktree.isArchived
+      ? findRepoForHost(repos, args.worktree.repoId, {
+          hostId:
+            args.worktree.hostId ??
+            (args.worktree.runtimeOwnerEnvironmentId
+              ? toRuntimeExecutionHostId(args.worktree.runtimeOwnerEnvironmentId)
+              : 'local')
+        })
+      : null
+  const canCreateChildWorktree =
+    parentRepo !== null &&
+    isGitRepoKind(parentRepo) &&
+    getComposerEligibleRepos([parentRepo]).length > 0
+  const handleNewChildWorktree = useCallback(() => {
+    if (!canCreateChildWorktree || !parentRepo) {
+      return
+    }
+    args.setMenuOpenState(false)
+    args.openModal('new-workspace-composer', {
+      initialRepoId: parentRepo.id,
+      initialWorkspaceTarget: getRepoWorkspaceCreationTargetHint(parentRepo, projectHostSetups),
+      initialParentWorktreeId: args.worktree.id
+    })
+  }, [args, canCreateChildWorktree, parentRepo, projectHostSetups])
   const handleCopyPath = useCallback(() => {
     window.api.ui.writeClipboardText(args.worktree.path)
   }, [args])
@@ -82,9 +113,10 @@ export function useWorktreeContextMenuCommands(args: {
         return
       }
       const group = await args.createProjectGroup(name, getRepoExecutionHostId(args.repo))
-      if (group) {
-        await args.moveProjectToGroup(args.repo, group.id)
+      if (!group) {
+        failProjectGroupCreate()
       }
+      await args.moveProjectToGroup(args.repo, group.id)
     },
     [args]
   )
@@ -108,7 +140,7 @@ export function useWorktreeContextMenuCommands(args: {
       const plan = planWorkspaceStatusAssignment(
         args.activeContextWorktrees,
         status,
-        args.workspaceStatuses,
+        args.statusesForWorktree,
         Boolean(args.onAssignWorkspaceStatus)
       )
       if (plan.kind === 'board-sync') {
@@ -211,6 +243,8 @@ export function useWorktreeContextMenuCommands(args: {
     }
   }, [args.validParentWorktreeId])
   return {
+    canCreateChildWorktree,
+    handleNewChildWorktree,
     handleAssignWorkspaceStatus,
     handleCloseTerminals,
     handleCopyName,

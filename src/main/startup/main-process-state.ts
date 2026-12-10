@@ -1,6 +1,7 @@
 import type { BrowserWindow, Tray } from 'electron'
 import { app } from 'electron'
 import type { Store } from '../persistence'
+import type { DesktopPairingNotification } from '../../shared/desktop-pairing-notification'
 import type { StatsCollector } from '../stats/collector'
 import type { ClaudeUsageStore } from '../claude-usage/store'
 import type { CodexUsageStore } from '../codex-usage/store'
@@ -16,6 +17,7 @@ import type { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
 import type { AgentAwakeService } from '../agent-awake-service'
 import type { CrashReportStore } from '../crash-reporting/crash-report-store'
 import type { AutomationService } from '../automations/service'
+import type { WorkspaceCleanupRunner } from '../workspace-cleanup-runner'
 import type { HeimdallKernelService } from '../fork-heimdall/kernel-service'
 import type { LoopService } from '../fork-loops/loop-service'
 import type { PluginService } from '../plugins/plugin-service'
@@ -82,6 +84,8 @@ export const mainProcessState = {
   runtimeRpc: null as QuirkyRuntimeRpcServer | null,
   serveReadinessPublisher: new ServeReadinessPublisher(),
   pendingUnpairedDeviceAuthFailure: false,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the empty queue to the notice type pushed by main-process-runtime-launch.
+  pendingDesktopPairingNotifications: [] as DesktopPairingNotification[],
   // Why: gates whether headless serve installs the offscreen browser backend (and advertises browser pane support).
   headlessBrowserDisplayAvailable: false,
   agentAwakeService: null as AgentAwakeService | null,
@@ -93,6 +97,7 @@ export const mainProcessState = {
   watcherShutdownPromise: null as Promise<void> | null,
   watcherShutdownDone: false,
   automations: null as AutomationService | null,
+  workspaceCleanupRunner: null as WorkspaceCleanupRunner | null,
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null initializer to the slot's type, the idiom every sibling field uses.
   heimdall: null as HeimdallKernelService | null,
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: widens the null initializer to the slot's type, the idiom every sibling field uses.

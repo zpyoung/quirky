@@ -1,8 +1,23 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('electron', () => ({ app: { isReady: () => false, userAgentFallback: '' } }))
+vi.mock('electron', () => ({
+  app: {
+    isReady: () => false,
+    userAgentFallback:
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Quirky/1.4.264 Chrome/150.0.7871.250 Electron/43.8.10 Safari/537.36'
+  }
+}))
 
-const { cleanElectronUserAgent } = await import('./browser-process-user-agent')
+const { cleanElectronUserAgent, initializeBrowserProcessUserAgent } =
+  await import('./browser-process-user-agent')
+
+describe('initializeBrowserProcessUserAgent', () => {
+  it('drops the app token but keeps the Electron token in native mode', () => {
+    expect(initializeBrowserProcessUserAgent('native').userAgent).toBe(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.7871.250 Electron/43.8.10 Safari/537.36'
+    )
+  })
+})
 
 const MAC_CLEAN =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36'

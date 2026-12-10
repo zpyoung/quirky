@@ -100,6 +100,20 @@ export abstract class QuirkyRuntimeWithTransitionGraphReloadToTerminalState exte
     }
   }
 
+  /** Null when no window is attached: there is no renderer to fence. A booting or reloading one throws. */
+  protected captureRendererGraphFence(): number | null {
+    return this.authoritativeWindowId === null ? null : this.captureReadyGraphEpoch()
+  }
+
+  protected assertRendererGraphFence(fence: number | null): void {
+    if (fence !== null) {
+      this.assertStableReadyGraph(fence)
+    } else if (this.authoritativeWindowId !== null) {
+      // A window attached mid-operation; its renderer owns the graph again.
+      throw new Error('runtime_unavailable')
+    }
+  }
+
   protected resolveFolderWorkspaceConnectionId(workspace: FolderWorkspace): string | null {
     const repos = this.store?.getRepos() ?? []
     const projectGroups = this.store?.getProjectGroups?.() ?? []
@@ -156,18 +170,31 @@ export abstract class QuirkyRuntimeWithTransitionGraphReloadToTerminalState exte
     return workspace
   }
 
-  protected async resolveEmulatorWorkspaceId(selector: string): Promise<string> {
-    const folderWorkspace = this.resolveFolderWorkspaceSelector(selector)
-    return folderWorkspace
-      ? folderWorkspaceKey(folderWorkspace.id)
-      : (await this.resolveWorktreeSelector(selector)).id
+  protected async resolveWorkspaceSelector(
+    selector: string,
+    options: { requireUsableFolderPath?: boolean } = {}
+  ): Promise<ResolvedWorktree> {
+    if (options.requireUsableFolderPath) {
+      const scope = await this.resolveFolderWorkspaceLaunchScope(selector)
+      return scope
+        ? this.folderWorkspaceToResolvedWorktree({
+            ...scope.folderWorkspace,
+            connectionId: scope.connectionId
+          })
+        : this.resolveWorktreeSelector(selector)
+    }
+    const folder = this.resolveFolderWorkspaceSelector(selector)
+    return folder
+      ? this.folderWorkspaceToResolvedWorktree(folder)
+      : this.resolveWorktreeSelector(selector)
   }
 
-  protected async resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree> {
-    const folderScope = await this.resolveFolderWorkspaceLaunchScope(selector)
-    return folderScope?.folderWorkspace
-      ? this.folderWorkspaceToResolvedWorktree(folderScope.folderWorkspace)
-      : this.resolveWorktreeSelector(selector)
+  protected async resolveEmulatorWorkspaceId(selector: string): Promise<string> {
+    return (await this.resolveWorkspaceSelector(selector)).id
+  }
+
+  protected resolveBrowserWorkspace(selector: string): Promise<ResolvedWorktree> {
+    return this.resolveWorkspaceSelector(selector, { requireUsableFolderPath: true })
   }
 
   /**

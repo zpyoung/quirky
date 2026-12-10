@@ -78,4 +78,31 @@ describe('resuming a conversation from history in a chat', () => {
 
     expect(resumeInChat()).toEqual({ available: false, reason: 'workspace' })
   })
+
+  it("resolves this machine's folder path when a paired host's folder shares its id", () => {
+    mocks.owner.mockReturnValue('local')
+    const folder = (executionHostId: string, folderPath: string) => ({
+      id: 'folder-a',
+      folderPath,
+      executionHostId
+    })
+    const result = resolveAiVaultSessionResumeInChatForWorkspace({
+      session: { ...codexSession, cwd: '/local/a' },
+      resumeState: { blocked: true, worktreeId: null, usesSessionWorktree: false },
+      activeWorkspaceId: 'folder:folder-a',
+      targetState: {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: path resolution reads only id, folderPath and executionHostId.
+        folderWorkspaces: [
+          folder('runtime:server-1', '/remote/a'),
+          folder('local', '/local/a')
+        ] as never,
+        projectGroups: [],
+        repos: [],
+        worktreesByRepo: {}
+      },
+      settings: null
+    })
+
+    expect(result).toEqual({ available: true, workspaceId: 'folder:folder-a' })
+  })
 })

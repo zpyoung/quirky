@@ -1,10 +1,12 @@
 import { translate } from '@/i18n/i18n'
-import { useState } from 'react'
-import { X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ListChecks, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { SecuritySurface } from '@/components/ui/security-surface'
 import { Textarea } from '@/components/ui/textarea'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
+import { useNativeChatPromptButtonKeys } from '../../native-chat/use-native-chat-prompt-card-focus'
 import type { StructuredPromptItem } from '../../native-chat/use-structured-agent-session'
 import type { AgentSessionPromptResponse } from '../../../../../shared/agent-session-question-answer'
 import type { AgentSessionPromptResult } from '../../../../../shared/agent-session-wire'
@@ -59,6 +61,8 @@ function PlanAnswerControls({ target, respond, onSendMessage }: AnswerControlsPr
   const [feedback, setFeedback] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const footerRef = useRef<HTMLElement>(null)
+  useNativeChatPromptButtonKeys(footerRef)
 
   const answer = async (optionId: string, followUp?: string) => {
     setBusy(true)
@@ -81,7 +85,12 @@ function PlanAnswerControls({ target, respond, onSendMessage }: AnswerControlsPr
   const keepOptionId = target.keepOptionId
   const askingForFeedback = feedback !== null && keepOptionId !== null
   return (
-    <div className="native-chat-panel-plan-answers" data-plan-answers>
+    <footer
+      ref={footerRef}
+      className="native-chat-panel-plan-answers"
+      data-plan-answers
+      aria-busy={busy}
+    >
       {problem !== null && (
         <p role="alert" className="native-chat-panel-problem">
           {problem}
@@ -139,7 +148,7 @@ function PlanAnswerControls({ target, respond, onSendMessage }: AnswerControlsPr
           )}
         </div>
       )}
-    </div>
+    </footer>
   )
 }
 
@@ -216,71 +225,75 @@ export function PlanPanel({
   const target = selected ? planAnswerTarget(selected, prompts) : null
 
   return (
-    <section
-      className="native-chat-panel-panel"
-      aria-label={translate('components.chat.panels.planPanelLabel', 'Plan')}
-      data-plan-panel
-    >
-      <header className="native-chat-panel-panel-header">
-        <h3 className="native-chat-panel-panel-title">
-          {translate('components.chat.panels.planTitle', 'Plan')}
-        </h3>
-        {selected && (
-          <span className="native-chat-panel-muted">{planVersionMarker(selected.body)}</span>
-        )}
-        <Button
-          className="ml-auto"
-          size="icon-xs"
-          variant="ghost"
-          aria-label={translate('components.chat.panels.planClose', 'Close plan')}
-          onClick={onClose}
-        >
-          <X />
-        </Button>
-      </header>
-      {selected === undefined ? (
-        <p className="native-chat-panel-muted native-chat-panel-pad">
-          {translate('components.chat.panels.planNone', 'No plan yet.')}
-        </p>
-      ) : (
-        <>
-          <ul
-            className="native-chat-panel-version-list"
-            aria-label={translate('components.chat.panels.planVersions', 'Plan versions')}
-          >
-            {versions.map((plan) => (
-              <li key={plan.body.version}>
-                <button
-                  type="button"
-                  className="native-chat-panel-version"
-                  data-selected={plan.body.version === selected.body.version || undefined}
-                  aria-current={plan.body.version === selected.body.version || undefined}
-                  onClick={() => setPicked(plan.body.version)}
-                >
-                  <span>{`v${plan.body.version}`}</span>
-                  <Badge variant={BADGE_VARIANT[plan.body.status]}>
-                    {planStatusWords(plan.body.status)}
-                  </Badge>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <PlanBody
-            plan={selected}
-            newest={selected === versions[0]}
-            onSendMessage={onSendMessage}
-            onOpenLink={onOpenLink}
-          />
-          {target !== null && (
-            <PlanAnswerControls
-              key={target.prompt.itemId}
-              target={target}
-              respond={respond}
-              onSendMessage={onSendMessage}
-            />
+    <SecuritySurface>
+      <section
+        className="native-chat-panel-panel"
+        aria-label={translate('components.chat.panels.planPanelLabel', 'Plan')}
+        data-plan-panel
+        data-plan-pending={target !== null || undefined}
+      >
+        <header className="native-chat-panel-panel-header">
+          <ListChecks aria-hidden="true" className="size-4 shrink-0 text-primary" />
+          <h3 className="text-sm font-semibold">
+            {translate('components.chat.panels.planTitle', 'Plan')}
+          </h3>
+          {selected && (
+            <span className="native-chat-panel-muted">{planVersionMarker(selected.body)}</span>
           )}
-        </>
-      )}
-    </section>
+          <Button
+            className="ml-auto"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={translate('components.chat.panels.planClose', 'Close plan')}
+            onClick={onClose}
+          >
+            <X />
+          </Button>
+        </header>
+        {selected === undefined ? (
+          <p className="native-chat-panel-muted native-chat-panel-pad">
+            {translate('components.chat.panels.planNone', 'No plan yet.')}
+          </p>
+        ) : (
+          <>
+            <ul
+              className="native-chat-panel-version-list"
+              aria-label={translate('components.chat.panels.planVersions', 'Plan versions')}
+            >
+              {versions.map((plan) => (
+                <li key={plan.body.version}>
+                  <button
+                    type="button"
+                    className="native-chat-panel-version"
+                    data-selected={plan.body.version === selected.body.version || undefined}
+                    aria-current={plan.body.version === selected.body.version || undefined}
+                    onClick={() => setPicked(plan.body.version)}
+                  >
+                    <span>{`v${plan.body.version}`}</span>
+                    <Badge variant={BADGE_VARIANT[plan.body.status]}>
+                      {planStatusWords(plan.body.status)}
+                    </Badge>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <PlanBody
+              plan={selected}
+              newest={selected === versions[0]}
+              onSendMessage={onSendMessage}
+              onOpenLink={onOpenLink}
+            />
+            {target !== null && (
+              <PlanAnswerControls
+                key={target.prompt.itemId}
+                target={target}
+                respond={respond}
+                onSendMessage={onSendMessage}
+              />
+            )}
+          </>
+        )}
+      </section>
+    </SecuritySurface>
   )
 }

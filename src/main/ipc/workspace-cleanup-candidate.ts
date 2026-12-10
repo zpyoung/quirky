@@ -2,15 +2,28 @@ import { isFolderRepo } from '../../shared/repo-kind'
 import type { Repo } from '../../shared/repo-types'
 import type { Worktree } from '../../shared/worktree/types'
 import { getWorktreeExecutionHostId } from '../../shared/execution-host'
+import type { PRInfo } from '../../shared/github/pull-request-types'
+import {
+  readWorkspaceReviewPR,
+  type PRCacheView
+} from '../../shared/sidebar-list/workspace-review-facts'
 import {
   applyWorkspaceCleanupPolicy,
   createWorkspaceCleanupFingerprint,
+  getWorkspaceCleanupAutomationRunReasons,
   getWorkspaceCleanupInactivityReasons,
+  getWorkspaceCleanupMergeReasons,
+  getWorkspaceCleanupOrchestrationWorkerReasons,
   isWorkspaceOldForCleanup,
+  type WorkspaceCleanupAutomationRunLookup,
   type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupReason
 } from '../../shared/workspace-cleanup'
+import type { Store } from '../persistence'
+import { readWorkspaceCleanupHold } from '../workspace-cleanup-holds'
+import type { WorkspaceCleanupReleasedWorker } from './workspace-cleanup-orchestration-workers'
+import type { WorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
 import {
   createEmptyWorkspaceCleanupGitEvidence,
   readWorkspaceCleanupGitEvidence
@@ -23,13 +36,28 @@ export async function buildWorkspaceCleanupCandidate(args: {
   worktree: Worktree
   scannedAt: number
   route: WorkspaceCleanupGitRoute
+  prCache: PRCacheView<PRInfo>
   skipGit: boolean
   forceGitCheck: boolean
+  findAutomationRun: WorkspaceCleanupAutomationRunLookup
+  releasedWorker?: WorkspaceCleanupReleasedWorker
+  repoRefs: WorkspaceCleanupRepoRefs
   signal?: AbortSignal
 }): Promise<WorkspaceCleanupCandidate> {
-  const { repo, worktree, scannedAt, route, skipGit, forceGitCheck, signal } = args
+  const {
+    repo,
+    worktree,
+    scannedAt,
+    route,
+    prCache,
+    skipGit,
+    forceGitCheck,
+    releasedWorker,
+    repoRefs,
+    signal
+  } = args
   const blockers: WorkspaceCleanupBlocker[] = []
-  const reasons = getWorkspaceCleanupInactivityReasonsForWorkspace(worktree, scannedAt)
+  const reasons = getWorkspaceCleanupWorkspaceReasons(worktree, scannedAt, args.findAutomationRun)
   const repoIsFolder = isFolderRepo(repo)
 
   if (worktree.isMainWorktree) {
@@ -41,6 +69,13 @@ export async function buildWorkspaceCleanupCandidate(args: {
   if (worktree.isPinned) {
     blockers.push('pinned')
   }
+  if (!repoIsFolder && !worktree.isMainWorktree && hasOpenCachedGitHubPR(worktree, repo, prCache)) {
+    blockers.push('open-pr')
+  }
+  const hold = readWorkspaceCleanupHold(worktree.id)
+  if (hold) {
+    blockers.push(hold)
+  }
 
   const localContext = buildWorkspaceCleanupLocalContext(worktree)
   const shouldReadGit = shouldReadWorkspaceCleanupGitEvidence({
@@ -51,10 +86,28 @@ export async function buildWorkspaceCleanupCandidate(args: {
     forceGitCheck
   })
 
+  const coordinatorBranch = releasedWorker?.coordinatorBranch
   const gitEvidence = !shouldReadGit
     ? createEmptyWorkspaceCleanupGitEvidence()
-    : await readWorkspaceCleanupGitEvidence(worktree, repo, route, signal)
+    : await readWorkspaceCleanupGitEvidence(
+        worktree,
+        repo,
+        route,
+        prCache,
+        repoRefs,
+        signal,
+        coordinatorBranch
+      )
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
+  appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
+  appendWorkspaceCleanupItems(
+    reasons,
+    getWorkspaceCleanupOrchestrationWorkerReasons(
+      releasedWorker !== undefined,
+      gitEvidence.merge,
+      gitEvidence.headOnRemote
+    )
+  )
 
   const candidateWithoutFingerprint: WorkspaceCleanupCandidate = {
     worktreeId: worktree.id,
@@ -76,7 +129,12 @@ export async function buildWorkspaceCleanupCandidate(args: {
       clean: gitEvidence.clean,
       upstreamAhead: gitEvidence.upstreamAhead,
       upstreamBehind: gitEvidence.upstreamBehind,
-      checkedAt: gitEvidence.checkedAt
+      checkedAt: gitEvidence.checkedAt,
+      ...(gitEvidence.dirtyFileCount !== undefined
+        ? { dirtyFileCount: gitEvidence.dirtyFileCount }
+        : {}),
+      ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
+      atRiskLocalFiles: gitEvidence.atRiskLocalFiles
     },
     fingerprint: ''
   }
@@ -168,6 +226,40 @@ export function isWorkspaceInactiveForCleanup(
   scannedAt: number
 ): boolean {
   return isWorkspaceOldForCleanup(workspace, scannedAt)
+}
+
+/** One lazy run snapshot per scan; worktrees without automation provenance skip listing run history. */
+export function createWorkspaceCleanupAutomationRunLookup(
+  store: Pick<Store, 'listAutomationRuns'>
+): WorkspaceCleanupAutomationRunLookup {
+  let runsById: Map<string, ReturnType<WorkspaceCleanupAutomationRunLookup> & object> | null = null
+  return (runId) => {
+    if (!runsById) {
+      runsById = new Map(store.listAutomationRuns().map((run) => [run.id, run]))
+    }
+    return runsById.get(runId)
+  }
+}
+
+function getWorkspaceCleanupWorkspaceReasons(
+  worktree: Worktree,
+  scannedAt: number,
+  findAutomationRun: WorkspaceCleanupAutomationRunLookup
+): WorkspaceCleanupReason[] {
+  return [
+    ...getWorkspaceCleanupInactivityReasonsForWorkspace(worktree, scannedAt),
+    ...getWorkspaceCleanupAutomationRunReasons(worktree.automationProvenance, findAutomationRun)
+  ]
+}
+
+// Only GitHub PR state is cached in main today; non-GitHub providers have no persisted main cache.
+function hasOpenCachedGitHubPR(
+  worktree: Worktree,
+  repo: Repo,
+  prCache: PRCacheView<PRInfo>
+): boolean {
+  const state = readWorkspaceReviewPR(worktree, repo, prCache)?.state
+  return state === 'open' || state === 'draft'
 }
 
 export function getWorkspaceCleanupInactivityReasonsForWorkspace(

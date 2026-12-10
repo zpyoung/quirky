@@ -21,6 +21,10 @@ import { adoptFromEndpoint } from '../adopt-from-endpoint'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
 import { warnIfProjectKnownInAnotherProfile } from '../projects/project-profile-presence'
 import { warnIfProjectCrossesWslFilesystemBoundary } from '../projects/project-wsl-filesystem-boundary-advisory'
+import {
+  clearPendingRuntimeRepoRemoval,
+  runExclusiveForRuntimeEnvironment
+} from './pending-runtime-repo-removals'
 
 export function createRepoAddActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -48,14 +52,20 @@ export function createRepoAddActions(
             }
             repo = result.repo
           } else {
-            repo = (
-              await callRuntimeRpc<{ repo: Repo }>(
-                target,
-                'repo.add',
-                { path, kind, ...(displayName ? { displayName } : {}) },
-                { timeoutMs: 15_000 }
-              )
-            ).repo
+            const environmentId = target.environmentId
+            // Queued behind any replayed removal, so a re-add of the same project is never undone.
+            repo = await runExclusiveForRuntimeEnvironment(environmentId, async () => {
+              const added = (
+                await callRuntimeRpc<{ repo: Repo }>(
+                  target,
+                  'repo.add',
+                  { path, kind, ...(displayName ? { displayName } : {}) },
+                  { timeoutMs: 15_000 }
+                )
+              ).repo
+              clearPendingRuntimeRepoRemoval(environmentId, added.id)
+              return added
+            })
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err)
@@ -99,10 +109,13 @@ export function createRepoAddActions(
           get().clearQuirkyHookTrustForRepo(repo.id)
         }
         set((s) => {
-          if (s.repos.some((r) => getRepoHostIdentity(r) === repoIdentity)) {
+          const current = s.repos.find((row) => getRepoHostIdentity(row) === repoIdentity)
+          if (current && isGitRepoKind(current) === isGitRepoKind(repo)) {
             return s
           }
-          const nextRepos = [...s.repos, repo]
+          const nextRepos = current
+            ? s.repos.map((row) => (row === current ? repo : row))
+            : [...s.repos, repo]
           const hostId = getRepoExecutionHostId(repo)
           return {
             repos: nextRepos,

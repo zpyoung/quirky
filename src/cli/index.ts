@@ -22,6 +22,7 @@ import { printHelp } from './help'
 import type { RuntimeClient } from './runtime-client'
 import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './runtime/orchestration-recovery-command'
+import { describeRemoteServerSelection } from './remote-server-selection'
 import { refuseConflictingSessionCallerFlags } from './session-caller-flags'
 
 export { COMMAND_SPECS } from './specs'
@@ -37,6 +38,8 @@ function shouldIgnoreRemoteSelection(commandPath: string[]): boolean {
     // answer (paired servers) is read from this machine's own pairing store and cannot be routed,
     // so routing the other half produced one listing describing two machines at once.
     commandPath.join(' ') === 'host list' ||
+    // Removes ids that `host list` printed from this runtime; an ambient selection must not retarget it.
+    commandPath.join(' ') === 'host rm' ||
     commandPath[0] === 'serve' ||
     (commandPath[0] === 'agent' && commandPath[1] !== 'launch') ||
     commandPath[0] === 'vm' ||
@@ -212,7 +215,8 @@ export async function main(
         parsed.flags.has('environment') ||
         parsed.flags.has('pairing-code') ||
         (typeof hostFlag === 'string' && hostFlag.startsWith('runtime:')) ||
-        Boolean(process.env.QUIRKY_ENVIRONMENT?.trim() || process.env.QUIRKY_PAIRING_CODE?.trim())
+        Boolean(process.env.QUIRKY_ENVIRONMENT?.trim() || process.env.QUIRKY_PAIRING_CODE?.trim()),
+      remoteServer: describeRemoteServerSelection(parsed.flags)
     })
     process.exitCode = exitCodeFor(error)
   }

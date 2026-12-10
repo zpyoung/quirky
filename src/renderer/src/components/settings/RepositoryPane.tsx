@@ -3,6 +3,9 @@ import { useCallback, useRef, useState } from 'react'
 import type { QuirkyHooks, RepoHookSettings } from '../../../../shared/quirky-yaml-hook-types'
 import type { Project, ProjectUpdateArgs } from '../../../../shared/project-types'
 import type { Repo } from '../../../../shared/repo-types'
+import { isRepoHidden } from '../../../../shared/hidden-projects'
+import { setProjectHidden } from '../sidebar/HiddenProjectsSection'
+import { Button } from '@/components/ui/button'
 import { getRepoKindLabel, isFolderRepo } from '../../../../shared/repo-kind'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
 import { Label } from '../ui/label'
@@ -29,6 +32,9 @@ import { translate } from '@/i18n/i18n'
 import { matchesRepositoryIdentitySearch } from './repository-identity-search'
 import { RepositoryWorktreeDefaultsSection } from './RepositoryWorktreeDefaultsSection'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
+import { RepositoryWorkspaceCleanupSection } from './RepositoryWorkspaceCleanupSection'
+import { getRepositoryWorkspaceCleanupSearchEntry } from './repository-workspace-cleanup-search'
+import { isWebClientLocation } from '@/lib/web-client-location'
 import {
   RepositoryFormatterSection,
   getRepositoryFormatterSearchEntry
@@ -41,11 +47,12 @@ export { matchesRepositoryIdentitySearch } from './repository-identity-search'
 
 type RepositoryPaneRepoUpdate = Omit<
   Partial<Repo>,
-  'sourceControlAi' | 'externalWorktreeVisibility' | 'ghAccount'
+  'sourceControlAi' | 'externalWorktreeVisibility' | 'ghAccount' | 'workspaceCleanupPolicy'
 > & {
   sourceControlAi?: Repo['sourceControlAi'] | null
   externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
   ghAccount?: GhAccountBinding | null
+  workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
 }
 
 type RepositoryPaneProps = {
@@ -205,7 +212,7 @@ export function RepositoryPane({
   )
 
   const hooksSection =
-    !isFolder && (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, hooksEntries)) ? (
+    forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, hooksEntries) ? (
       <RepositoryHooksSection
         key="hooks"
         repo={repo}
@@ -249,6 +256,15 @@ export function RepositoryPane({
                 )}
               </p>
             ) : null}
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => void setProjectHidden(repo, !isRepoHidden(repo))}
+            >
+              {isRepoHidden(repo)
+                ? translate('auto.components.sidebar.WorktreeList.showProject', 'Show project')
+                : translate('auto.components.sidebar.WorktreeList.hideProject', 'Hide project')}
+            </Button>
           </div>
           <RepositoryRemoveProjectButton
             repo={repo}
@@ -354,6 +370,17 @@ export function RepositoryPane({
           </>
         ) : null}
       </section>
+    ) : null,
+    !isFolder &&
+    !isWebClientLocation() &&
+    (forceFullPaneForRepoMatch ||
+      matchesSettingsSearch(searchQuery, getRepositoryWorkspaceCleanupSearchEntry(repo))) ? (
+      <RepositoryWorkspaceCleanupSection
+        key={`workspace-cleanup:${selectedHostId}:${repo.id}`}
+        repo={repo}
+        updateRepo={updateSelectedRepo}
+        forceVisible={forceFullPaneForRepoMatch}
+      />
     ) : null,
     hooksSection,
     forceFullPaneForRepoMatch ||

@@ -27,84 +27,102 @@ describe('Dispatch mailbox Delivery', () => {
     }
   })
 
-  it('wakes once, replays after restart, and leaves concurrent guidance for the next ack', async () => {
-    vi.useFakeTimers()
-    const directory = mkdtempSync(join(tmpdir(), 'quirky-dispatch-delivery-'))
-    temporaryDirectories.push(directory)
-    const dbPath = join(directory, 'orchestration.db')
-    const firstDb = new OrchestrationDb(dbPath)
-    const first = createRuntime(firstDb)
-    const run = firstDb.createRun({
-      objective: 'Dispatch mailbox',
-      coordinatorHandle: 'term_dispatch_coordinator',
-      coordinatorPaneKey:
-        '33333333-3333-4333-8333-333333333333:44444444-4444-4444-8444-444444444444'
-    })
-    const task = firstDb.createTask({ spec: 'Wait for guidance', runId: run.id })
-    const dispatch = createRootDispatch(
-      firstDb,
-      task.id,
-      TERMINAL_HANDLE,
-      PANE_KEY,
-      undefined,
-      'pty-mailbox:mailbox-incarnation'
-    )
-    const address = `dispatch:${dispatch.id}`
-    const firstMessage = firstDb.insertMessage({
-      from: run.coordinator_handle!,
-      to: address,
-      subject: 'First follow-up',
-      runId: run.id
-    })
-
-    await driveToLiveIdle(first.runtime)
-    first.runtime.notifyMessageArrived(address, 'status')
-    first.runtime.notifyMessageArrived(address, 'status')
-    await Promise.resolve()
-    expect(pointerCount(first.write)).toBe(1)
-    await vi.advanceTimersByTimeAsync(500)
-    expect(first.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
-
-    const issued = await checkBoundMailbox(first.runtime)
-    expect(issued).toMatchObject({ dispatchId: dispatch.id, count: 1, replayed: false })
-    expect(issued.messages).toEqual([expect.objectContaining({ id: firstMessage.id })])
-    expect(firstDb.getWorkerAttentionFacts(dispatch.id, Date.now()).pendingGuidance).toBe(true)
-    firstDb.insertMessage({
-      from: run.coordinator_handle!,
-      to: address,
-      subject: 'Concurrent follow-up',
-      runId: run.id
-    })
-    firstDb.close()
-
-    const restartedDb = new OrchestrationDb(dbPath)
-    const restarted = createRuntime(restartedDb)
-    await driveToLiveIdle(restarted.runtime)
-    await vi.advanceTimersByTimeAsync(2_500)
-    // The held batch defers the concurrent mail's nudge, and that nudge names the batch to ack.
-    expect(
-      restarted.write.mock.calls.filter(([, payload]) =>
-        String(payload).includes(`--ack ${issued.deliveryId}`)
+  it.each([false, true])(
+    'wakes for new guidance after restart (legacy batch=%s)',
+    async (legacy) => {
+      vi.useFakeTimers()
+      const directory = mkdtempSync(join(tmpdir(), 'quirky-dispatch-delivery-'))
+      temporaryDirectories.push(directory)
+      const dbPath = join(directory, 'orchestration.db')
+      const firstDb = new OrchestrationDb(dbPath)
+      const first = createRuntime(firstDb)
+      const run = firstDb.createRun({
+        objective: 'Dispatch mailbox',
+        coordinatorHandle: 'term_dispatch_coordinator',
+        coordinatorPaneKey:
+          '33333333-3333-4333-8333-333333333333:44444444-4444-4444-8444-444444444444'
+      })
+      const task = firstDb.createTask({ spec: 'Wait for guidance', runId: run.id })
+      const dispatch = createRootDispatch(
+        firstDb,
+        task.id,
+        TERMINAL_HANDLE,
+        PANE_KEY,
+        undefined,
+        'pty-mailbox:mailbox-incarnation'
       )
-    ).toHaveLength(1)
-    expect(pointerCount(restarted.write)).toBe(1)
+      const address = `dispatch:${dispatch.id}`
+      const firstMessage = firstDb.insertMessage({
+        from: run.coordinator_handle!,
+        to: address,
+        subject: 'First follow-up',
+        runId: run.id
+      })
 
-    const replayed = await checkBoundMailbox(restarted.runtime)
-    expect(replayed).toMatchObject({
-      dispatchId: dispatch.id,
-      deliveryId: issued.deliveryId,
-      count: 1,
-      replayed: true
-    })
-    const next = await checkBoundMailbox(restarted.runtime, { ack: replayed.deliveryId! })
-    expect(next.messages).toEqual([expect.objectContaining({ subject: 'Concurrent follow-up' })])
-    expect(restartedDb.getMessageById(firstMessage.id)?.read).toBe(1)
-    expect(restartedDb.getWorkerAttentionFacts(dispatch.id, Date.now()).pendingGuidance).toBe(true)
+      await driveToLiveIdle(first.runtime)
+      first.runtime.notifyMessageArrived(address, 'status')
+      first.runtime.notifyMessageArrived(address, 'status')
+      await Promise.resolve()
+      expect(pointerCount(first.write)).toBe(1)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(first.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
 
-    await checkBoundMailbox(restarted.runtime, { ack: next.deliveryId! })
-    expect(restartedDb.getWorkerAttentionFacts(dispatch.id, Date.now()).pendingGuidance).toBe(false)
-    restartedDb.close()
-  })
+      const old = legacy
+        ? firstDb.getOrCreateMailboxDelivery({
+            runId: run.id,
+            mailboxHandle: address,
+            consumerGeneration: dispatch.consumer_generation
+          })
+        : undefined
+      if (legacy) {
+        expect(old?.messages).toMatchObject([{ id: firstMessage.id }])
+      } else {
+        const issued = await checkBoundMailbox(first.runtime)
+        expect(issued).toMatchObject({
+          dispatchId: dispatch.id,
+          count: 1,
+          deliveryAcknowledged: true,
+          messages: [{ id: firstMessage.id }]
+        })
+      }
+      expect(firstDb.getWorkerAttentionFacts(dispatch.id, Date.now()).pendingGuidance).toBe(legacy)
+      firstDb.insertMessage({
+        from: run.coordinator_handle!,
+        to: address,
+        subject: 'Concurrent follow-up',
+        runId: run.id
+      })
+      firstDb.close()
+
+      const restartedDb = new OrchestrationDb(dbPath)
+      const restarted = createRuntime(restartedDb)
+      await driveToLiveIdle(restarted.runtime)
+      await vi.advanceTimersByTimeAsync(2_500)
+      expect(pointerCount(restarted.write)).toBe(1)
+      if (old) {
+        expect(
+          restarted.write.mock.calls.filter(([, payload]) =>
+            String(payload).includes(`--ack ${old.delivery.id}`)
+          )
+        ).toHaveLength(1)
+        const replayed = await checkBoundMailbox(restarted.runtime)
+        expect(replayed).toMatchObject({
+          dispatchId: dispatch.id,
+          deliveryId: old.delivery.id,
+          replayed: true,
+          deliveryAcknowledged: true,
+          messages: [{ id: firstMessage.id }]
+        })
+      }
+      const next = await checkBoundMailbox(restarted.runtime)
+      expect(next.messages).toEqual([expect.objectContaining({ subject: 'Concurrent follow-up' })])
+      expect(restartedDb.getMessageById(firstMessage.id)?.read).toBe(1)
+      expect(restartedDb.getWorkerAttentionFacts(dispatch.id, Date.now()).pendingGuidance).toBe(
+        false
+      )
+      restartedDb.close()
+    }
+  )
 
   it.each([
     ['pointer write', MAILBOX_POINTER_WRITE_ATTEMPTED],
@@ -159,10 +177,7 @@ describe('Dispatch mailbox Delivery', () => {
       )
       const delivery = await checkBoundMailbox(restarted.runtime)
       expect(delivery.messages).toEqual([expect.objectContaining({ id: message.id })])
-      expect(restartedDb.getWorkerAttentionFacts(dispatch.id, Date.now()).pendingGuidance).toBe(
-        true
-      )
-      await checkBoundMailbox(restarted.runtime, { ack: delivery.deliveryId! })
+      expect(delivery).toMatchObject({ deliveryAcknowledged: true })
       expect(restartedDb.getWorkerAttentionFacts(dispatch.id, Date.now()).pendingGuidance).toBe(
         false
       )

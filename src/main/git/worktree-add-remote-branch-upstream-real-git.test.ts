@@ -90,6 +90,23 @@ it('tracks the remote branch it was created from, and nothing else', async () =>
   expect(await upstreamOf(otherPath, 'feature/new')).toBeNull()
 })
 
+it('explicitly reuses a remote-only branch without changing its tracked remote', async () => {
+  const { root, repo } = await cloneWithRemoteOnlyBranch()
+  const path = join(root, 'custom-label')
+  await addWorktree(repo, path, 'alex/fix', 'upstream/alex/fix', false, false, {
+    trackRemoteBranch: true,
+    remoteTrackingBase: {
+      base: 'upstream/alex/fix',
+      branch: 'alex/fix',
+      ref: 'refs/remotes/upstream/alex/fix'
+    }
+  })
+  expect(await upstreamOf(path, 'alex/fix')).toBe('upstream/alex/fix')
+  expect(await git(path, 'rev-parse', 'HEAD')).toBe(
+    await git(repo, 'rev-parse', 'refs/remotes/upstream/alex/fix')
+  )
+})
+
 it('tracks the remote branch when a prepared checkout finalizes the create', async () => {
   const { root, repo } = await cloneWithRemoteOnlyBranch()
   await startPreparation({

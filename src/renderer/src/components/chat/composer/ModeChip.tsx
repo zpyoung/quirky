@@ -14,7 +14,11 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-chat-permission-mode'
-import { modeChipLabel, pickerModeRows } from '../../../../../shared/native-chat-picker-rules'
+import {
+  modeChipLabel,
+  pickerModeRows,
+  type PickerModeRow
+} from '../../../../../shared/native-chat-picker-rules'
 import type { ComposerSettings } from './composer-types'
 import {
   focusPickerControl,
@@ -32,11 +36,42 @@ const MODE_ICONS = new Map<string, LucideIcon>([
   ['ClipboardList', ClipboardList]
 ])
 
-function ModeIcon({ name }: { name: string }): React.JSX.Element {
+export function ModeIcon({ name }: { name: string }): React.JSX.Element {
   return createElement(MODE_ICONS.get(name) ?? Hand, {
     className: 'size-3.5 shrink-0',
     'aria-hidden': true
   })
+}
+
+export function PermissionModeRows({
+  rows,
+  label,
+  settable,
+  onPick
+}: {
+  rows: readonly PickerModeRow[]
+  label?: string
+  settable: boolean
+  onPick: (value: string) => void
+}) {
+  const checked = rows.find((row) => row.checked)?.value
+  return (
+    <div role="radiogroup" aria-label={label} onKeyDown={moveRadioFocus}>
+      {rows.map((row, index) => (
+        <PickerOptionRow
+          key={row.value}
+          label={row.label}
+          description={row.description}
+          checked={row.checked}
+          tabbable={isTabStop(rows, checked, index)}
+          disabled={!settable}
+          warning={row.warning}
+          icon={<ModeIcon name={row.iconName} />}
+          onSelect={() => onPick(row.value)}
+        />
+      ))}
+    </div>
+  )
 }
 
 /**
@@ -122,28 +157,19 @@ export function ModeChip({
           className="w-52"
           aria-label={translate('components.chat.composer.modePopover', 'Permission mode')}
         >
-          <div data-option="mode" className="p-1.5" onKeyDown={moveRadioFocus}>
+          <div data-option="mode" className="p-1.5">
             <p className="px-2 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">
               {descriptor?.label}
             </p>
-            <div role="radiogroup" aria-label={descriptor?.label}>
-              {rows.map((row, index) => (
-                <PickerOptionRow
-                  key={row.value}
-                  label={row.label}
-                  description={row.description}
-                  checked={row.checked}
-                  tabbable={isTabStop(rows, checked?.value, index)}
-                  disabled={!settable}
-                  warning={row.warning}
-                  icon={<ModeIcon name={row.iconName} />}
-                  onSelect={() => {
-                    onPickMode(row.value)
-                    onOpenChange(false)
-                  }}
-                />
-              ))}
-            </div>
+            <PermissionModeRows
+              rows={rows}
+              label={descriptor?.label}
+              settable={settable}
+              onPick={(value) => {
+                onPickMode(value)
+                onOpenChange(false)
+              }}
+            />
             {descriptor ? <PickerCaption descriptor={descriptor} /> : null}
             {notice ? (
               <p

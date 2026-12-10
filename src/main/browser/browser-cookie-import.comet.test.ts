@@ -64,7 +64,7 @@ describe('detectInstalledBrowsers — Comet', () => {
     })
 
     const { detectInstalledBrowsers } = await import('./browser-cookie-import')
-    const detected = detectInstalledBrowsers()
+    const detected = await detectInstalledBrowsers()
     const comet = detected.find((b) => b.family === 'comet')
     expect(comet).toBeDefined()
     expect(comet?.label).toBe('Comet')
@@ -82,7 +82,7 @@ describe('detectInstalledBrowsers — Comet', () => {
     })
 
     const { detectInstalledBrowsers } = await import('./browser-cookie-import')
-    const detected = detectInstalledBrowsers()
+    const detected = await detectInstalledBrowsers()
     expect(detected.find((b) => b.family === 'comet')).toBeUndefined()
   })
 
@@ -119,7 +119,7 @@ describe('detectInstalledBrowsers — Comet', () => {
     })
 
     const { detectInstalledBrowsers } = await import('./browser-cookie-import')
-    const detected = detectInstalledBrowsers()
+    const detected = await detectInstalledBrowsers()
     const comet = detected.find((b) => b.family === 'comet')
     expect(comet).toBeDefined()
     const directories = comet!.profiles.map((p) => p.directory).sort()
@@ -158,7 +158,7 @@ describe('detectInstalledBrowsers — Comet', () => {
     })
 
     const { detectInstalledBrowsers } = await import('./browser-cookie-import')
-    const detected = detectInstalledBrowsers()
+    const detected = await detectInstalledBrowsers()
     expect(detected.find((b) => b.family === 'comet')).toBeUndefined()
   })
 
@@ -177,7 +177,7 @@ describe('detectInstalledBrowsers — Comet', () => {
     })
 
     const { selectBrowserProfile } = await import('./browser-cookie-import')
-    const selected = selectBrowserProfile(
+    const selected = await selectBrowserProfile(
       {
         family: 'comet',
         label: 'Comet',
@@ -217,7 +217,7 @@ describe('detectInstalledBrowsers — Comet', () => {
     })
 
     const { detectInstalledBrowsers } = await import('./browser-cookie-import')
-    const detected = detectInstalledBrowsers()
+    const detected = await detectInstalledBrowsers()
     expect(detected.find((b) => b.family === 'comet')).toBeUndefined()
   })
 })
@@ -267,7 +267,7 @@ describe('detectInstalledBrowsers — Comet on Windows', () => {
     mockCometInstallAt(cometRoot)
 
     const { detectInstalledBrowsers } = await import('./browser-cookie-import')
-    const comet = detectInstalledBrowsers().find((b) => b.family === 'comet')
+    const comet = (await detectInstalledBrowsers()).find((b) => b.family === 'comet')
 
     expect(comet).toBeDefined()
     expect(slashPath(comet?.cookiesPath ?? '')).toBe(`${cometRoot}/Default/Network/Cookies`)
@@ -278,7 +278,7 @@ describe('detectInstalledBrowsers — Comet on Windows', () => {
 
     const { detectInstalledBrowsers } = await import('./browser-cookie-import')
 
-    expect(detectInstalledBrowsers().find((b) => b.family === 'comet')).toBeUndefined()
+    expect((await detectInstalledBrowsers()).find((b) => b.family === 'comet')).toBeUndefined()
   })
 })
 

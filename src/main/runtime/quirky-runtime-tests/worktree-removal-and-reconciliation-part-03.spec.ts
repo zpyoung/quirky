@@ -144,11 +144,15 @@ describe('QuirkyRuntimeService', () => {
       hostId: 'ssh:host-b'
     })
 
-    await localStarted.promise
-    // Joining the local removal would have resolved; the unserved host's catalog refuses instead.
-    await expect(remote).rejects.toThrow('selector_not_found')
-
-    finishRemovals.resolve()
+    // Joining the local removal would resolve; the unserved host's catalog must refuse instead.
+    try {
+      await Promise.all([
+        localStarted.promise,
+        expect(remote).rejects.toThrow('selector_not_found')
+      ])
+    } finally {
+      finishRemovals.resolve()
+    }
     await expect(local).resolves.toEqual({})
     expect(removeWorktree).toHaveBeenCalledTimes(1)
   })

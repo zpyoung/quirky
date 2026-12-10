@@ -2,28 +2,42 @@ import { useEffect, useEffectEvent, type RefObject } from 'react'
 import { isEditableTarget } from '@/lib/editable-target'
 import { isInNativeChatPaneOf } from './use-native-chat-prompt-card-focus'
 
-/** Keep question shortcuts scoped to its pane, including when a replaced row drops focus. */
+/** A docked question handles keys only while the card itself has focus. */
 export function useNativeChatQuestionKeys(
   cardRef: RefObject<HTMLElement | null>,
-  enabled: boolean,
-  optionCount: number,
-  onPick: (optionIndex: number) => void
+  {
+    enabled,
+    paneNumberKeys,
+    optionCount,
+    step,
+    goTo,
+    onPick,
+    onEnter
+  }: {
+    enabled: boolean
+    paneNumberKeys: boolean
+    optionCount: number
+    step: number
+    goTo: (step: number) => void
+    onPick: (optionIndex: number) => void
+    onEnter: (optionIndex: number) => void
+  }
 ): void {
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
     const target = event.target instanceof Element ? event.target : null
     const card = cardRef.current
     const isNumberKey = /^[1-9]$/.test(event.key)
     if (
+      !card ||
       event.defaultPrevented ||
       isEditableTarget(target) ||
-      target?.closest('[data-native-chat-find-bar], [data-queued-message-editor]') ||
-      !isInNativeChatPaneOf(card, target) ||
-      (!isNumberKey && !card?.contains(target))
+      target?.closest('a, [data-native-chat-find-bar], [data-queued-message-editor]') ||
+      (!card.contains(target) &&
+        !(paneNumberKeys && isNumberKey && isInNativeChatPaneOf(card, target)))
     ) {
       return
     }
-    const rows = Array.from(card?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]') ?? [])
-    const focusedIndex = rows.findIndex((row) => row.contains(target))
+    const focusedRow = target?.closest('button[aria-pressed]')
     if (
       event.repeat ||
       event.isComposing ||
@@ -32,23 +46,26 @@ export function useNativeChatQuestionKeys(
       event.altKey ||
       (event.shiftKey && !isNumberKey)
     ) {
-      // Prevent the button's native Enter click from bypassing the shortcut guard.
-      if (event.key === 'Enter' && focusedIndex !== -1) {
+      if (event.key === 'Enter' && focusedRow) {
         event.preventDefault()
       }
       return
     }
     if (isNumberKey) {
       const optionIndex = Number(event.key) - 1
-      if (optionIndex >= optionCount) {
-        return
+      if (optionIndex < optionCount) {
+        event.preventDefault()
+        onPick(optionIndex)
       }
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault()
-      onPick(optionIndex)
+      goTo(step + (event.key === 'ArrowLeft' ? -1 : 1))
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const rows = Array.from(card.querySelectorAll('button[aria-pressed]'))
       if (rows.length === 0) {
         return
       }
+      const focusedIndex = focusedRow ? rows.indexOf(focusedRow) : -1
       const nextIndex =
         focusedIndex === -1
           ? event.key === 'ArrowDown'
@@ -56,17 +73,26 @@ export function useNativeChatQuestionKeys(
             : rows.length - 1
           : (focusedIndex + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length
       event.preventDefault()
-      rows[nextIndex]?.focus()
-    } else if (event.key === 'Enter' && focusedIndex !== -1) {
+      const row = rows[nextIndex]
+      if (row instanceof HTMLButtonElement) {
+        row.focus()
+      }
+    } else if (event.key === 'Enter' && focusedRow) {
       event.preventDefault()
-      onPick(focusedIndex)
+      onEnter(Array.from(card.querySelectorAll('button[aria-pressed]')).indexOf(focusedRow))
     }
   })
   useEffect(() => {
-    if (!enabled) {
-      return
+    const scope: Document | HTMLElement | null = paneNumberKeys ? document : cardRef.current
+    if (enabled && scope) {
+      const receive = (event: Event): void => {
+        if (event instanceof KeyboardEvent) {
+          onKeyDown(event)
+        }
+      }
+      scope.addEventListener('keydown', receive)
+      return () => scope.removeEventListener('keydown', receive)
     }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [enabled])
+    return undefined
+  }, [cardRef, enabled, paneNumberKeys])
 }

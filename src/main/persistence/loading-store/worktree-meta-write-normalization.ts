@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { normalizeStoredTaskSourceContext } from '../../../shared/task-source-context'
 import { normalizeWorkspaceLinkedItem } from '../../../shared/workspace-linked-item'
@@ -70,4 +71,18 @@ export function mergeWorktreeMetaForWrite(
     delete updated.portBlock
   }
   return updated
+}
+
+let emptyMetadata: Readonly<Record<string, unknown>> | undefined
+
+export function isScanIdentityStamp(meta: WorktreeMeta): boolean {
+  const defaults = (emptyMetadata ??= mergeWorktreeMetaForWrite(undefined, {}))
+  return Object.entries(meta).every(
+    ([key, value]) =>
+      key === 'instanceId' ||
+      key === 'hostId' ||
+      key === 'sortOrder' ||
+      value === undefined ||
+      isDeepStrictEqual(value, defaults[key])
+  )
 }

@@ -62,6 +62,7 @@ export const CLI_COMMAND_NAMES = [
   'open',
   'open-url',
   'orchestration',
+  'pair',
   'pdf',
   'plugins',
   'profile',
@@ -98,6 +99,7 @@ export const CLI_COMMAND_NAMES = [
   'viewport',
   'vm',
   'wait',
+  'workspace',
   'workstream',
   'worktree'
 ] as const

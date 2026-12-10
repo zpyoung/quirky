@@ -34,7 +34,6 @@ function evidenceSource(
     getAdoptedPtyIdleStatus: () => null,
     getPaneAgent: () => 'codex',
     getFirstPartyAgentStatus: () => null,
-    getTabTitle: () => null,
     readScreenLines: () => null,
     readScreenClearingBlockedTail
   }

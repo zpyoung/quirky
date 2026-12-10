@@ -381,12 +381,14 @@ describe('createWorktree base status merge', () => {
 
     await store.getState().createWorktree('repo1', 'feature', 'origin/main')
 
-    expect(toast.warning).toHaveBeenCalledWith('Local main was not refreshed for "feature-wt"', {
-      id: 'local-base-ref-refresh-failed:repo1:main',
-      description: expect.stringContaining(expectedReason),
-      duration: Infinity,
-      dismissible: true
-    })
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Local main was not refreshed for "feature-wt"',
+      expect.objectContaining({
+        id: 'local-base-ref-refresh-failed:repo1:main',
+        description: expect.stringContaining(expectedReason),
+        cancel: expect.objectContaining({ label: 'Stop checking' })
+      })
+    )
     const description = vi.mocked(toast.warning).mock.calls.at(-1)?.[1]?.description
     expect(description).toContain('feature-wt')
     // Create already succeeded — guidance must push manual recovery, not "try again".

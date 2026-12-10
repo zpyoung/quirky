@@ -26,7 +26,7 @@ afterEach(() => {
 })
 
 // One per pnpm script the launcher runs in parallel.
-const BUILD_COUNT = 4
+const BUILD_COUNT = 5
 const SIBLING_COUNT = BUILD_COUNT - 1
 
 function startBuild(mode, options = {}) {

@@ -80,4 +80,14 @@ describe('sweepOrphanedRuntimeSockets', () => {
     expect(RUNTIME_SOCKET_NAME_REGEX.test(socketName)).toBe(true)
     expect(socketName).toBe('o-99-rt.sock')
   })
+
+  it.runIf(process.platform !== 'win32')(
+    'keeps the socket path within the macOS sun_path limit for a long userData path',
+    () => {
+      const userDataPath = `/Users/someone/${'x'.repeat(130)}/userdata`
+      const { endpoint } = createRuntimeTransportMetadata(userDataPath, 12345, 'darwin', 'rt')
+      expect(Buffer.byteLength(endpoint)).toBeLessThanOrEqual(103)
+      expect(endpoint).toMatch(/^\/tmp\/\.quirky-daemon-\d+\/[0-9a-f]{12}\/o-12345-rt\.sock$/)
+    }
+  )
 })

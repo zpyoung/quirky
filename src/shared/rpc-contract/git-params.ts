@@ -272,6 +272,23 @@ export const GitForkSync = WorktreeSelector.extend({
   })
 })
 
+export const GitLocalBaseBranchSync = WorktreeSelector.extend({
+  action: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('sync'),
+      operationId: z.string().uuid(),
+      snapshot: z.object({
+        localBranch: z.string().min(1),
+        localOid: z.string().min(40).max(64),
+        remoteOid: z.string().min(40).max(64),
+        remoteTrackingRef: z.string().min(1)
+      })
+    }),
+    z.object({ kind: z.literal('status'), operationId: z.string().uuid() }),
+    z.object({ kind: z.literal('undo'), operationId: z.string().uuid() })
+  ])
+})
+
 export const GitRebaseFromBase = WorktreeSelector.extend({
   baseRef: z
     .unknown()

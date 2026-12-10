@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as scopedRootsInvalidation from './registered-worktree-roots-scoped-invalidation'
 import * as authorizedRootsCache from './registered-worktree-roots-cache'
+import * as worktreeRemoval from '../git/worktree-removal'
 import {
   removeWorktreeLinkedPathsMock,
   findExistingWorktreeSymlinkPathsMock,
@@ -276,17 +277,25 @@ describe('registerWorktreeHandlers', () => {
     )
     gitExecFileAsyncMock.mockResolvedValue({ stdout: '', stderr: '' })
 
-    await handlers['worktrees:remove'](null, {
-      worktreeId: 'repo-1::/workspace/feature-wt'
-    })
+    const unregister = vi.spyOn(worktreeRemoval, 'removeMissingWorktreeRegistration')
+    try {
+      await handlers['worktrees:remove'](null, {
+        worktreeId: 'repo-1::/workspace/feature-wt'
+      })
+      expect(unregister).toHaveBeenCalledExactlyOnceWith(
+        '/workspace/repo',
+        '/workspace/feature-wt',
+        {}
+      )
+    } finally {
+      unregister.mockRestore()
+    }
 
     expect(killAllProcessesForWorktreeMock).toHaveBeenCalledWith(
       'repo-1::/workspace/feature-wt',
       expect.objectContaining({ requirePhysicalStop: true })
     )
     expect(removeWorktreeMock).toHaveBeenCalled()
-    expect(gitExecFileAsyncMock).toHaveBeenCalledWith(['worktree', 'prune'], {
-      cwd: '/workspace/repo'
-    })
+    expect(gitExecFileAsyncMock).not.toHaveBeenCalledWith(['worktree', 'prune'], expect.anything())
   })
 })

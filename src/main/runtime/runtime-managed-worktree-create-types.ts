@@ -24,6 +24,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   baseBranch?: string
   compareBaseRef?: string
   branchNameOverride?: string
+  branchIntent?: CreateWorktreeArgs['branchIntent']
   linkedIssue?: number | null
   linkedPR?: number | null
   linkedLinearIssue?: string
@@ -47,6 +48,7 @@ export type RuntimeManagedWorktreeCreateArgs = {
   runHooks?: boolean
   activate?: boolean
   setupDecision?: 'run' | 'skip' | 'inherit'
+  approvedSetupHash?: string
   setupOnly?: boolean
   awaitTerminalProvisioning?: boolean
   observeSetupCompletion?: boolean

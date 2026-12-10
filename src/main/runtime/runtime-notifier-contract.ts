@@ -13,6 +13,10 @@ import type {
 import type { IssuesChangedPayload } from '../../shared/rpc-contract/issues-params'
 import type { TerminalRevealIdentity } from '../../shared/terminal-reveal-identity'
 import type { TerminalPaneRevealTarget } from '../../shared/terminal-pane-reveal'
+import type {
+  TerminalLeafMoveResult,
+  TerminalPaneMoveToNewTabRequest
+} from '../../shared/terminal-leaf-move'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { RuntimeNavigationTarget } from '../../shared/runtime-navigation'
 import type { ClientHostedBrowserRowsEvent } from '../../shared/client-hosted-browser-rows'
@@ -21,6 +25,7 @@ import type {
   WorktreeRemoteBranchConflictEvent
 } from '../../shared/worktree/base-ref-drift-types'
 import type { CreateWorktreeResult } from '../../shared/worktree/create-types'
+import type { WorkspaceCleanupRunFinishedEvent } from '../../shared/workspace-cleanup-run'
 import type { WorktreeStartupLaunch } from '../../shared/worktree/launch-types'
 import type {
   RuntimeBrowserDriverState,
@@ -47,6 +52,8 @@ export type RuntimeNotifier = {
   worktreeBaseStatus?(event: WorktreeBaseStatusEvent): void
   worktreeRemoteBranchConflict?(event: WorktreeRemoteBranchConflictEvent): void
   reposChanged(): void
+  browserProfilesChanged?(): void
+  workspaceCleanupRunFinished?(run: WorkspaceCleanupRunFinishedEvent['run']): void
   activateWorktree(
     repoId: string,
     worktreeId: string,
@@ -133,6 +140,10 @@ export type RuntimeNotifier = {
   focusEditorTab?(tabId: string, worktreeId: string): void
   closeSessionTab?(tabId: string, worktreeId: string): void | Promise<void>
   moveSessionTab?(worktreeId: string, move: RuntimeMobileSessionTabMove): void
+  /** The window moves a client's pane to a new tab, since it owns the layout; rejects when it cannot answer. */
+  movePaneToNewTab?(
+    move: Omit<TerminalPaneMoveToNewTabRequest, 'requestId'>
+  ): Promise<TerminalLeafMoveResult>
   /**
    * Acts only on the host's own window: 'host'/'all' move it, 'caller'/'clients' open without moving
    * it, absent keeps the original switch. Paired clients are never navigated (intended; 'all' == 'host').

@@ -53,6 +53,67 @@ export function filterPullRequestPickerOptions(
   )
 }
 
+// Why: PR authors and reviewers can be external contributors who aren't in
+// `listAssignableUsers` (repo collaborators only), so a typed login is allowed as a fallback.
+function customPickerValue(
+  filtered: PickerOption[],
+  { queryTooLarge, trimmedQuery }: ReturnType<typeof getPullRequestPickerQueryState>,
+  allowCustomValue: boolean | undefined
+): string | null {
+  const show =
+    allowCustomValue &&
+    trimmedQuery.length > 0 &&
+    !queryTooLarge &&
+    !filtered.some((o) => o.key.toLowerCase() === trimmedQuery.toLowerCase())
+  return show ? trimmedQuery : null
+}
+
+function pickerFallbackText({
+  customValue,
+  loading,
+  queryTooLarge,
+  error,
+  emptyText
+}: {
+  customValue: string | null
+  loading: boolean
+  queryTooLarge: boolean
+  error: string | null
+  emptyText?: string
+}): string {
+  if (customValue) {
+    return 'Press Enter to use the typed value.'
+  }
+  if (loading) {
+    return 'Loading…'
+  }
+  if (queryTooLarge) {
+    return 'Search text is too large.'
+  }
+  return error ?? emptyText ?? 'No matches'
+}
+
+function CustomValueItem({
+  value,
+  onSelect
+}: {
+  value: string
+  onSelect: () => void
+}): React.JSX.Element {
+  return (
+    <CommandItem
+      value={`__custom__:${value}`}
+      onSelect={onSelect}
+      className="items-center gap-2 px-3 py-1.5 text-xs"
+    >
+      <span className="text-muted-foreground">
+        {translate('auto.components.github.PRFilterPickers.2d1f58eda6', 'Use')}
+      </span>
+      <span className="truncate font-medium">{value}</span>
+    </CommandItem>
+  )
+}
+
 export function SingleSelectList({
   options,
   activeValue,
@@ -71,27 +132,15 @@ export function SingleSelectList({
   searchPlaceholder: string
   emptyText?: string
   renderOption?: (opt: PickerOption) => React.ReactNode
-  // Why: PR authors and reviewers can be external contributors who aren't in
-  // `listAssignableUsers` (repo collaborators only). Allowing a typed login as
-  // a fallback lets the user filter by anyone GitHub recognizes.
   allowCustomValue?: boolean
   onSelect: (value: string | null) => void
 }): React.JSX.Element {
   const [query, setQuery] = useState('')
   const filtered = useMemo(() => filterPullRequestPickerOptions(options, query), [options, query])
-  const { queryTooLarge, trimmedQuery } = getPullRequestPickerQueryState(query)
-  const showCustom =
-    allowCustomValue &&
-    trimmedQuery.length > 0 &&
-    !queryTooLarge &&
-    !filtered.some((o) => o.key.toLowerCase() === trimmedQuery.toLowerCase())
-  const fallback = loading
-    ? 'Loading…'
-    : queryTooLarge
-      ? 'Search text is too large.'
-      : showCustom
-        ? 'Press Enter to use the typed value.'
-        : (error ?? emptyText ?? 'No matches')
+  const queryState = getPullRequestPickerQueryState(query)
+  const { queryTooLarge } = queryState
+  const customValue = customPickerValue(filtered, queryState, allowCustomValue)
+  const fallback = pickerFallbackText({ customValue, loading, queryTooLarge, error, emptyText })
 
   return (
     <Command shouldFilter={false}>
@@ -103,17 +152,8 @@ export function SingleSelectList({
       />
       <CommandList>
         <CommandEmpty>{fallback}</CommandEmpty>
-        {showCustom ? (
-          <CommandItem
-            value={`__custom__:${trimmedQuery}`}
-            onSelect={() => onSelect(trimmedQuery)}
-            className="items-center gap-2 px-3 py-1.5 text-xs"
-          >
-            <span className="text-muted-foreground">
-              {translate('auto.components.github.PRFilterPickers.2d1f58eda6', 'Use')}
-            </span>
-            <span className="truncate font-medium">{trimmedQuery}</span>
-          </CommandItem>
+        {customValue ? (
+          <CustomValueItem value={customValue} onSelect={() => onSelect(customValue)} />
         ) : null}
         {activeValue ? (
           <CommandItem
@@ -155,6 +195,8 @@ export function MultiSelectList({
   error,
   searchPlaceholder,
   emptyText,
+  renderOption,
+  allowCustomValue,
   onChange
 }: {
   options: PickerOption[]
@@ -163,26 +205,27 @@ export function MultiSelectList({
   error: string | null
   searchPlaceholder: string
   emptyText?: string
-  onChange: (next: string[]) => void
+  renderOption?: (opt: PickerOption) => React.ReactNode
+  allowCustomValue?: boolean
+  onChange: (next: string[], selection?: { value: string; selected: boolean }) => void
 }): React.JSX.Element {
   const [query, setQuery] = useState('')
   const filtered = useMemo(() => filterPullRequestPickerOptions(options, query), [options, query])
   const selectedSet = useMemo(() => new Set(selected), [selected])
-  const { queryTooLarge } = getPullRequestPickerQueryState(query)
-  const fallback = loading
-    ? 'Loading…'
-    : queryTooLarge
-      ? 'Search text is too large.'
-      : (error ?? emptyText ?? 'No matches')
+  const queryState = getPullRequestPickerQueryState(query)
+  const { queryTooLarge } = queryState
+  const customValue = customPickerValue(filtered, queryState, allowCustomValue)
+  const fallback = pickerFallbackText({ customValue, loading, queryTooLarge, error, emptyText })
 
-  const toggle = (key: string): void => {
+  const toggle = (value: string): void => {
     const next = new Set(selectedSet)
-    if (next.has(key)) {
-      next.delete(key)
+    const selected = !selectedSet.has(value)
+    if (selected) {
+      next.add(value)
     } else {
-      next.add(key)
+      next.delete(value)
     }
-    onChange([...next])
+    onChange([...next], { value, selected })
   }
 
   return (
@@ -195,6 +238,9 @@ export function MultiSelectList({
       />
       <CommandList>
         <CommandEmpty>{fallback}</CommandEmpty>
+        {customValue ? (
+          <CustomValueItem value={customValue} onSelect={() => toggle(customValue)} />
+        ) : null}
         {selected.length > 0 ? (
           <CommandItem
             value="__clear__"
@@ -220,7 +266,7 @@ export function MultiSelectList({
                   isActive ? 'opacity-70' : 'opacity-0'
                 )}
               />
-              <span className="truncate">{opt.primary}</span>
+              {renderOption ? renderOption(opt) : <span className="truncate">{opt.primary}</span>}
             </CommandItem>
           )
         })}

@@ -163,24 +163,29 @@ describe('MobileNativeChatPermission', () => {
       .join('')
   }
 
-  it('renders a plan as markdown inside the same bounded scroller', async () => {
-    const planText = '# Release plan\n\n- Run the tests'
+  it('keeps the approval action available outside a long plan', async () => {
+    const planText = `# Release plan\n\n${'- Run the tests\n'.repeat(80)}`
+    const onRespond = vi.fn(async () => true)
     await act(async () => {
       renderer = create(
         createElement(MobileNativeChatPermission, {
           permission: {
             title: 'Claude wants to present its plan',
+            displayName: 'Review proposed plan',
             subject: { kind: 'plan', text: planText, filePath: '/repo/PLAN.md' },
             detail: 'raw json that must not be shown',
             options: [{ label: 'Approve plan', send: '1' }]
           },
-          onRespond: vi.fn(async () => true)
+          onRespond
         })
       )
     })
 
     const content = renderer.root.findByProps({ testID: 'native-chat-approval-content' })
     const actions = renderer.root.findByProps({ testID: 'native-chat-approval-actions' })
+    expect(renderer.root.findByProps({ testID: 'native-chat-approval-title' }).props.children).toBe(
+      'Review proposed plan'
+    )
 
     // Same shared region as every other context row, so it inherits the cap.
     expect(content.props.style).toMatchObject({ maxHeight: 240, minHeight: 0, flexShrink: 1 })
@@ -195,7 +200,9 @@ describe('MobileNativeChatPermission', () => {
     expect(planFileShown).toBe(true)
     // A typed plan replaces the generic detail rather than rendering both.
     expect(content.findAllByProps({ children: 'raw json that must not be shown' })).toHaveLength(0)
-    expect(actions.findAllByProps({ children: 'Approve plan' })).toHaveLength(1)
+    const approve = actions.findByType('Pressable')
+    await act(async () => approve.props.onPress())
+    expect(onRespond).toHaveBeenCalledExactlyOnceWith('1')
   })
 
   describe("a subject of a kind this build cannot draw: a newer Quirky's", () => {

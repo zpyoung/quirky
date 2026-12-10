@@ -1,4 +1,8 @@
 import React, { useCallback, useMemo } from 'react'
+import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { translate } from '@/i18n/i18n'
+import { isProjectOrPinnedSectionKey } from '../../../../shared/sidebar-list/group-keys'
 import { useAppStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -35,6 +39,7 @@ import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-inputs-switch'
 import { useWorktreeStatusMutations } from './worktree-list/drag/use-status-mutations'
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
+import { useWorkspaceBoardStatuses } from './use-workspace-board-statuses'
 import { WorkspaceFilterLine } from './workspace-views/WorkspaceFilterLine'
 import { NeedsYouEmptyState, isNeedsYouViewEmpty } from './workspace-views/NeedsYouEmptyState'
 import { ALL_WORKSPACE_VIEW_ID } from '../../../../shared/workspace-view/workspace-view-ui'
@@ -89,7 +94,7 @@ const WorktreeList = React.memo(function WorktreeList({
   // Why the view's own: a saved view brings its grouping and sort, and Needs you takes All's.
   const { groupBy, sortBy } = view
   const showArchivedWorkspaces = !view.activityFilters.hideArchivedWorkspaces
-  const workspaceStatuses = useAppStore((s) => s.workspaceStatuses)
+  const boardStatuses = useWorkspaceBoardStatuses()
   const projectOrderBy = useAppStore((s) => s.projectOrderBy)
   const openModal = useAppStore((s) => s.openModal)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
@@ -103,6 +108,7 @@ const WorktreeList = React.memo(function WorktreeList({
   const clearPendingRevealSidebarRow = useAppStore((s) => s.clearPendingRevealSidebarRow)
   const collapsedGroups = useAppStore((s) => s.collapsedGroups)
   const toggleGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const setCollapsedGroups = useAppStore((s) => s.setCollapsedGroups)
   const projectGroups = useAppStore((s) => s.projectGroups ?? EMPTY_PROJECT_GROUPS)
   const folderWorkspaces = useAppStore((s) => s.folderWorkspaces)
   const settings = useAppStore((s) => s.settings)
@@ -139,7 +145,7 @@ const WorktreeList = React.memo(function WorktreeList({
     projectOrderBy,
     pinnedDisplayPolicy,
     defaultHostId,
-    workspaceStatuses,
+    workspaceStatuses: boardStatuses,
     settings,
     collapsedGroups,
     repos,
@@ -159,13 +165,33 @@ const WorktreeList = React.memo(function WorktreeList({
     [rowModel.occurrencePlan]
   )
   const effectiveCollapsedGroups = rowModel.effectiveCollapsedGroups
+  const projectCollapseKeys = useMemo(
+    () =>
+      rowModel.sectionRows.flatMap((row) =>
+        row.type === 'header' && isProjectOrPinnedSectionKey(row.key)
+          ? [row.collapseKey ?? row.key]
+          : []
+      ),
+    [rowModel.sectionRows]
+  )
+  const allProjectsCollapsed = projectCollapseKeys.every((key) => collapsedGroups.has(key))
+  const toggleAllProjects = useCallback(() => {
+    const current = useAppStore.getState().collapsedGroups
+    setCollapsedGroups(
+      new Set(
+        allProjectsCollapsed
+          ? [...current].filter((key) => !isProjectOrPinnedSectionKey(key))
+          : [...current, ...projectCollapseKeys]
+      )
+    )
+  }, [allProjectsCollapsed, projectCollapseKeys, setCollapsedGroups])
   const selection = useSidebarWorktreeSelection({
     sectionRows: rowModel.sectionRows,
     pinnedDisplayPolicy
   })
   const statusMutations = useWorktreeStatusMutations({
     manualOrderCatalog,
-    workspaceStatuses,
+    workspaceStatuses: boardStatuses,
     sortBy
   })
   const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
@@ -316,6 +342,22 @@ const WorktreeList = React.memo(function WorktreeList({
         onOpenWorktreeVisibility={handleOpenWorktreeVisibility}
       />
       <WorkspaceFilterLine view={view} counts={filterLineCounts} />
+      {projectCollapseKeys.length > 0 ? (
+        <div className="flex justify-end px-2">
+          <Button type="button" size="xs" variant="ghost" onClick={toggleAllProjects}>
+            {allProjectsCollapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
+            {allProjectsCollapsed
+              ? translate(
+                  'auto.components.sidebar.WorktreeList.expandProjects',
+                  'Expand all projects'
+                )
+              : translate(
+                  'auto.components.sidebar.WorktreeList.collapseProjects',
+                  'Collapse all projects'
+                )}
+          </Button>
+        </div>
+      ) : null}
       <VirtualizedWorktreeViewport
         // Why: status headers move during wake (inactive -> active); key only on grouping mode so row identity survives.
         key={`group:${groupBy}:host:${filterState.visibleWorkspaceHostIds?.join(',') ?? 'all'}:lineage`}
@@ -380,7 +422,7 @@ const WorktreeList = React.memo(function WorktreeList({
         onHostDragActiveChange={rowModel.setHostDragActive}
         prCache={prCache}
         hostedReviewCache={hostedReviewCache}
-        workspaceStatuses={workspaceStatuses}
+        workspaceStatuses={boardStatuses}
         projectGrouping={projectGrouping}
         projectGroups={projectGroups}
         visibleProjectGroups={visibleScope.visibleProjectGroupsForRows}

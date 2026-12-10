@@ -2,9 +2,8 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { GitHubSlice } from './slice-types'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { getGitHubRepoLookupIndex } from '../slices/github-repo-lookup-index'
 import { issueCacheKey, prCacheKey } from './cache-identity'
-import { CACHE_TTL, evictStaleEntries } from './cache-policy'
+import { evictStaleEntries } from './cache-policy'
 import { pruneExpiredPRRefreshStates } from './pr-refresh-state'
 import { settingsForGitHubRepoOwner } from './work-item-routing'
 
@@ -39,39 +38,7 @@ export const createRefreshSweepActions = (
 
     // Why: don't prune prRequestGenerations here — deleting a live generation makes its response look stale.
 
-    const state = get()
-    if (!(state.worktreeCardProperties ?? []).includes('issue')) {
-      return
-    }
-
-    const now = Date.now()
-    const repoLookup = getGitHubRepoLookupIndex(state.repos)
-
-    for (const worktrees of Object.values(state.worktreesByRepo)) {
-      for (const wt of worktrees) {
-        const repo = repoLookup.findById(wt.repoId)
-        if (!repo) {
-          continue
-        }
-
-        if (wt.linkedIssue) {
-          const ownerSettings = settingsForGitHubRepoOwner(state.settings, repo)
-          const issueKey = issueCacheKey(
-            repo.path,
-            repo.id,
-            wt.linkedIssue,
-            ownerSettings,
-            repo.connectionId,
-            repo.executionHostId,
-            true
-          )
-          const issueEntry = state.issueCache[issueKey]
-          if (!issueEntry || now - issueEntry.fetchedAt >= CACHE_TTL) {
-            void get().fetchIssue(repo.path, wt.linkedIssue, { repoId: repo.id })
-          }
-        }
-      }
-    }
+    // Each surface that shows a linked issue refreshes it on reveal; no catalog-wide issue reads here.
   },
 
   refreshGitHubForWorktree: (worktreeId) => {

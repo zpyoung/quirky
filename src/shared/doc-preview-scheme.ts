@@ -18,6 +18,18 @@ export const DOC_PREVIEW_EXTERNAL_LINK_CHANNEL = 'docPreview:externalLink'
  * client ever sees it, and main gates every report on the sender being a live, grant-bound preview guest.
  */
 export const DOC_PREVIEW_LINK_CLICK_CHANNEL = 'docPreview:linkClick'
+
+export type DocPreviewLinkModifiers = {
+  metaKey: boolean
+  ctrlKey: boolean
+  shiftKey: boolean
+}
+
+export type DocPreviewExternalLink = {
+  url: string
+  grantId?: string
+  modifiers?: DocPreviewLinkModifiers
+}
 /** The one out-of-band route from the preview's main-side fences to the shell hosting it. */
 export const DOC_PREVIEW_LOAD_FAILURE_CHANNEL = 'docPreview:loadFailure'
 

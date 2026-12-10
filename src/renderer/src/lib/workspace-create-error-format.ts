@@ -17,7 +17,10 @@ export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateError
         'auto.lib.workspace.create.error.format.37cf0bc991',
         'Quirky could not resolve a usable base ref for this workspace.'
       ),
-      help: 'Create an initial commit (for example on main), or select an existing branch in Create From, then try again.'
+      help: translate(
+        'auto.store.slices.worktrees.createMissingBaseHelp',
+        'Create an initial commit (for example on main), or select an existing branch in Create From, then try again.'
+      )
     }
   }
 

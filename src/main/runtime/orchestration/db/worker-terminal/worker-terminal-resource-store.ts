@@ -118,7 +118,7 @@ export function getWorkerTerminalResourceByHandle(
   return this.db
     .prepare(
       `SELECT * FROM worker_terminal_resources
-        WHERE terminal_handle = ? ORDER BY updated_at DESC LIMIT 1`
+        WHERE terminal_handle = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1`
     )
     .get(terminalHandle) as WorkerTerminalResourceRow | undefined
 }
@@ -130,7 +130,7 @@ export function getWorkerTerminalResourceByProcessIncarnation(
   const row = this.db
     .prepare(
       `SELECT * FROM worker_terminal_resources
-        WHERE process_incarnation = ? ORDER BY updated_at DESC LIMIT 1`
+        WHERE process_incarnation = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1`
     )
     .get(processIncarnation)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * over this table returns the row shape its schema and row type define, like every row cast in db/.
@@ -190,12 +190,16 @@ export function transferWorkerTerminalResourceStatement(
   }
   const priorOwners = JSON.parse(resource.prior_owner_dispatch_ids) as string[]
   priorOwners.push(resource.owner_dispatch_id)
+  // Coordinator retention is per Dispatch, but the user's Keep open follows the terminal.
   this.db
     .prepare(
       `UPDATE worker_terminal_resources
-       SET owner_dispatch_id = ?, prior_owner_dispatch_ids = ?, release_state = 'not_requested',
-           retained_reason = NULL, release_requested_at = NULL, release_completed_at = NULL,
-           release_error = NULL, terminal_handle = ?, pane_key = ?, process_incarnation = ?,
+       SET owner_dispatch_id = ?, prior_owner_dispatch_ids = ?,
+           release_state = CASE WHEN retained_reason = 'user_kept' THEN 'retained' ELSE 'not_requested' END,
+           retained_reason = CASE WHEN retained_reason = 'user_kept' THEN retained_reason ELSE NULL END,
+           release_requested_at = NULL, release_completed_at = NULL,
+           release_error = NULL, auto_release_at = NULL, auto_release_dispatch_id = NULL,
+           terminal_handle = ?, pane_key = ?, process_incarnation = ?,
            endpoint_id = COALESCE(?, endpoint_id), endpoint_incarnation = ?,
            host_scope = ?, updated_at = datetime('now')
        WHERE id = ? AND ownership_state = 'owned'`

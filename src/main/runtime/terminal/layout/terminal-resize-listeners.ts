@@ -22,6 +22,7 @@ import { parseWorkerTerminalHostScope } from '../../../../shared/worker-terminal
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../shared/orchestration-task-display'
 import { dispatchReportMailbox } from '../../orchestration/dispatch-report-mailbox'
+import { reportWorkerTurnStop } from '../../orchestration/worker-turn-stop-report'
 import { LOCAL_EXECUTION_HOST_ID, toSshExecutionHostId } from '../../../../shared/execution-host'
 
 export abstract class QuirkyRuntimeWithSubscribeToTerminalResize extends QuirkyRuntimeWithApplyMobileDisplayMode {
@@ -71,6 +72,9 @@ export abstract class QuirkyRuntimeWithSubscribeToTerminalResize extends QuirkyR
       paneKey ?? undefined
     )
     if (!dispatch) {
+      if (paneKey) {
+        this.reportRemoteWorkerExit(handle, paneKey, describeTerminalExitCause(cause))
+      }
       return
     }
     // A process that dies while we are stopping it is that stop succeeding, not a failure:
@@ -145,6 +149,36 @@ export abstract class QuirkyRuntimeWithSubscribeToTerminalResize extends QuirkyR
     }
   }
 
+  /** A paired server's worker has no local Dispatch; any exit it did not report reaches the Run home through the stop relay. */
+  private reportRemoteWorkerExit(handle: string, paneKey: string, exitCause: string): void {
+    const db = this._orchestrationDb
+    const attachment = db?.findActiveRemoteAttachmentForPane(paneKey)
+    const processIncarnation = this.getTerminalProcessIncarnation(handle)
+    if (
+      !db ||
+      !attachment ||
+      !db.isRemoteAttachmentProcessCurrent({
+        dispatchId: attachment.dispatch_id,
+        paneKey,
+        processIncarnation
+      })
+    ) {
+      return
+    }
+    reportWorkerTurnStop(
+      db,
+      { kind: 'remote', attachment },
+      {
+        from: handle,
+        stopKey: `exit:${processIncarnation}`,
+        reason: 'exited',
+        lastOutput: undefined,
+        exitCause
+      },
+      this.workerTurnStopReportDeps
+    )
+  }
+
   async listTerminals(
     worktreeSelector?: string,
     limit = DEFAULT_TERMINAL_LIST_LIMIT,
@@ -209,7 +243,7 @@ export abstract class QuirkyRuntimeWithSubscribeToTerminalResize extends QuirkyR
     return this.runWorktreeTerminalMutation(workspace.id, async () => {
       const resolvedWorkspace = workspace.folderWorkspace
         ? this.folderWorkspaceToResolvedWorktree(workspace.folderWorkspace)
-        : await this.resolveWorktreeSelector(`id:${workspace.id}`)
+        : await this.resolveWorkspaceSelector(`id:${workspace.id}`)
       const inventory = await this.refreshPtyWorktreeRecordsWithControllerInventory(
         [resolvedWorkspace],
         workspace.id,
@@ -219,7 +253,12 @@ export abstract class QuirkyRuntimeWithSubscribeToTerminalResize extends QuirkyR
       if (!inventory) {
         throw new Error('terminal_liveness_unavailable')
       }
-      return this.adoptTerminalOrphansFromInventoryUnderMutation(request, workspace, inventory)
+      return this.adoptTerminalOrphansFromInventoryUnderMutation(
+        request,
+        workspace,
+        inventory,
+        'client'
+      )
     })
   }
 }

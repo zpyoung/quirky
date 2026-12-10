@@ -139,6 +139,37 @@ export class AvatarInboxStore {
     })
   }
 
+  deleteItems(ids: readonly string[]): void {
+    this.database.write((db) => {
+      const idsJson = JSON.stringify(ids)
+      // Keep audit events and citations; their copied answers and batch summaries are not needed.
+      db.prepare(
+        `UPDATE avatar_log SET body_json = json_remove(body_json, '$.answer', '$.preview')
+         WHERE json_extract(body_json, '$.itemId') IN (SELECT value FROM json_each(?))`
+      ).run(idsJson)
+      db.prepare(
+        `UPDATE avatar_log SET body_json = json_remove(body_json, '$.summary')
+         WHERE kind = 'passed' AND EXISTS (
+           SELECT 1 FROM json_each(avatar_log.body_json, '$.itemIds') AS item
+           WHERE item.value IN (SELECT value FROM json_each(?))
+         )`
+      ).run(idsJson)
+      db.prepare(
+        `UPDATE avatar_inbox_items SET item_json = json_set(item_json, '$.summary', NULL)
+         WHERE id NOT IN (SELECT value FROM json_each(?)) AND EXISTS (
+           SELECT 1 FROM avatar_inbox_items AS purged
+           WHERE purged.id IN (SELECT value FROM json_each(?))
+             AND json_extract(purged.item_json, '$.batchId') = json_extract(avatar_inbox_items.item_json, '$.batchId')
+             AND json_extract(purged.item_json, '$.summary') = json_extract(avatar_inbox_items.item_json, '$.summary')
+         )`
+      ).run(idsJson, idsJson)
+      const remove = db.prepare('DELETE FROM avatar_inbox_items WHERE id = ?')
+      for (const id of ids) {
+        remove.run(id)
+      }
+    })
+  }
+
   /** Drops resolved and settled items not updated for 7 days. Returns how many were dropped. */
   prune(): number {
     const cutoff = this.now() - AVATAR_RESOLVED_ITEM_RETENTION_MS

@@ -8,6 +8,7 @@ import {
   type ExecutionHostId
 } from '../../shared/execution-host'
 import type { Repo } from '../../shared/repo-types'
+import { isFolderRepo } from '../../shared/repo-kind'
 import { gitExecFileAsync } from '../git/runner'
 import { getRepoName, inspectGitRepoForRegistrationAsync } from '../git/repo'
 import { invalidateAuthorizedRootsCache } from '../ipc/registered-worktree-roots-cache'
@@ -15,9 +16,13 @@ import { isENOENT } from '../ipc/filesystem-path-containment'
 import { findProjectAtSameRealPath } from '../project-realpath-identity'
 import { detectRepoIconAndUpstream } from '../repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../worktree-root-preparation'
+import { resolveCreatePathAlias } from '../worktree-create-in-flight'
 import type { RuntimeStore } from './runtime-store-contract'
 import { runtimePathsEqual } from './runtime-worktree-path-identity'
 import { runtimeRepoIsRegistrationCandidate } from './runtime-worktree-selection'
+import { reopenProjectAsFolder } from '../reopen-project-as-folder'
+
+import { getDefaultCreateProjectParent } from './default-create-project-parent'
 
 type RuntimeRepositoryRegistrationDependencies = {
   getStore: () => RuntimeStore | null
@@ -46,26 +51,16 @@ export class RuntimeRepositoryRegistrationController {
     // Why: git lists the main checkout at its resolved toplevel; storing a symlink alias or a
     // subdirectory instead hides that checkout as external, so the project shows no workspaces.
     const repoPath = gitInfo?.rootPath ?? path
-    const sameHostRepos = store
-      .getRepos()
-      .filter((repo) => runtimeRepoIsRegistrationCandidate(repo, executionHostId))
+    const sameHostRepos = (): Repo[] =>
+      store.getRepos().filter((repo) => runtimeRepoIsRegistrationCandidate(repo, executionHostId))
     // Why: git's toplevel is already resolved through symlinks, so an alias of a tracked checkout finds it.
-    const existing =
-      sameHostRepos.find(
+    const findAtPath = (): Repo | undefined =>
+      sameHostRepos().find(
         (repo) => runtimePathsEqual(repo.path, path) || runtimePathsEqual(repo.path, repoPath)
-      ) ?? (await findProjectAtSameRealPath(sameHostRepos, repoPath))
+      )
+    const existing = findAtPath() ?? (await findProjectAtSameRealPath(sameHostRepos(), repoPath))
     if (existing) {
-      if (
-        existing.executionHostId == null &&
-        parseExecutionHostId(executionHostId)?.kind === 'runtime'
-      ) {
-        const adopted =
-          store.updateRepo(existing, { executionHostId }) ??
-          ({ ...existing, executionHostId } as Repo)
-        this.invalidate(existing.id)
-        return adopted
-      }
-      return existing
+      return this.reuseExisting(store, existing, executionHostId, kind)
     }
     // Local on purpose, whatever `executionHostId` stamps on the row: this controller already
     // validated and will read `path` in this process. A `runtime:` stamp is how a paired client
@@ -75,6 +70,11 @@ export class RuntimeRepositoryRegistrationController {
       kind,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
+    // A concurrent add of the same folder can finish while the awaits above are pending.
+    const raceWinner = findAtPath()
+    if (raceWinner) {
+      return this.reuseExisting(store, raceWinner, executionHostId, kind)
+    }
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,
@@ -90,6 +90,32 @@ export class RuntimeRepositoryRegistrationController {
     await prepareLocalWorktreeRootForRepo(store, repo)
     this.invalidate(repo.id)
     return store.getRepo(repo.id) ?? repo
+  }
+
+  private async reuseExisting(
+    store: RuntimeStore,
+    existing: Repo,
+    executionHostId: ExecutionHostId | null | undefined,
+    kind: 'git' | 'folder'
+  ): Promise<Repo> {
+    if (kind === 'folder' && !isFolderRepo(existing)) {
+      const reopened = await reopenProjectAsFolder(store, existing)
+      if (isFolderRepo(reopened)) {
+        this.invalidate(reopened.id)
+        return reopened
+      }
+    }
+    if (
+      existing.executionHostId == null &&
+      parseExecutionHostId(executionHostId)?.kind === 'runtime'
+    ) {
+      const adopted =
+        store.updateRepo(existing, { executionHostId }) ??
+        ({ ...existing, executionHostId } as Repo)
+      this.invalidate(existing.id)
+      return adopted
+    }
+    return existing
   }
 
   async create(
@@ -114,13 +140,16 @@ export class RuntimeRepositoryRegistrationController {
       return { error: 'Parent directory must be an absolute path' }
     }
     const targetPath = join(trimmedParentPath, trimmedName)
+    const canonicalPath = await resolveCreatePathAlias(targetPath)
     // Why host-qualified: an SSH project at this path string is another machine's directory.
     const findLocalAtTarget = (): Repo | undefined =>
       store
         .getRepos()
         .find(
           (repo) =>
-            runtimeRepoIsRegistrationCandidate(repo) && runtimePathsEqual(repo.path, targetPath)
+            runtimeRepoIsRegistrationCandidate(repo) &&
+            (runtimePathsEqual(repo.path, targetPath) ||
+              runtimePathsEqual(repo.path, canonicalPath))
         )
     const existing = findLocalAtTarget()
     if (existing) {
@@ -162,14 +191,15 @@ export class RuntimeRepositoryRegistrationController {
     if (raceWinner) {
       return { repo: raceWinner }
     }
+    const repoPath = repoKind === 'git' ? canonicalPath : targetPath
     const detected = await detectRepoIconAndUpstream({
-      repoPath: targetPath,
+      repoPath,
       kind: repoKind,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
     const repo: Repo = {
       id: randomUUID(),
-      path: targetPath,
+      path: repoPath,
       displayName: trimmedName,
       badgeColor: DEFAULT_REPO_BADGE_COLOR,
       ...detected,
@@ -207,6 +237,11 @@ export class RuntimeRepositoryRegistrationController {
         step === 'init' ? 'Failed to initialize git repository' : 'Failed to create initial commit'
       return `${label}: ${message}`
     }
+  }
+
+  /** Read on this host so a paired client suggests this host's Workspace Directory, not its own. */
+  defaultCreateParent(): string {
+    return getDefaultCreateProjectParent(this.requireStore().getSettings())
   }
 
   private requireStore(): RuntimeStore {

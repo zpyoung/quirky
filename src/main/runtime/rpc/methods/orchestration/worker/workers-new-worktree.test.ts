@@ -358,19 +358,23 @@ describe('orchestration new-worktree workers', () => {
     )
   })
 
-  it('reports an absent setup hook as not configured without failing the start', async () => {
-    mockCreatedWorktree({ hookFound: false })
+  it('skips configured setup when worker-start omits the setup choice', async () => {
+    mockCreatedWorktree({ hookFound: true, state: 'skipped' })
 
     const { result } = await startWorker()
+
+    expect(runtime.createManagedWorktree).toHaveBeenCalledWith(
+      expect.objectContaining({ setupDecision: 'skip' })
+    )
 
     expect(result).toMatchObject({
       state: 'ready',
       setup: {
-        requested: 'run',
-        effective: 'run',
+        requested: 'skip',
+        effective: 'skip',
         source: 'orchestration_default',
-        hookFound: false,
-        state: 'not_configured'
+        hookFound: true,
+        state: 'skipped'
       }
     })
   })
@@ -408,7 +412,7 @@ describe('orchestration new-worktree workers', () => {
         })
     )
 
-    const { result, task } = await startWorker()
+    const { result, task } = await startWorker({ setup: 'run' })
     const dispatchId = (result as { dispatchId: string }).dispatchId
 
     expect(result).toMatchObject({ state: 'ready', setup: { state: 'running' } })
@@ -448,7 +452,7 @@ describe('orchestration new-worktree workers', () => {
       ]
     })
 
-    const { result } = await startWorker()
+    const { result } = await startWorker({ setup: 'run' })
 
     expect(result).toMatchObject({
       effects: expect.arrayContaining([
@@ -466,7 +470,7 @@ describe('orchestration new-worktree workers', () => {
   it('records wait-for-setup success before task input is accepted', async () => {
     mockCreatedWorktree({ startupPolicy: 'wait-for-setup', state: 'running' })
 
-    const { result } = await startWorker()
+    const { result } = await startWorker({ setup: 'run' })
     const dispatchId = (result as { dispatchId: string }).dispatchId
 
     expect(result).toMatchObject({
@@ -493,7 +497,7 @@ describe('orchestration new-worktree workers', () => {
     mockCreatedWorktree({ startupPolicy: 'wait-for-setup', state: 'running' })
     const composerSignal = vi.spyOn(runtime, 'waitForFreshWorkerComposer')
 
-    const { result } = await startWorker()
+    const { result } = await startWorker({ setup: 'run' })
 
     expect(composerSignal).not.toHaveBeenCalled()
     expect(runtime.waitForTerminal).toHaveBeenCalledWith(
@@ -516,7 +520,7 @@ describe('orchestration new-worktree workers', () => {
       exitCode: 1
     })
 
-    const { result, task } = await startWorker()
+    const { result, task } = await startWorker({ setup: 'run' })
 
     expect(result).toMatchObject({
       state: 'failed',
@@ -540,7 +544,7 @@ describe('orchestration new-worktree workers', () => {
       exitCode: 1
     })
 
-    const { result } = await startWorker()
+    const { result } = await startWorker({ setup: 'run' })
 
     expect(result).toMatchObject({
       state: 'failed',
@@ -561,7 +565,7 @@ describe('orchestration new-worktree workers', () => {
       exitCode: null
     })
 
-    const { result } = await startWorker()
+    const { result } = await startWorker({ setup: 'run' })
 
     expect(result).toMatchObject({
       state: 'failed',
@@ -684,7 +688,7 @@ describe('orchestration new-worktree workers', () => {
       worktree: { id: 'repo::created', repoId: 'repo' },
       startupTerminal: { spawned: true, handle: 'term_worker' },
       setupReceipt: {
-        requested: 'run',
+        requested: 'skip',
         hookFound: false,
         startupPolicy: 'start-immediately',
         state: 'not_configured'

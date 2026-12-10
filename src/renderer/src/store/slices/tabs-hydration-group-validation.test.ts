@@ -58,7 +58,7 @@ describe('buildHydratedTabState group validation', () => {
     expect(result.unifiedTabsByWorktree.w_gone).toBeUndefined()
   })
 
-  it('validates group references against hydrated tabs', () => {
+  it('falls back to a surviving tab when the saved active tab no longer exists', () => {
     const session: WorkspaceSessionState = {
       ...makeBaseSession(),
       unifiedTabs: {
@@ -92,7 +92,7 @@ describe('buildHydratedTabState group validation', () => {
     const result = buildHydratedTabState(session, new Set(['w1']))
     const group = result.groupsByWorktree.w1[0]
 
-    expect(group.activeTabId).toBeNull()
+    expect(group.activeTabId).toBe('t1')
     expect(group.tabOrder).toEqual(['t1'])
   })
 })

@@ -91,6 +91,8 @@ export type GitHubPRBranchLookupOptions = HostedReviewExecutionOptions & {
   acceptMergedFallbackPR?: boolean
   // Why: compare merged implicit PRs against the worktree HEAD, not main repo HEAD, without a worktree-scoped git call.
   currentHeadOid?: string | null
+  /** Saved URL of the linked PR; its repository is read even when no git remote names it. */
+  linkedPRUrl?: string
 }
 
 export function mapRestPRMergeable(pr: RestPullRequest): PRMergeableState {

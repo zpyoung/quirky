@@ -4,7 +4,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-type-label'
-import type { OrchestratorState } from '../../../../../shared/fork-workstreams/workstream-types'
+import type {
+  OrchestratorState,
+  WorkstreamStalledWorker
+} from '../../../../../shared/fork-workstreams/workstream-types'
+import { WorkerAutoCloseAction } from './WorkerAutoCloseAction'
+import { openWorkstreamSession } from '../workstream-session-navigation'
 
 const DOT_STATE_BY_PHASE: Record<WorkstreamMemberSession['phase'], AgentDotState> = {
   'needs-you': 'waiting',
@@ -37,10 +42,12 @@ function phaseLabel(phase: WorkstreamMemberSession['phase']): string {
 export function TeamCard({
   orchestratorState,
   workers,
+  stalledWorkers,
   onOpenOrchestrator
 }: {
   orchestratorState: OrchestratorState
   workers: readonly WorkstreamMemberSession[]
+  stalledWorkers?: readonly WorkstreamStalledWorker[]
   onOpenOrchestrator: () => void
 }): React.JSX.Element {
   return (
@@ -61,27 +68,64 @@ export function TeamCard({
               {translate('components.fork-workstreams.dashboard.teamOpen', 'Open')}
             </Button>
           </li>
-          {workers.map((worker) => (
-            <li
-              key={worker.sessionId}
-              className="flex items-center gap-2 py-1.5 text-sm"
-              data-testid="team-worker"
-            >
-              <AgentStateDot state={DOT_STATE_BY_PHASE[worker.phase]} />
-              <span className="min-w-0 flex-1 truncate">
-                <span className="font-medium">{worker.label}</span>
-                <span className="text-muted-foreground">
-                  {' '}
-                  · {formatAgentTypeLabel(worker.agent)}
+          {workers.map((worker) => {
+            const stalled =
+              worker.phase === 'working' &&
+              stalledWorkers?.some(
+                (entry) => entry.sessionId === worker.sessionId || entry.paneKey === worker.paneKey
+              )
+            return (
+              <li
+                key={worker.sessionId}
+                className="flex items-center gap-2 py-1.5 text-sm"
+                data-testid="team-worker"
+              >
+                <AgentStateDot state={stalled ? 'waiting' : DOT_STATE_BY_PHASE[worker.phase]} />
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="font-medium">{worker.label}</span>
+                  <span className="text-muted-foreground">
+                    {' '}
+                    · {formatAgentTypeLabel(worker.agent)}
+                  </span>
                 </span>
-              </span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {phaseLabel(worker.phase)}
-              </span>
-            </li>
-          ))}
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {stalled
+                    ? translate('components.fork-workstreams.dashboard.teamStalled', 'Stalled')
+                    : phaseLabel(worker.phase)}
+                </span>
+                <WorkerAutoCloseAction worker={worker} />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => openWorkstreamSession(worker)}
+                >
+                  {translate('components.fork-workstreams.dashboard.teamOpen', 'Open')}
+                </Button>
+              </li>
+            )
+          })}
+          {stalledWorkers
+            ?.filter(
+              (entry) =>
+                !workers.some(
+                  (worker) =>
+                    entry.sessionId === worker.sessionId || entry.paneKey === worker.paneKey
+                )
+            )
+            .map((worker) => (
+              <li key={worker.dispatchId} className="flex items-center gap-2 py-1.5 text-sm">
+                <AgentStateDot state="waiting" />
+                <span className="min-w-0 flex-1 truncate font-mono">
+                  {worker.handle ?? worker.dispatchId}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {translate('components.fork-workstreams.dashboard.teamStalled', 'Stalled')}
+                </span>
+              </li>
+            ))}
         </ul>
-        {workers.length === 0 ? (
+        {workers.length === 0 && !stalledWorkers?.length ? (
           <p className="mt-1 text-sm text-muted-foreground">
             {translate('components.fork-workstreams.dashboard.teamEmpty', 'No workers yet.')}
           </p>

@@ -69,7 +69,12 @@ import { runLinearSaveIssue } from './linear-save-issue'
 const ISSUE_CONTEXT_TIMEOUT_MS = 120_000
 const LINEAR_WRITE_TIMEOUT_MS = 75_000
 
+import { runLinearConnect } from '../linear-connect'
+import { LINEAR_VIEW_HANDLERS } from '../linear-views'
+
 export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
+  'linear connect': runLinearConnect,
+  ...LINEAR_VIEW_HANDLERS,
   'linear save-issue': runLinearSaveIssue,
   'linear list-issues': runLinearListIssues,
   'linear relation add': linearRelationWriteHandler('add'),
@@ -128,10 +133,9 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatLinearTeamLabels)
   },
   'linear project list': async ({ flags, client, json }) => {
-    const limit = clampLinearSearchLimit(getOptionalPositiveIntegerFlag(flags, 'limit'))
     const request: LinearProjectListRequest = {
       query: getOptionalStringFlag(flags, 'query'),
-      limit,
+      limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
       workspaceId: getOptionalStringFlag(flags, 'workspace')
     }
     const response = await client.call<LinearProjectListResult>('linear.agentProjectList', request)

@@ -10,6 +10,9 @@ import {
 } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/NewWorkspaceComposerCard'
 import AgentSettingsDialog from '@/components/agent/AgentSettingsDialog'
+import type { AgentLaunchPick } from '@/components/agent/AgentLaunchPicker'
+import { isTuiAgent } from '../../../shared/tui-agent-config'
+import { parseExecutionHostId } from '../../../shared/execution-host'
 import type { AddRepoDialogHostedController } from '@/components/sidebar/use-add-repo-hosted-controller'
 import { useComposerState } from '@/hooks/useComposerState'
 import {
@@ -45,6 +48,7 @@ type ComposerModalData = {
   taskSourceContext?: TaskSourceContext | null
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialBaseBranch?: string
+  initialParentWorktreeId?: string
   initialWorkspaceStatus?: WorkspaceStatus
   enableIssueAutomation?: boolean
   contextualTourSource?: string
@@ -143,6 +147,7 @@ function QuickTabBody({
     initialProjectGroupId: modalData.initialProjectGroupId,
     initialWorkspaceStatus: modalData.initialWorkspaceStatus,
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
+    initialParentWorktreeId: modalData.initialParentWorktreeId,
     persistDraft: false,
     onCreated: onClose,
     isSubmissionCancelled,
@@ -181,6 +186,32 @@ function QuickTabBody({
     setQuickAgentOverride(resolvedQuickAgentSelection.quickAgentOverride)
   }
   const quickAgent = resolvedQuickAgentSelection.quickAgent
+  const launchHost = parseExecutionHostId(cardProps.selectedRepoExecutionHostId)
+  const launchPairingRevision = useAppStore((state) => {
+    if (launchHost?.kind !== 'runtime') {
+      return undefined
+    }
+    const environment = state.runtimeEnvironments.find(({ id }) => id === launchHost.environmentId)
+    return environment?.pairingRevision ?? environment?.createdAt
+  })
+  const launchScope = JSON.stringify([
+    cardProps.selectedRepoExecutionHostId,
+    cardProps.selectedRepoConnectionId,
+    cardProps.selectedEphemeralVmRecipeId,
+    launchPairingRevision
+  ])
+  const [selection, setSelection] = useState<{ scope: string; pick: AgentLaunchPick }>()
+  if (selection && selection.scope !== launchScope) {
+    setSelection(undefined)
+  }
+  const launchPick = useMemo<AgentLaunchPick>(
+    () =>
+      selection?.scope === launchScope &&
+      (selection.pick.agent === 'chat' || selection.pick.agent === quickAgent)
+        ? selection.pick
+        : { agent: quickAgent },
+    [selection, launchScope, quickAgent]
+  )
   const [quickSelectionCleared, setQuickSelectionCleared] = useState(false)
   const quickSetupOnly = quickAgent === null && quickSelectionCleared
 
@@ -190,13 +221,18 @@ function QuickTabBody({
   }, [])
 
   const handleQuickSetupOnlySelect = useCallback(() => {
+    setSelection(undefined)
     setQuickAgentOverride(null)
     setQuickSelectionCleared(true)
   }, [])
 
   const handleCreate = useCallback(async (): Promise<void> => {
-    await submitQuick(quickAgent, { setupOnly: quickSetupOnly })
-  }, [quickAgent, quickSetupOnly, submitQuick])
+    await submitQuick(launchPick.agent === 'chat' ? (launchPick.engine ?? null) : quickAgent, {
+      setupOnly: quickSetupOnly,
+      ...(launchPick.agent === 'chat' ? { requestedSurface: 'chat' as const } : {}),
+      ...(launchPick.overrides ? { launchOverrides: launchPick.overrides } : {})
+    })
+  }, [launchPick, quickAgent, quickSetupOnly, submitQuick])
   // Why: Add Project layers over the composer as a nested dialog instead of
   // replacing it in the activeModal slot — closing the composer mid-flow (and
   // losing the typed name/prompt) was the old, abrupt behavior. Once opened it
@@ -310,6 +346,17 @@ function QuickTabBody({
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         onQuickAgentChange={handleQuickAgentChange}
+        launchPick={launchPick}
+        onLaunchPickChange={(pick) => {
+          if (pick.agent !== 'custom') {
+            setSelection({ scope: launchScope, pick })
+            if (isTuiAgent(pick.agent) || pick.agent === null) {
+              handleQuickAgentChange(pick.agent)
+            } else {
+              setQuickSelectionCleared(false)
+            }
+          }
+        }}
         quickSetupOnly={quickSetupOnly}
         onQuickSetupOnlySelect={handleQuickSetupOnlySelect}
         {...cardProps}

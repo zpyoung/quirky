@@ -18,7 +18,6 @@ const {
   QuirkyRuntimeService,
   computeWorktreePathMock,
   ensurePathWithinWorkspaceMock,
-  getEffectiveHooks,
   getDefaultTabsLaunch,
   createSetupRunnerScript,
   listWorktrees
@@ -26,6 +25,8 @@ const {
 await import('./quirky-runtime-test-lifecycle.spec')
 const { makeRuntimeStoreWithWorkspaceSession, store } =
   await import('./quirky-runtime-test-fixtures.spec')
+// Load the scenario builder after runtime mock and lifecycle registration.
+const { mockWorktreeSetupHook } = await import('./quirky-runtime-test-scenario-builders.spec')
 
 const DEFAULTS = {
   runCommands: true,
@@ -78,7 +79,7 @@ function chatCreateRuntime(args: {
   })
   computeWorktreePathMock.mockReturnValue(path)
   ensurePathWithinWorkspaceMock.mockReturnValue(path)
-  vi.mocked(getEffectiveHooks).mockReturnValue({ scripts: { setup: 'pnpm install' } })
+  const approvedSetupHash = mockWorktreeSetupHook('pnpm install')
   vi.mocked(getDefaultTabsLaunch).mockReturnValue(args.withDefaults ? DEFAULTS : undefined)
   vi.mocked(createSetupRunnerScript).mockReturnValue({
     runnerScriptPath: '/repo/setup.sh',
@@ -88,7 +89,7 @@ function chatCreateRuntime(args: {
   vi.mocked(listWorktrees).mockResolvedValue([
     { path, head: 'abc', branch: 'chat-create', isBare: false, isMainWorktree: false }
   ])
-  return { runtime, spawn }
+  return { runtime, spawn, approvedSetupHash }
 }
 
 describe('host-created workspaces awaiting their agent chat', () => {
@@ -99,7 +100,11 @@ describe('host-created workspaces awaiting their agent chat', () => {
   ] as const)(
     'provisions only the required terminals (%s, defaults=%s, wait=%s, activate=%s)',
     async (setupScriptLaunchMode, withDefaults, wait, activate) => {
-      const { runtime, spawn } = chatCreateRuntime({ setupScriptLaunchMode, withDefaults, wait })
+      const { runtime, spawn, approvedSetupHash } = chatCreateRuntime({
+        setupScriptLaunchMode,
+        withDefaults,
+        wait
+      })
       const launch = beginCreatedWorkspaceLaunch(runtime, 'claude')
       const result = await runtime.createManagedWorktree({
         repoSelector: 'id:repo-1',
@@ -108,6 +113,7 @@ describe('host-created workspaces awaiting their agent chat', () => {
         promisedAgentChat: true,
         onWorkspaceCreated: launch.onWorkspaceCreated,
         setupDecision: 'run',
+        approvedSetupHash,
         awaitTerminalProvisioning: true,
         observeSetupCompletion: true,
         activate
@@ -152,7 +158,7 @@ describe('host-created workspaces awaiting their agent chat', () => {
 
   // The phone creates through agent.launch; a reported bug left a plain "Terminal 1" beside Setup.
   it('gives a paired-device chat launch Setup and the chat with no plain shell', async () => {
-    const { runtime, spawn } = chatCreateRuntime({
+    const { runtime, spawn, approvedSetupHash } = chatCreateRuntime({
       setupScriptLaunchMode: 'new-tab',
       withDefaults: false,
       wait: false
@@ -167,7 +173,7 @@ describe('host-created workspaces awaiting their agent chat', () => {
       surface: 'chat',
       target: {
         kind: 'create-worktree',
-        create: { repo: 'id:repo-1', name: 'chat-create', setupDecision: 'run' }
+        create: { repo: 'id:repo-1', name: 'chat-create', setupDecision: 'run', approvedSetupHash }
       }
     })
     const result = await method.handler(params, {

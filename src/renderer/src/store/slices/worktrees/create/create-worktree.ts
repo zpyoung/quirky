@@ -1,3 +1,4 @@
+import { createWorktreeOnRuntimeHost } from './host-planned-agent-launch'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/runtime-client-target'
 import { repoHostId } from '../listing/worktree-host-ownership'
 import {
@@ -7,7 +8,6 @@ import {
 import { adoptFromEndpoint } from '../../../adopt-from-endpoint'
 import type { WorktreeSlice } from '../../worktree-helpers'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import type { CreateWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import {
   pickClientWorktreeCreateSettings,
   type ClientWorktreeCreateSettings
@@ -20,11 +20,12 @@ import {
 } from '../../../../../../shared/new-workspace/worktree-create-retry-policy'
 import {
   assertRuntimeEnvironmentCapability,
-  callRuntimeRpc
+  runtimeEnvironmentSupportsCapability
 } from '../../../../runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
 import { runtimeTargetForRepoOwner } from '@/lib/repo-runtime-owner'
 import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/protocol-version'
+import { WORKTREE_BRANCH_INTENT_RUNTIME_CAPABILITY } from '../../../../../../shared/protocol-version'
 import { showLocalBaseRefUpdateSuggestionToast } from '@/components/sidebar/local-base-ref-suggestion-toast'
 import { requestWorktreeBaseFallbackNotice } from '@/components/worktree-base-fallback-notice'
 import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'
@@ -33,7 +34,7 @@ import { adoptRuntimeProvisionedRoot } from './runtime-provisioned-root-adoption
 import { isRuntimeLineageParentMissingError } from '../listing/runtime-worktree-rpc-errors'
 import {
   buildLocalWorktreeCreateArgs,
-  buildRuntimeWorktreeCreateParams,
+  type CreatedWorktreeResult,
   type WorktreeCreateAttempt,
   type WorktreeCreateRequest
 } from './worktree-create-payload'
@@ -49,7 +50,7 @@ import {
 type RuntimeTarget = RuntimeClientTarget
 
 type CreateAttemptOutcome = {
-  result: CreateWorktreeResult
+  result: CreatedWorktreeResult
   /** The host had no such parent, so this attempt was retried unattached. */
   droppedParent: boolean
 }
@@ -63,7 +64,7 @@ async function runCreateAttempt(
   const provisionedRoot = request.options?.provisionedRoot
   const create = async (
     parentWorkspace: WorktreeCreateAttempt['parentWorkspace']
-  ): Promise<CreateWorktreeResult> =>
+  ): Promise<CreatedWorktreeResult> =>
     provisionedRoot
       ? target.kind === 'environment'
         ? await adoptRuntimeProvisionedRoot(
@@ -81,15 +82,11 @@ async function runCreateAttempt(
           await window.api.worktrees.create(
             buildLocalWorktreeCreateArgs(request, { ...attempt, parentWorkspace })
           )
-        : await callRuntimeRpc<CreateWorktreeResult>(
-            target,
-            'worktree.create',
-            {
-              ...buildRuntimeWorktreeCreateParams(request, { ...attempt, parentWorkspace }),
-              // Why: the host's own store defaults would otherwise override the user's choices.
-              ...clientCreateSettings
-            },
-            { timeoutMs: 10 * 60_000 }
+        : await createWorktreeOnRuntimeHost(
+            target.environmentId,
+            request,
+            { ...attempt, parentWorkspace },
+            clientCreateSettings
           )
   try {
     return { result: await create(attempt.parentWorkspace), droppedParent: false }
@@ -222,17 +219,30 @@ export function createCreateWorktree(
       ) {
         throw new Error("The provisioned root's host does not match the workspace host.")
       }
+      const supportsBranchIntent =
+        target.kind === 'local' ||
+        !options?.branchIntent ||
+        (await runtimeEnvironmentSupportsCapability(
+          target.environmentId,
+          WORKTREE_BRANCH_INTENT_RUNTIME_CAPABILITY
+        ))
+      const createRequest =
+        supportsBranchIntent || !options
+          ? request
+          : { ...request, options: { ...options, branchIntent: undefined } }
       for (let attempt = 0; attempt < CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS; attempt += 1) {
         try {
           const outcome = await runCreateAttempt(
-            request,
+            createRequest,
             {
               name: options?.nameWasGenerated
                 ? getGeneratedWorktreeCreateRetryCandidate(name, attempt)
                 : getClientWorktreeCreateCandidate(name, attempt),
               // Why: older runtimes reject exact PR branch overrides on collision, so retry both branch and worktree names.
               branchNameOverride: branchNameOverride
-                ? getClientWorktreeCreateCandidate(branchNameOverride, attempt)
+                ? supportsBranchIntent && options?.branchIntent === 'reuse'
+                  ? branchNameOverride
+                  : getClientWorktreeCreateCandidate(branchNameOverride, attempt)
                 : undefined,
               parentWorkspace: parent.parentWorkspace,
               manualOrder
@@ -249,7 +259,13 @@ export function createCreateWorktree(
             holdCreatedSidebarWorkspace({ worktree: created })
           }
           const { result } = outcome
-          showLocalBaseRefRefreshToast(result.localBaseRefRefresh, result.worktree)
+          if (result.warning) {
+            toast.warning(result.warning)
+          }
+          showLocalBaseRefRefreshToast(result.localBaseRefRefresh, result.worktree, {
+            target,
+            disableCheck: () => get().updateSettings({ refreshLocalBaseRefOnWorktreeCreate: false })
+          })
           if (result.portBlockWarning) {
             toast.warning(
               translate(

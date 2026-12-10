@@ -33,7 +33,7 @@ import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt
 import { AgentLaunchSessionAlreadyExistsError } from '../../../../shared/agent-launch-session-already-exists'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-create-capabilities'
 import { createStructuredAgentSessionId } from '../../../../shared/structured-agent-session-create'
-import { toAgentLaunchPreferences } from '../../../../shared/agent-launch-preferences'
+import { toAgentLaunchPreferencesWithOptionValues } from '../../../../shared/fork-automation-launch-settings/agent-launch-preferences-with-option-values'
 import { paneIdentity } from '../../runtime-terminal-pane-identity'
 import {
   trackTerminalSpawnDispatch,
@@ -144,7 +144,9 @@ export function agentLaunchSurfaceFactory(
       viewMode,
       accountEnv
     }) => {
-      const launchPreferences = toAgentLaunchPreferences(options)
+      const launchPreferences = toAgentLaunchPreferencesWithOptionValues(options, {
+        includeOptionValues: options?.permissionMode !== undefined
+      })
       let promptRodeLaunchCommand = false
       const hasEarlyTab = earlyTab !== null
       if (earlyTab?.closedByUser()) {

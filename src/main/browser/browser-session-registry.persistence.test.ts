@@ -4,7 +4,8 @@ import {
   createFsState,
   installModuleMocks,
   META_PATH,
-  seedMeta
+  seedMeta,
+  seedSitePermissions
 } from './__mocks__/browser-session-registry-persistence-fixture'
 
 describe('BrowserSessionRegistry persistence', () => {
@@ -13,7 +14,7 @@ describe('BrowserSessionRegistry persistence', () => {
     vi.restoreAllMocks()
   })
 
-  it('migrates and consumes legacy pendingCookieDbPath into default partition replay', async () => {
+  it('expires a legacy pendingCookieDbPath without copying it over the live jar', async () => {
     const fsState = createFsState()
     seedMeta(fsState, {
       defaultSource: null,
@@ -31,10 +32,10 @@ describe('BrowserSessionRegistry persistence', () => {
     const written = JSON.parse(fsState.files.get(META_PATH) ?? '{}')
     expect(written.pendingCookieDbPath).toBeNull()
     expect(written.pendingCookieImports).toEqual({})
-    expect(fsState.present.has('/user-data/Partitions/quirky-browser/Cookies')).toBe(true)
+    expect(fsState.present.has('/user-data/Partitions/quirky-browser/Cookies')).toBe(false)
   })
 
-  it('replays pending cookies into an existing Network database', async () => {
+  it('keeps the existing Network database when expiring an unmarked legacy image', async () => {
     const stagedPath = '/staged/network-import'
     const networkPath = '/user-data/Partitions/quirky-browser/Network/Cookies'
     const legacyPath = '/user-data/Partitions/quirky-browser/Cookies'
@@ -55,7 +56,7 @@ describe('BrowserSessionRegistry persistence', () => {
 
     browserSessionRegistry.applyPendingCookieImport()
 
-    expect(fsState.files.get(networkPath)).toBe('imported cookies')
+    expect(fsState.files.get(networkPath)).toBe('old cookies')
     expect(fsState.present.has(legacyPath)).toBe(false)
   })
 
@@ -88,45 +89,19 @@ describe('BrowserSessionRegistry persistence', () => {
       installModuleMocks(fsState)
     const { browserSessionRegistry } = await import('./browser-session-registry')
 
-    await browserSessionRegistry.createProfile('isolated', 'Default identity')
-
-    const profileSession = sessionFromPartitionMock.mock.results.at(-1)?.value
+    const profile = await browserSessionRegistry.createProfile('isolated', 'Default identity')
+    if (!profile) {
+      throw new Error('Expected an isolated browser profile')
+    }
+    const sessionCall = sessionFromPartitionMock.mock.calls.findIndex(
+      ([partition]) => partition === profile.partition
+    )
+    const profileSession = sessionFromPartitionMock.mock.results[sessionCall]?.value
     expect(profileSession.setUserAgent).toHaveBeenCalledWith(CLEAN_USER_AGENT)
     expect(installBrowserSessionUserAgentPolicyMock).toHaveBeenCalledWith(
       profileSession,
       expect.any(Function)
     )
-  })
-
-  it('merges partition-keyed pending entries without clobbering unrelated entries', async () => {
-    const fsState = createFsState()
-    seedMeta(fsState, {
-      defaultSource: null,
-      userAgent: null,
-      userAgentByPartition: {},
-      pendingCookieDbPath: null,
-      pendingCookieImports: {},
-      profiles: []
-    })
-
-    installModuleMocks(fsState)
-    const { browserSessionRegistry } = await import('./browser-session-registry')
-
-    browserSessionRegistry.setPendingCookieImport('persist:quirky-browser', '/staged/default')
-    browserSessionRegistry.setPendingCookieImport(
-      'persist:quirky-browser-session-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      '/staged/imported'
-    )
-
-    const written = JSON.parse(fsState.files.get(META_PATH) ?? '{}')
-    expect(written.pendingCookieDbPath).toBeNull()
-    expect(written.pendingCookieImports).toEqual({
-      'persist:quirky-browser': { format: 'scoped-v1', path: '/staged/default' },
-      'persist:quirky-browser-session-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa': {
-        format: 'scoped-v1',
-        path: '/staged/imported'
-      }
-    })
   })
 
   it('clears only the requested partition and unlinks its staged database files', async () => {
@@ -225,6 +200,8 @@ describe('BrowserSessionRegistry persistence', () => {
       profiles: []
     })
 
+    seedSitePermissions(fsState, { default: { 'https://example.com': { camera: 'allow' } } })
+
     const {
       sessionFromPartitionMock,
       browserManagerHandleGuestWillDownloadMock,
@@ -245,105 +222,94 @@ describe('BrowserSessionRegistry persistence', () => {
     const checkHandler = defaultSession.setPermissionCheckHandler.mock.calls[0][0]
     const guestWc = { id: 401, getURL: vi.fn(() => 'https://example.com/account') }
     const permissionCallback = vi.fn()
+    const decisions = new Map<string, boolean>()
+    const request = (
+      permission: string,
+      details: Partial<Electron.PermissionRequest & Electron.MediaAccessPermissionRequest> = {}
+    ): void =>
+      requestHandler(
+        guestWc,
+        permission,
+        (allowed: boolean) => decisions.set(permission, allowed),
+        details
+      )
 
-    requestHandler(guestWc, 'fullscreen', permissionCallback)
-    requestHandler(guestWc, 'clipboard-read', permissionCallback)
-    requestHandler(guestWc, 'clipboard-sanitized-write', permissionCallback)
-    requestHandler(guestWc, 'notifications', permissionCallback)
-    requestHandler(guestWc, 'persistent-storage', permissionCallback)
-    requestHandler(guestWc, 'geolocation', permissionCallback)
-    requestHandler(guestWc, 'media', permissionCallback, { mediaTypes: ['video'] })
+    // The user allowed this site's camera before; nothing else was answered, and the tab has no
+    // window to ask in.
+    request('fullscreen')
+    request('clipboard-read')
+    request('clipboard-sanitized-write')
+    request('notifications')
+    request('persistent-storage')
+    request('geolocation')
+    request('media', { mediaTypes: ['video'] })
 
-    await vi.waitFor(() =>
-      expect(permissionCallback.mock.calls).toEqual([
-        [true],
-        [true],
-        [true],
-        [true],
-        [true],
-        [false],
-        [true]
-      ])
-    )
-    expect(browserManagerNotifyPermissionDeniedMock).toHaveBeenCalledWith({
-      guestWebContentsId: 401,
-      permission: 'geolocation',
-      rawUrl: 'https://example.com/account'
+    await vi.waitFor(() => expect(decisions.size).toBe(7))
+    expect(Object.fromEntries(decisions)).toEqual({
+      fullscreen: true,
+      'clipboard-read': false,
+      'clipboard-sanitized-write': true,
+      notifications: false,
+      'persistent-storage': true,
+      geolocation: false,
+      media: true
     })
+    // Unanswered questions are not Quirky's refusal, so no notice.
+    expect(browserManagerNotifyPermissionDeniedMock).not.toHaveBeenCalled()
 
-    // A subframe denial must name the requester, not its top-level embedder.
-    browserManagerNotifyPermissionDeniedMock.mockClear()
-    requestHandler(guestWc, 'geolocation', permissionCallback, {
+    // What the user cannot decide keeps the denial notice, naming the frame that asked.
+    requestHandler(guestWc, 'mediaKeySystem', permissionCallback, {
       requestingUrl: 'https://widget.example.net/embed',
       isMainFrame: false
     })
-    await vi.waitFor(() =>
-      expect(browserManagerNotifyPermissionDeniedMock).toHaveBeenCalledWith({
-        guestWebContentsId: 401,
-        permission: 'geolocation',
-        rawUrl: 'https://widget.example.net/embed'
-      })
-    )
+    expect(browserManagerNotifyPermissionDeniedMock).toHaveBeenCalledWith({
+      guestWebContentsId: 401,
+      permission: 'mediaKeySystem',
+      rawUrl: 'https://widget.example.net/embed'
+    })
 
     // Missing or empty frame URLs fall back to the visible top-level page.
     browserManagerNotifyPermissionDeniedMock.mockClear()
-    requestHandler(guestWc, 'geolocation', permissionCallback, { isMainFrame: true })
-    await vi.waitFor(() =>
-      expect(browserManagerNotifyPermissionDeniedMock).toHaveBeenCalledWith({
-        guestWebContentsId: 401,
-        permission: 'geolocation',
-        rawUrl: 'https://example.com/account'
-      })
-    )
-
-    browserManagerNotifyPermissionDeniedMock.mockClear()
-    requestHandler(guestWc, 'geolocation', permissionCallback, {
+    requestHandler(guestWc, 'mediaKeySystem', permissionCallback, { isMainFrame: true })
+    requestHandler(guestWc, 'mediaKeySystem', permissionCallback, {
       requestingUrl: '',
       isMainFrame: false
     })
-    await vi.waitFor(() =>
-      expect(browserManagerNotifyPermissionDeniedMock).toHaveBeenCalledWith({
-        guestWebContentsId: 401,
-        permission: 'geolocation',
-        rawUrl: 'https://example.com/account'
-      })
-    )
+    expect(
+      browserManagerNotifyPermissionDeniedMock.mock.calls.map(([args]) => args.rawUrl)
+    ).toEqual(['https://example.com/account', 'https://example.com/account'])
 
     // Opaque frame URLs have no site Quirky can name accurately.
     browserManagerNotifyPermissionDeniedMock.mockClear()
-    requestHandler(guestWc, 'geolocation', permissionCallback, {
+    requestHandler(guestWc, 'mediaKeySystem', permissionCallback, {
       requestingUrl: 'about:blank',
       isMainFrame: false
     })
-    await vi.waitFor(() =>
-      expect(browserManagerNotifyPermissionDeniedMock).toHaveBeenCalledWith({
-        guestWebContentsId: 401,
-        permission: 'geolocation',
-        rawUrl: ''
-      })
-    )
-    expect(
-      browserManagerNotifyPermissionDeniedMock.mock.calls.map(([args]) => args.permission)
-    ).toEqual(['geolocation'])
+    expect(browserManagerNotifyPermissionDeniedMock).toHaveBeenCalledWith({
+      guestWebContentsId: 401,
+      permission: 'mediaKeySystem',
+      rawUrl: ''
+    })
     expect(checkHandler(null, 'fullscreen', '')).toBe(true)
-    expect(checkHandler(null, 'clipboard-read', '')).toBe(true)
+    expect(checkHandler(null, 'clipboard-read', 'https://example.com')).toBe(false)
     expect(checkHandler(null, 'clipboard-sanitized-write', '')).toBe(true)
-    expect(checkHandler(null, 'notifications', '')).toBe(true)
+    expect(checkHandler(null, 'notifications', 'https://example.com')).toBe(false)
     expect(checkHandler(null, 'persistent-storage', '')).toBe(true)
-    expect(checkHandler(null, 'geolocation', '')).toBe(false)
-    expect(checkHandler(null, 'media', '', { mediaType: 'video' })).toBe(true)
+    expect(checkHandler(null, 'geolocation', 'https://example.com')).toBe(false)
+    expect(checkHandler(guestWc, 'media', '', { mediaType: 'video' })).toBe(true)
+    expect(checkHandler(guestWc, 'media', '', { mediaType: 'audio' })).toBe(false)
 
     // Why: this session allows unpartitioned third-party cookies, so a cross-site frame already has
     // the access requestStorageAccess() would grant. Denying it protected nothing and only broke
     // sites taking the API's failure path. Red before the grant landed.
-    requestHandler(guestWc, 'storage-access', permissionCallback)
+    requestHandler(guestWc, 'storage-access', permissionCallback, {})
     expect(permissionCallback).toHaveBeenLastCalledWith(true)
     expect(checkHandler(null, 'storage-access', '')).toBe(true)
 
     // Why: requestStorageAccessFor() is a different platform decision — Chromium consults Related
     // Website Sets and has no third-party-cookie auto-grant, and Quirky has no such data source. This
     // pins the deliberate denial so a future blanket widening of the allow-set fails loudly.
-    requestHandler(guestWc, 'top-level-storage-access', permissionCallback)
+    requestHandler(guestWc, 'top-level-storage-access', permissionCallback, {})
     expect(permissionCallback).toHaveBeenLastCalledWith(false)
     expect(checkHandler(null, 'top-level-storage-access', '')).toBe(false)
 
@@ -351,7 +317,7 @@ describe('BrowserSessionRegistry persistence', () => {
     // storage-access must no longer raise one, while the deliberate top-level denial still does.
     expect(
       browserManagerNotifyPermissionDeniedMock.mock.calls.map(([args]) => args.permission)
-    ).toEqual(['geolocation', 'top-level-storage-access'])
+    ).toEqual(['mediaKeySystem', 'top-level-storage-access'])
     expect(defaultSession.setDisplayMediaRequestHandler).toHaveBeenCalled()
     const displayMediaHandler = defaultSession.setDisplayMediaRequestHandler.mock.calls[0][0]
     const displayMediaCallback = vi.fn()
@@ -477,6 +443,8 @@ describe('BrowserSessionRegistry persistence', () => {
       profiles: []
     })
 
+    // The user allowed the site, so only the operating system refuses.
+    seedSitePermissions(fsState, { default: { 'https://example.com': { camera: 'allow' } } })
     const {
       sessionFromPartitionMock,
       browserManagerNotifyPermissionDeniedMock,
@@ -505,7 +473,7 @@ describe('BrowserSessionRegistry persistence', () => {
     })
   })
 
-  it('keeps failed partition replay pending and removes unrelated missing entries', async () => {
+  it('expires an old unmarked stage and removes unrelated missing entries', async () => {
     const importedPartition = 'persist:quirky-browser-session-22222222-2222-4222-8222-222222222222'
     const fsState = createFsState()
     seedMeta(fsState, {
@@ -535,7 +503,7 @@ describe('BrowserSessionRegistry persistence', () => {
     browserSessionRegistry.applyPendingCookieImport()
 
     const written = JSON.parse(fsState.files.get(META_PATH) ?? '{}')
-    expect(written.pendingCookieImports).toEqual({ [importedPartition]: '/staged/imported' })
+    expect(written.pendingCookieImports).toEqual({})
     expect(written.pendingCookieDbPath).toBeNull()
   })
 

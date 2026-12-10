@@ -73,7 +73,7 @@ export function PreservedBranchBatchReviewDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent surface="security" className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-sm">
             {translate(
@@ -86,6 +86,12 @@ export function PreservedBranchBatchReviewDialog({
               'auto.components.sidebar.PreservedBranchBatchReviewDialog.f21976c9a8',
               'Select the local branches you want to force delete. Unselected branches stay in their repositories.'
             )}
+            <span className="mt-1 block">
+              {translate(
+                'auto.components.sidebar.PreservedBranchBatchReviewDialog.keptReason',
+                'Git kept these because they may contain unmerged commits.'
+              )}
+            </span>
           </DialogDescription>
         </DialogHeader>
 

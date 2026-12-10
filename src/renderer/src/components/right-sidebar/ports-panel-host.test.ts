@@ -8,7 +8,7 @@ import {
   getPortsPanelOwnerKey,
   portsPanelForwardTargetId,
   portsPanelHostForOwnerKey,
-  portsPanelReachesSshHost,
+  portsPanelReachesRemoteHost,
   type PortsPanelHost
 } from './ports-panel-host'
 
@@ -152,12 +152,6 @@ describe('Ports panel host', () => {
 })
 
 describe('Ports tab visibility', () => {
-  const managed = {
-    id: 'env-managed',
-    quirkydDeployment: { sshTargetId: 'box', sshTargetGeneration: 1 }
-  } as const
-  const environments = [{ id: 'env-paired' }, managed]
-
   it.each<[string, PortsPanelHost, boolean]>([
     ['a direct SSH workspace', { kind: 'direct-ssh', connectionId: 'box' }, true],
     ['an SSH target behind a paired server', serverSsh('env-paired', 't'), true],
@@ -169,12 +163,12 @@ describe('Ports tab visibility', () => {
     [
       'a workspace on a paired server that is not an SSH host',
       { kind: 'endpoint', target: { kind: 'environment', environmentId: 'env-paired' } },
-      false
+      true
     ],
     ['a local workspace', { kind: 'endpoint', target: { kind: 'local' } }, false],
     ['an unknown owner', { kind: 'unknown' }, false]
   ])('%s', (_name, host, visible) => {
-    expect(portsPanelReachesSshHost(host, environments)).toBe(visible)
+    expect(portsPanelReachesRemoteHost(host)).toBe(visible)
   })
 
   it('follows the workspace owner, not the repo connection', () => {
@@ -185,7 +179,7 @@ describe('Ports tab visibility', () => {
       runtimeEnvironmentCatalogHydrated: true
     }
     const host = portsPanelHostForOwnerKey(getPortsPanelOwnerKey(state, WORKTREE_ID))
-    expect(portsPanelReachesSshHost(host, environments)).toBe(true)
+    expect(portsPanelReachesRemoteHost(host)).toBe(true)
   })
 })
 

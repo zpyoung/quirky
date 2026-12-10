@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import type { z } from 'zod'
 import { BOTS_CAPABILITY } from '../../../../shared/bots/bot-capability'
+import type { BotGmailBindingInput } from '../../../../shared/bots/bot-gmail-config'
+import type { BotSlackBindingInput } from '../../../../shared/bots/bot-slack-config'
 import type {
   BotsCreateParams,
   BotsGetResult,
@@ -111,10 +113,14 @@ function retain(): () => void {
   }
 }
 
+export function useBotsAvailable(): boolean {
+  useEffect(retain, [])
+  return useBotsStore((s) => s.available)
+}
+
 /** Bots on this machine's host, polled while any caller is mounted. */
 export function useBots(): BotsDesktopData {
-  useEffect(() => retain(), [])
-  const available = useBotsStore((s) => s.available)
+  const available = useBotsAvailable()
   const list = useBotsStore((s) => s.list)
   const selectedBotId = useBotsStore((s) => s.selectedBotId)
   const detail = useBotsStore((s) => s.detail)
@@ -176,8 +182,56 @@ export function resumeBotItem(itemId: string): Promise<unknown> {
   return mutate('bots.itemResume', { itemId })
 }
 
+export function reviewBotMemory(
+  botId: string,
+  proposalId: string,
+  accept: boolean
+): Promise<unknown> {
+  return mutate('bots.memoryReview', { botId, proposalId, accept })
+}
+
 export function undoBotMemory(botId: string, rowId: string): Promise<unknown> {
   return mutate('bots.memoryUndo', { botId, rowId })
+}
+
+export function connectBotSlack(): Promise<unknown> {
+  return mutate('bots.slackConnect', {})
+}
+
+export function configureBotSlack(
+  botId: string,
+  expectedBindingId: string | null,
+  binding: BotSlackBindingInput | null
+): Promise<unknown> {
+  return mutate('bots.slackConfigure', { botId, expectedBindingId, binding })
+}
+
+export function disconnectBotSlack(workspaceId: string): Promise<unknown> {
+  return mutate('bots.slackDisconnect', { workspaceId })
+}
+
+export function connectBotGmail(): Promise<unknown> {
+  return mutate('bots.gmailConnect', {})
+}
+
+export function configureBotGmail(
+  botId: string,
+  expectedBindingId: string | null,
+  binding: BotGmailBindingInput | null
+): Promise<unknown> {
+  return mutate('bots.gmailConfigure', { botId, expectedBindingId, binding })
+}
+
+export function disconnectBotGmail(accountEmail: string): Promise<unknown> {
+  return mutate('bots.gmailDisconnect', { accountEmail })
+}
+
+export function grantBotGmailRecipient(botId: string, recipient: string): Promise<unknown> {
+  return mutate('bots.gmailGrant', { botId, recipient })
+}
+
+export function revokeBotGmailRecipient(ruleId: string): Promise<unknown> {
+  return mutate('avatar.ruleRemove', { ruleId })
 }
 
 export function tidyBotNow(botId: string): Promise<{ ok: boolean; result?: string }> {

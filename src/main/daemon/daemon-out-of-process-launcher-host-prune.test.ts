@@ -4,6 +4,7 @@ import os from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../shared/app-environment'
+import type * as DaemonEndpointAdoption from './daemon-endpoint-adoption'
 import { daemonHostStagingName } from './daemon-host-reclaim'
 import { buildInstallFixture } from './daemon-host-relocation.test-fixture'
 import {
@@ -28,8 +29,8 @@ vi.mock('./client', () => ({
     disconnect(): void {}
   }
 }))
-vi.mock('./daemon-endpoint-adoption', () => ({
-  DaemonEndpointOwnershipError: class extends Error {},
+vi.mock('./daemon-endpoint-adoption', async (importOriginal) => ({
+  ...(await importOriginal<typeof DaemonEndpointAdoption>()),
   holdDaemonAdoptionLease: harness.holdDaemonAdoptionLease,
   reconcileDaemonPidOwnership: vi.fn()
 }))

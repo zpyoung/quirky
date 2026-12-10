@@ -19,13 +19,15 @@ import { reconcileStartupManagedAgentHooks } from '../agent-hooks/managed-agent-
 import { shouldInstallManagedHooks } from './configure-process'
 import { mainProcessState as state } from './main-process-state'
 import { initializeMainProcessObservers } from './main-process-observers'
-import { installFirstWorkRenameHookSubscription } from './branch-rename-hook'
+import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work-rename-hook-subscription'
+import { firstWorkRenameDeps } from '../agent-hooks/first-work-rename-runtime'
 import { initializeMainProcessAccountServices } from './main-process-account-services'
 import {
   initializeMainProcessRuntime,
   configureRuntimeServices
 } from './main-process-runtime-service'
 import { initializeMainProcessAutomations } from './main-process-automations'
+import { startWorkspaceCleanupRunner } from '../workspace-cleanup-runner-startup'
 import { initializeMainProcessPlugins } from './main-process-plugins'
 import { collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash } from '../worktree-trash'
 import { loadWorktreeRemovalRecordsForStore } from './worktree-removal-records-load'
@@ -51,8 +53,11 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   initializeMainProcessAccountServices()
   const runtime = initializeMainProcessRuntime()
   initializeMainProcessAutomations()
+  if (state.store) {
+    state.workspaceCleanupRunner = startWorkspaceCleanupRunner(runtime, state.store)
+  }
   configureRuntimeServices(runtime)
-  installFirstWorkRenameHookSubscription()
+  installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   await initializeMainProcessPlugins(runtime)
   state.agentBrowserBridge = new AgentBrowserBridge(browserManager, {
     onTabsChanged: (worktreeId) => runtime.notifyMobileSessionTabsChanged(worktreeId)
@@ -84,11 +89,11 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   // finished by the same delete. Why deferred: both touch disk on the same libuv threadpool the
   // window's first paint and worktree-catalog hydration read on, and startup consumes neither.
   runAfterFirstWindowShown(() => {
-    void sweepStaleWorktreeTrash(
-      collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings())
-    ).catch((error) => {
-      console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
-    })
+    void collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings())
+      .then((roots) => sweepStaleWorktreeTrash(roots))
+      .catch((error) => {
+        console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
+      })
     runtime.finishInterruptedWorktreeRemovals()
   }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
   // Why deferred: nothing on the startup path needs it, and it only rewrites plugin files that changed.

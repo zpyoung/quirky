@@ -140,9 +140,8 @@ export function resumeTerminalVisibility({
       for (const pane of manager.getPanes()) {
         presentPaneViewport(pane)
       }
-      // Why: one settled rebuild repairs recreated rendering without paying a
-      // duplicate global atlas rebuild before the pane is attached and measured.
-      manager.scheduleRevealRepaint()
+      // Settled present covers attach/measure races; the shared atlas is still valid (renderers rebuild their model on page-layout changes), so re-rasterizing every glyph is waste.
+      manager.scheduleRevealPresent()
     }
   })
 }

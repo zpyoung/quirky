@@ -9,12 +9,16 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import { toast } from 'sonner'
+import type { ExecutionHostId } from '../../../../shared/execution-host'
 
 type AutoRenameFailedDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Worktree whose auto-rename failed; keys the full-output lookup. */
   worktreeId: string
+  executionHostId?: ExecutionHostId
   /** Sidebar name of the worktree whose auto-rename failed. */
   worktreeName: string
   /** Persisted failure message — headline plus a sanitized output excerpt. */
@@ -23,9 +27,32 @@ type AutoRenameFailedDialogProps = {
 
 export function AutoRenameFailedDialog({
   worktreeId,
+  executionHostId,
   worktreeName,
   ...props
 }: AutoRenameFailedDialogProps): React.JSX.Element {
+  const updateWorktreeMeta = useAppStore((state) => state.updateWorktreeMeta)
+  const [dismissing, setDismissing] = useState(false)
+  const dismiss = async () => {
+    setDismissing(true)
+    try {
+      const result = await updateWorktreeMeta(
+        worktreeId,
+        { firstAgentMessageRenameError: null },
+        {
+          executionHostId,
+          shouldApply: (current) => current?.firstAgentMessageRenameError === props.error
+        }
+      )
+      if (result.ok) {
+        props.onOpenChange(false)
+      } else {
+        toast.error(result.error)
+      }
+    } finally {
+      setDismissing(false)
+    }
+  }
   const readFullOutput = useCallback(
     () => window.api.worktrees.getBranchRenameFailureOutput({ worktreeId }),
     [worktreeId]
@@ -51,6 +78,20 @@ export function AutoRenameFailedDialog({
         </>
       }
       readFullOutput={readFullOutput}
+      action={
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={dismissing}
+          onClick={() => void dismiss()}
+        >
+          {translate(
+            'auto.components.sidebar.AutoRenameFailedDialog.dismissFailure',
+            'Dismiss failure'
+          )}
+        </Button>
+      }
     />
   )
 }

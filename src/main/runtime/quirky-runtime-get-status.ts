@@ -1,8 +1,14 @@
+import {
+  BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
+  BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY
+} from '../../shared/browser-runtime-capabilities'
+import type { WorkspaceCleanupRun } from '../../shared/workspace-cleanup-run'
 import { QuirkyRuntimeWithGetRuntimeId } from './workspaces/session-hosts/get-runtime-id'
 import type { PortBlockMirrorChange } from '../ports/workspace-port-block-assignment'
 import type { RuntimeDegradation, RuntimeStatus } from '../../shared/runtime-types'
 import {
   runtimeBrowserCommandsFactoryIsHeadless,
+  runtimeBrowserCommandsFactorySupportsEngineCapability,
   runtimeBrowserCommandsFactorySupportsClientHosting,
   runtimeBrowserUnavailableCause
 } from './runtime-browser-commands-factory'
@@ -11,6 +17,8 @@ import { servesLocalWslMigrationSource } from '../quirkyd/quirkyd-migration-wsl-
 import { QUIRKYD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../shared/quirkyd-runtime-capabilities'
 import { advertisedQuirkydMigrationBlobCapabilities } from '../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import type { RuntimeCapability } from '../../shared/protocol-version'
+import { isRemoteServerUpdaterConfigured } from './remote-server-updater'
+import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../shared/remote-server-update'
 import { USAGE_CREDENTIALS_RUNTIME_CAPABILITY } from '../../shared/account-runtime-capabilities'
 import {
   BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
@@ -101,6 +109,10 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     // compatibility window and then removed.
     const capabilities: RuntimeCapability[] = RUNTIME_CAPABILITIES.filter(
       (capability) =>
+        // The browser engine (a quirkyd's sidecar app may be older) holds the profiles these clear.
+        ((capability !== BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY &&
+          capability !== BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY) ||
+          runtimeBrowserCommandsFactorySupportsEngineCapability(capability)) &&
         (capability !== 'browser.screencast.v1' || canBrowse) &&
         (capability !== BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY || canHostClientPages) &&
         (capability !== BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY ||
@@ -116,6 +128,7 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
           capability !== SESSION_TABS_AUTHORITATIVE_INVENTORY_RUNTIME_CAPABILITY) &&
         (capability !== TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY ||
           supportsDurableTerminalPromptDelivery()) &&
+        (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || isRemoteServerUpdaterConfigured()) &&
         // Why: only a host with its own usage poller reads keys saved through these methods.
         (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY ||
           statusHost.getUsageRateLimits() !== null)
@@ -374,5 +387,11 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
   notifyMcpServersChanged(): void {
     this.notifier?.mcpServersChanged?.()
     this.emitClientEvent({ type: 'mcpServersChanged' })
+  }
+
+  /** The workspace cleanup runner finished a run; clients may toast the summary. */
+  notifyWorkspaceCleanupRunFinished(run: Omit<WorkspaceCleanupRun, 'rows'>): void {
+    this.notifier?.workspaceCleanupRunFinished?.(run)
+    this.emitClientEvent({ type: 'workspaceCleanupRunFinished', run })
   }
 }

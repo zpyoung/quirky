@@ -44,6 +44,7 @@ import {
   probeOwnershipRebuildRevival
 } from './helpers/terminal-input-probes'
 import { waitForRestoredTerminalInputReady } from './helpers/restored-terminal-input-readiness'
+import { splitMarkerEchoCommand } from './terminal-marker-echo-command'
 import { PROTOCOL_VERSION } from '../../src/main/daemon/types'
 import { PTY_SESSION_ID_SEPARATOR } from '../../src/shared/pty-session-id-format'
 
@@ -134,8 +135,10 @@ async function bootstrapFirstLaunch(
   // Why: the separator only appears in daemon session ids. If e2e silently
   // ran the local provider, these tests would exercise the wrong restore path.
   expect(ptyId, 'expected a daemon-backed PTY session').toContain(PTY_SESSION_ID_SEPARATOR)
-  const marker = `RESTORE_INPUT_PRE_${Date.now()}`
-  await execInTerminal(page, ptyId, `echo ${marker}`)
+  const prefix = 'RESTORE_INPUT_PRE_'
+  const suffix = String(Date.now())
+  const marker = prefix + suffix
+  await execInTerminal(page, ptyId, splitMarkerEchoCommand(prefix, suffix))
   await waitForTerminalOutput(page, marker)
   return { ptyId, marker }
 }
@@ -282,7 +285,7 @@ test('restored pane recovers input after the daemon un-wedges', async (// oxlint
   }
 })
 
-test('cold-restored pane accepts typing after the daemon died between launches', async (// oxlint-disable-next-line no-empty-pattern -- Playwright's second fixture arg is testInfo; the first must be an object destructure to opt out of the default fixture set.
+test('cold-restored pane preserves scrollback once and accepts typing after the daemon died', async (// oxlint-disable-next-line no-empty-pattern -- Playwright's second fixture arg is testInfo; the first must be an object destructure to opt out of the default fixture set.
 {}, testInfo) => {
   test.setTimeout(300_000)
   const repoPath = seededRepoPathOrSkip()
@@ -292,7 +295,7 @@ test('cold-restored pane accepts typing after the daemon died between launches',
   try {
     const first = await session.launch()
     firstApp = first.app
-    await bootstrapFirstLaunch(first.page, repoPath)
+    const { marker } = await bootstrapFirstLaunch(first.page, repoPath)
     const daemonPid = readDaemonPid(session.userDataDir)
 
     await session.close(firstApp)
@@ -307,6 +310,7 @@ test('cold-restored pane accepts typing after the daemon died between launches',
     await settleRestoredLaunch(second.page)
 
     await expectRestoredPaneAcceptsInput(second.page, 'daemon killed between launches')
+    expect((await getTerminalContent(second.page)).split(marker)).toHaveLength(2)
   } finally {
     if (secondApp) {
       await session.close(secondApp)

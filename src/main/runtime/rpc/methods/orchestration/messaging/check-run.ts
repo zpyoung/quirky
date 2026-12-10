@@ -1,9 +1,10 @@
 import type { MessageRow, MessageType, OrchestrationDb } from '../../../../orchestration/db'
+import type { MailboxDeliveryBatch } from '../../../../orchestration/db/messages/role-mailbox-delivery'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { RpcContext } from '../../../core'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { formatMessageBanner } from '../../../../orchestration/formatter'
-import { exposeMessages } from './mailbox-message-receipt'
+import { deliveryReceipt, exposeMessages, handsOverBatch } from './mailbox-message-receipt'
 import { interruptedAcknowledgedCheck } from '../routing'
 import { routeAllMailboxPages } from '../schemas'
 import { resolveRunScope } from '../runs/run-scope'
@@ -27,6 +28,9 @@ export async function checkRunMailbox(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   orchestrationCompatibilityEvidence: RpcContext['orchestrationCompatibilityEvidence']
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
+  acknowledgeOnly: boolean
+  /** Internal ledger consumers commit outside SQLite and must leave their batch replayable. */
+  holdDeliveryUntilAcknowledged?: boolean
 }): Promise<unknown> {
   const {
     params,
@@ -93,6 +97,9 @@ export async function checkRunMailbox(args: {
   revalidateConsumer()
 
   const pending = await checkRunPendingMail({ ...args, run, revalidateConsumer })
+  if (handsOverBatch(pending.result)) {
+    return pending.result
+  }
   try {
     revalidateConsumer()
   } catch (error) {
@@ -132,42 +139,44 @@ export async function checkRunMailbox(args: {
       : {})
   })
   const readPeek = () => db.getUnreadRunMailbox(run.id, 100, typeFilter)
-  const readDelivery = (wakeTypes?: MessageType[]) =>
-    db.getOrCreateRunDelivery({ runId: run.id, consumerGeneration: generation, wakeTypes })
-  let peeked = params.peek ? readPeek() : []
-  if (params.peek && peeked.length > 0) {
-    return peekResult(peeked)
-  }
-  let current = params.peek ? undefined : readDelivery(params.wait ? typeFilter : undefined)
-  if (current) {
-    return {
-      runId: run.id,
-      deliveryId: current.delivery.id,
-      messages: exposeMessages(current.messages),
-      count: current.messages.length,
-      replayed: current.replayed,
-      acknowledged: acknowledged ?? null,
-      timedOut: false,
-      cancelled: false,
-      connectionLost: false,
-      ...(params.format || params.inject
-        ? { formatted: current.messages.map(formatMessageBanner).join('\n\n') }
-        : {})
+  const result = (batch: MailboxDeliveryBatch | undefined) =>
+    deliveryReceipt(
+      { runId: run.id },
+      batch,
+      acknowledged,
+      params.format === true || params.inject === true
+    )
+  let recorded: ReturnType<typeof result> | undefined
+  const takeDelivery = (wakeTypes?: MessageType[]) => {
+    if (signal?.aborted) {
+      return undefined
     }
-  }
-  if (!params.wait) {
-    if (params.peek) {
-      return peekResult([])
+    const selection = { runId: run.id, consumerGeneration: generation, wakeTypes }
+    if (args.holdDeliveryUntilAcknowledged) {
+      return db.getOrCreateRunDelivery(selection)
     }
-    return {
-      runId: run.id,
-      deliveryId: null,
-      messages: [],
-      count: 0,
-      acknowledged: acknowledged ?? null,
-      timedOut: false,
-      cancelled: false,
-      connectionLost: false
+    return db.takeRunDelivery({
+      ...selection,
+      recordTaken: args.recordMutationReceipt
+        ? (taken) => {
+            recorded = result(taken)
+            args.recordMutationReceipt?.(recorded)
+          }
+        : undefined
+    })
+  }
+  if (signal?.aborted) {
+    return { ...result(undefined), cancelled: true, connectionLost: true }
+  }
+  if (params.peek) {
+    const messages = readPeek()
+    if (messages.length > 0 || !params.wait) {
+      return peekResult(messages)
+    }
+  } else {
+    const batch = takeDelivery(params.wait ? typeFilter : undefined)
+    if (batch || !params.wait) {
+      return recorded ?? result(batch)
     }
   }
 
@@ -194,58 +203,21 @@ export async function checkRunMailbox(args: {
       'This mailbox consumer was replaced while waiting.'
     )
   }
-  if (waitResult === 'timed_out') {
-    if (params.peek) {
-      return { ...peekResult([]), timedOut: true, cancelled: false, connectionLost: false }
-    }
-    return {
-      runId: run.id,
-      deliveryId: null,
-      messages: [],
-      count: 0,
-      acknowledged: acknowledged ?? null,
-      timedOut: true,
-      cancelled: false,
-      connectionLost: false
-    }
-  }
-  if (waitResult === 'cancelled') {
-    if (params.peek) {
-      return {
-        ...peekResult([]),
-        timedOut: false,
-        cancelled: true,
-        connectionLost: signal?.aborted === true
-      }
-    }
-    return {
-      runId: run.id,
-      deliveryId: null,
-      messages: [],
-      count: 0,
-      acknowledged: acknowledged ?? null,
-      timedOut: false,
-      cancelled: true,
+  if (waitResult === 'timed_out' || waitResult === 'cancelled' || signal?.aborted) {
+    const ended = {
+      timedOut: waitResult === 'timed_out',
+      cancelled: waitResult === 'cancelled' || signal?.aborted === true,
       connectionLost: signal?.aborted === true
     }
+    return params.peek ? { ...peekResult([]), ...ended } : { ...result(undefined), ...ended }
   }
   if (params.peek) {
-    peeked = readPeek()
-    return { ...peekResult(peeked), timedOut: false, cancelled: false, connectionLost: false }
+    return { ...peekResult(readPeek()), timedOut: false, cancelled: false, connectionLost: false }
   }
-  current = readDelivery(typeFilter)
-  return {
-    runId: run.id,
-    deliveryId: current?.delivery.id ?? null,
-    messages: exposeMessages(current?.messages ?? []),
-    count: current?.messages.length ?? 0,
-    replayed: current?.replayed ?? false,
-    acknowledged: acknowledged ?? null,
-    timedOut: false,
-    cancelled: false,
-    connectionLost: false,
-    ...(params.format && current
-      ? { formatted: current.messages.map(formatMessageBanner).join('\n\n') }
-      : {})
+  const batch = waitResult.share(`${address}:${generation}`, () => takeDelivery(typeFilter))
+  const receipt = recorded ?? result(batch)
+  if (batch && !recorded) {
+    args.recordMutationReceipt?.(receipt)
   }
+  return receipt
 }

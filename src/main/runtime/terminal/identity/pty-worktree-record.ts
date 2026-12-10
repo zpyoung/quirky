@@ -49,6 +49,7 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
         | 'wslDistro'
         | 'incarnationId'
         | 'agentSessionOwners'
+        | 'worktreeInferredFromCwd'
       >
     > = {}
   ): RuntimePtyWorktreeRecord {
@@ -73,6 +74,7 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
         ptyId,
         incarnationId: state.incarnationId ?? null,
         worktreeId,
+        ...(state.worktreeInferredFromCwd ? { worktreeInferredFromCwd: true as const } : {}),
         connectionId,
         runtimeSessionOwned: state.runtimeSessionOwned ?? false,
         isWsl: state.isWsl ?? null,
@@ -140,6 +142,11 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
     }
 
     pty.worktreeId = worktreeId
+    if (state.worktreeInferredFromCwd) {
+      pty.worktreeInferredFromCwd = true
+    } else {
+      delete pty.worktreeInferredFromCwd
+    }
     if (
       state.incarnationId !== undefined &&
       pty.incarnationId !== null &&
@@ -150,6 +157,7 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
     if (state.incarnationId !== undefined) {
       if (pty.incarnationId && state.incarnationId && pty.incarnationId !== state.incarnationId) {
         this.invalidatePtyIncarnationHandle(ptyId)
+        this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
       }
       pty.incarnationId = state.incarnationId
     }

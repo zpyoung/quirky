@@ -40,7 +40,13 @@ describe('orchestration mailbox routing races', () => {
       const page = route(...args)
       if (page.hasMore && !scheduled) {
         scheduled = true
-        setImmediate(() => createBoundRun(db, 'Replacement Run'))
+        setImmediate(() =>
+          db.bindRun({
+            runId: run.id,
+            coordinatorHandle: SECOND_TERMINAL_HANDLE,
+            coordinatorPaneKey: SECOND_PANE_KEY
+          })
+        )
       }
       return page
     })
@@ -104,19 +110,16 @@ describe('orchestration mailbox routing races', () => {
       launchToken: SECOND_LAUNCH_TOKEN
     })
     const second = await checkBoundMailbox(harness.runtime, {
-      ack: first.deliveryId!,
       terminal: SECOND_TERMINAL_HANDLE,
       paneKey: SECOND_PANE_KEY,
       launchToken: SECOND_LAUNCH_TOKEN
     })
     const third = await checkBoundMailbox(harness.runtime, {
-      ack: second.deliveryId!,
       terminal: SECOND_TERMINAL_HANDLE,
       paneKey: SECOND_PANE_KEY,
       launchToken: SECOND_LAUNCH_TOKEN
     })
     const fourth = await checkBoundMailbox(harness.runtime, {
-      ack: third.deliveryId!,
       terminal: SECOND_TERMINAL_HANDLE,
       paneKey: SECOND_PANE_KEY,
       launchToken: SECOND_LAUNCH_TOKEN
@@ -385,24 +388,22 @@ describe('orchestration mailbox routing races', () => {
 
   it('keeps an unfiltered parked delivery unrestricted when reservations merge', () => {
     const state = new OrchestrationMailboxPointerState()
-    const leaf = {} as never
 
     const unfilteredFirst = state.beginFlight('pty_unfiltered_first')
-    state.parkDelivery('pty_unfiltered_first', 'run:run_test', leaf, new Set())
-    state.parkDelivery('pty_unfiltered_first', 'run:run_test', leaf, new Set(['worker_done']))
+    state.parkDelivery('pty_unfiltered_first', 'run:run_test', new Set())
+    state.parkDelivery('pty_unfiltered_first', 'run:run_test', new Set(['worker_done']))
 
-    expect(
-      state.settleFlight('pty_unfiltered_first', unfilteredFirst)?.get('run:run_test')
-        ?.reservedTypes
-    ).toBeUndefined()
+    expect(state.settleFlight('pty_unfiltered_first', unfilteredFirst)).toEqual(
+      new Map([['run:run_test', undefined]])
+    )
 
     const unfilteredLast = state.beginFlight('pty_unfiltered_last')
-    state.parkDelivery('pty_unfiltered_last', 'run:run_test', leaf, new Set(['worker_done']))
-    state.parkDelivery('pty_unfiltered_last', 'run:run_test', leaf, new Set())
+    state.parkDelivery('pty_unfiltered_last', 'run:run_test', new Set(['worker_done']))
+    state.parkDelivery('pty_unfiltered_last', 'run:run_test', new Set())
 
-    expect(
-      state.settleFlight('pty_unfiltered_last', unfilteredLast)?.get('run:run_test')?.reservedTypes
-    ).toBeUndefined()
+    expect(state.settleFlight('pty_unfiltered_last', unfilteredLast)).toEqual(
+      new Map([['run:run_test', undefined]])
+    )
   })
 
   it('uses a bounded indexed pane lookup for reminted Dispatch identity', () => {
