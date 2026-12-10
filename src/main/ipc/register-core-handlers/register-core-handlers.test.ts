@@ -59,8 +59,7 @@ const {
   isDashboardPopoutRendererMock,
   registerTerminalPreviewHandlersMock,
   registerLazySpeechHandlersMock,
-  registerSkillsHandlersMock,
-  registerSkillDeleteIpcHandlersMock,
+  registerLazySkillsHandlersMock,
   registerWorkspaceSpaceHandlersMock,
   registerWorkspacePortHandlersMock,
   registerLocalhostWorktreeLabelHandlersMock,
@@ -126,8 +125,7 @@ const {
   isDashboardPopoutRendererMock: vi.fn(),
   registerTerminalPreviewHandlersMock: vi.fn(),
   registerLazySpeechHandlersMock: vi.fn(),
-  registerSkillsHandlersMock: vi.fn(),
-  registerSkillDeleteIpcHandlersMock: vi.fn(),
+  registerLazySkillsHandlersMock: vi.fn(),
   registerWorkspaceSpaceHandlersMock: vi.fn(),
   registerWorkspacePortHandlersMock: vi.fn(),
   registerLocalhostWorktreeLabelHandlersMock: vi.fn(),
@@ -243,12 +241,8 @@ vi.mock('../../fork-session-info/session-info-ipc', () => ({
   registerSessionInfoIpcHandlers: vi.fn()
 }))
 
-vi.mock('../skills', () => ({
-  registerSkillsHandlers: registerSkillsHandlersMock
-}))
-
-vi.mock('../skill-delete/handlers', () => ({
-  registerSkillDeleteIpcHandlers: registerSkillDeleteIpcHandlersMock
+vi.mock('../lazy-skills-handlers', () => ({
+  registerLazySkillsHandlers: registerLazySkillsHandlersMock
 }))
 
 vi.mock('../workspace-space', () => ({
@@ -494,8 +488,7 @@ describe('registerCoreHandlers', () => {
     registerWorkspaceSpaceWindowHandlersMock.mockReset()
     registerTerminalPreviewHandlersMock.mockReset()
     registerLazySpeechHandlersMock.mockReset()
-    registerSkillsHandlersMock.mockReset()
-    registerSkillDeleteIpcHandlersMock.mockReset()
+    registerLazySkillsHandlersMock.mockReset()
     registerWorkspaceSpaceHandlersMock.mockReset()
     registerWorkspacePortHandlersMock.mockReset()
     registerLocalhostWorktreeLabelHandlersMock.mockReset()
@@ -604,8 +597,7 @@ describe('registerCoreHandlers', () => {
     expect(registerWorkspaceSpaceWindowHandlersMock).toHaveBeenCalledWith(store)
     expect(registerTerminalPreviewHandlersMock).toHaveBeenCalledWith(runtime)
     expect(registerSettingsHandlersMock).toHaveBeenCalledWith(store, agentAwakeService)
-    expect(registerSkillsHandlersMock).toHaveBeenCalledWith(store, runtime)
-    expect(registerSkillDeleteIpcHandlersMock).toHaveBeenCalledWith(store, runtime)
+    expect(registerLazySkillsHandlersMock).toHaveBeenCalledWith(store, runtime)
     expect(registerWorkspaceSpaceHandlersMock).toHaveBeenCalledWith(store)
     expect(registerWorkspacePortHandlersMock).toHaveBeenCalledWith(store)
     expect(registerLocalhostWorktreeLabelHandlersMock).toHaveBeenCalledWith(store)

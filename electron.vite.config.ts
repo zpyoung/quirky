@@ -13,6 +13,7 @@ import { MAIN_BUILD_ENTRY_POINTS } from './config/build-plugins/main-build-entry
 import { createSandboxedScriptBundlesPlugin } from './config/build-plugins/sandboxed-script-bundles'
 import { createPlainNodeEntryGuardPlugin } from './config/build-plugins/plain-node-entry-guard'
 import { createDevServeConfig } from './config/build-plugins/dev-serve-config'
+import { rendererReactOptions } from './config/build-plugins/renderer-react-compiler'
 import { resolveBuildSourceCommit } from './config/scripts/build-source-commit.mjs'
 
 const BUNDLED_MAIN_DEPENDENCIES = new Set([
@@ -279,7 +280,7 @@ export const electronViteConfig: UserConfig = {
       }
     },
     plugins: [
-      react(),
+      react(rendererReactOptions()),
       tailwindcss(),
       createPdfjsViewerAssetsPlugin(),
       createViteCacheRetentionPlugin()
