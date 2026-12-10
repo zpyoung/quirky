@@ -3,7 +3,7 @@ const { spawn, spawnSync } = require('node:child_process')
 const { randomUUID } = require('node:crypto')
 const { connect } = require('node:net')
 const { tmpdir } = require('node:os')
-const { join, relative } = require('node:path')
+const { basename, join, relative } = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 const { macTerminalHostPaths } = require('./macos-terminal-host-bundle.cjs')
 const {
@@ -283,7 +283,7 @@ async function verifyPackagedMacTerminalHostBoots(appPath, { arch, required }) {
   // Boot a clone outside the build tree, as installs do, so no ancestor node_modules can
   // satisfy a require the helper lacks.
   const isolated = mkdtempSync(join(tmpdir(), 'quirky-terminal-host-boot-'))
-  const clone = join(isolated, 'Quirky Terminal Host.app')
+  const clone = join(isolated, basename(paths.bundle))
   try {
     const cloned = spawnSync('/bin/cp', ['-cR', paths.bundle, clone], { encoding: 'utf8' })
     if (cloned.status !== 0) {
