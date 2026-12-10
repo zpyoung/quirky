@@ -143,9 +143,10 @@ describe('useOwnerUsageRateLimits', () => {
 
   it('forces the owning host to refresh usage', async () => {
     mocks.owner = { kind: 'environment', environmentId: 'mini' }
-    mocks.callRuntimeRpc.mockResolvedValue(
-      snapshot(createEmptyRateLimitState({ claude: provider('claude', 12) }))
-    )
+    mocks.callRuntimeRpc.mockResolvedValue({
+      ...snapshot(createEmptyRateLimitState({ codex: provider('codex', 12) })),
+      codex: { accounts: [], activeAccountId: 'host-codex' }
+    })
     const { result } = renderHook(() => useOwnerUsageRateLimits(local))
     await act(async () => {
       await result.current.refreshRemote?.()
@@ -156,7 +157,8 @@ describe('useOwnerUsageRateLimits', () => {
       { refreshUsage: true },
       expect.anything()
     )
-    await waitFor(() => expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(12))
+    await waitFor(() => expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(12))
+    expect(result.current.remoteCodexAccounts?.activeAccountId).toBe('host-codex')
   })
 
   it('marks usage unverifiable when the stream closes after its first snapshot, then reconnects', () => {
@@ -219,5 +221,41 @@ describe('useOwnerUsageRateLimits', () => {
       await pending
     })
     expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(20)
+  })
+
+  it('keeps the stream’s identity and reading together when a delayed refresh returns', async () => {
+    mocks.owner = { kind: 'environment', environmentId: 'mini' }
+    const { promise, resolve } = Promise.withResolvers<ProviderAccountsSnapshot>()
+    mocks.callRuntimeRpc.mockReturnValue(promise)
+    const { result } = renderHook(() => useOwnerUsageRateLimits(local))
+    const pending = result.current.refreshRemote?.()
+    act(() =>
+      mocks.watchers[0].handlers.onSnapshot({
+        ...snapshot(createEmptyRateLimitState({ codex: provider('codex', 37) })),
+        codex: { accounts: [], activeAccountId: 'new' }
+      })
+    )
+    await act(async () => {
+      resolve({
+        ...snapshot(createEmptyRateLimitState({ codex: provider('codex', 80) })),
+        codex: { accounts: [], activeAccountId: 'old' }
+      })
+      await pending
+    })
+    expect(result.current.remoteCodexAccounts?.activeAccountId).toBe('new')
+    expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(37)
+  })
+
+  it('keeps an older host’s account roster even if it sends no usage', () => {
+    mocks.owner = { kind: 'environment', environmentId: 'mini' }
+    const { result } = renderHook(() => useOwnerUsageRateLimits(local))
+    act(() =>
+      mocks.watchers[0].handlers.onSnapshot({
+        ...snapshot(null),
+        codex: { accounts: [], activeAccountId: 'legacy' }
+      })
+    )
+    expect(result.current.remoteCodexAccounts?.activeAccountId).toBe('legacy')
+    expect(result.current.rateLimits.claude?.session).toBeNull()
   })
 })

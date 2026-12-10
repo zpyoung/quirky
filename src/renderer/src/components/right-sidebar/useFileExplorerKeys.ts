@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { getExplorerTreeView } from '@/store/right-sidebar-route'
+import { useSidebarPanelVisible } from './dock-panel-visibility'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
@@ -61,8 +62,7 @@ export function useFileExplorerKeys(opts: {
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   activeWorktreeId: string | null
 }): void {
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
+  const explorerVisible = useSidebarPanelVisible('explorer')
   const rightSidebarExplorerView = useAppStore(getExplorerTreeView)
   const keybindings = useAppStore((s) => s.keybindings)
 
@@ -151,7 +151,7 @@ export function useFileExplorerKeys(opts: {
     }
 
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
+      if (!explorerVisible || inlineInputRef.current) {
         return
       }
       const platform = getShortcutPlatform()
@@ -323,5 +323,5 @@ export function useFileExplorerKeys(opts: {
 
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
+  }, [keybindings, rightSidebarExplorerView, explorerVisible, opts.containerRef])
 }

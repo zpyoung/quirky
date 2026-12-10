@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   BrowserCertificateFailure,
   BrowserPage
 } from '../../../../shared/browser-workspace-types'
+import type { BrowserApi } from '../../../../preload/api/browser-api'
 import type {
   BrowserContextMenuRequestedEvent,
   BrowserPermissionDeniedEvent
@@ -34,6 +35,7 @@ vi.mock('./browser-client-page-renderer-installation', () => ({
 
 import { useAppStore } from '@/store'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { makeAnnotation } from '@/store/slices/browser-annotation-test-fixture'
 import { installClientHostedPaneApi, paneChannel } from './client-hosted-browser-pane-test-rig'
 import { ClientHostedBrowserPagePane } from './ClientHostedBrowserPagePane'
 
@@ -277,8 +279,9 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
     act(() => zoomRequests.emit({ browserPageId: 'page-a', direction: 'in' }))
 
     expect(zoomPage.mock.calls).toEqual([[{ browserPageId: 'page-a', direction: 'in' }]])
-    const indicator = await screen.findByText('125%')
-    expect(screen.getAllByRole('status')).toContain(indicator)
+    await waitFor(() =>
+      expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain('125%')
+    )
   })
 
   it('offers Proceed Anyway on a certificate failure and sends it to the local session', () => {
@@ -427,6 +430,115 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
     )
 
     expect(toastMocks.message).not.toHaveBeenCalled()
+  })
+
+  it('copies a multi-pick and clears it only after a successful cut', async () => {
+    const first = makeAnnotation('page-a').payload
+    const second = { ...first, target: { ...first.target, selector: '#second' } }
+    const write = vi.fn(async (_text: string) => {})
+    const awaitGrabSelection = vi
+      .fn<BrowserApi['awaitGrabSelection']>()
+      .mockImplementationOnce(async ({ opId }) => ({
+        opId,
+        kind: 'selected',
+        payload: first,
+        additive: true
+      }))
+      .mockImplementationOnce(async ({ opId }) => ({
+        opId,
+        kind: 'selected',
+        payload: second,
+        additive: true
+      }))
+      .mockImplementation(() => Promise.withResolvers<never>().promise)
+    Object.assign(window.api.browser, {
+      setGrabMode: async () => ({ ok: true }),
+      cancelGrab: async () => true,
+      awaitGrabSelection
+    })
+    Object.assign(window.api.ui, { writeClipboardText: write })
+    renderPane()
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle annotation tools' }))
+    const secondSelection = await screen.findByRole('button', { name: 'Remove element 2' })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy selected elements' }))
+    await waitFor(() => expect(write).toHaveBeenCalledWith(expect.stringContaining('#second')))
+    expect(secondSelection.isConnected).toBe(true)
+
+    fireEvent.keyDown(screen.getByRole('toolbar', { name: 'Browser annotation tools' }), {
+      key: 'ч',
+      code: 'KeyX',
+      metaKey: true
+    })
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Selected elements' })).toBeNull()
+    )
+    expect(write).toHaveBeenCalledTimes(2)
+    expect(
+      screen.getByRole('button', { name: 'Toggle annotation tools' }).getAttribute('aria-pressed')
+    ).toBe('true')
+  })
+
+  it('keeps a draft mounted across keyboard retargets and clears it on a document navigation', async () => {
+    const setGrabMode = vi.fn<BrowserApi['setGrabMode']>().mockResolvedValue({ ok: true })
+    const cancelGrab = vi.fn<BrowserApi['cancelGrab']>().mockResolvedValue(true)
+    const awaitGrabSelection = vi.fn<BrowserApi['awaitGrabSelection']>(async ({ opId }) => ({
+      opId,
+      kind: 'selected',
+      payload: makeAnnotation('page-a').payload
+    }))
+    const setAnnotationViewportBridge = vi
+      .fn<BrowserApi['setAnnotationViewportBridge']>()
+      .mockResolvedValue(true)
+    const oldPayload = makeAnnotation('page-a').payload
+    const target = {
+      ...oldPayload.target,
+      accessibility: { ...oldPayload.target.accessibility, accessibleName: 'Retargeted element' }
+    }
+    Object.assign(window.api.browser, {
+      setGrabMode,
+      cancelGrab,
+      awaitGrabSelection,
+      setAnnotationViewportBridge,
+      navigateGrabSelection: async () => ({ ok: true, payload: { ...oldPayload, target } }),
+      captureSelectionScreenshot: async () => ({ ok: false, reason: 'fixture' })
+    })
+    const { webview } = renderPane()
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More annotate tools' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /^Annotate page element\b/ }))
+    const comment = await screen.findByRole('textbox', { name: 'Annotation comment' })
+    fireEvent.change(comment, { target: { value: 'Keep this note' } })
+    fireEvent.keyDown(screen.getByRole('toolbar', { name: 'Browser annotation tools' }), {
+      key: 'ArrowUp'
+    })
+    await screen.findByText('Retargeted element')
+    expect(screen.getByRole('textbox', { name: 'Annotation comment' })).toBe(comment)
+    expect(comment).toHaveProperty('value', 'Keep this note')
+    const [armed] = setGrabMode.mock.calls[0]
+    expect(armed).toMatchObject({
+      browserPageId: 'page-a',
+      enabled: true,
+      paletteKeys: true,
+      requestId: expect.any(String)
+    })
+    expect(setAnnotationViewportBridge).toHaveBeenLastCalledWith(
+      expect.objectContaining({ browserPageId: 'page-a', emitViewport: true })
+    )
+
+    fireEvent(
+      webview,
+      Object.assign(new Event('did-start-navigation'), {
+        isInPlace: false,
+        isMainFrame: true,
+        url: 'https://example.internal/app'
+      })
+    )
+
+    expect(screen.queryByRole('textbox', { name: 'Annotation comment' })).toBeNull()
+    expect(cancelGrab).toHaveBeenCalledWith({ browserPageId: 'page-a', requestId: armed.requestId })
+    expect(setAnnotationViewportBridge).toHaveBeenLastCalledWith(
+      expect.objectContaining({ browserPageId: 'page-a', enabled: false })
+    )
   })
 })
 

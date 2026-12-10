@@ -13,12 +13,14 @@ import type {
   BrowserSiteColorScheme
 } from '../../../../../shared/browser-site-display'
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser-page-zoom'
-import { addBrowserPageZoomEventListener } from '../host-guest/browser-page-zoom'
 import {
-  browserViewportPresetToOverride,
-  getBrowserViewportPreset
-} from '../../../../../shared/browser-viewport-presets'
-import { BrowserToolbarMenuDropdown } from './browser-toolbar-menu-dropdown'
+  addBrowserPageSiteDisplayListener,
+  publishBrowserPageSiteDisplay
+} from '../host-guest/browser-page-zoom'
+import {
+  BrowserToolbarMenuDropdown,
+  type BrowserToolbarPageActions
+} from './browser-toolbar-menu-dropdown'
 import { useBrowserPageCookieImport } from './use-browser-page-cookie-import'
 import { BrowserToolbarProfileDialogs } from './browser-toolbar-profile-dialogs'
 import { switchClientHostedBrowserPageProfile } from '../client-hosted-browser-profile-switch'
@@ -29,7 +31,8 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host'
 import { translate } from '@/i18n/i18n'
-import type { BrowserChromeOverflowMenuProps } from './browser-chrome-folded-tools'
+import type { BrowserChromeOverflowMenuProps } from './browser-chrome-toolbar'
+import { applyBrowserViewportPreset } from './browser-viewport-preset-apply'
 
 const NO_PROFILES: BrowserSessionProfile[] = []
 
@@ -41,8 +44,9 @@ type BrowserToolbarMenuProps = {
   viewportPresetId: BrowserViewportPresetId | null
   onDestroyWebview: () => void
   isActive: boolean
-  /** Set only on a local HTML page whose file the editor can open. */
-  onOpenSourceFile?: (() => void) | null
+  /** A blank tab shows the import hint on its new tab page, so the tour points there instead. */
+  isBlankTab: boolean
+  pageActions: BrowserToolbarPageActions
   /** Set on a server's page this desktop hosts: its profiles are that server's and its jar is its own. */
   clientHostEnvironmentId?: string | null
   /** False where another machine's browser renders the page, so this desktop can't switch or import into its session. */
@@ -58,7 +62,8 @@ export function BrowserToolbarMenu({
   viewportPresetId,
   onDestroyWebview,
   isActive,
-  onOpenSourceFile,
+  isBlankTab,
+  pageActions,
   clientHostEnvironmentId = null,
   showProfiles = true,
   overflow
@@ -88,29 +93,21 @@ export function BrowserToolbarMenu({
   const importCookiesFromBrowser = useAppStore((s) => s.importCookiesFromBrowser)
   const importCookiesToProfile = useAppStore((s) => s.importCookiesToProfile)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
-  const setBrowserPageViewportPreset = useAppStore((s) => s.setBrowserPageViewportPreset)
   const browserCookieTourStepActive = useAppStore(
-    (s) => s.activeContextualTourId === 'browser' && s.activeContextualTourStepIndex === 2
+    (s) => s.activeContextualTourId === 'browser' && s.activeContextualTourStepIndex === 1
   )
   const browserImportHintHidden = useAppStore((s) => s.browserImportHintHidden)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  // The tour prefers the always-visible Import button; only force this overflow
-  // menu open to expose Import Cookies once that hint button is dismissed.
-  const importHintVisible = shouldShowBrowserImportHint({
-    persistedUIReady,
-    browserImportHintHidden
-  })
-  // The picker replaces the menu it opened from, so the tour stops holding the menu while it shows.
+  // Point to the new tab hint when visible; release the menu once its picker opens.
+  const importHintOnPage =
+    isBlankTab && shouldShowBrowserImportHint({ persistedUIReady, browserImportHintHidden })
   const [importPickerOpen, setImportPickerOpen] = useState(false)
   const shouldForceMenuOpen =
-    browserCookieTourStepActive && isActive && !importHintVisible && !importPickerOpen
-
-  const applyViewportPreset = (nextId: BrowserViewportPresetId | null): void => {
-    setBrowserPageViewportPreset(browserPageId, nextId)
-    const preset = getBrowserViewportPreset(nextId)
-    const override = preset ? browserViewportPresetToOverride(preset) : null
-    void window.api.browser.setViewportOverride({ browserPageId, override })
-  }
+    showProfiles &&
+    browserCookieTourStepActive &&
+    isActive &&
+    !importHintOnPage &&
+    !importPickerOpen
 
   const [newProfileDialogOpen, setNewProfileDialogOpen] = useState(false)
   const [newProfileName, setNewProfileName] = useState('')
@@ -125,6 +122,8 @@ export function BrowserToolbarMenu({
 
   const showSiteDisplay = (request: Promise<BrowserPageSiteDisplay | null> | undefined): void => {
     void request?.then((display) => {
+      // Tell the address field's zoom chip too; main has no push event for site display.
+      publishBrowserPageSiteDisplay({ browserPageId, display })
       if (mountedRef.current) {
         setSiteDisplay(display)
       }
@@ -139,15 +138,9 @@ export function BrowserToolbarMenu({
     if (!menuOpen) {
       return
     }
-    // Why: Cmd/Ctrl +/-/0 pressed inside the open menu zoom the page through the pane, so read
-    // the result back; main answers invokes in order, so this read sees that zoom.
-    return addBrowserPageZoomEventListener((command) => {
-      if (command.browserPageId === browserPageId) {
-        void window.api.browser.getPageSiteDisplay({ browserPageId }).then((display) => {
-          if (mountedRef.current) {
-            setSiteDisplay(display)
-          }
-        })
+    return addBrowserPageSiteDisplayListener(browserPageId, (display) => {
+      if (mountedRef.current) {
+        setSiteDisplay(display)
       }
     })
   }, [browserPageId, menuOpen, mountedRef])
@@ -354,30 +347,42 @@ export function BrowserToolbarMenu({
         browserPageId={browserPageId}
         menuOpen={menuOpen}
         onMenuOpenChange={handleMenuOpenChange}
-        showProfileSubmenu={showProfiles && (!clientHostEnvironmentId || serverSwitchesProfiles)}
-        switchingProfile={switchingProfile}
-        allProfiles={allProfiles}
-        effectiveProfileId={effectiveProfileId}
-        onSwitchProfile={handleSwitchProfile}
-        onNewProfile={() => setNewProfileDialogOpen(true)}
-        showImportCookies={showProfiles}
-        detectedBrowsers={detectedBrowsers}
-        detectedBrowsersLoaded={detectedBrowsersLoaded}
-        pageRoute={pageRoute}
-        importPickerOpen={importPickerOpen}
-        onImportPickerOpenChange={setImportPickerOpen}
-        onFetchDetectedBrowsers={() => void fetchDetectedBrowsers()}
-        browserSessionImportState={browserSessionImportState}
-        onImportFromBrowser={(browserFamily, browserProfile) =>
-          void handleImportFromBrowser(browserFamily, browserProfile)
+        profile={
+          showProfiles && (!clientHostEnvironmentId || serverSwitchesProfiles)
+            ? {
+                browserPageId,
+                allProfiles,
+                switching: switchingProfile,
+                effectiveProfileId,
+                onSwitchProfile: handleSwitchProfile,
+                onNewProfile: () => setNewProfileDialogOpen(true)
+              }
+            : null
         }
-        onImportFromFile={() => void handleImportFromFile()}
+        cookieImport={
+          showProfiles
+            ? {
+                browserPageId,
+                effectiveProfileId,
+                detectedBrowsers,
+                detectedBrowsersLoaded,
+                onFetchDetectedBrowsers: () => void fetchDetectedBrowsers(),
+                browserSessionImportState,
+                pageRoute,
+                pickerOpen: importPickerOpen,
+                onPickerOpenChange: setImportPickerOpen,
+                onImportFromBrowser: (browserFamily, browserProfile) =>
+                  void handleImportFromBrowser(browserFamily, browserProfile),
+                onImportFromFile: () => void handleImportFromFile()
+              }
+            : null
+        }
+        pageActions={pageActions}
         viewportPresetId={viewportPresetId}
-        onApplyViewportPreset={applyViewportPreset}
+        onApplyViewportPreset={(nextId) => applyBrowserViewportPreset(browserPageId, nextId)}
         siteDisplay={siteDisplay}
         onZoomPage={zoomPage}
         onSetSiteColorScheme={setSiteColorScheme}
-        onOpenSourceFile={onOpenSourceFile}
         overflow={overflow}
       />
 

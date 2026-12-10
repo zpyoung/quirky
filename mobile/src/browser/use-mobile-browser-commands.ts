@@ -41,12 +41,14 @@ type SendBrowserRequest = (
 type MobileBrowserCommandArgs = {
   client: RpcClient | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
+  isInputBlocked: () => boolean
   keyboardValue: string
   layoutRef: { current: BrowserTouchLayout | null }
   onToast: (message: string, durationMs?: number) => void
   pageParams: () => BrowserPageParams | null
   pointerModifiers: BrowserPointerModifier[]
   sendBrowserRequest: SendBrowserRequest
+  supportsFileChooserNotice?: boolean
   setDialog: Dispatch<SetStateAction<BrowserDialogState | null>>
   setError: Dispatch<SetStateAction<string | null>>
   setKeyboardValue: Dispatch<SetStateAction<string>>
@@ -58,12 +60,14 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   const {
     client,
     frameMetadataRef,
+    isInputBlocked,
     keyboardValue,
     layoutRef,
     onToast,
     pageParams,
     pointerModifiers,
     sendBrowserRequest,
+    supportsFileChooserNotice,
     setDialog,
     setError,
     setKeyboardValue,
@@ -94,32 +98,37 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       }
       const generation = commandGenerationRef.current
       try {
-        browserPointerClick.interpret(
-          await browserPointerClick.request(
-            client,
-            {
-              ...base,
-              x: point.x,
-              y: point.y,
-              button,
-              modifiers: pointerModifiers,
-              ...(button === 'left'
-                ? {
-                    radius: computeBrowserTouchClickRadiusCss(
-                      layoutRef.current,
-                      frameMetadataRef.current,
-                      zoomRef.current,
-                      TOUCH_CLICK_RADIUS_DIP
-                    )
-                  }
-                : {})
-            },
-            { timeoutMs: 5_000 }
-          )
+        const response = await browserPointerClick.request(
+          client,
+          {
+            ...base,
+            x: point.x,
+            y: point.y,
+            button,
+            modifiers: pointerModifiers,
+            ...(supportsFileChooserNotice ? { fileChooserRefusal: 1 } : {}),
+            ...(button === 'left'
+              ? {
+                  radius: computeBrowserTouchClickRadiusCss(
+                    layoutRef.current,
+                    frameMetadataRef.current,
+                    zoomRef.current,
+                    TOUCH_CLICK_RADIUS_DIP
+                  )
+                }
+              : {})
+          },
+          { timeoutMs: 5_000 }
         )
-        if (generation === commandGenerationRef.current) {
-          setError(null)
+        if (generation !== commandGenerationRef.current) {
+          return
         }
+        if (response.ok === false && response.error.code === 'browser_file_chooser_opened') {
+          onToast(response.error.message, 3000)
+          return
+        }
+        browserPointerClick.interpret(response)
+        setError(null)
         return
       } catch (error) {
         // Why: a timed-out click may still run on the host, and the move/down/up replay drops modifiers.
@@ -145,16 +154,29 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         browserPointerDown.interpret(downReply)
         // Release an admitted press even when its pane retired while mouseDown was pending.
         const upReply = await browserPointerUp.request(client, { ...base, button })
-        browserPointerUp.interpret(upReply)
-        if (generation === commandGenerationRef.current) {
-          setError(null)
+        if (generation !== commandGenerationRef.current) {
+          return
         }
+        if (upReply.ok === false && upReply.error.code === 'browser_file_chooser_opened') {
+          onToast(upReply.error.message, 3000)
+          return
+        }
+        browserPointerUp.interpret(upReply)
+        setError(null)
       } catch {
         // Pointer commands can race page navigation. Keep the stream visible;
         // actionable failures still surface through navigation/stream errors.
       }
     },
-    [client, pageParams, pointerModifiers]
+    [
+      client,
+      commandGenerationRef,
+      commandsMountedRef,
+      onToast,
+      pageParams,
+      pointerModifiers,
+      supportsFileChooserNotice
+    ]
   )
   const sendPointerClick = useCallback(
     async (point: BrowserPoint, button: 'left' | 'right') => {
@@ -189,19 +211,30 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       return await pageInput.enqueue(async () => {
         const generation = commandGenerationRef.current
         for (const step of steps) {
-          if (!commandsMountedRef.current || generation !== commandGenerationRef.current) {
+          if (
+            !commandsMountedRef.current ||
+            generation !== commandGenerationRef.current ||
+            isInputBlocked()
+          ) {
             return false
           }
           const reply = await sendBrowserRequest(
             async (rpc, page, options) => {
               const sendOptions = { ...options, failWhenDisconnected: true }
-              return 'text' in step
-                ? browserInsertText.interpret(
-                    await browserInsertText.request(rpc, { ...page, text: step.text }, sendOptions)
-                  )
-                : browserKeypress.interpret(
-                    await browserKeypress.request(rpc, { ...page, key: step.key }, sendOptions)
-                  )
+              if ('text' in step) {
+                return browserInsertText.interpret(
+                  await browserInsertText.request(rpc, { ...page, text: step.text }, sendOptions)
+                )
+              }
+              const response = await browserKeypress.request(
+                rpc,
+                { ...page, key: step.key },
+                sendOptions
+              )
+              if (!response.ok && response.error.code === 'browser_file_chooser_opened') {
+                onToast(response.error.message, 3000)
+              }
+              return browserKeypress.interpret(response)
             },
             { suppressError: true }
           )
@@ -212,7 +245,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
         return true
       })
     },
-    [pageInput, sendBrowserRequest]
+    [isInputBlocked, onToast, pageInput, sendBrowserRequest]
   )
 
   const sendKeyboardText = useCallback(async () => {

@@ -3,23 +3,33 @@
 export const COMPUTER_ERROR_CODES = {
   app_not_found: 'app_not_found',
   app_blocked: 'app_blocked',
+  app_launch_failed: 'app_launch_failed',
+  system_shortcut_blocked: 'system_shortcut_blocked',
   window_not_found: 'window_not_found',
   window_not_focused: 'window_not_focused',
+  background_unavailable: 'background_unavailable',
   window_stale: 'window_stale',
   provider_incompatible: 'provider_incompatible',
   unsupported_capability: 'unsupported_capability',
   permission_denied: 'permission_denied',
+  screen_locked: 'screen_locked',
   element_not_found: 'element_not_found',
   element_not_clickable: 'element_not_clickable',
+  element_not_enabled: 'element_not_enabled',
   action_not_supported: 'action_not_supported',
   value_not_settable: 'value_not_settable',
   invalid_argument: 'invalid_argument',
   action_timeout: 'action_timeout',
+  verification_failed: 'verification_failed',
   screenshot_failed: 'screenshot_failed',
   accessibility_error: 'accessibility_error'
 } as const
 
 export type ComputerErrorCode = keyof typeof COMPUTER_ERROR_CODES
+
+// Keep in sync with SessionLockProbe.lockedMessage in the macOS helper.
+export const COMPUTER_SCREEN_LOCKED_MESSAGE =
+  "The Mac's screen is locked or asleep, so Quirky can't see or control windows. Wake and unlock the Mac, then retry."
 
 export type ComputerAppQuery = string
 
@@ -51,6 +61,15 @@ export type ComputerSnapshotData = {
   treeText: string
   elementCount: number
   focusedElementId: number | null
+  // Present only when treeText is the subtree of this element, read with rootElementIndex.
+  rootElementIndex?: number
+  // Present only when treeText is a diff against the previous snapshot of the same window.
+  treeDiff?: {
+    baseSnapshotId: string
+    changed: number
+    added: number
+    removed: number
+  }
   truncation?: {
     truncated: boolean
     maxNodes?: number
@@ -61,7 +80,7 @@ export type ComputerSnapshotData = {
 
 export type ComputerScreenshotData = {
   data?: string
-  format: 'png'
+  format: 'png' | 'jpeg'
   width: number
   height: number
   scale: number
@@ -85,21 +104,29 @@ export type ComputerScreenshotStatus =
       metadata?: ComputerScreenshotMetadata
     }
 
+export type ComputerScrollPosition = {
+  axis: 'vertical' | 'horizontal'
+  before: number
+  after: number
+}
+
 export type ComputerActionMetadata = {
   path: 'accessibility' | 'synthetic' | 'clipboard'
   actionName?: string | null
   fallbackReason?: string | null
   targetWindowId?: number | null
   targetWindowIndex?: number | null
+  // Absent from providers that predate background input (Linux, Windows, older macOS helpers).
+  delivery?: 'background' | 'foreground'
+  // Present when scroll observed a scroll bar before and after the action.
+  scrollPosition?: ComputerScrollPosition
   verification?: ComputerActionVerification
 }
 
 export type ComputerActionVerification =
   | {
       state: 'verified'
-      property: 'focusedText' | 'selection' | 'value'
-      expected?: string | null
-      actualPreview?: string | null
+      property: 'focusedText' | 'selection' | 'value' | 'scrollPosition'
     }
   | {
       state: 'unverified'
@@ -111,7 +138,13 @@ export type ComputerActionVerification =
         | 'readback_unsupported'
         | 'window_changed'
         | 'value_mismatch'
-      expected?: string | null
+        // The accessibility call succeeded but the window and the app's windows looked the same about a second later.
+        | 'suspected_noop'
+        // Typed or pasted text was read back and the focused field does not hold what inserting it should produce.
+        | 'text_mismatch'
+        // Scroll moved the scroll bar opposite the requested direction.
+        | 'scroll_direction_mismatch'
+      // Only on value_mismatch from a non-secure field; results never repeat the requested value.
       actualPreview?: string | null
     }
 
@@ -135,6 +168,8 @@ export type ComputerProviderCapabilities = {
       list: boolean
       bundleIds: boolean
       pids: boolean
+      // Starts a closed app without taking the foreground. Absent from providers that predate launch-app.
+      launch?: boolean
     }
     windows: {
       list: boolean
@@ -148,6 +183,10 @@ export type ComputerProviderCapabilities = {
       annotatedScreenshot: boolean
       elementFrames: boolean
       ocr: boolean
+      // Absent from runtimes that predate action-result tree diffs.
+      treeDiff?: boolean
+      // Tree lines mark disabled elements with a `(disabled)` trait. Absent from older Linux and Windows providers.
+      disabledState?: boolean
     }
     actions: {
       click: boolean
@@ -166,6 +205,10 @@ export type ComputerProviderCapabilities = {
       dock: boolean
       menubar: boolean
     }
+    // Absent from providers that predate background input.
+    input?: {
+      background: boolean
+    }
   }
 }
 
@@ -180,8 +223,18 @@ export type ComputerListWindowsResult = {
   windows: ComputerWindowListWindow[]
 }
 
+export type ComputerLaunchAppResult = {
+  app: ComputerAppInfo & { pid: number }
+  // False when the app was already running and was left as it was.
+  launched: boolean
+  // Measured after the launch: 'foreground' when the app ended up frontmost.
+  delivery: 'background' | 'foreground'
+}
+
 export type ComputerListAppsResult = {
   apps: (ComputerAppInfo & {
+    // macOS: the app has no Dock icon; it is listed only while it shows a window.
+    accessory?: boolean
     isRunning: boolean
     lastUsedAt: string | null
     useCount: number | null

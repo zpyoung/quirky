@@ -8,12 +8,12 @@ import {
   resolveTabRegistrationWaiters
 } from './browser-tab-registration-wait'
 import { registerBrowserGuestViewHandlers } from './browser-guest-view-ipc'
+import { registerBrowserGrabHandlers } from './browser-grab-ipc'
 import { registerBrowserDictationHandlers } from './browser-dictation-ipc'
 import {
   disposeGrabModeStateForPage,
-  registerBrowserGrabHandlers,
   resetGrabModeState
-} from './browser-grab-ipc'
+} from '../browser/browser-grab-mode-sequencer'
 import { registerBrowserSessionProfileHandlers } from './browser-session-profile-ipc'
 import { registerBrowserExtensionHandlers } from './browser-extension-ipc'
 import type { BrowserCertificateProceedResult } from '../../shared/browser-workspace-types'
@@ -27,6 +27,7 @@ import type {
   BrowserPagePromptResult
 } from '../../shared/browser-page-prompt'
 import { respondToBrowserPagePrompt } from '../browser/browser-page-prompts'
+import { openStreamedExternalAppLink } from '../browser/browser-external-app-launch'
 import {
   closeBrowserPageIdleEpisode,
   registerBrowserGuestDiscardHandlers,
@@ -58,6 +59,7 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
   ipcMain.removeHandler('browser:proceedCertificate')
   ipcMain.removeHandler('browser:respondWebAuthnAccount')
   ipcMain.removeHandler('browser:respondPagePrompt')
+  ipcMain.removeHandler('browser:openStreamedExternalAppLink')
 
   const registerGuest = (
     event: Electron.IpcMainInvokeEvent,
@@ -136,8 +138,7 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
       const { requireLocalSshBrowserRouteTarget } =
         await import('../browser/local-ssh-browser-route')
       requireLocalSshBrowserRouteTarget(
-        getSshConnectionStore()?.listTargets(),
-        args.targetId,
+        getSshConnectionStore()?.getTarget(args.targetId),
         args.expectedSshTargetGeneration
       )
       const { prepareLocalSshBrowserPartition } =
@@ -216,6 +217,12 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
       }
       return respondToBrowserPagePrompt(event.sender, response)
     }
+  )
+
+  ipcMain.handle('browser:openStreamedExternalAppLink', (event, url: unknown) =>
+    isTrustedBrowserRenderer(event.sender) && typeof url === 'string'
+      ? openStreamedExternalAppLink(url)
+      : false
   )
 
   ipcMain.handle(

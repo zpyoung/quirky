@@ -18,10 +18,13 @@ const storedLayoutSchema = z.object({
   moved: z.array(z.object({ id: z.unknown(), slot: z.enum(DOCK_SLOTS) })).catch([]),
   open: z.partialRecord(z.enum(DOCK_SLOTS), z.unknown()).catch({}),
   sizes: z.record(z.string(), z.unknown()).catch({}),
-  hiddenTools: z.array(z.unknown()).catch(['bots']),
+  hiddenTools: z.array(z.unknown()).catch(() => [...DEFAULT_DOCK_LAYOUT.hiddenTools]),
   hiddenPages: z.array(z.enum(RAIL_PAGES)).catch([]),
   visiblePluginPages: z
     .array(z.custom<`plugin:${string}`>((id) => typeof id === 'string' && isPluginPanelTabKey(id)))
+    .catch([]),
+  shortcuts: z
+    .array(z.object({ id: z.custom<DockToolId>(isDockTool), binding: z.string() }))
     .catch([])
 })
 
@@ -50,6 +53,7 @@ export function decodeDockLayout(raw: string): DockLayout | null {
     hiddenTools: decoded.data.hiddenTools.filter(isDockTool),
     hiddenPages: decoded.data.hiddenPages,
     visiblePluginPages: decoded.data.visiblePluginPages,
+    shortcuts: decoded.data.shortcuts,
     open: { ...DEFAULT_DOCK_LAYOUT.open },
     sizes: { ...DEFAULT_DOCK_LAYOUT.sizes }
   }

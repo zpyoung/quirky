@@ -158,16 +158,15 @@ describe('screencast of a guest smaller than the requested viewport (#30341)', (
 
   it('keeps dropping guest frames until the fitted size is actually emulated', async () => {
     const guest = createGuest('webview')
-    let releaseSnapshot!: () => void
-    const snapshotHeld = new Promise<void>((resolve) => {
-      releaseSnapshot = resolve
-    })
-    guest.debugger.sendCommand.mockImplementation(async (method: string) => {
-      if (method === 'Page.captureScreenshot') {
-        await snapshotHeld
+    const metricsHeld = Promise.withResolvers<void>()
+    guest.debugger.sendCommand.mockImplementation(
+      async (method: string, params?: { width?: number }) => {
+        if (method === 'Emulation.setDeviceMetricsOverride' && params?.width === 1463) {
+          await metricsHeld.promise
+        }
+        return {}
       }
-      return {}
-    })
+    )
     const onFrame = vi.fn()
     const session = await startOversizedStream(guest, onFrame)
 
@@ -179,10 +178,18 @@ describe('screencast of a guest smaller than the requested viewport (#30341)', (
       })
     )
     expect(onFrame).not.toHaveBeenCalled()
-    expect(emulatedSizes(guest)).toEqual(['1833x1179'])
+    expect(emulatedSizes(guest)).toEqual(['1833x1179', '1463x849'])
 
-    releaseSnapshot()
-    await vi.waitFor(() => expect(emulatedSizes(guest)).toEqual(['1833x1179', '1463x849']))
+    metricsHeld.resolve()
+    await vi.waitFor(() =>
+      expect(
+        session.isViewportApplied?.({
+          viewportWidth: 1833,
+          viewportHeight: 1179,
+          deviceScaleFactor: 2
+        })
+      ).toBe(true)
+    )
     emitGuestFrame(guest, 3, { width: 1463, height: 849 })
     await vi.waitFor(() => expect(onFrame).toHaveBeenCalledTimes(1))
 

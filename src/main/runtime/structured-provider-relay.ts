@@ -101,7 +101,8 @@ export type OpenStructuredProviderRelay = (
 ) => Promise<StructuredProviderRelayPlacement | null>
 
 export function openStructuredProviderRelay(
-  store: Pick<AgentSessionRecordStore, 'getRecord' | 'transitionHandoff'>
+  store: Pick<AgentSessionRecordStore, 'getRecord' | 'transitionHandoff'>,
+  { keepAcpPrompt = false }: { keepAcpPrompt?: boolean } = {}
 ): OpenStructuredProviderRelay {
   return async (input, launch, inheritedEnv) => {
     const { sessionId } = input.identity
@@ -145,13 +146,16 @@ export function openStructuredProviderRelay(
     // No relay command was sent: a missing or older host is safe to launch directly on.
     const clientId = randomUUID()
     const channel = await connectProviderRelayChannel(undefined, clientId).catch(() => null)
-    if (!channel?.supportsKeptSpawns) {
+    if (!channel?.supportsKeptSpawns || (keepAcpPrompt && !channel.supportsAcpPrompt)) {
       channel?.disconnect()
       return null
     }
     let submitted = false
     try {
       const spec = providerRelaySpawnSpec(launch, inheritedEnv)
+      if (keepAcpPrompt) {
+        spec.keepAcpPrompt = true
+      }
       await store.transitionHandoff(sessionId, (record) => {
         const lease = record.lease
         if (

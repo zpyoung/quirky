@@ -92,13 +92,25 @@ describe('desktop dock', () => {
 
   it('fills the bottom row under both side columns, then adds the other bottom tool beside it', () => {
     const loops = updateDockLayout(DEFAULT_DOCK_LAYOUT, { type: 'open', id: 'loops' })
-    const single = dockGeometry(loops.open, loops.sizes, 1200, 800)
+    const sizes = { ...loops.sizes, bottomHeight: 200 }
+    const single = dockGeometry(loops.open, sizes, 1200, 800)
     expect(single.slots['bottom-left']).toEqual({ left: 0, top: 600, width: 1200, height: 200 })
     const both = updateDockLayout(loops, { type: 'open', id: 'session-info' })
-    const split = dockGeometry(both.open, both.sizes, 1200, 800)
+    const split = dockGeometry(both.open, sizes, 1200, 800)
     expect(split.slots['bottom-left']).toMatchObject({ left: 0, width: 598 })
     expect(split.slots['bottom-right']).toMatchObject({ left: 602, width: 598 })
     expect(split.center.height).toBe(single.center.height)
+  })
+
+  it('keeps the bottom row usable at compact widths without losing the side panels', () => {
+    const layout = updateDockLayout(DEFAULT_DOCK_LAYOUT, { type: 'open', id: 'agent-sessions' })
+    const compact = dockGeometry(layout.open, layout.sizes, 440, 640)
+    expect(compact.slots['left-top']).toBeUndefined()
+    expect(compact.slots['right-top']).toBeUndefined()
+    expect(compact.slots['bottom-left']).toMatchObject({ left: 0, width: 440 })
+    const expanded = dockGeometry(layout.open, layout.sizes, 1200, 640)
+    expect(expanded.slots['left-top']).toBeDefined()
+    expect(expanded.slots['right-top']).toBeDefined()
   })
 
   it('restores Source control after a folder fallback and makes Ports available only on SSH', () => {

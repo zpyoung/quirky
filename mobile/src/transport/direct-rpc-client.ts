@@ -20,7 +20,10 @@ import {
 import { RpcSessionLivenessWatchdog } from './rpc-session-liveness-watchdog'
 import { isStaleForegroundDial } from './rpc-stale-dial'
 import type { ConnectionState, ForegroundNudgeReason, RpcResponse } from './types'
-import { negotiateMobileRuntimeCapabilities } from './mobile-runtime-capability-negotiation'
+import {
+  negotiateMobileRuntimeCapabilities,
+  settleMobileRuntimeCapabilities
+} from './mobile-runtime-capability-negotiation'
 
 const LIVENESS_REQUEST_ID_PREFIX = 'mobile-liveness-'
 const NETWORK_CHANGE_PROBE_MS = 4_000
@@ -41,6 +44,7 @@ export class DirectRpcClient implements RpcClient {
   private intentionallyClosed = false
   private authenticationGeneration = 0
   private livenessSession: RpcClientSocketSession | null = null
+  private clientHostedBrowserRows = false
   private lastNetworkChangeRedialAt: number | null = null
 
   constructor(
@@ -174,6 +178,23 @@ export class DirectRpcClient implements RpcClient {
     return this.connectionState.addListener(listener)
   }
 
+  async setClientHostedBrowserRows(enabled: boolean): Promise<void> {
+    if (enabled === this.clientHostedBrowserRows) {
+      return
+    }
+    this.clientHostedBrowserRows = enabled
+    if (this.getState() === 'connected') {
+      try {
+        await settleMobileRuntimeCapabilities(
+          (method, params) => this.requests.sendAuthenticatedRequest(method, params, 5_000),
+          enabled
+        )
+      } catch {
+        // Reconnect negotiates the latest capability before publishing the connection.
+      }
+    }
+  }
+
   // The watchdog starts before capability negotiation, when a probe cannot be written yet.
   readonly probeLivenessNow = (): void =>
     void (this.getState() === 'connected' && this.liveness.probeCurrentDecisively())
@@ -258,6 +279,7 @@ export class DirectRpcClient implements RpcClient {
     negotiateMobileRuntimeCapabilities({
       sendRequest: (method, params) =>
         this.requests.sendAuthenticatedRequest(method, params, 5_000),
+      readClientHostedRows: () => this.clientHostedBrowserRows,
       current: () => this.socketSession === session && this.authenticationGeneration === generation,
       onReady: () => {
         this.reconnect.authenticated()

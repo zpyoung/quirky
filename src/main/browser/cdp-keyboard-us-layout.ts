@@ -249,3 +249,76 @@ export function parseCdpKeyEvent(raw: string): CdpKeyEvent | null {
 
   return { keyCode, key, code, modifiers, location, selfModifier, text }
 }
+
+export function isPasteChord(value: unknown): boolean {
+  if (typeof value !== 'string') {
+    return false
+  }
+  const event = parseCdpKeyEvent(value)
+  const pasteModifiers = CDP_MODIFIER_BITS.ctrl | CDP_MODIFIER_BITS.meta
+  const shift = CDP_MODIFIER_BITS.shift
+  if (event) {
+    return (
+      (event.code === 'KeyV' && (event.modifiers & pasteModifiers) !== 0) ||
+      (event.code === 'Insert' && (event.modifiers & shift) !== 0)
+    )
+  }
+  // Why: the raw driver accepts modifier names after the key as well.
+  let key: string | undefined
+  let modifiers = 0
+  for (const part of value.toLowerCase().split('+')) {
+    const name = part.trim()
+    if (Object.hasOwn(CDP_MODIFIER_BITS, name)) {
+      modifiers |= CDP_MODIFIER_BITS[name]
+    } else if (key === undefined) {
+      key = name
+    } else {
+      return false
+    }
+  }
+  return (
+    (key === 'v' && (modifiers & pasteModifiers) !== 0) ||
+    ((key === 'insert' || key === 'ins') && (modifiers & shift) !== 0)
+  )
+}
+
+/** The key a person presses to type one character, or null when no key types it. */
+function typedCharacterKeyEvent(char: string): CdpKeyEvent | null {
+  if (char === '\n') {
+    return parseCdpKeyEvent('Enter')
+  }
+  if (char === '\t') {
+    return parseCdpKeyEvent('Tab')
+  }
+  return parseCdpKeyEvent(char) ?? imeFallbackKeyEvent(char)
+}
+
+const MAX_UNTYPABLE_RUN_LENGTH = 512
+
+/** A key to press, or a run of text that no key types. */
+export type TypedInputStep = CdpKeyEvent | string
+
+/** The keys that type `input`, yielded lazily so long text is never held as events. */
+export function* typedInputSteps(input: string): Generator<TypedInputStep> {
+  let untypable = ''
+  for (const char of input.replace(/\r\n?/g, '\n')) {
+    const key = typedCharacterKeyEvent(char)
+    if (!key) {
+      untypable += char
+      // Bounded like key runs, since a widget page receives this text one event per character.
+      if (untypable.length >= MAX_UNTYPABLE_RUN_LENGTH) {
+        yield untypable
+        untypable = ''
+      }
+      continue
+    }
+    if (untypable) {
+      yield untypable
+      untypable = ''
+    }
+    yield key
+  }
+  if (untypable) {
+    yield untypable
+  }
+}

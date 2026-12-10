@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isAbsoluteBrowserUrl } from '../browser-expected-url'
 
 // Why: the original handlers treated non-numeric/NaN limit values as "no
 // limit" rather than as errors. Preserve that forgiving behavior so CLI
@@ -61,6 +62,15 @@ export const TriStateLinkedIssue = z
 export const BrowserTarget = z.object({
   worktree: OptionalPlainString,
   page: OptionalString
+})
+
+/** The target of a command that acts on the page, which may name the URL it was meant for. */
+export const ExpectUrlBrowserTarget = BrowserTarget.extend({
+  expectUrl: z
+    .custom<string>((v) => typeof v === 'string' && isAbsoluteBrowserUrl(v), {
+      message: '--expect-url must be an absolute URL, like https://example.com/chat/a'
+    })
+    .optional()
 })
 
 export function requiredString(message: string) {

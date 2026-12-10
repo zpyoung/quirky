@@ -93,7 +93,7 @@ describe('CdpWsProxy agent input focus guard', () => {
     await proxy.stop()
   })
 
-  it('forwards presses on pages outside an Quirky window without a guard', async () => {
+  it('emulates focus for offscreen presses without borrowing the desktop focus guard', async () => {
     const mock = createMockWebContents()
     const guardFocus = vi.fn(async () => () => {})
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mock implements every WebContents member the proxy calls.
@@ -107,7 +107,10 @@ describe('CdpWsProxy agent input focus guard', () => {
     })
 
     expect(guardFocus).not.toHaveBeenCalled()
-    expect(getSendCommandMethods(mock).slice(1)).toEqual(['Input.dispatchMouseEvent'])
+    expect(getSendCommandMethods(mock).slice(1)).toEqual([
+      'Emulation.setFocusEmulationEnabled',
+      'Input.dispatchMouseEvent'
+    ])
     client.close()
     await proxy.stop()
   })

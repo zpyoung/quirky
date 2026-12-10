@@ -1,6 +1,7 @@
 import {
   callComputerSidecarAction,
   callComputerSidecarCapabilities,
+  callComputerSidecarLaunchApp,
   callComputerSidecarListApps,
   callComputerSidecarListWindows,
   callComputerSidecarSnapshot,
@@ -13,6 +14,7 @@ import {
   ComputerPermissions,
   Drag,
   Hotkey,
+  LaunchApp,
   ListApps,
   ListWindows,
   PasteText,
@@ -55,7 +57,7 @@ export const COMPUTER_METHODS = [
     handler: async (params) => {
       const { openComputerUsePermissions } =
         await import('../../../computer/macos-computer-use-permissions')
-      return openComputerUsePermissions(params.id)
+      return openComputerUsePermissions(params.id, { skipGranted: params.skipGranted === true })
     }
   }),
   defineMethod({
@@ -63,9 +65,17 @@ export const COMPUTER_METHODS = [
     permission: 'workspace',
     params: ComputerPermissionsStatusParams,
     handler: async () => {
-      const { getComputerUsePermissionStatus } =
-        await import('../../../computer/macos-computer-use-permissions')
-      return getComputerUsePermissionStatus()
+      const { computerUsePermissionStatusGate } =
+        await import('../../../computer/macos-computer-use-permission-status-gate')
+      return computerUsePermissionStatusGate.read()
+    }
+  }),
+  defineMethod({
+    name: 'computer.launchApp',
+    permission: 'desktop-control',
+    params: LaunchApp,
+    handler: async (params) => {
+      return await callComputerSidecarLaunchApp(params)
     }
   }),
   defineMethod({

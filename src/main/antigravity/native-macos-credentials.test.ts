@@ -4,6 +4,7 @@ import type { ProcessResult } from '@quirky/process-host/process-spec'
 import { encodeAntigravityKeychainValue } from './native-credential-codec'
 import {
   readAntigravityMacOSCredential,
+  readAntigravityMacOSCredentialPresence,
   writeAntigravityMacOSCredential
 } from './native-macos-credentials'
 
@@ -35,6 +36,22 @@ describe('Antigravity macOS credential access', () => {
         timeoutMs: 3000
       })
     )
+  })
+
+  it('does not mistake visible keychain item attributes for an unlocked keychain', async () => {
+    const attributes = 'keychain: "/tmp/example.keychain-db"\nclass: "genp"\n'
+    vi.mocked(runProcess)
+      .mockResolvedValueOnce({ ...success, stdout: attributes })
+      .mockResolvedValueOnce({ ...success, stdout: 'locked\n' })
+    expect(await readAntigravityMacOSCredentialPresence()).toBe('unverified')
+    expect(vi.mocked(runProcess).mock.calls[0][0].args).toEqual([
+      'find-generic-password',
+      '-s',
+      'gemini',
+      '-a',
+      'antigravity'
+    ])
+    expect(vi.mocked(runProcess).mock.calls[1][0].args?.at(-1)).toBe('/tmp/example.keychain-db')
   })
 
   it('distinguishes a missing item from denied, timed-out or clipped reads', async () => {

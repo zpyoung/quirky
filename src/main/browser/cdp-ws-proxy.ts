@@ -9,10 +9,11 @@ import { CdpTargetDiscovery } from './cdp-target-discovery'
 import { CdpDebuggerChannel } from './cdp-debugger-channel'
 import { CdpPageNavigationCommands } from './cdp-page-navigation-commands'
 import { CdpDomFocusReplay } from './cdp-dom-focus-replay'
+import { CdpElementCapture } from './cdp-element-capture'
 import { CdpPageCaptureCommands } from './cdp-page-capture-commands'
 import type { CapturePaintHold } from './cdp-screenshot'
 import type { AgentInputFocusGuard } from './agent-input-focus-guard'
-import { CdpPageInputCommands } from './cdp-page-input-commands'
+import { CdpPageInputCommands, type ShowAgentPointer } from './cdp-page-input-commands'
 import { admitCdpProxyRequest, verifyCdpProxyUpgrade } from './cdp-loopback-request-guard'
 import {
   assertRemoteCliPageAccess,
@@ -25,6 +26,7 @@ export class CdpWsProxy {
   private client: WebSocket | null = null
   private detachClientListeners: (() => void) | null = null
   private port = 0
+  private stopped = false
   private readonly token = randomBytes(32).toString('hex')
   private readonly responder = new CdpClientResponseWriter(() => this.client)
   private readonly sessions = new CdpSyntheticSessionRegistry()
@@ -34,11 +36,14 @@ export class CdpWsProxy {
   private readonly domFocusReplay: CdpDomFocusReplay
   private readonly pageCapture: CdpPageCaptureCommands
   private readonly input: CdpPageInputCommands
+  private pointAtNextResolvedNode = false
+  readonly elementCapture = new CdpElementCapture()
 
   constructor(
     private readonly webContents: WebContents,
     holdPaint: CapturePaintHold,
-    guardFocus: AgentInputFocusGuard = async () => () => {}
+    guardFocus: AgentInputFocusGuard = async () => () => {},
+    showAgentPointer: ShowAgentPointer = async () => {}
   ) {
     this.discovery = new CdpTargetDiscovery(webContents, this.responder, this.sessions, () =>
       this.getEndpoint()
@@ -63,12 +68,26 @@ export class CdpWsProxy {
       this.responder,
       this.debuggerChannel,
       this.domFocusReplay,
-      guardFocus
+      guardFocus,
+      showAgentPointer,
+      holdPaint
     )
   }
 
+  /** Shows the agent cursor on the next node the helper resolves: its fill/check/select target. */
+  pointAtNextNode(enabled: boolean): void {
+    this.pointAtNextResolvedNode = enabled
+  }
+
   async start(): Promise<string> {
+    if (this.stopped) {
+      throw new Error('CDP proxy has been stopped')
+    }
     await this.debuggerChannel.attachDebugger()
+    if (this.stopped || this.webContents.isDestroyed()) {
+      await this.stop()
+      throw new Error('CDP proxy has been stopped')
+    }
     return new Promise<string>((resolve, reject) => {
       this.httpServer = createServer((req, res) => {
         const admission = admitCdpProxyRequest(req, this.port, this.token)
@@ -139,15 +158,19 @@ export class CdpWsProxy {
   }
 
   async stop(): Promise<void> {
-    this.debuggerChannel.detachDebugger()
-    this.closeClient()
-    if (this.wss) {
-      this.wss.close()
-      this.wss = null
-    }
-    if (this.httpServer) {
-      this.httpServer.close()
-      this.httpServer = null
+    this.stopped = true
+    try {
+      this.debuggerChannel.detachDebugger()
+    } finally {
+      this.closeClient()
+      if (this.wss) {
+        this.wss.close()
+        this.wss = null
+      }
+      if (this.httpServer) {
+        this.httpServer.close()
+        this.httpServer = null
+      }
     }
   }
 
@@ -175,6 +198,7 @@ export class CdpWsProxy {
     // Why: session and focus state belongs to one websocket and must not cross client replacement.
     this.domFocusReplay.clear()
     this.pageCapture.clear()
+    this.debuggerChannel.cancelPendingDescribeProbes()
     this.sessions.clear()
   }
 
@@ -213,6 +237,21 @@ export class CdpWsProxy {
       this.responder.sendResult(clientId, {}, client)
       return
     }
+    if (
+      msg.method === 'DOM.resolveNode' &&
+      this.pointAtNextResolvedNode &&
+      effectiveSessionId === undefined
+    ) {
+      this.pointAtNextResolvedNode = false
+      const { method, params = {}, sessionId } = msg
+      void this.input
+        .pointAtNode(params.backendNodeId)
+        .then(() =>
+          this.debuggerChannel.forwardCommand(client, clientId, method, params, sessionId)
+        )
+      return
+    }
+    this.elementCapture.observe(msg.method, msg.params, effectiveSessionId)
     if (msg.method === 'DOM.focus') {
       this.domFocusReplay.forwardDomFocus(client, clientId, msg.params ?? {}, effectiveSessionId)
       return
@@ -267,6 +306,12 @@ export class CdpWsProxy {
     // Use the same direct webContents reload path as Quirky's own browser.reload.
     if (msg.method === 'Page.reload' && !this.webContents.isDestroyed()) {
       void this.navigation.reloadWithLifecycle(client, clientId, msg.params ?? {}, msg.sessionId)
+      return
+    }
+    // The guest debugger outlives this client, so nothing would resume workers or frames left waiting.
+    if (msg.method === 'Target.setAutoAttach') {
+      const params = { ...msg.params, waitForDebuggerOnStart: false }
+      this.debuggerChannel.forwardCommand(client, clientId, msg.method, params, msg.sessionId)
       return
     }
     this.debuggerChannel.forwardCommand(

@@ -10,6 +10,17 @@ export const notificationShowMock: MainWindowSpy = vi.fn()
 export const browserWindowMock: Mock<
   (options: Electron.BrowserWindowConstructorOptions) => unknown
 > = vi.fn()
+
+function browserWindowWithScopedIpc(options: Electron.BrowserWindowConstructorOptions): unknown {
+  const window = browserWindowMock(options)
+  if (window && typeof window === 'object' && 'webContents' in window) {
+    const { webContents } = window
+    if (webContents && typeof webContents === 'object' && !('ipc' in webContents)) {
+      Object.assign(webContents, { ipc: { on: vi.fn() } })
+    }
+  }
+  return window
+}
 export const openExternalMock: MainWindowSpy = vi.fn()
 export const attachGuestPoliciesMock: MainWindowSpy = vi.fn()
 export const attachRouteGuestMock: MainWindowSpy = vi.fn(() => false)
@@ -46,7 +57,7 @@ const ipcMainMock: IpcMainMock = {
 
 export type ElectronModuleMock = {
   app: { on: MainWindowSpy; removeListener: MainWindowSpy }
-  BrowserWindow: typeof browserWindowMock
+  BrowserWindow: typeof browserWindowWithScopedIpc
   ipcMain: IpcMainMock
   Menu: { buildFromTemplate: typeof buildFromTemplateMock }
   Notification: typeof notificationMock
@@ -76,7 +87,7 @@ export type BrowserManagerModuleMock = {
 export function electronModuleMock(): ElectronModuleMock {
   return {
     app: { on: vi.fn(), removeListener: vi.fn() },
-    BrowserWindow: browserWindowMock,
+    BrowserWindow: browserWindowWithScopedIpc,
     ipcMain: ipcMainMock,
     Menu: { buildFromTemplate: buildFromTemplateMock },
     Notification: notificationMock,

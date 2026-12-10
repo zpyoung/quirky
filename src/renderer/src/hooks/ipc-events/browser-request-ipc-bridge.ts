@@ -1,12 +1,13 @@
 import { destroyPersistentWebview } from '@/components/browser-pane/host-guest/webview-registry'
-import {
-  guardPinnedTabClose,
-  isUnifiedTabPinned,
-  resolvePinnedTabLabel
-} from '../../store/pinned-tab-close-guard'
 import { translate } from '@/i18n/i18n'
+import { closeBrowserTabWithReply } from './browser-tab-close-with-reply'
 import { useAppStore } from '../../store'
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
+import {
+  browserTabSplitTarget,
+  existingBrowserPaneGroupId,
+  splitCallerWorktreeId
+} from './browser-tab-split-placement'
 import {
   findBrowserTabWorktreeId,
   isBrowserWorkspaceOwnedByPairedServer,
@@ -19,6 +20,22 @@ function pairedServerWorkspaceError(): string {
     'browser.request.pairedServerWorkspace',
     "This workspace runs on a paired server. Use that server's browser tabs."
   )
+}
+
+// Why after restore: main holds hidden-tab wake requests until a restored workspace can take them.
+// Register after registerBrowserRequestIpcBridge, whose listener takes those requests.
+export function signalBrowserTabRequestsReadyAfterRestore(unsubs: (() => void)[]): void {
+  if (useAppStore.getState().workspaceSessionReady) {
+    window.api.ui.browserTabRequestsReady?.()
+    return
+  }
+  const unsubscribe = useAppStore.subscribe((state) => {
+    if (state.workspaceSessionReady) {
+      unsubscribe()
+      window.api.ui.browserTabRequestsReady?.()
+    }
+  })
+  unsubs.push(unsubscribe)
 }
 
 // Why owner, not the Active Server setting: these requests come from this desktop's own runtime,
@@ -40,7 +57,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
     window.api.ui.onRequestTabCreate((data) => {
       try {
         const store = useAppStore.getState()
-        const worktreeId = data.worktreeId ?? store.activeWorktreeId
+        const worktreeId =
+          data.worktreeId ??
+          (data.split ? splitCallerWorktreeId(store, data.splitFromTabId) : undefined) ??
+          store.activeWorktreeId
         if (!worktreeId) {
           window.api.ui.replyTabCreate({
             requestId: data.requestId,
@@ -64,6 +84,15 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
             )
           : undefined
 
+        const browserPaneGroupId = data.split
+          ? existingBrowserPaneGroupId(
+              store,
+              worktreeId,
+              data.splitFromTabId,
+              activeBrowserUnifiedTab?.groupId
+            )
+          : undefined
+
         // Why: a user-initiated open (data.activate, e.g. mobile tapping an HTML path) foregrounds the tab so it lands in active-group order and publishes to mobile.
         // Agent/automation opens stay in the background (activate:false) in the active browser group.
         // A paired device's create is deliberately in that second class now: it must not move this host's
@@ -71,7 +100,15 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         const workspace = store.createBrowserTab(worktreeId, data.url, {
           title: data.url,
           browserPageId: data.browserPageId,
-          targetGroupId: data.activate ? undefined : activeBrowserUnifiedTab?.groupId,
+          ...(data.split && !browserPaneGroupId
+            ? { split: browserTabSplitTarget(store, worktreeId, data.split, data.splitFromTabId) }
+            : {
+                targetGroupId:
+                  browserPaneGroupId ??
+                  (data.activate ? undefined : activeBrowserUnifiedTab?.groupId)
+              }),
+          // A split open asked to see the page beside the caller: show it there, keeping focus.
+          ...(browserPaneGroupId ? { showInGroup: true } : {}),
           sessionProfileId: data.sessionProfileId,
           sessionPartition: data.sessionPartition,
           // Why null, not inferred: this desktop's runtime only ever asks for a page this desktop
@@ -164,28 +201,8 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
             )
           })
         }
-        const replyPinnedBrowserCloseCanceled = (tabId: string): void => {
-          window.api.ui.replyTabClose({
-            requestId: data.requestId,
-            error: translate(
-              'auto.hooks.useIpcEvents.2f6637fe6c',
-              'Browser tab {{value0}} is pinned',
-              { value0: tabId }
-            )
-          })
-        }
-        const closeBrowserWorkspaceWithReply = (worktreeId: string, workspaceId: string): void => {
-          const currentStore = useAppStore.getState()
-          guardPinnedTabClose({
-            isPinned: isUnifiedTabPinned(currentStore, worktreeId, workspaceId),
-            tabLabel: resolvePinnedTabLabel(currentStore, worktreeId, workspaceId),
-            onClose: () => {
-              useAppStore.getState().closeBrowserTab(workspaceId)
-              window.api.ui.replyTabClose({ requestId: data.requestId })
-            },
-            onCancel: () => replyPinnedBrowserCloseCanceled(workspaceId)
-          })
-        }
+        const closeWithReply = (worktreeId: string, workspaceId: string, pageId?: string): void =>
+          closeBrowserTabWithReply({ requestId: data.requestId, worktreeId, workspaceId, pageId })
         const tabToClose =
           explicitTargetId ??
           (data.worktreeId
@@ -229,11 +246,15 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
               replyBrowserTabNotFound(tabToClose)
               return
             }
+            if (owningWorktreeId) {
+              closeWithReply(
+                owningWorktreeId,
+                workspaceId,
+                pages.length > 1 ? tabToClose : undefined
+              )
+              return
+            }
             if (pages.length <= 1) {
-              if (owningWorktreeId) {
-                closeBrowserWorkspaceWithReply(owningWorktreeId, workspaceId)
-                return
-              }
               store.closeBrowserTab(workspaceId)
             } else {
               store.closeBrowserPage(tabToClose)
@@ -251,7 +272,7 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
             replyBrowserTabNotFound(tabToClose)
             return
           }
-          closeBrowserWorkspaceWithReply(owningWorktreeId, tabToClose)
+          closeWithReply(owningWorktreeId, tabToClose)
           return
         }
         if (explicitTargetId) {

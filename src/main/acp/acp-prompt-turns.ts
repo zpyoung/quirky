@@ -56,6 +56,19 @@ export class AcpPromptTurns {
     return { promptId: turn, events: injected ? [] : this.start(turn, at) }
   }
 
+  keep(clientMessageId: string, turn: string, requestedAt: number, compacting: boolean): void {
+    if (this.current) {
+      throw new Error('ACP prompt overlaps a prompt or load')
+    }
+    this.current = {
+      clientMessageId,
+      turn,
+      requestedAt,
+      opened: true,
+      ...(compacting ? { compaction: { reply: '' } } : {})
+    }
+  }
+
   /** The running `/compact`, when `turn` is its turn. */
   compacting(turn: string | undefined): AcpPromptTurn | undefined {
     return turn !== undefined && this.current?.turn === turn && this.current.compaction

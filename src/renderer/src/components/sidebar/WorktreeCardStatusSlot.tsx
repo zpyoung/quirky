@@ -1,6 +1,7 @@
 import React from 'react'
 import { Bell, GitBranch } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/browser-page-prompt-held-state'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { getWorktreeStatusLabel, type WorktreeStatus } from '@/lib/worktree-status'
@@ -51,31 +52,28 @@ const branchStatusIconClassName = `${compactReviewAndBranchStatusIconClassName} 
 // Why no faint tint here: the sleeping row is dimmed as a whole, so the glyph
 // keeps full muted-foreground and dims with everything around it.
 const sleepingStatusIconClassName = 'size-[13px] text-muted-foreground'
-// Why: a left-edge badge overlays unread on the status glyph without widening
-// the lane or indenting the title; ring-sidebar cuts the dot out from busy icons.
-const newCardUnreadAlertClassName =
-  'pointer-events-none absolute left-0 top-1/2 size-[6px] -translate-y-1/2 rounded-full bg-agent-question ring-2 ring-sidebar'
 
-function overlayNewCardUnreadStatus(
-  status: React.JSX.Element,
-  showUnreadAlert: boolean
-): React.JSX.Element {
-  if (!showUnreadAlert) {
-    return status
-  }
-
+// The ring keeps the alert readable over the status glyph without widening the lane.
+function WorktreeStatusAlertDot({
+  classic,
+  pendingPrompt,
+  unread = false
+}: {
+  classic: boolean
+  pendingPrompt: boolean
+  unread?: boolean
+}): React.JSX.Element {
   return (
     <span
-      data-worktree-status-lane-unread=""
-      className="relative inline-flex size-5 shrink-0 items-center justify-center"
-    >
-      {status}
-      <span
-        data-worktree-unread-alert=""
-        className={newCardUnreadAlertClassName}
-        aria-hidden="true"
-      />
-    </span>
+      data-worktree-unread-alert={unread ? '' : undefined}
+      data-worktree-prompt-badge={pendingPrompt ? '' : undefined}
+      className={cn(
+        'pointer-events-none absolute size-1.5 rounded-full ring-2 ring-sidebar',
+        classic ? 'right-0 top-0' : 'left-0 top-1/2 -translate-y-1/2',
+        pendingPrompt ? 'bg-status-warning' : 'bg-agent-question'
+      )}
+      aria-hidden="true"
+    />
   )
 }
 
@@ -120,6 +118,10 @@ export function WorktreeCardStatusSlot({
   const collectionChecks = reviewChecks && reviewChecks.total > 1 ? reviewChecks : undefined
   const status = useWorktreeActivityStatus(worktreeId)
   const isSleeping = useIsSleepingWorktree(worktreeId)
+  const hasHeldBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktreeId)
+  const pendingPromptLabel = hasHeldBrowserPrompt
+    ? translate('browserTab.pendingPrompt', 'Page is waiting for a response')
+    : null
   const statusLabel = getWorktreeStatusLabel(status) || status
   // Why: sleep must stay distinct from awake completion; a sleeping workspace
   // never collapses into branch/PR, even when retained done rows keep its
@@ -149,8 +151,11 @@ export function WorktreeCardStatusSlot({
         : canShowBranchStatus
           ? (branchIdentityLabel ?? getDefaultBranchIdentityLabel())
           : statusLabel
-  const passiveStatusAnnouncement =
+  const statusWithUnread =
     newCardStyle && isUnread ? `${passiveStatusLabel} · Unread` : passiveStatusLabel
+  const passiveStatusAnnouncement = pendingPromptLabel
+    ? `${statusWithUnread} · ${pendingPromptLabel}`
+    : statusWithUnread
   // Why: working and permission already own the new-card status lane, but
   // unread state should still surface to assistive technology and reappear afterward.
   const statusOutranksUnread = showStatus && (status === 'working' || status === 'permission')
@@ -203,7 +208,7 @@ export function WorktreeCardStatusSlot({
         className={className}
         tooltipSide="right"
       />
-      <span className="sr-only">{statusLabel}</span>
+      <span className="sr-only">{passiveStatusAnnouncement}</span>
     </>
   )
 
@@ -214,17 +219,34 @@ export function WorktreeCardStatusSlot({
   }
 
   if (!unreadActionEnabled) {
-    return overlayNewCardUnreadStatus(
-      loopGlyph ?? heimdallGlyph ?? passiveStatus,
-      showNewCardUnreadAlert
+    const statusGlyph = loopGlyph ?? heimdallGlyph ?? passiveStatus
+    if (!showNewCardUnreadAlert && !hasHeldBrowserPrompt) {
+      return statusGlyph
+    }
+    return (
+      <span
+        data-worktree-status-lane-unread={showNewCardUnreadAlert ? '' : undefined}
+        className={cn(
+          'relative inline-flex shrink-0 items-center justify-center',
+          newCardStyle ? 'size-5' : 'size-4'
+        )}
+      >
+        {statusGlyph}
+        <WorktreeStatusAlertDot
+          classic={!newCardStyle}
+          unread={showNewCardUnreadAlert}
+          pendingPrompt={hasHeldBrowserPrompt}
+        />
+      </span>
     )
   }
 
   const actionLabel = isUnread ? 'Mark as read' : 'Mark as unread'
-  const tooltip =
-    showStatus && (!isUnread || statusOutranksUnread)
-      ? `${passiveStatusLabel} · ${unreadTooltip}`
-      : unreadTooltip
+  const showsUnreadBell = isUnread && !statusOutranksUnread
+  const statusHint = showStatus && !showsUnreadBell ? `${passiveStatusLabel} · ` : ''
+  const promptHint = pendingPromptLabel ? `${pendingPromptLabel} · ` : ''
+  const tooltip = `${statusHint}${promptHint}${unreadTooltip}`
+  const statusAnnouncement = showStatus ? passiveStatusAnnouncement : pendingPromptLabel
 
   return (
     <>
@@ -236,33 +258,14 @@ export function WorktreeCardStatusSlot({
             onPointerDown={onPointerDown}
             onClick={onToggleUnread}
             className={cn(
-              'group/unread relative flex cursor-pointer items-center justify-center rounded transition-all',
-              newCardStyle && showStatus ? 'size-5' : 'size-4',
+              'group/unread relative flex size-4 cursor-pointer items-center justify-center rounded transition-all',
               'hover:bg-accent/80 active:scale-95',
               'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
               className
             )}
             aria-label={actionLabel}
           >
-            {newCardStyle ? (
-              showStatus && canShowReviewStatus && prDisplay ? (
-                <span className="inline-flex size-5 items-center justify-center p-0.5">
-                  <ReviewIcon
-                    review={prDisplay}
-                    className={reviewStatusIconClassName}
-                    variant="generic"
-                  />
-                </span>
-              ) : showStatus && canShowBranchStatus ? (
-                <span className="inline-flex size-5 items-center justify-center p-0.5">
-                  {branchStatusIcon}
-                </span>
-              ) : showStatus ? (
-                <StatusIndicator status={status} aria-hidden="true" showTooltip={false} />
-              ) : (
-                <span className="sr-only">{actionLabel}</span>
-              )
-            ) : isUnread && !statusOutranksUnread ? (
+            {showsUnreadBell ? (
               <FilledBellIcon className="size-[13px] text-agent-question drop-shadow-sm" />
             ) : showStatus && canShowSleepingStatus ? (
               <>
@@ -277,15 +280,14 @@ export function WorktreeCardStatusSlot({
             ) : (
               <Bell className="size-3 text-muted-foreground/40 can-hover:opacity-0 transition-opacity group-hover:opacity-100 group-hover/unread:opacity-100 group-focus-within/unread:opacity-100" />
             )}
+            {hasHeldBrowserPrompt && <WorktreeStatusAlertDot classic pendingPrompt />}
           </button>
         </TooltipTrigger>
         <TooltipContent side="right" sideOffset={8}>
           <span>{tooltip}</span>
         </TooltipContent>
       </Tooltip>
-      {showStatus && (
-        <span className="sr-only">{canShowSleepingStatus ? passiveStatusLabel : statusLabel}</span>
-      )}
+      {statusAnnouncement && <span className="sr-only">{statusAnnouncement}</span>}
     </>
   )
 }

@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react'
+import { RAIL_PAGE_HIDE_NARROW, RailPageBand } from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -19,6 +22,7 @@ export function SkillsSelectionHeader({
   actionLabel,
   destructive = false,
   busy = false,
+  refreshAction,
   selectedCount,
   eligibleCount,
   onSelectAll,
@@ -35,6 +39,7 @@ export function SkillsSelectionHeader({
   destructive?: boolean
   /** Keeps a slow remote submit from being fired twice. */
   busy?: boolean
+  refreshAction?: ReactNode
   selectedCount: number
   eligibleCount: number
   onSelectAll: () => void
@@ -42,9 +47,16 @@ export function SkillsSelectionHeader({
   onCancel: () => void
   onSubmit: () => void
 }): React.JSX.Element {
+  const railPage = useRailPageMode()
+  const Header = railPage ? RailPageBand : 'header'
   return (
-    <header className="shrink-0 border-b border-border">
-      <div className={cn(SKILLS_PAGE_COLUMN, 'flex items-center gap-2 py-3')}>
+    <Header className={railPage ? undefined : 'shrink-0 border-b border-border'}>
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-2',
+          railPage ? 'w-full' : cn(SKILLS_PAGE_COLUMN, 'py-3')
+        )}
+      >
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -101,6 +113,7 @@ export function SkillsSelectionHeader({
             </Button>
           </div>
         </div>
+        {refreshAction}
         <Button
           type="button"
           size="sm"
@@ -109,9 +122,9 @@ export function SkillsSelectionHeader({
           onClick={onSubmit}
         >
           {actionIcon}
-          {actionLabel}
+          <span className={railPage ? RAIL_PAGE_HIDE_NARROW : undefined}>{actionLabel}</span>
         </Button>
       </div>
-    </header>
+    </Header>
   )
 }

@@ -1,12 +1,12 @@
 import {
-  Check,
   Ellipsis,
-  FileCode2,
+  ExternalLink,
   History,
   Monitor,
-  Plus,
+  RotateCcw,
+  Search,
   Settings,
-  UserRound
+  SquareCode
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,18 +24,13 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
-import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import {
   BrowserToolbarImportCookiesItem,
-  type DetectedBrowserEntry
+  type BrowserToolbarImportCookiesProps
 } from './browser-toolbar-import-cookies-item'
 import { BrowserCookieImportPicker } from './browser-cookie-import-picker'
 import { formatOptionalShortcutLabel } from '@/hooks/useShortcutLabel'
-import { BROWSER_FAMILY_LABELS } from '../../../../../shared/constants'
-import type {
-  BrowserSessionProfile,
-  BrowserViewportPresetId
-} from '../../../../../shared/browser-workspace-types'
+import type { BrowserViewportPresetId } from '../../../../../shared/browser-workspace-types'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
@@ -43,77 +38,68 @@ import type {
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser-page-zoom'
 import { BROWSER_VIEWPORT_PRESETS } from '../../../../../shared/browser-viewport-presets'
 import { translate } from '@/i18n/i18n'
-import {
-  BrowserChromeFoldedMenuItems,
-  type BrowserChromeOverflowMenuProps
-} from './browser-chrome-folded-tools'
+import type { BrowserChromeOverflowMenuProps } from './browser-chrome-toolbar'
 import {
   BrowserToolbarAppearanceSub,
   BrowserToolbarZoomRow
 } from './browser-toolbar-page-display-items'
+import {
+  BrowserToolbarProfileSub,
+  type BrowserToolbarProfileSubProps
+} from './browser-toolbar-profile-sub'
+import { BrowserPageDeviceMoveItem } from '../browser-page-device-move-item'
+import type { BrowserPageDeviceMoveTarget } from '../browser-page-device-move'
+
+/** Page actions that used to be toolbar buttons or hidden behind a right-click on Reload. */
+export type BrowserToolbarPageActions = {
+  onFind?: () => void
+  onHardReload?: () => void
+  onOpenDevTools?: () => void
+  deviceMove?: BrowserPageDeviceMoveTarget
+  /** Null when the page has no address another browser could open. */
+  onOpenExternal: (() => void) | null
+}
 
 type BrowserToolbarMenuDropdownProps = {
   browserPageId: string
   menuOpen: boolean
   onMenuOpenChange: (open: boolean) => void
-  showProfileSubmenu?: boolean
-  switchingProfile?: boolean
-  allProfiles: BrowserSessionProfile[]
-  effectiveProfileId: string
-  onSwitchProfile: (profileId: string | null) => void
-  onNewProfile: () => void
-  showImportCookies?: boolean
-  detectedBrowsers: DetectedBrowserEntry[]
-  detectedBrowsersLoaded?: boolean
-  /** The page's own jar, which the import fills. */
-  pageRoute?: BrowserPageCookieImportRoute | null
-  importPickerOpen?: boolean
-  onImportPickerOpenChange?: (open: boolean) => void
-  onFetchDetectedBrowsers: () => void
-  browserSessionImportState: { profileId: string; status: string } | null | undefined
-  onImportFromBrowser: (browserFamily: string, browserProfile?: string) => void
-  onImportFromFile: () => void
+  /** The page's host's profiles; null where that host can't switch this page. */
+  profile: BrowserToolbarProfileSubProps | null
+  /** Null where another machine's browser renders the page, so this desktop can't import into its jar. */
+  cookieImport: BrowserToolbarImportCookiesProps | null
+  pageActions: BrowserToolbarPageActions
   viewportPresetId: BrowserViewportPresetId | null
   onApplyViewportPreset: (nextId: BrowserViewportPresetId | null) => void
   siteDisplay: BrowserPageSiteDisplay | null
-  onZoomPage: (direction: BrowserPageZoomDirection) => void
-  onSetSiteColorScheme: (colorScheme: BrowserSiteColorScheme | null) => void
-  onOpenSourceFile?: (() => void) | null
+  onZoomPage?: (direction: BrowserPageZoomDirection) => void
+  onSetSiteColorScheme?: (colorScheme: BrowserSiteColorScheme | null) => void
   overflow: BrowserChromeOverflowMenuProps
 }
-
-function ignoreImportPickerOpenChange(): void {}
 
 export function BrowserToolbarMenuDropdown({
   browserPageId,
   menuOpen,
   onMenuOpenChange,
-  showProfileSubmenu = true,
-  switchingProfile = false,
-  allProfiles,
-  effectiveProfileId,
-  onSwitchProfile,
-  onNewProfile,
-  showImportCookies = true,
-  detectedBrowsers,
-  detectedBrowsersLoaded = true,
-  pageRoute = null,
-  importPickerOpen = false,
-  onImportPickerOpenChange = ignoreImportPickerOpenChange,
-  onFetchDetectedBrowsers,
-  browserSessionImportState,
-  onImportFromBrowser,
-  onImportFromFile,
+  profile,
+  cookieImport,
+  pageActions,
   viewportPresetId,
   onApplyViewportPreset,
   siteDisplay,
   onZoomPage,
   onSetSiteColorScheme,
-  onOpenSourceFile = null,
   overflow
 }: BrowserToolbarMenuDropdownProps): React.JSX.Element {
   const keybindings = useAppStore((s) => s.keybindings)
   const historyShortcut = formatOptionalShortcutLabel('browser.showHistory', keybindings)
+  const findShortcut = formatOptionalShortcutLabel('browser.find', keybindings)
+  const hardReloadShortcut = formatOptionalShortcutLabel('browser.hardReload', keybindings)
+  const { onFind, onHardReload, onOpenDevTools } = pageActions
+  const menuLabel = translate(
+    'auto.components.browser.pane.BrowserToolbarMenu.7b838540c7',
+    'Browser menu'
+  )
   return (
     <>
       <DropdownMenu modal={false} open={menuOpen} onOpenChange={onMenuOpenChange}>
@@ -122,99 +108,39 @@ export function BrowserToolbarMenuDropdown({
             ref={overflow.triggerRef}
             size="icon"
             variant="ghost"
-            className="h-8 w-8"
-            title={translate(
-              'auto.components.browser.pane.BrowserToolbarMenu.7b838540c7',
-              'Browser menu'
-            )}
+            className="h-7 w-7"
+            title={menuLabel}
+            aria-label={menuLabel}
           >
             <Ellipsis className="size-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="w-56"
+          className="w-60"
           data-browser-page-menu-id={browserPageId}
           onCloseAutoFocus={overflow.onMenuCloseAutoFocus}
         >
-          {showImportCookies ? (
+          {/* Logins first: without cookies or the right profile, most sites are unusable. */}
+          {cookieImport ? (
             <BrowserToolbarImportCookiesItem
-              effectiveProfileId={effectiveProfileId}
-              browserSessionImportState={browserSessionImportState}
-              onFetchDetectedBrowsers={onFetchDetectedBrowsers}
-              onPickerOpenChange={onImportPickerOpenChange}
+              effectiveProfileId={cookieImport.effectiveProfileId}
+              browserSessionImportState={cookieImport.browserSessionImportState}
+              onFetchDetectedBrowsers={cookieImport.onFetchDetectedBrowsers}
+              onPickerOpenChange={cookieImport.onPickerOpenChange}
               deferUntilClose={overflow.deferUntilClose}
             />
           ) : null}
-          {showProfileSubmenu ? (
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger disabled={switchingProfile}>
-                <UserRound className="mr-2 size-3.5" />
-                {translate('browser.toolbar.profile', 'Profile')}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuPortal>
-                <DropdownMenuSubContent>
-                  {allProfiles.map((profile) => {
-                    const isSelectedProfile = profile.id === effectiveProfileId
-                    return (
-                      <DropdownMenuItem
-                        key={profile.id}
-                        onSelect={() =>
-                          onSwitchProfile(profile.id === 'default' ? null : profile.id)
-                        }
-                      >
-                        <Check
-                          className={`mr-2 size-3.5 shrink-0 ${isSelectedProfile ? 'opacity-100' : 'opacity-0'}`}
-                        />
-                        <span className="truncate">{profile.label}</span>
-                        {profile.source?.browserFamily && (
-                          <span className="ml-auto pl-2 text-[11px] text-muted-foreground">
-                            {BROWSER_FAMILY_LABELS[profile.source.browserFamily] ??
-                              profile.source.browserFamily}
-                          </span>
-                        )}
-                      </DropdownMenuItem>
-                    )
-                  })}
-
-                  <DropdownMenuSeparator />
-
-                  <DropdownMenuItem onSelect={onNewProfile}>
-                    <Plus className="mr-2 size-3.5" />
-                    {translate(
-                      'auto.components.browser.pane.BrowserToolbarMenu.cf7cdc67ef',
-                      'New Profile…'
-                    )}
-                  </DropdownMenuItem>
-                </DropdownMenuSubContent>
-              </DropdownMenuPortal>
-            </DropdownMenuSub>
-          ) : null}
-
-          {showImportCookies || showProfileSubmenu ? <DropdownMenuSeparator /> : null}
-
-          <BrowserChromeFoldedMenuItems
-            tools={overflow.tools}
-            deferUntilClose={overflow.deferUntilClose}
-          />
-          {onOpenSourceFile ? (
-            <DropdownMenuItem onSelect={onOpenSourceFile}>
-              <FileCode2 className="mr-2 size-3.5" />
-              {translate(
-                'auto.components.editor.HtmlDocPreview.openSourceControl',
-                'Open source file'
-              )}
+          {profile ? <BrowserToolbarProfileSub {...profile} /> : null}
+          {cookieImport || profile ? <DropdownMenuSeparator /> : null}
+          {onFind ? (
+            <DropdownMenuItem onSelect={() => overflow.deferUntilClose(onFind)}>
+              <Search className="mr-2 size-3.5" />
+              {translate('browser.toolbar.findOnPage', 'Find on page')}
+              {findShortcut ? <DropdownMenuShortcut>{findShortcut}</DropdownMenuShortcut> : null}
             </DropdownMenuItem>
           ) : null}
-
-          <DropdownMenuSeparator />
-
-          <BrowserToolbarZoomRow display={siteDisplay} onZoom={onZoomPage} />
-          <BrowserToolbarAppearanceSub
-            browserPageId={browserPageId}
-            display={siteDisplay}
-            onSetColorScheme={onSetSiteColorScheme}
-          />
+          {onZoomPage ? <BrowserToolbarZoomRow display={siteDisplay} onZoom={onZoomPage} /> : null}
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
               <Monitor className="mr-2 size-3.5" />
@@ -225,15 +151,13 @@ export function BrowserToolbarMenuDropdown({
             </DropdownMenuSubTrigger>
             <DropdownMenuPortal>
               <DropdownMenuSubContent data-browser-page-menu-id={browserPageId}>
-                {/* Why: Viewport is a "pick one of N" control, so use a radio group
-                  for proper a11y semantics (role="menuitemradio", aria-checked).
-                  The "Default" option represents a null preset (no override),
-                  encoded as the sentinel string 'default' because
-                  DropdownMenuRadioGroup values must be strings. */}
+                {/* Radix radio values must be strings, so the null preset is encoded as 'default'. */}
                 <DropdownMenuRadioGroup
                   value={viewportPresetId ?? 'default'}
                   onValueChange={(v) =>
-                    onApplyViewportPreset(v === 'default' ? null : (v as BrowserViewportPresetId))
+                    onApplyViewportPreset(
+                      BROWSER_VIEWPORT_PRESETS.find((preset) => preset.id === v)?.id ?? null
+                    )
                   }
                 >
                   <DropdownMenuRadioItem value="default">
@@ -252,6 +176,47 @@ export function BrowserToolbarMenuDropdown({
               </DropdownMenuSubContent>
             </DropdownMenuPortal>
           </DropdownMenuSub>
+          {onSetSiteColorScheme ? (
+            <BrowserToolbarAppearanceSub
+              browserPageId={browserPageId}
+              display={siteDisplay}
+              onSetColorScheme={onSetSiteColorScheme}
+            />
+          ) : null}
+
+          <DropdownMenuSeparator />
+
+          {onHardReload ? (
+            <DropdownMenuItem onSelect={onHardReload}>
+              <RotateCcw className="mr-2 size-3.5" />
+              {translate('auto.components.browser.pane.BrowserPane.a1f3c2e4b5', 'Hard Reload')}
+              {hardReloadShortcut ? (
+                <DropdownMenuShortcut>{hardReloadShortcut}</DropdownMenuShortcut>
+              ) : null}
+            </DropdownMenuItem>
+          ) : null}
+          {onOpenDevTools ? (
+            <DropdownMenuItem onSelect={onOpenDevTools}>
+              <SquareCode className="mr-2 size-3.5" />
+              {translate(
+                'auto.components.browser.pane.BrowserPane.ec75d0c412',
+                'Open browser devtools'
+              )}
+            </DropdownMenuItem>
+          ) : null}
+          {pageActions.deviceMove ? (
+            <BrowserPageDeviceMoveItem target={pageActions.deviceMove} />
+          ) : null}
+          <DropdownMenuItem
+            disabled={!pageActions.onOpenExternal}
+            onSelect={() => pageActions.onOpenExternal?.()}
+          >
+            <ExternalLink className="mr-2 size-3.5" />
+            {translate(
+              'auto.components.browser.pane.BrowserPane.0f41bf80c7',
+              'Open in default browser'
+            )}
+          </DropdownMenuItem>
 
           <DropdownMenuSeparator />
 
@@ -283,17 +248,17 @@ export function BrowserToolbarMenuDropdown({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {showImportCookies ? (
+      {cookieImport ? (
         <BrowserCookieImportPicker
-          open={importPickerOpen}
-          onOpenChange={onImportPickerOpenChange}
+          open={cookieImport.pickerOpen}
+          onOpenChange={cookieImport.onPickerOpenChange}
           anchorRef={overflow.triggerRef}
-          browserPageId={browserPageId}
-          detectedBrowsers={detectedBrowsers}
-          detectedBrowsersLoaded={detectedBrowsersLoaded}
-          pageRoute={pageRoute}
-          onImportFromBrowser={onImportFromBrowser}
-          onImportFromFile={onImportFromFile}
+          browserPageId={cookieImport.browserPageId}
+          detectedBrowsers={cookieImport.detectedBrowsers}
+          detectedBrowsersLoaded={cookieImport.detectedBrowsersLoaded}
+          pageRoute={cookieImport.pageRoute}
+          onImportFromBrowser={cookieImport.onImportFromBrowser}
+          onImportFromFile={cookieImport.onImportFromFile}
         />
       ) : null}
     </>

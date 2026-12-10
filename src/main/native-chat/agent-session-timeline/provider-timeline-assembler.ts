@@ -10,10 +10,13 @@
 //   resume admits events before the sink binds, and the dead-generation sweep lands in between.
 // - The journal keeps what other writers own: a person's Stop, a client's answer, the sweep. The
 //   assembler reads those by key and never copies them.
-// - One assembler lives exactly as long as one provider child, so nothing it knows ever has to be
-//   recovered: a new child is a new assembler, in a new acquisition generation.
+// - An assembler may rebind to a kept provider, starting from its durable open turn.
 
-import type { AgentType } from '../../../shared/agent-session-journal-types'
+import type {
+  AgentJournalItemIdentity,
+  AgentJournalTurnLifecycle,
+  AgentType
+} from '../../../shared/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import type { StructuredAgentSessionCommandRun } from '../agent-session-wire/structured-agent-session-adapter'
@@ -52,6 +55,11 @@ export type { ProviderTimelineApplyResult } from './provider-timeline-text-event
 export type ProviderTimelineAssembler = {
   /** The host already wrote this command's running turn; the provider ends that same row. */
   beginCommand(command: StructuredAgentSessionCommandRun): void
+  adoptTurn(
+    identity: AgentJournalItemIdentity,
+    running: AgentJournalTurnLifecycle,
+    providerTurn: string
+  ): void
   forgetCommand(turnId: string): void
   /** Observes this event's own transition, never a preliminary settlement or dropped event. */
   apply(event: ProviderTimelineEvent, onPublished?: () => void): ProviderTimelineApplyResult
@@ -201,6 +209,23 @@ export function createProviderTimelineAssembler(
     }
   }
 
+  const adoptTurn = (
+    identity: AgentJournalItemIdentity,
+    running: AgentJournalTurnLifecycle,
+    providerTurn: string
+  ): void => {
+    if (state.ended || state.open || state.stopped || running.state !== 'running') {
+      throw new Error('Provider timeline cannot adopt this turn')
+    }
+    state.open = {
+      identity,
+      itemId: agentJournalItemKey(identity),
+      turnId: running.turnId,
+      key: { source: 'provider', value: providerTurn },
+      running
+    }
+  }
+
   return {
     forgetCommand: (turnId) => {
       if (state.open?.turnId === turnId) {
@@ -208,21 +233,13 @@ export function createProviderTimelineAssembler(
       }
     },
     beginCommand: (command) => {
-      if (state.ended || state.open || state.stopped) {
-        throw new Error('Provider timeline cannot adopt a command while work is open')
-      }
       const running = readAgentJournalTurn(command.running)
       if (!running || running.state !== 'running' || running.turnId !== command.turnId) {
         throw new Error('Provider timeline command is not a running host turn')
       }
-      state.open = {
-        identity: command.identity,
-        itemId: agentJournalItemKey(command.identity),
-        turnId: command.turnId,
-        key: { source: 'provider', value: command.turnId },
-        running
-      }
+      adoptTurn(command.identity, running, command.turnId)
     },
+    adoptTurn,
     apply,
     get openTurnId() {
       return state.open?.turnId ?? null

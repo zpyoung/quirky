@@ -13,12 +13,18 @@ import {
 import { acquireBrowserAutomationBootstrapLease } from './browser-automation-bootstrap-lease'
 import { listenForBrowserLoadStalls } from '@/components/browser-pane/navigate/use-browser-load-stall-status'
 import { markBrowserPageOpenedByPage } from '@/components/browser-pane/host-guest/browser-page-window-close'
+import { setBrowserPageAgentViewportSize } from '@/components/browser-pane/host-guest/browser-page-viewport'
 import {
   beginAgentInputFocusGuard,
   clearAgentInputFocusGuards,
   endAgentInputFocusGuard,
   watchUserComposition
 } from '@/components/browser-pane/host-guest/agent-input-focus-guard'
+import {
+  setBrowserAgentPageActive,
+  showBrowserAgentCursor
+} from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+import { noticeRemoteHostBrowserControl } from '@/components/browser-pane/remote-host-browser-control'
 
 /**
  * A client-hosted page is a local Electron webview on this desktop that happens to belong to a
@@ -30,6 +36,32 @@ function isClientHostedBrowserPage(browserPageId: string): boolean {
     useAppStore.getState().remoteBrowserPageHandlesByPageId[browserPageId]?.placement?.kind ===
     'client'
   )
+}
+
+/** One automation-visibility lease per page while main reports it held; repeats are ignored. */
+function createMainOwnedPaintHolds(): {
+  set: (browserPageId: string, held: boolean) => void
+  releaseAll: () => void
+} {
+  const tokens = new Map<string, string>()
+  return {
+    set: (browserPageId, held) => {
+      const token = tokens.get(browserPageId)
+      if (held && !token) {
+        tokens.set(browserPageId, acquireBrowserAutomationVisibility(browserPageId))
+      } else if (!held && token) {
+        tokens.delete(browserPageId)
+        releaseBrowserAutomationVisibility(token)
+      }
+    },
+    // A dead hold cannot release later; clear it now so the page cannot remain drawn indefinitely.
+    releaseAll: () => {
+      for (const token of tokens.values()) {
+        releaseBrowserAutomationVisibility(token)
+      }
+      tokens.clear()
+    }
+  }
 }
 
 export function registerBrowserStateIpcBridge(
@@ -101,27 +133,22 @@ export function registerBrowserStateIpcBridge(
     })
   )
   // Why: main owns capture holds and sends each page's first hold and last release; no reply is awaited.
-  const capturePaintHoldTokens = new Map<string, string>()
+  const capturePaintHolds = createMainOwnedPaintHolds()
   const unsubscribeCapturePaintHold = window.api.browser.onCapturePaintHold?.(
-    ({ browserPageId, held }) => {
-      const token = capturePaintHoldTokens.get(browserPageId)
-      if (held && !token) {
-        capturePaintHoldTokens.set(browserPageId, acquireBrowserAutomationVisibility(browserPageId))
-      } else if (!held && token) {
-        capturePaintHoldTokens.delete(browserPageId)
-        releaseBrowserAutomationVisibility(token)
-      }
-    }
+    ({ browserPageId, held }) => capturePaintHolds.set(browserPageId, held)
   )
   if (unsubscribeCapturePaintHold) {
     unsubs.push(() => {
       unsubscribeCapturePaintHold()
-      // Why: the release for a live hold can no longer arrive, so it must not leave the page drawn.
-      for (const token of capturePaintHoldTokens.values()) {
-        releaseBrowserAutomationVisibility(token)
-      }
-      capturePaintHoldTokens.clear()
+      capturePaintHolds.releaseAll()
     })
+  }
+  const unsubscribeAgentViewport = window.api.browser.onAgentViewportApplied?.(
+    ({ browserPageId, width, height }) =>
+      setBrowserPageAgentViewportSize(browserPageId, { width, height })
+  )
+  if (unsubscribeAgentViewport) {
+    unsubs.push(unsubscribeAgentViewport)
   }
   const unsubscribeAgentInputFocusGuard = window.api.browser.onAgentInputFocusGuard?.(
     ({ browserPageId, token, active }) => {
@@ -140,6 +167,32 @@ export function registerBrowserStateIpcBridge(
       unwatchUserComposition()
       clearAgentInputFocusGuards()
     })
+  }
+  // Why: the bootstrap lease is fixed at creation; an agent's page in a hidden worktree must keep drawing while it drives it.
+  const agentActivityPaintHolds = createMainOwnedPaintHolds()
+  const unsubscribeAgentActivity = window.api.browser.onAgentActivity?.(
+    ({ browserPageId, worktreeId, active, controller }) => {
+      setBrowserAgentPageActive(browserPageId, active, worktreeId, controller)
+      agentActivityPaintHolds.set(browserPageId, active)
+      if (active && controller) {
+        noticeRemoteHostBrowserControl(controller)
+      }
+    }
+  )
+  if (unsubscribeAgentActivity) {
+    unsubs.push(() => {
+      unsubscribeAgentActivity()
+      agentActivityPaintHolds.releaseAll()
+    })
+  }
+  const unsubscribeAgentCursor = window.api.browser.onAgentCursor?.((event) => {
+    // Main waits for this answer, so a page nobody can see answers at once.
+    if (!showBrowserAgentCursor(event) && event.awaitsArrival) {
+      window.api.browser.agentCursorArrived(event.sequence)
+    }
+  })
+  if (unsubscribeAgentCursor) {
+    unsubs.push(unsubscribeAgentCursor)
   }
   unsubs.push(
     window.api.browser.onPaneFocus(({ worktreeId, browserPageId }) => {

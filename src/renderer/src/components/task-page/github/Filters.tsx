@@ -1,3 +1,5 @@
+import { RailPageToolbar } from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import {
   getGitHubPRStateChips,
@@ -69,6 +71,8 @@ export function TaskPageGitHubFilters({
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
+  const railPage = useRailPageMode()
+  const Toolbar = railPage ? RailPageToolbar : 'div'
   const {
     setTaskResumeState,
     setIssueSourcePreference,
@@ -116,10 +120,12 @@ export function TaskPageGitHubFilters({
     )
   )
   return (
-    // Why: top of the joined GitHub list card — pairs with the
-    // table shell below (rounded-t-none border-t-0) as one surface.
-    <div
-      className="flex min-w-0 flex-col gap-2.5 rounded-md rounded-b-none border border-border/50 bg-muted/35 px-3 py-2.5"
+    <Toolbar
+      className={
+        railPage
+          ? 'flex-col items-stretch gap-2.5 py-2'
+          : 'flex min-w-0 flex-col gap-2.5 rounded-md rounded-b-none border border-border/50 bg-muted/35 px-3 py-2.5'
+      }
       data-contextual-tour-target="tasks-search-presets"
     >
       {activeGithubTaskKind === 'prs' ? (
@@ -346,6 +352,6 @@ export function TaskPageGitHubFilters({
           </div>
         )
       })()}
-    </div>
+    </Toolbar>
   )
 }

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -11,7 +11,7 @@ import {
   type MarkupCaptureSource
 } from './markup-base-image'
 import { composeMarkupDataUrl, type MarkupComposeResult } from './markup-screenshot-compose'
-import type { MarkupShape } from './markup-drawing-model'
+import type { MarkupDocument, MarkupShape } from './markup-drawing-model'
 
 export type MarkupModeState = 'idle' | 'capturing' | 'drawing' | 'composing'
 
@@ -39,7 +39,10 @@ export type MarkupModeController = {
   state: MarkupModeState
   isActive: boolean
   baseImage: MarkupBaseImage | null
-  start: () => Promise<void>
+  start: (capture?: () => Promise<MarkupBaseImage>) => Promise<void>
+  initialDocument: MarkupDocument | undefined
+  updateDocument: (doc: MarkupDocument) => void
+  takeDraft: () => (() => void) | null
   cancel: () => void
   complete: (input: MarkupCompleteInput) => Promise<void>
 }
@@ -50,6 +53,11 @@ export function useMarkupMode({
 }: UseMarkupModeParams): MarkupModeController {
   const [state, setState] = useState<MarkupModeState>('idle')
   const [baseImage, setBaseImage] = useState<MarkupBaseImage | null>(null)
+  const [initialDocument, setInitialDocument] = useState<MarkupDocument>()
+  const documentRef = useRef<MarkupDocument | undefined>(undefined)
+  const updateDocument = useCallback((doc: MarkupDocument) => {
+    documentRef.current = doc
+  }, [])
   const contextRef = useRef<MarkupCaptureContext | null>(null)
   // Why: a token invalidates an in-flight capture if the user cancels before it
   // resolves, so the stale promise can't flip state back to 'drawing'.
@@ -58,6 +66,8 @@ export function useMarkupMode({
   const reset = useCallback(() => {
     captureTokenRef.current += 1
     contextRef.current = null
+    documentRef.current = undefined
+    setInitialDocument(undefined)
     setBaseImage(null)
     setState('idle')
   }, [])
@@ -66,42 +76,61 @@ export function useMarkupMode({
     toast.error(translate(key, fallback))
   }, [])
 
-  const start = useCallback(async () => {
-    const context = getCaptureContext()
-    if (!context) {
-      reportError(
-        'auto.components.browser-pane.markup.errorUnavailable',
-        'Screenshot markup is not available on this page.'
-      )
-      return
-    }
-    const token = (captureTokenRef.current += 1)
-    contextRef.current = context
-    setState('capturing')
-    try {
-      const image = await captureMarkupBaseImage(context.source)
-      if (captureTokenRef.current !== token) {
+  const start = useCallback(
+    async (capture?: () => Promise<MarkupBaseImage>) => {
+      const context = getCaptureContext()
+      if (!context) {
+        reportError(
+          'auto.components.browser-pane.markup.errorUnavailable',
+          'Screenshot markup is not available on this page.'
+        )
         return
       }
-      setBaseImage(image)
-      setState('drawing')
-    } catch {
-      if (captureTokenRef.current !== token) {
-        return
+      const token = (captureTokenRef.current += 1)
+      contextRef.current = context
+      setState('capturing')
+      try {
+        const image = await (capture ? capture() : captureMarkupBaseImage(context.source))
+        if (captureTokenRef.current !== token) {
+          return
+        }
+        setBaseImage(image)
+        setState('drawing')
+      } catch {
+        if (captureTokenRef.current !== token) {
+          return
+        }
+        // Why: a capture failure has no overlay to fall back to, so return to idle
+        // (not a stuck 'active' state with no surface and an inert Escape).
+        reportError(
+          'auto.components.browser-pane.markup.errorCapture',
+          'Could not capture the page to draw on.'
+        )
+        reset()
       }
-      // Why: a capture failure has no overlay to fall back to, so return to idle
-      // (not a stuck 'active' state with no surface and an inert Escape).
-      reportError(
-        'auto.components.browser-pane.markup.errorCapture',
-        'Could not capture the page to draw on.'
-      )
-      reset()
-    }
-  }, [getCaptureContext, reportError, reset])
+    },
+    [getCaptureContext, reportError, reset]
+  )
 
   const cancel = useCallback(() => {
     reset()
   }, [reset])
+
+  const takeDraft = useCallback(() => {
+    const context = contextRef.current
+    const doc = documentRef.current
+    if (!baseImage || !context || !doc?.shapes.length) {
+      return null
+    }
+    return () => {
+      captureTokenRef.current += 1
+      contextRef.current = context
+      documentRef.current = doc
+      setInitialDocument(doc)
+      setBaseImage(baseImage)
+      setState('drawing')
+    }
+  }, [baseImage])
 
   const complete = useCallback(
     async ({ imageElement, shapes }: MarkupCompleteInput) => {
@@ -161,12 +190,18 @@ export function useMarkupMode({
     [onDeliver, reset, reportError]
   )
 
-  return {
-    state,
-    isActive: state !== 'idle',
-    baseImage,
-    start,
-    cancel,
-    complete
-  }
+  return useMemo(
+    () => ({
+      state,
+      isActive: state !== 'idle',
+      baseImage,
+      start,
+      initialDocument,
+      updateDocument,
+      takeDraft,
+      cancel,
+      complete
+    }),
+    [state, baseImage, start, initialDocument, updateDocument, takeDraft, cancel, complete]
+  )
 }

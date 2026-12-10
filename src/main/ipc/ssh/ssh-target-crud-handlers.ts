@@ -61,6 +61,7 @@ function omitRendererSshTargetGeneration<
     generation?: unknown
     quirkydProvisioning?: unknown
     quirkydFence?: unknown
+    desktopBrowserControlStopped?: unknown
     managedServerUnavailable?: unknown
     managedServerMoveOffered?: unknown
     managedServerLeaveBehind?: unknown
@@ -75,6 +76,7 @@ function omitRendererSshTargetGeneration<
   | 'generation'
   | 'quirkydProvisioning'
   | 'quirkydFence'
+  | 'desktopBrowserControlStopped'
   | 'managedServerUnavailable'
   | 'managedServerMoveOffered'
   | 'managedServerLeaveBehind'
@@ -86,6 +88,7 @@ function omitRendererSshTargetGeneration<
     generation: _generation,
     quirkydProvisioning: _quirkydProvisioning,
     quirkydFence: _quirkydFence,
+    desktopBrowserControlStopped: _desktopBrowserControlStopped,
     managedServerUnavailable: _managedServerUnavailable,
     managedServerMoveOffered: _managedServerMoveOffered,
     managedServerLeaveBehind: _managedServerLeaveBehind,

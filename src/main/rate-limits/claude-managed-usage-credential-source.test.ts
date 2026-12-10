@@ -73,6 +73,10 @@ it.each([
     keychainConfigDir: configDir,
     unsuffixedKeychainFallback: false
   })
-  expect(fixture.fetchUsage).toHaveBeenCalledWith('synthetic-token', undefined)
+  expect(fixture.fetchUsage).toHaveBeenCalledWith(
+    'synthetic-token',
+    undefined,
+    expect.objectContaining({ configDir })
+  )
   expect(fixture.hostPreparation).toHaveBeenCalledWith('A')
 })

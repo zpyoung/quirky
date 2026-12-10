@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { writeCredentialFileAtomic } from '../integration-credential-file'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import {
@@ -16,6 +16,25 @@ export function isAntigravityFileStorageHost(env: NodeJS.ProcessEnv, kernelRelea
     ['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION', 'WSL_DISTRO_NAME', 'WSL_INTEROP'].some((name) =>
       Boolean(env[name])
     ) || /microsoft|wsl/i.test(kernelRelease)
+  )
+}
+
+export function antigravityCredentialFilePath(home: string): string {
+  return join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
+}
+
+export function usesAntigravityHostCredentialAuthority(
+  env: NodeJS.ProcessEnv,
+  hostHome: string
+): boolean {
+  return (
+    resolve(env.HOME ?? env.USERPROFILE ?? hostHome) === resolve(hostHome) &&
+    isAntigravityFileStorageHost(env) === isAntigravityFileStorageHost(process.env) &&
+    !env.GEMINI_API_KEY &&
+    !env.GOOGLE_API_KEY &&
+    !env.AGY_ACP_FORCE_FILE_STORAGE &&
+    !env.ANTIGRAVITY_HARNESS_PATH &&
+    !['true', '1'].includes(env.AGY_ADC_AUTH?.toLowerCase() ?? '')
   )
 }
 
@@ -40,12 +59,13 @@ export function createAntigravityFileCredentialBackend(path: string): Antigravit
   }
   return {
     read,
-    async write(contents, expected) {
+    async write(contents, expected, beforeWrite) {
       parseAntigravityNativeCredential(contents)
       if ((await read())?.contents !== (expected ?? undefined)) {
         throw new Error(CONFLICT)
       }
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+      beforeWrite?.()
       writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'))
       if ((await read())?.contents !== contents) {
         throw new Error(CONFLICT)
@@ -61,7 +81,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
     )
   }
   const root = join(home, '.gemini', 'antigravity-cli')
-  const file = createAntigravityFileCredentialBackend(join(root, 'antigravity-oauth-token'))
+  const file = createAntigravityFileCredentialBackend(antigravityCredentialFilePath(home))
   let kernelRelease = ''
   if (process.platform === 'linux') {
     try {
@@ -89,7 +109,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   }
   return {
     read,
-    async write(contents, expected) {
+    async write(contents, expected, beforeWrite) {
       if ((await read())?.contents !== (expected ?? undefined)) {
         throw new Error(CONFLICT)
       }
@@ -101,9 +121,10 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
         if (native.contents !== expected) {
           throw new Error(CONFLICT)
         }
+        beforeWrite?.()
         await writeAntigravityMacOSCredential(contents)
       } else {
-        await file.write(contents, expected)
+        await file.write(contents, expected, beforeWrite)
       }
       if ((await read())?.contents !== contents) {
         throw new Error(CONFLICT)

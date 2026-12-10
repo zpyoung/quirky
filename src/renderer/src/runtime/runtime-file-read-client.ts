@@ -189,7 +189,15 @@ export async function downloadRuntimeFile(
   if (!(await remoteChunkedDownloadAvailable(remoteArgs))) {
     return downloadRemoteFileViaPreview(remoteArgs, suggestedName)
   }
+  return streamDownloadedFile(suggestedName, (offset) =>
+    readRemoteDownloadChunk(remoteArgs, offset)
+  )
+}
 
+export async function streamDownloadedFile(
+  suggestedName: string,
+  readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>
+): Promise<RuntimeFileDownloadResult> {
   const download = await window.api.fs.startDownloadedFile({ suggestedName })
   if (download.canceled) {
     return download
@@ -199,7 +207,7 @@ export async function downloadRuntimeFile(
   try {
     let offset = 0
     for (;;) {
-      const chunk = await readRemoteDownloadChunk(remoteArgs, offset)
+      const chunk = await readChunk(offset)
       if (chunk.bytesRead > 0) {
         await window.api.fs.appendDownloadedFileChunk({
           transferId: download.transferId,

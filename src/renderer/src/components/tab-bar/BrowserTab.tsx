@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import {
   X,
@@ -10,7 +10,8 @@ import {
   PanelLeftClose,
   PanelRightClose,
   Volume2,
-  VolumeX
+  VolumeX,
+  Square
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -44,6 +45,17 @@ import { useTabStripPointerActivation } from './tab-strip-pointer-activation'
 import { TAB_CONTEXT_MENU_CONTENT_CLASS } from './tab-context-menu-sizing'
 import { cn } from '@/lib/utils'
 import { BrowserFavicon } from '@/components/browser-favicon'
+import { AgentCursorGlyph } from '../browser-pane/agent-cursor/agent-cursor-glyph'
+import {
+  useBrowserAgentController,
+  useBrowserAgentDrivesAnyPage
+} from '../browser-pane/agent-cursor/browser-agent-activity-state'
+import {
+  remoteHostBrowserControlLabel,
+  remoteHostBrowserControlStopLabel,
+  setRemoteHostBrowserControlStopped
+} from '../browser-pane/remote-host-browser-control'
+import { useBrowserPagesHaveHeldPrompt } from '../browser-pane/browser-page-prompt-held-state'
 import { CopyTabIdMenuItem } from './CopyTabIdMenuItem'
 import { CloseSplitPaneMenuItem } from './CloseSplitPaneMenuItem'
 import { useAppStore } from '@/store'
@@ -144,6 +156,18 @@ export default function BrowserTab({
   const toggleAudioMutedLabel = audioMuted
     ? translate('components.tab.bar.BrowserTab.unmuteTab', 'Unmute Tab')
     : translate('components.tab.bar.BrowserTab.muteTab', 'Mute Tab')
+  const tabPageIds = useMemo(
+    () => (tab.pageIds?.length ? tab.pageIds : [tab.activePageId ?? tab.id]),
+    [tab.pageIds, tab.activePageId, tab.id]
+  )
+  const agentDriving = useBrowserAgentDrivesAnyPage(tabPageIds)
+  const pendingPromptLabel = useBrowserPagesHaveHeldPrompt(tabPageIds)
+    ? translate('browserTab.pendingPrompt', 'Page is waiting for a response')
+    : null
+  const controller = useBrowserAgentController(tabPageIds)
+  const agentDrivingLabel = controller
+    ? remoteHostBrowserControlLabel(controller.hostLabel)
+    : translate('browserTab.agentDriving', 'An agent is using this page')
 
   useEffect(() => {
     const closeMenu = (): void => setMenuOpen(false)
@@ -203,21 +227,35 @@ export default function BrowserTab({
       }}
     >
       {isActive && <span className={ACTIVE_TAB_INDICATOR_CLASSES} aria-hidden />}
-      {/* Why: the browser tab icon is the only non-terminal, non-editor
-          surface in the tab strip. Coloring the Globe blue (matching the
-          in-app browser's identity and the default tab insertion bar)
-          gives it a distinct, recognizable anchor so users can spot
-          browser tabs at a glance even when the strip is saturated. We
-          keep full color on both active and inactive tabs — dimming to
-          muted-foreground made the icon read as "disabled" in practice. */}
-      <BrowserFavicon
-        faviconUrl={tab.faviconUrl}
-        loading={tab.loading && !tab.loadError && !isBlankBrowserTab(tab)}
-        className="size-3 mr-1"
-        fallbackClassName="text-blue-500"
-      />
+      {/* Keep browser identity distinct on inactive tabs too; muted icons look disabled. */}
+      {agentDriving ? (
+        // Why: the dimmed favicon keeps the site recognizable under the agent's arrow.
+        <span role="img" aria-label={agentDrivingLabel} className="relative mr-1 size-3 shrink-0">
+          <BrowserFavicon
+            faviconUrl={tab.faviconUrl}
+            className="size-3 opacity-30"
+            fallbackClassName="text-blue-500"
+          />
+          <AgentCursorGlyph className="pointer-events-none absolute inset-0 size-3" />
+        </span>
+      ) : (
+        <BrowserFavicon
+          faviconUrl={tab.faviconUrl}
+          loading={tab.loading && !tab.loadError && !isBlankBrowserTab(tab)}
+          className="size-3 mr-1"
+          fallbackClassName="text-blue-500"
+        />
+      )}
       {isPinned && <Pin className="mr-1 size-3 shrink-0 text-muted-foreground" aria-hidden />}
       <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{tabLabel}</span>
+      {pendingPromptLabel && (
+        <span
+          data-browser-tab-prompt-badge=""
+          role="img"
+          aria-label={pendingPromptLabel}
+          className="mr-1 size-1.5 shrink-0 rounded-full bg-status-warning"
+        />
+      )}
       {showAudioControl && (
         // Why: unlike close, stays visible on inactive tabs; finding the playing tab is the point.
         <button
@@ -271,9 +309,12 @@ export default function BrowserTab({
             title={tabLabel}
             icon={<BrowserFavicon faviconUrl={tab.faviconUrl} className="size-4" />}
             programName={
-              isBlankBrowserTab(tab)
-                ? translate('tabHoverCard.browser', 'Browser')
-                : formatBrowserTabUrlLabel(redactKagiSessionToken(tab.url))
+              pendingPromptLabel ??
+              (agentDriving
+                ? agentDrivingLabel
+                : isBlankBrowserTab(tab)
+                  ? translate('tabHoverCard.browser', 'Browser')
+                  : formatBrowserTabUrlLabel(redactKagiSessionToken(tab.url)))
             }
           >
             {tabRoot}
@@ -298,6 +339,17 @@ export default function BrowserTab({
           sideOffset={0}
           align="start"
         >
+          {controller && window.api?.browser?.setRemoteHostStopped ? (
+            <>
+              <DropdownMenuItem
+                onSelect={() => void setRemoteHostBrowserControlStopped(controller, true)}
+              >
+                <Square className="size-3.5" />
+                {remoteHostBrowserControlStopLabel()}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <TabWorkspaceLayoutMenuSection
             unifiedTabId={dragData.unifiedTabId}
             groupId={dragData.groupId}

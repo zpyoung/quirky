@@ -188,8 +188,6 @@ describe('restored client-hosted browser rows', () => {
     expect(next.remoteBrowserPageHandlesByPageId[PAGE_ID]).toBeDefined()
   })
 
-  // Why: without the seeded handle the republished page has nothing to match, so adoption appends
-  // a second workspace and the restored row is left pointing at the new page.
   it('adopts a republished page onto the restored row instead of appending a duplicate', () => {
     const next = applyToState(restoredState(), republishedSnapshot(CLIENT_PLACEMENT))
 
@@ -201,6 +199,28 @@ describe('restored client-hosted browser rows', () => {
       placement: CLIENT_PLACEMENT
     })
   })
+
+  it.each([
+    [ENV, [WORKSPACE_ID]],
+    ['another-server', [WORKSPACE_ID, 'host-browser-workspace']]
+  ] as const)(
+    'matches a handle-less restored page using its saved identity from %s',
+    (environmentId, workspaceIds) => {
+      const state = restoredState()
+      state.browserPagesByWorkspace[WORKSPACE_ID] = [
+        {
+          ...restoredPage(),
+          browserRuntimeEnvironmentId: environmentId,
+          remoteBrowserPageId: REMOTE_PAGE_ID
+        }
+      ]
+      state.remoteBrowserPageHandlesByPageId = {}
+
+      const next = applyToState(state, republishedSnapshot(undefined))
+
+      expect(next.browserTabsByWorktree[WT]?.map((tab) => tab.id)).toEqual(workspaceIds)
+    }
+  )
 
   // Why: a host that puts the page back on the server publishes no placement, so the handle is
   // otherwise byte-identical to the seed — and a surviving marker pins the pane to a client-hosted

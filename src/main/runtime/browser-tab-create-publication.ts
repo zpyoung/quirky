@@ -1,5 +1,6 @@
 import type { AgentBrowserBridge } from '../browser/agent-browser-bridge'
 import {
+  navigationTargetsClients,
   navigationTargetsHost,
   resolveRuntimeNavigationTarget,
   type RuntimeNavigationTarget
@@ -38,12 +39,13 @@ export type BrowserSessionTabSelectionOptions = {
    * silently decides whose screen moves.
    */
   focusesHost: boolean
-  /**
-   * The paired device that asked for the tab, and how far its selection reaches. Absent for a
-   * local create. The two travel together because neither means anything alone — separately, the
-   * runtime had to default a navigation target that could never actually be missing.
-   */
-  caller?: { clientNavigationId: string; navigation: RuntimeNavigationTarget }
+  /** Which screens select the tab; a CLI does not have a paired navigation id. */
+  caller?: {
+    clientNavigationId?: string
+    navigation: RuntimeNavigationTarget
+    follows?: boolean
+    showingTabId?: string
+  }
 }
 
 export type BrowserTabCreatePublication = {
@@ -52,6 +54,8 @@ export type BrowserTabCreatePublication = {
   worktreeId?: string
   focus: BrowserTabCreateFocusResolution
   clientNavigationId?: string
+  opensPageLink?: boolean
+  followsFromTabId?: string
   targetGroupId?: string
 }
 
@@ -114,6 +118,7 @@ export function browserTabCreateTakesFocus(activate: boolean | undefined): boole
 
 /** How far a create's selection reaches: the caller's own screen, the host's, or every device. */
 export type BrowserTabCreateFocusResolution = {
+  broadcastNavigation?: true
   navigation: RuntimeNavigationTarget
   /** The caller wants the new tab selected somewhere — the precondition for every step below. */
   selects: boolean
@@ -141,11 +146,13 @@ export function resolveBrowserTabCreateFocus(request: {
     clientKind: request.clientKind
   })
   const selects = browserTabCreateTakesFocus(request.activate)
+  const broadcast = request.navigation !== undefined && navigationTargetsClients(navigation)
   return {
     navigation,
     selects,
     focusesHost: selects && navigationTargetsHost(navigation),
-    startsActive: browserTabCreateClientPageStartsActive(request.activate)
+    startsActive: browserTabCreateClientPageStartsActive(request.activate),
+    ...(broadcast ? { broadcastNavigation: true } : {})
   }
 }
 
@@ -209,10 +216,10 @@ export function publishSwitchedBrowserSessionTab(
     host.notifyHeadlessBrowserSessionTabsChanged?.(publication.worktreeId)
   }
   if (rules.marksSessionTabFocus && browserTabSwitchTakesFocus(publication.focus)) {
-    // Why unconditionally host-facing: an explicit switch carries no navigation target yet, so it
-    // keeps steering every screen exactly as it did before create learned to stay local.
+    // An explicitly focused switch should update clients already viewing the worktree.
     host.markHeadlessBrowserSessionTabActive?.(publication.worktreeId, publication.browserPageId, {
-      focusesHost: true
+      focusesHost: true,
+      caller: { navigation: 'all' }
     })
   }
 }
@@ -222,10 +229,13 @@ export function publishCreatedBrowserSessionTab(
   publication: BrowserTabCreatePublication
 ): void {
   const rules = BROWSER_TAB_CREATE_PUBLICATION_RULES[publication.placementKind]
-  if (rules.notifiesSessionTabsChanged && publication.worktreeId !== undefined) {
+  if (
+    (rules.notifiesSessionTabsChanged || publication.opensPageLink) &&
+    publication.worktreeId !== undefined
+  ) {
     host.notifyHeadlessBrowserSessionTabsChanged?.(publication.worktreeId)
   }
-  if (rules.activatesBridgeTab) {
+  if (rules.activatesBridgeTab && !publication.opensPageLink) {
     const bridge = host.getAgentBrowserBridge()
     const webContentsId = bridge
       ?.getRegisteredTabs(publication.worktreeId)
@@ -242,11 +252,17 @@ export function publishCreatedBrowserSessionTab(
         ? { targetGroupId: publication.targetGroupId }
         : {}),
       focusesHost: publication.focus.focusesHost,
-      ...(publication.clientNavigationId !== undefined
+      ...(publication.clientNavigationId !== undefined || publication.focus.broadcastNavigation
         ? {
             caller: {
-              clientNavigationId: publication.clientNavigationId,
-              navigation: publication.focus.navigation
+              ...(publication.clientNavigationId !== undefined
+                ? { clientNavigationId: publication.clientNavigationId }
+                : {}),
+              navigation: publication.focus.navigation,
+              follows: publication.opensPageLink,
+              ...(publication.followsFromTabId
+                ? { showingTabId: publication.followsFromTabId }
+                : {})
             }
           }
         : {})

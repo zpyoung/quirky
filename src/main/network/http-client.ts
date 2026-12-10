@@ -1,4 +1,5 @@
 import type { Session } from 'electron'
+import type { NetworkProxySettings } from '../../shared/network-proxy'
 
 /**
  * Outbound HTTP for main-process integrations.
@@ -21,6 +22,12 @@ import type { Session } from 'electron'
 
 export type MainHttpClient = {
   fetch(url: string, init?: RequestInit): Promise<Response>
+  /** Optional isolated proxy transport; headless hosts keep their own network policy. */
+  fetchThroughProxy?(
+    proxy: NetworkProxySettings,
+    url: string,
+    init?: RequestInit
+  ): Promise<Response>
   /** The Chromium session whose proxy state applies, or null on a host without one. */
   proxySession(): Session | null
   /** An isolated Chromium cookie jar; absent on a host without Chromium. */

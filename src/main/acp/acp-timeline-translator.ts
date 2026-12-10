@@ -77,6 +77,17 @@ export class AcpTimelineTranslator {
     return this.prompts.open(clientMessageId, at, compactionTurn)
   }
 
+  keepPrompt(
+    clientMessageId: string,
+    nativeTurn: string,
+    requestedAt: number,
+    compacting: boolean
+  ): void {
+    this.prompts.keep(clientMessageId, nativeTurn, requestedAt, compacting)
+    this.activeTurn = nativeTurn
+    this.started.set(nativeTurn, true)
+  }
+
   promptResult(
     clientMessageId: string,
     result: PromptResponse,

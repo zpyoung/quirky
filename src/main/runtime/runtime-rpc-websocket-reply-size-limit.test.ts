@@ -13,6 +13,17 @@ import { decrypt, deriveSharedKey, encrypt, generateKeyPair } from '../../shared
 import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../../shared/remote-runtime-memory-limits'
 import type { DirEntry } from '../../shared/filesystem-entry-types'
 import { RUNTIME_RPC_REPLY_TOO_LARGE_CODE } from './runtime-rpc/runtime-rpc-reply-size-limit'
+import { devicePrincipalOf } from './device-principal'
+import type { DeviceEntry } from './device-registry'
+import { parseRemoteRuntimeRpcFrame } from '../../shared/remote-runtime-request-frames'
+import { readRuntimeRpcStagedReply } from '../../shared/read-runtime-rpc-staged-reply'
+import {
+  RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
+  RUNTIME_RPC_REPLY_STAGED_CODE,
+  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
+  RUNTIME_RPC_STAGED_REPLY_PART_CHARS,
+  RuntimeRpcStagedReplyHandleSchema
+} from '../../shared/runtime-rpc-staged-reply'
 
 // The HH-2 folder: 80,000 files serialize past the 4 MiB encrypted-reply cap.
 function hugeListing(): DirEntry[] {
@@ -50,7 +61,8 @@ function connectEncryptedChannel() {
   }
   const onError = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: E2EEChannel only reads OPEN/readyState and calls send/close, all provided.
-  const channel = new E2EEChannel(ws as unknown as WebSocket, {
+  const socket = ws as unknown as WebSocket
+  const channel = new E2EEChannel(socket, {
     serverSecretKey: serverKeys.secretKey,
     resolveAuthenticatedDevice: (token) => ({
       deviceId: 'd',
@@ -75,6 +87,7 @@ function connectEncryptedChannel() {
   )
   const handshakeFrames = sent.length
   return {
+    socket,
     channel,
     sharedKey,
     onError,
@@ -169,6 +182,81 @@ describe('remote RPC replies over the encrypted channel', () => {
       id: 'big',
       ok: false,
       error: { code: RUNTIME_RPC_REPLY_TOO_LARGE_CODE }
+    })
+  })
+
+  it('reassembles an oversized reply for the paired credential that requested it', async () => {
+    const { runtime, server, device } = createServer()
+    servers.push(server)
+    const otherDevice = server['deviceRegistry']!.addDevice('another-desktop', 'runtime')
+    const encrypted = connectEncryptedChannel()
+    const prefix = '{"id":"big","ok":true,"result":"'
+    const result = `${'a'.repeat(RUNTIME_RPC_STAGED_REPLY_PART_CHARS - prefix.length - 1)}🎉${'b'.repeat(REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - RUNTIME_RPC_STAGED_REPLY_PART_CHARS)}`
+    vi.spyOn(server['dispatcher'], 'dispatchStreaming').mockImplementation(
+      async (request, reply) => {
+        reply(
+          JSON.stringify({
+            id: request.id,
+            ok: true,
+            result,
+            _meta: { runtimeId: runtime.getRuntimeId() }
+          })
+        )
+      }
+    )
+    async function dispatch(owner: DeviceEntry, id: string, method: string, params: unknown) {
+      let raw = ''
+      await server['handleWebSocketMessage'](
+        JSON.stringify({ id, method, params }),
+        (response) => {
+          raw = response
+        },
+        () => false,
+        undefined,
+        undefined,
+        undefined,
+        {
+          ws: encrypted.socket,
+          connectionId: 'paired-cli',
+          device: { ...devicePrincipalOf(owner), deviceToken: owner.token },
+          transcriptHashB64: null,
+          clientCapabilities: [RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY],
+          transport: { transport: 'direct' }
+        }
+      )
+      expect(Buffer.byteLength(raw, 'utf8')).toBeLessThanOrEqual(
+        REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
+      )
+      const frame = parseRemoteRuntimeRpcFrame(raw)
+      if (frame.type !== 'response') {
+        throw new Error('Expected a remote RPC response')
+      }
+      return frame.response
+    }
+    const initial = await dispatch(device, 'big', 'browser.screenshot', {})
+    expect(initial).toMatchObject({ ok: false, error: { code: RUNTIME_RPC_REPLY_STAGED_CODE } })
+    const handle = RuntimeRpcStagedReplyHandleSchema.parse(
+      initial.ok ? undefined : initial.error.data
+    )
+    const firstPart = { replyId: handle.replyId, offset: 0 }
+    const read = (owner: DeviceEntry, params: { replyId: string; offset: number }) =>
+      dispatch(owner, 'part', RUNTIME_RPC_READ_STAGED_REPLY_METHOD, params)
+
+    await expect(read(otherDevice, firstPart)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'not_found' }
+    })
+    await expect(
+      readRuntimeRpcStagedReply(initial, (params) => read(device, params))
+    ).resolves.toEqual({
+      id: 'big',
+      ok: true,
+      result,
+      _meta: { runtimeId: runtime.getRuntimeId() }
+    })
+    await expect(read(device, firstPart)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'not_found' }
     })
   })
 })

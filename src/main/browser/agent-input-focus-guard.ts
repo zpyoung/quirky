@@ -97,14 +97,41 @@ export function isFocusRoutedCdpInput(method: string): boolean {
   return method === 'Input.imeSetComposition'
 }
 
+const focusEmulationStates = new WeakMap<WebContents, { epoch: number; enabled: boolean }>()
+
 /** Makes the page treat itself as focused while Quirky's window keeps the user's real focus. */
-export function enablePageFocusEmulation(
-  send: (method: string, params: Record<string, unknown>) => Promise<unknown>
+export async function enablePageFocusEmulation(
+  send: (method: string, params: Record<string, unknown>) => Promise<unknown>,
+  guest: WebContents
 ): Promise<void> {
-  // Why: when the user's focus comes back the page would see blur and close the menu or picker
-  // the agent just opened. Best effort: a page without it only loses that nicety.
-  return send('Emulation.setFocusEmulationEnabled', { enabled: true }).then(
-    () => undefined,
-    () => undefined
-  )
+  if (guest.isDestroyed()) {
+    return
+  }
+  const dbg = guest.debugger
+  let state = focusEmulationStates.get(guest)
+  if (!state && typeof dbg?.on === 'function') {
+    const watched = { epoch: 0, enabled: false }
+    state = watched
+    focusEmulationStates.set(guest, watched)
+    dbg.on('detach', () => {
+      watched.epoch += 1
+      watched.enabled = false
+    })
+  }
+  if (state?.enabled && dbg.isAttached()) {
+    return
+  }
+  if (state) {
+    state.enabled = false
+  }
+  const epoch = state?.epoch
+  try {
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true })
+  } catch {
+    // A page without focus emulation still gets the pane's native focus guard.
+    return
+  }
+  if (state && state.epoch === epoch && !guest.isDestroyed() && dbg.isAttached()) {
+    state.enabled = true
+  }
 }

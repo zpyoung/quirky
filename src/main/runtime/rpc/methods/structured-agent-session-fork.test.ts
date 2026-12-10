@@ -270,6 +270,143 @@ describe('agentSession.fork', () => {
       return { record, items }
     }
 
+    it('cuts at the chosen response, even before another response in the same turn', async () => {
+      const { record, items } = claudeThenCodex()
+      items.splice(2, 0, said('after-a1', 'assistant', 'not part of the chosen response'))
+      const { value, created: seen } = ports({
+        record: () => record,
+        isWorking: async () => true,
+        snapshot: async () => ({ items, submissions: [] }),
+        newSessionId: (_record, agent) => `${agent}_fork`
+      })
+      await expect(
+        forkStructuredAgentSession(value, {
+          sessionId: record.sessionId,
+          completed: { throughItemId: key('a1') }
+        })
+      ).resolves.toEqual({ ok: true, sessionId: 'claude_fork', agent: 'claude' })
+      expect(seen[0]).toMatchObject({
+        activate: false,
+        segment: { agent: 'claude', accountHome: CLAUDE_HOME, options: { model: 'opus' } },
+        pendingHandoff: { untilItemId: key('a1') }
+      })
+      expect(seen[0]?.openingItems.map(({ identity }) => agentJournalItemKey(identity))).toEqual([
+        key('fork'),
+        key('u1'),
+        key('a1'),
+        key('switch:1')
+      ])
+      expect(seen[0]).not.toHaveProperty('providerSessionId')
+    })
+
+    it('forks the latest finished response but never the current reply', async () => {
+      const question = said('u1', 'user', 'first question')
+      const answer = said('a1', 'assistant', 'finished answer')
+      const receipt = row('turn1', {
+        kind: 'turn',
+        turnId: 'turn-1',
+        userItemId: question.itemId,
+        state: 'completed'
+      })
+      const next = said('u2', 'user', 'do not copy my follow-up')
+      const partial = said('a2', 'assistant', 'streaming output')
+      const running = row('turn2', {
+        kind: 'turn',
+        turnId: 'turn-2',
+        userItemId: next.itemId,
+        state: 'running'
+      })
+      const items = [
+        question,
+        receipt,
+        { ...answer, turnScope: { kind: 'turn' as const, turnItemId: receipt.itemId } },
+        next,
+        running,
+        { ...partial, turnScope: { kind: 'turn' as const, turnItemId: running.itemId } }
+      ]
+      const { value, created: seen } = ports({
+        isWorking: async () => true,
+        snapshot: async () => ({ items, submissions: [] })
+      })
+      await expect(
+        forkStructuredAgentSession(value, {
+          sessionId: SOURCE.sessionId,
+          completed: {}
+        })
+      ).resolves.toMatchObject({ ok: true })
+      expect(seen[0]?.openingItems[0]?.body).toMatchObject({ fromItemId: answer.itemId })
+      expect(
+        seen[0]?.openingItems.map(({ identity }) => agentJournalItemKey(identity))
+      ).not.toContain(next.itemId)
+
+      await expect(
+        forkStructuredAgentSession(
+          {
+            ...value,
+            snapshot: async () => ({ items: items.slice(3), submissions: [] })
+          },
+          { sessionId: SOURCE.sessionId, completed: {} }
+        )
+      ).resolves.toEqual({ ok: false, reason: 'busy' })
+      expect(seen).toHaveLength(1)
+    })
+
+    it('forks an inherited reply from the original chat, and refuses if the original is gone', async () => {
+      const items = [
+        said('u1', 'user', 'original question'),
+        said('a1', 'assistant', 'original answer')
+      ]
+      const first = ports({ snapshot: async () => ({ items, submissions: [] }) })
+      await forkStructuredAgentSession(first.value, { sessionId: SOURCE.sessionId, completed: {} })
+      const fork = created(first.created[0]!)
+      const again = ports({
+        record: (id) =>
+          id === fork.record.sessionId ? fork.record : id === SOURCE.sessionId ? SOURCE : null,
+        snapshot: async (id) => ({
+          items: id === fork.record.sessionId ? fork.items : items,
+          submissions: []
+        }),
+        newSessionId: () => 'omp_grandchild'
+      })
+      const request = { sessionId: fork.record.sessionId, completed: { throughItemId: key('a1') } }
+      await expect(forkStructuredAgentSession(again.value, request)).resolves.toMatchObject({
+        ok: true
+      })
+      expect(again.created[0]?.openingItems[0]?.body).toMatchObject({
+        fromSessionId: SOURCE.sessionId,
+        fromItemId: key('a1')
+      })
+      await expect(
+        forkStructuredAgentSession(
+          {
+            ...again.value,
+            record: (id) => (id === fork.record.sessionId ? fork.record : null)
+          },
+          request
+        )
+      ).resolves.toEqual({ ok: false, reason: 'original-unavailable' })
+    })
+
+    it('does not fork across a context clear', async () => {
+      const items = [
+        said('u1', 'user', 'old question'),
+        said('a1', 'assistant', 'old answer'),
+        row('clear', {
+          kind: 'status',
+          text: 'Cleared',
+          contextClear: { operationId: 'clear', afterFence: 1, clearedAt: 1 }
+        })
+      ]
+      const { value, created: seen } = ports({ snapshot: async () => ({ items, submissions: [] }) })
+      await expect(
+        forkStructuredAgentSession(value, {
+          sessionId: SOURCE.sessionId,
+          completed: { throughItemId: key('a1') }
+        })
+      ).resolves.toEqual({ ok: false, reason: 'no-response' })
+      expect(seen).toEqual([])
+    })
+
     it('opens a chat on the harness that made a pre-switch turn, seeded up to that turn', async () => {
       const { record, items } = claudeThenCodex()
       const copy = vi.fn(async () => ({ providerSessionId: 'copy-1' }))

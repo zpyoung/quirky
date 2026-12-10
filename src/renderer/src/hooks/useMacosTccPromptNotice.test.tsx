@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, createElement } from 'react'
+import { act, createElement, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -18,13 +18,14 @@ type NoticeCallback = (payload: { promptCount: number }, acknowledge: () => void
 const subscribeToMacosTccPromptNotice = vi.hoisted(() =>
   vi.fn<(_: unknown, onNotice: NoticeCallback) => () => void>(() => vi.fn())
 )
-const toastWarning = vi.hoisted(() => vi.fn())
+const toastCustom = vi.hoisted(() => vi.fn())
+const toastDismiss = vi.hoisted(() => vi.fn())
 
 vi.mock('./macos-tcc-prompt-notice-subscription', () => ({
   dismissMacosTccPromptNotice: vi.fn(),
   subscribeToMacosTccPromptNotice
 }))
-vi.mock('sonner', () => ({ toast: { warning: toastWarning } }))
+vi.mock('sonner', () => ({ toast: { custom: toastCustom, dismiss: toastDismiss } }))
 
 const initialAppState = useAppStore.getInitialState()
 const initialPluginLanguagePackState = usePluginLanguagePackStore.getInitialState()
@@ -39,7 +40,8 @@ beforeEach(async () => {
   useAppStore.setState(initialAppState, true)
   usePluginLanguagePackStore.setState(initialPluginLanguagePackState, true)
   subscribeToMacosTccPromptNotice.mockClear()
-  toastWarning.mockClear()
+  toastCustom.mockClear()
+  toastDismiss.mockClear()
   await i18n.changeLanguage('en')
 })
 
@@ -112,14 +114,8 @@ it('connects the notice to the macOS prompt and keeps it open until closed', asy
 
   showNotice?.({ promptCount: 1 }, acknowledge)
 
-  expect(toastWarning).toHaveBeenCalledWith(
-    'Seeing “Quirky would like to access…” prompts?',
-    expect.objectContaining({
-      description:
-        'Permission messages from macOS may appear when an agent or terminal tool running in Quirky attempts to access protected files. Grant Full Disk Access in Settings to reduce these prompts.'
-    })
-  )
-  const options = toastWarning.mock.calls[0]?.[1] as
+  expect(toastCustom).toHaveBeenCalledOnce()
+  const options = toastCustom.mock.calls[0]?.[1] as
     | { duration?: number; onDismiss?: () => void }
     | undefined
   expect(options?.duration).toBe(Infinity)
@@ -144,11 +140,12 @@ it('acknowledges when opening Settings closes the notice', async () => {
 
   showNotice?.({ promptCount: 1 }, acknowledge)
 
-  const options = toastWarning.mock.calls[0]?.[1] as
-    | { action?: { onClick: () => void } }
+  const render = toastCustom.mock.calls[0]?.[0] as
+    | ((toastId: string) => ReactElement<{ onEnable: () => void }>)
     | undefined
-  options?.action?.onClick()
+  render?.('toast-1').props.onEnable()
   expect(acknowledge).toHaveBeenCalledOnce()
+  expect(toastDismiss).toHaveBeenCalledWith('toast-1')
   expect(useAppStore.getState().settingsNavigationTarget).toEqual({
     pane: 'developer-permissions',
     repoId: null,

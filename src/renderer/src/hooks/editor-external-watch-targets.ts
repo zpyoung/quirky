@@ -49,6 +49,7 @@ export type EditorExternalWatchTargetState = Pick<
       AppState,
       | 'activeWorkspaceExecutionHostId'
       | 'rightSidebarEffectiveTab'
+      | 'desktopDockSlots'
       | 'lastVisitedAtByWorktreeId'
       | 'fileSearchStateByWorktree'
     >
@@ -71,6 +72,7 @@ let cachedRuntimeEnvironmentId: string | undefined
 let cachedRightSidebarOpen: boolean | null = null
 let cachedRightSidebarTab: AppState['rightSidebarTab'] | null = null
 let cachedRightSidebarEffectiveTab: AppState['rightSidebarEffectiveTab'] | undefined
+let cachedDockSlots: AppState['desktopDockSlots']
 let cachedRightSidebarExplorerView: AppState['rightSidebarExplorerView'] | null = null
 let cachedGitStatusHugeByWorktree: AppState['gitStatusHugeByWorktree'] | null = null
 let cachedSshConnectionStates: AppState['sshConnectionStates'] | null = null
@@ -150,6 +152,7 @@ export function selectEditorExternalWatchTargets(
     cachedRightSidebarOpen === state.rightSidebarOpen &&
     cachedRightSidebarTab === state.rightSidebarTab &&
     cachedRightSidebarEffectiveTab === state.rightSidebarEffectiveTab &&
+    cachedDockSlots === state.desktopDockSlots &&
     cachedRightSidebarExplorerView === explorerWatchView &&
     cachedGitStatusHugeByWorktree === state.gitStatusHugeByWorktree &&
     cachedSshConnectionStates === state.sshConnectionStates &&
@@ -201,11 +204,19 @@ export function selectEditorExternalWatchTargets(
       state.sshConnectionStates.get(activeRepo.connectionId)?.status === 'connected')
   // Why: the stored tab can be hidden for this workspace (Source Control on a folder) while Explorer renders as the fallback.
   const shownRightSidebarTab = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
+  const dockTools = state.desktopDockSlots ? Object.values(state.desktopDockSlots) : null
+  const showExplorer =
+    state.desktopDockSlots === undefined
+      ? state.rightSidebarOpen && shownRightSidebarTab === 'explorer'
+      : dockTools?.includes('files')
+  const showSourceControl =
+    state.desktopDockSlots === undefined
+      ? state.rightSidebarOpen && shownRightSidebarTab === 'source-control'
+      : dockTools?.includes('source-control')
   const activeWorktreeNeedsSidebarWatch =
     activeWorktreeId !== null &&
-    state.rightSidebarOpen &&
-    ((shownRightSidebarTab === 'explorer' && explorerWatchView === 'files') ||
-      (shownRightSidebarTab === 'source-control' && sourceControlCanConsumeWatch))
+    ((showExplorer && explorerWatchView === 'files') ||
+      (showSourceControl && sourceControlCanConsumeWatch))
   if (activeWorktreeNeedsSidebarWatch) {
     // Why: this app-level watcher owns Explorer/Source-Control subscriptions so downstream consumers don't fight over watch/unwatch IPC.
     addWatchConsumer(
@@ -238,6 +249,7 @@ export function selectEditorExternalWatchTargets(
   cachedRightSidebarOpen = state.rightSidebarOpen
   cachedRightSidebarTab = state.rightSidebarTab
   cachedRightSidebarEffectiveTab = state.rightSidebarEffectiveTab
+  cachedDockSlots = state.desktopDockSlots
   cachedRightSidebarExplorerView = explorerWatchView
   cachedGitStatusHugeByWorktree = state.gitStatusHugeByWorktree
   cachedSshConnectionStates = state.sshConnectionStates

@@ -20,6 +20,7 @@ import {
   DEFAULT_MARKUP_COLOR,
   DEFAULT_MARKUP_FONT_SIZE,
   DEFAULT_MARKUP_WIDTH,
+  type MarkupDocument,
   type MarkupTool
 } from './markup-drawing-model'
 
@@ -27,7 +28,12 @@ type Size = { width: number; height: number; dpr: number }
 
 // Owns the markup surface: document, active tool/style, the pending text box, and
 // the canvas paint effect. Committed shapes can be erased but not re-edited.
-export function useMarkupEditor(busy: boolean, onCancel: () => void) {
+export function useMarkupEditor(
+  busy: boolean,
+  onCancel: () => void,
+  initialDocument?: MarkupDocument,
+  ownsKeys?: (event: KeyboardEvent) => boolean
+) {
   const rootRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const textInputRef = useRef<HTMLInputElement | null>(null)
@@ -40,7 +46,7 @@ export function useMarkupEditor(busy: boolean, onCancel: () => void) {
 
   const [size, setSize] = useState<Size>({ width: 0, height: 0, dpr: 1 })
   const [{ doc, gesture }, setState] = useState<MarkupEditorState>(() => ({
-    doc: createMarkupDocument(),
+    doc: initialDocument ?? createMarkupDocument(),
     gesture: null
   }))
   const drawing = gesture?.kind === 'draw' ? gesture.shape : null
@@ -137,7 +143,7 @@ export function useMarkupEditor(busy: boolean, onCancel: () => void) {
     return ctx ? textInkBox(ctx, shape) : null
   }, [])
 
-  useMarkupKeyboardShortcuts({ pendingText, setPendingText, undo, redo, onCancel })
+  useMarkupKeyboardShortcuts({ pendingText, setPendingText, undo, redo, onCancel, ownsKeys })
 
   const pointerHandlers = useMarkupPointerHandlers({
     busy,
@@ -185,6 +191,7 @@ export function useMarkupEditor(busy: boolean, onCancel: () => void) {
     width,
     fontSize,
     pendingText,
+    doc,
     shapes,
     canUndo: canUndoMarkup({ doc, gesture }),
     canRedo: canRedo(doc),

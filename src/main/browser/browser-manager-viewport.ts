@@ -5,14 +5,12 @@ import {
   type BrowserAnnotationViewportBridgeOptions
 } from '../../shared/browser-annotation-viewport-bridge'
 import type { BrowserViewportOverride } from '../../shared/browser-workspace-types'
+import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../shared/browser-agent-activity-contract'
 import { BrowserManagerDownloadLifecycle } from './browser-manager-download-lifecycle'
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import { readBrowserGuestSemanticVisibility } from './browser-guest-visibility-state'
+import { touchEmulationParams } from './guest-touch-emulation'
 import type { BrowserDevToolsDockBounds } from '../../shared/browser-devtools-dock'
-
-// Why no maxTouchPoints: Chromium rejects values outside 1..16 even when disabling, which left
-// touch emulation (and no-hover media features) on after leaving a mobile preset (#22749).
-const TOUCH_EMULATION_DISABLED = { enabled: false } as const
 
 export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifecycle {
   // Why: guests are isolated from Quirky's preload bridge, so main owns the devtools escape hatch after a tab→guest lookup.
@@ -153,6 +151,31 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
     return this.offscreenGuestIds.has(webContentsId) ? null : guest
   }
 
+  /** Sizes the pane's page box to an agent's viewport as a preset does: wider pages scroll, not crop. */
+  showAgentViewportInPane(guestWebContentsId: number, override: BrowserViewportOverride): void {
+    const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
+    const renderer = browserPageId ? this.resolveRendererForBrowserTab(browserPageId) : null
+    if (!browserPageId || !renderer || renderer.isDestroyed()) {
+      return
+    }
+    // Requested, so the wheel pans the box as for a preset; the pane's next reset clears it.
+    const previous = this.viewportPresetByTabId.get(browserPageId)
+    this.viewportPresetByTabId.set(browserPageId, {
+      guestWebContentsId,
+      requested: override,
+      applied: previous?.guestWebContentsId === guestWebContentsId ? previous.applied : null
+    })
+    try {
+      renderer.send(BROWSER_AGENT_VIEWPORT_CHANNEL, {
+        browserPageId,
+        width: override.width,
+        height: override.height
+      })
+    } catch {
+      // A sizing hint must not fail the command; disposed frames throw.
+    }
+  }
+
   // Why: emulate viewport via CDP; never detach the debugger here or the agent bridge's per-guest state is cleared.
   async setViewportOverride(
     browserTabId: string,
@@ -193,21 +216,40 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
     options: BrowserAnnotationViewportBridgeOptions,
     resolveGuest: () => Electron.WebContents | null
   ): Promise<boolean> {
-    const prev = this.annotationViewportBridgeOpsByTabId.get(browserTabId) ?? Promise.resolve()
-    const next = prev
+    let pending = this.annotationViewportBridgeOpsByTabId.get(browserTabId)
+    if (!pending) {
+      pending = { tail: Promise.resolve(), latestByToken: new Map() }
+      this.annotationViewportBridgeOpsByTabId.set(browserTabId, pending)
+    }
+    const queue = pending
+    const next = queue.tail
       .catch(() => {})
       .then(() => {
-        // A newer document invalidation retires geometry still waiting in the queue.
-        if (this.annotationViewportBridgeOpsByTabId.get(browserTabId) !== next) {
+        // A disable supersedes updates from its own viewer, not a new owner's enable.
+        if (
+          this.annotationViewportBridgeOpsByTabId.get(browserTabId) !== queue ||
+          queue.latestByToken.get(options.token) !== next ||
+          (options.enabled && queue.latestEnable !== next)
+        ) {
           return false
         }
         return this.doSetAnnotationViewportBridgeImpl(options, resolveGuest)
       })
-    this.annotationViewportBridgeOpsByTabId.set(browserTabId, next)
+    queue.tail = next
+    queue.latestByToken.set(options.token, next)
+    if (options.enabled) {
+      queue.latestEnable = next
+    }
     try {
       return await next
     } finally {
-      if (this.annotationViewportBridgeOpsByTabId.get(browserTabId) === next) {
+      if (queue.latestByToken.get(options.token) === next) {
+        queue.latestByToken.delete(options.token)
+      }
+      if (
+        queue.tail === next &&
+        this.annotationViewportBridgeOpsByTabId.get(browserTabId) === queue
+      ) {
         this.annotationViewportBridgeOpsByTabId.delete(browserTabId)
       }
     }
@@ -287,7 +329,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
               deviceScaleFactor: override.deviceScaleFactor,
               mobile: override.mobile
             })
-          : dbg.sendCommand('Emulation.clearDeviceMetricsOverride', {})
+          : sendGuestCdpCommand(guest, 'Emulation.clearDeviceMetricsOverride', {})
     )
     // Why record before any further await: a debugger detach clears the metrics, and its handler
     // must land after this write, not be overwritten by it.
@@ -297,7 +339,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
     const touchApplied = await this.runViewportEmulationStep(browserTabId, 'touch emulation', () =>
       dbg.sendCommand(
         'Emulation.setTouchEmulationEnabled',
-        override?.mobile ? { enabled: true, maxTouchPoints: 5 } : TOUCH_EMULATION_DISABLED
+        touchEmulationParams(override?.mobile === true)
       )
     )
     if (this.webContentsIdByTabId.get(browserTabId) !== webContentsId) {

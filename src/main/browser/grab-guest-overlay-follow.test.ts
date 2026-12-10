@@ -11,7 +11,7 @@ afterEach(async () => {
   await Promise.all(guestAborts.splice(0).map((abort) => abort()))
 })
 
-async function armGuest(previousMarker?: string) {
+async function armGuest(previousMarker?: string, inShadowRoot = false, scoped = false) {
   const { Window } = await import('happy-dom')
   const window = new Window()
   guestAborts.push(() => window.happyDOM.abort())
@@ -25,6 +25,13 @@ async function armGuest(previousMarker?: string) {
     shadowRoots.push(root)
     return root
   }
+  // happy-dom has no Popover API; the outline's top-layer placement is checked in Chromium.
+  for (const method of ['showPopover', 'hidePopover']) {
+    Object.defineProperty(window.HTMLElement.prototype, method, {
+      value: () => {},
+      configurable: true
+    })
+  }
 
   const scroller = document.createElement('div')
   const target = document.createElement('button')
@@ -32,14 +39,20 @@ async function armGuest(previousMarker?: string) {
     target.setAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE, previousMarker)
   }
   scroller.appendChild(target)
-  document.body.appendChild(scroller)
+  const shadowHost = document.createElement('div')
+  document.body.appendChild(inShadowRoot ? shadowHost : scroller)
+  if (inShadowRoot) {
+    const pageRoot = shadowHost.attachShadow({ mode: 'open' })
+    pageRoot.appendChild(scroller)
+    Object.defineProperty(pageRoot, 'elementFromPoint', { value: () => target })
+  }
   let targetRect: Rect = { x: 40, y: 300, width: 120, height: 30 }
   const contentSize = { width: 120, height: 30 }
   const rootSize = { width: 1000, height: 800 }
   const spacing = { padding: 0, border: 0 }
   target.getBoundingClientRect = () =>
     new window.DOMRect(targetRect.x, targetRect.y, targetRect.width, targetRect.height)
-  document.elementFromPoint = () => target
+  document.elementFromPoint = () => (inShadowRoot ? shadowHost : target)
 
   const frames: (() => void)[] = []
   const resizeCallbacks: (() => void)[] = []
@@ -57,6 +70,11 @@ async function armGuest(previousMarker?: string) {
   const context = {
     window,
     document,
+    Node: window.Node,
+    Element: window.Element,
+    AbortController: window.AbortController,
+    NodeFilter: window.NodeFilter,
+    URL,
     requestAnimationFrame: (callback: () => void) => frames.push(callback),
     cancelAnimationFrame: () => {},
     ResizeObserver: class {
@@ -77,7 +95,15 @@ async function armGuest(previousMarker?: string) {
       }
     }
   }
-  expect(runInNewContext(buildGuestOverlayScript('arm'), context)).toBe(true)
+  const execute = (
+    action: Parameters<typeof buildGuestOverlayScript>[0],
+    options: Parameters<typeof buildGuestOverlayScript>[1] = {}
+  ) =>
+    runInNewContext(
+      buildGuestOverlayScript(action, { pickerId: scoped ? 'picker' : undefined, ...options }),
+      context
+    )
+  expect(execute('arm', { scoped, paletteKeys: scoped })).toBe(true)
   const grab: {
     host: { dispatchEvent: (event: unknown) => void }
     freezeHighlight: (selectionId: string) => void
@@ -89,8 +115,7 @@ async function armGuest(previousMarker?: string) {
     }
   }
   const outline = (): Rect => {
-    // The outline is the first box inside the overlay container.
-    const box = shadowRoots[0].firstElementChild?.firstElementChild
+    const box = shadowRoots.at(-1)?.firstElementChild?.firstElementChild
     if (!(box instanceof window.HTMLElement)) {
       throw new Error('outline not rendered')
     }
@@ -103,10 +128,22 @@ async function armGuest(previousMarker?: string) {
     }
   }
 
-  // Hover the target, then click-freeze it like awaitClick does.
-  grab.host.dispatchEvent(new window.MouseEvent('mousemove', { clientX: 50, clientY: 310 }))
+  const press = (type: 'click' | 'contextmenu' | 'mousemove', shiftKey = false): void => {
+    const input = new window.MouseEvent(type, {
+      clientX: 50,
+      clientY: 310,
+      bubbles: true,
+      detail: 1,
+      shiftKey
+    })
+    Object.defineProperty(input, 'isTrusted', { value: true })
+    grab.host.dispatchEvent(input)
+  }
+  press('mousemove')
   flushFrames()
-  grab.freezeHighlight('selection-1')
+  if (!scoped) {
+    grab.freezeHighlight('selection-1')
+  }
 
   return {
     window,
@@ -114,6 +151,8 @@ async function armGuest(previousMarker?: string) {
     target,
     grab,
     outline,
+    execute,
+    press,
     flushFrames,
     resizeCallbacks,
     notifyResizes: () => {
@@ -189,6 +228,19 @@ describe('grab overlay after the click', () => {
     expect(guest.outline()).toEqual({ x: 40, y: 180, width: 120, height: 30 })
   })
 
+  it('selects an element inside an open shadow root and follows its scroll', async () => {
+    const guest = await armGuest(undefined, true)
+    expect(guest.target.getAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE)).toBe('selection-1')
+    expect(guest.outline()).toEqual({ x: 40, y: 300, width: 120, height: 30 })
+
+    // Scroll events stay inside the shadow root, so window capture never sees them.
+    guest.moveTarget({ x: 40, y: 180, width: 120, height: 30 })
+    guest.scroller.dispatchEvent(new guest.window.Event('scroll'))
+    guest.flushFrames()
+
+    expect(guest.outline()).toEqual({ x: 40, y: 180, width: 120, height: 30 })
+  })
+
   it('re-measures on window resize and when the element changes size', async () => {
     const guest = await armGuest()
 
@@ -232,5 +284,32 @@ describe('grab overlay after the click', () => {
     guest.grab.cleanup()
 
     expect(guest.target.getAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE)).toBe('page-updated')
+  })
+
+  it('keeps picking after Shift-click and retargets the held outline with DOM navigation', async () => {
+    const guest = await armGuest(undefined, false, true)
+    const wait = guest.execute('awaitClick')
+    guest.press('click', true)
+    await expect(wait).resolves.toMatchObject({
+      __quirkyAdditive: true,
+      payload: { target: { tagName: 'button' }, page: { selectionId: expect.any(String) } }
+    })
+    expect(guest.target.hasAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE)).toBe(false)
+
+    // The next click can land before the renderer's next await reaches the guest.
+    guest.press('click')
+    const held = await guest.execute('awaitClick')
+    expect(held).toMatchObject({ target: { tagName: 'button' } })
+    expect(guest.target.getAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE)).toBe(held.page.selectionId)
+
+    const parent = guest.execute('navigate', { direction: 'up' })
+    expect(parent).toMatchObject({ target: { tagName: 'div' } })
+    expect(guest.target.hasAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE)).toBe(false)
+    expect(guest.scroller.getAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE)).toBe(
+      parent.page.selectionId
+    )
+    expect(guest.execute('navigate', { direction: 'down' })).toMatchObject({
+      target: { tagName: 'button' }
+    })
   })
 })

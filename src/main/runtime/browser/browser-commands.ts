@@ -13,6 +13,8 @@ import { RuntimeBrowserTabClose } from './browser-tab-close'
 import { RuntimeBrowserProfiles } from './browser-profiles'
 import { RuntimeBrowserScreencasts } from './browser-screencasts'
 import { RuntimeBrowserDialogs } from './browser-dialogs'
+import { RuntimeBrowserGrab } from './browser-grab-commands'
+import { RuntimeBrowserPageMenu } from './browser-page-menu'
 
 export class RuntimeBrowserCommands {
   readonly browserSnapshot: RuntimeBrowserCommandTargets['browserSnapshot']
@@ -20,6 +22,15 @@ export class RuntimeBrowserCommands {
   readonly browserGoto: RuntimeBrowserNavigation['browserGoto']
   readonly browserBack: RuntimeBrowserNavigation['browserBack']
   readonly browserReload: RuntimeBrowserNavigation['browserReload']
+  readonly browserStop: RuntimeBrowserNavigation['browserStop']
+  readonly browserZoom: RuntimeBrowserNavigation['browserZoom']
+  readonly browserSiteDisplay: RuntimeBrowserNavigation['browserSiteDisplay']
+  readonly browserSetSiteColorScheme: RuntimeBrowserNavigation['browserSetSiteColorScheme']
+  readonly browserFindInPage: RuntimeBrowserNavigation['browserFindInPage']
+  readonly browserStopFindInPage: RuntimeBrowserNavigation['browserStopFindInPage']
+  readonly browserSetAudioMuted: RuntimeBrowserNavigation['browserSetAudioMuted']
+  readonly browserPageMenuAction: RuntimeBrowserPageMenu['browserPageMenuAction']
+  readonly browserPageMenuReadImage: RuntimeBrowserPageMenu['browserPageMenuReadImage']
   readonly browserFill: RuntimeBrowserElementActions['browserFill']
   readonly browserType: RuntimeBrowserElementActions['browserType']
   readonly browserSelect: RuntimeBrowserElementActions['browserSelect']
@@ -81,6 +92,7 @@ export class RuntimeBrowserCommands {
   readonly browserProceedCertificate: RuntimeBrowserTabQueries['browserProceedCertificate']
   readonly browserTabShow: RuntimeBrowserTabQueries['browserTabShow']
   readonly browserTabCurrent: RuntimeBrowserTabQueries['browserTabCurrent']
+  readonly browserTabAnnotations: RuntimeBrowserTabQueries['browserTabAnnotations']
   readonly browserTabSwitch: RuntimeBrowserTabQueries['browserTabSwitch']
   readonly browserTabCreate: RuntimeBrowserTabCreation['browserTabCreate']
   readonly browserOpenUrlOnClient: RuntimeBrowserTabCreation['browserOpenUrlOnClient']
@@ -94,6 +106,17 @@ export class RuntimeBrowserCommands {
   readonly browserScreencast: RuntimeBrowserScreencasts['browserScreencast']
   readonly browserDialogAccept: RuntimeBrowserDialogs['browserDialogAccept']
   readonly browserDialogDismiss: RuntimeBrowserDialogs['browserDialogDismiss']
+  readonly browserGrabSetMode: RuntimeBrowserGrab['browserGrabSetMode']
+  readonly browserGrabAwait: RuntimeBrowserGrab['browserGrabAwait']
+  readonly browserGrabCancel: RuntimeBrowserGrab['browserGrabCancel']
+  readonly browserGrabCaptureSelection: RuntimeBrowserGrab['browserGrabCaptureSelection']
+  readonly browserGrabExtractHover: RuntimeBrowserGrab['browserGrabExtractHover']
+  readonly browserGrabNavigate: RuntimeBrowserGrab['browserGrabNavigate']
+  readonly browserGrabPickedPresent: RuntimeBrowserGrab['browserGrabPickedPresent']
+  readonly browserGrabCaptureClean: RuntimeBrowserGrab['browserGrabCaptureClean']
+  readonly browserGrabLabelAvoidArea: RuntimeBrowserGrab['browserGrabLabelAvoidArea']
+  readonly browserGrabViewportBridge: RuntimeBrowserGrab['browserGrabViewportBridge']
+  readonly browserGrabWatch: RuntimeBrowserGrab['browserGrabWatch']
 
   readonly browserProfileDetectBrowsers: RuntimeBrowserProfiles['browserProfileDetectBrowsers']
   readonly browserProfileImportFromBrowser: RuntimeBrowserProfiles['browserProfileImportFromBrowser']
@@ -115,7 +138,11 @@ export class RuntimeBrowserCommands {
     const close = new RuntimeBrowserTabClose(queries, host, targets)
     const profiles = new RuntimeBrowserProfiles(host, targets, catalog)
     const screencasts = new RuntimeBrowserScreencasts(host, targets, catalog)
-    const dialogs = new RuntimeBrowserDialogs(targets, screencasts)
+    const dialogs = new RuntimeBrowserDialogs(targets)
+    const grab = new RuntimeBrowserGrab(host)
+    const pageMenu = new RuntimeBrowserPageMenu(targets)
+    this.browserPageMenuAction = pageMenu.browserPageMenuAction.bind(pageMenu)
+    this.browserPageMenuReadImage = pageMenu.browserPageMenuReadImage.bind(pageMenu)
     this.browserProfileDetectBrowsers = profiles.browserProfileDetectBrowsers.bind(profiles)
     this.browserProfileImportFromBrowser = profiles.browserProfileImportFromBrowser.bind(profiles)
     this.browserProfileClearGoogleCookies = profiles.browserProfileClearGoogleCookies.bind(profiles)
@@ -128,6 +155,13 @@ export class RuntimeBrowserCommands {
     this.browserGoto = navigation.browserGoto.bind(navigation)
     this.browserBack = navigation.browserBack.bind(navigation)
     this.browserReload = navigation.browserReload.bind(navigation)
+    this.browserStop = navigation.browserStop.bind(navigation)
+    this.browserZoom = navigation.browserZoom.bind(navigation)
+    this.browserSiteDisplay = navigation.browserSiteDisplay.bind(navigation)
+    this.browserSetSiteColorScheme = navigation.browserSetSiteColorScheme.bind(navigation)
+    this.browserFindInPage = navigation.browserFindInPage.bind(navigation)
+    this.browserStopFindInPage = navigation.browserStopFindInPage.bind(navigation)
+    this.browserSetAudioMuted = navigation.browserSetAudioMuted.bind(navigation)
     this.browserFill = elements.browserFill.bind(elements)
     this.browserType = elements.browserType.bind(elements)
     this.browserSelect = elements.browserSelect.bind(elements)
@@ -189,6 +223,7 @@ export class RuntimeBrowserCommands {
     this.browserProceedCertificate = queries.browserProceedCertificate.bind(queries)
     this.browserTabShow = queries.browserTabShow.bind(queries)
     this.browserTabCurrent = queries.browserTabCurrent.bind(queries)
+    this.browserTabAnnotations = queries.browserTabAnnotations.bind(queries)
     this.browserTabSwitch = queries.browserTabSwitch.bind(queries)
     this.browserTabCreate = creation.browserTabCreate.bind(creation)
     this.browserOpenUrlOnClient = creation.browserOpenUrlOnClient.bind(creation)
@@ -202,5 +237,16 @@ export class RuntimeBrowserCommands {
     this.browserScreencast = screencasts.browserScreencast.bind(screencasts)
     this.browserDialogAccept = dialogs.browserDialogAccept.bind(dialogs)
     this.browserDialogDismiss = dialogs.browserDialogDismiss.bind(dialogs)
+    this.browserGrabSetMode = grab.browserGrabSetMode.bind(grab)
+    this.browserGrabAwait = grab.browserGrabAwait.bind(grab)
+    this.browserGrabCancel = grab.browserGrabCancel.bind(grab)
+    this.browserGrabCaptureSelection = grab.browserGrabCaptureSelection.bind(grab)
+    this.browserGrabExtractHover = grab.browserGrabExtractHover.bind(grab)
+    this.browserGrabNavigate = grab.browserGrabNavigate.bind(grab)
+    this.browserGrabPickedPresent = grab.browserGrabPickedPresent.bind(grab)
+    this.browserGrabCaptureClean = grab.browserGrabCaptureClean.bind(grab)
+    this.browserGrabLabelAvoidArea = grab.browserGrabLabelAvoidArea.bind(grab)
+    this.browserGrabViewportBridge = grab.browserGrabViewportBridge.bind(grab)
+    this.browserGrabWatch = grab.browserGrabWatch.bind(grab)
   }
 }

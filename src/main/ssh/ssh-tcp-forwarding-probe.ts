@@ -35,27 +35,30 @@ function closeQuietly(channel: ClientChannel | undefined): void {
 }
 
 /**
- * Opens one direct-tcpip channel to `port` on the host's loopback. A refused connection still
- * proves forwarding is allowed; only the administrative refusal means it is not.
+ * Opens one direct-tcpip channel. Destination refusal proves forwarding is allowed.
  */
 export function probeTcpForwarding(
   connection: Pick<SshConnection, 'getClient'>,
   port: number,
-  timeoutMs = TCP_FORWARDING_PROBE_TIMEOUT_MS
+  timeoutMs = TCP_FORWARDING_PROBE_TIMEOUT_MS,
+  { host = '127.0.0.1', signal }: { host?: string; signal?: AbortSignal } = {}
 ): Promise<TcpForwardingVerdict> {
   const client = connection.getClient()
-  if (!client) {
+  if (!client || signal?.aborted) {
     // Why: system SSH opens forwards in its own process; no channel answer reaches us here.
     return Promise.resolve('unverifiable')
   }
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve('unverifiable'), timeoutMs)
+    const timer = setTimeout(() => settle('unverifiable'), timeoutMs)
+    const abort = (): void => settle('unverifiable')
     const settle = (verdict: TcpForwardingVerdict): void => {
       clearTimeout(timer)
+      signal?.removeEventListener('abort', abort)
       resolve(verdict)
     }
+    signal?.addEventListener('abort', abort, { once: true })
     try {
-      client.forwardOut('127.0.0.1', 0, '127.0.0.1', port, (error, channel) => {
+      client.forwardOut('127.0.0.1', 0, host, port, (error, channel) => {
         if (!error) {
           closeQuietly(channel)
           settle('allowed')

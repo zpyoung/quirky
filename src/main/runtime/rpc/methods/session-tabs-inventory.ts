@@ -32,12 +32,14 @@ export function projectSessionTabsForClient(
   clientKind: 'mobile' | 'runtime' | undefined,
   clientCapabilities: Parameters<typeof projectSessionTabAgentStatus>[2]
 ): RuntimeMobileSessionTabsResult {
-  return projectSessionTabBrowserPlacements(
-    projectSessionTabFileHosts(
+  // Project browser placements before file-host projection strips host IDs.
+  return projectSessionTabFileHosts(
+    projectSessionTabBrowserPlacements(
       projectSessionTabAgentStatus(snapshot, clientKind, clientCapabilities),
+      clientCapabilities,
       clientKind
     ),
-    clientCapabilities
+    clientKind
   )
 }
 

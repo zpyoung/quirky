@@ -152,6 +152,7 @@ describe('mapRuntimeError', () => {
       data: {
         nextSteps: [
           expect.stringContaining('list-apps'),
+          expect.stringContaining('launch-app <app>'),
           expect.stringContaining('desktop browser app/window'),
           expect.stringContaining('--app <web app>'),
           expect.stringContaining('list-windows --app <browser>')
@@ -172,7 +173,7 @@ describe('mapRuntimeError', () => {
         nextSteps: [
           expect.stringContaining('list-windows'),
           expect.stringContaining('--restore-window'),
-          expect.stringContaining('does not launch closed desktop apps')
+          expect.stringContaining('may have none open')
         ]
       }
     })
@@ -195,8 +196,8 @@ describe('mapRuntimeError', () => {
           'keyboard input requires the target window to be focused; retry with --restore-window',
         data: {
           nextSteps: [
-            'Retry once with `--restore-window`.',
-            'If `--restore-window` was already used, stop retrying restore; bring the app forward manually, check permissions, or prefer `set-value` for editable fields.'
+            'Nothing was sent. For editable fields use `set-value`.',
+            expect.stringContaining('Ask the user before retrying with `--restore-window`')
           ]
         }
       },
@@ -217,7 +218,7 @@ describe('mapRuntimeError', () => {
       data: {
         nextSteps: [
           expect.stringContaining('verify whether the intended action already occurred'),
-          expect.stringContaining('Do not retry the click if it already took effect')
+          expect.stringContaining('Do not retry if it already took effect')
         ]
       }
     })

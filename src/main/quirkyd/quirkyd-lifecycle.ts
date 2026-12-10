@@ -1,4 +1,5 @@
 import { setRuntimeBrowserCommandsFactory } from '../runtime/runtime-browser-commands-factory'
+import { markHostShuttingDown } from '../host-shutdown-state'
 import { setDesktopBrowserBridgeHostEnabled } from '../runtime/desktop-browser-bridge/desktop-browser-bridge-registry'
 import { QUIRKYD_MANAGED_ACTIVATION_ROOT_ENV } from '../../shared/quirkyd-managed-launch-env'
 import { startQuirkydBrowserProvider } from './quirkyd-browser-startup'
@@ -75,6 +76,7 @@ export function installQuirkydShutdownSignals(
       return false
     }
     stopping = true
+    markHostShuttingDown()
     exitCode = stoppedExitCode
     retractClean = onFailed
     setTimeout(() => {
@@ -115,6 +117,8 @@ export async function startQuirkydWithLifecycle<T extends object>(
   const cleanup = createIdempotentQuirkydCleanup(async () => {
     // First, before any wait: chats whose agent dies with this stop read as a restart, not a crash.
     recordAgentSessionRuntimeEnd('quit')
+    // Startup failures reach cleanup without shutdown admission while RPC may already be serving.
+    markHostShuttingDown()
     let runtimeCleanupSucceeded = false
     try {
       await runtime.stop()
