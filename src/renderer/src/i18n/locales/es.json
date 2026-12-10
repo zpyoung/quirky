@@ -225,6 +225,19 @@
       }
     },
     "terminal": {
+      "limit": {
+        "label": "Máximo de terminales en ejecución",
+        "description": "Limita los terminales nuevos de todos los proyectos de este host. Reducir el límite no cierra los terminales abiertos.",
+        "keywordCapacity": "capacidad",
+        "disconnected": "Vuelve a conectarte a este host para ver o cambiar el límite de terminales.",
+        "unsupported": "Este host no permite cambiar el límite de terminales.",
+        "environment": "Elimina la variable de entorno que fija el límite en este host para cambiarlo aquí.",
+        "system": "Límite de PTY del sistema: {{value}} (capacidad total compartida con otras aplicaciones).",
+        "savedUnreadable": "No se pudo leer el límite guardado. Introduce un número para sustituirlo.",
+        "failed": "No se pudo confirmar el límite de terminales.",
+        "range": "Introduce un número entero entre 1 y {{maximum}}.",
+        "retry": "Actualizar"
+      },
       "optionLayoutAlt": "ABC o EE. UU. — Option envía secuencias Alt/Esc",
       "optionLayoutCompose": "la distribución usa Option para escribir caracteres como @, €, [, ]",
       "optionLayoutUnknown": "distribución desconocida — Option escribe caracteres (opción predeterminada segura)",
@@ -3735,7 +3748,8 @@
           },
           "TerminalSleepingPaneOverlay": {
             "pausedDetail": "Las restauraciones automáticas están en pausa porque el host se detuvo de forma inesperada. Tu sesión está guardada.",
-            "liveCapDetail": "Ya hay suficientes agentes en ejecución en este host. Tu sesión está guardada.",
+            "liveCapDetail": "Este host alcanzó el límite de terminales en ejecución o de restauraciones. Tu sesión está guardada.",
+            "sleepingDetail": "Este espacio de trabajo está en suspensión. Reanúdalo para iniciar este terminal.",
             "pressureDetail": "El host está bajo mucha carga. Tu sesión está guardada.",
             "deadlineDetail": "El host estaba ocupado restaurando otras terminales. Tu sesión está guardada.",
             "title": "En suspensión — haz clic para reanudar",

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { spawnWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { QuirkyRuntimeService, electronMocks } from '../quirky-runtime-test-mocks.spec'
 import type { SleepingAgentSessionRecord } from '../quirky-runtime-test-mocks.spec'
 import {
@@ -247,6 +248,59 @@ describe('opening a workspace-slept running agent on a host with no window', () 
     await retried.opened
     expect(spawnedCommand(retried.spawn)).toContain('provider-session-1')
   })
+
+  it.each(['capacity opens', 'later Sleep wins'] as const)(
+    'keeps the host-owned conversation after a capacity refusal: %s',
+    async (scenario) => {
+      const fixture = makeWorkingSleepStore()
+      withClaudeLaunchedTab(fixture)
+      let hasRoom = false
+      const { opened, spawn, runtime } = openPane(fixture.runtimeStore, 'blocked', {
+        spawn: async () => {
+          if (!hasRoom) {
+            throw new Error('terminal_spawn_deferred:live_cap')
+          }
+          return { id: 'persisted-pty' }
+        }
+      })
+      const activate = (intent: 'user' | 'automatic') =>
+        runtime.activateMobileSessionTab(`id:${TEST_WORKTREE_ID}`, 'host-tab', HEADLESS_LEAF_ID, {
+          navigation: 'caller',
+          intent
+        })
+      await expect(opened).rejects.toThrow('terminal_spawn_deferred:live_cap')
+      if (scenario === 'later Sleep wins') {
+        await runtime.sleepTerminalsForWorktree(`id:${TEST_WORKTREE_ID}`)
+        // Another pane can wake the workspace without renewing this pane's earlier resume.
+        const release = await runtime.acquireWorktreeTerminalSpawn(
+          spawnWorktreeTarget(TEST_WORKTREE_ID, null)
+        )
+        release()
+        await expect(activate('automatic')).resolves.toMatchObject({
+          tabs: [{ status: 'pending-handle' }]
+        })
+        expect(spawn).toHaveBeenCalledOnce()
+      } else {
+        await expect(activate('automatic')).rejects.toThrow('terminal_spawn_deferred:live_cap')
+        expect(spawn).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            spawnIntent: 'automatic-restore',
+            refuseSleptWorktree: true
+          })
+        )
+      }
+      hasRoom = true
+      await expect(
+        activate(scenario === 'capacity opens' ? 'automatic' : 'user')
+      ).resolves.toMatchObject({
+        tabs: [{ status: 'ready' }]
+      })
+      for (let call = 0; call < spawn.mock.calls.length; call += 1) {
+        expect(spawnedCommand(spawn, call)).toContain('provider-session-1')
+        expect(spawnedCommand(spawn, call)).not.toContain('--dangerously-skip-permissions')
+      }
+    }
+  )
 
   it('opens a plain shell, not a fresh agent, when a window will wake the record', async () => {
     const fixture = makeWorkingSleepStore()

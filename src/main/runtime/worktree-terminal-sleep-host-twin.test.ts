@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { toAppSshPtyId } from '../../shared/ssh-pty-id'
 import { spawnWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 import type { RuntimeClientEvent } from '../../shared/runtime-client-events'
-import { WORKTREE_TERMINALS_SLEEPING_ERROR } from './worktree-terminals-sleeping-error'
+import { WORKTREE_TERMINALS_SLEEPING_ERROR } from '../../shared/worktree-terminals-sleeping-error'
 import { resolveWorktreeLaunchHost } from './worktree-launch-host-repo'
 import { resolveSleepScope } from './terminal/stop/worktree-terminal-sleep-key'
 

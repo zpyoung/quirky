@@ -731,6 +731,19 @@
       "optionLayoutCompose": "layout uses Option to compose characters like @, €, [, ]",
       "optionLayoutUnknown": "unknown layout — Option composes characters (safe default)",
       "optionShortcutHint": "Choose Both for Option shortcuts, Off for accents and symbols, or Left/Right to use one Option key for each.",
+      "limit": {
+        "label": "Maximum running terminals",
+        "description": "Limits new terminals across projects on this host. Lowering the limit leaves running terminals open.",
+        "keywordCapacity": "capacity",
+        "disconnected": "Reconnect to this host to view or change its terminal limit.",
+        "unsupported": "This host does not support changing the terminal limit.",
+        "environment": "Remove the environment override on this host to change the limit here.",
+        "system": "System PTY limit: {{value}} (total capacity shared with other apps).",
+        "savedUnreadable": "Could not read the saved limit. Enter a number to replace it.",
+        "failed": "Could not confirm the terminal limit.",
+        "range": "Enter a whole number from 1 to {{maximum}}.",
+        "retry": "Refresh"
+      },
       "windows": {
         "checkingAdministrator": "Checking…",
         "unknownAdministrator": "Unable to determine",
@@ -4606,7 +4619,8 @@
           },
           "TerminalSleepingPaneOverlay": {
             "pausedDetail": "Automatic restores are paused because the host stopped unexpectedly. Your session is saved.",
-            "liveCapDetail": "Enough agents are already running on this host. Your session is saved.",
+            "liveCapDetail": "This host has reached a running terminal or restore limit. Your session is saved.",
+            "sleepingDetail": "This workspace was put to sleep. Resume to start this terminal.",
             "pressureDetail": "The host is under heavy load. Your session is saved.",
             "deadlineDetail": "The host was busy restoring other terminals. Your session is saved.",
             "title": "Sleeping — click to resume",

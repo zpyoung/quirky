@@ -3,6 +3,8 @@ import type { SpawnDeferralReason } from '../../../../../shared/host-spawn-admis
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
 import { useAppStore } from '@/store'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktree-delete-state-types'
+import { hasWorktreeSleepIntent } from '@/lib/worktree-sleep-intent'
+import { getPaneSpawnDeferral } from '@/lib/pane-spawn-deferral-registry'
 import { hasPtySerializer } from '../pty-buffer-serializer'
 import { writeTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
 
@@ -114,12 +116,15 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       ...(coldRestoreOverride ? { launchToken: coldRestoreOverride.launchToken } : {}),
       ...(coldRestoreOverride ? { launchAgent: coldRestoreOverride.agent } : {}),
       ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
-      resumeSpawnIntent: visibleAtSpawn ? 'user-resume' : 'automatic-restore',
+      resumeSpawnIntent:
+        options.resumeSpawnIntent ?? (visibleAtSpawn ? 'user-resume' : 'automatic-restore'),
       ...(session.pendingReplacedPtyId
         ? { claimReplacedPtyId: session.claimPendingReplacedPtyId }
         : {}),
       shouldContinue: () =>
         !session.disposed &&
+        (options.resumeSpawnIntent === undefined ||
+          !hasWorktreeSleepIntent(session.deps.worktreeId)) &&
         (findTerminalTabForPane(useAppStore.getState(), session.deps.worktreeId, session.deps.tabId)
           ?.generation ?? 0) === session.tabGeneration,
       callbacks: outputCallbacks.callbacks
@@ -303,15 +308,15 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         ) {
           return
         }
+        if (session.deferredSpawn || getPaneSpawnDeferral(session.cacheKey)?.resuming) {
+          // The deferral owns retry; generic pane recovery could start a plain shell.
+          session.settlePaneAttachAttempt?.('failed')
+          return
+        }
         if (ownerRefused) {
           armPaneOwnerRetry(session, outputCallbacks.generation, () =>
             session.startFreshSpawn(startupOverride, options)
           )
-          session.settlePaneAttachAttempt?.('failed')
-          return
-        }
-        if (session.deferredSpawn) {
-          // Why no remount: the host would defer the remount's restore again, in a loop.
           session.settlePaneAttachAttempt?.('failed')
           return
         }

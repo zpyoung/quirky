@@ -4,6 +4,7 @@ import type { DaemonFileLog } from './daemon-file-log'
 import { readTerminalSpawnAdmissionArg } from './terminal-spawn-gate'
 import { automaticWorkMarkerPathFor } from './automatic-work-run-marker-store'
 import { defaultHostTerminalLedgerDir } from './host-terminal-ledger'
+import { HostTerminalPolicy } from './host-terminal-policy'
 
 export type DaemonStartOptions = {
   socketPath: string
@@ -75,6 +76,7 @@ export async function startDaemon(opts: DaemonStartOptions): Promise<DaemonHandl
         }
       : {}),
     ...(hostTerminalLedgerDir ? { hostTerminalLedgerDir } : {}),
+    ...(opts.pidPath ? { terminalLimitPolicy: new HostTerminalPolicy() } : {}),
     ...(opts.onIdleShutdown ? { onIdleShutdown: opts.onIdleShutdown } : {}),
     ...(opts.onRpcShutdown ? { onRpcShutdown: opts.onRpcShutdown } : {}),
     ...(opts.onShutdownRequested ? { onShutdownRequested: opts.onShutdownRequested } : {}),

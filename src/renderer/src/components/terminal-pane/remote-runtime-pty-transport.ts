@@ -1,5 +1,8 @@
 import type { TerminalOutputCadence } from '../../../../shared/terminal-multiplex-flow-control'
-import { readTerminalSpawnDeferral } from '../../../../shared/host-spawn-admission'
+import {
+  readTerminalSpawnDeferral,
+  type RestoreSpawnIntent
+} from '../../../../shared/host-spawn-admission'
 import { remoteRestoreSpawnIntentParams } from '../../runtime/remote-restore-spawn-intent'
 import { createAgentSessionKeyboardOptions } from '@/runtime/agent-session-keyboard-capability'
 import { agentProviderSessionForHostEnsure } from '@/runtime/agent-session-ensure-provider-session'
@@ -798,7 +801,8 @@ export function createRemoteRuntimePtyTransport(
 
   async function waitForHostSessionHandle(
     hostTabId: string,
-    isCurrent: () => boolean
+    isCurrent: () => boolean,
+    intent: TabActivationIntent
   ): Promise<string | undefined | false> {
     if (!worktreeId) {
       return undefined
@@ -806,8 +810,7 @@ export function createRemoteRuntimePtyTransport(
     const worktree = toRuntimeWorktreeSelector(worktreeId)
     let activated: RuntimeMobileSessionTabsResult | undefined
     try {
-      // Why: this runs when the pane itself is opened/attached — the user's wake gesture.
-      activated = await activateHostSessionSurface(hostTabId, worktree, 'user')
+      activated = await activateHostSessionSurface(hostTabId, worktree, intent)
     } catch (error) {
       // Why: activation answers absence from the host's own in-flight bookkeeping — a worktree snapshot
       // it has not hydrated yet answers the same way as one it really dropped (#21852). Only the
@@ -859,9 +862,9 @@ export function createRemoteRuntimePtyTransport(
                   })
                 })
               ).snapshot
-            : await activateHostSessionSurface(hostTabId, worktree, 'user', requestRemainingMs)
+            : await activateHostSessionSurface(hostTabId, worktree, intent, requestRemainingMs)
       } catch (error) {
-        if (request === 'list') {
+        if (request === 'list' || readTerminalSpawnDeferral(error, true)) {
           throw error
         }
         // Why: no re-activation failure is absence proof, whether the surface is missing or the host predates the method — but
@@ -928,12 +931,13 @@ export function createRemoteRuntimePtyTransport(
   async function waitForHostSessionHandleWithRecovery(
     hostTabId: string,
     isCurrent: () => boolean,
-    outcome: { boundedWaitEnded: boolean }
+    outcome: { boundedWaitEnded: boolean },
+    intent: TabActivationIntent
   ): Promise<string | undefined | false> {
     let recoveryEpoch = recovery.isActive ? recovery.currentEpoch : undefined
     while (isCurrent()) {
       try {
-        const hostHandle = await waitForHostSessionHandle(hostTabId, isCurrent)
+        const hostHandle = await waitForHostSessionHandle(hostTabId, isCurrent, intent)
         if (!isCurrent()) {
           return undefined
         }
@@ -1155,7 +1159,12 @@ export function createRemoteRuntimePtyTransport(
   }
 
   async function attachHostSessionMirror(
-    options: { cols?: number; rows?: number },
+    options: {
+      cols?: number
+      rows?: number
+      resumeSpawnIntent?: RestoreSpawnIntent
+      shouldContinue?: () => boolean
+    },
     notifySpawn = true,
     expectedAttachGeneration?: number,
     expectedLifecycleEpoch?: number
@@ -1165,13 +1174,19 @@ export function createRemoteRuntimePtyTransport(
     }
     const isCurrent = (): boolean =>
       !destroyed &&
+      (options.shouldContinue?.() ?? true) &&
       (expectedAttachGeneration === undefined || expectedAttachGeneration === attachGeneration) &&
       (expectedLifecycleEpoch === undefined || expectedLifecycleEpoch === lifecycleEpoch)
     const hostTabId = toHostSessionTabId(tabId)
     const waitOutcome = { boundedWaitEnded: false }
     // Why overlap: resolvePane is a read keyed only by the pane, so it need not wait an activation round trip.
     const earlyPaneResolution = resolveHostSessionPane(hostTabId)
-    const hostHandle = await waitForHostSessionHandleWithRecovery(hostTabId, isCurrent, waitOutcome)
+    const hostHandle = await waitForHostSessionHandleWithRecovery(
+      hostTabId,
+      isCurrent,
+      waitOutcome,
+      options.resumeSpawnIntent === 'automatic-restore' ? 'automatic' : 'user'
+    )
     if (!isCurrent()) {
       return undefined
     }
@@ -3385,7 +3400,7 @@ export function createRemoteRuntimePtyTransport(
     terminalEnded = false
     connecting = true
     emitRecoveryState(true)
-    if (destroyed || !worktreeId) {
+    if (destroyed || !worktreeId || options.shouldContinue?.() === false) {
       return
     }
 
@@ -3429,7 +3444,12 @@ export function createRemoteRuntimePtyTransport(
       const spawnIntentParams = restoreSpawnIntent
         ? await remoteRestoreSpawnIntentParams(createEnvironmentId, restoreSpawnIntent)
         : {}
-      if (restoreSpawnIntent && (destroyed || lifecycleEpoch !== connectLifecycleEpoch)) {
+      if (
+        restoreSpawnIntent &&
+        (destroyed ||
+          lifecycleEpoch !== connectLifecycleEpoch ||
+          options.shouldContinue?.() === false)
+      ) {
         return
       }
       const legacyCreateParams = {
@@ -3626,7 +3646,11 @@ export function createRemoteRuntimePtyTransport(
         if (message.includes(ownerChanged)) {
           return await reconcilePaneOwner(options, connectLifecycleEpoch)
         }
-        const deferral = readTerminalSpawnDeferral(error)
+        const deferral = readTerminalSpawnDeferral(
+          error,
+          isWebTerminalSurfaceTabId(tabId ?? '') ||
+            Boolean(options.resumeProviderSession ?? resumeProviderSession)
+        )
         if (deferral) {
           recovery.cancel()
           emitRecoveryState()

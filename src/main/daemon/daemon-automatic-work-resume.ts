@@ -2,6 +2,7 @@ import type {
   AutomaticWorkResumeOutcome,
   AutomaticWorkStatus
 } from '../../shared/host-spawn-admission'
+import type { TerminalLimitStatus, TerminalLimitUpdate } from '../../shared/terminal-limit-policy'
 import type { IPtyProvider } from '../providers/pty-provider-contract'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { DaemonPtyRouter } from './daemon-pty-router'
@@ -24,6 +25,13 @@ export async function getLocalAutomaticWorkStatus(
   provider: IPtyProvider
 ): Promise<AutomaticWorkStatus | null> {
   return (await localDaemons(provider)?.current.getAutomaticWorkStatus()) ?? null
+}
+
+export async function localTerminalLimit(
+  provider: IPtyProvider,
+  update?: TerminalLimitUpdate
+): Promise<TerminalLimitStatus | null> {
+  return (await localDaemons(provider)?.current.terminalLimit(update)) ?? null
 }
 
 /**

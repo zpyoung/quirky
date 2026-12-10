@@ -13,30 +13,32 @@ import {
   type HostTerminalLedgerEntry,
   type HostTerminalShare
 } from './host-terminal-ledger-entry'
+import { isConfiguredTerminalLimit } from '../../shared/terminal-limit-policy'
 import {
   NO_OTHER_AUTOMATIC_WORK,
   recentAutomaticAdmits,
   type OtherAutomaticWork
 } from '../../shared/host-automatic-work-budget'
 
-// Why 256: half of macOS's machine-wide pty limit (kern.tty.ptmx_max = 511), so other terminal
-// programs and the ptys agents open inside Quirky terminals keep room; five times the deleted SSH
-// relay's 50, which users with many worktrees did reach.
+// Fallback when the host's PTY capacity cannot be probed (half of macOS's usual 511).
 export const DEFAULT_MAX_HOST_TERMINALS = 256
 const MAX_HOST_TERMINALS_ENV_VAR = 'QUIRKY_DAEMON_MAX_HOST_TERMINALS'
-const MAX_OVERRIDE_TERMINALS = 4096
 
 const REFRESH_INTERVAL_MS = 60_000
 // Why: a daemon wedged this long is not forking either; its entry must not block others forever.
 const STALE_AFTER_MS = 5 * 60_000
 
 export function resolveMaxHostTerminals(env: NodeJS.ProcessEnv = process.env): number {
+  return readMaxHostTerminalsOverride(env) ?? DEFAULT_MAX_HOST_TERMINALS
+}
+
+export function readMaxHostTerminalsOverride(env: NodeJS.ProcessEnv): number | null {
   const raw = env[MAX_HOST_TERMINALS_ENV_VAR]?.trim()
   if (!raw || !/^\d+$/.test(raw)) {
-    return DEFAULT_MAX_HOST_TERMINALS
+    return null
   }
   const parsed = Number(raw)
-  return parsed >= 1 && parsed <= MAX_OVERRIDE_TERMINALS ? parsed : DEFAULT_MAX_HOST_TERMINALS
+  return isConfiguredTerminalLimit(parsed) ? parsed : null
 }
 
 /** Machine-local and per user: every daemon this user runs on the host, whatever its profile. */
@@ -75,7 +77,7 @@ function removeQuietly(path: string): void {
 type HostTerminalLedgerOptions = {
   /** Null keeps the cap to this daemon's own terminals. */
   dir: string | null
-  maxTerminals: number
+  maxTerminals: number | (() => number)
   pid?: number
   now?: () => number
   isProcessAlive?: (pid: number) => boolean
@@ -110,16 +112,17 @@ export class HostTerminalLedger {
   }
 
   get maxTerminals(): number {
-    return this.options.maxTerminals
+    const max = this.options.maxTerminals
+    return typeof max === 'function' ? max() : max
   }
 
   /** `own` excludes the terminal being reserved; on false its previous share is restored. */
-  tryReserve(own: HostTerminalShare): boolean {
-    if (own.terminals + 1 > this.options.maxTerminals) {
+  tryReserve(own: HostTerminalShare, maximum = this.maxTerminals): boolean {
+    if (own.terminals + 1 > maximum) {
       return false
     }
     this.write({ ...own, terminals: own.terminals + 1 })
-    if (own.terminals + 1 + this.readOthers().terminals <= this.options.maxTerminals) {
+    if (own.terminals + 1 + this.readOthers().terminals <= maximum) {
       return true
     }
     this.write(own)

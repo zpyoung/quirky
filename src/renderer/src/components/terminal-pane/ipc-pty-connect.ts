@@ -184,7 +184,10 @@ function handleConnectError(
   if (message.includes('was explicitly killed')) {
     return undefined
   }
-  const deferral = readTerminalSpawnDeferral(message)
+  const deferral = readTerminalSpawnDeferral(
+    message,
+    Boolean(options.resumeProviderSession ?? context.transportOptions.resumeProviderSession)
+  )
   if (deferral) {
     context.getCallbacks().onSpawnDeferred?.(deferral)
     return undefined

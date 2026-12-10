@@ -48,6 +48,7 @@ import {
   TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY,
   TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY
 } from '../../shared/protocol-version'
+import type { TerminalLimitStatus, TerminalLimitUpdate } from '../../shared/terminal-limit-policy'
 import {
   BROWSER_UNAVAILABLE_ERROR_CODE,
   browserUnavailableMessage
@@ -269,6 +270,10 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
 
   async resumeAutomaticWork(): Promise<AutomaticWorkResumeOutcome> {
     return (await this.ptyController?.resumeAutomaticWork?.()) ?? null
+  }
+
+  async terminalLimit(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null> {
+    return (await this.ptyController?.terminalLimit?.(update)) ?? null
   }
 
   setNotifier(notifier: RuntimeNotifier | null): void {

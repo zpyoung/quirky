@@ -225,6 +225,19 @@
       }
     },
     "terminal": {
+      "limit": {
+        "label": "同时运行的终端上限",
+        "description": "限制此主机上所有项目可启动的新终端数量。降低上限不会关闭正在运行的终端。",
+        "keywordCapacity": "容量",
+        "disconnected": "重新连接到此主机以查看或更改终端上限。",
+        "unsupported": "此主机不支持更改终端上限。",
+        "environment": "要在此处更改上限，请先移除此主机上设置上限的环境变量。",
+        "system": "系统 PTY 上限：{{value}}（与其他应用共享的总容量）。",
+        "savedUnreadable": "无法读取已保存的上限。输入数字以替换它。",
+        "failed": "无法确认终端上限。",
+        "range": "请输入 1 到 {{maximum}} 之间的整数。",
+        "retry": "刷新"
+      },
       "optionLayoutAlt": "ABC 或 U.S. — Option 键发送 Alt/Esc 序列",
       "optionLayoutCompose": "此布局使用 Option 键输入 @、€、[、] 等字符",
       "optionLayoutUnknown": "未知布局 — Option 键输入字符（安全的默认设置）",
@@ -3740,7 +3753,8 @@
           },
           "TerminalSleepingPaneOverlay": {
             "pausedDetail": "由于主机意外停止，自动恢复已暂停。您的会话已保存。",
-            "liveCapDetail": "此主机上已有足够多的智能体在运行。您的会话已保存。",
+            "liveCapDetail": "此主机已达到运行终端或恢复会话的上限。您的会话已保存。",
+            "sleepingDetail": "此工作区已休眠。恢复工作区即可启动此终端。",
             "pressureDetail": "主机负载过高。您的会话已保存。",
             "deadlineDetail": "主机正忙于恢复其他终端。您的会话已保存。",
             "title": "休眠中 — 点击恢复",
