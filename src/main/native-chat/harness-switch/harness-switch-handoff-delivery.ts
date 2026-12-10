@@ -3,6 +3,7 @@
 // adapter only, and recorded on the switch row once the adapter takes it.
 
 import { isPlanApprovalSubject } from '../../../shared/agent-session-approval-subject'
+import { agentSessionTranscriptRows } from '../../../shared/agent-session-context-clear'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import {
   agentJournalSubmissionKey,
@@ -134,7 +135,9 @@ export function buildPendingHarnessHandoff(input: {
   transcriptPath: string
   exclude?: string
 }): HarnessHandoff {
-  const items = input.items.filter((item) => item.itemId !== input.exclude)
+  const items = agentSessionTranscriptRows(input.items).filter(
+    (item) => item.itemId !== input.exclude
+  )
   return buildHarnessHandoff({
     items,
     kind: input.pending.kind,
