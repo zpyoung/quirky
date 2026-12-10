@@ -60,10 +60,14 @@ export function WorkspaceArchiveDelete({
     let active = true
     void readArchive(client, row).then(
       (review) => {
-        if (active) setRead({ owner: client, review })
+        if (active) {
+          setRead({ owner: client, review })
+        }
       },
       () => {
-        if (active) setRead({ owner: client, review: null })
+        if (active) {
+          setRead({ owner: client, review: null })
+        }
       }
     )
     return () => {

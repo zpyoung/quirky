@@ -51,7 +51,9 @@ export function useWorkspaceNotificationMute(
         }
       })
       .catch(() => {
-        if (current) setState(null)
+        if (current) {
+          setState(null)
+        }
       })
     return () => {
       current = false

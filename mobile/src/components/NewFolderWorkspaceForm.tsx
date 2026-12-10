@@ -121,7 +121,9 @@ export function NewFolderWorkspaceForm({
     <BottomDrawer
       visible
       onClose={() => {
-        if (!submitting.current) onClose()
+        if (!submitting.current) {
+          onClose()
+        }
       }}
     >
       <View style={styles.header}>
