@@ -51,6 +51,8 @@ vi.mock('../platform/haptics', () => ({ triggerError: () => {}, triggerSuccess: 
 // Its asset table `require()`s PNGs, which Metro resolves and vitest does not; the session list
 // below the header never renders here anyway, because no client means no sessions.
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
+vi.mock('../components/BottomDrawer', () => ({ BottomDrawer: () => null }))
+vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText: vi.fn() }) }))
 
 vi.mock('../navigation/route-handoff', async () => await import('../navigation/route-handoff.web'))
 

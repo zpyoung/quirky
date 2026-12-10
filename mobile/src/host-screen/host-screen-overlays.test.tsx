@@ -15,6 +15,7 @@ vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlo
 vi.mock('lucide-react-native', () => ({
   Archive: 'Archive',
   ArchiveRestore: 'ArchiveRestore',
+  List: 'List',
   Moon: 'Moon',
   Pencil: 'Pencil',
   Pin: 'Pin',
@@ -32,6 +33,9 @@ vi.mock('../components/NewWorktreeModalController', () => ({
 }))
 vi.mock('./workspace-options-sheet', () => ({ WorkspaceOptionsSheet: 'WorkspaceOptionsSheet' }))
 vi.mock('./workspace-details-sheet', () => ({ WorkspaceDetailsSheet: 'WorkspaceDetailsSheet' }))
+vi.mock('./MobileWorkspaceItemsPage', () => ({
+  MobileWorkspaceItemsPage: 'MobileWorkspaceItemsPage'
+}))
 
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-desktop-relay-contract'
 import { FakeSession } from '../transport/rpc-session-test-fake'

@@ -1,5 +1,5 @@
 import { loadMobileResumeMetadata } from './mobile-agent-history-resume-metadata'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ChevronLeft, RefreshCw } from 'lucide-react-native'
@@ -7,7 +7,7 @@ import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useWorkspaceClient } from '../transport/use-workspace-client'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
-import { worktreeCatalogRead } from '../worktree/worktree-catalog-operations'
+import { useMobileHistoryWorktrees } from './use-mobile-history-worktrees'
 import { getWorktreeLabel } from '../session/worktree-label'
 import {
   buildMobileAiVaultResumeLaunch,
@@ -37,7 +37,6 @@ import {
   type AiVaultSession,
   type AiVaultSort
 } from '../../../src/shared/ai-vault-types'
-import type { Worktree } from '../worktree/workspace-list-types'
 import { useMobileAgentHistoryState } from './use-mobile-agent-history-state'
 import { buildMobileAgentHistorySections } from './agent-history-sections'
 import { shouldShowMobileCurrentWorktreeBadge } from './agent-history-current-worktree-badge'
@@ -90,8 +89,7 @@ export function MobileAgentSessionHistoryPanel({
     client,
     connState
   )
-  const [worktrees, setWorktrees] = useState<Worktree[]>([])
-  const [worktreesLoaded, setWorktreesLoaded] = useState(false)
+  const { worktrees, worktreesLoaded } = useMobileHistoryWorktrees(client, connState)
   const [query, setQuery] = useState('')
   const [agentFilter, setAgentFilter] = useState<readonly AiVaultAgent[] | null>(null)
   const [sort, setSort] = useState<AiVaultSort>('updated')
@@ -109,42 +107,6 @@ export function MobileAgentSessionHistoryPanel({
     createMobileAiVaultResumeMutationRegistry(createMobileAiVaultResumeMutationId)
   )
   const worktreeLabel = getWorktreeLabel(name, worktreeId)
-
-  // Why: the worktree list seeds the host-local scopePaths derivation and the
-  // active-worktree path for the "current worktree" badge.
-  useEffect(() => {
-    if (!client || connState !== 'connected') {
-      return
-    }
-    let cancelled = false
-    void (async () => {
-      try {
-        const worktreeReply = await worktreeCatalogRead.request(client, { limit: 10000 })
-        if (cancelled) {
-          return
-        }
-        const catalog = worktreeCatalogRead.interpret(worktreeReply)
-        if (catalog.accepted) {
-          // Why `?? []`: the member is salvaged, so an envelope the host answers without rows leaves it
-          // absent, and `use-mobile-agent-history-state.ts:61` calls `.find` on it unguarded.
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows stay opaque in the reader because three screens project them differently; this panel reads only `path` off a row to seed `scopePaths`, and `matrix-aivault.history-screen-worktree.ps-1` records every partition of its own family rendering a list rather than a crash.
-          setWorktrees((catalog.value.worktrees ?? []) as Worktree[])
-        }
-      } catch {
-        // Why: worktree list is best-effort context; the session scan still runs
-        // (without it, scoped tabs can't narrow and fall back to the full list).
-      } finally {
-        // Why: mark loaded even on failure so a scoped tab proceeds with an
-        // unscoped fetch instead of holding a spinner forever.
-        if (!cancelled) {
-          setWorktreesLoaded(true)
-        }
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [client, connState])
 
   const {
     scope,
