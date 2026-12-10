@@ -18,6 +18,7 @@ import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../src/
 import {
   AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY,
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY,
@@ -51,6 +52,7 @@ export type StructuredAgentSessionHostSupport = {
   conversationStop: boolean
   /** The host applies each chat's permission mode; 1.4.225–1.4.226 do without advertising it. */
   permissionModes: boolean
+  interactionMode?: boolean
   /** The host keeps long output whole and serves it with `agentSession.item`. */
   itemDetail: boolean
   /** The phone may upload files into the host's chat attachment store. */
@@ -88,6 +90,7 @@ export function structuredAgentSessionHostSupport(
     sendOptions: capabilities.includes(AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY),
     conversationStop: capabilities.includes(AGENT_SESSION_CONVERSATION_STOP_RUNTIME_CAPABILITY),
     permissionModes: capabilities.includes(AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY),
+    interactionMode: capabilities.includes(AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY),
     itemDetail: capabilities.includes(AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY),
     phoneAttachments: capabilities.includes(AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY),
     ...(capabilities.includes(AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY)

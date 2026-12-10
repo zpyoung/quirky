@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useState, type RefObject } from 'react'
 import {
   CHAT_MESSAGE_TOO_LARGE,
   structuredChatPromptFits
@@ -33,6 +33,7 @@ export function useComposerSubmission({
   setNotice,
   isComposing,
   onSubmit,
+  submitting,
   runLocal,
   steerFirst,
   clearTrigger
@@ -47,11 +48,11 @@ export function useComposerSubmission({
   setNotice: (value: string | null) => void
   isComposing: () => boolean
   onSubmit: ComposerSubmit
+  submitting: RefObject<boolean>
   runLocal: (value: string) => boolean | Promise<void>
   steerFirst?: () => boolean
   clearTrigger: () => void
 }) {
-  const submitting = useRef(false)
   const [held, setHeld] = useState<HeldSend | null>(null)
   const submit = useCallback(
     async (kind: SubmitKind, afterUpload = false) => {
@@ -147,7 +148,8 @@ export function useComposerSubmission({
       runLocal,
       scope,
       setNotice,
-      steerFirst
+      steerFirst,
+      submitting
     ]
   )
   useEffect(() => {

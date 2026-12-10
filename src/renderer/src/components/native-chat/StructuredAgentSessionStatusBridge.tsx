@@ -76,7 +76,7 @@ export function useStructuredAgentSessionOptionStamp(
     feed.subscribe,
     () => {
       const summary = feed.getSnapshot().get(sessionId)
-      return `${summary?.model ?? ''}|${summary?.permissionMode ?? ''}|${summary?.peerRetiredAt ?? ''}`
+      return `${summary?.model ?? ''}|${summary?.permissionMode ?? ''}|${summary?.interactionMode ?? ''}|${summary?.peerRetiredAt ?? ''}`
     },
     () => ''
   )

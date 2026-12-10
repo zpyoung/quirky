@@ -169,6 +169,24 @@ function setup(overrides: Partial<ComposerProps> = {}, draft = 'hello') {
   return { onSubmit, content, ...view }
 }
 
+function editorView(content: HTMLElement): EditorView {
+  const editor = EditorView.findFromDOM(content)
+  if (!editor) {
+    throw new Error('the editor view was not found')
+  }
+  return editor
+}
+
+function replaceAsTyped(editor: EditorView, text: string) {
+  act(() => {
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: text },
+      selection: { anchor: text.length },
+      userEvent: 'input.type'
+    })
+  })
+}
+
 function press(target: HTMLElement, init: KeyboardEventInit & { keyCode?: number }) {
   const { keyCode, ...rest } = init
   const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...rest })
@@ -282,6 +300,25 @@ describe('Fork commands', () => {
     expect(run).not.toHaveBeenCalled()
     expect(readNativeChatComposerDraft(SCOPE).text).toBe('/fork keep this')
   })
+
+  it('forks from the keyboard picker while a source send is still settling', async () => {
+    const forked = Promise.withResolvers<boolean>()
+    const sent = Promise.withResolvers<boolean>()
+    const run = vi.fn(() => forked.promise)
+    const { onSubmit, content } = setup({ fork: { ...offered, run }, working: true, queue })
+    onSubmit.mockReturnValueOnce(sent.promise)
+    press(content, { key: 'Enter', keyCode: 13 })
+    replaceAsTyped(editorView(content), '/fo')
+    expect(screen.getByRole('option', { name: /\/fork/ })).toBeInTheDocument()
+    press(content, { key: 'Tab' })
+    expect(run).toHaveBeenCalledWith({}, expect.any(Function), '/fork')
+    expect(onSubmit.mock.calls).toEqual([['hello', []]])
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('/fork')
+    act(() => content.blur())
+    await act(async () => forked.resolve(true))
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
+    await act(async () => sent.resolve(true))
+  })
 })
 
 describe('Composer modes', () => {
@@ -352,6 +389,62 @@ describe('Composer picker commands', () => {
     expect(onSubmit).not.toHaveBeenCalled()
     expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('takes /plan locally without changing permissions and uses the chip to exit', async () => {
+    const session = pickerSession([
+      ...pickerSnapshot('ask'),
+      select('interactionMode', 'Interaction mode', 'default', [
+        ['default', 'Build'],
+        ['plan', 'Plan']
+      ])
+    ])
+    const { onSubmit, content } = setup({ settings: session.settings }, '/plan')
+    await act(async () => press(content, { key: 'Enter', keyCode: 13 }))
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
+    const chip = screen.getByRole('button', { name: 'Plan mode', pressed: true })
+    await act(async () => fireEvent.click(chip))
+    expect(screen.getByRole('button', { name: 'Plan mode', pressed: false })).toBeTruthy()
+    expect(session.setOption.mock.calls).toEqual([
+      ['interactionMode', 'plan'],
+      ['interactionMode', 'default']
+    ])
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('applies a keyboard-picked /plan without sending the draft', async () => {
+    const session = pickerSession([
+      select('interactionMode', 'Interaction mode', 'default', [
+        ['default', 'Build'],
+        ['plan', 'Plan']
+      ])
+    ])
+    const accepted = Promise.withResolvers<boolean>()
+    session.setOption.mockReturnValueOnce(accepted.promise)
+    const { onSubmit, content } = setup({ settings: session.settings }, '')
+    replaceAsTyped(editorView(content), '/pla')
+    expect(screen.getByRole('option', { name: /\/plan/ })).toBeInTheDocument()
+    press(content, { key: 'Tab' })
+    expect(session.setOption.mock.calls).toEqual([['interactionMode', 'plan']])
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('/pla')
+    act(() => content.blur())
+    await act(async () => accepted.resolve(true))
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('holds /plan and explains why when a paired host lacks the option', async () => {
+    const mode = select('interactionMode', 'Interaction mode', 'default', [
+      ['default', 'Build'],
+      ['plan', 'Plan']
+    ])
+    const session = pickerSession([{ ...mode, settable: false, description: 'Update the host' }])
+    const { onSubmit, content } = setup({ settings: session.settings }, '/plan')
+    await act(async () => press(content, { key: 'Enter', keyCode: 13 }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Update the host')
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('/plan')
+    expect(session.setOption).not.toHaveBeenCalled()
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it('opens the mode chip on a bare /mode', async () => {
@@ -469,6 +562,15 @@ describe('Composer sending', () => {
     expect(onSubmit).toHaveBeenCalledWith('hello', [], { intent: 'steer' })
   })
 
+  it('steers the queue on the steer chord with an empty draft', async () => {
+    const steerFirst = vi.fn(() => true)
+    const { onSubmit, content } = setup({ queue: { ...queue, steerFirst }, working: true }, '')
+    press(content, { key: 'Enter', keyCode: 13, metaKey: true })
+    await settle()
+    expect(steerFirst).toHaveBeenCalledOnce()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
   it('treats the steer chord as a plain send in terminal mode', async () => {
     const { onSubmit, content } = setup({ mode: 'terminal' })
     press(content, { key: 'Enter', keyCode: 13, metaKey: true })
@@ -557,18 +659,8 @@ describe('Composer skill menu', () => {
       { commands: composerCommandsFor({ sessionCommands, sharedSkills: true }), ...extra },
       ''
     )
-    const editor = EditorView.findFromDOM(view.content)
-    if (!editor) {
-      throw new Error('the editor view was not found')
-    }
-    const typeSlash = (text = '/') =>
-      act(() => {
-        editor.dispatch({
-          changes: { from: 0, to: editor.state.doc.length, insert: text },
-          selection: { anchor: text.length },
-          userEvent: 'input.type'
-        })
-      })
+    const editor = editorView(view.content)
+    const typeSlash = (text = '/') => replaceAsTyped(editor, text)
     return { ...view, editor, typeSlash }
   }
   const optionTexts = () =>
