@@ -16,6 +16,7 @@ import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileBrowserAddressField } from './MobileBrowserAddressField'
 import { MobileBrowserKeyRow } from './MobileBrowserKeyRow'
+import { MobileBrowserLoadFailure } from './MobileBrowserLoadFailure'
 import {
   MobileBrowserPointerModifiers,
   type BrowserPointerModifier
@@ -163,6 +164,8 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           onSubmit={() => void navigateToAddress()}
           focused={addressFocused}
           disabled={controlsDisabled}
+          loading={tab.loading}
+          loadFailed={tab.loadError != null}
         />
         <MobileBrowserViewModeSwitch
           disabled={controlsDisabled}
@@ -259,6 +262,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
             )}
           </View>
         ) : null}
+        {tab.loadError ? <MobileBrowserLoadFailure loadError={tab.loadError} /> : null}
         {!renderedFrameSource || busy || error ? (
           <View pointerEvents={error && !busy ? 'auto' : 'none'} style={styles.overlay}>
             {/* Why: a stream can report ready and then deliver no frames, so key the

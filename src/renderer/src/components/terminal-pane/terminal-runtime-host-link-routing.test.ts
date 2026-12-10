@@ -15,7 +15,7 @@ const ROWS = 24
 const openUrlMock = vi.fn()
 const setActiveWorktreeMock = vi.fn()
 const createBrowserTabMock = vi.fn()
-const openRuntimeBrowserTabMock = vi.fn(() => Promise.resolve())
+const openRuntimeBrowserTabMock = vi.fn((): Promise<string | null> => Promise.resolve(null))
 const runtimeSourceOwner = { kind: 'runtime', runtimeEnvironmentId: 'env-1' } as const
 const sshSourceOwner = { kind: 'ssh', connectionId: 'ssh-1' } as const
 
@@ -128,6 +128,7 @@ describe('terminal HTTP links on a runtime-hosted pane', () => {
       workspaceId: 'wt-1',
       url: URL,
       intent: { kind: 'url' },
+      linkContext: { linkIntent: null, canReveal: expect.any(Function) },
       expectedRuntimeEnvironmentId: 'env-1'
     })
     expect(openUrlMock).not.toHaveBeenCalled()
@@ -199,6 +200,7 @@ describe('terminal HTTP links on a direct SSH pane', () => {
       workspaceId: 'wt-1',
       url: URL,
       intent: { kind: 'url' },
+      linkContext: { linkIntent: null, canReveal: expect.any(Function) },
       expectedSshConnectionId: 'ssh-1'
     })
     expect(openUrlMock).not.toHaveBeenCalled()
@@ -250,7 +252,12 @@ describe('terminal HTTP links on a local pane', () => {
   it('still opens an OSC 8 hyperlink in an Quirky browser tab', () => {
     expect(handleOscLink(URL, clickEvent(), { ...baseDeps, runtimeEnvironmentId: null })).toBe(true)
 
-    expect(createBrowserTabMock).toHaveBeenCalledWith('wt-1', URL, { activate: true })
+    expect(openRuntimeBrowserTabMock).toHaveBeenCalledWith({
+      workspaceId: 'wt-1',
+      url: URL,
+      intent: { kind: 'url' },
+      linkContext: { linkIntent: null, canReveal: expect.any(Function) }
+    })
     expect(openUrlMock).not.toHaveBeenCalled()
   })
 
@@ -262,7 +269,12 @@ describe('terminal HTTP links on a local pane', () => {
       ([name, _listener, options]) => name === 'mouseup' && options === undefined
     )?.[1](clickEvent())
 
-    expect(createBrowserTabMock).toHaveBeenCalledWith('wt-1', URL, { activate: true })
+    expect(openRuntimeBrowserTabMock).toHaveBeenCalledWith({
+      workspaceId: 'wt-1',
+      url: URL,
+      intent: { kind: 'url' },
+      linkContext: { linkIntent: null, canReveal: expect.any(Function) }
+    })
     expect(openUrlMock).not.toHaveBeenCalled()
     disposable.dispose()
   })

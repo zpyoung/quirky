@@ -37,6 +37,7 @@ export function createTerminalPanePtyDeps(args: {
     cwd: startupCwd,
     startup: deps.startup,
     mountFollowsTerminalPark,
+    forgetPaneScrollback: deps.forgetPaneScrollback,
     paneTransportsRef: deps.paneTransportsRef,
     paneMode2031Ref: deps.paneMode2031Ref,
     paneKittyKeyboardModesRef: deps.paneKittyKeyboardModesRef,

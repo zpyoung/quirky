@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router'
 import { ChevronLeft, Clipboard as ClipboardIcon, QrCode } from 'lucide-react-native'
 import { decodePairingUrl, parsePairingCode } from '../src/transport/pairing'
 import {
+  pairingFailureMessage,
   startPreProfilePairing,
   type PreProfilePairingAttempt
 } from '../src/transport/pre-profile-pairing-coordinator'
@@ -178,11 +179,7 @@ export default function PairScanScreen() {
       }
       console.warn('[pair] connect failed', err)
       setStatus('error')
-      setErrorMessage(
-        timedOut
-          ? `Couldn't connect within ${PAIRING_OVERALL_TIMEOUT_MS / 1000}s — see log below for where it stalled`
-          : `Pairing failed: ${err instanceof Error ? err.message : String(err)}`
-      )
+      setErrorMessage(pairingFailureMessage(err, timedOut, PAIRING_OVERALL_TIMEOUT_MS))
       processingRef.current = false
     }
   }

@@ -24,6 +24,9 @@ import type { CodexBackgroundTaskTracker } from './codex-background-task-tracker
 import type { CodexSkillReport } from './codex-structured-skill-report'
 import type { CodexJournalTranslator } from './codex-structured-journal-translation'
 import type { StructuredAgentSessionLifecycleEvent } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import type { StructuredAgentSessionAcquireInput } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
+import type { CodexRelayPlacement } from './codex-app-server-relay'
 import type { CodexStructuredPermissionPolicy } from './codex-structured-permission-policy'
 import type {
   StructuredAgentLaunchReader,
@@ -131,6 +134,10 @@ export type CodexStructuredSessionAdapterDeps = {
   /** The sends Codex holds (`CodexDispatchEchoes.heldSends`) changed with no journal row. */
   onHeldSendsChanged?: (input: { sessionId: string }) => void
   openConnection?: typeof openCodexAppServerConnection
+  openRelay?: (
+    input: StructuredAgentSessionAcquireInput,
+    launch: ProviderProcessLaunch
+  ) => Promise<CodexRelayPlacement | null>
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string
   mintAcquisitionGeneration?: () => string

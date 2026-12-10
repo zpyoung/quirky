@@ -29,4 +29,17 @@ describe('isRetryableDownloadError', () => {
       isRetryableDownloadError(Object.assign(new Error('HTTP 404'), { httpStatusCode: 404 }))
     ).toBe(false)
   })
+
+  it('retries Node fetch connect and mid-body failures through their transport cause', () => {
+    expect(
+      isRetryableDownloadError(
+        new TypeError('fetch failed', { cause: nodeError('connect ECONNRESET', 'ECONNRESET') })
+      )
+    ).toBe(true)
+    expect(
+      isRetryableDownloadError(
+        new TypeError('terminated', { cause: nodeError('other side closed', 'UND_ERR_SOCKET') })
+      )
+    ).toBe(true)
+  })
 })

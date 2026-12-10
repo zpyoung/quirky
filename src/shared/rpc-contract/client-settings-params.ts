@@ -14,6 +14,7 @@ import { WorkspaceCleanupRulesParam } from './workspace-cleanup-policy-params'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-chat-permission-mode'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
 import { tierCandidateInputSchema } from '../fork-workstreams/workstream-pipeline-schema'
+import { HostOwnedSettingsUpdateFields } from '../host-owned-settings'
 import { DEBATE_ROUNDS_MAX, DEBATE_ROUNDS_MIN } from '../consult/consult-limits'
 
 export const TaskProviderParam = z.custom<TaskProvider>(isTaskProvider, {
@@ -90,6 +91,7 @@ export const GitHubProjectSettings = z
 
 export const SettingsUpdate = z
   .object({
+    ...HostOwnedSettingsUpdateFields,
     machineName: z.string().trim().max(MACHINE_NAME_MAX_LENGTH).optional(),
     worktreeVisibilityDefaults: WorktreeVisibilityDefaultsUpdate.optional(),
     defaultTuiAgent: z

@@ -20,12 +20,17 @@ vi.mock('../persistence', () => ({
   migrateMobilePairingDataToCanonicalUserDataPath: vi.fn()
 }))
 const launchOrder = vi.hoisted((): string[] => [])
+const rpcOptions = vi.hoisted((): Record<string, unknown>[] => [])
 vi.mock('../runtime/runtime-rpc', () => ({
   QuirkyRuntimeRpcServer: class {
+    constructor(options: Record<string, unknown>) {
+      rpcOptions.push(options)
+    }
     start = vi.fn(async () => {
       launchOrder.push('rpc-start')
     })
     setOnUnpairedDeviceAuthFailure = vi.fn()
+    setOnDesktopPairingNotification = vi.fn()
   }
 }))
 vi.mock('../runtime/headless-runtime-graph', () => ({ publishHeadlessRuntimeGraph: vi.fn() }))
@@ -76,8 +81,10 @@ vi.mock('../browser/browser-identity-mode-store', () => ({
   getBrowserIdentityModeStatus: vi.fn()
 }))
 const showWindowWithoutStealingFocus = vi.hoisted(() => vi.fn())
+const isQuirkydSidecarLaunch = vi.hoisted(() => vi.fn(() => false))
 vi.mock('../window/foreground-activation-policy', () => ({
   isBackgroundLaunch: () => true,
+  isQuirkydSidecarLaunch,
   isWindowlessLaunch: () => false,
   showWindowWithoutStealingFocus
 }))
@@ -164,6 +171,7 @@ describe('desktop startup activation', () => {
   beforeEach(() => {
     windows = []
     showWindowWithoutStealingFocus.mockClear()
+    isQuirkydSidecarLaunch.mockReturnValue(false)
     ipcHandles = new Set()
     firstLoadListeners = []
     startupSettled.mockClear()
@@ -222,6 +230,9 @@ describe('desktop startup activation', () => {
       noPairing: true,
       mobilePairing: false,
       grantDesktopControl: false,
+      allowPublic: false,
+      refusePublic: false,
+      requireE2EEV2: false,
       recipeJson: false,
       projectRoot: null
     })
@@ -248,6 +259,45 @@ describe('desktop startup activation', () => {
       })
     )
   })
+  it.each([
+    { sidecar: false, bind: undefined, pinnedBindHost: undefined },
+    { sidecar: false, bind: '0.0.0.0', pinnedBindHost: '0.0.0.0' },
+    { sidecar: true, bind: undefined, pinnedBindHost: '127.0.0.1' },
+    { sidecar: true, bind: '0.0.0.0', pinnedBindHost: '127.0.0.1' }
+  ])(
+    'enforces the serve bind policy (sidecar=$sidecar, bind=$bind)',
+    async ({ sidecar, bind, pinnedBindHost }) => {
+      state.isServeMode = true
+      isQuirkydSidecarLaunch.mockReturnValue(sidecar)
+      vi.mocked(getServeOptions).mockReturnValueOnce({
+        json: false,
+        pairingAddress: null,
+        noPairing: true,
+        mobilePairing: false,
+        grantDesktopControl: false,
+        allowPublic: false,
+        refusePublic: false,
+        requireE2EEV2: false,
+        recipeJson: false,
+        bind,
+        projectRoot: null
+      })
+      Object.assign(state.runtime!, {
+        refreshRestoredOrchestrationAuthority: vi.fn(async () => {}),
+        reconcileLegacyWorkerTerminals: vi.fn(async () => {})
+      })
+
+      await initializeMainProcessReady({
+        openMainWindow: () => {
+          throw new Error('serve must not open a window')
+        },
+        handleMacAppActivation: vi.fn()
+      })
+
+      expect(rpcOptions.at(-1)).toMatchObject({ exposeNetworkByDefault: true })
+      expect(rpcOptions.at(-1)?.pinnedBindHost).toBe(pinnedBindHost)
+    }
+  )
   it('saves Codex auth before a headless serve update restart, like the desktop does', async () => {
     setupHeadlessServeAutoUpdater.mockClear()
     state.isServeMode = true
@@ -257,6 +307,9 @@ describe('desktop startup activation', () => {
       noPairing: true,
       mobilePairing: false,
       grantDesktopControl: false,
+      allowPublic: false,
+      refusePublic: false,
+      requireE2EEV2: false,
       recipeJson: false,
       projectRoot: null
     })

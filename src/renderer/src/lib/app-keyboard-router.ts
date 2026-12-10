@@ -55,6 +55,11 @@ export function installAppKeyboardRouter(target: Window = window): void {
   installedOn = target
 }
 
+/** Runs a key that reached Quirky outside this window (a focused page) through every app owner. */
+export function replayAppKeyDown(event: KeyboardEvent): void {
+  dispatch('keydown', event)
+}
+
 /** `first` runs the owner ahead of every other one, for a key that must win wherever focus is. */
 export function addAppKeyListener(
   type: AppKeyEventType,

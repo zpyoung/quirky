@@ -4,6 +4,7 @@ import type {
   BrowserCertificateFailure,
   BrowserLoadError
 } from '../../../src/shared/browser-workspace-types'
+import { browserLoadErrorsEqual } from '../../../src/shared/browser-load-failure'
 
 export type TerminalRecord = {
   handle: string
@@ -62,9 +63,9 @@ type MobileSessionTabLike =
       browserPageId?: string | null
       url?: string
       loading?: boolean
+      loadError?: BrowserLoadError | null
       canGoBack?: boolean
       canGoForward?: boolean
-      loadError?: BrowserLoadError | null
       certificateFailure?: BrowserCertificateFailure | null
       isActive?: boolean
     }
@@ -165,11 +166,9 @@ function mobileSessionTabEqual(
         a.browserPageId === b.browserPageId &&
         a.url === b.url &&
         a.loading === b.loading &&
+        browserLoadErrorsEqual(a.loadError, b.loadError) &&
         a.canGoBack === b.canGoBack &&
         a.canGoForward === b.canGoForward &&
-        a.loadError?.code === b.loadError?.code &&
-        a.loadError?.description === b.loadError?.description &&
-        a.loadError?.validatedUrl === b.loadError?.validatedUrl &&
         a.certificateFailure?.challengeId === b.certificateFailure?.challengeId &&
         a.certificateFailure?.canProceed === b.certificateFailure?.canProceed
       )

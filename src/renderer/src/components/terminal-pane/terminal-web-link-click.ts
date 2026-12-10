@@ -13,13 +13,18 @@ import type { TerminalLinkActionContext } from './terminal-link-action-request'
 
 type TerminalWebLinkClickDeps = Pick<
   LinkHandlerDeps,
-  'worktreeId' | 'worktreePath' | 'startupCwd' | 'runtimeEnvironmentId' | 'terminalHomePath'
+  | 'worktreeId'
+  | 'worktreePath'
+  | 'startupCwd'
+  | 'runtimeEnvironmentId'
+  | 'terminalHomePath'
+  | 'sourceTabId'
 > & {
   terminal: Terminal | null
   sourceOwner?: HttpLinkSourceOwner
   requestOpenLinksInAppPreference?: TerminalLinkRoutingPreferenceRequester
   linkActionContext?: TerminalLinkActionContext | null
-  actionDestinations?: TerminalHttpLinkActionDestinations
+  getActionDestinations?: (url: string) => TerminalHttpLinkActionDestinations
 }
 
 export function handleTerminalWebLinkClick(
@@ -36,6 +41,7 @@ export function handleTerminalWebLinkClick(
   if (completeUrl) {
     handled = handleTerminalHttpLink(completeUrl, event, {
       worktreeId: deps.worktreeId,
+      sourceTabId: deps.sourceTabId,
       sourceOwner:
         deps.sourceOwner ??
         (deps.runtimeEnvironmentId
@@ -43,13 +49,16 @@ export function handleTerminalWebLinkClick(
           : { kind: 'local' }),
       requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
       linkActionContext: deps.linkActionContext,
-      actionDestinations: deps.actionDestinations
+      actionDestinations: deps.getActionDestinations?.(completeUrl)
     })
     // Why: WebLinksAddon only knows the physical row; Quirky's logical hit-test
     // preserves the complete URL rendered across hard-wrapped TUI rows.
     event.preventDefault()
   } else {
-    handled = handleOscLink(url, event, deps)
+    handled = handleOscLink(url, event, {
+      ...deps,
+      actionDestinations: deps.getActionDestinations?.(url)
+    })
   }
 
   if (handled) {

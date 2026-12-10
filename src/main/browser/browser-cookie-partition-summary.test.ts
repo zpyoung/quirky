@@ -14,7 +14,7 @@ it('omits skip metadata when every cookie can be written', () => {
 })
 
 it.each([false, true])(
-  'counts unreadable and withheld cookies independently (reverse: %s)',
+  'counts only the unreadable cookie and keeps its readable sibling writable (reverse: %s)',
   (reverse) => {
     const cookies = [
       { domain: 'example.com', partition: readable },
@@ -22,10 +22,13 @@ it.each([false, true])(
       { domain: 'other.example.net', partition: readable }
     ]
     const plan = planImportWrites(reverse ? cookies.toReversed() : cookies)
-    expect(plan.writes).toHaveLength(1)
+    expect(plan.writes.map(({ domain }) => domain).sort()).toEqual([
+      'example.com',
+      'other.example.net'
+    ])
     expect(summarizePartitionSkips(plan.skips)).toEqual({
-      partitionSkippedCookies: 2,
-      partitionSkipBreakdown: { unreadableCookies: 1, preservedRelatedCookies: 1 }
+      partitionSkippedCookies: 1,
+      partitionSkipBreakdown: { unreadableCookies: 1, preservedRelatedCookies: 0 }
     })
   }
 )

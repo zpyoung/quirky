@@ -3,6 +3,7 @@ import { getAppEnvironment } from '../../../shared/app-environment'
 import type {
   SshConnectionState,
   SshManagedServerLinkedProject,
+  SshManagedServerStatus,
   SshManagedServerServingNote,
   SshManagedServerUpdateNote,
   SshTarget
@@ -12,12 +13,14 @@ import { unservedHostServerMessage, unservedServerStatus } from '../../ssh/ssh-h
 import {
   clearSshHostServerStatus,
   getSshHostServerStatus,
+  isSshHostKeptForBridgedTerminals,
   setSshHostServerStatus
 } from '../../ssh/ssh-host-server-status'
 import { connectionManager, getCurrentMainWindow } from './ssh-ipc-context'
-import { restoreManagedHostPortForwards } from './ssh-managed-port-forward-restore'
 import { broadcastSshState, getPublicSshState } from './ssh-renderer-broadcast'
 import { isAuthError } from '../../ssh/ssh-reconnect-error-classification'
+import { isSshSessionStartFailure } from '../../ssh/ssh-session-start-failure'
+import { describeSshConnectFailure } from '../../ssh/ssh-connect-failure-next-step'
 
 export async function decideHostServer(target: SshTarget): Promise<HostServerOnConnectResult> {
   // Why lazy: the managed-server graph (deploy, migration, tunnel) loads only when a host connects.
@@ -64,7 +67,7 @@ export function publishHostServerDecisionFailure(targetId: string, error: unknow
   broadcastSshState(getCurrentMainWindow, targetId, {
     targetId,
     status: isAuthError(failure) ? 'auth-failed' : 'error',
-    error: failure.message,
+    error: isSshSessionStartFailure(failure) ? describeSshConnectFailure(failure) : failure.message,
     reconnectAttempt: 0
   })
 }
@@ -84,7 +87,6 @@ export function publishManagedServerConnect(
     ...(linked ? { linked } : {})
   }
   setSshHostServerStatus(targetId, managedServer)
-  void restoreManagedHostPortForwards(targetId)
   const state: SshConnectionState = {
     ...(connectionManager!.getState(targetId) ?? { targetId, reconnectAttempt: 0 }),
     targetId,
@@ -104,17 +106,47 @@ export function publishBridgedUnservedHostServer(
   target: SshTarget,
   decision: Extract<HostServerOnConnectResult, { route: 'unserved' }>
 ): SshConnectionState {
-  const managedServer = unservedServerStatus(decision)
-  setSshHostServerStatus(target.id, managedServer)
+  return publishKeptHostServer(target.id, unservedServerStatus(decision))
+}
+
+/**
+ * COMPAT(legacy-relay-bridge): after a refused quiet retry, republish the host only if it is still
+ * kept for bridged terminals, and as connected only if its transport still is.
+ */
+export function restoreKeptHostServer(targetId: string): SshConnectionState {
+  const status = getSshHostServerStatus(targetId)
+  const fallback: SshConnectionState = {
+    targetId,
+    status: 'disconnected',
+    error: null,
+    reconnectAttempt: 0
+  }
+  const state = connectionManager!.getState(targetId) ?? fallback
+  if (!status || !isSshHostKeptForBridgedTerminals(status)) {
+    return getPublicSshState(targetId) ?? state
+  }
+  if (state.status === 'connected') {
+    return publishKeptHostServer(targetId, status)
+  }
+  broadcastSshState(getCurrentMainWindow, targetId, { ...state, managedServer: status })
+  return getPublicSshState(targetId) ?? state
+}
+
+/** Publish the host connected with this status. */
+export function publishKeptHostServer(
+  targetId: string,
+  managedServer: SshManagedServerStatus
+): SshConnectionState {
+  setSshHostServerStatus(targetId, managedServer)
   const state: SshConnectionState = {
-    ...(connectionManager!.getState(target.id) ?? { targetId: target.id, reconnectAttempt: 0 }),
-    targetId: target.id,
+    ...(connectionManager!.getState(targetId) ?? { targetId, reconnectAttempt: 0 }),
+    targetId,
     status: 'connected',
     error: null,
     managedServer
   }
-  broadcastSshState(getCurrentMainWindow, target.id, state)
-  return getPublicSshState(target.id) ?? state
+  broadcastSshState(getCurrentMainWindow, targetId, state)
+  return getPublicSshState(targetId) ?? state
 }
 
 /**

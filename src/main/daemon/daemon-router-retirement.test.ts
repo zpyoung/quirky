@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { DaemonRouterRetirement } from './daemon-router-retirement'
+import { isDaemonTerminalAdmissionClosed } from './daemon-installed-admission-fence'
 import { createAdapter } from './daemon-pty-router-test-fixture'
-import { PROTOCOL_VERSION, type SessionInfo } from './types'
+import { PROTOCOL_VERSION } from './types'
 
 it.each(['inventory', 'protocol', 'spawn', 'live'] as const)(
   'does not reopen admission on a %s retry after partial retirement',
@@ -17,7 +18,7 @@ it.each(['inventory', 'protocol', 'spawn', 'live'] as const)(
     await expect(retirement.requestIdleRetirement()).resolves.toEqual({ state: 'unverifiable' })
     expect(retirement.admissionClosed).toBe(true)
     if (failure === 'inventory') {
-      vi.mocked(current.listSessions).mockRejectedValueOnce(new Error('lost connection'))
+      vi.mocked(current.countLiveSessions).mockRejectedValueOnce(new Error('lost connection'))
     } else if (failure === 'protocol') {
       adapters = [createAdapter('old', [], undefined, 23)]
     } else if (failure === 'spawn') {
@@ -43,7 +44,7 @@ it('keeps the fence through a lost native reply and failed retry inventory', asy
   vi.mocked(current.requestIdleRetirement).mockRejectedValueOnce(new Error('lost stop reply'))
   const retirement = new DaemonRouterRetirement(() => [current])
   await expect(retirement.requestIdleRetirement()).rejects.toThrow('lost stop reply')
-  vi.mocked(current.listSessions).mockRejectedValueOnce(new Error('lost connection'))
+  vi.mocked(current.countLiveSessions).mockRejectedValueOnce(new Error('lost connection'))
   await expect(retirement.requestIdleRetirement()).resolves.toEqual({ state: 'unverifiable' })
   expect(retirement.admissionClosed).toBe(true)
 })
@@ -63,19 +64,33 @@ it('releases a fence left by an incomplete retirement, but never one that retire
   expect(retirement.admissionClosed).toBe(true)
 })
 
+it('leaves every generation serving when only a legacy relay holds uncollected output', async () => {
+  const current = createAdapter('current', [], undefined, PROTOCOL_VERSION + 1)
+  const legacy = createAdapter('legacy', [], undefined, PROTOCOL_VERSION)
+  vi.mocked(legacy.countLiveSessions).mockResolvedValue(1)
+  const retirement = new DaemonRouterRetirement(() => [current, legacy])
+
+  await expect(retirement.requestIdleRetirement()).resolves.toEqual({
+    state: 'busy',
+    liveSessions: 1,
+    admissionReopened: true
+  })
+  expect(current.requestIdleRetirement).not.toHaveBeenCalled()
+  expect(legacy.requestIdleRetirement).not.toHaveBeenCalled()
+})
+
 it('reports the router fence as closed admission while its census is still pending', async () => {
   const { DaemonPtyRouter } = await import('./daemon-pty-router')
-  const { installDaemonProvider, isDaemonTerminalAdmissionClosed } =
-    await import('./daemon-provider-state')
+  const { installDaemonProvider } = await import('./daemon-provider-state')
   const current = createAdapter('current', [], undefined, PROTOCOL_VERSION)
-  const census = Promise.withResolvers<SessionInfo[]>()
-  vi.mocked(current.listSessions).mockReturnValueOnce(census.promise)
+  const census = Promise.withResolvers<number>()
+  vi.mocked(current.countLiveSessions).mockReturnValueOnce(census.promise)
   const router = new DaemonPtyRouter({ current, legacy: [] })
   installDaemonProvider(null, router)
 
   const retiring = router.requestIdleRetirement()
   expect(current.isIdleRetirementAdmissionClosed()).toBe(false)
   expect(isDaemonTerminalAdmissionClosed()).toBe(true)
-  census.resolve([])
+  census.resolve(0)
   await retiring
 })

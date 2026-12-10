@@ -94,6 +94,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     working = false,
     canStop = false,
     onStop,
+    onDismissReply,
     quarantined = false,
     quarantineReason = 'Input is paused while the terminal reconnects.',
     queueMove,
@@ -556,7 +557,9 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               onSubmit={dictation.sendAfterDictation}
               onTrigger={trackTrigger}
               onKeyNav={navigate}
-              {...(working && canStop ? { onEscape: stop } : {})}
+              {...(onDismissReply || (working && canStop)
+                ? { onEscape: onDismissReply ?? stop }
+                : {})}
               {...(chat && settings ? { onCycleMode: () => cycleMode(settings) } : {})}
               {...(chat && queue && lastQueued && queue.editCapable && !lastQueued.command
                 ? { onUpInEmpty: () => void queue.edit(lastQueued.messageId) }

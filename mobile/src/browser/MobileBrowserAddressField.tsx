@@ -4,10 +4,13 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { browserAddressFieldStyles } from './browser-address-field-styles'
 import { compactMobileBrowserFileAddress } from './browser-url'
+import { MobileBrowserLoadProgress } from './MobileBrowserLoadProgress'
 
 type Props = {
   disabled: boolean
   focused: boolean
+  loading: boolean
+  loadFailed: boolean
   onBlur: () => void
   onChangeText: (value: string) => void
   onFocus: () => void
@@ -18,6 +21,8 @@ type Props = {
 export function MobileBrowserAddressField({
   disabled,
   focused,
+  loading,
+  loadFailed,
   onBlur,
   onChangeText,
   onFocus,
@@ -63,6 +68,7 @@ export function MobileBrowserAddressField({
           </Text>
         </View>
       ) : null}
+      <MobileBrowserLoadProgress loading={loading} failed={loadFailed} />
     </View>
   )
 }

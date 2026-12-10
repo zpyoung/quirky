@@ -230,7 +230,7 @@ export function registerCoreHandlers(
   registerQuirkyProfileHandlers(store, {
     onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch
   })
-  registerBrowserHandlers()
+  registerBrowserHandlers(store)
   registerShellHandlers(store)
   registerPetHandlers()
   registerSessionHandlers(store, runtime)

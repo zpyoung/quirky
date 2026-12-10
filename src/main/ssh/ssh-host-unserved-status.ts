@@ -2,6 +2,10 @@
 import type { NodeDistMirrorAttempt } from '../../shared/node-dist-mirror'
 import type { SshManagedServerStatus } from '../../shared/ssh-types'
 import type { HostServerOnConnectResult } from './ssh-host-server-on-connect'
+import {
+  sshHostServerSetupRemedy,
+  type SshHostServerSetupRemedy
+} from '../../shared/ssh-host-server-setup-remedy'
 
 type UnservedDecision = Extract<HostServerOnConnectResult, { route: 'unserved' }>
 
@@ -13,6 +17,7 @@ export function unservedServerStatus(
     kind: 'relay',
     reason: decision.reason,
     ...(decision.detail ? { detail: decision.detail } : {}),
+    ...(decision.code ? { code: decision.code } : {}),
     ...(decision.terminals !== undefined ? { terminals: decision.terminals } : {}),
     ...(decision.terminalsElsewhere ? { terminalsElsewhere: true } : {}),
     ...(decision.canLeaveBehind ? { canLeaveBehind: true } : {}),
@@ -41,6 +46,16 @@ const NODE_DOWNLOAD_BLOCKED_MESSAGES: Record<NodeDistMirrorAttempt, string> = {
     'Neither this computer nor this host could download Node.js, which Quirky’s server needs. Check the network or proxy on both machines, then connect again.'
 }
 
+const SETUP_REMEDY_MESSAGES: Record<SshHostServerSetupRemedy, string> = {
+  retry: 'Quirky couldn’t start its server on this host. Try connecting again.',
+  'free-host-space':
+    'This host doesn’t have enough free disk space for Quirky to keep a backup of its server data while starting it. Free up space on the host, then connect again.',
+  'stop-unmanaged-runtime':
+    'A Quirky server this app didn’t start still appears to be using this host’s Quirky data. Stop it on the host, then connect again. This host’s Details, in Settings > SSH Hosts, names its process.',
+  'see-details':
+    'Quirky couldn’t start its server on this host. The cause is in this host’s Details, in Settings > SSH Hosts.'
+}
+
 /** Untranslated twin of the renderer's status line, for logs and callers without the catalog. */
 export function unservedHostServerMessage(decision: UnservedDecision): string {
   if (decision.held && (decision.reason === 'failed' || decision.reason === 'deferred')) {
@@ -57,7 +72,7 @@ export function unservedHostServerMessage(decision: UnservedDecision): string {
     case 'refused':
       return decision.detail ?? 'Quirky couldn’t set up its server on this host.'
     case 'source_changed':
-      return 'An older version of Quirky changed this host’s projects. Move those changes to this host’s Quirky server in SSH Hosts settings to continue.'
+      return 'This computer has projects or folders for this host that its Quirky server doesn’t have yet, often added by an older version of Quirky. Move them to this host’s Quirky server in SSH Hosts settings to continue.'
     case 'deferred':
     case 'failed':
       if (decision.contactLost) {
@@ -65,6 +80,6 @@ export function unservedHostServerMessage(decision: UnservedDecision): string {
       }
       return decision.nodeDownloadBlocked
         ? NODE_DOWNLOAD_BLOCKED_MESSAGES[decision.nodeDownloadBlocked.mirror]
-        : 'Quirky couldn’t start its server on this host. Try connecting again.'
+        : SETUP_REMEDY_MESSAGES[sshHostServerSetupRemedy(decision.code)]
   }
 }

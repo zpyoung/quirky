@@ -426,6 +426,7 @@
     "view": "查看",
     "reload": "重新加载",
     "forceReload": "强制重新加载",
+    "toggleDevTools": "切换开发者工具",
     "resetSize": "重置缩放",
     "zoomIn": "放大",
     "zoomOut": "缩小",
@@ -562,7 +563,9 @@
         "cb4d287238": "服务器名称",
         "3affe7de3a": "粘贴来自该浏览器可以访问的 Quirky 服务器的配对 URL。",
         "e3bcd082ac": "连接到 Quirky",
-        "mobileScopeRejected": "此二维码仅授予受限（移动端）访问权限。若要使用完整 Web 应用，请从设置 → 远程 Quirky 服务器 → 分享此 Quirky 服务器 → 新链接打开浏览器访问链接。"
+        "mobileScopeRejected": "此二维码仅授予受限（移动端）访问权限。若要使用完整 Web 应用，请从设置 → 远程 Quirky 服务器 → 分享此 Quirky 服务器 → 新链接打开浏览器访问链接。",
+        "replaceSavedServer": "此链接连接的服务器与“{{name}}”（{{endpoint}}）不同。仅在信任下方端点时才连接。",
+        "keepSavedServer": "保留已保存的服务器"
       },
       "webPreloadApi": {
         "aiVaultUnavailableForHost": "此执行主机不支持智能体会话历史。",
@@ -608,7 +611,8 @@
       "runtimeAuth": {
         "insecureOrigin": "Quirky 拒绝从此页面配对：它是另一台机器上的纯 http 页面，因此网络路径上的任何人都可以替换它并取走配对码。请通过 https、本机的 localhost 或 SSH 隧道打开 Web 客户端。如需仍然允许，服务器操作员可以使用 QUIRKY_ALLOW_INSECURE_WEB_PAIRING=1 重新启动 Quirky。",
         "deviceDowngraded": "此 Quirky 服务器不再支持此浏览器的登录密钥（可能已被降级）。请更新服务器，或重新配对此浏览器。",
-        "unauthorized": "未授权。请重新配对此 Web 客户端。"
+        "unauthorized": "未授权。请重新配对此 Web 客户端。",
+        "unauthorizedLinkUsedOrExpired": "未授权。此配对链接可能已过期或已被使用。请在 Quirky 中创建新的配对链接并打开。"
       }
     },
     "store": {
@@ -751,7 +755,11 @@
           "wslFilesystemBoundaryTitle": "该项目存储在 Windows 驱动器上",
           "wslFilesystemBoundaryDescription": "该项目的 Git 在 {{distro}} 中运行，它通过 WSL 文件系统桥到达 Windows 驱动器。预计 git 的速度比存储在 {{distro}} 内的副本慢大约 20 倍。",
           "moveToGroupOtherHost": "无法将项目移动到分组",
-          "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组。项目只能加入保存在其所在计算机上的分组。"
+          "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组。项目只能加入保存在其所在计算机上的分组。",
+          "pendingRemovalRefused": "您在离线时删除的项目仍被服务器保留",
+          "removeProjectHostUnreachable": "无法连接其服务器。现在从此桌面移除，Quirky 会在服务器重新连接时将其从服务器移除。",
+          "removeProjectLocallyNow": "现在从此桌面移除",
+          "removeProjectHostDisconnected": "其服务器已断开连接。现在从此桌面移除，Quirky 会在您重新连接时将其从服务器移除。"
         },
         "settings": {
           "e12dab333b": "切换服务器失败",
@@ -899,6 +907,9 @@
             "creation": {
               "f3785eddc2": "新浏览器选项卡"
             }
+          },
+          "availability": {
+            "web": "悬浮工作区在您自己的计算机上运行，因此仅在 Quirky 桌面应用中可用。"
           }
         }
       },
@@ -1062,6 +1073,23 @@
               "searchFailed": "无法使用 {{value0}} 搜索。"
             }
           }
+        },
+        "ports": {
+          "serverPortForward": {
+            "updateServer": "无法转发 {{host}} 的端口 {{port}}。请更新 {{host}} 上的 Quirky 后重试。",
+            "failed": "无法转发 {{host}} 的端口 {{port}}。请检查连接后重试。",
+            "forwarded": "已转发 {{host}} 的端口 {{port}}",
+            "opened": "已在默认浏览器中打开 {{address}}。",
+            "otherMachine": "无法转发端口 {{port}}：此工作区并非运行在 {{host}} 本机上。",
+            "useSshPorts": "无法转发 {{host}} 的端口 {{port}}。请先在“端口”中转发，然后重试。",
+            "restoredMoved": "已将 {{host}} 的端口 {{port}} 转发到 localhost:{{localPort}}",
+            "restoredMovedReason": "此电脑上的 localhost:{{previousPort}} 已被占用。"
+          },
+          "forwardedUrl": {
+            "openedIpv4": "已打开 127.0.0.1:{{port}}，而不是 localhost",
+            "openedIpv4Reason": "此电脑上的另一个应用正在使用 localhost:{{port}}。",
+            "openFailed": "无法在默认浏览器中打开 {{address}}。"
+          }
         }
       },
       "worktree": {
@@ -1177,8 +1205,6 @@
         "cookie": {
           "import": {
             "toast": {
-              "restartFallbackUnavailableNone": "{{value0}} 个 Cookie 均无法加载，且重启回退不可用。此配置文件的旧 Cookie 已被替换。请重试导入。",
-              "restartFallbackUnavailablePartial": "已导入 {{value1}} 个 Cookie 中的 {{value0}} 个。其余无法加载，且重启回退不可用。请重试导入。",
               "googleCookiesSkipped": "未导入 Google cookie。使用此配置文件在 {{value0}} 上的 Quirky 中打开浏览器，然后登录 Google。",
               "undecryptableAppBound": "Quirky 无法解密此浏览器 cookie 的 {{value0}}，因为它们使用应用程序绑定加密。您可以使用“从文件...”从文件导入 cookie。",
               "undecryptableAppBoundMixed": "Quirky 无法解密该浏览器 cookie 的 {{value0}}，因为它们使用应用程序绑定加密；由于其他原因，{{value1}} more 无法解密。您可以使用“从文件...”从文件导入 cookie。",
@@ -1187,7 +1213,8 @@
               "undecryptableUnknown": "{{value0}} cookie 无法解密并被跳过。完全关闭源浏览器并再次尝试导入。",
               "unrecognizedWarning": "cookie 导入结束时出现此版本的 Quirky 无法识别的警告。更新 Quirky 以查看详细信息，然后在依赖其 cookie 之前检查此配置文件。",
               "undecryptableUnrecognizedReason": "{{value0}} cookies 无法解密并被跳过，原因是此版本的 Quirky 无法识别。更新 Quirky 以查看详细信息，然后再次尝试导入。",
-              "partitionSkippedBreakdown": "无法读取网站分区的 Cookie：{{value0}}。为保护现有会话而未导入的相关 Cookie：{{value1}}。这些网站现有的 Cookie 保持不变。再次登录前，请在此配置文件中检查这些网站。",
+              "cookiesSkipped": "已跳过 {{value0}} 个 Cookie。",
+              "partitionSkippedCounts": "无法读取网站分区的 Cookie：{{value0}}。同时跳过的相关 Cookie：{{value1}}。再次登录前，请在此配置文件中检查这些网站。",
               "partitionSkipped": "{{value0}} cookie 未导入，因为无法读取其站点分区。在 Quirky 中再次登录这些网站。",
               "locationClientHosted": "从此设备读取并存储在此处以供 {{value0}} 工作区使用。",
               "locationRemoteHost": "从 {{value0}} 上的浏览​​器读取并存储在那里。",
@@ -1219,6 +1246,15 @@
       },
       "clipboardWriteFailure": {
         "tooLarge": "文字太大，无法复制。"
+      },
+      "dropFailureReason": {
+        "tooLarge": "文件过大，无法上传到此主机。",
+        "noSpace": "主机磁盘空间不足。",
+        "changed": "文件在上传过程中发生了变化。请重试。",
+        "hostUnreachable": "与主机的连接已变更或中断。请重试。",
+        "disconnected": "主机已断开连接。",
+        "unknownOne": "无法上传此文件。",
+        "unknownMany": "无法上传这些文件。"
       },
       "dropSkipReason": {
         "missing": "该文件已不在原始路径。",
@@ -3600,10 +3636,16 @@
             "retryingTitle": "正在重新连接到远程运行时",
             "pairingRefusedTitle": "此主机不再接受这台电脑",
             "pairingRefusedBody": "Quirky 无法通过 SSH 重新与其配对。主机上没有任何内容被停止。请重新连接以重试。",
+            "serverReplacedTitle": "此主机运行的是另一个 Quirky 服务器",
+            "serverReplacedBody": "Quirky 以其他 SSH 用户连接该主机，或其服务器已重新安装，因此重新连接无法恢复此终端。请在设置中忘记此服务器，然后连接 SSH 主机以与其当前服务器配对。",
+            "serverReplacedButton": "打开服务器设置",
             "disconnectedTitle": "远程运行时已断开连接",
             "retryingBody": "Quirky 正在自动重试。如果连接恢复，此终端将恢复。",
             "disconnectedBody": "自动重试已停止。重新连接以恢复此终端会话。",
-            "reconnectButton": "重新连接"
+            "reconnectButton": "重新连接",
+            "signInTitle": "正在等待 SSH 登录",
+            "signInBody": "登录到主机后，此终端会自动继续。",
+            "signInButton": "登录"
           },
           "TerminalLinkActionPopover": {
             "openLink": "打开链接",
@@ -3622,6 +3664,9 @@
             "copiedLink": "已复制链接",
             "copyLinkFailed": "复制链接失败",
             "downloadOpenWithDefaultApp": "下载并使用默认应用程序打开",
+            "download": "下载…",
+            "downloadAlreadyLocal": "'{{value0}}' 已在此计算机上。",
+            "downloadFolderUnsupported": "无法从此主机下载文件夹 '{{value0}}'。",
             "downloadOpenFailed": "无法下载“{{value0}}”。",
             "openInThisGroupRefused": "无法在此分组中打开 {{value0}}",
             "openInNewTab": "在新标签页中打开",
@@ -4408,6 +4453,10 @@
             "update_required": "Update required",
             "update_required_summary": "Quirky versions are not compatible",
             "update_required_explanation": "Update Quirky on this computer or on the server, then connect again.",
+            "open_settings": "打开设置…",
+            "server_replaced": "其他服务器",
+            "server_replaced_summary": "此主机现在运行的 Quirky 服务器与此电脑配对的不同",
+            "server_replaced_explanation": "Quirky 以其他 SSH 用户连接该主机，或其服务器已重新安装。请在 设置 › 远程 Quirky 服务器 中打开此服务器的 ⋯ 菜单并选择“忘记…”，然后连接 SSH 主机以与其当前服务器配对。",
             "repair": "Re-pair…"
           },
           "NativeChatResumeStatusSegment": {
@@ -5853,7 +5902,8 @@
           "groupCreateFailedDesc": "Quirky 无法与该项目的主机确认新组。重新连接后请先检查组列表，然后再试。",
           "groupRenameFailed": "重命名组失败",
           "groupRenameFailedDesc": "Quirky 无法与该群组的主持人确认新名称。重新连接后重新检查该组。",
-          "hostRepairRequired": "Re-pair required"
+          "hostRepairRequired": "Re-pair required",
+          "hostServerReplaced": "其他服务器：先忘记，再连接"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "取消",
@@ -6271,10 +6321,8 @@
           "oneWorkspace": "1 个工作区",
           "manyWorkspaces": "{{count}} 个工作区",
           "hostHasWorkspacesDefault": "从此计算机移除 {{value0}} 及其凭据。其 {{value1}} 保留在 Quirky 中 — 远程文件不会被删除。",
-          "alsoDeleteRemote": "同时在 {{value1}} 上删除这些 {{value0}}",
           "alsoForgetLocal": "同时从 Quirky 中移除这些 {{value0}}",
           "advanced": "高级",
-          "alsoDeleteRemoteHint": "永久删除远程 Git worktree 及其分支。此操作不可撤销。",
           "alsoForgetLocalHint": "仅从 Quirky 中清除。远程文件、worktree 和分支不受影响。",
           "wslHostEndsTerminals": "从 Quirky 中移除 {{value0}}，结束其打开的终端，并停止该发行版中的 Quirky 服务器。发行版中的文件不受影响。"
         },
@@ -6434,14 +6482,11 @@
           "pairingHelpShareComputer": "在另一台电脑上通过“设置 → 远程 Quirky 服务器 → 共享此电脑”创建。"
         },
         "ForgetSshWorkspaceDialog": {
-          "reconnectFailed": "重新连接失败",
-          "forgetBody": "仅从 Quirky 中移除此工作区。文件、Git 工作树和 {{host}} 上的分支保持不变。",
-          "title": "从 Quirky 中移除“{{name}}”？",
-          "disconnectedBody": "此工作区的 SSH 主机未连接。重新连接以同时在远程删除，或仅从 Quirky 中移除。",
+          "removeTitle": "从 Quirky 中移除“{{name}}”？",
+          "savedHostBody": "此工作区的项目未由 {{host}} 上的 Quirky 服务器提供，因此 Quirky 无法在那里删除它。你可以将其从 Quirky 中移除；{{host}} 上的文件、Git 工作树和分支保持不变。",
           "ghostBody": "{{host}} 不再是已保存的 SSH 主机，因此此工作区不再连接到活跃主机。只能从 Quirky 中移除 — 远程文件和分支保持不变。",
           "cancel": "取消",
-          "forget": "从 Quirky 中移除",
-          "reconnectAndDelete": "重新连接并删除"
+          "forget": "从 Quirky 中移除"
         },
         "MarkdownImageLightbox": {
           "image": "Image",
@@ -7048,8 +7093,6 @@
           "ee110e1830": "没有默认的基本参考"
         },
         "BrowserDefaultZoomSetting": {
-          "2622126877": "缩放级别应用于新打开的浏览器选项卡。",
-          "bbeec087d3": "应用于新打开的浏览器选项卡。",
           "265597101f": "默认缩放"
         },
         "BrowserHomePageSetting": {
@@ -7783,6 +7826,7 @@
           "d7ce676270": "配对设备",
           "e778ecb209": "或者将此代码粘贴到手机应用程序中：",
           "310924ad2c": "使用 Quirky 手机应用程序扫描此代码。每个代码都会创建一个唯一的设备token。",
+          "codeRefreshesAutomatically": "代码会自动刷新。复制的代码最长 10 分钟内有效。",
           "870e1b5ca5": "撤销设备失败",
           "2e3dd0bc29": "设备已撤销",
           "711231348f": "复制配对码失败",
@@ -7799,7 +7843,9 @@
           "pairingQrError": "无法将此配对码呈现为二维码。请改为将其复制到 Quirky Mobile。",
           "pairingCodeReady": "配对码已准备就绪",
           "copyPairingCode": "复制配对码",
-          "5e2c7a1f84": "当您在手机上使用终端时，Quirky 会将其缩小以适合您的手机屏幕。当您关闭应用程序或切换离开时，这可以控制它是保持手机大小（因此交互式 CLI 工具不会回流）还是将大小调整回桌面。您始终可以使用横幅上的“还原”或“全部还原”来手动调整大小。"
+          "5e2c7a1f84": "当您在手机上使用终端时，Quirky 会将其缩小以适合您的手机屏幕。当您关闭应用程序或切换离开时，这可以控制它是保持手机大小（因此交互式 CLI 工具不会回流）还是将大小调整回桌面。您始终可以使用横幅上的“还原”或“全部还原”来手动调整大小。",
+          "olderPairingMethod": "使用较旧的配对方式。请更新这部手机上的 Quirky 应用。",
+          "legacyEncryption": "使用较旧的加密。请更新此设备上的 Quirky 应用。"
         },
         "MobileSettingsPane": {
           "9a3c280e49": "GitHub 发布",
@@ -8222,7 +8268,9 @@
           "activeLinks": "有效链接",
           "noActiveLinks": "没有有效链接。",
           "createdAt": "创建于 {{value0}}",
-          "revoke": "撤销"
+          "revoke": "撤销",
+          "olderPairingMethod": "使用较旧的配对方式。请更新使用此链接的设备上的 Quirky。",
+          "legacyEncryption": "上次使用的是较旧的加密。请更新使用此链接处的 Quirky。"
         },
         "RuntimeEnvironmentsPane": {
           "aeb26635d2": "删除 {{value0}}",
@@ -8323,6 +8371,7 @@
           "serverRuntimeUnavailableDescription": "SSH 传输已连接，但 Quirky 运行时未应答。主机可能仍在运行。",
           "serverReconnecting": "重新连接",
           "accessRevoked": "{{value0}} no longer accepts this computer. Re-pair it with a new access link.",
+          "serverReplaced": "{{value0}} 不是此电脑配对的 Quirky 服务器：Quirky 以其他 SSH 用户连接该主机，或其服务器已重新安装。请在此处打开 ⋯ 菜单并选择“忘记…”，然后连接 SSH 主机以与其当前服务器配对。",
           "managedAccessRevoked": "{{value0}} 不再接受这台电脑，且 Quirky 无法通过 SSH 重新与其配对。请连接以重试。",
           "connectAccessRevoked": "{{value0}} 不再接受这台电脑。请连接以重试。",
           "repair": "Re-pair…",
@@ -8383,12 +8432,15 @@
           "localLink": "仅本地链接",
           "localLinkHelp": "此链接仅在运行于此计算机上的浏览器或 Quirky 客户端中有效。",
           "noExternalAddress": "未找到其他设备的地址。将此计算机连接到 LAN 或 Tailscale，刷新，或选择“自定义地址”。",
+          "interfaceDisconnected": "{{address}} 已断开连接。请重新连接并刷新，或选择其他地址来创建链接。",
           "staleAddress": "连接地址已更改。为 {{address}} 生成新链接。",
           "customInvalid": "请输入有效的主机、主机:端口、IPv6 地址或 ws(s):// URL。",
           "thisComputer": "此电脑",
           "whoOpens": "谁会打开此链接",
           "addressLabel": "地址",
           "createLink": "创建链接",
+          "linkExpired": "链接已过期",
+          "unusedLinkExpires": "未使用的链接将于 {{time}} 过期",
           "browserLinkLabel": "浏览器链接",
           "accessLinkLabel": "访问链接",
           "accessLinkHelp": "将其粘贴到另一个 Quirky 的“添加服务器”中。",
@@ -8705,6 +8757,8 @@
           "editDescription": "更新此机器的连接详情。更改将在下次连接时生效。",
           "addDescription": "添加一台可通过 SSH 登录的持久机器。",
           "editingPrefix": "正在编辑",
+          "reconnectOnLaunch": "启动时重新连接",
+          "reconnectOnLaunchHelp": "关闭后，Quirky 启动时会让此主机及通过它访问的 Quirky 服务器保持断开，直到你手动连接。",
           "allowRemoteCliControl": "允许此主机的 quirky CLI 控制 Quirky",
           "allowRemoteCliControlHelp": "新主机默认开启。允许在此主机上运行的 quirky 命令打开并操作此桌面上的 Quirky 浏览器标签页，但仅限此主机的工作区，且仅在主机连接期间；并允许此主机上由旧版 Quirky 启动的终端为其自身受监督的工作运行编排命令（check、inbox、send、ask、reply）。它们无法读取你的文件、剪贴板或 Cookie。关闭时，它们只能访问此主机自身的 Quirky 服务器。",
           "addHost": "添加主机"
@@ -9494,6 +9548,11 @@
               "modifier": "修饰键",
               "invert": "反转",
               "opposite": "相反"
+            },
+            "linkRoutingBackground": {
+              "background": "后台",
+              "focus": "焦点",
+              "tab": "标签页"
             },
             "72c58f7792": "网页视图",
             "82ba1c80ea": "本地主机",
@@ -11551,7 +11610,8 @@
           "failed": "更新失败",
           "serviceManagerHelp": "通过启动此服务器的服务管理器更新 Quirky。",
           "unpackedHelp": "开发版本必须从其源代码检出进行更新。",
-          "legacyHelp": "此服务器无法远程更新。请在服务器主机上更新 Quirky。"
+          "legacyHelp": "此服务器无法远程更新。请在服务器主机上更新 Quirky。",
+          "managedOverSshHelp": "此桌面通过 SSH 更新该服务器。请在“远程 Quirky 服务器”中使用其行上的“更新”。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Quirky 内置浏览器中打开来自终端、Markdown 和编辑器的 http(s) 链接。{{shortcut}} 始终使用系统浏览器。",
@@ -11562,6 +11622,10 @@
           "titleQuirky": "按住 Shift 在 Quirky 中打开",
           "descriptionSystem": "链接在 Quirky 中打开，因此 {{chord}}+点击会将其发送到系统浏览器。",
           "descriptionQuirky": "链接在系统浏览器中打开。启用后，{{chord}}+点击会改在 Quirky 内置浏览器中打开。"
+        },
+        "BrowserLinkRoutingBackgroundSetting": {
+          "title": "在后台打开链接",
+          "description": "终端、聊天和 Markdown 中的链接会在浏览器中打开，焦点仍停留在你点击的位置。"
         },
         "PluginConsentDialog": {
           "workerTrust": "后台工作进程 — 运行自己的进程",
@@ -12153,6 +12217,9 @@
             "refresh": "刷新状态",
             "migration": "迁移：{{phase}}",
             "update": "更新",
+            "updateAnyway": "仍然更新",
+            "notNow": "暂不",
+            "forceUpdate": "此主机上有终端正在运行。更新期间它们会继续运行，Quirky 服务器重启后其窗格会重新连接。",
             "rollback": "回滚",
             "recover": "恢复",
             "cancelStop": "取消停止",
@@ -12251,13 +12318,19 @@
             "unverifiable": "未完成：Quirky 无法确认此服务器上正在运行什么。请在主机可访问时重试。",
             "migration": "未完成：迁移到此服务器的操作尚未完成。请先继续该操作。",
             "deferred": "尚未完成：服务器尚未准备好执行此操作。请稍后重试。",
+            "stopIncomplete": "未完成：Quirky 无法确认当前服务器已退出，因此没有开始更新。请先检查主机上 ~/.quirky-remote 下服务器安装文件夹中的 quirkyd.log，然后重试。",
+            "rollbackStopIncomplete": "未完成：Quirky 无法确认当前服务器已退出，因此没有回滚。请先检查主机上 ~/.quirky-remote 下服务器安装文件夹中的 quirkyd.log，然后重试。",
             "failed": "Quirky 无法在服务器上完成此操作。请重试。",
-            "defaultServer": "未执行：此服务器是新项目的默认主机。停止前请在“新项目打开位置”中选择其他主机。"
+            "defaultServer": "未执行：此服务器是新项目的默认主机。停止前请在“新项目打开位置”中选择其他主机。",
+            "recoveryRequired": "未完成：中断的更新或停止操作正占用此主机，如果 Quirky 提供“恢复”或“取消停止”，请使用后重试",
+            "snapshotSpace": "未完成：此主机没有足够空间存放 Quirky 在更新前创建的副本，请释放主机空间后重试",
+            "policyRefused": "未完成：Quirky 不会在此主机上激活此构建版本，请检查主机后重新更新；如果上次运行它的是较新的 Quirky 版本，请先更新 Quirky",
+            "preflightFailed": "未完成：新的 Quirky 服务器未通过此主机上的启动检查，因此 Quirky 未改动此主机"
           },
           "reassurance": "在各个主机上运行，通过你自己的 SSH 连接访问。你的代码和文件留在原处。只有 Quirky 的项目、标签页和终端列表会移到该主机。"
         },
         "sshHostServer": {
-          "sourceChanged": "较旧版本的 Quirky 更改了此主机的项目。要重新连接，请将这些更改迁移到此主机上的 Quirky 服务器，或保留服务器版本。",
+          "sourceChanged": "此计算机上有此主机的 Quirky 服务器尚未包含的项目或文件夹，通常是由较旧版本的 Quirky 添加的。要重新连接，请将它们迁移到此主机上的 Quirky 服务器，或保留服务器版本。",
           "deploying": "正在 {{host}} 上设置 Quirky…",
           "converting": "正在迁移到 {{host}} 上的 Quirky…",
           "connecting": "正在连接到 {{host}} 上的 Quirky…",
@@ -12277,10 +12350,16 @@
           "updateDeferredLater": "运行 Quirky 服务器；它会在下次连接时更新。",
           "updateFailedPrevious": "在其先前版本上运行 Quirky 服务器；更新失败。",
           "refusedBlocked": "此主机尚未设置 Quirky：主机上的某些因素阻止了迁移。",
+          "refusedBlockedReason": "此主机尚未设置 Quirky。{{reason}}",
+          "refusedLeaveBehind": "此主机的部分已保存项目无法移到其 Quirky 服务器：{{items}}。选择“仍要迁移”将连接该主机，并将这些项目保留在此电脑上。",
+          "refusedLeaveBehindUnnamed": "此主机的部分已保存项目无法移到其 Quirky 服务器。选择“仍要迁移”将连接该主机，并将这些项目保留在此电脑上。",
           "unsupported": "此版本的 Quirky 不支持此主机（{{reason}}）。如需继续使用，请安装旧版本的 Quirky。",
           "unsupportedUnknown": "此版本的 Quirky 不支持此主机。如需继续使用，请安装旧版本的 Quirky。",
           "tunnelUnsupported": "此版本的 Quirky 不支持此主机：其 SSH 服务器不允许端口转发，Quirky 也无法通过 SSH 会话连接到其服务器。如需继续使用，请安装旧版本的 Quirky。",
           "setupRetry": "Quirky 无法在此主机上启动其服务器。请重新连接。",
+          "setupFreeHostSpace": "此主机的可用磁盘空间不足，Quirky 在启动服务器时无法为其数据保留备份。请释放主机上的空间，然后重新连接。",
+          "setupStopUnmanagedRuntime": "一个并非由此应用启动的 Quirky 服务器似乎仍在使用此主机的 Quirky 数据。请在主机上停止它，然后重新连接。设置 > SSH 主机中此主机的详细信息会列出其进程。",
+          "setupSeeDetails": "Quirky 无法在此主机上启动其服务器。原因见设置 > SSH 主机中此主机的详细信息。",
           "moveHeld": "由于无法确认服务器上的副本，Quirky 已暂停将此主机的项目迁移到主机上的 Quirky 服务器。没有任何数据丢失：在迁移完成之前，主机会保留其项目并保持锁定。重新连接即可继续。如果服务器无法恢复，请在“设置 > SSH 主机上的 Quirky”中停止或忘记它。",
           "olderTerminalsBridged": "此主机尚未设置 Quirky：由旧版本 Quirky 启动的终端仍在此主机的项目中运行。它们在这里仍可正常使用。请关闭它们或在主机上结束它们，然后重新连接。",
           "olderTerminalsUncounted": "由旧版本 Quirky 启动的终端仍在此主机上运行，且不会自行停止。请在该版本的 Quirky 中关闭它们，或在主机上结束它们，然后重新连接。",
@@ -12405,6 +12484,28 @@
           "terminalsRunning": "此主机上仍有 {{count}} 个终端在运行。请关闭它们，然后重启 Quirky 服务器。",
           "cancel": "取消",
           "confirm": "重启"
+        },
+        "recoverServer": {
+          "title": "恢复 Quirky 服务器",
+          "description": "此主机上的 Quirky 服务器无法启动，因为上次运行遗留的锁仍然存在。",
+          "checking": "正在检查锁…",
+          "confirmCheck": "共享此主目录的其他机器上没有运行 Quirky",
+          "cancel": "取消",
+          "confirm": "清除锁并重启",
+          "eligible": "此机器上没有任何东西在其旧地址响应，但 Quirky 无法排除共享此主目录的同名机器。",
+          "host": "主机",
+          "lockBoot": "写入时的启动",
+          "currentBoot": "当前启动",
+          "warning": "仅当共享此主目录的其他机器没有为此配置文件运行 Quirky 时才继续。",
+          "none": "已没有需要清除的锁。重新连接以启动此主机的 Quirky 服务器。",
+          "manualCommand": "在主机上运行以下命令，或删除“详情”中显示的锁文件：",
+          "manualDelete": "确认没有其他机器使用后，删除“详情”中显示的锁文件。",
+          "action": "恢复服务器…",
+          "written": "写入时间",
+          "manualDeleteCommand": "手动删除主机上的锁：",
+          "manualDeleteWarning": "仅当共享此主目录的其他机器没有为此配置文件运行 Quirky 时才这样做。",
+          "close": "关闭",
+          "reclaimedNotStarted": "锁已清除，但 Quirky 服务器没有启动。"
         },
         "SshPaneToolbar": {
           "filter": "筛选主机",
@@ -12761,6 +12862,9 @@
             "6bc058dbe1": "端口",
             "d4c3cd679c": "正在重新连接...",
             "a2f1a47f42": "SSH 连接丢失",
+            "04adb5f5e7": "无法启动：{{value0}}",
+            "4c119f5e2a": "尚未启动",
+            "b817a96fcf": "已停止：{{value0}}",
             "409afcc145": "没有为浏览器选择工作区。",
             "153145e675": "证据",
             "c7b4702b7b": "工作区",
@@ -15095,7 +15199,6 @@
                 "06e10d7356": "关闭模拟器",
                 "e7a0d1897e": "家",
                 "6bd8dff42a": "旋转",
-                "3d836b879c": "选择模拟器",
                 "81b3571a07": "连接",
                 "868c0f2938": "处理中…"
               }
@@ -16201,7 +16304,6 @@
             "95af781091": "向智能体发送反馈",
             "ac39b9366b": "发送",
             "a3508d7e6e": "{{value0}} 注释{{value1}} 准备就绪。选择另一个元素或复制所有反馈。",
-            "f796c774a4": "在上面输入 URL 即可开始浏览。",
             "366bf5d62c": "新标签",
             "1c78adc73d": "在外部打开",
             "da68d35f7b": "在默认浏览器中打开失败页面",
@@ -16215,7 +16317,6 @@
             "ec75d0c412": "打开浏览器开发工具",
             "fc9be38f6f": "注释页面元素",
             "fdfc7fe0ef": "抓取页面元素",
-            "a8f37f70c3": "检查页面",
             "1b179ab561": "复制页面网址",
             "f7ab83f7ed": "在默认浏览器中打开页面",
             "0e080d820e": "重新加载",
@@ -16278,7 +16379,26 @@
             "09a9489aa5": "显示",
             "2a4c4b8e1f": "复制",
             "b71dc3d930": "重新连接",
-            "fileUrlUnsupported": "此浏览器选项卡无法打开本地文件。对文件使用“打开侧面预览”。"
+            "fileUrlUnsupported": "此浏览器选项卡无法打开本地文件。对文件使用“打开侧面预览”。",
+            "addToDictionary": "添加到词典",
+            "undo": "撤销",
+            "redo": "重做",
+            "cut": "剪切",
+            "paste": "粘贴",
+            "pasteAndMatchStyle": "粘贴并匹配样式",
+            "pasteAsPlainText": "粘贴为纯文本",
+            "selectAll": "全选",
+            "openImageInNewTab": "在新标签页中打开图片",
+            "saveImage": "保存图片",
+            "copyImage": "复制图片",
+            "copyImageAddress": "复制图片地址",
+            "searchSelection": "使用 {{value0}} 搜索“{{value1}}”",
+            "inspect": "检查",
+            "devToolsTitle": "DevTools",
+            "devToolsDockRight": "停靠到右侧",
+            "devToolsDockBottom": "停靠到底部",
+            "devToolsUndock": "在单独窗口中打开",
+            "devToolsClose": "关闭 DevTools"
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "取消",
@@ -16327,7 +16447,8 @@
               "bar": {
                 "suggestions": {
                   "87fcdd0da9": "{{value0}} 搜索"
-                }
+                },
+                "placeholder": "搜索或输入网址"
               }
             }
           },
@@ -17644,6 +17765,21 @@
           "import": "从 Orca Dev 导入"
         }
       },
+      "plainSshTerminal": {
+        "open": "打开普通 SSH 终端",
+        "openHint": "在 Quirky 无法在主机上完成设置期间，让你继续在该主机上工作。",
+        "unmanaged": "普通 SSH，不受管理。这不是 Quirky 工作区：此处的代理和标签页不会被跟踪，此终端也不会恢复。关闭它会结束 SSH 会话。",
+        "ended": "ssh 以代码 {{code}} 退出。读完后请关闭此窗口。",
+        "title": "普通 SSH · {{host}}",
+        "minimize": "最小化",
+        "close": "关闭并结束会话",
+        "unknownTarget": "此 SSH 主机已不再保存在 Quirky 中。",
+        "notBlocked": "Quirky 又能连接到此主机了，请改用它的终端。普通 SSH 仅用于 Quirky 无法在主机上完成设置的期间。",
+        "alreadyOpen": "另一个 Quirky 窗口已打开了到此主机的普通 SSH 终端。",
+        "endedBySignal": "ssh 已被停止（信号 {{signal}}）。读完后请关闭此窗口。",
+        "cancelled": "此普通 SSH 终端在启动前已被关闭。",
+        "terminalUnavailable": "Quirky 无法在此处打开终端。"
+      },
       "railPage": {
         "closeSearch": "关闭搜索"
       },
@@ -17679,7 +17815,8 @@
         "reconnectTimeout": "服务器未以更新后的版本重新连接。"
       },
       "webRuntimeSession": {
-        "remoteHostDisconnected": "工作区未连接到远程 Quirky 主机。"
+        "remoteHostDisconnected": "工作区未连接到远程 Quirky 主机。",
+        "splitSourceUnpublished": "窗格未拆分：其终端尚未在主机上启动。"
       },
       "gitlabJobTraceClient": {
         "loadFailed": "加载 GitLab 作业日志失败。",
@@ -18506,7 +18643,9 @@
         },
         "BrowserTab": {
           "closeOthers": "关闭其他",
-          "closeTabsToLeft": "关闭左侧的所有选项卡"
+          "closeTabsToLeft": "关闭左侧的所有选项卡",
+          "muteTab": "静音标签",
+          "unmuteTab": "取消静音标签"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "关闭其他",
@@ -18914,6 +19053,9 @@
         "copySessionIdSuccess": "已复制会话 ID",
         "copySessionIdError": "复制会话 ID 失败",
         "copySessionIdUnavailable": "没有可复制的会话 ID"
+      },
+      "hostFile": {
+        "updateHostForOutsideFiles": "请更新 {{value0}} 上的 Quirky 以打开其工作区之外的文件"
       }
     },
     "onboarding": {
@@ -19313,6 +19455,17 @@
         "navTitle": "对等方",
         "navDescription": "聊天可用于咨询或辩论的已命名模型。",
         "namePlaceholder": "审阅者"
+      },
+      "hostScope": {
+        "fallbackServerName": "此服务器",
+        "loadFailed": "无法加载此主机的设置。"
+      },
+      "hostOwned": {
+        "updateFailed": "无法在 {{host}} 上更新此设置。",
+        "unsupported": "请更新 {{host}} 上的 Quirky，以便在此处更改此设置。",
+        "loadFailed": "无法从 {{host}} 加载此设置。",
+        "loading": "正在从 {{host}} 加载…",
+        "gitUsernamePrefix": "使用 {{host}} 上配置的 Git 用户名。"
       },
       "TerminalRendering": {
         "boldBrightTitle": "粗体文本使用亮色",
@@ -19859,12 +20012,8 @@
       "certificateDateInvalid": "{{value0}} 的证书在当前日期和时间无效。",
       "certificateAuthorityInvalid": "Quirky 不信任签发 {{value0}} 证书的机构。",
       "certificateVerificationFailed": "Quirky 无法验证 {{value0}} 的证书。",
-      "trustedCertificateGuidance": "进行本地开发时，请尽可能使用受信任的本地证书。",
       "retry": "重试",
-      "copyAddress": "复制地址",
-      "addressCopied": "已复制当前页面地址。",
       "openExternally": "在外部打开",
-      "tryHttps": "尝试 HTTPS",
       "proceedUnsafe": "仍然继续（不安全）",
       "connecting": "正在连接…",
       "certificateChallengeExpired": "此证书审批已过期。请重试该页面以请求新的审批。",
@@ -19872,18 +20021,38 @@
       "certificateChallengeUnavailable": "此证书请求已不可用。请重试该页面以重新请求。",
       "certificateProceedFailed": "Quirky 无法批准此证书请求。请重试该页面后再试。",
       "sshRoutedHint": "此页面浏览工作区的 SSH 主机 - 该主机可能已断开连接或无法访问此站点。",
-      "recheckSshRoute": "运行连接检查"
+      "recheckSshRoute": "运行连接检查",
+      "notRunningTitle": "{{host}} 上还没有运行任何服务",
+      "notRunningDescription": "请启动此地址的开发服务器。",
+      "refusedTitle": "{{host}} 拒绝了连接",
+      "refusedDescription": "网站可能已关闭，或地址有误。",
+      "dnsTitle": "找不到 {{host}}",
+      "dnsDescription": "请检查地址是否有拼写错误。",
+      "offlineTitle": "你已离线",
+      "timeoutTitle": "{{host}} 响应时间过长",
+      "resetTitle": "与 {{host}} 的连接已中断",
+      "routeDownTitle": "无法连接到 SSH 主机",
+      "routeDownDescription": "此页面通过工作区的 SSH 主机加载，但该主机当前未连接。",
+      "waiting": "服务器响应后将重新加载",
+      "waitingForHost": "SSH 主机重新连接后将重新加载",
+      "waitingForNetwork": "恢复联网后将重新加载",
+      "notRunningSshDescription": "请在工作区的 SSH 主机上启动开发服务器。",
+      "waitingForServer": "服务器启动后将重新加载"
     },
     "guestRecovery": {
       "title": "浏览器页面已停止",
       "failed": "浏览器页面意外停止。重试恢复它。"
     },
+    "loadStall": {
+      "waitingForHost": "正在等待 {{host}}…"
+    },
     "clientHosted": {
       "preparationFailed": "无法在此桌面上启动远程浏览器。检查配对连接并重试。",
-      "unavailableTitle": "客户端托管的浏览器不可用",
-      "unavailableDescription": "此页面目前在此桌面上不可用。",
-      "unavailableOtherDesktopDescription": "此页面已在另一台桌面上打开。",
-      "unavailableHostOfflineDescription": "{{host}} 已离线。重新连接后，此页面将在此处重新加载。",
+      "runsOnServerTitle": "此标签页在你的服务器上运行",
+      "runsOnServerBody": "请在那里打开以继续。",
+      "details": "详细信息",
+      "noBrowserTitle": "无法在此打开此标签页",
+      "noBrowserBody": "此服务器没有浏览器。",
       "download": {
         "started": "正在下载 {{filename}}...",
         "completed": "已下载{{filename}}",
@@ -19909,9 +20078,9 @@
       "reload": "重新加载"
     },
     "reopenOnServer": {
-      "action": "在服务器上重新打开",
-      "pending": "重新打开…",
-      "caveat": "这将在远程主机上的该页面的最后一个地址处打开一个新页面。登录状态和其他临时页面状态可能会有所不同，并且来自表单提交的页面会打开空白。",
+      "action": "在服务器上打开",
+      "pending": "正在打开…",
+      "caveat": "将在服务器上以此页面的最后地址打开。登录状态可能不同。",
       "failed": "无法在远程主机上打开此页面。检查连接并重试。"
     },
     "sshRoute": {
@@ -20032,7 +20201,8 @@
       "openAnyway": "无论如何打开"
     },
     "fileLoad": {
-      "hostUnresolved": "主机找不到该文件的工作区。它可能已被删除，或者主机可能还不知道。重试，或从选项卡栏中关闭此选项卡。"
+      "hostUnresolved": "主机找不到该文件的工作区。它可能已被删除，或者主机可能还不知道。重试，或从选项卡栏中关闭此选项卡。",
+      "remoteTooLarge": "此文件过大，无法从其主机打开。"
     },
     "markdownPreview": {
       "tooLarge": "文件超过 {{limit}} 预览限制。请打开文件查看源代码。",
@@ -20347,6 +20517,7 @@
     "edit": "编辑稀疏检出预设",
     "description": "选择新工作区要检出的文件夹。",
     "saveFailed": "无法保存预设。请重试。",
+    "updateServerToRemove": "请更新此项目所在服务器上的 Quirky，以删除其预设。",
     "loading": "正在加载预设...",
     "details": "会检出哪些文件？",
     "finishEditing": "保存或取消预设后，即可继续创建工作区。",

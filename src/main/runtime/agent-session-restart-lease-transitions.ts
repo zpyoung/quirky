@@ -44,6 +44,7 @@ export function applyAgentSessionRestartAdjudication(args: {
       runtimeFence: adjudication.nextFence,
       handoffStage: null,
       ownerProcess: null,
+      pendingRelay: undefined,
       reservedSpawnToken: null,
       claimStatus: 'released',
       unreconciled: false,

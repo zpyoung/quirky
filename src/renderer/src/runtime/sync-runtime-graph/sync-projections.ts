@@ -1,5 +1,6 @@
 import type { AppState } from '@/store/types'
 import { resolveTerminalTabTitle } from '../../../../shared/tab-title-resolution'
+import { remoteTabFaviconUrl } from '../../../../shared/browser-favicon-url'
 import { stableHashString } from './editor-draft-hash'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import {
@@ -109,6 +110,7 @@ export function buildRuntimeMobileOpenFilesProjection(openFiles: AppState['openF
               mode: file.mode,
               diffSource: file.diffSource,
               isDirty: file.isDirty,
+              mirroredFromRuntimeSession: file.mirroredFromRuntimeSession,
               isUntitled: file.isUntitled,
               deleteUntouchedOnClose: file.deleteUntouchedOnClose,
               markdownPreviewSourceFileId: file.markdownPreviewSourceFileId
@@ -144,6 +146,8 @@ function buildBrowserWorkspacesProjection(
             projection: JSON.stringify(
               workspaces.map((workspace) => ({
                 id: workspace.id,
+                sessionProfileId: workspace.sessionProfileId,
+                sessionPartition: workspace.sessionPartition,
                 activePageId: workspace.activePageId,
                 title: workspace.title,
                 url: workspace.url,
@@ -187,11 +191,14 @@ function buildBrowserPagesProjection(
             projection: JSON.stringify(
               pages.map((page) => ({
                 id: page.id,
+                browserRuntimeEnvironmentId: page.browserRuntimeEnvironmentId,
                 title: page.title,
                 url: page.url,
                 loading: page.loading,
                 canGoBack: page.canGoBack,
-                canGoForward: page.canGoForward
+                canGoForward: page.canGoForward,
+                // An icon arriving resyncs; later swaps (animated icons) ride the next sync.
+                hasRemoteFavicon: remoteTabFaviconUrl(page.faviconUrl) !== null
               }))
             )
           }

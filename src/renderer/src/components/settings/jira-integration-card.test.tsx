@@ -18,6 +18,7 @@ type StoreState = {
   disconnectJira: (siteId?: string) => Promise<void>
   testJiraConnection: (siteId: string) => Promise<{ ok: boolean; error?: string }>
   settings: { activeRuntimeEnvironmentId: string | null }
+  runtimeEnvironments: { id: string; name: string }[]
   openSettingsPage: () => void
   openSettingsTarget: (target: { pane: string; repoId: string | null }) => void
 }
@@ -65,6 +66,7 @@ function installStore(settings: StoreState['settings']): StoreState {
     disconnectJira: vi.fn(async () => {}),
     testJiraConnection: vi.fn(async () => ({ ok: true })),
     settings,
+    runtimeEnvironments: [{ id: 'runtime-1', name: 'Build box' }],
     openSettingsPage: vi.fn(),
     openSettingsTarget: vi.fn()
   }
@@ -138,7 +140,7 @@ describe('JiraIntegrationCard account scope', () => {
     const rendered = await renderCard()
 
     expect(rendered.querySelector('[data-settings-section="integrations-jira"]')).not.toBeNull()
-    expect(rendered.textContent).toContain('Account scope: Remote server: runtime-1')
+    expect(rendered.textContent).toContain('Account scope: Remote server: Build box')
     expect(rendered.textContent).toContain('Acme Jira')
     expect(rendered.textContent).toContain('https://acme.atlassian.net · jira@example.test')
 

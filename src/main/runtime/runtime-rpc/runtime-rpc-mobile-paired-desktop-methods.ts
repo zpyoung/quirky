@@ -18,6 +18,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'notifications.unregisterPush',
   'notifications.unsubscribe',
   'pairing.registerDeviceKey',
+  'pairing.exchangeTicket',
   // The sidebar's Project grouping inputs, as the desktop window last published them.
   'mobileRelay.projectSections',
   'speech.dictation.cancel',
@@ -124,6 +125,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'bots.item',
   'bots.itemResume',
   'bots.list',
+  'bots.memoryReview',
   'bots.setAllPaused',
   'bots.setPaused',
   // Needs you answers and cancels reach the host that owns the item; the phone reads each host's ledger.

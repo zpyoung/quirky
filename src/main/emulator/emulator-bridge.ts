@@ -1,6 +1,6 @@
 import { platform } from 'node:os'
 import { EmulatorError } from './emulator-errors'
-import type { EmulatorSessionInfo } from './emulator-types'
+import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
 import type { SimulatorDevice } from './simctl-simulator-devices'
 import type { EmulatorBridgeOptions } from './emulator-bridge-types'
 import type { EmulatorGesturePoint } from './emulator-gesture-sender'
@@ -60,8 +60,8 @@ export class EmulatorBridge {
     return this.iosBackend.listSimulators()
   }
 
-  async listRunningHelpers(): Promise<unknown> {
-    return this.iosBackend.listRunningHelpers()
+  listActiveSessions(worktreeId?: string): EmulatorActiveSession[] {
+    return this.sessionRegistry.listActive(worktreeId)
   }
 
   async checkServeSimAvailable(): Promise<void> {
@@ -340,8 +340,9 @@ export class EmulatorBridge {
   }
 
   private async backendForDevice(device: string): Promise<EmulatorBackend> {
+    const registered = this.sessionRegistry.getSession(device)
     for (const backend of this.backends) {
-      if (await backend.ownsDevice(device)) {
+      if (registered ? backend.kind === registered.backend : await backend.ownsDevice(device)) {
         return backend
       }
     }

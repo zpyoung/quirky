@@ -16,6 +16,8 @@ export type DaemonEndpointIdentity = {
   entryPath?: string
   appVersion?: string
   spawnerExecPath?: string
+  providerRelay?: true
+  providerRelayKeep?: true
 }
 
 export type HelloResponse = {

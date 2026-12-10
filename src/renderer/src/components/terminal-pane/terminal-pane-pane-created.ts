@@ -27,7 +27,8 @@ import { completePaneSpawnPlacement } from './terminal-pane-spawn-placement'
 import {
   createQueuedStartupConsumer,
   resolvePaneSeedCwd,
-  clearQueuedInitialCwdAfterFirstPane
+  clearQueuedInitialCwdAfterFirstPane,
+  syncPaneOutputCadences
 } from './terminal-pane-lifecycle-primitives'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
 import { installTerminalPaneInputHandling } from './terminal-pane-pane-input'
@@ -251,6 +252,8 @@ export function createTerminalPaneCreatedHandler(
     refs.queuedInitialCwdRef.current = nextInitialCwdState.queuedInitialCwd
     ptyDeps.cwd = nextInitialCwdState.ptyCwd
     deps.panePtyBindingsRef.current.set(pane.id, panePtyBinding)
+    // a split activates the new pane without onActivePaneChange, so siblings must drop to background here
+    syncPaneOutputCadences(deps.panePtyBindingsRef.current)
     context.syncPaneCount()
     scheduleRuntimeGraphSync()
     context.queueResizeAll(true)

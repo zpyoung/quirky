@@ -79,13 +79,6 @@ export abstract class QuirkyRuntimeWithFitOverrideListeners extends QuirkyRuntim
 
   protected nextPtyLifecycleGeneration = 1
 
-  protected recentPtyPathCandidatesById = new Map<string, string[]>()
-
-  // Why: candidates only feed mobile file-tap provenance; desktop-only
-  // sessions skip the 3-regex extraction on every PTY chunk until a
-  // mobile/remote client authenticates (sticky, backfilled on activation).
-  protected recentPtyPathCandidateTrackingActive = false
-
   // Coalesce tail scans without losing the final chunk in a burst.
   protected waitBlockedCheckStateByPtyId = new Map<string, WaitBlockedCheckState>()
 

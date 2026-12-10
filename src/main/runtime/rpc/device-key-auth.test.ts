@@ -87,10 +87,19 @@ function freshRegistry(): DeviceRegistry {
 }
 
 describe('device-key authentication (host)', () => {
-  it('forks a token row per installation, then authenticates the key and keeps the token working', () => {
-    const registry = freshRegistry()
-    const legacy = registry.addDevice('Phone', 'mobile')
-    registry.updateLastSeen(legacy.deviceId)
+  it('forks a pre-ticket token row per installation, then authenticates the key and keeps the token working', () => {
+    // Rows paired before single-use tickets may be shared by several installations.
+    const dir = mkdtempSync(join(tmpdir(), 'quirky-device-key-'))
+    const legacy = {
+      deviceId: 'legacy-phone',
+      name: 'Phone',
+      token: 'legacy-token',
+      scope: 'mobile' as const,
+      pairedAt: 1,
+      lastSeenAt: 2
+    }
+    writeFileSync(join(dir, DEVICE_REGISTRY_FILENAME), JSON.stringify([legacy]))
+    const registry = new DeviceRegistry(dir)
     const { connect } = harness(registry)
 
     const migrating = connect(() => ({ deviceToken: legacy.token }))

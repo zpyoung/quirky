@@ -55,7 +55,7 @@ function MobileNativeChatPermissionImpl({
           numberOfLines={2}
           ellipsizeMode="tail"
         >
-          {permission.title}
+          {permission.displayName ?? permission.title}
         </Text>
         <MobileNativeChatCardHeaderAction
           prompt={permission.prompt}
@@ -71,6 +71,8 @@ function MobileNativeChatPermissionImpl({
           return (
             <Pressable
               key={`${option.send}:${option.label}`}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: submitting || newerSubject }}
               style={({ pressed }) => [
                 styles.option,
                 isPrimary ? styles.optionPrimary : styles.optionSecondary,
@@ -204,7 +206,10 @@ const styles = themedStyleSheet(() => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
-    flexShrink: 0
+    flexShrink: 0,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
+    paddingTop: spacing.sm
   },
   option: {
     minHeight: 44,

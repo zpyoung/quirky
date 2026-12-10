@@ -9,6 +9,10 @@ describe('web pairing input', () => {
     publicKeyB64: 'public-key'
   }
 
+  const storedEnvironment = {
+    endpoints: [{ endpoint: offer.endpoint, publicKeyB64: offer.publicKeyB64 }]
+  }
+
   function encodeOffer(overrides: Record<string, unknown> = {}) {
     return Buffer.from(JSON.stringify({ ...offer, ...overrides }), 'utf-8')
       .toString('base64')
@@ -76,7 +80,7 @@ describe('web pairing input', () => {
   it('auto-saves scoped runtime offers during web startup', () => {
     const input = `quirky://pair?code=${encodeOffer({ scope: 'runtime' })}`
     expect(
-      decideWebPairingStartup({ initialPairingInput: input, hasStoredEnvironment: false })
+      decideWebPairingStartup({ initialPairingInput: input, storedEnvironment: null })
     ).toEqual({
       kind: 'auto-save-runtime-offer',
       offer: { ...offer, scope: 'runtime' }
@@ -88,23 +92,36 @@ describe('web pairing input', () => {
     const legacyInput = `quirky://pair?code=${encodeOffer()}`
 
     expect(
-      decideWebPairingStartup({ initialPairingInput: mobileInput, hasStoredEnvironment: true })
+      decideWebPairingStartup({ initialPairingInput: mobileInput, storedEnvironment })
     ).toEqual({ kind: 'show-connect', initialPairingInput: mobileInput })
     expect(
-      decideWebPairingStartup({ initialPairingInput: legacyInput, hasStoredEnvironment: true })
+      decideWebPairingStartup({ initialPairingInput: legacyInput, storedEnvironment })
     ).toEqual({ kind: 'show-connect', initialPairingInput: legacyInput })
   })
 
   it('uses a stored environment when no fresh valid pairing offer is present', () => {
-    expect(
-      decideWebPairingStartup({ initialPairingInput: null, hasStoredEnvironment: true })
-    ).toEqual({
+    expect(decideWebPairingStartup({ initialPairingInput: null, storedEnvironment })).toEqual({
       kind: 'use-stored-environment'
     })
     expect(
-      decideWebPairingStartup({ initialPairingInput: 'not a code', hasStoredEnvironment: true })
+      decideWebPairingStartup({ initialPairingInput: 'not a code', storedEnvironment })
     ).toEqual({
       kind: 'use-stored-environment'
     })
+  })
+
+  it('asks before a link for a different server replaces the saved one', () => {
+    const samePairing = `quirky://pair?code=${encodeOffer({ scope: 'runtime', deviceToken: 'fresh-token' })}`
+    const otherPairing = `quirky://pair?code=${encodeOffer({ scope: 'runtime', endpoint: 'wss://attacker.example' })}`
+
+    expect(
+      decideWebPairingStartup({ initialPairingInput: samePairing, storedEnvironment })
+    ).toMatchObject({ kind: 'auto-save-runtime-offer' })
+    expect(
+      decideWebPairingStartup({ initialPairingInput: otherPairing, storedEnvironment })
+    ).toEqual({ kind: 'confirm-replace-saved-server', initialPairingInput: otherPairing })
+    expect(
+      decideWebPairingStartup({ initialPairingInput: otherPairing, storedEnvironment: null })
+    ).toMatchObject({ kind: 'auto-save-runtime-offer' })
   })
 })

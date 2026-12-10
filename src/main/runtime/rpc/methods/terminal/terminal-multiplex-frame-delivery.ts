@@ -39,9 +39,7 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
     try {
       sent = sendBinary(
         encodeTerminalStreamFrame({ opcode, streamId, seq: resolvedSeq, payload }),
-        {
-          compressible: true
-        }
+        { compressible: true }
       )
     } catch {
       state.closeMultiplex()
