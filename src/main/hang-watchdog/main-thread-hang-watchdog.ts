@@ -45,7 +45,8 @@ export function installMainThreadHangWatchdog(options: {
     checkIntervalMs: positiveTiming(
       process.env.QUIRKY_HANG_WATCHDOG_CHECK_INTERVAL_MS,
       HANG_WATCHDOG_CHECK_INTERVAL_MS
-    )
+    ),
+    nativeSample: true
   }
   let worker: Worker
   try {

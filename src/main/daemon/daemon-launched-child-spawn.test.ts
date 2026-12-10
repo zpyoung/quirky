@@ -50,7 +50,8 @@ describe('daemon launch scope ownership', () => {
     expect(spawn).not.toHaveBeenCalled()
     expect(fork).toHaveBeenCalledWith(
       expect.objectContaining({
-        args: expect.not.arrayContaining(['--fresh-daemon-scope'])
+        args: expect.not.arrayContaining(['--fresh-daemon-scope']),
+        execArgv: [...process.execArgv, '--max-semi-space-size=4']
       })
     )
   })

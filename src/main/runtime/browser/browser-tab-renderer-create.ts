@@ -15,6 +15,7 @@ export async function createBrowserTabInRenderer(
   split?: { direction: BrowserTabSplitDirection; fromTabId?: string }
 ): Promise<{ browserPageId: string }> {
   const win = host.getAuthoritativeWindow()
+  const sender = win.webContents
   const requestId = randomUUID()
 
   const browserPageId = await new Promise<string>((resolve, reject) => {
@@ -27,7 +28,7 @@ export async function createBrowserTabInRenderer(
       event: Electron.IpcMainEvent,
       reply: { requestId: string; browserPageId?: string; error?: string }
     ): void => {
-      if (event.sender !== win.webContents || reply.requestId !== requestId) {
+      if (event.sender !== sender || reply.requestId !== requestId) {
         return
       }
       clearTimeout(timer)
@@ -50,7 +51,7 @@ export async function createBrowserTabInRenderer(
       activate: activate && win.isVisible() && !win.isMinimized(),
       ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {})
     }
-    win.webContents.send('browser:requestTabCreate', request)
+    sender.send('browser:requestTabCreate', request)
   })
 
   return { browserPageId }

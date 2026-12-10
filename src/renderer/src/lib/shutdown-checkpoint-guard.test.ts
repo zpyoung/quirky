@@ -135,6 +135,36 @@ describe('createShutdownCheckpointGuard', () => {
     expect(failed).toHaveBeenCalledTimes(1)
   })
 
+  it('notifies native reloads only when a checkpoint actually vetoes them', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const target = new EventTarget()
+    const notifyReloadVeto = vi.fn()
+    const persist = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw new Error('snapshot rejected')
+      })
+      .mockImplementationOnce(() => {
+        throw new Error('snapshot rejected')
+      })
+    const guard = createShutdownCheckpointGuard(persist)
+    target.addEventListener(
+      'beforeunload',
+      createShutdownCheckpointBeforeUnloadHandler(guard, notifyReloadVeto)
+    )
+    const nativeReload = () =>
+      Object.defineProperty(new Event('beforeunload', { cancelable: true }), 'isTrusted', {
+        value: true
+      })
+
+    expect(target.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+    expect(notifyReloadVeto).not.toHaveBeenCalled()
+    expect(target.dispatchEvent(nativeReload())).toBe(false)
+    expect(notifyReloadVeto).toHaveBeenCalledOnce()
+    expect(target.dispatchEvent(nativeReload())).toBe(true)
+    expect(notifyReloadVeto).toHaveBeenCalledOnce()
+  })
+
   it('retries after a prevented reload resets the completed checkpoint', () => {
     const eventTarget = new EventTarget()
     const persist = vi.fn()
