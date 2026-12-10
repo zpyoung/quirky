@@ -26,11 +26,11 @@
     "build": "tsc",
     "clean": "expo-module clean",
     "dev": "expo-module build",
-    "lint": "expo-module lint",
+    "lint": "node ../../../config/scripts/local-check-lock.mjs -- expo-module lint",
     "test": "expo-module test",
     "format": "oxfmt --check .",
     "format:fix": "oxfmt .",
-    "typecheck": "pnpm --dir ../.. exec tsc --noEmit",
+    "typecheck": "node ../../../config/scripts/local-check-lock.mjs -- ../../../node_modules/.bin/tsrs --noEmit -p tsconfig.json",
     "expo-module": "expo-module"
   },
   "devDependencies": {

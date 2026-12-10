@@ -69,7 +69,7 @@ jobs:
         run: pnpm lint
 
       - name: Typecheck site
-        run: pnpm exec tsc --noEmit --incremental false
+        run: pnpm run typecheck
 
       - name: Build site
         run: pnpm build
@@ -258,7 +258,7 @@ jobs:
         run: pnpm lint
 
       - name: Typecheck site
-        run: pnpm exec tsc --noEmit --incremental false
+        run: pnpm run typecheck
 
       - name: Build production site
         run: pnpm exec vercel build --prod --non-interactive

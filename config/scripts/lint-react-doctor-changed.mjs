@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { withLocalCheckLock } from './local-check-lock.mjs'
 import { resolveOxlintInvocation } from './oxlint-cli-invocation.mjs'
 
 const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
@@ -18,28 +19,30 @@ function run(command, args) {
   return result.stdout.split(/\r?\n/).filter(Boolean)
 }
 
-const changedFiles = new Set([
-  ...run('git', ['diff', '--name-only', '--diff-filter=ACMRTUB']),
-  ...run('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMRTUB']),
-  ...run('git', ['ls-files', '--others', '--exclude-standard'])
-])
+process.exitCode = await withLocalCheckLock(
+  () => {
+    const changedFiles = new Set([
+      ...run('git', ['diff', '--name-only', '--diff-filter=ACMRTUB']),
+      ...run('git', ['diff', '--cached', '--name-only', '--diff-filter=ACMRTUB']),
+      ...run('git', ['ls-files', '--others', '--exclude-standard'])
+    ])
+    const lintTargets = [...changedFiles].filter(
+      (file) => SOURCE_FILE_PATTERN.test(file) && existsSync(file)
+    )
+    if (lintTargets.length === 0) {
+      return 0
+    }
 
-const lintTargets = [...changedFiles].filter(
-  (file) => SOURCE_FILE_PATTERN.test(file) && existsSync(file)
+    const { command, prefixArgs, env } = resolveOxlintInvocation()
+    const result = spawnSync(
+      command,
+      [...prefixArgs, '--config', 'config/oxlint-react-doctor.json', ...lintTargets],
+      { env, stdio: 'inherit', windowsHide: true }
+    )
+    if (result.error) {
+      throw result.error
+    }
+    return result.status ?? 1
+  },
+  { entrypoint: true }
 )
-
-if (lintTargets.length === 0) {
-  process.exit(0)
-}
-
-const { command, prefixArgs } = resolveOxlintInvocation()
-const result = spawnSync(
-  command,
-  [...prefixArgs, '--config', 'config/oxlint-react-doctor.json', ...lintTargets],
-  { stdio: 'inherit', windowsHide: true }
-)
-
-if (result.error) {
-  throw result.error
-}
-process.exit(result.status ?? 1)

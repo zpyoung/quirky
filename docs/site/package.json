@@ -7,7 +7,8 @@
     "dev": "next dev --port 3004",
     "build": "next build",
     "start": "next start --port 3004",
-    "lint": "oxlint --config .oxlintrc.json .",
+    "lint": "node ../../config/scripts/run-oxlint.mjs --config .oxlintrc.json .",
+    "typecheck": "node ../../config/scripts/local-check-lock.mjs -- tsrs --noEmit --incremental false",
     "test": "node --test tests/*.test.mjs",
     "postinstall": "fumadocs-mdx",
     "prebuild": "fumadocs-mdx"
@@ -33,6 +34,7 @@
     "@types/react-dom": "~19.2.7",
     "oxlint": "1.88.0",
     "tailwindcss": "^4",
+    "tsrs": "7.1.0-rc.1",
     "typescript": "^5",
     "vercel": "64.0.2"
   },

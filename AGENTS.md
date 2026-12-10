@@ -1,8 +1,8 @@
 # Useful Commands
 
 - **Format**: `pnpm exec oxfmt <files>` (in `mobile/`: `cd mobile && pnpm exec oxfmt <files>`), then commit with `git commit --no-verify`, because the pre-commit hook runs oxlint
-- **Checks**: tests, typechecks, lint, builds and app launches run on GitHub Actions, never on this Mac; see [Checks Run on GitHub Actions](#checks-run-on-github-actions)
-- **Type feedback**: CI by default, or the opt-in repo-local TypeScript language server; see [Type Feedback Without tsc](#type-feedback-without-tsc)
+- **Checks**: CI verifies changes. Use only the scoped local lint and typecheck commands below.
+- **Type feedback**: Use `pnpm typecheck:files -- <changed-file> ...` or CI; the optional language server also reports diagnostics while you edit.
 
 # Design System
 
@@ -71,8 +71,17 @@ Avoid adding low-value tests. These might be fine for development but offer low 
 
 ## Checks Run on GitHub Actions
 
-Never run tests, typechecks, linting, builds, `pnpm dev` or any app launch on this Mac; a hook on the
-owner's machine refuses them. Get every result from CI, in this order:
+Run tests, standalone builds, `pnpm dev`, and app launches in CI, not on this Mac. CI also verifies every change before merge.
+
+On this Mac, `pnpm lint:files -- <changed-file> ...` and `pnpm typecheck:files -- <changed-file> ...`
+are the only checks that may run without the shared lock. List the files directly. Do not pass
+directories, globs or flags, or use raw `tsrs`, `tsc` or `oxlint` commands.
+
+Use the package scripts for folder or project checks. They take one non-blocking lock shared across
+all local checkouts. If the lock is busy, use CI; do not retry, remove the lock file or bypass it.
+Keep `pnpm check:changed` in CI because it can build packages and run tests.
+
+For CI verification:
 
 1. Format the files you changed with oxfmt and commit with `git commit --no-verify`.
 2. `unset GITHUB_TOKEN`, because the shell's token can't push, then push.
@@ -84,10 +93,10 @@ owner's machine refuses them. Get every result from CI, in this order:
 Batch your changes so each push is worth a CI run. The `typecheck` job in
 [`.github/workflows/pr.yml`](./.github/workflows/pr.yml) checks every project.
 
-## Type Feedback Without tsc
+## Type feedback
 
-Type errors come from CI by default. `tsc --noEmit <file>` is not a substitute, because it drops the
-project's `paths` aliases and JSX settings and reports errors that do not exist.
+File checks report diagnostics for those files only. Use the project check or CI to catch errors
+in other files that import them. Passing filenames directly to `tsrs` skips the project configuration.
 
 For type feedback while you edit, opt in to the repo-local `quirky-typescript` language server
 (`config/scripts/agent-typescript-lsp.mjs`, this repo's own TypeScript 7 server). It's off by default

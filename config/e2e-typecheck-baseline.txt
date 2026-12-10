@@ -1,4 +1,4 @@
-# Type errors per file under tests/ (tsc -p config/tsconfig.e2e.json).
+# Type errors per file under tests/ (pnpm typecheck:e2e).
 # This is a RATCHET: counts may only go DOWN. Fix the errors in a file you touch.
 # Prune after a fix: pnpm check:e2e-typecheck-ratchet --prune
 2 tests/e2e/__mocks__/native-chat-ssh-delivery.ts
