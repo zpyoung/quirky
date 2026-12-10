@@ -1,7 +1,7 @@
 import { createRichMarkdownEditorDocument } from './create-rich-markdown-editor-document'
 import { RICH_MARKDOWN_EDITOR_MARKUP } from './document-markup'
 import { richMarkdownEditorStyle } from './document-style'
-import { getMobileColorScheme } from '../../theme/mobile-theme'
+import { getMobilePaletteKey } from '../../theme/mobile-theme'
 import { scopeDocumentStyleToHost } from '../../style-scoping/document-style-scoping'
 import type { RichMarkdownEditorApi, RichMarkdownUrlPromptKind } from './document-host-seams'
 import type { MobileRichMarkdownEditorMessage } from '../mobile-rich-markdown-editor-contract'
@@ -46,7 +46,7 @@ export const RICH_MARKDOWN_HOST_CLASS = 'quirky-rich-markdown-document-host'
  */
 // Rewrite it in place when the color scheme changes; live editors keep their DOM and caret.
 export function ensureDocumentStyle() {
-  const scheme = getMobileColorScheme()
+  const scheme = getMobilePaletteKey()
   const existing = document.getElementById(STYLE_ELEMENT_ID)
   if (existing?.dataset.scheme === scheme) {
     return

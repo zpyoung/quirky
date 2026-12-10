@@ -42,6 +42,7 @@ vi.mock('../theme/mobile-theme', () => ({
   radii: { button: 6 },
   typography: { metaSize: 12 },
   getMobileColorScheme: () => 'dark',
+  getMobilePaletteKey: () => 'dark:graphite',
   subscribeMobileColorScheme: () => () => {}
 }))
 

@@ -2,6 +2,8 @@
 // All screen files should import from here instead of using inline hex values.
 
 import type { PeerColorToken } from '../../../src/shared/consult/consult-saved-peer'
+import { builtInAppThemePalette } from '../../../src/shared/app-theme-palette'
+import { GRAPHITE_APP_THEME } from '../../../src/shared/app-theme-settings'
 
 export type MobileColorScheme = 'light' | 'dark'
 
@@ -41,6 +43,7 @@ const darkColors = {
   statusGreen: '#4cc38a',
   statusAmber: '#e5b454',
   statusRed: '#ef6b73',
+  onStatusRed: '#0c0d0f',
   // Merge CTA fill + its on-fill text, mirroring the desktop ChecksPanel's
   // bg-green-600 "Squash and merge" button (green-600 / white).
   mergeGreen: '#16a34a',
@@ -91,7 +94,7 @@ const lightColors: MobilePalette = {
 
   textPrimary: '#1b1d22',
   textSecondary: '#4c525c',
-  textMuted: '#646b76',
+  textMuted: '#5f6671',
 
   surfaceBright: '#1b1d22',
 
@@ -102,6 +105,7 @@ const lightColors: MobilePalette = {
   statusGreen: '#167747',
   statusAmber: '#855706',
   statusRed: '#be2e46',
+  onStatusRed: '#ffffff',
   mergeGreen: '#16a34a',
   onMergeGreen: '#ffffff',
   statusPurple: '#8250df',
@@ -196,20 +200,58 @@ export const peerColors: Record<PeerColorToken, string> = { ...darkPeerColors }
 export const onBrightColors: MobileOnBrightPalette = { ...darkOnBrightColors }
 
 let currentScheme: MobileColorScheme = 'dark'
+let currentPaletteKey = `dark:${GRAPHITE_APP_THEME}`
 const schemeListeners = new Set<() => void>()
 
 export function getMobileColorScheme(): MobileColorScheme {
   return currentScheme
 }
 
-export function applyMobileColorScheme(scheme: MobileColorScheme): void {
-  if (scheme === currentScheme) {
+export function getMobilePaletteKey(): string {
+  return currentPaletteKey
+}
+
+export function applyMobileColorScheme(
+  scheme: MobileColorScheme,
+  id: string = GRAPHITE_APP_THEME
+): void {
+  const palette = builtInAppThemePalette(id, scheme)
+  const key = `${scheme}:${palette ? id : GRAPHITE_APP_THEME}`
+  if (key === currentPaletteKey) {
     return
   }
   currentScheme = scheme
+  currentPaletteKey = key
   Object.assign(colors, palettes[scheme])
   Object.assign(peerColors, peerPalettes[scheme])
   Object.assign(onBrightColors, onBrightPalettes[scheme])
+  if (palette) {
+    Object.assign(colors, {
+      bgBase: palette.background,
+      bgPanel: palette.card,
+      bgRaised: palette.raised,
+      borderSubtle: palette.border,
+      composerSurface: palette.card,
+      composerBorder: palette.input,
+      composerControl: palette.raised,
+      chatUserSurface: palette.hover,
+      chatUserBorder: palette.border,
+      chatForegroundStrong: palette.foreground,
+      textPrimary: palette.foreground,
+      textSecondary: palette.foreground,
+      textMuted: palette.mutedForeground,
+      surfaceBright: palette.foreground,
+      accent: palette.link,
+      onAccent: palette.background,
+      skillToken: palette.link,
+      skillTokenSurface: palette.raised
+    } satisfies Partial<MobilePalette>)
+    Object.assign(onBrightColors, {
+      secondary: palette.background,
+      link: palette.background,
+      codeBackground: palette.foreground
+    } satisfies MobileOnBrightPalette)
+  }
   for (const listener of schemeListeners) {
     listener()
   }

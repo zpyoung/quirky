@@ -1,12 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSyncExternalStore } from 'react'
 import { AppState, Appearance } from 'react-native'
-import { applyMobileColorScheme } from './mobile-theme'
+import { GRAPHITE_APP_THEME } from '../../../src/shared/app-theme-settings'
+import { applyMobileColorScheme, type MobileColorScheme } from './mobile-theme'
 
 // Same choices as desktop's theme setting; System follows the phone.
 export type MobileAppearancePreference = 'system' | 'light' | 'dark'
 
 const APPEARANCE_KEY = 'quirky:appearance'
+const APP_THEME_KEYS = { dark: 'quirky:app-theme:dark', light: 'quirky:app-theme:light' }
+const appThemes: Record<MobileColorScheme, string> = {
+  dark: GRAPHITE_APP_THEME,
+  light: GRAPHITE_APP_THEME
+}
+const chosenThemes = new Set<MobileColorScheme>()
 
 let preference: MobileAppearancePreference = 'system'
 // A choice made while the saved one is still loading wins over the stale read.
@@ -24,7 +31,8 @@ function applyAppearance(): void {
   if (AppState.currentState === 'background') {
     return
   }
-  applyMobileColorScheme(Appearance.getColorScheme() === 'light' ? 'light' : 'dark')
+  const scheme = Appearance.getColorScheme() === 'light' ? 'light' : 'dark'
+  applyMobileColorScheme(scheme, appThemes[scheme])
 }
 
 function adoptPreference(next: MobileAppearancePreference): void {
@@ -48,13 +56,27 @@ export function startMobileAppearance(): Promise<void> {
       applyAppearance()
     }
   })
-  started = AsyncStorage.getItem(APPEARANCE_KEY)
+  const loadAppearance = AsyncStorage.getItem(APPEARANCE_KEY)
     .then((stored) => {
       if (!chosenThisLaunch && isAppearancePreference(stored) && stored !== preference) {
         adoptPreference(stored)
       }
     })
     .catch(() => undefined)
+  const loadTheme = (scheme: MobileColorScheme): Promise<void> =>
+    AsyncStorage.getItem(APP_THEME_KEYS[scheme])
+      .then((stored) => {
+        if (stored && !chosenThemes.has(scheme)) {
+          appThemes[scheme] = stored
+        }
+      })
+      .catch(() => undefined)
+  started = Promise.all([loadAppearance, loadTheme('dark'), loadTheme('light')]).then(() => {
+    applyAppearance()
+    for (const listener of preferenceListeners) {
+      listener()
+    }
+  })
   return started
 }
 
@@ -73,4 +95,18 @@ function subscribePreference(listener: () => void): () => void {
 
 export function useMobileAppearancePreference(): MobileAppearancePreference {
   return useSyncExternalStore(subscribePreference, () => preference)
+}
+
+export function useMobileAppTheme(scheme: MobileColorScheme): string {
+  return useSyncExternalStore(subscribePreference, () => appThemes[scheme])
+}
+
+export function setMobileAppTheme(scheme: MobileColorScheme, id: string): Promise<void> {
+  chosenThemes.add(scheme)
+  appThemes[scheme] = id
+  applyAppearance()
+  for (const listener of preferenceListeners) {
+    listener()
+  }
+  return AsyncStorage.setItem(APP_THEME_KEYS[scheme], id)
 }

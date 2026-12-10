@@ -113,10 +113,7 @@ export function createMainWindow(
     acceptFirstMouse: true,
     // Why: auto-hide the Windows/Linux menu bar to save a row (Alt reveals it); macOS uses the system menu bar anyway.
     autoHideMenuBar: true,
-    backgroundColor: resolveWindowBackground(
-      settings?.theme ?? 'system',
-      nativeTheme.shouldUseDarkColors
-    ),
+    backgroundColor: resolveWindowBackground(settings, nativeTheme.shouldUseDarkColors),
     // Why: macOS 'hiddenInset' keeps native traffic lights in our custom titlebar; Windows 'hidden' removes the OS title bar so it doesn't double up.
     titleBarStyle:
       process.platform === 'darwin'

@@ -36,7 +36,7 @@ The palette is graphite plus one teal accent. Two canvases carry it: the **surfa
 | Selected / muted | `#22242b` | `#e7e9ef` |
 | Border           | `#24262c` | `#e3e5ea` |
 | Text             | `#eceef2` | `#1b1d22` |
-| Muted text       | `#7c828d` | `#646b76` |
+| Muted text       | `#8a909b` | `#5f6671` |
 | Accent (teal)    | `#5fd0d6` | `#14808a` |
 | Agent working    | `#6fb3ff` | `#2f74c0` |
 | Agent needs you  | `#e5b454` | `#a56e08` |

@@ -160,24 +160,6 @@ describe('Sidebar', () => {
     expect(prompt.parentElement?.classList.contains('shrink-0')).toBe(true)
   })
 
-  it('applies left sidebar appearance variables to the workspace sidebar surface', () => {
-    setSidebarState({
-      ...getDefaultSettings(tmpdir()),
-      leftSidebarAppearanceMode: 'match-terminal',
-      terminalColorOverrides: {
-        background: '#101820',
-        foreground: '#f0f4f8'
-      }
-    })
-
-    const markup = renderSidebar()
-
-    expect(markup).toContain('--worktree-sidebar:#101820')
-    expect(markup).toContain('--worktree-sidebar-foreground:#f0f4f8')
-    expect(markup).toContain('data-testid="workspace-kanban-drawer"')
-    expect(markup.match(/--worktree-sidebar:#101820/g)).toHaveLength(2)
-  })
-
   it('passes status bar visibility into the workspace board drawer', () => {
     setSidebarState(getDefaultSettings(tmpdir()), false)
 

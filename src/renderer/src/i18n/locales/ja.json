@@ -268,7 +268,25 @@
         "noSpaceHint": "スペースが含まれていません。ダブルクリックでスペースをまたいで選択されます。"
       }
     },
+    "appThemeBackground": {
+      "label": "背景画像",
+      "description": "ターミナルとチャットの背景画像を選択します。背景の不透明度を下げると表示されます。",
+      "choose": "画像を選択…",
+      "replace": "画像を変更…",
+      "remove": "画像を削除",
+      "invalidImage": "静止画像の PNG、JPEG、WebP を選択してください（640 × 360 以上、2 MB 以下）。",
+      "error": "背景画像を変更できませんでした。"
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "ライトテーマ",
+        "dark": "ダークテーマ",
+        "search": "テーマを検索…",
+        "description": "このモードの配色を選びます。「ターミナルに合わせる」はウィンドウ全体にターミナルの配色を適用します。",
+        "unavailable": "利用できないテーマ（Graphite を使用）",
+        "sidebarTintDescription": "アプリのテーマを使うか、左サイドバーに色を付けます。"
+      },
       "language": {
         "title": "言語",
         "description": "Quirky インターフェースで使用される言語を選択します。",
@@ -7067,7 +7085,6 @@
           "0f28e7b30c": "アプリウィンドウで Quirky がどのように見えるかを選択します。",
           "leftSidebarAppearance": {
             "title": "左サイドバーの外観",
-            "rowDescription": "左サイドバーをターミナルに合わせるか、既定のままにするか、色合いを加えます。",
             "default": "デフォルト",
             "matchTerminal": "ターミナルに合わせる",
             "tinted": "色合い",
@@ -9522,9 +9539,7 @@
             },
             "leftSidebarAppearance": {
               "title": "左サイドバーの外観",
-              "description": "左サイドバーをターミナルに合わせるか、既定のままにするか、色合いを加えます。",
               "project": "プロジェクト",
-              "terminal": "ターミナル",
               "background": "背景",
               "tint": "色合い"
             },

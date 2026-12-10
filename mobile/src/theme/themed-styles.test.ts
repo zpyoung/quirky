@@ -20,3 +20,11 @@ it('serves each scheme its own stylesheet, including ones built before the switc
   applyMobileColorScheme('dark')
   expect(merged.row.backgroundColor).toBe(paletteForScheme('dark').bgBase)
 })
+
+it('refreshes styles for another palette in the same scheme and falls back for older clients', () => {
+  const styles = themedStyles(() => ({ row: { backgroundColor: colors.bgBase } }))
+  applyMobileColorScheme('dark', 'github-dark-dimmed')
+  expect(styles.row.backgroundColor).toBe('#22272e')
+  applyMobileColorScheme('dark', 'unknown-future-theme')
+  expect(styles.row.backgroundColor).toBe(paletteForScheme('dark').bgBase)
+})

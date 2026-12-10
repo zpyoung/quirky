@@ -268,7 +268,25 @@
         "noSpaceHint": "공백이 포함되지 않았습니다. 더블 클릭하면 공백을 넘어 선택됩니다."
       }
     },
+    "appThemeBackground": {
+      "label": "배경 이미지",
+      "description": "터미널과 채팅의 배경 이미지를 선택하세요. 배경 불투명도를 낮추면 이미지가 표시됩니다.",
+      "choose": "이미지 선택…",
+      "replace": "이미지 변경…",
+      "remove": "이미지 제거",
+      "invalidImage": "정적 PNG, JPEG 또는 WebP 이미지를 선택하세요(640 × 360 이상, 2 MB 이하).",
+      "error": "배경 이미지를 변경하지 못했습니다."
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "라이트 테마",
+        "dark": "다크 테마",
+        "search": "테마 검색…",
+        "description": "이 모드의 앱 색상을 선택하세요. 터미널과 일치시키면 창 전체에 터미널 색상이 적용됩니다.",
+        "unavailable": "사용할 수 없는 테마(Graphite 사용)",
+        "sidebarTintDescription": "앱 테마를 사용하거나 왼쪽 사이드바에 색조를 추가합니다."
+      },
       "language": {
         "title": "언어",
         "description": "Quirky 인터페이스에서 사용되는 언어를 선택합니다.",
@@ -7070,7 +7088,6 @@
           "0f28e7b30c": "Quirky가 앱 창에 표시되는 방식을 선택합니다.",
           "leftSidebarAppearance": {
             "title": "왼쪽 사이드바 모양",
-            "rowDescription": "왼쪽 사이드바를 terminal에 맞추거나 기본값을 유지하거나 은은한 색조를 적용합니다.",
             "default": "기본값",
             "matchTerminal": "Terminal에 맞춤",
             "tinted": "색조 적용",
@@ -9485,9 +9502,7 @@
             },
             "leftSidebarAppearance": {
               "title": "왼쪽 사이드바 모양",
-              "description": "왼쪽 사이드바를 terminal에 맞추거나 기본값을 유지하거나 은은한 색조를 적용합니다.",
               "project": "프로젝트",
-              "terminal": "터미널",
               "background": "배경",
               "tint": "색조"
             },
