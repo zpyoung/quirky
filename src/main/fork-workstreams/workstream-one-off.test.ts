@@ -4,10 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { Decision } from '../../shared/fork-workstreams/workstream-decision-types'
-import {
-  registerWorkstreamLifecyclePipelineHooks,
-  type OneOffCreateInput
-} from './workstream-lifecycle'
+import { registerWorkstreamLifecyclePipelineHooks } from './workstream-lifecycle'
+import type { OneOffCreateInput } from './workstream-one-off-create'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
 import { WorkstreamStore } from './workstream-store'
 
@@ -125,7 +123,7 @@ describe('one-off runs on the workstream service', () => {
   })
 
   it('attaches the member before the pipeline opens, turns the liaison off and names the run', async () => {
-    const run = await service.createOneOff(oneOffInput({ startStageId: 'review' }))
+    const run = await service.oneOff.create(oneOffInput({ startStageId: 'review' }))
 
     expect(run.name).toBe('fix-login-redirect · Bug')
     expect(run.settings.liaisonEnabled).toBe(false)
@@ -145,10 +143,10 @@ describe('one-off runs on the workstream service', () => {
   })
 
   it('refuses a second run on a worktree that already has an active one', async () => {
-    const first = await service.createOneOff(oneOffInput())
+    const first = await service.oneOff.create(oneOffInput())
 
     await expect(
-      service.createOneOff(oneOffInput({ pipelineId: 'feature' }))
+      service.oneOff.create(oneOffInput({ pipelineId: 'feature' }))
     ).rejects.toMatchObject({
       reason: 'one_off_run_active',
       data: { workstreamId: first.id }
@@ -164,7 +162,7 @@ describe('one-off runs on the workstream service', () => {
       branch: 'b'
     })
 
-    await expect(service.createOneOff(oneOffInput())).rejects.toMatchObject({
+    await expect(service.oneOff.create(oneOffInput())).rejects.toMatchObject({
       reason: 'workspace_in_other_workstream',
       data: { workstreamId: ordinary.id }
     })
@@ -172,19 +170,19 @@ describe('one-off runs on the workstream service', () => {
   })
 
   it('allows a new run once the previous one has ended', async () => {
-    const first = await service.createOneOff(oneOffInput())
-    await service.archiveOneOff(first.id, 'stopped')
+    const first = await service.oneOff.create(oneOffInput())
+    await service.oneOff.archive(first.id, 'stopped')
 
-    const second = await service.createOneOff(oneOffInput())
+    const second = await service.oneOff.create(oneOffInput())
 
     expect(second.id).not.toBe(first.id)
     expect(second.members.map((member) => member.workspaceKey)).toEqual([WEB])
   })
 
   it('archives with outcome finished when the pipeline completes', async () => {
-    const run = await service.createOneOff(oneOffInput())
+    const run = await service.oneOff.create(oneOffInput())
 
-    service.archiveOneOffWhenFinished(run.id)
+    service.oneOff.archiveWhenFinished(run.id)
 
     await vi.waitFor(() => expect(service.get(run.id).workstream.archivedAt).not.toBeNull())
     expect(service.get(run.id).workstream.oneOff?.outcome).toBe('finished')
@@ -193,17 +191,17 @@ describe('one-off runs on the workstream service', () => {
   it('leaves an ordinary workstream alone when a pipeline completes on it', async () => {
     const ordinary = await service.create({ name: 'Checkout revamp', orchestratorAgent: 'claude' })
 
-    service.archiveOneOffWhenFinished(ordinary.id)
+    service.oneOff.archiveWhenFinished(ordinary.id)
     await Promise.resolve()
 
     expect(service.get(ordinary.id).workstream.archivedAt).toBeNull()
   })
 
   it('archives with outcome stopped, and archiving again changes nothing', async () => {
-    const run = await service.createOneOff(oneOffInput())
+    const run = await service.oneOff.create(oneOffInput())
 
-    const stopped = await service.archiveOneOff(run.id, 'stopped')
-    const again = await service.archiveOneOff(run.id, 'finished')
+    const stopped = await service.oneOff.archive(run.id, 'stopped')
+    const again = await service.oneOff.archive(run.id, 'finished')
 
     expect(stopped.archivedAt).not.toBeNull()
     expect(stopped.oneOff?.outcome).toBe('stopped')
@@ -214,13 +212,13 @@ describe('one-off runs on the workstream service', () => {
   it('refuses to archive an ordinary workstream as a one-off', async () => {
     const ordinary = await service.create({ name: 'Checkout revamp', orchestratorAgent: 'claude' })
 
-    await expect(service.archiveOneOff(ordinary.id, 'stopped')).rejects.toMatchObject({
+    await expect(service.oneOff.archive(ordinary.id, 'stopped')).rejects.toMatchObject({
       reason: 'not_one_off'
     })
   })
 
   it('archives with outcome worktree-removed when the worktree is deleted', async () => {
-    const run = await service.createOneOff(oneOffInput())
+    const run = await service.oneOff.create(oneOffInput())
 
     await service.noteWorktreeRemoved(WEB_WORKTREE_ID)
 
@@ -231,21 +229,21 @@ describe('one-off runs on the workstream service', () => {
   })
 
   it('keeps the attached member and never removes the worktree on archive', async () => {
-    const run = await service.createOneOff(oneOffInput())
+    const run = await service.oneOff.create(oneOffInput())
 
-    const archived = await service.archiveOneOff(run.id, 'finished')
+    const archived = await service.oneOff.archive(run.id, 'finished')
 
     expect(archived.members.map((member) => member.workspaceKey)).toEqual([WEB])
     expect(removals).toBe(0)
   })
 
   it('withdraws open decisions in the archive commit', async () => {
-    const run = await service.createOneOff(oneOffInput())
+    const run = await service.oneOff.create(oneOffInput())
     await service.mutate(run.id, (draft) => {
       draft.decisions = [openDecision()]
     })
 
-    const archived = await service.archiveOneOff(run.id, 'stopped')
+    const archived = await service.oneOff.archive(run.id, 'stopped')
 
     expect(archived.decisions?.[0]).toMatchObject({
       state: 'settled',
@@ -257,7 +255,7 @@ describe('one-off runs on the workstream service', () => {
   })
 
   it('lists one-offs with their run info in the service summaries', async () => {
-    const run = await service.createOneOff(oneOffInput())
+    const run = await service.oneOff.create(oneOffInput())
 
     const [summary] = await service.list({})
 

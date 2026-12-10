@@ -9,7 +9,9 @@ import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { parseWorkspaceKey, worktreeWorkspaceKey } from '../../shared/workspace-scope'
 import type { WorkstreamWorkerHooks } from '../runtime/orchestration/workstream-worker-hooks'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { copyFileIntoWorkspace } from './workstream-attach-file'
 import { describeDiscardedChanges } from './workstream-close'
+import { workstreamError } from './workstream-escalation-port'
 import { RemovalEvidenceCaptures } from './workstream-removal-evidence'
 import { holdsWorkspace, type WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamPorts } from './workstream-service-ports'
@@ -59,6 +61,34 @@ export class WorkstreamMembers {
     private readonly ports: WorkstreamPorts,
     private readonly onOneOffWorktreeRemoved?: (workstreamId: string) => void
   ) {}
+
+  /** Refuses a worker session that does not run in one of this workstream's members. */
+  async assertWorkerMember(id: string, workerSessionId: string): Promise<Member> {
+    const record = this.book.requireActive(id)
+    const workspace = await this.ports.sessionWorkspace(workerSessionId)
+    const member = workspace
+      ? record.members.find(
+          (entry) =>
+            entry.hostId === workspace.hostId && entry.workspaceKey === workspace.workspaceKey
+        )
+      : undefined
+    if (!member) {
+      throw workstreamError('worker_not_member', 'That worker is not in this workstream.')
+    }
+    return member
+  }
+
+  async attachFile(
+    id: string,
+    input: { workerSessionId: string; path: string }
+  ): Promise<{ destinationPath: string }> {
+    const member = await this.assertWorkerMember(id, input.workerSessionId)
+    return copyFileIntoWorkspace({
+      folderPath: this.book.require(id).home.folderPath,
+      path: input.path,
+      destination: await this.ports.attachDestination(member)
+    })
+  }
 
   attach(id: string, target: MemberTarget, actor: WorkstreamActor): Promise<Workstream> {
     return this.book.serialize(id, async () => {

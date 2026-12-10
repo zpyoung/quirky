@@ -24,7 +24,7 @@ import {
 } from '../../../../../shared/workspace-scope'
 import { getStatus } from '../../../../git/status'
 import { readAgentRows } from '../../../../fork-workstreams/workstream-agent-rows'
-import { oneOffError } from '../../../../fork-workstreams/workstream-lifecycle'
+import { oneOffError } from '../../../../fork-workstreams/workstream-one-off-create'
 import { workstreamError } from '../../../../fork-workstreams/workstream-escalation-port'
 import { readAgentSessionRecordStore } from '../../../orchestration/structured-session-lineage'
 import type { QuirkyRuntimeService } from '../../../quirky-runtime'
@@ -168,8 +168,8 @@ export const WORKSTREAM_ONE_OFF_METHODS = [
       const hostId = params.hostId ?? LOCAL_EXECUTION_HOST_ID
       const target = { hostId, workspaceKey: params.workspaceKey }
       const workspace = await resolveWorkspace(runtime, hostId, params.workspaceKey)
-      const active = service.activeOneOffFor(target)
-      const holder = service.ordinaryHolderOf(target)
+      const active = service.oneOff.activeFor(target)
+      const holder = service.oneOff.ordinaryHolderOf(target)
       const entries = await requireWorkstreamPipelines(runtime).store.list()
       return {
         workspaceLabel: workspace.label,
@@ -209,7 +209,7 @@ export const WORKSTREAM_ONE_OFF_METHODS = [
       }
       const hostId = params.hostId ?? LOCAL_EXECUTION_HOST_ID
       const target = { hostId, workspaceKey: params.workspaceKey }
-      const active = service.activeOneOffFor(target)
+      const active = service.oneOff.activeFor(target)
       if (active) {
         throw oneOffError(
           'one_off_run_active',
@@ -217,7 +217,7 @@ export const WORKSTREAM_ONE_OFF_METHODS = [
           { workstreamId: active.id }
         )
       }
-      const holder = service.ordinaryHolderOf(target)
+      const holder = service.oneOff.ordinaryHolderOf(target)
       if (holder) {
         throw workstreamError(
           'workspace_in_other_workstream',
@@ -260,7 +260,7 @@ export const WORKSTREAM_ONE_OFF_METHODS = [
         warnings.push({ kind: 'live-agent', label: session.label })
       }
 
-      const workstream = await service.createOneOff({
+      const workstream = await service.oneOff.create({
         workspaceKey: params.workspaceKey,
         hostId,
         workspaceLabel: workspace.label,
@@ -296,7 +296,7 @@ export const WORKSTREAM_ONE_OFF_METHODS = [
       }
       return {
         workstream: projectWorkstreamForWire(
-          await service.archiveOneOff(params.workstreamId, 'stopped')
+          await service.oneOff.archive(params.workstreamId, 'stopped')
         )
       }
     }
