@@ -412,7 +412,8 @@ async function enterRewindTargetSegment(
       segment,
       stale,
       itemId: params.itemId,
-      native
+      native,
+      canInheritFullAccess: !caller.paired
     })
     return settled.switchRow
       ? { kind: 'fresh', switchRow: settled.switchRow, restore: settled.restore }

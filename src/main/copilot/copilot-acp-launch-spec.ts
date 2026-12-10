@@ -13,7 +13,15 @@ import { resolveCopilotUserLaunchArgs } from './copilot-acp-user-launch-args'
 import { discardCopilotListingSession } from './copilot-listing-session-discard'
 import { COPILOT_TRANSCRIPT_IMPORT } from './copilot-transcript-import'
 
-const APPROVAL_ENV = ['COPILOT_ALLOW_ALL', 'COPILOT_ASSISTED_APPROVAL'] as const
+const AMBIENT_COPILOT_ENV = [
+  'COPILOT_ALLOW_ALL',
+  'COPILOT_ASSISTED_APPROVAL',
+  'COPILOT_GITHUB_TOKEN',
+  'GH_TOKEN',
+  'GITHUB_TOKEN',
+  'GH_ENTERPRISE_TOKEN',
+  'GITHUB_ENTERPRISE_TOKEN'
+] as const
 
 export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'copilot',
@@ -23,10 +31,10 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
     resolveCopilotUserLaunchArgs(tokens, env.HOME?.trim() || homedir()),
   env: {},
   scrubEnvironment: (env) => {
-    for (const key of APPROVAL_ENV) {
+    for (const key of AMBIENT_COPILOT_ENV) {
       delete env[key]
     }
-    return [...APPROVAL_ENV]
+    return [...AMBIENT_COPILOT_ENV]
   },
   dialect: COPILOT_ACP_DIALECT,
   loginCommand: agentSessionSignInFor('copilot')?.loginCommand ?? [],

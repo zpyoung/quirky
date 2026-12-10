@@ -136,9 +136,13 @@ export function closestPermissionModeWithin(
   mode: AgentChatPermissionMode,
   targetAgent: string,
   support: AgentChatPermissionModeSupport | null = agentChatPermissionModes(targetAgent),
-  autoSupported = true
+  autoSupported = true,
+  canInheritFullAccess = true
 ): AgentChatPermissionMode {
-  if (!support) {
+  if (
+    !support ||
+    (support.localExplicitFullAccess && !canInheritFullAccess && mode === 'full-access')
+  ) {
     return 'ask'
   }
   const ceiling = AGENT_CHAT_PERMISSION_MODES.indexOf(mode)

@@ -33,7 +33,7 @@ import type { StructuredAgentSessionSharedSkillsDeps } from './structured-agent-
 
 import type { HarnessSwitchPorts } from '../harness-switch/harness-switch-operation'
 
-export type StructuredAgentSessionCaller = { callerKey: string }
+export type StructuredAgentSessionCaller = { callerKey: string; paired?: true }
 
 /** What the host believes about a session it just made addressable again. The workspace and agent
  *  come from the record, so a caller publishes the host's view rather than a client's assertion.

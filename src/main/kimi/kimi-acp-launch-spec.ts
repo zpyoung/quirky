@@ -12,6 +12,10 @@ export const KIMI_LAUNCH_SPEC: AcpLaunchSpec = {
   command: 'kimi',
   args: () => ['acp'],
   env: { KIMI_CODE_NO_AUTO_UPDATE: '1' },
+  scrubEnvironment: (env) => {
+    delete env.KIMI_API_KEY
+    return ['KIMI_API_KEY']
+  },
   dialect: KIMI_ACP_DIALECT,
   loginCommand: agentSessionSignInFor('kimi')?.loginCommand ?? [],
   account: directoryAccountBinding('KIMI_CODE_HOME', (homePath) => join(homePath, '.kimi-code')),

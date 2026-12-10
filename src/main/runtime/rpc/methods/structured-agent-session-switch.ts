@@ -23,6 +23,7 @@ export const STRUCTURED_AGENT_SESSION_SWITCH_METHODS = [
     handler: async (params, ctx): Promise<HarnessSwitchAnswer> => {
       requireStructuredAgentAudience(ctx, params.agent)
       const host = await requireInstalledStructuredHost(ctx, params.envelope.sessionId)
+      // The authenticated caller's launch limits apply to the mode inherited inside the host lane.
       return host.switchHarness(structuredCallerFor(ctx), params, {
         resolveAccountHome: (agent) => ctx.runtime.resolveStructuredAgentAccountHome(agent),
         accountHomeResolves: (accountHome) => switchAccountHomeResolves(accountHome)

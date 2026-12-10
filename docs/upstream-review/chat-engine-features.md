@@ -58,6 +58,8 @@ Quirky is macOS only, so later upstream diffs to `checkpoints/` touch code that 
 
 Kimi Code and Copilot use the existing Chat engine picker and kept-process relay on desktop. The phone can pick either engine on a host that advertises it, but cannot select Full access. An older phone gets an update row for existing chats.
 
+Switching or rewinding into either engine from a paired device lowers inherited Full access to Ask. The engines use their selected account directories rather than credentials inherited from the launch environment.
+
 ## Restart survival
 
 | Feature                      | Origin | Source                                                                                                                                                                                                                          | Notes                                                                                                                                                                                                       |

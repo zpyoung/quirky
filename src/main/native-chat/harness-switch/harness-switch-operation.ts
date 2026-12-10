@@ -134,7 +134,7 @@ export async function switchStructuredAgentSessionHarness(
       return admission
     }
     try {
-      const step = await commitSwitch(host, ports, params)
+      const step = await commitSwitch(host, ports, params, !caller.paired)
       if (step.kind === 'done') {
         await recordHarnessSwitchResult(host, caller, params, step.result)
       }
@@ -204,7 +204,8 @@ export async function switchHarnessForQueuedMessage(
     ) {
       return { status: 'changed' }
     }
-    const committed = await commitSwitch(host, ports, options, planned)
+    // A queued send is not a new local permission choice when it eventually switches engines.
+    const committed = await commitSwitch(host, ports, options, false, planned)
     if (committed.kind === 'starting') {
       throw new Error('a queued harness switch must start through delivery')
     }
@@ -223,6 +224,7 @@ async function commitSwitch(
   host: HarnessSwitchHost,
   ports: HarnessSwitchPorts,
   params: SwitchTarget,
+  canInheritFullAccess: boolean,
   queuedTarget?: PlannedTarget | { refusal: RefusedResult }
 ): Promise<Committed> {
   const { sessionId } = params.envelope
@@ -284,7 +286,16 @@ async function commitSwitch(
   if (refusal) {
     return done(refusal)
   }
-  return swapSegments(host, ports, params, session, prompts, planDraft, queuedTarget)
+  return swapSegments(
+    host,
+    ports,
+    params,
+    session,
+    prompts,
+    planDraft,
+    canInheritFullAccess,
+    queuedTarget
+  )
 }
 
 /** Settles what was queued and stops the agent with proof of its exit, leaving the lease released.
@@ -327,6 +338,7 @@ async function swapSegments(
   session: StructuredAgentSessionHostSession,
   prompts: ReturnType<typeof pendingHandoffPrompts>,
   planDraft: string | null,
+  canInheritFullAccess: boolean,
   queuedTarget?: PlannedTarget
 ): Promise<Committed> {
   const { sessionId } = params.envelope
@@ -349,7 +361,8 @@ async function swapSegments(
           currentMode,
           params.agent,
           undefined,
-          chatModelSupportsAutoMode(planned.models ?? [], planned.options?.model)
+          chatModelSupportsAutoMode(planned.models ?? [], planned.options?.model),
+          canInheritFullAccess
         )
       : 'ask'
   const identity = switchItemIdentity(nextSwitchOrdinal(session.journal))

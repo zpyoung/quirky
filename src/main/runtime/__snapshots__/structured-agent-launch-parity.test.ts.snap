@@ -1656,6 +1656,11 @@ exports[`native-chat launch parity > copilot floating resumed configured 1`] = `
     "envToDelete": [
       "COPILOT_ALLOW_ALL",
       "COPILOT_ASSISTED_APPROVAL",
+      "COPILOT_GITHUB_TOKEN",
+      "GH_ENTERPRISE_TOKEN",
+      "GH_TOKEN",
+      "GITHUB_ENTERPRISE_TOKEN",
+      "GITHUB_TOKEN",
       "QUIRKY_AGENT_HOOK_ENDPOINT",
       "QUIRKY_AGENT_HOOK_ENV",
       "QUIRKY_AGENT_HOOK_PORT",
@@ -1726,6 +1731,11 @@ exports[`native-chat launch parity > copilot worktree fresh 1`] = `
     "envToDelete": [
       "COPILOT_ALLOW_ALL",
       "COPILOT_ASSISTED_APPROVAL",
+      "COPILOT_GITHUB_TOKEN",
+      "GH_ENTERPRISE_TOKEN",
+      "GH_TOKEN",
+      "GITHUB_ENTERPRISE_TOKEN",
+      "GITHUB_TOKEN",
       "QUIRKY_AGENT_HOOK_ENDPOINT",
       "QUIRKY_AGENT_HOOK_ENV",
       "QUIRKY_AGENT_HOOK_PORT",
@@ -2291,6 +2301,7 @@ exports[`native-chat launch parity > kimi floating resumed configured 1`] = `
       "SHELL_ONLY": "shell",
     },
     "envToDelete": [
+      "KIMI_API_KEY",
       "QUIRKY_AGENT_HOOK_ENDPOINT",
       "QUIRKY_AGENT_HOOK_ENV",
       "QUIRKY_AGENT_HOOK_PORT",
@@ -2360,6 +2371,7 @@ exports[`native-chat launch parity > kimi worktree fresh 1`] = `
       "SHELL_UNLISTED": "shell",
     },
     "envToDelete": [
+      "KIMI_API_KEY",
       "QUIRKY_AGENT_HOOK_ENDPOINT",
       "QUIRKY_AGENT_HOOK_ENV",
       "QUIRKY_AGENT_HOOK_PORT",

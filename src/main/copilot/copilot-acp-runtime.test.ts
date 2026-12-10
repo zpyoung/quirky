@@ -24,26 +24,43 @@ const account = () => ({ variable: 'COPILOT_HOME', path: join(root, 'copilot-acc
 const config = () => ({
   homePath: root,
   dataDirectory: root,
-  inheritedEnv: { COPILOT_ALLOW_ALL: '1' },
+  inheritedEnv: { COPILOT_ALLOW_ALL: '1', GITHUB_TOKEN: 'inherited' },
   resolveEnvironment: async () => ({
     HOME: root,
     GH_HOST: 'enterprise.example',
-    COPILOT_ALLOW_ALL: '1'
+    COPILOT_ALLOW_ALL: '1',
+    GH_TOKEN: 'login-shell',
+    GH_ENTERPRISE_TOKEN: 'enterprise-login-shell'
   }),
-  resolveLaunchEnv: () => ({ COPILOT_ASSISTED_APPROVAL: '1', COPILOT_HOME: '/ignored' }),
+  resolveLaunchEnv: () => ({
+    COPILOT_ASSISTED_APPROVAL: '1',
+    COPILOT_HOME: '/ignored',
+    COPILOT_GITHUB_TOKEN: 'workspace',
+    GITHUB_ENTERPRISE_TOKEN: 'enterprise-workspace'
+  }),
   resolveCommand: () => '/tools/copilot'
 })
 
-it('uses the pinned account and keeps enterprise env but removes inherited and configured approval grants', async () => {
+it('uses the pinned account and keeps the enterprise host without ambient tokens or approval grants', async () => {
   const { env, envToDelete } = await resolveAcpLaunchInvocation(
     COPILOT_LAUNCH_SPEC,
     account(),
     config()
   )
   expect(env).toMatchObject({ COPILOT_HOME: account().path, GH_HOST: 'enterprise.example' })
-  expect(env).not.toHaveProperty('COPILOT_ALLOW_ALL')
-  expect(env).not.toHaveProperty('COPILOT_ASSISTED_APPROVAL')
-  expect(envToDelete).toEqual(['COPILOT_ALLOW_ALL', 'COPILOT_ASSISTED_APPROVAL'])
+  const removed = [
+    'COPILOT_ALLOW_ALL',
+    'COPILOT_ASSISTED_APPROVAL',
+    'COPILOT_GITHUB_TOKEN',
+    'GH_TOKEN',
+    'GITHUB_TOKEN',
+    'GH_ENTERPRISE_TOKEN',
+    'GITHUB_ENTERPRISE_TOKEN'
+  ]
+  expect(envToDelete).toEqual(removed)
+  for (const key of removed) {
+    expect(env).not.toHaveProperty(key)
+  }
   expect(
     resolveCopilotUserLaunchArgs(
       [

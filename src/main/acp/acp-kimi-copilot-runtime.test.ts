@@ -15,6 +15,7 @@ import {
   waitFor,
   type AcpAdapterRig
 } from './acp-structured-adapter.test-support'
+import { resolveAcpLaunchInvocation } from './acp-structured-launch-resolution'
 import type { SessionConfigOption } from './generated/acp-protocol.generated'
 
 const agentMode = 'https://agentclientprotocol.com/protocol/session-modes#agent'
@@ -25,6 +26,23 @@ const rigs: AcpAdapterRig[] = []
 afterEach(async () => {
   await Promise.all(rigs.splice(0).map((rig) => rig.adapter.closeSession(SESSION)))
   await closeProviderTimelineRigs()
+})
+
+it('uses the pinned Kimi account instead of ambient API keys', async () => {
+  const account = { variable: 'KIMI_CODE_HOME', path: '/accounts/selected' }
+  const launch = await resolveAcpLaunchInvocation(KIMI_LAUNCH_SPEC, account, {
+    dataDirectory: '/host-data',
+    inheritedEnv: { KIMI_API_KEY: 'inherited' },
+    resolveEnvironment: async () => ({
+      KIMI_API_KEY: 'login-shell',
+      PATH: '/tools'
+    }),
+    resolveLaunchEnv: () => ({ KIMI_API_KEY: 'workspace', KIMI_CODE_HOME: '/ignored' }),
+    resolveCommand: () => '/tools/kimi'
+  })
+  expect(launch.env).toMatchObject({ KIMI_CODE_HOME: account.path, PATH: '/tools' })
+  expect(launch.env).not.toHaveProperty('KIMI_API_KEY')
+  expect(launch.envToDelete).toContain('KIMI_API_KEY')
 })
 
 const selector = (
