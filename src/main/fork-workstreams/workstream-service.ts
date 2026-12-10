@@ -6,6 +6,7 @@ import type {
   ActivityEntry,
   ClosePreview,
   Member,
+  OneOffOutcome,
   Todo,
   Workstream,
   WorkstreamActor,
@@ -24,7 +25,12 @@ import { copyFileIntoWorkspace } from './workstream-attach-file'
 import { buildClosePreview } from './workstream-close'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
 import { readWorkstreamDoc, appendWorkstreamLog } from './workstream-folder'
-import { WorkstreamLifecycle } from './workstream-lifecycle'
+import {
+  WorkstreamLifecycle,
+  findActiveOneOff,
+  oneOffError,
+  type OneOffCreateInput
+} from './workstream-lifecycle'
 import { WorkstreamLiaisonSignals, notifyLiaisonState } from './workstream-liaison-lifecycle'
 import { markLiaisonSummarySeen, setLiaisonSummary } from './workstream-liaison-summary'
 import { deliverLiaisonDirective, recordOrchestratorReport } from './workstream-liaison-reports'
@@ -52,6 +58,8 @@ export type LiaisonPatch = Partial<
 
 type MemberTarget = { hostId: string; workspaceKey: WorkspaceKey }
 
+type WorkstreamHolder = { id: string; name: string }
+
 /**
  * Domain rules for workstreams on the owning host: the record, its folder, members, branches,
  * todos, activity, close and reopen. Every mutation is serialized per workstream, persisted
@@ -67,8 +75,12 @@ export class WorkstreamService {
 
   constructor(private readonly options: WorkstreamServiceOptions) {
     this.book = new WorkstreamRecordBook(options.store, options)
-    this.members = new WorkstreamMembers(this.book, options.ports)
-    this.lifecycle = new WorkstreamLifecycle(this.book, options.ports)
+    this.members = new WorkstreamMembers(this.book, options.ports, (id) =>
+      this.scheduleOneOffArchive(id, 'worktree-removed')
+    )
+    this.lifecycle = new WorkstreamLifecycle(this.book, options.ports, (id, target, actor) =>
+      this.members.attach(id, target, actor)
+    )
     this.userTodoChange = options.onUserTodoChange
     this.milestoneListener = options.onMilestone
     this.signals = new WorkstreamLiaisonSignals(this.book, options.onSignal)
@@ -175,6 +187,41 @@ export class WorkstreamService {
   async closePreview(id: string): Promise<ClosePreview> {
     const record = this.book.requireOwned(id)
     return await buildClosePreview(record.members, this.options.ports.readMemberEvidence)
+  }
+
+  createOneOff(input: OneOffCreateInput): Promise<Workstream> {
+    return this.lifecycle.createOneOff(input)
+  }
+
+  /**
+   * Ends a one-off run with its outcome. Idempotent: an archived run comes back as it is. The
+   * worktree, its branch and its files are never touched.
+   */
+  async archiveOneOff(id: string, outcome: OneOffOutcome): Promise<Workstream> {
+    if (!this.book.requireOwned(id).oneOff) {
+      throw oneOffError('not_one_off', 'This workstream is not a one-off pipeline run.')
+    }
+    return this.lifecycle.closeCommit(id, [], { oneOffOutcome: outcome })
+  }
+
+  /** The active one-off run on a workspace, or null. */
+  activeOneOffFor(target: { hostId: string; workspaceKey: string }): Workstream | null {
+    const found = findActiveOneOff(this.book.all(), target)
+    return found ? structuredClone(found) : null
+  }
+
+  /** The active ordinary workstream that holds a workspace, or null. */
+  ordinaryHolderOf(target: { hostId: string; workspaceKey: string }): WorkstreamHolder | null {
+    const holder = this.book.findOtherHolder(target, '')
+    return holder && !holder.oneOff ? { id: holder.id, name: holder.name } : null
+  }
+
+  /** Every one-off run record on this host, active and archived, as full records. */
+  oneOffRuns(): Workstream[] {
+    return this.book
+      .all()
+      .filter((record) => record.oneOff != null)
+      .map((record) => structuredClone(record))
   }
 
   closeCommit(id: string, input: { removeWorkspaceKeys: readonly string[] }): Promise<Workstream> {
@@ -556,6 +603,19 @@ export class WorkstreamService {
     return docs.some((text) => text.toLowerCase().includes(query))
   }
 
+  private scheduleOneOffArchive(id: string, outcome: OneOffOutcome): void {
+    this.archiveOneOff(id, outcome).catch((error: unknown) => {
+      console.warn('[workstreams] could not archive one-off run', id, error)
+    })
+  }
+
+  /** Schedules the archive of a finished one-off run; ordinary workstreams are left alone. */
+  archiveOneOffWhenFinished(id: string): void {
+    if (this.book.all().some((record) => record.id === id && record.oneOff)) {
+      this.scheduleOneOffArchive(id, 'finished')
+    }
+  }
+
   private summarize(record: Workstream): WorkstreamSummary {
     return {
       id: record.id,
@@ -568,7 +628,8 @@ export class WorkstreamService {
       orchestrator: {
         agentSessionId: record.orchestrator.agentSessionId,
         state: record.orchestrator.state
-      }
+      },
+      ...(record.oneOff ? { oneOff: record.oneOff } : {})
     }
   }
 
