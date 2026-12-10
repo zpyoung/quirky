@@ -143,7 +143,7 @@ CheckpointRecord = { id: string; base: string; head: string; covers: string[]; h
 TaskGraphRunState = { tasks: TaskSpec[]; revision: number; amendments: { at: string; by: string; summary: string }[];
   records: Record<string, TaskRunRecord>; greenByMember: Record<string, string>;
   integrationHeadByMember: Record<string, string>; gates: GateRecord[]; checkpoints: CheckpointRecord[];
-  approval: 'not-required' | 'pending' | 'approved' }
+  approval: 'not-required' | 'pending' | 'approved'; mainTreePaused: boolean }
 
 Finding = { id: string; lensId: string; title: string; detail: string; severity: Severity;
   confidence: 'HIGH' | 'MEDIUM' | 'LOW'; category: string; location: string | null; evidence: string[] }
@@ -167,12 +167,12 @@ ReviewRunState = { entryGate: GateRecord | null; rounds: LensRoundRecord[]; gate
 CONFIG: union additions (types file + `hostUnionArms` + every exhaustive switch)
 
 ```
-StageDecisionKind  += 'graph-approval' | 'stage-stalled' | 'main-tree-contaminated'
+StageDecisionKind  += 'graph-approval' | 'stage-stalled'
                       // review cap reuses 'round-cap'; floor rule extended (Contracts › Decisions)
 PipelineSignalKind += 'stage-graph-accepted' | 'stage-graph-rejected' | 'stage-task-returned' | 'stage-task-stopped'
                       | 'stage-task-superseded' | 'stage-merge-gate' | 'stage-checkpoint-opened' | 'stage-checkpoint-closed'
                       | 'stage-lens-reported' | 'stage-lens-blocked' | 'stage-round-ready-for-rulings'
-                      | 'stage-finding-recurring' | 'stage-fix-packet-merged' | 'stage-slot-wait'
+                      | 'stage-finding-recurring' | 'stage-fix-packet-merged' | 'stage-slot-wait' | 'stage-main-tree-paused'
 PipelineActivityKind += 'stage-task-merged' | 'stage-task-stopped' | 'stage-checkpoint-closed' | 'stage-review-round-closed'
 ```
 
@@ -302,7 +302,7 @@ CONTRACT: scheduler
 runPass(ctx, wsId, stageId): Promise<void>     // serialised per (wsId, stageId) with an in-flight set, like ctx.inFlightAdvances
 ```
 
-Triggered by: session end/idle of a scoped-worker session (existing monitor events), a gate completion, a lens report, a ruling submission, a fix-packet return, a decision settlement on the stage. One pass, in order: (1) `evaluateReturn` for returned records, with one automatic retry on acceptance failure or BLOCKED/FAILED (fresh session, same worktree, failure in brief, new `headAtDispatch`); a second failure → `stopped`, signal `stage-task-stopped`; head-moved / scope-violation / tree-mismatch → `stopped` immediately and wake the orchestrator; (2) if each member's integration head equals its green commit, merge mergeable accepted records one at a time (mergeable = every dependency covered by a closed or skipped checkpoint and every rework ruling is merge-as-is); `main-tree-dirty`/`main-tree-moved` pauses dispatch and merges for the stage and files `main-tree-contaminated`; (3) one merge gate per member over the pass's merges, `selectGate` + `runGateCommands` with `mergeGateCi` when set; green advances `greenByMember`; red holds it and wakes the orchestrator; (4) open a checkpoint when the window holds a subject and fewer than `maxOpen` are open; (5) dispatch ready tasks by longest downstream path then plan order up to `width`, recording `waitingForSlotSince` for ready tasks left over; (6) if nothing is running, nothing is ready, no checkpoint is open, and tasks remain → `stage-stalled` decision. When every non-dropped task is merged and no checkpoint is open, run the final gate (build + that pass's acceptance + `fullSuite` + targeted selection over `stageStart..HEAD`); green → the stage passes through `finishStageGatePassed` and its handoff outputs include `taskContracts` (the submitted `TaskSpec[]` as JSON).
+Triggered by: session end/idle of a scoped-worker session (existing monitor events), a gate completion, a lens report, a ruling submission, a fix-packet return, a decision settlement on the stage. One pass, in order: (1) `evaluateReturn` for returned records, with one automatic retry on acceptance failure or BLOCKED/FAILED (fresh session, same worktree, failure in brief, new `headAtDispatch`); a second failure → `stopped`, signal `stage-task-stopped`; head-moved / scope-violation / tree-mismatch → `stopped` immediately and wake the orchestrator; (2) if each member's integration head equals its green commit, merge mergeable accepted records one at a time (mergeable = every dependency covered by a closed or skipped checkpoint and every rework ruling is merge-as-is); `main-tree-dirty`/`main-tree-moved` pauses dispatch and merges for the stage (`mainTreePaused: true` on `TaskGraphRunState`) and wakes the orchestrator with signal `stage-main-tree-paused`; the pause lifts on the next pass that finds the main tree clean and at its integration head, and if nothing else can run meanwhile the stall rule files `stage-stalled`; (3) one merge gate per member over the pass's merges, `selectGate` + `runGateCommands` with `mergeGateCi` when set; green advances `greenByMember`; red holds it and wakes the orchestrator; (4) open a checkpoint when the window holds a subject and fewer than `maxOpen` are open; (5) dispatch ready tasks by longest downstream path then plan order up to `width`, recording `waitingForSlotSince` for ready tasks left over; (6) if nothing is running, nothing is ready, no checkpoint is open, and tasks remain → `stage-stalled` decision. When every non-dropped task is merged and no checkpoint is open, run the final gate (build + that pass's acceptance + `fullSuite` + targeted selection over `stageStart..HEAD`); green → the stage passes through `finishStageGatePassed` and its handoff outputs include `taskContracts` (the submitted `TaskSpec[]` as JSON).
 
 - `requestAdvance` on a task-graph stage returns `{ outcome: 'gate-failed' }` with reason `task_graph_incomplete` until that condition holds.
 
@@ -361,14 +361,13 @@ evaluateReviewRound(ctx, wsId, stageId): Promise<void>   // after rulings and fi
 
 Back-links: [Violations and the floor](logic.md#violations-and-the-floor), [A Review stage's exit](logic.md#a-review-stages-exit)
 
-| Kind                     | Options (flat)              | Outcome                                                                                                       | Floor                                                                                             |
-| ------------------------ | --------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `graph-approval`         | approve · stop              | approve → `approval: 'approved'`, run a pass                                                                  | required stage only                                                                               |
-| `stage-stalled`          | retry · drop · stop         | retry → orchestrator re-plans (signal); drop → drop the blocking task and dependents; stop → pipeline stopped | required stage only                                                                               |
-| `main-tree-contaminated` | resume · stop               | resume after the tree is clean again (re-checked)                                                             | never                                                                                             |
-| `round-cap` (review)     | more rounds · accept · stop | existing outcome mapping                                                                                      | **always** when an open accepted entry is HIGH or CRITICAL, plus the existing required-stage rule |
+| Kind                 | Options (flat)              | Outcome                                                                                                       | Floor                                                                                             |
+| -------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `graph-approval`     | approve · stop              | approve → `approval: 'approved'`, run a pass                                                                  | required stage only                                                                               |
+| `stage-stalled`      | retry · drop · stop         | retry → orchestrator re-plans (signal); drop → drop the blocking task and dependents; stop → pipeline stopped | required stage only                                                                               |
+| `round-cap` (review) | more rounds · accept · stop | existing outcome mapping                                                                                      | **always** when an open accepted entry is HIGH or CRITICAL, plus the existing required-stage rule |
 
-`stageDecisionFloor` (`S/pipeline-stage-rules.ts:330`) gains an input `openSeverity: Severity | null`; `buildStageDecisionQuestion` gains copy for the three new kinds. Findings and rulings never go into `options`; decisions carry them in `stage` meta only.
+`stageDecisionFloor` (`S/pipeline-stage-rules.ts:330`) gains an input `openSeverity: Severity | null`; `buildStageDecisionQuestion` gains copy for the two new kinds. Findings and rulings never go into `options`; decisions carry them in `stage` meta only.
 
 ### RPC and CLI
 
@@ -510,3 +509,7 @@ Back-links: [Scope & non-goals](logic.md#scope--non-goals)
 - Mobile i18n, mobile vetoes, mobile graph edits.
 - GitLab MR or GitHub PR creation; CI gates dispatch workflows only.
 - The slow-suite advisory.
+
+## Amendments
+
+- 2026-12-10: removed the `main-tree-contaminated` decision kind. The logic spec locks "wake the orchestrator" for main-tree writes ([Decisions Locked](logic.md#decisions-locked)); the stage now pauses merges, wakes the orchestrator, and relies on `stage-stalled` when nothing can run.
