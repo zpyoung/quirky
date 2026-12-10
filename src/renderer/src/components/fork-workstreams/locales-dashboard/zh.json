@@ -143,7 +143,17 @@
         "turnOnLiaison": "开启联络员",
         "turnOnFailed": "无法开启联络员",
         "chatDown": "联络员未运行。",
-        "chatStartingOrchestrator": "协调器正在启动…"
+        "chatStartingOrchestrator": "协调器正在启动…",
+        "oneOffHeader": "单次运行 · {{workspace}} · {{pipeline}} · 由{{starter}}{{time}}启动",
+        "oneOffStarterYou": "你",
+        "oneOffStarterAgent": "智能体",
+        "oneOffStopTitle": "停止此运行?",
+        "oneOffStopBodyStage": "编排器和 {{stage}} 会话将停止,其未决的决定将被撤回。{{workspace}} 中的所有更改保持原样。",
+        "oneOffStopBody": "编排器及其阶段会话将停止,任何未决的决定将被撤回。{{workspace}} 中的所有更改保持原样。",
+        "oneOffStopFailed": "无法停止运行:{{message}}",
+        "oneOffKeepRunning": "继续运行",
+        "oneOffStopping": "正在停止…",
+        "oneOffStopRun": "停止运行"
       }
     }
   }

@@ -7,7 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
+import { getWorktreeExecutionHostId } from '../../../../shared/execution-host'
 import type { Repo } from '../../../../shared/repo-types'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../../shared/workspace-scope'
+import { OneOffStageChip } from '../fork-workstreams/OneOffStageChip'
 import { resolveRepoHeaderColor } from './project-header-color'
 import { formatSparseDirectoryPreview, shouldBeginWorktreeRename } from './worktree-card-model'
 import type { WorktreeCardPresentation } from './worktree-card-presentation'
@@ -89,6 +96,12 @@ export function WorktreeCardHeader({
     reasonBadges,
     cardDetails
   } = card
+  const oneOffHostId = getWorktreeExecutionHostId(worktree, repo ?? undefined)
+  const worktreeScope = parseWorkspaceKey(worktree.id)
+  const oneOffWorkspaceKey =
+    worktreeScope?.type === 'folder'
+      ? folderWorkspaceKey(worktreeScope.folderWorkspaceId)
+      : worktreeWorkspaceKey(worktree.id)
   const {
     showPinnedRepoIcon,
     showInlineRepoBadge,
@@ -200,6 +213,8 @@ export function WorktreeCardHeader({
         ) : null}
 
         {reasonBadges}
+
+        <OneOffStageChip hostId={oneOffHostId} workspaceKey={oneOffWorkspaceKey} />
 
         {typeof worktree.firstAgentMessageRenameError === 'string' &&
         worktree.firstAgentMessageRenameError.length > 0 &&

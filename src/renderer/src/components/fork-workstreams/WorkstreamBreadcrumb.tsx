@@ -3,6 +3,7 @@ import { Workflow } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { isOneOffWorkstream } from '../../../../shared/fork-workstreams/one-off-run'
 import type { Repo } from '../../../../shared/repo-types'
 import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
@@ -97,7 +98,7 @@ export function WorkstreamBreadcrumb(): React.JSX.Element | null {
   }, [hostId, workspaceKey, workstreamsById])
 
   const target = useMemo((): BreadcrumbTarget | null => {
-    if (!workstream) {
+    if (!workstream || isOneOffWorkstream(workstream)) {
       return null
     }
     if (workstream.home.workspaceKey === workspaceKey) {

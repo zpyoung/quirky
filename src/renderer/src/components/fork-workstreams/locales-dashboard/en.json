@@ -143,7 +143,17 @@
         "turnOnLiaison": "Turn on liaison",
         "turnOnFailed": "Could not turn on the liaison",
         "chatDown": "The liaison isn’t running.",
-        "chatStartingOrchestrator": "The orchestrator is starting…"
+        "chatStartingOrchestrator": "The orchestrator is starting…",
+        "oneOffHeader": "One-off run · {{workspace}} · {{pipeline}} · started by {{starter}} {{time}}",
+        "oneOffStarterYou": "you",
+        "oneOffStarterAgent": "an agent",
+        "oneOffStopTitle": "Stop this run?",
+        "oneOffStopBodyStage": "The orchestrator and the {{stage}} session stop, and its open decision is withdrawn. Every change in {{workspace}} stays as it is.",
+        "oneOffStopBody": "The orchestrator and its stage sessions stop, and any open decision is withdrawn. Every change in {{workspace}} stays as it is.",
+        "oneOffStopFailed": "Couldn’t stop the run: {{message}}",
+        "oneOffKeepRunning": "Keep running",
+        "oneOffStopping": "Stopping…",
+        "oneOffStopRun": "Stop run"
       }
     }
   }

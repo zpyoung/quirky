@@ -143,7 +143,17 @@
         "turnOnLiaison": "リエゾンをオンにする",
         "turnOnFailed": "リエゾンをオンにできませんでした",
         "chatDown": "リエゾンは停止中です。",
-        "chatStartingOrchestrator": "オーケストレーターを起動しています…"
+        "chatStartingOrchestrator": "オーケストレーターを起動しています…",
+        "oneOffHeader": "単発実行 · {{workspace}} · {{pipeline}} · {{starter}}が{{time}}に開始",
+        "oneOffStarterYou": "あなた",
+        "oneOffStarterAgent": "エージェント",
+        "oneOffStopTitle": "この実行を停止しますか?",
+        "oneOffStopBodyStage": "オーケストレーターと{{stage}}セッションが停止し、未回答の判断は取り下げられます。{{workspace}}のすべての変更はそのまま残ります。",
+        "oneOffStopBody": "オーケストレーターとステージセッションが停止し、未回答の判断は取り下げられます。{{workspace}}のすべての変更はそのまま残ります。",
+        "oneOffStopFailed": "実行を停止できませんでした: {{message}}",
+        "oneOffKeepRunning": "実行を続ける",
+        "oneOffStopping": "停止中…",
+        "oneOffStopRun": "実行を停止"
       }
     }
   }

@@ -143,7 +143,17 @@
         "turnOnLiaison": "Activar enlace",
         "turnOnFailed": "No se pudo activar el enlace",
         "chatDown": "El enlace no está en ejecución.",
-        "chatStartingOrchestrator": "El orquestador se está iniciando…"
+        "chatStartingOrchestrator": "El orquestador se está iniciando…",
+        "oneOffHeader": "Ejecución única · {{workspace}} · {{pipeline}} · iniciada por {{starter}} {{time}}",
+        "oneOffStarterYou": "ti",
+        "oneOffStarterAgent": "un agente",
+        "oneOffStopTitle": "¿Detener esta ejecución?",
+        "oneOffStopBodyStage": "El orquestador y la sesión {{stage}} se detienen, y su decisión abierta se retira. Todos los cambios en {{workspace}} se quedan como están.",
+        "oneOffStopBody": "El orquestador y sus sesiones de etapa se detienen, y cualquier decisión abierta se retira. Todos los cambios en {{workspace}} se quedan como están.",
+        "oneOffStopFailed": "No se pudo detener la ejecución: {{message}}",
+        "oneOffKeepRunning": "Seguir ejecutando",
+        "oneOffStopping": "Deteniendo…",
+        "oneOffStopRun": "Detener ejecución"
       }
     }
   }
