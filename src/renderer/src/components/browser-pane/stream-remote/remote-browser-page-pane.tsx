@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 import { useAppStore } from '@/store'
 import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/protocol-version'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
@@ -378,6 +379,9 @@ export function RemoteBrowserPagePane({
               })
             })
           }}
+          onOpenExternal={(url) =>
+            openPageInSystemBrowser(url, { worktreeId, runtimeEnvironmentId })
+          }
           onNavigate={(method) => {
             void runRemoteNavigation(method)
             setContextMenu(null)

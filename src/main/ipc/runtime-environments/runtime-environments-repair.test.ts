@@ -87,10 +87,12 @@ describe('runtimeEnvironments:repairFromPairingCode', () => {
     const store = {
       getSettings: () => ({ activeRuntimeEnvironmentId: null }),
       updateSettings: vi.fn(),
+      getPairedPortForwards: () => ({}),
+      setPairedPortForwards: vi.fn(),
       removeWorkspaceSessionHost: vi.fn(),
       setRemoteLayoutSnapshot: vi.fn()
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The registrar only reads the fixture's settings and workspace-session methods.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The fixture supplies the store methods used by repair.
     registerRuntimeEnvironmentHandlers(store as never)
     environmentStore.addEnvironmentFromPairingCode(userDataPath, {
       name: 'desk',

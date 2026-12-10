@@ -7,6 +7,7 @@ import { addEnvironmentFromPairingCode } from '../../../shared/runtime-environme
 import { pairingCode } from './runtime-environments-ipc-test-harness'
 import { getRuntimeEnvironmentStatus } from './runtime-environment-status-probe'
 import { resetSharedControlSupport } from './runtime-environment-shared-control-support'
+import { setRuntimeDesktopSurface } from '../../runtime/runtime-desktop-surface'
 
 const { request, publish } = vi.hoisted(() => ({ request: vi.fn(), publish: vi.fn() }))
 vi.mock('../../../shared/remote-runtime-client', () => ({
@@ -30,8 +31,16 @@ beforeEach(() => {
   request.mockReset()
   publish.mockReset()
   profile = mkdtempSync(join(tmpdir(), 'quirky-status-recovery-'))
+  setRuntimeDesktopSurface({
+    showNotification: () => false,
+    findWindowById: () => null,
+    onIpc: () => {},
+    removeIpcListener: () => {},
+    sendToRenderers: publish
+  })
 })
 afterEach(() => {
+  setRuntimeDesktopSurface(null)
   resetSharedControlSupport()
   vi.useRealTimers()
   rmSync(profile, { recursive: true, force: true })

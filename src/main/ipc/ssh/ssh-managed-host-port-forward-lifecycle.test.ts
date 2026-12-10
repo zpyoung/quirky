@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
-  restore: vi.fn(async () => {}),
+  restore: vi.fn(async (_targetId: string) => {}),
   removeAllForwards: vi.fn(async () => {}),
   closeManagedTunnels: vi.fn(async () => {}),
   disconnect: vi.fn(async () => {}),
@@ -12,7 +12,10 @@ vi.mock('../../managed-server/lifecycle/quirkyd-managed-tunnel', () => ({
   closeQuirkydManagedTunnel: vi.fn(async () => {}),
   closeQuirkydManagedTunnelsForTarget: h.closeManagedTunnels
 }))
-vi.mock('./ssh-managed-port-forward-restore', () => ({ restoreManagedHostPortForwards: h.restore }))
+vi.mock('./ssh-managed-port-forward-restore', () => ({
+  restoreManagedHostPortForwards: h.restore,
+  forgetPortForwardRestoreState: vi.fn()
+}))
 vi.mock('./ssh-ipc-context', () => ({
   connectionManager: { getState: h.getState, disconnect: h.disconnect, getConnection: vi.fn() },
   currentRuntime: null,
@@ -30,7 +33,7 @@ const { publishManagedServerConnect } = await import('./ssh-host-server-connect'
 const { disconnectRegisteredSshTarget } = await import('./ssh-session-teardown')
 const { connectInFlight } = await import('./ssh-connect-attempt-registry')
 const { getSshProviderAuthority } = await import('../../ssh/ssh-provider-authority')
-const { clearSshHostServerStatus, setSshHostServerStatus } =
+const { clearSshHostServerStatus, setSshHostServedListener, setSshHostServerStatus } =
   await import('../../ssh/ssh-host-server-status')
 
 const connected = { targetId: 't1', status: 'connected', error: null, reconnectAttempt: 0 } as const
@@ -39,6 +42,7 @@ describe('saved port forwards on a managed host', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     clearSshHostServerStatus('t1')
+    setSshHostServedListener((targetId) => void h.restore(targetId))
   })
 
   it('restores them when a managed connect is published', () => {
@@ -46,8 +50,14 @@ describe('saved port forwards on a managed host', () => {
     expect(h.restore).toHaveBeenCalledWith('t1')
   })
 
+  it('restores them for a served status published by any other path', () => {
+    setSshHostServerStatus('t1', { kind: 'managed', environmentId: 'env-1' })
+    expect(h.restore).toHaveBeenCalledWith('t1')
+  })
+
   it('restores them when the managed host transport reconnects on its own', () => {
     setSshHostServerStatus('t1', { kind: 'managed', environmentId: 'env-1' })
+    h.restore.mockClear()
     handleSshConnectionStateChange('t1', { ...connected, status: 'reconnecting' })
     expect(h.restore).not.toHaveBeenCalled()
     handleSshConnectionStateChange('t1', connected)

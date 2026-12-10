@@ -15,6 +15,7 @@ import {
 } from './quirkyd-remote-launch-windows'
 import {
   QUIRKYD_READINESS_WAIT_MAX_SECONDS,
+  quirkydLaunchExitedDuringWait,
   quirkydReadinessWaitCommand,
   parseQuirkydReadinessWaitOutput
 } from './quirkyd-remote-readiness-wait'
@@ -165,7 +166,8 @@ export async function launchQuirkydAndAwaitReadiness(
     target.signal?.throwIfAborted()
     lastWaitError = undefined
     last = parseQuirkydReadinessWaitOutput(target.host, output)
-    if (last.state !== 'pending') {
+    // An exited launch answers as the deadline would, so callers attach the same log tail.
+    if (last.state !== 'pending' || quirkydLaunchExitedDuringWait(target.host, output)) {
       return last
     }
     await sleep(READINESS_RETRY_PAUSE_MS)

@@ -1,4 +1,5 @@
 import { AGENT_SESSION_ATTENTION_RUNTIME_CAPABILITIES } from './agent-session-attention-capabilities'
+import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from './native-chat-review'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from './agent-session-background-task-child-views-capability'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from './agent-session-brainstorm/brainstorm-capability'
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from './consult/consult-capability'
@@ -111,6 +112,7 @@ export const AGENT_SESSION_REWIND_RECOVERY_CAPABILITY = 'agent-session.rewind-re
 // Why: strict older hosts reject `restoreFiles` on agentSession.rewind and lack agentSession.rewindCheckpoint.
 export const AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY =
   'agent-session.rewind-files.v1' as const
+export const AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY = 'agent-session.rewind-undo.v1' as const
 // Readers must understand a monitoring roster with no available stop control.
 // Why: a `turn` journal item replaced the status row that used to carry a turn's lifecycle. A
 // client that predates it would render the unknown kind as text, so the host publishes the legacy
@@ -164,6 +166,7 @@ export const AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY =
 export const CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY = 'agent-identity.chat-provider.v1' as const
 
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
+  AGENT_SESSION_REVIEW_CARDS_CAPABILITY,
   ...AGENT_SESSION_STOP_RUNTIME_CAPABILITIES,
   ...AGENT_SESSION_CREATE_RUNTIME_CAPABILITIES,
   AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY,
@@ -189,6 +192,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_REWIND_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_RECOVERY_CAPABILITY,
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
+  AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY,
   AGENT_SESSION_CONVERSATION_OUTLINE_RUNTIME_CAPABILITY,
   AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,

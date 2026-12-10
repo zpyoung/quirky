@@ -1,3 +1,4 @@
+import type { TerminalOutputCadence } from '../../../../shared/terminal-multiplex-flow-control'
 import type { TerminalColorState } from '../../../../shared/terminal-view-attributes'
 import type { TerminalColdRestore } from '../../../../shared/terminal-cold-restore'
 import type { AgentIdleEdgeMeta } from '../../../../shared/terminal-output-side-effects'
@@ -163,7 +164,7 @@ type PtyCallbacks = {
 }
 
 export type PtyTransportRecoveryState = {
-  reason?: 'ownership'
+  reason?: 'ownership' | 'ssh-sign-in'
   phase:
     | 'connecting'
     | 'connected'
@@ -231,8 +232,10 @@ export type PtyTransport = {
   /** Settles retained pre-connect input when a deferred spawn is abandoned before connect. */
   abandonPreconnectInput?: () => void
   claimViewport?: (cols: number, rows: number) => boolean
-  /** Pauses delivery when supported; bridged SSH can also request a replay for a renderer-side gap. */
+  /** Capability-negotiated delivery gate; bridged SSH can also request replay for a renderer-side gap. */
   setOutputPaused?: (paused: boolean, relayReplayNeeded?: boolean) => boolean
+  /** Capability-negotiated: lets the host coalesce a visible-but-unfocused pane's output longer. */
+  setOutputCadence?: (cadence: TerminalOutputCadence) => void
   resize: (
     cols: number,
     rows: number,

@@ -113,6 +113,7 @@ async function createHarness(
         onCredentialResolved: () => () => {},
         onPortForwardsChanged: () => () => {},
         onDetectedPortsChanged: () => () => {},
+        onTargetRemoved: () => () => {},
         onStateChanged: (listener: typeof stateListener) => {
           stateListener = listener
           return () => {}

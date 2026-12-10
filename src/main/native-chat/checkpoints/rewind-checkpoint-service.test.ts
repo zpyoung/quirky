@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
 import { hasGitCheckpointRef } from './git-checkpoint-restore'
 import {
@@ -90,6 +90,16 @@ async function fileExists(target: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+async function createUndoFixture() {
+  const repo = await createRepo()
+  const { storage } = await createSqliteStorage()
+  const service = new RewindCheckpointService(storage, silentLogger, () => 42)
+  const undo = { sessionId: 'sess-undo', isWorkspaceBusy: notBusy }
+  const rewind = { ...undo, itemId: 'quirky:send:u1' }
+  await service.captureTurnBaseline({ ...rewind, cwd: repo })
+  return { repo, storage, tracked: path.join(repo, 'tracked.txt'), service, rewind, undo }
 }
 
 describe('RewindCheckpointService', () => {
@@ -294,6 +304,165 @@ describe('RewindCheckpointService', () => {
       reason: 'head-moved'
     })
     expect(await readFile(path.join(repo, 'manual.txt'), 'utf8')).toBe('mine\n')
+  })
+
+  it('uses only the named operation even when a newer snapshot is ready', async () => {
+    const { tracked, service, rewind, undo } = await createUndoFixture()
+    await writeFile(tracked, 'before first rewind\n')
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'a-first' })).toEqual({
+      ok: true
+    })
+    await writeFile(tracked, 'before second rewind\n')
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'z-second' })).toEqual({
+      ok: true
+    })
+
+    const commit = vi.fn(async () => {
+      expect(await readFile(tracked, 'utf8')).toBe('before first rewind\n')
+      expect(service.hasActiveRestore()).toBe(true)
+    })
+    expect(await service.undoRewindFiles(undo, { operationId: 'unknown', commit })).toEqual({
+      ok: false,
+      reason: 'checkpoint-unavailable'
+    })
+    expect(commit).not.toHaveBeenCalled()
+    expect(await readFile(tracked, 'utf8')).toBe('v1\n')
+    expect(await service.undoRewindFiles(undo, { operationId: 'a-first', commit })).toEqual({
+      ok: true
+    })
+    expect(commit).toHaveBeenCalledTimes(1)
+    expect(await service.undoRewindFiles(undo)).toEqual({ ok: true })
+    expect(await readFile(tracked, 'utf8')).toBe('before second rewind\n')
+  })
+
+  it('persists legacy Undo and commits the same operation without reapplying its files', async () => {
+    const { tracked, storage, service, rewind, undo } = await createUndoFixture()
+    await writeFile(tracked, 'older snapshot\n')
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'a-older' })).toEqual({
+      ok: true
+    })
+    await writeFile(tracked, 'latest snapshot\n')
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'z-latest' })).toEqual({
+      ok: true
+    })
+    expect(await service.undoRewindFiles(undo)).toEqual({ ok: true })
+    expect(await readFile(tracked, 'utf8')).toBe('latest snapshot\n')
+    await writeFile(tracked, 'new edit after manual undo\n')
+
+    const restarted = new RewindCheckpointService(storage, silentLogger)
+    const unavailable = { ok: false, reason: 'checkpoint-unavailable' }
+    expect(await restarted.undoRewindFiles(undo)).toEqual(unavailable)
+    const commit = vi.fn(async () => {})
+    expect(
+      await restarted.undoRewindFiles(undo, {
+        operationId: 'z-latest',
+        commit: async () => {
+          throw new Error('journal commit refused')
+        }
+      })
+    ).toEqual({ ok: false, reason: 'file-restore-failed' })
+    expect(await restarted.undoRewindFiles(undo, { operationId: 'z-latest', commit })).toEqual({
+      ok: true
+    })
+    expect(await restarted.undoRewindFiles(undo, { operationId: 'z-latest', commit })).toEqual(
+      unavailable
+    )
+    expect(commit).toHaveBeenCalledTimes(1)
+    expect(await restarted.undoRewindFiles(undo)).toEqual(unavailable)
+    expect(await readFile(tracked, 'utf8')).toBe('new edit after manual undo\n')
+  })
+
+  it('does not commit or consume the snapshot when file restore is unsafe, and allows retry', async () => {
+    const { tracked, service, rewind, undo } = await createUndoFixture()
+    await writeFile(tracked, 'before rewind\n')
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'op' })).toEqual({ ok: true })
+    await rm(tracked)
+    await mkdir(tracked)
+    await git(tracked, ['init', '-b', 'main'])
+
+    const commit = vi.fn(async () => {})
+    expect(await service.undoRewindFiles(undo, { operationId: 'op', commit })).toEqual({
+      ok: false,
+      reason: 'file-restore-failed'
+    })
+    expect(commit).not.toHaveBeenCalled()
+    expect(await fileExists(path.join(tracked, '.git', 'HEAD'))).toBe(true)
+    await rm(tracked, { recursive: true })
+    expect(await service.undoRewindFiles(undo, { operationId: 'op', commit })).toEqual({ ok: true })
+    expect(commit).toHaveBeenCalledTimes(1)
+    expect(await readFile(tracked, 'utf8')).toBe('before rewind\n')
+  })
+
+  it('keeps the prior undo available when a later rewind captures files but refuses to restore', async () => {
+    const { repo, tracked, service, rewind, undo } = await createUndoFixture()
+    await writeFile(tracked, 'before first rewind\n')
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'first' })).toEqual({
+      ok: true
+    })
+    await writeFile(path.join(repo, '.git', 'info', 'exclude'), '*.ignored\n')
+    await rm(tracked)
+    await mkdir(tracked)
+    const ignored = path.join(tracked, 'precious.ignored')
+    await writeFile(ignored, 'keep me\n')
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'refused' })).toEqual({
+      ok: false,
+      reason: 'file-restore-failed'
+    })
+    expect(await readFile(ignored, 'utf8')).toBe('keep me\n')
+    await rm(tracked, { recursive: true })
+    expect(await service.undoRewindFiles(undo)).toEqual({ ok: true })
+    expect(await readFile(tracked, 'utf8')).toBe('before first rewind\n')
+  })
+
+  it('rolls the workspace back on a rejected journal commit and retries the same snapshot', async () => {
+    const { repo, tracked, service, rewind, undo } = await createUndoFixture()
+    const before = path.join(repo, 'before.txt')
+    const after = path.join(repo, 'after.txt')
+    await writeFile(tracked, 'before rewind\n')
+    await writeFile(before, 'pre-rewind untracked file\n')
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'op' })).toEqual({ ok: true })
+    await writeFile(after, 'post-rewind untracked file\n')
+    let atCommit: string | undefined
+    expect(
+      await service.undoRewindFiles(undo, {
+        operationId: 'op',
+        commit: async () => {
+          atCommit = await readFile(tracked, 'utf8')
+          throw new Error('journal commit refused')
+        }
+      })
+    ).toEqual({ ok: false, reason: 'file-restore-failed' })
+    expect(atCommit).toBe('before rewind\n')
+    expect(await readFile(tracked, 'utf8')).toBe('v1\n')
+    expect(await fileExists(before)).toBe(false)
+    expect(await readFile(after, 'utf8')).toBe('post-rewind untracked file\n')
+
+    expect(
+      await service.undoRewindFiles(undo, { operationId: 'op', commit: async () => {} })
+    ).toEqual({ ok: true })
+    expect(await readFile(tracked, 'utf8')).toBe('before rewind\n')
+    expect(await readFile(before, 'utf8')).toBe('pre-rewind untracked file\n')
+    expect(await fileExists(after)).toBe(false)
+  })
+
+  it('reports incomplete rollback without overwriting a concurrent edit or consuming the snapshot', async () => {
+    const { tracked, service, rewind, undo } = await createUndoFixture()
+    await writeFile(tracked, 'before rewind\n')
+    expect(await service.restoreForRewind({ ...rewind, operationId: 'op' })).toEqual({ ok: true })
+    expect(
+      await service.undoRewindFiles(undo, {
+        operationId: 'op',
+        commit: async () => {
+          await writeFile(tracked, 'concurrent user edit\n')
+          throw new Error('journal commit refused')
+        }
+      })
+    ).toEqual({ ok: false, reason: 'file-restore-failed', rollbackIncomplete: true })
+    expect(await readFile(tracked, 'utf8')).toBe('concurrent user edit\n')
+    expect(
+      await service.undoRewindFiles(undo, { operationId: 'op', commit: async () => {} })
+    ).toEqual({ ok: true })
+    expect(await readFile(tracked, 'utf8')).toBe('before rewind\n')
   })
 
   it('resolves provider_item_id aliases, prunes rewound checkpoints, and sweeps all session refs on delete', async () => {

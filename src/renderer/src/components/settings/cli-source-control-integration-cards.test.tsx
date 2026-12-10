@@ -13,6 +13,7 @@ const LOCAL_HOST_LABEL = getExecutionHostLabel('local')
 
 type StoreState = {
   settings: { activeRuntimeEnvironmentId: string | null }
+  runtimeEnvironments: { id: string; name: string }[]
   openSettingsPage: () => void
   openSettingsTarget: (target: { pane: string; repoId: string | null }) => void
 }
@@ -83,6 +84,7 @@ describe('CLI source-control integration card account scope', () => {
     const openSettingsTarget = vi.fn()
     mocks.store.current = {
       settings: { activeRuntimeEnvironmentId: null },
+      runtimeEnvironments: [],
       openSettingsPage,
       openSettingsTarget
     }
@@ -112,6 +114,7 @@ describe('CLI source-control integration card account scope', () => {
   it('shows remote-server ownership for GitLab CLI credential checks', async () => {
     mocks.store.current = {
       settings: { activeRuntimeEnvironmentId: 'runtime-1' },
+      runtimeEnvironments: [{ id: 'runtime-1', name: 'Build box' }],
       openSettingsPage: vi.fn(),
       openSettingsTarget: vi.fn()
     }
@@ -120,7 +123,7 @@ describe('CLI source-control integration card account scope', () => {
     const rendered = await renderCard(<GitLabIntegrationCard />)
 
     expect(rendered.textContent).toContain('GitLab')
-    expect(rendered.textContent).toContain('Account scope: Remote server: runtime-1')
+    expect(rendered.textContent).toContain('Account scope: Remote server: Build box')
     expect(rendered.textContent).toContain(
       'Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Quirky Servers > New projects open on.'
     )
@@ -130,6 +133,7 @@ describe('CLI source-control integration card account scope', () => {
   it('names the server a workspace-following status was read from, not the default host', async () => {
     mocks.store.current = {
       settings: { activeRuntimeEnvironmentId: null },
+      runtimeEnvironments: [{ id: 'runtime-1', name: 'Build box' }],
       openSettingsPage: vi.fn(),
       openSettingsTarget: vi.fn()
     }
@@ -141,7 +145,7 @@ describe('CLI source-control integration card account scope', () => {
 
     const rendered = await renderCard(<GitHubIntegrationCard />)
 
-    expect(rendered.textContent).toContain('Account scope: Remote server: runtime-1')
+    expect(rendered.textContent).toContain('Account scope: Remote server: Build box')
     expect(rendered.textContent).toContain(
       'Checked with the CLI on the host that runs the open workspace.'
     )
