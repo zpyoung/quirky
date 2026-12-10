@@ -1,10 +1,6 @@
 import { reportWorkerTerminalUserInput } from '../terminal/worker-terminal-takeover-report'
 import { useCallback } from 'react'
 import { terminalBufferClear, terminalInputSend } from '../terminal/mobile-terminal-operations'
-import {
-  clearTerminalLiveInputFocusTimer,
-  scheduleTerminalLiveInputFocus
-} from '../terminal/terminal-live-input'
 import { sendMobileTerminalQueryReply } from '../terminal/mobile-terminal-query-reply'
 import {
   buildTerminalSendParams,
@@ -14,20 +10,18 @@ import { countTerminalGestureInputSequences } from '../terminal/terminal-gesture
 import {
   isGestureMouseTrackingMode,
   TERMINAL_GESTURE_INPUT_BUCKET_CAPACITY,
-  TERMINAL_GESTURE_INPUT_FLUSH_DELAY_MS,
   TERMINAL_GESTURE_INPUT_MAX_PENDING_SEQUENCES,
   TERMINAL_GESTURE_INPUT_MAX_QUEUE_AGE_MS,
   TERMINAL_GESTURE_INPUT_REFILL_PER_SECOND
 } from './mobile-session-route-helpers'
 import type { Terminal, TerminalGestureInputQueue } from './mobile-session-route-types'
+import type { TerminalPointerInput } from '../terminal/terminal-webview-contract'
 import type { MobileSessionFileActionsModel } from './use-mobile-session-file-actions'
 
 export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsModel) {
   const {
     client,
     connState,
-    toggleTerminalLiveInput,
-    activeHandle,
     ptyModesRef,
     terminalGestureInputBucketsRef,
     terminalGestureInputQueuesRef,
@@ -35,29 +29,15 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
     deviceTokenRef,
     clientRef,
     connStateRef,
-    liveInputRef,
-    liveInputFocusTimerRef,
     terminalUnsubsRef,
     activeHandleRef,
     activeSessionTabTypeRef,
-    clearPendingLiveInputCommit,
+    sendLiveInputClick,
     showToast,
     getTerminalRef,
-    hostQueryReplyInputSupportedRef
+    hostQueryReplyInputSupportedRef,
+    hostProgramStatusSupportedRef
   } = scope
-  const toggleLiveInput = useCallback(() => {
-    if (!activeHandle) {
-      return
-    }
-    const nextEnabled = toggleTerminalLiveInput(activeHandle)
-    clearPendingLiveInputCommit()
-    if (nextEnabled) {
-      scheduleTerminalLiveInputFocus(liveInputFocusTimerRef, () => liveInputRef.current?.focus())
-    } else {
-      clearTerminalLiveInputFocusTimer(liveInputFocusTimerRef)
-      liveInputRef.current?.blur()
-    }
-  }, [activeHandle, clearPendingLiveInputCommit, toggleTerminalLiveInput])
 
   const allowTerminalGestureInput = useCallback(
     (handle: string, sequenceCount: number): boolean => {
@@ -154,6 +134,9 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
         current.bytes += bytes
         current.sequenceCount += sequenceCount
         current.lastUpdatedMs = now
+        if (!terminalGestureInputInFlightRef.current.has(handle)) {
+          void flushTerminalGestureInput(handle)
+        }
         return
       }
 
@@ -168,10 +151,6 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
           current.bytes += bytes
           current.sequenceCount += sequenceCount
           current.lastUpdatedMs = now
-          current.timer = setTimeout(() => {
-            current.timer = null
-            void flushTerminalGestureInput(handle)
-          }, TERMINAL_GESTURE_INPUT_FLUSH_DELAY_MS)
           return
         }
       }
@@ -182,17 +161,17 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
         timer: null,
         lastUpdatedMs: now
       }
-      queued.timer = setTimeout(() => {
-        queued.timer = null
-        void flushTerminalGestureInput(handle)
-      }, TERMINAL_GESTURE_INPUT_FLUSH_DELAY_MS)
       terminalGestureInputQueuesRef.current.set(handle, queued)
+      // Send the leading edge now; an in-flight request's acknowledgement drains later movement.
+      if (!terminalGestureInputInFlightRef.current.has(handle)) {
+        void flushTerminalGestureInput(handle)
+      }
     },
     [flushTerminalGestureInput]
   )
 
   const handleTerminalInput = useCallback(
-    async (handle: string, bytes: string) => {
+    async (handle: string, bytes: string, input?: TerminalPointerInput) => {
       if (!client || connState !== 'connected' || bytes.length === 0) {
         return
       }
@@ -208,12 +187,17 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
       if (sequenceCount == null) {
         return
       }
+      if (input?.click) {
+        // A deliberate click must survive wheel limits and follow text queued for the old cursor.
+        void sendLiveInputClick(handle, bytes)
+        return
+      }
       if (!allowTerminalGestureInput(handle, sequenceCount)) {
         return
       }
       enqueueTerminalGestureInput(handle, bytes, sequenceCount)
     },
-    [allowTerminalGestureInput, client, connState, enqueueTerminalGestureInput]
+    [allowTerminalGestureInput, client, connState, enqueueTerminalGestureInput, sendLiveInputClick]
   )
 
   const handleTerminalQueryReply = useCallback((handle: string, bytes: string) => {
@@ -224,6 +208,7 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
       connected: connStateRef.current === 'connected',
       handle,
       hostSupportsQueryReplyInput: hostQueryReplyInputSupportedRef.current,
+      hostSupportsProgramStatus: hostProgramStatusSupportedRef.current,
       subscribedTerminals: terminalUnsubsRef.current
     })
   }, [])
@@ -242,7 +227,6 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
     }
   }
   return {
-    toggleLiveInput,
     allowTerminalGestureInput,
     flushTerminalGestureInput,
     enqueueTerminalGestureInput,

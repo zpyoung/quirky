@@ -1,8 +1,10 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { ChevronRight, CircleCheck, CircleHelp } from 'lucide-react-native'
 import type { WorkstreamRollup } from '../../../src/shared/fork-workstreams/workstream-types'
 import { workstreamQuestionTotal } from '../../../src/shared/fork-workstreams/workstream-questions'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { opensLiaisonDashboard, type WorkstreamEntry } from './use-workstreams'
 
 /** Hosts that predate question indicators send no `questions`; their count is the plain roll-up. */
@@ -32,6 +34,7 @@ export function WorkstreamStatusGlyph({
   phase: WorkstreamPhase
   size?: number
 }) {
+  useMobileColorScheme()
   switch (phase) {
     case 'needs-you':
       return <CircleHelp size={size} color={colors.statusAmber} />
@@ -67,6 +70,7 @@ export function WorkstreamListSection({
   onOpen: (entry: WorkstreamEntry) => void
   onOpenDashboard?: (entry: WorkstreamEntry) => void
 }) {
+  useMobileColorScheme()
   if (entries.length === 0) {
     return null
   }
@@ -114,7 +118,7 @@ export function WorkstreamListSection({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -180,4 +184,4 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: colors.textMuted
   }
-})
+}))

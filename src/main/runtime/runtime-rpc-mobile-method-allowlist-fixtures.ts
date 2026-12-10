@@ -50,6 +50,9 @@ export function createMobileRpcSurfaceRuntime() {
   })
   const browserTabCreate: MobileRpcMock = vi.fn().mockResolvedValue({ page: 'page-1' })
   const browserSetViewport: MobileRpcMock = vi.fn().mockResolvedValue({ ok: true })
+  const browserProceedCertificate: MobileRpcMock = vi
+    .fn()
+    .mockResolvedValue({ ok: false, reason: 'missing' })
   const browserDialogAccept: MobileRpcMock = vi.fn().mockResolvedValue({ ok: true })
   const browserDialogDismiss: MobileRpcMock = vi.fn().mockResolvedValue({ ok: true })
   const listGitHubProjects: MobileRpcMock = vi.fn().mockResolvedValue({ ok: true, projects: [] })
@@ -139,6 +142,7 @@ export function createMobileRpcSurfaceRuntime() {
     openMobileDiff,
     browserTabCreate,
     browserSetViewport,
+    browserProceedCertificate,
     browserDialogAccept,
     browserDialogDismiss,
     listGitHubProjects,

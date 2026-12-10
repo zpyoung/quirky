@@ -157,6 +157,11 @@ const CodexAccountSummarySchema = z
     }
   })
 
+const ManagedDataAccountsSchema = z.object({
+  accounts: z.array(z.object({ id: AccountIdSchema, label: z.string() })),
+  activeAccountId: AccountIdSchema.nullable()
+})
+
 export const AccountsSnapshotSchema = z
   .object({
     claude: z
@@ -173,10 +178,15 @@ export const AccountsSnapshotSchema = z
         activeAccountIdsByRuntime: RuntimeSelectionSchema.optional()
       })
       .passthrough(),
+    opencode: ManagedDataAccountsSchema.optional().catch(undefined),
+    devin: ManagedDataAccountsSchema.optional().catch(undefined),
     rateLimits: z
       .object({
         claude: ProviderRateLimitsSchema.nullable(),
         codex: ProviderRateLimitsSchema.nullable(),
+        grok: ProviderRateLimitsSchema.refine((limits) => limits.provider === 'grok')
+          .nullish()
+          .catch(undefined),
         // Why: protocol-compatible hosts from before runtime targeting omit
         // these fields; their account selection semantics were host-only.
         claudeTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),

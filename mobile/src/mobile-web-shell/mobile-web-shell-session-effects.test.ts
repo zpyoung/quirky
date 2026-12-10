@@ -7,7 +7,6 @@ const doubles = vi.hoisted(() => ({
   fetch: (): Promise<unknown> => Promise.reject(new Error('no fetch staged'))
 }))
 
-vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: { cache: '' } }))
 vi.mock('../transport/rpc-operation', () => ({
   defineRpcOperation: (definition: unknown) => definition,
   runRpcOperation: () => doubles.manifest()
@@ -19,7 +18,9 @@ vi.mock('../transport/mobile-web-bundle-fetch', () => ({
 import { MobileWebBundleFetchError } from '../transport/mobile-web-bundle-fetch-refusal'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import type { RpcClient } from '../transport/rpc-client'
-import type { GenerationStore } from './generation-store'
+import { createFakeGenerationFileSystem } from './generation-file-system-fake'
+import { createGenerationStore, type GenerationStore } from './generation-store'
+import { deriveHostCacheKey } from './host-cache-key'
 import { download, openCache, readManifest } from './mobile-web-shell-session-effects'
 
 // The mocked operations never touch the client; they only need one to exist.
@@ -187,5 +188,82 @@ describe('the download', () => {
 
   it('that lands whole reports no failure', async () => {
     expect(await runDownload(CLIENT, storeThat(null))).toEqual([])
+  })
+
+  it('writes no staging bytes when canceled while its staging waits in the store queue', async () => {
+    const fileSystem = createFakeGenerationFileSystem()
+    const store = createGenerationStore({ fileSystem })
+    const hostKey = deriveHostCacheKey('host-a')
+    const blockerKey = deriveHostCacheKey('host-b')
+    const next = {
+      manifest: MANIFEST,
+      assets: new Map([['index.html', new Uint8Array(1)]]),
+      totalBytes: 1,
+      elapsedMs: 1
+    }
+    let enterBlocker = (): void => {}
+    const blockerEntered = new Promise<void>((resolve) => {
+      enterBlocker = resolve
+    })
+    let releaseBlocker = (): void => {}
+    const blockerReleased = new Promise<void>((resolve) => {
+      releaseBlocker = resolve
+    })
+    const list = fileSystem.list.bind(fileSystem)
+    fileSystem.list = async (uri) => {
+      if (uri.includes(`/${blockerKey}/`)) {
+        enterBlocker()
+        await blockerReleased
+      }
+      return list(uri)
+    }
+    const writes: string[] = []
+    const writeBytes = fileSystem.writeBytes.bind(fileSystem)
+    fileSystem.writeBytes = async (uri, bytes) => {
+      writes.push(uri)
+      await writeBytes(uri, bytes)
+    }
+    let blocker: Promise<unknown> = Promise.resolve()
+    doubles.fetch = async () => {
+      blocker = store.readActiveGeneration(blockerKey)
+      await blockerEntered
+      return next
+    }
+    let markQueued = (): void => {}
+    const stageQueued = new Promise<void>((resolve) => {
+      markQueued = resolve
+    })
+    const downloads = new Set<AbortController>()
+    const { send } = collect()
+    const wrappedStore: GenerationStore = {
+      ...store,
+      stageGeneration: (...args) => {
+        const staged = store.stageGeneration(...args)
+        markQueued()
+        return staged
+      }
+    }
+    const run = download({
+      client: CLIENT,
+      store: wrappedStore,
+      hostKey,
+      flow: 3,
+      runtime: {
+        createStore: () => wrappedStore,
+        mintSessionId: () => 's',
+        now: () => 0,
+        setTimer: () => () => {}
+      },
+      startedAt: 0,
+      downloads,
+      send
+    })
+
+    await stageQueued
+    downloads.forEach((controller) => controller.abort())
+    releaseBlocker()
+    await Promise.all([run, blocker])
+
+    expect(writes.filter((uri) => uri.includes(`/tmp/${next.manifest.buildId}/`))).toEqual([])
   })
 })

@@ -49,8 +49,7 @@ export function createBridgeInitHandshake(ask: () => void): BridgeInitHandshake 
   }
 }
 
-/** What the page says on every ask. It declares nothing: the shell serves no page older than its
- *  floor, so every page it talks to takes everything the shell sends. */
+/** An older shell ignores the optional foreground notification capability. */
 export function createPageReadyFrame(): Extract<BridgeClientMessage, { type: 'ready' }> {
-  return { v: BRIDGE_PROTOCOL_VERSION, type: 'ready' }
+  return { v: BRIDGE_PROTOCOL_VERSION, type: 'ready', appInactiveFrames: true }
 }

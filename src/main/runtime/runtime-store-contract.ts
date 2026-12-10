@@ -155,6 +155,8 @@ export type RuntimeStore = {
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
     terminalCopyTrimsGutter?: GlobalSettings['terminalCopyTrimsGutter']
+    terminalScrollbackRows?: GlobalSettings['terminalScrollbackRows']
+    terminalWordSeparator?: GlobalSettings['terminalWordSeparator']
     defaultAgentOpensChat?: GlobalSettings['defaultAgentOpensChat']
     newChatEngine?: GlobalSettings['newChatEngine']
     nativeChatProviders?: GlobalSettings['nativeChatProviders']

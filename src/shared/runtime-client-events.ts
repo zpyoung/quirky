@@ -19,6 +19,7 @@ export type RuntimeClientEvent =
   | { type: 'issuesChanged'; projectKeys: string[]; revision: number }
   /** The Workspace options UI state changed; a mirroring phone re-reads it. */
   | { type: 'workspaceViewChanged' }
+  | { type: 'worktreeRowsChanged' }
   | {
       type: 'worktreesChanged'
       repoId: string
@@ -49,6 +50,7 @@ export type RuntimeClientEvent =
       selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
       reason?: 'definition' | 'run' | 'usage'
     }
+  | { type: 'mcpServersChanged' }
   // Why: browser profiles live on the host; old clients drop the unknown type and refetch on their old triggers.
   | { type: 'browserProfilesChanged' }
   | {

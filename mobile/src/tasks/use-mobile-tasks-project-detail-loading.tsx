@@ -20,7 +20,6 @@ export function useMobileTasksProjectDetailLoading(model: ItemDetailLoadingModel
     setPrFileContents,
     setPrFileLoadingPath,
     setProjectBodyDraft,
-    setProjectCommentDraft,
     setProjectEditingCommentDraft,
     setProjectEditingCommentId,
     setProjectFieldDrafts,
@@ -38,7 +37,6 @@ export function useMobileTasksProjectDetailLoading(model: ItemDetailLoadingModel
       setProjectRowDetailError('')
       setProjectTitleDraft('')
       setProjectBodyDraft('')
-      setProjectCommentDraft('')
       setProjectEditingCommentId(null)
       setProjectEditingCommentDraft('')
       setProjectReviewersDraft('')
@@ -54,7 +52,6 @@ export function useMobileTasksProjectDetailLoading(model: ItemDetailLoadingModel
     const slug = splitRepositorySlug(projectRowItem.content.repository)
     setProjectTitleDraft(projectRowItem.content.title)
     setProjectBodyDraft(projectRowItem.content.body ?? '')
-    setProjectCommentDraft('')
     setProjectEditingCommentId(null)
     setProjectEditingCommentDraft('')
     setProjectReviewersDraft('')

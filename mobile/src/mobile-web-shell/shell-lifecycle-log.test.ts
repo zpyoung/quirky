@@ -151,23 +151,28 @@ describe('shell lifecycle log lines', () => {
     ])
   })
 
-  it('logs a missed ready deadline, the failure it causes and the recovery flow', () => {
+  it('logs a missed ready deadline, the failure it causes and manual retry', () => {
     const opened = replay(DOWNLOAD_OPEN)
-    const { lines } = replay([{ type: 'document-loaded' }, { type: 'page-ready-deadline' }], opened)
+    const { lines } = replay(
+      [{ type: 'document-loaded' }, { type: 'page-ready-deadline' }, { type: 'retry-pressed' }],
+      opened
+    )
     expect(summary(lines)).toEqual([
       'web-shell-page Web shell: page never said ready before the deadline',
+      'web-shell-flow Web shell: failed | reason=document-load-failed retried=no',
       'web-shell-flow Web shell: checking host'
     ])
   })
 
-  it('logs a document that never finished loading, and the recovery flow', () => {
+  it('logs a document that never finished loading, then manual retry', () => {
     const opened = replay(DOWNLOAD_OPEN)
     const { lines } = replay(
-      [{ type: 'document-started' }, { type: 'document-load-deadline' }],
+      [{ type: 'document-started' }, { type: 'document-load-deadline' }, { type: 'retry-pressed' }],
       opened
     )
     expect(summary(lines)).toEqual([
       'web-shell-page Web shell: document never finished loading before the deadline',
+      'web-shell-flow Web shell: failed | reason=document-load-failed retried=no',
       'web-shell-flow Web shell: checking host'
     ])
   })

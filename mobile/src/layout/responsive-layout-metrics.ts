@@ -1,7 +1,20 @@
 import { spacing } from '../theme/mobile-theme'
 
-// Use actual window size so narrow iPad splits keep phone-like layouts.
-const WIDE_LAYOUT_MIN_WIDTH = 700
+// Host split geometry; a detail pane narrower than the narrowest iPhone cramps chat and terminals.
+export const HOST_SIDEBAR_MIN_WIDTH = 280
+export const SPLIT_DETAIL_MIN_WIDTH = 375
+const HOST_SIDEBAR_DEFAULT_MAX_WIDTH = 340
+
+// 30% of the window until the user drags it: room for workspace names, the rest goes to the session.
+export function defaultHostSidebarWidth(windowWidth: number): number {
+  return Math.min(
+    HOST_SIDEBAR_DEFAULT_MAX_WIDTH,
+    Math.max(HOST_SIDEBAR_MIN_WIDTH, Math.round(windowWidth * 0.3))
+  )
+}
+
+// Use actual window size so narrow iPad splits keep phone-like layouts; unfolded foldables split in both orientations.
+const WIDE_LAYOUT_MIN_WIDTH = HOST_SIDEBAR_MIN_WIDTH + SPLIT_DETAIL_MIN_WIDTH
 
 // Why: width alone catches landscape phones; capped tablet layouts need room
 // in both dimensions so phone rotation does not switch UI classes.

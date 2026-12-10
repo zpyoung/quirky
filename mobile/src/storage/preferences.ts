@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { persistMirrored } from './mirrored-storage-keys'
-import { TERMINAL_TEXT_SCALES } from '../terminal/terminal-text-scales'
+import { snapTerminalTextScale } from '../terminal/terminal-text-scales'
+import { HOST_SIDEBAR_MIN_WIDTH } from '../layout/responsive-layout-metrics'
 
 const PINS_PREFIX = 'quirky:pins:'
 // Consent to the push service is separate from the old socket notification choice.
@@ -72,9 +73,6 @@ export async function saveRemotePushHostRegistrations(
 
 const TEXT_SCALE_KEY = 'quirky:terminalTextScale'
 
-// Declared beside the terminal that applies them, because the document is bundled for the WebView
-// and must not reach this module's storage import; re-exported here for the settings screen.
-export { TERMINAL_TEXT_SCALES } from '../terminal/terminal-text-scales'
 const DEFAULT_TEXT_SCALE = 1
 
 export async function loadTerminalTextScale(): Promise<number> {
@@ -84,8 +82,8 @@ export async function loadTerminalTextScale(): Promise<number> {
       return DEFAULT_TEXT_SCALE
     }
     const parsed = Number(raw)
-    return (TERMINAL_TEXT_SCALES as readonly number[]).includes(parsed)
-      ? parsed
+    return Number.isFinite(parsed) && parsed > 0
+      ? snapTerminalTextScale(parsed)
       : DEFAULT_TEXT_SCALE
   } catch {
     return DEFAULT_TEXT_SCALE
@@ -166,29 +164,21 @@ export async function saveDisabledTerminalLiveInputHandles(
 
 const SIDEBAR_WIDTH_KEY = 'quirky:hostSidebarWidth'
 
-// Bounds for the draggable host worktree-list sidebar on tablet/foldable
-// layouts (mirrors the desktop's resizable sidebar). The caller additionally
-// caps the max against the window so the detail pane keeps usable space.
-export const HOST_SIDEBAR_MIN_WIDTH = 280
+// Caller also caps this tablet/foldable sidebar against the window to preserve detail space.
+export { HOST_SIDEBAR_MIN_WIDTH }
 export const HOST_SIDEBAR_MAX_WIDTH = 560
-export const HOST_SIDEBAR_DEFAULT_WIDTH = 340
 
 export function clampHostSidebarWidth(width: number): number {
-  if (!Number.isFinite(width)) {
-    return HOST_SIDEBAR_DEFAULT_WIDTH
-  }
   return Math.min(HOST_SIDEBAR_MAX_WIDTH, Math.max(HOST_SIDEBAR_MIN_WIDTH, Math.round(width)))
 }
 
-export async function loadHostSidebarWidth(): Promise<number> {
+// Null until the user drags the sidebar; the layout then sizes it from the window.
+export async function loadHostSidebarWidth(): Promise<number | null> {
   try {
-    const raw = await AsyncStorage.getItem(SIDEBAR_WIDTH_KEY)
-    if (raw === null) {
-      return HOST_SIDEBAR_DEFAULT_WIDTH
-    }
-    return clampHostSidebarWidth(Number(raw))
+    const width = Number((await AsyncStorage.getItem(SIDEBAR_WIDTH_KEY)) ?? Number.NaN)
+    return Number.isFinite(width) ? clampHostSidebarWidth(width) : null
   } catch {
-    return HOST_SIDEBAR_DEFAULT_WIDTH
+    return null
   }
 }
 
@@ -237,7 +227,10 @@ export type MobileTerminalLinkOpenMode = 'quirky-browser' | 'phone-browser'
 const TERMINAL_LINK_OPEN_MODE_KEY = 'quirky:terminalLinkOpenMode'
 export const DEFAULT_TERMINAL_LINK_OPEN_MODE: MobileTerminalLinkOpenMode = 'quirky-browser'
 
+let terminalLinkWriteBarrier: Promise<void> | null = null
+
 export async function loadTerminalLinkOpenMode(): Promise<MobileTerminalLinkOpenMode> {
+  await terminalLinkWriteBarrier
   try {
     const raw = await AsyncStorage.getItem(TERMINAL_LINK_OPEN_MODE_KEY)
     return raw === 'phone-browser' || raw === 'quirky-browser'
@@ -248,8 +241,18 @@ export async function loadTerminalLinkOpenMode(): Promise<MobileTerminalLinkOpen
   }
 }
 
-export async function saveTerminalLinkOpenMode(mode: MobileTerminalLinkOpenMode): Promise<void> {
-  await persistMirrored(TERMINAL_LINK_OPEN_MODE_KEY, mode)
+export function saveTerminalLinkOpenMode(mode: MobileTerminalLinkOpenMode): Promise<void> {
+  const write = (terminalLinkWriteBarrier ?? Promise.resolve()).then(() =>
+    persistMirrored(TERMINAL_LINK_OPEN_MODE_KEY, mode)
+  )
+  const barrier = write.catch(() => undefined)
+  terminalLinkWriteBarrier = barrier
+  void barrier.then(() => {
+    if (terminalLinkWriteBarrier === barrier) {
+      terminalLinkWriteBarrier = null
+    }
+  })
+  return write
 }
 
 function stringArray(value: unknown): string[] {

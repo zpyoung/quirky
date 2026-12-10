@@ -29,8 +29,25 @@ import {
   structuredConversationTabName,
   titleStructuredConversationTabs
 } from '../../structured-conversation-tab-title'
+import { structuredChatDisplayName } from '../../../../shared/structured-chat-row-name'
 
 export abstract class QuirkyRuntimeWithPruneMobileSessionTabGroupLayout extends QuirkyRuntimeWithScheduleMobileSessionTabsChanged {
+  constructor(
+    ...args: ConstructorParameters<typeof QuirkyRuntimeWithScheduleMobileSessionTabsChanged>
+  ) {
+    super(...args)
+    // Why: a desktop rename of a chat tab reaches main only through the window's saved session.
+    this.store?.onWorkspaceSessionWritten?.(() => {
+      for (const [workspaceId, snapshot] of this.mobileSessionTabsByWorktree) {
+        for (const tab of snapshot.tabs) {
+          if (tab.type === 'agent-session') {
+            this.refreshStructuredConversationTabTitle(workspaceId, tab.sessionId)
+          }
+        }
+      }
+    })
+  }
+
   protected pruneMobileSessionTabGroupLayout(
     layout: TabGroupLayoutNode | null | undefined,
     validGroupIds: ReadonlySet<string>
@@ -80,10 +97,8 @@ export abstract class QuirkyRuntimeWithPruneMobileSessionTabGroupLayout extends 
   protected toMobileSessionTabsResult(
     snapshot: RuntimeMobileSessionTabsSnapshot
   ): RuntimeMobileSessionTabsResult {
-    const store = getStructuredAgentSessionHost()?.deps?.store
-    const getRecord = (sessionId: string) => store?.getRecord(sessionId)
     snapshot = titleStructuredConversationTabs(snapshot, (sessionId) =>
-      structuredConversationTabName(sessionId, snapshot.worktree, getRecord)
+      this.structuredConversationTabLabel(snapshot.worktree, sessionId)
     )
     return projectRuntimeMobileSessionTabs(snapshot, this.getMobileSessionProjectionHost())
   }
@@ -93,12 +108,26 @@ export abstract class QuirkyRuntimeWithPruneMobileSessionTabGroupLayout extends 
     if (!snapshot) {
       return
     }
-    const store = getStructuredAgentSessionHost()?.deps?.store
-    const name = structuredConversationTabName(sessionId, workspaceId, (id) => store?.getRecord(id))
-    const next = retitleStructuredConversationTab(snapshot, sessionId, name)
+    const next = retitleStructuredConversationTab(
+      snapshot,
+      sessionId,
+      this.structuredConversationTabLabel(workspaceId, sessionId)
+    )
     if (next) {
       this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(workspaceId, next))
     }
+  }
+
+  /** The desktop tab's rename, else the chat's saved name; null leaves the agent's default label. */
+  private structuredConversationTabLabel(workspaceId: string, sessionId: string): string | null {
+    const store = getStructuredAgentSessionHost()?.deps?.store
+    const customLabel = this.getWorkspaceSessionForWorktree(workspaceId)?.unifiedTabs?.[
+      workspaceId
+    ]?.find((tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId)?.customLabel
+    const savedName = structuredConversationTabName(sessionId, workspaceId, (id) =>
+      store?.getRecord(id)
+    )
+    return structuredChatDisplayName(customLabel, savedName, '') || null
   }
 
   protected getMobileSessionProjectionHost(): RuntimeMobileSessionProjectionHost {

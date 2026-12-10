@@ -4,37 +4,6 @@
   "family": "files.explorer-screen",
   "namedDeltas": [],
   "values": {
-    "081f2fa4de0e": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ChevronLeft": 1,
-        "FlatList": 1,
-        "Pressable": 1,
-        "SafeAreaView": 1,
-        "Text": 2,
-        "View": 3
-      },
-      "labels": ["Back to session"],
-      "rows": ["dir:src", "file:README.md"],
-      "text": ["Files", "quirky-files", " - Showing first 5000"]
-    },
-    "0c3130bc7934": {
-      "crash": {
-        "$rpc": "null"
-      },
-      "elements": {
-        "ChevronLeft": 1,
-        "Pressable": 2,
-        "SafeAreaView": 1,
-        "Text": 4,
-        "View": 4
-      },
-      "labels": ["Back to session"],
-      "rows": [],
-      "text": ["Files", "quirky-files", "transport failure", "Retry"]
-    },
     "1b7ad474c481": {
       "name": "files.list#1",
       "ordinal": 3,
@@ -100,6 +69,43 @@
         }
       }
     },
+    "2220dd82ca15": {
+      "name": "files.readDir#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "files.readDir"
+        },
+        {
+          "name": "params",
+          "value": {
+            "limit": 500,
+            "relativePath": "",
+            "worktree": "id:wt-files"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "method_not_found",
+            "message": "Unknown method"
+          },
+          "id": "frame-1",
+          "ok": false
+        }
+      }
+    },
     "25e183d5f7f4": {
       "name": "files.list#1",
       "ordinal": 3,
@@ -135,41 +141,10 @@
         }
       }
     },
-    "33bb136847f8": {
+    "34bd55d6f194": {
       "name": "files.readDir#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "files.readDir"
-        },
-        {
-          "name": "params",
-          "value": {
-            "relativePath": "",
-            "worktree": "id:wt-files"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "method_not_found",
-            "message": "Unknown method"
-          },
-          "id": "frame-1",
-          "ok": false
-        }
-      }
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"files.readDir\",\"params\":{\"worktree\":\"id:wt-files\",\"relativePath\":\"\",\"limit\":500}}"
     },
     "41c86594aed3": {
       "name": "files.list#1",
@@ -250,7 +225,7 @@
         }
       }
     },
-    "5384ce764c1f": {
+    "48fb1d0eb4c1": {
       "crash": {
         "$rpc": "null"
       },
@@ -259,38 +234,34 @@
         "Pressable": 2,
         "SafeAreaView": 1,
         "Text": 4,
+        "TextInput": 1,
         "View": 4
       },
-      "labels": ["Back to session"],
+      "labels": ["Back to session", "Find files"],
       "rows": [],
-      "text": ["Files", "quirky-files", "Unknown method", "Retry"]
+      "text": [
+        "Files",
+        "quirky-files",
+        "The host sent a reply this app could not read (files.list)",
+        "Retry"
+      ]
     },
-    "59851eb4cbf7": {
-      "name": "files.readDir#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "files.readDir"
-        },
-        {
-          "name": "params",
-          "value": {
-            "relativePath": "",
-            "worktree": "id:wt-files"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
+    "58d5f9d9ba4e": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ChevronLeft": 1,
+        "FlatList": 1,
+        "Pressable": 1,
+        "SafeAreaView": 1,
+        "Text": 2,
+        "TextInput": 1,
+        "View": 3
+      },
+      "labels": ["Back to session", "Find files"],
+      "rows": ["dir:src", "file:README.md"],
+      "text": ["Files", "quirky-files", " - Showing first 5000"]
     },
     "611e354054ab": {
       "name": "files.list#1",
@@ -404,12 +375,7 @@
       "ordinal": 4,
       "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"files.list\",\"params\":{\"worktree\":\"id:wt-files\"}}"
     },
-    "858aa6e98236": {
-      "name": "files.readDir#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"files.readDir\",\"params\":{\"worktree\":\"id:wt-files\",\"relativePath\":\"\"}}"
-    },
-    "894b245882d3": {
+    "7f10fd463999": {
       "crash": {
         "$rpc": "null"
       },
@@ -418,18 +384,14 @@
         "Pressable": 2,
         "SafeAreaView": 1,
         "Text": 4,
+        "TextInput": 1,
         "View": 4
       },
-      "labels": ["Back to session"],
+      "labels": ["Back to session", "Find files"],
       "rows": [],
-      "text": [
-        "Files",
-        "quirky-files",
-        "The host sent a reply this app could not read (files.list)",
-        "Retry"
-      ]
+      "text": ["Files", "quirky-files", "transport failure", "Retry"]
     },
-    "8a62d0ba28d6": {
+    "9887add569fa": {
       "crash": {
         "$rpc": "null"
       },
@@ -438,13 +400,14 @@
         "Pressable": 1,
         "SafeAreaView": 1,
         "Text": 3,
+        "TextInput": 1,
         "View": 4
       },
-      "labels": ["Back to session"],
+      "labels": ["Back to session", "Find files"],
       "rows": [],
       "text": ["Files", "quirky-files", "No files found"]
     },
-    "98f5e8cef81a": {
+    "a6ff2101a4a4": {
       "crash": {
         "$rpc": "null"
       },
@@ -453,9 +416,26 @@
         "Pressable": 2,
         "SafeAreaView": 1,
         "Text": 4,
+        "TextInput": 1,
         "View": 4
       },
-      "labels": ["Back to session"],
+      "labels": ["Back to session", "Find files"],
+      "rows": [],
+      "text": ["Files", "quirky-files", "Unknown method", "Retry"]
+    },
+    "baff174be2bf": {
+      "crash": {
+        "$rpc": "null"
+      },
+      "elements": {
+        "ChevronLeft": 1,
+        "Pressable": 2,
+        "SafeAreaView": 1,
+        "Text": 4,
+        "TextInput": 1,
+        "View": 4
+      },
+      "labels": ["Back to session", "Find files"],
       "rows": [],
       "text": ["Files", "quirky-files", "outer refused", "Retry"]
     },
@@ -493,7 +473,35 @@
         }
       }
     },
-    "c57ef4775a38": {
+    "c43a315b7a85": {
+      "name": "files.readDir#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "files.readDir"
+        },
+        {
+          "name": "params",
+          "value": {
+            "limit": 500,
+            "relativePath": "",
+            "worktree": "id:wt-files"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "c60939cef5b5": {
       "crash": {
         "$rpc": "null"
       },
@@ -503,9 +511,10 @@
         "Pressable": 1,
         "SafeAreaView": 1,
         "Text": 2,
+        "TextInput": 1,
         "View": 4
       },
-      "labels": ["Back to session"],
+      "labels": ["Back to session", "Find files"],
       "rows": [],
       "text": ["Files", "quirky-files"]
     },
@@ -591,144 +600,144 @@
       {
         "id": "files-explorer-legacy-fallback.prelude:loading",
         "observation": {
-          "sender": ["59851eb4cbf7"],
-          "payloads": ["858aa6e98236"],
+          "sender": ["c43a315b7a85"],
+          "payloads": ["34bd55d6f194"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "c57ef4775a38",
+          "state": "c60939cef5b5",
           "effects": []
         }
       },
       {
         "id": "files-explorer-legacy-fallback.normal:legacy-listed",
         "observation": {
-          "sender": ["33bb136847f8", "4366cea5194d"],
-          "payloads": ["858aa6e98236", "75aaf142eb3b"],
+          "sender": ["2220dd82ca15", "4366cea5194d"],
+          "payloads": ["34bd55d6f194", "75aaf142eb3b"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "081f2fa4de0e",
+          "state": "58d5f9d9ba4e",
           "effects": []
         }
       },
       {
         "id": "files-explorer-legacy-fallback.result-absent:legacy-listed",
         "observation": {
-          "sender": ["33bb136847f8", "1b7ad474c481"],
-          "payloads": ["858aa6e98236", "75aaf142eb3b"],
+          "sender": ["2220dd82ca15", "1b7ad474c481"],
+          "payloads": ["34bd55d6f194", "75aaf142eb3b"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "894b245882d3",
+          "state": "48fb1d0eb4c1",
           "effects": []
         }
       },
       {
         "id": "files-explorer-legacy-fallback.result-null:legacy-listed",
         "observation": {
-          "sender": ["33bb136847f8", "bec439845fd2"],
-          "payloads": ["858aa6e98236", "75aaf142eb3b"],
+          "sender": ["2220dd82ca15", "bec439845fd2"],
+          "payloads": ["34bd55d6f194", "75aaf142eb3b"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "894b245882d3",
+          "state": "48fb1d0eb4c1",
           "effects": []
         }
       },
       {
         "id": "files-explorer-legacy-fallback.inner-ok-missing:legacy-listed",
         "observation": {
-          "sender": ["33bb136847f8", "1f40025f388c"],
-          "payloads": ["858aa6e98236", "75aaf142eb3b"],
+          "sender": ["2220dd82ca15", "1f40025f388c"],
+          "payloads": ["34bd55d6f194", "75aaf142eb3b"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "894b245882d3",
+          "state": "48fb1d0eb4c1",
           "effects": []
         }
       },
       {
         "id": "files-explorer-legacy-fallback.inner-false-string-error:legacy-listed",
         "observation": {
-          "sender": ["33bb136847f8", "e1c4922557f8"],
-          "payloads": ["858aa6e98236", "75aaf142eb3b"],
+          "sender": ["2220dd82ca15", "e1c4922557f8"],
+          "payloads": ["34bd55d6f194", "75aaf142eb3b"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "894b245882d3",
+          "state": "48fb1d0eb4c1",
           "effects": []
         }
       },
       {
         "id": "files-explorer-legacy-fallback.inner-false-object-error:legacy-listed",
         "observation": {
-          "sender": ["33bb136847f8", "6cedeaf58727"],
-          "payloads": ["858aa6e98236", "75aaf142eb3b"],
+          "sender": ["2220dd82ca15", "6cedeaf58727"],
+          "payloads": ["34bd55d6f194", "75aaf142eb3b"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "894b245882d3",
+          "state": "48fb1d0eb4c1",
           "effects": []
         }
       },
       {
         "id": "files-explorer-legacy-fallback.outer-refused:legacy-listed",
         "observation": {
-          "sender": ["33bb136847f8", "25e183d5f7f4"],
-          "payloads": ["858aa6e98236", "75aaf142eb3b"],
+          "sender": ["2220dd82ca15", "25e183d5f7f4"],
+          "payloads": ["34bd55d6f194", "75aaf142eb3b"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "98f5e8cef81a",
+          "state": "baff174be2bf",
           "effects": []
         }
       },
       {
         "id": "files-explorer-legacy-fallback.outer-refused-no-message:legacy-listed",
         "observation": {
-          "sender": ["33bb136847f8", "611e354054ab"],
-          "payloads": ["858aa6e98236", "75aaf142eb3b"],
+          "sender": ["2220dd82ca15", "611e354054ab"],
+          "payloads": ["34bd55d6f194", "75aaf142eb3b"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "5384ce764c1f",
+          "state": "a6ff2101a4a4",
           "effects": []
         }
       },
       {
         "id": "files-explorer-legacy-fallback.method-not-found:legacy-listed",
         "observation": {
-          "sender": ["33bb136847f8", "619254c96a47"],
-          "payloads": ["858aa6e98236", "75aaf142eb3b"],
+          "sender": ["2220dd82ca15", "619254c96a47"],
+          "payloads": ["34bd55d6f194", "75aaf142eb3b"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "5384ce764c1f",
+          "state": "a6ff2101a4a4",
           "effects": []
         }
       },
       {
         "id": "files-explorer-legacy-fallback.transport-rejection:legacy-listed",
         "observation": {
-          "sender": ["33bb136847f8", "f9892850cc0f"],
-          "payloads": ["858aa6e98236", "75aaf142eb3b"],
+          "sender": ["2220dd82ca15", "f9892850cc0f"],
+          "payloads": ["34bd55d6f194", "75aaf142eb3b"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "0c3130bc7934",
+          "state": "7f10fd463999",
           "effects": []
         }
       },
       {
         "id": "files-explorer-legacy-fallback.transport-rejection-no-message:legacy-listed",
         "observation": {
-          "sender": ["33bb136847f8", "41c86594aed3"],
-          "payloads": ["858aa6e98236", "75aaf142eb3b"],
+          "sender": ["2220dd82ca15", "41c86594aed3"],
+          "payloads": ["34bd55d6f194", "75aaf142eb3b"],
           "settlements": {
             "mount": "eb79a9b3682a"
           },
-          "state": "8a62d0ba28d6",
+          "state": "9887add569fa",
           "effects": []
         }
       }

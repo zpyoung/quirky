@@ -69,11 +69,11 @@ export class MobileE2EEDesktopOutboundOwner {
     session: DesktopMobileE2EEV2Session,
     options?: RpcBinarySendOptions
   ): boolean | 'backlogged' {
-    const item = compressMobileE2EEV2Item(plain, this.clientCapabilities(), options)
     if (!this.socketMemory) {
       this.onOverflow()
       return false
     }
+    const item = compressMobileE2EEV2Item(plain, this.clientCapabilities(), options)
     this.v2Queue ??= createDesktopMobileE2EEV2OutboundQueue({
       ws: this.ws,
       session,

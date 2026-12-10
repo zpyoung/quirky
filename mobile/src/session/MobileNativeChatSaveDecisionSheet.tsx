@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import {
   debateDecisionDraft,
@@ -8,6 +8,8 @@ import {
 } from '../../../src/shared/consult/consult-debate-decision-draft'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 
@@ -44,6 +46,7 @@ export function MobileNativeChatSaveDecisionSheet({
   reportError: (message: string) => void
   onClose: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const [draft, setDraft] = useState(() =>
     debateDecisionDraft(round.body, items, leadLabel, DRAFT_WORDS)
   )
@@ -107,7 +110,7 @@ export function MobileNativeChatSaveDecisionSheet({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   header: { paddingHorizontal: spacing.xs, marginBottom: spacing.md },
   title: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, lineHeight: 20 },
   subtitle: { fontSize: typography.metaSize, color: colors.textMuted, marginTop: 2 },
@@ -133,4 +136,4 @@ const styles = StyleSheet.create({
   },
   saveDisabled: { opacity: 0.5 },
   saveText: { color: colors.onAccent, fontSize: typography.bodySize, fontWeight: '700' }
-})
+}))

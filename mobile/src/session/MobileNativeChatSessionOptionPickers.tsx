@@ -4,6 +4,8 @@ import { ChevronLeft, ClipboardList, Hand, X } from 'lucide-react-native'
 import { ActionSheetModal } from '../components/ActionSheetModal'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
@@ -90,6 +92,7 @@ export function MobileNativeChatSessionOptionPickers({
   onDrawerOpen,
   onDrawerAfterClose
 }: MobileNativeChatSessionOptionPickersProps & PresentationProps): React.JSX.Element | null {
+  useMobileColorScheme()
   const { snapshot, pendingId } = controller
   const [moreOpen, setMoreOpen] = useState(false)
   const [carry, setCarry] = useState<EffortCarryState | null>(null)
@@ -428,6 +431,7 @@ function ModelDrawerBody({
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
   onInvokeAction: (descriptor: SessionOptionDescriptor) => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const { top, more, current } = pickerModelList(snapshot)
   const extras = sortNativeChatSessionOptions(snapshot).filter(
     (descriptor) => descriptor.id !== 'effort' && !descriptor.action
@@ -524,7 +528,7 @@ function ModelDrawerBody({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   // The action row's only shrinkable item: a long label truncates before it pushes Send off.
   pillSlot: {
     flexShrink: 1,
@@ -581,4 +585,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.7
   }
-})
+}))

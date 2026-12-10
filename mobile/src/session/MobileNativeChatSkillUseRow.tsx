@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, Text } from 'react-native'
 import { ChevronRight, Sparkles } from 'lucide-react-native'
 import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
 import { MobileNativeChatSkillFileSheetContext } from './mobile-native-chat-skill-file-sheet-context'
 import { scaledType } from './mobile-native-chat-message-styles'
@@ -20,6 +22,7 @@ export function MobileNativeChatSkillUseRow({
   use: AgentJournalSkillUseItem
   fontScale?: number
 }): React.JSX.Element {
+  useMobileColorScheme()
   const source = useContext(MobileNativeChatItemSourceContext)
   const renderSkillFileSheet = useContext(MobileNativeChatSkillFileSheetContext)
   const [open, setOpen] = useState(false)
@@ -57,7 +60,7 @@ export function MobileNativeChatSkillUseRow({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -83,4 +86,4 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: typography.metaSize - 1
   }
-})
+}))

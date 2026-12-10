@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { hashMarkdownContent } from '../../../src/shared/mobile-markdown-document'
+import { useDurableTextOverride } from '../device-store/use-durable-text-override'
 import type { FlatList } from 'react-native'
 import type { DiffComment } from '../../../src/shared/diff-comment-types'
 import type { ConnectionState } from '../transport/types'
@@ -72,7 +74,6 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   const [sheets, dispatchSheets] = useReducer(reduceReviewSheets, NO_REVIEW_SHEETS)
   const sheetIntents = useMemo(() => reviewSheetIntents(dispatchSheets), [])
   const composer = reviewComposer(sheets)
-  const [composerBody, setComposerBody] = useState('')
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const worktreeLabel = getWorktreeLabel(name, worktreeId)
@@ -140,6 +141,19 @@ export function useMobileDiffReviewController(input: ControllerInput) {
 
   const filteredQueue = useMemo(() => filterMobileDiffReviewQueue(queue, filter), [filter, queue])
   const currentItem = filteredQueue[currentIndex] ?? null
+  const initialBody = composer?.mode === 'edit' ? composer.comment.body : ''
+  const noteScope =
+    composer && currentItem
+      ? `${hostId}\0${worktreeId}\0${currentItem.scope}\0${currentItem.filePath}\0` +
+        (composer.mode === 'edit'
+          ? `${composer.comment.id}:${hashMarkdownContent(initialBody)}`
+          : `new:${composer.lineNumber}`)
+      : null
+  const [composerBody, setComposerBody] = useDurableTextOverride(
+    'review-note',
+    noteScope,
+    initialBody
+  )
   const { reviewedCount, reviewedUnstagedCount } = useMemo(
     () => summarizeMobileDiffReviewQueue(queue),
     [queue]
@@ -260,6 +274,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   })
 
   return {
+    hostId,
     ...interactions,
     ...prSidebar,
     ...sheetIntents,

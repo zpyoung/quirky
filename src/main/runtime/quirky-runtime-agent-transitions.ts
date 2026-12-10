@@ -21,6 +21,8 @@ import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
 } from './terminal-agent-phone-push'
+import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-inputs-switch'
+import { createKeyedTrailingEdgeCoalescer } from './keyed-trailing-edge-coalescer'
 
 function unrefTimer(run: () => void, delayMs: number): { cancel: () => void } {
   const timer = setTimeout(run, delayMs)
@@ -38,6 +40,12 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
     subscribeToPtyExit: (ptyId, listener) => this.subscribeToPtyExit(ptyId, listener),
     now: Date.now
   })
+  private readonly worktreeRowNotices = QUIRKY_SIDEBAR_INPUTS_IS_MAIN
+    ? null
+    : createKeyedTrailingEdgeCoalescer(
+        () => this.emitClientEvent({ type: 'worktreeRowsChanged' }),
+        { flushMs: 500, maxWaitMs: 2_000 }
+      )
   private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
     // A desktop that has not shown its window yet counts as having one: that window seeds what it
     // missed rather than announcing it, so the phone hears no more than it does today.
@@ -144,15 +152,25 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
 
   /** Attaches the detector; layers above subscribe their readers first. */
   attachAgentStatusStore(store: AgentStatusStoreView): () => void {
-    const detach = this.agentTransitions.attach(store)
-    if (store !== agentHookServer) {
-      return detach
+    const detachTransitions = this.agentTransitions.attach(store)
+    const detachRows = this.worktreeRowNotices
+      ? store.subscribeStatusRowMutations(() => this.onTitleAgentStatusChanged())
+      : undefined
+    const usesHookServer = store === agentHookServer
+    if (usesHookServer) {
+      agentHookServer.setClaudePermissionHolds(this.terminalWorkerApprovals)
     }
-    agentHookServer.setClaudePermissionHolds(this.terminalWorkerApprovals)
     return () => {
-      agentHookServer.setClaudePermissionHolds(null)
-      detach()
+      if (usesHookServer) {
+        agentHookServer.setClaudePermissionHolds(null)
+      }
+      detachRows?.()
+      detachTransitions()
     }
+  }
+
+  protected onTitleAgentStatusChanged(): void {
+    this.worktreeRowNotices?.schedule('rows')
   }
 
   // The window's labels (getNotificationWorkspaceLabels), read from this host's own records.
