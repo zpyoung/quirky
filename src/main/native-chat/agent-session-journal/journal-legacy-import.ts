@@ -78,7 +78,7 @@ export type LegacyImportResult =
   | { ok: false; error: string }
 
 type PreparedLegacyImport =
-  | { ok: true; items: JournalReplacementItem[]; sourceEmpty: boolean }
+  | { ok: true; items: JournalReplacementItem[]; sourceEmpty: boolean; launchDirectory?: string }
   | { ok: false; error: string }
 
 export async function importLegacyTranscriptIntoJournal(input: {
@@ -124,7 +124,7 @@ export async function prepareLegacyTranscriptImport(input: {
   }
 
   try {
-    const { items, consumedBytes } = await decodeReplacementItems({
+    const { items, consumedBytes, launchDirectory } = await decodeReplacementItems({
       filePath,
       transcriptAgent,
       agent: input.agent,
@@ -134,7 +134,7 @@ export async function prepareLegacyTranscriptImport(input: {
       decodedMessageIdentities: options.decodedMessageIdentities,
       limits
     })
-    return { ok: true, items, sourceEmpty: consumedBytes === 0 }
+    return { ok: true, items, sourceEmpty: consumedBytes === 0, launchDirectory }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }
@@ -149,12 +149,17 @@ async function prepareOpenCodeImport(input: {
   limits: JournalPayloadLimits
 }): Promise<PreparedLegacyImport> {
   const dbPath = input.options?.filePath
+  let launchDirectory: string | undefined
   if (input.options?.source) {
     if (!dbPath) {
       return { ok: false, error: 'The conversation database is unavailable.' }
     }
     try {
-      await validateAdoptedOpenCodeSource(dbPath, input.options.source, input.options.signal)
+      launchDirectory = await validateAdoptedOpenCodeSource(
+        dbPath,
+        input.options.source,
+        input.options.signal
+      )
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
     }
@@ -173,7 +178,7 @@ async function prepareOpenCodeImport(input: {
     recordId: message.id
   }))
   const items = replacementItems(read.messages, identities, input.limits)
-  return { ok: true, items, sourceEmpty: read.sourceEmpty === true }
+  return { ok: true, items, sourceEmpty: read.sourceEmpty === true, launchDirectory }
 }
 
 function replacementItems(
@@ -224,7 +229,7 @@ async function decodeReplacementItems(input: {
   source?: AdoptedTranscriptSource
   signal?: AbortSignal
   limits: JournalPayloadLimits
-}): Promise<{ items: JournalReplacementItem[]; consumedBytes: number }> {
+}): Promise<{ items: JournalReplacementItem[]; consumedBytes: number; launchDirectory?: string }> {
   const source = input.source
     ? adoptedTranscriptSourceObserver({
         agent: input.agent,
@@ -303,13 +308,11 @@ async function decodeReplacementItems(input: {
       true,
       MAX_LEGACY_IMPORT_RECORD_BYTES
     )
-    if (consumedBytes > 0) {
-      await source?.validate()
-    }
+    const launchDirectory = consumedBytes > 0 ? await source?.validate() : undefined
     if (pi) {
       await pi.project(retained.push)
     }
-    return { items: retained.items(), consumedBytes }
+    return { items: retained.items(), consumedBytes, launchDirectory }
   } finally {
     pi?.close()
   }

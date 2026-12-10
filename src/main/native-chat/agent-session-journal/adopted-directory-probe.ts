@@ -7,8 +7,8 @@ export const ADOPTED_DIRECTORY_PROBE_MAX_OUTPUT_BYTES = 4_096
 
 // Static source travels in both host bundles; paths stay stdin data, never executable text.
 export const ADOPTED_DIRECTORY_PROBE_SOURCE = String.raw`
-const {realpath} = require('node:fs/promises');
-const {isAbsolute, dirname, sep} = require('node:path');
+const {realpath, stat} = require('node:fs/promises');
+const {isAbsolute, dirname, join, relative, sep} = require('node:path');
 // Match normalizeRuntimePathForComparison; never resolve or normalize source dot segments.
 function comparison(raw) {
   const path = raw.normalize('NFC').replace(/\/+/g, '/');
@@ -23,6 +23,21 @@ async function main() {
       typeof request.sourceCwd !== 'string' || !isAbsolute(request.workspaceCwd)) throw Error('invalid request');
   const workspace = request.workspaceCwd;
   const source = comparison(request.sourceCwd.trim());
+  if (request.allowSubfolder) {
+    const recorded = request.sourceCwd.trim();
+    if (!isAbsolute(recorded) || recorded.split(sep).some(part => part === '.' || part === '..')) {
+      process.stdout.write(JSON.stringify({version:1, matched:false}));
+      return;
+    }
+    const [root, target, info] = await Promise.all([realpath(workspace), realpath(recorded), stat(recorded)]);
+    const suffix = relative(root, target);
+    const matched = info.isDirectory() && !isAbsolute(suffix) &&
+      suffix !== '..' && !suffix.startsWith('..' + sep);
+    process.stdout.write(JSON.stringify({
+      version:1, matched, launchDirectory: matched && suffix ? join(workspace, suffix) : undefined
+    }));
+    return;
+  }
   let prefix = workspace;
   let unavailable = false;
   for (;;) {
@@ -55,6 +70,23 @@ export class AdoptedDirectoryProbes {
   }
 
   async matches(workspaceCwd: string, sourceCwd: string, signal?: AbortSignal): Promise<boolean> {
+    return (await this.probe(workspaceCwd, sourceCwd, false, signal)).matched
+  }
+
+  async containedDirectory(
+    workspaceCwd: string,
+    sourceCwd: string,
+    signal?: AbortSignal
+  ): Promise<{ matched: boolean; launchDirectory?: string }> {
+    return this.probe(workspaceCwd, sourceCwd, true, signal)
+  }
+
+  private async probe(
+    workspaceCwd: string,
+    sourceCwd: string,
+    allowSubfolder: boolean,
+    signal?: AbortSignal
+  ): Promise<{ matched: boolean; launchDirectory?: string }> {
     const job = {}
     this.owned.add(job)
     const env = pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
@@ -65,7 +97,7 @@ export class AdoptedDirectoryProbes {
         args: ['-e', ADOPTED_DIRECTORY_PROBE_SOURCE],
         cwd: dirname(process.execPath),
         env,
-        input: JSON.stringify({ version: 1, workspaceCwd, sourceCwd }),
+        input: JSON.stringify({ version: 1, workspaceCwd, sourceCwd, allowSubfolder }),
         signal,
         timeoutMs: ADOPTED_DIRECTORY_PROBE_TIMEOUT_MS,
         maxOutputBytes: ADOPTED_DIRECTORY_PROBE_MAX_OUTPUT_BYTES,
@@ -86,7 +118,12 @@ export class AdoptedDirectoryProbes {
       ) {
         throw new Error('Invalid directory verification response')
       }
-      return value.matched
+      return {
+        matched: value.matched,
+        ...('launchDirectory' in value && typeof value.launchDirectory === 'string'
+          ? { launchDirectory: value.launchDirectory }
+          : {})
+      }
     } catch {
       throw new Error('The conversation directory could not be verified. Try Resume again.')
     }

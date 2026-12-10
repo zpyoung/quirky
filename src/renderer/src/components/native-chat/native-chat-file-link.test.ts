@@ -194,6 +194,37 @@ describe('floating workspace native chat', () => {
     })
   })
 
+  it('resolves adopted relative links inside the chat’s subfolder without changing its editor workspace', () => {
+    const tab = {
+      ...floatingTab,
+      id: 'adopted-chat',
+      worktreeId: 'wt-1',
+      executionHostId: 'runtime:env-1' as const
+    }
+    const context = resolveNativeChatFileLinkContext(
+      state({
+        worktreesByRepo: {
+          repo: [{ ...worktreeFixture('wt-1', '/srv/project'), hostId: 'runtime:env-1' }]
+        },
+        unifiedTabsByWorktree: { 'wt-1': [tab] },
+        structuredSessionLaunchDirectoryByTabId: {
+          [tab.id]: { sessionId: tab.entityId, launchDirectory: '/srv/project/lib' }
+        }
+      }),
+      tab.id
+    )
+    expect(context).toMatchObject({
+      worktreeId: 'wt-1',
+      worktreePath: '/srv/project',
+      runtimeEnvironmentId: 'env-1'
+    })
+    expect(resolveNativeChatFileLink('./notes.md#L4', context)).toEqual({
+      absolutePath: '/srv/project/lib/notes.md',
+      line: 4,
+      column: null
+    })
+  })
+
   it('resolves no file links until the pin arrives, instead of trusting the current setting', () => {
     expect(
       resolveNativeChatFileLinkContext(floatingState('/home/me/changed-setting'), floatingTab.id)

@@ -14,6 +14,11 @@ import { isTerminalInputQuarantined } from '../terminal-input-quarantine'
 import { submitToTerminalAgent } from './terminal-dock-submit'
 import { useTerminalInputQuarantined } from './use-terminal-input-quarantined'
 import { usePtySwapDraftHold } from './use-pty-swap-draft-hold'
+import { resolveCliChatResumeSource } from '../../tab-bar/cli-chat-resume-source'
+import {
+  attestCliChatResumeDraft,
+  invalidateCliChatResumeDraft
+} from '../../tab-bar/cli-chat-resume-draft'
 
 export type TerminalDockComposerProps = {
   ref: Ref<ComposerHandle>
@@ -57,6 +62,9 @@ export function TerminalDockComposer({
     if (target && holdSendAfterPtySwap()) {
       return false
     }
+    if (target) {
+      invalidateCliChatResumeDraft(paneKey)
+    }
     return submitToTerminalAgent({ agent, target, text, attachments })
   }
 
@@ -66,6 +74,20 @@ export function TerminalDockComposer({
       mode="terminal"
       onSubmit={onSubmit}
       draftScopeKey={paneKey}
+      onUnsentTextEdit={() => {
+        const state = useAppStore.getState()
+        const worktreeId = state.agentStatusByPaneKey[paneKey]?.worktreeId
+        if (!worktreeId || !targetPtyId || quarantined) {
+          return
+        }
+        const source = resolveCliChatResumeSource(state, {
+          tab: { id: terminalTabId, worktreeId },
+          paneKey
+        })
+        if (source?.ptyId === targetPtyId && source.agent === agent) {
+          attestCliChatResumeDraft(source)
+        }
+      }}
       disabled={!canSend || targetPtyId === null}
       quarantined={quarantined}
       working={working}

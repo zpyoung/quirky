@@ -1,10 +1,14 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, Text, View } from 'react-native'
-import { Play } from 'lucide-react-native'
+import { MessagesSquare, Play } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
 import { MobileAgentIcon } from '../components/MobileAgentIcon'
 import { recentSessionConversationTurns } from '../../../src/shared/ai-vault-session-display'
-import type { AiVaultSession } from '../../../src/shared/ai-vault-types'
+import {
+  isAiVaultSessionResumableContent,
+  type AiVaultSession
+} from '../../../src/shared/ai-vault-types'
+import { adoptsCliConversations } from '../../../src/shared/structured-agent-cli-conversation-adoption'
 import type { MobileAgentHistorySection } from './agent-history-sections'
 import type { MobileAgentHistoryCard } from './agent-history-session-card'
 import { styles } from './agent-history-styles'
@@ -21,6 +25,7 @@ type Props = {
   showCurrentWorktreeBadges: boolean
   resumeActionStateBySessionId?: ReadonlyMap<string, { disabled: boolean; loading: boolean }>
   onResume?: (session: AiVaultSession) => void | Promise<void>
+  onResumeInChat?: (session: AiVaultSession, surface: 'chat') => void | Promise<void>
   onRefresh: () => void
 }
 
@@ -31,6 +36,7 @@ export function MobileAgentSessionHistoryList({
   showCurrentWorktreeBadges,
   resumeActionStateBySessionId,
   onResume,
+  onResumeInChat,
   onRefresh
 }: Props) {
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -48,12 +54,14 @@ export function MobileAgentSessionHistoryList({
         showCurrentWorktreeBadge={showCurrentWorktreeBadges}
         resumeActionState={resumeActionStateBySessionId?.get(item.id)}
         onResume={onResume}
+        onResumeInChat={onResumeInChat}
         onPress={() => toggleExpanded(item.id)}
       />
     ),
     [
       expandedId,
       onResume,
+      onResumeInChat,
       resumeActionStateBySessionId,
       sessionsById,
       showCurrentWorktreeBadges,
@@ -94,6 +102,7 @@ function AgentHistoryCardRow({
   showCurrentWorktreeBadge,
   resumeActionState,
   onResume,
+  onResumeInChat,
   onPress
 }: {
   card: MobileAgentHistoryCard
@@ -102,6 +111,7 @@ function AgentHistoryCardRow({
   showCurrentWorktreeBadge: boolean
   resumeActionState?: { disabled: boolean; loading: boolean }
   onResume?: (session: AiVaultSession) => void | Promise<void>
+  onResumeInChat?: Props['onResumeInChat']
   onPress: () => void
 }) {
   const previewTurns = useMemo(
@@ -135,6 +145,32 @@ function AgentHistoryCardRow({
           <View style={styles.currentBadge}>
             <Text style={styles.currentBadgeText}>current worktree</Text>
           </View>
+        ) : null}
+        {session &&
+        onResumeInChat &&
+        session.executionHostId === 'local' &&
+        !session.structuredSession &&
+        adoptsCliConversations(session.agent) &&
+        isAiVaultSessionResumableContent(session) ? (
+          <Pressable
+            style={({ pressed }) => [
+              styles.resumeButton,
+              resumeActionState?.disabled && styles.resumeButtonDisabled,
+              pressed && !resumeActionState?.disabled && styles.resumeButtonPressed
+            ]}
+            onPress={(event) => {
+              event.stopPropagation()
+              if (!resumeActionState?.disabled) {
+                void onResumeInChat(session, 'chat')
+              }
+            }}
+            disabled={resumeActionState?.disabled}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Continue in Chat"
+          >
+            <MessagesSquare size={17} color={colors.textPrimary} strokeWidth={2.2} />
+          </Pressable>
         ) : null}
         {session && onResume ? (
           <Pressable

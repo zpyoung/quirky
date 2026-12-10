@@ -37,7 +37,7 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
       return { assets: undefined, onOpenLink: () => {} }
     }
     const host: FileLinkHost = {
-      cwd: context.worktreePath,
+      cwd: context.pathBase ?? context.worktreePath,
       worktreeId: context.worktreeId,
       worktreePath: context.worktreePath,
       runtimeEnvironmentId: context.runtimeEnvironmentId

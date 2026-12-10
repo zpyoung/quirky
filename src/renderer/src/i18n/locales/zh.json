@@ -18293,6 +18293,7 @@
       },
       "resumeInNewChat": {
         "notSavedYet": "{{agent}} 尚未保存此对话。请在它回复后重试。",
+        "updateHost": "在聊天中继续（需更新主机）",
         "cannotResume": "此 {{agent}} 对话无法在本机聊天中恢复。"
       },
       "state": {

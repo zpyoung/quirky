@@ -5,6 +5,7 @@ import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import { AiVaultSessionSurfaceSwitchMenuItems } from '../right-sidebar/AiVaultSessionSurfaceSwitchMenuItems'
 import { resolveCliChatResumeSource } from './cli-chat-resume-source'
 import { runCliChatResume, useCliChatResumePending } from './cli-chat-resume-run'
+import { cliChatResumeHostUpdateLabel } from './cli-chat-resume-feedback'
 
 export function CliChatResumeMenuItems({
   tab,
@@ -28,6 +29,9 @@ export function CliChatResumeMenuItems({
         menuKind="dropdown"
         tooltipSide="right"
         chatPending={pending}
+        chatUnavailableLabel={
+          source.hostUpdateRequired ? cliChatResumeHostUpdateLabel() : undefined
+        }
         onResumeInNewChat={(event) => {
           event.preventDefault()
           void runCliChatResume(source).finally(() => onComplete?.())

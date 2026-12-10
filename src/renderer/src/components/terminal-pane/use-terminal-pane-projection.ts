@@ -20,7 +20,6 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import { resolvePaneAgentSessionId } from './pane-agent-session-id'
-import { canPaneOfferResumeInNewChat } from '../tab-bar/tab-session-history-switch'
 import { resolveCliChatResumeSource } from '../tab-bar/cli-chat-resume-source'
 import { runCliChatResume } from '../tab-bar/cli-chat-resume-run'
 import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
@@ -155,28 +154,35 @@ export function useTerminalPaneProjection(
     resolveAgentForLeaf(contextMenuLeafId)
   )
   const activeLeafId = activePane?.leafId ?? null
+  const tab = { id: tabId, worktreeId }
   // One subscription for both reads keeps the pane inside its store listener budget.
-  const { menuAgentSessionId, activePaneCanResumeInChat, contextMenuCanResumeInChat } = useAppStore(
-    useShallow((state) => ({
-      menuAgentSessionId:
-        contextMenu.open && contextMenuLeafId
-          ? resolvePaneAgentSessionId(state, makePaneKey(tabId, contextMenuLeafId))
-          : null,
-      // Cheap stand-in for the tab menu's gate, on this pane's own conversation; the click looks it up.
-      activePaneCanResumeInChat:
-        activeLeafId !== null &&
-        canPaneOfferResumeInNewChat(state, {
-          worktreeId,
-          paneKey: makePaneKey(tabId, activeLeafId)
-        }),
-      contextMenuCanResumeInChat:
-        contextMenu.open &&
-        contextMenuLeafId !== null &&
-        canPaneOfferResumeInNewChat(state, {
-          worktreeId,
-          paneKey: makePaneKey(tabId, contextMenuLeafId)
-        })
-    }))
+  const {
+    menuAgentSessionId,
+    activePaneCanResumeInChat,
+    contextMenuCanResumeInChat,
+    contextMenuResumeInChatHostUpdate
+  } = useAppStore(
+    useShallow((state) => {
+      const menuSource =
+        contextMenu.open && contextMenuLeafId !== null
+          ? resolveCliChatResumeSource(state, {
+              tab,
+              paneKey: makePaneKey(tabId, contextMenuLeafId)
+            })
+          : null
+      return {
+        menuAgentSessionId:
+          contextMenu.open && contextMenuLeafId
+            ? resolvePaneAgentSessionId(state, makePaneKey(tabId, contextMenuLeafId))
+            : null,
+        activePaneCanResumeInChat:
+          activeLeafId !== null &&
+          resolveCliChatResumeSource(state, { tab, paneKey: makePaneKey(tabId, activeLeafId) }) !==
+            null,
+        contextMenuCanResumeInChat: menuSource !== null,
+        contextMenuResumeInChatHostUpdate: menuSource?.hostUpdateRequired
+      }
+    })
   )
   const handleContextMenuResumeInChat = useCallback(() => {
     const leafId = getContextMenuLeafId()
@@ -212,6 +218,7 @@ export function useTerminalPaneProjection(
     contextMenuCanContinueInNewSession,
     activePaneCanResumeInChat,
     contextMenuCanResumeInChat,
+    contextMenuResumeInChatHostUpdate,
     handleContextMenuResumeInChat
   }
 }

@@ -3,6 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session-wire'
 import type { StructuredAgentSessionCreateParams } from '../../../../shared/structured-agent-session-create'
+import { attestCliChatResumeDraft } from './cli-chat-resume-draft'
+import {
+  clearNativeChatComposerDraftsForTests,
+  readNativeChatComposerDraft,
+  structuredAgentSessionDraftScopeKey,
+  updateNativeChatComposerDraft
+} from '../native-chat/native-chat-composer-draft-store'
 
 const mocks = vi.hoisted(() => {
   const state: { source: CliChatResumeSource | null } = { source: null }
@@ -108,6 +115,7 @@ beforeEach(() => {
   resetWebSessionTabsSnapshotFreshnessForTests()
   stopStructuredLaunchSlotTracking()
   localStorage.clear()
+  clearNativeChatComposerDraftsForTests()
   resetStructuredAgentLaunchPersistenceForTests()
   resetStructuredAgentLaunchRegistryForTests()
   resetWebSessionFocusIntentForTests()
@@ -192,18 +200,77 @@ describe('CLI identity resume through the existing launch owner', () => {
     expect(mocks.toast).not.toHaveBeenCalled()
   })
 
-  it('uses ID-only create for an older host and retains uncertainty without pre-commit proof', async () => {
+  it('does not downgrade a pane switch to identity-only create on an older host', async () => {
     mocks.sourceCapability.mockResolvedValue(false)
-    mocks.call.mockResolvedValue({
-      ok: false,
-      refusal: { code: 'agent_session_conflict', message: 'old host' }
-    })
     await runCliChatResume(SOURCE, true)
-    expect(mocks.call.mock.calls[0][2].resumeFrom).toEqual({ providerSessionId: 'provider-1' })
-    expect(tabs()).toHaveLength(1)
+    expect(mocks.call).not.toHaveBeenCalled()
+    expect(tabs()).toEqual([])
     expect(mocks.activate).not.toHaveBeenCalled()
-    expect(mocks.toast).not.toHaveBeenCalled()
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('update host'))
   })
+
+  it.each(['committed', 'writer-refused', 'different-conversation', 'source-edited'] as const)(
+    'moves only the verified unsent draft after the host commits: %s',
+    async (outcome) => {
+      const leaf = '00000000-0000-4000-8000-000000000001'
+      const paneKey = `${SOURCE.tabId}:${leaf}`
+      const source = { ...SOURCE, paneKey, ptyId: 'source-pty' }
+      mocks.source = source
+      useAppStore.setState({
+        terminalLayoutsByTabId: {
+          [source.tabId]: {
+            root: null,
+            activeLeafId: leaf,
+            expandedLeafId: null,
+            ptyIdsByLeafId: { [leaf]: source.ptyId }
+          }
+        }
+      })
+      updateNativeChatComposerDraft(paneKey, { text: 'Unsent continuation' }, 'immediate')
+      attestCliChatResumeDraft(
+        outcome === 'different-conversation'
+          ? { ...source, providerSessionId: 'another-provider-conversation' }
+          : source
+      )
+      const reply = deferred<unknown>()
+      mocks.call.mockReturnValue(reply.promise)
+      const running = runCliChatResume(source)
+      await vi.waitFor(() => expect(mocks.call).toHaveBeenCalledOnce())
+      const params: StructuredAgentSessionCreateParams = mocks.call.mock.calls[0][2]
+      const sessionId = params.envelope.sessionId
+      const chatScope = structuredAgentSessionDraftScopeKey(sessionId)
+      expect(params.firstMessage).toBeUndefined()
+      expect(readNativeChatComposerDraft(chatScope).text).toBe('')
+      if (outcome === 'source-edited') {
+        updateNativeChatComposerDraft(paneKey, { text: 'Newer terminal draft' }, 'immediate')
+      }
+      reply.resolve(
+        outcome === 'writer-refused'
+          ? {
+              ok: false,
+              refusal: {
+                code: 'agent_session_conflict',
+                createAttemptRefusedBeforeCommit: true,
+                message: 'A writer is still active.',
+                details: { reason: 'conversationHeldElsewhere' }
+              }
+            }
+          : { ok: true, value: { sessionId, fence: 1 } }
+      )
+      await running
+      expect(readNativeChatComposerDraft(chatScope).text).toBe(
+        outcome === 'committed' ? 'Unsent continuation' : ''
+      )
+      expect(readNativeChatComposerDraft(paneKey).text).toBe(
+        outcome === 'committed'
+          ? ''
+          : outcome === 'source-edited'
+            ? 'Newer terminal draft'
+            : 'Unsent continuation'
+      )
+      expect(mocks.call).toHaveBeenCalledOnce()
+    }
+  )
 
   it('keeps ordinary refusals hidden and distinguishes unsaved from unreadable content', async () => {
     for (const reason of ['transcriptNotFound', 'transcriptUnreadable'] as const) {

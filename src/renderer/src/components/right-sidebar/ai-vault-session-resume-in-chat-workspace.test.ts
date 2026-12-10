@@ -35,9 +35,9 @@ const codexSession = {
   previewMessages: []
 } as unknown as AiVaultSession
 
-function resumeInChat() {
+function resumeInChat(session = codexSession) {
   return resolveAiVaultSessionResumeInChatForWorkspace({
-    session: codexSession,
+    session,
     resumeState: { blocked: true, worktreeId: null, usesSessionWorktree: false },
     activeWorkspaceId: PAIRED_WORKSPACE,
     targetState: { folderWorkspaces: [], projectGroups: [], repos: [], worktreesByRepo: {} },
@@ -64,6 +64,14 @@ describe('resuming a conversation from history in a chat', () => {
     mocks.owner.mockReturnValue('runtime:server-1')
 
     expect(resumeInChat()).toEqual({ available: false, reason: 'workspace' })
+  })
+
+  it('offers a paired row only through its recording host', () => {
+    const row: AiVaultSession = { ...codexSession, executionHostId: 'runtime:server-1' }
+    mocks.owner.mockReturnValue('runtime:server-1')
+    expect(resumeInChat(row)).toEqual({ available: true, workspaceId: PAIRED_WORKSPACE })
+    mocks.owner.mockReturnValue('runtime:another-server')
+    expect(resumeInChat(row)).toEqual({ available: false, reason: 'workspace' })
   })
 
   it('is offered in a workspace on the machine that recorded it', () => {

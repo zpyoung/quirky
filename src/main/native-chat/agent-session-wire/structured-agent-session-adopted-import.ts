@@ -20,7 +20,7 @@ export async function prepareCreateTranscript(
 ) {
   const acquisition = context.runtimeState.acquireAborts.begin(params.envelope.sessionId)
   try {
-    return await prepareAdoptedTranscript(params, acquisition.signal)
+    return await prepareAdoptedTranscript(params, acquisition.signal, true)
   } finally {
     acquisition.end()
   }
@@ -28,9 +28,10 @@ export async function prepareCreateTranscript(
 
 export async function prepareAdoptedTranscript(
   params: AgentSessionAttachParams,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  allowSubfolder?: true
 ): Promise<
-  | { ok: true; items: JournalReplacementItem[] | null }
+  | { ok: true; items: JournalReplacementItem[] | null; launchDirectory?: string }
   | { ok: false; refusal: AgentSessionWireRefusal }
 > {
   if (!params.adopt) {
@@ -38,9 +39,9 @@ export async function prepareAdoptedTranscript(
   }
   try {
     throwIfSignalAborted(signal)
-    const items = await readAdoptedTranscript(params, signal)
+    const prepared = await readAdoptedTranscript(params, params.adopt, signal, allowSubfolder)
     throwIfSignalAborted(signal)
-    return { ok: true, items }
+    return { ok: true, ...prepared }
   } catch (error) {
     return {
       ok: false,
@@ -58,12 +59,10 @@ export async function prepareAdoptedTranscript(
 // Validate source input before a new record can claim the provider conversation.
 async function readAdoptedTranscript(
   params: AgentSessionAttachParams,
-  signal?: AbortSignal
-): Promise<JournalReplacementItem[] | null> {
-  const adopt = params.adopt
-  if (!adopt) {
-    return null
-  }
+  adopt: NonNullable<AgentSessionAttachParams['adopt']>,
+  signal?: AbortSignal,
+  allowSubfolder?: true
+): Promise<{ items: JournalReplacementItem[]; launchDirectory?: string }> {
   if (!adopt.transcriptPath) {
     throw agentSessionRefusalError('agent_session_identity_required', {
       reason: 'transcriptNotFound'
@@ -72,7 +71,11 @@ async function readAdoptedTranscript(
   const prepared = await prepareLegacyTranscriptImport({
     agent: params.agent,
     sessionId: adopt.providerHandle.nativeId,
-    options: { filePath: adopt.transcriptPath, source: adopt.source, signal }
+    options: {
+      filePath: adopt.transcriptPath,
+      source: adopt.source && allowSubfolder ? { ...adopt.source, allowSubfolder } : adopt.source,
+      signal
+    }
   })
   if (!prepared.ok) {
     throw new Error(prepared.error)
@@ -82,7 +85,7 @@ async function readAdoptedTranscript(
       reason: prepared.sourceEmpty ? 'transcriptNotFound' : 'transcriptUnreadable'
     })
   }
-  return prepared.items
+  return { items: prepared.items, launchDirectory: prepared.launchDirectory }
 }
 
 // Import before publication so the first visible chat agrees with the provider's resumed context.

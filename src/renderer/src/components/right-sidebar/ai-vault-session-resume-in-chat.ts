@@ -6,8 +6,11 @@ import { isAntigravityReferenceSession } from '../../../../shared/antigravity-se
 // find the conversation from the workspace we would run it in.
 
 import { isWslStoredAiVaultSessionFile } from '@/lib/ai-vault-resume-target'
-import { normalizeRuntimePathForComparison } from '../../../../shared/cross-platform-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import {
+  normalizeRuntimePathForComparison,
+  relativePathInsideRoot
+} from '../../../../shared/cross-platform-path'
+import { parseRoutableExecutionHostId } from '../../../../shared/execution-host'
 import { adoptsCliConversations } from '../../../../shared/structured-agent-cli-conversation-adoption'
 import {
   isAiVaultSessionResumableContent,
@@ -48,24 +51,32 @@ export function aiVaultSessionResumeInChatWorkspaceMatters(
   )
 }
 
-/**
- * Does the row's recorded directory name the same place as the target workspace?
- *
- * Uses the shared runtime-path comparison rather than a local normalizer, which also keeps POSIX
- * paths case-SENSITIVE — folding their case would call two genuinely different directories the same.
- */
-export function aiVaultSessionCwdMatchesWorkspace(
+/** A lexical offer only; the host verifies transcript identity and canonical containment. */
+export function aiVaultSessionCwdRelation(
   cwd: string | null | undefined,
   workspacePath: string | null | undefined,
   cwdAliases: readonly string[] = []
-): boolean {
+): 'same' | 'inside' | null {
   if (!cwd || !workspacePath) {
-    return false
+    return null
   }
-  const workspace = normalizeRuntimePathForComparison(workspacePath.trim())
-  return [cwd, ...cwdAliases].some(
-    (path) => normalizeRuntimePathForComparison(path.trim()) === workspace
+  const workspace = workspacePath.trim()
+  const paths = [cwd, ...cwdAliases].map((path) => path.trim())
+  if (
+    paths.some(
+      (path) =>
+        normalizeRuntimePathForComparison(path) === normalizeRuntimePathForComparison(workspace)
+    )
+  ) {
+    return 'same'
+  }
+  return paths.some(
+    (path) =>
+      !path.split('/').some((segment) => segment === '.' || segment === '..') &&
+      relativePathInsideRoot(workspace, path) !== null
   )
+    ? 'inside'
+    : null
 }
 
 export function resolveAiVaultSessionResumeInChatEligibility(args: {
@@ -95,10 +106,8 @@ export function resolveAiVaultSessionResumeInChatEligibility(args: {
   if (session.structuredSession) {
     return { available: false, reason: 'already-structured' }
   }
-  if (
-    session.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-    isWslStoredAiVaultSessionFile(session.filePath)
-  ) {
+  const host = parseRoutableExecutionHostId(session.executionHostId)
+  if (!host || host.kind === 'ssh' || isWslStoredAiVaultSessionFile(session.filePath)) {
     return { available: false, reason: 'remote' }
   }
   if (!isAiVaultSessionResumableContent(session)) {
@@ -109,7 +118,7 @@ export function resolveAiVaultSessionResumeInChatEligibility(args: {
   }
   if (
     aiVaultSessionResumeInChatWorkspaceMatters(session.agent) &&
-    !aiVaultSessionCwdMatchesWorkspace(session.cwd, args.targetWorkspacePath, session.cwdAliases)
+    !aiVaultSessionCwdRelation(session.cwd, args.targetWorkspacePath, session.cwdAliases)
   ) {
     return { available: false, reason: 'workspace' }
   }

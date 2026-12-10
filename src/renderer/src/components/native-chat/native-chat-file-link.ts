@@ -7,6 +7,9 @@ import {
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import type { AppState } from '@/store/types'
 import { resolveNativeChatTabDirectory } from './native-chat-tab-directory'
+import { resolveWorkspaceDirectory } from '@/lib/workspace-directory'
+import { isFloatingWorkspaceId } from '../../../../shared/floating-workspace-worktree'
+import { parseExecutionHostId } from '../../../../shared/execution-host'
 
 export type NativeChatFileLinkContext = {
   worktreeId: string
@@ -14,6 +17,7 @@ export type NativeChatFileLinkContext = {
   runtimeEnvironmentId: string | null
   /** The chat's own tab (terminal or agent-session); editor opens place beside its group. */
   sourceTabId?: string
+  pathBase?: string
 }
 
 export type NativeChatResolvedFileLink = {
@@ -114,15 +118,31 @@ function resolveNativeChatFileLinkContextForOwner(
   if (!worktreeId) {
     return null
   }
-  const worktreePath = resolveNativeChatTabDirectory(state, terminalTabId, worktreeId)
+  const owner = state.unifiedTabsByWorktree?.[worktreeId]?.find(
+    (tab) => tab.id === terminalTabId
+  )?.executionHostId
+  const directory = resolveNativeChatTabDirectory(state, terminalTabId, worktreeId, owner)
+  if (!directory) {
+    return null
+  }
+  const worktreePath = isFloatingWorkspaceId(worktreeId)
+    ? directory
+    : resolveWorkspaceDirectory(state, worktreeId, owner)
   if (!worktreePath) {
     return null
   }
 
+  const host = parseExecutionHostId(owner)
   return {
     worktreeId,
     worktreePath,
-    runtimeEnvironmentId: runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId),
+    runtimeEnvironmentId:
+      host?.kind === 'runtime'
+        ? host.environmentId
+        : host?.kind === 'local'
+          ? null
+          : runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId),
+    ...(directory !== worktreePath ? { pathBase: directory } : {}),
     sourceTabId: terminalTabId
   }
 }
@@ -139,7 +159,7 @@ function resolvePathText(
   }
   // Native chat hrefs are explicit agent-authored links, so avoid the terminal
   // detector's conservative extension/filename filters.
-  const resolved = resolveExplicitFileLinkTarget(parsed, context.worktreePath)
+  const resolved = resolveExplicitFileLinkTarget(parsed, context.pathBase ?? context.worktreePath)
   if (!resolved) {
     return null
   }
@@ -162,7 +182,10 @@ export function resolveNativeChatFileLink(
     return null
   }
   if (route.pathKind === 'literal') {
-    const absolutePath = resolveExplicitFileLinkTargetPath(route.pathText, context.worktreePath)
+    const absolutePath = resolveExplicitFileLinkTargetPath(
+      route.pathText,
+      context.pathBase ?? context.worktreePath
+    )
     return absolutePath ? { absolutePath, line: null, column: null } : null
   }
   return resolvePathText(route.pathText, route.line, route.column, context)
