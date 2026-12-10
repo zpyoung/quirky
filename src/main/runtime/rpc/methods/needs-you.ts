@@ -1,4 +1,5 @@
 import { AVATAR_UNSETTLEABLE_KINDS } from '../../../../shared/avatar/avatar-types'
+import { holdKeyOf } from '../../../../shared/avatar/avatar-hold-keys'
 import type { NeedsYouItem, NeedsYouResolution } from '../../../../shared/needs-you/needs-you-types'
 import {
   NeedsYouAnswerParams,
@@ -220,9 +221,23 @@ export const NEEDS_YOU_METHODS = [
     handler: async (params, context): Promise<NeedsYouAnswerResult> => {
       assertActor(context)
       const ledger = requireLedger()
-      const item = ledger.get(params.itemId)
-      if (item === null) {
-        throw needsYouError('item_not_found', `No item ${params.itemId}.`)
+      let item: NeedsYouItem | null
+      if ('chatPrompt' in params) {
+        const { sessionId, promptId, epoch, revision } = params.chatPrompt
+        const holdKey = holdKeyOf({ kind: 'chat-prompt', sessionId, promptId })
+        item = ledger.openItemForHoldKey(holdKey)
+        if (
+          item?.kind !== 'chat-prompt' ||
+          item.source.chatPrompt?.epoch !== epoch ||
+          item.source.chatPrompt.revision !== revision
+        ) {
+          throw needsYouError('item_already_resolved', 'That chat request is no longer waiting.')
+        }
+      } else {
+        item = ledger.get(params.itemId)
+        if (item === null) {
+          throw needsYouError('item_not_found', `No item ${params.itemId}.`)
+        }
       }
       if (hasEnded(item)) {
         throw needsYouError('item_already_resolved', 'That item already ended.', { item })
@@ -281,7 +296,7 @@ export const NEEDS_YOU_METHODS = [
       }
       const claim = ledger.claim(item.id, resolution)
       if (claim.status === 'not-found') {
-        throw needsYouError('item_not_found', `No item ${params.itemId}.`)
+        throw needsYouError('item_not_found', `No item ${item.id}.`)
       }
       if (claim.status === 'resolved') {
         throw needsYouError('item_already_resolved', 'Someone already answered this.', {

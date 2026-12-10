@@ -2,13 +2,11 @@ import { createElement } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InboxItem, InboxItemKind } from '../../../src/shared/avatar/avatar-types'
-import { NEEDS_YOU_CHAT_PROMPTS_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
 import { needsYouItemView } from '../../../src/shared/needs-you/needs-you-types'
 import { applyAskStreamFrame, EMPTY_ASK_REGISTRY_STATE } from '../ask/ask-registry-state'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { NeedsYouScreen } from './NeedsYouScreen'
-import { useNeedsYouChatAnswer, type NeedsYouChatAnswer } from './use-needs-you-chat-answer'
 
 const mocks = vi.hoisted(() => {
   const clients: { hostId: string; client: object; state: string; path: string }[] = []
@@ -421,52 +419,6 @@ describe('NeedsYouScreen', () => {
     await press('Review before deciding')
     expect(button('Force-push to PR #418')).toBeDefined()
     expect(button('Approve')).toBeUndefined()
-  })
-
-  it('uses the chat connection and exact revision when two paired hosts have the same prompt key', async () => {
-    const status = { capabilities: ['needs-you.v1', NEEDS_YOU_CHAT_PROMPTS_CAPABILITY] }
-    const local = fakeHost('host-a', status)
-    const remote = fakeHost('host-b', status)
-    const prompt = (id: string, revision: number) =>
-      inboxItem(id, 'chat-prompt', 'Run preflight?', {
-        holdKey: 'chat:session-1:approval-1',
-        source: {
-          id: 'session-1',
-          kind: 'chat-approval',
-          chatPrompt: { epoch: 'epoch', revision }
-        },
-        answerOptions: [{ id: 'allow', label: 'Allow' }]
-      })
-    const bound = { send: null as NeedsYouChatAnswer | null }
-    const onError = vi.fn()
-    function Chat() {
-      bound.send = useNeedsYouChatAnswer(remote.client, true, 'session-1', 'epoch', onError)
-      return createElement(NeedsYouScreen, {
-        pairedHostIds: PAIRED,
-        focusItemId: null,
-        onOpenSource: () => {}
-      })
-    }
-    act(() => {
-      tree = create(createElement(Chat))
-    })
-    await settle()
-    publish(local, [prompt('local-item', 1)])
-    publish(remote, [prompt('remote-item', 2)])
-
-    const target = { itemId: 'approval-1', expectedRevision: 1 }
-    expect(await bound.send?.(target, { optionId: 'allow' })).toBe('rejected')
-    expect(mocks.answer).not.toHaveBeenCalled()
-    mocks.answer.mockResolvedValue({
-      kind: 'done',
-      item: needsYouItemView(prompt('remote-item', 2))
-    })
-    expect(await bound.send?.({ ...target, expectedRevision: 2 }, { optionId: 'allow' })).toBe(
-      'accepted'
-    )
-    expect(mocks.answer).toHaveBeenCalledExactlyOnceWith(remote.client, 'remote-item', {
-      optionId: 'allow'
-    })
   })
 
   it('shows Open chat rather than unsafe inline buttons against a host without bound answers', async () => {

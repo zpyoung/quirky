@@ -33,7 +33,6 @@ import { useMobileStructuredAgentState } from './use-mobile-structured-agent-sta
 import { useMobileStructuredStopPress } from './use-mobile-structured-stop-press'
 import { useMobileStructuredSessionHostStopping } from './use-mobile-structured-session-host-stopping'
 import { useMobileStructuredPromptResponses } from './use-mobile-structured-prompt-responses'
-import { useNeedsYouChatAnswer } from '../needs-you/use-needs-you-chat-answer'
 import { useMobileStructuredAgentOptions } from './use-mobile-structured-agent-options'
 import { useMobileStructuredSessionOptionStamp } from './use-mobile-structured-session-option-stamp'
 import { useMobileStructuredAgentTurnTiming } from './use-mobile-structured-agent-turn-timing'
@@ -138,18 +137,13 @@ export function useMobileStructuredAgentSession(
     [conversationCommands, invokeStructuredOption, optionSnapshot, setStructuredOption]
   )
 
-  const answerInNeedsYou = useNeedsYouChatAnswer(
-    client,
-    enabled && hostSupport?.needsYouChatPrompts === true,
-    sessionId,
-    state.epoch,
-    onSendError
-  )
   const { groupedDraft, respondPermission, respondQuestion } = useMobileStructuredPromptResponses({
     stateRef,
     sessionKey,
     mutate,
-    answerInNeedsYou,
+    ...(hostSupport?.needsYouChatPrompts && enabled && client && sessionId
+      ? { needsYou: { client, sessionId, epoch: state.epoch } }
+      : {}),
     questionAnswersSupported: hostSupport?.questionAnswers ?? null,
     onSendError
   })

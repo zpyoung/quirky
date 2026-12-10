@@ -39,17 +39,26 @@ export const NeedsYouSubscribeParams = z.object({ after: NonEmpty.optional() }).
 export const NeedsYouRecentParams = Empty
 export type NeedsYouRecentResult = { items: NeedsYouItem[] }
 
-export const NeedsYouAnswerParams = z
-  .object({
-    itemId: NonEmpty,
-    optionId: NonEmpty.optional(),
-    /** A note, or the reason a floor item is rejected with. */
-    text: z.string().min(1).optional(),
-    /** A native chat's structured question answers, including multi-select and typed replies. */
-    answers: StructuredQuestionAnswers.optional(),
-    surface: Surface
-  })
-  .strict()
+const NeedsYouAnswerFields = {
+  optionId: NonEmpty.optional(),
+  text: z.string().min(1).optional(),
+  answers: StructuredQuestionAnswers.optional(),
+  surface: Surface
+}
+
+/** The chat supplies the displayed journal identity; the inbox supplies the ledger id. */
+const ChatPromptSelector = z.strictObject({
+  sessionId: NonEmpty,
+  promptId: NonEmpty,
+  epoch: NonEmpty,
+  revision: z.number().int().positive()
+})
+export type NeedsYouChatPromptSelector = z.infer<typeof ChatPromptSelector>
+
+export const NeedsYouAnswerParams = z.union([
+  z.strictObject({ itemId: NonEmpty, ...NeedsYouAnswerFields }),
+  z.strictObject({ chatPrompt: ChatPromptSelector, ...NeedsYouAnswerFields })
+])
 export type NeedsYouAnswerResult = { item: NeedsYouItem }
 
 export const NeedsYouClearParams = z.union([

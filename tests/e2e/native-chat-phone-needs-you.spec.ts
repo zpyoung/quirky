@@ -1,4 +1,5 @@
 import { expect } from './helpers/quirky-app'
+import { parseHoldKey } from '../../src/shared/avatar/avatar-hold-keys'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-view'
@@ -113,13 +114,26 @@ test('the paired phone alert and desktop inbox point to the same single-use chat
     await send('Ask for my release preference')
     const question = await waitForPrompt('chat-question')
     await expect.poll(() => alerts.has(question.id)).toBe(true)
+    const key = parseHoldKey(question.holdKey)
+    const stamp = question.source.chatPrompt
+    if (key?.kind !== 'chat-prompt' || !stamp) {
+      throw new Error('The question has no journal identity')
+    }
+    const chatAnswer = {
+      chatPrompt: { sessionId, promptId: key.promptId, ...stamp },
+      surface: 'phone',
+      answers: [{ questionId: 'q1', optionIds: ['q1:choice-1'] }]
+    }
     expect(
       await phone.request('needsYou.answer', {
-        itemId: question.id,
-        surface: 'phone',
-        answers: [{ questionId: 'q1', optionIds: ['q1:choice-1'] }]
+        ...chatAnswer,
+        chatPrompt: { ...chatAnswer.chatPrompt, revision: stamp.revision + 1 }
       })
-    ).toMatchObject({ ok: true })
+    ).toMatchObject({ ok: false, error: { data: { reason: 'item_already_resolved' } } })
+    expect(await phone.request('needsYou.answer', chatAnswer)).toMatchObject({
+      ok: true,
+      result: { item: { id: question.id } }
+    })
     await expect(chat.getByText('Release preference answered.')).toBeVisible({ timeout: 30_000 })
     expect(streamErrors).toEqual([])
   } finally {

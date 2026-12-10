@@ -1,5 +1,6 @@
 import type { NeedsYouItem } from '../../../src/shared/needs-you/needs-you-types'
 import type { AgentSessionQuestionAnswer } from '../../../src/shared/agent-session-question-answer'
+import type { NeedsYouChatPromptSelector } from '../../../src/shared/rpc-contract/needs-you-params'
 import { needsYouItemView } from '../../../src/shared/needs-you/needs-you-types'
 import { readHostMethodReply } from '../host-screen/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc-client'
@@ -135,11 +136,16 @@ async function runItemAction(
 /** Your answer from this phone. A refusal for a late or off-host answer is an outcome, not an error. */
 export function answerNeedsYouItem(
   client: RpcClient,
-  itemId: string,
+  target: string | NeedsYouChatPromptSelector,
   answer: NeedsYouAnswer
 ): Promise<NeedsYouActionOutcome> {
   return runItemAction(
-    () => answerRun.request(client, { itemId, ...answer, surface: 'phone' }),
+    () =>
+      answerRun.request(client, {
+        ...(typeof target === 'string' ? { itemId: target } : { chatPrompt: target }),
+        ...answer,
+        surface: 'phone'
+      }),
     answerRun.interpret
   )
 }
