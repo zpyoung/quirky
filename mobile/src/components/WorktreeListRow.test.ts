@@ -3,6 +3,7 @@ import {
   Fragment,
   useCallback,
   useState,
+  type ComponentProps,
   type Dispatch,
   type SetStateAction
 } from 'react'
@@ -293,16 +294,14 @@ describe('memoized worktree rows', () => {
       waitingDecisionLabel: 'Stage approval'
     }
 
-    const renderRow = async (props: {
-      oneOff?: OneOffRowSummary | null
-      onOpenOneOff?: (workstreamId: string) => void
-    }) => {
+    const renderRow = async (
+      props: Partial<Pick<ComponentProps<typeof WorktreeListRow>, 'oneOff' | 'onOpenOneOff'>>
+    ) => {
       await act(async () => {
         renderer = create(
           createElement(WorktreeListRow, {
             item: baseItem,
             isReadOnly: false,
-            now: 2_000,
             repoColor: '#000000',
             cardDetails: ALL_DETAILS,
             agentActivityDisplayMode: 'compact',
