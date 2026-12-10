@@ -166,6 +166,18 @@ export const hostScreenSecondaryStyles = themedStyleSheet(() => ({
     marginTop: spacing.xs,
     lineHeight: 20
   },
+  dirtyStatusScroll: {
+    maxHeight: 180,
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    backgroundColor: colors.bgPanel,
+    borderRadius: 10
+  },
+  dirtyStatusText: {
+    color: colors.textPrimary,
+    fontFamily: typography.monoFamily,
+    fontSize: typography.bodySize
+  },
   confirmButtons: {
     flexDirection: 'row',
     gap: spacing.sm

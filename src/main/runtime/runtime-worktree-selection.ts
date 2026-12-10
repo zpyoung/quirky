@@ -6,6 +6,7 @@ import {
 } from '../../shared/execution-host'
 import { splitWorktreeId } from '../../shared/worktree/id'
 import type { GitPushTarget } from '../../shared/worktree/types'
+import type { MobileWorktreeRemovalReview } from './runtime-mobile-worktree-removal'
 
 export type RuntimeWorktreeRemovalTarget = {
   id: string
@@ -21,8 +22,10 @@ export type RuntimeWorktreeRemovalTarget = {
  */
 export type RemoveManagedWorktreeOptions = {
   force?: boolean
+  mobileRemovalReview?: MobileWorktreeRemovalReview
   runHooks?: boolean
   approvedArchiveHash?: string
+  requireArchiveApproval?: boolean
   approvedFolderArchiveHash?: string
   /** Waives proof that every PTY stopped (#11960). Set by explicit Force Delete only. */
   allowUnverifiedPtyStop?: boolean
@@ -37,8 +40,10 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   options: Pick<
     RemoveManagedWorktreeOptions,
     | 'force'
+    | 'mobileRemovalReview'
     | 'runHooks'
     | 'approvedArchiveHash'
+    | 'requireArchiveApproval'
     | 'approvedFolderArchiveHash'
     | 'allowUnverifiedPtyStop'
     | 'allowFailedArchiveHook'
@@ -51,7 +56,10 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   // onto the in-flight attempt that is about to refuse on it.
   const archiveKey = options.allowFailedArchiveHook ? 'allow-failed-archive' : 'require-archive'
   const hooksKey = options.runHooks ? 'run-hooks' : 'skip-hooks'
-  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}`
+  const mobileReview = options.mobileRemovalReview
+    ? `${options.mobileRemovalReview.approvedFingerprint ?? 'review-required'}:${options.mobileRemovalReview.archiveHookRan === true}`
+    : 'not-mobile'
+  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.requireArchiveApproval ? 'reviewed' : 'legacy-review'}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}:${mobileReview}`
 }
 
 // Null executionHostId means host-unaware: path-only callers match any repo, and the first runtime

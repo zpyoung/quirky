@@ -19,3 +19,11 @@ export function captureApprovedArchive(repo: Repo, approvedHash: string) {
       createHash('sha256').update(shared).digest('hex') === approvedHash
   }
 }
+
+export function archiveCommandReview(script: string | undefined) {
+  const command = script?.trim() || null
+  return {
+    script: command,
+    hash: command ? createHash('sha256').update(command).digest('hex') : ''
+  }
+}

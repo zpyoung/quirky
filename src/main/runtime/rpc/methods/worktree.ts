@@ -11,7 +11,7 @@ import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/display-
 import { getWorkspaceStatusWarning } from '../../../../shared/workspace-status-warning'
 import type { WorktreeArchiveWarningCode } from '../../../../shared/runtime-worktree-contracts'
 import { createWorktreeWithStartupAgent } from '../../../agent-launch/startup-agent-worktree-create'
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError } from '../core'
 import { registerOrchestratorCreatedWorktree } from './fork-workstreams/worktree-create-workstream-membership'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { resolvePairedCallerHostId } from './paired-caller-host-id'
@@ -37,6 +37,7 @@ import { runApprovedCreatedWorktreeSetup } from '../../created-worktree-approved
 import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../worktree-removal-marker-projection'
+import { mobileWorktreeRemovalConfirmation } from './mobile-worktree-removal-confirmation'
 
 export const WORKTREE_METHODS = [
   ...WORKTREE_CATALOG_METHODS,
@@ -289,6 +290,18 @@ export const WORKTREE_METHODS = [
     params: WorktreeRemove,
     handler: async (params, context) => {
       const { runtime } = context
+      if (
+        context.clientKind === 'mobile' &&
+        (params.allowUnverifiedPtyStop ||
+          params.allowFailedArchiveHook ||
+          (params.runHooks &&
+            params.approvedArchiveHash === undefined &&
+            params.approvedFolderArchiveHash === undefined))
+      ) {
+        throw new InvalidArgumentError(
+          'Review the archive command or use the desktop to override removal checks.'
+        )
+      }
       // Translate a paired client's runtime-local host spelling before host-qualified reads.
       let resolvedHostId = resolvePairedCallerHostId(
         () => runtime.listRepos(),
@@ -318,16 +331,31 @@ export const WORKTREE_METHODS = [
       // resolution costs a scan and throws for an id two hosts share. Other selectors stay unstamped.
       const explicitWorktreeId = getExplicitWorktreeIdSelector(params.worktree)
       const repoId = explicitWorktreeId ? splitWorktreeId(explicitWorktreeId)?.repoId : undefined
-      const result = await runtime.removeManagedWorktree(params.worktree, {
-        force: params.force === true,
-        runHooks: params.runHooks === true,
-        approvedArchiveHash: params.approvedArchiveHash,
-        approvedFolderArchiveHash: params.approvedFolderArchiveHash,
-        allowUnverifiedPtyStop: params.allowUnverifiedPtyStop === true,
-        allowFailedArchiveHook: params.allowFailedArchiveHook === true,
-        ...(resolvedHostId ? { hostId: resolvedHostId } : {}),
-        waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
-      })
+      const mobileConfirmation =
+        context.clientKind === 'mobile'
+          ? mobileWorktreeRemovalConfirmation(context, params, resolvedHostId)
+          : undefined
+      const result = await runtime
+        .removeManagedWorktree(params.worktree, {
+          force: !mobileConfirmation && params.force === true,
+          ...(mobileConfirmation ? { mobileRemovalReview: mobileConfirmation.review } : {}),
+          runHooks: params.runHooks === true,
+          approvedArchiveHash: params.approvedArchiveHash,
+          ...(context.clientKind === 'mobile' && params.runHooks
+            ? { requireArchiveApproval: true }
+            : {}),
+          approvedFolderArchiveHash: params.approvedFolderArchiveHash,
+          allowUnverifiedPtyStop: params.allowUnverifiedPtyStop === true,
+          allowFailedArchiveHook: params.allowFailedArchiveHook === true,
+          ...(resolvedHostId ? { hostId: resolvedHostId } : {}),
+          waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
+        })
+        .catch((error: unknown) => {
+          if (mobileConfirmation) {
+            mobileConfirmation.refuse(error)
+          }
+          throw error
+        })
       return {
         removed: result.removing !== true,
         ...result,

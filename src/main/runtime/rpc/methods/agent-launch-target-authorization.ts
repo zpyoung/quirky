@@ -10,11 +10,6 @@ import type { AgentLaunchTarget } from '../../../../shared/agent-launch-intent'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../../runtime-rpc/runtime-rpc-mobile-method-allowlist'
 import type { RpcContext } from '../core'
 
-const CREATE_METHOD_BY_TARGET_KIND = {
-  'create-worktree': 'worktree.create',
-  'create-folder-workspace': 'folderWorkspace.create'
-} as const satisfies Record<Exclude<AgentLaunchTarget['kind'], 'existing'>, string>
-
 export function assertAgentLaunchTargetAuthorized(
   target: Pick<AgentLaunchTarget, 'kind'>,
   context: Pick<RpcContext, 'clientKind'>
@@ -23,7 +18,11 @@ export function assertAgentLaunchTargetAuthorized(
   if (target.kind === 'existing' || context.clientKind !== 'mobile') {
     return
   }
-  if (!MOBILE_RPC_METHOD_ALLOWLIST.has(CREATE_METHOD_BY_TARGET_KIND[target.kind])) {
+  // Phones create group folders from an explicit folder form before they can launch there.
+  if (
+    target.kind === 'create-folder-workspace' ||
+    !MOBILE_RPC_METHOD_ALLOWLIST.has('worktree.create')
+  ) {
     throw new AgentLaunchTargetForbiddenError()
   }
 }

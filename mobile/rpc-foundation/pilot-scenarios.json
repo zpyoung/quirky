@@ -8243,8 +8243,7 @@
         {
           "complete": "worktree.rm#1",
           "params": {
-            "worktree": "id:wt-1",
-            "force": true
+            "worktree": "id:wt-1"
           },
           "reply": {
             "ok": true,
@@ -8279,8 +8278,7 @@
         {
           "complete": "worktree.rm#1",
           "params": {
-            "worktree": "id:wt-1",
-            "force": true
+            "worktree": "id:wt-1"
           },
           "reply": {
             "ok": false,
