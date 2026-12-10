@@ -8,12 +8,13 @@ import {
   Text,
   View
 } from 'react-native'
-import { setStringAsync } from 'expo-clipboard'
 import { z } from 'zod'
 import { AGENT_SESSION_ATTACHMENT_CHUNK_BASE64_CHARS } from '../../../src/shared/agent-session-attachments'
 import { isChatAttachmentPlainText } from '../../../src/shared/native-chat-file-attachments'
 import { colors, spacing } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
+import { useClipboardWriter } from '../platform/clipboard'
 import { decodeBase64Bytes } from '../transport/base64-byte-codec'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
@@ -113,6 +114,8 @@ export function MobileChatAttachmentSheet({
   source: MobileNativeChatVisualSource | null
   onClose: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
+  const clipboard = useClipboardWriter()
   const [result, setResult] = useState<AttachmentRead | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
@@ -192,8 +195,8 @@ export function MobileChatAttachmentSheet({
         <Pressable
           accessibilityRole="button"
           onPress={() => {
-            void setStringAsync(path).then(
-              (copied) => setCopyMessage(copied ? 'Path copied' : 'Could not copy path'),
+            void clipboard.writeText(path).then(
+              () => setCopyMessage('Path copied'),
               () => setCopyMessage('Could not copy path')
             )
           }}
