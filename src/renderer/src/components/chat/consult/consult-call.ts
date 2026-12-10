@@ -1,11 +1,9 @@
 import { toast } from 'sonner'
 import { CONSULT_REFUSAL_REASONS } from '../../../../../shared/rpc-contract/consult-params'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../../shared/structured-agent-session-mutation'
-import { structuredSessionOperationId } from '@/components/native-chat/structured-agent-session-operation-id'
+import { callStructuredAgentSessionOwnerMethod } from '@/components/native-chat/structured-agent-session-owner-call'
 import { translate } from '@/i18n/i18n'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
-import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
 
 /** Why the host refused a consult call, in the owner's words; the host's own detail otherwise. */
 export function consultRefusalText(code: string, detail: string): string {
@@ -58,8 +56,11 @@ export async function callConsult<T>(input: {
   method: string
   fields: Record<string, unknown>
 }): Promise<T | null> {
-  const { target, sessionId, fence, method, fields } = input
-  if (fence === null) {
+  const outcome = await callStructuredAgentSessionOwnerMethod<T>(input)
+  if (outcome.kind === 'done') {
+    return outcome.value
+  }
+  if (outcome.kind === 'not-started') {
     toast.error(
       translate(
         'components.chat.consult.notStarted',
@@ -68,22 +69,11 @@ export async function callConsult<T>(input: {
     )
     return null
   }
-  try {
-    return await callStructuredAgentSession<T>(target, method, {
-      envelope: {
-        sessionId,
-        clientOperationId: structuredSessionOperationId(),
-        expectedRuntimeFence: fence,
-        payloadFingerprint: structuredAgentSessionPayloadFingerprint({ method, sessionId, fields })
-      },
-      ...fields
-    })
-  } catch (error) {
-    toast.error(
-      error instanceof RuntimeRpcCallError
-        ? consultRefusalText(error.code, error.message)
-        : consultRefusalText('', error instanceof Error ? error.message : '')
-    )
-    return null
-  }
+  const { error } = outcome
+  toast.error(
+    error instanceof RuntimeRpcCallError
+      ? consultRefusalText(error.code, error.message)
+      : consultRefusalText('', error instanceof Error ? error.message : '')
+  )
+  return null
 }

@@ -7,7 +7,15 @@
  * and `codex resume` reports nothing until the user sends a message.
  */
 import { randomUUID } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from './helpers/quirky-app'
@@ -304,7 +312,7 @@ test('a phone can read a Codex chat it resumed from Session History before its f
       path.join(rolloutDir, `rollout-2026-10-16T00-00-00-${sessionId}.jsonl`),
       transcriptLines('codex', sessionId, testRepoPath)
     )
-    let session: AiVaultSession | undefined
+    const evidence: { session?: AiVaultSession } = {}
     await expect
       .poll(
         async () => {
@@ -313,18 +321,22 @@ test('a phone can read a Codex chat it resumed from Session History before its f
             force: true,
             scopePaths: [testRepoPath]
           })
-          session = scan.sessions.find((row) => row.sessionId === sessionId)
-          return session?.agent ?? ''
+          evidence.session = scan.sessions.find((row) => row.sessionId === sessionId)
+          return evidence.session?.agent ?? ''
         },
         { timeout: 30_000, message: 'Session History lists the saved Codex conversation' }
       )
       .toBe('codex')
+    const { session } = evidence
+    if (!session) {
+      throw new Error('The saved Codex session was not listed')
+    }
     const resumedCodex = path.join(fakeDir, 'codex-resumed')
     writeFileSync(resumedCodex, '#!/bin/sh\necho FAKE_CODEX_RESUMED\nexec sleep 600\n')
     chmodSync(resumedCodex, 0o755)
     // The phone's own builder, with the agent command pointed at the fake.
     const launch = buildMobileAiVaultResumeLaunch({
-      session: session!,
+      session,
       hostPlatform: process.platform,
       settings: { agentCmdOverrides: { codex: resumedCodex } }
     })
@@ -358,6 +370,39 @@ test('a phone can read a Codex chat it resumed from Session History before its f
       agent: 'codex',
       sessionId
     })
+
+    const forkArgs = path.join(fakeDir, 'fork-argv')
+    const forkedCodex = path.join(fakeDir, 'codex-forked')
+    writeFileSync(forkedCodex, `#!/bin/sh\nprintf '%s\\n' "$@" > '${forkArgs}'\nexec sleep 600\n`)
+    chmodSync(forkedCodex, 0o755)
+    await host.client.call('settings.mutateAgentLaunch', {
+      type: 'command',
+      agent: 'codex',
+      value: forkedCodex
+    })
+    const fork = await phone.call<{ tab: { parentTabId: string } }>(
+      'session.tabs.createTerminal',
+      {
+        worktree,
+        sourceChatFork: {
+          history: {
+            id: session.id,
+            agent: session.agent,
+            sessionId: session.sessionId,
+            filePath: session.filePath,
+            cwd: testRepoPath
+          }
+        },
+        clientMutationId: `history-fork-${sessionId}`,
+        navigation: 'caller'
+      },
+      30_000
+    )
+
+    expect(fork.tab.parentTabId).not.toBe(tab.parentTabId)
+    await expect
+      .poll(() => (existsSync(forkArgs) ? readFileSync(forkArgs, 'utf8').trim().split('\n') : []))
+      .toEqual(expect.arrayContaining(['fork', sessionId]))
   } finally {
     await host.dispose()
     rmSync(fakeDir, { recursive: true, force: true })

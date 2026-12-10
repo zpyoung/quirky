@@ -139,6 +139,57 @@ describe('Claude plan decisions', () => {
   })
 })
 
+it('refuses a stale journal, a stale revision and a persistent grant without reaching the provider', async () => {
+  root = await mkdtemp(join(tmpdir(), 'quirky-phone-approval-'))
+  const journal = await journals.open({ identity: IDENTITY, stateDirectory: root })
+  const item = await journal.appendItem(
+    { provider: 'quirky', clientMessageId: 'approval-fixture' },
+    {
+      kind: 'approval',
+      title: 'Run preflight',
+      detail: 'printf preflight',
+      options: [
+        { id: 'once', label: 'Allow', intent: 'allow_once' },
+        { id: 'persistent', label: 'Allow' }
+      ],
+      resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const deliver = vi.fn<StructuredAgentSessionAdapter['answerPrompt']>(async ({ commit }) => {
+    await commit()
+  })
+  const ctx = context(journal, deliver)
+  const reply = {
+    itemId: item.itemId,
+    expectedRevision: item.revision,
+    expectedEpoch: journal.cursor().epoch,
+    kind: 'approval',
+    optionId: 'once',
+    singleUseApproval: true
+  } as const
+  await expect(
+    performPrompt(ctx, { ...reply, expectedEpoch: 'other-journal' })
+  ).resolves.toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'promptGone' } }
+  })
+  await expect(
+    performPrompt(ctx, { ...reply, expectedRevision: reply.expectedRevision + 1 })
+  ).resolves.toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'promptMoved' } }
+  })
+  await expect(performPrompt(ctx, { ...reply, optionId: 'persistent' })).resolves.toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'optionRejected' } }
+  })
+  expect(deliver).not.toHaveBeenCalled()
+  await expect(performPrompt(ctx, reply)).resolves.toMatchObject({ ok: true })
+  await expect(performPrompt(ctx, reply)).resolves.toMatchObject({ ok: false })
+  expect(deliver).toHaveBeenCalledTimes(1)
+})
+
 describe('performPrompt for a question Quirky asked', () => {
   it('records the answer and hands it to the asker, never the adapter', async () => {
     const identity = { provider: 'quirky' as const, clientMessageId: 'host-question-1' }

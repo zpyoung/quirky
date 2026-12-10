@@ -170,8 +170,8 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
-      # Bun 1.4.3 introduces the compiler used by this job.
-      - name: Set up Bun for preflight checks
+      - name: Set up Bun for localization and mobile CI tools
+        if: needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.mobile_ci_tools == 'true'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: config/.bun-version
@@ -190,7 +190,7 @@ jobs:
 
       - wait: root-lint
 
-      # The compiler overlaps the remaining checks after the type-aware passes release memory.
+      # Start typechecking after lint frees the runner's memory.
       - name: Typecheck
         if: '!cancelled()'
         id: typecheck
@@ -200,7 +200,7 @@ jobs:
           PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
         run: |
           if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
-          pnpm run typecheck:ci --bun-concurrency=2 --bun-threads=2
+          pnpm run typecheck:ci
 
       - name: Verify bundled skill guides
         if: needs.code_paths.outputs.static_analysis == 'true'

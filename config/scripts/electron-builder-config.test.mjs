@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { CLI_MAIN_ENTRY_NAMES } from '../build-plugins/plain-node-entry-guard.ts'
 import { writeMobileWebBundleFixtureTree } from './mobile-web-bundle-fixture-tree.mjs'
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..')
@@ -391,6 +392,23 @@ describe('electron-builder config', () => {
     expect(
       isUnpacked(join('/app', 'out', 'main', `${entryName}.js`), { isDirectory: () => false })
     ).toBe(true)
+  })
+
+  // Why: CLI handlers run under ELECTRON_RUN_AS_NODE, so every emitted CLI main entry
+  // must also be unpacked from app.asar or afterPack's verifySkillsCliRuntime fails.
+  it('unpacks every CLI main entry emitted by electron-vite', () => {
+    const matcher = new FileMatcher(
+      '/app',
+      '/dest',
+      (value) => value,
+      electronBuilderConfig.asarUnpack
+    )
+    const isUnpacked = matcher.createFilter()
+    const missing = CLI_MAIN_ENTRY_NAMES.filter(
+      (entryName) =>
+        !isUnpacked(join('/app', 'out', 'main', `${entryName}.js`), { isDirectory: () => false })
+    )
+    expect(missing).toEqual([])
   })
 
   // Why: opening a packed file reads a one-time /tmp extract; once a /tmp sweep removes it, the

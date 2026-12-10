@@ -214,7 +214,9 @@ async function runAttachUnderAbort(
   // A child this attach spawns writes through a sink this attempt owns. Only a successful
   // attach makes the child and its sink the session's; any other exit closes the sink with
   // whatever the child queued, and leaves the conversation's child as it was.
-  const attemptSink = context.runtimeState.mintEventSink(sessionId)
+  const attemptSink = context.runtimeState.mintEventSink(sessionId, () =>
+    context.subscribers.wantsPromptSuggestions(sessionId)
+  )
   const attempt: {
     candidate: AttachCandidate | null
     committed: boolean
@@ -264,6 +266,10 @@ async function runAttachUnderAbort(
       launchPermissionMode: async (record) =>
         (await lock.wait(structuredAgentSessionLaunchPermission(context.deps, record))) ??
         undefined,
+      ...(context.deps.chatAccounts ? { chatAccounts: context.deps.chatAccounts } : {}),
+      ...(context.sessions.get(sessionId)?.pendingAntigravityAccountMove
+        ? { pendingAntigravityAccountMove: true as const }
+        : {}),
       ...(options.onAcquisitionFailed ? { onAcquisitionFailed: options.onAcquisitionFailed } : {}),
       openConversation: async (record) => {
         const conversation = await context.openConversation(record.sessionId, { acquisition: true })
@@ -299,7 +305,14 @@ async function runAttachUnderAbort(
         eventSink.bind({
           journal: attached.journal,
           fence,
-          publish: (activity) => context.subscribers.publish(sessionId, attached.journal, activity)
+          publish: (activity) => context.subscribers.publish(sessionId, attached.journal, activity),
+          publishPromptSuggestion: (suggestion) =>
+            context.subscribers.publishPromptSuggestion(
+              sessionId,
+              attached.journal,
+              fence,
+              suggestion
+            )
         })
         const { journal } = attached
         attempt.bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }

@@ -40,7 +40,7 @@ describe('resolveAiVaultSessionResumeInChatEligibility', () => {
     expect(eligibility()).toEqual({ available: true, workspaceId: 'repo-1::/repo/quirky' })
   })
 
-  it.each<AiVaultSession['agent']>(['grok', 'omp', 'opencode', 'opencode2', 'pi'])(
+  it.each<AiVaultSession['agent']>(['grok', 'omp', 'opencode', 'opencode2', 'pi', 'hermes'])(
     'offers the chat for a local %s row in its own workspace',
     (agent) => {
       expect(eligibility({ session: session({ agent }) })).toEqual({
@@ -50,7 +50,7 @@ describe('resolveAiVaultSessionResumeInChatEligibility', () => {
     }
   )
 
-  it.each<AiVaultSession['agent']>(['hermes', 'gemini'])(
+  it.each<AiVaultSession['agent']>(['cursor', 'gemini'])(
     'refuses %s, whose chats cannot take over a CLI conversation',
     (agent) => {
       expect(eligibility({ session: session({ agent }) })).toEqual({

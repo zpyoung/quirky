@@ -1,4 +1,5 @@
 import { prepareStructuredChatCliFork } from '../../../ai-vault/structured-chat-cli-fork'
+import { prepareSavedSessionHandoff } from '../../../ai-vault/mobile-saved-session'
 import {
   AiVaultSearchRequestSchema,
   AiVaultSearchStatusRequestSchema,
@@ -33,6 +34,7 @@ import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
   AiVaultPrepareSessionResumeParams,
+  AiVaultPrepareHistoryHandoffParams,
   AiVaultSessionTitlesParams
 } from '../../../../shared/rpc-contract/ai-vault-params'
 export {
@@ -132,6 +134,12 @@ export const AI_VAULT_METHODS = [
         params.force
       )
     }
+  }),
+  defineMethod({
+    name: 'aiVault.prepareHistoryHandoff',
+    permission: 'workspace',
+    params: AiVaultPrepareHistoryHandoffParams,
+    handler: (params, { signal }) => prepareSavedSessionHandoff(params.source, signal)
   }),
   defineMethod({
     name: 'aiVault.prepareSessionResume',

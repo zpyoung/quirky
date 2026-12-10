@@ -23,7 +23,8 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
         ...params,
-        kind: 'approval'
+        kind: 'approval',
+        ...(ctx.clientKind === 'mobile' ? { singleUseApproval: true as const } : {})
       })
   }),
   defineMethod({

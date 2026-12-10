@@ -12,12 +12,14 @@ import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat
  *  its identity inputs rather than unmounted, so a lane flip keeps its cache. */
 export function useMobileNativeChatSessionLane({
   client,
+  queueSettingsClient,
   structured,
   agent,
   resolvedAgent,
   transcriptPath,
   sessionId,
   sourceIdentity,
+  draftKey,
   hostSupport,
   skillCatalogRef,
   appendComposerTextRef,
@@ -27,6 +29,7 @@ export function useMobileNativeChatSessionLane({
   onActionResolved
 }: {
   client: RpcClient | null
+  queueSettingsClient?: RpcClient | null
   structured: boolean
   /** Agent id for the structured provider session. */
   agent: string | null
@@ -35,6 +38,7 @@ export function useMobileNativeChatSessionLane({
   transcriptPath: string | null
   sessionId: string | null
   sourceIdentity: Parameters<typeof useMobileNativeChatSession>[0]['sourceIdentity']
+  draftKey?: string | null
   hostSupport: StructuredAgentSessionHostSupport | null
   skillCatalogRef?: MobileStructuredAgentSessionArgs['skillCatalogRef']
   /** The active pane's live composer; a queued card's Edit copies through it.
@@ -62,8 +66,10 @@ export function useMobileNativeChatSessionLane({
   })
   const structuredSession = useMobileStructuredAgentSession({
     client,
+    ...(queueSettingsClient ? { queueSettingsClient } : {}),
     sessionId: structured ? sessionId : null,
     sourceIdentity,
+    ...(draftKey ? { draftKey } : {}),
     hostSupport,
     ...(skillCatalogRef ? { skillCatalogRef } : {}),
     appendComposerText,

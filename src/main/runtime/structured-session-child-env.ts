@@ -81,6 +81,21 @@ export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
   ...AGENT_HOOK_RUNTIME_ENV_KEYS
 ]
 
+/** Keep the structured marker so the CLI cannot guess a caller for a shared gateway. */
+export function withoutStructuredSessionCaller(
+  child: SealedStructuredSessionChild
+): Pick<SealedStructuredSessionChild, 'env' | 'envToDelete'> {
+  const keys = [
+    QUIRKY_AGENT_SESSION_ID_ENV,
+    QUIRKY_AGENT_SESSION_SPAWN_TOKEN_ENV,
+    'QUIRKY_TERMINAL_HANDLE'
+  ]
+  for (const key of keys) {
+    delete child.env[key]
+  }
+  return { env: child.env, envToDelete: [...child.envToDelete, ...keys] }
+}
+
 export type SealedStructuredSessionChild = {
   env: Record<string, string>
   /** Removed from what the child inherits, after `env` is laid over it. */

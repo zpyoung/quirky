@@ -123,9 +123,15 @@ export async function acquireCodexStructuredSession(input: {
       .resolveLaunch({
         identity: acquireInput.identity,
         spawnToken: acquireInput.spawnToken,
+        ...(acquireInput.selectedAccountHome
+          ? { selectedAccountHome: acquireInput.selectedAccountHome }
+          : {}),
         ...(acquireInput.permissionMode ? { permissionMode: acquireInput.permissionMode } : {})
       })
       .catch((error: unknown) => {
+        if (error instanceof AgentSessionPreSpawnError) {
+          throw error
+        }
         throw new AgentSessionPreSpawnError(error)
       })
     const { model: _savedNextModel, ...launchSettings } = resolvedLaunch

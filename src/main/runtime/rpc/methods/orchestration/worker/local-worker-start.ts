@@ -40,7 +40,10 @@ import {
 } from './worker-worktree-creation'
 import { resolveWorkerCreationSource } from './worker-creation-source'
 import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../../shared/execution-host'
 import { prepareLocalWorkerStart } from './worker-start-validation'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import type { WorkerStartMutation } from './worker-start-mutation'
@@ -51,6 +54,7 @@ import { resolveStructuredWorkerForDispatch } from '../../orchestration-structur
 import { stopWorker } from './worker-stop'
 import { publishClosedWorkerChat, type ClosedWorkerChat } from './worker-closed-chat'
 import { worktreeIdsEqual } from '../../../../../../shared/worktree/id'
+import { assertOneOffWorkerStartAllowed } from '../../../workstream-boundary-gate'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
@@ -106,6 +110,12 @@ export async function startLocalWorker(args: {
     params.from,
     callerSession
   )
+  const runWorkstream = boundRun ? getWorkstreamWorkerHooks().workstreamForRun(boundRun.id) : null
+  if (runWorkstream && createsWorktree) {
+    assertOneOffWorkerStartAllowed(runtime, runWorkstream.workstreamId, {
+      kind: 'creates-worktree'
+    })
+  }
   const creationSource = createsWorktree
     ? await resolveWorkerCreationSource({
         runtime,
@@ -169,6 +179,13 @@ export async function startLocalWorker(args: {
       : requestedWorktree === 'current'
         ? await runtime.showManagedTerminalWorkspace(`id:${coordinatorWorktreeId}`)
         : await runtime.showManagedTerminalWorkspace(requestedWorktree)
+  if (runWorkstream && resolvedWorktree) {
+    assertOneOffWorkerStartAllowed(runtime, runWorkstream.workstreamId, {
+      kind: 'existing',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      worktreeId: resolvedWorktree.id
+    })
+  }
   if (
     reopened &&
     (!resolvedWorktree || !worktreeIdsEqual(resolvedWorktree.id, reopened.worktreeId))

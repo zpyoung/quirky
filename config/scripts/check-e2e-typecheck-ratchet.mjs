@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { pathToFileURL } from 'node:url'
+import { withLocalCheckLock } from './local-check-lock.mjs'
 import { runE2eTypecheck } from './run-e2e-typecheck.mjs'
 import {
   diffCounts,
@@ -9,6 +9,7 @@ import {
   pruneCountBaseline,
   totalCount
 } from './ratchet-baseline.mjs'
+import { isDirectInvocation } from './script-entry-detection.mjs'
 
 // Ratchet on type errors under tests/. tests/ has never been typechecked, so a spec can import a
 // helper that doesn't exist (convertThenRetire, #30231) and nothing notices until a host-gated
@@ -16,18 +17,18 @@ import {
 
 const BASELINE_PATH = 'config/e2e-typecheck-baseline.txt'
 const HEADER = [
-  '# Type errors per file under tests/ (tsc -p config/tsconfig.e2e.json).',
+  '# Type errors per file under tests/ (pnpm typecheck:e2e).',
   '# This is a RATCHET: counts may only go DOWN. Fix the errors in a file you touch.',
   '# Prune after a fix: pnpm check:e2e-typecheck-ratchet --prune'
 ]
 
-// Only tests/ rows: errors tsc reports in imported mobile/ sources depend on whether
+// Only tests/ rows: errors in imported mobile/ sources depend on whether
 // those workspaces are installed, which differs between CI jobs.
 const TEST_ERROR_ROW = /^(tests\/[^(\s]+)\(\d+,\d+\): error TS\d+:/
 
-export function countTestTypeErrors(tscOutput) {
+export function countTestTypeErrors(compilerOutput) {
   const counts = new Map()
-  for (const line of tscOutput.split(/\r?\n/)) {
+  for (const line of compilerOutput.split(/\r?\n/)) {
     const match = TEST_ERROR_ROW.exec(line)
     if (match) {
       counts.set(match[1], (counts.get(match[1]) ?? 0) + 1)
@@ -39,9 +40,9 @@ export function countTestTypeErrors(tscOutput) {
 export function main(
   root = process.cwd(),
   arg = undefined,
-  tscOutput = runE2eTypecheck({ root }).output
+  compilerOutput = runE2eTypecheck({ root }).output
 ) {
-  const current = countTestTypeErrors(tscOutput)
+  const current = countTestTypeErrors(compilerOutput)
   if (arg === '--prune') {
     const total = pruneCountBaseline(root, BASELINE_PATH, HEADER, current)
     console.log(`e2e-typecheck baseline pruned to ${total}.`)
@@ -71,6 +72,16 @@ export function main(
   return 0
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(main(process.cwd(), process.argv[2]))
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
+  try {
+    await withLocalCheckLock(
+      () => {
+        process.exitCode = main(process.cwd(), process.argv[2])
+      },
+      { entrypoint: true }
+    )
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
+  }
 }

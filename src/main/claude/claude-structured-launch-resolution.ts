@@ -1,6 +1,8 @@
 import { activeProviderContext } from '../../shared/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../claude-accounts/claude-profile-installed-router'
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-path'
+import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type {
   Options as ClaudeAgentSdkOptions,
   PermissionMode
@@ -20,7 +22,7 @@ import {
   type ClaudeEnvDeps
 } from './claude-structured-child-env'
 import { claudeStructuredLaunchArgs } from './claude-structured-launch-args'
-import type { ClaudeCliFlagSupport } from './claude-cli-flag-support'
+import { CLAUDE_PROMPT_SUGGESTIONS, type ClaudeCliFlagSupport } from './claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../native-chat/native-chat-visuals-delivery'
 import {
@@ -43,6 +45,7 @@ import {
   consultPeerLaunchBasis,
   isConsultPeerRecord
 } from '../native-chat/consult-peer-session-gate'
+import { claudeMcpServers, readDeliveredMcpServers } from '../mcp-servers/mcp-launch-servers'
 
 export { claudeSessionIdForQuirkySession }
 
@@ -70,6 +73,7 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'tools'
   | 'mcpServers'
   | 'strictMcpConfig'
+  | 'promptSuggestions'
 >
 
 /**
@@ -141,6 +145,7 @@ export type ClaudeStructuredLaunch = {
   continuesChain: boolean
   /** The head a rewind's fork leaves behind: this launch starts the session that replaces it. */
   forkedFromKey?: string
+  supportsPromptSuggestions?: () => Promise<boolean>
 }
 
 export type ClaudeStructuredLaunchPartDeps = {
@@ -244,6 +249,7 @@ export function claudeStructuredLaunchPart(
       record.sessionId,
       probeLaunch
     )
+    const { cliFlags } = deps
     const configured = avatar
       ? { extraArgs: {}, additionalDirectories: [] }
       : peer
@@ -282,7 +288,19 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
-    const launchHome = await resolveClaudeStructuredLaunchHome(router, env, accountHome.path)
+    const selected = basis.selectedAccountHome?.path
+    const launchHome =
+      selected && record.lease.ownerProcess?.relay
+        ? selected
+        : await resolveClaudeStructuredLaunchHome(router, env, accountHome.path)
+    if (
+      selected &&
+      normalizeRuntimePathForComparison(selected) !== normalizeRuntimePathForComparison(launchHome)
+    ) {
+      throw new AgentSessionPreSpawnError(new Error('The host account selection changed.'), {
+        reason: 'accountSwitchInProgress'
+      })
+    }
     const resumesTranscript = resumedWithoutRouter ?? (await resumes(launchHome))
     if (fork?.throughEntryId && !resumesTranscript) {
       // The fork reads its source, so a source only another account holds is refused as a resume is.
@@ -310,13 +328,28 @@ export function claudeStructuredLaunchPart(
       ...(quirkyPluginDir ? [quirkyPluginDir] : []),
       ...(shared?.bundle?.claudePluginDirs ?? [])
     ]
+    const hostServers =
+      peer || avatar
+        ? []
+        : await readDeliveredMcpServers({
+            agent: 'claude',
+            worktreeId: record.location.workspaceId,
+            env: { ...env, CLAUDE_CONFIG_DIR: launchHome }
+          })
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
         account,
+        ...(!avatar && !peer && cliFlags
+          ? {
+              supportsPromptSuggestions: () =>
+                cliFlags.supports(CLAUDE_PROMPT_SUGGESTIONS, probeLaunch, 0, false)
+            }
+          : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
+          ...(hostServers.length > 0 ? { mcpServers: claudeMcpServers(hostServers) } : {}),
           ...(additionalDirectories.length && !peer ? { additionalDirectories } : {}),
           ...(pluginDirs.length && !peer
             ? { plugins: pluginDirs.map((path) => ({ type: 'local' as const, path })) }

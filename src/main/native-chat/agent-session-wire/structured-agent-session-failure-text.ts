@@ -19,7 +19,10 @@ import {
   agentSessionRefusalReference,
   type AgentSessionWireRefusal
 } from '../../../shared/agent-session-wire-refusals'
-import { AgentSessionAcquisitionRefusal } from './structured-agent-session-adapter'
+import {
+  AgentSessionAcquisitionRefusal,
+  AgentSessionPreSpawnError
+} from './structured-agent-session-adapter'
 import { providerExecutableMissing } from '../../provider-process/provider-executable-missing'
 import { providerRequestTimeoutOf } from '../../provider-process/provider-request-timeout'
 import { findInErrorChain } from '../../provider-process/provider-error-chain'
@@ -77,11 +80,21 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
     })
   }
   const typed = typedStartRefusal(
-    cause instanceof AgentSessionAcquisitionRefusal ? cause.reason : undefined
+    cause instanceof AgentSessionAcquisitionRefusal || cause instanceof AgentSessionPreSpawnError
+      ? cause.reason
+      : undefined
   )
   if (typed) {
     return agentSessionFailureFact(typed, {
       ...(cause instanceof AgentSessionAcquisitionRefusal ? { account: cause.account } : {}),
+      ...(cause instanceof AgentSessionPreSpawnError && typed === 'notSignedIn'
+        ? {
+            refusal: {
+              code: 'agent_session_operation_invalid' as const,
+              details: { reason: typed }
+            }
+          }
+        : {}),
       detail: providerDiagnosticOf(cause)
     })
   }

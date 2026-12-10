@@ -6,7 +6,7 @@ import {
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
 } from '../../../src/shared/usage-percentage-display'
-import { UsageBar, type AccountsSnapshot, type RateLimitWindow } from '../components/AccountUsage'
+import { UsageBar, type RateLimitWindow } from '../components/AccountUsage'
 import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { HomeStatsSummary } from '../stats/home-stats-total'
@@ -14,7 +14,7 @@ import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../transport/types'
-import { HOME_USAGE_PROVIDERS, showsHomeProviderUsage } from './home-usage-providers'
+import type { HomeUsageProvider } from './home-usage-providers'
 
 const DISPLAY_KEY = 'quirky.mobile.usage-percentage-display'
 const DISPLAY_OPTIONS = [
@@ -45,7 +45,7 @@ export function MobileHomeUsage({
   statsLastKnown,
   onOpenAccounts
 }: {
-  accountsHosts: readonly { host: HostProfile; snapshot: AccountsSnapshot }[]
+  accountsHosts: readonly { host: HostProfile; providers: readonly HomeUsageProvider[] }[]
   stats: HomeStatsSummary | null
   statsLastKnown: boolean
   onOpenAccounts: (hostId: string) => void
@@ -104,7 +104,7 @@ export function MobileHomeUsage({
             selected={display}
             onSelect={selectDisplay}
           />
-          {accountsHosts.map(({ host, snapshot }) => (
+          {accountsHosts.map(({ host, providers }) => (
             <View key={host.id} style={styles.group}>
               <Pressable
                 accessibilityRole="button"
@@ -115,11 +115,7 @@ export function MobileHomeUsage({
                 <Text style={styles.title}>{host.name}</Text>
                 <ChevronRight size={16} color={colors.textMuted} />
               </Pressable>
-              {HOME_USAGE_PROVIDERS.map((provider) => {
-                if (!showsHomeProviderUsage(snapshot, provider)) {
-                  return null
-                }
-                const limits = snapshot.rateLimits[provider.key]
+              {providers.map(({ id, label, limits }) => {
                 const buckets = limits?.buckets ?? []
                 const windows = [
                   limits?.session,
@@ -128,8 +124,8 @@ export function MobileHomeUsage({
                   limits?.monthly
                 ]
                 return (
-                  <View key={provider.key} style={styles.provider}>
-                    <Text style={styles.title}>{provider.label}</Text>
+                  <View key={id} style={styles.provider}>
+                    <Text style={styles.title}>{label}</Text>
                     {windows.map((window, index) =>
                       window ? (
                         <View key={index} style={styles.bar}>

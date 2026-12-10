@@ -1,6 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Keyboard, Pressable, type TextInput, View } from 'react-native'
-import { ArrowUp, Plus } from 'lucide-react-native'
+import { ActivityIndicator, Keyboard, Pressable, Text, type TextInput, View } from 'react-native'
+import { ArrowUp, ListEnd, Plus, Zap } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -36,6 +36,9 @@ import { keepHeldPressThroughLongPress } from './held-press-long-press'
 import { mobileNativeChatComposerShowsStop } from './mobile-native-chat-composer-layout'
 import { MobileNativeChatStopButton } from './MobileNativeChatStopButton'
 import { mobileNativeChatComposerStyles as styles } from './mobile-native-chat-composer-styles'
+import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
+import type { ClipboardReader } from '../platform/clipboard'
+import { isSlashCommandDraft } from '../../../src/shared/native-chat-slash-commands'
 
 const NO_FILE_PATHS: string[] = []
 const NO_ATTACHMENTS: PendingNativeChatImage[] = []
@@ -48,6 +51,7 @@ export type MobileNativeChatStructuredComposer = {
   onSlashMenuOpen: () => void
   /** Any file from the phone, uploaded to the host; absent where the host cannot take one. */
   onAttachFiles?: () => void
+  onAttachPastedText?: (text: string) => boolean
   /** Files riding on the next send; one still uploading holds Send. */
   files: readonly PendingNativeChatFile[]
   onRemoveFile: (id: string) => void
@@ -64,7 +68,8 @@ type Props = {
   /** Controlled composer text — owned by the parent so dictation can write to it. */
   value: string
   onChangeText: (text: string) => void
-  onSend: (text: string) => Promise<boolean>
+  onSend: (text: string, intent?: MobileChatFollowUpIntent) => Promise<boolean>
+  followUpChoices?: boolean
   /** Changes whenever the route focuses a different chat composer surface. */
   sendSurfaceId: string
   /** Reads the retained route's focus generation without forcing a screen render. */
@@ -76,6 +81,8 @@ type Props = {
   /** The model and mode pills and their drawers; null when the agent has no session-option catalog. */
   sessionOptions?: MobileNativeChatSessionOptionPickersProps | null
   onAttachImage?: () => void
+  onPasteImage?: () => void
+  clipboard?: ClipboardReader
   /** Images picked-and-uploaded but not yet sent — shown as removable thumbnails
    *  and ridden along on the next send (desktop native-chat parity). */
   attachments?: PendingNativeChatImage[]
@@ -104,6 +111,7 @@ export function MobileNativeChatComposer({
   value,
   onChangeText,
   onSend,
+  followUpChoices,
   sendSurfaceId,
   getSendCompletionGeneration,
   getComposerEditGeneration,
@@ -111,6 +119,8 @@ export function MobileNativeChatComposer({
   structured = null,
   sessionOptions,
   onAttachImage,
+  onPasteImage,
+  clipboard,
   attachments = NO_ATTACHMENTS,
   onRemoveAttachment,
   isAttaching = false,
@@ -139,6 +149,7 @@ export function MobileNativeChatComposer({
   const [focused, setFocused] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
   const [picker, setPicker] = useState<MobileNativeChatPickerPresentation | null>(null)
+  const [sendMenu, setSendMenu] = useState<{ surface: string; draft: number } | null>(null)
   const request = sessionOptions?.controller.optionPickerRequest
   const [lastRequest, setLastRequest] = useState(request)
   if (request && lastRequest !== request) {
@@ -168,6 +179,10 @@ export function MobileNativeChatComposer({
   const mountedRef = useRef(true)
   const sendSurfaceIdRef = useRef(sendSurfaceId)
   const sendSurfaceGenerationRef = useRef(0)
+  const pasteValueRef = useRef(value)
+  useLayoutEffect(() => {
+    pasteValueRef.current = value
+  }, [value])
   useLayoutEffect(() => {
     if (sendSurfaceIdRef.current !== sendSurfaceId) {
       sendSurfaceIdRef.current = sendSurfaceId
@@ -204,7 +219,7 @@ export function MobileNativeChatComposer({
     }
   }, [])
 
-  const handleSend = async (): Promise<void> => {
+  const handleSend = async (intent?: MobileChatFollowUpIntent): Promise<void> => {
     if (!canSend || sendingRef.current) {
       return
     }
@@ -216,7 +231,7 @@ export function MobileNativeChatComposer({
     try {
       // Raw, not trimmed: the send seam owns the wire trim, and a rejection has
       // to hand the user back exactly what they typed (#14819).
-      const accepted = await onSend(value)
+      const accepted = intent ? await onSend(value, intent) : await onSend(value)
       if (
         accepted &&
         mountedRef.current &&
@@ -235,12 +250,60 @@ export function MobileNativeChatComposer({
     }
   }
 
+  const canChooseDelivery = canSend && followUpChoices !== undefined && !isSlashCommandDraft(value)
+  const sendMenuOpen =
+    sendMenu?.surface === sendSurfaceId &&
+    sendMenu.draft === getComposerEditGeneration() &&
+    canChooseDelivery
+  const openSendMenu = () => {
+    setSendMenu({ surface: sendSurfaceId, draft: getComposerEditGeneration() })
+  }
+  const sendFromMenu = (intent: MobileChatFollowUpIntent) => {
+    if (sendMenuOpen && followUpChoices) {
+      void handleSend(intent)
+    }
+  }
+  const [pasteFailedAt, setPasteFailedAt] = useState<string | null>(null)
+  const pasteFromClipboard = async () => {
+    if (!clipboard) {
+      return
+    }
+    const origin = sendSurfaceGenerationRef.current
+    try {
+      const contents = await clipboard.contents()
+      if (!mountedRef.current || origin !== sendSurfaceGenerationRef.current) {
+        return
+      }
+      setPasteFailedAt(null)
+      if (contents.text) {
+        const text = await clipboard.readText()
+        if (mountedRef.current && origin === sendSurfaceGenerationRef.current) {
+          if (text && !structured?.onAttachPastedText?.(text)) {
+            const draft = pasteValueRef.current
+            onChangeText(draft ? `${draft}\n${text}` : text)
+          }
+        }
+      } else if (contents.image) {
+        onPasteImage?.()
+      }
+    } catch {
+      setPasteFailedAt(sendSurfaceId)
+    }
+  }
+
   // A terminal-backed chat has only photos to add, so its + opens the library at once.
   const attachPress = structured ? () => setAttachOpen(true) : onAttachImage
   const attachLabel = structured ? 'Add to message' : 'Attach image'
 
   return (
     <View>
+      {pasteFailedAt === sendSurfaceId ? (
+        <Pressable accessibilityRole="button" onPress={() => void pasteFromClipboard()}>
+          <Text style={{ color: colors.textSecondary }}>
+            {t('session.chat.paste.retry', 'Could not read clipboard. Retry')}
+          </Text>
+        </Pressable>
+      ) : null}
       {menu.rows.length > 0 ? (
         <MobileNativeChatComposerMenu rows={menu.rows} notes={menu.notes} onPick={menu.pick} />
       ) : null}
@@ -260,6 +323,18 @@ export function MobileNativeChatComposer({
             onChangeText={menu.onFieldChange}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
+            onWebPaste={(event) => {
+              if (disabled || isAttaching) {
+                return
+              }
+              const text = event.clipboardData?.getData('text/plain') ?? ''
+              if (text && structured?.onAttachPastedText?.(text)) {
+                event.preventDefault()
+              } else if (!text && onPasteImage && event.clipboardData?.types.includes('Files')) {
+                event.preventDefault()
+                onPasteImage()
+              }
+            }}
             // Controlled only transiently right after an autocomplete insert.
             selection={menu.pendingSelection ?? undefined}
             onSelectionChange={(e) => {
@@ -362,7 +437,13 @@ export function MobileNativeChatComposer({
                       !canSend && styles.sendButtonDisabled,
                       pressed && canSend && styles.pressed
                     ]}
-                    onPress={handleSend}
+                    onPress={() => void handleSend()}
+                    onLongPress={canChooseDelivery ? openSendMenu : undefined}
+                    accessibilityHint={
+                      canChooseDelivery
+                        ? t('session.chat.sendChoices.hint', 'Hold to choose Queue or Steer')
+                        : undefined
+                    }
                     disabled={!canSend}
                   >
                     <ArrowUp
@@ -382,6 +463,9 @@ export function MobileNativeChatComposer({
           visible={attachOpen}
           onClose={() => setAttachOpen(false)}
           actions={mobileNativeChatAttachActions({
+            ...(disabled || isAttaching || !clipboard
+              ? {}
+              : { onPaste: () => void pasteFromClipboard() }),
             onPhotos: onAttachImage,
             onFiles: structured.onAttachFiles,
             onWorkspaceFile: menu.openFileMenu,
@@ -389,6 +473,35 @@ export function MobileNativeChatComposer({
             onCommands: () => menu.openSlashMenu('command'),
             skillCount: menu.skillCount
           })}
+        />
+      ) : null}
+      {sendMenu ? (
+        <ActionSheetModal
+          visible={sendMenuOpen}
+          title={t('session.chat.sendChoices.title', 'Send this draft')}
+          {...(followUpChoices
+            ? {}
+            : {
+                message: t(
+                  'session.chat.sendChoices.update',
+                  'Update the host to choose how this draft is sent.'
+                )
+              })}
+          onClose={() => setSendMenu(null)}
+          actions={[
+            {
+              label: t('session.chat.sendChoices.queue', 'Queue'),
+              icon: ListEnd,
+              disabled: !followUpChoices,
+              onPress: () => sendFromMenu('queue')
+            },
+            {
+              label: t('session.chat.sendChoices.steer', 'Steer'),
+              icon: Zap,
+              disabled: !followUpChoices,
+              onPress: () => sendFromMenu('steer')
+            }
+          ]}
         />
       ) : null}
     </View>

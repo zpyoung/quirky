@@ -9,7 +9,7 @@ afterEach(cleanup)
 
 describe('PeerSessionFooter', () => {
   it('offers Start fresh on a live peer and never a composer', () => {
-    const onStartFresh = vi.fn(async () => true)
+    const onStartFresh = vi.fn(async () => undefined)
     render(
       <PeerSessionFooter
         notices={[]}
@@ -31,7 +31,7 @@ describe('PeerSessionFooter', () => {
         notices={[]}
         peerName="fable"
         retired
-        onStartFresh={vi.fn(async () => true)}
+        onStartFresh={vi.fn(async () => undefined)}
       />
     )
 

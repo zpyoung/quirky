@@ -21,6 +21,7 @@ export function NeedsYouSections({
   controller,
   variant,
   focusItemId = null,
+  focusHostId = null,
   onOpenSource,
   onAnswerFocusChange,
   onScrollToY
@@ -29,6 +30,7 @@ export function NeedsYouSections({
   /** `embedded` draws nothing while there is nothing to show; `tab` always says so. */
   variant: 'tab' | 'embedded'
   focusItemId?: string | null
+  focusHostId?: string | null
   onOpenSource: (target: NeedsYouSourceTarget) => void
   onAnswerFocusChange?: (focused: boolean) => void
   onScrollToY?: (y: number) => void
@@ -38,6 +40,14 @@ export function NeedsYouSections({
   const [clearError, setClearError] = useState<string | null>(null)
   const positions = useRef(new Map<string, number>())
   const scrolledFor = useRef<string | null>(null)
+  const focusKey =
+    focusItemId === null
+      ? null
+      : ([...view.waiting, ...view.held, ...view.updates].find(
+          (row) =>
+            (focusHostId === null || row.hostId === focusHostId) &&
+            (row.kind === 'item' ? row.item.id : row.ask.askId) === focusItemId
+        )?.key ?? null)
 
   const scrollToFocus = (itemId: string, y: number): void => {
     if (scrolledFor.current !== itemId) {
@@ -45,18 +55,18 @@ export function NeedsYouSections({
       onScrollToY?.(y)
     }
   }
-  const reportLayout = (itemId: string, y: number): void => {
-    positions.current.set(itemId, y)
-    if (itemId === focusItemId) {
-      scrollToFocus(itemId, y)
+  const reportLayout = (key: string, y: number): void => {
+    positions.current.set(key, y)
+    if (key === focusKey) {
+      scrollToFocus(key, y)
     }
   }
   useEffect(() => {
-    const y = focusItemId === null ? undefined : positions.current.get(focusItemId)
-    if (focusItemId !== null && y !== undefined) {
-      scrollToFocus(focusItemId, y)
+    const y = focusKey === null ? undefined : positions.current.get(focusKey)
+    if (focusKey !== null && y !== undefined) {
+      scrollToFocus(focusKey, y)
     }
-  }, [focusItemId])
+  }, [focusKey])
 
   const detailRow =
     detailKey === null
@@ -124,7 +134,7 @@ export function NeedsYouSections({
             showHost={view.multiHost}
             onAnswer={controller.answerOlderAsk}
             onOpenSource={onOpenSource}
-            onLayoutY={(y) => reportLayout(row.ask.askId, y)}
+            onLayoutY={(y) => reportLayout(row.key, y)}
           />
         ) : (
           <NeedsYouRow
@@ -132,12 +142,12 @@ export function NeedsYouSections({
             row={row}
             now={now}
             showHost={view.multiHost}
-            focused={row.item.id === focusItemId}
+            focused={row.key === focusKey}
             onAnswer={controller.answer}
             onCancel={controller.cancel}
             onReview={(reviewed) => setDetailKey(reviewed.key)}
             onOpenSource={onOpenSource}
-            onLayoutY={(y) => reportLayout(row.item.id, y)}
+            onLayoutY={(y) => reportLayout(row.key, y)}
             onAnswerFocusChange={onAnswerFocusChange}
           />
         )
@@ -154,13 +164,13 @@ export function NeedsYouSections({
           row={row}
           now={now}
           showHost={view.multiHost}
-          focused={row.item.id === focusItemId}
+          focused={row.key === focusKey}
           held
           onAnswer={controller.answer}
           onCancel={controller.cancel}
           onReview={(reviewed) => setDetailKey(reviewed.key)}
           onOpenSource={onOpenSource}
-          onLayoutY={(y) => reportLayout(row.item.id, y)}
+          onLayoutY={(y) => reportLayout(row.key, y)}
           onAnswerFocusChange={onAnswerFocusChange}
         />
       ))}
@@ -187,10 +197,10 @@ export function NeedsYouSections({
           row={row}
           now={now}
           showHost={view.multiHost}
-          focused={row.item.id === focusItemId}
+          focused={row.key === focusKey}
           onDone={(done) => void clear(done)}
           onOpenSource={onOpenSource}
-          onLayoutY={(y) => reportLayout(row.item.id, y)}
+          onLayoutY={(y) => reportLayout(row.key, y)}
         />
       ))}
     </View>

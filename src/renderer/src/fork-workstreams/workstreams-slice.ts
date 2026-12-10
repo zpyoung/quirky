@@ -8,6 +8,8 @@ import type {
   PipelineStage
 } from '../../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
+import type { WorkspaceKey } from '../../../shared/folder-workspace-types'
+import { isWorkspaceKey } from '../../../shared/workspace-scope'
 import type { IssueKind, IssueStatus } from '../../../shared/issues/issue-types'
 import type { WorkstreamStageSummary } from './workstream-selectors'
 import type { AppState } from '../store/types'
@@ -33,6 +35,27 @@ export type NewWorkstreamModalData = {
   trackerKey?: string
   quirkyIssue?: { id: string; title: string; status: IssueStatus; kind?: IssueKind }
 }
+/** The worktree or folder a one-off run starts on, shared by the `run-pipeline` and `pipeline-runs` modals. */
+export type OneOffRunModalData = { workspaceKey: WorkspaceKey; hostId: string; worktreeId: string }
+/** Data for the `run-pipeline` modal. */
+export type RunPipelineModalData = OneOffRunModalData
+/** Data for the `pipeline-runs` modal. */
+export type PipelineRunsModalData = OneOffRunModalData
+
+/** Narrows untyped modal data to the one-off run target, or null when a field is missing. */
+export function readOneOffRunModalData(data: Record<string, unknown>): OneOffRunModalData | null {
+  const { workspaceKey, hostId, worktreeId } = data
+  if (
+    typeof workspaceKey !== 'string' ||
+    !isWorkspaceKey(workspaceKey) ||
+    typeof hostId !== 'string' ||
+    typeof worktreeId !== 'string'
+  ) {
+    return null
+  }
+  return { workspaceKey, hostId, worktreeId }
+}
+
 /** Data for the `close-workstream` modal. */
 export type CloseWorkstreamModalData = { workstreamId: string }
 

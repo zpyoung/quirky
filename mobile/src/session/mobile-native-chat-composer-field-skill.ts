@@ -18,6 +18,7 @@ export type MobileNativeChatComposerFieldProps = Omit<
   skillToken: string | null
   /** Live words heard so far, drawn muted in place without mutating the controlled draft. */
   dictationPreview?: MobileNativeChatComposerDictationPreview | null
+  onWebPaste?: (event: React.ClipboardEvent<HTMLTextAreaElement>) => void
   ref?: React.Ref<TextInput>
 }
 

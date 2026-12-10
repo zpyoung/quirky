@@ -1,3 +1,4 @@
+import { AGENT_SESSION_PROMPT_SUGGESTION_CLIENT_CAPABILITY } from '../../../../shared/agent-session-prompt-suggestion'
 import {
   clientReadsCurrentRequests,
   STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS
@@ -43,6 +44,7 @@ import {
   projectConsultItemHistory
 } from './structured-agent-session-consult-item-capability'
 import { defineMethod, defineStreamingMethod } from '../core'
+import { agentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireInstalledStructuredHost as requireInstalledHost,
@@ -118,6 +120,12 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: RewindParams,
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
+      if (ctx.clientKind === 'mobile' && params.restoreFiles) {
+        throw agentSessionRefusalError('agent_session_operation_invalid', {
+          reason: 'rewindRefused',
+          rewindReason: 'unsupported'
+        })
+      }
       await ensureHostInstalled(ctx)
       return requireSessionHost(ctx, params.envelope.sessionId).rewind(
         callerFor(ctx, 'harness-transition'),
@@ -340,6 +348,9 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       // emitted; a close that raced the open disposes what it bound.
       dispose = await host.subscribe({
         readsCurrentRequests: clientReadsCurrentRequests(ctx),
+        readsPromptSuggestions: ctx.clientCapabilities?.includes(
+          AGENT_SESSION_PROMPT_SUGGESTION_CLIENT_CAPABILITY
+        ),
         id: subscriptionId,
         sessionId: params.sessionId,
         projectQueuePublication: (publication) =>

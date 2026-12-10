@@ -99,7 +99,8 @@ export async function createDocsOgImage({ title, url }: { title: string; url: st
             background: ogColors.secondary
           }}
         >
-          <img src={logoSrc} width={32} height={20} alt="" />
+          {/* oxlint-disable-next-line nextjs/no-img-element -- satori renders plain img only */}
+          <img src={logoSrc} width={28} height={28} alt="" />
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

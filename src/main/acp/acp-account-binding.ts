@@ -18,6 +18,7 @@ export type AcpAccountBinding = {
   resolve(input: {
     launchEnv: NodeJS.ProcessEnv
     stateDirectory: string
+    launchArgs?: () => readonly string[]
   }): Promise<AgentSessionAccountHome>
   /** `env` pointed at the pinned account; throws for an account of another kind. */
   environment(home: AgentSessionAccountHome, env: Record<string, string>): Record<string, string>
@@ -29,13 +30,17 @@ export type AcpAccountBinding = {
  *  user's home. */
 export function directoryAccountBinding(
   variable: string,
-  defaultHome: (homePath: string) => string
+  defaultHome: (homePath: string, launchEnv: NodeJS.ProcessEnv) => string
 ): AcpAccountBinding {
   return {
     pin: { accountHomeVariable: variable },
     resolve: async ({ launchEnv }) => ({
       variable,
-      path: resolveStructuredEnvAccountHomePath({ launchEnv, variable, defaultPath: defaultHome })
+      path: resolveStructuredEnvAccountHomePath({
+        launchEnv,
+        variable,
+        defaultPath: (homePath) => defaultHome(homePath, launchEnv)
+      })
     }),
     environment: (home, env) => {
       if (!isLegacyAgentSessionAccountHome(home) || home.variable !== variable) {

@@ -8,6 +8,7 @@ import { isTuiAgent } from '../tui-agent-config'
 import { LEGACY_MAX_QUICK_COMMAND_AGENT_PROMPT_LENGTH } from '../terminal-quick-command-prompt-limit'
 import { ResumeProviderSessionParam, WindowsShellOverrideParam } from './terminal-unary-params'
 import { parseLegacyNumericPaneKey, parsePaneKey } from '../stable-pane-id'
+import { AiVaultSavedSessionRef } from './ai-vault-params'
 import { MAX_GUTTER_ROWS, MIN_GUTTER_ROWS } from '../fork-terminal-dock/terminal-dock-gutter-rows'
 
 // Why: paneKey is attacker-reachable (remote client input) and never checked
@@ -202,8 +203,10 @@ export const SetTabProps = WorktreeTabSelector.extend({
 
 export const CreateTerminalTab = WorktreeTabSelector.extend({
   sourceChatFork: z
-    .object({ sessionId: z.string().min(1) })
-    .strict()
+    .union([
+      z.strictObject({ sessionId: z.string().min(1) }),
+      z.strictObject({ history: AiVaultSavedSessionRef })
+    ])
     .optional(),
   afterTabId: z.string().optional(),
   targetGroupId: z.string().optional(),

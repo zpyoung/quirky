@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react'
 import type { AgentSessionPromptResult } from '../../../src/shared/agent-session-wire'
 import type { AgentJournalQuestionItem } from '../../../src/shared/agent-session-journal-types'
+import type { RpcClient } from '../transport/rpc-client'
+import { answerNeedsYouItem, type NeedsYouAnswer } from '../needs-you/needs-you-operations'
 import {
   AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH,
   legacyAgentSessionSelectedOptionId,
@@ -34,6 +36,7 @@ export function useMobileStructuredPromptResponses(args: {
   stateRef: { readonly current: StructuredAgentSessionState }
   sessionKey: string
   mutate: StructuredAgentSessionMutate
+  needsYou?: { client: RpcClient; sessionId: string; epoch: string | null }
   /** Host takes structured `answers`; otherwise the answer is packed into `optionId`. */
   questionAnswersSupported: boolean | null
   onSendError: (message: string) => void
@@ -42,7 +45,33 @@ export function useMobileStructuredPromptResponses(args: {
   respondPermission: (optionId: string) => Promise<boolean>
   respondQuestion: (answer: string) => Promise<boolean>
 } {
-  const { mutate, onSendError, questionAnswersSupported, sessionKey, stateRef } = args
+  const { needsYou, mutate, onSendError, questionAnswersSupported, sessionKey, stateRef } = args
+  const { client, sessionId, epoch } = needsYou ?? {}
+  const answerInNeedsYou = useCallback(
+    async (target: { itemId: string; expectedRevision: number }, answer: NeedsYouAnswer) => {
+      if (!client || !sessionId || !epoch) {
+        return 'rejected' as const
+      }
+      const result = await answerNeedsYouItem(
+        client,
+        {
+          sessionId,
+          promptId: target.itemId,
+          epoch,
+          revision: target.expectedRevision
+        },
+        answer
+      )
+      if (result.kind === 'done') {
+        return 'accepted' as const
+      }
+      onSendError(
+        result.kind === 'failed' ? result.message : 'That request is no longer waiting here.'
+      )
+      return 'rejected' as const
+    },
+    [client, sessionId, epoch, onSendError]
+  )
   // Partially answered grouped question, held only until its last step is submitted. The session it
   // was collected in is stored with it and checked on read, so switching sessions drops the draft
   // without an effect that would render the stale one for a frame first.
@@ -61,6 +90,9 @@ export function useMobileStructuredPromptResponses(args: {
       if (!target) {
         return false
       }
+      if (client) {
+        return (await answerInNeedsYou(target, { optionId: target.optionId })) === 'accepted'
+      }
       const result = await mutate<AgentSessionPromptResult>(
         'agentSession.respondToApproval',
         'agentSession.respondTo:approval',
@@ -72,7 +104,7 @@ export function useMobileStructuredPromptResponses(args: {
       }
       return result.status === 'accepted'
     },
-    [mutate, onSendError, stateRef]
+    [answerInNeedsYou, client, mutate, onSendError, stateRef]
   )
 
   const sendAnswers = useCallback(
@@ -80,7 +112,13 @@ export function useMobileStructuredPromptResponses(args: {
       target: { itemId: string; expectedRevision: number },
       body: Pick<AgentJournalQuestionItem, 'questions'>,
       answers: AgentSessionQuestionAnswer[]
-    ): Promise<StructuredAgentSessionMutationResult<AgentSessionPromptResult> | null> => {
+    ): Promise<Pick<
+      StructuredAgentSessionMutationResult<AgentSessionPromptResult>,
+      'status'
+    > | null> => {
+      if (client) {
+        return answerInNeedsYou(target, { answers }).then((status) => ({ status }))
+      }
       const send = (fields: Record<string, unknown>) =>
         mutate<AgentSessionPromptResult>(
           'agentSession.respondToQuestion',
@@ -104,7 +142,7 @@ export function useMobileStructuredPromptResponses(args: {
       }
       return send({ optionId })
     },
-    [mutate, onSendError, questionAnswersSupported]
+    [answerInNeedsYou, client, mutate, onSendError, questionAnswersSupported]
   )
 
   const respondQuestion = useCallback(

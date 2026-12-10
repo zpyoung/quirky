@@ -11,7 +11,10 @@ import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch-runtime-capability'
-import { KIMI_COPILOT_CHAT_CAPABILITY } from '../../../../shared/structured-agent-session-surface-capabilities'
+import {
+  CURSOR_HERMES_CHAT_CAPABILITY,
+  KIMI_COPILOT_CHAT_CAPABILITY
+} from '../../../../shared/structured-agent-session-surface-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime-client-capabilities'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session-mutation-envelope'
 import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from '../../structured-agent-runtime-registrations'
@@ -45,7 +48,8 @@ const OLD_CLIENT = {
   clientCapabilities: [
     ...STRUCTURED_CLIENT.clientCapabilities,
     STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
-    KIMI_COPILOT_CHAT_CAPABILITY
+    KIMI_COPILOT_CHAT_CAPABILITY,
+    CURSOR_HERMES_CHAT_CAPABILITY
   ]
 }
 const PI_CLIENT = {

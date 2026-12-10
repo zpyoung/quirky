@@ -49,16 +49,76 @@ Quirky is macOS only, so later upstream diffs to `checkpoints/` touch code that 
 | Compaction markers                          | Ported                       | [Orca #48929](https://github.com/stablyai/orca/pull/48929), [#52108](https://github.com/stablyai/orca/pull/52108), [#57104](https://github.com/stablyai/orca/pull/57104), [#57940](https://github.com/stablyai/orca/pull/57940)                                                                                                               | Claude automatic boundaries remain visible in live and imported chats. Desktop and phone show the reported sizes on a quiet divider. Older clients still read the plain marker; older hosts do not supply the additional facts.                                                                                                                                         |
 | Continue terminal conversations in Chat     | Quirky, with upstream deltas | [Orca #33954](https://github.com/stablyai/orca/pull/33954), [#36493](https://github.com/stablyai/orca/pull/36493), [#46760](https://github.com/stablyai/orca/pull/46760), [#46831](https://github.com/stablyai/orca/pull/46831)                                                                                                               | Resume from the pane or History on the recording host. Verified subfolder conversations keep their launch directory, and Quirky dock drafts move without being sent. The phone can resume saved chats from History. Older hosts without exact pane support disable that action; evidence of another writer or an unproven exit still blocks continuation.               |
 
+## Phone conversation controls
+
+- [Orca #38344](https://github.com/stablyai/orca/pull/38344) and [#59602](https://github.com/stablyai/orca/pull/59602): **Edit and resend** rewinds the chat to a turn-opening message and adds the prompt to that chat’s draft. It uses the same undo as desktop and leaves the queue and workspace files alone.
+- [Orca #38287](https://github.com/stablyai/orca/pull/38287): **Continue stopped reply** continues the exact turn Quirky stopped. It cannot send a second continuation for the same cut.
+- [Orca #38298](https://github.com/stablyai/orca/pull/38298): **Switch Account** opens Accounts on the chat’s host when the phone can manage that host. Resuming after a usage limit stays manual.
+- [Orca #37315](https://github.com/stablyai/orca/pull/37315) and [#38317](https://github.com/stablyai/orca/pull/38317): Send follows the paired desktop’s Queue follow-ups setting. Hold Send during a reply to select Queue or Steer for that message. An older host keeps its previous send behavior and disables the hold choices.
+- [Orca #38359](https://github.com/stablyai/orca/pull/38359) and [#38371](https://github.com/stablyai/orca/pull/38371): the tray keeps the latest plan in reach and shows context usage when the agent reports enough information. Existing phone background-task rows and pinch-to-zoom stay in place.
+- [Orca #38591](https://github.com/stablyai/orca/pull/38591) and [#43324](https://github.com/stablyai/orca/pull/43324): paste clipboard images or attach long text on supported hosts. If the upload fails, the text returns to the draft. The phone web view can quote a selected passage; native phones retain **Reply to message**.
+- [Orca #44250](https://github.com/stablyai/orca/pull/44250) and [#42224](https://github.com/stablyai/orca/pull/42224): `/usage` opens the chat host’s Accounts view, and `/mcp` opens its existing MCP list. Neither command is sent as a prompt. A phone that cannot manage accounts on a relayed host points the user to that host.
+
+Rewind and stopped-reply Continue require `agent-session.phone-conversation-control.v1` on the execution host and any relay desktop. These controls are disabled on older hosts; older phones keep the existing transcript rows without gaining new actions.
+
 ## Chat engines and accounts
 
-| Feature        | Origin | Source                                                                                                                                                                   | Notes                                                                                                                                      |
-| -------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Kimi Code      | Ported | [Orca #41661](https://github.com/stablyai/orca/pull/41661), [#50245](https://github.com/stablyai/orca/pull/50245)                                                        | Native chat with Kimi Code 2.5.0 or later. Open a Kimi terminal conversation from History on the host where it ran.                        |
-| GitHub Copilot | Ported | [Orca #41055](https://github.com/stablyai/orca/pull/41055), [#55845](https://github.com/stablyai/orca/pull/55845), [#56242](https://github.com/stablyai/orca/pull/56242) | Native chat with Copilot CLI 1.0.88 or later. Approve for me requires 1.0.119. Open a saved Copilot conversation on the host where it ran. |
+| Feature               | Origin | Source                                                                                                                                                                                                                                                                                 | Notes                                                                                                                                                                                                 |
+| --------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kimi Code             | Ported | [Orca #41661](https://github.com/stablyai/orca/pull/41661), [#50245](https://github.com/stablyai/orca/pull/50245)                                                                                                                                                                      | Native chat with Kimi Code 2.5.0 or later. Open a Kimi terminal conversation from History on the host where it ran.                                                                                   |
+| GitHub Copilot        | Ported | [Orca #41055](https://github.com/stablyai/orca/pull/41055), [#55845](https://github.com/stablyai/orca/pull/55845), [#56242](https://github.com/stablyai/orca/pull/56242)                                                                                                               | Native chat with Copilot CLI 1.0.88 or later. Approve for me requires 1.0.119. Open a saved Copilot conversation on the host where it ran.                                                            |
+| Cursor                | Ported | [Orca #42193](https://github.com/stablyai/orca/pull/42193), [#45295](https://github.com/stablyai/orca/pull/45295)                                                                                                                                                                      | Pick Cursor’s model, effort and Fast setting from the Chat picker. A Cursor terminal conversation stays in its separate store.                                                                        |
+| Hermes                | Ported | [Orca #42895](https://github.com/stablyai/orca/pull/42895), [#43343](https://github.com/stablyai/orca/pull/43343), [#43370](https://github.com/stablyai/orca/pull/43370)                                                                                                               | Hermes 0.23.0 or newer. Chats stay with the profile they started in; saved SQLite sessions can continue in Chat on the recording host.                                                                |
+| Antigravity isolation | Ported | [Orca #58690](https://github.com/stablyai/orca/pull/58690), [#58778](https://github.com/stablyai/orca/pull/58778), [#59499](https://github.com/stablyai/orca/pull/59499), [#59994](https://github.com/stablyai/orca/pull/59994), [#60082](https://github.com/stablyai/orca/pull/60082) | Antigravity chats keep their conversation files apart from terminal sessions and can resume without a kept relay.                                                                                     |
+| Host MCP in Chat      | Ported | [Orca #48707](https://github.com/stablyai/orca/pull/48707), [#50908](https://github.com/stablyai/orca/pull/50908), [#59365](https://github.com/stablyai/orca/pull/59365)                                                                                                               | Chat uses the launch host's MCP registry. The tray lists available servers before the first message, and newer phones show the list on supported hosts. Changes take effect on the next engine start. |
 
 Kimi Code and Copilot use the existing Chat engine picker and kept-process relay on desktop. The phone can pick either engine on a host that advertises it, but cannot select Full access. An older phone gets an update row for existing chats.
 
 Switching or rewinding into either engine from a paired device lowers inherited Full access to Ask. The engines use their selected account directories rather than credentials inherited from the launch environment.
+
+Cursor and Hermes also use the desktop relay when available, or normal resume. A host needs the matching engine capability to offer each pair; older phones retain the update row rather than offering actions.
+
+Antigravity uses native `agy` 1.5.5 or later when available. Sign in on the host, not from a paired phone. An older host keeps its existing Antigravity chat and does not offer the new History action that copies a conversation to a terminal. Native conversations need native `agy` to reopen; the legacy runtime can still reopen managed conversations. Older clients can read the ordinary chat history. New turns in isolated storage are not visible to a downgraded app.
+
+Host MCP uses the existing engine and workspace access controls. Older hosts do not show the new list. Credentials stay with the MCP registry and process on the launch host; chat does not add MCP access for consult peers.
+
+## Suggested next messages on the phone
+
+When a phone is reading a Claude chat as the provider starts, supported Claude versions can
+suggest the next message after a completed turn. Tap the suggestion or swipe right to put it
+in an empty draft. It never sends on its own. Suggestions are live only and don't enter chat
+history. Older phones and hosts continue reading the same transcript without suggestion controls.
+
+Rebuilt from [Orca #42907](https://github.com/stablyai/orca/pull/42907) and
+[#59611](https://github.com/stablyai/orca/pull/59611).
+
+## Host accounts
+
+| Feature                   | Origin | Source                                                                                                                                                                                                                                                                                                                                   | Notes                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Account switching in chat | Ported | [#30955](https://github.com/stablyai/orca/pull/30955), [#40148](https://github.com/stablyai/orca/pull/40148), [#50216](https://github.com/stablyai/orca/pull/50216), [#41665](https://github.com/stablyai/orca/pull/41665), [#51498](https://github.com/stablyai/orca/pull/51498), [#60165](https://github.com/stablyai/orca/pull/60165) | Select an account on the host running the chat. Eligible Claude, Codex and Antigravity chats move on the next message after their current work ends. If the selected account cannot reopen the conversation, switch back and retry. Continuing after a usage limit stays manual. Host capability: `agent-session.host-account-switch.v1`. |
+
+## Phone questions and approvals
+
+Native chat questions and tool approvals appear in the same Needs you list on desktop and phone,
+with the asking agent and workspace. A phone alert opens that item on the paired host that sent
+it. Answer a simple choice or decide a tool request from the row. Open the chat for a plan,
+typed answer, or multi-part question. The chat card settles the same item.
+
+The phone can allow or deny the current request only. It cannot grant ongoing permission or
+switch the chat to Full access. If the request changes or another device answers first, the old
+choice is refused. Existing floor and orphan rows keep their own controls.
+
+Host capability: `needs-you.chat-prompts.v1`. On an older host, the phone uses the existing
+chat-card actions, and any native prompt already shown in Needs you links back to its chat.
+Older phones keep reading the existing item kinds and still use the older chat calls; the new
+host refuses approvals that would grant ongoing permission.
+
+Rebuilt from [Orca #45953](https://github.com/stablyai/orca/pull/45953),
+[#47281](https://github.com/stablyai/orca/pull/47281),
+[#48031](https://github.com/stablyai/orca/pull/48031), and
+[#48718](https://github.com/stablyai/orca/pull/48718). No Bot, Google, Composio, or hosted access
+requests are imported.
 
 ## Restart survival
 
@@ -70,6 +130,14 @@ Switching or rewinding into either engine from a paired device lowers inherited 
 | ACP restart survival         | Ported | [Orca #47828](https://github.com/stablyai/orca/pull/47828)                                                                                                                                                                      | A working desktop Grok, OpenCode, or OMP chat can reconnect to its existing session, including unanswered permissions. Older hosts and Antigravity use normal resume.                                       |
 | Chat survival after updates  | Ported | [Orca #51160](https://github.com/stablyai/orca/pull/51160)                                                                                                                                                                      | The updated desktop app starts a fresh daemon for new work. Kept chats reconnect to the old daemon and recover replies written while the app was closed. If the agent is gone, normal resume still applies. |
 | Relay recovery and downgrade | Ported | [Orca #54514](https://github.com/stablyai/orca/pull/54514), [#59931](https://github.com/stablyai/orca/pull/59931), [#58662](https://github.com/stablyai/orca/pull/58662), [#51687](https://github.com/stablyai/orca/pull/51687) | A kept chat does not start a replacement while its original provider may still be running. An app downgrade can reconnect to a compatible kept chat without stopping its newer daemon.                      |
+
+## Phone History and workspace Items
+
+- History filters by agent and sorts by last activity or creation date. Search and workspace scope still apply. [Upstream #45005](https://github.com/stablyai/orca/pull/45005).
+- **Hand off to another agent** starts a new agent on the recording host with the selected saved session as context. Choose latest status or the full transcript when a transcript file is available. **Resume in New CLI** makes a copy for a new terminal. Neither action takes over the original chat. Both need `aiVault.mobile-history-actions.v1`; older hosts keep the existing History view. [Upstream #46124](https://github.com/stablyai/orca/pull/46124), [#46129](https://github.com/stablyai/orca/pull/46129), [#45692](https://github.com/stablyai/orca/pull/45692).
+- Continue a saved local Pi terminal conversation in Chat on hosts with Pi Chat support. This uses the paired host's installed Pi, not a hosted service. [Upstream #50057](https://github.com/stablyai/orca/pull/50057).
+- A workspace's **Items** page shows its linked tasks, reviews and notes. The separate phone workspace-lifecycle port (#903) owns folder removal, including confirmation and keeping the folder's files. [Upstream #54478](https://github.com/stablyai/orca/pull/54478), [#44918](https://github.com/stablyai/orca/pull/44918), [#44927](https://github.com/stablyai/orca/pull/44927).
+- Usage displays provider data returned by each connected host. On iOS the app icon counts unread, unarchived workspaces from paired hosts when Badges is enabled. Counts update as the phone refreshes its workspace lists; they don't need a push server. [Upstream #54977](https://github.com/stablyai/orca/pull/54977), [#46801](https://github.com/stablyai/orca/pull/46801).
 
 ## Upstream items looked at and not taken
 

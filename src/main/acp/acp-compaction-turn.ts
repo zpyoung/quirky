@@ -8,10 +8,7 @@ import { AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION } from '../../shared/agen
 import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
 import { structuredCompactionOutcome } from '../native-chat/agent-session-wire/structured-conversation-command-outcome'
 import type { AcpDialect } from './acp-dialects/acp-dialect'
-import type { ContentBlock, SessionUpdate } from './generated/acp-protocol.generated'
-
-/** The prompt every compacting ACP agent takes as its own compaction command. */
-export const ACP_COMPACT_PROMPT: readonly ContentBlock[] = [{ type: 'text', text: '/compact' }]
+import type { SessionUpdate } from './generated/acp-protocol.generated'
 
 /** What a running compaction has said so far. */
 export type AcpCompaction = { reply: string; failureDetail?: string }

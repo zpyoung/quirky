@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { expect, test as base } from './helpers/quirky-app'
@@ -8,14 +8,23 @@ import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-vi
 
 const cases = [
   { agent: 'kimi', label: 'Kimi', ask: 'default' },
-  { agent: 'copilot', label: 'GitHub Copilot', ask: 'off' }
+  { agent: 'copilot', label: 'GitHub Copilot', ask: 'off' },
+  { agent: 'cursor', label: 'Cursor', ask: 'ask' },
+  { agent: 'hermes', label: 'Hermes', ask: 'ask' },
+  { agent: 'antigravity', label: 'Antigravity', ask: 'default' }
 ] as const
 
 const test = base.extend<{ acpCommands: Record<(typeof cases)[number]['agent'], string> }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks destructure the inputs.
   acpCommands: async ({}, provideFixture) => {
     const dir = await mkdtemp(join(tmpdir(), 'quirky-wave4-acp-'))
-    const command = { kimi: join(dir, 'kimi'), copilot: join(dir, 'copilot') }
+    const command = {
+      kimi: join(dir, 'kimi'),
+      copilot: join(dir, 'copilot'),
+      cursor: join(dir, 'cursor-agent'),
+      hermes: join(dir, 'hermes'),
+      antigravity: join(dir, 'agy')
+    }
     const quote = (arg: string) => `'${arg.replaceAll("'", "'\\''")}'`
     const script = quote(resolve('tests/e2e/fixtures/wave4-acp-stub.cjs'))
     try {
@@ -39,10 +48,19 @@ const test = base.extend<{ acpCommands: Record<(typeof cases)[number]['agent'], 
 for (const { agent, label, ask } of cases) {
   test(`${label} opens from Chat and answers without inheriting Full access`, async ({
     quirkyPage: page,
-    acpCommands
+    acpCommands,
+    electronApp
   }) => {
     await waitForSessionReady(page)
     await waitForActiveWorktree(page)
+    if (agent === 'antigravity') {
+      const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+      const legacy = join(userData, 'antigravity-chat', 'antigravity-acp')
+      await mkdir(legacy, { recursive: true, mode: 0o700 })
+      await writeFile(join(legacy, 'antigravity-oauth-token'), 'scripted-e2e-login', {
+        mode: 0o600
+      })
+    }
     await page.evaluate(
       async ({ agent, command }) => {
         await window.__store?.getState().updateSettings({

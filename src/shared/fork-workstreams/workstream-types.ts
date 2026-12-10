@@ -130,6 +130,29 @@ export type WorkstreamSettings = {
   markReadyAfterQa?: boolean
 }
 
+export type OneOffStarter =
+  | { kind: 'user' }
+  | { kind: 'agent'; agentSessionId: string; label: string | null }
+
+export type OneOffOutcome = 'finished' | 'stopped' | 'worktree-removed'
+
+export type OneOffRunInfo = {
+  /** The single member's key, kept after the member is dropped. */
+  workspaceKey: WorkspaceKey
+  /** The member's execution host. */
+  hostId: string
+  /** Branch or folder name at start, for history after deletion. */
+  workspaceLabel: string
+  /** The trimmed goal text; '' when only an issue was given. */
+  goal: string
+  startedBy: OneOffStarter
+  startedAt: string
+  /** Null while active; set in the same commit as `archivedAt`. */
+  outcome: OneOffOutcome | null
+  /** Captured at archive from the draft-pr gate evidence when present. */
+  prUrl: string | null
+}
+
 export type Workstream = {
   id: string
   schemaVersion: 1
@@ -158,6 +181,8 @@ export type Workstream = {
   lastOrchestratorReportAt?: string | null
   anchorRepoId?: string | null
   pipelineRun?: PipelineRun | null
+  /** Absent or null marks an ordinary workstream. */
+  oneOff?: OneOffRunInfo | null
   authorship?: Record<string, AuthorRecord[]>
   authorshipTrackedSince?: string | null
   /** Survives a pipeline switch; absent on records written before Review rulings existed. */
@@ -204,6 +229,7 @@ export type WorkstreamSummary = {
   liveWorkerCount: number
   home: WorkstreamHome
   orchestrator: { agentSessionId: string | null; state: OrchestratorState }
+  oneOff?: OneOffRunInfo | null
 }
 
 export type WorkstreamDocKind = 'brief' | 'plan' | 'log'

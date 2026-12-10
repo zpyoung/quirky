@@ -16,6 +16,7 @@ export type HostWorktreeInfo = {
   hostId: string
   totalWorktrees: number
   activeCount: number
+  unreadCount?: number
   lastActiveWorktree: HomeWorktreeSummary | null
   catalogUnavailable?: boolean
   // The counts are the last proven ones, kept across a failed refresh.

@@ -18,6 +18,7 @@ import {
 } from './check-changed-direct-tests.mjs'
 import { runMobileTests } from './check-changed-mobile-tests.mjs'
 import { planChangedChecks } from './check-changed-selection.mjs'
+import { resolveOxlintInvocation } from './oxlint-cli-invocation.mjs'
 import { resolvePnpmCliInvocation } from './pnpm-cli-invocation.mjs'
 
 const OUTPUT_TAIL_LINES = 200
@@ -185,12 +186,17 @@ function buildWorkspacePackages(root, env) {
   }
 }
 
-export function buildTasks(root, plan, { files, mergeBase, maxWorkers, tests }) {
+export function buildTasks(root, plan, { files, mergeBase, maxWorkers, tests, env }) {
   const node = process.execPath
-  const oxlint = resolveOxcCliInvocation('oxlint', 'oxlint', root)
+  const oxlint = resolveOxlintInvocation(root, env)
   const oxfmt = resolveOxcCliInvocation('oxfmt', 'oxfmt', root)
   const existing = files.filter((file) => existsSync(path.join(root, file)))
   const step = (program, args) => ({ program, args })
+  const oxlintStep = (args) => ({
+    program: oxlint.command,
+    args: [...oxlint.prefixArgs, ...args],
+    env: oxlint.env
+  })
   const tasks = []
 
   // one task so the project and e2e typechecks never run at the same time
@@ -272,8 +278,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, tests }) 
       tasks.push({
         name: 'oxlint',
         steps: [
-          step(oxlint.command, [
-            ...oxlint.prefixArgs,
+          oxlintStep([
             '--quiet',
             '--no-error-on-unmatched-pattern',
             ...(wholeTree ? [] : lintable)
@@ -281,8 +286,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, tests }) 
           ...(antiSlop.length > 0
             ? [
                 step(node, ['config/scripts/sync-anti-slop-plugin.mjs']),
-                step(oxlint.command, [
-                  ...oxlint.prefixArgs,
+                oxlintStep([
                   '--config',
                   'config/oxlint-anti-slop.json',
                   '--deny-warnings',
@@ -297,11 +301,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, tests }) 
   for (const check of plan.checks) {
     tasks.push({
       name: check.name,
-      steps: [
-        check.oxlint
-          ? step(oxlint.command, [...oxlint.prefixArgs, ...check.oxlint])
-          : step(node, check.args)
-      ]
+      steps: [check.oxlint ? oxlintStep(check.oxlint) : step(node, check.args)]
     })
   }
   return tasks
@@ -311,12 +311,19 @@ export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   const startedAt = performance.now()
   const failures = []
   const timeoutMs = stepTimeoutMs || null
-  for (const { program, args, label = args?.[0], independent, run } of task.steps) {
+  for (const {
+    program,
+    args,
+    label = args?.[0],
+    independent,
+    run,
+    env: stepEnv = env
+  } of task.steps) {
     let output
     try {
       const result = await (run
-        ? run({ root, env, runProcess, timeoutMs })
-        : runProcess({ program, args, cwd: root, env, timeoutMs }, 'tail'))
+        ? run({ root, env: stepEnv, runProcess, timeoutMs })
+        : runProcess({ program, args, cwd: root, env: stepEnv, timeoutMs }, 'tail'))
       if (result.code === 0 && !result.timedOut) {
         continue
       }
@@ -420,7 +427,8 @@ export async function main(root, argv) {
     files,
     mergeBase,
     maxWorkers: options.maxWorkers,
-    tests: options.tests ? tests : null
+    tests: options.tests ? tests : null,
+    env
   })
   console.log(
     `check:changed: ${files.length} changed file(s) since ${ref} (${mergeBase.slice(0, 10)}); running ${tasks.length} check(s).`
@@ -470,8 +478,16 @@ export async function main(root, argv) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
-    process.exitCode = await main(root, process.argv.slice(2))
+    const { withLocalCheckLock } = await import('./local-check-lock.mjs')
+    process.exitCode = await withLocalCheckLock(
+      () => {
+        const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+          encoding: 'utf8'
+        }).trim()
+        return main(root, process.argv.slice(2))
+      },
+      { entrypoint: true }
+    )
   } catch (error) {
     console.error(`check:changed: ${error.message ?? error}`)
     process.exitCode = 1

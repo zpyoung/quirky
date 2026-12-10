@@ -3536,7 +3536,7 @@
         "couldNotStopTheAgent": "Couldn't stop the agent.",
         "editSavedArguments": "Edit them in Settings > Agents > Arguments.",
         "emptyMessage": "This message is empty, so it was not sent.",
-        "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
+        "historyInOtherAccount": "The selected account couldn't reopen this chat's history. Switch back to the previous account to continue.",
         "historyTooLarge": "This conversation's history is too large to restore here.",
         "hostFault": "Quirky ran into a problem, so this didn't go through.",
         "hostFaultTryAgain": "Quirky ran into a problem, so this didn't go through. Try again.",

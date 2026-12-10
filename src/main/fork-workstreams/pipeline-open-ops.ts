@@ -332,6 +332,7 @@ export async function advanceAfterStage(
     `Pipeline "${run.definition.name}" completed after ${run.definition.stages[index]!.name}`,
     true
   )
+  ctx.deps.onPipelineCompleted?.(workstreamId)
 }
 
 export async function passAndAdvanceStage(

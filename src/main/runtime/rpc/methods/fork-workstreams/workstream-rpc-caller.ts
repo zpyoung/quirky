@@ -20,8 +20,14 @@ export function bindWorkstreamService(
   workstreamServices.set(runtime, service)
 }
 
+export function findWorkstreamService(
+  runtime: RuntimeConstructionServices
+): WorkstreamService | undefined {
+  return workstreamServices.get(runtime)
+}
+
 export function requireWorkstreamService(runtime: RuntimeConstructionServices): WorkstreamService {
-  const service = workstreamServices.get(runtime)
+  const service = findWorkstreamService(runtime)
   if (!service) {
     throw new PublicRpcError(
       'unavailable',

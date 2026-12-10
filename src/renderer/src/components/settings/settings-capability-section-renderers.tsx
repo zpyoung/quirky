@@ -128,7 +128,7 @@ export function renderMcpServersSettingsSection(context: SettingsRenderContext):
       title={translate('components.settings.mcpServers.title', 'MCP Servers')}
       description={translate(
         'components.settings.mcpServers.description',
-        'Add an MCP server once and every Claude Code and Codex terminal on this host gets it. Saved headers, environment values and keys are encrypted at rest on the host.'
+        'Share MCP servers with supported chats and terminals on this host. Saved headers, environment values and keys stay encrypted on the host.'
       )}
       searchEntries={navigation.getSectionSearchEntries('mcp-servers')}
     >

@@ -25,6 +25,7 @@ beforeEach(() => {
 function start(memoryBytes = 16 * 1024 ** 3) {
   return runTypecheckProjects({
     compiler: 'bun',
+    bunExecutable: 'pinned-bun',
     bunConcurrency: 2,
     bunThreads: 2,
     spawnCompiler: spawn,

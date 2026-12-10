@@ -10,6 +10,7 @@ import type {
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status-child-work-evidence'
 import type { StructuredAgentSessionEventSink } from './structured-agent-session-event-sink'
 import type { AgentChatPermissionMode } from '../../../shared/agent-chat-permission-mode'
+import type { LegacyAgentSessionAccountHome } from '../../../shared/agent-session-account-home'
 
 /** No start outlives this from its registration; each protocol step has its own shorter bound. */
 export const STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS = 10 * 60_000
@@ -28,6 +29,10 @@ export type StructuredAgentSessionStartupAttempt = {
   readonly spawnToken: string
   /** Where and as whom the record pins the start; an adapter never re-resolves either. */
   readonly launch: Pick<AgentSessionRecord, 'location' | 'accountHome' | 'launchDirectory'>
+  /** Host-selected account for this start or the known account of a relay being reattached. */
+  readonly selectedAccountHome?: LegacyAgentSessionAccountHome
+  /** Antigravity's isolated process must reopen the same conversation on this saved account. */
+  readonly antigravityAccountForResume?: string
   /** The saved options the start launches with, as intent; never a catalog guess. */
   readonly options?: Readonly<Record<string, string>>
   /** The permission mode the start launches with; absent for an agent with none. */

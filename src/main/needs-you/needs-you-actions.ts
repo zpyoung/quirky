@@ -1,14 +1,18 @@
 import { z } from 'zod'
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import type { InboxItem, InboxItemKind } from '../../shared/avatar/avatar-types'
-import type { NeedsYouItem } from '../../shared/needs-you/needs-you-types'
+import {
+  CHAT_PROMPT_APPROVAL_SOURCE_KIND,
+  CHAT_PROMPT_QUESTION_SOURCE_KIND,
+  type NeedsYouItem
+} from '../../shared/needs-you/needs-you-types'
 import {
   AvatarItemActionError,
   decisionValue,
   type AvatarItemActionRunner,
   type AvatarItemAnswer
 } from '../avatar/avatar-item-actions'
-import { writeChatSession } from '../avatar/avatar-chat-session-write'
+import { cancelChatSession } from './needs-you-chat-cancel'
 
 type CancelAction = 'ask' | 'loop' | 'terminal' | 'chat'
 
@@ -93,11 +97,22 @@ export async function runCancelAction(
       if (key?.kind !== 'chat-prompt') {
         return unrecognized(item)
       }
-      await writeChatSession(run, item.hostId, key.sessionId, {
-        method: 'agentSession.cancel',
-        fingerprintMethod: 'agentSession.cancel',
-        fields: {}
-      })
+      const nativeKind =
+        item.source.kind === CHAT_PROMPT_APPROVAL_SOURCE_KIND
+          ? 'approval'
+          : item.source.kind === CHAT_PROMPT_QUESTION_SOURCE_KIND
+            ? 'question'
+            : null
+      const stamp = item.source.chatPrompt
+      if (nativeKind && !stamp) {
+        return fail('prompt-gone', 'Open the chat to stop it.')
+      }
+      await cancelChatSession(
+        run,
+        item.hostId,
+        key.sessionId,
+        nativeKind && stamp ? { itemId: key.promptId, kind: nativeKind, ...stamp } : undefined
+      )
       return ['agentSession.cancel']
     }
     case undefined:

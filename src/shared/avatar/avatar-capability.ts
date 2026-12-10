@@ -12,3 +12,6 @@ export const AVATAR_VERIFIED_HOLD_CAPABILITY = 'avatar-verified-hold.v1' as cons
 
 /** Published by every host that keeps a Needs you ledger; gates every `needsYou.*` method. */
 export const NEEDS_YOU_CAPABILITY = 'needs-you.v1' as const
+
+/** Native chat cards can answer the exact revision of an item through Needs you. */
+export const NEEDS_YOU_CHAT_PROMPTS_CAPABILITY = 'needs-you.chat-prompts.v1' as const

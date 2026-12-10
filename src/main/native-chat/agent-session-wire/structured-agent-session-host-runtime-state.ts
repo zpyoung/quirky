@@ -102,10 +102,14 @@ export class StructuredAgentSessionHostRuntimeState {
 
   /** A sink owned by one attach attempt. Uncached until `adoptEventSink`, so an attempt that fails
    *  takes its queue with it rather than leaving it for the next attach to drain. */
-  mintEventSink(sessionId: string): DeferredStructuredAgentSessionEventSink {
+  mintEventSink(
+    sessionId: string,
+    wantsPromptSuggestions?: () => boolean
+  ): DeferredStructuredAgentSessionEventSink {
     const minted: DeferredStructuredAgentSessionEventSink =
       createDeferredStructuredAgentSessionEventSink({
         sessionId,
+        wantsPromptSuggestions,
         logger: this.deps.logger,
         ...(this.toolCallObserver ? { toolCalls: this.toolCallObserver(sessionId) } : {}),
         onFailed: (error) => {

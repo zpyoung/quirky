@@ -9,7 +9,9 @@ import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import { parseWorkspaceKey, worktreeWorkspaceKey } from '../../shared/workspace-scope'
 import type { WorkstreamWorkerHooks } from '../runtime/orchestration/workstream-worker-hooks'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { copyFileIntoWorkspace } from './workstream-attach-file'
 import { describeDiscardedChanges } from './workstream-close'
+import { workstreamError } from './workstream-escalation-port'
 import { RemovalEvidenceCaptures } from './workstream-removal-evidence'
 import { holdsWorkspace, type WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamPorts } from './workstream-service-ports'
@@ -56,8 +58,37 @@ export class WorkstreamMembers {
 
   constructor(
     private readonly book: WorkstreamRecordBook,
-    private readonly ports: WorkstreamPorts
+    private readonly ports: WorkstreamPorts,
+    private readonly onOneOffWorktreeRemoved?: (workstreamId: string) => void
   ) {}
+
+  /** Refuses a worker session that does not run in one of this workstream's members. */
+  async assertWorkerMember(id: string, workerSessionId: string): Promise<Member> {
+    const record = this.book.requireActive(id)
+    const workspace = await this.ports.sessionWorkspace(workerSessionId)
+    const member = workspace
+      ? record.members.find(
+          (entry) =>
+            entry.hostId === workspace.hostId && entry.workspaceKey === workspace.workspaceKey
+        )
+      : undefined
+    if (!member) {
+      throw workstreamError('worker_not_member', 'That worker is not in this workstream.')
+    }
+    return member
+  }
+
+  async attachFile(
+    id: string,
+    input: { workerSessionId: string; path: string }
+  ): Promise<{ destinationPath: string }> {
+    const member = await this.assertWorkerMember(id, input.workerSessionId)
+    return copyFileIntoWorkspace({
+      folderPath: this.book.require(id).home.folderPath,
+      path: input.path,
+      destination: await this.ports.attachDestination(member)
+    })
+  }
 
   attach(id: string, target: MemberTarget, actor: WorkstreamActor): Promise<Workstream> {
     return this.book.serialize(id, async () => {
@@ -148,6 +179,7 @@ export class WorkstreamMembers {
             record.ownerHostId === this.book.hostId &&
             record.members.some((member) => sameMember(member, removedFrom, workspaceKey))
         )
+      const endedOneOffs: string[] = []
       for (const holder of holders) {
         await this.book.serialize(holder.id, async () => {
           const record = this.book.require(holder.id)
@@ -173,7 +205,14 @@ export class WorkstreamMembers {
             this.book.pushActivity(draft, 'worktree-removed', summary, workspaceKey)
           })
           await this.book.logLine(record, summary)
+          if (record.oneOff) {
+            endedOneOffs.push(record.id)
+          }
         })
+      }
+      // archiving takes the holder's lock again, so it runs once the lock above is released
+      for (const id of endedOneOffs) {
+        this.onOneOffWorktreeRemoved?.(id)
       }
     } finally {
       if (capture) {

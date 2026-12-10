@@ -29,6 +29,10 @@ import { structuredSessionOperationId } from './structured-session-operation-id'
 import { timeoutForDeadline } from './mobile-structured-agent-session-rpc'
 import { nativeChatTextWithFileReferences } from './mobile-native-chat-file-attachment'
 import {
+  readMobileChatQueuePreference,
+  type MobileChatFollowUpIntent
+} from './mobile-native-chat-follow-up-preference'
+import {
   actionableStructuredApproval,
   actionableStructuredQuestion
 } from './mobile-structured-actionable-prompt'
@@ -56,6 +60,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   sessionId: string | null
   enabled: boolean
   queueCapable: boolean
+  queueSettingsClient?: RpcClient | null
   /** The host holds a /compact sent while the agent works as a card. */
   commandsWait: boolean
   stateRef: { readonly current: StructuredAgentSessionState }
@@ -78,14 +83,17 @@ export function useMobileStructuredSendWithOutcome(args: {
   skillRefs?: (text: string) => readonly AgentJournalSkillRef[]
   /** The chat's consult calls, where its host serves them: `@@` and `/debate` sends go there. */
   consult?: MobileConsultActions | null
+  blocksSend?: () => boolean
 }): (
   text: string,
   images?: string[],
   deadline?: number,
-  attachments?: readonly StructuredMobileSendAttachment[]
+  attachments?: readonly StructuredMobileSendAttachment[],
+  intent?: MobileChatFollowUpIntent
 ) => Promise<MobileNativeChatSendOutcome> {
   const {
     accept,
+    blocksSend,
     agent,
     client,
     commandPending,
@@ -96,6 +104,7 @@ export function useMobileStructuredSendWithOutcome(args: {
     hold,
     onSendError,
     queueCapable,
+    queueSettingsClient,
     queuedAgent,
     queuedAgentSupported,
     clearMessagePick,
@@ -110,11 +119,22 @@ export function useMobileStructuredSendWithOutcome(args: {
       text: string,
       images?: string[],
       deadline?: number,
-      attachments?: readonly StructuredMobileSendAttachment[]
+      attachments?: readonly StructuredMobileSendAttachment[],
+      intent?: MobileChatFollowUpIntent
     ): Promise<MobileNativeChatSendOutcome> => {
+      if (blocksSend?.()) {
+        onSendError('Wait for the chat rewind to finish before sending.')
+        return 'rejected'
+      }
       const currentFence = stateRef.current.fence
+      const currentEpoch = stateRef.current.epoch
       if (!client || !sessionId || !enabled || currentFence === null) {
         onSendError('Message not sent (disconnected)')
+        return 'rejected'
+      }
+      const runningTurn = runningStructuredAgentSessionTurnId(stateRef.current)
+      if (intent && (!queueSettingsClient || !queueCapable || stopping || runningTurn === null)) {
+        onSendError('The running reply changed. Your draft was not sent.')
         return 'rejected'
       }
       const timeoutMs = timeoutForDeadline(deadline)
@@ -186,6 +206,29 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (body.blocks.length === 0) {
         return 'rejected'
       }
+      const queueChoice =
+        queueCapable &&
+        (stopping ||
+          intent === 'queue' ||
+          (intent !== 'steer' &&
+            (!queueSettingsClient ||
+              runningTurn === null ||
+              (await readMobileChatQueuePreference(queueSettingsClient)))))
+      const current = stateRef.current
+      if (
+        current.epoch !== currentEpoch ||
+        current.fence !== currentFence ||
+        blocksSend?.() ||
+        (intent && runningStructuredAgentSessionTurnId(current) !== runningTurn)
+      ) {
+        onSendError('The chat changed. Your draft was not sent.')
+        return 'rejected'
+      }
+      const queueDelivery = mobileStructuredSendQueues(queueChoice, current)
+      if (intent === 'queue' && !queueDelivery) {
+        onSendError('This chat cannot queue the message right now. Your draft was not sent.')
+        return 'rejected'
+      }
       // The host records it under this id, which is what settles it.
       const send = {
         clientMessageId: structuredSessionOperationId(),
@@ -201,9 +244,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         expectedRuntimeFence: currentFence,
         text: wireText,
         attachments: imageAttachments,
-        ...(mobileStructuredSendQueues(queueCapable, stateRef.current)
-          ? { delivery: 'queue-if-active' as const }
-          : {}),
+        ...(queueDelivery ? { delivery: 'queue-if-active' as const } : {}),
         ...(queuedAgent ? { queuedAgent } : {}),
         ...(options ? { options } : {}),
         ...(skills.length > 0 ? { skills } : {}),
@@ -223,6 +264,7 @@ export function useMobileStructuredSendWithOutcome(args: {
     },
     [
       accept,
+      blocksSend,
       agent,
       client,
       commandPending,
@@ -233,6 +275,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       hold,
       onSendError,
       queueCapable,
+      queueSettingsClient,
       queuedAgent,
       queuedAgentSupported,
       clearMessagePick,

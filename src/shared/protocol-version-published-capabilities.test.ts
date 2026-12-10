@@ -192,7 +192,8 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'workstream-pipelines-peer-tasks.v1',
   'hosted-review-verbs.v1',
   'avatar-inbox.v1',
-  'needs-you.v1'
+  'needs-you.v1',
+  'needs-you.chat-prompts.v1'
 ]
 
 describe('RUNTIME_CAPABILITIES', () => {

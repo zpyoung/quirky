@@ -26,7 +26,15 @@ import {
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcMethod, RpcRequest } from './core'
 import { gatePublicContract } from './public-contract-gate'
+import {
+  assertOneOffWorkerStartAllowed,
+  assertOneOffWorkerStartAllowedResolving,
+  oneOffWorkerStartRefusal
+} from './workstream-boundary-gate'
+import type { OneOffRunInfo, Workstream } from '../../../shared/fork-workstreams/workstream-types'
 import { OWNER_RPC_CALLER_SCOPE } from './rpc-caller-scope'
+import { bindWorkstreamService } from './methods/fork-workstreams/workstream-rpc-caller'
+import type { WorkstreamService } from '../../fork-workstreams/workstream-service'
 
 const sessionStoreRef = vi.hoisted((): { records: Map<string, AgentSessionRecord> | null } => ({
   records: null
@@ -911,5 +919,114 @@ describe('workstream boundary gate', () => {
 
       expect(legacy).toBeNull()
     })
+  })
+})
+
+describe('one-off worker starts', () => {
+  const oneOff: OneOffRunInfo = {
+    workspaceKey: `worktree:${MEMBER_WORKTREE}`,
+    hostId: 'local',
+    workspaceLabel: 'feature/one-off',
+    goal: 'ship it',
+    startedBy: { kind: 'user' },
+    startedAt: '2026-12-09T00:00:00.000Z',
+    outcome: null,
+    prUrl: null
+  }
+  let runtime = createWorld().runtime
+  let record: Pick<Workstream, 'oneOff'> | null = null
+
+  beforeEach(() => {
+    record = null
+    runtime = createWorld().runtime
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only `get` from the service.
+    const service = { get: () => ({ workstream: record }) } as unknown as WorkstreamService
+    bindWorkstreamService(runtime, service)
+  })
+
+  function workstreamRecord(info: OneOffRunInfo | null): void {
+    record = { oneOff: info }
+  }
+
+  it('refuses a start that would create a worktree and names the member', () => {
+    workstreamRecord(oneOff)
+    expect(() =>
+      assertOneOffWorkerStartAllowed(runtime, WORKSTREAM_ID, { kind: 'creates-worktree' })
+    ).toThrow(/feature\/one-off/)
+  })
+
+  it('refuses a start in a workspace other than the member', () => {
+    workstreamRecord(oneOff)
+    expect(() =>
+      assertOneOffWorkerStartAllowed(runtime, WORKSTREAM_ID, {
+        kind: 'existing',
+        hostId: oneOff.hostId,
+        worktreeId: OUTSIDE_WORKTREE
+      })
+    ).toThrow(/feature\/one-off/)
+  })
+
+  it('refuses the member id on another host', () => {
+    expect(
+      oneOffWorkerStartRefusal(oneOff, {
+        kind: 'existing',
+        hostId: toRuntimeExecutionHostId(REMOTE_ENVIRONMENT_ID),
+        worktreeId: MEMBER_WORKTREE
+      })
+    ).not.toBeNull()
+  })
+
+  it('allows a start in the member', () => {
+    workstreamRecord(oneOff)
+    expect(() =>
+      assertOneOffWorkerStartAllowed(runtime, WORKSTREAM_ID, {
+        kind: 'existing',
+        hostId: oneOff.hostId,
+        worktreeId: MEMBER_WORKTREE
+      })
+    ).not.toThrow()
+  })
+
+  it('allows an identity: or path: selector whose resolved worktree is the member', async () => {
+    workstreamRecord(oneOff)
+    await expect(
+      assertOneOffWorkerStartAllowedResolving(runtime, WORKSTREAM_ID, async () => ({
+        kind: 'existing',
+        hostId: oneOff.hostId,
+        worktreeId: MEMBER_WORKTREE
+      }))
+    ).resolves.toBeUndefined()
+  })
+
+  it('refuses a selector the host resolves to another workspace', async () => {
+    workstreamRecord(oneOff)
+    await expect(
+      assertOneOffWorkerStartAllowedResolving(runtime, WORKSTREAM_ID, async () => ({
+        kind: 'existing',
+        hostId: oneOff.hostId,
+        worktreeId: OUTSIDE_WORKTREE
+      }))
+    ).rejects.toThrow(/feature\/one-off/)
+  })
+
+  it('skips the lookup for an ordinary workstream', async () => {
+    workstreamRecord(null)
+    const resolveTarget = vi.fn()
+    await assertOneOffWorkerStartAllowedResolving(runtime, WORKSTREAM_ID, resolveTarget)
+    expect(resolveTarget).not.toHaveBeenCalled()
+  })
+
+  it('allows a start when the runtime has no workstream service', () => {
+    runtime = createWorld().runtime
+    expect(() =>
+      assertOneOffWorkerStartAllowed(runtime, WORKSTREAM_ID, { kind: 'creates-worktree' })
+    ).not.toThrow()
+  })
+
+  it('leaves an ordinary workstream unrestricted', () => {
+    workstreamRecord(null)
+    expect(() =>
+      assertOneOffWorkerStartAllowed(runtime, WORKSTREAM_ID, { kind: 'creates-worktree' })
+    ).not.toThrow()
   })
 })

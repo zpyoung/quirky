@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Keyboard } from 'react-native'
+import { MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
+import { useOptionalHostProtocolGates } from './host-protocol-gates-context'
+import { NewFolderWorkspaceForm } from './NewFolderWorkspaceForm'
 import { getComposerRepoWorktreeBranches } from '../../../src/shared/composer-branch-selection'
 import { getProjectIdentityKey } from '../../../src/shared/project-host-setup-projection'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../src/shared/new-workspace/workspace-source'
@@ -82,6 +85,10 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const canAddProject = useMobileProjectAdmissionSupport()
   const [projectBusy, setProjectBusy] = useState(false)
   const navigation = useNewWorktreeDrawerNavigation(visible)
+  const hostCapabilities = useOptionalHostProtocolGates()?.hostCapabilities
+  const folderWorkspaceSupported =
+    hostCapabilities?.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY) === true
+  const [groupCreating, setGroupCreating] = useState(false)
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId)
@@ -209,6 +216,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   }
 
   function requestClose(): void {
+    if (groupCreating) {
+      return
+    }
     if (navigation.drawerView === 'form') {
       onClose()
     } else if (navigation.drawerView === 'trust') {
@@ -284,6 +294,14 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
             : undefined
         }
         onOpenProject={() => openPicker('project')}
+        onOpenFolderWorkspace={
+          folderWorkspaceSupported
+            ? () => {
+                Keyboard.dismiss()
+                navigation.transitionDrawer('groupWorkspace')
+              }
+            : undefined
+        }
         onOpenRunTarget={() => openPicker('runTarget')}
         onOpenSource={navigation.openSourceDrawer}
         onClearError={() => setError('')}
@@ -326,6 +344,22 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onSkipSetupTrust={createSubmit.skipSetupTrust}
         onCloseSetupTrust={createSubmit.closeSetupTrust}
       />
+      {visible &&
+      client &&
+      folderWorkspaceSupported &&
+      hostCapabilities &&
+      navigation.drawerView === 'groupWorkspace' ? (
+        <NewFolderWorkspaceForm
+          client={client}
+          capabilities={hostCapabilities}
+          onBusyChange={setGroupCreating}
+          onClose={() => navigation.transitionDrawer('form')}
+          onCreated={(id, name, executionHost) => {
+            onCreated(id, name, undefined, executionHost)
+            onClose()
+          }}
+        />
+      ) : null}
     </BottomDrawerModalHost>
   )
 }

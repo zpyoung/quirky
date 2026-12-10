@@ -66,6 +66,8 @@ const transcriptDir = join(
   'quirky-e2e-stub'
 )
 let questionRequestId = null
+let approvalRequestId = null
+let promptSuggestions = false
 
 function finishTurn(reply) {
   writeAssistant(reply)
@@ -145,6 +147,57 @@ function startTurn(frame) {
   turnTimer = setTimeout(
     () => {
       turnTimer = null
+      if (prompt.includes('Trigger the Claude quota limit')) {
+        const text = "You've hit your limit"
+        write({
+          type: 'rate_limit_event',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour' }
+        })
+        write({
+          type: 'assistant',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          user_message_uuid: replay.uuid,
+          is_api_error_message: true,
+          error: 'rate_limit',
+          api_error: 'usage_limit_reached',
+          message: { role: 'assistant', content: [{ type: 'text', text }] }
+        })
+        write({
+          type: 'result',
+          subtype: 'success',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          user_message_uuid: replay.uuid,
+          is_error: true,
+          result: text
+        })
+        return
+      }
+      if (prompt.includes('Ask before running the preflight')) {
+        approvalRequestId = randomUUID()
+        write({
+          type: 'control_request',
+          request_id: approvalRequestId,
+          request: {
+            subtype: 'can_use_tool',
+            tool_name: 'Bash',
+            tool_use_id: `toolu_${randomUUID()}`,
+            input: { command: 'printf preflight', description: 'Run the preflight' },
+            permission_suggestions: [
+              {
+                type: 'addRules',
+                destination: 'session',
+                behavior: 'allow',
+                rules: [{ toolName: 'Bash' }]
+              }
+            ]
+          }
+        })
+        return
+      }
       if (prompt.includes('Ask for my release preference')) {
         questionRequestId = randomUUID()
         write({
@@ -223,6 +276,14 @@ function startTurn(frame) {
         })
       }
       finishTurn('Stub reply.')
+      if (promptSuggestions && prompt.includes('Show the next-message suggestion')) {
+        write({
+          type: 'prompt_suggestion',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          suggestion: 'Add a focused regression test.'
+        })
+      }
     },
     prompt.includes('slow') ? SLOW_TURN_MS : TURN_MS
   )
@@ -342,12 +403,23 @@ process.stdin.on('data', (chunk) => {
       finishTurn('Release preference answered.')
       continue
     }
+    if (
+      frame?.type === 'control_response' &&
+      approvalRequestId &&
+      frame.response?.request_id === approvalRequestId
+    ) {
+      approvalRequestId = null
+      const decision = frame.response.response?.behavior
+      finishTurn(decision === 'allow' ? 'Preflight approved.' : 'Preflight denied.')
+      continue
+    }
     if (frame?.type !== 'control_request') {
       continue
     }
     const subtype = frame.request?.subtype
     if (subtype === 'initialize') {
       recordPausedEvent('initialize')
+      promptSuggestions = frame.request.promptSuggestions === true
     }
     if (subtype === 'interrupt') {
       interruptTurn()

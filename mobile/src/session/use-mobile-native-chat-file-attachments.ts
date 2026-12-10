@@ -1,5 +1,14 @@
 import { useCallback, useMemo } from 'react'
 import { z } from 'zod'
+import { Buffer } from 'buffer'
+import {
+  CHAT_LONG_PASTE_BYTES,
+  CHAT_PASTED_TEXT_MAX_BYTES,
+  CHAT_PASTED_TEXT_NAME
+} from '../../../src/shared/native-chat-file-attachments'
+import { appendReturnedDraftText } from '../../../src/shared/returned-draft-text'
+import type { PickedMobileFile } from '../platform/media-picker-contract'
+import { editMobileNativeChatDraft } from './mobile-native-chat-draft-store'
 import { createDurableFieldStore } from '../device-store/durable-field-store'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 import type { RpcClient } from '../transport/rpc-client'
@@ -27,6 +36,7 @@ export type MobileNativeChatFileAttachments = {
   /** Files for the active scope (tab) only. */
   readonly files: readonly PendingNativeChatFile[]
   readonly attachFiles: () => Promise<void>
+  readonly attachPastedText: (text: string) => boolean
   /** Drops these files: a removed card, or the files a send carried (one attached while it was in
    *  flight stays). */
   readonly removeFiles: (ids: readonly string[]) => void
@@ -60,31 +70,68 @@ export function useMobileNativeChatFileAttachments(args: {
   const files = fileDrafts.useValue(scopeKey)
   const updateScope = fileDrafts.update
 
+  const upload = useCallback(
+    async (picked: AsyncIterable<PickedMobileFile>, restoreText?: string): Promise<void> => {
+      const scope = scopeKey
+      if (!client || !sessionId || !scope || !enabled) {
+        return
+      }
+      await uploadPickedNativeChatFiles({
+        picked,
+        upload: (file) =>
+          uploadMobileAgentSessionAttachment(client, {
+            sessionId,
+            name: file.name,
+            base64: file.base64
+          }),
+        nextId: randomV4Uuid,
+        onPicked: (file) => updateScope(scope, (current) => [...current, file]),
+        onStored: (id, stored) =>
+          updateScope(scope, (current) =>
+            current.map((file) =>
+              file.id === id ? { ...file, name: stored.name, path: stored.path } : file
+            )
+          ),
+        onFailed: (id) => updateScope(scope, (current) => current.filter((file) => file.id !== id)),
+        onError: (message) => {
+          if (restoreText !== undefined) {
+            editMobileNativeChatDraft(scope, (draft) => appendReturnedDraftText(draft, restoreText))
+          }
+          showToast(message)
+        }
+      })
+    },
+    [client, enabled, scopeKey, sessionId, showToast, updateScope]
+  )
+
   const attachFiles = useCallback(async (): Promise<void> => {
-    const scope = scopeKey
-    if (!client || !sessionId || !scope || !enabled) {
-      return
+    if (client && sessionId && scopeKey && enabled) {
+      await upload(picker.pickFiles())
     }
-    await uploadPickedNativeChatFiles({
-      picked: picker.pickFiles(),
-      upload: (file) =>
-        uploadMobileAgentSessionAttachment(client, {
-          sessionId,
-          name: file.name,
-          base64: file.base64
-        }),
-      nextId: randomV4Uuid,
-      onPicked: (file) => updateScope(scope, (current) => [...current, file]),
-      onStored: (id, stored) =>
-        updateScope(scope, (current) =>
-          current.map((file) =>
-            file.id === id ? { ...file, name: stored.name, path: stored.path } : file
-          )
-        ),
-      onFailed: (id) => updateScope(scope, (current) => current.filter((file) => file.id !== id)),
-      onError: (message) => showToast(message)
-    })
-  }, [client, enabled, picker, scopeKey, sessionId, showToast, updateScope])
+  }, [client, enabled, picker, scopeKey, sessionId, upload])
+
+  const attachPastedText = useCallback(
+    (text: string): boolean => {
+      if (!client || !sessionId || !scopeKey || !enabled) {
+        return false
+      }
+      const byteLength = Buffer.byteLength(text)
+      if (byteLength < CHAT_LONG_PASTE_BYTES || byteLength > CHAT_PASTED_TEXT_MAX_BYTES) {
+        return false
+      }
+      async function* pastedFile() {
+        yield {
+          name: CHAT_PASTED_TEXT_NAME,
+          mime: 'text/plain',
+          byteLength,
+          base64: Buffer.from(text).toString('base64')
+        }
+      }
+      void upload(pastedFile(), text)
+      return true
+    },
+    [client, enabled, scopeKey, sessionId, upload]
+  )
 
   const removeFiles = useCallback(
     (ids: readonly string[]) => {
@@ -96,5 +143,5 @@ export function useMobileNativeChatFileAttachments(args: {
     [scopeKey, updateScope]
   )
 
-  return { files, attachFiles, removeFiles }
+  return { files, attachFiles, attachPastedText, removeFiles }
 }

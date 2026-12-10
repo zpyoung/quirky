@@ -9,7 +9,7 @@ import {
 } from '../components/host-protocol-gates-context'
 import { PageRouteUnavailableScreen } from '../mobile-web-shell/PageRouteUnavailableScreen'
 import { useHostClient } from '../transport/host-client-hooks'
-import { WorkspaceServerContext } from '../transport/use-workspace-client'
+import { WorkspaceServerContext } from '../transport/workspace-server-context'
 import { useWorkspaceServer } from '../transport/workspace-server'
 
 const NO_CAPABILITIES: readonly string[] = []
@@ -39,8 +39,8 @@ export function WorkspaceRoute({ children }: { children: ReactNode }) {
   })
   const desktopCapabilities = desktopGates?.hostCapabilities
   const workspaceServer = useMemo(
-    () => (server ? { ...server, desktopCapabilities } : null),
-    [server, desktopCapabilities]
+    () => (server ? { ...server, desktopCapabilities, desktopClient: client } : null),
+    [server, desktopCapabilities, client]
   )
   // Why: once the desktop has answered, a server it can't reach for this phone is a dead end, not a spinner.
   if (state === 'connected' && desktopGates && !desktopGates.statusPending && routeHost === null) {

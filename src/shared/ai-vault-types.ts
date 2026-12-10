@@ -159,6 +159,8 @@ export type AiVaultSession = {
   structuredSession?: {
     sessionId: string
     workspaceId: string
+    /** This host can copy an Antigravity conversation to a terminal without copying its login. */
+    antigravityTerminalCopy?: true
   }
   /** The client's pairing with the listing server when it listed this row; host mutations are fenced to it. */
   hostPairingRevision?: number

@@ -6,6 +6,7 @@ import {
   type StructuredAgentSessionStartReadiness
 } from './structured-agent-session-start-readiness'
 export type { StructuredAgentSessionStartReadiness } from './structured-agent-session-start-readiness'
+import type { LegacyAgentSessionAccountHome } from '../../../shared/agent-session-account-home'
 import type { AgentSessionJournalIdentity } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { StructuredAgentSessionEventSink } from './structured-agent-session-event-sink'
@@ -26,6 +27,8 @@ export function mintStructuredAgentSessionStartupAttempt(input: {
   events?: StructuredAgentSessionEventSink
   signal?: AbortSignal
   startupOptions?: Readonly<Record<string, string>>
+  selectedAccountHome?: LegacyAgentSessionAccountHome
+  antigravityAccountForResume?: string
   /** The id the host registered the start under, before any of its waits. */
   attemptId?: string
 }): StructuredAgentSessionStartupAttempt {
@@ -41,6 +44,10 @@ export function mintStructuredAgentSessionStartupAttempt(input: {
       accountHome: record.accountHome,
       ...(record.launchDirectory === undefined ? {} : { launchDirectory: record.launchDirectory })
     },
+    ...(input.selectedAccountHome ? { selectedAccountHome: input.selectedAccountHome } : {}),
+    ...(input.antigravityAccountForResume
+      ? { antigravityAccountForResume: input.antigravityAccountForResume }
+      : {}),
     ...(options ? { options } : {}),
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
     ...(input.events ? { events: input.events } : {}),

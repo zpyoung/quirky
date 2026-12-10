@@ -70,7 +70,7 @@ describe('a chat worker', () => {
     ],
     [
       'a non-structured agent',
-      { agent: 'cursor' },
+      { agent: 'gemini' },
       "Chat can't start here: this agent has no structured session."
     ],
     [

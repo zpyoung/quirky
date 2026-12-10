@@ -16,11 +16,13 @@ import { useNeedsYou } from './use-needs-you'
 export function NeedsYouScreen({
   pairedHostIds,
   focusItemId,
+  focusHostId,
   onOpenSource,
   footer
 }: {
   pairedHostIds: readonly string[]
   focusItemId: string | null
+  focusHostId?: string | null
   onOpenSource: (target: NeedsYouSourceTarget) => void
   footer?: ReactNode
 }) {
@@ -41,6 +43,7 @@ export function NeedsYouScreen({
           controller={controller}
           variant="tab"
           focusItemId={focusItemId}
+          focusHostId={focusHostId}
           onOpenSource={onOpenSource}
           onScrollToY={(y) =>
             scrollRef.current?.scrollTo({ y: Math.max(0, y - spacing.sm), animated: false })

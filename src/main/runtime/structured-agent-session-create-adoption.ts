@@ -113,7 +113,7 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(input: {
 }) {
   try {
     const transcriptPath = input.resolveTranscriptPath?.()
-    const candidates = input.transcriptImport.accountHomeCandidates(input)
+    const candidates = await input.transcriptImport.accountHomeCandidates(input)
     // Each account's store is resolved once, so the hook path, the lookup and its re-admission
     // all judge the same place even if the environment changes mid-create.
     const stores = new Map<AgentSessionAccountHome, string | null>()
@@ -148,6 +148,7 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(input: {
     const adoption = await resolveStructuredAgentSessionAdoption({
       providerSessionId: input.providerSessionId,
       candidateAccountHomes: admitted ? [admitted.accountHome] : candidates,
+      requireUniqueMatch: input.transcriptImport.requireUniqueMatch,
       resolveTranscript: async (args) => {
         const exact = admitted?.path
         if (exact) {

@@ -58,6 +58,9 @@ import {
   requestMobileHarnessSwitch,
   type MobileHarnessSwitchMode
 } from './mobile-native-chat-harness-switch'
+import { useMobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
+import { useMobileChatRewind } from './use-mobile-chat-rewind'
+import { useMobileInterruptedContinue } from './use-mobile-interrupted-continue'
 
 export function useMobileStructuredAgentSession(
   args: MobileStructuredAgentSessionArgs
@@ -66,8 +69,10 @@ export function useMobileStructuredAgentSession(
     agent,
     appendComposerText,
     client,
+    queueSettingsClient,
     connected,
     sessionId,
+    draftKey,
     sourceIdentity = '',
     enabled,
     onActionResolved,
@@ -96,8 +101,16 @@ export function useMobileStructuredAgentSession(
   // Against a host that predates the quiet repeated Stop, a Stop of a turn still being stopped joins it.
   const inFlightStopsRef = useRef(new Map<string, Promise<boolean>>())
   const stateArgs = { client, sessionId, sessionKey, enabled, connected }
-  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier } =
-    useMobileStructuredAgentState(stateArgs)
+  const {
+    state,
+    stateRef,
+    promptSuggestion,
+    queuedMessages,
+    queuePause,
+    olderPages,
+    loadEarlier,
+    refresh
+  } = useMobileStructuredAgentState(stateArgs)
 
   const mutate = useMobileStructuredAgentMutate({
     client,
@@ -140,6 +153,9 @@ export function useMobileStructuredAgentSession(
     stateRef,
     sessionKey,
     mutate,
+    ...(hostSupport?.needsYouChatPrompts && enabled && client && sessionId
+      ? { needsYou: { client, sessionId, epoch: state.epoch } }
+      : {}),
     questionAnswersSupported: hostSupport?.questionAnswers ?? null,
     onSendError
   })
@@ -238,12 +254,51 @@ export function useMobileStructuredAgentSession(
       }
     }
   }, [client, consultServed, leadSessionId, refreshPeerSession, servesAsPeer, sessionId, stateRef])
+  const conversationBusy =
+    isWorking ||
+    stopping ||
+    turnId !== null ||
+    sends.optimistic.length > 0 ||
+    backgroundTasks.view.isMonitoring ||
+    actionableStructuredApproval(state) !== null ||
+    actionableStructuredQuestion(state) !== null
+  const rewind = useMobileChatRewind({
+    draftKey: draftKey ?? null,
+    sessionKey,
+    supported: hostSupport ? hostSupport.phoneConversationControl === true : null,
+    connected: enabled && connected,
+    busy: conversationBusy || servesAsPeer,
+    state,
+    items: transcriptItems,
+    ...(hostSupport?.itemDetail && client && sessionId
+      ? { itemSource: { client, sessionId } }
+      : {}),
+    mutate,
+    refresh,
+    reportError: onSendError,
+    ...(onActionResolved ? { onAccepted: onActionResolved } : {})
+  })
+  const interruptedContinue = useMobileInterruptedContinue({
+    client,
+    sessionId,
+    sessionKey,
+    supported: hostSupport ? hostSupport.phoneConversationControl === true : null,
+    connected: enabled && connected,
+    busy: conversationBusy || servesAsPeer || Boolean(queuedMessages?.length),
+    items: transcriptItems,
+    submissions: state.submissions,
+    reportError: onSendError,
+    refresh
+  })
   const sendWithOutcome = useMobileStructuredSendWithOutcome({
     agent,
     client,
     sessionId,
     enabled,
     queueCapable,
+    ...(hostSupport?.phoneConversationControl
+      ? { queueSettingsClient: queueSettingsClient ?? client }
+      : {}),
     commandsWait,
     stateRef,
     stopping,
@@ -258,7 +313,8 @@ export function useMobileStructuredAgentSession(
     clearMessagePick: () => setPick((current) => (current === activePick ? null : current)),
     skillRefs,
     // a peer's tab has no composer; its own sends never route to the chat it serves
-    consult: options.peerSession ? null : consultActions
+    consult: options.peerSession ? null : consultActions,
+    blocksSend: rewind.blocksSend
   })
   const turnIndicator = useMemo(
     () => ({
@@ -282,6 +338,31 @@ export function useMobileStructuredAgentSession(
     const prompts = { items, currentRequests, actionablePromptIds }
     return [actionableStructuredApproval(prompts), actionableStructuredQuestion(prompts)] as const
   }, [items, currentRequests, actionablePromptIds])
+  const usageLimitContinuation = useMobileUsageLimitContinuation({
+    client,
+    sessionId,
+    sessionKey,
+    agent,
+    enabled:
+      enabled && connected && hostSupport?.hostAccountSwitch === true && !options.peerSession,
+    busy:
+      isWorking ||
+      stopping ||
+      turnId !== null ||
+      Boolean(state.nextQueuedMessageId) ||
+      Boolean(queuedMessages?.length) ||
+      sends.optimistic.length > 0 ||
+      backgroundTasks.view.isMonitoring ||
+      approvalPrompt !== null ||
+      questionPrompt !== null,
+    state,
+    stateRef,
+    commandPending: commandPendingRef,
+    accept: sends.accept,
+    refresh,
+    onSendError,
+    onActionResolved
+  })
   // What a refused command's line on the phone stands on.
   const commandRefusalCauses = useMemo(
     () => ({
@@ -367,6 +448,8 @@ export function useMobileStructuredAgentSession(
     consultActions,
     visualSource,
     ...(rewindUndoSource ? { rewindUndoSource } : {}),
+    ...(rewind.action ? { rewind: rewind.action } : {}),
+    ...(interruptedContinue ? { interruptedContinue } : {}),
     switchHarness,
     messageAgent: activePick?.agent ?? null,
     pickMessageAgent,
@@ -386,6 +469,14 @@ export function useMobileStructuredAgentSession(
     isWorking,
     turnId,
     turnIndicator,
+    ...(!isWorking &&
+    !stopping &&
+    !queuedMessages?.length &&
+    sends.optimistic.length === 0 &&
+    promptSuggestion
+      ? { promptSuggestion }
+      : {}),
+    usageLimitContinuation,
     ...turnTiming,
     sendWithOutcome,
     cancel: () => void stopPress.track(() => requestCancel()),

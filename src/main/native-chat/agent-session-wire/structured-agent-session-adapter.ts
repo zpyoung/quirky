@@ -124,6 +124,7 @@ export type AgentSessionAcquisition = {
 /** A refusal before spawn that a person can act on; the site that refused names it. */
 export type AgentSessionPreSpawnReason = Extract<
   AgentSessionRefusalReason<'agent_session_operation_invalid'>,
+  | 'notSignedIn'
   | 'managedAccountEnvOverride'
   | 'accountSwitchInProgress'
   | 'managedAccountUnsupported'
@@ -406,6 +407,7 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
    *  answering the copy's id; the chat keeps its own. Runs whether or not the chat's agent is
    *  running. Absent where the agent has no in-chat copy. */
   copyConversation?(input: {
+    targetSessionId?: string
     identity: AgentSessionJournalIdentity
     providerSessionId: string
     accountHome: AgentSessionAccountHome
@@ -416,6 +418,7 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
    *  the agent has no in-chat copy. */
   deleteConversationCopy?(input: {
     identity: AgentSessionJournalIdentity
+    targetSessionId?: string
     copy: AiVaultConversationCopy
     accountHome: AgentSessionAccountHome
   }): Promise<boolean>

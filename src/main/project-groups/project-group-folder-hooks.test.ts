@@ -32,6 +32,18 @@ describe('group folder archive', () => {
         })
       ).resolves.toEqual({ archiveHookSkipped: { reason: 'skipped' } })
       await expect(
+        archiveProjectGroupFolderWorkspace(group, workspace, null, {
+          approvedArchiveHash: hash('exit 0'),
+          requireArchiveApproval: true
+        })
+      ).rejects.toThrow('The folder archive hook or its host changed')
+      await expect(
+        archiveProjectGroupFolderWorkspace(group, workspace, 'foreign-host', {
+          approvedArchiveHash: hash('exit 42'),
+          requireArchiveApproval: true
+        })
+      ).rejects.toThrow('The folder archive hook or its host changed')
+      await expect(
         archiveProjectGroupFolderWorkspace(
           group,
           { ...workspace, folderPath: join(root, 'missing') },

@@ -23,7 +23,12 @@ import {
 
 export const STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS = 30_000
 
-export type StructuredAgentSessionSendOutcome = 'recorded' | 'returned' | 'unconfirmed' | 'dropped'
+export type StructuredAgentSessionSendOutcome =
+  | 'recorded'
+  | 'returned'
+  | 'unconfirmed'
+  | 'dropped'
+  | 'superseded'
 
 type SendRuntime = {
   target: RuntimeClientTarget
@@ -40,6 +45,18 @@ export function finish(
   outcome: StructuredAgentSessionSendOutcome,
   keep?: Partial<StructuredAgentSessionPendingSend>
 ): void {
+  if (entry.continuationScope && (entry.issued || outcome === 'recorded')) {
+    publishStructuredAgentSessionSends(entry.sessionId, {
+      continuation:
+        outcome === 'returned' || outcome === 'dropped'
+          ? undefined
+          : {
+              scope: entry.continuationScope,
+              clientMessageId: entry.clientMessageId,
+              closed: outcome !== 'unconfirmed'
+            }
+    })
+  }
   const runtime = runtimes.get(entry.clientMessageId)
   if (runtime) {
     clearTimeout(runtime.deadline)
@@ -69,8 +86,16 @@ export function handBack(
   entry: StructuredAgentSessionPendingSend,
   notice: readonly AgentSessionWriteNoticePart[] | null
 ): void {
+  const superseded = entry.continuationScope && notice?.includes('continuationSuperseded')
   try {
     if (entry.callerKeepsText) {
+      if (entry.continuationScope && notice) {
+        publishStructuredAgentSessionSends(entry.sessionId, {
+          notice: agentSessionWriteNoticeText(
+            notice.filter((part) => part !== 'tryAgainComposerSend')
+          )
+        })
+      }
       return
     }
     const parts: readonly AgentSessionWriteNoticePart[] | null = returnToComposer(entry)
@@ -83,7 +108,10 @@ export function handBack(
     }
   } finally {
     // Bookkeeping never holds the chat: whatever the hand-back met, the send ends.
-    finish(entry, notice?.includes('sendOutcomeLost') ? 'unconfirmed' : 'returned')
+    finish(
+      entry,
+      superseded ? 'superseded' : notice?.includes('sendOutcomeLost') ? 'unconfirmed' : 'returned'
+    )
   }
 }
 

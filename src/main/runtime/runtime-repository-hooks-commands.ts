@@ -13,6 +13,7 @@ import { isFolderRepo } from '../../shared/repo-kind'
 import { inspectSetupScriptImportCandidates } from '../../shared/setup-script-imports'
 import { joinWorktreeRelativePath } from './runtime-relative-paths'
 import { readCreateSourceSetupHooks } from '../create-source-setup-hooks'
+import { archiveCommandReview } from '../archive-hook-approval'
 
 type RuntimeRepositoryHooksCommandsDeps = {
   resolveRepo: (selector: string) => Promise<Repo>
@@ -42,7 +43,11 @@ export class RuntimeRepositoryHooksCommands {
       hooks,
       setupRunPolicy: getEffectiveSetupRunPolicy(repo),
       source: hasFile ? ('quirky.yaml' as const) : hooks ? ('legacy' as const) : null,
-      setupTrust: setupTrust(repo, getDefaultTabCommandTrustContent(sharedHooks))
+      setupTrust: setupTrust(repo, getDefaultTabCommandTrustContent(sharedHooks)),
+      archiveReview: {
+        ...archiveCommandReview(hooks?.scripts.archive),
+        kind: isFolderRepo(repo) ? ('folder' as const) : ('git' as const)
+      }
     }
   }
 

@@ -17,6 +17,7 @@ import { Decision } from '../../../../shared/agent-session-brainstorm/brainstorm
 import { BRAINSTORM_INSTRUCTIONS_MAX_LENGTH } from '../../../../shared/agent-session-brainstorm/brainstorm-events'
 import { BRAINSTORM_STEP_MAX_BYTES } from '../../../../shared/agent-session-brainstorm/brainstorm-steps'
 import type { AgentLaunchResult } from '../../../../shared/agent-launch-intent'
+import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session-wire'
 import { LedgerError } from '../../../../shared/ledger'
 import {
   AgentSessionBrainstormChangeParams,
@@ -63,6 +64,7 @@ import { BrainstormPathError } from '../../../native-chat/brainstorm/brainstorm-
 import type { BrainstormAgentLaunch } from '../../../native-chat/brainstorm/brainstorm-host-types'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import { defineMethod, type RpcContext } from '../core'
+import { refuseStaleOwnerFence } from './structured-agent-session-owner-fence'
 import { requireInstalledStructuredHost } from './structured-agent-session-gate'
 
 const SCREENS_MAX_BYTES = 1024 * 1024
@@ -184,12 +186,26 @@ function savedInstructions(ctx: RpcContext): string {
     : ''
 }
 
+/** The chat's host, once the owner's envelope names the chat's current runtime. */
+async function ownerSessionHost(
+  ctx: RpcContext,
+  envelope: AgentSessionMutationEnvelope
+): Promise<StructuredAgentSessionHost> {
+  const host = await requireInstalledStructuredHost(ctx, envelope.sessionId)
+  const record = host.deps.store.getRecord(envelope.sessionId)
+  if (record) {
+    refuseStaleOwnerFence(record, envelope)
+  }
+  return host
+}
+
 async function ownerAction(
   ctx: RpcContext,
-  sessionId: string,
+  envelope: AgentSessionMutationEnvelope,
   action: BrainstormOwnerAction
 ): Promise<{ threadId?: string; sessionId?: string }> {
-  const host = await requireInstalledStructuredHost(ctx, sessionId)
+  const { sessionId } = envelope
+  const host = await ownerSessionHost(ctx, envelope)
   host.brainstormAgentLaunch = agentLaunchFor(ctx)
   const result =
     action.kind === 'resume'
@@ -344,7 +360,7 @@ export const STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS = [
     params: AgentSessionBrainstormStartParams,
     handler: async (params, ctx): Promise<AgentSessionBrainstormStartResult> => {
       const { sessionId } = params.envelope
-      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      const host = await ownerSessionHost(ctx, params.envelope)
       const result = await host.brainstorms.start(sessionId, {
         idea: params.idea,
         instructions: savedInstructions(ctx)
@@ -360,7 +376,7 @@ export const STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS = [
     permission: 'workspace',
     params: AgentSessionBrainstormSubmitParams,
     handler: async (params, ctx): Promise<AgentSessionBrainstormSubmitResult> => {
-      await ownerAction(ctx, params.envelope.sessionId, {
+      await ownerAction(ctx, params.envelope, {
         kind: 'submit',
         stepId: params.stepId,
         answer: params.answer
@@ -373,7 +389,7 @@ export const STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS = [
     permission: 'workspace',
     params: AgentSessionBrainstormDraftParams,
     handler: async (params, ctx): Promise<AgentSessionBrainstormDraftResult> => {
-      await ownerAction(ctx, params.envelope.sessionId, {
+      await ownerAction(ctx, params.envelope, {
         kind: 'draft',
         stepId: params.stepId,
         draft: params.draft
@@ -386,7 +402,7 @@ export const STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS = [
     permission: 'workspace',
     params: AgentSessionBrainstormCommentParams,
     handler: async (params, ctx): Promise<AgentSessionBrainstormCommentResult> => {
-      const result = await ownerAction(ctx, params.envelope.sessionId, {
+      const result = await ownerAction(ctx, params.envelope, {
         kind: 'comment',
         blockId: params.blockId,
         text: params.text,
@@ -400,7 +416,7 @@ export const STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS = [
     permission: 'workspace',
     params: AgentSessionBrainstormChangeParams,
     handler: async (params, ctx): Promise<AgentSessionBrainstormChangeResult> => {
-      await ownerAction(ctx, params.envelope.sessionId, {
+      await ownerAction(ctx, params.envelope, {
         kind: 'change',
         decisionId: params.decisionId,
         ...(params.to === undefined ? {} : { to: params.to }),
@@ -414,7 +430,7 @@ export const STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS = [
     permission: 'workspace',
     params: AgentSessionBrainstormConfirmEditParams,
     handler: async (params, ctx): Promise<AgentSessionBrainstormConfirmEditResult> => {
-      await ownerAction(ctx, params.envelope.sessionId, {
+      await ownerAction(ctx, params.envelope, {
         kind: 'confirm-edit',
         stepId: params.stepId,
         decision: params.decision
@@ -427,7 +443,7 @@ export const STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS = [
     permission: 'workspace',
     params: AgentSessionBrainstormContinueParams,
     handler: async (params, ctx): Promise<AgentSessionBrainstormContinueResult> => {
-      await ownerAction(ctx, params.envelope.sessionId, { kind: 'continue' })
+      await ownerAction(ctx, params.envelope, { kind: 'continue' })
       return { ok: true }
     }
   }),
@@ -436,7 +452,7 @@ export const STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS = [
     permission: 'workspace',
     params: AgentSessionBrainstormRemindParams,
     handler: async (params, ctx): Promise<AgentSessionBrainstormRemindResult> => {
-      await ownerAction(ctx, params.envelope.sessionId, { kind: 'remind' })
+      await ownerAction(ctx, params.envelope, { kind: 'remind' })
       return { ok: true }
     }
   }),
@@ -446,7 +462,7 @@ export const STRUCTURED_AGENT_SESSION_BRAINSTORM_METHODS = [
     params: AgentSessionBrainstormResumeParams,
     handler: async (params, ctx): Promise<AgentSessionBrainstormResumeResult> => {
       const { sessionId } = params.envelope
-      const result = await ownerAction(ctx, sessionId, {
+      const result = await ownerAction(ctx, params.envelope, {
         kind: 'resume',
         ...(params.agent ? { agent: params.agent } : {})
       })

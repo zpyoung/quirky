@@ -907,4 +907,16 @@ describe('rewind wire boundary', () => {
     }
     expect(hostCalls.rewind).not.toHaveBeenCalled()
   })
+
+  it('allows a phone to rewind the chat but not its workspace files', async () => {
+    const params = { envelope: envelope(), itemId: 'chosen', expectedEpoch: 'current' }
+    expect(
+      await call('agentSession.rewind', { ...params, restoreFiles: true }, STRUCTURED_MOBILE_CLIENT)
+    ).toMatchObject({ ok: false })
+    expect(hostCalls.rewind).not.toHaveBeenCalled()
+    expect(await call('agentSession.rewind', params, STRUCTURED_MOBILE_CLIENT)).toMatchObject({
+      result: { ok: true }
+    })
+    expect(hostCalls.rewind).toHaveBeenCalledWith(expect.anything(), params)
+  })
 })

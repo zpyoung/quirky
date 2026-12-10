@@ -17,7 +17,7 @@ export function PeerSessionFooter({
   notices: readonly NativeChatComposerNotice[]
   peerName: string
   retired: boolean
-  onStartFresh: (() => Promise<boolean>) | undefined
+  onStartFresh: (() => Promise<void>) | undefined
 }): React.JSX.Element {
   const [starting, setStarting] = useState(false)
   const endedNotice: NativeChatComposerNotice = {

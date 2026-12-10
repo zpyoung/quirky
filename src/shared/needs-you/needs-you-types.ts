@@ -46,6 +46,7 @@ export type NeedsYouStreamFrame =
  * chat prompt with answer options is a question; one without options needs its chat.
  */
 export const CHAT_PROMPT_APPROVAL_SOURCE_KIND = 'chat-approval'
+export const CHAT_PROMPT_QUESTION_SOURCE_KIND = 'chat-question'
 
 const UPDATE_KINDS: ReadonlySet<InboxItemKind> = new Set([
   'finished',

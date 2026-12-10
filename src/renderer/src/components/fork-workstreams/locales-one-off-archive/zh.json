@@ -1,0 +1,18 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "oneOffArchive": {
+        "outcomeFinished": "已完成",
+        "outcomeStopped": "已停止",
+        "outcomeWorktreeRemoved": "工作树已删除",
+        "outcomeUnknown": "已关闭",
+        "rowDetail": "单次运行 · {{outcome}}",
+        "filterLabel": "筛选已归档的运行",
+        "filterAll": "全部",
+        "filterWorkstreams": "工作流",
+        "filterOneOff": "单次运行",
+        "noFilterMatches": "此筛选条件下没有已归档项。"
+      }
+    }
+  }
+}

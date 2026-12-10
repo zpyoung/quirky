@@ -4,7 +4,6 @@ import { createDurableFieldStore } from '../device-store/durable-field-store'
 import { buildAgentTuiClearInputForText } from '../../../src/shared/agent-tui-input-clear'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
-import type { MobileImageSource } from './mobile-image-source-picker'
 import {
   appendPendingNativeChatImages,
   type PendingNativeChatImage
@@ -27,9 +26,13 @@ import {
   acquireMobileNativeChatTerminalWrite,
   releaseMobileNativeChatTerminalWrite
 } from './mobile-native-chat-terminal-write-lock'
-import { useMobileNativeChatImageUpload } from './use-mobile-native-chat-image-upload'
+import {
+  useMobileNativeChatImageUpload,
+  type MobileNativeChatImageSource
+} from './use-mobile-native-chat-image-upload'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
+import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 
 type CurrentRef<T> = { readonly current: T }
 type ShowToast = (message: string, durationMs?: number) => void
@@ -63,7 +66,8 @@ type Args = {
     imagePreviewUris?: string[],
     deadline?: number,
     attachments?: readonly StructuredMobileSendAttachment[],
-    sentAt?: number
+    sentAt?: number,
+    intent?: MobileChatFollowUpIntent
   ) => Promise<MobileNativeChatSendOutcome>
   /** Structured sessions send attachments without the terminal paste path. */
   readonly structuredNativeChat: boolean
@@ -85,11 +89,11 @@ export type MobileNativeChatImageAttachments = {
   /** Pending chips for the active scope (tab) only. */
   readonly attachments: PendingNativeChatImage[]
   readonly isAttaching: boolean
-  readonly attachImage: (source: MobileImageSource) => Promise<void>
+  readonly attachImage: (source: MobileNativeChatImageSource) => Promise<void>
   readonly removeAttachment: (id: string) => void
   /** Ride any pending images along with `text`, then submit; clears the sent
    *  chips (and only those) once the send is accepted. */
-  readonly sendNativeChat: (text: string) => Promise<boolean>
+  readonly sendNativeChat: (text: string, intent?: MobileChatFollowUpIntent) => Promise<boolean>
 }
 
 const NO_FILES: readonly PendingNativeChatFile[] = []
@@ -180,7 +184,7 @@ export function useMobileNativeChatImageAttachments({
   )
 
   const sendNativeChat = useCallback(
-    async (text: string): Promise<boolean> => {
+    async (text: string, intent?: MobileChatFollowUpIntent): Promise<boolean> => {
       // Serialize clear/paste/submit ownership per terminal while allowing other
       // tabs to send. Shared with the prompt-card writes (answer/permission), so
       // a card tap can't interleave into a mid-flight paste sequence either.
@@ -215,12 +219,11 @@ export function useMobileNativeChatImageAttachments({
             onSendError('Message not sent (disconnected)')
             return false
           }
-          const outcome = await baseSend(
-            text,
-            pendingImages.map((attachment) => attachment.previewUri),
-            deadline,
-            [...pendingImages, ...storedFiles]
-          )
+          const previews = pendingImages.map((attachment) => attachment.previewUri)
+          const writingAttachments = [...pendingImages, ...storedFiles]
+          const outcome = await (intent
+            ? baseSend(text, previews, deadline, writingAttachments, sentAt, intent)
+            : baseSend(text, previews, deadline, writingAttachments))
           if (outcome !== 'rejected') {
             const sentIds = new Set(pendingImages.map((attachment) => attachment.id))
             imageDrafts.update(
@@ -266,7 +269,16 @@ export function useMobileNativeChatImageAttachments({
             }
           }
           // Text-only sends paste nothing first, so 'unknown' leaves no stale input.
-          return (await baseSend(text, undefined, deadline, undefined, sentAt)) !== 'rejected'
+          return (
+            (await baseSend(
+              text,
+              undefined,
+              deadline,
+              undefined,
+              sentAt,
+              ...(intent ? ([intent] as const) : [])
+            )) !== 'rejected'
+          )
         }
         const handle = activeHandleRef.current
         if (!client || !handle || !enabled || connState !== 'connected') {

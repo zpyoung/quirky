@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import {
   ActivityIndicator,
   Platform,
@@ -27,7 +27,11 @@ import {
   ALL_WORKSPACE_VIEW_ID,
   BUILTIN_NEEDS_YOU_VIEW_ID
 } from '../../../src/shared/workspace-view/workspace-view-ui'
-import { divertWorkstreamMembers, workspaceKeyOfRow } from '../worktree/workspace-list-sections'
+import {
+  divertWorkstreamMembers,
+  isWorktreePinned,
+  workspaceKeyOfRow
+} from '../worktree/workspace-list-sections'
 import { resolveWorktreeHostId } from '../worktree/worktree-host-context-labels'
 import { useActiveWorktreeScroll } from '../hooks/use-active-worktree-scroll'
 import { WorkstreamListSection } from '../fork-workstreams/WorkstreamListSection'
@@ -36,6 +40,11 @@ import {
   workstreamSessionHref,
   type WorkstreamEntry
 } from '../fork-workstreams/use-workstreams'
+import {
+  buildOneOffRowSummaries,
+  oneOffRowKey,
+  splitOneOffEntries
+} from '../fork-workstreams/one-off-entries'
 import { getWorktreeDotStatus } from '../worktree/workspace-list-ordering'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../src/shared/repo-badge-color'
 import { getWorktreeCardDetails } from '../../../src/shared/worktree/card-properties'
@@ -43,6 +52,8 @@ import { hostScreenStyles as styles } from './host-screen-styles'
 import { useRepoLookById } from './host-repo-looks'
 import { HostPendingCreationRow } from './host-pending-creation-row'
 import type { HostScreenController } from './use-host-screen-controller'
+import { WorkspaceSwipeActions } from './WorkspaceSwipeActions'
+import { MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 
 export function HostWorkspaceList({ controller }: { controller: HostScreenController }) {
   const paletteKey = useMobilePaletteKey()
@@ -71,16 +82,22 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     state
   } = controller
   const { repoById } = sectionsResult
-  const workstreams = useWorkstreams({ client, connState, hostCapabilities })
+  const allWorkstreamEntries = useWorkstreams({ client, connState, hostCapabilities })
+  const { workstreams, oneOffs } = useMemo(
+    () => splitOneOffEntries(allWorkstreamEntries),
+    [allWorkstreamEntries]
+  )
+  const oneOffByRow = useMemo(() => buildOneOffRowSummaries(oneOffs), [oneOffs])
   const workstreamClaims = useMemo(
     () =>
-      workstreams.map(({ summary, members }) => ({
+      allWorkstreamEntries.map(({ summary, members }) => ({
         id: summary.id,
         archivedAt: summary.archivedAt,
         home: summary.home,
-        members: [...members]
+        members: [...members],
+        oneOff: summary.oneOff
       })),
-    [workstreams]
+    [allWorkstreamEntries]
   )
   const rawSections = useMemo(
     () =>
@@ -121,14 +138,28 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     },
     [actions, displayWorktrees, hostId, state.repoHostIdByRepoId]
   )
-  const openWorkstreamDashboard = useCallback(
-    ({ summary }: WorkstreamEntry) => {
+  const openWorkstreamScreen = useCallback(
+    (id: string, name: string) => {
       actions.navigateFromHostList(
-        `/h/${encodeURIComponent(hostId ?? '')}/workstream/${encodeURIComponent(summary.id)}?name=${encodeURIComponent(summary.name)}`
+        `/h/${encodeURIComponent(hostId ?? '')}/workstream/${encodeURIComponent(id)}?name=${encodeURIComponent(name)}`
       )
     },
     [actions, hostId]
   )
+  const openWorkstreamDashboard = useCallback(
+    ({ summary }: WorkstreamEntry) => openWorkstreamScreen(summary.id, summary.name),
+    [openWorkstreamScreen]
+  )
+  const oneOffTargets = useRef({ openWorkstreamScreen, oneOffs })
+  oneOffTargets.current = { openWorkstreamScreen, oneOffs }
+  // stable identity so memoized rows don't re-render when the controller's actions object changes
+  const openOneOff = useCallback((workstreamId: string) => {
+    const { openWorkstreamScreen: open, oneOffs: current } = oneOffTargets.current
+    const target = current.find((entry) => entry.summary.id === workstreamId)
+    if (target) {
+      open(target.summary.id, target.summary.name)
+    }
+  }, [])
   const { pending } = settings.pendingViewChanges
   // A collapse the desktop has not answered spins on its header.
   const pendingCollapseKeys = useMemo(
@@ -197,21 +228,6 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
           tone="failure"
           onDismiss={() => state.setActionError('')}
         />
-      )}
-
-      {/* Search bar */}
-      {state.showSearch && (
-        <View style={styles.searchBar}>
-          <MobileSearchField
-            value={state.search}
-            onChangeText={state.setSearch}
-            placeholder="Search workspaces…"
-            autoFocus
-            // Why: new key per open remounts the focus effect across rapid toggles so the keyboard reappears.
-            focusKey={state.showSearch}
-            accessibilityLabel="Search workspaces"
-          />
-        </View>
       )}
 
       {/* A feed this page cannot read: the host is older or newer than the page. */}
@@ -329,30 +345,75 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
               colors={[colors.textSecondary]}
             />
           }
-          renderItem={({ item }) => (
-            <WorktreeListRow
-              item={item}
-              isReadOnly={isReadOnly}
-              status={getWorktreeDotStatus(item)}
-              repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
-              repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
-              hideRepo={state.view.groupBy === 'repo' && !item.showProjectName}
-              cardDetails={cardDetails}
-              agentActivityDisplayMode={state.view.agentActivityDisplayMode}
-              onPress={actions.openWorktreeSession}
-              onAgentPress={actions.openWorktreeSession}
-              statusLive={connState === 'connected' && !item.hostContextHealthLabel}
-              onLongPress={
-                item.workspaceKind === 'folder-workspace' ? undefined : state.setActionTarget
-              }
-              onToggleLineage={settings.toggleWorktreeLineage}
-            />
-          )}
+          renderItem={({ item }) => {
+            const folder = item.workspaceKind === 'folder-workspace'
+            const canWrite =
+              !folder || hostCapabilities.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY)
+            const row = (
+              <WorktreeListRow
+                item={item}
+                oneOff={
+                  oneOffByRow.size === 0
+                    ? null
+                    : (oneOffByRow.get(
+                        oneOffRowKey(
+                          resolveWorktreeHostId(item, state.repoHostIdByRepoId),
+                          workspaceKeyOfRow(item.worktreeId)
+                        )
+                      ) ?? null)
+                }
+                onOpenOneOff={openOneOff}
+                isReadOnly={isReadOnly}
+                status={getWorktreeDotStatus(item)}
+                repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
+                repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
+                hideRepo={state.view.groupBy === 'repo' && !item.showProjectName}
+                cardDetails={cardDetails}
+                agentActivityDisplayMode={state.view.agentActivityDisplayMode}
+                onPress={actions.openWorktreeSession}
+                onAgentPress={actions.openWorktreeSession}
+                statusLive={connState === 'connected' && !item.hostContextHealthLabel}
+                onLongPress={canWrite ? state.setActionTarget : undefined}
+                onToggleLineage={settings.toggleWorktreeLineage}
+              />
+            )
+            return !embedded &&
+              canWrite &&
+              connState === 'connected' &&
+              hostCapabilities.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY) ? (
+              <WorkspaceSwipeActions
+                unread={item.unread}
+                pinned={isWorktreePinned(item, state.pinnedIds)}
+                onToggleUnread={() => void actions.toggleUnread(item)}
+                onTogglePin={() => actions.togglePin(item)}
+              >
+                {row}
+              </WorkspaceSwipeActions>
+            ) : (
+              row
+            )
+          }}
         />
+      )}
+      {/* Search bar */}
+      {state.showSearch && (
+        <View
+          style={[styles.searchBar, !embedded && { paddingBottom: insets.bottom + spacing.sm }]}
+        >
+          <MobileSearchField
+            value={state.search}
+            onChangeText={state.setSearch}
+            placeholder="Search workspaces…"
+            autoFocus
+            // Why: new key per open remounts the focus effect across rapid toggles so the keyboard reappears.
+            focusKey={state.showSearch}
+            accessibilityLabel="Search workspaces"
+          />
+        </View>
       )}
 
       {/* Floating "new workspace" button — phone only; embedded sidebars keep the toolbar +. */}
-      {!embedded && (
+      {!embedded && !state.showSearch && (
         <NewWorkspaceFab
           onPress={actions.openNewWorktreeModal}
           disabled={connState !== 'connected'}

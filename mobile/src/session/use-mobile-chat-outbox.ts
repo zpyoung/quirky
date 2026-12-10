@@ -13,13 +13,15 @@ import { newChatOutboxMessage, type MobileChatOutboxMessage } from './mobile-nat
 import { normalizedUserText, normalizeReconcileText } from './mobile-native-chat-draft-reconcile'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
+import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 
 type Send = (
   text: string,
   images?: string[],
   deadline?: number,
   attachments?: readonly StructuredMobileSendAttachment[],
-  sentAt?: number
+  sentAt?: number,
+  intent?: MobileChatFollowUpIntent
 ) => Promise<MobileNativeChatSendOutcome>
 
 type Args = {
@@ -36,9 +38,12 @@ type Args = {
 
 const carrying = new Set<string>()
 const liveSends = new Set<string>()
+const idleActions = new Set<string>()
 
 export type MobileChatOutboxControls = {
   send: Send
+  runWhenIdle: (action: () => Promise<void>) => Promise<void>
+  idle: boolean
   cards: readonly MobileChatOutboxMessage[]
   offline: boolean
   sessionId: string | null
@@ -149,9 +154,13 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
   }, [canDrain, entries, key, messages, sessionId])
 
   const send: Send = useCallback(
-    async (text, images, deadline, attachments, sentAt) => {
+    async (text, images, deadline, attachments, sentAt, intent) => {
       const current = active.current
-      if (current.key !== key) {
+      if (current.key !== key || (key !== null && idleActions.has(key))) {
+        return 'rejected'
+      }
+      if (intent && (current.offline || (key && readChatOutbox(key).length > 0))) {
+        current.onSendError('Wait for the phone outbox before choosing how to send this draft.')
         return 'rejected'
       }
       if (!key) {
@@ -187,7 +196,7 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
       }
       void flushChatDraft(key)
       const outcome = await current
-        .send(text, images, deadline, attachments, sentAt)
+        .send(text, images, deadline, attachments, sentAt, ...(intent ? ([intent] as const) : []))
         .catch(() => 'unknown' as const)
       liveSends.delete(entry.id)
       editChatOutbox(key, (entries) =>
@@ -201,6 +210,25 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
 
   return {
     send,
+    idle: entries.length === 0,
+    runWhenIdle: async (action) => {
+      if (
+        !key ||
+        active.current.key !== key ||
+        active.current.offline ||
+        idleActions.has(key) ||
+        carrying.has(key) ||
+        readChatOutbox(key).length > 0
+      ) {
+        return
+      }
+      idleActions.add(key)
+      try {
+        await action()
+      } finally {
+        idleActions.delete(key)
+      }
+    },
     offline: args.offline,
     sessionId,
     cards: liveSends.size > 0 ? entries.filter((entry) => !liveSends.has(entry.id)) : entries,

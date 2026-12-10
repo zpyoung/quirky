@@ -197,12 +197,19 @@ export function createClaudeJournalTranslator(
         // The host saw the child end, so the turn's end is observed, not lost. Whether it was a
         // person's Stop is the journal's Stop event to say (`turnEndAfterStop`), else it is news.
         turn.settle({ state: 'interrupted', completedAt: event.observedAt ?? Date.now() })
+        turn.clearPromptSuggestion()
         // A frame that arrives after the child is gone must not open a turn no
         // event can close.
         turn.suppressReopen()
         return
       }
       turn.observeStartedSend(event.type === 'message' ? (event.startedSend ?? null) : null)
+      if (event.type === 'message' && event.message.type === 'prompt_suggestion') {
+        if (isRootClaudeFrame(event.message) && typeof event.message.uuid === 'string') {
+          turn.publishPromptSuggestion(event.message.suggestion)
+        }
+        return
+      }
       if (event.type === 'message') {
         context.observe(event.message, event.observedAt ?? Date.now())
         // A root init is the CLI starting a new request cycle (measured per turn,

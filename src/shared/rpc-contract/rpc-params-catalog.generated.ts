@@ -37,6 +37,12 @@ import {
 } from '../fork-heimdall/api'
 import { LoopCreateInputSchema } from '../fork-loops/loop-types'
 import {
+  workstreamOneOffListParams,
+  workstreamOneOffPreflightParams,
+  workstreamOneOffStartParams,
+  workstreamOneOffStopParams
+} from '../fork-workstreams/one-off-run-contract'
+import {
   pipelineCreateParams,
   pipelineGetParams,
   pipelineListParams,
@@ -152,6 +158,7 @@ import { ReadVisualParams } from './agent-session-visual-params'
 import {
   AiVaultDeleteSessionParams,
   AiVaultListSessionsParams,
+  AiVaultPrepareHistoryHandoffParams,
   AiVaultPrepareSessionResumeParams,
   AiVaultSessionTitlesParams
 } from './ai-vault-params'
@@ -1085,6 +1092,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentTeams.tmuxCompat': AgentTeamsTmuxCompat,
   'aiVault.deleteSession': AiVaultDeleteSessionParams,
   'aiVault.listSessions': AiVaultListSessionsParams,
+  'aiVault.prepareHistoryHandoff': AiVaultPrepareHistoryHandoffParams,
   'aiVault.prepareSessionResume': AiVaultPrepareSessionResumeParams,
   'aiVault.resolveSessionTitles': AiVaultSessionTitlesParams,
   'aiVault.searchSessions': AiVaultSearchRequestSchema,
@@ -1925,6 +1933,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'workstream.list': workstreamListParams,
   'workstream.log': workstreamLogParams,
   'workstream.milestone': workstreamLogParams,
+  'workstream.oneOffList': workstreamOneOffListParams,
+  'workstream.oneOffPreflight': workstreamOneOffPreflightParams,
+  'workstream.oneOffStart': workstreamOneOffStartParams,
+  'workstream.oneOffStop': workstreamOneOffStopParams,
   'workstream.pipelineApply': workstreamPipelineApplyParams,
   'workstream.pipelineSwitch': workstreamPipelineSwitchParams,
   'workstream.readDoc': workstreamReadDocParams,

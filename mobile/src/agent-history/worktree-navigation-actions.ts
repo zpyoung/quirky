@@ -3,12 +3,17 @@ import type { ActionSheetAction } from '../components/ActionSheetModal'
 import { colors } from '../theme/mobile-theme'
 import { MOBILE_AI_VAULT_CAPABILITY } from './agent-history-capability'
 import { MobileAgentSessionHistoryIcon } from './MobileAgentSessionHistoryIcon'
+import { workspaceRouteHref } from '../navigation/workspace-execution-host'
+import type { ExecutionHostId } from '../../../src/shared/execution-host'
 
 type Args = {
   hostId: string
   worktreeId: string
   worktreeName: string
   hostCapabilities: readonly string[]
+  executionHost?: ExecutionHostId
+  historyUnavailableHint?: string
+  worktreeUnavailableHint?: string
   navigate: (target: string) => void
   onDone: () => void
 }
@@ -23,24 +28,35 @@ export function buildWorktreeNavigationActions(args: Args): ActionSheetAction[] 
     {
       label: 'Source Control',
       icon: GitBranch,
+      ...(args.worktreeUnavailableHint
+        ? { disabled: true, hint: args.worktreeUnavailableHint }
+        : {}),
       onPress: () => {
         const params = new URLSearchParams({ name: args.worktreeName, origin: 'host' })
         args.navigate(
-          `/h/${encodeURIComponent(args.hostId)}/source-control/${encodeURIComponent(args.worktreeId)}?${params.toString()}`
+          workspaceRouteHref(
+            `/h/${encodeURIComponent(args.hostId)}/source-control/${encodeURIComponent(args.worktreeId)}?${params.toString()}`,
+            args.executionHost
+          )
         )
         args.onDone()
       }
     }
   ]
-  if (args.hostCapabilities.includes(MOBILE_AI_VAULT_CAPABILITY)) {
+  const historyUnavailableHint = args.historyUnavailableHint ?? args.worktreeUnavailableHint
+  if (historyUnavailableHint || args.hostCapabilities.includes(MOBILE_AI_VAULT_CAPABILITY)) {
     actions.push({
       label: 'Agent Session History',
       renderIcon: () =>
         MobileAgentSessionHistoryIcon({ size: 16, color: colors.textSecondary, strokeWidth: 2 }),
+      ...(historyUnavailableHint ? { disabled: true, hint: historyUnavailableHint } : {}),
       onPress: () => {
         const params = new URLSearchParams({ name: args.worktreeName })
         args.navigate(
-          `/h/${encodeURIComponent(args.hostId)}/agent-history/${encodeURIComponent(args.worktreeId)}?${params.toString()}`
+          workspaceRouteHref(
+            `/h/${encodeURIComponent(args.hostId)}/agent-history/${encodeURIComponent(args.worktreeId)}?${params.toString()}`,
+            args.executionHost
+          )
         )
         args.onDone()
       }

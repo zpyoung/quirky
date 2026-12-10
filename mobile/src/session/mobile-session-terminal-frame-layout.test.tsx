@@ -41,6 +41,8 @@ vi.mock('../browser/MobileBrowserClientHostNotice', () => ({
 }))
 vi.mock('./TerminalPaneView', () => ({ TerminalPaneView: () => null }))
 vi.mock('./MobileNativeChatOverlay', () => ({ MobileNativeChatOverlay: () => null }))
+vi.mock('./MobileChatUsageLimitActions', () => ({ MobileChatUsageLimitActions: () => null }))
+vi.mock('../accounts/use-open-mobile-accounts', () => ({ useOpenMobileAccounts: () => () => {} }))
 vi.mock('./MobileSessionFileReader', () => ({ FileReader: () => null }))
 vi.mock('./MobileSessionMarkdownReader', () => ({ MarkdownReader: () => null }))
 vi.mock('./mobile-session-styles', () => ({ styles: {} }))

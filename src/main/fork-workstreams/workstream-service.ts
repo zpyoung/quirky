@@ -21,11 +21,11 @@ import type {
   WorkstreamSummarySetResult
 } from '../../shared/fork-workstreams/workstream-types'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
-import { copyFileIntoWorkspace } from './workstream-attach-file'
 import { buildClosePreview } from './workstream-close'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
 import { readWorkstreamDoc, appendWorkstreamLog } from './workstream-folder'
 import { WorkstreamLifecycle } from './workstream-lifecycle'
+import { WorkstreamOneOffRuns } from './workstream-one-off-runs'
 import { WorkstreamLiaisonSignals, notifyLiaisonState } from './workstream-liaison-lifecycle'
 import { markLiaisonSummarySeen, setLiaisonSummary } from './workstream-liaison-summary'
 import { deliverLiaisonDirective, recordOrchestratorReport } from './workstream-liaison-reports'
@@ -62,14 +62,21 @@ export class WorkstreamService {
   private readonly book: WorkstreamRecordBook
   private readonly members: WorkstreamMembers
   private readonly lifecycle: WorkstreamLifecycle
+  /** One-off pipeline runs; callers reach them here rather than through the service. */
+  readonly oneOff: WorkstreamOneOffRuns
   private userTodoChange: ((workstreamId: string, todo: Todo | null) => void) | undefined
   private milestoneListener: ((workstream: Workstream, text: string) => void) | undefined
   private readonly signals: WorkstreamLiaisonSignals
 
   constructor(private readonly options: WorkstreamServiceOptions) {
     this.book = new WorkstreamRecordBook(options.store, options)
-    this.members = new WorkstreamMembers(this.book, options.ports)
-    this.lifecycle = new WorkstreamLifecycle(this.book, options.ports)
+    this.members = new WorkstreamMembers(this.book, options.ports, (id) =>
+      this.oneOff.scheduleArchive(id, 'worktree-removed')
+    )
+    this.lifecycle = new WorkstreamLifecycle(this.book, options.ports, (id, target, actor) =>
+      this.members.attach(id, target, actor)
+    )
+    this.oneOff = new WorkstreamOneOffRuns(this.book, this.lifecycle)
     this.userTodoChange = options.onUserTodoChange
     this.milestoneListener = options.onMilestone
     this.signals = new WorkstreamLiaisonSignals(this.book, options.onSignal)
@@ -522,31 +529,15 @@ export class WorkstreamService {
   // attached files
 
   /** Refuses a worker session that does not run in one of this workstream's members. */
-  async assertWorkerMember(id: string, workerSessionId: string): Promise<Member> {
-    const record = this.book.requireActive(id)
-    const workspace = await this.options.ports.sessionWorkspace(workerSessionId)
-    const member = workspace
-      ? record.members.find(
-          (entry) =>
-            entry.hostId === workspace.hostId && entry.workspaceKey === workspace.workspaceKey
-        )
-      : undefined
-    if (!member) {
-      throw workstreamError('worker_not_member', 'That worker is not in this workstream.')
-    }
-    return member
+  assertWorkerMember(id: string, workerSessionId: string): Promise<Member> {
+    return this.members.assertWorkerMember(id, workerSessionId)
   }
 
-  async attachFile(
+  attachFile(
     id: string,
     input: { workerSessionId: string; path: string }
   ): Promise<{ destinationPath: string }> {
-    const member = await this.assertWorkerMember(id, input.workerSessionId)
-    return copyFileIntoWorkspace({
-      folderPath: this.book.require(id).home.folderPath,
-      path: input.path,
-      destination: await this.options.ports.attachDestination(member)
-    })
+    return this.members.attachFile(id, input)
   }
 
   private async matchesQuery(record: Workstream, query: string): Promise<boolean> {
@@ -574,7 +565,8 @@ export class WorkstreamService {
       orchestrator: {
         agentSessionId: record.orchestrator.agentSessionId,
         state: record.orchestrator.state
-      }
+      },
+      ...(record.oneOff ? { oneOff: record.oneOff } : {})
     }
   }
 

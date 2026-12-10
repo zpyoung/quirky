@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AccountsSnapshot } from '../components/AccountUsage'
-import { hasHomeUsage } from './home-usage-providers'
+import { getHomeUsageProviders, type HomeUsageProvider } from './home-usage-providers'
+import { useUnreadWorkspaceBadge } from '../notifications/unread-workspace-badge'
 import { loadHomeSnapshot } from '../cache/home-snapshot-cache'
 import {
   HOME_STATS_KEY,
@@ -169,12 +170,18 @@ export function useMobileHomeData() {
       }),
     [sortedHosts, connections.hostStates, worktreeInfo, lastVisited]
   )
+  useUnreadWorkspaceBadge(
+    hostIds.reduce((count, hostId) => count + (worktreeInfo[hostId]?.unreadCount ?? 0), 0)
+  )
   const accountsHosts = useMemo(() => {
-    const items: { host: HostProfile; snapshot: AccountsSnapshot }[] = []
+    const items: { host: HostProfile; providers: HomeUsageProvider[] }[] = []
     for (const host of sortedHosts) {
       const snapshot = accountsByHost[host.id]
-      if (connections.hostStates[host.id] === 'connected' && snapshot && hasHomeUsage(snapshot)) {
-        items.push({ host, snapshot })
+      if (connections.hostStates[host.id] === 'connected' && snapshot) {
+        const providers = getHomeUsageProviders(snapshot)
+        if (providers.length > 0) {
+          items.push({ host, providers })
+        }
       }
     }
     return items

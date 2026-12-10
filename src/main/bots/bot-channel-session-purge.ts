@@ -1,6 +1,8 @@
 import { avatarFloorPaneKey } from '../../shared/avatar/avatar-floor-pane-key'
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { purgeStructuredClaudeTranscripts } from '../ai-vault/structured-claude-transcript-purge'
+import { deleteAntigravityConversationSlot } from '../antigravity/antigravity-session-process'
+import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import { getAvatarHold } from '../avatar/avatar-hold'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -31,6 +33,13 @@ export async function purgeBotChannelSession(
       )
     })
     await purgeStructuredClaudeTranscripts(host.deps.store, sessionId)
+    const record = host.deps.store.getRecord(sessionId)
+    if (
+      record?.provider === 'antigravity' ||
+      record?.dormantSegments?.some(({ provider }) => provider === 'antigravity')
+    ) {
+      await deleteAntigravityConversationSlot(getProfileUserDataPath(), sessionId)
+    }
   })
 }
 

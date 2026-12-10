@@ -80,6 +80,13 @@ export const styles = themedStyleSheet(() => ({
     color: colors.textPrimary,
     fontSize: typography.bodySize
   },
+  historyControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs
+  },
   list: {
     paddingHorizontal: spacing.md,
     paddingTop: spacing.sm,
@@ -161,6 +168,12 @@ export const styles = themedStyleSheet(() => ({
     paddingHorizontal: spacing.xs,
     paddingVertical: spacing.xs,
     borderRadius: radii.button
+  },
+  rowActionsButton: {
+    minHeight: 40,
+    minWidth: 40,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   resumeButtonPressed: {
     opacity: 0.78

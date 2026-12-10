@@ -20,16 +20,19 @@ import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY,
   AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../src/shared/consult/consult-capability'
+import { NEEDS_YOU_CHAT_PROMPTS_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
 
 /** Structured-session features the connected host advertised; null until the status probe answers. */
 export type StructuredAgentSessionHostSupport = {
   promptCancel: boolean
+  needsYouChatPrompts?: true
   questionAnswers: boolean
   /** Mid-turn sends queue as host-held drafts; an older host keeps today's immediate path. */
   queuedMessages: boolean
@@ -62,11 +65,13 @@ export type StructuredAgentSessionHostSupport = {
   switchHarness?: boolean
   /** A send may name the skills it picked; absent reads as an older host, which refuses the field. */
   sendSkills?: boolean
+  hostAccountSwitch?: boolean
   /** The host merges the shared skill catalog and translates a picked skill for every engine. */
   sharedSkills?: boolean
   /** The host serves `agentSession.consult.*`: `@@`, `/debate` and the consult rows act. */
   consult?: boolean
   rewindUndo?: boolean
+  phoneConversationControl?: boolean
 }
 
 export function structuredAgentSessionHostSupport(
@@ -74,6 +79,9 @@ export function structuredAgentSessionHostSupport(
 ): StructuredAgentSessionHostSupport {
   return {
     promptCancel: capabilities.includes(AGENT_SESSION_PROMPT_CANCEL_RUNTIME_CAPABILITY),
+    ...(capabilities.includes(NEEDS_YOU_CHAT_PROMPTS_CAPABILITY)
+      ? { needsYouChatPrompts: true }
+      : {}),
     questionAnswers: capabilities.includes(AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY),
     queuedMessages: capabilities.includes(AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY),
     queuedCommands: capabilities.includes(AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY),
@@ -98,6 +106,9 @@ export function structuredAgentSessionHostSupport(
       : {}),
     switchHarness: capabilities.includes(AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY),
     rewindUndo: capabilities.includes(AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY),
+    ...(capabilities.includes(AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY)
+      ? { phoneConversationControl: true }
+      : {}),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
     sharedSkills: capabilities.includes(AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY),
     consult: capabilities.includes(AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY)

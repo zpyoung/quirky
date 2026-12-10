@@ -266,6 +266,15 @@ const QuestionAnswer = z
   })
   .strict()
 
+export const StructuredQuestionAnswers = z
+  .array(QuestionAnswer)
+  .min(1)
+  .max(MAX_QUESTION_ANSWER_QUESTIONS)
+  .refine(
+    (answers) => Buffer.byteLength(JSON.stringify(answers), 'utf8') <= MAX_PROMPT_BYTES,
+    'Answer is too large'
+  )
+
 export const RespondToQuestionParams = z
   .object({
     envelope: MutationEnvelope,
@@ -273,18 +282,12 @@ export const RespondToQuestionParams = z
     expectedRevision: z.number().int().positive(),
     /** An answer packed into one id, from clients that predate `answers`. */
     optionId: Identifier('Invalid option id', MAX_RESPONSE_OPTION_ID_LENGTH).optional(),
-    answers: z.array(QuestionAnswer).min(1).max(MAX_QUESTION_ANSWER_QUESTIONS).optional()
+    answers: StructuredQuestionAnswers.optional()
   })
   .strict()
   .superRefine((value, ctx) => {
     if ((value.optionId === undefined) === (value.answers === undefined)) {
       ctx.addIssue({ code: 'custom', message: 'Send exactly one of an option id or answers' })
-    }
-    if (
-      value.answers !== undefined &&
-      Buffer.byteLength(JSON.stringify(value.answers), 'utf8') > MAX_PROMPT_BYTES
-    ) {
-      ctx.addIssue({ code: 'custom', message: 'Answer is too large' })
     }
   })
 

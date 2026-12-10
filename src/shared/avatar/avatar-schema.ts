@@ -187,7 +187,8 @@ const inboxItemSourceSchema: z.ZodType<InboxItemSource, unknown> = z.looseObject
   repoId: z.string().optional(),
   worktreeId: z.string().optional(),
   botItemId: z.string().optional(),
-  originalHoldKey: z.string().optional()
+  originalHoldKey: z.string().optional(),
+  chatPrompt: z.object({ epoch: z.string(), revision: z.number().int().positive() }).optional()
 })
 
 const inboxItemOriginSchema: z.ZodType<InboxItemOrigin, unknown> = z.looseObject({

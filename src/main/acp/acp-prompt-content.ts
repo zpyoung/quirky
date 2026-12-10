@@ -23,7 +23,7 @@ import type { AcpLaunchSpec } from './acp-launch-specs'
 import { resolveAcpPeerOptions } from './acp-peer-limits'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import type { AcpStructuredConnection } from './acp-structured-connection'
-import { acpSessionAcceptsImages } from './acp-structured-options'
+import { acpSessionAcceptsImages, acpWithholdsSlashCommand } from './acp-structured-options'
 import type { ContentBlock } from './generated/acp-protocol.generated'
 
 const ACP_IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
@@ -136,11 +136,19 @@ export async function acpPromptBlocks(
   return blocks
 }
 
-/** A message that is only one of the dialect's withheld commands, with no attachment. */
+/** ACP agents can read a leading slash command across text blocks. */
 function isWithheldCommand(body: AgentJournalMessageItem, withheld: readonly string[]): boolean {
-  const [block, ...rest] = body.blocks
-  const text = block?.type === 'text' && rest.length === 0 ? block.text.trim() : ''
-  return text.startsWith('/') && withheld.includes(text.slice(1).split(/\s/, 1)[0] ?? '')
+  if (!withheld.length) {
+    return false
+  }
+  for (const block of body.blocks) {
+    const text = block.type === 'text' ? block.text.trimStart() : ''
+    if (text) {
+      const command = /^\/+\S+/u.exec(text)?.[0]
+      return command !== undefined && acpWithholdsSlashCommand(command, withheld)
+    }
+  }
+  return false
 }
 
 /** The prompt for `body` to `session`'s agent, or Quirky's refusal of it in words that name the

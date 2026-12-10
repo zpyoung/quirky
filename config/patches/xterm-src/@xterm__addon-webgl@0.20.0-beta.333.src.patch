@@ -147,7 +147,7 @@ index eebfda3b3df9b4c8cefcc6a64692053ed5eaeefa..f706584b5140e316f0be1cbef4e29cd1
          this._updateRectangle(vertices, offset, currentFg, currentBg, currentStartX, terminal.cols, y);
        }
 diff --git a/src/TextureAtlas.ts b/src/TextureAtlas.ts
-index bad0be5dade246bc3b0003265e18e8991eb58e9e..d4c58ec3ddcc9646ce79f5b608b00806c7566241 100644
+index bad0be5dade246bc3b0003265e18e8991eb58e9e..5646d861c68fad0acb59c9e7192de0b94a174e88 100644
 --- a/src/TextureAtlas.ts
 +++ b/src/TextureAtlas.ts
 @@ -3,6 +3,7 @@
@@ -189,7 +189,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..d4c58ec3ddcc9646ce79f5b608b00806
            this._cacheMap.set(i, DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_EXT, rasterizedGlyph);
          }
        });
-@@ -138,6 +144,12 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -138,21 +144,21 @@ export class TextureAtlas implements ITextureAtlas {
    private _pageLayoutVersion = 0;
    public get pageLayoutVersion(): number { return this._pageLayoutVersion; }
  
@@ -200,9 +200,30 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..d4c58ec3ddcc9646ce79f5b608b00806
 +  public fontProbeLastMismatch: { desired: string, actual: string } | undefined;
 +
    public clearTexture(): void {
-     if (this._pages.every(page => page.glyphs.length === 0)) {
+-    if (this._pages.every(page => page.glyphs.length === 0)) {
++    if (this._pages.length <= 1 && this._pages.every(page => page.glyphs.length === 0)) {
        return;
-@@ -164,7 +176,7 @@ export class TextureAtlas implements ITextureAtlas {
+     }
+-    for (const page of this._pages) {
+-      page.clear();
+-    }
+-    this._cacheMap.clear();
+-    this._cacheMapCombined.clear();
+-    this._didWarmUp = false;
+-
+-    // Invalidate renderer models so all texture pages are refreshed. The atlas may be shared, in
+-    // which case the clearing renderer has cleared only its own model and every other owner still
+-    // holds texture coords into the rows just wiped.
+-    this._pageLayoutVersion++;
++    // Return the atlas to its constructor state instead of clearing in place so extra and merged
++    // pages are evicted back to one fresh page. Eviction also clears caches, resets _didWarmUp,
++    // and bumps _pageLayoutVersion so every renderer sharing this atlas rebuilds its model.
++    this._evictAllPages();
++    this._createNewPage();
+   }
+ 
+   private _createNewPage(): AtlasPage {
+@@ -164,7 +170,7 @@ export class TextureAtlas implements ITextureAtlas {
        // Find the set of the largest 4 images, below the maximum size, with the highest
        // percentages used
        const pagesBySize = this._pages.filter(e => {
@@ -211,7 +232,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..d4c58ec3ddcc9646ce79f5b608b00806
        }).sort((a, b) => {
          if (b.canvas.width !== a.canvas.width) {
            return b.canvas.width - a.canvas.width;
-@@ -468,6 +480,36 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -468,6 +474,36 @@ export class TextureAtlas implements ITextureAtlas {
      return this._config.colors.contrastCache;
    }
  
@@ -248,7 +269,7 @@ index bad0be5dade246bc3b0003265e18e8991eb58e9e..d4c58ec3ddcc9646ce79f5b608b00806
    private _drawToCache(codeOrChars: number | string, bg: number, fg: number, ext: number, restrictToCellHeight: boolean, domContainer: HTMLElement | undefined): IRasterizedGlyph {
      const chars = typeof codeOrChars === 'number' ? String.fromCharCode(codeOrChars) : codeOrChars;
  
-@@ -538,7 +580,8 @@ export class TextureAtlas implements ITextureAtlas {
+@@ -538,7 +574,8 @@ export class TextureAtlas implements ITextureAtlas {
      const fontWeight = bold ? this._config.fontWeightBold : this._config.fontWeight;
      const fontStyle = italic ? 'italic' : '';
      this._tmpCtx.font =

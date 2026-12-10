@@ -69,6 +69,8 @@ import { MobileNativeChatDebateControls } from './MobileNativeChatDebateControls
 import { MobileNativeChatPeerSessionBanner } from './MobileNativeChatPeerSessionBanner'
 import type { MobileNativeChatStatus } from './use-mobile-native-chat-session'
 import type { OlderPagePhase } from './use-mobile-older-page-loader'
+import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
+import type { ClipboardReader } from '../platform/clipboard'
 
 /** Why the composer input is locked: the transport is disconnected, or the
  *  terminal subscription has not acknowledged its input lease yet. */
@@ -108,7 +110,8 @@ type Props = ComposerTrayProps & {
   olderPages?: OlderPagePhase
   /** `settled`: on the page, an older page waits for it so it never lands under a moving reader. */
   onLoadEarlier?: (settled?: () => Promise<void>) => void
-  onSend: (text: string) => Promise<boolean>
+  onSend: (text: string, intent?: MobileChatFollowUpIntent) => Promise<boolean>
+  followUpChoices?: boolean
   /** Route identity used to fence accepted sends that settle after a tab/view switch. */
   sendSurfaceId: string
   /** Reads the retained route's focus generation for accepted-send fencing. */
@@ -124,6 +127,8 @@ type Props = ComposerTrayProps & {
   composerText: string
   onComposerTextChange: (text: string) => void
   onAttachImage?: () => void
+  onPasteImage?: () => void
+  clipboard?: ClipboardReader
   /** Pending image attachments shown as composer thumbnails until the next send. */
   attachments?: PendingNativeChatImage[]
   onRemoveAttachment?: (id: string) => void
@@ -208,6 +213,7 @@ export function MobileNativeChatView({
   olderPages = 'idle',
   onLoadEarlier,
   onSend,
+  followUpChoices,
   sendSurfaceId,
   getSendCompletionGeneration,
   getComposerEditGeneration,
@@ -216,6 +222,8 @@ export function MobileNativeChatView({
   composerText,
   onComposerTextChange,
   onAttachImage,
+  onPasteImage,
+  clipboard,
   attachments,
   onRemoveAttachment,
   isAttaching,
@@ -287,9 +295,9 @@ export function MobileNativeChatView({
   const { jumpToTail, recordScrollMetrics, scrollMayLoadEarlier, pageSettled } = tail
 
   const handleSend = useCallback(
-    async (text: string): Promise<boolean> => {
+    async (text: string, intent?: MobileChatFollowUpIntent): Promise<boolean> => {
       const historyText = text.trim()
-      const accepted = await onSend(text)
+      const accepted = intent ? await onSend(text, intent) : await onSend(text)
       if (accepted && historyText) {
         recordTerminalInputHistory(historyText, 'chat')
       }
@@ -487,11 +495,14 @@ export function MobileNativeChatView({
           value={composerText}
           onChangeText={onComposerTextChange}
           onSend={handleSend}
+          {...(followUpChoices === undefined ? {} : { followUpChoices })}
           sendSurfaceId={sendSurfaceId}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef }}
           agent={agent}
           sessionOptions={sessionOptions}
           onAttachImage={onAttachImage}
+          onPasteImage={onPasteImage}
+          {...(clipboard ? { clipboard } : {})}
           attachments={attachments}
           onRemoveAttachment={onRemoveAttachment}
           isAttaching={isAttaching}

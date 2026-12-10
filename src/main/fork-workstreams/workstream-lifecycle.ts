@@ -1,32 +1,41 @@
-import { rm } from 'node:fs/promises'
-import { normalizeAutomationLaunchOverrides } from '../../shared/fork-automation-launch-settings/automation-launch-overrides-migration'
-import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import { buildOrchestratorPreamble } from '../../shared/fork-workstreams/orchestrator-preamble'
-import { workstreamBranchBase, workstreamSlug } from '../../shared/fork-workstreams/workstream-slug'
 import type {
   Member,
+  OneOffOutcome,
   Workstream,
   WorkstreamCreateParams
 } from '../../shared/fork-workstreams/workstream-types'
 import { isWorkspaceAbsenceCandidate } from '../fork-heimdall/orchestration/placement-absence'
 import { describeDiscardedChanges } from './workstream-close'
+import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import { workstreamError } from './workstream-escalation-port'
+import { readWorkstreamDoc, type TrackerBriefDetails } from './workstream-folder'
 import {
-  createWorkstreamFolder,
-  readWorkstreamDoc,
-  seedWorkstreamDocs,
-  workstreamsRootForWorkspaceDir,
-  type TrackerBriefDetails
-} from './workstream-folder'
+  createOneOffRun,
+  recordOneOffEnd,
+  type AttachSingleMember,
+  type OneOffCreateInput,
+  provisionRecord,
+  rollbackCreatedWorkstream,
+  type RecordCreationDeps
+} from './workstream-one-off-create'
+import { withdrawDecisionsInDraft } from './workstream-decision-ledger-edits'
 import type { WorkstreamRecordBook } from './workstream-record-book'
 import type { WorkstreamPorts } from './workstream-service-ports'
 import { WorkstreamLiaisonLifecycle, notifyLiaisonState } from './workstream-liaison-lifecycle'
-import { createWorkstreamId } from './workstream-store'
 
 export type WorkstreamLifecyclePipelineHooks = {
   validatePipelineBeforeCreate?: (pipelineId: string) => Promise<void>
-  onPipelineApplyOnCreate?: (workstreamId: string, pipelineId: string) => Promise<void>
+  onPipelineApplyOnCreate?: (
+    workstreamId: string,
+    pipelineId: string,
+    startStageId?: string | null
+  ) => Promise<void>
   onWorkstreamClosed?: (workstream: Workstream) => Promise<void>
+  onDecisionsWithdrawn?: (
+    workstream: Workstream,
+    withdrawn: readonly { decisionId: string; askId: string | null; batchId: string | null }[]
+  ) => void | Promise<void>
 }
 
 const pipelineHooksByPorts = new WeakMap<WorkstreamPorts, WorkstreamLifecyclePipelineHooks>()
@@ -46,16 +55,34 @@ function errorMessage(error: unknown): string {
 /** The steps that start and end a workstream: create, close and reopen. */
 export class WorkstreamLifecycle {
   readonly liaison: WorkstreamLiaisonLifecycle
+  private readonly deps: RecordCreationDeps
 
   constructor(
     private readonly book: WorkstreamRecordBook,
-    private readonly ports: WorkstreamPorts
+    private readonly ports: WorkstreamPorts,
+    private readonly attachMember?: AttachSingleMember
   ) {
+    this.deps = { book, ports }
     this.liaison = new WorkstreamLiaisonLifecycle(book, ports)
   }
 
   create(input: WorkstreamCreateParams): Promise<Workstream> {
     return this.book.serialize(CREATE_LOCK, () => this.createLocked(input))
+  }
+
+  /** Starts a pipeline run on one existing workspace; no liaison runs, since a one-off has no one to triage for. */
+  createOneOff(input: OneOffCreateInput): Promise<Workstream> {
+    return this.book.serialize(CREATE_LOCK, () =>
+      createOneOffRun(
+        {
+          ...this.deps,
+          hooks: pipelineHooksByPorts.get(this.ports),
+          attachMember: this.attachMember,
+          launchOrchestrator: (id, mode, brief) => this.launchOrchestrator(id, mode, brief)
+        },
+        input
+      )
+    )
   }
 
   private async createLocked(input: WorkstreamCreateParams): Promise<Workstream> {
@@ -92,85 +119,23 @@ export class WorkstreamLifecycle {
       throw workstreamError('workstream_name_required', 'A workstream needs a name or a ticket.')
     }
 
-    const folder = await createWorkstreamFolder({
-      workspaceDir: this.ports.workspaceDir(),
-      slug: workstreamSlug(name, tracker?.key),
-      takenSlugs: new Set(this.book.all().map((record) => record.slug))
+    const { id, folder, homeWorkspaceId } = await provisionRecord(this.deps, {
+      name,
+      tracker,
+      details,
+      orchestratorAgent: input.orchestratorAgent,
+      orchestratorModel: input.orchestratorModel ?? null,
+      orchestratorLaunchOverrides: input.orchestratorLaunchOverrides,
+      anchorRepoId: input.anchorRepoId ?? null,
+      liaisonEnabled: true,
+      oneOff: null
     })
-    let homeWorkspaceId: string | null = null
-    let createdId: string | null = null
-    try {
-      await seedWorkstreamDocs({ folderPath: folder.folderPath, name, tracker, details })
-      const projectGroupId = await this.ports.ensureProjectGroup(
-        workstreamsRootForWorkspaceDir(this.ports.workspaceDir())
-      )
-      const home = await this.ports.createFolderWorkspace({
-        projectGroupId,
-        name,
-        folderPath: folder.folderPath
-      })
-      homeWorkspaceId = home.id
-
-      const id = createWorkstreamId(this.book.now().getTime())
-      const sessionId = this.ports.mintOrchestratorSessionId(input.orchestratorAgent)
-      const runId = this.ports.createRun({
-        objective: `Workstream ${name}`,
-        coordinatorSessionId: sessionId,
-        workstreamId: id
-      })
-      const at = this.book.now().toISOString()
-      const launchOverrides = normalizeAutomationLaunchOverrides(input.orchestratorLaunchOverrides)
-      const record: Workstream = {
-        id,
-        schemaVersion: 1,
-        name,
-        slug: folder.slug,
-        ownerHostId: this.book.hostId,
-        createdAt: at,
-        updatedAt: at,
-        archivedAt: null,
-        tracker,
-        branchBase: workstreamBranchBase(
-          await this.ports.branchPrefix(folder.folderPath),
-          folder.slug
-        ),
-        settings: { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true },
-        home: {
-          hostId: this.book.hostId,
-          workspaceKey: folderWorkspaceKey(home.id),
-          folderPath: folder.folderPath,
-          projectGroupId
-        },
-        orchestrator: {
-          agent: input.orchestratorAgent,
-          model: launchOverrides?.model ?? input.orchestratorModel ?? null,
-          ...(launchOverrides ? { launchOverrides } : {}),
-          agentSessionId: sessionId,
-          providerSessionId: null,
-          state: 'starting',
-          restarts: []
-        },
-        runId,
-        members: [],
-        todos: [],
-        activity: [],
-        anchorRepoId: input.anchorRepoId ?? null,
-        authorshipTrackedSince: at
-      }
-      // persisted before the launch so a failed launch never loses the record
-      await this.book.insert(record)
-      createdId = id
-    } catch (error) {
-      await this.discardPartialCreate(folder.folderPath, homeWorkspaceId)
-      throw error
-    }
-    const id = createdId
     const brief = await readWorkstreamDoc(folder.folderPath, 'brief')
     if (input.pipelineId) {
       try {
         await hooks?.onPipelineApplyOnCreate?.(id, input.pipelineId)
       } catch (error) {
-        await this.rollbackCreatedWorkstream(id, folder.folderPath, homeWorkspaceId, hooks)
+        await rollbackCreatedWorkstream(this.deps, id, folder.folderPath, homeWorkspaceId, hooks)
         throw error
       }
     }
@@ -179,39 +144,6 @@ export class WorkstreamLifecycle {
       await this.liaison.launch(id, 'fresh')
     })
     return structuredClone(this.book.require(id))
-  }
-
-  private async discardPartialCreate(
-    folderPath: string,
-    homeWorkspaceId: string | null
-  ): Promise<void> {
-    if (homeWorkspaceId) {
-      await this.ports.removeFolderWorkspace(homeWorkspaceId).catch(() => undefined)
-    }
-    await rm(folderPath, { recursive: true, force: true }).catch(() => undefined)
-  }
-
-  private async rollbackCreatedWorkstream(
-    id: string,
-    folderPath: string,
-    homeWorkspaceId: string | null,
-    hooks: WorkstreamLifecyclePipelineHooks | undefined
-  ): Promise<void> {
-    let recordRemoved = false
-    await this.book.serialize(id, async () => {
-      const current = this.book.require(id)
-      await hooks?.onWorkstreamClosed?.(current).catch(() => undefined)
-      await this.ports.releaseWorkers?.(current.runId).catch(() => undefined)
-      try {
-        await this.book.remove(id)
-        recordRemoved = true
-      } catch (error) {
-        console.warn('[workstreams] could not remove rolled-back workstream record', id, error)
-      }
-    })
-    if (recordRemoved) {
-      await this.discardPartialCreate(folderPath, homeWorkspaceId)
-    }
   }
 
   /** Starts the orchestrator for the record's current session id and settles its state. The caller holds the record's lock. */
@@ -273,8 +205,28 @@ export class WorkstreamLifecycle {
    * leaves an honest record, then detaches the rest, stops the orchestrator and archives. A failed
    * removal aborts the close: the workstream stays active and the user can retry.
    */
-  closeCommit(id: string, removeWorkspaceKeys: readonly string[]): Promise<Workstream> {
+  closeCommit(
+    id: string,
+    removeWorkspaceKeys: readonly string[],
+    options: { oneOffOutcome?: OneOffOutcome } = {}
+  ): Promise<Workstream> {
     return this.book.serialize(id, async () => {
+      const { oneOffOutcome } = options
+      if (oneOffOutcome === undefined && this.book.requireOwned(id).oneOff) {
+        throw new PublicRpcError(
+          'conflict',
+          'one_off_use_stop',
+          [],
+          undefined,
+          'This is a one-off run. Stop it with Stop run or quirky pipeline stop.'
+        )
+      }
+      if (oneOffOutcome !== undefined) {
+        const existing = this.book.requireOwned(id)
+        if (existing.archivedAt !== null) {
+          return structuredClone(existing)
+        }
+      }
       const record = this.book.requireActive(id)
       const wanted = new Set(removeWorkspaceKeys)
       const toRemove = record.members.filter((member) => wanted.has(member.workspaceKey))
@@ -311,6 +263,7 @@ export class WorkstreamLifecycle {
         console.warn('[workstreams] pipeline stage sessions did not stop cleanly', id, error)
       })
       const liaisonWasLive = (current.liaison?.state ?? 'stopped') !== 'stopped'
+      let withdrawn: { decisionId: string; askId: string | null; batchId: string | null }[] = []
       const closed = await this.book.commit(id, (draft) => {
         for (const member of draft.members) {
           this.book.pushActivity(
@@ -338,7 +291,17 @@ export class WorkstreamLifecycle {
           }
           draft.pipelineRun.updatedAt = closeAt
         }
-        draft.archivedAt = this.book.now().toISOString()
+        const archivedAt = this.book.now().toISOString()
+        draft.archivedAt = archivedAt
+        if (oneOffOutcome !== undefined && draft.oneOff) {
+          recordOneOffEnd(draft, oneOffOutcome)
+          withdrawn = withdrawDecisionsInDraft(
+            draft,
+            () => true,
+            'Withdrawn: the run ended',
+            archivedAt
+          )
+        }
         this.book.pushActivity(
           draft,
           'closed',
@@ -348,6 +311,13 @@ export class WorkstreamLifecycle {
           null
         )
       })
+      if (withdrawn.length > 0) {
+        await Promise.resolve(hooks?.onDecisionsWithdrawn?.(closed, withdrawn)).catch(
+          (error: unknown) => {
+            console.warn('[workstreams] withdrawn decision asks did not retire cleanly', id, error)
+          }
+        )
+      }
       if (liaisonWasLive) {
         notifyLiaisonState(id, 'stopped')
       }
@@ -388,6 +358,15 @@ export class WorkstreamLifecycle {
   reopen(id: string): Promise<Workstream> {
     return this.book.serialize(id, async () => {
       const record = this.book.requireOwned(id)
+      if (record.oneOff) {
+        throw new PublicRpcError(
+          'conflict',
+          'one_off_not_reopenable',
+          [],
+          undefined,
+          'A one-off run cannot be reopened. Start a new run instead.'
+        )
+      }
       if (record.archivedAt === null) {
         throw workstreamError('workstream_not_archived', 'This workstream is not archived.')
       }

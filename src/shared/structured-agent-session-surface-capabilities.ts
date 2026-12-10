@@ -12,12 +12,22 @@ export const PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY =
   'agent-session.structured.pi-dialogs.v1' as const
 // Readers must understand the engine rows and their phone permission controls.
 export const KIMI_COPILOT_CHAT_CAPABILITY = 'agent-session.structured.kimi-copilot.v1' as const
-export const KIMI_COPILOT_CHAT_ENGINES = ['kimi', 'copilot'] as const
+export const CURSOR_HERMES_CHAT_CAPABILITY = 'agent-session.structured.cursor-hermes.v1' as const
+
+const CHAT_ENGINE_TIERS = [
+  { agents: ['kimi', 'copilot'], capability: KIMI_COPILOT_CHAT_CAPABILITY },
+  { agents: ['cursor', 'hermes'], capability: CURSOR_HERMES_CHAT_CAPABILITY }
+] as const
 
 export function structuredChatEngineCapability(agent: string) {
-  return KIMI_COPILOT_CHAT_ENGINES.some((engine) => engine === agent)
-    ? KIMI_COPILOT_CHAT_CAPABILITY
-    : undefined
+  return CHAT_ENGINE_TIERS.find(({ agents }) => agents.some((engine) => engine === agent))
+    ?.capability
+}
+
+export function chatEnginesNeedingHostUpdate(capabilities: readonly string[]): string[] {
+  return CHAT_ENGINE_TIERS.flatMap(({ agents, capability }) =>
+    capabilities.includes(capability) ? [] : [...agents]
+  )
 }
 // Why: paired structured clients explicitly hold every visible session surface, allowing the host
 // to stop provider children after the last surface closes without tying lifetime to a transport.
@@ -65,6 +75,7 @@ export const STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES = [
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   KIMI_COPILOT_CHAT_CAPABILITY,
+  CURSOR_HERMES_CHAT_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY,

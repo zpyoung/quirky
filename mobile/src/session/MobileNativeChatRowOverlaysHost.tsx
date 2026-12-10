@@ -17,11 +17,13 @@ import {
   type MobileNativeChatConversation
 } from './use-mobile-native-chat-conversation-state'
 import type { MobileChatFork } from './use-mobile-chat-fork'
+import type { MobileChatRewind } from './use-mobile-chat-rewind'
 
 /** The chat surface, from which any row can open a picture full size or its actions sheet. */
 export function MobileNativeChatRowOverlaysHost({
   conversation,
   fork,
+  rewind,
   children,
   onReply,
   replyAgent,
@@ -29,6 +31,7 @@ export function MobileNativeChatRowOverlaysHost({
 }: {
   conversation: MobileNativeChatConversation
   fork?: MobileChatFork
+  rewind?: MobileChatRewind
   children?: React.ReactNode
   onReply?: (reply: NativeChatReply) => void
   replyAgent?: string
@@ -83,11 +86,12 @@ export function MobileNativeChatRowOverlaysHost({
         message={shown.actionsFor}
         {...(shown.details ? { details: shown.details } : {})}
         {...(fork?.responses.has(shown.actionsFor.id) ? { fork } : {})}
+        {...(rewind?.targets.has(shown.actionsFor.id) ? { rewind } : {})}
         {...(reply && onReply ? { onReply: () => onReply(reply) } : {})}
         onClose={close}
       />
     ) : null
-  }, [fork, shown, setShown, onReply, replyAgent, attachmentSource])
+  }, [fork, rewind, shown, setShown, onReply, replyAgent, attachmentSource])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       {children}

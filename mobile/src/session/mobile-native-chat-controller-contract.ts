@@ -1,7 +1,12 @@
+import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
+import type { MobileChatRewind } from './use-mobile-chat-rewind'
+import type { MobileInterruptedContinue } from './use-mobile-interrupted-continue'
+import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { MobilePeerSession } from './mobile-native-chat-peer-session'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 import type { MobileSessionView } from '../storage/session-view-preferences'
+import type { AgentSessionPromptSuggestion } from '../../../src/shared/agent-session-prompt-suggestion'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type {
   AskAnswerSelection,
@@ -52,6 +57,8 @@ export type MobileNativeChatController = {
   /** The same chat, where its host serves whole items; null before that host. */
   nativeChatItemSource: MobileNativeChatVisualSource | null
   nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
+  nativeChatRewind?: MobileChatRewind
+  nativeChatInterruptedContinue?: MobileInterruptedContinue
   /** Structured lane: the owner's consult calls (null where the host serves none), and whether the
    *  chat serves another as its peer (undefined until the host says). */
   nativeChatConsult: {
@@ -59,6 +66,7 @@ export type MobileNativeChatController = {
     peerSession: MobilePeerSession | null | undefined
   } | null
   nativeChatAgentWorking: boolean
+  nativeChatUsageLimitContinuation?: MobileUsageLimitContinuation
   /** What labels the live turn's one indicator row; null off the structured lane. */
   nativeChatTurnIndicator: NativeChatLiveTurnIndicator | null
   /** Structured lane: host-recorded turn timing for the per-turn status rows. */
@@ -71,6 +79,7 @@ export type MobileNativeChatController = {
   /** What a refused command's line stands on. */
   nativeChatCommandRefusalCauses: MobileNativeChatCommandRefusalCauses
   nativeChatCanStop: boolean
+  nativeChatFollowUpChoices?: boolean
   nativeChatStreamingText?: string
   /** Agent mid-turn, regardless of whether chat is the visible view. */
   nativeChatStreamLive: boolean
@@ -80,6 +89,7 @@ export type MobileNativeChatController = {
   /** Terminal prompt occurrence; a replacement resets only the card's local submission state. */
   nativeChatPromptKey: string | null
   nativeChatQuestion: ReturnType<typeof parseAgentQuestion>
+  nativeChatPromptSuggestion?: AgentSessionPromptSuggestion
   /** The pending ask, already null while dismissed (dismissal lives here so it
    *  survives the chat-view subtree unmounting on a view toggle). */
   nativeChatAsk: ReturnType<typeof parseAskFromStatus>
@@ -125,7 +135,8 @@ export type MobileNativeChatController = {
     images?: string[],
     deadline?: number,
     attachments?: readonly StructuredMobileSendAttachment[],
-    sentAt?: number
+    sentAt?: number,
+    intent?: MobileChatFollowUpIntent
   ) => Promise<MobileNativeChatSendOutcome>
   /** Launch-context text still parked on the agent's TUI input line, or null.
    *  Image sends read it to size their leading clear (one Ctrl+U per line). */

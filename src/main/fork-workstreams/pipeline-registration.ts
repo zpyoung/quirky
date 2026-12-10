@@ -217,7 +217,8 @@ export function registerWorkstreamPipelines(args: {
     },
     onSessionStopped: (_workstreamId, sessionId) => {
       monitor.removeSession(sessionId)
-    }
+    },
+    onPipelineCompleted: (workstreamId) => service.oneOff.archiveWhenFinished(workstreamId)
   })
 
   monitor = new PipelineMonitor({
@@ -292,13 +293,15 @@ export function registerWorkstreamPipelines(args: {
         })
       }
     },
-    onPipelineApplyOnCreate: async (workstreamId, pipelineId) => {
+    onPipelineApplyOnCreate: async (workstreamId, pipelineId, startStageId) => {
       await pipelines.apply(
         workstreamId,
-        { pipelineId },
+        { pipelineId, ...(startStageId ? { startStageId } : {}) },
         { agentSessionId: null, userTransport: true }
       )
     },
+    onDecisionsWithdrawn: (workstream, withdrawn) =>
+      startedSupervision.retireWithdrawnAsks(workstream, withdrawn),
     onWorkstreamClosed: async (workstream) => {
       const run = workstream.pipelineRun
       if (!run) {
