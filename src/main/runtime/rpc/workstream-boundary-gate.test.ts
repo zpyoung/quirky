@@ -46,10 +46,14 @@ vi.mock('../orchestration/structured-session-lineage', async (importOriginal) =>
     }
 }))
 
-const workstreamRef = vi.hoisted((): { record: unknown } => ({ record: null }))
+const workstreamRef = vi.hoisted((): { record: unknown; registered: boolean } => ({
+  record: null,
+  registered: true
+}))
 vi.mock('./methods/fork-workstreams/workstream-rpc-caller', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  requireWorkstreamService: () => ({ get: () => ({ workstream: workstreamRef.record }) })
+  findWorkstreamService: () =>
+    workstreamRef.registered ? { get: () => ({ workstream: workstreamRef.record }) } : undefined
 }))
 
 vi.mock('../../../shared/public-rpc/public-methods', async (importOriginal) => {
@@ -939,6 +943,10 @@ describe('one-off worker starts', () => {
   }
   const runtime = createWorld().runtime
 
+  beforeEach(() => {
+    workstreamRef.registered = true
+  })
+
   function workstreamRecord(info: OneOffRunInfo | null): void {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only `oneOff` from the record.
     workstreamRef.record = { oneOff: info } as Pick<Workstream, 'oneOff'>
@@ -1010,6 +1018,13 @@ describe('one-off worker starts', () => {
     const resolveTarget = vi.fn()
     await assertOneOffWorkerStartAllowedResolving(runtime, WORKSTREAM_ID, resolveTarget)
     expect(resolveTarget).not.toHaveBeenCalled()
+  })
+
+  it('allows a start when the runtime has no workstream service', () => {
+    workstreamRef.registered = false
+    expect(() =>
+      assertOneOffWorkerStartAllowed(runtime, WORKSTREAM_ID, { kind: 'creates-worktree' })
+    ).not.toThrow()
   })
 
   it('leaves an ordinary workstream unrestricted', () => {

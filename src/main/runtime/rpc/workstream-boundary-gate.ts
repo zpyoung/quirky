@@ -12,7 +12,7 @@ import type { OneOffRunInfo } from '../../../shared/fork-workstreams/workstream-
 import { isOneOffWorkstream } from '../../../shared/fork-workstreams/one-off-run'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import { OrchestrationError } from '../orchestration/orchestration-error'
-import { requireWorkstreamService } from './methods/fork-workstreams/workstream-rpc-caller'
+import { findWorkstreamService } from './methods/fork-workstreams/workstream-rpc-caller'
 import { resolveDestructiveForCall } from './destructive-previewers'
 import { recordField, resolveTargetWorktreeId } from './public-call-resolvers'
 import { resolveAgentSendTarget } from './methods/agent-send-target'
@@ -297,17 +297,31 @@ export function oneOffWorkerStartRefusal(
   return `This one-off run works in a single workspace, so its orchestrator may not create worktrees or start workers elsewhere. Start workers in ${oneOff.workspaceLabel}, the run's own workspace.`
 }
 
+function oneOffRunOf(runtime: QuirkyRuntimeService, workstreamId: string): OneOffRunInfo | null {
+  const service = findWorkstreamService(runtime)
+  if (!service) {
+    return null
+  }
+  try {
+    const { workstream } = service.get(workstreamId)
+    return isOneOffWorkstream(workstream) ? (workstream.oneOff ?? null) : null
+  } catch {
+    // an unknown workstream is not a one-off run, so the start proceeds as an ordinary one
+    return null
+  }
+}
+
 /** Refuses a worker start by a one-off run's orchestrator that leaves its member; ordinary workstreams pass. */
 export function assertOneOffWorkerStartAllowed(
   runtime: QuirkyRuntimeService,
   workstreamId: string,
   target: OneOffWorkerStartTarget
 ): void {
-  const { workstream } = requireWorkstreamService(runtime).get(workstreamId)
-  if (!isOneOffWorkstream(workstream) || !workstream.oneOff) {
+  const oneOff = oneOffRunOf(runtime, workstreamId)
+  if (!oneOff) {
     return
   }
-  const refusal = oneOffWorkerStartRefusal(workstream.oneOff, target)
+  const refusal = oneOffWorkerStartRefusal(oneOff, target)
   if (refusal) {
     throw new OrchestrationError('worker_start_refused', refusal)
   }
@@ -322,8 +336,7 @@ export async function assertOneOffWorkerStartAllowedResolving(
   workstreamId: string,
   resolveTarget: () => Promise<OneOffWorkerStartTarget>
 ): Promise<void> {
-  const { workstream } = requireWorkstreamService(runtime).get(workstreamId)
-  if (!isOneOffWorkstream(workstream) || !workstream.oneOff) {
+  if (!oneOffRunOf(runtime, workstreamId)) {
     return
   }
   assertOneOffWorkerStartAllowed(runtime, workstreamId, await resolveTarget())

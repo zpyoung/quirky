@@ -75,7 +75,8 @@ describe('WorkstreamStore', () => {
       anchorRepoId: null,
       authorship: {},
       authorshipTrackedSince: null,
-      pipelineRun: null
+      pipelineRun: null,
+      oneOff: null
     })
     expect(reloaded.toSorted((a, b) => a.id.localeCompare(b.id))).toEqual([
       withSchemaDefaults(first),
