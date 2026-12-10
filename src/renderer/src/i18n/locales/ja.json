@@ -5783,7 +5783,14 @@
           "deleteWorktree": "ワークツリーを削除",
           "sleepWithDescendants": "子孫と一緒に寝る ({{value0}})",
           "sleepWithDescendantsDescription": "このワークスペースとすべてのネストされた子孫のアクティブなパネルを閉じて、メモリと CPU を解放します。",
-          "deleteWithDescendants": "子孫と一緒に削除…"
+          "deleteWithDescendants": "子孫と一緒に削除…",
+          "runPipeline": "パイプラインを実行…",
+          "pipelineRuns": "パイプラインの実行…",
+          "openCurrentRun": "現在の実行を開く",
+          "runPipelineActive": "{{pipeline}} パイプラインがここで実行中です（{{stage}}、{{count}} 中 {{index}}）",
+          "runPipelineActiveNoStage": "{{pipeline}} パイプラインがここで実行中です",
+          "runPipelineInWorkstream": "ワークストリーム {{name}} に含まれています。代わりにそのパイプラインを使用してください。",
+          "runPipelineHostTooOld": "{{host}} でパイプラインを実行するには、そこで Quirky を更新してください"
         },
         "WorktreeList": {
           "hideProject": "プロジェクトを非表示",

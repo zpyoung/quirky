@@ -57,6 +57,8 @@ const CloseWorkstreamDialog = lazy(
 const ChangePipelineDialog = lazy(
   () => import('../components/fork-workstreams/ChangePipelineDialog')
 )
+const RunPipelineDialog = lazy(() => import('../components/fork-workstreams/RunPipelineDialog'))
+const PipelineRunsDialog = lazy(() => import('../components/fork-workstreams/PipelineRunsDialog'))
 const PreservedBranchBatchReviewModal = lazy(
   () => import('../components/sidebar/PreservedBranchBatchReviewModal')
 )
@@ -343,6 +345,16 @@ export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
         {activeModal === 'change-pipeline' ? (
           <ModalBoundary boundaryId="modal.change-pipeline" resetKey>
             <ChangePipelineDialog />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'run-pipeline' ? (
+          <ModalBoundary boundaryId="modal.run-pipeline" resetKey>
+            <RunPipelineDialog />
+          </ModalBoundary>
+        ) : null}
+        {activeModal === 'pipeline-runs' ? (
+          <ModalBoundary boundaryId="modal.pipeline-runs" resetKey>
+            <PipelineRunsDialog />
           </ModalBoundary>
         ) : null}
         {activeModal === 'preserved-branch-review' ? (

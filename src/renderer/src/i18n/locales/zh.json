@@ -5783,7 +5783,14 @@
           "deleteWorktree": "删除工作树",
           "sleepWithDescendants": "与后代同眠 ({{value0}})",
           "sleepWithDescendantsDescription": "关闭此工作区中的活动面板以及每个嵌套的后代面板以释放内存和 CPU。",
-          "deleteWithDescendants": "与后代一起删除..."
+          "deleteWithDescendants": "与后代一起删除...",
+          "runPipeline": "运行流水线…",
+          "pipelineRuns": "流水线运行…",
+          "openCurrentRun": "打开当前运行",
+          "runPipelineActive": "{{pipeline}} 流水线正在此处运行（{{stage}}，第 {{index}} 个，共 {{count}} 个）",
+          "runPipelineActiveNoStage": "{{pipeline}} 流水线正在此处运行",
+          "runPipelineInWorkstream": "位于工作流 {{name}} 中。请改用它的流水线。",
+          "runPipelineHostTooOld": "请更新 {{host}} 上的 Quirky，以便在那里运行流水线"
         },
         "WorktreeList": {
           "hideProject": "隐藏项目",

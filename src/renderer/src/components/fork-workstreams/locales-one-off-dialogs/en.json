@@ -1,1 +1,80 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "one-off-dialogs": {
+        "run": {
+          "title": "Run pipeline on {{name}}",
+          "subtitle": "Stages work in this worktree.",
+          "subtitleFolder": "Folder workspace. Pipelines whose gates need git are unavailable.",
+          "loading": "Checking this worktree…",
+          "preflightFailed": "Couldn’t check this worktree. Close and try again.",
+          "pipelineLabel": "Pipeline",
+          "pipelinePlaceholder": "Select a pipeline",
+          "fromIssue": "{{name}} (from linked issue {{key}})",
+          "lastUsed": "{{name}} (last used)",
+          "unavailableOption": "{{name}} · {{reason}}",
+          "reasonInvalid": "Fix this pipeline in Settings › Pipelines",
+          "reasonNeedsGitBase": "needs git (base-commit check)",
+          "reasonNeedsGitPr": "needs git (draft PR gate)",
+          "goalLabel": "Goal",
+          "goalPlaceholder": "What should this run get done?",
+          "linkedIssue": "Linked issue {{key}}: {{title}}",
+          "goalRequired": "Add a goal to run",
+          "options": "Options",
+          "startStage": "Start at stage",
+          "orchestrator": "Orchestrator",
+          "cleanTree": "Working tree is clean.",
+          "dirtyOne": "1 uncommitted file will be part of this run:",
+          "dirtyOther": "{{count}} uncommitted files will be part of this run:",
+          "dirtyMore": "and {{count}} more",
+          "liveAgentOne": "A {{label}} session is active in this worktree. Stage agents will edit the same files while it works.",
+          "liveAgentMany": "{{count}} agent sessions are active in this worktree. Stage agents will edit the same files while they work.",
+          "activeRun": "{{name}} is already running here.",
+          "inWorkstream": "In workstream {{name}}. Use its pipeline instead.",
+          "openThatRun": "Open that run",
+          "raceLostAgent": "Couldn’t start: an agent started the {{pipeline}} pipeline on this worktree a moment ago.",
+          "raceLost": "Couldn’t start: the {{pipeline}} pipeline is already running on this worktree.",
+          "startFailed": "Couldn’t start the run. Try again.",
+          "cancel": "Cancel",
+          "run": "Run",
+          "starting": "Starting…"
+        },
+        "runs": {
+          "title": "Pipeline runs · {{name}}",
+          "loading": "Loading runs…",
+          "loadFailed": "Couldn’t load pipeline runs.",
+          "retry": "Try again",
+          "detailsFailed": "Couldn’t load this run.",
+          "empty": "No pipeline has run on this worktree yet.",
+          "runPipeline": "Run pipeline…",
+          "close": "Close",
+          "open": "Open",
+          "outcomeActive": "Running",
+          "outcomeFinished": "Finished",
+          "outcomeStopped": "Stopped",
+          "outcomeWorktreeRemoved": "Worktree removed",
+          "prLink": "PR",
+          "stagesReached": "{{reached}} of {{total}} stages",
+          "starterUser": "you",
+          "starterAgent": "started by {{label}}",
+          "starterAgentUnnamed": "started by an agent"
+        },
+        "details": {
+          "back": "Back to runs",
+          "goal": "Goal",
+          "stages": "Stages",
+          "stageWaiting": "Not reached",
+          "stageOpen": "Open",
+          "stageInRound": "In progress",
+          "stageCheckingGate": "Checking gate",
+          "stageWaitingOnYou": "Waiting on you",
+          "stagePassed": "Passed",
+          "stageSkipped": "Skipped",
+          "noHandoff": "No handoff note.",
+          "pr": "Open pull request",
+          "noPr": "No pull request."
+        }
+      }
+    }
+  }
+}

@@ -26,7 +26,10 @@ import {
   Unlink,
   Workflow,
   FolderTree,
-  GitBranchPlus
+  GitBranchPlus,
+  History,
+  Play,
+  ArrowUpRight
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { WorktreeRowOpenInSubMenu } from './WorktreeRowOpenInSubMenu'
@@ -55,10 +58,119 @@ import {
 } from './worktree-context-menu-policy'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/close-all-context-menus'
 import {
+  getExecutionHostLabel,
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host'
+import type { WorkspaceKey } from '../../../../shared/folder-workspace-types'
 import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
+import { useAppStore } from '@/store'
+import {
+  selectActiveOneOffByWorkspace,
+  selectCurrentPipelineStage,
+  selectWorkstreamIdForWorkspace,
+  selectWorkstreamOneOffCapable
+} from '@/fork-workstreams/workstream-selectors'
+
+function WorktreeOneOffRunMenuItems({
+  workspaceKey,
+  hostId,
+  worktreeId,
+  disabled
+}: {
+  workspaceKey: WorkspaceKey
+  hostId: string
+  worktreeId: string
+  disabled: boolean
+}) {
+  const openModal = useAppStore((s) => s.openModal)
+  const openWorkstreamDashboard = useAppStore((s) => s.openWorkstreamDashboard)
+  const capable = useAppStore((s) => selectWorkstreamOneOffCapable(s, hostId))
+  const activeRun = useAppStore((s) => selectActiveOneOffByWorkspace(s, hostId, workspaceKey))
+  const holderName = useAppStore((s) => {
+    const id = selectWorkstreamIdForWorkspace(s, hostId, workspaceKey)
+    return id ? (s.workstreamsById[id]?.name ?? null) : null
+  })
+  const target = { workspaceKey, hostId, worktreeId }
+  const stage = activeRun ? selectCurrentPipelineStage(activeRun) : null
+  const pipelineName = activeRun?.pipelineRun?.definition.name ?? activeRun?.name ?? ''
+
+  let reason: string | null = null
+  if (!capable) {
+    reason = translate(
+      'auto.components.sidebar.WorktreeContextMenu.runPipelineHostTooOld',
+      'Update Quirky on {{host}} to run pipelines there',
+      { host: getExecutionHostLabel(hostId) }
+    )
+  } else if (activeRun) {
+    reason = stage
+      ? translate(
+          'auto.components.sidebar.WorktreeContextMenu.runPipelineActive',
+          '{{pipeline}} pipeline is running here ({{stage}}, {{index}} of {{count}})',
+          {
+            pipeline: pipelineName,
+            stage: stage.stage.name,
+            index: stage.index + 1,
+            count: stage.total
+          }
+        )
+      : translate(
+          'auto.components.sidebar.WorktreeContextMenu.runPipelineActiveNoStage',
+          '{{pipeline}} pipeline is running here',
+          { pipeline: pipelineName }
+        )
+  } else if (holderName !== null) {
+    reason = translate(
+      'auto.components.sidebar.WorktreeContextMenu.runPipelineInWorkstream',
+      'In workstream {{name}}. Use its pipeline instead.',
+      { name: holderName }
+    )
+  }
+
+  const runItem = (
+    <DropdownMenuItem
+      onSelect={() => openModal('run-pipeline', target)}
+      disabled={disabled || reason !== null}
+    >
+      <Play className="size-3.5" />
+      {translate('auto.components.sidebar.WorktreeContextMenu.runPipeline', 'Run pipeline…')}
+    </DropdownMenuItem>
+  )
+
+  return (
+    <>
+      <DropdownMenuSeparator />
+      {reason === null ? (
+        runItem
+      ) : (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div>{runItem}</div>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={8} className="max-w-[240px] text-pretty">
+            {reason}
+          </TooltipContent>
+        </Tooltip>
+      )}
+      {activeRun ? (
+        <DropdownMenuItem
+          onSelect={() => openWorkstreamDashboard(activeRun.id)}
+          disabled={disabled}
+        >
+          <ArrowUpRight className="size-3.5" />
+          {translate(
+            'auto.components.sidebar.WorktreeContextMenu.openCurrentRun',
+            'Open current run'
+          )}
+        </DropdownMenuItem>
+      ) : null}
+      <DropdownMenuItem onSelect={() => openModal('pipeline-runs', target)} disabled={disabled}>
+        <History className="size-3.5" />
+        {translate('auto.components.sidebar.WorktreeContextMenu.pipelineRuns', 'Pipeline runs…')}
+      </DropdownMenuItem>
+    </>
+  )
+}
 
 export default function WorktreeContextMenuView({ model }: { model: WorktreeContextMenuModel }) {
   const {
@@ -124,9 +236,8 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
   const workstreamWorkspaceKey = folderWorkspaceId
     ? folderWorkspaceKey(folderWorkspaceId)
     : worktreeWorkspaceKey(worktree.id)
-  const showWorkstreamMembership =
-    !isMultiContext &&
-    getWorktreeExecutionHostId(worktree, repo ?? undefined) === LOCAL_EXECUTION_HOST_ID
+  const oneOffHostId = getWorktreeExecutionHostId(worktree, repo ?? undefined)
+  const showWorkstreamMembership = !isMultiContext && oneOffHostId === LOCAL_EXECUTION_HOST_ID
   return (
     <div
       ref={scopeRef}
@@ -279,6 +390,12 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
                 {showWorkstreamMembership ? (
                   <WorkstreamMembershipMenuItems disabled={isDeleting} />
                 ) : null}
+                <WorktreeOneOffRunMenuItems
+                  workspaceKey={workstreamWorkspaceKey}
+                  hostId={oneOffHostId}
+                  worktreeId={worktree.id}
+                  disabled={isDeleting}
+                />
                 <DropdownMenuSeparator />
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger disabled={isDeleting}>
