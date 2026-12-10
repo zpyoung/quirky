@@ -18,7 +18,7 @@ import {
 import { BrowserRouteSessionRegistry } from './browser-route-session-registry'
 import { BrowserRouteWebContentsRegistry } from './browser-route-webcontents-registry'
 import { browserSessionRegistry } from './browser-session-registry'
-import { bindBrowserExtensionRoutePartition } from './extensions/browser-extension-sessions'
+import { bindBrowserExtensionRoutePartition } from './extensions/browser-extension-route-admission'
 
 const routeWebContentsRegistryRef: {
   current: BrowserRouteWebContentsRegistry | null
