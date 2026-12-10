@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { toast } from 'sonner'
 import type { BrainstormAnswer } from '../../../../../shared/agent-session-brainstorm/brainstorm-events'
 import type {
   AgentSessionBrainstormChangeResult,
@@ -16,8 +17,15 @@ import type {
 } from '../../../../../shared/rpc-contract/agent-session-brainstorm-params'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { agentSessionThrownFailure } from '../../../../../shared/agent-session-write-failure'
+import { translate } from '@/i18n/i18n'
+import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
-import { useStructuredAgentSessionMutate } from '@/components/native-chat/use-structured-agent-session-mutate'
+import { agentSessionWriteFailureText } from '@/components/native-chat/agent-session-write-notice-text'
+import {
+  callStructuredAgentSessionOwnerMethod,
+  type StructuredAgentSessionOwnerCallOutcome
+} from '@/components/native-chat/structured-agent-session-owner-call'
 import { selectBrainstorm, type BrainstormView } from './brainstorm-projection'
 
 const METHOD = 'agentSession.brainstorm'
@@ -69,16 +77,10 @@ export function useBrainstorm(args: {
     agentLabel,
     onResumedInNewChat
   } = args
-  const stateRef = useRef({ fence })
+  const fenceRef = useRef(fence)
   useEffect(() => {
-    stateRef.current = { fence }
+    fenceRef.current = fence
   }, [fence])
-  const { write, mutate } = useStructuredAgentSessionMutate({
-    sessionId,
-    target,
-    stateRef,
-    agentName: agentLabel
-  })
   const view = useMemo(() => selectBrainstorm(journalItems), [journalItems])
   const onResumedRef = useRef(onResumedInNewChat)
   useEffect(() => {
@@ -87,8 +89,40 @@ export function useBrainstorm(args: {
 
   const actions = useMemo<BrainstormActions>(() => {
     const method = (name: string): string => `${METHOD}.${name}`
-    const done = async <T>(name: string, fields: Record<string, unknown>): Promise<T | null> =>
-      mutate<T>(method(name), method(name), fields)
+    // the fence is read at press time, so a write never targets a runtime the chat replaced
+    const call = <T>(
+      name: string,
+      fields: Record<string, unknown>
+    ): Promise<StructuredAgentSessionOwnerCallOutcome<T>> =>
+      callStructuredAgentSessionOwnerMethod<T>({
+        target,
+        sessionId,
+        fence: fenceRef.current,
+        method: method(name),
+        fields
+      })
+    const done = async <T>(name: string, fields: Record<string, unknown>): Promise<T | null> => {
+      const outcome = await call<T>(name, fields)
+      if (outcome.kind === 'done') {
+        return outcome.value
+      }
+      toast.error(
+        outcome.kind === 'not-started'
+          ? translate(
+              'components.chat.brainstorm.notStarted',
+              'This chat is still starting. Try again once it has opened.'
+            )
+          : agentSessionWriteFailureText(
+              agentSessionThrownFailure(
+                outcome.error,
+                outcome.error instanceof RuntimeRpcCallError ? outcome.error.code : undefined
+              ),
+              'command',
+              { agentName: agentLabel }
+            )
+      )
+      return null
+    }
     const read = async <T>(name: string, params: Record<string, unknown>): Promise<T | null> => {
       try {
         return await callStructuredAgentSession<T>(target, method(name), { sessionId, ...params })
@@ -102,12 +136,7 @@ export function useBrainstorm(args: {
       submit: async (stepId, answer) =>
         (await done<AgentSessionBrainstormSubmitResult>('submit', { stepId, answer })) !== null,
       saveDraft: async (stepId, draft) =>
-        (
-          await write<AgentSessionBrainstormDraftResult>(method('draft'), method('draft'), {
-            stepId,
-            draft
-          })
-        ).kind === 'done',
+        (await call<AgentSessionBrainstormDraftResult>('draft', { stepId, draft })).kind === 'done',
       readDraft: async (stepId) =>
         (await read<AgentSessionBrainstormReadDraftResult>('readDraft', { stepId }))?.draft ?? null,
       comment: async (blockId, text, threadId) =>
@@ -139,7 +168,7 @@ export function useBrainstorm(args: {
       readMock: (version) => read<AgentSessionBrainstormReadMockResult>('readMock', { version }),
       readSpec: () => read<AgentSessionBrainstormReadSpecResult>('readSpec', {})
     }
-  }, [mutate, sessionId, target, write])
+  }, [agentLabel, sessionId, target])
 
   return useMemo(
     () => ({ ...view, sessionId, target, agent: chatAgent, agentLabel, actions }),

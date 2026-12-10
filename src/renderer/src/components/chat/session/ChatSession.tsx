@@ -9,6 +9,7 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
+import { releaseStructuredDraftLaunch } from '@/lib/structured-agent-session-draft-launch'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import {
@@ -55,6 +56,7 @@ import {
   useBrainstormPending
 } from '../brainstorm/brainstorm-pending-launches'
 import { useBrainstorm } from '../brainstorm/use-brainstorm'
+import { useBrainstormLaunchStart } from '../brainstorm/use-brainstorm-launch-start'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
@@ -412,7 +414,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   )
   const brainstormState = brainstorm.state
   const brainstormAwaitsIdea = useBrainstormPending([tabId, sessionId]) && brainstormState === null
-  const startBrainstorm = useCallback(
+  const startBrainstormNow = useCallback(
     async (idea: string): Promise<boolean> => {
       const started = await brainstormBase.actions.start(idea)
       if (started) {
@@ -423,6 +425,18 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     },
     [brainstormBase.actions, sessionId, tabId]
   )
+  const releaseBrainstormDraft = useCallback(
+    () => ownerWorktreeId !== null && releaseStructuredDraftLaunch(ownerWorktreeId, sessionId),
+    [ownerWorktreeId, sessionId]
+  )
+  const startBrainstorm = useBrainstormLaunchStart({
+    fence: controller.fence,
+    draft: provisionalLaunch.draft,
+    starting: provisionalLaunch.starting,
+    failed: provisionalLaunch.lifecycle === 'failed',
+    releaseDraft: releaseBrainstormDraft,
+    start: startBrainstormNow
+  })
   const brainstormKey = brainstormState?.brainstormId ?? (brainstormAwaitsIdea ? 'pending' : null)
   const [panelOpenedFor, setPanelOpenedFor] = useState<string | null>(null)
   if (brainstormKey !== null && panelOpenedFor !== brainstormKey) {
