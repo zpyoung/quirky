@@ -164,14 +164,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   )
 
   useEffect(() => {
-    if (autoFocus) {
-      editor.current?.focus()
-    }
-  }, [autoFocus])
-  useEffect(() => {
     if (!autoFocus) {
       return
     }
+    editor.current?.focus()
     // a window that regains focus lands on the body, never on the docked composer
     const refocus = () => {
       const current = document.activeElement
