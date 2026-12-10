@@ -1,3 +1,6 @@
+import { statSync } from 'node:fs'
+import { isENOENT } from '../ipc/filesystem-path-containment'
+import { SessionSearchStore } from './session-search-store'
 import type SyncDatabase from '../sqlite/sync-database'
 import type {
   AiVaultSearchRequest,
@@ -108,6 +111,28 @@ export class SessionSearchInstance {
 
   async reconcile(): Promise<void> {
     await this.live?.service.reconcile()
+  }
+
+  purgeClaudeTranscripts(sessionIds: string[], paths: string[]): void {
+    if (this.live) {
+      this.live.indexer.purgeClaudeTranscripts(sessionIds, paths)
+      return
+    }
+    try {
+      statSync(this.options.databasePath)
+    } catch (error) {
+      if (isENOENT(error)) {
+        return
+      }
+      throw error
+    }
+    // Disabling search closes the indexer but leaves its database on disk.
+    const store = new SessionSearchStore(this.options.databasePath, this.onError)
+    try {
+      store.purgeClaudeTranscripts(sessionIds, paths)
+    } finally {
+      store.close()
+    }
   }
 
   /** Tests only: resolves once the work loop has no pass in flight. */

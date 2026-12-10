@@ -30,3 +30,11 @@ export class AgentSessionAcquisitionExitUnprovenError extends Error {
     this.name = 'AgentSessionAcquisitionExitUnprovenError'
   }
 }
+
+/** Rebinding failed without proof that the held provider or its output is gone. */
+export class AgentSessionRelayAdoptionError extends Error {
+  constructor(cause: unknown) {
+    super('Chat provider could not be reattached', { cause })
+    this.name = 'AgentSessionRelayAdoptionError'
+  }
+}

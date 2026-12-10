@@ -5,6 +5,7 @@ import type {
   PtySpawnHealthRequest,
   SystemResolverHealthRequest
 } from './daemon-health-requests'
+import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import type {
   ConfirmForegroundProcessRequest,
@@ -232,6 +233,8 @@ export type ShutdownRequest = {
   type: 'shutdown'
   payload: {
     killSessions: boolean
+    /** Only an explicit restart may discard chat agents or retained output. */
+    killChatRelays?: true
   }
 }
 
@@ -298,6 +301,7 @@ export type TakePendingOutputResult = {
 }
 
 export type DaemonRequest =
+  | ProviderRelayRequest
   | CreateOrAttachRequest
   | HistorySeedProtocol.TerminalHistorySeedTransferRequest
   | CancelCreateOrAttachRequest
@@ -352,6 +356,20 @@ export type GetSnapshotResult<Snapshot = TerminalSnapshot> = {
 
 export type ListSessionsResult = {
   sessions: SessionInfo[]
+  /** Running relays and ended relays still holding output. Absent before v52. */
+  liveRelays?: number
+  runningRelays?: number
+}
+
+/** Work that must keep a daemon alive, including relay output not yet collected. */
+export function countLiveDaemonSessions({ sessions, liveRelays = 0 }: ListSessionsResult): number {
+  let count = Number.isSafeInteger(liveRelays) && liveRelays > 0 ? liveRelays : 0
+  for (const session of sessions) {
+    if (session.isAlive) {
+      count++
+    }
+  }
+  return count
 }
 
 export type ShutdownIfIdleResult = {

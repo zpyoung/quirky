@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService } from './quirky-runtime'
 import {
   CODEX_REMOTE_VIEWER_SSH_CONNECTION,
-  PI_CLIPBOARD_OSC52_ENV
-} from '../ipc/pty/host-env/remote-viewer-clipboard-env'
+  REMOTE_VIEWER_CLIPBOARD_ENV
+} from '../../shared/remote-viewer-clipboard-env'
+import { PI_CLIPBOARD_OSC52_ENV } from '../ipc/pty/host-env/remote-viewer-clipboard-env'
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -97,6 +98,9 @@ describe('a terminal create that is handed a launch prompt', () => {
       })
       expect(spawn.mock.calls[0]?.[0]?.launchAgent).toBe('codex')
       expect(spawn.mock.calls[0]?.[0]?.env.SSH_CONNECTION).toBe(marker)
+      expect(spawn.mock.calls[0]?.[0]?.env[REMOTE_VIEWER_CLIPBOARD_ENV]).toBe(
+        marker ? '1' : undefined
+      )
       // #33937: pi copies only reach a remote viewer through its own OSC 52 opt-in.
       expect(spawn.mock.calls[0]?.[0]?.env[PI_CLIPBOARD_OSC52_ENV]).toBe(marker ? '1' : undefined)
     } finally {

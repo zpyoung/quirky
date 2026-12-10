@@ -10,14 +10,14 @@ import { reopenBrowserPageOnServer } from './browser-reopen-on-server'
 const REOPEN_PENDING_FEEDBACK_DELAY_MS = 200
 
 export function reopenOnServerLabel(): string {
-  return translate('browser.reopenOnServer.action', 'Reopen on server')
+  return translate('browser.reopenOnServer.action', 'Open on server')
 }
 
 /** Honest about what a new page cannot carry over: it is not a migration. */
 export function reopenOnServerCaveat(): string {
   return translate(
     'browser.reopenOnServer.caveat',
-    'This opens a new page on the remote host at this page’s last address. Signed-in and other transient page state may differ, and a page that came from a form submission opens blank.'
+    'Opens on the server at this page’s last address. Sign-in state may differ.'
   )
 }
 
@@ -25,12 +25,17 @@ export function ReopenBrowserPageOnServerButton({
   environmentId,
   worktreeId,
   lastCommittedUrl,
-  className
+  className,
+  variant = 'secondary',
+  caveatTooltip = true
 }: {
   environmentId: string
   worktreeId: string
   lastCommittedUrl: string | null | undefined
   className?: string
+  variant?: 'default' | 'secondary'
+  /** Off where the caveat already sits behind its own disclosure. */
+  caveatTooltip?: boolean
 }): React.JSX.Element {
   const [pending, setPending] = useState(false)
   const [showPending, setShowPending] = useState(false)
@@ -76,11 +81,11 @@ export function ReopenBrowserPageOnServerButton({
   return (
     <Button
       size="sm"
-      variant="secondary"
+      variant={variant}
       className={className}
       disabled={pending}
       aria-busy={pending}
-      title={reopenOnServerCaveat()}
+      title={caveatTooltip ? reopenOnServerCaveat() : undefined}
       onClick={reopen}
     >
       {/* Both labels share one grid cell, so the swap cannot resize the button mid-action. */}
@@ -98,8 +103,8 @@ export function ReopenBrowserPageOnServerButton({
           )}
           aria-hidden={!showPending}
         >
-          <Loader2 className="size-3.5 animate-spin" />
-          {translate('browser.reopenOnServer.pending', 'Reopening…')}
+          <Loader2 className={cn('size-3.5', showPending && 'animate-spin')} />
+          {translate('browser.reopenOnServer.pending', 'Opening…')}
         </span>
       </span>
     </Button>

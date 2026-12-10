@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Globe, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { displayableFaviconUrl } from './browser-pane/describe-page/browser-favicon-url'
+import { displayableFaviconUrl } from '../../../shared/browser-favicon-url'
 
 export function BrowserFavicon({
   faviconUrl,
@@ -51,10 +51,7 @@ export function BrowserFavicon({
         decoding="async"
         loading="lazy"
         fetchPriority="low"
-        className={cn(
-          'shrink-0 rounded-sm object-contain drop-shadow-[0_0_1px_var(--foreground)]',
-          className
-        )}
+        className={cn('shrink-0 rounded-sm object-contain', className)}
         onError={() => setFailedUrl(displayUrl)}
       />
     )

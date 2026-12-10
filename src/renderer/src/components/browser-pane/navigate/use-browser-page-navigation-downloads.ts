@@ -40,7 +40,6 @@ export function useBrowserPageNavigationDownloads({
   webviewRef,
   activeLoadFailureRef,
   lastKnownWebviewUrlRef,
-  trackNextLoadingEventRef,
   recoveryNavigationValidationRef,
   onSetUrlRef,
   onUpdatePageStateRef,
@@ -56,13 +55,12 @@ export function useBrowserPageNavigationDownloads({
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
   activeLoadFailureRef: MutableRefObject<BrowserLoadError | null>
   lastKnownWebviewUrlRef: MutableRefObject<string | null>
-  trackNextLoadingEventRef: MutableRefObject<boolean>
   recoveryNavigationValidationRef: MutableRefObject<BrowserPageRecoveryNavigationValidation | null>
   onSetUrlRef: MutableRefObject<BrowserPageUrlSetter>
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
   keepAddressBarFocusRef: MutableRefObject<boolean>
   focusWebviewNow: () => boolean
-  setResourceNotice: Dispatch<SetStateAction<string | null>>
+  setResourceNotice: (notice: string | null) => void
   addressBarValueRef: MutableRefObject<string>
   addressBarInputRef: MutableRefObject<HTMLInputElement | null>
   browserTabUrl: string
@@ -106,7 +104,6 @@ export function useBrowserPageNavigationDownloads({
         worktreeId,
         activeLoadFailureRef,
         lastKnownWebviewUrlRef,
-        trackNextLoadingEventRef,
         recoveryNavigationValidationRef,
         webviewRef,
         onSetUrlRef,
@@ -125,7 +122,6 @@ export function useBrowserPageNavigationDownloads({
       onUpdatePageStateRef,
       recoveryNavigationValidationRef,
       setResourceNotice,
-      trackNextLoadingEventRef,
       webviewRef,
       worktreeId
     ]

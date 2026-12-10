@@ -28,7 +28,7 @@ describe('RemoteRuntimeRequestResponseRouter authentication frames', () => {
   it('reports malformed authentication frames as invalid host identity responses', () => {
     const { finishError, router } = createAwaitingAuthRouter()
 
-    router.handleTextFrame(encrypt('not-json', SHARED_KEY))
+    router.handleFrame(encrypt('not-json', SHARED_KEY))
 
     expect(finishError).toHaveBeenCalledOnce()
     expect(finishError.mock.calls[0][0]).toMatchObject({
@@ -45,7 +45,7 @@ describe('RemoteRuntimeRequestResponseRouter authentication frames', () => {
       error: { code: 'unauthorized' }
     })
 
-    router.handleTextFrame(encrypt(rejection, SHARED_KEY))
+    router.handleFrame(encrypt(rejection, SHARED_KEY))
 
     expect(finishError).toHaveBeenCalledOnce()
     expect(finishError.mock.calls[0][0]).toMatchObject({

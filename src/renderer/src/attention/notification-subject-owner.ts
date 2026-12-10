@@ -1,4 +1,8 @@
-import { parseExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
+import {
+  isRemoteExecutionHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host'
 import type { NotificationWorkspaceOwner } from '../../../shared/notification-source'
 import { parsePaneKey } from '../../../shared/stable-pane-id'
 import { parseWorkspaceKey } from '../../../shared/workspace-scope'
@@ -87,6 +91,17 @@ export type TerminalNotificationBinding = {
   workspaceOwner?: NotificationWorkspaceOwner
 }
 
+// Never names this computer: a local machine mute must not silence work proven to run elsewhere.
+function remoteWorkspaceNotificationOwner(
+  state: SubjectOwnerState,
+  workspaceId: string
+): NotificationWorkspaceOwner | null {
+  const owner = resolveNotificationTabOwner(state, { worktreeId: workspaceId })
+  return owner?.runtimeEnvironmentId || isRemoteExecutionHostId(owner?.executionHostId)
+    ? owner
+    : null
+}
+
 export function resolveTerminalNotificationOwner(
   state: SubjectOwnerState,
   workspaceId: string,
@@ -112,11 +127,12 @@ export function resolveTerminalNotificationOwner(
       workspaceId,
       ptyId
     )
-    if (binding.kind !== 'owned') {
-      return null
-    }
+    // a null owner bypasses machine mute, so a prefixed id names its machine even when unbound
     const transportHost = getPtyExecutionHost(ptyId)
     if (transportHost === 'foreign') {
+      return remoteWorkspaceNotificationOwner(state, workspaceId)
+    }
+    if (!transportHost && binding.kind !== 'owned') {
       return null
     }
     // A currently bound, unprefixed PTY belongs to this client's IPC transport.
@@ -137,5 +153,6 @@ export function resolveTerminalNotificationOwner(
       candidate.contentType === 'terminal' &&
       (candidate.entityId === pane?.tabId || candidate.id === pane?.tabId)
   )
-  return tab ? resolveNotificationTabOwner(state, tab) : null
+  const tabOwner = tab ? resolveNotificationTabOwner(state, tab) : null
+  return tabOwner ?? remoteWorkspaceNotificationOwner(state, workspaceId)
 }

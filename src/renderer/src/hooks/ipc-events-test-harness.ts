@@ -79,6 +79,8 @@ export type IpcEventsHarnessOptions = {
   clientHostedBrowserRowsSnapshot?: ClientHostedBrowserRowsEvent[]
   /** Rejects the hydration round trip instead of resolving it. */
   clientHostedBrowserRowsSnapshotError?: Error
+  /** Extra `window.api.browser` members, e.g. a listener capture for a channel under test. */
+  browserApi?: Record<string, unknown>
 }
 
 /**
@@ -155,6 +157,10 @@ export async function loadIpcEventsHarness(
     api: new Proxy<Record<string, unknown>>(
       {
         runtimeEnvironments: createApiNamespaceStub({
+          portForwards: createApiNamespaceStub({
+            list: () => Promise.resolve([]),
+            takeRestoredMoves: () => Promise.resolve([])
+          }),
           getStatusSnapshots: () => Promise.resolve([]),
           subscribe: async () => ({ unsubscribe: () => {} })
         }),
@@ -228,13 +234,15 @@ export async function loadIpcEventsHarness(
           onCredentialRequest: () => () => {},
           onCredentialResolved: () => () => {},
           onPortForwardsChanged: () => () => {},
-          onDetectedPortsChanged: () => () => {}
+          onDetectedPortsChanged: () => () => {},
+          onTargetRemoved: () => () => {}
         },
         updater: {
           getStatus: () => Promise.resolve({ state: 'idle' }),
           onStatus: () => () => {}
         },
         browser: createApiNamespaceStub({
+          ...options.browserApi,
           onNavigationUpdate: (
             listener: (event: { browserPageId: string; url: string; title: string }) => void
           ) => {
@@ -249,7 +257,8 @@ export async function loadIpcEventsHarness(
           }
         }),
         mobile: createApiNamespaceStub({
-          consumePendingUnpairedDeviceAuthFailure: () => Promise.resolve(false)
+          consumePendingUnpairedDeviceAuthFailure: () => Promise.resolve(false),
+          consumePendingPairingNotifications: () => Promise.resolve([])
         })
       },
       { get: (target, prop: string) => target[prop] ?? createApiNamespaceStub() }

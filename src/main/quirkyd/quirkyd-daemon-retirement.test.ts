@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../daemon/daemon-provider-state', () => ({
   requestIdleDaemonRetirement: vi.fn(),
-  listLiveDaemonSessions: vi.fn(),
+  countLiveDaemonSessionsAndRelays: vi.fn(),
   releaseDaemonRetirementFence: vi.fn()
 }))
 
+import { countLiveDaemonSessionsAndRelays } from '../daemon/daemon-provider-state'
 import type { DaemonIdleRetirementResult } from '../daemon/daemon-pty-runtime-state'
 import { retireQuirkydDaemonIfIdle } from './quirkyd-daemon-retirement'
 
@@ -37,12 +38,13 @@ describe('best-effort daemon retirement', () => {
     expect(busy.releaseFence).toHaveBeenCalledOnce()
   })
 
-  it('counts sessions itself when the daemon did not say how many', async () => {
-    const busy = ports(async () => ({ state: 'busy', liveSessions: null }), 1)
-    expect(await retireQuirkydDaemonIfIdle(busy)).toMatchObject({
-      retirement: 'live',
-      liveSessions: 1
+  it('keeps a relay-owning daemon alive when the retirement reply has no count', async () => {
+    vi.mocked(countLiveDaemonSessionsAndRelays).mockResolvedValueOnce(1)
+    const outcome = await retireQuirkydDaemonIfIdle({
+      request: async () => ({ state: 'busy', liveSessions: null }),
+      timeoutMs: 20
     })
+    expect(outcome).toMatchObject({ retirement: 'live', liveSessions: 1 })
   })
 
   it.each([

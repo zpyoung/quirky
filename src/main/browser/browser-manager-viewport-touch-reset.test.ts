@@ -27,8 +27,13 @@ vi.mock('electron', () => ({
 vi.mock('./popup-origin-bar-window', () => ({
   openPopupWithOriginBar: mocks.openPopupWithOriginBarMock
 }))
-vi.mock('./browser-process-user-agent', () => ({
-  getBrowserProcessUserAgentIdentity: () => ({ mode: 'clean', userAgent: GUEST_CLEAN_UA })
+vi.mock('./browser-process-user-agent', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getBrowserProcessUserAgentIdentity: () => ({
+    mode: 'clean',
+    userAgent: GUEST_CLEAN_UA,
+    electronUserAgent: GUEST_ELECTRON_UA
+  })
 }))
 
 import { browserManager } from './browser-manager'
@@ -41,6 +46,7 @@ import {
   createViewportGuestFactory,
   flushViewportOps,
   GUEST_CLEAN_UA,
+  GUEST_ELECTRON_UA,
   type ViewportGuestHandle
 } from './browser-manager-viewport-test-fixtures'
 
@@ -67,14 +73,6 @@ function userAgentWrites(
   )
 }
 
-function startNavigation(url: string): void {
-  const didStartNavigation = mocks.guestOnMock.mock.calls.findLast(
-    ([event]) => event === 'did-start-navigation'
-  )?.[1]
-  expect(didStartNavigation).toBeTypeOf('function')
-  didStartNavigation(null, url, false, true)
-}
-
 // Regression for #22749: leaving a mobile preset must actually turn touch emulation off, or the
 // guest keeps (hover: none) / coarse pointer and loses every hover style.
 describe('browserManager viewport touch reset', () => {
@@ -87,7 +85,7 @@ describe('browserManager viewport touch reset', () => {
     ['a desktop preset', LAPTOP],
     ['no preset', null]
   ])('disables touch emulation when switching from mobile to %s', async (_label, next) => {
-    const { debuggerSendCommand } = registerGuest(52001, 'tab-touch-reset')
+    const { debuggerSendCommand, startNavigation } = registerGuest(52001, 'tab-touch-reset')
     await expect(browserManager.setViewportOverride('tab-touch-reset', MOBILE)).resolves.toBe(true)
     debuggerSendCommand.mockClear()
 

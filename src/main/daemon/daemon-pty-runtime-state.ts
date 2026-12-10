@@ -1,5 +1,6 @@
 import { DaemonClient } from './client'
 import { DaemonPtyInputClosedIncarnations } from './daemon-pty-input-closed-incarnations'
+import { StaleBundleRecheck } from './stale-bundle-recheck'
 import type {
   DaemonAuditContext,
   DaemonAuditObservation,
@@ -103,6 +104,7 @@ export abstract class DaemonPtyRuntimeState {
   protected idleRetirementPromise: Promise<DaemonIdleRetirementResult> | null = null
   protected respawnPromise: Promise<void> | null = null
   protected staleBundleReplacementPromise: Promise<void> | null = null
+  protected readonly staleBundleRecheck = new StaleBundleRecheck()
   protected writeRecoveryPromise: Promise<void> | null = null
   protected writeRecoveryAttempted = false
   protected dataListeners: ((payload: DaemonPtyRouterDataEvent) => void)[] = []

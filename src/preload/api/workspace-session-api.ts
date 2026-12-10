@@ -5,6 +5,7 @@ import type {
 } from '../../shared/workspace-session-state-types'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { TerminalSurfaceCloseTarget } from '../../shared/terminal-surface-close-target'
+import type { TerminalScrollbackReadResult } from '../../shared/terminal-tab-types'
 
 export type WorkspaceSessionApi = {
   session: {
@@ -21,7 +22,7 @@ export type WorkspaceSessionApi = {
       reason?: 'user' | 'cleanup'
     }) => Promise<void>
     flush: () => Promise<void>
-    readTerminalScrollback: (args: { ref: string }) => string | null
+    readTerminalScrollback: (args: { ref: string }) => Promise<TerminalScrollbackReadResult>
   }
   cache: {
     getGitHub: () => Promise<{

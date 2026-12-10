@@ -5,6 +5,7 @@ import type { PtyIncarnationId } from '../../shared/pty-incarnation'
 import { DaemonPtySessionInventory } from './daemon-pty-session-inventory'
 import {
   CLEAN_DISCONNECT_PROTOCOL_VERSION,
+  countLiveDaemonSessions,
   type ListSessionsResult,
   type ShutdownIfIdleResult
 } from './types'
@@ -50,6 +51,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   }
 
   dispose(): void {
+    this.staleBundleRecheck.cancel()
     this.respawnAdoptionClosed = true
     this.sessionsAwaitingDaemonRecovery.clear()
     this.writeRecoveryAttempted = false
@@ -135,7 +137,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       let liveSessions: number | null = null
       try {
         const inventory = await this.client.request<ListSessionsResult>('listSessions', undefined)
-        liveSessions = inventory.sessions.filter((session) => session.isAlive).length
+        liveSessions = countLiveDaemonSessions(inventory)
       } catch {
         liveSessions = null
       }
@@ -184,6 +186,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   // but still write a final checkpoint so a daemon crash while Quirky is closed has recovery data.
   async disconnectOnly(): Promise<void> {
     if (!this.disconnectOnlyPromise) {
+      this.staleBundleRecheck.cancel()
       this.respawnAdoptionClosed = true
       this.sessionsAwaitingDaemonRecovery.clear()
       this.writeRecoveryAttempted = false

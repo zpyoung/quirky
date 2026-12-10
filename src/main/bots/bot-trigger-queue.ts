@@ -1,35 +1,43 @@
-import { BOT_CHAT_KIND_VALUES, type BotAsker, type BotChatKind } from '../../shared/bots/bot-types'
+import { z } from 'zod'
+import { botChannelThreadSchema } from '../../shared/bots/bot-schema'
+import { BOT_ASKER_VALUES, BOT_CHAT_KIND_VALUES } from '../../shared/bots/bot-types'
+import type { BotChannelThread, BotExternalChannel } from '../../shared/bots/bot-types'
 import type { BotSideStore } from './bot-side-store'
 
 export const QUEUE_KEY_PREFIX = 'queue:'
 /** Triggers a paused bot may hold; past that, new work closes with a note instead of piling up. */
 export const BOT_QUEUE_MAX = 50
 
-/** What starts work in a bot: your Home chat message, the avatar's message, or a timer. */
-export type BotTrigger = {
+const triggerSchema = z
+  .object({
+    botId: z.string(),
+    kind: z.enum(BOT_CHAT_KIND_VALUES),
+    text: z.string(),
+    title: z.string(),
+    askedBy: z.enum(BOT_ASKER_VALUES),
+    itemId: z.string().optional(),
+    chatId: z.string().optional(),
+    rewake: z.boolean().optional(),
+    channel: botChannelThreadSchema.optional()
+  })
+  .refine(({ kind, channel }) => {
+    return kind === 'slack' || kind === 'gmail' ? channel?.kind === kind : channel === undefined
+  })
+
+export type BotTrigger = z.infer<typeof triggerSchema>
+
+/** A provider-authenticated message, after its sender passed this bot's access policy. */
+export type BotChannelDelivery = {
   botId: string
-  kind: BotChatKind
-  /** The words the chat reads first, after the seed for a new chat. */
+  kind: BotExternalChannel
+  bindingId: string
+  threadId: string
+  eventId: string
+  sender: string
   text: string
   title: string
-  askedBy: BotAsker
-  /** The item a timer or answer is for; its caps are checked before the chat wakes. */
-  itemId?: string
-  /** Send into this chat instead of starting a new one (answers, the Home chat). */
-  chatId?: string
-  /** A timer wake, which counts against the item's re-wake cap. */
-  rewake?: boolean
-}
-
-function isTrigger(value: unknown): value is BotTrigger {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof Reflect.get(value, 'botId') === 'string' &&
-    typeof Reflect.get(value, 'text') === 'string' &&
-    BOT_CHAT_KIND_VALUES.some((kind) => kind === Reflect.get(value, 'kind')) &&
-    typeof Reflect.get(value, 'title') === 'string'
-  )
+  owner: boolean
+  gmailReplyTo?: BotChannelThread['gmailReplyTo']
 }
 
 /** Each bot's triggers that wait while it is paused, or after a wake failed, kept in `bots.db`. */
@@ -38,7 +46,12 @@ export class BotTriggerQueue {
 
   list(botId: string): BotTrigger[] {
     const queued = this.store.getSetting(`${QUEUE_KEY_PREFIX}${botId}`)
-    return Array.isArray(queued) ? queued.filter(isTrigger) : []
+    return Array.isArray(queued)
+      ? queued.flatMap((row: unknown) => {
+          const result = triggerSchema.safeParse(row)
+          return result.success ? [result.data] : []
+        })
+      : []
   }
 
   /** Adds a trigger at the back; false when the bot's queue is full. */
@@ -70,6 +83,18 @@ export class BotTriggerQueue {
 
   count(botId: string): number {
     return this.list(botId).length
+  }
+
+  dropBinding(botId: string, bindingId: string, chatIds: ReadonlySet<string>): void {
+    const queued = this.list(botId)
+    const kept = queued.filter(
+      (trigger) =>
+        trigger.channel?.bindingId !== bindingId &&
+        (trigger.chatId === undefined || !chatIds.has(trigger.chatId))
+    )
+    if (kept.length !== queued.length) {
+      this.store.setSetting(`${QUEUE_KEY_PREFIX}${botId}`, kept)
+    }
   }
 
   clear(botId: string): void {
