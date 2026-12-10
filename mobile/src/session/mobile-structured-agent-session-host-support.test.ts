@@ -14,6 +14,7 @@ import {
 } from '../../../src/shared/protocol-version'
 import {
   AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-runtime-capabilities'
 import {
@@ -43,6 +44,7 @@ describe('structuredAgentSessionHostSupport', () => {
       itemDetail: false,
       phoneAttachments: false,
       switchHarness: false,
+      rewindUndo: false,
       sendSkills: false,
       sharedSkills: false,
       consult: false
@@ -90,6 +92,12 @@ describe('structuredAgentSessionHostSupport', () => {
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY])
     ).toEqual({ ...none, interactionMode: true })
+    expect(
+      structuredAgentSessionHostSupport([
+        AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
+        AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY
+      ])
+    ).toEqual({ ...none, interactionMode: true, rewindUndo: true })
     expect(
       structuredAgentSessionHostSupport([AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY])
     ).toEqual({ ...none, phoneAttachments: true })

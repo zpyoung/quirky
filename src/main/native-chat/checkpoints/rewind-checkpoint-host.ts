@@ -1,6 +1,7 @@
 import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session-rewind'
+import { expireJournalRewindUndo } from '../agent-session-journal/journal-rewind-undo'
 import { isRewindUndoItemId } from './rewind-checkpoint-schema'
 import type {
   StructuredAgentSessionHostDeps,
@@ -9,7 +10,11 @@ import type {
 import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/structured-agent-session-host-current-work'
 import { providerItemIdOf } from '../agent-session-wire/structured-rewind-cut'
 import { rewindCheckpointStorage } from './rewind-checkpoint-storage'
-import { RewindCheckpointService, type RewindFileRestoreOutcome } from './rewind-checkpoint-service'
+import {
+  RewindCheckpointService,
+  type RewindFileRestoreOutcome,
+  type RewindFileUndoOptions
+} from './rewind-checkpoint-service'
 import {
   ACTIVE_RESTORE_SCOPE_TIMEOUT_MS,
   createRestoreFenceDeadline,
@@ -41,11 +46,13 @@ export type StructuredAgentSessionRewindCheckpoints = {
     itemId: string,
     operationId: string
   ) => Promise<RewindFileRestoreOutcome>
-  undoRewindFiles: (sessionId: string) => Promise<RewindFileRestoreOutcome>
+  undoRewindFiles: (
+    sessionId: string,
+    options?: RewindFileUndoOptions
+  ) => Promise<RewindFileRestoreOutcome>
   pruneAfterRewind: (sessionId: string, removedItemIds: readonly string[]) => Promise<void>
-  /** Drops the checkpoints of the messages a rewind removed: its target and every later one. The
-   *  undo snapshot stays. */
-  pruneRewound: (sessionId: string, targetItemId: string) => Promise<void>
+  rewoundCheckpointIds: (sessionId: string, targetItemId: string) => Promise<string[]>
+  drainDeletingCheckpoints: () => Promise<void>
   deleteSessionCheckpoints: (sessionId: string) => Promise<void>
 }
 
@@ -235,6 +242,9 @@ export function createStructuredAgentSessionRewindCheckpoints(
       }
       return
     }
+    if (!deps.journalDatabase.readOnly && !deps.journalDatabase.isClosed) {
+      expireJournalRewindUndo(deps.journalDatabase, sessionId)
+    }
     await getService().captureTurnBaseline({
       sessionId,
       itemId: agentJournalSubmissionKey(clientMessageId),
@@ -268,29 +278,30 @@ export function createStructuredAgentSessionRewindCheckpoints(
         isWorkspaceBusy
       })
     },
-    undoRewindFiles: (sessionId) => {
+    undoRewindFiles: (sessionId, options) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
-      return getService().undoRewindFiles({
-        sessionId,
-        ...(workspaceId !== undefined ? { workspaceId } : {}),
-        isWorkspaceBusy
-      })
+      return getService().undoRewindFiles(
+        {
+          sessionId,
+          ...(workspaceId !== undefined ? { workspaceId } : {}),
+          isWorkspaceBusy
+        },
+        options
+      )
     },
     pruneAfterRewind: (sessionId, removedItemIds) =>
       getService().pruneAfterRewind(sessionId, removedItemIds),
-    pruneRewound: async (sessionId, targetItemId) => {
+    rewoundCheckpointIds: async (sessionId, targetItemId) => {
       const storage = getService().storage
       const target = await storage.read({ kind: 'lookup', sessionId, itemId: targetItemId })
       if (!target) {
-        return
+        return []
       }
-      const rewound = (await storage.read({ kind: 'list-session', sessionId }))
+      return (await storage.read({ kind: 'list-session', sessionId }))
         .filter((row) => row.capturedAt >= target.capturedAt && !isRewindUndoItemId(row.itemId))
         .map((row) => row.itemId)
-      if (rewound.length > 0) {
-        await getService().pruneAfterRewind(sessionId, rewound)
-      }
     },
+    drainDeletingCheckpoints: () => getService().drainDeletingCheckpoints(),
     deleteSessionCheckpoints: (sessionId) => getService().deleteSessionCheckpoints(sessionId)
   }
 }
