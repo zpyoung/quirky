@@ -1,1 +1,11 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "oneOffRow": {
+        "chip": "{{stage}} {{index}}/{{total}}",
+        "starting": "Démarrage",
+        "tooltip": "{{pipeline}} · {{stage}} · démarrée {{time}}"
+      }
+    }
+  }
+}

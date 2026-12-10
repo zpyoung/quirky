@@ -1,1 +1,18 @@
-{}
+{
+  "components": {
+    "fork-workstreams": {
+      "oneOffArchive": {
+        "outcomeFinished": "完了",
+        "outcomeStopped": "停止",
+        "outcomeWorktreeRemoved": "ワークツリー削除",
+        "outcomeUnknown": "終了",
+        "rowDetail": "単発実行 · {{outcome}}",
+        "filterLabel": "アーカイブされた実行を絞り込む",
+        "filterAll": "すべて",
+        "filterWorkstreams": "ワークストリーム",
+        "filterOneOff": "単発実行",
+        "noFilterMatches": "このフィルターに該当するアーカイブはありません。"
+      }
+    }
+  }
+}
