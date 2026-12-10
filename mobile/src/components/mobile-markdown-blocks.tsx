@@ -1,6 +1,5 @@
 import type { Code, List, RootContent, Table } from 'mdast'
 import { Fragment, useState, type ReactNode } from 'react'
-import { Square, SquareCheck } from 'lucide-react-native'
 import { colors, spacing } from '../theme/mobile-theme'
 import { MobileMarkdownMath } from './MobileMarkdownMath'
 import {
@@ -92,11 +91,12 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
               accessibilityState={{ checked: item.checked, disabled: true }}
               accessibilityLabel={item.checked ? 'Completed task' : 'Incomplete task'}
             >
-              {item.checked ? (
-                <SquareCheck size={15} color={colors.accent} />
-              ) : (
-                <Square size={15} color={colors.textMuted} />
-              )}
+              <NativeText
+                aria-hidden
+                style={{ color: item.checked ? colors.accent : colors.textMuted }}
+              >
+                {item.checked ? '☑' : '☐'}
+              </NativeText>
             </View>
           )}
           <View style={styles.listItemBody}>

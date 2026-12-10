@@ -35,7 +35,7 @@ function splitOnUnescapedPipes(value: string): string[] {
 }
 
 /** A table row's cells, with the optional leading and trailing pipes taken off. */
-export function splitTableRow(line: string): string[] {
+export function splitTableRow(line: string, preserveBackslashes = false): string[] {
   const trimmed = line.trim()
   const body = trimmed.startsWith('|') ? trimmed.slice(1) : trimmed
   const cells = splitOnUnescapedPipes(body)
@@ -43,11 +43,13 @@ export function splitTableRow(line: string): string[] {
     cells.pop()
   }
   return cells.map((cell) =>
-    cell
-      .trim()
-      .replace(/\\+\|?/g, (run) =>
-        run.endsWith('|') ? `${run.slice(0, run.length / 2 - 1)}|` : run
-      )
+    cell.trim().replace(/\\+\|?/g, (run) => {
+      if (run.endsWith('|')) {
+        return `${run.slice(0, run.length / 2 - 1)}|`
+      }
+      // The editor needs the source spelling; read-only previews show the decoded cell.
+      return preserveBackslashes ? run : run.replaceAll('\\\\', '\\')
+    })
   )
 }
 

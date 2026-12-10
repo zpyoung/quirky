@@ -120,8 +120,9 @@ function attrValue(tag: string, name: string): string {
 }
 
 const tagAttributesSource = `(?:[^<>"']|"[^"]*"|'[^']*')*`
-const imageTagPattern = new RegExp(`<img\\b${tagAttributesSource}>`, 'gi')
-const standaloneImageTag = new RegExp(`^<img\\b${tagAttributesSource}>$`, 'i')
+const imageTagSource = `<img(?=[\\s/>])${tagAttributesSource}>`
+const imageTagPattern = new RegExp(imageTagSource, 'gi')
+const standaloneImageTag = new RegExp(`^${imageTagSource}$`, 'i')
 
 export function readMobileMarkdownHtmlImage(markup: string): Image | null {
   if (!standaloneImageTag.test(markup)) {

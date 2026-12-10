@@ -111,7 +111,7 @@ export function markdownToHtml(
       index + 1 < lines.length &&
       isTableSeparator(lines[index + 1] ?? '')
     ) {
-      const headers = splitTableRow(line)
+      const headers = splitTableRow(line, true)
       index += 2
       const rows: string[][] = []
       while (
@@ -119,7 +119,7 @@ export function markdownToHtml(
         (lines[index] ?? '').includes('|') &&
         (lines[index] ?? '').trim()
       ) {
-        rows.push(splitTableRow(lines[index] ?? ''))
+        rows.push(splitTableRow(lines[index] ?? '', true))
         index += 1
       }
       const head = headers.map((cell) => `<th>${renderInline(cell, true)}</th>`).join('')

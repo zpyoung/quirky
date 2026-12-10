@@ -16,6 +16,7 @@ export interface MobileInlineTag extends Parent {
 
 export interface MobileMarkdownDetails extends Parent {
   type: 'details'
+  open: boolean
   summary: PhrasingContent[]
   children: RootContent[]
   closesWithContainer?: boolean
