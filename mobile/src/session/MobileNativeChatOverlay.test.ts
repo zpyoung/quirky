@@ -20,6 +20,7 @@ vi.mock('./MobileNativeChatView', () => ({
   MobileNativeChatView: (props: { composerTray?: { content?: ReactNode } }) =>
     createElement('ChatView', props, props.composerTray?.content)
 }))
+vi.mock('./MobileNativeChatSuggestion', () => ({ MobileNativeChatSuggestion: 'PromptSuggestion' }))
 vi.mock('../platform/use-reduced-motion', () => ({ useReducedMotionEnabled: () => null }))
 vi.mock('./MobileNativeChatQueuedMessages', () => ({ MobileNativeChatQueuedMessages: 'Queued' }))
 vi.mock('lucide-react-native', () => ({ Undo2: 'UndoIcon' }))
@@ -55,6 +56,8 @@ type Tick = {
   fork?: MobileChatFork
   outbox?: MobileNativeChatController['nativeChatOutbox']
   undo?: { client: Pick<RpcClient, 'sendRequest'>; sessionId: string; epoch: string }
+  suggestion?: MobileNativeChatController['nativeChatPromptSuggestion']
+  draft?: string
   send?: (text: string) => Promise<boolean>
 }
 
@@ -77,9 +80,10 @@ function overlayElement(tick: Tick): ReturnType<typeof createElement> {
     nativeChatOffline: tick.outbox?.offline ?? false,
     nativeChatOutbox: tick.outbox,
     nativeChatRewindUndoSource: tick.undo,
+    nativeChatPromptSuggestion: tick.suggestion,
     chatPending: [],
     chatImagePreviewsByMessageId: {},
-    chatComposerText: '',
+    chatComposerText: tick.draft ?? '',
     getChatComposerEditGeneration: () => 0,
     setChatComposerText: vi.fn(),
     nativeChatQueued: {
@@ -136,6 +140,15 @@ describe('MobileNativeChatOverlay streaming gate', () => {
       renderer?.update(overlayElement(tick))
     })
   }
+
+  it('offers a next message above the composer only while the draft is empty', async () => {
+    const suggestion = { turnItemId: 'turn-a', text: 'Add a focused test' }
+    await render({ suggestion })
+    expect(renderer!.root.findAll((node) => node.type === 'PromptSuggestion')).toHaveLength(1)
+
+    await update({ suggestion, draft: 'Already writing' })
+    expect(renderer!.root.findAll((node) => node.type === 'PromptSuggestion')).toHaveLength(0)
+  })
 
   /** The bubble text handed to the chat list, or `'hidden'` when chat is off. */
   function streaming(): string | null | 'hidden' {

@@ -96,7 +96,9 @@ it('takes one bounded provider suggestion off the journal for the completed root
   const { sink, items } = sinkState()
   const suggestions: AgentSessionPromptSuggestion[] = []
   sink.setPromptSuggestion = (suggestion) => {
-    if (suggestion) suggestions.push(suggestion)
+    if (suggestion) {
+      suggestions.push(suggestion)
+    }
   }
   const translator = createClaudeJournalTranslator({ sink })
   const suggestion = (text: string) =>
@@ -114,7 +116,10 @@ it('takes one bounded provider suggestion off the journal for the completed root
   suggestion('too early')
   translator.handle(result())
   const completedRows = items.length
-  const endedTurn = items.filter((row) => readAgentJournalTurn(row.body)).at(-1)!
+  const endedTurn = items.findLast((row) => readAgentJournalTurn(row.body))
+  if (!endedTurn) {
+    throw new Error('The provider result did not complete a turn')
+  }
   suggestion(' Add a unit test ')
   suggestion('duplicate')
   expect(items).toHaveLength(completedRows)

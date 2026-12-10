@@ -1,12 +1,17 @@
+import { randomUUID } from 'node:crypto'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatView } from './helpers/native-chat-view'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pairMobileClient, type PairedMobileClient } from './helpers/paired-mobile-client'
-import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
+import { SUPPORTED, test } from './helpers/structured-claude-stub'
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../mobile/src/transport/mobile-runtime-client-capabilities'
 import { AGENT_SESSION_PROMPT_SUGGESTION_CLIENT_CAPABILITY } from '../../src/shared/agent-session-prompt-suggestion'
+import {
+  createStructuredAgentSessionId,
+  structuredAgentSessionCreateParams
+} from '../../src/shared/structured-agent-session-create'
 import type {
   AgentSessionHistoryResult,
   AgentSessionSubscribeEvent
@@ -48,17 +53,7 @@ test('only the opted-in phone sees the Claude SDK suggestion, outside transcript
       window.__store?.getState().updateSettings({ agentCmdOverrides: { claude: command } }),
     buildFakeAgentCommandOverride(claudeStub.command)
   )
-  const sessionId = await createChatOnHost(page, worktreeId)
-  const readTabId = () =>
-    page.evaluate(
-      ({ worktreeId, sessionId }) =>
-        window.__store
-          ?.getState()
-          .unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.entityId === sessionId)?.id,
-      { worktreeId, sessionId }
-    )
-  await expect.poll(readTabId, { timeout: 30_000 }).toBeTruthy()
-  await page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTabId()}"]`).click()
+  const sessionId = createStructuredAgentSessionId('claude', randomUUID)
   const offer = await createDesktopMobilePairingOffer(page)
   const phone = pairMobileClient(offer)
   const older = pairMobileClient(
@@ -68,6 +63,27 @@ test('only the opted-in phone sees the Claude SDK suggestion, outside transcript
     )
   )
   try {
+    // The capable phone creates at rest. An eager create would start Claude before it has readers.
+    const created = await phone.request(
+      'agentSession.create',
+      structuredAgentSessionCreateParams({
+        sessionId,
+        worktree: `id:${worktreeId}`,
+        agent: 'claude',
+        randomUuid: randomUUID
+      })
+    )
+    expect(created).toMatchObject({ ok: true, result: { ok: true } })
+    const readTabId = () =>
+      page.evaluate(
+        ({ worktreeId, sessionId }) =>
+          window.__store
+            ?.getState()
+            .unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.entityId === sessionId)?.id,
+        { worktreeId, sessionId }
+      )
+    await expect.poll(readTabId, { timeout: 30_000 }).toBeTruthy()
+    await page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTabId()}"]`).click()
     const currentFrames = await readLive(phone, sessionId)
     const legacyFrames = await readLive(older, sessionId)
     const chat = chatView(page)
