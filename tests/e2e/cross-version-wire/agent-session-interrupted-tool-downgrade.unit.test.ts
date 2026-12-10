@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import {
   endedRunningAgentJournalToolCall,
   interruptedAgentJournalToolCall
@@ -37,7 +37,22 @@ type OldRunOutcome = (
   options: { activeTurnIsWorking?: boolean }
 ) => { failedCallCount: number; succeeded: boolean }
 
-// Loads a real old build, including cold extraction and transforms.
+let baselineModules: Record<string, unknown>[]
+
+// Cold release extraction belongs to fixture setup, not the wire assertion deadline.
+beforeAll(async () => {
+  const checkout = await materializeReleaseCheckout(BASELINE_REF)
+  baselineModules = await Promise.all([
+    importReleaseCheckoutModule(
+      checkout,
+      'src/main/native-chat/agent-session-journal/journal-reducer.ts'
+    ),
+    importReleaseCheckoutModule(checkout, 'src/shared/agent-session-journal-schemas.ts'),
+    importReleaseCheckoutModule(checkout, 'src/shared/structured-agent-session-projection.ts'),
+    importReleaseCheckoutModule(checkout, 'src/shared/native-chat-tool-run-outcome.ts')
+  ])
+})
+
 test('an older host and client read a call a stop cut short as the failure they always showed', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'quirky-interrupted-tool-downgrade-'))
   const journals = createTrackedJournalOpener()
@@ -79,15 +94,7 @@ test('an older host and client read a call a stop cut short as the failure they 
       { state: 'failed', endedAs: 'unverifiable' }
     ])
 
-    const checkout = await materializeReleaseCheckout(BASELINE_REF)
-    const [reducer, schemas, projection, outcome] = await Promise.all(
-      [
-        'src/main/native-chat/agent-session-journal/journal-reducer.ts',
-        'src/shared/agent-session-journal-schemas.ts',
-        'src/shared/structured-agent-session-projection.ts',
-        'src/shared/native-chat-tool-run-outcome.ts'
-      ].map((path) => importReleaseCheckoutModule(checkout, path))
-    )
+    const [reducer, schemas, projection, outcome] = baselineModules
     const createState = releaseExport<(sessionId: string, epoch: string) => unknown>(
       reducer,
       'createJournalReducerState'
