@@ -20,13 +20,29 @@ export const fileExplorerStyles = themedStyleSheet(() => ({
     paddingHorizontal: spacing.md
   },
   searchInput: {
-    flex: 1,
-    minWidth: 96,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.sm,
     minHeight: 36,
     paddingHorizontal: spacing.sm,
     borderRadius: radii.input,
     color: colors.textPrimary,
     backgroundColor: colors.bgRaised
+  },
+  searchStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm
+  },
+  contentMatch: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm
+  },
+  matchText: {
+    fontFamily: typography.monoFamily,
+    fontSize: typography.bodySize,
+    color: colors.textPrimary
   },
   backButton: {
     width: 36,
@@ -63,6 +79,12 @@ export const fileExplorerStyles = themedStyleSheet(() => ({
     gap: spacing.sm,
     paddingRight: spacing.md
   },
+  rowLayout: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: spacing.md
+  },
+  rowMain: { flex: 1 },
   rowPressed: {
     backgroundColor: colors.bgRaised
   },
