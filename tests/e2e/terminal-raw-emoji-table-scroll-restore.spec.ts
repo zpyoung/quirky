@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import {
+  closeRightDock,
   ensureTerminalVisible,
   getAllWorktreeIds,
   switchToWorktree,
@@ -185,12 +186,7 @@ async function setWideRenderedTableViewport(page: Page): Promise<void> {
   // Windows Electron golden rendering is stable at the native-sized viewport.
   await page.setViewportSize({ width: isWindows ? 1480 : 1760, height: 820 })
   await page.waitForTimeout(250)
-  await page.evaluate(() => {
-    const store = window.__store
-    if (store?.getState().rightSidebarOpen) {
-      store.getState().setRightSidebarOpen(false)
-    }
-  })
+  await closeRightDock(page)
   await page.waitForTimeout(250)
 }
 

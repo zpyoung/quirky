@@ -519,10 +519,10 @@ function isSuppressedDiagnostic(diagnostic, root) {
   return files?.has(normalizedDiagnosticPath(root, diagnostic.filename)) ?? false
 }
 
-function runOxlintScan(root, scan, files) {
-  const { command, prefixArgs } = resolveOxlintInvocation(root)
+function runOxlintScan(root, { command, prefixArgs, env }, scan, files) {
   const result = spawnSync(command, [...prefixArgs, ...scan.args, '--format', 'json', ...files], {
     cwd: root,
+    env,
     encoding: 'utf8',
     maxBuffer: 128 * 1024 * 1024,
     windowsHide: true
@@ -552,6 +552,7 @@ export function main(
 
   const baseBlocks = collectBaseLineBlocks(root, comparisonBase)
   const movedCodeMatcher = createMovedCodeMatcher(baseBlocks)
+  const oxlint = resolveOxlintInvocation(root)
 
   let failures = 0
   for (const scan of OXLINT_SCANS) {
@@ -560,7 +561,7 @@ export function main(
       console.log(`${scan.label}: 0 new finding(s) across 0 changed file(s).`)
       continue
     }
-    const diagnostics = runOxlintScan(root, scan, scanFiles).filter(
+    const diagnostics = runOxlintScan(root, oxlint, scan, scanFiles).filter(
       (diagnostic) =>
         !isSuppressedDiagnostic(diagnostic, root) &&
         !isCastingDirectiveUnusedWarning(diagnostic, root) &&
@@ -596,5 +597,6 @@ export function main(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(main())
+  const { withLocalCheckLock } = await import('./local-check-lock.mjs')
+  process.exitCode = await withLocalCheckLock(() => main(), { entrypoint: true })
 }

@@ -5,7 +5,7 @@ import { getSecretStore, hasSecretStore } from '../../shared/secret-store'
 import {
   ALL_MCP_SERVER_WORKSPACES,
   freeMcpServerName,
-  isMcpServerOnInWorkspace,
+  isMcpServerEnabledFor,
   mcpServerDetail,
   mcpServerInputError,
   McpServerWorkspacesSchema,
@@ -388,12 +388,6 @@ export type McpLaunchServer = {
   hasSecrets: boolean
 } & ({ url: string } | { command: string; args: string[] })
 
-function isOnFor(entry: StoredMcpServer, agent: string, workspaceKey: string | null): boolean {
-  return (
-    !entry.agentsOff.includes(agent) && isMcpServerOnInWorkspace(entry.workspaces, workspaceKey)
-  )
-}
-
 /** The servers a session of `agent` in the workspace with `workspaceKey` gets. Never writes. */
 export async function mcpServersForLaunch(
   agent: string,
@@ -405,7 +399,7 @@ export async function mcpServersForLaunch(
     return []
   }
   return servers
-    .filter((entry) => isOnFor(entry, agent, workspaceKey))
+    .filter((entry) => isMcpServerEnabledFor(entry, agent, workspaceKey))
     .map((entry) => {
       const shared = {
         id: entry.id,
@@ -436,7 +430,11 @@ export async function openMcpServerForLaunch(
 ): Promise<OpenedMcpServer> {
   const file = await readMcpHostListFile(folder)
   const entry = file.servers.find((server) => server.id === id)
-  if (!entry || file.agentsOff.includes(agent) || !isOnFor(entry, agent, workspaceKey)) {
+  if (
+    !entry ||
+    file.agentsOff.includes(agent) ||
+    !isMcpServerEnabledFor(entry, agent, workspaceKey)
+  ) {
     return { kind: 'off' }
   }
   const values = unseal(entry.secrets)

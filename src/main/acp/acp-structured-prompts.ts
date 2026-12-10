@@ -22,6 +22,7 @@ type OpenRequest = {
   presentation: AcpRequestPresentation
   /** A permission, whose cancellation the protocol answers itself. */
   permission: boolean
+  optionWrite: boolean
   signal: AbortSignal
   claimed: boolean
   /** A Stop or steer withdrew it while an answer was being saved: a failed save withdraws it. */
@@ -31,6 +32,7 @@ type OpenRequest = {
 
 export class AcpStructuredPrompts {
   private readonly open = new Map<string, OpenRequest>()
+  modelWritePending = false
 
   constructor(
     private readonly lane: () => AcpStructuredLane | null,
@@ -45,7 +47,12 @@ export class AcpStructuredPrompts {
   }
 
   /** Answers one agent request: a row the user can act on, or the translator's verdict on it. */
-  handle(method: string, params: unknown, context: AcpRequestContext): Promise<unknown> {
+  handle(
+    method: string,
+    params: unknown,
+    context: AcpRequestContext,
+    optionWrite = false
+  ): Promise<unknown> {
     const lane = this.lane()
     if (!lane || context.id === null) {
       throw new AcpRpcError(-32603, 'ACP request arrived with no session to show it')
@@ -58,7 +65,7 @@ export class AcpStructuredPrompts {
       }
       return Promise.resolve(translated.settled.reply)
     }
-    if (translated.presentation && !this.admits()) {
+    if (translated.presentation && !(optionWrite || this.admits())) {
       // No prompt of Quirky's runs, or a Stop or steer is cutting it short: the agent hears its own
       // cancelled reply and no card opens.
       return Promise.resolve(translated.presentation.reply(null))
@@ -75,6 +82,7 @@ export class AcpStructuredPrompts {
         key,
         presentation,
         permission: method === 'session/request_permission',
+        optionWrite,
         signal: context.signal,
         claimed: false,
         withdrawing: false,
@@ -135,8 +143,11 @@ export class AcpStructuredPrompts {
   }
 
   /** A Stop or steer: the agent hears its own cancelled reply to everything no answer has claimed. */
-  withdrawAll(): void {
+  withdrawAll(scope?: 'turn' | 'option'): void {
     for (const entry of this.open.values()) {
+      if (scope && entry.optionWrite !== (scope === 'option')) {
+        continue
+      }
       if (entry.claimed) {
         entry.withdrawing = true
       } else {

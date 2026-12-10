@@ -43,6 +43,7 @@ import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-ch
 import { useWorkstreamOrchestratorNotice } from '@/components/fork-workstreams/use-workstream-orchestrator-notice'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/use-structured-agent-session-start-failure-facts'
 import { ChatView, useTabTitle } from '../ChatView'
+import { ChatHostMcp } from '../panels/ChatHostMcp'
 import { PeerSessionFooter } from '../consult/PeerSessionFooter'
 import { useConsult } from '../consult/use-consult'
 import { useConsultTurnEnv } from '../consult/use-consult-turn-env'
@@ -51,11 +52,9 @@ import { BrainstormEmptyState } from '../brainstorm/BrainstormEmptyState'
 import { BrainstormPanel } from '../brainstorm/BrainstormPanel'
 import { BrainstormSpecReviewView } from '../brainstorm/BrainstormSpecReviewView'
 import { BrainstormUxReviewView } from '../brainstorm/BrainstormUxReviewView'
-import {
-  clearBrainstormPending,
-  useBrainstormPending
-} from '../brainstorm/brainstorm-pending-launches'
+import { useBrainstormPending } from '../brainstorm/brainstorm-pending-launches'
 import { useBrainstorm } from '../brainstorm/use-brainstorm'
+import { useChatBrainstormStart } from '../brainstorm/use-chat-brainstorm-start'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
@@ -442,17 +441,14 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   )
   const brainstormState = brainstorm.state
   const brainstormAwaitsIdea = useBrainstormPending([tabId, sessionId]) && brainstormState === null
-  const startBrainstorm = useCallback(
-    async (idea: string): Promise<boolean> => {
-      const started = await brainstormBase.actions.start(idea)
-      if (started) {
-        clearBrainstormPending(tabId)
-        clearBrainstormPending(sessionId)
-      }
-      return started
-    },
-    [brainstormBase.actions, sessionId, tabId]
-  )
+  const startBrainstorm = useChatBrainstormStart({
+    tabId,
+    sessionId,
+    worktreeId: ownerWorktreeId,
+    fence: controller.fence,
+    launch: provisionalLaunch,
+    start: brainstormBase.actions.start
+  })
   const brainstormKey = brainstormState?.brainstormId ?? (brainstormAwaitsIdea ? 'pending' : null)
   const [panelOpenedFor, setPanelOpenedFor] = useState<string | null>(null)
   if (brainstormKey !== null && panelOpenedFor !== brainstormKey) {
@@ -584,6 +580,9 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
               <>
                 {composerReady ? (
                   <NativeChatInstallSlot slot={install.slot} agentLabel={agentLabel} />
+                ) : null}
+                {isVisible && !avatar && ownerWorktreeId ? (
+                  <ChatHostMcp target={target} agent={agent} worktreeId={ownerWorktreeId} />
                 ) : null}
                 <ChatSessionComposer
                   ref={composerRef}

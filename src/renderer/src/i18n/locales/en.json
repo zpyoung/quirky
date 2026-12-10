@@ -10419,7 +10419,6 @@
           "search": {
             "9a115966d3": "Minimize to Tray on Close",
             "4d5b9427b5": "When enabled, closing the window keeps Quirky running in the system tray instead of quitting.",
-            "468448bba4": "watercolor",
             "f586abfa35": "blue",
             "651f35b2c6": "switcher",
             "e5bc35d59e": "window",
@@ -20853,7 +20852,7 @@
       },
       "mcpServers": {
         "searchTitle": "MCP Servers",
-        "searchDescription": "MCP servers this host gives the Claude Code and Codex terminals it starts.",
+        "searchDescription": "Choose which agents and workspaces get the MCP servers on this host.",
         "keywordMcp": "mcp",
         "keywordServer": "server",
         "keywordTools": "tools",
@@ -20913,12 +20912,13 @@
         "repoDescription": "Claude Code and Codex terminals in this repository get the servers switched on here.",
         "repoSwitch": "Give {{name}} to agents in this repository",
         "title": "MCP Servers",
-        "description": "Add an MCP server once and every Claude Code and Codex terminal on this host gets it. Saved headers, environment values and keys are encrypted at rest on the host.",
+        "description": "Share MCP servers with supported chats and terminals on this host. Saved headers, environment values and keys stay encrypted on the host.",
         "navTitle": "MCP Servers",
         "navDescription": "Servers this host gives the agent terminals it starts.",
         "sealedTargetHint": "Keys and tokens here are encrypted on the host and shown as asterisks. Leave them as shown to keep them.",
         "badgeKeySealed": "Key encrypted",
         "codexDelivery": "Give these servers to Codex terminals",
+        "codexChatDelivery": "Give these servers to Codex chats and terminals",
         "codexDeliveryHint": "Codex panes that get them run without the shared Codex app-server."
       },
       "hostScope": {
@@ -21288,6 +21288,11 @@
         "loadingOlderMessages": "Loading older messages",
         "loadOlderMessages": "Load older messages",
         "couldNotLoadChat": "Could not load this chat."
+      },
+      "mcp": {
+        "retry": "Retry loading MCP servers",
+        "empty": "No host MCP servers are enabled for this chat.",
+        "nextStart": "Manage these in Settings → MCP Servers. Changes apply when the chat engine next starts."
       },
       "cards": {
         "agentStateWorking": "working",
@@ -21902,7 +21907,8 @@
         "stageDesign": "Design",
         "stageSpec": "Spec",
         "stageHandOff": "Hand-off",
-        "newBrainstormTitle": "New brainstorm"
+        "newBrainstormTitle": "New brainstorm",
+        "notStarted": "This chat is still starting. Try again once it has opened."
       },
       "consult": {
         "peerSessionNotice": "Read-only peer session. To ask {{peer}} something, use @@{{peer}} in the main chat. Closing this tab hides it and keeps the session.",

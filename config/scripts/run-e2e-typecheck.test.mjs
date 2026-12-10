@@ -1,14 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { availableParallelism, tmpdir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { runProcessSync } from '@quirky/process-host'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { countTestTypeErrors } from './check-e2e-typecheck-ratchet.mjs'
-import { resolvePinnedBunExecutable } from './pinned-bun-executable.mjs'
 import { runE2eTypecheck } from './run-e2e-typecheck.mjs'
 
-const ROOT = process.cwd()
-const resolveBunExecutable = () => resolvePinnedBunExecutable(ROOT, runProcessSync)
 const directories = []
 const diagnostic = 'tests/entry.ts(1,1): error TS2322: Type error.\n'
 
@@ -46,31 +43,23 @@ function fixture() {
   return root
 }
 
-it('captures all diagnostics using the pinned Bun and all available CPU cores', () => {
-  const execute = vi.fn(() => ({ code: 1, stdout: diagnostic, stderr: 'summary' }))
-  expect(runE2eTypecheck({ execute, resolveBunExecutable: () => 'pinned-bun' })).toEqual({
-    code: 1,
-    output: `${diagnostic}summary`
-  })
-  expect(execute).toHaveBeenCalledWith({
-    program: 'pinned-bun',
-    args: [
-      'check',
-      '-p',
-      'config/tsconfig.e2e.json',
-      '--threads',
-      String(availableParallelism()),
-      '--no-pretty',
-      '--all'
-    ],
-    cwd: ROOT,
-    timeoutMs: null,
-    maxOutputBytes: 64 * 1024 * 1024
+it.each([1, 2])('accepts a completed tsrs check with diagnostics and exit code %d', (code) => {
+  expect(
+    runE2eTypecheck({ root: fixture(), execute: () => ({ code, stdout: diagnostic }) })
+  ).toEqual({
+    code,
+    output: diagnostic
   })
 })
 
 it.each([
   { code: 1, stdout: '', stderr: 'failed to start' },
+  {
+    code: 1,
+    stdout: "error TS5058: The specified path does not exist: 'config/tsconfig.e2e.json'.\n"
+  },
+  { code: 2, stdout: 'config/tsconfig.e2e.json(1,1): error TS1005: Malformed config.\n' },
+  { code: 2, stdout: `${diagnostic}error TS2688: Cannot find type definition file for 'node'.\n` },
   { code: null, stdout: diagnostic, signal: 'SIGKILL' },
   { code: 0, stdout: diagnostic, timedOut: true },
   { code: 1, stdout: diagnostic, outputTruncated: true },
@@ -79,41 +68,22 @@ it.each([
 ])('rejects failed or incomplete checks before the ratchet can prune errors: %j', (result) => {
   expect(() =>
     runE2eTypecheck({
-      execute: () => result,
-      resolveBunExecutable: () => 'pinned-bun'
+      root: fixture(),
+      execute: () => result
     })
   ).toThrow('failed to run')
 })
 
-it('does not run when Bun is missing or the project compiler version has drifted', () => {
-  const execute = vi.fn()
-  expect(() => runE2eTypecheck({ execute, resolveBunExecutable: () => null })).toThrow('missing')
+it('reports real plain diagnostics even with forced color and clears them after a fix', () => {
   const root = fixture()
-  mkdirSync(join(root, 'config', 'node_modules', 'typescript'), { recursive: true })
-  writeFileSync(
-    join(root, 'config', 'node_modules', 'typescript', 'package.json'),
-    JSON.stringify({ version: '0.0.0', bin: { tsc: './bin/tsc' } })
-  )
-  expect(() =>
-    runE2eTypecheck({
-      root,
-      execute,
-      resolveBunExecutable: () => 'pinned-bun'
-    })
-  ).toThrow('resolves 0.0.0')
-  expect(execute).not.toHaveBeenCalled()
-})
-
-it('keeps real missing-export and type-error diagnostics identical to TypeScript', () => {
-  const root = fixture()
-  const native = runE2eTypecheck({ root, compiler: 'native' })
-  const bun = runE2eTypecheck({ root, resolveBunExecutable })
-  const locations = (output) =>
-    [...output.matchAll(/^.+\(\d+,\d+\): error TS\d+:/gm)].map(([line]) => line).sort()
-  expect(locations(bun.output)).toEqual(locations(native.output))
-  expect(locations(bun.output)).toHaveLength(2)
-  expect(countTestTypeErrors(bun.output)).toEqual(new Map([['tests/entry.ts', 2]]))
+  const result = runE2eTypecheck({
+    root,
+    execute: (spec) => runProcessSync({ ...spec, env: { ...process.env, FORCE_COLOR: '1' } })
+  })
+  expect([1, 2]).toContain(result.code)
+  expect(result.output).toMatch(/^tests\/entry\.ts\(1,\d+\): error TS2305:/m)
+  expect(result.output).toMatch(/^tests\/entry\.ts\(2,\d+\): error TS2322:/m)
+  expect(countTestTypeErrors(result.output)).toEqual(new Map([['tests/entry.ts', 2]]))
   writeFileSync(join(root, 'tests', 'entry.ts'), "export { value } from './exports'\n")
-  expect(runE2eTypecheck({ root, resolveBunExecutable }).code).toBe(0)
-  expect(runE2eTypecheck({ root, compiler: 'native' }).code).toBe(0)
+  expect(runE2eTypecheck({ root }).code).toBe(0)
 })

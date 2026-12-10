@@ -82,6 +82,7 @@ export function createAcpModelCatalogProbe(
       ...deps,
       resolveWorkingDirectory: () => cwd
     })
+    await spec.account.prepare?.(env)
     const release = await probeAcpLaunchVersion(
       spec,
       { command, cwd, env },
@@ -111,11 +112,11 @@ export function createAcpModelCatalogProbe(
       )
       models = listing.parse(stdout)
     } else if (listing.kind === 'session') {
+      const discard = listing.discardSession
       if (!workspace) {
         throw folderlessListing(spec)
       }
       const folderArgs = listing.sessionFolderArgs
-      const discard = listing.discardSession
       const folder =
         folderArgs || discard
           ? await acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent))
@@ -144,7 +145,14 @@ export function createAcpModelCatalogProbe(
               await discard({
                 sessionId: state.sessionId,
                 cwd: sessionCwd,
-                accountHomePath: accountHome.path
+                accountHomePath: accountHome.path,
+                runAgent: async (args) => {
+                  await spec.account.prepare?.(env)
+                  await (deps.runListing ?? runAgentModelCatalogListing)(
+                    { ...launch, args, cwd: sessionCwd },
+                    { site: `${spec.agent}-model-catalog-discard` }
+                  )
+                }
               })
             }
           } catch (error) {
@@ -162,7 +170,11 @@ export function createAcpModelCatalogProbe(
       }
     } else {
       models = await runAgentModelCatalogSession(
-        () => (deps.connect ?? createAcpAgentConnection)(launch),
+        () =>
+          deps.connect?.(launch) ??
+          createAcpAgentConnection(launch, {
+            clientCapabilities: spec.dialect.clientCapabilities
+          }),
         async (connection) => listing.read(await connection.initialize(), connection),
         run
       )
@@ -170,7 +182,15 @@ export function createAcpModelCatalogProbe(
     if (models.length === 0) {
       throw new Error(`${spec.agent} listed no models`)
     }
-    return { models, origin: 'probe' }
+    return {
+      models,
+      origin: 'probe',
+      ...(spec.dialect.fastConfigId
+        ? {
+            fastModeSupport: { supported: models.some((model) => model.supportsFastMode === true) }
+          }
+        : {})
+    }
   }
 }
 

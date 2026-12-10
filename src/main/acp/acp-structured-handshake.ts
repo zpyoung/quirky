@@ -4,16 +4,20 @@
 // this one never did; while a reopened session replays history the journal already holds, nothing
 // it sends is written except context usage.
 
+import { realpath } from 'node:fs/promises'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
 import { compareAppVersions, isValidAppVersion } from '../../shared/app-version'
 import type { StructuredAgentSessionAcquireInput } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { readDeliveredMcpServers } from '../mcp-servers/mcp-launch-servers'
+import type { McpServer } from './generated/acp-protocol.generated'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
 import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
 import { readAcpKeptPrompt } from './acp-kept-prompt'
 import {
   ACP_REOPEN_FAILED,
   acpReopenTakeover,
-  acpSessionNotRestoredRow
+  acpSessionNotRestoredRow,
+  listAcpSessionCwd
 } from './acp-session-reopen-failure'
 import { ACP_HANDLE_TRANSPORT, acpAgentName } from './acp-structured-agent-definitions'
 import { NO_ACP_CHILD_STOPS, probeAcpChildStops } from './acp-structured-child-stop'
@@ -24,6 +28,7 @@ import type { AcpStructuredOptions } from './acp-structured-options'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import { AcpStructuredTurns, type AcpStructuredTurnsDeps } from './acp-structured-turns'
+import { ACP_OPTION_WRITE_TIMEOUT_MS } from './acp-structured-session-adapter-deps'
 import {
   assertAcpStartingSession,
   isAcpReadySession,
@@ -61,11 +66,11 @@ export async function initializeAcpStructuredSession(
   const initialized = await connection.initialize()
   assertStarting()
   // Chosen here, on the machine Grok runs on, from the environment it was launched with.
-  const authMethodId = spec.authMethod?.({
+  const authMethodId = launch.spec.authMethod?.({
     advertised: (initialized.authMethods ?? []).map((method) => method.id),
     env: launch.env
   })
-  const setup = { authMethodId, resumePreference: spec.resumePreference }
+  const setup = { authMethodId, resumePreference: launch.spec.resumePreference }
   const resume = launch.resume
   const relay = connection.relay
   const kept = relay?.placement.reattaching === true
@@ -82,16 +87,49 @@ export async function initializeAcpStructuredSession(
   if (kept && !resume) {
     throw new AgentSessionRelayAdoptionError('The kept ACP agent has no resume handle')
   }
+  const mcpServers: McpServer[] = []
+  if (!kept && launch.mcpWorkspaceId) {
+    const servers = await readDeliveredMcpServers({
+      agent: spec.agent,
+      worktreeId: launch.mcpWorkspaceId,
+      env: launch.env,
+      stdioOnly: initialized.agentCapabilities?.mcpCapabilities?.http !== true
+    })
+    assertStarting()
+    for (const server of servers) {
+      mcpServers.push(
+        'url' in server
+          ? { ...server, type: 'http', headers: [] }
+          : {
+              ...server,
+              env: Object.entries(server.env ?? {}).map(([name, value]) => ({ name, value }))
+            }
+      )
+    }
+  }
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
   let takeover: ReturnType<typeof acpReopenTakeover> | null = null
   if (resume) {
+    let cwd = launch.cwd
+    if (
+      !kept &&
+      spec.dialect.reopenMovesSession &&
+      initialized.agentCapabilities?.sessionCapabilities?.list != null
+    ) {
+      const listed = await listAcpSessionCwd(connection, resume.sessionId, assertStarting)
+      if (listed && listed !== cwd && (await realpath(listed)) !== (await realpath(cwd))) {
+        throw new Error('The saved ACP conversation belongs to another directory.')
+      }
+      cwd = listed ?? cwd
+      assertStarting()
+    }
     const attaching = input.lanes.create(resume.sessionId, !kept)
     liveLane = attaching
     try {
       started = await connection.start({
-        cwd: launch.cwd,
-        mcpServers: [],
+        cwd,
+        mcpServers,
         sessionId: resume.sessionId,
         ...setup
       })
@@ -105,6 +143,9 @@ export async function initializeAcpStructuredSession(
         throw new AgentSessionRelayAdoptionError(error)
       }
       assertStarting()
+      if (resume.requireRestore) {
+        throw error
+      }
       takeover = acpReopenTakeover(error, resume, {
         over: connection.closed || input.abandoned(),
         now: now(),
@@ -117,7 +158,7 @@ export async function initializeAcpStructuredSession(
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()
-    started = await connection.start({ cwd: launch.cwd, mcpServers: [], ...setup })
+    started = await connection.start({ cwd: launch.cwd, mcpServers, ...setup })
     assertStarting()
     liveLane = input.lanes.create(started.sessionId)
   }
@@ -141,13 +182,14 @@ export async function initializeAcpStructuredSession(
       child.spec = { ...child.spec, permissionModeConfig: undefined }
     } else {
       const requested = mode.values[choice] ?? mode.values.ask
+      const reportsMode = launch.spec.dialect.permissionConfig || mode.reopenReportsEnforcedMode
       if (kept) {
-        if (launch.spec.dialect.permissionConfig && selector.current !== requested) {
+        if (reportsMode && selector.current !== requested) {
           throw new AgentSessionRelayAdoptionError(
             'The kept agent permission mode does not match this chat'
           )
         }
-      } else if (!launch.spec.dialect.permissionConfig || selector.current !== requested) {
+      } else if (!reportsMode || selector.current !== requested) {
         if (
           choice === 'auto' &&
           selector.choices.length > 0 &&
@@ -167,16 +209,52 @@ export async function initializeAcpStructuredSession(
       }
     }
   }
+  const defaultModel = spec.dialect.newSessionModel
+  if (
+    started.kind === 'new' &&
+    !acquire.options?.model &&
+    defaultModel &&
+    options.read().models.some((model) => model.id === defaultModel)
+  ) {
+    const write = options.write('model', defaultModel)
+    if (write?.method === 'config') {
+      options.adoptConfigOptions(
+        (await connection.setConfigOption(write.configId, write.value)).configOptions
+      )
+    } else if (write?.method === 'model') {
+      await connection.setModel(write.modelId)
+      options.adoptModel(write.modelId)
+    }
+    assertStarting()
+    options.useAsMessageDefault()
+  }
+  const resumeCursor = kept
+    ? undefined
+    : await launch.spec.configureStartupModel?.({
+        launch,
+        connection,
+        options,
+        signal: acquire.signal,
+        started: started.kind,
+        availableModels: started.response.models?.availableModels,
+        timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS
+      })
+  assertStarting()
   const link: AgentSessionProviderHandleLink | undefined = kept
     ? undefined
     : {
         linkId:
           deps.mintLinkId?.() ??
           `${spec.agent}-${acquire.fence}-${started.sessionId}`.slice(0, 128),
-        handle: { transport: ACP_HANDLE_TRANSPORT, agent: spec.agent, nativeId: started.sessionId },
         origin: started.kind === 'new' ? 'created' : 'resumed',
         mintedAtFence: acquire.fence,
         observedAt: now(),
+        handle: {
+          transport: ACP_HANDLE_TRANSPORT,
+          agent: spec.agent,
+          nativeId: started.sessionId,
+          ...(resumeCursor !== undefined ? { resumeCursor } : {})
+        },
         ...takeover
       }
   const reading = liveLane
@@ -210,6 +288,10 @@ export async function initializeAcpStructuredSession(
       withdrawRequests: () => prompts.withdrawAll(),
       lane: liveLane,
       agentName,
+      compactCommand: spec.dialect.compactCommand,
+      ...(spec.dialect.withdrawRequestsOnPromptEnd
+        ? { onPromptEnded: () => prompts.withdrawAll('turn') }
+        : {}),
       now,
       settle: onSettled
     })

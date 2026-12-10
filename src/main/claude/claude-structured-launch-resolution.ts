@@ -43,6 +43,7 @@ import {
   consultPeerLaunchBasis,
   isConsultPeerRecord
 } from '../native-chat/consult-peer-session-gate'
+import { claudeMcpServers, readDeliveredMcpServers } from '../mcp-servers/mcp-launch-servers'
 
 export { claudeSessionIdForQuirkySession }
 
@@ -310,6 +311,14 @@ export function claudeStructuredLaunchPart(
       ...(quirkyPluginDir ? [quirkyPluginDir] : []),
       ...(shared?.bundle?.claudePluginDirs ?? [])
     ]
+    const hostServers =
+      peer || avatar
+        ? []
+        : await readDeliveredMcpServers({
+            agent: 'claude',
+            worktreeId: record.location.workspaceId,
+            env: { ...env, CLAUDE_CONFIG_DIR: launchHome }
+          })
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -317,6 +326,7 @@ export function claudeStructuredLaunchPart(
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
+          ...(hostServers.length > 0 ? { mcpServers: claudeMcpServers(hostServers) } : {}),
           ...(additionalDirectories.length && !peer ? { additionalDirectories } : {}),
           ...(pluginDirs.length && !peer
             ? { plugins: pluginDirs.map((path) => ({ type: 'local' as const, path })) }

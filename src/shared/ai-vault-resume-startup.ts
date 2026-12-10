@@ -29,6 +29,7 @@ import { CLI_CONVERSATION_ADOPTING_AGENTS } from './structured-agent-cli-convers
 import type { GlobalSettings } from './global-settings-types'
 import { managedDataAccountResumeEnv } from './managed-data-account-resume'
 import { parseWslUncPath } from './wsl-paths'
+import { splitHermesStateDbPath } from './hermes-state-db-path'
 
 export type AiVaultResumeCommandSession = Pick<
   AiVaultSession,
@@ -94,6 +95,9 @@ export function getAiVaultAgentProviderSession(
     return session.filePath
       ? { key: 'session_id', id: session.sessionId, transcriptPath: session.filePath }
       : null
+  }
+  if (session.agent === 'hermes' && session.filePath && splitHermesStateDbPath(session.filePath)) {
+    return { key: 'session_id', id: session.sessionId, transcriptPath: session.filePath }
   }
   return { key: 'session_id', id: session.sessionId }
 }

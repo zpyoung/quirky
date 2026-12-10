@@ -36,7 +36,13 @@ export async function DocsHeader() {
             aria-label="Quirky docs"
             className="group flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
-            <Image src="/docs/logo.svg" alt="" width={40} height={25} />
+            <Image
+              src="/docs/logo.svg"
+              alt=""
+              width={26}
+              height={26}
+              className="invert dark:invert-0"
+            />
             <span
               aria-hidden="true"
               className="font-sans text-sm font-semibold tracking-tight text-foreground"

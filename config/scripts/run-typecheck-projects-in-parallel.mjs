@@ -3,25 +3,24 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { availableParallelism, loadavg, totalmem } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { withLocalCheckLock } from './local-check-lock.mjs'
 import { readPinnedBunVersion, resolvePinnedBunExecutable } from './pinned-bun-executable.mjs'
+import { isDirectInvocation } from './script-entry-detection.mjs'
 import { resolveTsrsTypecheckCommand, supportsTsrs } from './tsrs-typecheck-compiler.mjs'
 
 const BYTES_PER_GIB = 1024 ** 3
 
-// Peak heap per project, read from `tsc --extendedDiagnostics` and rounded up. node and
-// web are the expensive pair: run together they exceed a 16 GB CI runner, and an
-// out-of-memory runner is killed mid-check, so the job reports a lost runner instead of a
-// type error. Admission is therefore by memory, not by core count alone.
+// Legacy tsc peak-heap estimates for the compiler benchmarks.
 export const TYPECHECK_PROJECTS = [
   { config: 'config/tsconfig.node.json', heapGib: 7 },
   { config: 'config/tsconfig.tc.web.json', heapGib: 6 },
   { config: 'config/tsconfig.tc.cli.json', heapGib: 2 },
-  // Root projects exclude workspace package tests; each runs with its package's compiler.
+  // Root projects exclude workspace package tests.
   { config: 'src/packages/process-host/tsconfig.test.json', heapGib: 1 }
 ]
 
-// The OS, node itself, and the runner agent need their share; the rest is what tsc may hold.
+// Leave room for the OS and runner agent.
 export function admissibleHeapGib(totalBytes) {
   return Math.max(1, (totalBytes / BYTES_PER_GIB) * 0.75)
 }
@@ -77,15 +76,15 @@ export const BUN_TYPESCRIPT_VERSION = '7.0.2'
 
 export function parseTypecheckOptions(args) {
   const options = {
-    compiler: 'auto',
-    bunConcurrency: 2,
-    bunThreads: 4,
+    compiler: 'tsrs',
+    bunConcurrency: null,
+    bunThreads: null,
     checkers: null,
     projects: TYPECHECK_PROJECTS
   }
   const selected = []
   for (const argument of args) {
-    if (/^--compiler=(auto|tsrs|bun|native)$/.test(argument)) {
+    if (/^--compiler=(tsrs|bun)$/.test(argument)) {
       options.compiler = argument.slice('--compiler='.length)
     } else if (argument.startsWith('--bun-concurrency=')) {
       options.bunConcurrency = Number(argument.slice('--bun-concurrency='.length))
@@ -104,6 +103,14 @@ export function parseTypecheckOptions(args) {
       throw new Error(`Unknown typecheck option: ${argument}`)
     }
   }
+  if (
+    options.compiler !== 'bun' &&
+    (options.bunConcurrency !== null || options.bunThreads !== null)
+  ) {
+    throw new Error('Bun concurrency and threads require --compiler=bun')
+  }
+  options.bunConcurrency ??= 2
+  options.bunThreads ??= 4
   for (const value of [options.bunConcurrency, options.bunThreads]) {
     if (!Number.isInteger(value) || value < 1 || value > 4) {
       throw new Error('Bun concurrency and threads must be integers from 1 to 4')
@@ -112,6 +119,9 @@ export function parseTypecheckOptions(args) {
   if (options.checkers !== null && !isPositiveInteger(options.checkers)) {
     throw new Error('Checkers must be a positive integer')
   }
+  if (options.checkers !== null && options.compiler !== 'tsrs') {
+    throw new Error('Checkers require --compiler=tsrs')
+  }
   if (selected.length > 0) {
     options.projects = selected
   }
@@ -119,8 +129,6 @@ export function parseTypecheckOptions(args) {
 }
 
 const isPositiveInteger = (value) => Number.isInteger(value) && value >= 1
-
-const NATIVE_COMPILER_HINT = 'pass --compiler=native'
 
 const recoveryAdvice = (action, fallbackHint) =>
   fallbackHint ? `${action}, or ${fallbackHint}.` : `${action}.`
@@ -141,28 +149,18 @@ export function resolveTypecheckBunExecutable(root, fallbackHint, execute = runP
   return executable
 }
 
-/**
- * `auto` picks incremental tsrs where it ships a binary and Bun elsewhere. CI passes
- * `--compiler=bun` explicitly so its results don't depend on the runner's architecture.
- */
 export function selectTypecheckCompiler(
   compiler,
-  {
-    root,
-    resolveBunExecutable,
-    fallbackHint = NATIVE_COMPILER_HINT,
-    platform = process.platform,
-    arch = process.arch
-  }
+  { root, resolveBunExecutable, fallbackHint, platform = process.platform, arch = process.arch }
 ) {
-  if (compiler === 'auto') {
-    compiler = supportsTsrs(platform, arch) ? 'tsrs' : 'bun'
-  }
-  if (compiler === 'tsrs' && !supportsTsrs(platform, arch)) {
-    throw new Error(`tsrs is unavailable on ${platform}/${arch}; use --compiler=bun.`)
-  }
-  if (compiler === 'native' || compiler === 'tsrs') {
+  if (compiler === 'tsrs') {
+    if (!supportsTsrs(platform, arch)) {
+      throw new Error(`tsrs is unavailable on ${platform}/${arch}.`)
+    }
     return { compiler }
+  }
+  if (compiler !== 'bun') {
+    throw new Error(`Unknown typecheck compiler: ${compiler}`)
   }
   const bunExecutable = resolveBunExecutable(root, fallbackHint)
   if (!bunExecutable) {
@@ -173,32 +171,11 @@ export function selectTypecheckCompiler(
   return { compiler, bunExecutable }
 }
 
-export function typecheckBatches(projects, { compiler, bunConcurrency, memoryBytes, parallelism }) {
-  return planTypecheckBatches(
-    compiler === 'native'
-      ? projects
-      : projects.map((project) => ({ ...project, heapGib: compiler === 'tsrs' ? 7 : 4 })),
-    {
-      budgetGib: admissibleHeapGib(memoryBytes),
-      parallelism:
-        compiler === 'bun'
-          ? Math.min(parallelism, bunConcurrency)
-          : compiler === 'tsrs'
-            ? Math.min(parallelism, 2)
-            : parallelism
-    }
-  )
-}
-
-// Uncapped tsrs runs about 40 threads on 24 cores; 8 checkers matched its wall time with 16% less CPU.
 export const TSRS_MAX_CHECKERS = 8
 const TSRS_MIN_CHECKERS = 2
 
 /**
- * tsrs otherwise starts a checker per core for every project, so checks from agents in
- * several worktrees oversubscribe the machine. Split only the cores the 1-minute load
- * average leaves idle between the projects running at once, between a floor that keeps a
- * check moving on a saturated host and the ceiling past which tsrs stops getting faster.
+ * Split cores left idle by the host's one-minute load across concurrent projects.
  * QUIRKY_TYPECHECK_CHECKERS pins the count.
  */
 export function resolveTsrsCheckers({ env = process.env, cores, load, projectsInFlight }) {
@@ -215,32 +192,22 @@ export function resolveTsrsCheckers({ env = process.env, cores, load, projectsIn
   return Math.min(ceiling, Math.max(TSRS_MIN_CHECKERS, share))
 }
 
-const checkerArgs = (checkers) => (checkers ? ['--checkers', String(checkers)] : [])
-
 export function resolveTypecheckCommand(
   config,
   { compiler, bunExecutable, bunThreads, checkers = null, root }
 ) {
   if (compiler === 'tsrs') {
-    const command = resolveTsrsTypecheckCommand(config, root)
-    return { ...command, args: [...command.args, ...checkerArgs(checkers)] }
+    return resolveTsrsTypecheckCommand(config, root, { checkers })
   }
-  const installedCompiler = resolveProjectCompilerInfo(config, root)
-  if (compiler === 'bun' && installedCompiler.version !== BUN_TYPESCRIPT_VERSION) {
+  const { version } = resolveProjectCompilerInfo(config, root)
+  if (version !== BUN_TYPESCRIPT_VERSION) {
     throw new Error(
-      `Bun CI compiler targets TypeScript ${BUN_TYPESCRIPT_VERSION}, but ${config} resolves ${installedCompiler.version}`
+      `Bun check targets TypeScript ${BUN_TYPESCRIPT_VERSION}, but ${config} resolves ${version}`
     )
   }
-  if (compiler === 'bun') {
-    return {
-      program: bunExecutable,
-      args: ['check', '-p', config, '--threads', String(bunThreads), '--no-pretty', '--all'],
-      cwd: root
-    }
-  }
   return {
-    program: process.execPath,
-    args: [installedCompiler.program, '--noEmit', '-p', config, ...checkerArgs(checkers)],
+    program: bunExecutable,
+    args: ['check', '-p', config, '--threads', String(bunThreads), '--no-pretty', '--all'],
     cwd: root
   }
 }
@@ -268,8 +235,8 @@ function checkProject(
 }
 
 export async function runTypecheckProjects({
-  compiler = 'native',
-  bunExecutable = 'bun',
+  compiler = 'tsrs',
+  bunExecutable,
   bunConcurrency = 1,
   bunThreads = 4,
   checkers = null,
@@ -280,73 +247,62 @@ export async function runTypecheckProjects({
   parallelism = availableParallelism(),
   load = loadavg()[0]
 } = {}) {
-  const batches = typecheckBatches(projects, { compiler, bunConcurrency, memoryBytes, parallelism })
-  if (compiler === 'bun' || compiler === 'tsrs') {
-    // Equal reservations let a freed slot start the next project without waiting for peers.
-    const pending = batches.flat()
-    const failures = []
-    const slots = Math.max(0, ...batches.map((batch) => batch.length))
-    const slotCheckers =
-      compiler === 'tsrs'
-        ? (checkers ?? resolveTsrsCheckers({ cores: parallelism, load, projectsInFlight: slots }))
-        : checkers
-    let next = 0
-    await Promise.all(
-      Array.from({ length: slots }, async () => {
-        while (next < pending.length) {
-          const index = next++
-          try {
-            await checkProject(pending[index].config, {
-              compiler,
-              bunExecutable,
-              bunThreads,
-              checkers: slotCheckers,
-              root,
-              spawnCompiler
-            })
-          } catch (reason) {
-            failures.push({ index, reason })
-          }
-        }
-      })
-    )
-    return failures.sort((left, right) => left.index - right.index).map(({ reason }) => reason)
-  }
-  // Every batch runs even after one fails, so a single broken project still reports the rest.
+  const reservationGib = compiler === 'bun' ? 4 : 7
+  const slots = Math.min(
+    projects.length,
+    parallelism,
+    compiler === 'bun' ? bunConcurrency : 2,
+    Math.max(1, Math.floor(admissibleHeapGib(memoryBytes) / reservationGib))
+  )
+  const slotCheckers =
+    compiler === 'tsrs'
+      ? (checkers ?? resolveTsrsCheckers({ cores: parallelism, load, projectsInFlight: slots }))
+      : null
   const failures = []
-  for (const batch of batches) {
-    const results = await Promise.allSettled(
-      batch.map((project) =>
-        checkProject(project.config, {
-          compiler,
-          bunExecutable,
-          bunThreads,
-          checkers,
-          root,
-          spawnCompiler
-        })
-      )
-    )
-    for (const result of results) {
-      if (result.status === 'rejected') {
-        failures.push(result.reason)
+  let next = 0
+  await Promise.all(
+    Array.from({ length: slots }, async () => {
+      while (next < projects.length) {
+        const index = next++
+        try {
+          await checkProject(projects[index].config, {
+            compiler,
+            bunExecutable,
+            bunThreads,
+            checkers: slotCheckers,
+            root,
+            spawnCompiler
+          })
+        } catch (reason) {
+          failures.push({ index, reason })
+        }
       }
-    }
-  }
-  return failures
+    })
+  )
+  return failures.sort((left, right) => left.index - right.index).map(({ reason }) => reason)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const options = parseTypecheckOptions(process.argv.slice(2))
-  const selection = selectTypecheckCompiler(options.compiler, {
-    root: repoRoot,
-    resolveBunExecutable: resolveTypecheckBunExecutable
-  })
-  const failures = await runTypecheckProjects({ ...options, ...selection })
-  if (failures.length > 0) {
-    for (const failure of failures) {
-      console.error(failure.message ?? failure)
-    }
-    process.exit(1)
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
+  try {
+    await withLocalCheckLock(
+      async () => {
+        const options = parseTypecheckOptions(process.argv.slice(2))
+        const selection = selectTypecheckCompiler(options.compiler, {
+          root: repoRoot,
+          resolveBunExecutable: resolveTypecheckBunExecutable
+        })
+        const failures = await runTypecheckProjects({ ...options, ...selection })
+        if (failures.length > 0) {
+          for (const failure of failures) {
+            console.error(failure.message ?? failure)
+          }
+          process.exitCode = 1
+        }
+      },
+      { entrypoint: true }
+    )
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
   }
 }

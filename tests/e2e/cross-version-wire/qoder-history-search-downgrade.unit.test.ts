@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import {
   createSessionSearchClient,
   unavailableSessionSearchStatus
@@ -22,11 +22,28 @@ const QODER_HOST = 'f97ca2a49d9c711dab54a656a7f8a47ae6c6749c'
 const LEGACY_AGENTS = AI_VAULT_AGENTS.filter(
   (agent) => !['codebuddy', 'zcode', 'qoder', 'jcode', 'kiro'].includes(agent)
 )
+// Slow release materialization needs a separate setup budget, not a longer wire deadline.
+const RELEASE_CHECKOUT_TIMEOUT_MS = 120_000
+
 afterEach(() => setSessionSearchService(null))
 
-async function releaseSearchSchemas(ref: string) {
-  const checkout = await materializeReleaseCheckout(ref)
-  return importReleaseCheckoutModule(checkout, 'src/shared/ai-vault-search-contract.ts')
+const releaseSchemas = new Map<string, Record<string, unknown>>()
+for (const ref of [...PRE_QODER_HOSTS, QODER_HOST]) {
+  beforeAll(async () => {
+    const checkout = await materializeReleaseCheckout(ref)
+    releaseSchemas.set(
+      ref,
+      await importReleaseCheckoutModule(checkout, 'src/shared/ai-vault-search-contract.ts')
+    )
+  }, RELEASE_CHECKOUT_TIMEOUT_MS)
+}
+
+function releaseSearchSchemas(ref: string) {
+  const schemas = releaseSchemas.get(ref)
+  if (!schemas) {
+    throw new Error(`Missing search schemas for pinned release ${ref}`)
+  }
+  return schemas
 }
 
 function releaseParser(schema: unknown) {
@@ -51,7 +68,7 @@ function releaseParser(schema: unknown) {
 test.each(['qoder', 'jcode'] as const)(
   'a pre-agent release can read current %s search pages without losing other agents',
   async (agent) => {
-    const baseline = await releaseSearchSchemas('v1.4.216-rc.0.zy01')
+    const baseline = releaseSearchSchemas(PRE_QODER_HOSTS[0])
     const responseParser = releaseParser(baseline.AiVaultSearchResponseSchema)
     const newHit = { ...searchHit(), agent }
     expect(responseParser.safeParse({ ...searchResults(), hits: [newHit] })).toHaveProperty(
@@ -89,7 +106,7 @@ test.each(['qoder', 'jcode'] as const)(
 test.each(PRE_QODER_HOSTS)(
   'the actual %s response parser accepts complete current-host legacy pages',
   async (ref) => {
-    const baseline = await releaseSearchSchemas(ref)
+    const baseline = releaseSearchSchemas(ref)
     const responseParser = releaseParser(baseline.AiVaultSearchResponseSchema)
     const hits = (['codex', 'codebuddy', 'zcode', 'qoder', 'jcode'] as const).map((agent) => ({
       ...searchHit(),
@@ -141,7 +158,7 @@ test.each(PRE_QODER_HOSTS)(
 test.each(PRE_QODER_HOSTS)(
   'a current client narrows its entire catalog before the actual %s request parser',
   async (ref) => {
-    const baseline = await releaseSearchSchemas(ref)
+    const baseline = releaseSearchSchemas(ref)
     const requestParser = releaseParser(baseline.AiVaultSearchRequestSchema)
     expect(
       requestParser.safeParse({ query: 'proof', filters: { agents: [...AI_VAULT_AGENTS] } })
@@ -187,7 +204,7 @@ test.each(PRE_QODER_HOSTS)(
 test.each(['codebuddy', 'zcode'] as const)(
   'an actual b49 explicit %s request proves the old client can read that agent',
   async (agent) => {
-    const baseline = await releaseSearchSchemas(PRE_QODER_HOSTS[1])
+    const baseline = releaseSearchSchemas(PRE_QODER_HOSTS[1])
     const request = releaseParser(baseline.AiVaultSearchRequestSchema).parse({
       query: 'proof',
       filters: { agents: [agent] }
@@ -209,7 +226,7 @@ test.each(['codebuddy', 'zcode'] as const)(
 )
 
 test('the shipped Qoder capability proves its historical trio while withholding later Jcode', async () => {
-  const baseline = await releaseSearchSchemas(QODER_HOST)
+  const baseline = releaseSearchSchemas(QODER_HOST)
   const requestParser = releaseParser(baseline.AiVaultSearchRequestSchema)
   const responseParser = releaseParser(baseline.AiVaultSearchResponseSchema)
   const request = requestParser.parse({ query: 'proof', supportsQoderHistory: true })

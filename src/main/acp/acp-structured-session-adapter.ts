@@ -297,12 +297,23 @@ export class AcpStructuredSessionAdapter implements StructuredAgentSessionAdapte
     }
     session.options.notePick(input.key)
     // Bounded, and abandoned by a close or Stop: the session's queue waits on it.
-    await writeAcpSessionOption(session.connection, session.options, write, {
-      key: input.key,
-      agent: session.spec.agent,
-      timeoutMs: this.deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
-      ...(input.signal ? { signal: input.signal } : {})
-    })
+    const modelControl = input.key === 'model' && Boolean(session.spec.dialect.modelConfirmation)
+    if (modelControl) {
+      session.prompts.modelWritePending = true
+    }
+    try {
+      await writeAcpSessionOption(session.connection, session.options, write, {
+        key: input.key,
+        agent: session.spec.agent,
+        timeoutMs: this.deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
+        ...(input.signal ? { signal: input.signal } : {})
+      })
+    } finally {
+      if (modelControl) {
+        session.prompts.modelWritePending = false
+        session.prompts.withdrawAll('option')
+      }
+    }
     return session.options.reported()
   }
 

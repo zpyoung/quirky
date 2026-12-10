@@ -1,36 +1,18 @@
-import { runProcess } from '@quirky/process-host'
+import { runProcessSync } from '@quirky/process-host'
+import { constants } from 'node:os'
+import { withLocalCheckLock } from '../../config/scripts/local-check-lock.mjs'
 import { resolveMobileTypecheckCompiler } from './mobile-typecheck-compiler.mjs'
 
-const compiler = resolveMobileTypecheckCompiler()
-const abort = new AbortController()
-// Keep the CLI alive while process-host's termination barrier settles.
-const keepAlive = setInterval(() => undefined, 60_000)
-let signalExitCode
-const interrupt = () => {
-  signalExitCode ??= 130
-  abort.abort()
-}
-const terminate = () => {
-  signalExitCode ??= 143
-  abort.abort()
-}
-process.once('SIGINT', interrupt)
-process.once('SIGTERM', terminate)
-try {
-  if (compiler.native) {
-    console.log(`TypeScript ${compiler.version}: native compiler`)
-  }
-  const result = await runProcess({
+function typecheck() {
+  const compiler = resolveMobileTypecheckCompiler()
+  console.log(`Typecheck compiler: tsrs ${compiler.version}`)
+  const { code, signal } = runProcessSync({
     program: compiler.program,
-    args: [...compiler.args, '--noEmit', ...process.argv.slice(2)],
+    args: [...compiler.args, '--incremental', 'false', ...process.argv.slice(2)],
     stdio: 'inherit',
-    timeoutMs: null,
-    signal: abort.signal,
-    terminationBarrier: true
+    timeoutMs: null
   })
-  process.exitCode = signalExitCode ?? result.code ?? 1
-} finally {
-  clearInterval(keepAlive)
-  process.removeListener('SIGINT', interrupt)
-  process.removeListener('SIGTERM', terminate)
+  return code ?? (signal ? 128 + constants.signals[signal] : 1)
 }
+
+await withLocalCheckLock(typecheck, { entrypoint: true })

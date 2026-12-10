@@ -22,7 +22,6 @@ import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionCommandRun
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
-import { ACP_COMPACT_PROMPT } from './acp-compaction-turn'
 import { AcpAgentError, AcpAuthRequiredError, AcpConnectionClosedError } from './acp-errors'
 import type { AcpStructuredConnection } from './acp-structured-connection'
 import type { AcpStructuredLane } from './acp-structured-lane'
@@ -43,6 +42,8 @@ export type AcpStructuredTurnsDeps = {
   withdrawRequests: () => void
   lane: AcpStructuredLane
   agentName: string
+  compactCommand?: string
+  onPromptEnded?: () => void
   now: () => number
   settle: (settlement: AcpDispatchSettlement) => void
 }
@@ -146,9 +147,12 @@ export class AcpStructuredTurns {
     const { lane } = this.deps
     const send: Send = {
       clientMessageId: command.clientMessageId,
-      prompt: instructions
-        ? [{ type: 'text', text: `/compact ${instructions}` }]
-        : [...ACP_COMPACT_PROMPT],
+      prompt: [
+        {
+          type: 'text',
+          text: this.deps.compactCommand ?? (instructions ? `/compact ${instructions}` : '/compact')
+        }
+      ],
       requestedAt: this.deps.now()
     }
     lane.beginCommand(command)
@@ -281,6 +285,7 @@ export class AcpStructuredTurns {
   }
 
   private finish(send: PromptOwner): void {
+    this.deps.onPromptEnded?.()
     if (this.active === send) {
       this.active = null
     }

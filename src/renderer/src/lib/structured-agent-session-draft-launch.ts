@@ -55,6 +55,18 @@ export function sendStructuredDraftFirstMessage(args: {
 }
 
 /**
+ * Creates a draft chat with no first message, for a caller that acts on the chat once it exists,
+ * such as a brainstorm start. False when the chat is not an unsent draft.
+ */
+export function releaseStructuredDraftLaunch(worktreeId: string, sessionId: string): boolean {
+  if (!restoreStructuredDraftLaunch(worktreeId, sessionId)) {
+    return false
+  }
+  relaunchFailedStructuredAgentSessionForMessage(worktreeId, sessionId)
+  return releaseStructuredLaunchCreateGate(sessionId)
+}
+
+/**
  * Moves an unsent draft chat to another engine. The draft's launch is abandoned, which is safe
  * because no host record exists yet, and a new draft launch for the engine takes its tab's place
  * in the same group, keeping what was typed. Null when the chat is not an unsent draft.

@@ -7,7 +7,7 @@ const {
   realpathSync,
   rmSync
 } = require('node:fs')
-const { dirname, join, resolve } = require('node:path')
+const { basename, dirname, join, resolve } = require('node:path')
 const { builtinModules, createRequire } = require('node:module')
 const { PE_MACHINE, readPeMachine } = require('./scripts/windows-pe-machine.cjs')
 const { adoptPackagedNativeBuildEntries } = require('./packaged-native-build-entries.cjs')
@@ -24,11 +24,13 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@anthropic-ai/claude-agent-sdk',
   '@electron-toolkit/utils',
   '@linear/sdk',
+  '@modelcontextprotocol/sdk',
   '@quirky/process-host',
   '@parcel/watcher',
   'electron-updater',
   'i18next',
   'jsonc-parser',
+  'mailauth',
   'node-pty',
   'proper-lockfile',
   'qrcode',
@@ -106,6 +108,20 @@ function resolvePackageJsonPath(packageName, fromDir = projectDir) {
   const nested = join(fromDir, 'node_modules', packageName, 'package.json')
   if (existsSync(nested)) {
     return nested
+  }
+  // Check the package's immediate containing node_modules directory (pnpm sibling layout)
+  // without climbing above the store into unrelated ancestor node_modules. This resolves
+  // ESM-only deps whose "exports" omit both "./package.json" and a "require" entry.
+  let dir = fromDir
+  while (dir !== dirname(dir)) {
+    if (basename(dir) === 'node_modules') {
+      const sibling = join(dir, packageName, 'package.json')
+      if (existsSync(sibling)) {
+        return sibling
+      }
+      break
+    }
+    dir = dirname(dir)
   }
   // Why: published serve-sim has no "." export (only ./middleware and ./state), so
   // require.resolve('serve-sim') fails even though the package is present for bridge exec.

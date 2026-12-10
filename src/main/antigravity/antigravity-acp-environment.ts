@@ -20,12 +20,12 @@ export function scrubAntigravityAcpEnvironment(
   const removed = [...new Set([...Object.keys(env), ...Object.keys(inherited)])].filter(
     (key) =>
       !Object.hasOwn(ANTIGRAVITY_ACP_ENV, key) &&
-      (key === 'GEMINI_API_KEY' ||
+      ((key.startsWith('GEMINI_') && key !== 'GEMINI_HOME') ||
         key === 'ANTIGRAVITY_HARNESS_PATH' ||
-        key === 'GCLOUD_PROJECT' ||
-        key === 'CLOUDSDK_CORE_PROJECT' ||
+        key.startsWith('CLOUDSDK_') ||
+        key.startsWith('GCLOUD_') ||
         key.startsWith('GOOGLE_') ||
-        key.startsWith('AGY_ACP_'))
+        key.startsWith('AGY_'))
   )
   for (const key of removed) {
     delete env[key]

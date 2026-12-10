@@ -194,7 +194,8 @@ export function seededFork(
   items: readonly AgentJournalRenderItem[],
   fromItemId: string | undefined,
   segmentId: string | null,
-  frozenFor?: string
+  frozenFor?: string,
+  providerCopied?: true
 ): {
   openingItems: JournalReplacementItem[]
   pendingHandoff?: AgentSessionPendingHandoff
@@ -209,6 +210,13 @@ export function seededFork(
     (id) => (id === sourceSegmentId ? liveSegmentId : id),
     frozenFor
   )
+  if (providerCopied) {
+    return {
+      openingItems: [forkOpeningItem(record, fromItemId), ...history.rows],
+      liveSegmentId,
+      dormantSegments: carriedSegments(record, history.rows, sourceSegmentId)
+    }
+  }
   const taken = new Set(history.rows.map((row) => agentJournalItemKey(row.identity)))
   let ordinal = 1
   while (taken.has(agentJournalItemKey(switchItemIdentity(ordinal)))) {

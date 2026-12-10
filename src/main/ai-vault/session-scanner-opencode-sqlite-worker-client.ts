@@ -2,6 +2,9 @@ import type { WorkerThreadFactory } from '../lazy-worker-thread-host'
 import { WorkerThreadRequestQueue } from '../worker-thread-request-queue'
 import type { AiVaultScanIssue, AiVaultSession } from '../../shared/ai-vault-types'
 import type {
+  HermesHistoryRequest,
+  HermesHistoryTranscript,
+  SqliteSessionAgent,
   OpenCodeNativeChatReadRequest,
   OpenCodeNativeChatReadValue,
   OpenCodeSqliteCaptureValue,
@@ -101,7 +104,7 @@ export class OpenCodeSqliteWorkerClient {
     dbPaths: readonly string[]
     limit: number
     issues: AiVaultScanIssue[]
-    agent?: 'opencode2' | 'zcode'
+    agent?: SqliteSessionAgent
     scopePaths?: readonly string[]
     signal?: AbortSignal
   }): Promise<SessionFileCandidate[]> {
@@ -167,7 +170,7 @@ export class OpenCodeSqliteWorkerClient {
     dbPath: string
     sessionId: string
     platform: NodeJS.Platform
-    agent?: 'opencode2' | 'zcode'
+    agent?: SqliteSessionAgent
     signal?: AbortSignal
   }): Promise<AiVaultSession | null> {
     try {
@@ -208,7 +211,7 @@ export class OpenCodeSqliteWorkerClient {
     dbPath: string
     sessionId: string
     platform: NodeJS.Platform
-    agent?: 'opencode2' | 'zcode'
+    agent?: SqliteSessionAgent
     signal?: AbortSignal
   }): Promise<OpenCodeSqliteCaptureValue> {
     try {
@@ -245,6 +248,20 @@ export class OpenCodeSqliteWorkerClient {
     return value as OpenCodeNativeChatReadValue
   }
 
+  async readHermesHistory(
+    args: Omit<HermesHistoryRequest, 'id'>,
+    signal?: AbortSignal
+  ): Promise<HermesHistoryTranscript | boolean | null> {
+    const value = await this.dispatch(
+      (id) => ({ ...args, id }),
+      PARSE_TIMEOUT_MS,
+      signal,
+      'native-chat'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this build's internal Hermes reader emits this response shape.
+    return value as HermesHistoryTranscript | boolean | null
+  }
+
   dispose(): void {
     this.requests.dispose()
   }
@@ -253,7 +270,7 @@ export class OpenCodeSqliteWorkerClient {
     buildRequest: (id: number) => OpenCodeSqliteWorkerRequest,
     timeoutMs: number,
     signal?: AbortSignal,
-    agent?: 'opencode2' | 'zcode' | 'native-chat'
+    agent?: SqliteSessionAgent | 'native-chat'
   ): Promise<unknown> {
     const deadline = this.requestTimeoutMs ?? timeoutMs
     const response = await runOpenCodeSqliteScanRequest(
