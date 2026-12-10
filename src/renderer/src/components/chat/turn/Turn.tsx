@@ -275,7 +275,7 @@ function BlockView({
           {block.item.body.kind === 'status'
             ? block.item.body.text
             : block.item.body.kind === 'message'
-              ? userText(block.item.body).text
+              ? userText(block.item.body)
               : null}
         </div>
       )
