@@ -589,7 +589,7 @@ describe('setupGuestShortcutForwarding', () => {
     expect(triggerBeforeInput(input)).toHaveBeenCalledOnce()
     expect(rendererSendMock).toHaveBeenCalledWith('ui:newBrowserTabSplitRight', browserTabId)
 
-    expect(triggerBeforeInput({ ...input, isAutoRepeat: true })).not.toHaveBeenCalled()
+    expect(triggerBeforeInput({ ...input, isAutoRepeat: true })).toHaveBeenCalledOnce()
     bindings = { 'tab.newBrowserSplitRight': [] }
     expect(triggerBeforeInput(input)).not.toHaveBeenCalled()
     expect(rendererSendMock).toHaveBeenCalledTimes(1)
