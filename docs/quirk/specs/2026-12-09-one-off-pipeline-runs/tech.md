@@ -55,7 +55,7 @@ WorkstreamSummary.oneOff?: OneOffRunInfo | null
 SCHEMA: `src/shared/fork-workstreams/one-off-run-contract.ts` (new), re-exported from `workstream-rpc-contract.ts`
 
 ```
-oneOffRun.preflight
+workstream.oneOffPreflight
   params: { workspaceKey: WorkspaceKey; hostId?: string }
   result: {
     workspaceLabel: string
@@ -67,19 +67,19 @@ oneOffRun.preflight
     pipelines: { id: string; name: string; available: boolean; reason: OneOffPipelineBlock | null; stageCount: number; stages: { id: string; name: string }[] }[]
   }
 
-oneOffRun.start
+workstream.oneOffStart
   params: { workspaceKey: WorkspaceKey; hostId?: string; pipelineId: string; goal?: string; tracker?: TrackerRef | null;
             startStageId?: string; orchestratorAgent?: string; orchestratorModel?: string | null }
   result: { workstream: Workstream; warnings: OneOffWarning[] }
   errors: 'one_off_goal_required' | 'one_off_run_active' | 'workspace_in_other_workstream'
         | 'one_off_pipeline_unavailable' | 'pipeline_not_found' | 'one_off_orchestrator_unavailable'
 
-oneOffRun.stop
+workstream.oneOffStop
   params: { workstreamId: string }
   result: { workstream: Workstream }
   errors: 'not_found' | 'not_one_off' | 'already_archived'
 
-oneOffRun.list
+workstream.oneOffList
   params: { workspaceKey?: WorkspaceKey; hostId?: string; all?: boolean; includeActive?: boolean }
   result: { runs: WorkstreamSummary[] }    // newest first by oneOff.startedAt; only records with oneOff set
 
@@ -89,7 +89,7 @@ type OneOffWarning = { kind: 'dirty-files'; count: number } | { kind: 'live-agen
 
 - Error codes are thrown the way existing workstream methods throw (`workspace_in_other_workstream` already exists in `workstream-record-book.ts:133-155`; reuse it).
 - Error messages carry the user-facing reason text from the logic spec (SC-7, SC-9, SC-10, SC-12) so the CLI can print them verbatim.
-- CONFIG: runtime capability `WORKSTREAM_ONE_OFF_RUNS_RUNTIME_CAPABILITY = 'workstream-one-off-runs.v1'` in `src/shared/fork-workstreams/one-off-run.ts`, advertised in `src/shared/protocol-version.ts:~215` beside `workstream-pipelines.v1`. Add the four methods to a `WORKSTREAM_ONE_OFF_RPC_METHODS` array gated on it, following `WORKSTREAM_PIPELINE_RPC_METHODS` (`workstream-rpc-contract.ts:49`).
+- CONFIG: runtime capability `WORKSTREAM_ONE_OFF_RUNS_RUNTIME_CAPABILITY = 'workstream-one-off-runs.v1'` in `src/shared/fork-workstreams/one-off-run.ts`, advertised in `src/shared/protocol-version.ts:~215` beside `workstream-pipelines.v1`. List the four methods in a new `WORKSTREAM_ONE_OFF_RPC_METHODS` array in `workstream-rpc-contract.ts` (not in `WORKSTREAM_RPC_METHODS`, whose equality test in `workstreams.test.ts:180-190` covers `WORKSTREAM_METHODS` only). Clients check the capability before calling. Do not add them to the mobile routes (`src/main/runtime/runtime-rpc/runtime-rpc-mobile-method-routing.ts:208-215`): default deny keeps them off the phone (SC-21). The `workstream.` prefix classifies them in `method-classification.ts` automatically; add no entry.
 - Regenerate `src/shared/rpc-contract/rpc-params-catalog.generated.ts`. COMMAND: `pnpm generate:rpc-params-catalog` (a code generator, not a check, so it may run locally).
 
 ### Pipeline availability
@@ -125,7 +125,7 @@ type OneOffCreateInput = {
 }
 ```
 
-- Runs under `book.serialize('create', …)` like `create` (`:56`), and additionally under `claimWorkspace(workspaceKey)` (`workstream-record-book.ts:89`) so two starts on one worktree cannot both pass the active-run check. Inside the claim it re-checks: no active record with `oneOff.workspaceKey === workspaceKey` (`one_off_run_active`), and `findOtherHolder` (`workspace_in_other_workstream`).
+- Runs inside `book.serialize('create', …)` like `create` (`:56`). That key serializes every create, so the active-run check (no active record with `oneOff.workspaceKey === workspaceKey` and the same `hostId`, `one_off_run_active`) is race-free without another lock. **Do not take `claimWorkspace` in `createOneOff`:** `serialize` is not re-entrant, and `members.attach` (`workstream-members.ts:62-82`) takes `serialize(id)` then `claimWorkspace(target)` itself, where `assertNotInOtherWorkstream` throws `workspace_in_other_workstream` race-free. Also check `findOtherHolder` before insert to fail fast without a rollback.
 - Differences from `createLocked` (`:60`), in this order:
   1. name = `<workspaceLabel> · <pipeline name>`
   2. brief: `seedWorkstreamDocs` with `details.description = goal` plus the tracker details when a tracker is given (`src/main/fork-workstreams/workstream-folder.ts:102`)
@@ -134,6 +134,7 @@ type OneOffCreateInput = {
   5. `onPipelineApplyOnCreate(id, pipelineId, startStageId)`; extend the hook to accept a start stage (`pipeline-apply-ops.ts:44` already supports one through `pipelineApply`)
   6. launch the orchestrator; skip `liaison.launch`
 - On any failure after insert, roll back with the existing `rollbackCreatedWorkstream`.
+- **No extra worktrees.** A one-off's orchestrator may start workers only in its single member. Refuse worker starts that would create a worktree (`local-worker-start.ts:~117-125`, `federated-worker-start.ts:~130`, via `registerOwnedMember` in `worker-worktree-creation.ts:33`) or target any other workspace, when the record `isOneOffWorkstream`; the refusal reason tells the orchestrator to work in the member. Archive then never leaves owned worktrees behind.
 - The home folder and its folder workspace are created as for any workstream; the existing `isWorkstreamHomeProjectGroup` hiding keeps them out of the project list.
 
 ### Archive and outcome
@@ -144,15 +145,15 @@ CONTRACT: `src/main/fork-workstreams/workstream-service.ts`
 archiveOneOff(id: string, outcome: OneOffOutcome): Promise<Workstream>
 ```
 
-- Calls `closeCommit(id, [])` (`workstream-lifecycle.ts:271`), which never removes attached members, stops workers, orchestrator and stage sessions, withdraws bindings and sets `archivedAt`. In the same commit set `oneOff.outcome` and, when the run's draft-PR gate evidence has a PR URL, `oneOff.prUrl`. Thread the outcome through `closeCommit` as an optional parameter rather than a second mutation, so no reader sees an archived one-off with a null outcome.
+- Calls `closeCommit(id, [])` (`workstream-lifecycle.ts:271`), which never removes attached members, stops workers, orchestrator and stage sessions, ends bindings and sets `archivedAt`. In the same commit: set `oneOff.outcome`; set `oneOff.prUrl` when the draft-PR gate evidence has a PR URL; and **withdraw every open decision** on the record (state `waiting-on-you` or batched and unsent), the way `withdrawForWorker` (`workstream-decisions.ts:313`) withdraws a worker's, so nothing stays live in Needs me (SC-17). `closeCommit` does not withdraw decisions today, so thread an optional `{ oneOffOutcome }` argument through it for one-offs only; ordinary close behaviour is unchanged. Archived records reject `mutate` (`requireActive`, `workstream-record-book.ts:114-119`), so a late answer cannot flip the run back to running.
 - Idempotent: an already archived record returns as is.
 - **Completion**: add `onPipelineCompleted?: (workstreamId: string) => void` to `PipelineRuntimeContext.deps` (wired in `pipeline-registration.ts:~198-243`) and call it after `emitSignal(… 'pipeline-complete' …)` in `advanceAfterStage` (`pipeline-open-ops.ts:313-336`). The wired callback schedules `archiveOneOff(id, 'finished')` with `void …catch(log)` when the record is a one-off, because `closeCommit` takes the record lock the advance path may hold.
 - **Worktree removed**: in `WorkstreamMembers.noteWorktreeRemoved` (`workstream-members.ts:134`), after a one-off holder's commit, schedule `archiveOneOff(id, 'worktree-removed')` outside the holder's `serialize`.
-- **Stop**: `oneOffRun.stop` calls `archiveOneOff(id, 'stopped')`.
+- **Stop**: `workstream.oneOffStop` calls `archiveOneOff(id, 'stopped')`.
 
 ### RPC handlers
 
-CONTRACT: `src/main/runtime/rpc/methods/fork-workstreams/one-off-runs.ts` (new), registered beside `WORKSTREAM_METHODS` (`workstreams.ts:94`)
+CONTRACT: `src/main/runtime/rpc/methods/fork-workstreams/one-off-runs.ts` (new) exports `WORKSTREAM_ONE_OFF_METHODS`, spread into `ALL_RPC_METHODS` in `src/main/runtime/rpc/methods/index.ts:98-109` beside `...WORKSTREAM_METHODS, ...PIPELINE_METHODS`
 
 - `permission: 'workspace'`. **No `assertUserTransport`.** Agents may start, stop and list runs ([Key decisions](./logic.md#key-decisions-and-rationale)).
 - Starter: `resolveWorkstreamCaller(context, method, params)` (`workstream-rpc-caller.ts:80`). A verified `agentSessionId` gives `{kind:'agent', agentSessionId, label}`, with the label from the session's display name when available. Otherwise `{kind:'user'}`.
@@ -182,7 +183,7 @@ quirky pipeline wait <run-id> [--json]
 
 - `--worktree` defaults to the current directory's worktree, resolved the same way other worktree-targeting commands resolve `.`.
 - The `run` JSON output is `{runId, stage, stageIndex, stageCount, warnings}`. Warnings also go to stderr as plain lines.
-- `wait` and `--wait` poll `workstream.get` every 5s. They exit 0 when `oneOff.outcome === 'finished'` and 1 for `stopped` or `worktree-removed`. They exit 3 when the run has an open stage decision, meaning a stage is `waiting-on-you` or any waiting decision exists (use the same predicate as the decision badge, below).
+- `wait` and `--wait` poll `workstream.get` every 5s (it returns archived records). Exit 3 uses `oneOffWaitingDecisionCount(w) > 0`. They exit 0 when `oneOff.outcome === 'finished'` and 1 for `stopped` or `worktree-removed`. They exit 3 when the run has an open stage decision, meaning a stage is `waiting-on-you` or any waiting decision exists (use the same predicate as the decision badge, below).
 - A refused start exits 2 and prints the error message (the logic spec's reason text).
 
 ## Clients
@@ -220,15 +221,15 @@ Back-links: [SC-1 to SC-4](./logic.md#starting-from-the-menu), [SC-7 to SC-12](.
   - Hide both items for multi-context selections.
 - Modals: add `run-pipeline` and `pipeline-runs` to the modal union (`src/renderer/src/store/slices/ui/ui-slice-contract-contextual.ts:58-60`), the data types in `workstreams-slice.ts:32-37`, and lazy `ModalBoundary` blocks in `src/renderer/src/app-shell/AppRootSurfaces.tsx:333-347`.
 - `RunPipelineDialog.tsx` (new, `src/renderer/src/components/fork-workstreams/`):
-  - calls `oneOffRun.preflight` on open
+  - calls `workstream.oneOffPreflight` on open
   - reuses `PipelinePicker` (`ChangePipelineDialog.tsx:121`) without `allowNone`, with unavailable pipelines disabled with their reason
   - preselects through `resolvePipelineSelection` (`ChangePipelineDialog.tsx:32`) and the worktree's linked issue kind; with no linked issue it uses `PersistedUIState.lastOneOffPipelineId` (new key in `src/shared/persisted-ui-state-types.ts:38`, default `null` in `src/shared/constants.ts:190`), else the first available pipeline
   - the goal is a `Textarea`; Run is disabled until it is non-blank or an issue is linked
   - Options is a `Collapsible` with the start-stage `Select` (modeled on `ChangePipelineDialog.tsx:288-337,~421`) and the orchestrator picker (`useSelectableAgents`, `NewWorkstreamDialog.tsx:~247-263`)
   - shows the notes from `preflight`: dirty files, live agent, refused (active run or other workstream), race-lost error with "Open that run"
   - on success, saves `lastOneOffPipelineId` and closes. Nothing else opens.
-- `PipelineRunsDialog.tsx` (new): `oneOffRun.list({workspaceKey, hostId})`, newest first. Each row shows the outcome, the starter, the stages reached and the PR link. "Open" goes to `openWorkstreamDashboard(id)` (`workstreams-slice.ts:79`). The empty state comes from SC-20.
-- Bridge: add `oneOffPreflight`, `oneOffStart`, `oneOffStop`, `oneOffList` to `workstreams-bridge-contract.ts` and `src/preload/api/workstreams-bridge.ts`. Route them to the worktree's owning environment through `workstream-mutation-routing.ts` (`dispatchWorkstreamMutation` `:135`, plus entries in `WorkstreamMutationShapes`, `RPC_METHOD_BY_MUTATION`, `LOCAL_MUTATION_CALLERS`), so a remote worktree's run is created on its host.
+- `PipelineRunsDialog.tsx` (new): `workstream.oneOffList({workspaceKey, hostId})` through `callOneOffRun`, newest first. Each row shows the outcome, the starter, the stages reached and the PR link. An active run's row opens the dashboard (`openWorkstreamDashboard(id)`, `workstreams-slice.ts:79`). An archived run's Open shows a read-only details view inside the dialog, built from `workstream.get` (which returns archived records): each stage's name and status from `pipelineRun`, its handoff note text, and the PR link. There is no Reopen for one-offs. The empty state comes from SC-20. A dashboard that is open when its run archives falls back as it does today (`WorkstreamDashboardPage.tsx:72-81`).
+- Bridge and routing: add `oneOffPreflight`, `oneOffStart`, `oneOffStop`, `oneOffList` to `workstreams-bridge-contract.ts` and `src/preload/api/workstreams-bridge.ts` for local calls. For a worktree on a remote environment, call `callRuntimeRpc({kind:'environment', environmentId}, 'workstream.oneOff…', params)` (`src/renderer/src/runtime/runtime-rpc-client.ts:29`) with the worktree's environment, through one helper `callOneOffRun(hostTarget, method, params)` in `src/renderer/src/fork-workstreams/one-off-run-client.ts` (new). Creation is not owner-routed today (`NewWorkstreamDialog` calls the local bridge), so this helper is the routing. Remote records then reach the store through the existing per-environment hydration (`workstreams-slice.ts:392-415`). `Stop` from the dashboard uses the record's owner environment (`workstreamOwnerEnvironmentById`).
 
 ### Row chip, dashboard, archive
 
@@ -237,11 +238,11 @@ Back-links: [SC-13 to SC-17](./logic.md#while-it-runs), [SC-18](./logic.md#endin
 - `OneOffStageChip.tsx` (new, `src/renderer/src/components/sidebar/`), rendered in `worktree-card-header.tsx` next to `{reasonBadges}` (`:202`). It is not part of `reasonBadges`, which shows only in the Needs-you view.
   - Data comes from `selectActiveOneOffByWorkspace` plus `selectCurrentPipelineStage` (`workstream-selectors.ts:518`).
   - The badge count is `selectWaitingDecisionCount` (`:418`) for that workstream.
-  - The error style applies when the current stage is stuck or out of attempts. Use the same predicate the pipeline card uses for its error state.
+  - The error style applies when the current stage is stuck or out of attempts. Use the same predicate the pipeline card uses for its error state. The badge and the CLI share one waiting predicate: `isDecisionWaitingOnYou` (`src/shared/fork-workstreams/workstream-questions.ts:13`) over `Workstream.decisions`; wrap it as `oneOffWaitingDecisionCount(w)` in `one-off-run.ts`.
   - Click goes to `openWorkstreamDashboard(id)`.
   - `Badge` comes from `components/ui/badge.tsx`, and tokens from `docs/STYLEGUIDE.md`.
 - `DashboardHeader.tsx` and `WorkstreamBreadcrumb.tsx`: for a one-off, show the header "One-off run · <workspaceLabel> · <pipeline> · started by <you | label> <relative time>". Replace Close workstream with Stop run, which opens a confirm dialog using SC-17's copy and calls `oneOffStop`. Hide the Change pipeline dropdown for one-offs.
-- `WorkstreamArchivePage.tsx`: add a filter toggle (All / Workstreams / One-off runs) over `WorkstreamSummary.oneOff`, client-side, on the existing `bridge.list({archived:true})` result.
+- `WorkstreamArchivePage.tsx`: add a filter toggle (All / Workstreams / One-off runs) over `WorkstreamSummary.oneOff`, client-side, on the existing `bridge.list({archived:true})` result. Hide Reopen on one-off rows (a one-off is never reopened). The page lists local archives only, as it does for workstreams today; remote one-off history is reachable through Pipeline runs… on the worktree.
 
 ### Mobile
 

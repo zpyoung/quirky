@@ -176,7 +176,7 @@ A run lives on the host that owns the worktree, so a remote worktree's run is ho
 20. **SC-20 Pipeline runs…**
     - **Given** a worktree with past one-off runs
     - **When** you pick Pipeline runs… from its menu, or run `quirky pipeline runs --worktree <path> --json`
-    - **Then** runs are listed newest first, each with its pipeline, outcome (Finished, Stopped, Worktree removed), time, who started it, stages reached and PR link; Open shows the archived dashboard with handoff notes; with no runs, the dialog says "No pipeline has run on this worktree yet." and offers Run pipeline…
+    - **Then** runs are listed newest first, each with its pipeline, outcome (Finished, Stopped, Worktree removed), time, who started it, stages reached and PR link; Open shows a read-only run details view inside the dialog (each stage with its outcome, handoff notes and the PR link), and one-off runs have no Reopen; with no runs, the dialog says "No pipeline has run on this worktree yet." and offers Run pipeline…
 
 ### Other clients
 
@@ -316,4 +316,5 @@ The signed-off mock is `mock/mock.html`, with its inventory in `mock/screens.md`
 
 - 2026-12-10: SC-6 settled. `--wait` returns at the first decision or at run end (exit 0 finished, 1 stopped, 3 needs a decision), and `quirky pipeline wait` was added.
 - 2026-12-10: SC-9 changed. A worktree in an active workstream is refused rather than warned about, because Quirky keeps a worktree in at most one active workstream.
+- 2026-12-10: SC-20 changed. Open shows a read-only run details view in the Pipeline runs dialog instead of the archived dashboard, because archived workstreams have no dashboard. One-off runs are never reopened.
 - 2026-12-10: SC-18 settled. Runs on deleted worktrees are listed on the workstream archive page under a One-off runs filter. The status now carries only the Screens component questions into the tech spec.
