@@ -1,4 +1,4 @@
-import { Buffer } from 'buffer'
+import { encodeBase64Bytes } from '../transport/base64-byte-codec'
 import type { BrowserScreencastFrame } from '../transport/browser-screencast-protocol'
 
 /**
@@ -14,6 +14,6 @@ import type { BrowserScreencastFrame } from '../transport/browser-screencast-pro
  * paint. The streaming path never reaches it.
  */
 export function createBrowserFrameDataUri(frame: BrowserScreencastFrame): string {
-  const base64 = frame.b64 ?? Buffer.from(frame.image).toString('base64')
+  const base64 = frame.b64 ?? encodeBase64Bytes(frame.image)
   return `data:image/${frame.format};base64,${base64}`
 }

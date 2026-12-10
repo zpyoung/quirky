@@ -40,8 +40,12 @@ export function setCachedWorktrees(
   }
 }
 
-export function getCachedWorktrees(hostId: string): unknown[] | null {
-  return readFreshEntry(hostId)?.worktrees ?? null
+export function getCachedWorktrees(
+  hostId: string,
+  options?: { allowStale?: boolean }
+): unknown[] | null {
+  const entry = options?.allowStale ? cache.get(hostId) : readFreshEntry(hostId)
+  return entry?.worktrees ?? null
 }
 
 /** The rows only when the host listed them itself — null whenever absence cannot be trusted,
@@ -57,7 +61,6 @@ function readFreshEntry(hostId: string): CachedWorktrees | null {
     return null
   }
   if (Date.now() - entry.at > MAX_AGE_MS) {
-    cache.delete(hostId)
     return null
   }
   return entry

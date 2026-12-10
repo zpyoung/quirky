@@ -1,8 +1,9 @@
 import { useContext, type RefObject } from 'react'
 import { View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { DictationTailClippedText } from './DictationTailClippedText'
 import { MobileDictationLiveContext } from './mobile-dictation-live-context'
 import {
@@ -28,7 +29,7 @@ export function MobileTerminalCommandDictationOverlay({
   readonly heard: string
   readonly insetRight?: number
 }): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
+  useMobileColorScheme()
   const t = useMobileTranslation()
   const live = useContext(MobileDictationLiveContext)
   if (live?.failureReason != null) {
@@ -71,7 +72,7 @@ export function MobileTerminalCommandDictationOverlay({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const styles = themedStyleSheet(() => ({
   overlay: {
     position: 'absolute',
     top: 0,

@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import type { MobileNativeChatTab } from '../session/mobile-native-chat-eligibility'
@@ -14,6 +14,8 @@ import { useMobileNativeChatStructuredComposer } from '../session/use-mobile-nat
 import { useMobileSendCompletionGeneration } from '../session/use-mobile-send-completion-generation'
 import type { RpcClient } from '../transport/rpc-client'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { ConnectionState } from '../transport/types'
 import { worktreeIdOfWorkspaceKey, type WorkstreamEntry } from './use-workstreams'
 
@@ -53,6 +55,7 @@ export function WorkstreamSessionChat({
   agent: string
   keyboardInset: number
 }) {
+  useMobileColorScheme()
   const tabId = `${role}:${sessionId}`
   const scopeKey = mobileNativeChatScopeKey(hostId, worktreeId, tabId)
   const tab = useMemo<MobileNativeChatTab>(
@@ -181,6 +184,7 @@ export function OrchestratorSegment({
   entry: WorkstreamEntry
   keyboardInset: number
 }) {
+  useMobileColorScheme()
   const target = orchestratorChatTarget(entry)
   if (target.kind === 'notice') {
     return (
@@ -207,7 +211,7 @@ export function OrchestratorSegment({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   chat: { flex: 1 },
   centered: {
     flex: 1,
@@ -226,4 +230,4 @@ const styles = StyleSheet.create({
     fontSize: typography.metaSize,
     color: colors.textMuted
   }
-})
+}))

@@ -26,7 +26,7 @@ export function isLogicalClientCutoverError(error: unknown): boolean {
 type SubscriptionRecord = {
   method: string
   params: unknown
-  listener: (result: unknown) => void
+  listener: Parameters<RpcClient['subscribe']>[2]
   options?: Parameters<RpcClient['subscribe']>[3]
   disposePhysical: (() => void) | null
   cancelled: boolean
@@ -213,9 +213,13 @@ export function createStableLogicalRpcClient(
     record.disposePhysical = session.subscribe(
       record.method,
       record.params,
-      (result) => {
+      (result, deferAck) => {
         if (!closed && !record.cancelled && generation === subscriptionGeneration) {
-          record.listener(result)
+          if (deferAck) {
+            record.listener(result, deferAck)
+          } else {
+            record.listener(result)
+          }
         }
       },
       record.options

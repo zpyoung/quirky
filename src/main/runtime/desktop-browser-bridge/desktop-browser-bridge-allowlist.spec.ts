@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { DESKTOP_BROWSER_BRIDGE_METHODS } from '../../../shared/desktop-browser-bridge-protocol'
+import { buildRegistry, isStreamingMethod } from '../rpc/core'
 import { ALL_RPC_METHODS } from '../rpc/methods'
 
 describe('desktop browser bridge allowlist', () => {
-  const registered = new Map<string, (typeof ALL_RPC_METHODS)[number]>(
-    ALL_RPC_METHODS.map((method) => [method.name, method])
-  )
+  const registered = buildRegistry(ALL_RPC_METHODS)
 
   it('names only real one-shot browser methods in the workspace tier', () => {
     for (const name of DESKTOP_BROWSER_BRIDGE_METHODS) {
@@ -13,7 +12,7 @@ describe('desktop browser bridge allowlist', () => {
       expect(method, name).toBeDefined()
       expect(name.startsWith('browser.'), name).toBe(true)
       expect(method?.permission, name).toBe('workspace')
-      expect('stream' in (method ?? {}), name).toBe(false)
+      expect(method && isStreamingMethod(method), name).toBe(false)
     }
   })
 

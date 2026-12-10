@@ -1,6 +1,7 @@
 import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
 import { CircleCheck, CircleX } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { itemTitle, originParts, waitLabel } from './needs-you-item-text'
 import { needsYouSourceTarget, type NeedsYouSourceTarget } from './needs-you-source-target'
 import { needsYouStyles as styles } from './needs-you-styles'
@@ -26,6 +27,7 @@ export function NeedsYouUpdateRow({
   onOpenSource: (target: NeedsYouSourceTarget) => void
   onLayoutY: (y: number) => void
 }) {
+  useMobileColorScheme()
   const { item } = row
   const target = needsYouSourceTarget(row)
   const failed = FAILED_KINDS.has(item.kind)

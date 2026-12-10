@@ -1,6 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import type { PipelineRun } from '../../../src/shared/fork-workstreams/workstream-pipeline-types'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { PipelineStageStrip } from './StageHandoffSheet'
 import type { StageHandoffSummary, WorkstreamEntry } from './use-workstreams'
 
@@ -17,6 +19,7 @@ export function WorkstreamStatusSummary({
   handoff: StageHandoffSummary | null
   onOpenHandoff: () => void
 }) {
+  useMobileColorScheme()
   const { rollup } = entry.summary
   const todosDone = entry.todos.filter((todo) => todo.state === 'done').length
   const tiles = [
@@ -49,7 +52,7 @@ export function WorkstreamStatusSummary({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   strip: {
     flexDirection: 'row',
     gap: spacing.sm,
@@ -75,4 +78,4 @@ const styles = StyleSheet.create({
   },
   tileLabel: { fontSize: typography.metaSize, color: colors.textMuted },
   needsYou: { color: colors.statusAmber }
-})
+}))

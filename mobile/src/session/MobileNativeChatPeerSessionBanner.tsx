@@ -1,6 +1,8 @@
 import { useContext } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
 import type { MobilePeerSession } from './mobile-native-chat-peer-session'
 import { ConsultRowButton, useConsultCall } from './MobileNativeChatConsultRowButton'
@@ -15,6 +17,7 @@ export function MobileNativeChatPeerSessionBanner({
 }: {
   peer: MobilePeerSession
 }): React.JSX.Element {
+  useMobileColorScheme()
   const consult = useContext(MobileNativeChatConsultContext)
   const { busy, run } = useConsultCall()
   const { peerKey } = peer
@@ -36,7 +39,7 @@ export function MobileNativeChatPeerSessionBanner({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -51,4 +54,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgPanel
   },
   text: { flex: 1, color: colors.textSecondary, fontSize: typography.metaSize + 1, lineHeight: 18 }
-})
+}))

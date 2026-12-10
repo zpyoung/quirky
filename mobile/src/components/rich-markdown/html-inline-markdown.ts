@@ -3,6 +3,15 @@ export function textContent(node: Node): string {
   return (node.textContent ?? '').replace(/ /g, ' ')
 }
 
+function markedText(delimiter: string, text: string): string {
+  const body = text.trim()
+  if (!body) {
+    return text
+  }
+  const start = text.length - text.trimStart().length
+  return `${text.slice(0, start)}${delimiter}${body}${delimiter}${text.slice(start + body.length)}`
+}
+
 /**
  * One node of the editable surface as inline markdown.
  *
@@ -24,13 +33,13 @@ export function inlineMarkdown(node: Node | null | undefined): string {
     return '\n'
   }
   if (tag === 'strong' || tag === 'b') {
-    return `**${inlineChildren(node)}**`
+    return markedText('**', inlineChildren(node))
   }
   if (tag === 'em' || tag === 'i') {
-    return `*${inlineChildren(node)}*`
+    return markedText('*', inlineChildren(node))
   }
   if (tag === 's' || tag === 'del' || tag === 'strike') {
-    return `~~${inlineChildren(node)}~~`
+    return markedText('~~', inlineChildren(node))
   }
   if (tag === 'code' && node.parentElement && node.parentElement.tagName.toLowerCase() !== 'pre') {
     return `\`${textContent(node)}\``
@@ -48,7 +57,19 @@ export function inlineMarkdown(node: Node | null | undefined): string {
 }
 
 export function inlineChildren(element: Element): string {
-  return Array.from(element.childNodes)
-    .map((child) => inlineMarkdown(child))
-    .join('')
+  let markdown = ''
+  for (const child of element.childNodes) {
+    const part = inlineMarkdown(child)
+    if (part.startsWith('*') && markdown.endsWith('\\') && !textContent(child).startsWith('*')) {
+      let start = markdown.length
+      while (markdown[start - 1] === '\\') {
+        start--
+      }
+      if ((markdown.length - start) % 2 === 1) {
+        markdown += '\\'
+      }
+    }
+    markdown += part
+  }
+  return markdown
 }

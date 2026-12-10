@@ -104,6 +104,7 @@ export function useRemoteBrowserPageInput({
   handleRemotePointerDown: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemotePointerUp: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLImageElement>) => void
+  sendRemoteKeyboardInput: (input: { key: string } | { text: string }) => boolean
 } {
   const getRemoteImagePoint = useCallback(
     (event: { clientX: number; clientY: number }): { x: number; y: number } | null => {
@@ -238,28 +239,30 @@ export function useRemoteBrowserPageInput({
     })
   }
 
-  const handleRemoteScreenshotKeyDown = (event: React.KeyboardEvent<HTMLImageElement>): void => {
-    if (isEditableKeyboardTarget(event.target)) {
-      return
-    }
+  const sendRemoteKeyboardInput = (input: { key: string } | { text: string }): boolean => {
     const target = runtimeTarget()
     const pageId = lifecycle.tokens.remotePage
     const operationToken = pageId ? createRemoteOperationToken(pageId) : null
     if (!target || !pageId || !operationToken) {
-      return
+      return false
     }
     const params = { worktree: runtimeWorktree, page: pageId }
-    const key = getRemoteBrowserKeyboardShortcut(event) ?? getRemoteBrowserKeypressKey(event)
-    if (!key) {
-      return
-    }
-    event.preventDefault()
     setPaneNotice(null)
     enqueueRemoteInput(async () => {
       if (!isCurrentRemoteOperationToken(operationToken)) {
         return
       }
       try {
+        if ('text' in input) {
+          await callRuntimeRpc(
+            target,
+            'browser.keyboardInsertText',
+            { ...params, text: input.text },
+            { timeoutMs: 15_000, suppressFeatureInteraction: true }
+          )
+          return
+        }
+        const { key } = input
         await callRuntimeRpc(
           target,
           'browser.keypress',
@@ -288,12 +291,24 @@ export function useRemoteBrowserPageInput({
         }
       }
     })
+    return true
+  }
+
+  const handleRemoteScreenshotKeyDown = (event: React.KeyboardEvent<HTMLImageElement>): void => {
+    if (isEditableKeyboardTarget(event.target)) {
+      return
+    }
+    const key = getRemoteBrowserKeyboardShortcut(event) ?? getRemoteBrowserKeypressKey(event)
+    if (key && sendRemoteKeyboardInput({ key })) {
+      event.preventDefault()
+    }
   }
 
   return {
     getRemoteImagePoint,
     handleRemotePointerDown,
     handleRemotePointerUp,
-    handleRemoteScreenshotKeyDown
+    handleRemoteScreenshotKeyDown,
+    sendRemoteKeyboardInput
   }
 }
