@@ -37,6 +37,7 @@ export type ClaudeOpenTurnDeps = {
 
 export class ClaudeOpenTurn {
   private current: ClaudeCurrentTurn | null = null
+  private suggestionTurn: string | null = null
   usageLimitEvidence: ClaudeUsageLimitEvidence | null = null
   /** Provider output may not reopen a turn after the session ended or a turn
    *  failed: nothing would ever close the turn it opened, and the row would read
@@ -111,11 +112,36 @@ export class ClaudeOpenTurn {
   /** Set per provider frame, so it never outlives the frame that carried it. */
   observeStartedSend(send: ClaudeStartedSend | null): void {
     this.startedSend = send
+    if (send && this.suggestionTurn !== null) {
+      this.clearPromptSuggestion()
+    }
   }
 
   /** A root init frame: the CLI is starting a new request cycle. */
   observeProviderCycleStart(): void {
     this.cycleWorkObserved = false
+  }
+
+  clearPromptSuggestion(): void {
+    this.suggestionTurn = null
+    this.deps.sink.setPromptSuggestion?.(null)
+  }
+
+  publishPromptSuggestion(raw: unknown): void {
+    const turnItemId = this.suggestionTurn
+    this.suggestionTurn = null
+    if (
+      turnItemId &&
+      !this.isOpen &&
+      !this.startedSend &&
+      typeof raw === 'string' &&
+      raw.length <= 1000
+    ) {
+      const text = raw.trim()
+      if (text.length > 0) {
+        this.deps.sink.setPromptSuggestion?.({ turnItemId, text })
+      }
+    }
   }
 
   /** A root send echo or model output inside the current request cycle. */
@@ -129,6 +155,7 @@ export class ClaudeOpenTurn {
    *  request ended it, whoever sent that request. */
   open(turn: ClaudeCurrentTurn, observedAt: number): void {
     this.usageLimitEvidence = null
+    this.clearPromptSuggestion()
     this.deps.onOpen?.()
     if (this.current) {
       this.deps.turnSuperseded()
@@ -148,6 +175,7 @@ export class ClaudeOpenTurn {
    *  so only an end is published; the command's result is what ends it. */
   beginCommand(turn: ClaudeCurrentTurn): void {
     this.usageLimitEvidence = null
+    this.clearPromptSuggestion()
     this.deps.onOpen?.()
     if (this.current) {
       this.deps.turnSuperseded()
@@ -202,6 +230,9 @@ export class ClaudeOpenTurn {
     // Even with no turn open: work a suppressed turn produced still ends here.
     this.deps.endOpenWork(end.completedAt)
     if (this.current) {
+      if (!this.current.command && this.startedSend === null && end.outcome === 'success') {
+        this.suggestionTurn = agentJournalItemKey(claudeCurrentTurnIdentity(this.current))
+      }
       this.publish(this.current, end, contextUsage, quotaEnd)
       this.current = null
     }

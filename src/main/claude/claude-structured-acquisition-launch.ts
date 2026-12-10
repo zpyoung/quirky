@@ -104,7 +104,10 @@ export async function resolveClaudeAcquisitionLaunch(args: {
     const spawn = claudeStructuredSpawnOptions({ launch, saved: input.options })
     return {
       ...launch,
-      options: spawn.sdkOptions,
+      options:
+        launch.supportsPromptSuggestions && input.events?.wantsPromptSuggestions?.()
+          ? { ...spawn.sdkOptions, promptSuggestions: true }
+          : spawn.sdkOptions,
       savedOptions: {
         options: spawn.options,
         fastModeAtStart: spawn.fastModeAtStart

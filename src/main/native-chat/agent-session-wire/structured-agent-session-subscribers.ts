@@ -6,6 +6,7 @@ import type { CurrentRequestsSubscriber } from './agent-session-current-requests
 // Nothing raw reaches a subscriber — every event carries reducer output.
 
 import type { AgentJournalCursor } from '../../../shared/agent-session-journal-types'
+import type { AgentSessionPromptSuggestion } from '../../../shared/agent-session-prompt-suggestion'
 import type {
   AgentSessionHistoryPage,
   AgentSessionSlashCommand,
@@ -44,11 +45,13 @@ export type AgentSessionSubscribeInput = {
   boundedFrames?: boolean
   projectQueuePublication?: SubscriberFieldState['projectQueuePublication']
   readsCurrentRequests?: boolean
+  readsPromptSuggestions?: boolean
   /** False for desktops that need exact replay to keep send echoes and current requests. */
   snapshotCatchUp?: boolean
 }
 
 export type Subscriber = CurrentRequestsSubscriber & {
+  readsPromptSuggestions?: true
   id: string
   sessionId: string
   emit: AgentSessionSubscriberEmit
@@ -112,6 +115,7 @@ export class AgentSessionSubscribers {
       boundedFrames: input.boundedFrames === true,
       projectQueuePublication: input.projectQueuePublication,
       readsCurrentRequests: input.readsCurrentRequests === true,
+      ...(input.readsPromptSuggestions ? { readsPromptSuggestions: true as const } : {}),
       snapshotCatchUp: input.snapshotCatchUp !== false
     }
     const session = this.bySession.get(input.sessionId) ?? new Map<string, Subscriber>()
@@ -191,6 +195,44 @@ export class AgentSessionSubscribers {
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {
       this.hooks.onJournalPublished?.(sessionId, journal)
+    }
+  }
+
+  wantsPromptSuggestions(sessionId: string): boolean {
+    for (const subscriber of this.bySession.get(sessionId)?.values() ?? []) {
+      if (subscriber.readsPromptSuggestions) {
+        return true
+      }
+    }
+    return false
+  }
+
+  publishPromptSuggestion(
+    sessionId: string,
+    journal: AgentSessionJournal,
+    fence: number,
+    promptSuggestion: AgentSessionPromptSuggestion | null
+  ): void {
+    const epoch = journal.cursor().epoch
+    for (const subscriber of this.bySession.get(sessionId)?.values() ?? []) {
+      if (
+        subscriber.readsPromptSuggestions &&
+        subscriber.fence === fence &&
+        subscriber.cursor.epoch === epoch
+      ) {
+        // An empty, bounded frame changes neither the journal cursor nor the turn's status.
+        try {
+          subscriber.emit({
+            type: 'batch',
+            sessionId,
+            batch: emptyAgentSessionBatch(subscriber.cursor),
+            fence,
+            promptSuggestion
+          })
+        } catch {
+          this.drop(subscriber)
+        }
+      }
     }
   }
 

@@ -14,6 +14,7 @@ function bypassCoalescing(event: AgentSessionSubscribeEvent): boolean {
     // own "Sending…" card went with its queued answer.
     event.queuedMessages !== undefined ||
     event.currentRequests !== undefined ||
+    event.promptSuggestion !== undefined ||
     event.batch.items.some((item) => item.body.kind !== 'message' || item.body.role !== 'assistant')
   )
 }

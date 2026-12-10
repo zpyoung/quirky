@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentSessionPromptSuggestion } from '../../shared/agent-session-prompt-suggestion'
+import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalItemIdentity
@@ -89,6 +91,45 @@ function sessionState(
     }
   }
 }
+
+it('takes one bounded provider suggestion off the journal for the completed root turn', () => {
+  const { sink, items } = sinkState()
+  const suggestions: AgentSessionPromptSuggestion[] = []
+  sink.setPromptSuggestion = (suggestion) => {
+    if (suggestion) suggestions.push(suggestion)
+  }
+  const translator = createClaudeJournalTranslator({ sink })
+  const suggestion = (text: string) =>
+    translator.handle({
+      type: 'message',
+      sessionId: 'quirky-session',
+      message: {
+        type: 'prompt_suggestion',
+        uuid: 'hint',
+        session_id: 'claude-session',
+        suggestion: text
+      }
+    })
+  translator.handle(userTurn('user-1'))
+  suggestion('too early')
+  translator.handle(result())
+  const completedRows = items.length
+  const endedTurn = items.filter((row) => readAgentJournalTurn(row.body)).at(-1)!
+  suggestion(' Add a unit test ')
+  suggestion('duplicate')
+  expect(items).toHaveLength(completedRows)
+  expect(suggestions).toEqual([
+    { turnItemId: agentJournalItemKey(endedTurn.identity), text: 'Add a unit test' }
+  ])
+
+  translator.handle(userTurn('user-2'))
+  translator.handle(result())
+  translator.handle(userTurn('user-3'))
+  suggestion('stale')
+  translator.handle(result())
+  suggestion('x'.repeat(1001))
+  expect(suggestions).toHaveLength(1)
+})
 
 describe('the CLI session state ends a turn no result settled', () => {
   it('settles the open turn on idle, with no verdict it was not given', () => {

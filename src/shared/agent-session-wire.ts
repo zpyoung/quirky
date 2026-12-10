@@ -2,6 +2,7 @@ import type { AgentSessionInteractionMode } from './agent-session-interaction-mo
 import type { AgentSessionUnavailable } from './agent-session-availability'
 import type { AgentSessionFrameFields } from './agent-session-frame-fields'
 import type { AgentSessionCurrentWorkFields } from './agent-session-current-work-wire'
+import type { AgentSessionPromptSuggestion } from './agent-session-prompt-suggestion'
 import type {
   AgentSessionBackgroundTask,
   AgentSessionBackgroundTaskState
@@ -196,6 +197,8 @@ export type AgentSessionSubscribeEvent =
       commands?: AgentSessionSlashCommand[] | null
       /** Additive ephemeral state; it never creates or advances journal rows. */
       activity?: AgentSessionTurnActivity | null
+      /** One live-only provider suggestion; null clears it. Opted-in readers only. */
+      promptSuggestion?: AgentSessionPromptSuggestion | null
       /** Rides every batch that carries rows, removals or submissions, so absent there means an
        *  older host; absent on one that carries none, which changes no turn. */
       latestTurn?: AgentSessionLatestTurn | null

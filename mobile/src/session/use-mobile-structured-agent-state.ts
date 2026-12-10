@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isRootAgentJournalItem } from '../../../src/shared/agent-session-journal-producer'
+import type { AgentSessionPromptSuggestion } from '../../../src/shared/agent-session-prompt-suggestion'
 import type {
   AgentSessionHistoryResult,
   AgentSessionSubscribeEvent
@@ -50,6 +51,7 @@ export function useMobileStructuredAgentState(args: {
 }): {
   state: StructuredAgentSessionState
   stateRef: { readonly current: StructuredAgentSessionState }
+  promptSuggestion?: AgentSessionPromptSuggestion
   refresh: () => void
   /** Host-held queued drafts from the live stream; null until the host claims any. */
   queuedMessages: MobileQueuedMessageFeed
@@ -66,6 +68,13 @@ export function useMobileStructuredAgentState(args: {
     () => new Map()
   )
   const [queuedBySession, setQueuedBySession] = useState<Map<string, QueuedFeed>>(() => new Map())
+  const [offer, setOffer] = useState<{
+    client: RpcClient
+    sessionKey: string | null
+    epoch: string
+    fence: number | undefined
+    suggestion: AgentSessionPromptSuggestion
+  } | null>(null)
   const state =
     enabled && sessionKey
       ? (sessionStates.get(sessionKey) ?? EMPTY_STRUCTURED_AGENT_SESSION)
@@ -146,6 +155,7 @@ export function useMobileStructuredAgentState(args: {
 
   useEffect(() => {
     supersede()
+    setOffer(null)
     if (!client || !sessionId || !enabled) {
       return
     }
@@ -164,6 +174,25 @@ export function useMobileStructuredAgentState(args: {
     const read = startStructuredAgentSessionLiveRead({
       applyRequests: apply,
       applyEvent: (event, options) => {
+        if (event.type === 'batch' && event.promptSuggestion !== undefined) {
+          if (event.sessionId === sessionId) {
+            setOffer(
+              event.promptSuggestion === null
+                ? null
+                : {
+                    client,
+                    sessionKey,
+                    epoch: event.batch.cursor.epoch,
+                    fence: event.fence,
+                    suggestion: event.promptSuggestion
+                  }
+            )
+          }
+          return
+        }
+        if (event.type !== 'batch') {
+          setOffer(null)
+        }
         apply({ type: 'event', event, ...options })
         applyQueued(event)
       },
@@ -179,7 +208,7 @@ export function useMobileStructuredAgentState(args: {
         )
       },
       getCursor: () => stateRef.current.cursor,
-      onContactLost: () => {},
+      onContactLost: () => setOffer(null),
       // A replaced window, reopen or teardown ends an older read that was for the old one.
       onHistoryReadInvalidated: supersede,
       readCurrentRequests: (request) =>
@@ -302,6 +331,17 @@ export function useMobileStructuredAgentState(args: {
   return {
     state,
     stateRef,
+    ...(offer &&
+    connected &&
+    enabled &&
+    offer.client === client &&
+    offer.sessionKey === sessionKey &&
+    offer.epoch === state.epoch &&
+    offer.fence === state.fence &&
+    offer.suggestion.turnItemId === state.latestTurn?.itemId &&
+    state.latestTurn.turn.state === 'completed'
+      ? { promptSuggestion: offer.suggestion }
+      : {}),
     refresh,
     queuedMessages,
     queuePause: queued.pause,

@@ -1,3 +1,4 @@
+import { AGENT_SESSION_PROMPT_SUGGESTION_CLIENT_CAPABILITY } from '../../../../shared/agent-session-prompt-suggestion'
 import {
   clientReadsCurrentRequests,
   STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS
@@ -340,6 +341,9 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       // emitted; a close that raced the open disposes what it bound.
       dispose = await host.subscribe({
         readsCurrentRequests: clientReadsCurrentRequests(ctx),
+        readsPromptSuggestions: ctx.clientCapabilities?.includes(
+          AGENT_SESSION_PROMPT_SUGGESTION_CLIENT_CAPABILITY
+        ),
         id: subscriptionId,
         sessionId: params.sessionId,
         projectQueuePublication: (publication) =>

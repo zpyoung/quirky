@@ -22,7 +22,7 @@ import {
   type ClaudeEnvDeps
 } from './claude-structured-child-env'
 import { claudeStructuredLaunchArgs } from './claude-structured-launch-args'
-import type { ClaudeCliFlagSupport } from './claude-cli-flag-support'
+import { CLAUDE_PROMPT_SUGGESTIONS, type ClaudeCliFlagSupport } from './claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../native-chat/native-chat-visuals-delivery'
 import {
@@ -73,6 +73,7 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'tools'
   | 'mcpServers'
   | 'strictMcpConfig'
+  | 'promptSuggestions'
 >
 
 /**
@@ -144,6 +145,7 @@ export type ClaudeStructuredLaunch = {
   continuesChain: boolean
   /** The head a rewind's fork leaves behind: this launch starts the session that replaces it. */
   forkedFromKey?: string
+  supportsPromptSuggestions?: boolean
 }
 
 export type ClaudeStructuredLaunchPartDeps = {
@@ -247,6 +249,10 @@ export function claudeStructuredLaunchPart(
       record.sessionId,
       probeLaunch
     )
+    const supportsPromptSuggestions =
+      !avatar &&
+      !peer &&
+      (await deps.cliFlags?.supports(CLAUDE_PROMPT_SUGGESTIONS, probeLaunch, 0, false)) === true
     const configured = avatar
       ? { extraArgs: {}, additionalDirectories: [] }
       : peer
@@ -337,6 +343,7 @@ export function claudeStructuredLaunchPart(
       launch: {
         pathToClaudeCodeExecutable: command,
         account,
+        ...(supportsPromptSuggestions ? { supportsPromptSuggestions } : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,

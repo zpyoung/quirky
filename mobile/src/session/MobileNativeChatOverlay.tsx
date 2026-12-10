@@ -44,6 +44,7 @@ import {
 import { parseChatForkCommand } from '../../../src/shared/agent-session-fork-command'
 import { MobileChatForkActions } from './MobileChatForkActions'
 import type { MobileChatFork } from './use-mobile-chat-fork'
+import { MobileNativeChatSuggestion } from './MobileNativeChatSuggestion'
 
 const renderSkillFileSheet: MobileNativeChatSkillFileSheetRender = (props) => (
   <MobileNativeChatSkillFileSheet {...props} />
@@ -260,6 +261,22 @@ export function MobileNativeChatOverlay({
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const { chatComposerText, setChatComposerText } = controller
+  const suggestion =
+    chatComposerText === '' &&
+    !controller.nativeChatOffline &&
+    !controller.chatPending.length &&
+    !controller.nativeChatAsk &&
+    !controller.nativeChatPermission &&
+    !controller.nativeChatQuestion &&
+    !micActive &&
+    !micStarting &&
+    !micProcessing &&
+    !images.attachments.length &&
+    !inputLockReason &&
+    !transcriptHidden &&
+    !controller.nativeChatConsult?.peerSession
+      ? controller.nativeChatPromptSuggestion
+      : undefined
   const putReplyInComposer = useCallback(
     (reply: NativeChatReply): void => {
       setChatComposerText(
@@ -350,7 +367,23 @@ export function MobileNativeChatOverlay({
                       onAnswerQuestion={controller.handleNativeChatQuestionAnswer}
                       permission={controller.nativeChatPermission}
                       onRespondPermission={controller.handleNativeChatRespondPermission}
-                      composerTray={trayWithAccessory}
+                      composerTray={
+                        suggestion
+                          ? {
+                              ...trayWithAccessory,
+                              content: (
+                                <>
+                                  {trayWithAccessory.content}
+                                  <MobileNativeChatSuggestion
+                                    key={`${sendSurfaceId}:${suggestion.turnItemId}`}
+                                    text={suggestion.text}
+                                    setDraft={setChatComposerText}
+                                  />
+                                </>
+                              )
+                            }
+                          : trayWithAccessory
+                      }
                       onOpenFile={onOpenFile}
                       hasMore={session.hasMore}
                       olderPages={session.olderPages}
