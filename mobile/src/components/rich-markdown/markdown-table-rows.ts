@@ -1,10 +1,4 @@
-/**
- * A table row's cells, on both halves of the round trip.
- *
- * The pipe is the row's only separator and also an ordinary character a cell may contain, so a
- * backslash is what tells the two apart. The writer escapes backslashes before pipes and the
- * reader undoes both, which is the one order under which a cell holding `\` and `|` survives.
- */
+// Backslash distinguishes literal pipe from cell separator; only a pipe and the backslash run before it are escaped, other backslashes stay as written.
 
 /** Whether the pipe ending `value` separates cells rather than belonging to one. */
 function endsWithUnescapedPipe(value: string): boolean {
@@ -41,19 +35,29 @@ function splitOnUnescapedPipes(value: string): string[] {
 }
 
 /** A table row's cells, with the optional leading and trailing pipes taken off. */
-export function splitTableRow(line: string): string[] {
+export function splitTableRow(line: string, preserveBackslashes = false): string[] {
   const trimmed = line.trim()
   const body = trimmed.startsWith('|') ? trimmed.slice(1) : trimmed
   const cells = splitOnUnescapedPipes(body)
   if (endsWithUnescapedPipe(body)) {
     cells.pop()
   }
-  return cells.map((cell) => cell.trim().replace(/\\([\\|])/g, '$1'))
+  return cells.map((cell) =>
+    cell.trim().replace(/\\+\|?/g, (run) => {
+      if (run.endsWith('|')) {
+        return `${run.slice(0, run.length / 2 - 1)}|`
+      }
+      // The editor needs the source spelling; read-only previews show the decoded cell.
+      return preserveBackslashes ? run : run.replaceAll('\\\\', '\\')
+    })
+  )
 }
 
-/** A cell's own backslashes and pipes, hidden from the row syntax that would split on them. */
+/** A cell's own pipes, and the backslashes before them, hidden from the row syntax that would split on them. */
 export function escapeTableCell(cell: string): string {
-  return cell.replace(/\\/g, '\\\\').replace(/\|/g, '\\|')
+  return cell.replace(/\\+\|?|\|/g, (run) =>
+    run.endsWith('|') ? `${run.slice(0, -1).repeat(2)}\\|` : run
+  )
 }
 
 /** The dashed row under a header, which is what makes the line above it a table rather than text. */

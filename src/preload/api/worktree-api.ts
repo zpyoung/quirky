@@ -10,6 +10,7 @@ import type {
 } from '../../shared/detected-worktree-provider-contract'
 import type { NestedWorktreeRemovalApproval } from '../../shared/worktree/nested-removal'
 import type { ExecutionHostId } from '../../shared/execution-host'
+import type { DiffCommentChanges } from '../../shared/diff-comment-changes'
 import type { RetiredNameRegistry } from '../../shared/worktree/retired-name-registry'
 import type {
   FolderWorkspacePathStatus,
@@ -27,6 +28,8 @@ import type {
   CreateWorktreeResult,
   ForceDeleteWorktreeBranchResult,
   RemoveWorktreeResult,
+  RunApprovedWorktreeSetupArgs,
+  RunApprovedWorktreeSetupResult,
   SparsePreset
 } from '../../shared/worktree/create-types'
 import type { WorkspaceLineage, WorktreeLineage } from '../../shared/worktree/lineage-types'
@@ -65,6 +68,8 @@ export type WorktreeApi = {
   listAll: () => Promise<Worktree[]>
   create: (args: CreateWorktreeArgs) => Promise<CreateWorktreeResult>
   adoptProvisionedRoot: (args: AdoptProvisionedRootArgs) => Promise<CreateWorktreeResult>
+  /** Absent on clients whose host cannot run an existing worktree's approved setup. */
+  runApprovedSetup?: (args: RunApprovedWorktreeSetupArgs) => Promise<RunApprovedWorktreeSetupResult>
   /** Two-phase progress for a background `create`, correlated by `creationId`, plus git's
    *  checkout meter for local creates. The remote/runtime create path emits nothing, so the
    *  surface falls back to an indeterminate spinner. */
@@ -126,6 +131,7 @@ export type WorktreeApi = {
     worktreeId: string
     executionHostId?: ExecutionHostId
     updates: Partial<WorktreeMeta> & WorktreeTagMutation
+    diffCommentChanges?: DiffCommentChanges
   }) => Promise<Worktree | null>
   listLineage: () => Promise<{
     lineage: Record<string, WorktreeLineage>

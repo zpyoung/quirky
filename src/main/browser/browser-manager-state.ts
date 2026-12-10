@@ -1,5 +1,6 @@
 import { BrowserGrabSessionController } from './browser-grab-session-controller'
 import type { BrowserCertificateTrustController } from './browser-certificate-trust-controller'
+import type { BrowserSiteDisplayController } from './browser-site-display-controller'
 import {
   createPageInitiatedTabBudget,
   type PageInitiatedTabBudget
@@ -8,6 +9,7 @@ import type { KeybindingOverrides } from '../../shared/keybindings'
 import type { BrowserLoadError } from '../../shared/browser-workspace-types'
 import { resolveBrowserRouteGuestPopupOpener } from './browser-route-guest-popup-ownership'
 import type { BrowserPagePromptTarget } from './browser-page-prompts'
+import { browserPagePromptStreamTarget } from './browser-page-prompt-viewers'
 import type {
   ActiveDownload,
   CdpUserAgentOverrideState,
@@ -20,10 +22,23 @@ import type {
 } from './browser-manager-types'
 import type {
   BrowserDownloadFinishedEvent,
-  BrowserDownloadProgressEvent
+  BrowserDownloadProgressEvent,
+  BrowserLoadStall
 } from '../../shared/browser-guest-events'
 import type { BrowserGrabCancelReason } from '../../shared/browser-grab-types'
 import { BrowserManagerViewportScrollState } from './browser-manager-viewport-scroll-state'
+import { BrowserGuestDevToolsDock } from './browser-guest-devtools-dock'
+import { createKeyedTrailingEdgeCoalescer } from '../runtime/keyed-trailing-edge-coalescer'
+
+type OffscreenTabActions = {
+  open(request: {
+    worktreeId: string
+    profileId: string | null
+    url: string
+    pairedDeviceId?: string
+  }): void
+  showPopup(worktreeId: string, browserPageId: string, pairedDeviceId: string): void
+}
 
 export abstract class BrowserManagerState extends BrowserManagerViewportScrollState {
   protected abstract attachGuestPolicies(
@@ -55,6 +70,12 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     event: PendingPermissionEvent
   ): void
   protected abstract flushPendingLoadFailure(browserTabId: string, guestWebContentsId: number): void
+  protected abstract flushPendingLoadStall(browserTabId: string, guestWebContentsId: number): void
+  protected abstract sendLoadStall(
+    browserPageId: string,
+    webContentsId: number,
+    stall: BrowserLoadStall | null
+  ): void
   protected abstract flushPendingPermissionEvents(
     browserTabId: string,
     guestWebContentsId: number
@@ -71,6 +92,10 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     guest: Electron.WebContents
   ): void
   protected abstract setupMouseWheelZoomForwarding(
+    browserTabId: string,
+    guest: Electron.WebContents
+  ): void
+  protected abstract setupTargetUrlForwarding(
     browserTabId: string,
     guest: Electron.WebContents
   ): void
@@ -107,10 +132,15 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     error: string | null
   ): void
   protected abstract getDownloadReceivedBytes(item: Electron.DownloadItem): number
+  protected abstract isAwaitingDownloadFrom(
+    guestWebContentsId: number,
+    rootGuestWebContentsId: number
+  ): boolean
   protected abstract openLinkInQuirkyTab(
     browserTabId: string,
     rawUrl: string,
-    activate?: boolean
+    activate?: boolean,
+    pairedDeviceId?: string
   ): boolean
 
   protected settingsResolver:
@@ -143,21 +173,41 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   protected readonly grabShortcutCleanupByTabId = new Map<string, () => void>()
   protected readonly shortcutForwardingCleanupByTabId = new Map<string, () => void>()
   protected readonly mouseWheelZoomCleanupByTabId = new Map<string, () => void>()
-  protected readonly annotationViewportBridgeOpsByTabId = new Map<string, Promise<unknown>>()
+  protected readonly targetUrlCleanupByTabId = new Map<string, () => void>()
+  protected readonly annotationViewportBridgeOpsByTabId = new Map<
+    string,
+    {
+      tail: Promise<unknown>
+      latestEnable?: Promise<boolean>
+      latestByToken: Map<string, Promise<boolean>>
+    }
+  >()
   protected readonly worktreeIdByTabId = new Map<string, string>()
   protected readonly policyAttachedGuestIds = new Set<number>()
   protected readonly offscreenGuestIds = new Set<number>()
+  protected readonly devToolsDock = new BrowserGuestDevToolsDock()
   protected readonly policyCleanupByGuestId = new Map<number, () => void>()
   protected readonly loadErrorsByGuestId = new Map<number, BrowserLoadError>()
   // Why: did-start-navigation hides the overlay optimistically; stash the cleared error so did-fail-load(-3) can restore an aborted nav.
   protected readonly clearedLoadErrorsByGuestId = new Map<number, BrowserLoadError>()
+  // Why: offscreen pages have no renderer to hold their icon for session-tab rows.
+  protected readonly remoteTabFaviconUrlByGuestId = new Map<number, string>()
   protected browserGuestStateChangedListener: ((worktreeId: string) => void) | null = null
+  protected offscreenTabActions: OffscreenTabActions | null = null
+  protected readonly offscreenGuestStateNotices = createKeyedTrailingEdgeCoalescer(
+    (guestId) => this.notifyBrowserGuestStateChanged(Number(guestId)),
+    { flushMs: 250, maxWaitMs: 1000 }
+  )
   protected certificateTrustController: BrowserCertificateTrustController | null = null
+  protected siteDisplayController: BrowserSiteDisplayController | null = null
   protected shouldForwardDictationShortcut: (() => boolean) | null = null
   protected readonly pendingLoadFailuresByGuestId = new Map<
     number,
     { code: number; description: string; validatedUrl: string }
   >()
+  protected readonly pendingLoadStallsByGuestId = new Map<number, BrowserLoadStall>()
+  /** The page showing a guest's stall; cleanup unmaps the guest before its clear is sent. */
+  protected readonly loadStallPageIdByGuestId = new Map<number, string>()
   protected readonly pendingPermissionEventsByGuestId = new Map<number, PendingPermissionEvent[]>()
   protected readonly pendingPopupEventsByGuestId = new Map<number, PendingPopupEvent[]>()
   protected readonly pendingDownloadIdsByGuestId = new Map<number, string[]>()
@@ -172,8 +222,29 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     this.browserGuestStateChangedListener = listener
   }
 
+  setOffscreenTabActions(actions: OffscreenTabActions | null): void {
+    this.offscreenTabActions = actions
+  }
+
+  protected notifyWorktreeBrowserGuestStateChanged(worktreeId: string): void {
+    try {
+      this.browserGuestStateChangedListener?.(worktreeId)
+    } catch (error) {
+      console.error('[browser-manager] browser guest state listener failed', error)
+    }
+  }
+
+  isListedAsServerPage(guestId: number): boolean {
+    const owner = this.resolvePopupOwnerContext(guestId)
+    return this.offscreenGuestIds.has(owner?.rootGuestWebContentsId ?? guestId)
+  }
+
   setCertificateTrustController(controller: BrowserCertificateTrustController): void {
     this.certificateTrustController = controller
+  }
+
+  setSiteDisplayController(controller: BrowserSiteDisplayController): void {
+    this.siteDisplayController = controller
   }
 
   installCertificateRequestGuard(session: Electron.Session): void {
@@ -241,7 +312,12 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
       !this.popupOwnerContextByGuestId.has(guest.id) &&
       !this.offscreenGuestIds.has(guest.id) &&
       guest.getType() === 'webview'
-    return awaitingRegistration ? 'awaiting-registration' : null
+    if (awaitingRegistration) {
+      return 'awaiting-registration'
+    }
+    const streamGuestId =
+      this.resolvePopupOwnerContext(guest.id)?.rootGuestWebContentsId ?? guest.id
+    return browserPagePromptStreamTarget(streamGuestId) ? { streamGuestId } : null
   }
 
   protected resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId: number): string | null {

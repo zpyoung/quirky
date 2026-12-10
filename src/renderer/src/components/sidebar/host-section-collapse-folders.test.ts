@@ -82,6 +82,7 @@ for (const hostId of ['ssh:builder', 'runtime:managed-builder'] as const) {
     it(`${hostId} ${groupBy}: collapses folder workspaces only on the owning host`, () => {
       const collapsed = scopeHostSectionCollapse({
         rows: sectioned,
+        plannedRows: rows,
         collapsedGroups: new Set([key])
       })
       expect(
@@ -91,6 +92,7 @@ for (const hostId of ['ssh:builder', 'runtime:managed-builder'] as const) {
       ).toEqual([remote.id])
       const remoteCollapsed = scopeHostSectionCollapse({
         rows: sectioned,
+        plannedRows: rows,
         collapsedGroups: new Set([`${key}:host:${hostId}`])
       })
       expect(

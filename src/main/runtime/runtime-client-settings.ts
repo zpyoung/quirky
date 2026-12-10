@@ -10,6 +10,7 @@ import { haveSameDisabledTuiAgents } from '../../shared/tui-agent-selection'
 import { normalizeSourceControlAiSettings } from '../../shared/source-control-ai'
 import { SOURCE_CONTROL_LAUNCH_ACTION_IDS } from '../../shared/source-control-ai-actions'
 import type { GlobalSettings } from '../../shared/global-settings-types'
+import { projectHostOwnedSettings } from '../../shared/host-owned-settings'
 import {
   resolveConsultBudgetPerMessage,
   resolveDebateDefaultRounds
@@ -54,16 +55,26 @@ export class RuntimeClientSettingsController {
     }
     const settings = this.store.getSettings()
     return {
+      ...projectHostOwnedSettings(settings),
       defaultTuiAgent: settings.defaultTuiAgent ?? null,
       newWorkspaceSetupOnly: false,
       disabledTuiAgents: settings.disabledTuiAgents ?? [],
       agentCmdOverrides: settings.agentCmdOverrides ?? {},
       agentDefaultArgs: settings.agentDefaultArgs ?? {},
       agentDefaultEnv: settings.agentDefaultEnv ?? {},
+      ...(settings.agentLaunchDefaults
+        ? { agentLaunchDefaults: settings.agentLaunchDefaults }
+        : {}),
       agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
       // Why projected: mobile's terminal Copy honours this, and a host predating
       // the setting sends no key, which the client reads as on (#19770).
       terminalCopyTrimsGutter: settings.terminalCopyTrimsGutter !== false,
+      ...(settings.terminalScrollbackRows !== undefined
+        ? { terminalScrollbackRows: settings.terminalScrollbackRows }
+        : {}),
+      ...(settings.terminalWordSeparator !== undefined
+        ? { terminalWordSeparator: settings.terminalWordSeparator }
+        : {}),
       defaultTaskSource: settings.defaultTaskSource ?? 'github',
       defaultTaskViewPreset: settings.defaultTaskViewPreset ?? 'issues',
       visibleTaskProviders: settings.visibleTaskProviders ?? [...TASK_PROVIDERS],
@@ -96,6 +107,7 @@ export class RuntimeClientSettingsController {
       ...(settings.nativeChatPermissionMode
         ? { nativeChatPermissionMode: settings.nativeChatPermissionMode }
         : {}),
+      nativeChatAutoName: settings.nativeChatAutoName !== false,
       // Why projected: the Skills page of a paired client edits this host's share switches.
       ...(settings.nativeChatUnsharedSkills
         ? { nativeChatUnsharedSkills: settings.nativeChatUnsharedSkills }
@@ -138,7 +150,8 @@ export class RuntimeClientSettingsController {
       { notifyListeners: true }
     )
     const settings = this.store.getSettings()
-    if (updates.worktreeVisibilityDefaults !== undefined) {
+    // nesting moves the worktree roots the base-directory watcher follows
+    if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
       this.notifyReposChanged?.()
     }
     if (

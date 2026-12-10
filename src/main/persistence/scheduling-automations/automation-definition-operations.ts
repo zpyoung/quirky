@@ -110,6 +110,7 @@ export function createAutomation(
     prompt: input.prompt,
     precheck: normalizeAutomationPrecheck(input.precheck),
     agentId: input.agentId,
+    ...(input.launchSurface === 'chat' ? { launchSurface: input.launchSurface } : {}),
     ...(extraAgentArgs !== undefined ? { extraAgentArgs } : {}),
     ...(launchOverrides ? { launchOverrides } : {}),
     // Why own contexts win: a wire context speaks the client's perspective —

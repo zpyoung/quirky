@@ -27,7 +27,7 @@ vi.mock('../git/worktree', () => ({
 
 import { BrowserManager } from './browser-manager'
 import { CdpBridge } from './cdp-bridge'
-import { BROWSER_TEXT_INSERT_CHUNK_BYTES } from './browser-text-insertion'
+import { BROWSER_TEXT_INSERT_CHUNK_BYTES } from '../../shared/browser-text-insertion-chunks'
 import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
 import { readRuntimeMetadata } from '../runtime/runtime-metadata'
@@ -190,6 +190,8 @@ function createMockGuest(
   const guest = {
     id,
     isDestroyed: vi.fn(() => false),
+    isCurrentlyAudible: vi.fn(() => false),
+    setIgnoreMenuShortcuts: vi.fn(),
     getType: vi.fn(() => 'webview'),
     getURL: vi.fn(() => currentUrl),
     getTitle: vi.fn(() => currentTitle),

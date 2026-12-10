@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
-import { agentLaunchOverridesToSessionOptionValues } from '../../../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import { resolveSourceControlWorkspaceTerminalArgs } from '@/lib/source-control-terminal-launch'
+import { useAppStore } from '@/store'
 import type { AppState } from '@/store'
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
@@ -155,18 +156,20 @@ export async function launchSourceControlRecoveryAgentWithDefault({
     toast.error(copy.noEnabledAgent)
     return false
   }
-  const recipeSessionOptions = savedRecipe.launchOptions?.model
-    ? agentLaunchOverridesToSessionOptionValues(savedRecipe.launchOptions)
-    : undefined
+  const terminalArgs = await resolveSourceControlWorkspaceTerminalArgs({
+    state: useAppStore.getState(),
+    worktreeId: activeWorktreeId,
+    agent,
+    agentArgs: savedRecipe.agentArgs,
+    launchOptions: savedRecipe.launchOptions
+  })
   const result = launchAgentInNewTab({
     requestId: newAgentLaunchRequestId(),
     agent,
     worktreeId: activeWorktreeId,
     groupId: activeGroupId ?? activeWorktreeId,
     prompt,
-    agentArgs: savedRecipe.agentArgs,
-    ...(recipeSessionOptions ? { sessionOptions: recipeSessionOptions } : {}),
-    includeSessionOptionCatalogDefaults: recipeSessionOptions ? false : undefined,
+    agentArgs: terminalArgs,
     promptDelivery: 'submit-after-ready',
     launchPlatform: activeSourceControlLaunchPlatform,
     launchSource: 'source_control_recovery'

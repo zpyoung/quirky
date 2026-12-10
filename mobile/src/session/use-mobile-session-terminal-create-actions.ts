@@ -1,4 +1,3 @@
-import type { MobileQuickCommandLaunch } from '../terminal/quick-commands'
 import type { RpcFailure, RpcSuccess } from '../transport/types'
 import { sessionTabCreateTerminal } from './mobile-session-write-operations'
 import { triggerSuccess, triggerError } from '../platform/haptics'
@@ -20,7 +19,7 @@ import { requestMobileSessionTerminalCreate } from './mobile-session-terminal-cr
 import {
   launchesThroughHost,
   launchNewTabAgentThroughHost,
-  type NewTabChatLaunch
+  type NewTabAgentLaunchOptions
 } from './new-tab-agent-host-launch'
 import { AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE } from './mobile-existing-agent-launch'
 import { withoutUnansweredLaunch, withoutPendingHandle } from './pending-session-selection'
@@ -36,7 +35,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     setTerminals,
     terminalsRef,
     setSessionTabs,
-    defaultTerminalHandlesToLiveInput,
     setActiveHandle,
     activeSessionTabId,
     setActiveSessionTabId,
@@ -64,18 +62,16 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
     | 'unknown'
   async function handleCreateTerminal(
     agent?: MobileNewTabAgentOption['agent'],
-    options?: MobileQuickCommandLaunch['options'] & {
-      onPromptSent?: () => void
+    options?: NewTabAgentLaunchOptions & {
       errorToast?: string
       sourceChatFork?: { sessionId: string; agent: string }
-      /** Starts a chat on `agent` with the composed message, instead of a terminal agent. */
-      chat?: NewTabChatLaunch
     }
   ): Promise<CreateOutcome | undefined> {
     const sourceFork = options?.sourceChatFork
     const chatLaunch = options?.chat
+    const pickerLaunch = options?.terminalSessionOptions !== undefined
     const sourceOutcome = (value: CreateOutcome): CreateOutcome | undefined =>
-      sourceFork || chatLaunch ? value : undefined
+      sourceFork || chatLaunch || pickerLaunch ? value : undefined
     const agentName = sourceFork ? formatAgentTypeLabel(sourceFork.agent) : ''
     const { isRouteCurrent, isCurrent } = captureCreateOwner(sourceFork?.sessionId)
     const reportFork = (message: string): void => {
@@ -153,8 +149,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
           return sourceOutcome(launchFailureReported ? 'reported-failure' : 'accepted')
         }
       }
-      if (chatLaunch) {
-        // A chat never falls back to a terminal: a host that can't take the launch says so.
+      if (chatLaunch || pickerLaunch) {
         reportCreateFailure(AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE)
         return 'unavailable'
       }
@@ -215,7 +210,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
       }
       if (typeof created.terminal === 'string') {
         const createdHandle = created.terminal
-        defaultTerminalHandlesToLiveInput([createdHandle])
         // Why: snapshots lag the create RPC; without this marker applySessionTabs reverts the active handle, blanking the new pane.
         pendingSelectionRef.current = { kind: 'terminal', handle: createdHandle, tabId: created.id }
         activeHandleRef.current = createdHandle

@@ -4,6 +4,8 @@ import type {
   TerminalQuickCommandScope
 } from '../../../../shared/terminal-quick-command-types'
 import type { Repo } from '../../../../shared/repo-types'
+import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../../shared/execution-host'
+import { normalizeAutomationLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/automation-launch-overrides-migration'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import {
   getTerminalQuickCommandAction,
@@ -47,6 +49,8 @@ type TerminalQuickCommandDialogProps = {
   defaultAdvancedOpen?: boolean
   /** An older target host's agent-prompt character cap; `null` (the default) means none. */
   agentPromptMaxLength?: number | null
+  hostId?: ExecutionHostId
+  worktreeId?: string
   onOpenChange: (open: boolean) => void
   /** Resolves whether the save landed; the dialog closes only then, so a refusal keeps the text. */
   onSave: (command: TerminalQuickCommand) => Promise<boolean> | boolean
@@ -73,6 +77,8 @@ export function TerminalQuickCommandDialog({
   repos = EMPTY_REPOS,
   defaultAdvancedOpen = false,
   agentPromptMaxLength = null,
+  hostId = LOCAL_EXECUTION_HOST_ID,
+  worktreeId,
   onOpenChange,
   onSave
 }: TerminalQuickCommandDialogProps): React.JSX.Element {
@@ -151,6 +157,9 @@ export function TerminalQuickCommandDialog({
     if (savingRef.current) {
       return
     }
+    const selection = isTerminalAgentQuickCommand(draft)
+      ? normalizeAutomationLaunchOverrides(draft.launchOverrides)
+      : undefined
     const next: TerminalQuickCommand = isTerminalAgentQuickCommand(draft)
       ? {
           id: draft.id,
@@ -158,6 +167,7 @@ export function TerminalQuickCommandDialog({
           action: 'agent-prompt',
           agent: draft.agent,
           prompt: draft.prompt.trimEnd(),
+          ...(selection ? { launchOverrides: selection } : {}),
           scope: selectedScope
         }
       : {
@@ -280,7 +290,8 @@ export function TerminalQuickCommandDialog({
             isAgentAction={isAgentAction}
             selectedAgent={selectedAgent}
             bodySize={bodySize}
-            draftMemoryRef={draftMemoryRef}
+            hostId={hostId}
+            worktreeId={worktreeId}
             setDraft={setDraft}
             toggleAppendEnter={toggleAppendEnter}
           />

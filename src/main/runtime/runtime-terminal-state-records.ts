@@ -57,6 +57,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   ptyId: string
   incarnationId: PtyIncarnationId | null
   worktreeId: string
+  /** Set only when no binding named the workspace; worktree-scoped stops never act on a cwd guess. */
+  worktreeInferredFromCwd?: true
   connectionId: string | null
   runtimeSessionOwned: boolean
   isWsl: boolean | null
@@ -127,6 +129,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   /** Wall clock for the recorded title; absent on older or unobserved records. */
   titleObservedAtEpochMs?: number | null
   lastOutputAt: number | null
+  /** When main began receiving a stream that had printed nothing yet; silence since then is measured quiet. */
+  outputObservedSince?: number | null
   /** See terminal-command-paint.ts; absent until the pane's first output, and again after a gap or a new process. */
   commandPaint?: TerminalCommandPaint
 }
@@ -160,6 +164,8 @@ export type RuntimeHeadlessTerminal = {
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror
+  /** This mirror holds the viewport; the identified daemon owns historical rows. */
+  providerOwnsScrollback?: true
   /** Output seq a renderer hydration seed already painted; queued live chunks at/below it are not rewritten. */
   rendererSeedSeq?: number
   /** Unfinished escape from skipped seed-covered chunks, written before the next uncovered chunk. */

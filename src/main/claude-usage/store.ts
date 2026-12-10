@@ -1,4 +1,3 @@
-import { app } from 'electron'
 import { join } from 'node:path'
 import type {
   ClaudeUsageBreakdownKind,
@@ -11,13 +10,15 @@ import type {
   ClaudeUsageSummary
 } from '../../shared/claude-usage-types'
 import type { AutomationRunUsage } from '../../shared/automations-types'
-import type { Store } from '../persistence'
 import type { ClaudeUsagePersistedState } from './types'
 import {
   scanClaudeUsageFilesViaWorker,
   splitUsageCacheFileViaWorker
 } from '../usage/usage-scan-worker-spawn'
-import { UsageProviderStoreLifecycle } from '../usage/usage-provider-store-lifecycle'
+import {
+  UsageProviderStoreLifecycle,
+  type UsageWorktreeSource
+} from '../usage/usage-provider-store-lifecycle'
 import { buildBreakdown, buildDaily, buildSummary } from './claude-usage-report-aggregation'
 import { buildRecentSessions } from './claude-usage-session-rows'
 import type { AutomationUsageLookupInput } from './claude-usage-automation-attribution'
@@ -30,10 +31,6 @@ import { parseClaudeUsageReport, serializeClaudeUsageReport } from './persisted-
 // caches never recorded, so their cost estimates stay stuck at the 5m rate (#15993).
 // v7 stores protected column checkpoints on the worker and a separately protected report.
 const SCHEMA_VERSION = 7
-
-// Why: capture the path after configureDevUserDataPath() but before app.setName()
-// mutates Electron's derived userData location, matching the persistence/store pattern.
-let _claudeUsageFile: string | null = null
 
 function getDefaultState(): ClaudeUsagePersistedState {
   return {
@@ -66,26 +63,20 @@ function normalizePersistedState(state: ClaudeUsagePersistedState): ClaudeUsageP
   }
 }
 
-export function initClaudeUsagePath(): void {
-  _claudeUsageFile = join(app.getPath('userData'), 'quirky-claude-usage.json')
-}
-
-function getClaudeUsageFile(): string {
-  if (!_claudeUsageFile) {
-    _claudeUsageFile = join(app.getPath('userData'), 'quirky-claude-usage.json')
-  }
-  return _claudeUsageFile
-}
-
 export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
   'processedFiles',
   ClaudeUsagePersistedState,
   'hasAnyClaudeData'
 > {
-  constructor(store: Pick<Store, 'getRepos' | 'getAllWorktreeMeta'>) {
-    super(store, {
+  constructor(
+    source: UsageWorktreeSource,
+    userDataPath: string,
+    readProfileDirs?: () => Promise<string[]>
+  ) {
+    const cacheFile = join(userDataPath, 'quirky-claude-usage.json')
+    super(source, {
       logTag: '[claude-usage]',
-      resolveCacheFile: getClaudeUsageFile,
+      resolveCacheFile: () => cacheFile,
       createDefaultState: getDefaultState,
       normalizeState: normalizePersistedState,
       parseReport: parseClaudeUsageReport,
@@ -93,7 +84,10 @@ export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
       providerId: 'claude',
       sourceKey: 'processedFiles',
       dataPresenceKey: 'hasAnyClaudeData',
-      scan: scanClaudeUsageFilesViaWorker,
+      scan: readProfileDirs
+        ? async (worktrees, cache) =>
+            scanClaudeUsageFilesViaWorker(worktrees, cache, await readProfileDirs())
+        : scanClaudeUsageFilesViaWorker,
       splitCacheFile: splitUsageCacheFileViaWorker
     })
   }

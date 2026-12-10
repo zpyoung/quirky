@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AgentLaunchOptionSelectionParam } from '../rpc-contract/agent-launch-option-selection'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import { ISSUE_KINDS } from '../issues/issue-types'
 import { isWorkspaceKey } from '../workspace-scope'
@@ -182,6 +183,7 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   orchestrator: z.looseObject({
     agent: z.string(),
     model: z.string().nullable(),
+    launchOverrides: AgentLaunchOptionSelectionParam.optional(),
     agentSessionId: z.string().nullable(),
     providerSessionId: z.string().nullable(),
     state: orchestratorStateSchema,

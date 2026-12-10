@@ -1,3 +1,5 @@
+import { splitFontFamilyList } from './font-family-list'
+
 // Font families that ship with programming-ligatures out of the box. Used by
 // the `'auto'` mode of `terminalLigatures` so users who pick a ligature font
 // get the feature for free without touching settings. Matching is
@@ -33,10 +35,7 @@ export function fontFamilyHasKnownLigatures(fontFamily: string | null | undefine
   if (!fontFamily) {
     return false
   }
-  // `terminalFontFamily` is a single family name in settings, but
-  // defensively split on commas so the helper also works when fed a full
-  // `font-family` stack (e.g. via `buildFontFamily`).
-  const primary = fontFamily.split(',')[0]?.replace(/"/g, '').trim().toLowerCase() ?? ''
+  const primary = splitFontFamilyList(fontFamily)[0]?.toLowerCase()
   if (!primary) {
     return false
   }

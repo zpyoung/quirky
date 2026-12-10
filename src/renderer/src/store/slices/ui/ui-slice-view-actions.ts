@@ -20,12 +20,17 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
     },
     closeAutomationsPage: () =>
       set((state) => ({
-        activeView: state.previousViewBeforeAutomations,
+        activeView:
+          state.desktopDockSlots !== undefined ? 'terminal' : state.previousViewBeforeAutomations,
         worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'automations')
       })),
     openSpacePage: () => {
       get().recordFeatureInteraction?.('workspace-cleanup')
-      if (typeof window !== 'undefined' && window.api?.workspaceSpace?.openWindow) {
+      if (
+        get().desktopDockSlots === undefined &&
+        typeof window !== 'undefined' &&
+        window.api?.workspaceSpace?.openWindow
+      ) {
         void window.api.workspaceSpace.openWindow()
         return
       }
@@ -37,7 +42,8 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
     },
     closeSpacePage: () =>
       set((state) => ({
-        activeView: state.previousViewBeforeSpace
+        activeView:
+          state.desktopDockSlots !== undefined ? 'terminal' : state.previousViewBeforeSpace
       })),
     openSkillsPage: () => {
       get().recordViewVisit('skills')
@@ -49,7 +55,8 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
     },
     closeSkillsPage: () =>
       set((state) => ({
-        activeView: state.previousViewBeforeSkills,
+        activeView:
+          state.desktopDockSlots !== undefined ? 'terminal' : state.previousViewBeforeSkills,
         worktreeNavHistoryIndex: rewindHistoryIndexPastView(state, 'skills')
       })),
     openMobilePage: () =>
@@ -60,7 +67,8 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
       })),
     closeMobilePage: () =>
       set((state) => ({
-        activeView: state.previousViewBeforeMobile
+        activeView:
+          state.desktopDockSlots !== undefined ? 'terminal' : state.previousViewBeforeMobile
       })),
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })

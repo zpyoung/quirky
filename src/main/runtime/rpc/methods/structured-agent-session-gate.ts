@@ -14,6 +14,7 @@ import type { StructuredAgentSessionHost } from '../../../native-chat/agent-sess
 import type { StructuredAgentSessionCaller } from '../../../native-chat/agent-session-wire/structured-agent-session-host-types'
 import type { RpcContext } from '../core'
 import { rpcCallerOperationKey } from '../rpc-caller-identity'
+import { isPairedLaunchCaller } from '../agent-launch-permission-admission'
 import { structuredAgentSessionHostRefusal } from '../../structured-agent-session-host-refusal'
 import {
   createSupportFollowsHostSetting,
@@ -133,8 +134,12 @@ export async function requireInstalledStructuredHost(
 
 /** A paired device's `clientId` is its bearer credential, and this key is stored and shown to other
  *  clients (who answered a prompt), so a paired device is named by its proven device id instead. */
-export function structuredCallerFor(ctx: RpcContext): StructuredAgentSessionCaller {
+export function structuredCallerFor(
+  ctx: RpcContext,
+  purpose?: 'harness-transition'
+): StructuredAgentSessionCaller {
   return {
+    ...(purpose === 'harness-transition' && isPairedLaunchCaller(ctx) ? { paired: true } : {}),
     callerKey:
       ctx.caller?.kind === 'paired-device'
         ? rpcCallerOperationKey(ctx.caller)

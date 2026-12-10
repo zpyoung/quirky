@@ -3,7 +3,12 @@
 import { useEffect, type PropsWithChildren } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ExpoRoot } from 'expo-router'
-import { colors } from '../src/theme/mobile-theme'
+import {
+  applyMobileColorScheme,
+  colors,
+  getMobileColorScheme,
+  subscribeMobileColorScheme
+} from '../src/theme/mobile-theme'
 import type { BridgeRpcClient } from '../src/mobile-web-shell/bridge/bridge-rpc-client'
 import {
   bootstrapShellPage,
@@ -11,8 +16,19 @@ import {
   stampPageMountState,
   type PageMountTarget
 } from '../src/mobile-web-shell/bridge/page-bootstrap'
-import { storageReadResultSchema } from '../src/mobile-web-shell/bridge/bridge-native-verbs'
+import {
+  linkOpenResultSchema,
+  storageReadResultSchema
+} from '../src/mobile-web-shell/bridge/bridge-native-verbs'
+import { hasRuntimeRpcErrorCode } from '../../src/shared/runtime-rpc-error-code'
 import { publishPageStorage } from '../src/mobile-web-shell/bridge/page-async-storage'
+import { publishDeviceRows } from '../src/device-store/device-rows'
+import { emitAppLeavingForeground } from '../src/device-store/app-foreground'
+import {
+  BRIDGE_DEVICE_ROW_VERB,
+  deviceRowReadSchema,
+  deviceRowWriteSchema
+} from '../src/mobile-web-shell/bridge/bridge-device-row'
 import {
   RouteScreenPaintProvider,
   createRouteScreenPaintReporter
@@ -21,6 +37,7 @@ import { PageFaultBoundary } from '../src/mobile-web-shell/bridge/page-fault-bou
 import { publishPageHostProfile } from '../src/mobile-web-shell/bridge/page-host-profile'
 import { publishExternalLinkOpener } from '../src/platform/external-link.web'
 import { publishHapticsNotifier } from '../src/platform/haptics.web'
+import { startBlurringOnKeyboardClose } from '../src/platform/keyboard-close-blur.web'
 import { publishShellKeyboardSource } from '../src/platform/keyboard-occlusion.web'
 // Named with its extension: this entry is the web build's and the provider it needs is the web
 // sibling's, which takes the page's client. The screens below still import `./client-context`
@@ -95,8 +112,14 @@ if (!container) {
   throw new Error('[quirky-mobile-web-app] #root missing')
 }
 const target = document.documentElement
-target.style.setProperty('--muted-foreground', colors.textMuted)
-target.style.setProperty('--foreground', colors.textPrimary)
+// Keep <html> transparent: overlay routes show the native screen through it, and the shell paints bgBase behind the rest.
+function paintDocumentScheme(): void {
+  target.style.setProperty('--muted-foreground', colors.textMuted)
+  target.style.setProperty('--foreground', colors.textPrimary)
+  target.style.colorScheme = getMobileColorScheme()
+}
+paintDocumentScheme()
+subscribeMobileColorScheme(paintDocumentScheme)
 stampPageMountState(target, 'started')
 
 bootstrapShellPage({
@@ -106,12 +129,68 @@ bootstrapShellPage({
     history.replaceState(null, '', href)
   },
   mount: (client, session) => {
+    // Apply before the first render so no component paints the default dark palette first.
+    applyMobileColorScheme(session.colorScheme)
+    client.onColorSchemeUpdate(applyMobileColorScheme)
     // Before the first render, because both are read from effects that run on it: the host store is
     // a plain async function with no provider above it, and the first list paints its pins.
     publishPageHostProfile(session.host)
+    const canUseDeviceRows = (hostId: string): boolean => {
+      const current = client.getShellSession()
+      return current?.host?.id === hostId && current.grants.native.includes(BRIDGE_DEVICE_ROW_VERB)
+    }
+    publishDeviceRows({
+      async read(hostId, table, key) {
+        if (canUseDeviceRows(hostId)) {
+          const reply = await client
+            .callNativeVerb(BRIDGE_DEVICE_ROW_VERB, { action: 'read', table, key })
+            .catch(() => null)
+          const result = deviceRowReadSchema.safeParse(reply?.result)
+          if (result.success) {
+            return result.data
+          }
+        }
+        return { status: 'unavailable' }
+      },
+      async write(hostId, table, key, value) {
+        if (canUseDeviceRows(hostId)) {
+          const reply = await client
+            .callNativeVerb(BRIDGE_DEVICE_ROW_VERB, {
+              action: 'write',
+              table,
+              key,
+              value
+            })
+            .catch(() => null)
+          const result = deviceRowWriteSchema.safeParse(reply?.result)
+          if (result.success) {
+            return result.data
+          }
+        }
+        return { written: false, refusal: 'unavailable' }
+      }
+    })
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        emitAppLeavingForeground()
+      }
+    })
     // Same reason, and the same shape: the seam is a plain function in render trees the provider
     // does not wrap, so the client's notify is published rather than read from context.
-    publishExternalLinkOpener((url) => client.notifyExternalLink(url))
+    publishExternalLinkOpener(
+      (url) => client.notifyExternalLink(url),
+      async (url) => {
+        try {
+          return linkOpenResultSchema.parse(
+            (await client.callNativeVerb('native.link.open', { url })).result
+          ).opened
+        } catch (error) {
+          return (
+            hasRuntimeRpcErrorCode(error, 'native_verb_unknown') && client.notifyExternalLink(url)
+          )
+        }
+      }
+    )
     // The same shape again, and for the same reason: every haptic on this page is played from a
     // plain function inside a row's press handler, which no provider wraps.
     publishHapticsNotifier((kind) => client.notifyHaptics(kind))
@@ -120,6 +199,7 @@ bootstrapShellPage({
       read: () => client.getShellSession()?.keyboardInset ?? 0,
       subscribe: client.onKeyboardInsetUpdate
     })
+    startBlurringOnKeyboardClose()
     // Scoped to the host `init` named: with none, no key is writable, which is the right answer
     // for a shell too old to say whose list this is.
     publishPageStorage(

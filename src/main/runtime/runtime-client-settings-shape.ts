@@ -1,6 +1,7 @@
 // What a paired client reads and may write of this host's settings.
 
 import type { GlobalSettings } from '../../shared/global-settings-types'
+import type { HostOwnedSettings } from '../../shared/host-owned-settings'
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { WorkspaceCleanupRules } from '../../shared/workspace-cleanup-policy'
 import type { SourceControlAiActionDefaults } from '../../shared/source-control-ai-actions'
@@ -13,6 +14,7 @@ export type RuntimeClientSettings = Pick<
   | 'agentCmdOverrides'
   | 'agentDefaultArgs'
   | 'agentDefaultEnv'
+  | 'agentLaunchDefaults'
   | 'agentStatusHooksEnabled'
   | 'terminalCopyTrimsGutter'
   | 'defaultTaskSource'
@@ -33,23 +35,27 @@ export type RuntimeClientSettings = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
+  | 'nativeChatAutoName'
   | 'nativeChatUnsharedSkills'
   | 'agentNativeChatPermissionModes'
   | 'consultPeers'
   | 'consultBudgetPerMessage'
   | 'debateDefaultRounds'
-> & {
-  /** Always set; older hosts omit it, so clients must not write it to them (settings.update is strict). */
-  workspaceCleanupPolicy: WorkspaceCleanupRules
-  /** Always set by hosts that sweep chat history; older hosts omit it. */
-  deleteAgentTranscriptsWithWorkspace?: boolean
-  /** Older clients still read these; none is persisted or accepted as an update. */
-  experimentalNativeChat?: boolean
-  openAgentTabsInChatByDefault?: boolean
-  experimentalStructuredNativeChat?: boolean
-  hostSettingOverrides: RuntimeHostDisplayLabelOverrides
-  sourceControlAi: RuntimeClientSourceControlAi
-}
+> &
+  HostOwnedSettings & {
+    terminalScrollbackRows?: GlobalSettings['terminalScrollbackRows']
+    terminalWordSeparator?: GlobalSettings['terminalWordSeparator']
+    /** Always set; older hosts omit it, so clients must not write it to them (settings.update is strict). */
+    workspaceCleanupPolicy: WorkspaceCleanupRules
+    /** Always set by hosts that sweep chat history; older hosts omit it. */
+    deleteAgentTranscriptsWithWorkspace?: boolean
+    /** Older clients still read these; none is persisted or accepted as an update. */
+    experimentalNativeChat?: boolean
+    openAgentTabsInChatByDefault?: boolean
+    experimentalStructuredNativeChat?: boolean
+    hostSettingOverrides: RuntimeHostDisplayLabelOverrides
+    sourceControlAi: RuntimeClientSourceControlAi
+  }
 
 /** The saved per-action launch recipes (agent, prompt template, agent args), already migrated. */
 export type RuntimeClientSourceControlAi = { actions: SourceControlAiActionDefaults }
@@ -82,12 +88,14 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
+  | 'nativeChatAutoName'
   | 'workspaceCleanupPolicy'
   | 'deleteAgentTranscriptsWithWorkspace'
   | 'nativeChatUnsharedSkills'
   | 'defaultAgentOpensChat'
   | 'debateDefaultRounds'
-> & {
-  /** `null` clears it, so the host picks the first runnable engine. */
-  newChatEngine?: GlobalSettings['newChatEngine'] | null
-}
+> &
+  Partial<HostOwnedSettings> & {
+    /** `null` clears it, so the host picks the first runnable engine. */
+    newChatEngine?: GlobalSettings['newChatEngine'] | null
+  }

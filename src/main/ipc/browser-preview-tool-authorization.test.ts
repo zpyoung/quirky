@@ -11,6 +11,9 @@ const {
   cancelGrabOpMock,
   captureSelectionScreenshotMock,
   extractHoverPayloadMock,
+  captureCleanPageMock,
+  pickedElementPresentMock,
+  setGrabLabelAvoidAreaMock,
   setAnnotationViewportBridgeMock,
   openDevToolsMock,
   setViewportOverrideMock,
@@ -25,6 +28,9 @@ const {
   cancelGrabOpMock: vi.fn(),
   captureSelectionScreenshotMock: vi.fn().mockResolvedValue(null),
   extractHoverPayloadMock: vi.fn().mockResolvedValue(null),
+  captureCleanPageMock: vi.fn().mockResolvedValue(null),
+  pickedElementPresentMock: vi.fn().mockResolvedValue(null),
+  setGrabLabelAvoidAreaMock: vi.fn().mockResolvedValue(true),
   setAnnotationViewportBridgeMock: vi.fn().mockResolvedValue(true),
   openDevToolsMock: vi.fn().mockResolvedValue(true),
   setViewportOverrideMock: vi.fn().mockResolvedValue(true),
@@ -34,9 +40,16 @@ const {
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromWebContents: vi.fn() },
-  ipcMain: { removeHandler: removeHandlerMock, handle: handleMock },
+  ipcMain: {
+    on: vi.fn(),
+    removeAllListeners: vi.fn(),
+    removeHandler: removeHandlerMock,
+    handle: handleMock
+  },
   webContents: { fromId: vi.fn(() => ({ isDestroyed: () => false })) }
 }))
+
+vi.mock('./ssh/ssh', () => ({ getSshConnectionStore: () => null }))
 
 vi.mock('../browser/browser-manager', () => ({
   browserCertificateTrustController: { proceed: vi.fn(() => ({ ok: true })) },
@@ -53,6 +66,9 @@ vi.mock('../browser/browser-manager', () => ({
     cancelGrabOp: cancelGrabOpMock,
     captureSelectionScreenshot: captureSelectionScreenshotMock,
     extractHoverPayload: extractHoverPayloadMock,
+    captureCleanPage: captureCleanPageMock,
+    isGrabPickedElementPresent: pickedElementPresentMock,
+    setGrabLabelAvoidArea: setGrabLabelAvoidAreaMock,
     setAnnotationViewportBridge: setAnnotationViewportBridgeMock,
     openDevTools: openDevToolsMock,
     setViewportOverride: setViewportOverrideMock,
@@ -115,6 +131,10 @@ const TOOL_CHANNELS = [
   'browser:cancelGrab',
   'browser:captureSelectionScreenshot',
   'browser:extractHoverPayload',
+  'browser:navigateGrabSelection',
+  'browser:captureCleanPage',
+  'browser:grabPickedElementPresent',
+  'browser:setGrabLabelAvoidArea',
   'browser:setAnnotationViewportBridge'
 ]
 
@@ -126,27 +146,50 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:unregisterGuest',
   'browser:respondWebAuthnAccount',
   'browser:respondPagePrompt',
+  'browser:openStreamedExternalAppLink',
   'browser:proceedCertificate',
   'browser:activeTabChanged',
   'browser:openDevTools',
+  'browser:closeDevTools',
+  'browser:setDevToolsDockBounds',
+  'browser:addWordToDictionary',
+  'browser:copyImageAt',
   'browser:setViewportOverride',
+  'browser:setPageAudioMuted',
+  'browser:getPageSiteDisplay',
+  'browser:zoomPage',
+  'browser:setPageSiteColorScheme',
   'browser:insertDictationText',
   'browser:publishClientPageMetadata',
   'browser:cancelDownload',
+  'browser:extensions:request',
+  'browser:extensions:surface',
+  'browser:extensions:contextMenuClick',
   'browser:session:listProfiles',
   'browser:session:createProfile',
   'browser:session:deleteProfile',
+  'browser:session:ensureManagedProfile',
   'browser:session:importCookies',
+  'browser:session:importCookiesForClientHost',
   'browser:session:resolvePartition',
-  'browser:session:clearDefaultCookies',
+  'browser:session:clearCookies',
+  'browser:session:clearCookiesForClientHost',
+  'browser:session:clearCookiesForSshHost',
+  'browser:session:clearGoogleCookies',
+  'browser:session:googleCookieClearTarget',
   'browser:session:importFromBrowserForClientHost',
   'browser:session:clientRouteImportSources',
   'browser:session:detectBrowsers',
   'browser:session:detectBrowsersForClientHost',
   'browser:session:importFromBrowser',
+  'browser:session:detectDataSources',
+  'browser:session:importDataFromBrowser',
   // Process-wide identity: reads/writes the host's own user-agent choice, never a viewed guest.
   'browser:identity:get',
-  'browser:identity:set'
+  'browser:identity:set',
+  // Remembered site answers for a browser profile, never a viewed guest.
+  'browser:sitePermissions:list',
+  'browser:sitePermissions:set'
 ]
 
 type Handler = (event: { sender: Electron.WebContents }, args: unknown) => unknown
@@ -214,6 +257,7 @@ function renderPreviewForGrant(
     isDestroyed: () => contentsDestroyed,
     getURL: () => documentUrl,
     on: vi.fn(register),
+    off: vi.fn(),
     once: vi.fn(register),
     setWindowOpenHandler: vi.fn(),
     setWebRTCIPHandlingPolicy: vi.fn()
@@ -247,6 +291,14 @@ function toolArgs(channel: string, browserPageId: string): Record<string, unknow
       return { browserPageId, opId: 'op-1' }
     case 'browser:captureSelectionScreenshot':
       return { browserPageId, rect: { x: 0, y: 0, width: 10, height: 10 } }
+    case 'browser:navigateGrabSelection':
+      return { browserPageId, direction: 'up' }
+    case 'browser:captureCleanPage':
+      return { browserPageId, requestId: 'capture-1' }
+    case 'browser:grabPickedElementPresent':
+      return { browserPageId, selectionId: 'selection-1' }
+    case 'browser:setGrabLabelAvoidArea':
+      return { browserPageId, area: null }
     case 'browser:setAnnotationViewportBridge':
       return {
         browserPageId,
@@ -270,6 +322,9 @@ const GUEST_RECEIVING_MOCKS = [
   awaitGrabSelectionMock,
   captureSelectionScreenshotMock,
   extractHoverPayloadMock,
+  captureCleanPageMock,
+  pickedElementPresentMock,
+  setGrabLabelAvoidAreaMock,
   setAnnotationViewportBridgeMock
 ]
 
@@ -341,6 +396,7 @@ describe('doc preview tool authorization', () => {
         browserPageId: preview.browserPageId,
         profileId: preview.browserPageId,
         environmentId: preview.browserPageId,
+        sshTargetId: preview.browserPageId,
         text: 'dictated text'
       })
     } catch {
@@ -411,7 +467,44 @@ describe('doc preview tool authorization', () => {
     const preview = renderPreviewForGrant(grant)
 
     await expect(pending).resolves.toEqual({ ok: true })
-    expect(setGrabModeMock).toHaveBeenCalledWith(grant.browserPageId, true, preview.contents)
+    expect(setGrabModeMock.mock.calls[0]?.slice(0, 3)).toEqual([
+      grant.browserPageId,
+      true,
+      preview.contents
+    ])
+  })
+
+  it('cancels a request still waiting for its preview to register without arming late', async () => {
+    const { id, browserPageId } = grantForNewDocPage()
+    const handlers = registeredHandlers()
+    const sender = trustedSender(HOST_RENDERER_ID)
+    const requestId = 'arm-in-flight'
+    const pending = handlers.get('browser:setGrabMode')?.(sender, {
+      browserPageId,
+      requestId,
+      enabled: true
+    })
+
+    expect(handlers.get('browser:cancelGrab')?.(sender, { browserPageId, requestId })).toBe(true)
+    renderPreviewForGrant({ id, browserPageId })
+
+    await expect(pending).resolves.toEqual({ ok: false, reason: 'not-ready' })
+    expect(setGrabModeMock).not.toHaveBeenCalled()
+  })
+
+  it('does not cancel the replacement picker from an older request', async () => {
+    const { browserPageId } = liveRenderedPreview()
+    const handlers = registeredHandlers()
+    const sender = trustedSender(HOST_RENDERER_ID)
+    const enable = handlers.get('browser:setGrabMode')
+    const cancel = handlers.get('browser:cancelGrab')
+    await enable?.(sender, { browserPageId, requestId: 'first', enabled: true })
+    await enable?.(sender, { browserPageId, requestId: 'replacement', enabled: true })
+    cancelGrabOpMock.mockClear()
+
+    expect(cancel?.(sender, { browserPageId, requestId: 'first' })).toBe(false)
+    expect(cancel?.(sender, { browserPageId })).toBe(false)
+    expect(cancelGrabOpMock).not.toHaveBeenCalled()
   })
 
   // The absence half, with the same presence precondition: a page nothing ever renders still gives
@@ -479,14 +572,18 @@ describe('doc preview tool authorization', () => {
     // Why the guest and not the result: a dropped intent settles as ok either way, so only the
     // guest actually being driven separates an armed grab from a silent no-op.
     await expect(pending).resolves.toEqual({ ok: true })
-    expect(setGrabModeMock).toHaveBeenCalledWith(preview.browserPageId, true, preview.contents)
+    expect(setGrabModeMock.mock.calls[0]?.slice(0, 3)).toEqual([
+      preview.browserPageId,
+      true,
+      preview.contents
+    ])
     expect(unregistered).toBe(false)
     expect(vi.mocked(browserManager.unregisterGuest)).not.toHaveBeenCalled()
   })
 
   // The converse, so the guard above cannot be widened into a door that stops closing tabs.
   it('still disposes a browser page grab through the same door', async () => {
-    getAuthorizedGuestMock.mockReturnValue({ isDestroyed: () => false })
+    getAuthorizedGuestMock.mockReturnValue({ isDestroyed: () => false, on: vi.fn(), off: vi.fn() })
     const handlers = registeredHandlers()
     const pending = handlers.get('browser:setGrabMode')?.(trustedSender(HOST_RENDERER_ID), {
       browserPageId: 'browser-page-1',

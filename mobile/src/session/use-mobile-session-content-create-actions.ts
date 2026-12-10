@@ -1,9 +1,15 @@
+import { createNonSecureContextUuid } from '../../../src/shared/non-secure-context-uuid'
 import { normalizeBrowserUrl } from '../browser/browser-url'
+import {
+  markPhoneOpenedBrowserPage,
+  unmarkPhoneOpenedBrowserPage
+} from '../browser/mobile-browser-view-mode-state'
 import { captureMobileFileMutationOwnership } from '../files/mobile-file-mutation-ownership'
 import {
   browserGoBack,
   browserGoForward,
-  browserReload
+  browserReload,
+  browserStop
 } from '../browser/mobile-browser-command-operations'
 import { sourceFileOpenRun } from '../source-control/mobile-source-file-open-operations'
 import {
@@ -20,7 +26,8 @@ import type { MobileSessionTerminalCreateActionsModel } from './use-mobile-sessi
 const BROWSER_NAVIGATION_COMMANDS = {
   'browser.back': browserGoBack,
   'browser.forward': browserGoForward,
-  'browser.reload': browserReload
+  'browser.reload': browserReload,
+  'browser.stop': browserStop
 } as const
 
 export function useMobileSessionContentCreateActions(
@@ -106,11 +113,14 @@ export function useMobileSessionContentCreateActions(
 
     setCreatingBrowser(true)
     setCreateError('')
+    const provisionalPageId = createNonSecureContextUuid()
+    markPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
     try {
       const response = await sessionBrowserTabCreate.request(
         client,
         {
           worktree: `id:${worktreeId}`,
+          page: provisionalPageId,
           url,
           // The user opened this tab (tapped HTML / address bar) → focus it.
           activate: true
@@ -121,6 +131,12 @@ export function useMobileSessionContentCreateActions(
         () => sessionBrowserTabCreate.interpret(response),
         ''
       )
+      if (created.browserPageId !== provisionalPageId) {
+        unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
+        if (created.browserPageId) {
+          markPhoneOpenedBrowserPage(worktreeId, created.browserPageId)
+        }
+      }
       // Focus the new browser tab once it syncs; refresh a few times since the desktop registers the tab asynchronously.
       if (created.browserPageId) {
         pendingBrowserFocusPageIdRef.current = created.browserPageId
@@ -130,6 +146,7 @@ export function useMobileSessionContentCreateActions(
       scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 1200)
       return true
     } catch (err) {
+      unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
       const message = err instanceof Error ? err.message : 'Failed to create browser'
       setCreateError(message)
       showToast(message, 1800)
@@ -150,12 +167,14 @@ export function useMobileSessionContentCreateActions(
       return
     }
     try {
-      const command = BROWSER_NAVIGATION_COMMANDS[method]
+      const command =
+        BROWSER_NAVIGATION_COMMANDS[method === 'browser.hardReload' ? 'browser.reload' : method]
       const response = await command.request(
         client,
         {
           worktree: `id:${worktreeId}`,
-          page: tab.browserPageId
+          page: tab.browserPageId,
+          ...(method === 'browser.hardReload' ? { ignoreCache: true } : {})
         },
         { timeoutMs: 15_000 }
       )

@@ -181,10 +181,6 @@ export function registerSettingsHandlers(
         args.mobilePairingCustomAddresses
       )
     }
-    if (args.theme) {
-      nativeTheme.themeSource = args.theme
-      repaintAllWindowBackgrounds(args.theme)
-    }
     // Why: capture the pre-update value so we only emit when the value
     // actually changes. The settings UI sometimes re-saves the same value
     // (e.g. blur after a no-op edit), and a `settings_changed` event for a
@@ -199,6 +195,22 @@ export function registerSettingsHandlers(
       'alwaysForceDeletePreservedBranches' in sanitizedArgs
         ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
         : store.updateSettings(sanitizedArgs, updateOptions)
+    if ('theme' in sanitizedArgs && result.theme !== before.theme) {
+      nativeTheme.themeSource = result.theme
+    }
+    if (
+      result.theme !== before.theme ||
+      result.appThemeLight !== before.appThemeLight ||
+      result.appThemeDark !== before.appThemeDark ||
+      ((result.appThemeLight === 'match-terminal' || result.appThemeDark === 'match-terminal') &&
+        (result.terminalThemeDark !== before.terminalThemeDark ||
+          result.terminalUseSeparateLightTheme !== before.terminalUseSeparateLightTheme ||
+          result.terminalThemeLight !== before.terminalThemeLight ||
+          result.terminalCustomThemes !== before.terminalCustomThemes ||
+          result.terminalColorOverrides !== before.terminalColorOverrides))
+    ) {
+      repaintAllWindowBackgrounds(result)
+    }
     const proxySettingsChanged =
       ('httpProxyUrl' in sanitizedArgs && before.httpProxyUrl !== result.httpProxyUrl) ||
       ('httpProxyBypassRules' in sanitizedArgs &&

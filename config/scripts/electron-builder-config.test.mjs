@@ -1,8 +1,10 @@
+import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { writeMobileWebBundleFixtureTree } from './mobile-web-bundle-fixture-tree.mjs'
 
@@ -212,6 +214,43 @@ describe('electron-builder config', () => {
     }
   })
 
+  // Bundled agent-browser answered "No skills found" because only its binary shipped (#17705).
+  const hostBuilderPlatform = process.platform === 'darwin' ? 'mac' : null
+  it.runIf(hostBuilderPlatform)(
+    'ships the agent-browser skill catalog the packaged binary resolves',
+    async () => {
+      const resourcesDir = await mkdtemp(join(tmpdir(), 'quirky-packaged-agent-browser-'))
+      try {
+        const resources = electronBuilderConfig[hostBuilderPlatform].extraResources.filter(
+          (entry) => entry.from.startsWith('node_modules/agent-browser/') || entry.to === 'skills'
+        )
+        const expand = (value) => value.replace('${arch}', process.arch)
+        await copyFiles(
+          resources.map(
+            (entry) =>
+              new FileMatcher(
+                join(REPO_ROOT, expand(entry.from)),
+                join(resourcesDir, expand(entry.to)),
+                (value) => value
+              )
+          )
+        )
+        const binary = resources.find((entry) => entry.to.startsWith('agent-browser-'))
+        expect(binary).toBeDefined()
+        const binaryPath = join(resourcesDir, expand(binary.to))
+        // afterPack restores the executable bit; upstream tarball modes vary.
+        await chmod(binaryPath, 0o755)
+        const { AGENT_BROWSER_SKILLS_DIR: _override, ...env } = process.env
+        const { stdout } = await promisify(execFile)(binaryPath, ['skills', 'get', 'core'], {
+          env
+        })
+        expect(stdout).toContain('name: core')
+      } finally {
+        await rm(resourcesDir, { recursive: true, force: true })
+      }
+    }
+  )
+
   it('keeps runtime resources available through extraResources', () => {
     const bundledPluginResources = expect.objectContaining({
       from: 'resources/plugins/launch',
@@ -301,6 +340,20 @@ describe('electron-builder config', () => {
     )
     expect(electronBuilderConfig.mac.extraResources).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ to: 'quirky-keyboard-layout' })])
+    )
+  })
+
+  it('ships the mac socket-owner helper in Contents/MacOS, not Resources', () => {
+    expect(electronBuilderConfig.mac.extraFiles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          from: 'native/socket-owner-macos/.build/release/quirky-socket-owner',
+          to: 'MacOS/quirky-socket-owner'
+        })
+      ])
+    )
+    expect(electronBuilderConfig.mac.extraResources).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ to: 'quirky-socket-owner' })])
     )
   })
 

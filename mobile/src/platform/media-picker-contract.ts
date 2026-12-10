@@ -22,6 +22,8 @@ export type PickedMobileImage = {
   // Local file URI of the picked asset — used only to render a composer preview
   // thumbnail (the host upload uses `base64`); absent when the source can't supply one.
   readonly uri?: string
+  // Non-image Files-app picks keep their name so the host saves the file under it.
+  readonly fileName?: string
 }
 
 /** Any file from the phone's file picker, read whole for the chat attachment upload. */
@@ -65,7 +67,10 @@ export class ImageLibraryPermissionError extends Error {
  */
 export type MediaPicker = {
   pickImage: (source: MobileImageSource) => Promise<PickedMobileImage | null>
-  pickImages: (source: MobileImageSource) => AsyncIterable<PickedMobileImage>
+  pickImages: (
+    source: MobileImageSource,
+    includeNames?: boolean
+  ) => AsyncIterable<PickedMobileImage>
   /** Files of any type, several at once; a cancelled picker yields nothing. */
   pickFiles: () => AsyncIterable<PickedMobileFile>
 }

@@ -3,6 +3,7 @@ import type { RuntimeAiVaultCommands } from './runtime-ai-vault-commands'
 import type { RuntimeBrowserDriverController } from './runtime-browser-driver-controller'
 import type { RuntimeClientEventBus } from './runtime-client-event-bus'
 import type { RuntimeMessageWaiters } from './runtime-message-waiters'
+import { questionAnswerWaitPrefix } from './orchestration/question-answer-delivery'
 import type { RuntimeMobileDictationController } from './speech/runtime-mobile-dictation-controller'
 import type { RuntimeMobileNotificationController } from './runtime-mobile-notification-controller'
 import type { RuntimeMobileSpeechCatalog } from './speech/runtime-mobile-speech-catalog'
@@ -57,6 +58,8 @@ export type RuntimeServiceCommandSurface = {
   selectClaudeAccount: RuntimeAccountController['selectClaude']
   selectCodexAccount: RuntimeAccountController['selectCodex']
   selectCodexAccountForTarget: RuntimeAccountController['selectCodexForTarget']
+  updateAccountPresentation: RuntimeAccountController['updateAccountPresentation']
+  hostAccountSignIn: RuntimeAccountController['hostSignIn']
   consumeCodexRateLimitResetCredit: RuntimeAccountController['consumeCodexResetCredit']
   removeClaudeAccount: RuntimeAccountController['removeClaude']
   beginClaudeSignIn: RuntimeAccountController['beginClaudeSignIn']
@@ -85,6 +88,7 @@ export type RuntimeServiceCommandSurface = {
   reclaimBrowserForDesktop: RuntimeBrowserDriverController['reclaimForDesktop']
   notifyMessageArrived(handle: string, messageType?: string): void
   waitForMessage: RuntimeMessageWaiters['wait']
+  notifyMessageWaiters: RuntimeMessageWaiters['notify']
   cancelMessageWaiters: RuntimeMessageWaiters['cancel']
 }
 
@@ -165,6 +169,8 @@ export function installRuntimeServiceCommandSurface(
     selectClaudeAccount: accounts.selectClaude.bind(accounts),
     selectCodexAccount: accounts.selectCodex.bind(accounts),
     selectCodexAccountForTarget: accounts.selectCodexForTarget.bind(accounts),
+    updateAccountPresentation: accounts.updateAccountPresentation.bind(accounts),
+    hostAccountSignIn: accounts.hostSignIn,
     consumeCodexRateLimitResetCredit: accounts.consumeCodexResetCredit.bind(accounts),
     removeClaudeAccount: accounts.removeClaude.bind(accounts),
     beginClaudeSignIn: accounts.beginClaudeSignIn.bind(accounts),
@@ -210,6 +216,12 @@ export function installRuntimeServiceCommandSurface(
     getAllBrowserDrivers: browsers.getAll.bind(browsers),
     reclaimBrowserForDesktop: browsers.reclaimForDesktop.bind(browsers),
     waitForMessage: waiters.wait.bind(waiters),
-    cancelMessageWaiters: waiters.cancel.bind(waiters)
+    notifyMessageWaiters: waiters.notify.bind(waiters),
+    cancelMessageWaiters: (handle: string) => {
+      waiters.cancel(handle)
+      if (handle.startsWith('dispatch:')) {
+        waiters.notifyPrefix(questionAnswerWaitPrefix(handle.slice('dispatch:'.length)))
+      }
+    }
   })
 }

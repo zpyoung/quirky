@@ -84,15 +84,17 @@ async function readPackedRefs(commonDirPath: string): Promise<Map<string, string
   if (content === null) {
     return refs
   }
-  for (const line of content.split('\n')) {
-    if (!line || line.startsWith('#') || line.startsWith('^')) {
-      continue
+  for (let start = 0; start < content.length;) {
+    const newline = content.indexOf('\n', start)
+    const end = newline === -1 ? content.length : newline
+    if (content[start] !== '#' && content[start] !== '^') {
+      // Git only writes SHA-1 and SHA-256 object IDs here.
+      const separator = start + 40 < end && content[start + 40] === ' ' ? start + 40 : start + 64
+      if (separator < end && content[separator] === ' ') {
+        refs.set(content.slice(separator + 1, end).trim(), content.slice(start, separator))
+      }
     }
-    const separator = line.indexOf(' ')
-    if (separator <= 0) {
-      continue
-    }
-    refs.set(line.slice(separator + 1).trim(), line.slice(0, separator))
+    start = end + 1
   }
   return refs
 }
@@ -104,7 +106,18 @@ function isSafeRefName(ref: string): boolean {
   if (ref.length === 0 || ref.includes('\\') || ref.includes(':')) {
     return false
   }
-  return !ref.split('/').some((part) => part === '..' || part === '')
+  let start = 0
+  for (;;) {
+    const slash = ref.indexOf('/', start)
+    const end = slash === -1 ? ref.length : slash
+    if (end === start || (end - start === 2 && ref[start] === '.' && ref[start + 1] === '.')) {
+      return false
+    }
+    if (slash === -1) {
+      return true
+    }
+    start = slash + 1
+  }
 }
 
 // SHA-1 (40) or SHA-256 (64) object id. Anything else read from disk is not a
@@ -126,7 +139,7 @@ async function resolveRefToOid(
       return null
     }
     // Branch refs are shared repo state, so loose files live in the common dir.
-    const loose = await readTrimmedFile(join(commonDirPath, ...current.split('/')))
+    const loose = await readTrimmedFile(join(commonDirPath, current))
     if (loose === UNREADABLE) {
       return UNREADABLE
     }

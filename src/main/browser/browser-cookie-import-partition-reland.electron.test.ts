@@ -1,13 +1,13 @@
-import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterAll, describe, expect, it } from 'vitest'
-import { build as buildVite } from 'vite'
+import {
+  buildBrowserCookieFixture,
+  runBrowserCookieFixture
+} from './browser-cookie-electron-fixture'
 
-const electronBinary = createRequire(import.meta.url)('electron') as string
 const fixtureRoots: string[] = []
 
 afterAll(() => {
@@ -180,7 +180,6 @@ function buildFixtureMain(
 const { app, BrowserWindow, session } = require('electron')
 const { readFileSync, writeFileSync } = require('node:fs')
 const { DatabaseSync } = require('node:sqlite')
-const { importCookiesFromBrowser, importCookiesFromFile } = require(${JSON.stringify(importPath)})
 const resultPath = ${JSON.stringify(resultPath)}
 const expectedPartitionKey = ${JSON.stringify(EXPECTED_PARTITION_KEY)}
 const importedCookieName = ${JSON.stringify(importedCookieName)}
@@ -197,8 +196,10 @@ async function run() {
     writeFileSync(resultPath, JSON.stringify({ step: 'timed out after ' + currentStep }))
     app.exit(1)
   }, 45000)
+  mark('starting')
   await app.whenReady()
   mark('ready')
+  const { importCookiesFromBrowser, importCookiesFromFile } = require(${JSON.stringify(importPath)})
   const partition = 'persist:sta4300-' + ${JSON.stringify(mode)}
   const targetSession = session.fromPartition(partition)
   const window = new BrowserWindow({ show: false, webPreferences: { partition } })
@@ -303,7 +304,6 @@ async function runFixture(mode: 'native' | 'file'): Promise<FixtureResult> {
   const root = mkdtempSync(join(tmpdir(), `quirky-sta4300-${mode}-`))
   fixtureRoots.push(root)
   const importPath = join(root, 'browser-cookie-import.cjs')
-  const registryStubPath = join(root, 'browser-session-registry.cjs')
   const resultPath = join(root, 'result.json')
   const fixturePath = join(root, 'main.cjs')
   let sourcePath: string
@@ -350,52 +350,11 @@ async function runFixture(mode: 'native' | 'file'): Promise<FixtureResult> {
       throw new Error(`fixture source JSON entry is not partitioned: ${JSON.stringify(entry)}`)
     }
   }
-  writeFileSync(
-    registryStubPath,
-    'exports.browserSessionRegistry = { clearPendingCookieImport() {}, setPendingCookieImport() {} }\n'
-  )
-  await buildVite({
-    configFile: false,
-    logLevel: 'silent',
-    plugins: [
-      {
-        name: 'stub-browser-session-registry',
-        resolveId(source, importer) {
-          return source === './browser-session-registry' &&
-            importer?.endsWith('browser-cookie-import.ts')
-            ? registryStubPath
-            : null
-        }
-      }
-    ],
-    build: {
-      emptyOutDir: false,
-      lib: {
-        entry: join(process.cwd(), 'src/main/browser/browser-cookie-import.ts'),
-        formats: ['cjs'],
-        fileName: () => 'browser-cookie-import.cjs'
-      },
-      outDir: root,
-      target: 'node20',
-      rollupOptions: { external: ['electron', /^node:/] }
-    }
-  })
+  await buildBrowserCookieFixture(importPath)
   writeFileSync(fixturePath, buildFixtureMain(mode, importPath, resultPath, sourcePath))
-  const { ELECTRON_RUN_AS_NODE: _electronRunAsNode, ...env } = process.env
-  const electronArgs = [fixturePath, `--user-data-dir=${join(root, 'profile')}`]
-  const executable = process.platform === 'linux' ? 'xvfb-run' : electronBinary
-  const args =
-    process.platform === 'linux'
-      ? ['--auto-servernum', electronBinary, ...electronArgs, '--no-sandbox']
-      : electronArgs
-  const run = spawnSync(executable, args, {
-    encoding: 'utf8',
-    env,
-    timeout: 180_000
+  const fixtureResult = await runBrowserCookieFixture(fixturePath, resultPath, {
+    timeoutMs: 180_000
   })
-  const fixtureResult = existsSync(resultPath) ? readFileSync(resultPath, 'utf8') : 'no result'
-  expect(run.error).toBeUndefined()
-  expect(run.status, `${fixtureResult}\n${run.stdout}\n${run.stderr}`).toBe(0)
   return JSON.parse(fixtureResult) as FixtureResult
 }
 

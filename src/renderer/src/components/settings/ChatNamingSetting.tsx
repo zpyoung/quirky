@@ -7,20 +7,25 @@ import {
   DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES,
   setSourceControlActionDefault
 } from '../../../../shared/source-control-ai-actions'
-import { CUSTOM_AGENT_ID } from '../../../../shared/commit-message-agent-spec'
-import { isTuiAgent } from '../../../../shared/tui-agent-config'
+import {
+  CUSTOM_AGENT_ID,
+  type CommitMessageAgentChoice
+} from '../../../../shared/commit-message-agent-spec'
+import type { AgentLaunchOptionSelection } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { translate } from '@/i18n/i18n'
-import { Switch } from '../ui/switch'
+import { ChatAutoNameSwitch } from './ChatAutoNameSwitch'
 import { Card, CardContent } from '../ui/card'
 import { SourceControlActionRecipeRow } from './SourceControlActionRecipeRow'
 import { CustomAgentCommandField } from './CustomAgentCommandField'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
 import { SearchableSetting } from './SearchableSetting'
 import { getChatNamingSearchEntry } from './chat-naming-search'
+import type { SettingsHostScope } from './settings-host-scope'
 import type { ActionRecipeDraftValue } from './source-control-ai-action-recipe-draft'
 
 type ChatNamingSettingProps = {
   settings: GlobalSettings
+  hostScope: SettingsHostScope
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
   onDirtyChange?: (dirty: boolean) => void
@@ -29,11 +34,13 @@ type ChatNamingSettingProps = {
 
 export function ChatNamingSetting({
   settings,
+  hostScope,
   updateSettings,
   writeSourceControlAiSettings,
   onDirtyChange,
   forceVisible = false
 }: ChatNamingSettingProps): React.JSX.Element {
+  const localAutoNameEnabled = settings.nativeChatAutoName !== false
   const config = normalizeSourceControlAiSettings(
     settings.sourceControlAi,
     settings.commitMessageAi
@@ -43,7 +50,8 @@ export function ChatNamingSetting({
     commandInputTemplate:
       recipe?.commandInputTemplate ??
       DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES.conversationName,
-    agentArgs: recipe?.agentArgs ?? ''
+    ...(recipe?.agentArgs !== undefined ? { agentArgs: recipe.agentArgs } : {}),
+    ...(recipe?.launchOptions ? { launchOptions: recipe.launchOptions } : {})
   }
   const [draft, setDraft] = useState<ActionRecipeDraftValue | null>(null)
   const [customCommandDraft, setCustomCommandDraft] = useState<string | null>(null)
@@ -108,19 +116,18 @@ export function ChatNamingSetting({
     }
   }
 
-  const saveAgent = async (selected: string): Promise<void> => {
-    const agentId =
-      selected === '__default_agent__'
-        ? null
-        : selected === CUSTOM_AGENT_ID
-          ? CUSTOM_AGENT_ID
-          : isTuiAgent(selected)
-            ? selected
-            : null
+  const saveAgent = async (
+    agentId: CommitMessageAgentChoice | null,
+    launchOptions?: AgentLaunchOptionSelection
+  ): Promise<void> => {
     try {
       await writeSourceControlAiSettings((current) => ({
-        actions: setSourceControlActionDefault(current.actions, 'conversationName', { agentId })
+        actions: setSourceControlActionDefault(current.actions, 'conversationName', {
+          agentId,
+          launchOptions
+        })
       }))
+      setDraft((current) => (current ? { ...current, launchOptions } : null))
     } catch (error) {
       console.error('Failed to save chat name agent', error)
       toast.error(translate('settings.chat.names.saveFailed', 'Could not save chat name settings.'))
@@ -139,18 +146,22 @@ export function ChatNamingSetting({
       <Card>
         <CardContent>
           <div className="space-y-3">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">{searchEntry.description}</p>
-              </div>
-              <Switch
-                aria-label={translate('settings.chat.names.enable', 'Name chats automatically')}
-                checked={settings.nativeChatAutoName !== false}
-                onCheckedChange={(checked) => updateSettings({ nativeChatAutoName: checked })}
-              />
-            </div>
-            {settings.nativeChatAutoName !== false || dirty ? (
+            <ChatAutoNameSwitch
+              hostScope={hostScope}
+              description={searchEntry.description}
+              localEnabled={localAutoNameEnabled}
+              updateSettings={updateSettings}
+            />
+            {localAutoNameEnabled || dirty ? (
               <>
+                {hostScope.target.kind === 'environment' ? (
+                  <p className="text-xs text-muted-foreground">
+                    {translate(
+                      'settings.chat.names.localRecipe',
+                      'Naming recipe for this computer'
+                    )}
+                  </p>
+                ) : null}
                 {recipe?.agentId === CUSTOM_AGENT_ID || customCommandDirty ? (
                   <CustomAgentCommandField
                     id="chat-name-custom-command"
@@ -170,7 +181,10 @@ export function ChatNamingSetting({
                   hasUnsavedChanges={dirty}
                   defaultTuiAgent={settings.defaultTuiAgent}
                   isSavingTemplate={isSaving}
-                  onAgentChange={(_id, selected) => void saveAgent(selected)}
+                  onAgentChange={(_id, selected, options) => void saveAgent(selected, options)}
+                  onLaunchOptionsChange={(_id, launchOptions) =>
+                    updateDraft({ ...value, launchOptions })
+                  }
                   onTemplateChange={(_id, template) =>
                     updateDraft({ ...value, commandInputTemplate: template })
                   }

@@ -1,3 +1,5 @@
+import type { GoogleCookieClearLocalReceipt } from './browser-google-cookie-clear'
+import type { ManagedBrowserProfileOwner } from './browser-profile-scope'
 export type BrowserHistoryEntry = {
   url: string
   normalizedUrl: string
@@ -5,6 +7,7 @@ export type BrowserHistoryEntry = {
   faviconUrl?: string | null
   lastVisitedAt: number
   visitCount: number
+  imported?: true
 }
 
 export type BrowserLoadError = {
@@ -108,6 +111,7 @@ export type BrowserPage = {
   remoteBrowserPageId?: string | null
   /** The remote page was hosted by this desktop, not the runtime; it must not restore as streamed. */
   remoteBrowserPageClientHosted?: boolean
+  remoteBrowserPagePlacedOnThisDevice?: true
   /** Active CDP viewport emulation preset. null = default (fill pane, no CDP override) */
   viewportPresetId?: BrowserViewportPresetId | null
   /** Set on a page that shows a workspace document; absent on every page that shows a URL. */
@@ -166,6 +170,7 @@ export type BrowserSessionProfileSource = {
     | 'safari'
     | 'comet'
     | 'helium'
+    | 'vivaldi'
     | 'manual'
   profileName?: string
   importedAt: number
@@ -177,12 +182,15 @@ export type BrowserSessionProfile = {
   partition: string
   label: string
   source: BrowserSessionProfileSource | null
+  /** Set when Quirky manages this profile for one repo or workspace; it goes when its owner is removed. */
+  owner?: ManagedBrowserProfileOwner
 }
 
 export type BrowserCookieImportSummary = {
   totalCookies: number
   importedCookies: number
   skippedCookies: number
+  writeRejectedCookies?: number
   googleCookiesSkipped?: number
   // Includes readable cookies withheld to preserve a site with an unreadable partition.
   partitionSkippedCookies?: number
@@ -192,23 +200,34 @@ export type BrowserCookieImportSummary = {
     preservedRelatedCookies: number
   }
   domains: string[]
-  warning?:
-    | {
-        code: 'restart-fallback-unavailable'
-        loadedCookies: number
-        failedCookies: number
-      }
-    | {
-        // Why: a row that will not decrypt is indistinguishable from a corrupt one by the time
-        // decrypt returns null, so the cause is captured at the point of failure and reported
-        // here. Without this an undecryptable profile is reported as a successful empty import.
-        code: 'cookies-undecryptable'
-        failedCookies: number
-        otherFailedCookies?: number
-        reason: 'app-bound-encryption' | 'linux-keyring-unavailable' | 'unknown'
-      }
+  warning?: {
+    // Why: a row that will not decrypt is indistinguishable from a corrupt one by the time
+    // decrypt returns null, so the cause is captured at the point of failure and reported
+    // here. Without this an undecryptable profile is reported as a successful empty import.
+    code: 'cookies-undecryptable'
+    failedCookies: number
+    otherFailedCookies?: number
+    reason: 'app-bound-encryption' | 'linux-keyring-unavailable' | 'unknown'
+  }
+}
+
+/** `sshTargetId` fills that SSH host's page jar instead of the profile's own. */
+export type BrowserProfileCookieImportArgs = { profileId: string; sshTargetId?: string }
+
+/** A server profile's import on this desktop: its id names no local profile, so its metadata rides along. */
+export type BrowserClientHostCookieImportArgs = {
+  environmentId: string
+  profileId: string
+  profile?: { id: string; label: string; scope: BrowserSessionProfileScope }
+  /** Fills that page's own jar, which differs from the profile's when the page browses through another host. */
+  browserPageId?: string
 }
 
 export type BrowserCookieImportResult =
-  | { ok: true; profileId: string; summary: BrowserCookieImportSummary }
+  | {
+      ok: true
+      profileId: string
+      summary: BrowserCookieImportSummary
+      googleCookieClearTarget?: GoogleCookieClearLocalReceipt
+    }
   | { ok: false; reason: string }

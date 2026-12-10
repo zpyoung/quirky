@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
+  BROWSER_CLIENT_HOST_ROWS_CLIENT_CAPABILITY,
   NATIVE_REMOTE_RUNTIME_CLIENT_CAPABILITIES
 } from '../../../../shared/protocol-version'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/electron-remote-runtime-client-capabilities'
@@ -39,6 +40,19 @@ describe('projectSessionTabBrowserPlacements', () => {
       }
     ])
     expect(projected.tabGroupLayout).toEqual({ type: 'leaf', groupId: 'group-terminal' })
+  })
+
+  it('keeps a client-hosted row active for a mobile peer that can show a stand-in', () => {
+    const projected = projectSessionTabBrowserPlacements(
+      makeSnapshot(),
+      [BROWSER_CLIENT_HOST_ROWS_CLIENT_CAPABILITY],
+      'mobile'
+    )
+    expect(projected.activeTabType).toBe('browser')
+    expect(projected.tabs.find((tab) => tab.type === 'browser')).toMatchObject({
+      placement: { kind: 'client' },
+      clientHost: { deviceName: null }
+    })
   })
 
   // Why named here: a CLI socket sends no capabilities at all, so anything asking it for browser

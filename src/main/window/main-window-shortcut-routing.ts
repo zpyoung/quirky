@@ -5,8 +5,11 @@ import {
   toModifierDoubleTapEvent
 } from '../../shared/modifier-double-tap-detector'
 import {
+  keybindingMatchesAction,
   normalizeTerminalShortcutPolicy,
-  type KeybindingMatchOptions
+  type KeybindingInput,
+  type KeybindingMatchOptions,
+  type KeybindingOverrides
 } from '../../shared/keybindings'
 import {
   getWindowShortcutActionId,
@@ -48,7 +51,8 @@ export function installMainWindowShortcutRouting(args: {
     options: {
       isAutoRepeat: boolean
       focusedShortcutContext: KeybindingMatchOptions
-      input: ImeShortcutInput
+      input: KeybindingInput & ImeShortcutInput
+      keybindings?: KeybindingOverrides
     }
   ): boolean => {
     const { focusedShortcutContext, isAutoRepeat } = options
@@ -124,7 +128,18 @@ export function installMainWindowShortcutRouting(args: {
       })
     }
 
-    sendResolvedWindowShortcutAction(mainWindow, action, opts?.onBeforeReload)
+    const preferBrowserAddressBar =
+      action.type === 'toggleRightSidebar' &&
+      focusedShortcutContext.context !== 'terminal' &&
+      keybindingMatchesAction(
+        'browser.focusAddressBar',
+        options.input,
+        process.platform,
+        options.keybindings
+      )
+    sendResolvedWindowShortcutAction(mainWindow, action, opts?.onBeforeReload, {
+      preferBrowserAddressBar
+    })
     return true
   }
 
@@ -192,7 +207,8 @@ export function installMainWindowShortcutRouting(args: {
           dispatchResolvedWindowShortcutAction(event, doubleTapAction, {
             isAutoRepeat: false,
             focusedShortcutContext: terminalShortcutContext,
-            input: { doubleTapModifier: detected.modifier }
+            input: { ...input, doubleTapModifier: detected.modifier },
+            keybindings
           })
         ) {
           // preventDefault only the emitting keydown so the renderer detector can't also fire for the same gesture.
@@ -241,7 +257,8 @@ export function installMainWindowShortcutRouting(args: {
     dispatchResolvedWindowShortcutAction(event, action, {
       isAutoRepeat: Boolean(input.isAutoRepeat),
       focusedShortcutContext: terminalShortcutContext,
-      input
+      input,
+      keybindings
     })
   })
 

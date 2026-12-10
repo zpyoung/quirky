@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import type { BrowserCookieImportSummary } from '../../../shared/browser-workspace-types'
 import { isHandledWireDiscriminant } from '../../../shared/handled-wire-discriminant'
 import { translate } from '@/i18n/i18n'
+import { parseExecutionHostId } from '../../../shared/execution-host'
 
 type CookieImportWarning = NonNullable<BrowserCookieImportSummary['warning']>
 type CookieImportWarningCode = CookieImportWarning['code']
@@ -11,7 +12,6 @@ type UndecryptableReason = Extract<CookieImportWarning, { code: 'cookies-undecry
 // send a code/reason this build has never heard of. The Record keys are the union itself, so a new
 // member fails typecheck here instead of silently falling out of the switch (#14683 follow-up).
 const HANDLED_WARNING_CODES: Record<CookieImportWarningCode, true> = {
-  'restart-fallback-unavailable': true,
   'cookies-undecryptable': true
 }
 
@@ -30,21 +30,6 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
     )
   }
   switch (warning.code) {
-    case 'restart-fallback-unavailable':
-      return warning.loadedCookies === 0
-        ? translate(
-            'auto.lib.browser.cookie.import.toast.restartFallbackUnavailableNone',
-            'None of the {{value0}} cookies could be loaded, and the restart fallback was unavailable. The previous cookies for this profile were replaced. Try the import again.',
-            { value0: warning.failedCookies }
-          )
-        : translate(
-            'auto.lib.browser.cookie.import.toast.restartFallbackUnavailablePartial',
-            'Imported {{value0}} of {{value1}} cookies. The rest could not be loaded, and the restart fallback was unavailable. Try the import again.',
-            {
-              value0: warning.loadedCookies,
-              value1: warning.loadedCookies + warning.failedCookies
-            }
-          )
     case 'cookies-undecryptable': {
       const reason: unknown = warning.reason
       if (!isHandledWireDiscriminant(reason, HANDLED_UNDECRYPTABLE_REASONS)) {
@@ -93,6 +78,7 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
 // Why: structurally matches BrowserCookieImportExecutionResult so call sites pass the store
 // result straight through. 'client' = this desktop ran the import; 'remote' = the paired runtime.
 export type BrowserCookieImportExecution = {
+  executionHostId?: string
   executionHostLabel: string
   executionMachine: 'client' | 'remote'
   executionRemoteEnvironment: boolean
@@ -100,9 +86,19 @@ export type BrowserCookieImportExecution = {
 
 // Why: for a remote environment the same Import control silently runs on either machine, so the
 // success toast must say where the cookies were read and stored. Local imports need no location.
+function isSshPageImport(execution: BrowserCookieImportExecution): boolean {
+  return parseExecutionHostId(execution.executionHostId)?.kind === 'ssh'
+}
+
 function cookieImportLocationDescription(execution: BrowserCookieImportExecution): string | null {
   if (!execution.executionRemoteEnvironment) {
     return null
+  }
+  // Why: an SSH page's jar belongs to its host, not to one workspace.
+  if (isSshPageImport(execution)) {
+    return translate('browser.cookieImport.sshPage.stored', 'Stored in the browser for {{host}}.', {
+      host: execution.executionHostLabel
+    })
   }
   return execution.executionMachine === 'client'
     ? translate(
@@ -117,42 +113,41 @@ function cookieImportLocationDescription(execution: BrowserCookieImportExecution
       )
 }
 
-function emitGoogleCookieImportWarning(
-  summary: BrowserCookieImportSummary,
-  execution: BrowserCookieImportExecution
-): void {
-  if (!summary.googleCookiesSkipped) {
-    return
-  }
+function googleCookiesSkippedMessage(execution: BrowserCookieImportExecution): string {
   // Why: the sign-in must happen in the jar the import populated — the named workspace for a
   // remote environment, any Quirky browser locally. Client-hosted pages render on this desktop, so
   // say that or the instruction reads as "go to the other machine".
-  const message = !execution.executionRemoteEnvironment
+  return isSshPageImport(execution)
     ? translate(
-        'auto.lib.browser.cookie.import.toast.googleCookiesSkippedLocal',
-        'Google cookies were not imported. Open a browser in Quirky with this profile, then sign into Google.'
+        'browser.cookieImport.sshPage.googleCookiesSkipped',
+        'Google cookies were not imported. Open a page that browses through {{host}}, then sign into Google.',
+        { host: execution.executionHostLabel }
       )
-    : execution.executionMachine === 'client'
+    : !execution.executionRemoteEnvironment
       ? translate(
-          'auto.lib.browser.cookie.import.toast.googleCookiesSkippedClientHosted',
-          'Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile — it opens on this device — then sign into Google.',
-          { value0: execution.executionHostLabel }
+          'auto.lib.browser.cookie.import.toast.googleCookiesSkippedLocal',
+          'Google cookies were not imported. Open a browser in Quirky with this profile, then sign into Google.'
         )
-      : // Why: not the legacy googleCookiesSkipped key — reworded copy must not inherit the old
-        // catalog entry, which i18next prefers over the inline default.
-        translate(
-          'auto.lib.browser.cookie.import.toast.googleCookiesSkippedRemoteWorkspace',
-          'Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile, then sign into Google.',
-          { value0: execution.executionHostLabel }
-        )
-  toast.warning(message, { duration: 12000 })
+      : execution.executionMachine === 'client'
+        ? translate(
+            'auto.lib.browser.cookie.import.toast.googleCookiesSkippedClientHosted',
+            'Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile — it opens on this device — then sign into Google.',
+            { value0: execution.executionHostLabel }
+          )
+        : // Why: not the legacy googleCookiesSkipped key — reworded copy must not inherit the old
+          // catalog entry, which i18next prefers over the inline default.
+          translate(
+            'auto.lib.browser.cookie.import.toast.googleCookiesSkippedRemoteWorkspace',
+            'Google cookies were not imported. Open a browser tab in the {{value0}} workspace with this profile, then sign into Google.',
+            { value0: execution.executionHostLabel }
+          )
 }
 
 // Why (STA-4300): these cookies were skipped rather than downgraded to unpartitioned, so the import
 // is lossy in a way the success count alone would hide.
-function emitPartitionSkippedImportWarning(summary: BrowserCookieImportSummary): void {
+function partitionSkippedImportMessage(summary: BrowserCookieImportSummary): string | null {
   if (!summary.partitionSkippedCookies) {
-    return
+    return null
   }
   const breakdown = summary.partitionSkipBreakdown
   if (
@@ -165,44 +160,70 @@ function emitPartitionSkippedImportWarning(summary: BrowserCookieImportSummary):
     breakdown.unreadableCookies + breakdown.preservedRelatedCookies ===
       summary.partitionSkippedCookies
   ) {
-    toast.warning(
-      translate(
-        'auto.lib.browser.cookie.import.toast.partitionSkippedBreakdown',
-        'Cookies with unreadable site partitions: {{value0}}. Related cookies left unimported to protect existing sessions: {{value1}}. Existing cookies for these sites were left unchanged. Check these sites in this profile before signing in again.',
-        { value0: breakdown.unreadableCookies, value1: breakdown.preservedRelatedCookies }
-      ),
-      { duration: 12000 }
+    return translate(
+      'auto.lib.browser.cookie.import.toast.partitionSkippedCounts',
+      'Cookies with unreadable site partitions: {{value0}}. Related cookies also skipped: {{value1}}. Check these sites in this profile before signing in again.',
+      { value0: breakdown.unreadableCookies, value1: breakdown.preservedRelatedCookies }
     )
-    return
   }
-  toast.warning(
-    translate(
-      'auto.lib.browser.cookie.import.toast.partitionSkipped',
-      '{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Quirky.',
-      { value0: summary.partitionSkippedCookies }
-    ),
-    { duration: 12000 }
+  return translate(
+    'auto.lib.browser.cookie.import.toast.partitionSkipped',
+    '{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Quirky.',
+    { value0: summary.partitionSkippedCookies }
   )
 }
 
 // Why: a degraded import returns ok:true with a warning, so every call site must route it to a
-// warning toast instead of reporting an unqualified success (#9355).
+// warning toast instead of reporting an unqualified success (#9355). One import is one toast:
+// stacked toasts let a later warning hide the imported count.
 export function emitBrowserCookieImportToast(
   summary: BrowserCookieImportSummary,
   successMessage: string,
   execution: BrowserCookieImportExecution
 ): void {
   const warning = summary.warning
-  if (warning) {
-    toast.warning(formatCookieImportWarning(warning))
-  } else {
-    const description = cookieImportLocationDescription(execution)
-    if (description) {
-      toast.success(successMessage, { description })
-    } else {
-      toast.success(successMessage)
-    }
-  }
-  emitGoogleCookieImportWarning(summary, execution)
-  emitPartitionSkippedImportWarning(summary)
+  const warningNote = warning ? formatCookieImportWarning(warning) : null
+  // An undecryptable profile that imported nothing must not lead with an "Imported 0 cookies" title.
+  const warningIsTitle = warningNote !== null && summary.importedCookies === 0
+  // Undecryptable cookies are part of skippedCookies, so the warning note replaces this count.
+  const skipped = warning
+    ? 0
+    : Math.max(
+        0,
+        summary.skippedCookies -
+          (summary.googleCookiesSkipped ?? 0) -
+          (summary.partitionSkippedCookies ?? 0) -
+          (summary.writeRejectedCookies ?? 0)
+      )
+  const skippedSuffix =
+    skipped > 0
+      ? ` ${translate('auto.lib.browser.cookie.import.toast.cookiesSkipped', '{{value0}} cookies skipped.', { value0: skipped })}`
+      : ''
+  const title = warningIsTitle ? warningNote : `${successMessage}${skippedSuffix}`
+  const partitionNote = partitionSkippedImportMessage(summary)
+  const googleNote = summary.googleCookiesSkipped ? googleCookiesSkippedMessage(execution) : null
+  const notes = [
+    cookieImportLocationDescription(execution),
+    warningIsTitle ? null : warningNote,
+    partitionNote,
+    googleNote,
+    summary.writeRejectedCookies
+      ? translate(
+          'browser.dataImport.writeRejected',
+          'Cookies the browser rejected: {{rejected}}.',
+          { rejected: summary.writeRejectedCookies }
+        )
+      : null
+  ].filter((note): note is string => note !== null)
+  // Google cookies are withheld by design, so on their own they leave the import a success.
+  const show =
+    warning || partitionNote || summary.writeRejectedCookies ? toast.warning : toast.success
+  show(title, {
+    ...(notes.length > 0
+      ? { description: notes.join('\n'), classNames: { description: 'whitespace-pre-line' } }
+      : {}),
+    // Notes need longer than the default 4 s to read.
+    duration:
+      warning || partitionNote || googleNote || summary.writeRejectedCookies ? 12000 : undefined
+  })
 }

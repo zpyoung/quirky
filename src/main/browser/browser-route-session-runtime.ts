@@ -1,5 +1,6 @@
 import { BrowserClientProfileMetadata } from '../../shared/browser-client-profile-switch-protocol'
 import { installBrowserRoutePartitionPolicies } from './browser-session-route-policies'
+import { validateBrowserRouteProfile } from './browser-route-profile-validation'
 import { session, webContents } from 'electron'
 import { setBrowserClientRouteWebContentsProbe } from './browser-client-download-routing'
 import type { BrowserRoutePartitionBindingStore } from './browser-route-partition-binding-store'
@@ -17,6 +18,7 @@ import {
 import { BrowserRouteSessionRegistry } from './browser-route-session-registry'
 import { BrowserRouteWebContentsRegistry } from './browser-route-webcontents-registry'
 import { browserSessionRegistry } from './browser-session-registry'
+import { bindBrowserExtensionRoutePartition } from './extensions/browser-extension-route-admission'
 
 const routeWebContentsRegistryRef: {
   current: BrowserRouteWebContentsRegistry | null
@@ -44,23 +46,31 @@ const bindingStore = {
 }
 
 export const browserRouteSessionRegistry = new BrowserRouteSessionRegistry({
-  validateProfile: (browserProfileId, metadata) => {
-    if (metadata) {
-      if (BrowserClientProfileMetadata.parse(metadata).id !== browserProfileId) {
-        throw new Error('browser_route_partition_profile_unavailable')
-      }
-    } else {
-      browserSessionRegistry.requireRouteBrowserProfile(browserProfileId)
-    }
-  },
+  validateProfile: validateBrowserRouteProfile,
   getSession: (partition) => session.fromPartition(partition),
-  setupPolicies: ({ partition, browserProfileId, profileMetadata }) =>
-    profileMetadata
-      ? installBrowserRoutePartitionPolicies(
-          { ...BrowserClientProfileMetadata.parse(profileMetadata), partition, source: null },
-          partition
-        )
-      : browserSessionRegistry.setupRoutePartitionPolicies(partition, browserProfileId),
+  setupPolicies: ({ partition, browserProfileId, profileMetadata }) => {
+    // Why: the server omits metadata for its default profile, so a missing one still means its page.
+    const profile = profileMetadata
+      ? { ...BrowserClientProfileMetadata.parse(profileMetadata), partition, source: null }
+      : browserSessionRegistry.getProfile(browserProfileId)
+    if (!profile) {
+      throw new Error('browser_route_partition_profile_unavailable')
+    }
+    if (!profileMetadata && profile.id === 'default') {
+      bindBrowserExtensionRoutePartition(
+        partition,
+        profile.id,
+        () =>
+          browserRouteSessionRegistry.isAllowedPartition(partition) &&
+          browserSessionRegistry.getProfile(profile.id)?.partition === profile.partition
+      )
+    }
+    // Why: its profile ids collide with this computer's, and settings here cannot list them.
+    return installBrowserRoutePartitionPolicies(profile, partition, {
+      sitePermissions: 'session',
+      clipboardRead: false
+    })
+  },
   clearPolicies: ({ partition }) => {
     browserSessionRegistry.clearRoutePartitionPolicies(partition)
   },
@@ -88,7 +98,11 @@ export const browserRouteWebContentsRegistry = new BrowserRouteWebContentsRegist
   retirePreparedPage: (page) => browserRouteSessionRegistry.retirePreparedPage(page),
   retirePreparedPagesOwnedByRenderer: (rendererWebContentsId) =>
     browserRouteSessionRegistry.retirePreparedPagesOwnedByRenderer(rendererWebContentsId),
-  reportBlockedPopup: (blocked) => browserManager.reportRouteGuestPopupBlocked(blocked)
+  reportBlockedPopup: (blocked) => browserManager.reportRouteGuestPopupBlocked(blocked),
+  openNewTabPopup: (source, request, observed, childOpener) =>
+    browserManager.openNewTabPopup(source, request, observed, childOpener),
+  releaseAgentLead: (guestId) => browserManager.releaseAgentLead(guestId),
+  isAgentCommandShownHere: (guestId) => browserManager.isAgentCommandShownHere(guestId)
 })
 routeWebContentsRegistryRef.current = browserRouteWebContentsRegistry
 

@@ -41,7 +41,7 @@ export function resolveZoomTarget(args: {
   activeView: TopLevelView
   activeTabType: WorkspaceVisibleTabType
   activeElement: unknown
-}): 'terminal' | 'editor' | 'simulator' | 'chat' | 'ui' {
+}): 'terminal' | 'editor' | 'simulator' | 'chat' | 'browser' | 'ui' {
   const { activeView, activeTabType, activeElement } = args
   const terminalInputFocused =
     typeof activeElement === 'object' &&
@@ -60,14 +60,18 @@ export function resolveZoomTarget(args: {
     )
   )
 
+  // Why first: as in Chrome, zooming from the address bar or toolbar zooms the page, and a
+  // floating browser can hold focus over Tasks or Settings.
+  if (focusedBrowserPageId(activeElement)) {
+    return 'browser'
+  }
   if (activeView !== 'terminal') {
     return 'ui'
   }
   if (activeTabType === 'simulator') {
     return 'simulator'
   }
-  // Why: keyboard/menu zoom in an active browser tab belongs to Quirky chrome.
-  // Browser page zoom has a dedicated route for wheel and page-specific IPC.
+  // Why: with focus outside the pane, the chord belongs to Quirky's own zoom.
   if (activeTabType === 'browser') {
     return 'ui'
   }

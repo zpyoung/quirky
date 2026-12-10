@@ -1,4 +1,4 @@
-import type { ReactNode, SyntheticEvent } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 export function TabHoverCard({
@@ -17,10 +17,45 @@ export function TabHoverCard({
   /** Controls below the program row; the card then stays open under the pointer. */
   alert?: ReactNode
 }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLElement>(null)
   const interactive = alert !== undefined && alert !== null
+
+  useEffect(() => {
+    if (!open || interactive) {
+      return
+    }
+    const label = trigger.current?.querySelector<HTMLElement>('.tab-label')
+    if (!label) {
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      if (label.scrollWidth <= label.clientWidth) {
+        setOpen(false)
+      }
+    })
+    observer.observe(label)
+    return () => observer.disconnect()
+  }, [interactive, open, title])
+
   return (
-    <Tooltip disableHoverableContent={!interactive}>
+    <Tooltip
+      open={open}
+      disableHoverableContent={!interactive}
+      onOpenChange={(nextOpen) => {
+        const label =
+          nextOpen && !interactive
+            ? trigger.current?.querySelector<HTMLElement>('.tab-label')
+            : null
+        setOpen(
+          nextOpen && (interactive || Boolean(label && label.scrollWidth > label.clientWidth))
+        )
+      }}
+    >
       <TooltipTrigger
+        ref={(node) => {
+          trigger.current = node
+        }}
         asChild
         onFocus={(event) => {
           // Nested controls own their focus hints.

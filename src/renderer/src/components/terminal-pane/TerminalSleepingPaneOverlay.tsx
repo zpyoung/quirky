@@ -13,7 +13,7 @@ function sleepingReasonDetail(reason: SpawnDeferralReason): string {
     case 'live_cap':
       return translate(
         'auto.components.terminal.pane.TerminalSleepingPaneOverlay.liveCapDetail',
-        'Enough agents are already running on this host. Your session is saved.'
+        'This host has reached a running terminal or restore limit. Your session is saved.'
       )
     case 'pressure':
       return translate(
@@ -24,6 +24,11 @@ function sleepingReasonDetail(reason: SpawnDeferralReason): string {
       return translate(
         'auto.components.terminal.pane.TerminalSleepingPaneOverlay.deadlineDetail',
         'The host was busy restoring other terminals. Your session is saved.'
+      )
+    case 'sleeping':
+      return translate(
+        'auto.components.terminal.pane.TerminalSleepingPaneOverlay.sleepingDetail',
+        'This workspace was put to sleep. Resume to start this terminal.'
       )
   }
 }

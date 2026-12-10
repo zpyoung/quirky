@@ -332,10 +332,12 @@ describe('Pi launch folder of a floating chat', () => {
     expect(h.pinLaunchDirectory).toHaveBeenCalledExactlyOnceWith(identity.sessionId, h.moved)
   })
 
-  it('keeps resolving a folder chat by its workspace, ignoring any recorded folder', async () => {
+  it('launches an adopted folder chat in its recorded subfolder', async () => {
     const h = await setup()
-    vi.spyOn(h.store, 'getRecord').mockReturnValue({ ...h.record, launchDirectory: '/elsewhere' })
-    await expect(h.resolver(identity)).resolves.toMatchObject({ cwd: h.workspace })
+    const subfolder = join(h.workspace, 'adopted')
+    await mkdir(subfolder)
+    vi.spyOn(h.store, 'getRecord').mockReturnValue({ ...h.record, launchDirectory: subfolder })
+    await expect(h.resolver(identity)).resolves.toMatchObject({ cwd: subfolder })
   })
 })
 

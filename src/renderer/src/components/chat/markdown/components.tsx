@@ -3,6 +3,7 @@ import { Children, Fragment, cloneElement, createContext, isValidElement, useCon
 import type { ComponentProps, MouseEvent, ReactNode } from 'react'
 import type { Components, CustomRenderer, ExtraProps } from 'streamdown'
 import { useIsCodeFenceIncomplete } from 'streamdown'
+import { routeNativeChatHref } from '../../../../../shared/native-chat-href-routing'
 import { Blockquote } from './blocks/Alert'
 import { CodeBlock } from './blocks/CodeBlock'
 import { ChartFence, JsonFence, TableFence } from './blocks/DataBlocks'
@@ -14,6 +15,7 @@ import type { OpenFenceAtEnd } from './fences'
 import { explainMath, readMathFailure } from './math-errors'
 import { isPathCandidate } from './remark-path-candidates'
 import { FilesContext, ImagesContext, RuntimeContext } from './runtime'
+import { useChatMediaTrigger } from '../chat-media-gallery-context'
 
 export const BUILT_IN_RENDERERS: CustomRenderer[] = [
   { language: 'mermaid', component: MermaidFence },
@@ -76,7 +78,7 @@ function anchorAttributes(props: Record<string, unknown>): Record<string, unknow
 /** True inside a link label, where inline code is ordinary code and never a path chip. */
 const InsideLinkContext = createContext(false)
 
-/** Only http and https become links, and a click goes to the caller instead of navigating. */
+/** Navigate trusted fragments in place and delegate web and workspace file opens to the caller. */
 function Link({ href, children, node: _node, ...rest }: ComponentProps<'a'> & ExtraProps) {
   const runtime = useContext(RuntimeContext)
   const label = <InsideLinkContext.Provider value={true}>{children}</InsideLinkContext.Provider>
@@ -89,6 +91,18 @@ function Link({ href, children, node: _node, ...rest }: ComponentProps<'a'> & Ex
       <a data-streamdown="link" href={href} rel="noreferrer" onClick={open} onAuxClick={open}>
         {label}
       </a>
+    )
+  }
+  if (
+    runtime.current.assets &&
+    typeof href === 'string' &&
+    !href.startsWith('//') &&
+    routeNativeChatHref(href).kind === 'file'
+  ) {
+    return (
+      <button type="button" data-streamdown="link" onClick={() => runtime.current.onOpenLink(href)}>
+        {label}
+      </button>
     )
   }
   if (typeof href === 'string' && href.length > 1 && href.startsWith('#')) {
@@ -117,6 +131,46 @@ function decodedPath(src: string): string {
   }
 }
 
+function WorkspaceMarkdownImage({
+  url,
+  written,
+  alt
+}: {
+  url: string
+  written: string
+  alt?: string
+}) {
+  const runtime = useContext(RuntimeContext)
+  const name = alt || written
+  const entry = {
+    name,
+    image: true,
+    resolveImage: async () =>
+      (await runtime.current.assets?.resolveImages([written]))?.[written] ?? null
+  }
+  const { gallery, trigger } = useChatMediaTrigger(entry)
+  const image = <img src={url} alt={alt ?? ''} loading="lazy" />
+  return (
+    <figure className="qmd-figure" data-streamdown="image-wrapper">
+      {gallery ? (
+        <button
+          type="button"
+          ref={trigger}
+          data-chat-media-image=""
+          className="block max-w-full rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          aria-label={`Preview ${name}`}
+          onClick={(event) => gallery.open(event.currentTarget, entry)}
+        >
+          {image}
+        </button>
+      ) : (
+        image
+      )}
+      <figcaption>{written}</figcaption>
+    </figure>
+  )
+}
+
 function Image({ src, alt }: ComponentProps<'img'> & ExtraProps) {
   const images = useContext(ImagesContext)
   if (typeof src !== 'string' || src === '') {
@@ -134,12 +188,7 @@ function Image({ src, alt }: ComponentProps<'img'> & ExtraProps) {
   if (!url) {
     return <>{alt ?? ''}</>
   }
-  return (
-    <figure className="qmd-figure" data-streamdown="image-wrapper">
-      <img src={url} alt={alt ?? ''} loading="lazy" />
-      <figcaption>{written}</figcaption>
-    </figure>
-  )
+  return <WorkspaceMarkdownImage url={url} written={written} alt={alt} />
 }
 
 /** A paragraph holding an image is a div, because a local image renders as a figure and a figure cannot sit in a p. */

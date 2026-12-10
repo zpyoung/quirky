@@ -4,6 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { searchKeywords, translateSearchKeyword } from './settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getGeneralProjectRuntimeSearchEntries } from './general-project-runtime-search'
+import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 
 export { getGeneralEditorSearchEntries } from './general-editor-search'
 
@@ -19,7 +20,8 @@ export const getGeneralWorkspaceSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.7887a2c262', 'folder'),
       ...translateSearchKeyword('auto.components.settings.general.search.fb4f338a3d', 'path'),
       ...translateSearchKeyword('auto.components.settings.general.search.df10666259', 'worktree')
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.folder
   },
   {
     title: translate(
@@ -38,7 +40,8 @@ export const getGeneralWorkspaceSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.visibility', 'visibility'),
       ...translateSearchKeyword('auto.components.settings.general.search.sidebar', 'sidebar'),
       ...translateSearchKeyword('auto.components.settings.general.search.df10666259', 'worktree')
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.worktrees
   },
   {
     title: translate('auto.components.settings.general.search.141f71c69f', 'Nest Workspaces'),
@@ -50,7 +53,8 @@ export const getGeneralWorkspaceSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.ec5049e510', 'nested'),
       ...translateSearchKeyword('auto.components.settings.general.search.9bde064915', 'subfolder'),
       ...translateSearchKeyword('auto.components.settings.general.search.93f6ec5e70', 'directory')
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.nesting
   },
   {
     title: translate(
@@ -114,7 +118,8 @@ export const getGeneralWorkspaceSearchEntries = createLocalizedCatalog(() => [
         'auto.components.settings.general.search.6c2ce8457c',
         'file explorer'
       )
-    ]
+    ],
+    targetSectionId: GENERAL_SETTING_ANCHORS.openIn
   }
 ])
 

@@ -1,4 +1,5 @@
 import { webviewRegistry } from './webview-registry'
+import { findBrowserClientPageWebview } from '../browser-client-page-renderer-installation'
 
 // Why: an agent press on a <webview> guest moves Chromium focus into it, and CDP-only agent input
 // needs the guest focused, so either would keep the user's keyboard (#20595). Main brackets that
@@ -85,7 +86,7 @@ export function beginAgentInputFocusGuard(
 }
 
 function guardUserFocus(browserPageId: string, token: string): void {
-  const webview = webviewRegistry.get(browserPageId)
+  const webview = webviewRegistry.get(browserPageId) ?? findBrowserClientPageWebview(browserPageId)
   if (!webview) {
     return
   }

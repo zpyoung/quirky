@@ -375,7 +375,7 @@ describe('TerminalSpawnGate', () => {
       await vi.advanceTimersByTimeAsync(1_000)
       expect(spawnSubprocess).not.toHaveBeenCalled()
       pressure = 'ok'
-      gate.onPressureChanged()
+      gate.recheckWaiters()
       await expect(cleared).resolves.toMatchObject({ isNew: true })
 
       pressure = 'critical'

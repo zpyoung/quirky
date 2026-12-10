@@ -6,7 +6,7 @@ const { spawnMock, signalMock, forceMock, resolveSelectedMock } = vi.hoisted(() 
   spawnMock: vi.fn(),
   signalMock: vi.fn(),
   forceMock: vi.fn(),
-  resolveSelectedMock: vi.fn((command: string) => command)
+  resolveSelectedMock: vi.fn(async (command: string) => command)
 }))
 vi.mock('node:child_process', async (original) => ({ ...(await original()), spawn: spawnMock }))
 vi.mock('@quirky/process-host/process-tree-termination', () => ({
@@ -39,7 +39,7 @@ describe('tracked gh capture lifetime', () => {
     spawnMock.mockReset()
     signalMock.mockResolvedValue(false)
     forceMock.mockResolvedValue(false)
-    resolveSelectedMock.mockReset().mockImplementation((command: string) => command)
+    resolveSelectedMock.mockReset().mockImplementation(async (command: string) => command)
   })
   afterEach(() => {
     vi.useRealTimers()

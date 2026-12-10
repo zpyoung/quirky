@@ -62,8 +62,7 @@ describe('sourceControlActionRecipeMatchesTarget', () => {
         target: { type: 'repo', repoId: 'repo-1' },
         recipe: {
           agentId: 'claude',
-          commandInputTemplate: '{basePrompt}\n\nrepo only',
-          agentArgs: ''
+          commandInputTemplate: '{basePrompt}\n\nrepo only'
         },
         settings: settings(),
         repo: {

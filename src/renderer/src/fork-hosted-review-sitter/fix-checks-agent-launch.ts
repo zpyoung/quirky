@@ -11,6 +11,7 @@ import {
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
 import { findGithubPrWorkspaceAttachment } from '@/lib/github-work-item-workspace-attachment'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { resolveSourceControlWorkspaceTerminalArgs } from '@/lib/source-control-terminal-launch'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { launchWorkItemDirect } from '@/lib/launch-work-item-direct'
 import { planAgentCliArgsSuffix } from '@/lib/tui-agent-startup'
@@ -182,7 +183,13 @@ export async function startFixChecksAgent(args: StartFixChecksAgentArgs): Promis
     }
     const hostedReviewAgentApi = window.api?.hostedReviewAgent
     const executionHost = parseExecutionHostId(repo?.executionHostId)
-    if (hostedReviewAgentApi && executionHost?.kind !== 'runtime' && !recipe.agentArgs?.trim()) {
+    if (
+      hostedReviewAgentApi &&
+      executionHost?.kind !== 'runtime' &&
+      recipe.agentArgs === undefined &&
+      !recipe.launchOptions &&
+      !store.settings?.agentLaunchDefaults?.[agent]
+    ) {
       if (!revealTargetWorkspace()) {
         return false
       }
@@ -232,6 +239,13 @@ export async function startFixChecksAgent(args: StartFixChecksAgentArgs): Promis
       return false
     }
     let revealFailed = false
+    const terminalArgs = await resolveSourceControlWorkspaceTerminalArgs({
+      state: latestStore,
+      worktreeId: targetWorktreeId,
+      agent,
+      agentArgs: recipe.agentArgs,
+      launchOptions: recipe.launchOptions
+    })
     const result = launchAgentInNewTab({
       requestId: newAgentLaunchRequestId(),
       agent,
@@ -242,7 +256,7 @@ export async function startFixChecksAgent(args: StartFixChecksAgentArgs): Promis
         basePrompt: commandInput,
         unattended: false
       }),
-      agentArgs: recipe.agentArgs,
+      agentArgs: terminalArgs,
       promptDelivery: 'submit-after-ready',
       launchPlatform,
       launchSource: args.launchSource,
@@ -296,6 +310,7 @@ export async function startFixChecksAgent(args: StartFixChecksAgentArgs): Promis
     launchSource: args.launchSource,
     promptDelivery: 'submit-after-ready',
     agentArgs: recipe.agentArgs,
+    launchOptions: recipe.launchOptions ?? {},
     ...(agentOverride.kind === 'agent' ? { agentOverride: agentOverride.agent } : {}),
     openModalFallback: args.openModalFallback
   })

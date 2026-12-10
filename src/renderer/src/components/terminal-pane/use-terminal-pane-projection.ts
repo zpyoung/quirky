@@ -20,11 +20,13 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import { resolvePaneAgentSessionId } from './pane-agent-session-id'
-import { canPaneOfferResumeInNewChat } from '../tab-bar/tab-session-history-switch'
 import { resolveCliChatResumeSource } from '../tab-bar/cli-chat-resume-source'
 import { runCliChatResume } from '../tab-bar/cli-chat-resume-run'
+import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 
-export function useTerminalPaneProjection(controller: TerminalPaneMobileController) {
+export function useTerminalPaneProjection(
+  controller: TerminalPaneMobileController & Pick<TerminalPaneMountedController, 'terminalManager'>
+) {
   const {
     applyNativeChatLeafRoute,
     chatLeafId,
@@ -36,7 +38,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     isActive,
     isChatViewMode,
     isVisible,
-    managerRef,
+    terminalManager,
     paneTitles,
     resolveTitleAgentForLeaf,
     setTerminalError,
@@ -81,8 +83,8 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
       DEFAULT_TERMINAL_DIVIDER_DARK
     )
   }
-  const activePane = managerRef.current?.getActivePane()
-  const managedPanes = managerRef.current?.getPanes() ?? []
+  const activePane = terminalManager?.getActivePane()
+  const managedPanes = terminalManager?.getPanes() ?? []
   const showSshReconnectOverlay = isActive && isVisible && sshReconnectOwnsTerminalErrors
   // Why: SSH reconnect owns its failures even while this tab is hidden; clear only those lines so
   // unrelated pane errors survive and no stale connect failure flashes after recovery.
@@ -110,6 +112,9 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     ? managedPanes.some((pane) => pane.leafId === chatLeafId)
     : false
   useEffect(() => {
+    if (!terminalManager) {
+      return
+    }
     const activeLeafId = activePane?.leafId ?? null
     applyNativeChatLeafRoute(
       resolveNativeChatLeafRoute({
@@ -125,6 +130,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     chatLeafId,
     activePane?.leafId,
     chatLeafStillMounted,
+    terminalManager,
     applyNativeChatLeafRoute
   ])
   const resolveAgentForLeaf = (leafId: string | null): string | null => {
@@ -148,28 +154,35 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     resolveAgentForLeaf(contextMenuLeafId)
   )
   const activeLeafId = activePane?.leafId ?? null
+  const tab = { id: tabId, worktreeId }
   // One subscription for both reads keeps the pane inside its store listener budget.
-  const { menuAgentSessionId, activePaneCanResumeInChat, contextMenuCanResumeInChat } = useAppStore(
-    useShallow((state) => ({
-      menuAgentSessionId:
-        contextMenu.open && contextMenuLeafId
-          ? resolvePaneAgentSessionId(state, makePaneKey(tabId, contextMenuLeafId))
-          : null,
-      // Cheap stand-in for the tab menu's gate, on this pane's own conversation; the click looks it up.
-      activePaneCanResumeInChat:
-        activeLeafId !== null &&
-        canPaneOfferResumeInNewChat(state, {
-          worktreeId,
-          paneKey: makePaneKey(tabId, activeLeafId)
-        }),
-      contextMenuCanResumeInChat:
-        contextMenu.open &&
-        contextMenuLeafId !== null &&
-        canPaneOfferResumeInNewChat(state, {
-          worktreeId,
-          paneKey: makePaneKey(tabId, contextMenuLeafId)
-        })
-    }))
+  const {
+    menuAgentSessionId,
+    activePaneCanResumeInChat,
+    contextMenuCanResumeInChat,
+    contextMenuResumeInChatHostUpdate
+  } = useAppStore(
+    useShallow((state) => {
+      const menuSource =
+        contextMenu.open && contextMenuLeafId !== null
+          ? resolveCliChatResumeSource(state, {
+              tab,
+              paneKey: makePaneKey(tabId, contextMenuLeafId)
+            })
+          : null
+      return {
+        menuAgentSessionId:
+          contextMenu.open && contextMenuLeafId
+            ? resolvePaneAgentSessionId(state, makePaneKey(tabId, contextMenuLeafId))
+            : null,
+        activePaneCanResumeInChat:
+          activeLeafId !== null &&
+          resolveCliChatResumeSource(state, { tab, paneKey: makePaneKey(tabId, activeLeafId) }) !==
+            null,
+        contextMenuCanResumeInChat: menuSource !== null,
+        contextMenuResumeInChatHostUpdate: menuSource?.hostUpdateRequired
+      }
+    })
   )
   const handleContextMenuResumeInChat = useCallback(() => {
     const leafId = getContextMenuLeafId()
@@ -205,6 +218,7 @@ export function useTerminalPaneProjection(controller: TerminalPaneMobileControll
     contextMenuCanContinueInNewSession,
     activePaneCanResumeInChat,
     contextMenuCanResumeInChat,
+    contextMenuResumeInChatHostUpdate,
     handleContextMenuResumeInChat
   }
 }

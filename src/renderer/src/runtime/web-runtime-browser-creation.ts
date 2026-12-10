@@ -33,6 +33,7 @@ import {
 import { isWebRuntimeSessionActive } from './web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from './web-runtime-session-snapshot'
 import { registerPairedBrowserTabCreator } from '../store/slices/browser/paired-browser-tab-creator'
+import { browserCreateErrorForLog } from './web-runtime-browser-create-failure-code'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -42,9 +43,11 @@ export async function createWebRuntimeSessionBrowserTab(
     useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim() ??
     null
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
+    args.onFailure?.({ stage: 'prepare', code: 'runtime_unavailable' })
     return false
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
+  let materializedPageId: string | undefined
   try {
     stageWebRuntimeBrowserCreation(context)
     const placementPreference = args.placementPreference ?? 'auto'
@@ -65,7 +68,10 @@ export async function createWebRuntimeSessionBrowserTab(
           preference: placementPreference
         })
       } catch (error) {
-        console.warn('[web-runtime-session] failed to prepare client browser host:', error)
+        console.warn(
+          '[web-runtime-session] failed to prepare client browser host:',
+          browserCreateErrorForLog(args.failureLogMode, error)
+        )
         throw new Error(
           translate(
             'browser.clientHosted.preparationFailed',
@@ -117,7 +123,7 @@ export async function createWebRuntimeSessionBrowserTab(
         .catch((error) => {
           console.warn(
             '[web-runtime-session] created browser tab navigation failed:',
-            error instanceof Error ? error.message : String(error)
+            browserCreateErrorForLog(args.failureLogMode, error)
           )
         })
     }
@@ -204,7 +210,8 @@ export async function createWebRuntimeSessionBrowserTab(
     }
     // Why: materialization means the snapshot has taken ownership of these rows, so nothing
     // downstream may still unwind them as an optimistic stage.
-    return completeWebRuntimeBrowserCreation(context)
+    completeWebRuntimeBrowserCreation(context)
+    materializedPageId = created.browserPageId
   } catch (error) {
     const failure = prepareWebRuntimeBrowserCreationFailure(context, error)
     if (failure.cleanupPageId) {
@@ -248,13 +255,17 @@ export async function createWebRuntimeSessionBrowserTab(
           failure.recoveryError = cleanupError
           console.warn(
             '[web-runtime-session] failed to clean up unreconciled browser tab:',
-            cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+            browserCreateErrorForLog(args.failureLogMode, cleanupError)
           )
         }
       }
     }
     return finishWebRuntimeBrowserCreationFailure(context, failure, error)
   }
+  if (materializedPageId) {
+    args.onMaterialized?.(materializedPageId)
+  }
+  return true
 }
 
 registerPairedBrowserTabCreator(createWebRuntimeSessionBrowserTab)

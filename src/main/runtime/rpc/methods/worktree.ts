@@ -27,14 +27,16 @@ import {
   WorktreeRemove,
   WorktreeResolveMrBase,
   WorktreeResolvePrBase,
+  WorktreeRunApprovedSetup,
   WorktreeSelector,
   WorktreeSet,
   WorktreeSortOrder,
   WorktreeTeardownMissingTerminalsParams
 } from '../../../../shared/rpc-contract/worktree-params'
+import { runApprovedCreatedWorktreeSetup } from '../../created-worktree-approved-setup'
 import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
-import { readsWorktreeRemovalMarker } from '../worktree-removal-marker-projection'
+import { waitsForWorktreeRemoval } from '../worktree-removal-marker-projection'
 
 export const WORKTREE_METHODS = [
   ...WORKTREE_CATALOG_METHODS,
@@ -48,6 +50,13 @@ export const WORKTREE_METHODS = [
         params.worktreeIds,
         params.connectionId
       )
+  }),
+  defineMethod({
+    name: 'worktree.runApprovedSetup',
+    permission: 'workspace',
+    params: WorktreeRunApprovedSetup,
+    handler: async (params, { runtime }) =>
+      runApprovedCreatedWorktreeSetup(runtime, params.worktree, params.approvedSetupHash)
   }),
   defineMethod({
     name: 'worktree.lineageList',
@@ -212,6 +221,7 @@ export const WORKTREE_METHODS = [
         workspaceStatus: params.workspaceStatus,
         pushTarget: params.pushTarget,
         diffComments: params.diffComments,
+        diffCommentChanges: params.diffCommentChanges,
         mobileDiffReview: params.mobileDiffReview,
         // Why: only the desktop app writes group membership. `worktree.set` is on
         // the mobile allowlist as a whole and mobile has no group concept, so the
@@ -233,7 +243,11 @@ export const WORKTREE_METHODS = [
         () => runtime.getUIState().workspaceStatuses
       )
       const warnings = [...(statusWarning ? [statusWarning] : []), ...archiveWarnings]
-      return { worktree, ...(warnings.length > 0 ? { warnings } : {}) }
+      return {
+        worktree,
+        ...(params.diffCommentChanges ? { diffCommentChangesApplied: true } : {}),
+        ...(warnings.length > 0 ? { warnings } : {})
+      }
     }
   }),
   defineMethod({
@@ -312,12 +326,10 @@ export const WORKTREE_METHODS = [
         allowUnverifiedPtyStop: params.allowUnverifiedPtyStop === true,
         allowFailedArchiveHook: params.allowFailedArchiveHook === true,
         ...(resolvedHostId ? { hostId: resolvedHostId } : {}),
-        // Why: only a client that shows the `removing` marker can wait out Git's delete; older
-        // clients get the acceptance and never see the row again.
-        ...(readsWorktreeRemovalMarker(context) ? { waitForBackgroundRemoval: true } : {})
+        waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params)
       })
       return {
-        removed: true,
+        removed: result.removing !== true,
         ...result,
         ...(repoId ? { catalogVersion: getLocalWorktreeCatalogVersion(repoId) } : {})
       }

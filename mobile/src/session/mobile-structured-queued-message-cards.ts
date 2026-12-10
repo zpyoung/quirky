@@ -20,6 +20,7 @@ import {
 } from '../../../src/shared/agent-session-wire'
 import { readAgentMessageSource } from '../../../src/shared/agent-session-message-source'
 import { readNativeChatPingTurn } from '../../../src/shared/native-chat-ping-turn'
+import { switchItemAgentLabel } from '../../../src/shared/agent-session-switch-item'
 import { agentMessageAttribution, agentMessageLead } from './mobile-agent-message-attribution'
 
 export type MobileQueuedMessageCard = {
@@ -35,6 +36,7 @@ export type MobileQueuedMessageCard = {
   caption: string | null
   /** "From <name>" on another agent's card; null on the person's. */
   attribution: string | null
+  switchesAgent?: true
   /** A conversation command such as /compact: it never steers into a running turn. */
   command?: true
   /** Another agent's ping: it takes no edit, since its text shows without the wrapper it sends with. */
@@ -107,6 +109,7 @@ export function mobileQueuedMessageCards(
   facts: {
     agentWorking?: boolean
     agentName?: string
+    agent?: string
     statedFailures?: readonly AgentSessionFailureFact[]
   } = {}
 ): MobileQueuedMessageCard[] {
@@ -152,7 +155,14 @@ export function mobileQueuedMessageCards(
       caption,
       attribution: ping
         ? `${agentMessageLead(source)} @@${ping.ping.handle}`
-        : agentMessageAttribution('From', source),
+        : draft.agent
+          ? [switchItemAgentLabel(draft.agent), draft.options?.model, draft.options?.effort]
+              .filter(Boolean)
+              .join(' · ')
+          : agentMessageAttribution('From', source),
+      ...(draft.agent && facts.agent && facts.agent !== draft.agent
+        ? { switchesAgent: true as const }
+        : {}),
       ...(ping ? { ping: true as const } : {}),
       ...(draft.body.command !== undefined
         ? {

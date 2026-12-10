@@ -125,6 +125,20 @@ describe('buildSwitchableHarnesses', () => {
     ).toEqual(['claude', 'codex'])
   })
 
+  it('leaves a disabled row for each engine on an older paired host', () => {
+    const harnesses = buildSwitchableHarnesses({
+      registered: undefined,
+      availability: null,
+      unsupportedEngines: ['kimi', 'copilot']
+    })
+    expect(harnesses.map(({ agent, state, reason }) => [agent, state, reason])).toEqual([
+      ['claude', 'available', null],
+      ['codex', 'available', null],
+      ['kimi', 'unavailable', 'host-update'],
+      ['copilot', 'unavailable', 'host-update']
+    ])
+  })
+
   it('puts the built-ins first whatever order the host listed', () => {
     const harnesses = buildSwitchableHarnesses({
       registered: [

@@ -11,7 +11,7 @@ import {
 
 export type ActionRecipeDraftValue = {
   commandInputTemplate: string
-  agentArgs: string
+  agentArgs?: string
   launchOptions?: AgentLaunchOptionSelection
 }
 
@@ -31,15 +31,9 @@ function readActionRecipeInputValue(
   return {
     commandInputTemplate:
       typeof value === 'string' ? value : DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES[actionId],
-    agentArgs: typeof recipe?.agentArgs === 'string' ? recipe.agentArgs : '',
+    ...(typeof recipe?.agentArgs === 'string' ? { agentArgs: recipe.agentArgs } : {}),
     launchOptions: recipe?.launchOptions ? structuredClone(recipe.launchOptions) : {}
   }
-}
-
-export function actionRecipeDraftToAgentLaunchOverrides(
-  value: ActionRecipeDraftValue
-): AgentLaunchOverrides {
-  return { ...value.launchOptions, agentArgs: value.agentArgs }
 }
 
 export function agentLaunchOptionSelectionFromOverrides(

@@ -116,12 +116,15 @@ describe('status feed pinned launch directory', () => {
     expect(lastSummary(late)).toMatchObject({ launchDirectory: '/home/me/original-floating' })
   })
 
-  it('omits the pin for a worktree session, whose id is where it launches', async () => {
+  it('publishes a verified worktree subfolder once the session has a launch pin', async () => {
     const { feed, events } = await feedFor(WORKTREE)
-    await store.pinLaunchDirectory(SESSION, '/repos/one')
+    expect(lastSummary(events)).not.toHaveProperty('launchDirectory')
+    await store.pinLaunchDirectory(SESSION, '/repos/one/packages/client')
     feed.publish(SESSION)
 
-    expect(lastSummary(events)).toMatchObject({ sessionId: SESSION })
-    expect(lastSummary(events)).not.toHaveProperty('launchDirectory')
+    expect(lastSummary(events)).toMatchObject({
+      sessionId: SESSION,
+      launchDirectory: '/repos/one/packages/client'
+    })
   })
 })

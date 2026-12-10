@@ -15,6 +15,8 @@ export type ComposerCommand = {
   argumentHint?: string
   /** A host command that fills this text into the composer instead of acting when picked. */
   insertText?: string
+  forkCommand?: true
+  disabledReason?: string
   /** The skill file this skill row stands for. */
   path?: string
   /** Where the row's skill comes from; present only on a unified catalog row. */
@@ -133,7 +135,7 @@ export function brainstormIdeaFrom(text: string, awaitingIdea: boolean): string 
 /** The `/` commands the composer handles itself; picking one acts at once instead of being sent. */
 export type PickerCommandName = 'model' | 'effort' | 'mode'
 
-export type LocalCommandName = PickerCommandName | 'stop' | 'switch'
+export type LocalCommandName = PickerCommandName | 'stop' | 'switch' | 'plan' | 'default'
 
 export type LocalCommand = { name: LocalCommandName; description: string }
 
@@ -150,6 +152,14 @@ export function localCommands(): readonly LocalCommand[] {
     {
       name: 'mode',
       description: translate('components.chat.composer.commandMode', 'Choose permission mode')
+    },
+    {
+      name: 'plan',
+      description: translate('components.chat.composer.commandPlan', 'Switch to Plan mode')
+    },
+    {
+      name: 'default',
+      description: translate('components.chat.composer.commandBuild', 'Switch to Build mode')
     },
     {
       name: 'stop',

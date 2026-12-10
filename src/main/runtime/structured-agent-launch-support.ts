@@ -18,7 +18,8 @@ import {
 import { structuredAgentRuntimeMetadata } from './structured-agent-runtime-metadata'
 import {
   refreshHostAgentBaseEnvironmentAfterMiss,
-  resolveHostAgentBaseEnvironment
+  resolveHostAgentBaseEnvironment,
+  structuredAgentProxyOverlay
 } from './structured-agent-shell-environment'
 import type { AgentSessionAccountHome } from '../../shared/agent-session-account-home'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
@@ -27,7 +28,7 @@ type LaunchEnvironmentSettings = Pick<
   GlobalSettings,
   'agentDefaultEnv' | 'nativeChatInheritShellEnvironment' | 'nativeChatShellEnvironmentVariables'
 > &
-  Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
+  Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'httpProxyUrl' | 'httpProxyBypassRules'>>
 
 /** What the check reads from the runtime asking it. */
 type LaunchSettingsRuntime = { requireStore(): { getSettings(): LaunchEnvironmentSettings } }
@@ -93,7 +94,10 @@ export async function resolveHostStructuredAgentLaunchEnvironment(
 ): Promise<Record<string, string>> {
   return {
     ...(await resolveHostAgentBaseEnvironment(settings)),
-    ...(isTuiAgent(agent) ? resolveTuiAgentLaunchEnv(agent, settings.agentDefaultEnv) : {})
+    ...structuredAgentProxyOverlay(
+      settings,
+      isTuiAgent(agent) ? resolveTuiAgentLaunchEnv(agent, settings.agentDefaultEnv) : {}
+    )
   }
 }
 

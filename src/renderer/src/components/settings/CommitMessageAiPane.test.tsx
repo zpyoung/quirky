@@ -1,6 +1,6 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { SourceControlAiSettings } from '../../../../shared/source-control-ai-types'
 import {
@@ -20,6 +20,8 @@ import {
 } from './source-control-action-recipe-options'
 import { getCommitMessageAiPaneSearchEntries } from './commit-message-ai-search'
 import { TooltipProvider } from '../ui/tooltip'
+
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({ default: () => null }))
 
 function renderPane(settings: GlobalSettings): string {
   return renderToStaticMarkup(

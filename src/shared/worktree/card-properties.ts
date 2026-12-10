@@ -125,12 +125,21 @@ export function getWorktreeCardLayoutUpdates(layout: WorktreeCardLayout): {
   return { settings: { ...settings, worktreeCardLayout: layout }, ui }
 }
 
-export function isDefaultedCompactWorktreeCardProperties(
+/** Raw and normalized (UI-write) forms of today's Compact preset. */
+export function isCurrentCompactWorktreeCardProperties(
   properties: readonly unknown[] | null | undefined
 ): boolean {
   return (
     matchesWorktreeCardProperties(properties, COMPACT_WORKTREE_CARD_PROPERTIES) ||
-    matchesWorktreeCardProperties(properties, NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES) ||
+    matchesWorktreeCardProperties(properties, NORMALIZED_COMPACT_WORKTREE_CARD_PROPERTIES)
+  )
+}
+
+export function isDefaultedCompactWorktreeCardProperties(
+  properties: readonly unknown[] | null | undefined
+): boolean {
+  return (
+    isCurrentCompactWorktreeCardProperties(properties) ||
     matchesWorktreeCardProperties(properties, PRE_TAGS_COMPACT_WORKTREE_CARD_PROPERTIES) ||
     matchesWorktreeCardProperties(
       properties,

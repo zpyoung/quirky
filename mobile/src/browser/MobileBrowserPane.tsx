@@ -5,6 +5,15 @@ import type { RpcClient } from '../transport/rpc-client'
 import type { BrowserScreencastFrameMetadata } from '../transport/browser-screencast-protocol'
 import type { MobileBrowserViewMode } from './browser-screencast-request'
 import type { BrowserPointerModifier } from './MobileBrowserPointerModifiers'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
+import {
+  BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
+  BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY
+} from '../../../src/shared/browser-runtime-capabilities'
+import type {
+  BrowserCertificateFailure,
+  BrowserLoadError
+} from '../../../src/shared/browser-workspace-types'
 import {
   getInitialMobileBrowserViewMode,
   saveMobileBrowserViewMode
@@ -19,16 +28,20 @@ import {
 import { displayBrowserUrl, normalizeBrowserUrl } from './browser-url'
 import type { BrowserDialogState } from './mobile-browser-stream-events'
 import {
+  browserCertificateProceed,
   browserGoBack,
   browserGoForward,
   browserNavigate,
-  browserReload
+  browserReload,
+  browserStop
 } from './mobile-browser-command-operations'
 import { resolveMobileBrowserAddressSync } from './mobile-browser-address-sync'
 import { MobileBrowserPaneView } from './MobileBrowserPaneView'
 import { useMobileBrowserInteractions } from './use-mobile-browser-interactions'
 import { useMobileBrowserStream } from './use-mobile-browser-stream'
 import { useBrowserBinaryScreencastGrant } from './use-browser-binary-screencast-grant'
+import { useMobileBrowserPagePrompts } from './use-mobile-browser-page-prompts'
+import type { RuntimeMobileSessionBrowserClientHost } from '../../../src/shared/runtime-mobile-session-tab-contracts'
 
 export type MobileBrowserTab = {
   type: 'browser'
@@ -36,11 +49,14 @@ export type MobileBrowserTab = {
   title: string
   browserWorkspaceId: string
   browserPageId: string | null
+  clientHost?: RuntimeMobileSessionBrowserClientHost
   url: string
   loading: boolean
+  loadError?: BrowserLoadError | null
   canGoBack: boolean
   canGoForward: boolean
   isActive: boolean
+  certificateFailure?: BrowserCertificateFailure | null
 }
 
 type MobileBrowserPaneProps = {
@@ -48,6 +64,7 @@ type MobileBrowserPaneProps = {
   worktreeId: string
   tab: MobileBrowserTab
   screencastSupported: boolean | null
+  loadControlsSupported?: boolean
   keyboardLift: number
   bottomInset: number
   onToast: (message: string, durationMs?: number) => void
@@ -67,10 +84,16 @@ export function MobileBrowserPane({
   worktreeId,
   tab,
   screencastSupported,
+  loadControlsSupported = false,
   keyboardLift,
   bottomInset,
   onToast
 }: MobileBrowserPaneProps) {
+  const hostGates = useOptionalHostProtocolGates()
+  const certificateTrustSupported =
+    hostGates?.hostCapabilities.includes(BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY) === true
+  const pagePromptsSupported =
+    hostGates?.hostCapabilities.includes(BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY) === true
   const [browserViewMode, setBrowserViewMode] = useState<MobileBrowserViewMode>(() =>
     getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
   )
@@ -112,6 +135,14 @@ export function MobileBrowserPane({
   const pinchRef = useRef<PinchGesture | null>(null)
   const panRef = useRef<PanGesture | null>(null)
   const lastZoomResetUrlRef = useRef(tab.url || 'about:blank')
+  const {
+    prompt,
+    handlePromptEvent: handlePagePromptEvent,
+    clearPrompts,
+    answerPrompt,
+    promptQueueRef
+  } = useMobileBrowserPagePrompts(client, onToast)
+  const inputBlocked = dialog !== null || prompt !== null
 
   const clearLongPressTimer = useCallback(() => {
     if (longPressTimerRef.current) {
@@ -189,33 +220,48 @@ export function MobileBrowserPane({
 
   const binaryScreencastGranted = useBrowserBinaryScreencastGrant()
 
-  const { frameGeometry, frameLayers, pageParams, renderedFrameSource, sendBrowserRequest } =
-    useMobileBrowserStream({
-      binaryScreencastGranted,
-      browserViewMode,
-      busyRef,
-      cacheKey,
-      client,
-      frameMetadata,
-      frameMetadataRef,
-      foregroundVisit,
-      initialFrameUri: cachedInitialFrame?.uri ?? null,
-      lastStreamCacheKeyRef,
-      lastZoomResetUrlRef,
-      layout,
-      resetBrowserZoomState,
-      screencastSupported,
-      setAddressValue,
-      setBusy,
-      setDialog,
-      setError,
-      setFrameMetadata,
-      setZoom,
-      streamGenerationRef,
-      tab,
-      worktreeId,
-      zoomRef
-    })
+  const {
+    frameGeometry,
+    frameLayers,
+    pageParams,
+    reconnectStream,
+    renderedFrameSource,
+    sendBrowserRequest,
+    streamStopped
+  } = useMobileBrowserStream({
+    binaryScreencastGranted,
+    browserViewMode,
+    busyRef,
+    cacheKey,
+    client,
+    clearPagePrompts: clearPrompts,
+    frameMetadata,
+    frameMetadataRef,
+    foregroundVisit,
+    handlePagePromptEvent,
+    initialFrameUri: cachedInitialFrame?.uri ?? null,
+    lastStreamCacheKeyRef,
+    lastZoomResetUrlRef,
+    layout,
+    resetBrowserZoomState,
+    pagePromptsSupported,
+    screencastSupported,
+    setAddressValue,
+    setBusy,
+    setDialog,
+    setError,
+    setFrameMetadata,
+    setZoom,
+    streamGenerationRef,
+    tab,
+    worktreeId,
+    zoomRef
+  })
+
+  const isInputBlocked = useCallback(
+    () => streamStopped || dialogRef.current !== null || promptQueueRef.current.length > 0,
+    [promptQueueRef, streamStopped]
+  )
 
   const navigateToAddress = useCallback(async () => {
     const url = normalizeBrowserUrl(addressValue)
@@ -235,63 +281,103 @@ export function MobileBrowserPane({
     }
   }, [addressValue, resetBrowserZoomState, sendBrowserRequest])
 
-  const { panResponder, sendDialogCommand, sendKeyboardText, sendKeypress, togglePointerModifier } =
-    useMobileBrowserInteractions({
-      clearLongPressTimer,
-      client,
-      dialogRef,
-      frameGeometry,
-      frameMetadataRef,
-      keyboardValue,
-      layoutRef,
-      longPressTimerRef,
-      onToast,
-      pageParams,
-      panRef,
-      pinchRef,
-      pointerModifiers,
-      sendBrowserRequest,
-      scrollingRef,
-      startPointRef,
-      setDialog,
-      setError,
-      setKeyboardValue,
-      setPointerModifiers,
-      setZoom,
-      zoomRef
-    })
+  const {
+    inputQueue,
+    panResponder,
+    sendDialogCommand,
+    sendKeyboardText,
+    sendKeypress,
+    sendLiveInput,
+    togglePointerModifier
+  } = useMobileBrowserInteractions({
+    clearLongPressTimer,
+    client,
+    inputBlocked: inputBlocked || streamStopped,
+    isInputBlocked,
+    frameGeometry,
+    frameMetadataRef,
+    keyboardValue,
+    layoutRef,
+    longPressTimerRef,
+    onToast,
+    pageParams,
+    panRef,
+    pinchRef,
+    pointerModifiers,
+    sendBrowserRequest,
+    scrollingRef,
+    startPointRef,
+    setDialog,
+    setError,
+    setKeyboardValue,
+    setPointerModifiers,
+    setZoom,
+    zoomRef
+  })
 
-  const controlsDisabled = !client || !tab.browserPageId || screencastSupported !== true
-  const goBack = useCallback(() => {
+  const controlsDisabled =
+    inputBlocked || !client || !tab.browserPageId || screencastSupported !== true
+  const stopPage = useCallback(() => {
+    void sendBrowserRequest(async (rpc, page, options) =>
+      browserStop.interpret(await browserStop.request(rpc, page, options))
+    )
+  }, [sendBrowserRequest])
+  const goBack = useCallback(async () => {
     if (controlsDisabled || !tab.canGoBack) {
       return
     }
-    void sendBrowserRequest(
+    await sendBrowserRequest(
       async (rpc, page, options) =>
         browserGoBack.interpret(await browserGoBack.request(rpc, page, options)),
       { suppressError: true }
     )
   }, [controlsDisabled, sendBrowserRequest, tab.canGoBack])
-  const goForward = useCallback(() => {
+  const goForward = useCallback(async () => {
     if (controlsDisabled || !tab.canGoForward) {
       return
     }
-    void sendBrowserRequest(
+    await sendBrowserRequest(
       async (rpc, page, options) =>
         browserGoForward.interpret(await browserGoForward.request(rpc, page, options)),
       { suppressError: true }
     )
   }, [controlsDisabled, sendBrowserRequest, tab.canGoForward])
-  const reloadPage = useCallback(() => {
+  const reloadPage = useCallback(async () => {
     if (controlsDisabled) {
       return
     }
-    void sendBrowserRequest(
+    await sendBrowserRequest(
       async (rpc, page, options) =>
         browserReload.interpret(await browserReload.request(rpc, page, options)),
       { suppressError: true }
     )
   }, [controlsDisabled, sendBrowserRequest])
+
+  const challenge = tab.certificateFailure
+  const proceedCertificate =
+    certificateTrustSupported &&
+    challenge?.canProceed === true &&
+    challenge.browserPageId === tab.browserPageId &&
+    typeof challenge.challengeId === 'string' &&
+    typeof challenge.displayHost === 'string' &&
+    typeof tab.loadError?.description === 'string'
+      ? async () => {
+          const result = await sendBrowserRequest(
+            async (rpc, page, options) =>
+              browserCertificateProceed.interpret(
+                await browserCertificateProceed.request(
+                  rpc,
+                  { ...page, challengeId: challenge.challengeId },
+                  options
+                )
+              ),
+            { showBusy: true }
+          )
+          if (result?.ok === false) {
+            setError('This certificate warning changed. Reload the page to check it again.')
+          }
+        }
+      : undefined
 
   const selectBrowserViewMode = useCallback(
     (mode: MobileBrowserViewMode) => {
@@ -315,23 +401,41 @@ export function MobileBrowserPane({
       busy={busy}
       controlsDisabled={controlsDisabled}
       dialog={dialog}
-      error={error}
+      pagePrompt={prompt}
+      answerPagePrompt={answerPrompt}
+      error={
+        error ??
+        (streamStopped
+          ? null
+          : proceedCertificate && typeof challenge?.displayHost === 'string'
+            ? `Certificate not trusted for ${challenge.displayHost}.`
+            : typeof tab.loadError?.description === 'string'
+              ? tab.loadError.description
+              : null)
+      }
       frameGeometry={frameGeometry}
       frameLayers={frameLayers}
       goBack={goBack}
       goForward={goForward}
+      inputQueue={inputQueue}
       keyboardLift={keyboardLift}
       keyboardValue={keyboardValue}
       layoutRef={layoutRef}
       navigateToAddress={navigateToAddress}
+      onToast={onToast}
       panResponder={panResponder}
       pointerModifiers={pointerModifiers}
+      proceedCertificate={proceedCertificate}
+      reconnectStream={controlsDisabled ? undefined : reconnectStream}
+      stopPage={loadControlsSupported && tab.loading ? stopPage : undefined}
+      streamStopped={streamStopped}
       reloadPage={reloadPage}
       renderedFrameSource={renderedFrameSource}
       selectBrowserViewMode={selectBrowserViewMode}
       sendDialogCommand={sendDialogCommand}
       sendKeyboardText={sendKeyboardText}
       sendKeypress={sendKeypress}
+      sendLiveInput={sendLiveInput}
       setAddressFocused={setAddressFocused}
       setAddressValue={setAddressValue}
       setKeyboardValue={setKeyboardValue}

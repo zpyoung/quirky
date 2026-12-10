@@ -35,9 +35,9 @@ const codexSession = {
   previewMessages: []
 } as unknown as AiVaultSession
 
-function resumeInChat() {
+function resumeInChat(session = codexSession) {
   return resolveAiVaultSessionResumeInChatForWorkspace({
-    session: codexSession,
+    session,
     resumeState: { blocked: true, worktreeId: null, usesSessionWorktree: false },
     activeWorkspaceId: PAIRED_WORKSPACE,
     targetState: { folderWorkspaces: [], projectGroups: [], repos: [], worktreesByRepo: {} },
@@ -66,6 +66,14 @@ describe('resuming a conversation from history in a chat', () => {
     expect(resumeInChat()).toEqual({ available: false, reason: 'workspace' })
   })
 
+  it('offers a paired row only through its recording host', () => {
+    const row: AiVaultSession = { ...codexSession, executionHostId: 'runtime:server-1' }
+    mocks.owner.mockReturnValue('runtime:server-1')
+    expect(resumeInChat(row)).toEqual({ available: true, workspaceId: PAIRED_WORKSPACE })
+    mocks.owner.mockReturnValue('runtime:another-server')
+    expect(resumeInChat(row)).toEqual({ available: false, reason: 'workspace' })
+  })
+
   it('is offered in a workspace on the machine that recorded it', () => {
     mocks.owner.mockReturnValue('local')
 
@@ -77,5 +85,32 @@ describe('resuming a conversation from history in a chat', () => {
     mocks.localCapabilities.mockReturnValue([])
 
     expect(resumeInChat()).toEqual({ available: false, reason: 'workspace' })
+  })
+
+  it("resolves this machine's folder path when a paired host's folder shares its id", () => {
+    mocks.owner.mockReturnValue('local')
+    const folder = (executionHostId: string, folderPath: string) => ({
+      id: 'folder-a',
+      folderPath,
+      executionHostId
+    })
+    const result = resolveAiVaultSessionResumeInChatForWorkspace({
+      session: { ...codexSession, cwd: '/local/a' },
+      resumeState: { blocked: true, worktreeId: null, usesSessionWorktree: false },
+      activeWorkspaceId: 'folder:folder-a',
+      targetState: {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: path resolution reads only id, folderPath and executionHostId.
+        folderWorkspaces: [
+          folder('runtime:server-1', '/remote/a'),
+          folder('local', '/local/a')
+        ] as never,
+        projectGroups: [],
+        repos: [],
+        worktreesByRepo: {}
+      },
+      settings: null
+    })
+
+    expect(result).toEqual({ available: true, workspaceId: 'folder:folder-a' })
   })
 })

@@ -1,6 +1,7 @@
 import { ClipboardList, FilePenLine, Hand, ShieldAlert, ShieldCheck } from 'lucide-react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { PickerModeRow } from '../../../src/shared/native-chat-picker-rules'
 import { ChoiceRows } from './MobileNativeChatSessionOptionRows'
 
@@ -30,6 +31,7 @@ export function ModeRows({
   disabled: boolean
   onPick: (value: string) => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <ChoiceRows
       grouped

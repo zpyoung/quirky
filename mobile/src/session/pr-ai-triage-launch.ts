@@ -1,4 +1,6 @@
 import type { SourceControlLaunchActionId } from '../../../src/shared/source-control-ai-actions'
+import { AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY } from '../../../src/shared/fork-automation-launch-settings/agent-launch-overrides-capability'
+import { hostReadsAgentLaunchSurface } from '../tasks/agent-launch-request'
 import { buildSourceControlRecoveryAgentCommandInput } from '../../../src/shared/source-control-recovery-agent-command'
 import type { RpcClient } from '../transport/rpc-client'
 import {
@@ -46,7 +48,9 @@ export async function launchAgentWithPrompt(args: {
         worktreeId: args.worktreeId,
         hostRefusesOtherRuntime: hostRefusesOtherRuntimeWorkspace(args.hostCapabilities)
       }),
-      args.actionId
+      args.actionId,
+      args.hostCapabilities?.includes(AGENT_LAUNCH_OVERRIDES_RUNTIME_CAPABILITY) === true &&
+        hostReadsAgentLaunchSurface(args.hostCapabilities)
     )
   } catch (error) {
     const message = error instanceof Error ? error.message.trim() : ''
@@ -76,8 +80,9 @@ export async function launchAgentWithPrompt(args: {
     hostCapabilities: args.hostCapabilities,
     worktreeId: args.worktreeId,
     agent: resolved.agent,
-    // Why no saved agent arguments: whether they apply depends on the route and shell the host picks
-    // after this request, so the phone leaves them out and the agent's default arguments apply.
+    ...(resolved.agentArgs !== undefined
+      ? { agentArgs: resolved.agentArgs, surface: 'terminal' as const }
+      : {}),
     prompt: { text, delivery: 'submit' },
     launchSource: args.launchSource
   })

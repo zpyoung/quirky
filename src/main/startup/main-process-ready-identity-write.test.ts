@@ -44,7 +44,9 @@ vi.mock('../durable-file-write', async (importOriginal) => {
 })
 
 vi.mock('electron', () => ({
+  ipcMain: { on: vi.fn() },
   protocol: { handle: mocks.handleProtocol },
+  powerMonitor: { on: vi.fn() },
   app: {
     on: vi.fn(),
     setName: vi.fn(),
@@ -76,6 +78,10 @@ vi.mock('../persistence', () => ({
       return {}
     }
     onSettingsChanged() {}
+    getUI() {
+      return {}
+    }
+    onUIChanged() {}
     getSshTargets() {
       return []
     }
@@ -87,6 +93,8 @@ vi.mock('../persistence/profile-state/profile-state-startup-authority', () => ({
     store: {
       getSettings: () => ({}),
       onSettingsChanged: () => {},
+      getUI: () => ({}),
+      onUIChanged: () => {},
       getSshTargets: () => []
     }
   })
@@ -119,7 +127,9 @@ vi.mock('../browser/browser-manager', () => ({
     installCertificateRequestGuard: vi.fn(),
     removeCertificateRequestGuard: vi.fn(),
     notifyPermissionDenied: vi.fn(),
-    handleGuestWillDownload: vi.fn()
+    handleGuestWillDownload: vi.fn(),
+    setAgentLeadListener: vi.fn(),
+    setSiteDisplayController: vi.fn()
   }
 }))
 vi.mock('../quirky-profiles/profile-index-store', () => ({
@@ -141,13 +151,15 @@ vi.mock('./dev-education-suppression', () => ({
   suppressDevEducationForStore: vi.fn()
 }))
 vi.mock('../browser/browser-session-proxy', () => ({
-  applyBrowserSessionProxies: vi.fn(async () => {}),
+  awaitBrowserSessionProxies: vi.fn(async () => {}),
   setBrowserNetworkProxySettingsResolver: vi.fn(),
   invalidateBrowserSessionProxyApplication: vi.fn()
 }))
 vi.mock('../browser/doc-preview-protocol', () => ({ installDocPreviewProtocolHandler: vi.fn() }))
 vi.mock('../media/media-preview-protocol', () => ({ installMediaPreviewProtocolHandler: vi.fn() }))
 vi.mock('../ipc/doc-preview-grant-ipc', () => ({ registerDocPreviewGrantHandlers: vi.fn() }))
+vi.mock('../ipc/local-artifacts', () => ({ registerLocalArtifactsHandlers: vi.fn() }))
+vi.mock('../ipc/app-theme-background', () => ({ registerAppThemeBackgroundHandlers: vi.fn() }))
 
 // browser-session-startup and browser-session-registry are deliberately NOT mocked: they are the
 // one ready-phase path that can write the identity record, and stubbing them is what made the
@@ -330,8 +342,8 @@ describe('ready-phase browser identity authority', () => {
     expect(identityRecordWrites()).toHaveLength(1)
     expect(readBrowserIdentityModeRecord(mocks.userDataPath)).toMatchObject({
       state: 'valid',
-      appliedMode: 'clean',
-      configuredMode: 'clean',
+      appliedMode: 'native',
+      configuredMode: 'native',
       explicitSelection: false,
       migrationNoticePending: true
     })

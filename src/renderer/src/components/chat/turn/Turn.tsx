@@ -12,6 +12,8 @@ import {
 } from '../../../../../shared/native-chat-turn-layout'
 import { Badge } from '@/components/ui/badge'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
+import { Button } from '@/components/ui/button'
+import { GitFork } from 'lucide-react'
 import {
   readStructuredAgentSessionItem,
   supportsStructuredAgentSessionItemDetail
@@ -32,7 +34,12 @@ import { AgentsCard } from '../cards/AgentsCard'
 import { ChangesCard } from '../cards/ChangesCard'
 import { FileChange } from '../cards/FileChange'
 import { TestResults } from '../cards/TestResults'
-import { chatBlockRowKind, type ChatBlock, type ChatTurn, type ChatTurnEnd } from '../chat-turns'
+import { ChatReviewCard } from '../cards/ChatReviewCard'
+import { readChatReviewNotice } from '../../../../../shared/native-chat-review'
+import type { NativeChatTextBlock } from '../../../../../shared/native-chat-types'
+import { ChatCompactionMarker } from './ChatCompactionMarker'
+import type { ChatBlock, ChatTurn, ChatTurnEnd } from '../chat-turns'
+import { chatBlockRowKind } from '../chat-block-row-kind'
 import { Activity } from './Activity'
 import { AskRow } from './AskRow'
 import { useChatTurnEnv } from './chat-turn-env'
@@ -58,24 +65,19 @@ import { TurnStub } from './TurnStub'
 import { VisualBlock } from './VisualBlock'
 import { parseScreenContextEnvelope } from '../../../../../shared/avatar/avatar-envelopes'
 import { AvatarContextChip } from '../../avatar/AvatarContextChip'
+import { readNativeChatReply } from '../../../../../shared/native-chat-reply'
+import { ChatReplyAction } from './ChatReply'
+import { ChatUserAttachments } from './ChatUserAttachments'
 
 const timeOf = (at: number): string =>
   new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-const basename = (path: string): string => path.slice(path.lastIndexOf('/') + 1) || path
-
-function userText(message: AgentJournalMessageItem): { text: string; images: string[] } {
-  const text = message.blocks
-    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-    .join('\n\n')
-  const images = message.blocks.flatMap((block) =>
-    block.type === 'image-ref' ? [block.path ?? block.url ?? block.alt ?? 'image'] : []
-  )
-  return { text, images }
+function userText(message: AgentJournalMessageItem): string {
+  return message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n\n')
 }
 
 function userCopyText(message: AgentJournalMessageItem): string {
-  const { text } = userText(message)
+  const text = userText(message)
   return (
     readNativeChatPingTurn({ from: message.from, text })?.text ??
     parseScreenContextEnvelope(text).rest
@@ -90,12 +92,12 @@ function turnCopyText(turn: ChatTurn): string {
 }
 
 function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
-  const { rewind } = useChatTurnEnv()
+  const { rewind, onReply } = useChatTurnEnv()
   const user = turn.user
   if (!user || user.body.kind !== 'message') {
     return null
   }
-  const { text: sent, images } = userText(user.body)
+  const sent = userText(user.body)
   const ping = readNativeChatPingTurn({ from: user.body.from, text: sent })
   if (ping) {
     return <PingTurnMessage ping={ping} />
@@ -112,10 +114,13 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
     rewind !== undefined && (!rewind.eligibleItemIds || rewind.eligibleItemIds.has(user.itemId))
   const { ctx: screen, rest: text } = parseScreenContextEnvelope(sent)
   const attribution = turnMessageAttribution(readAgentMessageSource(user.body.from))
+  const quote = readNativeChatReply(text)
+  const ownText = quote?.text ?? text
   return (
     <div
       className={`group/user flex flex-col gap-1 ${attribution === null ? 'items-end' : 'items-start'}`}
       data-chat-row="user"
+      data-chat-reply-item={user.itemId}
     >
       {screen ? <AvatarContextChip context={screen} /> : null}
       {attribution !== null ? (
@@ -125,31 +130,33 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
         aria-label={attribution ?? translate('components.chat.turn.yourMessage', 'Your message')}
         className={`max-w-[80%] rounded-lg border border-border px-3 py-2 text-sm text-foreground [overflow-wrap:anywhere] ${attribution === null ? 'bg-accent' : 'bg-card'}`}
       >
-        {text !== '' && <p className="whitespace-pre-wrap">{text}</p>}
-        {images.length > 0 && (
-          <div
-            className="mt-1 flex flex-wrap gap-1 text-xs text-muted-foreground"
-            aria-label={translate('components.chat.turn.attachedImages', 'Attached images')}
+        {quote ? (
+          <p
+            className="mb-1 truncate border-l border-border pl-2 text-xs text-muted-foreground"
+            title={quote.excerpt}
           >
-            {images.map((path) => (
-              <span key={path} title={path}>
-                {basename(path)}
-              </span>
-            ))}
-          </div>
-        )}
+            {translate('components.chat.reply.sentQuote', 'Replied to: {{quote}}', {
+              quote: quote.excerpt
+            })}
+          </p>
+        ) : null}
+        <ChatUserAttachments text={ownText} blocks={user.body.blocks} />
       </div>
-      {turn.switched ? (
-        <div className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/user:opacity-100 has-[[aria-expanded=true]]:opacity-100">
-          <TurnActionsMenu turn={turn} copyText={turnCopyText(turn)} />
-        </div>
-      ) : (
-        canRewind && (
-          <div className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/user:opacity-100">
+      {turn.switched || canRewind || (onReply && ownText.trim()) ? (
+        <div className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/user:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+          <ChatReplyAction
+            itemId={user.itemId}
+            text={ownText}
+            author={attribution}
+            onReply={onReply}
+          />
+          {turn.switched ? (
+            <TurnActionsMenu turn={turn} copyText={turnCopyText(turn)} />
+          ) : canRewind ? (
             <NativeChatRewindAction itemId={user.itemId} rewind={rewind} />
-          </div>
-        )
-      )}
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -158,14 +165,16 @@ function BlockView({
   block,
   place,
   turnEnded,
-  turnId
+  turnId,
+  agent
 }: {
   block: ChatBlock
   place: NativeChatTurnPlace
   turnEnded: boolean
   turnId: string | null
+  agent: string
 }): React.JSX.Element | null {
-  const { roster, watchAgentsCard, sessionId, target } = useChatTurnEnv()
+  const { roster, watchAgentsCard, sessionId, target, fork, onReply } = useChatTurnEnv()
   const readFullItem = useCallback(
     async (itemId: string): Promise<AgentJournalRenderItem | null> =>
       (await supportsStructuredAgentSessionItemDetail(target))
@@ -176,12 +185,38 @@ function BlockView({
   switch (block.type) {
     case 'prose':
       return (
-        <Prose
-          text={block.text}
-          streaming={block.streaming}
-          tone={place === 'rail' ? 'rail' : 'answer'}
-          turnId={turnId}
-        />
+        <div className="group/reply" data-chat-reply-item={block.itemId}>
+          <Prose
+            text={block.text}
+            streaming={block.streaming}
+            tone={place === 'rail' ? 'rail' : 'answer'}
+            turnId={turnId}
+          />
+          {fork?.responses.has(block.itemId) ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="text-chat-foreground-faint"
+              disabled={fork.unavailable !== null || fork.pending}
+              title={fork.unavailable ?? undefined}
+              onClick={() => void fork.run({ throughItemId: block.itemId })}
+            >
+              <GitFork aria-hidden="true" />
+              {translate('components.chat.fork.fromResponse', 'Fork from this response')}
+            </Button>
+          ) : null}
+          {onReply && !block.streaming && block.text.trim() ? (
+            <div className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/reply:opacity-100">
+              <ChatReplyAction
+                itemId={block.itemId}
+                author={structuredAgentLabel(agent)}
+                text={block.text}
+                onReply={onReply}
+              />
+            </div>
+          ) : null}
+        </div>
       )
     case 'reasoning':
       return (
@@ -248,16 +283,32 @@ function BlockView({
     case 'avatar-rule-suggestion':
     case 'avatar-rule-confirm':
       return <AvatarBlockView block={block} />
-    case 'status':
+    case 'status': {
+      const review = block.item.body.kind === 'status' && readChatReviewNotice(block.item.body)
+      if (review) {
+        return <ChatReviewCard notice={review} />
+      }
+      const body = block.item.body
+      const marker =
+        body.kind === 'status'
+          ? body
+          : body.blocks.find(
+              (candidate): candidate is NativeChatTextBlock =>
+                candidate.type === 'text' && candidate.presentation === 'compaction'
+            )
+      if (marker?.presentation === 'compaction') {
+        return <ChatCompactionMarker compaction={marker.compaction} />
+      }
       return (
         <div className="text-xs text-chat-foreground-faint">
           {block.item.body.kind === 'status'
             ? block.item.body.text
             : block.item.body.kind === 'message'
-              ? userText(block.item.body).text
+              ? userText(block.item.body)
               : null}
         </div>
       )
+    }
   }
 }
 
@@ -413,7 +464,13 @@ export function Turn({
         place={place}
         hidden={folded && place === 'rail'}
       >
-        <BlockView block={block} place={place} turnEnded={end !== null} turnId={turn.turnId} />
+        <BlockView
+          block={block}
+          place={place}
+          turnEnded={end !== null}
+          turnId={turn.turnId}
+          agent={turn.agent}
+        />
       </TurnBlockFrame>
     )
     return stubbed && blockIndex === firstRailIndex

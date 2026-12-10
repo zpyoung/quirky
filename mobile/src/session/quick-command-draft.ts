@@ -1,4 +1,5 @@
 import type {
+  TerminalAgentQuickCommand,
   TerminalQuickCommand,
   TerminalQuickCommandAction,
   TerminalQuickCommandScope
@@ -22,6 +23,7 @@ export type QuickCommandDraft = {
   command: string
   appendEnter: boolean
   agent: TuiAgent | null
+  savedLaunch?: Pick<TerminalAgentQuickCommand, 'agent' | 'launchOverrides'>
   prompt: string
   scope: TerminalQuickCommandScope
 }
@@ -52,6 +54,9 @@ export function quickCommandToDraft(command: TerminalQuickCommand): QuickCommand
       command: '',
       appendEnter: true,
       agent: command.agent,
+      ...(command.launchOverrides
+        ? { savedLaunch: { agent: command.agent, launchOverrides: command.launchOverrides } }
+        : {}),
       prompt: command.prompt,
       scope
     }
@@ -121,6 +126,9 @@ export function draftToQuickCommand(
       action: 'agent-prompt',
       agent: draft.agent,
       prompt: draft.prompt.trimEnd(),
+      ...(draft.savedLaunch?.agent === draft.agent && draft.savedLaunch.launchOverrides
+        ? { launchOverrides: draft.savedLaunch.launchOverrides }
+        : {}),
       scope: draft.scope
     }
   }

@@ -272,6 +272,34 @@ export const githubWorkItemDetailsSchema = z
     baseSha: prText('baseSha'),
     pullRequestId: prText('pullRequestId'),
     checks: prCheckList('checks'),
+    files: salvagedOptional(
+      'files',
+      salvagingArray(
+        z.object({
+          path: z.string(),
+          status: z.enum([
+            'added',
+            'modified',
+            'removed',
+            'renamed',
+            'copied',
+            'changed',
+            'unchanged'
+          ]),
+          additions: z.number(),
+          deletions: z.number(),
+          isBinary: z.boolean(),
+          reviewCommentLineNumbers: salvagedOptional(
+            'reviewCommentLineNumbers',
+            z.array(z.number().int().positive())
+          ),
+          viewerViewedState: salvagedOptional(
+            'viewerViewedState',
+            z.enum(['VIEWED', 'UNVIEWED', 'DISMISSED'])
+          )
+        })
+      )
+    ),
     participants: prUserList('participants'),
     // `assignees` stays absent rather than empty when the host sends no array, because the detail
     // pane distinguishes "no assignees" from "this host does not report them".
@@ -288,6 +316,7 @@ export const githubWorkItemDetailsSchema = z
           baseSha: details.baseSha,
           pullRequestId: details.pullRequestId,
           checks: details.checks ?? [],
+          ...(details.files ? { files: details.files } : {}),
           participants: details.participants ?? [],
           assignees: details.assignees
         }

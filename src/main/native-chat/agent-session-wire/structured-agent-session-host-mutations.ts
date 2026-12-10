@@ -12,6 +12,17 @@ import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-ses
 import { latestNativeChatUsageLimitCut } from '../../../shared/native-chat-usage-limit-cut'
 import { refuse } from '../../../shared/agent-session-wire'
 import { createStructuredAgentSessionOperationId } from '../../../shared/structured-agent-session-mutation'
+import type {
+  AgentSessionRewindParams,
+  AgentSessionRewindUndoParams
+} from '../../../shared/agent-session-rewind'
+import {
+  rewindWithConsults,
+  type ConsultSessionLifecycle
+} from '../consult/consult-session-lifecycle-hooks'
+import { rewindStructuredAgentSession } from './structured-agent-session-rewind'
+import { undoStructuredAgentSessionRewind } from './structured-rewind-undo'
+import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/structured-agent-session-send-mutation'
 import { contextStructuredAgentSessionCurrentWork } from './structured-agent-session-current-work'
 import { shouldQueueStructuredAgentSessionSend } from './structured-agent-session-queued-messages'
@@ -45,6 +56,8 @@ import {
 } from './structured-agent-session-mutation-plans'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
 import { runQueueableStructuredAgentSessionSend } from './structured-agent-session-queued-send'
+import type { StructuredAgentSessionSendControl } from '../../../shared/structured-agent-session-send-mutation'
+import { queueBatchBodyEligible } from '../../../shared/agent-session-queue-batch'
 import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-prompt-cancel'
 import { mutateWithChatStop } from './structured-agent-session-chat-stop'
 import { runAfterRewindStart } from './structured-agent-session-ready-operation'
@@ -66,6 +79,7 @@ export function sendStructuredAgentSessionTurn(
     body: AgentJournalMessageItem
     retryUnknown?: true
     delivery?: 'queue-if-active'
+    queuedAgent?: StructuredAgentSessionSendControl['queuedAgent']
     /** Host-local: whether the sending client can manage an image card. */
     queuedImageCards?: boolean
     options?: Readonly<Record<string, string>>
@@ -102,6 +116,22 @@ export function sendStructuredAgentSessionTurn(
           if (blocked) {
             return blocked
           }
+          if (
+            params.queuedAgent &&
+            (params.retryUnknown ||
+              params.usageLimitContinuationOfTurnItemId ||
+              !queueBatchBodyEligible(params.body) ||
+              !context.deps.queuedHarnessSwitch ||
+              !context.deps.agents.definition(params.queuedAgent))
+          ) {
+            return {
+              ok: false,
+              refusal: {
+                code: 'agent_session_operation_invalid',
+                message: 'This agent cannot be picked for this message.'
+              }
+            }
+          }
           if (params.usageLimitContinuationOfTurnItemId !== undefined) {
             const snapshot = ctx.journal.snapshot()
             const cut = latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions)
@@ -124,6 +154,7 @@ export function sendStructuredAgentSessionTurn(
             }
           }
           interjecting =
+            params.queuedAgent === undefined &&
             params.userSend === true &&
             params.body.from === undefined &&
             params.debateInterjection?.() === true
@@ -147,6 +178,8 @@ export function cancelStructuredAgentSessionTurn(
     scope?: 'background-tasks'
     taskId?: string
     prompt?: { itemId: string; expectedRevision: number }
+    /** Host-local: a coordinator stops only a still-current turn with no pending provider prompt. */
+    admitInterrupt?: () => boolean
   }
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {
@@ -258,7 +291,9 @@ export async function setStructuredAgentSessionOption(
 /** The host's thin mutation surface. Each call re-reads the context, so a session
  *  map or fence that moves between calls is never captured by a stale closure. */
 export function structuredAgentSessionMutationDelegates(
-  context: () => StructuredAgentSessionMutationContext
+  context: () => StructuredAgentSessionMutationContext,
+  attachContext: () => StructuredAgentSessionAttachContext,
+  host: { consultLifecycle: ConsultSessionLifecycle | null }
 ) {
   return {
     cancel: (
@@ -278,6 +313,12 @@ export function structuredAgentSessionMutationDelegates(
       sessionId: string,
       reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
     ) => readStructuredAgentSessionOptions(context(), sessionId, reader),
+    rewind: (caller: StructuredAgentSessionCaller, params: AgentSessionRewindParams) =>
+      rewindWithConsults(host.consultLifecycle, params, () =>
+        rewindStructuredAgentSession(context(), attachContext(), caller, params)
+      ),
+    undoRewind: (params: AgentSessionRewindUndoParams) =>
+      undoStructuredAgentSessionRewind(context(), attachContext(), params),
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>
       settleStructuredAgentSessionLateDispatch(context(), input)
   }

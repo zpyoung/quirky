@@ -445,10 +445,11 @@ describe('useNativeChatExternalAttachments', () => {
         )
       )
 
-      expect(mocks.uploadNativeChatSessionAttachmentPaths).toHaveBeenCalledWith(
+      expect(mocks.uploadNativeChatSessionAttachmentPaths).toHaveBeenCalledOnce()
+      expect(mocks.uploadNativeChatSessionAttachmentPaths.mock.lastCall?.slice(0, 2)).toEqual([
         ['/Users/me/shot.png', '/Users/me/notes.md'],
         target
-      )
+      ])
       expect(chips.resolve).toHaveBeenCalledExactlyOnceWith(
         'chip-1',
         '/srv/agent-session-attachments/u1/shot.png',

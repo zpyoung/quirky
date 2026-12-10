@@ -1,3 +1,4 @@
+const { realpathSync } = require('node:fs')
 const path = require('node:path')
 const { getDefaultConfig } = require('expo/metro-config')
 
@@ -9,5 +10,31 @@ const config = getDefaultConfig(projectRoot)
 // Why: mobile source-control prompts use the same pure builders as desktop.
 // Metro only watches mobile/ by default, so make repo-root shared modules visible.
 config.watchFolders = Array.from(new Set([...(config.watchFolders ?? []), sharedRoot]))
+
+const lucideIconsPrefix = 'lucide-react-native/dist/esm/icons/'
+const defaultResolveRequest = config.resolver.resolveRequest
+let lucideIconsDir
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (moduleName.startsWith(lucideIconsPrefix)) {
+    lucideIconsDir ??= realpathSync(
+      path.join(projectRoot, 'node_modules', 'lucide-react-native', 'dist', 'esm', 'icons')
+    )
+    return {
+      type: 'sourceFile',
+      filePath: path.join(lucideIconsDir, moduleName.slice(lucideIconsPrefix.length))
+    }
+  }
+  if (
+    (platform === 'android' || platform === 'ios') &&
+    context.originModulePath.includes(`${path.sep}zod${path.sep}`) &&
+    (moduleName === '../locales/index.cjs' || moduleName === './locales/index.cjs')
+  ) {
+    return {
+      type: 'sourceFile',
+      filePath: path.join(projectRoot, 'scripts', 'zod-locales-en-only-stub.cjs')
+    }
+  }
+  return (defaultResolveRequest ?? context.resolveRequest)(context, moduleName, platform)
+}
 
 module.exports = config

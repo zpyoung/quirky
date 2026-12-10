@@ -48,11 +48,20 @@ import { translate } from '@/i18n/i18n'
 import { AutomationTemplateEmptyState } from './AutomationTemplateEmptyState'
 import { AutomationListTableHeader } from './AutomationListTableHeader'
 import { AutomationListToolbar } from './AutomationListToolbar'
+import { RAIL_PAGE_GUTTER_X, RailPageError, RailPageNotice } from '@/components/rail-page/RailPage'
+import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
 
 const TEMPLATE_EMPTY_STATES: ReadonlySet<string> = new Set(['host-empty', 'all-hosts-empty'])
 const EMPTY_AUTOMATION_RUNS: ReadonlyMap<string, AutomationRun> = new Map()
 
 export type AutomationsListPanelProps = {
+  rail?: {
+    count: number | null
+    projectCount: number | null
+    loading: boolean
+    loadError: string | null
+    notice?: React.ReactNode
+  }
   hasListItems: boolean
   hasFilteredListItems: boolean
   listSearchQuery: string
@@ -110,6 +119,7 @@ export type AutomationsListPanelProps = {
 
 export function AutomationsListPanel(props: AutomationsListPanelProps): React.JSX.Element {
   const {
+    rail,
     hasListItems,
     hasFilteredListItems,
     listSearchQuery,
@@ -278,10 +288,11 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
 
   return (
     <section
-      className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-4 md:px-5"
+      className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', !rail && 'px-3 pb-4 md:px-5')}
       data-contextual-tour-target="automations-list"
     >
       <AutomationListToolbar
+        rail={rail}
         toolbarRef={toolbarRef}
         listSearchQuery={listSearchQuery}
         isListSearchQueryTooLarge={isListSearchQueryTooLarge}
@@ -298,8 +309,20 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
         canCreateAutomation={canCreateAutomation}
       />
 
+      {rail?.notice}
+      {rail?.loadError ? (
+        <RailPageNotice>
+          <RailPageError message={rail.loadError} onRetry={onRefresh} busy={isRefreshing} />
+        </RailPageNotice>
+      ) : null}
+
       {listFilterActive || legacyScopeStableKey !== null ? (
-        <div className="flex flex-wrap items-center gap-1.5 pb-3">
+        <div
+          className={cn(
+            'flex flex-wrap items-center gap-1.5',
+            rail ? `py-2 ${RAIL_PAGE_GUTTER_X}` : 'pb-3'
+          )}
+        >
           <AutomationListFilterPills
             filter={listFilter}
             onChange={onListFilterChange}
@@ -314,20 +337,28 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
       <AutomationHostFilterNotice
         resolution={hostCatalog.resolution}
         onRecover={(action) => onRecoverHost(action)}
-        className="mb-2"
+        className={cn('mb-2', rail && 'mx-4 @min-[40rem]/rail-page:mx-6')}
       />
       <AutomationHostLoadSummary {...hostCatalog.loadCounts} />
-      {externalManagersUncheckedNotice ? (
-        <p className="pb-2 text-[11px] text-muted-foreground" data-external-managers="unchecked">
+      {externalManagersUncheckedNotice && externalManagersUncheckedNotice !== rail?.loadError ? (
+        <p
+          className={cn('pb-2 text-2xs text-muted-foreground', rail && RAIL_PAGE_GUTTER_X)}
+          data-external-managers="unchecked"
+        >
           {externalManagersUncheckedNotice}
         </p>
       ) : null}
 
       <div
         ref={listRef}
-        className={cn('scrollbar-sleek min-h-0 flex-1 overflow-auto', LIST_TABLE_CONTAINER_CLASS)}
+        className={cn(
+          'scrollbar-sleek min-h-0 flex-1 overflow-auto',
+          rail ? 'px-3 @max-[40rem]/rail-page:px-1' : LIST_TABLE_CONTAINER_CLASS
+        )}
       >
-        {hasFilteredListItems ? (
+        {rail?.loading ? (
+          <AutomationsPageSkeleton rowsOnly />
+        ) : hasFilteredListItems ? (
           <div className="min-w-full w-fit">
             <AutomationListTableHeader sort={listSort} onSort={onListSortChange} />
             <div className="divide-y divide-border/50">
@@ -354,14 +385,17 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
               )}
             </div>
           </div>
-        ) : (
+        ) : !rail?.loadError ? (
           <AutomationListEmptyView
             {...emptyStateInput}
             onRecover={(action) => onRecoverHost(action)}
           />
-        )}
+        ) : null}
 
-        {!hasListItems && TEMPLATE_EMPTY_STATES.has(emptyState.kind) ? (
+        {!rail?.loading &&
+        !rail?.loadError &&
+        !hasListItems &&
+        TEMPLATE_EMPTY_STATES.has(emptyState.kind) ? (
           <AutomationTemplateEmptyState onOpenCreate={openCreateDialog} />
         ) : null}
       </div>

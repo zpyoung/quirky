@@ -10,6 +10,7 @@
 import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../shared/tui-agent'
 import { suggestCreatureNameForPaths } from '../../../../../../shared/worktree-name-suggestion'
+import { resolveWorkerSetupDecision } from '../../../../../../shared/rpc-contract/orchestration-worker-start-params'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
@@ -117,7 +118,7 @@ export async function createWorkerWorktree(args: {
   setupReceipt: WorkerSetupReceipt
 }> {
   const { runtime, db, dispatchId, source, params, effects } = args
-  const setupDecision = params.setup ?? 'run'
+  const setupDecision = resolveWorkerSetupDecision(params.setup)
   db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
   const created = await runtime.createManagedWorktree({
     repoSelector: source.repoSelector,

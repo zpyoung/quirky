@@ -53,6 +53,9 @@ describe('useIpcEvents App-lifetime lifecycle', () => {
         {},
         {
           get: (_target, property: string) => {
+            if (name === 'runtimeEnvironments' && property === 'portForwards') {
+              return namespace('runtimeEnvironments.portForwards')
+            }
             if (name === 'runtimeEnvironments' && property === 'subscribe') {
               return async () => {
                 registrationOrder.push('runtimeEnvironments.subscribe')
@@ -98,7 +101,12 @@ describe('useIpcEvents App-lifetime lifecycle', () => {
                 return Promise.resolve(null)
               }
             }
-            if (property.startsWith('get') || property.startsWith('list')) {
+            if (
+              property.startsWith('get') ||
+              property.startsWith('list') ||
+              property === 'takeRestoredMoves' ||
+              property === 'consumePendingPairingNotifications'
+            ) {
               return () => {
                 registrationOrder.push(`${name}.${property}`)
                 return Promise.resolve([])

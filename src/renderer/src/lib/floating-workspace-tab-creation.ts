@@ -1,86 +1,45 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
-import { createUntitledMarkdownFileWithTemplateSelection } from './create-untitled-markdown'
-import { getConnectionId } from './connection-context'
-import { detectLanguage } from './language-detect'
-import type { AppState } from '@/store/types'
-import { focusTerminalTabSurface } from './focus-terminal-tab-surface'
-import { createBrowserUuid } from './browser-uuid'
-import { translate } from '@/i18n/i18n'
-import { assertClientCreationActionAvailable } from './client-creation-action-policy'
+import { toast } from 'sonner'
+import { useAppStore } from '@/store'
+import { showClientCreationActionError } from './client-creation-action-error'
+import { extractIpcErrorMessage } from './ipc-error'
+import { openDocumentInFloatingWorkspace } from './open-document-in-floating-workspace'
 
-type FloatingWorkspaceTerminalStore = Pick<AppState, 'activeGroupIdByWorktree' | 'createTab'>
+const worktreeId = FLOATING_TERMINAL_WORKTREE_ID
 
-type FloatingWorkspaceBrowserStore = Pick<
-  AppState,
-  'activeGroupIdByWorktree' | 'browserDefaultUrl' | 'createBrowserTab'
->
-
-type FloatingWorkspaceMarkdownStore = Pick<AppState, 'activeGroupIdByWorktree' | 'openFile'>
-
-export async function createFloatingWorkspaceTerminalTab(
-  store: FloatingWorkspaceTerminalStore,
-  shellOverride?: string,
-  /** A split group's own "+"; omitted, the tab lands in the focused group. */
-  groupId?: string
-): Promise<void> {
-  const targetGroupId = groupId ?? store.activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
-
-  // Why: the floating workspace is a local scratchpad; a focused remote runtime
-  // must not own its SSH/tmux terminals or prune them via session snapshots.
-  const tabId = createBrowserUuid()
-  store.createTab(FLOATING_TERMINAL_WORKTREE_ID, targetGroupId, shellOverride, { id: tabId })
-  focusTerminalTabSurface(tabId)
+function focusedTarget() {
+  return { worktreeId, groupId: useAppStore.getState().activeGroupIdByWorktree[worktreeId] }
 }
 
-export async function createFloatingWorkspaceBrowserTab(
-  store: FloatingWorkspaceBrowserStore
+export async function openFloatingWorkspaceDocument(
+  groupId = focusedTarget().groupId
 ): Promise<void> {
-  assertClientCreationActionAvailable(
-    store as AppState,
-    FLOATING_TERMINAL_WORKTREE_ID,
-    'managed-browser'
-  )
-  const targetGroupId = store.activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
-  const url = store.browserDefaultUrl ?? 'about:blank'
-
-  // Why: browser tabs in the floating workspace share the same local-only
-  // ownership rule as floating terminals.
-  store.createBrowserTab(FLOATING_TERMINAL_WORKTREE_ID, url, {
-    title: translate('auto.lib.floating.workspace.tab.creation.f3785eddc2', 'New Browser Tab'),
-    focusAddressBar: true,
-    targetGroupId,
-    browserRuntimeEnvironmentId: null
-  })
-}
-
-export async function createFloatingWorkspaceMarkdownTab(
-  store: FloatingWorkspaceMarkdownStore,
-  markdownDirectory?: string | null
-): Promise<void> {
-  const targetGroupId = store.activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
-  const floatingMarkdownDirectory =
-    markdownDirectory ?? (await window.api.app.getFloatingMarkdownDirectory())
-  if (!floatingMarkdownDirectory) {
-    return
-  }
-  const fileInfo = await createUntitledMarkdownFileWithTemplateSelection(
-    floatingMarkdownDirectory,
-    FLOATING_TERMINAL_WORKTREE_ID,
-    getConnectionId(FLOATING_TERMINAL_WORKTREE_ID) ?? undefined,
-    { kind: 'local' }
-  )
-  if (!fileInfo) {
-    return
-  }
-  store.openFile(
-    {
-      ...fileInfo,
-      language: detectLanguage(fileInfo.relativePath)
-    },
-    {
-      preview: false,
-      targetGroupId,
-      suppressActiveRuntimeFallback: true
+  try {
+    const document = await window.api.app.pickFloatingMarkdownDocument()
+    if (document) {
+      openDocumentInFloatingWorkspace(useAppStore.getState().openFile, document, {
+        targetGroupId: groupId
+      })
     }
-  )
+  } catch (error) {
+    toast.error(extractIpcErrorMessage(error, 'Failed to open markdown file.'))
+  }
+}
+
+export const floatingTerminalCreateActions = {
+  createFloatingTerminalTab: (): void => {
+    void useAppStore.getState().openNewTerminalTabInActiveWorkspace(focusedTarget())
+  },
+  createFloatingBrowserTab: (): void => {
+    void useAppStore
+      .getState()
+      .openNewBrowserTabInActiveWorkspace(focusedTarget())
+      .catch(showClientCreationActionError)
+  },
+  createFloatingMarkdownTab: (): void => {
+    void useAppStore.getState().openNewMarkdownInActiveWorkspace(focusedTarget())
+  },
+  openFloatingMarkdownTab: (): void => {
+    void openFloatingWorkspaceDocument()
+  }
 }

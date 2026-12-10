@@ -1,4 +1,6 @@
+import { redactBrowserMetadata } from '../../../shared/browser-metadata-redaction'
 import type { BrowserPage, BrowserWorkspace } from '../../../shared/browser-workspace-types'
+import type { BrowserPageAnnotation } from '../../../shared/browser-grab-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import type { RemoteBrowserPageHandle } from '../store/slices/browser'
 
@@ -6,7 +8,8 @@ export function buildBrowserSessionData(
   browserTabsByWorktree: Record<string, BrowserWorkspace[]>,
   browserPagesByWorkspace: Record<string, BrowserPage[]>,
   activeBrowserTabIdByWorktree: Record<string, string | null>,
-  remoteBrowserPageHandlesByPageId: Record<string, RemoteBrowserPageHandle>
+  remoteBrowserPageHandlesByPageId: Record<string, RemoteBrowserPageHandle>,
+  browserAnnotationsByPageId: Record<string, BrowserPageAnnotation[]>
 ): Pick<
   WorkspaceSessionState,
   'browserTabsByWorktree' | 'browserPagesByWorkspace' | 'activeBrowserTabIdByWorktree'
@@ -16,7 +19,8 @@ export function buildBrowserSessionData(
     browserTabsByWorktree: buildPersistedBrowserTabsByWorktree(browserTabsByWorktree),
     browserPagesByWorkspace: buildPersistedBrowserPagesByWorkspace(
       browserPagesByWorkspace,
-      remoteBrowserPageHandlesByPageId
+      remoteBrowserPageHandlesByPageId,
+      browserAnnotationsByPageId
     ),
     activeBrowserTabIdByWorktree
   }
@@ -28,23 +32,28 @@ export function buildPersistedBrowserTabsByWorktree(
   return Object.fromEntries(
     Object.entries(browserTabsByWorktree).map(([worktreeId, tabs]) => [
       worktreeId,
-      tabs.map((tab) => ({ ...tab, loading: false }))
+      tabs.map((tab) => ({ ...redactBrowserMetadata(tab), loading: false }))
     ])
   )
 }
 
 export function buildPersistedBrowserPagesByWorkspace(
   browserPagesByWorkspace: Record<string, BrowserPage[]>,
-  remoteBrowserPageHandlesByPageId: Record<string, RemoteBrowserPageHandle>
+  remoteBrowserPageHandlesByPageId: Record<string, RemoteBrowserPageHandle>,
+  browserAnnotationsByPageId: Record<string, BrowserPageAnnotation[]>
 ): WorkspaceSessionState['browserPagesByWorkspace'] {
   return Object.fromEntries(
     Object.entries(browserPagesByWorkspace).map(([workspaceId, pages]) => [
       workspaceId,
-      pages.map((page) => ({
-        ...page,
-        loading: false,
-        ...persistedRemoteBrowserPageIdentity(remoteBrowserPageHandlesByPageId[page.id])
-      }))
+      pages.map((page) => {
+        const annotations = browserAnnotationsByPageId?.[page.id]
+        return {
+          ...redactBrowserMetadata(page),
+          loading: false,
+          ...persistedRemoteBrowserPageIdentity(remoteBrowserPageHandlesByPageId[page.id]),
+          ...(annotations?.length ? { annotations } : {})
+        }
+      })
     ])
   )
 }
@@ -54,13 +63,19 @@ export function buildPersistedBrowserPagesByWorkspace(
  *  republished a placement, so a second quit must read it from there too. */
 function persistedRemoteBrowserPageIdentity(
   handle: RemoteBrowserPageHandle | undefined
-): Pick<BrowserPage, 'remoteBrowserPageId' | 'remoteBrowserPageClientHosted'> {
+): Pick<
+  BrowserPage,
+  'remoteBrowserPageId' | 'remoteBrowserPageClientHosted' | 'remoteBrowserPagePlacedOnThisDevice'
+> {
   if (!handle) {
     return {}
   }
   const clientHosted = handle.placement?.kind === 'client' || handle.restoredClientHosted === true
   return {
     remoteBrowserPageId: handle.remotePageId,
-    ...(clientHosted ? { remoteBrowserPageClientHosted: true } : {})
+    ...(clientHosted ? { remoteBrowserPageClientHosted: true } : {}),
+    ...(clientHosted && handle.placedOnThisDevice
+      ? { remoteBrowserPagePlacedOnThisDevice: true }
+      : {})
   }
 }

@@ -8,6 +8,11 @@ import { QUIRKYD_SERVER_ENTRY_FILENAME } from '../../src/shared/quirkyd-artifact
 const root = join(import.meta.dirname, '..', '..')
 const { turnedOnDarkBuildDefines } = createRequire(import.meta.url)('../dark-build-switches.cjs')
 
+/** The server runs only inside the pinned Node 24 runtime. */
+export const QUIRKYD_SERVER_BUILD_TARGET = 'node24'
+// Host entry points must load before Quirky selects its bundled runtime.
+const QUIRKYD_COMPAT_BUILD_TARGET = 'node18'
+
 export const QUIRKYD_ENTRY_POINT = 'src/main/quirkyd/main.ts'
 export const QUIRKYD_LAUNCHER_ENTRY_POINT = 'src/main/quirkyd/launcher.ts'
 export const QUIRKYD_CHILD_ENTRY_POINTS = {
@@ -16,6 +21,7 @@ export const QUIRKYD_CHILD_ENTRY_POINTS = {
   writer: 'src/main/persistence/profile-state/profile-state-writer-worker-entry.ts',
   backup: 'src/main/persistence/profile-state/profile-state-backup-worker-entry.ts',
   foreignSqliteReader: 'src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts',
+  keyedJsonCacheWorker: 'src/main/sqlite/keyed-json-row-cache-worker-entry.ts',
   portScanCommandWorker: 'src/main/ports/port-scan-command-worker-entry.ts',
   sessionScanner: 'src/main/ai-vault/session-scanner-service-entry.ts',
   workerThreadChildProcess:
@@ -63,17 +69,19 @@ const jsoncParserEsm = {
   }
 }
 
+export const QUIRKYD_BUNDLE_PLUGINS = [jsoncParserEsm, externalNativeAddons]
+
 export function buildQuirkydEntry(outfile) {
   return build({
     ...QUIRKYD_COMMONJS_MODULE_OPTIONS,
     entryPoints: [join(root, QUIRKYD_ENTRY_POINT)],
     bundle: true,
     platform: 'node',
-    target: 'node18',
+    target: QUIRKYD_SERVER_BUILD_TARGET,
     format: 'cjs',
     outfile,
     external: QUIRKYD_EXTERNAL_MODULES,
-    plugins: [jsoncParserEsm, externalNativeAddons],
+    plugins: QUIRKYD_BUNDLE_PLUGINS,
     metafile: true,
     minify: true,
     sourcemap: false,
@@ -90,9 +98,10 @@ export function buildQuirkydCli(outfile) {
     entryPoints: [join(root, 'src/cli/index.ts')],
     bundle: true,
     platform: 'node',
-    target: 'node18',
+    target: QUIRKYD_COMPAT_BUILD_TARGET,
     format: 'cjs',
     outfile,
+    plugins: QUIRKYD_BUNDLE_PLUGINS,
     metafile: true,
     minify: true,
     sourcemap: false,
@@ -109,7 +118,7 @@ export function buildQuirkydLauncher(outfile) {
     entryPoints: [join(root, QUIRKYD_LAUNCHER_ENTRY_POINT)],
     bundle: true,
     platform: 'node',
-    target: 'node18',
+    target: QUIRKYD_COMPAT_BUILD_TARGET,
     format: 'cjs',
     outfile,
     metafile: true,

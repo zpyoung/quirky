@@ -22,7 +22,11 @@ function createSession() {
     transport,
     disposed: false,
     transportStreamGeneration: 1,
-    deps: { paneTransportsRef: { current: new Map([[1, transport]]) } },
+    deps: {
+      worktreeId: 'wt',
+      isVisibleRef: { current: false },
+      paneTransportsRef: { current: new Map([[1, transport]]) }
+    },
     buildColdRestoreAgentResumeStartup: () => startup,
     captureTransportOutputCallbacks: () => ({ generation: 1, callbacks: {} }),
     beginReattachLiveDataDeferral: vi.fn(),

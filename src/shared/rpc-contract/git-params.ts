@@ -20,7 +20,7 @@ export const GitUpdatePausedOperation = z.discriminatedUnion('action', [
     operation: PausedOperation
   }),
   WorktreeSelector.extend({
-    action: z.enum(['keep-file', 'accept-deletion']),
+    action: z.enum(['keep-file', 'accept-deletion', 'mark-resolved']),
     operation: PausedOperation.nullable(),
     path: z.string().min(1)
   })
@@ -100,7 +100,9 @@ export const GitCommitCompare = WorktreeSelector.extend({
 
 export const GitHistory = WorktreeSelector.extend({
   limit: z.number().int().min(1).max(200).optional(),
-  baseRef: z.string().nullable().optional()
+  baseRef: z.string().nullable().optional(),
+  branchOnly: z.boolean().optional(),
+  skip: z.number().int().min(0).max(100_000).optional()
 })
 
 export const GitBranchDiff = GitFilePath.extend({

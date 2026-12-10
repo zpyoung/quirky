@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { LinearScopeSelector } from '@/components/linear-scope-selector'
 import { getGitHubProjectSourceSummary } from '../task-page-source-context'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import {
   Select,
   SelectTrigger,
@@ -19,6 +20,7 @@ export function TaskPageSourceBar({
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
+  const railPage = useRailPageMode()
   const {
     openTaskPage,
     closeTaskPage,
@@ -64,29 +66,32 @@ export function TaskPageSourceBar({
         })
       : taskSourceContextSummary
   return (
-    <div className="flex items-center justify-between gap-2">
+    <div className={cn('flex items-center justify-between gap-2', railPage && 'min-w-0 flex-wrap')}>
       <div
         className="flex min-w-0 flex-wrap items-center gap-2"
         data-contextual-tour-target="tasks-source-filters"
       >
-        {/* Why: Close is anchored left with the source icons for one compact band, clear of the app sidebar on the right. */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 rounded-full"
-              onClick={closeTaskPage}
-              aria-label={translate('auto.components.TaskPage.1a06219d5c', 'Close tasks')}
-            >
-              <X className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={6}>
-            {translate('auto.components.TaskPage.4826fd1ad8', 'Close · Esc')}
-          </TooltipContent>
-        </Tooltip>
-        <div className="mx-1 h-5 w-px bg-border/50" aria-hidden />
+        {!railPage ? (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 rounded-full"
+                  onClick={closeTaskPage}
+                  aria-label={translate('auto.components.TaskPage.1a06219d5c', 'Close tasks')}
+                >
+                  <X className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                {translate('auto.components.TaskPage.4826fd1ad8', 'Close · Esc')}
+              </TooltipContent>
+            </Tooltip>
+            <div className="mx-1 h-5 w-px bg-border/50" aria-hidden />
+          </>
+        ) : null}
         {visibleSourceOptions.map((source) => {
           const active = taskSource === source.id
           const sourceAvailabilityNotice = taskSourceAvailabilityNoticeByProvider[source.id] ?? null
@@ -142,7 +147,12 @@ export function TaskPageSourceBar({
           )
         })}
         <div
-          className="hidden min-w-0 max-w-[min(420px,40vw)] items-center rounded-md border border-border/50 bg-muted/35 px-2 py-1 text-xs text-muted-foreground sm:flex"
+          className={cn(
+            'hidden min-w-0 max-w-[min(420px,40vw)] items-center text-xs text-muted-foreground',
+            railPage
+              ? '@min-[48rem]/rail-page:flex'
+              : 'rounded-md border border-border/50 bg-muted/35 px-2 py-1 sm:flex'
+          )}
           title={sourceSummary.title}
         >
           <span className="truncate">{sourceSummary.label}</span>

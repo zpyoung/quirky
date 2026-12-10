@@ -10,6 +10,7 @@ import {
 import { withOpenedServeBrowserTab } from './serve-browser-tab-layout'
 import type { WorkspaceSessionState } from '../../shared/workspace-session-state-types'
 import { BLANK_BROWSER_TAB_STATE } from '../../shared/workspace-layout/workspace-layout-beside'
+import { runInRemoteCliBrowserScope } from './desktop-browser-bridge/remote-cli-browser-scope'
 
 const BROWSER_ONLY_WORKTREE_ID = 'repo-1::/tmp/browser-only'
 
@@ -20,6 +21,7 @@ function restartedServe(session: WorkspaceSessionState = savedServeTabs()) {
   Object.assign(runtimeStore, { getWorkspaceSessionHostIds: () => ['local'] })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The shared fixture supplies RuntimeStore methods; its legacy Mock return type loses callable signatures.
   const runtime = new QuirkyRuntimeService(runtimeStore as RuntimeStore)
+  let profileId = 'default'
   const livePages: string[] = []
   const createTab = vi.fn(async ({ browserPageId }: { browserPageId?: string }) => {
     livePages.push(browserPageId!)
@@ -28,17 +30,20 @@ function restartedServe(session: WorkspaceSessionState = savedServeTabs()) {
   const registered = () => new Map(livePages.map((pageId, index) => [pageId, index + 1]))
   runtime.setOffscreenBrowserBackend({ createTab, closeTab: vi.fn(async () => {}) })
   runtime.setAgentBrowserBridge(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime reads only tabList from the bridge on these paths.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime reads only these bridge methods on these paths.
     {
       tabList: vi.fn(() => ({
         tabs: livePages.map((browserPageId, index) => ({
           browserPageId,
+          profileId,
           index,
           url: 'https://example.com/',
           title: 'Example',
           active: false
         }))
       })),
+      getRemoteTabFaviconUrl: () => null,
+      getPageNavigationState: () => null,
       getRegisteredTabs: vi.fn(() => registered()),
       snapshot: vi.fn(async () => ({ snapshot: '' })),
       getActivePageId: vi.fn(() => livePages[0] ?? null),
@@ -49,7 +54,14 @@ function restartedServe(session: WorkspaceSessionState = savedServeTabs()) {
       }))
     } as never
   )
-  return { runtime, createTab, getSession }
+  return {
+    runtime,
+    createTab,
+    getSession,
+    setProfileId: (id: string) => {
+      profileId = id
+    }
+  }
 }
 
 function savedServeTabs(): WorkspaceSessionState {
@@ -139,6 +151,26 @@ describe('a saved browser tab on a host with no window', () => {
       title: 'Example'
     })
     expect(createTab).not.toHaveBeenCalled()
+    const browserTab = listed.tabs.find((tab) => tab.type === 'browser')
+    expect(browserTab?.type === 'browser' && browserTab.browserProfileId).toBeUndefined()
+  })
+
+  it('publishes the registered page profile and refreshes when only that identity changes', async () => {
+    const { runtime, setProfileId } = restartedServe()
+    await runtime.activateMobileSessionTab(`id:${TEST_WORKTREE_ID}`, 'page-1')
+    const initial = await runtime.listMobileSessionTabs(`id:${TEST_WORKTREE_ID}`)
+    expect(initial.tabs.find((tab) => tab.id === 'page-1')).toMatchObject({
+      browserProfileId: 'default'
+    })
+
+    setProfileId('registered-login')
+    const changed = await runtime.listMobileSessionTabs(`id:${TEST_WORKTREE_ID}`)
+    expect(changed.tabs.find((tab) => tab.id === 'page-1')).toMatchObject({
+      browserProfileId: 'registered-login'
+    })
+    expect(changed.snapshotVersion).toBeGreaterThan(initial.snapshotVersion)
+    const dormant = changed.tabs.find((tab) => tab.id === 'page-2')
+    expect(dormant?.type === 'browser' && dormant.browserProfileId).toBeUndefined()
   })
 
   it('starts its page once, at its saved address, when a client opens it', async () => {
@@ -299,6 +331,18 @@ describe('a saved browser tab on a host with no window', () => {
     expect(createTab).not.toHaveBeenCalled()
   })
 
+  it('tells a window wake whether a saved tab could mount', () => {
+    const saved = restartedServe().runtime['serveBrowserTabs']
+    const none = restartedServe(makeWorkspaceSessionWithHeadlessTerminal()).runtime[
+      'serveBrowserTabs'
+    ]
+
+    expect(saved.hasStartable(TEST_WORKTREE_ID)).toBe(true)
+    expect(saved.hasStartable(undefined)).toBe(true)
+    expect(none.hasStartable(TEST_WORKTREE_ID)).toBe(false)
+    expect(none.hasStartable(undefined)).toBe(false)
+  })
+
   it('reports no tab when no worktree is named and no page runs, as a window does', async () => {
     const { runtime, createTab } = restartedServe()
 
@@ -333,6 +377,77 @@ describe('a saved browser tab on a host with no window', () => {
 
     expect(switched.browserPageId).toBe('page-2')
     expect(createTab).toHaveBeenCalledWith(expect.objectContaining({ browserPageId: 'page-2' }))
+  })
+
+  it('forgets an unstarted saved tab closed by its tab list index, with no worktree named', async () => {
+    const { runtime, createTab, getSession } = restartedServe()
+    await runtime.listMobileSessionTabs(`id:${TEST_WORKTREE_ID}`)
+    const listed = await runtime.browserTabList({})
+    const index = listed.tabs.findIndex((tab) => tab.browserPageId === 'page-1')
+    expect(listed.tabs[index]?.loaded).toBe(false)
+
+    await expect(runtime.browserTabClose({ index })).resolves.toEqual({ closed: true })
+
+    const saved = getSession().browserTabsByWorktree?.[TEST_WORKTREE_ID] ?? []
+    expect(saved.map((tab) => tab.id)).toEqual(['page-2'])
+    expect(createTab).not.toHaveBeenCalled()
+  })
+
+  it('reports the same index for a tab show as tab list does, past unstarted saved tabs', async () => {
+    const { runtime } = restartedServe()
+    await runtime.listMobileSessionTabs(`id:${TEST_WORKTREE_ID}`)
+
+    const shown = await runtime.browserTabShow({
+      worktree: `id:${TEST_WORKTREE_ID}`,
+      page: 'page-2'
+    })
+    const listed = await runtime.browserTabList({ worktree: `id:${TEST_WORKTREE_ID}` })
+
+    expect(listed.tabs.map((tab) => tab.browserPageId)).toEqual(['page-1', 'page-2'])
+    expect(shown.tab.index).toBe(1)
+  })
+
+  it("lists an SSH host's restored tab in its bridged workspace, which has no repo row here", async () => {
+    const { runtime } = restartedServe(makeWorkspaceSessionWithHeadlessTerminal())
+    const sshWorkspace = 'ssh-repo::/srv/app'
+    runtime.mobileSessionTabsByWorktree.set(sshWorkspace, {
+      worktree: sshWorkspace,
+      publicationEpoch: 'epoch',
+      snapshotVersion: 1,
+      activeGroupId: null,
+      activeTabId: null,
+      activeTabType: null,
+      tabs: [
+        {
+          type: 'browser',
+          id: 'tab-ssh',
+          title: 'App',
+          browserWorkspaceId: 'tab-ssh',
+          browserPageId: 'page-ssh',
+          url: 'https://app.test/',
+          loading: false,
+          canGoBack: false,
+          canGoForward: false,
+          isActive: true
+        }
+      ]
+    })
+
+    const unscoped = await runtime.browserTabList({})
+    const bridged = await runInRemoteCliBrowserScope(sshWorkspace, () =>
+      runtime.browserTabList({ worktree: `id:${sshWorkspace}` })
+    )
+
+    expect(unscoped.tabs).toContainEqual(
+      expect.objectContaining({
+        browserPageId: 'page-ssh',
+        worktreeId: sshWorkspace,
+        loaded: false
+      })
+    )
+    expect(bridged.tabs.map((tab) => [tab.browserPageId, tab.loaded])).toEqual([
+      ['page-ssh', false]
+    ])
   })
 
   it('is found by page alone in a workspace that holds only browser tabs', async () => {

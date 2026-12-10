@@ -1,11 +1,16 @@
 import { Platform, StyleSheet, Text, TextInput, View } from 'react-native'
 import { colors, radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { browserAddressFieldStyles } from './browser-address-field-styles'
 import { compactMobileBrowserFileAddress } from './browser-url'
+import { MobileBrowserLoadProgress } from './MobileBrowserLoadProgress'
 
 type Props = {
   disabled: boolean
   focused: boolean
+  loading: boolean
+  loadFailed: boolean
   onBlur: () => void
   onChangeText: (value: string) => void
   onFocus: () => void
@@ -16,13 +21,23 @@ type Props = {
 export function MobileBrowserAddressField({
   disabled,
   focused,
+  loading,
+  loadFailed,
   onBlur,
   onChangeText,
   onFocus,
   onSubmit,
   value
 }: Props): React.JSX.Element {
-  const fileLabel = focused ? null : compactMobileBrowserFileAddress(value)
+  useMobileColorScheme()
+  let siteLabel = focused ? null : compactMobileBrowserFileAddress(value)
+  if (!focused && !siteLabel && /^https?:\/\//i.test(value)) {
+    try {
+      siteLabel = new URL(value).host
+    } catch {
+      // Keep the input's address text if the URL has not settled.
+    }
+  }
   const selection = focused ? undefined : { start: 0, end: 0 }
 
   return (
@@ -45,26 +60,28 @@ export function MobileBrowserAddressField({
         inputMode={Platform.OS === 'web' ? 'url' : undefined}
         numberOfLines={1}
         returnKeyType="go"
+        accessibilityLabel="Browser address"
         placeholder="URL"
         placeholderTextColor={colors.textMuted}
         editable={!disabled}
       />
-      {fileLabel ? (
+      {siteLabel ? (
         <View pointerEvents="none" style={styles.fileLabelHost}>
           <Text
             style={browserAddressFieldStyles.fileLabel}
             numberOfLines={1}
             ellipsizeMode="middle"
           >
-            {fileLabel}
+            {siteLabel}
           </Text>
         </View>
       ) : null}
+      <MobileBrowserLoadProgress loading={loading} failed={loadFailed} />
     </View>
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   field: {
     flex: 1,
     minWidth: 0,
@@ -77,4 +94,4 @@ const styles = StyleSheet.create({
     borderRadius: radii.input,
     backgroundColor: colors.bgRaised
   }
-})
+}))

@@ -8,7 +8,8 @@ import {
   RefreshCw,
   RotateCw,
   School,
-  Settings
+  Settings,
+  UserRound
 } from 'lucide-react'
 import { toast } from 'sonner'
 import logo from '../../../../../resources/logo.svg'
@@ -61,7 +62,12 @@ function ExternalMenuItem({
   )
 }
 
-export function SidebarSettingsHelpMenu(): React.JSX.Element {
+export function SidebarSettingsHelpMenu({
+  rail = false
+}: { rail?: boolean } = {}): React.JSX.Element {
+  const profile = useAppStore((s) =>
+    s.quirkyProfiles?.find((item) => item.id === s.activeQuirkyProfileId)
+  )
   const openModal = useAppStore((s) => s.openModal)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
@@ -141,60 +147,83 @@ export function SidebarSettingsHelpMenu(): React.JSX.Element {
     openModal('setup-guide', {})
   }
 
+  const settingsLabel = translate(
+    'auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998',
+    'Settings'
+  )
+  const helpLabel = translate('auto.components.sidebar.SidebarSettingsHelpMenu.2991a0106c', 'Help')
+  const menuLabel = rail ? translate('appRail.account', 'Account') : helpLabel
+
   return (
     <div className="flex items-center gap-1">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            type="button"
-            aria-label={translate(
-              'auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998',
-              'Settings'
-            )}
-            className="text-muted-foreground"
-            onClick={openSettingsPage}
-          >
-            <Settings className="size-3.5" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4} className="flex items-center gap-1.5">
-          {translate('auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998', 'Settings')}
-          {settingsShortcut.keys.length > 0 ? (
-            <ShortcutKeyCombo
-              keys={settingsShortcut.keys}
-              doubleTap={settingsShortcut.doubleTap}
-              className="gap-0.5"
-              keyCapClassName="min-w-0 border-background/20 bg-background/10 px-1 py-0 text-[10px] text-background shadow-none"
-              separatorClassName="text-[10px] text-background/70"
-            />
-          ) : null}
-        </TooltipContent>
-      </Tooltip>
+      {!rail ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              type="button"
+              aria-label={translate(
+                'auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998',
+                'Settings'
+              )}
+              className="text-muted-foreground"
+              onClick={openSettingsPage}
+            >
+              <Settings className="size-3.5" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4} className="flex items-center gap-1.5">
+            {translate('auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998', 'Settings')}
+            {settingsShortcut.keys.length > 0 ? (
+              <ShortcutKeyCombo
+                keys={settingsShortcut.keys}
+                doubleTap={settingsShortcut.doubleTap}
+                className="gap-0.5"
+                keyCapClassName="min-w-0 border-background/20 bg-background/10 px-1 py-0 text-[10px] text-background shadow-none"
+                separatorClassName="text-[10px] text-background/70"
+              />
+            ) : null}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       <DropdownMenu modal={false} open={menuOpen} onOpenChange={handleMenuOpenChange}>
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon-xs"
+                size={rail ? 'icon-sm' : 'icon-xs'}
                 type="button"
-                aria-label={translate(
-                  'auto.components.sidebar.SidebarSettingsHelpMenu.2991a0106c',
-                  'Help'
-                )}
+                aria-label={menuLabel}
                 className="text-muted-foreground"
               >
-                <CircleHelp className="size-3.5" />
+                {rail ? <UserRound /> : <CircleHelp className="size-3.5" />}
               </Button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {translate('auto.components.sidebar.SidebarSettingsHelpMenu.2991a0106c', 'Help')}
+          <TooltipContent side={rail ? 'right' : 'top'} sideOffset={4}>
+            {menuLabel}
           </TooltipContent>
         </Tooltip>
-        <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-52">
+        <DropdownMenuContent
+          side={rail ? 'right' : 'top'}
+          align={rail ? 'end' : 'start'}
+          sideOffset={8}
+          className="w-52"
+        >
+          {rail ? (
+            <>
+              {profile ? (
+                <div className="truncate px-2 py-1.5 text-xs font-semibold">{profile.name}</div>
+              ) : null}
+              <DropdownMenuItem onSelect={openSettingsPage}>
+                <Settings className="size-3.5" />
+                {settingsLabel}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
           <DropdownMenuItem onSelect={openShortcutsSettings}>
             <Keyboard className="size-3.5" />
             {translate(

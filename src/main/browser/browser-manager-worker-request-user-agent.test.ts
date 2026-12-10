@@ -32,10 +32,15 @@ vi.mock('./popup-origin-bar-window', () => ({
   openPopupWithOriginBar: browserMocks.openPopupWithOriginBarMock
 }))
 
-vi.mock('./browser-process-user-agent', () => ({
+vi.mock('./browser-process-user-agent', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   getBrowserProcessUserAgentIdentity: () => ({
     mode: browserMocks.processUserAgentMode,
-    userAgent: browserMocks.processUserAgent
+    userAgent: browserMocks.processUserAgent,
+    electronUserAgent:
+      browserMocks.processUserAgentMode === 'native'
+        ? browserMocks.processUserAgent
+        : 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) quirky/1.0.0 Chrome/134.0.0.0 Electron/30.0.0 Safari/537.36'
   })
 }))
 

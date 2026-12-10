@@ -45,6 +45,42 @@ export const RemoveAccountParams = z.object({
   accountId: z.string().min(1, 'Missing accountId')
 })
 
+const AccountPresentationTarget = RemoveAccountParams.extend({
+  provider: z.enum(['claude', 'codex'])
+})
+export const UpdateAccountPresentationParams = z.discriminatedUnion('type', [
+  AccountPresentationTarget.extend({
+    type: z.literal('rename'),
+    displayName: z
+      .string()
+      .trim()
+      .max(100)
+      .regex(/^[^\p{Cc}]*$/u)
+  }).strict(),
+  AccountPresentationTarget.extend({
+    type: z.literal('move'),
+    direction: z.enum(['up', 'down'])
+  }).strict()
+])
+
+const SignInId = z.uuid()
+export const HostAccountSignInParams = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('start'), id: SignInId, provider: z.enum(['claude', 'codex']) }),
+  z.strictObject({ type: z.literal('status'), id: SignInId }),
+  z.strictObject({ type: z.literal('cancel'), id: SignInId }),
+  z.strictObject({
+    type: z.literal('submit'),
+    id: SignInId,
+    code: z
+      .string()
+      .trim()
+      .min(1)
+      .max(2048)
+      .regex(/^[^\s\p{Cc}]+$/u)
+  })
+])
+export type HostAccountSignInAction = z.input<typeof HostAccountSignInParams>
+
 export const CodexResetExpectedScope = z
   .object({
     target: CodexResetTarget,
@@ -84,7 +120,8 @@ export const AddCodexFromHomeParams = z.object({
 // of the forced all-provider usage refresh below — that lane bypasses the poll
 // throttle and Retry-After gate and costs one serial round-trip per account.
 export const ListAccountsParams = z.object({
-  refreshUsage: z.boolean().default(true)
+  refreshUsage: z.boolean().default(true),
+  refreshStaleUsage: z.boolean().optional()
 })
 
 export const AccountsUnsubscribeParams = z.object({

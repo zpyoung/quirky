@@ -61,6 +61,7 @@ export function browserMountAdapters(
         commands = useCommands({
           client,
           frameMetadataRef: { current: FRAME_METADATA },
+          isInputBlocked: () => dialog !== null,
           keyboardValue,
           layoutRef: { current: LAYOUT },
           onToast: (message: string) => effect('toast', { message }),

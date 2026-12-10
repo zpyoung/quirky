@@ -11,6 +11,7 @@ import { BRIDGE_BACK_FRAME } from './bridge/bridge-page-back'
  */
 export type BridgeSessionBack = {
   readonly claimed: boolean
+  readonly appInactiveFrames?: true
 }
 
 /**

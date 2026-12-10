@@ -99,6 +99,7 @@ import {
   UndoRewindFilesParams,
   UnsubscribeParams
 } from './structured-agent-session-schemas'
+import { UndoRewindParams } from '../../../../shared/rpc-contract/structured-agent-session-params'
 import { sendStructuredAgentSessionForClient } from './structured-agent-session-send-compatibility'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import { structuredSessionNeverStarted } from '../../agent-session-record-founding'
@@ -118,7 +119,20 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     handler: async (params, ctx) => {
       requireStructuredCapability(ctx)
       await ensureHostInstalled(ctx)
-      return requireSessionHost(ctx, params.envelope.sessionId).rewind(callerFor(ctx), params)
+      return requireSessionHost(ctx, params.envelope.sessionId).rewind(
+        callerFor(ctx, 'harness-transition'),
+        params
+      )
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.undoRewind',
+    permission: 'workspace',
+    params: UndoRewindParams,
+    handler: async (params, ctx) => {
+      requireStructuredCapability(ctx)
+      await ensureHostInstalled(ctx)
+      return requireSessionHost(ctx, params.sessionId).undoRewind(params)
     }
   }),
   defineMethod({

@@ -30,13 +30,17 @@ import { VM_COMMAND_SPECS } from './vm'
 import { SKILL_COMMAND_SPECS } from './skills'
 import { ISSUE_COMMAND_SPECS } from './issue'
 import { LEDGER_COMMAND_SPECS } from './ledger'
+import { PORTS_COMMAND_SPECS } from './ports'
+import { AGENT_SESSION_COMMAND_SPECS } from './agent-sessions'
 import { SEARCH_COMMAND_SPECS } from './search'
 import { PROFILE_STATE_COMMAND_SPECS } from './profile-state'
 import { REFERENCE_COMMAND_SPECS } from './reference'
 import { TAG_COMMAND_SPECS } from './tag'
+import { MCP_COMMAND_SPECS } from './mcp'
 import { WORKSPACE_CLEANUP_COMMAND_SPECS } from './workspace-cleanup'
 import { REVIEW_COMMAND_SPECS } from './review'
 import { AVATAR_COMMAND_SPECS } from './avatar'
+import { PAIR_COMMAND_SPECS } from './pair'
 import { ADMIN_COMMAND_SPECS } from './admin'
 import { CHAT_COMMAND_SPECS } from './chat'
 import { EVENTS_COMMAND_SPECS } from './events'
@@ -50,9 +54,11 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...CORE_COMMAND_SPECS,
   ...REFERENCE_COMMAND_SPECS,
   ...TAG_COMMAND_SPECS,
+  ...MCP_COMMAND_SPECS,
   ...WORKSPACE_CLEANUP_COMMAND_SPECS,
   ...REVIEW_COMMAND_SPECS,
   ...AVATAR_COMMAND_SPECS,
+  ...PAIR_COMMAND_SPECS,
   ...ASK_COMMAND_SPECS,
   ...CONSULT_COMMAND_SPECS,
   ...HEIMDALL_COMMAND_SPECS,
@@ -69,6 +75,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...COMPUTER_COMMAND_SPECS,
   ...AGENT_HOOK_COMMAND_SPECS,
   ...AGENT_LAUNCH_COMMAND_SPECS,
+  ...AGENT_SESSION_COMMAND_SPECS,
   ...AGENT_SEND_WAIT_COMMAND_SPECS,
   ...DIAGNOSTICS_COMMAND_SPECS,
   ...SPEECH_COMMAND_SPECS,
@@ -84,6 +91,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...LEDGER_COMMAND_SPECS,
   ...ISSUE_COMMAND_SPECS,
   ...SEARCH_COMMAND_SPECS,
+  ...PORTS_COMMAND_SPECS,
   ...PROFILE_STATE_COMMAND_SPECS,
   ...VIEW_COMMAND_SPECS,
   ...BRAINSTORM_COMMAND_SPECS,

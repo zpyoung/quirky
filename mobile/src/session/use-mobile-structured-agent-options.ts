@@ -54,7 +54,7 @@ export function useMobileStructuredAgentOptions(args: {
   /** Moves when the host's status says a session option changed; each move re-reads them. */
   optionStamp?: string
   /** What the host advertised; null until its status probe answers. */
-  hostSupport: Pick<StructuredAgentSessionHostSupport, 'permissionModes'> | null
+  hostSupport: Pick<StructuredAgentSessionHostSupport, 'permissionModes' | 'interactionMode'> | null
 }) {
   const { agent, client, enabled, fence, mutate, optionStamp, sessionId, hostSupport } = args
   // Every agent's seed, as on the desktop: a built-in list or the provider-default pill.
@@ -107,7 +107,14 @@ export function useMobileStructuredAgentOptions(args: {
         ? { ...seeded, catalog: previous.catalog, catalogSource: previous.catalogSource }
         : seeded
     // The chat's own, which a restart for a new mode keeps: the pill never blanks between them.
-    const next = sameSession ? { ...kept, permissionMode: previous.permissionMode } : kept
+    const next = sameSession
+      ? {
+          ...kept,
+          permissionMode: previous.permissionMode,
+          interactionMode: previous.interactionMode,
+          offersInteractionMode: previous.offersInteractionMode
+        }
+      : kept
     optionMutationGeneration.current += 1
     pendingOptionRef.current = null
     optionStateRef.current = next
@@ -192,10 +199,28 @@ export function useMobileStructuredAgentOptions(args: {
     imageSupport?.sessionId === sessionId &&
     !imageSupport.statesPermissionMode &&
     optionState.permissionMode === null
+  const fullAccessRequiresDesktop = agentChatPermissionModes(agent ?? '')?.localExplicitFullAccess
+  const interactionModeHost = hostSupport ? hostSupport.interactionMode === true : undefined
   const optionSnapshot = useMemo(() => {
-    const shown = structuredAgentSessionShownSnapshot(optionState)
-    return legacyHostPermissions ? [...shown, legacyHostPermissionDescriptor()] : shown
-  }, [legacyHostPermissions, optionState])
+    const shown = structuredAgentSessionShownSnapshot({ ...optionState, interactionModeHost })
+    if (legacyHostPermissions) {
+      return [...shown, legacyHostPermissionDescriptor()]
+    }
+    return fullAccessRequiresDesktop
+      ? shown.map((descriptor) =>
+          descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
+          descriptor.kind.type === 'select'
+            ? {
+                ...descriptor,
+                kind: {
+                  ...descriptor.kind,
+                  choices: descriptor.kind.choices.filter(({ value }) => value !== 'full-access')
+                }
+              }
+            : descriptor
+        )
+      : shown
+  }, [fullAccessRequiresDesktop, interactionModeHost, legacyHostPermissions, optionState])
 
   const setStructuredOption = useCallback(
     async (id: string, value: SessionOptionValue): Promise<boolean> => {
@@ -207,8 +232,11 @@ export function useMobileStructuredAgentOptions(args: {
         !sessionId ||
         !optionCatalog ||
         encoded === null ||
+        (fullAccessRequiresDesktop &&
+          id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
+          encoded === 'full-access') ||
         !canSetStructuredAgentSessionOption(
-          structuredAgentSessionOptionView(currentState, undefined, {}),
+          structuredAgentSessionOptionView({ ...currentState, interactionModeHost }, undefined, {}),
           id,
           value
         )
@@ -301,7 +329,17 @@ export function useMobileStructuredAgentOptions(args: {
         }
       }
     },
-    [agent, client, createdHere, mutate, optionCatalog, sessionId, updateOptionState]
+    [
+      agent,
+      client,
+      createdHere,
+      fullAccessRequiresDesktop,
+      interactionModeHost,
+      mutate,
+      optionCatalog,
+      sessionId,
+      updateOptionState
+    ]
   )
 
   // Read, not rendered: what the chat holds when the send goes out.

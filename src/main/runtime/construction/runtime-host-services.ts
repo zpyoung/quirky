@@ -3,7 +3,10 @@ import type { RuntimeConstructionBindings as HostBindings } from './runtime-cons
 
 import type { RuntimeRepositoryCommandSurface } from '../runtime-repository-command-surface'
 
-import type { LegacyWorkerRecoveryCandidate } from '../runtime-legacy-worker-terminal-recovery-types'
+import type {
+  LegacyWorkerRecoveryCandidate,
+  TerminalWorkspaceLaunchScope
+} from '../runtime-legacy-worker-terminal-recovery-types'
 
 import type { LegacyWorkerTerminalRecoveryPlan } from '../orchestration/orchestration-legacy-worker-terminal-recovery'
 
@@ -77,6 +80,10 @@ export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRunt
   protected abstract revealLegacyWorkerTerminal(
     candidate: LegacyWorkerRecoveryCandidate
   ): Promise<boolean | null>
+  protected abstract resumeLostOrchestrationWorker(
+    candidate: LegacyWorkerRecoveryCandidate,
+    scope: TerminalWorkspaceLaunchScope
+  ): Promise<boolean>
   abstract onPtyExit(...args: Calls.OnPtyExitArgs): Calls.OnPtyExitResult
   protected abstract rollbackLegacyWorkerTerminalSurface(
     candidate: LegacyWorkerTerminalRecoveryPlan['candidates'][number]
@@ -260,8 +267,11 @@ export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRunt
     onPtyExit: (candidate) => this.onPtyExit(candidate.ptyId, 0, candidate.incarnationId),
     persist: (resolutions) => this.legacyWorkerRecoveryPersistence.persist(resolutions),
     rollback: (candidate) => this.rollbackLegacyWorkerTerminalSurface(candidate),
+    resumeMissing: (candidate, scope) => this.resumeLostOrchestrationWorker(candidate, scope),
     reconcileMissing: (candidate) =>
-      this.legacyWorkerRecoveryPersistence.reconcileMissing(candidate),
+      this.legacyWorkerRecoveryPersistence.reconcileMissing(candidate, (to, type) =>
+        this.notifyMessageArrived(to, type)
+      ),
     notifyResolution: (candidate, resolution) =>
       this.notifier?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, resolution),
     canRecoverPersistentLocalPtys: () => this.canRecoverPersistentLocalPtysFn(),
@@ -352,13 +362,11 @@ export abstract class QuirkyRuntimeWithPreservedBranchCleanup extends QuirkyRunt
   )
 
   protected readonly repositorySettings = new RuntimeRepositorySettingsController({
-    getStore: () => this.store,
+    ...this.repositoryCatalogDeps,
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     forgetTerminalTopology: (repoId) => this.terminalTopologyRevisionByRepoId.delete(repoId),
     stopProjectTerminals: (repo, options) => this.stopTerminalsForProject(repo, options),
-    invalidateResolvedWorktrees: () => this.invalidateResolvedWorktreeCache(),
-    invalidateWorktreeScan: (repoId) => this.invalidateWorktreeScanCacheForRepo(repoId),
-    notifyReposChanged: () => this.notifyReposChanged(),
+    notifyWorktreesChanged: (repoId, options) => this.notifyWorktreesChanged(repoId, options),
     withCatalogRemoval: (removal, expectedLedgers, mutate) =>
       this.withLedgerCatalogRemoval(removal, expectedLedgers, mutate)
   })

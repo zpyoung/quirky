@@ -11,6 +11,7 @@
 import { attachFingerprintFields } from '../../../src/main/native-chat/agent-session-wire/structured-agent-session-attach'
 import type { AgentSessionAttachParams } from '../../../src/main/native-chat/agent-session-wire/structured-agent-session-attach'
 import { computeAgentSessionPayloadFingerprint } from '../../../src/shared/agent-session-mutation-envelope'
+import type { AgentSessionCompletedFork } from '../../../src/shared/rpc-contract/structured-agent-session-params'
 import {
   structuredAgentSessionMessageSendMutation,
   structuredAgentSessionSendBody
@@ -22,6 +23,7 @@ import {
   THREAD,
   NOW,
   ATTENTION_READ,
+  FORK_METHOD,
   REWIND_METHOD,
   ITEM_DETAIL_METHOD
 } from './structured-agent-session-surface-calls'
@@ -32,6 +34,7 @@ export {
   THREAD,
   NOW,
   ATTENTION_READ,
+  FORK_METHOD,
   REWIND_METHOD,
   CONVERSATION_OUTLINE_METHOD,
   ITEM_DETAIL_METHOD,
@@ -69,6 +72,14 @@ export function envelope(args: {
       fields: args.fields
     })
   }
+}
+
+export function completedForkParams(completed: AgentSessionCompletedFork): Record<string, unknown> {
+  const fields = {
+    completed,
+    ...(completed.sideQuestion === undefined ? {} : { title: 'Side chat' })
+  }
+  return { envelope: envelope({ method: FORK_METHOD, fields, fence: 1 }), ...fields }
 }
 
 export function attachParams(fence: number | null): Record<string, unknown> {
@@ -127,7 +138,7 @@ const VIEW_SPEC = { title: 't', root: { type: 'markdown', props: { text: 'x' } }
 
 /** Fields of each mutation added after the gate was last extended; the envelope fingerprints them. */
 const ADDED_MUTATION_FIELDS: Record<string, Record<string, unknown>> = {
-  'agentSession.fork': {},
+  [FORK_METHOD]: {},
   'agentSession.queuedMessageMove': { messageId: 'queued-1', toIndex: 0 },
   'agentSession.switchHarness': { agent: 'claude', interrupt: 'none', carryPrompts: true },
   'agentSession.view.open': { spec: VIEW_SPEC },
@@ -232,6 +243,8 @@ export function paramsFor(method: string): unknown {
       const fields = { itemId: 'item-1', expectedEpoch: 'current-epoch' }
       return { envelope: envelope({ method, fields, fence }), ...fields }
     }
+    case 'agentSession.undoRewind':
+      return { sessionId: SESSION, action: 'status' }
     case 'agentSession.rewindCheckpoint':
       return { sessionId: SESSION, itemId: 'item-1' }
     case 'agentSession.undoRewindFiles':
@@ -248,6 +261,15 @@ export function paramsFor(method: string): unknown {
     }
     case 'agentSession.queuedMessagesResume':
       return { envelope: envelope({ method, fields: {}, fence }) }
+    case 'agentSession.queuedMessagesSendAll': {
+      const fields = {
+        entries: [
+          { messageId: 'queued-1', fingerprint: 'a'.repeat(64) },
+          { messageId: 'queued-2', fingerprint: 'b'.repeat(64) }
+        ]
+      }
+      return { envelope: envelope({ method, fields, fence }), ...fields }
+    }
     case 'agentSession.queuedMessageUpdate': {
       const fields = { messageId: 'queued-1', expectedBodyFingerprint: 'a'.repeat(64), text: 'hi' }
       return { envelope: envelope({ method, fields, fence }), ...fields }

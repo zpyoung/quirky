@@ -1,9 +1,13 @@
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-chat-permission-mode'
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  agentChatPermissionModes
+} from '../../../../shared/agent-chat-permission-mode'
 import type { z } from 'zod'
 import { agentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
 import { agentSessionFingerprintConflict } from '../../../../shared/agent-session-mutation-envelope'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-create-capabilities'
 import type { RpcContext } from '../core'
+import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireStructuredHost as requireHost,
@@ -73,6 +77,9 @@ export async function handleStructuredAgentSessionCreate(
   // a client can tell "nothing was created" from "the outcome is unknown".
   const prepared = await resolveUncommittedStructuredCreate(async () => {
     if ('worktree' in params) {
+      if (agentChatPermissionModes(params.agent)?.localExplicitFullAccess) {
+        assertRpcLaunchPermissionMode(ctx, params.options?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID])
+      }
       const conflict = agentSessionFingerprintConflict(
         params.envelope,
         structuredAgentSessionCreateIntentFingerprint(params)

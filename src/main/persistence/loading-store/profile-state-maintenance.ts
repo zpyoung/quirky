@@ -5,6 +5,7 @@ import type { StoreRuntimeState } from './store-runtime-state'
 import { drainProfileStateOperations } from './profile-state-flush-lifetime'
 import { flushCurrentStateAsync } from './write-flush-barriers'
 import { scheduleSave } from './write-scheduling'
+import { cancelGithubCacheSave, scheduleGithubCacheSave } from './github-cache-persistence'
 
 export type ProfileStateMaintenanceOptions = {
   signal?: AbortSignal
@@ -17,6 +18,7 @@ export function freezeProfileStateWrites(runtime: StoreRuntimeState): void {
     throw new Error('Live profile persistence requires an awaited close')
   }
   runtime.writesFrozen = true
+  cancelGithubCacheSave(runtime)
   if (runtime.writeTimer) {
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
@@ -26,6 +28,7 @@ export function freezeProfileStateWrites(runtime: StoreRuntimeState): void {
 
 export async function freezeProfileStateWritesAsync(runtime: StoreRuntimeState): Promise<void> {
   runtime.quitFlushStarted = true
+  cancelGithubCacheSave(runtime)
   if (runtime.writeTimer) {
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
@@ -52,6 +55,7 @@ export function beginProfileStateMaintenance(
     return Promise.reject(new Error('Profile persistence is already stopped for maintenance'))
   }
   runtime.profileMaintenancePending = true
+  cancelGithubCacheSave(runtime)
   if (runtime.writeTimer) {
     clearTimeout(runtime.writeTimer)
     runtime.writeTimer = null
@@ -63,6 +67,7 @@ export function beginProfileStateMaintenance(
     runtime.pendingProfileMaintenance = null
     resumePreference()
     scheduleSave(domains.scheduling)
+    scheduleGithubCacheSave(runtime)
   }
   const paused = pauseProfileState(runtime, domains, options).then((authority) => {
     let consumed = false
@@ -111,7 +116,7 @@ async function canResumeFailedMaintenance(
     }
     const authority = runtime.profileStateAuthority
     if (authority?.asynchronous) {
-      authority.assertWritable()
+      await authority.assertWritable()
     }
     await (authority?.pauseForMaintenance
       ? (await authority.pauseForMaintenance()).resume()

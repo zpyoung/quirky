@@ -24,6 +24,10 @@ export function TerminalFontSizeSetting({
   updateSettings: (updates: Partial<GlobalSettings>) => void
   forceVisible?: boolean
 }): React.JSX.Element {
+  const label = translate(
+    'auto.components.settings.TerminalFontSizeSetting.a4a352b1e9',
+    'Font Size'
+  )
   const fontSize = settings.terminalFontSize
   // Why a draft: typing 16 passes through 1, which is out of range and would snap the field back.
   // null means untouched, so the field follows outside changes and keeps imported sizes like 13.5.
@@ -41,7 +45,7 @@ export function TerminalFontSizeSetting({
   }
   return (
     <SearchableSetting
-      title={translate('auto.components.settings.TerminalFontSizeSetting.a4a352b1e9', 'Font Size')}
+      title={label}
       description={translate(
         'auto.components.settings.TerminalFontSizeSetting.0f4c92e595',
         'Default terminal font size for new panes and live updates.'
@@ -52,10 +56,7 @@ export function TerminalFontSizeSetting({
       {/* Why: helper text dropped per the copy audit — "Font Size" + px control
           is self-evident; the search index keeps the longer description. */}
       <SettingsRow
-        label={translate(
-          'auto.components.settings.TerminalFontSizeSetting.a4a352b1e9',
-          'Font Size'
-        )}
+        label={label}
         control={
           <div className="flex items-center gap-2">
             <Button
@@ -65,6 +66,7 @@ export function TerminalFontSizeSetting({
                 updateSettings({ terminalFontSize: clampFontSize(fontSize - 1) })
               }}
               disabled={fontSize <= MIN_TERMINAL_FONT_SIZE}
+              aria-label={translate('settings.terminal.fontSize.decrease', 'Decrease font size')}
             >
               <Minus className="size-3" />
             </Button>
@@ -73,6 +75,7 @@ export function TerminalFontSizeSetting({
               type="number"
               min={MIN_TERMINAL_FONT_SIZE}
               max={MAX_TERMINAL_FONT_SIZE}
+              aria-label={label}
               value={draft ?? fontSize}
               onChange={(e) => {
                 setDraft(e.target.value)
@@ -96,6 +99,7 @@ export function TerminalFontSizeSetting({
                 updateSettings({ terminalFontSize: clampFontSize(fontSize + 1) })
               }}
               disabled={fontSize >= MAX_TERMINAL_FONT_SIZE}
+              aria-label={translate('settings.terminal.fontSize.increase', 'Increase font size')}
             >
               <Plus className="size-3" />
             </Button>

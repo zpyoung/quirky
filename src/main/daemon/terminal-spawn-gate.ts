@@ -188,10 +188,11 @@ export class TerminalSpawnGate {
       limits: this.limits,
       now
     })
+    const maximum = this.host.maxTerminals
     if (this.mode === 'observe' || decision.kind === 'admit') {
       // Why reserve before recording: a refused fork must not be logged as admitted.
-      if (!this.host.tryReserve(this.state)) {
-        this.refuseAtHostCap(facts, charge)
+      if (!this.host.tryReserve(this.state, maximum)) {
+        this.refuseAtHostCap(facts, charge, maximum)
       }
       this.record(decision, charge, facts, !alreadyWaited)
       return { kind: 'lease', lease: this.lease(facts, charge, now) }
@@ -199,9 +200,9 @@ export class TerminalSpawnGate {
     // Why: a request that would only wait to be refused at the cap is told at once.
     if (
       decision.kind === 'wait' &&
-      this.host.terminals(this.state) + 1 + others.terminals > this.host.maxTerminals
+      this.host.terminals(this.state) + 1 + others.terminals > maximum
     ) {
-      this.refuseAtHostCap(facts, charge)
+      this.refuseAtHostCap(facts, charge, maximum)
     }
     this.record(decision, charge, facts, !alreadyWaited)
     if (decision.kind === 'defer') {
@@ -220,8 +221,8 @@ export class TerminalSpawnGate {
     }
   }
 
-  /** A pressure change can let a waiter through, or make it give up. */
-  onPressureChanged(): void {
+  /** A policy or pressure change can let a waiter through, or make it give up. */
+  recheckWaiters(): void {
     this.waiters.wakeAll()
   }
 
@@ -268,14 +269,14 @@ export class TerminalSpawnGate {
     this.host.stop()
   }
 
-  private refuseAtHostCap(facts: SpawnRequestFacts, charge: SpawnCharge): never {
+  private refuseAtHostCap(facts: SpawnRequestFacts, charge: SpawnCharge, maximum: number): never {
     this.hostCapRefused += 1
     try {
       this.options.log('host-terminal-cap-reached', {
         charge,
         declaredIntent: facts.declaredIntent,
         terminals: this.host.terminals(this.state),
-        maxTerminals: this.host.maxTerminals
+        maxTerminals: maximum
       })
     } catch {
       // Diagnostics must never change the refusal.

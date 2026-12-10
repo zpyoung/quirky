@@ -10,7 +10,8 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import AgentCombobox from '@/components/agent/AgentCombobox'
+import AgentLaunchPicker, { type AgentLaunchPick } from '@/components/agent/AgentLaunchPicker'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { renderSmartWorkspaceNameField } from '@/components/new-workspace/smart-workspace-name-field-surface'
 import type {
   SmartWorkspaceNameFieldProps,
@@ -261,7 +262,7 @@ function useSelectableAgents(pickedAgent: TuiAgent | null) {
     (defaultAgent && defaultAgent !== 'blank' && agents.some((entry) => entry.id === defaultAgent)
       ? defaultAgent
       : (agents[0]?.id ?? null))
-  return { agents, defaultAgent, agent }
+  return { defaultAgent, agent }
 }
 
 function TrackerMatchPreview({
@@ -339,8 +340,8 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
   const applyWorkstream = useAppStore((s) => s.applyWorkstream)
   const repos = useAppStore((s) => s.repos)
   const workstreamsById = useAppStore((s) => s.workstreamsById)
-  const [pickedAgent, setPickedAgent] = useState<TuiAgent | null>(null)
-  const { agents, defaultAgent, agent } = useSelectableAgents(pickedAgent)
+  const [pick, setPick] = useState<AgentLaunchPick>({ agent: null })
+  const { defaultAgent, agent } = useSelectableAgents(isTuiAgent(pick.agent) ? pick.agent : null)
   const gitRepos = useMemo(() => repos.filter(isGitRepoKind), [repos])
   const [name, setName] = useState(
     typeof modalData.trackerKey === 'string' ? modalData.trackerKey : ''
@@ -432,9 +433,12 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
     const pipelineParams = pipeline.capable
       ? { pipelineId: pipeline.selectedId, anchorRepoId: anchorRepo?.id ?? null }
       : {}
-    const params: WorkstreamCreateParams = selection
-      ? { tracker: selection.tracker, orchestratorAgent: agent, ...pipelineParams }
-      : { name: name.trim(), orchestratorAgent: agent, ...pipelineParams }
+    const params: WorkstreamCreateParams = {
+      ...(selection ? { tracker: selection.tracker } : { name: name.trim() }),
+      orchestratorAgent: agent,
+      ...(pick.overrides ? { orchestratorLaunchOverrides: pick.overrides } : {}),
+      ...pipelineParams
+    }
     resetFeedback()
     try {
       const { workstream } = await bridge.create(params)
@@ -571,14 +575,21 @@ export default function NewWorkstreamDialog(): React.JSX.Element {
               'Orchestrator'
             )}
           </label>
-          <AgentCombobox
-            agents={agents}
-            value={agent}
-            onValueChange={setPickedAgent}
+          <AgentLaunchPicker
+            target={LOCAL_AGENT_TARGET}
+            value={{ agent, overrides: pick.overrides }}
+            ariaLabel={translate(
+              'components.fork-workstreams.dialogs.newWorkstream.agentLabel',
+              'Orchestrator'
+            )}
+            onValueChange={(next) => {
+              if (isTuiAgent(next.agent)) {
+                setPick(next)
+              }
+            }}
             defaultAgent={defaultAgent}
             allowBlankTerminal={false}
             triggerClassName="h-9 w-full min-w-0 border-input text-sm focus:border-ring focus:ring-[3px] focus:ring-ring/50"
-            allowNarrowTrigger
           />
           <p className="text-[11px] text-muted-foreground">
             {translate(

@@ -6,7 +6,6 @@ import { CLI_MAIN_ENTRY_NAMES } from './plain-node-entry-guard'
 export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   index: resolve('src/main/index.ts'),
   // Why: sandboxed webview preloads cannot load Rollup helper chunks.
-  'browser-window-close-preload': resolve('src/preload/browser-window-close.ts'),
   'doc-preview-link-preload': resolve('src/preload/doc-preview-link.ts'),
   'daemon-entry': resolve('src/main/daemon/daemon-entry.ts'),
   'plugin-host-entry': resolve('src/main/plugins/plugin-host-entry.ts'),
@@ -15,6 +14,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'warp-theme-parser-worker': resolve('src/main/warp-themes/warp-theme-parser-worker.ts'),
   'foreign-sqlite-reader-entry': resolve(
     'src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts'
+  ),
+  'keyed-json-row-cache-worker-entry': resolve(
+    'src/main/sqlite/keyed-json-row-cache-worker-entry.ts'
   ),
   'session-scanner-service-entry': resolve('src/main/ai-vault/session-scanner-service-entry.ts'),
   'wsl-transcript-fs-process-entry': resolve(
@@ -32,6 +34,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   // corpora and read SQLite synchronously; a worker thread keeps that
   // off the main-process event loop.
   'usage-scan-worker-entry': resolve('src/main/usage/usage-scan-worker-entry.ts'),
+  'usage-service-entry': resolve('src/main/usage/usage-service-entry.ts'),
   'workspace-space-scan-worker-entry': resolve('src/main/workspace-space-scan-worker-entry.ts'),
   // Why: a first account setup can merge a large history tree with sync fs calls.
   'claude-profile-setup-worker-entry': resolve(

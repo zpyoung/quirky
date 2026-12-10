@@ -14,7 +14,7 @@ export abstract class QuirkyRuntimeWithLinearCommands extends QuirkyRuntimeWithF
   readonly linearCommands = new RuntimeLinearCommands({
     runtimeAvailable: () => this.store !== null,
     showTerminal: (handle) => this.showTerminal(handle),
-    resolveWorktreeSelector: (selector) => this.resolveWorktreeSelector(selector),
+    resolveWorktreeSelector: (selector) => this.resolveWorkspaceSelector(selector),
     listResolvedWorktrees: () => this.listResolvedWorktrees(),
     setWorktreeMeta: (worktree, meta) => {
       const target = worktreeRowTarget(this.store!, worktree)

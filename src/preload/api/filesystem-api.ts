@@ -2,6 +2,7 @@ import type { WatchWorktreeResult } from '../../shared/watch-worktree-result'
 import type { PathStat } from '../../shared/path-stat'
 import type { PathExistenceResult } from '../../shared/path-existence-batch'
 import type { RuntimeFileReadChunkResult } from '../../shared/runtime-types'
+import type { BrowserViewerFileUploadRequest } from '../../shared/browser-viewer-file-transfer'
 import type { SearchOptions, SearchResult } from '../../shared/code-search-types'
 import type {
   DirEntry,
@@ -37,6 +38,7 @@ import type {
 import type { RuntimeUploadFileStreamRequest } from '../../shared/runtime-upload-staging-contract'
 import type {
   AgentSessionAttachmentPathUploadResult,
+  AgentSessionAttachmentProgress,
   AgentSessionAttachmentUploadTarget
 } from '../../shared/agent-session-attachments'
 import type {
@@ -224,10 +226,12 @@ export type FilesystemApi = {
     stageExternalPathsForRuntimeUpload: (args: {
       sourcePaths: string[]
       nameExtensionlessImages?: boolean
+      filesOnly?: boolean
     }) => Promise<{ sources: StagedExternalImportSource[] }>
     uploadExternalFileToRuntime: (
       args: RuntimeUploadFileStreamRequest
     ) => Promise<{ byteLength: number }>
+    uploadBrowserViewerFile?: (args: BrowserViewerFileUploadRequest) => Promise<void>
     resolveDroppedPathsForAgent: (
       args: {
         paths: string[]
@@ -237,8 +241,11 @@ export type FilesystemApi = {
     ) => Promise<ResolveDroppedPathsResult>
     /** Uploads client-local files into a paired server's store for one structured chat. */
     uploadPathsToAgentSessionAttachments: (
-      args: AgentSessionAttachmentUploadTarget & { paths: string[] }
+      args: AgentSessionAttachmentUploadTarget & { paths: string[]; transferId?: string }
     ) => Promise<AgentSessionAttachmentPathUploadResult>
+    onAgentSessionAttachmentProgress?: (
+      callback: (progress: AgentSessionAttachmentProgress) => void
+    ) => () => void
     /** Local roots resolve with the outcome; remote roots resolve undefined. */
     watchWorktree: (args: {
       worktreePath: string

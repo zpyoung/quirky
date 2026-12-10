@@ -52,6 +52,19 @@ describe('findOrphanedQuirkySshForward', () => {
     ).toBeNull()
   })
 
+  it('matches an orphan spawned before forward keepalives, but not one with other ServerAlive values', () => {
+    const keepAlive = ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3']
+    const expected = ['-o', 'BatchMode=no', '-T', '-S', 'none', ...keepAlive, ...EXPECTED.slice(3)]
+    const preKeepAlive = `/usr/bin/ssh ${['-o', 'BatchMode=no', '-T', '-S', 'none', ...EXPECTED.slice(3)].join(' ')}`
+    expect(findOrphanedQuirkySshForward([row(900, 1, preKeepAlive)], expected, 'darwin')?.pid).toBe(
+      900
+    )
+    const otherInterval = `/usr/bin/ssh ${expected.join(' ').replace('ServerAliveInterval=15', 'ServerAliveInterval=60')}`
+    expect(
+      findOrphanedQuirkySshForward([row(900, 1, otherInterval)], expected, 'darwin')
+    ).toBeNull()
+  })
+
   it('matches an orphan an earlier version spawned without the unmultiplexing -S none', () => {
     const unmultiplexed = ['-o', 'BatchMode=no', '-T', '-S', 'none', ...EXPECTED.slice(3)]
     expect(

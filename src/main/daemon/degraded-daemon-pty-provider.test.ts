@@ -329,7 +329,8 @@ describe('DegradedDaemonPtyProvider', () => {
   it('forwards the owning daemon sequence from attach', async () => {
     const legacy = createDaemonAdapter('legacy', ['daemon-session'])
     const providerSequence = { value: 204, generation: 'continued' as const }
-    vi.mocked(legacy.attach).mockResolvedValueOnce({ providerSequence })
+    const snapshot = { id: 'daemon-session', providerSequence }
+    vi.mocked(legacy.attach).mockResolvedValueOnce(snapshot)
     const provider = new DegradedDaemonPtyProvider({
       current: createDaemonAdapter('current'),
       legacy: [legacy],
@@ -337,7 +338,7 @@ describe('DegradedDaemonPtyProvider', () => {
     })
     await provider.discoverDaemonSessions()
 
-    await expect(provider.attach('daemon-session')).resolves.toEqual({ providerSequence })
+    await expect(provider.attach('daemon-session')).resolves.toEqual(snapshot)
   })
 
   it('only delegates owner-listing authority to the provider that owns the id', async () => {

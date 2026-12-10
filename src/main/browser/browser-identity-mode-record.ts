@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import type { BrowserUserAgentMode } from '../../shared/browser-user-agent-mode'
+import { isAbsolute, join } from 'node:path'
+import {
+  DEFAULT_BROWSER_USER_AGENT_MODE,
+  type BrowserUserAgentMode
+} from '../../shared/browser-user-agent-mode'
+import {
+  BROWSER_SIDECAR_IDENTITY_RECORD_ENV,
+  BROWSER_SIDECAR_OWNER_ENV
+} from '../../shared/browser-sidecar-lifetime'
 
 /**
  * The browser's identity is one process-wide decision, not a per-profile one.
@@ -12,8 +19,8 @@ import type { BrowserUserAgentMode } from '../../shared/browser-user-agent-mode'
  *
  * Both identities are load-bearing, which is why this is a choice and not a constant. Measured
  * across four origins, five repetitions each: the cleaned identity clears an embedded Turnstile
- * widget and WhatsApp's browser check while the native identity is refused by both; the native
- * identity clears a full-page Cloudflare interstitial that the cleaned identity never clears.
+ * widget while the native identity is refused; the native identity clears a full-page Cloudflare
+ * interstitial that the cleaned identity never clears. Native is the default.
  *
  * Read with `readFileSync` rather than through the settings store because the store loads long
  * after `ready`, and by then every session and worker has already taken its default.
@@ -41,7 +48,7 @@ type HealthyBrowserIdentityModeReadResult = {
 
 type UnhealthyBrowserIdentityModeReadResult = {
   state: 'corrupt' | 'future' | 'unreadable'
-  appliedMode: 'clean'
+  appliedMode: typeof DEFAULT_BROWSER_USER_AGENT_MODE
   configuredMode: null
   explicitSelection: null
   migrationNoticePending: null
@@ -59,8 +66,18 @@ export type BrowserIdentityModeReadResult =
   | HealthyBrowserIdentityModeReadResult
   | UnhealthyBrowserIdentityModeReadResult
 
+const sidecarRecord = process.env[BROWSER_SIDECAR_IDENTITY_RECORD_ENV]
+const sidecarIdentityRecord =
+  process.env[BROWSER_SIDECAR_OWNER_ENV] === '1' && sidecarRecord && isAbsolute(sidecarRecord)
+    ? sidecarRecord
+    : undefined
+
+export function browserSidecarIdentityRecordOverride(): string | undefined {
+  return sidecarIdentityRecord
+}
+
 export function browserIdentityModeRecordPath(userDataPath: string): string {
-  return join(userDataPath, BROWSER_IDENTITY_MODE_FILE)
+  return sidecarIdentityRecord ?? join(userDataPath, BROWSER_IDENTITY_MODE_FILE)
 }
 
 function unhealthyResult(
@@ -68,7 +85,7 @@ function unhealthyResult(
 ): UnhealthyBrowserIdentityModeReadResult {
   return {
     state,
-    appliedMode: 'clean',
+    appliedMode: DEFAULT_BROWSER_USER_AGENT_MODE,
     configuredMode: null,
     explicitSelection: null,
     migrationNoticePending: null
@@ -98,10 +115,12 @@ function parseRecord(raw: string): BrowserIdentityModeReadResult {
   ) {
     return unhealthyResult('corrupt')
   }
+  // Only an explicit choice pins a mode; otherwise follow the current default.
+  const effectiveMode = explicitSelection ? mode : DEFAULT_BROWSER_USER_AGENT_MODE
   return {
     state: 'valid',
-    appliedMode: mode,
-    configuredMode: mode,
+    appliedMode: effectiveMode,
+    configuredMode: effectiveMode,
     explicitSelection,
     migrationNoticePending
   }
@@ -115,8 +134,8 @@ export function readBrowserIdentityModeRecord(userDataPath: string): BrowserIden
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return {
         state: 'missing',
-        appliedMode: 'clean',
-        configuredMode: 'clean',
+        appliedMode: DEFAULT_BROWSER_USER_AGENT_MODE,
+        configuredMode: DEFAULT_BROWSER_USER_AGENT_MODE,
         explicitSelection: false,
         migrationNoticePending: false
       }

@@ -11,7 +11,7 @@ import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-labe
 import { forkStructuredAgentSession } from '@/runtime/structured-agent-session-v1-chat-client'
 import { translate } from '@/i18n/i18n'
 import type { ChatTurn } from '../chat-turns'
-import { forkFailureWords } from '../header/ChatHeader'
+import { forkFailureWords } from '../session/use-chat-fork'
 import { useChatTurnEnv } from './chat-turn-env'
 
 /**
@@ -37,7 +37,15 @@ export function TurnActionsMenu({
   const { rewind } = env
   const rewindSurface =
     rewind && (!rewind.eligibleItemIds || rewind.eligibleItemIds.has(user.itemId)) ? rewind : null
-  const forkOffered = env.hostServesV1ChatMethods
+  const completedFork = env.fork
+  const response = completedFork?.supported
+    ? turn.blocks.findLast(
+        (block) => block.type === 'prose' && completedFork.responses.has(block.itemId)
+      )
+    : undefined
+  const forkOffered = completedFork?.supported
+    ? response?.type === 'prose'
+    : env.hostServesV1ChatMethods
   const copy = (): void => {
     void window.api.ui
       .writeClipboardText(copyText)
@@ -45,6 +53,10 @@ export function TurnActionsMenu({
       .catch(() => undefined)
   }
   const fork = (): void => {
+    if (completedFork?.supported && response?.type === 'prose') {
+      void completedFork.run({ throughItemId: response.itemId })
+      return
+    }
     void forkStructuredAgentSession(env.target, env.sessionId, { fromItemId: user.itemId }).then(
       (result) => {
         if (result.ok) {
@@ -92,7 +104,7 @@ export function TurnActionsMenu({
           </DropdownMenuItem>
         ) : null}
         {forkOffered ? (
-          <DropdownMenuItem onSelect={fork}>
+          <DropdownMenuItem disabled={completedFork?.pending} onSelect={fork}>
             <GitFork aria-hidden="true" />
             {translate('components.chat.turn.forkHere', 'Fork from here')}
             <span className="text-muted-foreground">

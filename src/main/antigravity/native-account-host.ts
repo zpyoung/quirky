@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-environment'
 import type { AntigravityAccountTarget } from '../../shared/antigravity-account-types'
@@ -9,6 +10,19 @@ let service: AntigravityAccountService | null = null
 
 export function getAntigravityAccountVaultPath(): string {
   return join(getAppEnvironment().getPath('userData'), 'antigravity-accounts', 'vault')
+}
+
+/** The host preference shared by fresh terminal routes. Unavailable storage never opts in. */
+export function isTerminalAutoSwitchEnabled(): boolean {
+  try {
+    const path = getAntigravityAccountVaultPath()
+    return (
+      existsSync(path) &&
+      createEncryptedAntigravityAccountStore(path).read().terminalAutoSwitch === true
+    )
+  } catch {
+    return false
+  }
 }
 
 export function getAntigravityAccountService(

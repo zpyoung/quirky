@@ -16,8 +16,24 @@ vi.mock('./AutomationPrecheckFields', () => ({ AutomationPrecheckFields: () => n
 vi.mock('./AutomationSetupDecisionField', () => ({ AutomationSetupDecisionField: () => null }))
 vi.mock('./AutomationDestinationField', () => ({ AutomationDestinationField: () => null }))
 vi.mock('./AutomationExtraAgentArgsField', () => ({ AutomationExtraAgentArgsField: () => null }))
-vi.mock('@/components/fork-automation-launch-settings/AgentLaunchOverridesFields', () => ({
-  AgentLaunchOverridesFields: () => null
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({
+  default: ({ onValueChange }: { onValueChange: (pick: unknown) => void }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onValueChange({
+          agent: 'chat',
+          engine: 'claude',
+          overrides: {
+            model: 'older-sonnet',
+            optionValues: { effort: 'high', permissionMode: 'ask' }
+          }
+        })
+      }
+    >
+      Pick Claude Chat
+    </button>
+  )
 }))
 
 const DRAFT: AutomationDraft = {
@@ -55,6 +71,7 @@ function renderSidebar(onDraftChange: (updater: (d: AutomationDraft) => Automati
       draft={DRAFT}
       visibleAgents={AGENT_CATALOG}
       launchOverridesGate="supported"
+      allowChat
       pickerTriggerClassName=""
       segmentedGroupClassName=""
       segmentedItemClassName=""
@@ -68,16 +85,19 @@ function renderSidebar(onDraftChange: (updater: (d: AutomationDraft) => Automati
 afterEach(cleanup)
 
 describe('AutomationEditorSettingsSidebar agent picker', () => {
-  it('offers agents only, never Blank Terminal', () => {
+  it('keeps a saved Chat model and ends terminal reuse when switching to Chat', () => {
     const onDraftChange = vi.fn()
     renderSidebar(onDraftChange)
-
-    fireEvent.click(screen.getByRole('combobox'))
-
-    expect(screen.queryByRole('option', { name: 'Blank Terminal' })).toBeNull()
-    fireEvent.click(screen.getByRole('option', { name: 'Claude' }))
-    expect(onDraftChange).toHaveBeenCalledTimes(1)
-    const updater = onDraftChange.mock.calls[0][0]
-    expect(updater(DRAFT).agentId).toBe('claude')
+    fireEvent.click(screen.getByRole('button', { name: 'Pick Claude Chat' }))
+    const update = onDraftChange.mock.calls[0][0]
+    expect(update({ ...DRAFT, reuseSession: true })).toMatchObject({
+      agentId: 'claude',
+      launchSurface: 'chat',
+      reuseSession: false,
+      launchOverrides: {
+        model: 'older-sonnet',
+        optionValues: { effort: 'high', permissionMode: 'ask' }
+      }
+    })
   })
 })

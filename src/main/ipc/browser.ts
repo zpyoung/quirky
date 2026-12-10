@@ -8,13 +8,17 @@ import {
   resolveTabRegistrationWaiters
 } from './browser-tab-registration-wait'
 import { registerBrowserGuestViewHandlers } from './browser-guest-view-ipc'
+import { registerBrowserGrabHandlers } from './browser-grab-ipc'
 import { registerBrowserDictationHandlers } from './browser-dictation-ipc'
 import {
   disposeGrabModeStateForPage,
-  registerBrowserGrabHandlers,
   resetGrabModeState
-} from './browser-grab-ipc'
+} from '../browser/browser-grab-mode-sequencer'
 import { registerBrowserSessionProfileHandlers } from './browser-session-profile-ipc'
+import { registerBrowserExtensionHandlers } from './browser-extension-ipc'
+import { recordExtensionTabActivation } from '../browser/extensions/api-runtime/browser-tabs'
+import { registerBrowserExtensionSurfaceHandlers } from './browser-extension-surface-ipc'
+import { registerBrowserExtensionContextMenuHandler } from './browser-extension-context-menu-ipc'
 import type { BrowserCertificateProceedResult } from '../../shared/browser-workspace-types'
 import {
   cancelBrowserWebAuthnAccountRequests,
@@ -26,6 +30,13 @@ import type {
   BrowserPagePromptResult
 } from '../../shared/browser-page-prompt'
 import { respondToBrowserPagePrompt } from '../browser/browser-page-prompts'
+import { openStreamedExternalAppLink } from '../browser/browser-external-app-launch'
+import {
+  closeBrowserPageIdleEpisode,
+  registerBrowserGuestDiscardHandlers,
+  syncBrowserMemorySaverPolicy,
+  type BrowserMemorySaverSettingsSource
+} from './browser-guest-discard-ipc'
 
 let agentBrowserBridgeRef: AgentBrowserBridge | null = null
 
@@ -41,7 +52,7 @@ export function setAgentBrowserBridgeRef(bridge: AgentBrowserBridge | null): voi
   agentBrowserBridgeRef = bridge
 }
 
-export function registerBrowserHandlers(): void {
+export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource): void {
   resetGrabModeState()
   ipcMain.removeHandler('browser:registerGuest')
   ipcMain.removeHandler('browser:isGuestRegistered')
@@ -51,6 +62,7 @@ export function registerBrowserHandlers(): void {
   ipcMain.removeHandler('browser:proceedCertificate')
   ipcMain.removeHandler('browser:respondWebAuthnAccount')
   ipcMain.removeHandler('browser:respondPagePrompt')
+  ipcMain.removeHandler('browser:openStreamedExternalAppLink')
 
   const registerGuest = (
     event: Electron.IpcMainInvokeEvent,
@@ -129,8 +141,7 @@ export function registerBrowserHandlers(): void {
       const { requireLocalSshBrowserRouteTarget } =
         await import('../browser/local-ssh-browser-route')
       requireLocalSshBrowserRouteTarget(
-        getSshConnectionStore()?.listTargets(),
-        args.targetId,
+        getSshConnectionStore()?.getTarget(args.targetId),
         args.expectedSshTargetGeneration
       )
       const { prepareLocalSshBrowserPartition } =
@@ -186,6 +197,7 @@ export function registerBrowserHandlers(): void {
     }
     cancelBrowserWebAuthnAccountRequests(args.browserPageId)
     browserManager.unregisterGuest(args.browserPageId)
+    closeBrowserPageIdleEpisode(args.browserPageId)
     disposeGrabModeStateForPage(args.browserPageId)
     return true
   })
@@ -210,6 +222,12 @@ export function registerBrowserHandlers(): void {
     }
   )
 
+  ipcMain.handle('browser:openStreamedExternalAppLink', (event, url: unknown) =>
+    isTrustedBrowserRenderer(event.sender) && typeof url === 'string'
+      ? openStreamedExternalAppLink(url)
+      : false
+  )
+
   ipcMain.handle(
     'browser:proceedCertificate',
     (
@@ -231,9 +249,10 @@ export function registerBrowserHandlers(): void {
   // Without this, a user switching tabs in the UI would leave the agent operating
   // on the previous tab, which is confusing.
   ipcMain.handle('browser:activeTabChanged', (event, args: { browserPageId: string }) => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
+    if (!isTrustedBrowserRenderer(event.sender) || typeof args?.browserPageId !== 'string') {
       return false
     }
+    recordExtensionTabActivation(event.sender, args.browserPageId)
     if (!agentBrowserBridgeRef) {
       return false
     }
@@ -251,6 +270,10 @@ export function registerBrowserHandlers(): void {
   })
 
   registerBrowserGuestViewHandlers()
+  registerBrowserGuestDiscardHandlers()
+  if (store) {
+    syncBrowserMemorySaverPolicy(store)
+  }
   registerBrowserDictationHandlers()
 
   // --- Browser Context Grab IPC ---
@@ -260,4 +283,7 @@ export function registerBrowserHandlers(): void {
   // --- Browser Session Profile IPC ---
 
   registerBrowserSessionProfileHandlers()
+  registerBrowserExtensionHandlers()
+  registerBrowserExtensionSurfaceHandlers()
+  registerBrowserExtensionContextMenuHandler()
 }

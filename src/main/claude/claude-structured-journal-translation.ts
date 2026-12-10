@@ -28,6 +28,7 @@ import {
 import { ClaudeOpenTurn } from './claude-open-turn'
 import { claudeCommandCurrentTurn, observeClaudeCommandFrame } from './claude-command-turn'
 import { ClaudeContextFacts } from './claude-context-facts'
+import { ClaudeCompactionNotices } from './claude-compaction-notices'
 import { claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
 import { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import { claudeChildToolQueries } from './claude-child-tool-queries'
@@ -70,6 +71,7 @@ export function createClaudeJournalTranslator(
     onOpen: () => context.markActivity()
   })
   const context = new ClaudeContextFacts(turn, deps.sink)
+  const compactions = new ClaudeCompactionNotices(turn, deps.sink)
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
   const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
   const toolOrigins = new ClaudeToolOriginRegistry()
@@ -174,7 +176,8 @@ export function createClaudeJournalTranslator(
   const resultContext: ClaudeResultJournalContext = {
     ...messageContext,
     prompts,
-    context
+    context,
+    compactions
   }
 
   const handleMessage = (
@@ -247,14 +250,11 @@ export function createClaudeJournalTranslator(
       } else if (event.type === 'message') {
         backgroundTasks.observe(event.message, event.observedAt ?? Date.now())
         messageContext.usageLimits.observe(event.message)
+        const observedAt = event.observedAt ?? Date.now()
         const kind = claudeProviderFrameKind(event.message)
         if (
-          !handleMessage(
-            event.message,
-            event.startsTurn === true,
-            event.observedAt ?? Date.now(),
-            event.requestedAt
-          )
+          !compactions.observe(event.message, observedAt) &&
+          !handleMessage(event.message, event.startsTurn === true, observedAt, event.requestedAt)
         ) {
           providerFallback.append(
             kind,
@@ -265,7 +265,7 @@ export function createClaudeJournalTranslator(
             corrections.stampFor(claudeFrameParentRef(event.message))
           )
         }
-        context.observeResponse(event.message, event.observedAt ?? Date.now())
+        context.observeResponse(event.message, observedAt)
         publishActivity(kind, event.message)
         // Idle also closes faults without a result; the live cause decides failed reopening.
         if (claudeSessionStateEndsTurn(event.message)) {

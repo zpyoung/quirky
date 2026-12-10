@@ -1,4 +1,5 @@
 import type { ManagedQuirkydPreloadApi } from './managed-quirkyd-api'
+import type { RuntimePortForwardsPreloadApi } from './runtime-port-forwards-api'
 import type { RuntimeHostStatusSnapshot } from '../../shared/runtime-host-status'
 import type {
   RuntimeBrowserDriverState,
@@ -21,6 +22,7 @@ import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../shared/remo
 export type RuntimeEnvironmentSubscriptionHandle = {
   unsubscribe: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => void
+  trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
 }
 
 export type RuntimeApi = {
@@ -83,6 +85,8 @@ export type RuntimeApi = {
   runtimeEnvironments: {
     getStatusSnapshots: () => Promise<RuntimeHostStatusSnapshot[]>
     onStatusChanged: (callback: (snapshot: RuntimeHostStatusSnapshot) => void) => () => void
+    // Absent in the web client, whose catalog lives in the browser rather than a CLI-editable file.
+    onCatalogChanged?: (callback: () => void) => () => void
     list: () => Promise<PublicKnownRuntimeEnvironment[]>
     addFromPairingCode: (args: {
       name: string
@@ -153,6 +157,8 @@ export type RuntimeApi = {
     ) => Promise<RuntimeEnvironmentSubscriptionHandle>
     // Why optional: only the desktop preload deploys servers over SSH.
     managedQuirkyd?: ManagedQuirkydPreloadApi
+    // Only desktop clients listen on their own loopback for a server's ports.
+    portForwards?: RuntimePortForwardsPreloadApi
   }
   pwsh: {
     isAvailable: () => Promise<boolean>

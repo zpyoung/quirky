@@ -147,40 +147,6 @@ describe('worker-stop against a terminal we lost contact with', () => {
     })
   })
 
-  it('does not close a pane after user input transfers ownership', async () => {
-    vi.spyOn(runtime, 'showTerminal').mockResolvedValue({
-      handle: 'term_worker',
-      worktreeId: 'repo::worktree',
-      connected: true,
-      status: 'running'
-    } as never)
-    vi.spyOn(runtime, 'getTerminalLivenessVerdict').mockReturnValue({
-      status: 'live',
-      ptyIds: ['runtime:pty:1']
-    })
-    const closeTerminal = vi.spyOn(runtime, 'closeTerminal').mockResolvedValue({
-      handle: 'term_worker',
-      tabId: 'tab_worker',
-      ptyKilled: true
-    })
-    const dispatch = createWorker()
-
-    await expect(
-      call('orchestration.workerTerminalUserInput', {
-        paneKey: 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
-      })
-    ).resolves.toMatchObject({ changed: 1 })
-
-    await expect(
-      call('orchestration.workerStop', { dispatch: dispatch.id })
-    ).resolves.toMatchObject({
-      state: 'stop_unknown',
-      processAction: 'none',
-      lastError: 'The worker terminal is user_owned; no terminal was closed.'
-    })
-    expect(closeTerminal).not.toHaveBeenCalled()
-  })
-
   it('does not close a legacy worker terminal without an ownership record', async () => {
     vi.spyOn(runtime, 'showTerminal').mockResolvedValue({
       handle: 'term_worker',
@@ -212,19 +178,6 @@ describe('worker-stop against a terminal we lost contact with', () => {
     expect(closeTerminal).not.toHaveBeenCalled()
   })
 
-  it('linearizes stop before a concurrent user takeover', () => {
-    const dispatch = createWorker()
-    expect(db.beginWorkerStop(dispatch.id, runtime.getRuntimeId()).disposition).toBe('stopping')
-
-    expect(db.markWorkerTerminalUserOwned('tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')).toBe(
-      0
-    )
-    expect(db.getWorkerTerminalResourceByOwner(dispatch.id)).toMatchObject({
-      ownership_state: 'owned',
-      release_state: 'not_requested'
-    })
-  })
-
   it('does not let abandon overwrite a stop in progress', () => {
     const dispatch = createWorker()
     expect(db.beginWorkerStop(dispatch.id, runtime.getRuntimeId()).disposition).toBe('stopping')
@@ -235,8 +188,9 @@ describe('worker-stop against a terminal we lost contact with', () => {
     expect(db.getWorkerDispatch(dispatch.id)?.state).toBe('stopping')
   })
 
-  it('still reports a locally observed exit as exited', async () => {
+  it('settles a locally proven exit without closing a terminal', async () => {
     const dispatch = createWorker()
+    const closeTerminal = vi.spyOn(runtime, 'closeTerminal')
 
     await expect(
       call('orchestration.workerShow', { dispatch: dispatch.id })
@@ -244,9 +198,9 @@ describe('worker-stop against a terminal we lost contact with', () => {
       observation: { status: 'exited', exactWorker: true }
     })
 
-    const stopped = (await call('orchestration.workerStop', { dispatch: dispatch.id })) as {
-      lastError: string
-    }
-    expect(stopped.lastError).toBe('The recorded worker process is exited; no terminal was closed.')
+    await expect(
+      call('orchestration.workerStop', { dispatch: dispatch.id })
+    ).resolves.toMatchObject({ state: 'stopped', processAction: 'none' })
+    expect(closeTerminal).not.toHaveBeenCalled()
   })
 })

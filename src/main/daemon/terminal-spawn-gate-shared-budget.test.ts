@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import { HostTerminalLedger } from './host-terminal-ledger'
+import { HostTerminalPolicy } from './host-terminal-policy'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { TerminalHost, type TerminalHostOptions } from './terminal-host'
 import { TerminalSpawnGate, type TerminalSpawnAdmissionMode } from './terminal-spawn-gate'
@@ -33,7 +34,8 @@ describe('one automatic-restore budget per execution host', () => {
 
   function daemon(
     pid: number,
-    mode: TerminalSpawnAdmissionMode = 'enforce'
+    mode: TerminalSpawnAdmissionMode = 'enforce',
+    maxTerminals: number | (() => number) = 256
   ): { host: TerminalHost; gate: TerminalSpawnGate } {
     const spawnSubprocess = vi.fn<SpawnSubprocess>(() => {
       const childPid = nextPid++
@@ -58,7 +60,7 @@ describe('one automatic-restore budget per execution host', () => {
       mode,
       hostTerminals: new HostTerminalLedger({
         dir,
-        maxTerminals: 256,
+        maxTerminals,
         pid,
         isProcessAlive: () => true,
         createDir: (path) => {
@@ -120,6 +122,39 @@ describe('one automatic-restore budget per execution host', () => {
 
     exits.get(5000)?.(0)
     await expect(restore(serve.host, 'serve-ninth')).resolves.toMatchObject({ isNew: true })
+  })
+
+  it('enforces a lower cap across generations without retiring running terminals or blocking attach', async () => {
+    const path = join(dir, 'policy', 'terminals.json')
+    const oldPolicy = new HostTerminalPolicy(path, {}, async () => 511)
+    const newPolicy = new HostTerminalPolicy(path, {}, async () => 511)
+    await oldPolicy.save(4, 'old', () => true)
+    const previous = daemon(100, 'observe', () => oldPolicy.admissionMaximum())
+    const current = daemon(200, 'enforce', () => newPolicy.admissionMaximum())
+    await restore(previous.host, 'old-terminal', 'user-resume')
+    await restore(current.host, 'new-terminal', 'user-resume')
+
+    await newPolicy.save(1, 'current', () => true)
+    await expect(restore(previous.host, 'old-terminal', 'user-resume')).resolves.toMatchObject({
+      isNew: false
+    })
+    await expect(restore(current.host, 'new-terminal', 'user-resume')).resolves.toMatchObject({
+      isNew: false
+    })
+    await expect(restore(previous.host, 'blocked-old', 'user-resume')).rejects.toThrow(
+      'terminal_spawn_deferred:live_cap'
+    )
+    exits.get(5000)?.(0)
+    await expect(restore(current.host, 'blocked-new', 'user-resume')).rejects.toThrow(
+      'terminal_spawn_deferred:live_cap'
+    )
+    exits.get(5001)?.(0)
+    await expect(restore(current.host, 'blocked-new', 'user-resume')).resolves.toMatchObject({
+      isNew: true
+    })
+    await expect(restore(previous.host, 'still-shared', 'user-resume')).rejects.toThrow(
+      'terminal_spawn_deferred:live_cap'
+    )
   })
 
   it('counts restores an observing desktop admitted against the serve daemon budget', async () => {

@@ -1,5 +1,9 @@
 import type { RateLimitBucket, RateLimitWindow } from '../../shared/rate-limit-types'
 import { deriveMostConstrainedWindow } from './rate-limit-bucket-summary'
+import {
+  parseAntigravitySwitchQuota,
+  type AntigravitySwitchQuota
+} from './antigravity-switch-quota'
 
 /**
  * Parses what `agy -p "/usage" --output-format json` prints.
@@ -35,6 +39,7 @@ export type AntigravityUsageReading = {
   buckets: AntigravityUsageBucket[]
   /** agy's own explanation of how the pools work, shown as the segment's help text. */
   description: string | null
+  switchQuota?: AntigravitySwitchQuota
 }
 
 type RawBucket = {
@@ -78,7 +83,8 @@ function parseResetsAt(value: unknown): number | null {
     return null
   }
   const parsed = new Date(text).getTime()
-  return Number.isFinite(parsed) ? parsed : null
+  // agy uses a zero-value timestamp for windows without a scheduled reset.
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
 }
 
 /**
@@ -157,11 +163,12 @@ function parseGroups(groups: unknown): AntigravityUsageBucket[] {
 /**
  * Reads the usage payload out of an agy print-mode envelope.
  *
- * Returns null when the envelope is not a successful usage reply, which the caller reports as an
- * unreadable quota rather than as an empty one — "no buckets" and "agy did not answer" are
- * different states and only the first is safe to draw as 0% used.
+ * An explicit empty group list is a successful reply with no quota. Malformed buckets are not.
  */
-export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageReading | null {
+export function parseAntigravityUsageEnvelope(
+  value: unknown,
+  captureSwitchQuota = false
+): AntigravityUsageReading | null {
   if (!isRecord(value)) {
     return null
   }
@@ -178,32 +185,40 @@ export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageR
     return null
   }
   const data = command.data
-  if (!isRecord(data)) {
+  if (!isRecord(data) || !Array.isArray(data.groups)) {
     return null
   }
   const buckets = parseGroups(data.groups)
-  if (buckets.length === 0) {
+  if (data.groups.length > 0 && buckets.length === 0) {
     return null
   }
+  const switchQuota =
+    captureSwitchQuota && value.num_turns === 0 && value.conversation_id === ''
+      ? parseAntigravitySwitchQuota(data.groups)
+      : undefined
   const windowsOf = (minutes: number): AntigravityUsageBucket[] =>
     buckets.filter((bucket) => bucket.windowMinutes === minutes)
   return {
     session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
     weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES)),
     buckets,
-    description: readString(data.description)
+    description: readString(data.description),
+    ...(switchQuota ? { switchQuota } : {})
   }
 }
 
 /** Finds the usage envelope in agy's stdout, which may carry log noise around the JSON line. */
-export function parseAntigravityUsageStdout(stdout: string): AntigravityUsageReading | null {
+export function parseAntigravityUsageStdout(
+  stdout: string,
+  captureSwitchQuota = false
+): AntigravityUsageReading | null {
   for (const line of stdout.split('\n')) {
     const trimmed = line.trim()
     if (!trimmed.startsWith('{')) {
       continue
     }
     try {
-      const reading = parseAntigravityUsageEnvelope(JSON.parse(trimmed))
+      const reading = parseAntigravityUsageEnvelope(JSON.parse(trimmed), captureSwitchQuota)
       if (reading) {
         return reading
       }

@@ -72,7 +72,8 @@ export function nativeChatTurnFoldRow(
     explainsTurn: message.blocks.some(
       (block) =>
         block.type === 'text' &&
-        (block.presentation === 'compaction' ||
+        (block.presentation === 'plan-document' ||
+          block.presentation === 'compaction' ||
           block.presentation === AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION ||
           block.presentation === AGENT_SESSION_QUIRKY_STOP_PRESENTATION)
     )

@@ -354,6 +354,12 @@ describe('pane-bound Run lookup', () => {
       coordinatorHandle: 'term_d',
       coordinatorPaneKey: 'tab_reminted:99999999-9999-4999-8999-999999999999'
     })
+    expect(db.getRun(shared.id)?.consumer_generation).toBe(1)
+    db.bindRun({
+      runId: rebound.id,
+      coordinatorHandle: 'term_d',
+      coordinatorPaneKey: 'tab_reminted:99999999-9999-4999-8999-999999999999'
+    })
 
     // createRun binds at generation 1; the unbind fences it to 2.
     expect(db.getRun(shared.id)).toMatchObject({

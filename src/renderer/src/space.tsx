@@ -12,15 +12,14 @@ import {
   selectSpaceWindowAnalysis
 } from './components/workspace-space/space-window-state'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
-import { applyDocumentTheme } from './lib/document-theme'
-import { buildAppFontFamily } from './lib/app-font-family'
+import { useDocumentAppearance } from './app-shell/use-document-appearance'
 import { getOrCreateRendererRoot } from './lib/react-renderer-root'
 import { I18nProvider } from './i18n/I18nProvider'
 import { useAppStore } from './store'
 
 function SpaceWindowRoot(): React.JSX.Element {
   const { t } = useTranslation()
-  const settings = useAppStore((state) => state.settings)
+  useDocumentAppearance(false)
   const activeModal = useAppStore((state) => state.activeModal)
 
   useEffect(() => {
@@ -51,21 +50,6 @@ function SpaceWindowRoot(): React.JSX.Element {
       offProgress()
     }
   }, [])
-
-  useEffect(() => {
-    applyDocumentTheme(settings?.theme ?? 'system', { disableTransitions: false })
-    document.documentElement.style.setProperty(
-      '--app-font-family',
-      buildAppFontFamily(settings?.appFontFamily)
-    )
-    if (settings?.theme !== 'system') {
-      return
-    }
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const handleChange = (): void => applyDocumentTheme('system')
-    media.addEventListener('change', handleChange)
-    return () => media.removeEventListener('change', handleChange)
-  }, [settings?.theme, settings?.appFontFamily])
 
   return (
     <RecoverableRenderErrorBoundary

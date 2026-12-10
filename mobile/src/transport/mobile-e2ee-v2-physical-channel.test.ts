@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import nacl from 'tweetnacl'
+import { gzipSync } from 'node:zlib'
 import {
   encodeMobileE2EEV2Transcript,
   validateMobileE2EEV2Handshake,
@@ -9,6 +10,7 @@ import {
   openMobileE2EEV2Frame,
   sealMobileE2EEV2Frame
 } from '../../../src/shared/mobile-e2ee-v2-framing'
+import { encodeCompressedFrame } from '../../../src/shared/paired-e2ee-compressed-frame'
 
 vi.mock('expo-crypto', () => ({
   getRandomBytes: (length: number) => new Uint8Array(length).fill(9)
@@ -160,6 +162,32 @@ describe('mobile E2EE v2 physical channel', () => {
     expect(ctx.onError).not.toHaveBeenCalled()
   })
 
+  it('delivers compressed frames as what they carry, in counter order with plain frames', async () => {
+    const ctx = setup(async (raw) => (raw instanceof Uint8Array ? raw : null))
+    await authenticate(ctx)
+    ctx.events.length = 0
+
+    const reply = JSON.stringify({ id: 'rpc-1', ok: true, result: { note: 'é'.repeat(4096) } })
+    const utf8 = Buffer.from(reply, 'utf8')
+    const text = encodeCompressedFrame({
+      payloadKind: 'text',
+      inflatedByteLength: utf8.byteLength,
+      gzipped: gzipSync(utf8)
+    })
+    const terminal = new Uint8Array(2048).fill(0x74)
+    const binary = encodeCompressedFrame({
+      payloadKind: 'binary',
+      inflatedByteLength: terminal.byteLength,
+      gzipped: gzipSync(terminal)
+    })
+    await ctx.channel.handleMessage(serverFrame(text, 'binary', 1n, ctx.schedule))
+    await ctx.channel.handleMessage(serverFrame(binary, 'binary', 2n, ctx.schedule))
+    await ctx.channel.handleMessage(serverFrame(new Uint8Array([7]), 'binary', 3n, ctx.schedule))
+
+    expect(ctx.events).toEqual([`text:${reply}`, 'binary:116', 'binary:7'])
+    expect(ctx.onError).not.toHaveBeenCalled()
+  })
+
   it('queues outbound text and binary in one counter order', async () => {
     const ctx = setup(async () => null)
     await authenticate(ctx)
@@ -192,6 +220,38 @@ describe('mobile E2EE v2 physical channel', () => {
         expectedCounter: 2n
       })
     ).toEqual(new Uint8Array([2]))
+  })
+
+  it('ignores queued and newly arriving frames after disposal', async () => {
+    let releaseBinary!: (bytes: Uint8Array) => void
+    const pendingBinary = new Promise<Uint8Array>((resolve) => (releaseBinary = resolve))
+    const ctx = setup(async () => pendingBinary)
+    await authenticate(ctx)
+    ctx.events.length = 0
+
+    const binary = serverFrame(new Uint8Array([7]), 'binary', 1n, ctx.schedule)
+    const text = serverFrame(new TextEncoder().encode('retired'), 'text', 2n, ctx.schedule)
+    const first = ctx.channel.handleMessage({ delayedBlob: true })
+    const second = ctx.channel.handleMessage(Buffer.from(text).toString('base64'))
+    await Promise.resolve()
+    ctx.channel.dispose()
+
+    const successor = setup(async () => null)
+    await authenticate(successor)
+    successor.events.length = 0
+    const live = serverFrame(new TextEncoder().encode('successor'), 'text', 1n, successor.schedule)
+    await successor.channel.handleMessage(Buffer.from(live).toString('base64'))
+    expect(successor.events).toEqual(['text:successor'])
+    expect(successor.onError).not.toHaveBeenCalled()
+
+    releaseBinary(binary)
+    await Promise.all([first, second])
+    expect(ctx.events).toEqual([])
+
+    const late = serverFrame(new TextEncoder().encode('late'), 'text', 1n, ctx.schedule)
+    await ctx.channel.handleMessage(Buffer.from(late).toString('base64'))
+    expect(ctx.events).toEqual([])
+    expect(ctx.onError).not.toHaveBeenCalled()
   })
 
   it('bounds the unified outbound queue and reports a wedged link', async () => {

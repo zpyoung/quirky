@@ -5,10 +5,10 @@ describe('getDragPointer', () => {
   it('uses the activator client coordinates plus drag delta', () => {
     expect(
       getDragPointer({
-        activatorEvent: { clientX: 100, clientY: 40 },
+        activatorEvent: Object.assign(new Event('pointerdown'), { clientX: 100, clientY: 40 }),
         delta: { x: 250, y: 10 },
-        active: { rect: { current: { initial: null, translated: null } } }
-      } as unknown as Parameters<typeof getDragPointer>[0])
+        active: { rect: { current: { initial: null } } }
+      })
     ).toEqual({ x: 350, y: 50 })
   })
 })

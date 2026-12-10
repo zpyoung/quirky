@@ -88,6 +88,7 @@ function createSnapshot(overrides: Partial<AppState> = {}): AppState {
       ]
     },
     browserUrlHistory: [],
+    browserAnnotationsByPageId: {},
     remoteBrowserPageHandlesByPageId: {},
     ...overrides
   } as AppState
@@ -394,7 +395,7 @@ describe('buildWorkspaceSessionPayload', () => {
     })
   })
 
-  it('drops local terminal scrollback buffers from session payloads', () => {
+  it('drops local inline buffers from session payloads but keeps their durable history refs', () => {
     const localWorktreeId = 'repo-1::/local/worktree'
     const payload = buildWorkspaceSessionPayload(
       createSnapshot({
@@ -430,6 +431,7 @@ describe('buildWorkspaceSessionPayload', () => {
       root: null,
       activeLeafId: null,
       expandedLeafId: null,
+      scrollbackRefsByLeafId: { 'pane:1': 'v1-local' },
       ptyIdsByLeafId: { 'pane:1': 'pty-1' },
       titlesByLeafId: { 'pane:1': 'build' }
     })

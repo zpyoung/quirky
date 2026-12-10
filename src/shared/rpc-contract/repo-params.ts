@@ -20,6 +20,9 @@ export const RepoClone = z.object({
   destination: requiredString('Missing clone destination')
 })
 
+export const RepoCloneCancel = z.object({ operationId: z.uuid() })
+export const RepoCloneCancellable = RepoClone.merge(RepoCloneCancel)
+
 export const RepoSetBaseRef = z.object({
   repo: requiredString('Missing repo selector'),
   ref: requiredString('Missing base ref')
@@ -106,4 +109,8 @@ export const RepoSparsePresetSave = RepoSelector.extend({
   id: OptionalString,
   name: requiredString('Missing preset name'),
   directories: z.array(z.string())
+})
+
+export const RepoSparsePresetRemove = RepoSelector.extend({
+  presetId: requiredString('Missing preset id')
 })

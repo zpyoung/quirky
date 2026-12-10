@@ -1,19 +1,10 @@
-import {
-  chmodSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { writeCliScreenshotTempFile } from './cli-screenshot-temp-file'
 import { formatBase64PayloadByteCount } from './base64-payload-byte-count'
 import { quoteCliCommandArgument } from './shell-command-quote'
 import type {
   ComputerActionMetadata,
   ComputerActionResult,
+  ComputerLaunchAppResult,
   ComputerListAppsResult,
   ComputerListWindowsResult,
   ComputerSnapshotResult
@@ -41,7 +32,7 @@ export function formatGetAppState(result: ComputerSnapshotResult): string {
       ? ''
       : ` @ ${result.snapshot.window.x},${result.snapshot.window.y}`
   const truncation = result.snapshot.truncation?.truncated
-    ? `  Truncated: yes (max nodes ${result.snapshot.truncation.maxNodes ?? 'unknown'}, max depth ${result.snapshot.truncation.maxDepth ?? 'unknown'})`
+    ? `  Truncated: yes (max nodes ${result.snapshot.truncation.maxNodes ?? 'unknown'}, max depth ${result.snapshot.truncation.maxDepth ?? 'unknown'}); read cut-off children with --element-index <their parent's index>`
     : '  Truncated: no'
   return [
     `${app.name} (pid ${app.pid}${bundle})`,
@@ -75,12 +66,13 @@ export function prepareComputerCliJsonResult<TResult>(
     return response
   }
   try {
-    const extension = screenshot.format === 'png' ? 'png' : 'img'
-    const outputDir = computerScreenshotTempDir()
-    cleanupComputerScreenshots(outputDir)
-    const outputPath = join(outputDir, `${safeCliFileStem(response.id)}-screenshot.${extension}`)
-    writeFileSync(outputPath, Buffer.from(screenshot.data, 'base64'), { mode: 0o600 })
-    const expiresAt = new Date(Date.now() + COMPUTER_SCREENSHOT_TTL_MS).toISOString()
+    const { path, expiresAt } = writeCliScreenshotTempFile(
+      COMPUTER_SCREENSHOT_TEMP_DIR,
+      response.id,
+      screenshot.data,
+      screenshot.format === 'jpeg' ? 'jpg' : screenshot.format === 'png' ? 'png' : 'img'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the screenshot field is rewritten; every other TResult field is spread through unchanged.
     return {
       ...response,
       result: {
@@ -88,7 +80,7 @@ export function prepareComputerCliJsonResult<TResult>(
         screenshot: {
           ...screenshot,
           data: undefined,
-          path: outputPath,
+          path,
           dataOmitted: true,
           expiresAt
         }
@@ -101,61 +93,9 @@ export function prepareComputerCliJsonResult<TResult>(
   }
 }
 
-const COMPUTER_SCREENSHOT_TTL_MS = 24 * 60 * 60 * 1000
-const COMPUTER_SCREENSHOT_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
-const COMPUTER_SCREENSHOT_CLEANUP_MARKER = '.last-cleanup'
-
-function computerScreenshotTempDir(): string {
-  const outputDir =
-    process.env.QUIRKY_COMPUTER_SCREENSHOT_TMPDIR || join(tmpdir(), 'quirky-computer-use')
-  mkdirSync(outputDir, { recursive: true, mode: 0o700 })
-  const stat = lstatSync(outputDir)
-  if (!stat.isDirectory() || stat.isSymbolicLink()) {
-    throw new Error(`Unsafe computer screenshot temp path: ${outputDir}`)
-  }
-  if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) {
-    throw new Error(`Computer screenshot temp path is not owned by the current user: ${outputDir}`)
-  }
-  chmodSync(outputDir, 0o700)
-  return outputDir
-}
-
-function cleanupComputerScreenshots(outputDir: string): void {
-  const now = Date.now()
-  const markerPath = join(outputDir, COMPUTER_SCREENSHOT_CLEANUP_MARKER)
-  try {
-    // Why: agents can call computer-use CLI commands in loops; a marker keeps
-    // temp cleanup from becoming a synchronous directory scan per screenshot.
-    if (statSync(markerPath).mtimeMs > now - COMPUTER_SCREENSHOT_CLEANUP_INTERVAL_MS) {
-      return
-    }
-  } catch {
-    // Missing or unreadable marker means this process should attempt cleanup.
-  }
-
-  const cutoff = now - COMPUTER_SCREENSHOT_TTL_MS
-  for (const entry of readdirSync(outputDir)) {
-    if (!entry.endsWith('-screenshot.png') && !entry.endsWith('-screenshot.img')) {
-      continue
-    }
-    const path = join(outputDir, entry)
-    try {
-      if (statSync(path).mtimeMs < cutoff) {
-        rmSync(path, { force: true })
-      }
-    } catch {
-      // Best-effort cleanup only; formatting should not fail because a temp file raced.
-    }
-  }
-  try {
-    writeFileSync(markerPath, `${now}\n`, { mode: 0o600 })
-  } catch {
-    // Best-effort marker only; stale cleanup state should not hide a screenshot.
-  }
-}
-
-function safeCliFileStem(value: string): string {
-  return value.replaceAll(/[^a-zA-Z0-9._-]/g, '_')
+const COMPUTER_SCREENSHOT_TEMP_DIR = {
+  envVar: 'QUIRKY_COMPUTER_SCREENSHOT_TMPDIR',
+  dirName: 'quirky-computer-use'
 }
 
 export function formatListApps(result: ComputerListAppsResult): string {
@@ -165,9 +105,16 @@ export function formatListApps(result: ComputerListAppsResult): string {
   return result.apps
     .map((app) => {
       const bundle = app.bundleId ? `  ${app.bundleId}` : ''
-      return `${app.name}  pid:${app.pid}${bundle}`
+      const accessory = app.accessory ? '  (no Dock icon)' : ''
+      return `${app.name}  pid:${app.pid}${bundle}${accessory}`
     })
     .join('\n')
+}
+
+export function formatLaunchApp(result: ComputerLaunchAppResult): string {
+  const verb = result.launched ? 'Launched' : 'Already running:'
+  const place = result.delivery === 'foreground' ? 'in the foreground' : 'in the background'
+  return `${verb} ${result.app.name} pid:${result.app.pid} ${place}`
 }
 
 export function formatListWindows(result: ComputerListWindowsResult): string {
@@ -210,6 +157,7 @@ export function formatComputerAction(
 ): string {
   const path = result.action?.path ? ` via ${result.action.path}` : ''
   const verification = formatActionVerification(result.action)
+  const scrollPosition = formatActionScrollPosition(result.action)
   const followUpCommand = formatComputerFollowUpCommand(result, target)
   const unverified = result.action?.verification?.state !== 'verified'
   const outcome = unverified ? 'attempted' : 'completed'
@@ -217,7 +165,7 @@ export function formatComputerAction(
   const inspectTail = unverified
     ? 'Inspect with the command above or use the --json result before assuming it worked.'
     : 'Use the --json result or rerun state before choosing the next element index.'
-  return `${formatActionVerb(verb)} ${outcome}${path}${verification}; ${result.snapshot.elementCount} visible elements in current window.${screenshotFailure} Use \`${followUpCommand}\` to inspect. ${inspectTail}`
+  return `${formatActionVerb(verb)} ${outcome}${path}${verification}${scrollPosition}; ${result.snapshot.elementCount} visible elements in current window.${screenshotFailure} Use \`${followUpCommand}\` to inspect. ${inspectTail}${result.snapshot.treeText ? `\n\n${result.snapshot.treeText}` : ''}`
 }
 
 function formatComputerFollowUpCommand(
@@ -276,6 +224,34 @@ function formatActionVerification(action: ComputerActionMetadata | undefined): s
     return `, verified ${verification.property}`
   }
   return `, unverified (${verification.reason.replaceAll('_', ' ')})`
+}
+
+function formatActionScrollPosition(action: ComputerActionMetadata | undefined): string {
+  const position = action?.scrollPosition
+  if (!position || !Number.isFinite(position.before) || !Number.isFinite(position.after)) {
+    return ''
+  }
+  const [before, after] = formatScrollPositionPair(position.before, position.after)
+  return ` (${position.axis} ${before} -> ${after})`
+}
+
+function formatScrollPositionPair(before: number, after: number): [string, string] {
+  for (let decimals = 4; decimals <= 12; decimals += 1) {
+    const formattedBefore = formatScrollPositionValue(before, decimals)
+    const formattedAfter = formatScrollPositionValue(after, decimals)
+    if (before === after || formattedBefore !== formattedAfter) {
+      return [formattedBefore, formattedAfter]
+    }
+  }
+  return [String(before), String(after)]
+}
+
+function formatScrollPositionValue(value: number, decimals: number): string {
+  if (Number.isInteger(value)) {
+    return String(value)
+  }
+  const formatted = value.toFixed(decimals).replace(/0+$/u, '').replace(/\.$/u, '')
+  return formatted === '-0' ? '0' : formatted
 }
 
 function formatComputerActionScreenshotFailure(result: ComputerActionResult): string {

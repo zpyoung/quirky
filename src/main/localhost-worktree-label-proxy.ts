@@ -3,6 +3,7 @@ import https from 'node:https'
 import net from 'node:net'
 import type { Duplex } from 'node:stream'
 import { URL } from 'node:url'
+import { reserveQuirkyListenerWhileOpen } from './browser/browser-network-tunnel-destination-policy'
 import type {
   LocalhostWorktreeLabelResult,
   LocalhostWorktreeLabelRoute
@@ -78,6 +79,7 @@ export class LocalhostWorktreeLabelProxy {
     })
     this.serverReady = new Promise<void>((resolve, reject) => {
       server.once('error', reject)
+      reserveQuirkyListenerWhileOpen(server)
       server.listen(0, '127.0.0.1', () => {
         server.off('error', reject)
         const address = server.address()
@@ -243,6 +245,8 @@ function targetUrlForRequest(target: URL, request: IncomingMessage): URL {
 
 function requestHeadersForTarget(request: IncomingMessage, target: URL): http.OutgoingHttpHeaders {
   const headers: http.OutgoingHttpHeaders = { ...request.headers }
+  // Dev servers check Host; origin checks like Next.js Server Actions read the forwarded host.
+  headers['x-forwarded-host'] = request.headers.host
   headers.host = target.host
   return headers
 }

@@ -9,19 +9,13 @@ export function AiCommitPrSettingsCard(): JSX.Element | null {
   const settings = useAppStore((s) => s.settings)
   const {
     config,
-    selectPortalRoot,
-    setSelectPortalHost,
-    agentSelectValue,
-    activeCapability,
-    activeModel,
-    activeThinking,
-    isCustom,
+    portalRoot,
+    setPortalHost,
+    pick,
     unsupportedAgentLabel,
     recipeOverrides,
     toggleAi,
-    onAgentChange,
-    onModelChange,
-    onThinkingChange,
+    onPick,
     writeConfig
   } = useAiCommitPrSettings()
 
@@ -30,7 +24,7 @@ export function AiCommitPrSettingsCard(): JSX.Element | null {
   }
 
   return (
-    <div ref={setSelectPortalHost} className="rounded-xl border border-border bg-muted/20 p-3.5">
+    <div ref={setPortalHost} className="rounded-xl border border-border bg-muted/20 p-3.5">
       <div className="space-y-2.5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
@@ -54,17 +48,11 @@ export function AiCommitPrSettingsCard(): JSX.Element | null {
         {config.enabled ? (
           <AiCommitPrSettingsFields
             config={config}
-            selectPortalRoot={selectPortalRoot}
-            agentSelectValue={agentSelectValue}
-            activeCapability={activeCapability}
-            activeModel={activeModel}
-            activeThinking={activeThinking}
-            isCustom={isCustom}
+            portalRoot={portalRoot}
+            pick={pick}
             unsupportedAgentLabel={unsupportedAgentLabel}
             recipeOverrides={recipeOverrides}
-            onAgentChange={onAgentChange}
-            onModelChange={onModelChange}
-            onThinkingChange={onThinkingChange}
+            onPick={onPick}
             writeConfig={writeConfig}
           />
         ) : null}

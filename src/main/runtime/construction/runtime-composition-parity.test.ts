@@ -74,16 +74,6 @@ const DECLARED_HOST_DIFFERENCES: readonly DeclaredDifference[] = [
     reason: 'Pairs with attestAgentHookCompatibilityAuthority.'
   },
   {
-    wiring: 'ctor:getPairedDeviceName',
-    missingOn: 'quirkyd',
-    reason: 'Unwired gap (follow-up): client-hosted browser rows show no paired-device name.'
-  },
-  {
-    wiring: 'ctor:orchestrationEnvironmentTransport',
-    missingOn: 'quirkyd',
-    reason: 'Cross-environment orchestration dials paired environments from the desktop only.'
-  },
-  {
     wiring: 'rpc-option:exposeNetworkByDefault',
     missingOn: 'quirkyd',
     reason: 'quirkyd pins its bind host instead, so exposure never widens itself.'
@@ -94,9 +84,9 @@ const DECLARED_HOST_DIFFERENCES: readonly DeclaredDifference[] = [
     reason: 'It notifies a desktop window.'
   },
   {
-    wiring: 'rpc-option:pinnedBindHost',
-    missingOn: 'electron',
-    reason: 'The desktop binds loopback until a device pairs (STA-2370).'
+    wiring: 'rpc.setOnDesktopPairingNotification',
+    missingOn: 'quirkyd',
+    reason: 'It shows a pairing toast in a desktop window.'
   },
   {
     wiring: 'host:setMainHttpClient',
@@ -132,6 +122,11 @@ const DECLARED_HOST_DIFFERENCES: readonly DeclaredDifference[] = [
     wiring: 'host:setBrowserHostClientProfileResolver',
     missingOn: 'quirkyd',
     reason: 'Browser profiles live in Chromium sessions; quirkyd pages carry profile ids only.'
+  },
+  {
+    wiring: 'host:setManagedBrowserProfileDeleter',
+    missingOn: 'quirkyd',
+    reason: 'Managed profiles live in Chromium sessions; quirkyd has none to delete on removal.'
   },
   {
     wiring: 'host:setDesktopBrowserBridgeHostEnabled',
@@ -190,6 +185,10 @@ const SPREAD_SOURCES: Record<string, { file: string; anchor: string }> = {
   codexStructuredLaunchHomeResolvers: {
     file: 'src/main/startup/codex-launch-preparation.ts',
     anchor: 'codexStructuredLaunchHomeResolvers = {'
+  },
+  'pairedEnvironments.runtimeOptions': {
+    file: 'src/main/quirkyd/quirkyd-paired-environment-options.ts',
+    anchor: 'runtimeOptions: {'
   },
   'accountLaunch?.runtimeDeps': {
     file: 'src/main/quirkyd/quirkyd-account-services.ts',
@@ -422,6 +421,7 @@ describe('runtime composition parity (Electron vs quirkyd)', () => {
       'ctor:agentSessionClaimSigner',
       'rpc-option:webClientRoot',
       'rpc-option:wsPort',
+      'rpc-option:pinnedBindHost',
       'runtime.setAccountServices',
       // #31112: without it `stats.summary` answers {} and mobile home shows zeros.
       'ctor-arg:stats',

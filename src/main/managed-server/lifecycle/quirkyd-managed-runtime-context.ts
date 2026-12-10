@@ -4,6 +4,7 @@ import {
   type KnownRuntimeEnvironment,
   type QuirkydSshDeploymentLink
 } from '../../../shared/runtime-environments'
+import { QUIRKYD_UPDATE_TERMINALS_RUNNING_CODE } from '../../../shared/quirkyd-managed-runtime'
 import { getManagedQuirkydFenceEnvironmentId } from '../../../shared/managed-quirkyd-ssh-owner'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { computeLocalQuirkydBuildHash } from '../../ssh/quirkyd-local-build-hash'
@@ -162,5 +163,5 @@ export function managedQuirkydDeployPolicy(
 // Why only this code: deploy never has a session count to force past, so forcing an unknown
 // census lands on the daemon-protocol deferral, which force cannot clear.
 export function isForceableQuirkydDeferral(code: string): boolean {
-  return code === 'quirkyd_update_terminals_running'
+  return code === QUIRKYD_UPDATE_TERMINALS_RUNNING_CODE
 }

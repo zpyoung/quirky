@@ -97,6 +97,31 @@ export class AcpJsonRpcPeer {
     return this.terminalError !== undefined
   }
 
+  /** Restore a fresh peer's ID floor and, if needed, await one prior answer without writing. */
+  adoptRequests<T>(
+    lastRequestId: number,
+    prior?: { id: number; method: string; settle: AcpRequestOptions<T>['settle'] }
+  ): Promise<T> | undefined {
+    if (this.terminalError) {
+      throw this.terminalError
+    }
+    if (this.nextId !== 1) {
+      throw new Error('ACP peer has already allocated request IDs')
+    }
+    if (
+      !Number.isSafeInteger(lastRequestId) ||
+      lastRequestId < 0 ||
+      lastRequestId >= Number.MAX_SAFE_INTEGER
+    ) {
+      throw new Error('Invalid ACP lastRequestId')
+    }
+    if (prior && (!Number.isSafeInteger(prior.id) || prior.id < 1 || prior.id > lastRequestId)) {
+      throw new Error('Invalid prior ACP request ID')
+    }
+    this.nextId = lastRequestId + 1
+    return prior && this.expectResponse(prior.id, prior.method, prior.settle)
+  }
+
   request<T>(method: string, params: unknown, options: AcpRequestOptions<T>): Promise<T>
   request(
     method: string,
@@ -122,41 +147,17 @@ export class AcpJsonRpcPeer {
     } catch (error) {
       return Promise.reject(error)
     }
+    if (!Number.isSafeInteger(this.nextId)) {
+      return Promise.reject(new Error('ACP request IDs exhausted'))
+    }
     const id = this.nextId++
-    const controller = new AbortController()
-    return new Promise((resolve, reject) => {
-      const settle = (response: AcpResponse): void => {
-        try {
-          resolve(readAcpResponse(response, options.settle))
-        } catch (error) {
-          reject(error)
-        }
-      }
-      const timer =
-        timeoutMs === null
-          ? undefined
-          : setTimeout(() => {
-              this.pending.delete(id)
-              const error = new AcpRequestTimeoutError(method, timeoutMs)
-              controller.abort(error)
-              reject(error)
-            }, timeoutMs)
-      this.pending.set(id, {
-        method,
-        resolve: (value) => settle({ value }),
-        reject: (error) => settle({ error }),
-        timer
-      })
-      void this.send({ jsonrpc: '2.0', id, method, params }, controller.signal).catch((error) => {
-        const pending = this.pending.get(id)
-        if (!pending) {
-          return
-        }
-        this.pending.delete(id)
-        clearTimeout(timer)
-        pending.reject(error instanceof Error ? error : new Error(String(error)))
-      })
-    })
+    const bound = timeoutMs === null ? undefined : { timeoutMs, controller: new AbortController() }
+    const response = this.expectResponse(id, method, options.settle ?? readAcpResponse, bound)
+    void this.send({ jsonrpc: '2.0', id, method, params }, bound?.controller.signal).catch(
+      (error) =>
+        this.rejectPending(id, () => (error instanceof Error ? error : new Error(String(error))))
+    )
+    return response
   }
 
   notify(method: string, params: unknown): Promise<void> {
@@ -175,6 +176,37 @@ export class AcpJsonRpcPeer {
   /** Reject calls immediately; the process owner bounds how long final notifications can arrive. */
   drainNotifications(error: Error = new AcpConnectionClosedError()): void {
     this.shutdown(error, true)
+  }
+
+  private expectResponse<T>(
+    id: number,
+    method: string,
+    settle: (response: AcpResponse) => T,
+    bound?: { timeoutMs: number; controller: AbortController }
+  ): Promise<T> {
+    const { promise, resolve, reject } = Promise.withResolvers<T>()
+    const answer = (response: AcpResponse): void => {
+      try {
+        resolve(settle(response))
+      } catch (error) {
+        reject(error)
+      }
+    }
+    const timer = bound
+      ? setTimeout(() => {
+          this.pending.delete(id)
+          const error = new AcpRequestTimeoutError(method, bound.timeoutMs)
+          bound.controller.abort(error)
+          reject(error)
+        }, bound.timeoutMs)
+      : undefined
+    this.pending.set(id, {
+      method,
+      resolve: (value) => answer({ value }),
+      reject: (error) => answer({ error }),
+      timer
+    })
+    return promise
   }
 
   private shutdown(error: Error, drainNotifications: boolean): void {

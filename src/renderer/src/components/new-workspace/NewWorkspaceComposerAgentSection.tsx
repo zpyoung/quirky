@@ -95,6 +95,7 @@ export function NewWorkspaceComposerAgentSection({
             }
           }}
           allowChat={Boolean(onLaunchPickChange)}
+          inheritChatDefaults
           allowBlankTerminal
           onOpenManageAgents={onOpenAgentSettings}
           clearSelection={

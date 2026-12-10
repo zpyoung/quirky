@@ -1,5 +1,11 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { isSqliteAvailable } from '../../sqlite/sync-database'
+import {
+  hydrateKeyedJsonCache,
+  type JsonCacheBaseline
+} from '../../sqlite/keyed-json-cache-migration'
+import { writeKeyedJsonRowsInBackground } from '../../sqlite/keyed-json-row-cache-worker'
 import type {
   AgentSessionModelOption,
   AgentSessionOptionChoice
@@ -151,15 +157,37 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
   }
 }
 
-/** One JSON file of last-good entries. Success-only by construction: failures
- *  are never handed to `save`, and a malformed file loads as empty. */
+function readLegacyCatalog(value: unknown): AgentModelCatalogEntry[] | undefined {
+  const root = asRecord(value)
+  if (!root || root.version !== SCHEMA_VERSION || !Array.isArray(root.entries)) {
+    return undefined
+  }
+  const entries = root.entries.map(parseEntry).filter((entry) => entry !== null)
+  // A nonempty document whose entries are all invalid cannot replace a valid catalog.
+  return entries.length > 0 || root.entries.length === 0 ? entries : undefined
+}
+
+/** Saves last-good entries, preserving their eviction order across restarts. */
 export function createAgentModelCatalogFilePersistence(
   directory: string
 ): AgentModelCatalogPersistence {
   const filePath = join(directory, 'agent-model-catalog.json')
+  const location = isSqliteAvailable()
+    ? { path: join(directory, 'agent-model-catalog.db'), version: SCHEMA_VERSION, ordered: true }
+    : null
+  let baseline: JsonCacheBaseline | undefined
   let pending: readonly AgentModelCatalogEntry[] | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let writing = Promise.resolve()
+  let generation = 0
+  let retryDelayMs = SAVE_COALESCE_MS
+
+  const schedule = (delay = SAVE_COALESCE_MS): void => {
+    if (timer === null) {
+      timer = setTimeout(flush, delay)
+      timer.unref?.()
+    }
+  }
 
   const flush = (): Promise<void> => {
     if (timer !== null) {
@@ -171,8 +199,30 @@ export function createAgentModelCatalogFilePersistence(
     if (!entries) {
       return writing
     }
+    const captured = generation
     writing = writing.then(async () => {
       try {
+        if (location) {
+          if (!baseline) {
+            return
+          }
+          const result = await writeKeyedJsonRowsInBackground({
+            location,
+            ...baseline,
+            rows: entries.map((entry) => ({
+              key: entry.fingerprint,
+              value: persistedEntry(entry)
+            }))
+          })
+          if ('conflict' in result) {
+            baseline = undefined
+          } else {
+            baseline.revision = result.revision
+          }
+          retryDelayMs = SAVE_COALESCE_MS
+          return
+        }
+        // Older companion runtimes cannot open SQLite.
         await mkdir(dirname(filePath), { recursive: true })
         const tmpPath = `${filePath}.tmp`
         await writeFile(
@@ -185,7 +235,11 @@ export function createAgentModelCatalogFilePersistence(
         )
         await rename(tmpPath, filePath)
       } catch {
-        // Bookkeeping only; the in-memory store stays authoritative this run.
+        if (location && captured === generation) {
+          pending = entries
+          retryDelayMs = Math.min(retryDelayMs * 2, 60_000)
+          schedule(retryDelayMs)
+        }
       }
     })
     return writing
@@ -194,24 +248,30 @@ export function createAgentModelCatalogFilePersistence(
   return {
     async load() {
       try {
-        const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
-        const root = asRecord(parsed)
-        if (!root || root.version !== SCHEMA_VERSION || !Array.isArray(root.entries)) {
-          return []
+        if (!location) {
+          return readLegacyCatalog(JSON.parse(await readFile(filePath, 'utf8'))) ?? []
         }
-        return root.entries
-          .map(parseEntry)
-          .filter((entry): entry is AgentModelCatalogEntry => entry !== null)
+        const loaded = hydrateKeyedJsonCache({
+          location,
+          legacyPath: filePath,
+          parseLegacy: readLegacyCatalog,
+          decodeRows: (rows) =>
+            rows.map(({ value }) => parseEntry(value)).filter((entry) => entry !== null)
+        })
+        baseline = loaded.baseline
+        if (loaded.needsImport && loaded.value && pending === null) {
+          pending = loaded.value
+          schedule()
+        }
+        return loaded.value ?? []
       } catch {
         return []
       }
     },
     save(entries) {
       pending = [...entries]
-      if (timer === null) {
-        timer = setTimeout(flush, SAVE_COALESCE_MS)
-        timer.unref?.()
-      }
+      generation += 1
+      schedule()
     },
     flush
   }

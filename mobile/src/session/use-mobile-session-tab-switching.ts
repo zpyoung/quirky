@@ -13,7 +13,6 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     worktreeId,
     client,
     sessionTabs,
-    defaultTerminalHandlesToLiveInput,
     setActiveHandle,
     setActiveSessionTabId,
     activeSessionTabId,
@@ -50,7 +49,6 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       terminalDiagnosticsRef.current.tabSwitch('terminal', matchingTab?.id ?? '', false, handle)
       pendingSelectionRef.current = { kind: 'terminal', handle, tabId: matchingTab?.id ?? null }
       activeSessionTabTypeRef.current = 'terminal'
-      defaultTerminalHandlesToLiveInput([handle])
       setActiveSessionTabId(matchingTab?.id ?? null)
       const prev = activeHandleRef.current
       activeHandleRef.current = handle
@@ -77,15 +75,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         }
       }
     },
-    [
-      client,
-      defaultTerminalHandlesToLiveInput,
-      reportActivation,
-      sessionTabs,
-      subscribeToTerminal,
-      unsubscribeTerminal,
-      worktreeId
-    ]
+    [client, reportActivation, sessionTabs, subscribeToTerminal, unsubscribeTerminal, worktreeId]
   )
 
   const switchSessionTab = useCallback(

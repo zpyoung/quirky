@@ -24,6 +24,7 @@ import type { MobileStructuredBackgroundTasks } from './use-mobile-structured-ba
 import type { MobileNativeChatPendingMessage } from './use-mobile-native-chat-drafts'
 import type { useMobileNativeChatSession } from './use-mobile-native-chat-session'
 import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeChatSessionOptionPickers'
+import type { MobileChatOutboxControls } from './use-mobile-chat-outbox'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 
 export type MobileNativeChatController = {
@@ -47,8 +48,10 @@ export type MobileNativeChatController = {
   nativeChatStructured: boolean
   /** Structured lane with a live client: where the transcript's visuals are read from. */
   nativeChatVisualSource: MobileNativeChatVisualSource | null
+  nativeChatAttachmentSource?: MobileNativeChatVisualSource | null
   /** The same chat, where its host serves whole items; null before that host. */
   nativeChatItemSource: MobileNativeChatVisualSource | null
+  nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
   /** Structured lane: the owner's consult calls (null where the host serves none), and whether the
    *  chat serves another as its peer (undefined until the host says). */
   nativeChatConsult: {
@@ -103,6 +106,9 @@ export type MobileNativeChatController = {
   /** Host-held queued drafts shown as cards above the composer (structured lane; any host
    *  that publishes them). */
   nativeChatQueued: MobileStructuredQueuedMessageControls
+  nativeChatOffline?: boolean
+  nativeChatSavedAt?: number | null
+  nativeChatOutbox?: MobileChatOutboxControls
   /** Running child work shown in a strip above the composer; null off the structured lane. */
   nativeChatBackgroundTasks: MobileStructuredBackgroundTasks | null
   nativeChatFilePaths: string[]

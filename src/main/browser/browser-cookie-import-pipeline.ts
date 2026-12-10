@@ -7,10 +7,7 @@ import type {
 import {
   isGoogleSourceBoundCookie,
   isNonTransplantableCookieDomain,
-  normalizeCookieImportDomain,
-  replaceCookiesForImportedDomains,
-  type CookieImportMode,
-  type ReplacedImportedDomainCookies
+  normalizeCookieImportDomain
 } from './browser-cookie-import-policy'
 import {
   acquireCookieMutationLock,
@@ -19,17 +16,17 @@ import {
 } from './browser-cookie-import-clear'
 import { openCookieClearStore } from './browser-cookie-clear-store'
 import {
+  BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE,
+  canProtectBrowserData
+} from './browser-data-encryption'
+import {
   emptyImportWritePhase,
   planImportWrites,
   writeImportedCookies,
   type ImportWritePhase
 } from './browser-cookie-import-write'
 import { readFile } from 'node:fs/promises'
-import {
-  diag,
-  reasonWithDiagLog,
-  summarizeCookieImportError
-} from './browser-cookie-import-diagnostics'
+import { diag } from './browser-cookie-import-diagnostics'
 import {
   validateCookieEntry,
   type RawCookieEntry,
@@ -49,6 +46,7 @@ export type CookieImportTarget = {
   // lock and the native path's lock on ONE key — a fresh object per call would serialise nothing.
   mutationLockOwner: object
   openWriteStore: () => CookieImportSessionStore
+  flushStore?: () => Promise<void>
 }
 
 export type CookieImportOptions = {
@@ -60,7 +58,8 @@ export function cookieImportTarget(targetPartition: string): CookieImportTarget 
   return {
     partition: targetPartition,
     mutationLockOwner: targetSession,
-    openWriteStore: () => openCookieClearStore(targetSession)
+    openWriteStore: () => openCookieClearStore(targetSession),
+    flushStore: () => targetSession.cookies.flushStore()
   }
 }
 
@@ -68,7 +67,6 @@ export async function importValidatedCookies(
   cookies: ValidatedCookie[],
   totalInput: number,
   target: CookieImportTarget,
-  mode: CookieImportMode,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
   const targetPartition = target.partition
@@ -84,8 +82,7 @@ export async function importValidatedCookies(
   const sourceBoundFiltered = validDomainCookies.filter(
     (cookie) => !isGoogleSourceBoundCookie(cookie.name, cookie.domain)
   )
-  // Why: dropping these before the replace scope is computed is what keeps the existing
-  // Google session intact — replaceCookiesForImportedDomains only clears domains we import.
+  // Preserve device-bound sessions.
   const importableCookies = sourceBoundFiltered.filter(
     (cookie) => !isNonTransplantableCookieDomain(cookie.domain)
   )
@@ -96,22 +93,10 @@ export async function importValidatedCookies(
   diag(
     `importValidatedCookies: ${cookies.length} validated, ${invalidDomainSkipped} unsafe-domain skipped, ${integritySkipped} source-bound skipped, ${nonTransplantableSkipped} non-transplantable skipped of ${totalInput} total, partition="${targetPartition}"`
   )
-  // Why (STA-4300 I1): every cookie's fate is decided here, before the jar is opened. The plan is
-  // the single value the write set AND the removal scope both derive from, so they cannot drift
-  // apart the way they did in bf6dc6fcba.
+  // Refuse unsupported reporting before opening the jar.
   const plan = planImportWrites(importableCookies)
 
-  // Why (§4.3c): a family we cannot name is one we cannot exclude from the removal scope, and
-  // clearing a family we cannot protect is the P0. Refuse before touching anything.
-  if (plan.hasUnrepresentableSkip) {
-    return {
-      ok: false,
-      reason:
-        'Could not import: a cookie with an unreadable site partition has no registrable domain, so its existing session cannot be protected.'
-    }
-  }
-
-  // Why: an older remote client cannot surface this skip, so fail before opening the target jar.
+  // Refuse before mutation when an older client cannot report partition skips.
   if (options.canReportPartitionSkippedCookies === false && plan.skips.length > 0) {
     return {
       ok: false,
@@ -119,9 +104,7 @@ export async function importValidatedCookies(
         'This Quirky client cannot report cookies skipped for an unreadable site partition. Update Quirky on this device and try again.'
     }
   }
-  // Why: a family-suppressed sibling is a partition skip too, so partitionSkippedCookies is a
-  // BREAKDOWN of skippedCookies and is added into it exactly once — never a separate addend, or
-  // totalCookies === importedCookies + skippedCookies silently stops holding.
+  // Partition skips are a breakdown of skippedCookies, not an additional count.
   const partitionSkipped = plan.skips.length
   let skipped = totalInput - importableCookies.length + partitionSkipped
   let phase: ImportWritePhase = emptyImportWritePhase()
@@ -130,77 +113,29 @@ export async function importValidatedCookies(
   const cookieClearStore = plan.writes.length > 0 ? target.openWriteStore() : null
 
   if (cookieClearStore) {
-    // Why (STA-4601): the replace, the writes, and the rollback are one live-jar transaction.
-    // Releasing after the replace lets a second import interleave, so this run's rollback could
-    // remove cookies the newer import already wrote and reported as imported. Taken AFTER the
-    // store is opened on purpose — openWriteStore only builds the adapter, it attaches no
-    // debugger, so holding it while queued cannot deadlock against the holder.
     const releaseMutationLock = await acquireCookieMutationLock(target.mutationLockOwner)
-    let replaced: ReplacedImportedDomainCookies | null = null
     try {
-      if (mode === 'replace-imported-domains') {
-        try {
-          // Why (STA-4300 I2 / §2b): the removal scope is the write set. Filtering per exact
-          // cookie is NOT enough — replaceCookiesForImportedDomains expands each imported domain
-          // into its descendant roots, so a readable apex cookie would drag a skipped subdomain's
-          // live session into the removal scope with nothing written back. plan.writes is already
-          // family-closed, and using the same array for both makes them impossible to diverge.
-          const replacementDomains = plan.writes.map((cookie) => cookie.domain)
-          replaced = await replaceCookiesForImportedDomains(cookieClearStore, replacementDomains)
-          diag(`  removed ${replaced.removed.length} existing cookies in imported domain scopes`)
-        } catch (err) {
-          diag(`  existing cookie replacement failed: ${summarizeCookieImportError(err)}`)
-          return {
-            ok: false,
-            reason: reasonWithDiagLog('Could not replace existing cookies for the imported sites.')
-          }
-        }
+      if (!canProtectBrowserData()) {
+        return { ok: false, reason: BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE }
       }
-
-      // Why: Chromium rejects any non-printable-ASCII byte in a cookie value; strip as a safety net.
-      const stripNonPrintable = (s: string): string => s.replace(/[^\x20-\x7E]/g, '')
-      phase = await writeImportedCookies(
-        cookieClearStore,
-        plan.writes.map((cookie) => ({ ...cookie, value: stripNonPrintable(cookie.value) })),
-        { stopOnFailure: replaced !== null, log: diag }
-      )
-      // Why: plan.skips holds every partition-driven skip — the unreadable rows AND the readable
-      // siblings suppressed by family closure. phase.partitionSkipped is 0 now that only planned
-      // writes reach the writer, so the count comes from the plan and is added exactly once.
-      skipped += phase.writeRejected
-
-      if (phase.failure && replaced) {
-        const rollbackFailures: unknown[] = []
-        for (const cookie of phase.attemptedKeys.toReversed()) {
-          try {
-            await cookieClearStore.remove(cookie.url, cookie.name)
-          } catch (err) {
-            rollbackFailures.push(err)
-          }
-        }
-        // Why: restoreClearIdentities attaches the debugger before it iterates, so an empty
-        // restore set would spin up a hidden BrowserWindow to put nothing back.
-        if (replaced.identities.length > 0) {
-          try {
-            await cookieClearStore.restoreClearIdentities(replaced.identities.toReversed())
-          } catch (err) {
-            rollbackFailures.push(err)
-          }
-        }
-        if (rollbackFailures.length > 0) {
-          diag(`  cookie replacement rollback failed: ${rollbackFailures.length} operation(s)`)
-        }
-        return {
-          ok: false,
-          reason: reasonWithDiagLog('Could not safely replace cookies for the imported sites.')
-        }
-      }
+      phase = await writeImportedCookies(cookieClearStore, plan.writes)
+      skipped += phase.writeRejected + phase.expired + phase.limited
+    } catch {
+      return { ok: false, reason: 'Could not write cookies into this profile.' }
     } finally {
       try {
         cookieClearStore.dispose()
       } finally {
         releaseMutationLock()
       }
+    }
+  }
+
+  if (phase.importedCount > 0) {
+    try {
+      await target.flushStore?.()
+    } catch {
+      diag('  cookie flush failed')
     }
   }
 
@@ -212,6 +147,7 @@ export async function importValidatedCookies(
     totalCookies: totalInput,
     importedCookies: phase.importedCount,
     skippedCookies: skipped,
+    ...(phase.writeRejected > 0 ? { writeRejectedCookies: phase.writeRejected } : {}),
     ...(googleCookiesSkipped > 0 ? { googleCookiesSkipped } : {}),
     ...summarizePartitionSkips(plan.skips),
     domains: [...phase.domains].sort()
@@ -292,10 +228,5 @@ export async function importCookiesFromFile(
     }
   }
 
-  return importValidatedCookies(
-    validated,
-    parsed.length,
-    cookieImportTarget(targetPartition),
-    'replace-imported-domains'
-  )
+  return importValidatedCookies(validated, parsed.length, cookieImportTarget(targetPartition))
 }

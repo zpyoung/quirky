@@ -1,3 +1,4 @@
+import type { AgentLaunchOptionSelection } from '../fork-automation-launch-settings/agent-launch-overrides'
 import type { IssueKind } from '../issues/issue-types'
 import type { LiaisonAvatarRule } from '../avatar/avatar-rules'
 import type { WorkspaceKey } from '../folder-workspace-types'
@@ -102,6 +103,7 @@ export type OrchestratorState = 'starting' | 'running' | 'restarting' | 'stopped
 export type WorkstreamOrchestrator = {
   agent: string
   model: string | null
+  launchOverrides?: AgentLaunchOptionSelection
   agentSessionId: string | null
   providerSessionId: string | null
   state: OrchestratorState
@@ -233,7 +235,19 @@ export type WorkstreamListParams = { archived?: boolean; query?: string }
 export type WorkstreamListResult = { workstreams: WorkstreamSummary[] }
 
 export type WorkstreamGetParams = { id: string }
-export type WorkstreamGetResult = { workstream: Workstream; liveWorkerCount: number }
+export type WorkstreamStalledWorker = {
+  dispatchId: string
+  paneKey: string | null
+  sessionId?: string
+  quietMinutes: number
+  handle: string | null
+}
+
+export type WorkstreamGetResult = {
+  workstream: Workstream
+  liveWorkerCount: number
+  stalledWorkers?: WorkstreamStalledWorker[]
+}
 
 export type WorkstreamReadDocParams = { id: string; doc: WorkstreamDocKind }
 export type WorkstreamReadDocResult = { text: string }
@@ -243,6 +257,7 @@ export type WorkstreamCreateParams = {
   tracker?: TrackerRef
   orchestratorAgent: string
   orchestratorModel?: string
+  orchestratorLaunchOverrides?: WorkstreamOrchestrator['launchOverrides']
   pipelineId?: string | null
   anchorRepoId?: string | null
 }

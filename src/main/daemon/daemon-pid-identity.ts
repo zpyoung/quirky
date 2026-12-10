@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { preferredDaemonEndpoint } from './daemon-endpoint-generation'
 import { getDaemonPidPath } from './daemon-spawner'
 import { parseDaemonPidFile, type ParsedDaemonPid } from './daemon-pid-file-parse'
 import { getPsProcessIdentityAsync } from './daemon-process-identity-query'
@@ -112,7 +113,10 @@ export async function readVerifiedDaemonPid(
   let parsedPid: ParsedDaemonPid | null
   try {
     parsedPid = parseDaemonPidFile(
-      readFileSync(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
+      readFileSync(
+        getDaemonPidPath(runtimeDir, preferredDaemonEndpoint(runtimeDir, protocolVersion)),
+        'utf8'
+      )
     )
   } catch {
     return null

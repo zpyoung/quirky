@@ -10,6 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
+import { isWebClientLocation } from '@/lib/web-client-location'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import {
   NativeChatInstallSlot,
@@ -58,6 +59,7 @@ import { useBrainstorm } from '../brainstorm/use-brainstorm'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
+import type { ChatReplyTarget } from '../turn/ChatReply'
 import { useChatMarkdownWiring } from '../turn/use-chat-markdown-wiring'
 import type { ComposerHandle } from '../composer/composer-types'
 import { BackgroundTasksPanel } from './BackgroundTasksPanel'
@@ -69,6 +71,7 @@ import { useChatFind } from './use-chat-find'
 import { useChatSessionErrorActions } from './use-chat-session-error-actions'
 import { useLiveChatAgent } from './use-live-chat-agent'
 import { useChatSplitShortcut } from './use-chat-split-shortcut'
+import { useChatFork } from './use-chat-fork'
 import { workspaceImageReaderFor } from './workspace-image-reading'
 
 export type ChatSessionProps = {
@@ -116,6 +119,15 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const agent = useLiveChatAgent(sessionId, target, props.agent)
   const ownerWorktreeId = useNativeChatTabOwnerWorktreeId(tabId)
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, sessionId)
+  const launchFailure = provisionalLaunch.failure
+  const hasCodexVersionProblem =
+    launchFailure?.code === 'agent_session_operation_invalid' &&
+    launchFailure.details?.codexInstallation?.installedVersion != null
+  const codexVersionHost = useAppStore((state) =>
+    hasCodexVersionProblem && target.kind === 'environment'
+      ? state.runtimeEnvironments.find(({ id }) => id === target.environmentId)?.name
+      : undefined
+  )
   const hostExecution = useStructuredAgentSessionHostExecution(sessionId, target)
   const paneKey = useMemo(() => structuredAgentSessionPaneKey(tabId, sessionId), [sessionId, tabId])
   const queueFollowUpsSetting = useAppStore(
@@ -124,6 +136,28 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const queueFollowUps = avatar !== undefined || queueFollowUpsSetting
   const rootRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<ComposerHandle>(null)
+  const [replyDraft, setReplyDraft] = useState<{
+    paneKey: string
+    target: ChatReplyTarget
+  } | null>(null)
+  const reply = replyDraft?.paneKey === paneKey ? replyDraft.target : null
+  const startReply = useCallback(
+    (target: ChatReplyTarget) => {
+      if (composerRef.current) {
+        setReplyDraft({ paneKey, target })
+        composerRef.current.focus()
+      }
+    },
+    [paneKey]
+  )
+  const dismissReply = useCallback((target: ChatReplyTarget) => {
+    setReplyDraft((current) => (current?.target === target ? null : current))
+  }, [])
+  const revealReply = useCallback((itemId: string) => {
+    rootRef.current
+      ?.querySelector(`[data-chat-reply-item="${CSS.escape(itemId)}"]`)
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [])
   const composerFocus = useRef<NativeChatComposerFocusHandle>({
     focus: () => {
       const composer = composerRef.current
@@ -177,7 +211,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
         ? {
             ...controller.queuedMessages,
             steer: async () => undefined,
-            steerNewest: () => false,
+            steerFirst: () => false,
             ...(hostHeld ? { resume: async () => false } : {})
           }
         : hostHeld
@@ -185,7 +219,10 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
               ...controller.queuedMessages,
               steer: async () => undefined,
               resume: async () => false,
-              steerNewest: () => false
+              steerFirst: () => false,
+              ...(controller.queuedMessages.sendAll
+                ? { sendAll: { ...controller.queuedMessages.sendAll, enabled: false } }
+                : {})
             }
           : controller.queuedMessages,
     [controller.queuedMessages, hostHeld, neverSteers]
@@ -232,6 +269,12 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const notices = structuredSessionNotices({
     launch: install.slot.kind === 'install' ? { ...launch, lifecycle: null } : launch,
     agentLabel,
+    hostLabel: hasCodexVersionProblem
+      ? (codexVersionHost ??
+        (target.kind === 'local' && !isWebClientLocation()
+          ? translate('components.managed-runtime.thisComputer', 'this computer')
+          : translate('components.native-chat.launchNotice.chatHost', 'the chat host')))
+      : undefined,
     sessionError: readFailure ? readFailure.text : controller.error,
     composerError,
     claudeSignIn,
@@ -353,6 +396,16 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     },
     [agent, ownerWorktreeId, tabId, target]
   )
+  const fork = useChatFork({
+    target,
+    sessionId,
+    tabId,
+    worktreeId: ownerWorktreeId,
+    items: controller.journalItems,
+    working: controller.isWorking,
+    fence: controller.fence,
+    onForked
+  })
 
   const onBrainstormResumedElsewhere = useCallback(
     (resumedSessionId: string, resumedAgent: string) => {
@@ -471,6 +524,8 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           onOpenPlan={onOpenPlan}
           onOpenVisual={onOpenVisual}
           onForked={onForked}
+          {...(avatar ? {} : { fork })}
+          {...(composerReady && !avatar && !brainstormAwaitsIdea ? { onReply: startReply } : {})}
           workspaceRoot={imageRuntimeContext?.worktreePath ?? null}
           worktreeId={ownerWorktreeId}
           {...(readWorkspaceImage ? { readWorkspaceImage } : {})}
@@ -550,9 +605,11 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                   onStop={stopControls.composer.onStop}
                   notices={notices}
                   onError={reportComposerError}
+                  {...(reply ? { reply, dismissReply, revealReply } : {})}
                   {...(avatar
                     ? { avatar: { takeMessagePrefix: avatar.takeMessagePrefix } }
                     : {
+                        fork,
                         brainstorm: { awaitingIdea: brainstormAwaitsIdea, start: startBrainstorm },
                         consult
                       })}

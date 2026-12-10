@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace-tab-commands'
+import { dispatchAppCommand } from '@/lib/app-command-dispatch'
 import type { KeybindingActionId } from '../../../shared/keybindings'
 import type { ChatProviderId } from '../../../shared/chat-provider'
 import type { TuiAgent } from '../../../shared/tui-agent'
@@ -7,12 +8,10 @@ import { keybindingMatchesAction } from '../../../shared/keybindings'
 import { matchesRecentTabSwitcherChord } from '../../../shared/window-shortcut-policy'
 import { useAppStore } from '../store'
 import {
-  createFloatingWorkspaceBrowserTab,
-  createFloatingWorkspaceMarkdownTab,
-  createFloatingWorkspaceTerminalTab,
   handleEmptyFloatingWorkspacePanelCloseShortcut,
   isFloatingWorkspaceKeyTarget
 } from '@/lib/floating-workspace-terminal-actions'
+import { floatingTerminalCreateActions } from '@/lib/floating-workspace-tab-creation'
 import { showTerminalShortcutCaptureNotification } from '@/lib/terminal-shortcut-capture-notification'
 import {
   ensureClientCreationActionAllowed,
@@ -71,7 +70,7 @@ export function handleTerminalWorkspaceKeyDown(
     event.preventDefault()
     notifyTerminalCapture('tab.newTerminal')
     if (floatingWorkspaceFocused) {
-      void createFloatingWorkspaceTerminalTab(useAppStore.getState())
+      floatingTerminalCreateActions.createFloatingTerminalTab()
       return
     }
     handleNewTab()
@@ -146,12 +145,22 @@ export function handleTerminalWorkspaceKeyDown(
       return
     }
     if (floatingWorkspaceFocused) {
-      void createFloatingWorkspaceBrowserTab(useAppStore.getState()).catch(
-        showClientCreationActionError
-      )
+      floatingTerminalCreateActions.createFloatingBrowserTab()
       return
     }
     handleNewBrowserTab()
+    return
+  }
+  if (
+    !event.repeat &&
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    !floatingWorkspaceFocused &&
+    matchShortcut('tab.newBrowserSplitRight') &&
+    dispatchAppCommand('tab.newBrowserSplitRight', 'keyboard')
+  ) {
+    event.preventDefault()
+    notifyTerminalCapture('tab.newBrowserSplitRight')
     return
   }
   if (!event.repeat && mobileEmulatorEnabled && matchShortcut('tab.newSimulator')) {
@@ -179,16 +188,7 @@ export function handleTerminalWorkspaceKeyDown(
     event.preventDefault()
     notifyTerminalCapture('tab.newMarkdown')
     if (floatingWorkspaceFocused) {
-      void createFloatingWorkspaceMarkdownTab(useAppStore.getState()).catch((error) => {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : translate(
-                'auto.components.Terminal.f0600556b3',
-                'Failed to create untitled markdown file.'
-              )
-        )
-      })
+      floatingTerminalCreateActions.createFloatingMarkdownTab()
       return
     }
     void handleNewFile()

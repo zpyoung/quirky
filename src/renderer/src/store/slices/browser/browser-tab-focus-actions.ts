@@ -7,6 +7,7 @@ import type {
 import { findWorkspace } from '../browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../recently-closed-tabs'
 import { isLocalBrowserPageOwner } from './browser-host-state'
+import type { Tab } from '../../../../../shared/tab-types'
 
 export function createBrowserTabFocusActions(
   set: BrowserSliceSet,
@@ -93,32 +94,35 @@ export function createBrowserTabFocusActions(
     },
 
     setActiveBrowserTab: (tabId, targetWorktreeId) => {
+      const state = get()
+      const workspace =
+        targetWorktreeId === undefined
+          ? findWorkspace(state.browserTabsByWorktree, tabId)
+          : state.browserTabsByWorktree[targetWorktreeId]?.find((tab) => tab.id === tabId)
+      if (!workspace) {
+        return
+      }
       set((s) => {
-        const browserTab = findWorkspace(s.browserTabsByWorktree, tabId)
-        if (!browserTab) {
-          return s
-        }
         // Why the scope guard: an overlay workspace (the floating panel) activates browser tabs
         // while another workspace owns global selection; moving activeBrowserTabId/activeTabType
         // would break the agent-auto-ack invariant pinned in agent-auto-ack-targets.ts.
-        const scopeWorktreeId = targetWorktreeId ?? browserTab.worktreeId
+        const scopeWorktreeId = workspace.worktreeId
         return {
           ...(scopeWorktreeId === s.activeWorktreeId
             ? { activeBrowserTabId: tabId, activeTabType: 'browser' as const }
             : {}),
           activeBrowserTabIdByWorktree: {
             ...s.activeBrowserTabIdByWorktree,
-            [browserTab.worktreeId]: tabId
+            [scopeWorktreeId]: tabId
           },
           activeTabTypeByWorktree: {
             ...s.activeTabTypeByWorktree,
-            [browserTab.worktreeId]: 'browser'
+            [scopeWorktreeId]: 'browser'
           }
         }
       })
 
       // Why: notify the CDP bridge of the active guest; it keys on page IDs not workspace IDs, so resolve the workspace's active page.
-      const workspace = findWorkspace(get().browserTabsByWorktree, tabId)
       const activePage = workspace?.activePageId
         ? (get().browserPagesByWorkspace[workspace.id] ?? []).find(
             (page) => page.id === workspace.activePageId
@@ -139,11 +143,12 @@ export function createBrowserTabFocusActions(
           .catch(() => {})
       }
 
-      const item = Object.values(get().unifiedTabsByWorktree)
-        .flat()
-        .find((entry) => entry.contentType === 'browser' && entry.entityId === tabId)
+      const { worktreeId } = workspace
+      const isBrowserTab = (entry: Tab): boolean =>
+        entry.contentType === 'browser' && entry.entityId === tabId
+      const item = get().unifiedTabsByWorktree[worktreeId]?.find(isBrowserTab)
       if (item) {
-        get().activateTab(item.id)
+        get().activateTab(item.id, { worktreeId })
       }
     }
   }

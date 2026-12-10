@@ -1,3 +1,4 @@
+import { AgentLaunchOptionSelectionParam } from './agent-launch-option-selection'
 import { z } from 'zod'
 import { WorkspaceAttachmentsSchema } from '../workspace-attachment-schema'
 import { WorkspaceLinkedItemSchema } from '../workspace-linked-item-schema'
@@ -122,6 +123,7 @@ export const WorktreeCreate = z
     // Why: task-driven mobile creates need desktop parity: the host chooses
     // the same default/detected agent and drafts the linked issue/PR URL into it.
     startupDraft: OptionalString,
+    startupLaunchOverrides: AgentLaunchOptionSelectionParam.optional(),
     createdWithAgent: z
       .unknown()
       .transform((value) => (isTuiAgent(value) ? value : undefined))

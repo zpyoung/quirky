@@ -52,10 +52,13 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     backgroundTasks: MobileStructuredBackgroundTasks
     /** Where this chat's `::quirky-visual` lines read their HTML from; null without a client. */
     visualSource: MobileNativeChatVisualSource | null
+    rewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
     /** This phone's photos, by the row id their send is drawn under. */
     imagePreviewsByMessageId: Record<string, string[]>
     /** The owner's consult and debate calls, acting on the lead chat; null where the host serves none. */
     consultActions: MobileConsultActions | null
+    messageAgent: string | null
+    pickMessageAgent: (agent: string | null) => void
     /** Moves this chat to another harness against the fence the transcript last read. */
     switchHarness: (
       agent: string,

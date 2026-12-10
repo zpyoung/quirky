@@ -1,3 +1,4 @@
+import { subscribeLinkOpenRequests } from '../lib/link-open-request'
 import type { BrowserClientHostPlacementPreference } from '../../../shared/browser-client-host-placement'
 import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
 import { assertRuntimeManagedBrowserCreationAvailable } from '../lib/client-creation-action-policy'
@@ -29,9 +30,13 @@ import {
   matchesWebSessionIntentOwner
 } from './web-runtime-session-environment'
 import { selectWebRuntimeSessionBrowserWorktree } from './web-runtime-session-workspace-selection'
+import type { RuntimeBrowserOpenFailure } from './web-runtime-browser-create-failure-code'
 
 export type CreateWebRuntimeSessionBrowserTabArgs = {
   worktreeId: string
+  isCurrentRequest?: () => boolean
+  onMaterialized?: (remotePageId: string) => void
+  onFailure?: (failure: RuntimeBrowserOpenFailure) => void
   environmentId?: string | null
   url?: string
   profileId?: string | null
@@ -202,6 +207,19 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
       clearWebSessionFocusIntentIfMatches(intentOwner, args.worktreeId, context.guardedPageId)
       context.unsubscribeFocusGuard()
     })
+  }
+  if (args.isCurrentRequest) {
+    const unsubscribeState = context.unsubscribeFocusGuard
+    const unsubscribeRequests = subscribeLinkOpenRequests(() => {
+      if (args.isCurrentRequest?.() === false) {
+        clearWebSessionFocusIntentIfMatches(intentOwner, args.worktreeId, context.guardedPageId)
+        context.unsubscribeFocusGuard()
+      }
+    })
+    context.unsubscribeFocusGuard = () => {
+      unsubscribeState()
+      unsubscribeRequests()
+    }
   }
 }
 

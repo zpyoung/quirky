@@ -83,6 +83,7 @@ export type MarkupToolbarProps = {
   onUndo: () => void
   onRedo: () => void
   onClear: () => void
+  embedded?: boolean
 }
 
 export const MarkupToolbar = React.memo(function MarkupToolbar({
@@ -98,11 +99,18 @@ export const MarkupToolbar = React.memo(function MarkupToolbar({
   canRedo,
   onUndo,
   onRedo,
-  onClear
+  onClear,
+  embedded = false
 }: MarkupToolbarProps) {
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="flex flex-wrap items-center justify-center gap-1 rounded-md border border-border bg-card/95 px-1.5 py-1 shadow-md backdrop-blur">
+      <div
+        className={cn(
+          'flex flex-wrap items-center justify-center gap-1',
+          !embedded &&
+            'rounded-md border border-border bg-card/95 px-1.5 py-1 shadow-xs backdrop-blur'
+        )}
+      >
         {toolItems().map((item) => (
           <IconButton
             key={item.kind}

@@ -6,7 +6,10 @@ import { delayUnlessAborted } from '../../../shared/abort-aware-delay'
 
 export abstract class RateLimitServiceInactiveAccounts extends RateLimitServicePolling {
   async fetchInactiveClaudeAccountsOnOpen(): Promise<void> {
-    if (Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+    if (
+      !this.claudeOAuthUsageEnabled ||
+      Date.now() - this.lastInactiveClaudeFetchAt < INACTIVE_FETCH_DEBOUNCE_MS
+    ) {
       return
     }
     this.pruneInactiveClaudeState()
@@ -21,7 +24,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     }
     const fetchGeneration = this.inactiveClaudeAccountsGeneration
     const controller = this.beginFetchCycle()
-    const signal = controller.signal
+    const pollingSignal = this.claudeOAuthAbort.signal
+    const signal = this.claudeUsageFetchSignal(controller.signal)
 
     for (const account of accounts) {
       this.inactiveClaudeFetching.add(account.id)
@@ -30,6 +34,9 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
 
     try {
       for (const account of accounts) {
+        if (pollingSignal.aborted) {
+          return
+        }
         if (
           signal.aborted ||
           fetchGeneration !== this.inactiveClaudeAccountsGeneration ||
@@ -48,6 +55,9 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
             networkProxySettings: this.networkProxySettingsResolver?.(),
             signal
           })
+          if (pollingSignal.aborted) {
+            return
+          }
           if (
             signal.aborted ||
             fetchGeneration !== this.inactiveClaudeAccountsGeneration ||
@@ -63,6 +73,9 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
           const cached = this.inactiveClaudeCache.get(account.id) ?? null
           this.inactiveClaudeCache.set(account.id, this.applyStalePolicy(fresh, cached))
         } catch {
+          if (pollingSignal.aborted) {
+            return
+          }
           // Why: per-account try/catch keeps one Keychain/network error from aborting the remaining accounts in the batch.
           if (
             signal.aborted ||

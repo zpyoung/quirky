@@ -6,9 +6,16 @@
 
 const slotViewportRoots = new Map<string, HTMLDivElement>()
 
+/** Lays docked DevTools out below the page when the dock says bottom, beside it otherwise. */
+export const BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME =
+  'flex min-h-0 min-w-0 flex-1 has-[>[data-browser-devtools-dock=bottom]]:flex-col'
+
 type BrowserPageViewport = {
   shell: HTMLDivElement
   chromeInset: HTMLDivElement
+  /** Holds the page container and, while docked, DevTools below or beside it. */
+  devToolsSplit: HTMLDivElement
+  extensionSplit: HTMLDivElement
   container: HTMLDivElement
   scroller: HTMLDivElement
   content: HTMLDivElement
@@ -28,6 +35,8 @@ const browserPageViewports = new Map<string, BrowserPageViewport>()
 // the inset keeps geometry a property of attaching a guest, not of the first mount.
 const browserPageChromeInsetHeights = new Map<string, number>()
 const browserPageViewportPresetSizes = new Map<string, { width: number; height: number }>()
+// An agent's size outlives pane remounts until the page's next load or a user preset clears it.
+const browserPageAgentViewportSizes = new Map<string, { width: number; height: number }>()
 const MAX_REMEMBERED_BROWSER_PAGE_INSETS = 512
 
 const slotRootListeners = new Map<string, Set<() => void>>()
@@ -114,9 +123,15 @@ export function ensureBrowserPageViewport(
     chromeInset.style.height = `${rememberedInsetHeight}px`
   }
 
+  const devToolsSplit = document.createElement('div')
+  devToolsSplit.className = BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME
+
+  const extensionSplit = document.createElement('div')
+  extensionSplit.className = 'flex min-h-0 min-w-0 flex-1'
+
   const container = document.createElement('div')
   container.dataset.browserPageContainer = ''
-  container.className = 'relative flex min-h-0 flex-1 overflow-hidden bg-background'
+  container.className = 'relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background'
 
   const scroller = document.createElement('div')
   scroller.dataset.browserPageScroller = ''
@@ -128,13 +143,23 @@ export function ensureBrowserPageViewport(
 
   scroller.appendChild(content)
   container.appendChild(scroller)
+  extensionSplit.appendChild(container)
+  devToolsSplit.appendChild(extensionSplit)
 
-  shell.append(chromeInset, container)
+  shell.append(chromeInset, devToolsSplit)
   root.appendChild(shell)
 
-  const viewport = { shell, chromeInset, container, scroller, content }
+  const viewport = {
+    shell,
+    chromeInset,
+    devToolsSplit,
+    extensionSplit,
+    container,
+    scroller,
+    content
+  }
   browserPageViewports.set(browserPageId, viewport)
-  applyViewportPresetSizeStyles(viewport, browserPageViewportPresetSizes.get(browserPageId) ?? null)
+  applyViewportPresetSizeStyles(viewport, browserPageBoxSize(browserPageId))
   return viewport
 }
 
@@ -144,8 +169,8 @@ export const BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME = 'browser-page-preset-view
 // Why the DIP conversion: CDP emulates the guest viewport in window DIP, but UI zoom
 // redefines this renderer's CSS px, so an unconverted `${width}px` host box outgrows the
 // emulated page and leaves an unpainted strip beside it (STA-7568).
-function applyViewportPresetSizeStyles(
-  viewport: BrowserPageViewport,
+export function applyViewportPresetSizeStyles(
+  viewport: Pick<BrowserPageViewport, 'content' | 'scroller'>,
   size: { width: number; height: number } | null
 ): void {
   if (size) {
@@ -165,22 +190,47 @@ function applyViewportPresetSizeStyles(
   viewport.scroller.style.overflow = size ? 'auto' : ''
 }
 
-export function setBrowserPageViewportPresetSize(
+function browserPageBoxSize(browserPageId: string): { width: number; height: number } | null {
+  return (
+    browserPageAgentViewportSizes.get(browserPageId) ??
+    browserPageViewportPresetSizes.get(browserPageId) ??
+    null
+  )
+}
+
+function rememberSize(
+  sizes: Map<string, { width: number; height: number }>,
   browserPageId: string,
   size: { width: number; height: number } | null
 ): void {
   if (size) {
-    browserPageViewportPresetSizes.set(browserPageId, size)
+    sizes.set(browserPageId, size)
   } else {
-    browserPageViewportPresetSizes.delete(browserPageId)
+    sizes.delete(browserPageId)
   }
   const viewport = browserPageViewports.get(browserPageId)
   if (viewport) {
-    applyViewportPresetSizeStyles(viewport, size)
+    applyViewportPresetSizeStyles(viewport, browserPageBoxSize(browserPageId))
   }
 }
 
+export function setBrowserPageViewportPresetSize(
+  browserPageId: string,
+  size: { width: number; height: number } | null
+): void {
+  rememberSize(browserPageViewportPresetSizes, browserPageId, size)
+}
+
+/** An agent's viewport sizes the box ahead of the user's preset until cleared. */
+export function setBrowserPageAgentViewportSize(
+  browserPageId: string,
+  size: { width: number; height: number } | null
+): void {
+  rememberSize(browserPageAgentViewportSizes, browserPageId, size)
+}
+
 export function clearBrowserPageViewportPresetSize(browserPageId: string): void {
+  browserPageAgentViewportSizes.delete(browserPageId)
   setBrowserPageViewportPresetSize(browserPageId, null)
 }
 
@@ -201,9 +251,12 @@ export function getBrowserPageViewportScrollState(
   browserPageId: string
 ): BrowserPageViewportScrollState | null {
   const scroller = browserPageViewports.get(browserPageId)?.scroller
-  if (!scroller) {
-    return null
-  }
+  return scroller ? readBrowserPageViewportScrollState(scroller) : null
+}
+
+export function readBrowserPageViewportScrollState(
+  scroller: HTMLElement
+): BrowserPageViewportScrollState {
   return {
     scrollLeft: Math.max(0, scroller.scrollLeft),
     scrollTop: Math.max(0, scroller.scrollTop),

@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import type { BrowserPage } from '../../../../../shared/browser-workspace-types'
 import { requestBrowserFocus } from '../host-guest/browser-focus'
 import { REMOTE_BROWSER_STREAM_LIVE } from './remote-browser-stream-status'
+import type * as RemoteBrowserInputModule from './use-remote-browser-page-input'
 
 // The streamed pane's runtime machinery — stream, input, wheel, context menu, markup — is inert
 // here: this suite is about the chrome the pane wraps around it, which owns focus and the URL field.
@@ -70,20 +71,16 @@ vi.mock('./use-remote-browser-page-stream', () => ({
   useRemoteBrowserPageStream: () => ({ reconnectRemoteStream: vi.fn() })
 }))
 
-vi.mock('./use-remote-browser-page-input', () => ({
-  useRemoteBrowserPageInputQueue: () => ({
-    enqueueRemoteInput: vi.fn(),
-    clearPendingRemoteWheel: vi.fn(),
-    resetRemoteInputQueue: vi.fn(),
-    pendingRemoteWheelRef: { current: null },
-    remoteWheelFrameRef: { current: null },
-    remoteWheelInFlightRef: { current: false }
-  }),
+vi.mock('./use-remote-browser-page-input', async (importOriginal) => ({
+  ...(await importOriginal<typeof RemoteBrowserInputModule>()),
   useRemoteBrowserPageInput: () => ({
     getRemoteImagePoint: () => null,
     handleRemotePointerDown: vi.fn(),
     handleRemotePointerUp: vi.fn(),
-    handleRemoteScreenshotKeyDown: vi.fn()
+    handleRemotePointerMove: undefined,
+    handleRemoteScreenshotKeyDown: vi.fn(),
+    handleRemoteScreenshotPaste: vi.fn(),
+    runRemoteEditCommand: vi.fn()
   })
 }))
 
@@ -93,7 +90,8 @@ vi.mock('./remote-browser-page-context-menu', () => ({
   RemoteBrowserPageContextMenu: () => null,
   useRemoteBrowserPageContextMenu: () => ({
     contextMenu: null,
-    setContextMenu: vi.fn(),
+    dismissContextMenu: vi.fn(),
+    hostActions: {},
     handleRemoteContextMenu: vi.fn()
   })
 }))
@@ -110,20 +108,19 @@ vi.mock('./use-remote-browser-page-navigation', () => ({
   })
 }))
 
-// Why: mirrors the real viewport's focus surfaces — the screencast <img> once a frame lands,
-// and the viewport div that is all there is before the first one.
+// Why: focus parks on the viewport until the first frame mounts the keyboard proxy.
 vi.mock('./remote-browser-page-viewport', () => ({
   RemoteBrowserPageViewport: ({
     remoteViewportRef,
-    imageRef,
+    keyboardProxyRef,
     frameUrl
   }: {
     remoteViewportRef: React.RefObject<HTMLDivElement | null>
-    imageRef: React.RefObject<HTMLImageElement | null>
+    keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
     frameUrl: string | null
   }) => (
     <div ref={remoteViewportRef} tabIndex={-1} data-testid="viewport">
-      {frameUrl ? <img ref={imageRef} tabIndex={0} data-testid="frame" alt="" /> : null}
+      {frameUrl ? <textarea ref={keyboardProxyRef} aria-label="Remote page input" /> : null}
     </div>
   )
 }))
@@ -199,7 +196,9 @@ describe('RemoteBrowserPagePane address bar parity', () => {
     vi.stubGlobal('cancelAnimationFrame', () => {})
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { ui: { onFocusBrowserAddressBar: () => () => {} } }
+      value: {
+        ui: { onFocusBrowserAddressBar: () => () => {}, onShowBrowserHistory: () => () => {} }
+      }
     })
     useAppStore.setState({
       browserUrlHistory: [],
@@ -213,7 +212,7 @@ describe('RemoteBrowserPagePane address bar parity', () => {
     vi.unstubAllGlobals()
   })
 
-  it('opens a new blank tab in the address bar with its text selected', () => {
+  it('opens a new blank tab in an empty, focused address bar', () => {
     useAppStore.setState({
       pendingAddressBarFocusByPageId: { [PAGE_ID]: true },
       pendingAddressBarFocusByTabId: { [PAGE_ID]: true }
@@ -223,11 +222,10 @@ describe('RemoteBrowserPagePane address bar parity', () => {
 
     const input = addressBar()
     expect(document.activeElement).toBe(input)
-    expect(input.selectionStart).toBe(0)
-    expect(input.selectionEnd).toBe('about:blank'.length)
+    expect(input.value).toBe('')
   })
 
-  it('offers the shared URL history as suggestions once the bar has focus', () => {
+  it('offers the shared URL history once the user types, not on a blank tab’s focus', () => {
     useAppStore.setState({
       browserUrlHistory: [
         {
@@ -244,6 +242,9 @@ describe('RemoteBrowserPagePane address bar parity', () => {
 
     renderPane()
 
+    // The New Tab page under the bar already lists history, so focus alone opens nothing.
+    expect(screen.queryByText('Google Maps')).toBeNull()
+    fireEvent.change(addressBar(), { target: { value: 'maps' } })
     expect(screen.getByText('Google Maps')).toBeTruthy()
   })
 
@@ -263,7 +264,7 @@ describe('RemoteBrowserPagePane address bar parity', () => {
     expect(document.activeElement).toBe(screen.getByTestId('viewport'))
   })
 
-  it('hands focus to the screencast frame the moment the first one arrives', () => {
+  it('hands focus to the remote keyboard proxy the moment the first frame arrives', () => {
     act(() => requestBrowserFocus({ pageId: PAGE_ID, target: 'webview' }))
     const view = renderPane()
     expect(document.activeElement).toBe(screen.getByTestId('viewport'))
@@ -271,9 +272,7 @@ describe('RemoteBrowserPagePane address bar parity', () => {
     mocks.frameUrl.current = 'blob:frame-1'
     act(() => view.rerender(paneElement()))
 
-    // Why: the <img> is what carries remote key input, so focus parked on the viewport leaves
-    // the keyboard dead until the user clicks.
-    expect(document.activeElement).toBe(screen.getByTestId('frame'))
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Remote page input' }))
   })
 
   it('leaves a focused address bar alone when the first frame arrives', () => {
@@ -292,12 +291,12 @@ describe('RemoteBrowserPagePane address bar parity', () => {
     expect(document.activeElement).toBe(addressBar())
   })
 
-  it('prefers the screencast frame over the viewport once one has painted', () => {
+  it('focuses the keyboard proxy directly once a frame has painted', () => {
     mocks.frameUrl.current = 'blob:frame-1'
     act(() => requestBrowserFocus({ pageId: PAGE_ID, target: 'webview' }))
 
     renderPane()
 
-    expect(document.activeElement).toBe(screen.getByTestId('frame'))
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Remote page input' }))
   })
 })

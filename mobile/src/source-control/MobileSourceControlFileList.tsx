@@ -9,6 +9,7 @@ import type {
   MobileGitStatusEntryView
 } from './mobile-source-control-screen-state'
 import type { MobileSourceControlState } from './use-mobile-source-control-state'
+import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-source-control-styles'
 import { hubStyles } from './mobile-source-control-hub-styles'
 
@@ -34,9 +35,13 @@ export type FileListState = Pick<
   | 'openBranchDiff'
   | 'runGitAction'
   | 'setDiscardTarget'
->
+> &
+  Partial<
+    Pick<MobileSourceControlState, 'runPausedOperation' | 'pausedOperationsSupported' | 'connState'>
+  >
 
 export function MobileSourceControlFileList({ state }: { state: FileListState }) {
+  const paletteKey = useMobilePaletteKey()
   const sections: FileSection[] = state.sections.map((section) => ({
     ...section,
     key: section.area
@@ -57,6 +62,7 @@ export function MobileSourceControlFileList({ state }: { state: FileListState })
     <SectionList<FileEntry, FileSection>
       style={hubStyles.tabBody}
       sections={sections}
+      extraData={paletteKey}
       renderItem={({ item }) =>
         isWorkingTreeEntry(item) ? (
           renderFileRow({ item })

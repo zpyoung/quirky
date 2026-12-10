@@ -17,6 +17,7 @@ import { MobileSearchField } from '../components/MobileSearchField'
 import { NewWorkspaceFab, FAB_SIZE } from '../components/NewWorkspaceFab'
 import { WorktreeListRow } from '../components/WorktreeListRow'
 import { colors, spacing } from '../theme/mobile-theme'
+import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 import { getWorktreeRowIdentity } from '../worktree/worktree-host-row-identity'
 import {
   HostWorkspaceListReopen,
@@ -26,11 +27,7 @@ import {
   ALL_WORKSPACE_VIEW_ID,
   BUILTIN_NEEDS_YOU_VIEW_ID
 } from '../../../src/shared/workspace-view/workspace-view-ui'
-import {
-  divertWorkstreamMembers,
-  getWorktreeStatus,
-  workspaceKeyOfRow
-} from '../worktree/workspace-list-sections'
+import { divertWorkstreamMembers, workspaceKeyOfRow } from '../worktree/workspace-list-sections'
 import { resolveWorktreeHostId } from '../worktree/worktree-host-context-labels'
 import { useActiveWorktreeScroll } from '../hooks/use-active-worktree-scroll'
 import { WorkstreamListSection } from '../fork-workstreams/WorkstreamListSection'
@@ -45,20 +42,23 @@ import {
   splitOneOffEntries,
   type OneOffRowSummary
 } from '../fork-workstreams/one-off-entries'
-import { repoColor } from '../worktree/repo-color'
+import { getWorktreeDotStatus } from '../worktree/workspace-list-ordering'
+import { DEFAULT_REPO_BADGE_COLOR } from '../../../src/shared/repo-badge-color'
 import { getWorktreeCardDetails } from '../../../src/shared/worktree/card-properties'
 import { hostScreenStyles as styles } from './host-screen-styles'
-import { buildRepoLookById } from './host-repo-looks'
+import { useRepoLookById } from './host-repo-looks'
 import { HostPendingCreationRow } from './host-pending-creation-row'
 import type { HostScreenController } from './use-host-screen-controller'
 
 export function HostWorkspaceList({ controller }: { controller: HostScreenController }) {
+  const paletteKey = useMobilePaletteKey()
   const {
     actions,
     catalog,
     connState,
     contentMaxWidth,
     client,
+    deviceScope,
     displayWorktrees,
     embedded,
     forceReconnectHost,
@@ -68,7 +68,6 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     isReadOnly,
     isWideLayout,
     noticeParam,
-    now,
     reconnectAttempts,
     routeNotice,
     router,
@@ -157,7 +156,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
     () => new Set(pending.flatMap((change) => (change.kind === 'collapse' ? [change.key] : []))),
     [pending]
   )
-  const repoLookById = useMemo(() => buildRepoLookById(repoById), [repoById])
+  const repoLookById = useRepoLookById(repoById)
   const { worktreeCardProperties, compactWorktreeCards, newCardStyle } = state.view
   const cardDetails = useMemo(
     () => getWorktreeCardDetails(worktreeCardProperties, { compactWorktreeCards, newCardStyle }),
@@ -174,6 +173,26 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
           onRemove={() => state.setConfirmRemoveHost(true)}
         />
       )}
+
+      {connState === 'connected' && deviceScope === 'runtime' ? (
+        <HostRouteNoticeBanner
+          message="This phone was paired with a desktop access link. Chats may be missing. Use a new code from Settings → Mobile."
+          action={{ label: 'Pair again', onPress: () => router.push('/pair-scan') }}
+        />
+      ) : null}
+
+      {connState !== 'connected' &&
+      connState !== 'auth-failed' &&
+      state.lastKnownWorktrees?.length > 0 ? (
+        <HostRouteNoticeBanner
+          message="Desktop offline · Showing last known workspaces"
+          action={
+            hostId && forceReconnectHost
+              ? { label: 'Retry', onPress: () => void forceReconnectHost(hostId) }
+              : undefined
+          }
+        />
+      ) : null}
 
       {connState !== 'connected' && reconnectAttempts >= 3 && hostId ? (
         <HostDiagnosticsLink
@@ -244,6 +263,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
         <SectionList
           ref={activeWorktreeScroll.sectionListRef}
           sections={sections}
+          extraData={paletteKey}
           ListHeaderComponent={
             <WorkstreamListSection
               entries={workstreams}
@@ -343,9 +363,8 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
               }
               onOpenOneOff={openOneOff}
               isReadOnly={isReadOnly}
-              now={now}
-              status={getWorktreeStatus(item)}
-              repoColor={repoLookById.get(item.repoId)?.color ?? repoColor(item.repo)}
+              status={getWorktreeDotStatus(item)}
+              repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
               repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
               hideRepo={state.view.groupBy === 'repo' && !item.showProjectName}
               cardDetails={cardDetails}
@@ -374,5 +393,6 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
 }
 
 function ListSeparator() {
+  useMobilePaletteKey()
   return <View style={styles.separator} />
 }

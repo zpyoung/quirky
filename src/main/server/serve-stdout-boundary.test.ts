@@ -6,19 +6,25 @@ import {
 
 describe('reserveServeStdoutForReadiness', () => {
   it('routes console diagnostics to stderr', () => {
-    const target = {
-      debug: vi.fn(),
-      error: vi.fn(),
-      info: vi.fn(),
-      log: vi.fn()
-    }
+    const error = vi.fn()
+    const warn = vi.fn()
+    const target = { debug: vi.fn(), error, info: vi.fn(), log: vi.fn(), warn }
+    const stamp = '2026-01-02T03:04:05.000Z'
 
-    reserveServeStdoutForReadiness(target)
+    reserveServeStdoutForReadiness(target, () => new Date(stamp))
     target.debug('debug')
     target.info('info')
     target.log('log')
+    target.error('error')
+    target.warn('warn')
 
-    expect(target.error.mock.calls).toEqual([['debug'], ['info'], ['log']])
+    expect(error.mock.calls).toEqual([
+      [stamp, 'debug'],
+      [stamp, 'info'],
+      [stamp, 'log'],
+      [stamp, 'error']
+    ])
+    expect(warn.mock.calls).toEqual([[stamp, 'warn']])
   })
 })
 
@@ -50,7 +56,7 @@ describe('emitServeBrowserIdentityActionLine', () => {
           }
         : {
             state,
-            appliedMode: 'clean' as const,
+            appliedMode: 'native' as const,
             configuredMode: null,
             explicitSelection: null,
             migrationNoticePending: null,

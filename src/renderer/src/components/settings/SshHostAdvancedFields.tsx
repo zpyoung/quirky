@@ -16,13 +16,16 @@ export function SshHostAdvancedFields({
   onOpenChange,
   form,
   disabled,
-  onFormChange
+  onFormChange,
+  offerReconnectOnLaunch = false
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   form: EditingTarget
   disabled: boolean
   onFormChange: (updater: (prev: EditingTarget) => EditingTarget) => void
+  /** Only for hosts this desktop restores at launch; a paired server keeps its own hosts. */
+  offerReconnectOnLaunch?: boolean
 }): React.JSX.Element {
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="col-span-2 sm:col-span-2">
@@ -108,6 +111,35 @@ export function SshHostAdvancedFields({
               )}
             />
           </div>
+          {offerReconnectOnLaunch ? (
+            <div className="flex items-start justify-between gap-4 py-1 text-xs">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <Label className="text-xs font-medium">
+                  {translate(
+                    'auto.components.settings.SshTargetForm.reconnectOnLaunch',
+                    'Reconnect on launch'
+                  )}
+                </Label>
+                <p className="text-muted-foreground">
+                  {translate(
+                    'auto.components.settings.SshTargetForm.reconnectOnLaunchHelp',
+                    'When off, Quirky leaves this host, and any Quirky server reached through it, disconnected at launch until you connect it.'
+                  )}
+                </p>
+              </div>
+              <SettingsSwitch
+                checked={form.reconnectOnLaunch}
+                disabled={disabled}
+                onChange={() =>
+                  onFormChange((f) => ({ ...f, reconnectOnLaunch: !f.reconnectOnLaunch }))
+                }
+                ariaLabel={translate(
+                  'auto.components.settings.SshTargetForm.reconnectOnLaunch',
+                  'Reconnect on launch'
+                )}
+              />
+            </div>
+          ) : null}
           <div className="flex items-start justify-between gap-4 py-1 text-xs">
             <div className="min-w-0 flex-1 space-y-0.5">
               <Label className="text-xs font-medium">

@@ -6,12 +6,19 @@ import {
 } from '../../../shared/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
+import { BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES } from '../../../shared/browser-client-hosting-eligibility'
 import * as clientCreationActionPolicy from './client-creation-action-policy'
 import {
   canOpenWorkspaceBrowserTabOnRuntime,
   canOpenWorkspaceBrowserTabOnSsh,
   openWorkspaceBrowserTab
 } from './workspace-browser-tab-open'
+
+function createBrowserTabMock() {
+  return vi.fn((_worktreeId: string, _url: string, _options: Record<string, unknown>) => ({
+    activePageId: 'page-1'
+  }))
+}
 
 const mocks = vi.hoisted(() => ({
   createRemote: vi.fn(),
@@ -68,14 +75,13 @@ beforeEach(() => {
 })
 
 describe('openWorkspaceBrowserTab', () => {
-  it('opens client-owned searches with a safe title and host-specific profile', async () => {
-    const createBrowserTab = vi.fn()
+  it('opens client-owned searches with a safe title and the desktop default profile', async () => {
+    const createBrowserTab = createBrowserTabMock()
     const sshHost = toSshExecutionHostId('ssh-target')
     mocks.state = {
       ...ownerState(sshHost),
       createBrowserTab,
-      defaultBrowserSessionProfileId: 'focused-profile',
-      defaultBrowserSessionProfileIdByHostId: { [sshHost]: 'ssh-profile' }
+      settings: { browserDefaultProfileIdByHostId: { local: 'local-profile' } }
     }
 
     expect(canOpenWorkspaceBrowserTabOnSsh(mocks.state as never, WORKSPACE_ID, 'ssh-target')).toBe(
@@ -98,7 +104,7 @@ describe('openWorkspaceBrowserTab', () => {
         browserRuntimeEnvironmentId: null,
         executionHostId: 'ssh:ssh-target',
         focusAddressBar: false,
-        sessionProfileId: 'ssh-profile',
+        sessionProfileId: 'local-profile',
         targetGroupId: 'group-1',
         title: 'Search Google'
       }
@@ -107,13 +113,11 @@ describe('openWorkspaceBrowserTab', () => {
   })
 
   it('creates a client tab without activating it when requested', async () => {
-    const createBrowserTab = vi.fn()
+    const createBrowserTab = createBrowserTabMock()
     const sshHost = toSshExecutionHostId('ssh-target')
     mocks.state = {
       ...ownerState(sshHost),
-      createBrowserTab,
-      defaultBrowserSessionProfileId: 'focused-profile',
-      defaultBrowserSessionProfileIdByHostId: { [sshHost]: 'ssh-profile' }
+      createBrowserTab
     }
 
     await openWorkspaceBrowserTab({
@@ -137,9 +141,7 @@ describe('openWorkspaceBrowserTab', () => {
     mocks.state = {
       ...ownerState(sshHost),
       settings: { browserSshWorkspaceRoutingDisabledTargetIds: ['ssh-target'] },
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'focused-profile',
-      defaultBrowserSessionProfileIdByHostId: { [sshHost]: 'ssh-profile' }
+      createBrowserTab: createBrowserTabMock()
     }
 
     expect(canOpenWorkspaceBrowserTabOnSsh(mocks.state as never, WORKSPACE_ID, 'ssh-target')).toBe(
@@ -160,13 +162,11 @@ describe('openWorkspaceBrowserTab', () => {
   })
 
   it('surfaces the opening workspace and titles runtime-owned URL tabs by target', async () => {
-    const createBrowserTab = vi.fn()
+    const createBrowserTab = createBrowserTabMock()
     mocks.state = {
       ...ownerState(toRuntimeExecutionHostId('hub-a')),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab,
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab
     }
 
     expect(canOpenWorkspaceBrowserTabOnRuntime(mocks.state as never, WORKSPACE_ID, 'hub-a')).toBe(
@@ -180,17 +180,19 @@ describe('openWorkspaceBrowserTab', () => {
       intent: { kind: 'url' }
     })
 
-    expect(mocks.createRemote).toHaveBeenCalledWith({
-      worktreeId: WORKSPACE_ID,
-      environmentId: 'hub-a',
-      url: 'https://example.com/docs?token=secret',
-      targetGroupId: 'group-1',
-      clientTargetGroupId: 'group-1',
-      selectWorktree: true,
-      stagedTitle: 'example.com/docs',
-      stagedFocusAddressBar: false,
-      failureLogMode: 'operation-only'
-    })
+    expect(mocks.createRemote).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: WORKSPACE_ID,
+        environmentId: 'hub-a',
+        url: 'https://example.com/docs?token=secret',
+        targetGroupId: 'group-1',
+        clientTargetGroupId: 'group-1',
+        selectWorktree: true,
+        stagedTitle: 'example.com/docs',
+        stagedFocusAddressBar: false,
+        failureLogMode: 'operation-only'
+      })
+    )
     expect(createBrowserTab).not.toHaveBeenCalled()
   })
 
@@ -198,9 +200,7 @@ describe('openWorkspaceBrowserTab', () => {
     mocks.state = {
       ...ownerState(toRuntimeExecutionHostId('hub-a')),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab: createBrowserTabMock()
     }
 
     await openWorkspaceBrowserTab({
@@ -223,13 +223,11 @@ describe('openWorkspaceBrowserTab', () => {
   })
 
   it('waits for host registration before reconciling an asserted runtime link', async () => {
-    const createBrowserTab = vi.fn()
+    const createBrowserTab = createBrowserTabMock()
     mocks.state = {
       ...ownerState(toRuntimeExecutionHostId('hub-a')),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab,
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab
     }
     await openWorkspaceBrowserTab({
       workspaceId: WORKSPACE_ID,
@@ -249,13 +247,11 @@ describe('openWorkspaceBrowserTab', () => {
   })
 
   it('keeps an asserted runtime link on its owner when policy selects the local client', async () => {
-    const createBrowserTab = vi.fn()
+    const createBrowserTab = createBrowserTabMock()
     mocks.state = {
       ...ownerState(toRuntimeExecutionHostId('hub-a')),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab,
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab
     }
     const policySpy = vi
       .spyOn(clientCreationActionPolicy, 'getClientCreationActionPolicy')
@@ -289,9 +285,7 @@ describe('openWorkspaceBrowserTab', () => {
     mocks.state = {
       ...ownerState(toRuntimeExecutionHostId('hub-a')),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab: createBrowserTabMock()
     }
 
     await openWorkspaceBrowserTab({
@@ -311,18 +305,14 @@ describe('openWorkspaceBrowserTab', () => {
     mocks.state = {
       ...ownerState(toRuntimeExecutionHostId('hub-a')),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab: createBrowserTabMock()
     }
     const paneRuntimeEnvironmentId = 'hub-a'
 
     mocks.state = {
       ...ownerState(toRuntimeExecutionHostId('hub-b')),
       ...browserCapableRuntime('hub-b'),
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab: createBrowserTabMock()
     }
 
     await expect(
@@ -341,9 +331,7 @@ describe('openWorkspaceBrowserTab', () => {
     mocks.state = {
       ...ownerState(toRuntimeExecutionHostId('hub-a')),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab: createBrowserTabMock()
     }
 
     await expect(
@@ -363,9 +351,7 @@ describe('openWorkspaceBrowserTab', () => {
     mocks.state = {
       ...ownerState(sshHost, 'hub-a'),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab: createBrowserTabMock()
     }
 
     await openWorkspaceBrowserTab({
@@ -384,9 +370,7 @@ describe('openWorkspaceBrowserTab', () => {
   it('does not fall back to a client browser for an incapable asserted runtime', async () => {
     mocks.state = {
       ...ownerState(toRuntimeExecutionHostId('hub-a')),
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab: createBrowserTabMock()
     }
 
     expect(canOpenWorkspaceBrowserTabOnRuntime(mocks.state as never, WORKSPACE_ID, 'hub-a')).toBe(
@@ -404,39 +388,67 @@ describe('openWorkspaceBrowserTab', () => {
     expect(mocks.state.createBrowserTab).not.toHaveBeenCalled()
   })
 
-  it('does not fall back to a client browser when asserted runtime creation fails', async () => {
-    mocks.state = {
-      ...ownerState(toRuntimeExecutionHostId('hub-a')),
-      ...browserCapableRuntime('hub-a'),
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
-    }
-    mocks.createRemote.mockResolvedValue(false)
-
-    await expect(
-      openWorkspaceBrowserTab({
+  it.each(['runtime', 'ssh'] as const)(
+    'rejects another owner for an opted-in %s preview client provider',
+    async (kind) => {
+      const hostId =
+        kind === 'runtime' ? toRuntimeExecutionHostId('source') : toSshExecutionHostId('source')
+      const createBrowserTab = createBrowserTabMock()
+      mocks.state = {
+        ...ownerState(hostId),
+        settings: { browserSshWorkspaceRoutingEnabled: false },
+        createBrowserTab
+      }
+      const request = {
         workspaceId: WORKSPACE_ID,
         url: 'https://example.com/',
-        intent: { kind: 'url' },
-        expectedRuntimeEnvironmentId: 'hub-a'
-      })
-    ).rejects.toThrow('Unable to open URL.')
-    expect(mocks.createRemote).toHaveBeenCalledWith(
-      expect.objectContaining({ environmentId: 'hub-a' })
-    )
-    expect(mocks.state.createBrowserTab).not.toHaveBeenCalled()
-  })
+        intent: { kind: 'url' as const },
+        allowClientBrowserFallback: true
+      }
+      const expectedOwner = (id: string) =>
+        kind === 'runtime' ? { expectedRuntimeEnvironmentId: id } : { expectedSshConnectionId: id }
+
+      await expect(
+        openWorkspaceBrowserTab({ ...request, ...expectedOwner('other') })
+      ).rejects.toThrow('Unable to open URL.')
+      expect(createBrowserTab).not.toHaveBeenCalled()
+      expect(mocks.createRemote).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([false, true])(
+    'does not fall back to a client browser when asserted runtime creation fails (client provider opt-in %s)',
+    async (allowClientBrowserFallback) => {
+      mocks.state = {
+        ...ownerState(toRuntimeExecutionHostId('hub-a')),
+        ...browserCapableRuntime('hub-a'),
+        createBrowserTab: createBrowserTabMock()
+      }
+      mocks.createRemote.mockResolvedValue(false)
+
+      await expect(
+        openWorkspaceBrowserTab({
+          workspaceId: WORKSPACE_ID,
+          url: 'https://example.com/',
+          intent: { kind: 'url' },
+          expectedRuntimeEnvironmentId: 'hub-a',
+          allowClientBrowserFallback
+        })
+      ).rejects.toThrow('Unable to open URL.')
+      expect(mocks.createRemote).toHaveBeenCalledWith(
+        expect.objectContaining({ environmentId: 'hub-a' })
+      )
+      expect(mocks.state.createBrowserTab).not.toHaveBeenCalled()
+    }
+  )
 
   it('does not route an asserted floating-terminal source to either runtime or local browser', async () => {
-    const createBrowserTab = vi.fn()
+    const createBrowserTab = createBrowserTabMock()
     mocks.state = {
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       activeWorkspaceExecutionHostId: toRuntimeExecutionHostId('hub-a'),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab,
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab
     }
 
     expect(
@@ -465,9 +477,7 @@ describe('openWorkspaceBrowserTab', () => {
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
       activeWorkspaceExecutionHostId: toRuntimeExecutionHostId('hub-a'),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab: createBrowserTabMock()
     }
 
     expect(
@@ -491,12 +501,10 @@ describe('openWorkspaceBrowserTab', () => {
 
   // Two dev servers on one host must not share a tab title.
   it('keeps the port in local-dev tab titles', async () => {
-    const createBrowserTab = vi.fn()
+    const createBrowserTab = createBrowserTabMock()
     mocks.state = {
       ...ownerState(LOCAL_EXECUTION_HOST_ID),
-      createBrowserTab,
-      defaultBrowserSessionProfileId: 'focused-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab
     }
 
     for (const url of ['http://localhost:3000/', 'http://localhost:5173/app']) {
@@ -510,13 +518,12 @@ describe('openWorkspaceBrowserTab', () => {
   })
 
   it('uses the desktop provider when the runtime cannot stream browsers', async () => {
-    const createBrowserTab = vi.fn()
+    const createBrowserTab = createBrowserTabMock()
     const sshHost = toSshExecutionHostId('ssh-target')
     mocks.state = {
       ...ownerState(sshHost, 'hub-a'),
       createBrowserTab,
-      defaultBrowserSessionProfileId: 'focused-profile',
-      defaultBrowserSessionProfileIdByHostId: { local: 'local-profile', [sshHost]: 'ssh-profile' }
+      settings: { browserDefaultProfileIdByHostId: { local: 'local-profile' } }
     }
     mocks.createRemote.mockResolvedValue(false)
 
@@ -530,18 +537,74 @@ describe('openWorkspaceBrowserTab', () => {
     expect(createBrowserTab).toHaveBeenCalledWith(
       WORKSPACE_ID,
       'https://www.google.com/search?q=hooks',
-      expect.objectContaining({ sessionProfileId: 'ssh-profile', title: 'Search Google' })
+      expect.objectContaining({ sessionProfileId: 'local-profile', title: 'Search Google' })
     )
   })
 
+  it.each([true, false])(
+    'opens an asserted runtime link through desktop hosting without screencast (desktop preferred: %s)',
+    async (desktopPreferred) => {
+      mocks.state = {
+        ...ownerState(toRuntimeExecutionHostId('hub-a')),
+        settings: { browserClientHostedRemoteEnabled: desktopPreferred },
+        runtimeStatusByEnvironmentId: new Map([
+          ['hub-a', { status: { capabilities: [...BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES] } }]
+        ]),
+        createBrowserTab: vi.fn()
+      }
+
+      expect(canOpenWorkspaceBrowserTabOnRuntime(mocks.getState(), WORKSPACE_ID, 'hub-a')).toBe(
+        true
+      )
+      await openWorkspaceBrowserTab({
+        workspaceId: WORKSPACE_ID,
+        url: 'http://localhost:3000/',
+        intent: { kind: 'url' },
+        expectedRuntimeEnvironmentId: 'hub-a'
+      })
+
+      expect(mocks.createRemote).toHaveBeenCalledWith(
+        expect.objectContaining({ environmentId: 'hub-a', waitForRegistration: true })
+      )
+      expect(mocks.state.createBrowserTab).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ['an older peer lacks capabilities', undefined, false],
+    [
+      'a peer lacks a hosting capability',
+      BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES.slice(1),
+      false
+    ],
+    ['the viewing client is paired web', [...BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES], true]
+  ])('refuses an asserted runtime link when %s', async (_label, capabilities, pairedWeb) => {
+    mocks.pairedWeb = pairedWeb
+    mocks.state = {
+      ...ownerState(toRuntimeExecutionHostId('hub-a')),
+      runtimeStatusByEnvironmentId: new Map([['hub-a', { status: { capabilities } }]]),
+      createBrowserTab: vi.fn()
+    }
+
+    expect(canOpenWorkspaceBrowserTabOnRuntime(mocks.getState(), WORKSPACE_ID, 'hub-a')).toBe(false)
+    await expect(
+      openWorkspaceBrowserTab({
+        workspaceId: WORKSPACE_ID,
+        url: 'http://localhost:3000/',
+        intent: { kind: 'url' },
+        expectedRuntimeEnvironmentId: 'hub-a'
+      })
+    ).rejects.toThrow('Unable to open URL.')
+    expect(mocks.createRemote).not.toHaveBeenCalled()
+    expect(mocks.state.createBrowserTab).not.toHaveBeenCalled()
+  })
+
   it('does not fall back locally when the runtime create outcome is unknown', async () => {
-    const createBrowserTab = vi.fn()
+    const createBrowserTab = createBrowserTabMock()
     mocks.state = {
       ...ownerState(toRuntimeExecutionHostId('hub-a')),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab,
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab
     }
     mocks.createRemote.mockRejectedValue(new Error('create outcome unknown'))
 
@@ -556,7 +619,7 @@ describe('openWorkspaceBrowserTab', () => {
     expect(createBrowserTab).not.toHaveBeenCalled()
   })
 
-  it('fails closed for invalid targets and unresolved owners, then falls back locally', async () => {
+  it('fails closed for invalid targets, unresolved owners and rejected remote creates', async () => {
     const secretUrl = 'https://example.com/?q=secret-value'
     const request = {
       workspaceId: WORKSPACE_ID,
@@ -573,10 +636,9 @@ describe('openWorkspaceBrowserTab', () => {
     ).rejects.toThrow('Unable to open URL.')
     expect(mocks.getState).not.toHaveBeenCalled()
 
-    // The friendly copy stays query-free; the diagnosable reason rides on cause.
     await expect(openWorkspaceBrowserTab(request)).rejects.toMatchObject({
       message: 'Unable to search with Kagi.',
-      cause: expect.objectContaining({ message: 'no active worktree route' })
+      details: { kind: 'computer-not-found' }
     })
     expect(mocks.createRemote).not.toHaveBeenCalled()
 
@@ -592,9 +654,7 @@ describe('openWorkspaceBrowserTab', () => {
     mocks.state = {
       ...ownerState(toRuntimeExecutionHostId('hub-a')),
       ...browserCapableRuntime('hub-a'),
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'focused-profile',
-      defaultBrowserSessionProfileIdByHostId: { local: 'local-profile' }
+      createBrowserTab: createBrowserTabMock()
     }
     mocks.createRemote.mockResolvedValue(false)
     await expect(openWorkspaceBrowserTab(request)).rejects.toThrow('Unable to search with Kagi.')
@@ -615,9 +675,7 @@ describe('links from a managed server reached over SSH', () => {
         ['quirkyd-env', { status: { capabilities: [] }, checkedAt: 1 }]
       ]),
       settings,
-      createBrowserTab: vi.fn(),
-      defaultBrowserSessionProfileId: 'client-profile',
-      defaultBrowserSessionProfileIdByHostId: {}
+      createBrowserTab: createBrowserTabMock()
     }
   }
   const sshDeployment = {

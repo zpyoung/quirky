@@ -207,6 +207,8 @@ export function TabBarQuickCommandsButton({
           mode={editor?.mode ?? 'add'}
           command={editor?.command ?? createTerminalQuickCommandDraft({ type: 'repo', repoId })}
           repos={editorRepos}
+          hostId={editor?.hostId}
+          worktreeId={editor?.hostId === defaultHostId ? worktreeId : undefined}
           agentPromptMaxLength={editorPromptMaxLength}
           onOpenChange={(open) => !open && setEditor(null)}
           onSave={handleSaveCommand}
@@ -238,6 +240,8 @@ export function TabBarQuickCommandsButton({
         mode={editor?.mode ?? 'add'}
         command={editor?.command ?? createTerminalQuickCommandDraft({ type: 'repo', repoId })}
         repos={editorRepos}
+        hostId={editor?.hostId}
+        worktreeId={editor?.hostId === defaultHostId ? worktreeId : undefined}
         agentPromptMaxLength={editorPromptMaxLength}
         onOpenChange={(open) => !open && setEditor(null)}
         onSave={handleSaveCommand}

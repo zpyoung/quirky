@@ -1,3 +1,4 @@
+import { fontFamilyListBuilder } from '../../../shared/font-family-list'
 export const BUNDLED_SYMBOLS_FONT_FAMILY = 'Quirky Nerd Font Symbols'
 
 // Cross-platform monospace chain: browsers skip fonts absent on the current OS, so listing all is safe.
@@ -18,17 +19,5 @@ const FALLBACK_FONTS = [
   'monospace' // ultimate generic fallback
 ] as const
 
-export function buildFontFamily(fontFamily: string): string {
-  const trimmed = fontFamily.trim()
-  const parts = trimmed ? [`"${trimmed}"`] : []
-  const lowerParts = parts.map((p) => p.toLowerCase())
-  // Append each fallback unless already present (case-insensitive) to avoid duplicates.
-  for (const fallback of FALLBACK_FONTS) {
-    const lower = fallback.toLowerCase()
-    if (!lowerParts.some((p) => p.includes(lower))) {
-      // Generic keywords like "monospace" are unquoted; named fonts are quoted.
-      parts.push(fallback === 'monospace' ? fallback : `"${fallback}"`)
-    }
-  }
-  return parts.join(', ')
-}
+// Preserve the terminal's historical quoting and fallback matching for single families.
+export const buildFontFamily = fontFamilyListBuilder(FALLBACK_FONTS, { legacySingleFamily: true })

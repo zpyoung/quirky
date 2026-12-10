@@ -1,25 +1,28 @@
-import type { CSSProperties, RefObject } from 'react'
-import { useMemo } from 'react'
-import { ArrowLeft, Search, Server } from 'lucide-react'
+import type React from 'react'
+import type { CSSProperties, KeyboardEvent, RefObject } from 'react'
+import { useDeferredValue, useId, useMemo, useState } from 'react'
+import { ArrowLeft, Server } from 'lucide-react'
 import type { RepoIcon } from '../../../../shared/repo-icon'
 import type { SettingsNavIcon, SettingsNavInstallStatus } from '@/lib/settings-navigation-types'
 import type { GitHubRepositoryIdentity } from '../../../../shared/github/pull-request-types'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import { useShortcutKeyComboDetails } from '@/hooks/useShortcutLabel'
-import { ShortcutKeyCombo } from '../ShortcutKeyCombo'
 import { cn } from '@/lib/utils'
 import { RepoIconGlyph } from '../repo/repo-icon'
 import { RepoForkIndicator } from '../repo/repo-fork-indicator'
 import { Button } from '../ui/button'
-import { Input } from '../ui/input'
 import { SetupGuideProgressRing } from '../setup-guide/SetupGuideProgressRing'
 import { useSettingsSetupGuideProgress } from './settings-setup-guide-progress'
 import type { SettingsSetupGuideProgress } from './settings-setup-guide-progress'
 import { translate } from '@/i18n/i18n'
 import { resolveLeftSidebarStyleVariables } from '@/lib/left-sidebar-appearance'
-import { useSystemPrefersDark } from '../terminal-pane/use-system-prefers-dark'
 import { WorkspaceCleanupNavProgress } from '../workspace-cleanup/WorkspaceCleanupNavProgress'
 import { useAppStore } from '@/store'
+import {
+  rankSettingsSearchResults,
+  SETTINGS_SEARCH_RESULT_LIMIT,
+  type SettingsSearchResult
+} from './settings-search-results'
+import { SettingsSearchField, SettingsSearchResultsList } from './SettingsSidebarSearch'
 
 type NavSection = {
   id: string
@@ -42,57 +45,20 @@ type RepoNavSection = NavSection & {
   upstream?: GitHubRepositoryIdentity | null
 }
 
+const EMPTY_SEARCH_CANDIDATES: readonly SettingsSearchResult[] = []
+
 type SettingsSidebarProps = {
   activeSectionId: string
   settings: GlobalSettings | null
   generalGroups: NavGroup[]
   repoSections: RepoNavSection[]
-  hasRepos: boolean
+  hasRepos?: boolean
+  searchCandidates?: readonly SettingsSearchResult[]
   searchInputRef?: RefObject<HTMLInputElement | null>
   searchAutoFocus?: boolean
   onBack: () => void
   onSelectSection: (sectionId: string) => void
-}
-
-function SettingsSearchField({
-  searchInputRef,
-  searchAutoFocus = false
-}: Pick<SettingsSidebarProps, 'searchInputRef' | 'searchAutoFocus'>): React.JSX.Element {
-  const searchQuery = useAppStore((state) => state.settingsSearchInputQuery)
-  const onSearchChange = useAppStore((state) => state.setSettingsSearchQuery)
-  const searchShortcutCombos = useShortcutKeyComboDetails('settings.search')
-
-  return (
-    <div className="border-b border-worktree-sidebar-border px-3 py-3">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          ref={searchInputRef}
-          autoFocus={searchAutoFocus}
-          value={searchQuery}
-          onChange={(event) => onSearchChange(event.target.value)}
-          placeholder={translate(
-            'auto.components.settings.SettingsSidebar.dbceaa8840',
-            'Search settings'
-          )}
-          className="bg-background/60 pl-9 pr-14 text-[13px]"
-        />
-        {searchQuery === '' ? (
-          <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center">
-            {searchShortcutCombos.map((combo) => (
-              <ShortcutKeyCombo
-                key={combo.keys.join('-')}
-                keys={combo.keys}
-                doubleTap={combo.doubleTap}
-                className="inline-flex gap-0.5"
-                separatorClassName="text-[10px] text-muted-foreground"
-              />
-            ))}
-          </span>
-        ) : null}
-      </div>
-    </div>
-  )
+  onOpenSearchResult?: (result: SettingsSearchResult) => void
 }
 
 type VisibleInstallStatus = Extract<
@@ -154,21 +120,84 @@ export function SettingsSidebar({
   settings,
   generalGroups,
   repoSections,
-  hasRepos,
+  hasRepos = false,
+  searchCandidates = EMPTY_SEARCH_CANDIDATES,
   searchInputRef,
   searchAutoFocus = false,
   onBack,
-  onSelectSection
+  onSelectSection,
+  onOpenSearchResult
 }: SettingsSidebarProps): React.JSX.Element {
+  const searchQuery = useAppStore((state) => state.settingsSearchInputQuery)
+  const setSearchQuery = useAppStore((state) => state.setSettingsSearchQuery)
+  const listboxId = useId()
+  const deferredSearchQuery = useDeferredValue(searchQuery)
+  const rankedResults = useMemo(
+    () => rankSettingsSearchResults(deferredSearchQuery, searchCandidates),
+    [searchCandidates, deferredSearchQuery]
+  )
+  const searchResults = rankedResults.slice(0, SETTINGS_SEARCH_RESULT_LIMIT)
+  const hiddenResultCount = rankedResults.length - searchResults.length
+  const isSearching = searchQuery.trim() !== ''
+  const [selectedResultKey, setSelectedResultKey] = useState<string | null>(null)
+  const selectedResultIndex = Math.max(
+    0,
+    searchResults.findIndex((result) => result.key === selectedResultKey)
+  )
+  const selectedResult = isSearching ? searchResults[selectedResultIndex] : undefined
+  const repoSectionById = useMemo(
+    () => new Map(repoSections.map((section) => [section.id, section] as const)),
+    [repoSections]
+  )
+  const groupTitleById = useMemo(
+    () => new Map(generalGroups.map((group) => [group.id, group.title] as const)),
+    [generalGroups]
+  )
+  const getOptionId = (index: number): string => `${listboxId}-option-${index}`
+
+  const pickResult = (result: SettingsSearchResult): void => {
+    setSelectedResultKey(result.key)
+    if (onOpenSearchResult) {
+      onOpenSearchResult(result)
+      return
+    }
+    onSelectSection(result.section.id)
+  }
+  const changeSearchQuery = (query: string): void => {
+    setSearchQuery(query)
+    setSelectedResultKey(null)
+  }
+  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.nativeEvent.isComposing) {
+      return
+    }
+    if (event.key === 'Escape' && searchQuery !== '') {
+      event.preventDefault()
+      changeSearchQuery('')
+      return
+    }
+    if (!selectedResult) {
+      return
+    }
+    const count = searchResults.length
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const nextIndex = (selectedResultIndex + (event.key === 'ArrowDown' ? 1 : -1) + count) % count
+      setSelectedResultKey(searchResults[nextIndex].key)
+      document.getElementById(getOptionId(nextIndex))?.scrollIntoView({ block: 'nearest' })
+      return
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      pickResult(selectedResult)
+    }
+  }
+
   const setupGuideProgress = useSettingsSetupGuideProgress(true)
-  const systemPrefersDark = useSystemPrefersDark()
-  const leftSidebarStyle = useMemo(
-    () => resolveLeftSidebarStyleVariables(settings, systemPrefersDark),
-    [settings, systemPrefersDark]
-  ) as CSSProperties | undefined
+  const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings]) as
+    | CSSProperties
+    | undefined
   const setupActive = activeSectionId === 'setup-guide'
-  // Why: "Hide from sidebar" only hides the top-left app sidebar prompt;
-  // Settings should remain a stable place to reopen the checklist.
   const showSetupGuideTopRow =
     setupGuideProgress.ready && setupGuideProgress.doneCount < setupGuideProgress.total
   const navItemClassName = (isActive: boolean): string =>
@@ -200,7 +229,7 @@ export function SettingsSidebar({
       className="flex w-[280px] shrink-0 flex-col border-r border-worktree-sidebar-border bg-worktree-sidebar"
       style={leftSidebarStyle}
     >
-      <div className="border-b border-worktree-sidebar-border px-3 py-3">
+      <div className="flex h-12 shrink-0 items-center border-b border-worktree-sidebar-border px-3">
         <Button
           variant="ghost"
           size="sm"
@@ -212,112 +241,141 @@ export function SettingsSidebar({
         </Button>
       </div>
 
-      <SettingsSearchField searchInputRef={searchInputRef} searchAutoFocus={searchAutoFocus} />
+      <SettingsSearchField
+        searchInputRef={searchInputRef}
+        searchAutoFocus={searchAutoFocus}
+        query={searchQuery}
+        listboxId={listboxId}
+        expanded={isSearching && searchResults.length > 0}
+        activeOptionId={selectedResult ? getOptionId(selectedResultIndex) : undefined}
+        onQueryChange={changeSearchQuery}
+        onKeyDown={handleSearchKeyDown}
+      />
 
-      {showSetupGuideTopRow ? (
-        <div className="border-b border-worktree-sidebar-border px-3 py-3">
-          <SettingsSetupGuideNavRow
-            progress={setupGuideProgress}
-            setupActive={setupActive}
-            onSelect={() => onSelectSection('setup-guide')}
-          />
-        </div>
-      ) : null}
+      {isSearching ? (
+        <SettingsSearchResultsList
+          results={searchResults}
+          selectedIndex={selectedResultIndex}
+          query={searchQuery}
+          listboxId={listboxId}
+          getOptionId={getOptionId}
+          repoSectionById={repoSectionById}
+          groupTitleById={groupTitleById}
+          hiddenResultCount={hiddenResultCount}
+          pending={deferredSearchQuery !== searchQuery}
+          onSelect={pickResult}
+        />
+      ) : (
+        <>
+          {showSetupGuideTopRow ? (
+            <div className="border-b border-worktree-sidebar-border px-3 py-3">
+              <SettingsSetupGuideNavRow
+                progress={setupGuideProgress}
+                setupActive={setupActive}
+                onSelect={() => onSelectSection('setup-guide')}
+              />
+            </div>
+          ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 py-4">
-        <div className="space-y-5">
-          {generalGroups.map((group) => (
-            <div key={group.id} className="space-y-2">
-              <p className="px-3 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                {group.title}
-              </p>
-              <div className="space-y-1">
-                {group.sections
-                  .filter((section) => section.id !== 'setup-guide')
-                  .map((section) => {
-                    const Icon = section.icon
-                    const isActive = activeSectionId === section.id
+          <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 py-4">
+            <div className="space-y-5">
+              {generalGroups.map((group) => (
+                <div key={group.id} className="space-y-2">
+                  <p className="px-3 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+                    {group.title}
+                  </p>
+                  <div className="space-y-1">
+                    {group.sections
+                      .filter((section) => section.id !== 'setup-guide')
+                      .map((section) => {
+                        const Icon = section.icon
+                        const isActive = activeSectionId === section.id
 
-                    return (
-                      <button
-                        key={section.id}
-                        aria-current={isActive ? 'page' : undefined}
-                        data-current={isActive ? 'true' : undefined}
-                        onClick={() => onSelectSection(section.id)}
-                        className={navItemClassName(isActive)}
-                      >
-                        <Icon className="size-4 shrink-0" />
-                        <span className="truncate">{section.title}</span>
-                        {section.id === 'workspace-cleanup' ? (
-                          <WorkspaceCleanupNavProgress />
-                        ) : isVisibleInstallStatus(section.installStatus) ? (
-                          <span className={installStatusClassName}>
-                            {installStatusLabel(section.installStatus)}
-                          </span>
-                        ) : section.badge ? (
-                          <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
-                            {section.badge}
-                          </span>
-                        ) : null}
-                      </button>
-                    )
-                  })}
+                        return (
+                          <button
+                            key={section.id}
+                            aria-current={isActive ? 'page' : undefined}
+                            data-current={isActive ? 'true' : undefined}
+                            onClick={() => onSelectSection(section.id)}
+                            className={navItemClassName(isActive)}
+                          >
+                            <Icon className="size-4 shrink-0" />
+                            <span className="truncate">{section.title}</span>
+                            {section.id === 'workspace-cleanup' ? (
+                              <WorkspaceCleanupNavProgress />
+                            ) : isVisibleInstallStatus(section.installStatus) ? (
+                              <span className={installStatusClassName}>
+                                {installStatusLabel(section.installStatus)}
+                              </span>
+                            ) : section.badge ? (
+                              <span className="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-muted-foreground">
+                                {section.badge}
+                              </span>
+                            ) : null}
+                          </button>
+                        )
+                      })}
+                  </div>
+                </div>
+              ))}
+
+              <div className="space-y-2">
+                <p className="px-3 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
+                  {translate('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
+                </p>
+
+                {repoSections.length > 0 ? (
+                  <div className="space-y-1">
+                    {repoSections.map((section) => {
+                      const isActive = activeSectionId === section.id
+
+                      return (
+                        <button
+                          key={section.id}
+                          aria-current={isActive ? 'page' : undefined}
+                          data-current={isActive ? 'true' : undefined}
+                          onClick={() => onSelectSection(section.id)}
+                          className={navItemClassName(isActive)}
+                        >
+                          <RepoIconGlyph
+                            repoIcon={section.repoIcon}
+                            color={section.badgeColor}
+                            className="size-4 shrink-0 text-muted-foreground"
+                            iconClassName="size-3.5"
+                          />
+                          <span className="truncate">{section.title}</span>
+                          <RepoForkIndicator upstream={section.upstream} />
+                          {section.isRemote && (
+                            <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
+                              <Server className="size-3" />
+                              {translate(
+                                'auto.components.settings.SettingsSidebar.e0900f83e7',
+                                'SSH'
+                              )}
+                            </span>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <p className="px-3 text-xs text-muted-foreground">
+                    {hasRepos
+                      ? translate(
+                          'auto.components.settings.SettingsSidebar.3e483e256b',
+                          'No matching project settings.'
+                        )
+                      : translate(
+                          'auto.components.settings.SettingsSidebar.df38d612b7',
+                          'No projects added yet.'
+                        )}
+                  </p>
+                )}
               </div>
             </div>
-          ))}
-
-          <div className="space-y-2">
-            <p className="px-3 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-              {translate('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
-            </p>
-
-            {repoSections.length > 0 ? (
-              <div className="space-y-1">
-                {repoSections.map((section) => {
-                  const isActive = activeSectionId === section.id
-
-                  return (
-                    <button
-                      key={section.id}
-                      aria-current={isActive ? 'page' : undefined}
-                      data-current={isActive ? 'true' : undefined}
-                      onClick={() => onSelectSection(section.id)}
-                      className={navItemClassName(isActive)}
-                    >
-                      <RepoIconGlyph
-                        repoIcon={section.repoIcon}
-                        color={section.badgeColor}
-                        className="size-4 shrink-0 text-muted-foreground"
-                        iconClassName="size-3.5"
-                      />
-                      <span className="truncate">{section.title}</span>
-                      <RepoForkIndicator upstream={section.upstream} />
-                      {section.isRemote && (
-                        <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
-                          <Server className="size-3" />
-                          {translate('auto.components.settings.SettingsSidebar.e0900f83e7', 'SSH')}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            ) : (
-              <p className="px-3 text-xs text-muted-foreground">
-                {hasRepos
-                  ? translate(
-                      'auto.components.settings.SettingsSidebar.3e483e256b',
-                      'No matching project settings.'
-                    )
-                  : translate(
-                      'auto.components.settings.SettingsSidebar.df38d612b7',
-                      'No projects added yet.'
-                    )}
-              </p>
-            )}
           </div>
-        </div>
-      </div>
+        </>
+      )}
     </aside>
   )
 }

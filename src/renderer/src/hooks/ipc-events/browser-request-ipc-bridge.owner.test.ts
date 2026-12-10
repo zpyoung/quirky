@@ -2,7 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type CreateRequest = { requestId: string; worktreeId?: string; url: string }
-type CloseRequest = { requestId: string; tabId?: string | null; worktreeId?: string }
+type CloseRequest = {
+  requestId: string
+  tabId?: string | null
+  worktreeId?: string
+  expectedGuestId?: number
+}
 type ScopeRequest = {
   requestId: string
   environmentId: string
@@ -23,12 +28,16 @@ const mocks = vi.hoisted(() => {
     replyTabClose: vi.fn(),
     replyRemoteCliBrowserScope: vi.fn(),
     createBrowserTab: vi.fn(),
-    closeBrowserTab: vi.fn()
+    closeBrowserTab: vi.fn(),
+    registeredGuests: new Map<string, number>(),
+    webviews: new Map<string, { getWebContentsId: () => number }>()
   }
 })
 
 vi.mock('@/components/browser-pane/host-guest/webview-registry', () => ({
-  destroyPersistentWebview: vi.fn()
+  destroyPersistentWebview: vi.fn(),
+  registeredWebContentsIds: mocks.registeredGuests,
+  webviewRegistry: mocks.webviews
 }))
 vi.mock('../../store', () => ({ useAppStore: { getState: mocks.getState } }))
 vi.mock('./browser-automation-bootstrap-lease', () => ({
@@ -69,6 +78,7 @@ function storeState(activeWorktreeId: string) {
       [LOCAL_WT]: [{ id: 'ws-local' }],
       [REMOTE_WT]: [{ id: 'ws-remote' }]
     },
+    browserAnnotationsByPageId: {},
     browserPagesByWorkspace: {
       'ws-local': [{ id: 'page-local' }],
       'ws-remote': [{ id: 'page-remote' }]
@@ -84,6 +94,8 @@ function storeState(activeWorktreeId: string) {
 describe('browser requests from this desktop follow the workspace owner (#22275)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.registeredGuests.clear()
+    mocks.webviews.clear()
     Object.defineProperty(window, 'api', {
       configurable: true,
       value: {
@@ -173,6 +185,29 @@ describe('browser requests from this desktop follow the workspace owner (#22275)
       requestId: 'c2',
       error: expect.stringContaining('paired server')
     })
+  })
+
+  it('closes only the matched guest page, not its sibling or a replacement guest', () => {
+    const state = storeState(LOCAL_WT)
+    state.browserPagesByWorkspace['ws-local'] = [{ id: 'ws-local' }, { id: 'sibling' }]
+    mocks.getState.mockReturnValue(state)
+    mocks.registeredGuests.set('ws-local', 7)
+    mocks.webviews.set('ws-local', { getWebContentsId: () => 8 })
+
+    mocks.closeListener?.({ requestId: 'stale', tabId: 'ws-local', expectedGuestId: 7 })
+    expect(state.closeBrowserPage).not.toHaveBeenCalled()
+    expect(mocks.replyTabClose).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: 'stale',
+        code: 'browser_tab_not_found'
+      })
+    )
+
+    mocks.registeredGuests.set('ws-local', 8)
+    mocks.closeListener?.({ requestId: 'live', tabId: 'ws-local', expectedGuestId: 8 })
+    expect(state.closeBrowserPage).toHaveBeenCalledExactlyOnceWith('ws-local')
+    expect(mocks.closeBrowserTab).not.toHaveBeenCalled()
+    expect(mocks.replyTabClose).toHaveBeenCalledWith({ requestId: 'live' })
   })
 })
 

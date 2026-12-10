@@ -1,6 +1,5 @@
 import type { PipedProcessSpawner } from '@quirky/process-host/process-spec'
 import { spawnProcess } from '@quirky/process-host'
-import { spawnManagedProviderProcess } from '../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
 import { buildCodexAppServerExitError } from './codex-app-server-exit-error'
 import { withMissingProviderExecutable } from '../provider-process/provider-executable-missing'
@@ -11,7 +10,14 @@ import {
   CodexAppServerUnsupportedError
 } from './codex-app-server-session'
 import { createCodexAppServerRecordDispatcher } from './codex-app-server-record-dispatch'
-import { createProviderRecordReader } from '../provider-process/provider-record-reader'
+import { isProviderRecord } from '../provider-process/provider-json-record'
+import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
+import {
+  spawnCodexStdioTransport,
+  type CodexAppServerTransport
+} from './codex-app-server-transport'
+import { createCodexRelayTransport } from './codex-app-server-relay'
+import type { StructuredProviderRelayPlacement } from '../runtime/structured-provider-relay'
 import { withProviderRequestTimeout } from '../provider-process/provider-request-timeout'
 import type {
   CodexAppServerConnection,
@@ -42,17 +48,10 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 
 /** Builds the transport so an owner can record its process before initialization. */
 async function connectCodexAppServer(
-  launch: CodexAppServerLaunch,
-  handlers: CodexAppServerConnectionHandlers = {},
-  spawnImpl: PipedProcessSpawner,
+  transport: CodexAppServerTransport,
+  handlers: CodexAppServerConnectionHandlers,
   initialize: boolean
 ): Promise<CodexAppServerConnection> {
-  const managed = spawnManagedProviderProcess(launch, {
-    spawnImpl,
-    site: 'codex-app-server-teardown'
-  })
-  const { child } = managed
-
   let nextRequestId = 1
   let closing = false
   let exitReported = false
@@ -62,16 +61,17 @@ async function connectCodexAppServer(
   let terminalError: Error | null = null
 
   function buildExitError(cause?: Error): Error {
-    const error = buildCodexAppServerExitError(managed.stderrTail(), cause)
-    return managed.executableMissing ? withMissingProviderExecutable(error) : error
+    const error = buildCodexAppServerExitError(transport.stderrTail(), cause)
+    return transport.executableMissing ? withMissingProviderExecutable(error) : error
   }
 
   const dispatcher = createCodexAppServerRecordDispatcher({
     handlers,
     writeResponse,
+    previousRequestId: () => transport.previousRequestId ?? -1,
     onProtocolFailure: (error) => {
       handleUnexpectedEnd(error)
-      void managed.close()
+      void transport.close()
     }
   })
 
@@ -87,62 +87,54 @@ async function connectCodexAppServer(
     // Transport/protocol failures make the connection unusable immediately so
     // callers do not hang, but recovery must not treat that as a child exit
     // until the execution host has observed `exit`/`close`.
-    if (managed.rootVerdict === 'exited' && !exitReported) {
+    if (transport.exited && !exitReported) {
       exitReported = true
       handlers.onExit?.(terminalError, { expected: closing })
     }
   }
 
-  child.on('error', (error) => {
-    handleUnexpectedEnd(error)
-  })
-  managed.onExit(() => handleUnexpectedEnd())
-  child.stdin.on('error', (error) => {
-    // A broken pipe is terminal, not one failed write: every later request can
-    // only error or time out, so the session must learn its lease is worthless
-    // instead of staying live in front of a child nobody can reach. During a
-    // close the reap is already under way and `exited` must stay honest, or
-    // `close` would skip the kill it still owes.
-    if (closing) {
-      dispatcher.failPending(error)
-      return
-    }
-    handleUnexpectedEnd(error)
-    void managed.close()
-  })
-
-  const recordReader = createProviderRecordReader({
-    stdout: child.stdout,
-    onRecord: (parsed, line) => {
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+  transport.listen({
+    failed: (error, closeTransport) => {
+      if (closing) {
+        dispatcher.failPending(error)
+        return
+      }
+      handleUnexpectedEnd(error)
+      if (closeTransport) {
+        void transport.close()
+      }
+    },
+    exited: () => handleUnexpectedEnd(),
+    record: (parsed, line, replayed) => {
+      if (!isProviderRecord(parsed)) {
         handlers.onUnhandledFrame?.('frame:invalid-json', line)
         return
       }
-      dispatcher.dispatch(parsed as Record<string, unknown>)
+      dispatcher.dispatch(parsed, replayed)
     },
-    onRejected: (rejected) => {
+    rejected: (rejected) => {
       if (rejected.kind === 'invalid-json') {
         handlers.onUnhandledFrame?.('frame:invalid-json', rejected.line)
       } else {
         dispatcher.rejectOversized(rejected)
       }
-    },
-    onFatal: (error) => {
-      handleUnexpectedEnd(error)
-      void managed.close()
     }
   })
 
-  function sendLine(payload: Record<string, unknown>): void {
-    child.stdin.write(`${JSON.stringify(payload)}\n`)
+  function sendLine(payload: Record<string, unknown>): undefined | Promise<void> {
+    return transport.write(`${JSON.stringify(payload)}\n`)
   }
 
   function notify(method: string, params?: Record<string, unknown>): void {
-    if (managed.rootVerdict === 'exited' || terminalError) {
+    if (transport.exited || transport.relay?.exited || terminalError || closing) {
+      return
+    }
+    if (method === 'initialized' && transport.initializeResponse !== undefined) {
       return
     }
     try {
-      sendLine(params === undefined ? { method } : { method, params })
+      const write = sendLine(params === undefined ? { method } : { method, params })
+      void write?.catch(handleUnexpectedEnd)
     } catch {
       // Fire-and-forget; the next request surfaces a dead child.
     }
@@ -159,10 +151,11 @@ async function connectCodexAppServer(
     if (terminalError) {
       return Promise.reject(terminalError)
     }
-    if (managed.rootVerdict === 'exited') {
+    if (transport.exited || transport.relay?.exited) {
       return Promise.reject(buildExitError())
     }
-    const id = nextRequestId++
+    const cached = method === 'initialize' ? transport.initializeResponse : undefined
+    const id = cached ? nextRequestId : nextRequestId++
     const timeoutMs =
       options.timeoutMs === undefined ? DEFAULT_REQUEST_TIMEOUT_MS : options.timeoutMs
     return new Promise<unknown>((resolve, reject) => {
@@ -182,67 +175,72 @@ async function connectCodexAppServer(
               )
             }, timeoutMs)
       dispatcher.addPending(id, { method, resolve, reject, timer, onReply: options.onReply })
-      try {
-        sendLine(params === undefined ? { method, id } : { method, id, params })
-      } catch (error) {
+      const failWrite = (error: unknown): void => {
         dispatcher.deletePending(id)
         clearTimeout(timer)
         reject(error instanceof Error ? error : new Error(String(error)))
+      }
+      if (cached) {
+        dispatcher.dispatch({ ...cached, id })
+        return
+      }
+      try {
+        const write = sendLine(params === undefined ? { method, id } : { method, id, params })
+        void write?.catch(failWrite)
+      } catch (error) {
+        failWrite(error)
       }
     })
   }
 
   function writeResponse(payload: Record<string, unknown>): void {
-    if (
-      managed.rootVerdict === 'exited' ||
-      terminalError ||
-      child.stdin.destroyed ||
-      !child.stdin.writable
-    ) {
+    if (transport.exited || terminalError || closing || !transport.writable) {
       return
     }
     try {
-      sendLine(payload)
+      void sendLine(payload)?.catch(handleUnexpectedEnd)
     } catch {
       // The turn that asked is already gone with the child.
     }
   }
 
   function close(): Promise<boolean> {
-    closing ||= managed.rootVerdict !== 'exited'
-    return managed.close().then((result) => {
+    closing ||= !transport.exited && !transport.relay?.exited
+    return transport.close().then((exited) => {
       dispatcher.failPending(new Error('codex app-server connection closed'))
-      return result.root === 'exited'
+      return exited
     })
   }
 
   const connection: CodexAppServerConnection = {
     get pid() {
-      return child.pid
+      return transport.pid
     },
     get closed() {
-      return closing || managed.rootVerdict === 'exited' || terminalError !== null
+      return closing || transport.exited || terminalError !== null
     },
     get processTreeUnproven() {
-      const tree = managed.lastCloseResult?.tree
-      return (
-        managed.lastCloseResult?.root === 'exited' && (tree === 'unverifiable' || tree === 'live')
-      )
+      return transport.processTreeUnproven
     },
     request,
     notify,
     respond: (id, result) => writeResponse({ id, result }),
     respondWithError: (id, code, message) => writeResponse({ id, error: { code, message } }),
-    pauseReading: recordReader.pause,
-    resumeReading: recordReader.resume,
-    close
+    pauseReading: transport.pause,
+    resumeReading: transport.resume,
+    close,
+    ...(transport.relay ? { relay: transport.relay } : {})
   }
 
   let handshaking = false
   try {
     // A spawn that failed has no pid; the handshake below reports why.
-    if (child.pid !== undefined) {
-      await handlers.onSpawned?.(child.pid)
+    if (transport.pid !== undefined) {
+      await handlers.onSpawned?.(transport.pid)
+    }
+    if (transport.attach) {
+      await transport.attach()
+      nextRequestId = Math.max(nextRequestId, (transport.previousRequestId ?? 0) + 1)
     }
     if (initialize) {
       handshaking = true
@@ -250,6 +248,10 @@ async function connectCodexAppServer(
       await initializeCodexAppServerConnection(connection, 15_000)
     }
   } catch (error) {
+    if (transport.relay?.reattaching && !transport.relay.exited) {
+      await transport.relay.detach(true)
+      throw new AgentSessionRelayAdoptionError(error)
+    }
     if ((await close()) !== true) {
       throw new CodexAppServerHandshakeExitUnprovenError(connection, error)
     }
@@ -263,18 +265,25 @@ async function connectCodexAppServer(
 }
 
 /** Publishes the transport after its process identity is recorded, before initialization. */
-export function spawnCodexAppServerConnection(
+export async function spawnCodexAppServerConnection(
   launch: CodexAppServerLaunch,
   handlers: CodexAppServerConnectionHandlers = {},
   spawnImpl: PipedProcessSpawner = spawnProcess
 ): Promise<CodexAppServerConnection> {
-  return connectCodexAppServer(launch, handlers, spawnImpl, false)
+  return connectCodexAppServer(spawnCodexStdioTransport(launch, spawnImpl), handlers, false)
 }
 
-export function openCodexAppServerConnection(
+export async function openCodexAppServerConnection(
   launch: CodexAppServerLaunch,
   handlers: CodexAppServerConnectionHandlers = {},
   spawnImpl: PipedProcessSpawner = spawnProcess
 ): Promise<CodexAppServerConnection> {
-  return connectCodexAppServer(launch, handlers, spawnImpl, true)
+  return connectCodexAppServer(spawnCodexStdioTransport(launch, spawnImpl), handlers, true)
+}
+
+export function attachCodexAppServerConnection(
+  placement: StructuredProviderRelayPlacement,
+  handlers: CodexAppServerConnectionHandlers
+): Promise<CodexAppServerConnection> {
+  return connectCodexAppServer(createCodexRelayTransport(placement), handlers, false)
 }

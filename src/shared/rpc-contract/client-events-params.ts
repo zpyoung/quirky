@@ -1,5 +1,12 @@
 import { z } from 'zod'
 
+export const ClientEventsSubscribeParams = z
+  .object({
+    // Only the desktop renderer opts in; main-process relays on the same socket cannot answer host requests.
+    browserHostRequests: z.boolean().optional()
+  })
+  .default({})
+
 export const ClientEventsUnsubscribeParams = z.object({
   subscriptionId: z
     .unknown()

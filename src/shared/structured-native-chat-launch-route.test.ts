@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from './protocol-version'
@@ -12,6 +13,7 @@ import {
   resolveStructuredNativeChatSupport,
   type StructuredNativeChatSupportInput
 } from './structured-native-chat-launch-route'
+import { KIMI_COPILOT_CHAT_CAPABILITY } from './structured-agent-session-surface-capabilities'
 
 function support(overrides: Partial<StructuredNativeChatSupportInput> = {}) {
   return resolveStructuredNativeChatSupport({
@@ -98,6 +100,23 @@ describe('agents beyond Claude and Codex', () => {
       ).toEqual({ supported: true })
     }
   )
+
+  it.each(['kimi', 'copilot'] as const)('requires the %s engine tier on a paired host', (agent) => {
+    const paired = [...REGISTERED, STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY]
+    const input = {
+      agent,
+      executionHostId: 'runtime:paired-host',
+      clientCapabilities: paired,
+      hostStructuredAgents: [agent]
+    }
+    expect(support({ ...input, hostCapabilities: paired })).toMatchObject({ supported: false })
+    expect(
+      support({
+        ...input,
+        hostCapabilities: [...paired, KIMI_COPILOT_CHAT_CAPABILITY]
+      })
+    ).toEqual({ supported: true })
+  })
 
   it('are not offered by a host that does not advertise its registered agents', () => {
     expect(support({ agent: 'grok', hostStructuredAgents: ['grok'] })).toEqual({

@@ -66,11 +66,16 @@ export function getFolderWorkspaceLaneKey(
   }
 }
 
+type FolderWorkspaceDisplayOrder = Pick<
+  FolderWorkspace,
+  'id' | 'name' | 'sortOrder' | 'manualOrder' | 'executionHostId'
+>
+
 /** Sidebar display order: user-authored order first, then name. Mirrors the rule
  *  the project-group emitter has always used, so lanes and groups agree. */
 export function compareFolderWorkspacesForDisplay(
-  left: FolderWorkspace,
-  right: FolderWorkspace
+  left: FolderWorkspaceDisplayOrder,
+  right: FolderWorkspaceDisplayOrder
 ): number {
   const leftOrder = left.manualOrder ?? left.sortOrder
   const rightOrder = right.manualOrder ?? right.sortOrder

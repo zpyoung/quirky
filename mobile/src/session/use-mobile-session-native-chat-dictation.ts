@@ -11,6 +11,7 @@ import { useFocusEffect, useNavigation } from 'expo-router'
 import { translate } from '../i18n/mobile-i18n'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useClipboardWriter } from '../platform/clipboard'
+import { recordTerminalInputHistory } from '../terminal/terminal-input-history'
 import { triggerError } from '../platform/haptics'
 import { dictationAnnounceCopy } from '../dictation/mobile-dictation-announce-copy'
 import {
@@ -197,7 +198,7 @@ export function useMobileSessionNativeChatDictation(
   const insertInPlace = useCallback(
     (text: string): boolean => {
       const target = capturedTargetRef.current
-      if (target?.field === 'chat' || showNativeChatRef.current) {
+      if (target?.field === 'chat' || (target === null && showNativeChatRef.current)) {
         const scopeKey = target?.field === 'chat' ? target.scope : nativeChatScopeKeyRef.current
         const anchor = target?.field === 'chat' ? target.anchor : null
         let caret = 0
@@ -220,10 +221,13 @@ export function useMobileSessionNativeChatDictation(
       dictationRouteContextRef.current = null
       const route = routeDictationTranscript(
         text,
-        routeContext?.liveInputEnabled ?? liveInputEnabled
+        target ? target.field === 'live' : (routeContext?.liveInputEnabled ?? liveInputEnabled)
       )
       if (route.kind === 'live-insert') {
-        const insertHandle = routeContext?.handle ?? activeHandleRef.current
+        const insertHandle =
+          target?.field === 'live'
+            ? target.handle
+            : (routeContext?.handle ?? activeHandleRef.current)
         if (!insertHandle) {
           keepUndeliveredDictation(text)
           return true
@@ -236,11 +240,18 @@ export function useMobileSessionNativeChatDictation(
           }
           const sent = await sendLiveTerminalInput(insertHandle, route.text)
           if (sent) {
+            recordTerminalInputHistory(route.text, 'dictation')
             tell(nativeChatDictationCopy.inserted(), dictationAnnounceCopy.inserted())
           } else {
             keepUndeliveredDictation(text)
           }
         })()
+        return true
+      }
+      // The retained draft setter edits the focused handle, not the one that heard the dictation.
+      const draftHandle = activeHandleRef.current
+      if (!draftHandle || (target?.field === 'buffered' && target.handle !== draftHandle)) {
+        keepUndeliveredDictation(text)
         return true
       }
       setInput((current) => insertDictationText(current, route.text, null).text)

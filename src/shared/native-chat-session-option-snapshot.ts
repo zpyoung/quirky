@@ -1,3 +1,4 @@
+import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from './agent-session-interaction-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from './agent-chat-permission-mode'
 import type {
   AgentSessionOptionCatalog,
@@ -157,7 +158,9 @@ export function sortNativeChatSessionOptions(
   return snapshot
     .filter(
       (descriptor) =>
-        descriptor.category !== 'model' && descriptor.id !== AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+        descriptor.category !== 'model' &&
+        descriptor.id !== AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
+        descriptor.id !== AGENT_SESSION_INTERACTION_MODE_OPTION_ID
     )
     .sort((left, right) => {
       const leftOrder = CATEGORY_ORDER[left.category ?? ''] ?? 3

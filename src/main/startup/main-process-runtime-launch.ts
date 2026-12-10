@@ -7,12 +7,15 @@ import {
   migrateMobilePairingDataToCanonicalUserDataPath
 } from '../persistence'
 import { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
+import { resolveServePinnedBindHost } from './serve-pinned-bind-host'
+import { isQuirkydSidecarLaunch } from '../window/foreground-activation-policy'
 import { registerMobileHandlers } from '../ipc/mobile'
 import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
 import { registerHeadlessPtyRuntime } from '../ipc/pty/register-headless-runtime'
 import { LocalPtyProvider } from '../providers/local-pty-provider'
 import { publishHeadlessRuntimeGraph } from '../runtime/headless-runtime-graph'
 import { OffscreenBrowserBackend } from '../browser/offscreen-browser-backend'
+import { memorySaverIdleMs } from '../browser/offscreen-page-idle-freeing'
 import { browserManager } from '../browser/browser-manager'
 import { getServeOptions, getBundledWebClientRoot, printServeReady } from './main-process-serve'
 import {
@@ -40,9 +43,11 @@ import { resolveUpdateInstallMode } from '../updater'
 import { scheduleAgentLaunchRecordWarmup } from './agent-launch-record-warmup'
 import { emitServeBrowserIdentityActionLine } from '../server/serve-stdout-boundary'
 import { getBrowserIdentityModeStatus } from '../browser/browser-identity-mode-store'
-
 import type { MainWindowOpenOptions } from '../window/main-window-contracts'
 import { startTerminalServicesAfterFirstWindowLoad } from './first-window-terminal-startup'
+
+// Why: bounds notices queued while no renderer drains them.
+const MAX_PENDING_PAIRING_NOTIFICATIONS = 8
 
 type RuntimeService = NonNullable<typeof state.runtime>
 
@@ -76,6 +81,10 @@ function installRuntimeRpc(
   }
   // Why: pin dev to 6779 so `pnpm dev` doesn't race packaged Quirky on 6778 and fall back to a random port, breaking deterministic mobile pairing/repro (STA-1511).
   const devWsPort = is.dev && !isE2E ? 6779 : undefined
+  const pinnedBindHost = resolveServePinnedBindHost({
+    quirkydSidecar: isQuirkydSidecarLaunch(),
+    serveOptions
+  })
   const runtimeRpc = new QuirkyRuntimeRpcServer({
     runtime,
     // Why: mobile pairing needs the stable pre-setName() path (getCanonicalUserDataPath), not a late app.getPath('userData') that drops paired devices across restarts.
@@ -84,6 +93,17 @@ function installRuntimeRpc(
     // Why: STA-2370 — the desktop app binds the WS listener to loopback until the user pairs a device;
     // `quirky serve` is an explicit remote opt-in, and E2E keeps the wide bind its harness connects over.
     exposeNetworkByDefault: Boolean(serveOptions) || isE2E,
+    ...(pinnedBindHost !== undefined ? { pinnedBindHost } : {}),
+    ...(serveOptions
+      ? {
+          serveNetworkSources: {
+            allowPublic: serveOptions.allowPublic,
+            refusePublic: serveOptions.refusePublic,
+            pairingAddress: serveOptions.pairingAddress
+          },
+          requireE2EEV2: serveOptions.requireE2EEV2
+        }
+      : {}),
     ...(isE2E ? { wsPort: e2eWsPort } : {}),
     ...(devWsPort !== undefined ? { wsPort: devWsPort } : {}),
     ...(serveOptions?.wsPort !== undefined
@@ -109,8 +129,35 @@ function installRuntimeRpc(
       }
       state.pendingUnpairedDeviceAuthFailure = false
       return true
+    },
+    consumePendingPairingNotifications: (webContentsId) => {
+      if (
+        !state.mainWindow ||
+        state.mainWindow.isDestroyed() ||
+        state.mainWindow.webContents.id !== webContentsId
+      ) {
+        return []
+      }
+      return state.pendingDesktopPairingNotifications.splice(0)
     }
   })
+  // Why: links minted by `quirky pair` and first connections of new devices are security-relevant; tell the owner.
+  if (!serveOptions) {
+    runtimeRpc.setOnDesktopPairingNotification((notification) => {
+      const queue = state.pendingDesktopPairingNotifications
+      const existingIndex = queue.findIndex((item) => item.deviceId === notification.deviceId)
+      if (existingIndex !== -1) {
+        queue.splice(existingIndex, 1)
+      }
+      queue.push(notification)
+      if (queue.length > MAX_PENDING_PAIRING_NOTIFICATIONS) {
+        queue.splice(0, queue.length - MAX_PENDING_PAIRING_NOTIFICATIONS)
+      }
+      if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+        state.mainWindow.webContents.send('mobile:pairingNotification')
+      }
+    })
+  }
   // Why: repeated direct auth failures otherwise look like a client that never connects; point users to re-pairing.
   runtimeRpc.setOnUnpairedDeviceAuthFailure(() => {
     // Why: runtime startup races renderer mount; retain the one-shot until the listener consumes it.
@@ -153,7 +200,9 @@ async function launchServeMode(
     runtime.setOffscreenBrowserBackend(
       new OffscreenBrowserBackend(browserManager, {
         getAgentBrowserBridge: () => state.agentBrowserBridge,
-        onPageNavigated: (page) => runtime.serveBrowserPageNavigated(page)
+        onPageNavigated: (page) => runtime.serveBrowserPageNavigated(page),
+        isPageSaved: (page) => runtime.serveBrowserPageSaved(page),
+        idleFreeMs: () => memorySaverIdleMs(state.store?.getSettings())
       })
     )
   }

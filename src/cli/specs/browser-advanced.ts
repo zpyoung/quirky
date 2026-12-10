@@ -1,7 +1,9 @@
 import type { CommandSpec } from '../args'
 import { GLOBAL_FLAGS } from '../args'
+import { withBrowserExpectUrlFlag } from './browser-expect-url'
+import { withBrowserPageTarget } from './browser-page-target'
 
-export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = [
+const browserAdvancedSpecs: CommandSpec[] = [
   // ── Cookie management ──
   {
     path: ['cookie', 'get'],
@@ -101,8 +103,9 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['dblclick'],
     summary: 'Double-click element by ref',
-    usage: 'quirky dblclick --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    usage:
+      'quirky dblclick (--element <ref> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['forward'],
@@ -113,20 +116,23 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['scrollintoview'],
     summary: 'Scroll element into view',
-    usage: 'quirky scrollintoview --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'element', 'worktree']
+    usage:
+      'quirky scrollintoview (--element <ref> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'element', 'selector', 'worktree']
   },
   {
     path: ['get'],
     summary: 'Get element property (text, html, value, url, title, count, box)',
-    usage: 'quirky get --what <property> [--element <ref>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'what', 'element', 'worktree']
+    usage:
+      'quirky get --what <property> [--element <ref> | --selector <css|xpath>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'what', 'element', 'selector', 'worktree']
   },
   {
     path: ['is'],
     summary: 'Check element state (visible, enabled, checked)',
-    usage: 'quirky is --what <state> --element <ref> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'what', 'element', 'worktree']
+    usage:
+      'quirky is --what <state> (--element <ref> | --selector <css|xpath>) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'what', 'element', 'selector', 'worktree']
   },
   // ── Keyboard insert text ──
   {
@@ -143,22 +149,32 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'x', 'y', 'worktree']
   },
   {
+    path: ['mouse', 'click'],
+    summary: 'Click at viewport CSS coordinates in one command',
+    usage:
+      'quirky mouse click --x <n> --y <n> [--button <left|right|middle>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'x', 'y', 'button', 'worktree']
+  },
+  {
     path: ['mouse', 'down'],
     summary: 'Press mouse button',
-    usage: 'quirky mouse down [--button <left|right|middle>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'button', 'worktree']
+    usage:
+      'quirky mouse down [--x <n> --y <n>] [--button <left|right|middle|back|forward>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'x', 'y', 'button', 'worktree']
   },
   {
     path: ['mouse', 'up'],
     summary: 'Release mouse button',
-    usage: 'quirky mouse up [--button <left|right|middle>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'button', 'worktree']
+    usage:
+      'quirky mouse up [--x <n> --y <n>] [--button <left|right|middle|back|forward>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'x', 'y', 'button', 'worktree']
   },
   {
     path: ['mouse', 'wheel'],
     summary: 'Scroll wheel',
-    usage: 'quirky mouse wheel --dy <n> [--dx <n>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'dy', 'dx', 'worktree']
+    usage:
+      'quirky mouse wheel --dy <n> [--dx <n>] [--x <n> --y <n>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dy', 'dx', 'x', 'y', 'worktree']
   },
   // ── Find (semantic locators) ──
   {
@@ -195,7 +211,8 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['set', 'media'],
-    summary: 'Set color scheme and reduced motion preferences',
+    summary:
+      'Set color scheme and reduced motion preferences (omitted ones reset to no preference)',
     usage:
       'quirky set media [--color-scheme <dark|light>] [--reduced-motion <reduce|no-preference>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'color-scheme', 'reduced-motion', 'worktree']
@@ -281,3 +298,7 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'selector', 'worktree']
   }
 ]
+
+export const BROWSER_ADVANCED_COMMAND_SPECS = withBrowserExpectUrlFlag(
+  withBrowserPageTarget(browserAdvancedSpecs)
+)

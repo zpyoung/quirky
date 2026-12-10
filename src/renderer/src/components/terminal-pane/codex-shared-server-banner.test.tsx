@@ -18,17 +18,13 @@ import type { Tab } from '../../../../shared/tab-types'
 
 const routing = vi.hoisted(() => ({
   activateAndRevealWorkspace: vi.fn<(id: string) => unknown>(),
-  revealFloatingWorkspacePanel: vi.fn(),
-  createFloatingWorkspaceTerminalTab: vi.fn()
+  revealFloatingWorkspacePanel: vi.fn()
 }))
 vi.mock('@/lib/worktree-activation', () => ({
   activateAndRevealWorkspace: routing.activateAndRevealWorkspace
 }))
 vi.mock('@/lib/floating-workspace-panel-reveal', () => ({
   revealFloatingWorkspacePanel: routing.revealFloatingWorkspacePanel
-}))
-vi.mock('@/lib/floating-workspace-tab-creation', () => ({
-  createFloatingWorkspaceTerminalTab: routing.createFloatingWorkspaceTerminalTab
 }))
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -367,7 +363,7 @@ describe('CodexSharedServerBanner', () => {
       )
       await act(async () => inDialog?.click())
 
-      expect(openNewTerminal).toHaveBeenCalledWith('group-2')
+      expect(openNewTerminal).toHaveBeenCalledWith({ worktreeId: 'wt-1', groupId: 'group-2' })
       expect(dialog()).toBeNull()
       expect(paneElement.textContent).toContain(OLD_TAB_BODY)
     })
@@ -387,7 +383,7 @@ describe('CodexSharedServerBanner', () => {
     ])('activates %s, then opens a terminal in its group', async (_label, worktreeId) => {
       const openNewTerminal = await clickOpenNewTerminal(worktreeId)
       expect(routing.activateAndRevealWorkspace).toHaveBeenCalledWith(worktreeId)
-      expect(openNewTerminal).toHaveBeenCalledWith('group-2')
+      expect(openNewTerminal).toHaveBeenCalledWith({ worktreeId, groupId: 'group-2' })
     })
 
     it('opens nothing when its workspace cannot be activated', async () => {
@@ -397,11 +393,14 @@ describe('CodexSharedServerBanner', () => {
     })
 
     it('reveals the floating panel and opens a floating terminal', async () => {
+      routing.revealFloatingWorkspacePanel.mockReturnValue(true)
       const openNewTerminal = await clickOpenNewTerminal(FLOATING_TERMINAL_WORKTREE_ID)
       expect(routing.revealFloatingWorkspacePanel).toHaveBeenCalledTimes(1)
-      expect(routing.createFloatingWorkspaceTerminalTab).toHaveBeenCalledTimes(1)
       expect(routing.activateAndRevealWorkspace).not.toHaveBeenCalled()
-      expect(openNewTerminal).not.toHaveBeenCalled()
+      expect(openNewTerminal).toHaveBeenCalledWith({
+        worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+        groupId: 'group-2'
+      })
     })
   })
 

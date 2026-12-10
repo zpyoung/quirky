@@ -11,6 +11,10 @@ import { DaemonEndpointLifecycle } from './daemon-endpoint-lifecycle'
 import { createNoopDaemonFileLog, type DaemonFileLog } from './daemon-file-log'
 import { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
 import { DaemonRequestRouter } from './daemon-request-router'
+import { PROVIDER_RELAY_PROTOCOL_VERSION } from './daemon-provider-relay-protocol'
+import type { ProviderRelayHost } from './provider-relay/provider-relay-host'
+import { answerProviderRelayRequest } from './provider-relay/provider-relay-requests'
+import { createDaemonProviderRelays } from './provider-relay/daemon-provider-relays'
 import { DaemonServerLifecycle } from './daemon-server-lifecycle'
 import type { DaemonServerOptions } from './daemon-server-options'
 import { DaemonSessionAttachments } from './daemon-session-attachments'
@@ -18,6 +22,8 @@ import { DaemonSessionBackgroundRouting } from './daemon-session-background-rout
 import { startDaemonStreamBacklogProbe } from './daemon-stream-backlog-probe'
 import { DaemonStreamDataBatcher } from './daemon-stream-data-batcher'
 import { DaemonTerminalAdmission } from './daemon-terminal-admission'
+import { answerTerminalLimitRequest } from './daemon-terminal-limit-protocol'
+import type { HostTerminalPolicy } from './host-terminal-policy'
 import { checkPtySpawnHealth } from './pty-subprocess'
 import { TerminalHistorySeedTransferRegistry } from './terminal-history-seed-transfer-registry'
 import { TerminalHost } from './terminal-host'
@@ -47,13 +53,18 @@ export class DaemonServer {
   private readonly lifecycle: DaemonServerLifecycle
   private readonly admission: DaemonTerminalAdmission
   private readonly requestRouter: DaemonRequestRouter
+  private readonly relays: ProviderRelayHost
+  private readonly terminalLimitPolicy: HostTerminalPolicy | undefined
+  private readonly launchNonce: string | null
   private stopStreamBacklogProbe: () => void = () => {}
 
   constructor(options: DaemonServerOptions) {
     this.log = options.log ?? createNoopDaemonFileLog()
+    this.terminalLimitPolicy = options.terminalLimitPolicy
     this.automaticWork = new DaemonAutomaticWorkGuard({
       markerPath: options.automaticWorkMarkerPath,
       hostTerminalLedgerDir: options.hostTerminalLedgerDir,
+      ...(this.terminalLimitPolicy ? { terminalLimitPolicy: this.terminalLimitPolicy } : {}),
       mode: options.spawnAdmission ?? 'observe',
       log: this.log,
       listSessions: () => this.host.listSessions(),
@@ -117,12 +128,27 @@ export class DaemonServer {
     const launchNonce =
       options.launchNonce ??
       (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION ? randomUUID() : null)
+    this.launchNonce = launchNonce
     const startedAtMs =
       options.startedAtMs ??
       (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION
         ? Date.now() - process.uptime() * 1000
         : null)
     const token = randomUUID()
+    const relays = createDaemonProviderRelays({
+      tokenPath: options.tokenPath,
+      appVersion: options.appVersion,
+      entryPath: options.entryPath,
+      protocolVersion,
+      daemonInstance: launchNonce,
+      acceptsWork: () =>
+        protocolVersion >= PROVIDER_RELAY_PROTOCOL_VERSION &&
+        this.lifecycle.isAcceptingWork() &&
+        !this.endpoint.lost,
+      onLiveCountChanged: () => this.lifecycle.reevaluateIdleShutdown(),
+      log: this.log
+    })
+    this.relays = relays.relays
 
     this.connections = new DaemonClientConnections({
       token,
@@ -132,7 +158,8 @@ export class DaemonServer {
         startedAtMs,
         entryPath: options.entryPath ?? null,
         appVersion: options.appVersion ?? null,
-        spawnerExecPath: options.spawnerExecPath ?? null
+        spawnerExecPath: options.spawnerExecPath ?? null,
+        ...relays.identity
       },
       log: this.log,
       streamDataBatcher: this.streamDataBatcher,
@@ -233,7 +260,10 @@ export class DaemonServer {
       }),
       streamDataBatcher: this.streamDataBatcher,
       ptySpawnHealthCheck: options.ptySpawnHealthCheck ?? checkPtySpawnHealth,
-      log: this.log
+      log: this.log,
+      relays: this.relays,
+      reportRelayInventory: relays.identity.providerRelay === true,
+      disposeSessionOwners: () => this.disposeSessionOwners()
     })
     this.stopStreamBacklogProbe = startDaemonStreamBacklogProbe(() => ({
       clients: Array.from(this.connections.values(), (client) => ({
@@ -246,9 +276,16 @@ export class DaemonServer {
   }
 
   async start(): Promise<void> {
+    if (this.terminalLimitPolicy) {
+      await this.terminalLimitPolicy.initialize()
+      if (!this.lifecycle.isAcceptingWork()) {
+        return
+      }
+    }
     await this.lifecycle.start((socket) => this.connections.accept(socket))
     // Why after start: only the daemon that won the endpoint may judge or rewrite the marker.
     this.automaticWork.start()
+    void this.relays.sweepDeadOwnerSpools()
   }
 
   shutdown(): Promise<void> {
@@ -256,7 +293,7 @@ export class DaemonServer {
   }
 
   private isIdle(): boolean {
-    if (this.admission.inFlight > 0 || this.host.hasLiveSessions()) {
+    if (this.admission.inFlight > 0 || this.host.hasLiveSessions() || this.relays.liveCount > 0) {
       return false
     }
     if (this.endpoint.lost) {
@@ -270,13 +307,7 @@ export class DaemonServer {
     this.stopStreamBacklogProbe()
     this.transientFactRelay.dispose()
     this.preparations.cancelAll()
-    try {
-      await this.host.dispose()
-    } catch (error) {
-      this.log.log('shutdown-dispose-failed', {
-        error: error instanceof Error ? error.message : String(error)
-      })
-    }
+    await this.disposeSessionOwners()
     this.streamDataBatcher.clear()
     this.historySeedTransfers.dispose()
     // Why after host dispose: every automatic session is gone, so this exit was orderly.
@@ -286,6 +317,18 @@ export class DaemonServer {
     this.connections.dispose()
   }
 
+  private async disposeSessionOwners(): Promise<void> {
+    const settled = await Promise.allSettled([this.host.dispose(), this.relays.dispose()])
+    for (const result of settled) {
+      if (result.status === 'rejected') {
+        const error: unknown = result.reason
+        this.log.log('shutdown-dispose-failed', {
+          error: error instanceof Error ? error.message : String(error)
+        })
+      }
+    }
+  }
+
   private async handleRequest(
     socket: Socket,
     clientId: string,
@@ -293,9 +336,24 @@ export class DaemonServer {
   ): Promise<void> {
     const isNotify = request.id.startsWith(NOTIFY_PREFIX)
     try {
-      const result =
-        answerAutomaticWorkRequest(request, this.automaticWork, this.endpoint) ??
-        (await this.requestRouter.route(clientId, request))
+      const result = await (answerAutomaticWorkRequest(
+        request,
+        this.automaticWork,
+        this.endpoint
+      ) ??
+        answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
+        answerTerminalLimitRequest(
+          request,
+          this.terminalLimitPolicy,
+          this.launchNonce,
+          () =>
+            this.lifecycle.isAcceptingWork() &&
+            !socket.destroyed &&
+            this.connections.get(clientId)?.controlSocket === socket &&
+            !this.endpoint.hasLostOwnership(),
+          () => this.automaticWork.gate.recheckWaiters()
+        ) ??
+        this.requestRouter.route(clientId, request))
       if (!isNotify) {
         socket.write(encodeNdjson({ id: request.id, ok: true, payload: result }), () => {
           this.lifecycle.startPendingShutdownReply(clientId, request.id)

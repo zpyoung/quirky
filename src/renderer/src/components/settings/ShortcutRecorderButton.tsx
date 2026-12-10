@@ -15,8 +15,8 @@ import { ShortcutKeyCombo } from '../ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { translate } from '@/i18n/i18n'
 
-type ShortcutRecorderButtonProps = {
-  actionId: KeybindingActionId
+type ShortcutRecorderButtonProps<ActionId extends string> = {
+  actionId: ActionId
   title: string
   platform: NodeJS.Platform
   isDigitIndex: boolean
@@ -26,10 +26,10 @@ type ShortcutRecorderButtonProps = {
   bindingCount: number
   recording: boolean
   isAppendSlot?: boolean
-  onStartRecording: (actionId: KeybindingActionId, index: number) => void
+  onStartRecording: (actionId: ActionId, index: number) => void
   onCancelRecording: () => void
-  onCapture: (actionId: KeybindingActionId, input: KeybindingInput) => void
-  onClearError: (actionId: KeybindingActionId) => void
+  onCapture: (actionId: ActionId, input: KeybindingInput) => void
+  onClearError: (actionId: ActionId) => void
 }
 
 // Why: digit-index rows store one representative chord (e.g. ⌘1) but fire for
@@ -42,7 +42,7 @@ function toDigitRangeKeys(keys: string[]): string[] {
   return [...keys.slice(0, -1), `${last}–9`]
 }
 
-export function ShortcutRecorderButton({
+export function ShortcutRecorderButton<ActionId extends string = KeybindingActionId>({
   actionId,
   title,
   platform,
@@ -56,7 +56,7 @@ export function ShortcutRecorderButton({
   onCancelRecording,
   onCapture,
   onClearError
-}: ShortcutRecorderButtonProps): React.JSX.Element {
+}: ShortcutRecorderButtonProps<ActionId>): React.JSX.Element {
   const recordButtonRef = useRef<HTMLButtonElement | null>(null)
   const doubleTapDetectorRef = useRef<ModifierDoubleTapDetector | null>(null)
   if (!doubleTapDetectorRef.current) {

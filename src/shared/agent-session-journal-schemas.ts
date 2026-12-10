@@ -17,9 +17,9 @@
 // never by changing a field's type, a bound or a closed set this build checks (the closed sets are
 // pinned in journal-closed-sets.test.ts). Open unions (a body's `kind`, a block's `type`, a goal's
 // `state`, an approval subject's `kind`) keep a value this build does not know as-is and nobody
-// draws it; the chat stays writable. Unreadable context usage is dropped
-// (journal-row-unusable-annotations.ts). Any other failure is damage: the chat fails to load and
-// nothing is deleted. A new value of an open string (turn, resolution, tool or goal `state`) is
+// draws it; the chat stays writable. Unreadable context usage or compaction counts are dropped.
+// Other malformed data can stop the chat from loading; nothing is deleted.
+// A new value of an open string (turn, resolution, tool or goal `state`) is
 // read as-is too, except that an older build's rewind replaces an unknown turn, tool or resolution
 // state with a placeholder row and turns an unknown block into a text block of its raw JSON
 // (structured-rewind-journal-body.ts); an unknown body kind is carried as-is. History pages carry
@@ -29,6 +29,7 @@ import { z } from 'zod'
 import { AgentSessionContextUsageSchema } from './agent-session-context-usage-schema'
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from './agent-session-failure-fact-schema'
+import { readAgentSessionCompactionTokens } from './agent-session-compaction'
 import { V1_CHAT_ITEM_ARMS } from './agent-session-journal-v1-items'
 import { BRAINSTORM_ITEM_ARMS } from './agent-session-brainstorm/brainstorm-journal-items'
 import { CONSULT_ITEM_ARMS } from './consult/consult-journal-items'
@@ -55,6 +56,19 @@ const ProviderFrame = z.object({
   kind: z.string(),
   payload: BoundedPayload
 })
+
+const CompactionTokens = z
+  .unknown()
+  .transform((value) => {
+    if (!value || typeof value !== 'object') {
+      return undefined
+    }
+    return readAgentSessionCompactionTokens(
+      'tokensBefore' in value ? value.tokensBefore : undefined,
+      'tokensAfter' in value ? value.tokensAfter : undefined
+    )
+  })
+  .optional()
 
 const ToolMetadata = {
   mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
@@ -88,6 +102,7 @@ const Block = openDiscriminatedUnion(
       type: z.literal('text'),
       text: z.string(),
       presentation: z.string().optional(),
+      compaction: CompactionTokens,
       tone: z.string().optional(),
       providerFrame: ProviderFrame.optional()
     }),
@@ -148,7 +163,9 @@ const Block = openDiscriminatedUnion(
 const PromptOption = z.object({
   id: z.string(),
   label: z.string(),
-  description: z.string().optional()
+  description: z.string().optional(),
+  // Older readers ignore this optional field. Unknown intents never authorize an answer.
+  intent: z.string().optional()
 })
 
 const FreeTextInput = z.object({
@@ -267,6 +284,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     kind: z.literal('status'),
     text: z.string(),
     presentation: z.string().optional(),
+    compaction: CompactionTokens,
     contextClear: z
       .object({
         operationId: z.string().min(1).max(512),

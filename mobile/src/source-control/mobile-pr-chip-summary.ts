@@ -1,4 +1,5 @@
 import type { PRComment } from '../../../src/shared/github/comment-types'
+import type { PRState } from '../../../src/shared/github/pull-request-types'
 import type { PrSidebarState } from '../session/mobile-pr-sidebar-state'
 import { summarizeProviderChecks } from '../../../src/shared/provider-check-summary'
 import {
@@ -32,6 +33,7 @@ export type MobilePrChipSummary =
   | {
       kind: 'ready'
       number: number
+      state: PRState
       stateLabel: string
       stateToken: MobileStatusToken
       rollup: MobilePrChipRollup
@@ -76,6 +78,7 @@ export function buildMobilePrChipSummary(
       return {
         kind: 'ready',
         number: state.data.pr.number,
+        state: state.data.pr.state,
         stateLabel: badge.label,
         stateToken: badge.token,
         rollup: buildChipRollup(state),

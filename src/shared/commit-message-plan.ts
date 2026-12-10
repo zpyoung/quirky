@@ -242,7 +242,8 @@ export function planCommitMessageGeneration(
     return { ok: false, error: `Model "${input.model}" is not available for ${spec.label}.` }
   }
   if (input.thinkingLevel) {
-    if (!model.thinkingLevels && spec.modelSource !== 'dynamic') {
+    // An unlisted recipe model can still be supported by the installed CLI.
+    if (!model.thinkingLevels && spec.modelSource !== 'dynamic' && spec.models.includes(model)) {
       return {
         ok: false,
         error: `Model "${model.label}" does not support a thinking effort level.`

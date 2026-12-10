@@ -1,6 +1,7 @@
 import { session } from 'electron'
 import type { Session } from 'electron'
 import type { BrowserSessionProfile } from '../../shared/browser-workspace-types'
+import { DOC_PREVIEW_PARTITION } from '../../shared/doc-preview-scheme'
 import { browserManager } from './browser-manager'
 import { clearProxySessionCredentials } from '../network/proxy-settings'
 import {
@@ -9,7 +10,21 @@ import {
 } from './browser-session-proxy'
 import { hasSystemMediaAccess, requestSystemMediaAccess } from './browser-media-access'
 import { isAutoGrantedBrowserSessionPermission } from './browser-session-permission-policy'
+import {
+  answerBrowserLocalNetworkCheck,
+  browserSitePermissionRequestingOrigin,
+  browserSitePermissionsFor,
+  decideBrowserSitePermissions,
+  isBrowserSitePermissionAllowed,
+  savedBrowserSitePermissions,
+  sessionBrowserSitePermissions
+} from './browser-site-permission-prompt'
+import { setBrowserPermissionMemory } from './browser-site-permission-store'
 import { installBrowserSessionUserAgentPolicy } from './browser-session-ua'
+import {
+  registerBrowserSessionPagePreload,
+  unregisterBrowserSessionPagePreload
+} from './browser-session-frame-preloads'
 import { getBrowserProcessUserAgentIdentity } from './browser-process-user-agent'
 import {
   allowsBrowserWebAuthnPermission,
@@ -55,27 +70,39 @@ function configureBrowserSessionUserAgentPolicy(sess: Session, installExceptions
   )
 }
 
-// Why: an SSH host scripting a page must not read the desktop clipboard through it.
-function deniesRemoteCliDrivenClipboardRead(permission: string, webContentsId?: number): boolean {
-  return permission === 'clipboard-read' && isRemoteCliDrivenGuest(webContentsId)
-}
-
 /** Drop only the installer memo; retired-session guards remain fail-closed. */
 export function forgetBrowserSessionPartitionConfiguration(partition: string): void {
   configuredPartitions.delete(partition)
 }
-const handleWillDownload = (
+/** A blank popup whose opener-started first load became this download would linger empty. */
+const closeDownloadOnlyPopup = (guest: Electron.WebContents, item: Electron.DownloadItem): void => {
+  try {
+    // Electron emits no did-fail-load for the download's ERR_ABORTED, so the load stays pending.
+    if (browserManager.isPopupInitialNavigationTo(guest, item.getURL())) {
+      guest.close()
+    }
+  } catch {
+    // A finalized item or a popup torn down mid-check leaves the window as it was.
+  }
+}
+
+export const handleWillDownload = (
   event: Electron.Event,
   item: Electron.DownloadItem,
   webContents: Electron.WebContents
 ): void => {
   // Why: a host-driven page could otherwise write a host-chosen file into this desktop's Downloads.
-  if (isRemoteCliDrivenGuest(webContents.id)) {
+  if (
+    isRemoteCliDrivenGuest(webContents.id) &&
+    !browserManager.awaitsHostRelayedDownload(webContents.id)
+  ) {
     event.preventDefault()
     console.info('[desktop-browser-bridge] refused a download from a page an SSH host drives')
+    closeDownloadOnlyPopup(webContents, item)
     return
   }
   browserManager.handleGuestWillDownload({ guestWebContentsId: webContents.id, item })
+  closeDownloadOnlyPopup(webContents, item)
 }
 
 /**
@@ -93,6 +120,34 @@ const handleDeniedWillDownload = (
   event.preventDefault()
   // The page gets nothing back; the reader gets a sentence, or a pressed button just does nothing.
   noticeDocPreviewDownloadBlocked(webContents)
+}
+
+type RestrictedFileSystemAccessListener = (
+  event: Electron.Event,
+  details: Electron.FileSystemAccessRestrictedDetails,
+  callback: (action: 'allow' | 'deny' | 'tryAgain') => void
+) => void
+
+// Chromium waits for an answer on blocklisted system folders; without one the page hangs.
+const denyRestrictedFileSystemAccess: RestrictedFileSystemAccessListener = (
+  _event,
+  _details,
+  callback
+) => callback('deny')
+
+const handleRestrictedFileSystemAccess: RestrictedFileSystemAccessListener = (
+  _event,
+  details,
+  callback
+) => {
+  callback('deny')
+  if (details.webContents) {
+    browserManager.notifyPermissionDenied({
+      guestWebContentsId: details.webContents.id,
+      permission: 'fileSystem',
+      rawUrl: details.origin
+    })
+  }
 }
 
 function resolvePermissionNoticeUrl(
@@ -124,15 +179,26 @@ export async function installBrowserSessionPartitionPolicies(
     downloads?: BrowserPartitionDownloadPolicy
     permissions?: BrowserPartitionPermissionPolicy
     applyAppWideProxy?: boolean
+    /** Off where another machine can script pages and reuse their stored file handles. */
+    fileSystemAccess?: boolean
+    clipboardRead?: boolean
     userAgentExceptions?: boolean
+    /** `session`: answers last until Quirky quits instead of being saved to the profile. */
+    sitePermissions?: 'saved' | 'session'
   } = {}
 ): Promise<void> {
   const { partition } = profile
   const sess = session.fromPartition(partition)
-  configureBrowserSessionUserAgentPolicy(sess, options.userAgentExceptions !== false)
+  const isDocPreview = partition === DOC_PREVIEW_PARTITION
+  configureBrowserSessionUserAgentPolicy(
+    sess,
+    !isDocPreview && options.userAgentExceptions !== false
+  )
   // Why: route partitions own a SOCKS transport policy that the app proxy must not overwrite.
   const proxyReady = (
-    options.applyAppWideProxy === false ? Promise.resolve() : applyProxyToBrowserSession(sess)
+    isDocPreview || options.applyAppWideProxy === false
+      ? Promise.resolve()
+      : applyProxyToBrowserSession(sess)
   ).catch((error: unknown) => {
     clearProxySessionCredentials(sess)
     throw error
@@ -140,8 +206,11 @@ export async function installBrowserSessionPartitionPolicies(
   if (configuredPartitions.has(partition)) {
     return proxyReady
   }
+  registerBrowserSessionPagePreload(sess)
 
-  browserManager.installCertificateRequestGuard(sess)
+  if (!isDocPreview) {
+    browserManager.installCertificateRequestGuard(sess)
+  }
   if (options?.permissions === 'deny') {
     sess.setPermissionRequestHandler((_webContents, permission, callback) =>
       callback(isGrantedInPermissionDenyingSession(permission))
@@ -151,72 +220,118 @@ export async function installBrowserSessionPartitionPolicies(
     )
     clearBrowserWebAuthnAccessHandlers(sess)
   } else {
+    // Electron answers every File System Access grant here, overriding Chromium's own;
+    // the user's pick or drop is the consent, and handles a site stores keep their access.
+    const grantsFileSystem = options.fileSystemAccess !== false
+    const isAutoGranted = (permission: string): boolean =>
+      isAutoGrantedBrowserSessionPermission(permission) ||
+      (grantsFileSystem && permission === 'fileSystem')
+    const deniesClipboardRead = (permission: string, webContentsId?: number): boolean =>
+      permission === 'clipboard-read' &&
+      (options.clipboardRead === false || isRemoteCliDrivenGuest(webContentsId))
+    const siteMemory =
+      options.sitePermissions === 'session'
+        ? sessionBrowserSitePermissions(partition)
+        : savedBrowserSitePermissions(profile.id)
+    setBrowserPermissionMemory(sess, siteMemory)
     sess.setPermissionRequestHandler((webContents, permission, callback, details) => {
-      // Why: defer media to macOS TCC; denying at the session layer throws NotAllowedError even after the user granted Camera/Mic to the OS.
-      if (permission === 'media') {
-        // Capture before async handling; opaque frames cannot be attributed to a named site.
-        const rawUrl = resolvePermissionNoticeUrl(webContents, details)
-        void requestSystemMediaAccess(
-          details as Electron.MediaAccessPermissionRequest | undefined
-        ).then(
-          (granted) => {
-            if (!granted) {
-              browserManager.notifyPermissionDenied({
-                guestWebContentsId: webContents.id,
-                permission,
-                rawUrl
-              })
-            }
-            callback(granted)
-          },
-          (error: unknown) => {
-            console.error('[permissions] Browser media access failed:', error)
-            browserManager.notifyPermissionDenied({
-              guestWebContentsId: webContents.id,
-              permission,
-              rawUrl
-            })
-            callback(false)
-          }
-        )
-        return
-      }
       if (
         permission === 'openExternal' &&
         browserManager.requestExternalAppLaunch(
           webContents,
           'externalURL' in details ? details.externalURL : undefined,
-          () => resolvePermissionNoticeUrl(webContents, details) || null
+          () =>
+            details.isMainFrame
+              ? webContents.getURL()
+              : details.requestingUrl
+                ? browserSitePermissionRequestingOrigin(webContents, details)
+                : null
         )
       ) {
         // Why: Quirky launches the app itself after the user says yes, so Chromium's own launch stays denied.
         callback(false)
         return
       }
-      const allowed =
-        isAutoGrantedBrowserSessionPermission(permission) &&
-        !deniesRemoteCliDrivenClipboardRead(permission, webContents?.id)
-      if (!allowed) {
-        const rawUrl = resolvePermissionNoticeUrl(webContents, details)
+      // Capture before async handling; opaque frames cannot be attributed to a named site.
+      const rawUrl = resolvePermissionNoticeUrl(webContents, details)
+      const notifyDenied = (): void =>
         browserManager.notifyPermissionDenied({
           guestWebContentsId: webContents.id,
           permission,
           rawUrl
         })
+      if (deniesClipboardRead(permission, webContents.id)) {
+        notifyDenied()
+        callback(false)
+        return
       }
-      callback(allowed)
+      const mediaRequest = 'mediaTypes' in details ? details : undefined
+      const sitePermissions = browserSitePermissionsFor(permission, mediaRequest?.mediaTypes)
+      if (!sitePermissions) {
+        const allowed = isAutoGranted(permission)
+        if (!allowed) {
+          notifyDenied()
+        }
+        callback(allowed)
+        return
+      }
+      const decide = async (): Promise<boolean> => {
+        const allowed = await decideBrowserSitePermissions({
+          requester: webContents,
+          frameOrigin: browserSitePermissionRequestingOrigin(webContents, details),
+          memory: siteMemory,
+          permissions: sitePermissions
+        })
+        if (!allowed || permission !== 'media') {
+          return allowed
+        }
+        // Why: macOS gates camera and mic per app too; the user allowed the site, so the notice names the OS refusal.
+        const granted = await requestSystemMediaAccess(mediaRequest)
+        if (!granted) {
+          notifyDenied()
+        }
+        return granted
+      }
+      void decide().then(callback, (error: unknown) => {
+        console.error('[permissions] Browser site permission failed:', error)
+        callback(false)
+      })
     })
-    sess.setPermissionCheckHandler((webContents, permission, _origin, details) => {
-      if (deniesRemoteCliDrivenClipboardRead(permission, webContents?.id)) {
+    sess.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+      if (deniesClipboardRead(permission, webContents?.id)) {
         return false
-      }
-      if (permission === 'media') {
-        return hasSystemMediaAccess(details?.mediaType)
       }
       if (allowsBrowserWebAuthnPermission(permission, details)) {
         return true
       }
-      return isAutoGrantedBrowserSessionPermission(permission)
+      const sitePermissions = browserSitePermissionsFor(
+        permission,
+        details?.mediaType ? [details.mediaType] : undefined
+      )
+      if (sitePermissions) {
+        const source = {
+          // Service-worker checks have no WebContents; use their requesting origin.
+          pageUrl: webContents?.getURL() ?? requestingOrigin,
+          // Checks supply the frame's inherited origin.
+          frameOrigin: requestingOrigin
+        }
+        if (sitePermissions.includes('local-network')) {
+          return answerBrowserLocalNetworkCheck({
+            requester: webContents,
+            source,
+            memory: siteMemory
+          })
+        }
+        return (
+          isBrowserSitePermissionAllowed({
+            source,
+            memory: siteMemory,
+            permissions: sitePermissions
+          }) &&
+          (permission !== 'media' || hasSystemMediaAccess(details?.mediaType))
+        )
+      }
+      return isAutoGranted(permission)
     })
     installBrowserWebAuthnAccessHandlers(sess)
   }
@@ -229,6 +344,14 @@ export async function installBrowserSessionPartitionPolicies(
     'will-download',
     options?.downloads === 'deny' ? handleDeniedWillDownload : handleWillDownload
   )
+  sess.removeListener('file-system-access-restricted', denyRestrictedFileSystemAccess)
+  sess.removeListener('file-system-access-restricted', handleRestrictedFileSystemAccess)
+  sess.on(
+    'file-system-access-restricted',
+    options?.permissions === 'deny'
+      ? denyRestrictedFileSystemAccess
+      : handleRestrictedFileSystemAccess
+  )
   configuredPartitions.add(partition)
   return proxyReady
 }
@@ -238,9 +361,15 @@ export function clearBrowserSessionPartitionPolicies(partition: string, sess: Se
   invalidateBrowserSessionProxyApplication(sess)
   retireBrowserSessionUserAgentPolicy(sess)
   configuredPartitions.delete(partition)
-  browserManager.removeCertificateRequestGuard(sess)
+  setBrowserPermissionMemory(sess, null)
+  unregisterBrowserSessionPagePreload(sess)
+  if (partition !== DOC_PREVIEW_PARTITION) {
+    browserManager.removeCertificateRequestGuard(sess)
+  }
   sess.removeListener('will-download', handleWillDownload)
   sess.removeListener('will-download', handleDeniedWillDownload)
+  sess.removeListener('file-system-access-restricted', denyRestrictedFileSystemAccess)
+  sess.removeListener('file-system-access-restricted', handleRestrictedFileSystemAccess)
   clearBrowserWebAuthnAccessHandlers(sess)
   sess.setPermissionRequestHandler(null)
   sess.setPermissionCheckHandler(null)

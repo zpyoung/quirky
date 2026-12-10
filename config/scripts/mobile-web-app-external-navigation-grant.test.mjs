@@ -77,10 +77,10 @@ describeClosure(
           asking.push(route)
         }
       }
-      // One route today, and the precondition an assertion about a derived set needs: an empty
-      // list is also what a walk that read nothing produces. The file preview route is deliberately
-      // not here -- it renders `MobileFilePreviewScreen`, which has no HTML preview in its closure.
-      expect(asking).toEqual(['/h/[hostId]/session/[worktreeId]'])
+      expect(asking.toSorted()).toEqual([
+        '/h/[hostId]/files/preview/[worktreeId]',
+        '/h/[hostId]/session/[worktreeId]'
+      ])
       expect([...routesDeclaring(externalNavigationGrantToken())].sort()).toEqual(
         [...asking].sort()
       )

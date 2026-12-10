@@ -13,10 +13,11 @@ import {
 import {
   MobileFileTooLargeError,
   type MediaPicker,
+  type MobileImageSource,
   type PickedMobileFile,
   type PickedMobileImage
 } from './media-picker-contract'
-import { mobilePickedFileFallbackName } from './mobile-picked-file-name'
+import { isPickedImageMime, mobilePickedFileFallbackName } from './mobile-picked-file-name'
 
 /**
  * Web sibling: the page has no photo library and no Files app, so the shell picks for it and hands
@@ -39,24 +40,44 @@ import { mobilePickedFileFallbackName } from './mobile-picked-file-name'
 
 /** No preview URI on the page: the shell's staged file is a path in the app's cache that this
  *  document cannot load, and the composer already falls back to an inline data URI. */
-function pickedImage(base64: string): PickedMobileImage {
-  return { base64 }
+function pickedImage(base64: string, fileName: string | undefined): PickedMobileImage {
+  return { base64, fileName }
+}
+
+// An older shell cannot name the file; the page names it from its type instead.
+async function pickedFileName(
+  verbs: NativeVerbs,
+  item: BridgeMediaItem,
+  index: number
+): Promise<string> {
+  return (
+    (verbs.canNameMedia ? await verbs.nameMedia(item.handle) : null) ??
+    mobilePickedFileFallbackName(item.mime, index)
+  )
 }
 
 async function* readPicked(
   verbs: NativeVerbs,
-  items: readonly BridgeMediaItem[]
+  items: readonly BridgeMediaItem[],
+  source: MobileImageSource,
+  includeNames = false
 ): AsyncGenerator<PickedMobileImage> {
   const unread = [...items]
   try {
+    let index = 0
     while (unread.length > 0) {
       const item = unread[0]!
+      index += 1
+      const fileName =
+        includeNames || (source === 'files' && !isPickedImageMime(item.mime))
+          ? await pickedFileName(verbs, item, index)
+          : undefined
       const base64 = await readStagedMediaItem(verbs, item)
       // Released before the yield, not after: the caller may take one image and walk away, and the
       // shell counts what it is still holding against every later pick.
       unread.shift()
       await releaseStagedMedia(verbs, item.handle)
-      yield pickedImage(base64)
+      yield pickedImage(base64, fileName)
     }
   } finally {
     // The item whose read threw, and everything the caller never asked for.
@@ -85,10 +106,7 @@ async function* readPickedFiles(
     while (unread.length > 0) {
       const item = unread[0]!
       index += 1
-      // An older shell cannot name the file; the page names it from its type instead.
-      const name =
-        (verbs.canNameMedia ? await verbs.nameMedia(item.handle) : null) ??
-        mobilePickedFileFallbackName(item.mime, index)
+      const name = await pickedFileName(verbs, item, index)
       const base64 = await readStagedMediaItem(verbs, item)
       unread.shift()
       await releaseStagedMedia(verbs, item.handle)
@@ -105,14 +123,14 @@ export function useMediaPicker(): MediaPicker {
   return useMemo<MediaPicker>(
     () => ({
       pickImage: async (source) => {
-        for await (const image of readPicked(verbs, await verbs.pickMedia(source, false))) {
+        for await (const image of readPicked(verbs, await verbs.pickMedia(source, false), source)) {
           return image
         }
         return null
       },
-      pickImages: (source) => ({
+      pickImages: (source, includeNames) => ({
         [Symbol.asyncIterator]: async function* () {
-          yield* readPicked(verbs, await verbs.pickMedia(source, true))
+          yield* readPicked(verbs, await verbs.pickMedia(source, true), source, includeNames)
         }
       }),
       pickFiles: () => ({

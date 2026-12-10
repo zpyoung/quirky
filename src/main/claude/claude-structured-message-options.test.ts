@@ -246,6 +246,43 @@ describe('Claude accepted message choices', () => {
     expect(connection.sent).toHaveLength(1)
   })
 
+  it('captures Plan for an older client and restores Claude’s original permission mode for Build', async () => {
+    const claude = fakeClaude({ initModels: MODELS, routes: { list_models: () => MODELS } })
+    const adapter = await acquired(claude, { options: { permissionMode: 'acceptEdits' } })
+    const connection = claude.connections[0]!
+    const saved = { interactionMode: 'plan' }
+    const ctx = { agents: claudeAndCodexAgents(), agent: 'claude', persistedOptions: saved }
+    const plan = captureStructuredExecutionOptions(ctx, { model: 'sonnet' })
+    saved.interactionMode = 'default'
+    const build = captureStructuredExecutionOptions(ctx)
+    if ('refusal' in plan || 'refusal' in build) {
+      throw new Error('Claude rejected a valid interaction mode')
+    }
+    const modeWrites: [mode: string, promptsAlreadySent: number][] = []
+    connection.setPermissionMode = async (mode) => {
+      modeWrites.push([mode, connection.sent.length])
+    }
+    for (const [clientMessageId, executionOptions] of [
+      ['plan', plan.options],
+      ['build', build.options]
+    ] as const) {
+      await expect(
+        adapter.dispatch({
+          sessionId: 'session-1',
+          clientMessageId,
+          body: USER_MESSAGE,
+          executionOptions,
+          fence: 7
+        })
+      ).resolves.toMatchObject({ state: 'admitted' })
+    }
+    expect(connection.sent).toHaveLength(2)
+    expect(modeWrites).toEqual([
+      ['plan', 0],
+      ['acceptEdits', 1]
+    ])
+  })
+
   it('keeps saved Fast for an older partial send, freezes it, and honors explicit false', async () => {
     let fastMode = true
     const supported = MODELS.map((model) => ({ ...model, supportsFastMode: true }))

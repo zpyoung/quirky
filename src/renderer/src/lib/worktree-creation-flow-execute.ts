@@ -1,4 +1,7 @@
-import { prepareWorktreeCreationHooks } from '@/lib/worktree-creation-hook-preparation'
+import {
+  prepareWorktreeCreationHooks,
+  setupCreateArgs
+} from '@/lib/worktree-creation-hook-preparation'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree, type ActivateAndRevealResult } from '@/lib/worktree-activation'
@@ -10,11 +13,13 @@ import {
 } from '@/lib/ephemeral-vm-worktree-creation'
 import { getProvisionedRootCreateOptions } from '@/lib/provisioned-root-create-options'
 import { formatWorkspaceCreateError } from '@/lib/workspace-create-error-format'
-import type { CreateWorktreeResult } from '../../../shared/worktree/create-types'
+import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { WorktreeCreationRequest } from '@/lib/pending-worktree-creation'
-import { createBrowserUuid } from '@/lib/browser-uuid'
 import { resolveBackendDraftStartup } from '@/lib/worktree-draft-startup-view-mode'
-import { buildWorktreeCreationStartupOpt } from '@/lib/worktree-creation-flow-startup'
+import {
+  hostPlannableAgentLaunch,
+  windowStartupAfterCreate
+} from '@/lib/worktree-creation-host-agent-launch'
 import {
   launchStructuredWorktreeSession,
   type WorktreeCreationStructuredSessionResult
@@ -58,7 +63,12 @@ export async function executeWorktreeCreation(
   }
 
   const structuredLaunch = preparedRequest.agentLaunchRoute === 'structured-native-chat'
-  let result: CreateWorktreeResult
+  const creationHostId =
+    preparedRequest.workspaceRunContext?.hostId ?? preparedRequest.executionHostId
+  // Named to later steps, so a same-path twin on another host can't blur the owner.
+  const onCreationHost = creationHostId ? { executionHostId: creationHostId } : {}
+  const hostAgentLaunch = hostPlannableAgentLaunch(preparedRequest)
+  let result: CreatedWorktreeResult
   try {
     const provisionedRoot = getProvisionedRootCreateOptions(preparedRequest)
     const backendStartup =
@@ -88,11 +98,10 @@ export async function executeWorktreeCreation(
         preparedRequest.linkedLinearIssueOrganizationUrlKey,
         preparedRequest.compareBaseRef,
         {
-          setupOnly: preparedRequest.setupOnly,
+          ...setupCreateArgs(preparedRequest),
+          ...(hostAgentLaunch ? { hostAgentLaunch } : {}),
           ...(preparedRequest.branchIntent ? { branchIntent: preparedRequest.branchIntent } : {}),
-          approvedSetupHash: preparedRequest.approvedSetupHash,
-          executionHostId:
-            preparedRequest.workspaceRunContext?.hostId ?? preparedRequest.executionHostId,
+          executionHostId: creationHostId,
           ...(preparedRequest.nameWasGenerated ? { nameWasGenerated: true } : {}),
           ...(preparedRequest.displayNameKind
             ? { displayNameKind: preparedRequest.displayNameKind }
@@ -108,7 +117,10 @@ export async function executeWorktreeCreation(
           !backendStartup &&
           preparedRequest.agent &&
           preparedRequest.launchDraftPrompt
-            ? { startupDraft: preparedRequest.launchDraftPrompt }
+            ? {
+                startupDraft: preparedRequest.launchDraftPrompt,
+                startupLaunchOverrides: preparedRequest.launchOverrides
+              }
             : {}),
           ...(provisionedRoot ? { provisionedRoot } : {}),
           ...(preparedRequest.parentWorktreeId
@@ -152,14 +164,8 @@ export async function executeWorktreeCreation(
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
 
   const backendSpawned = result.startupTerminal?.spawned === true
-  if (preparedRequest.startupPlan && !backendSpawned && !preparedRequest.startupPlan.launchToken) {
-    // Why: delayed delivery must target the exact pane spawned from this queued
-    // startup, so both halves of the handoff share one renderer-session token.
-    preparedRequest.startupPlan.launchToken = createBrowserUuid()
-  }
-  const startupOpt = structuredLaunch
-    ? undefined
-    : buildWorktreeCreationStartupOpt(preparedRequest, backendSpawned)
+  const windowStartup = windowStartupAfterCreate(preparedRequest, result, backendSpawned)
+  const startupOpt = windowStartup.startup
 
   // Why: only a user still watching the creation surface (or already on the new
   // workspace) is handed it; anyone who moved on (another workspace or an app
@@ -179,7 +185,8 @@ export async function executeWorktreeCreation(
         worktreeCreationId: creationId,
         ...(startupOpt ? { createNewTerminalForStartup: true } : {}),
         sidebarRevealBehavior: 'auto',
-        ...(preparedRequest.agent !== null ? { agent: preparedRequest.agent } : {}),
+        ...onCreationHost,
+        ...(windowStartup.agent !== null ? { agent: windowStartup.agent } : {}),
         ...(result.setup ? { setup: result.setup } : {}),
         ...(defaultTabs ? { defaultTabs } : {}),
         ...(startupOpt ? { startup: startupOpt } : {}),
@@ -214,6 +221,7 @@ export async function executeWorktreeCreation(
             defaultTabs,
             // Activation failed before providing its promised surface, so recovery must seed one.
             {
+              ...onCreationHost,
               ...(backendSpawned ? { backendStartupTerminalSpawned: true } : {}),
               ...(startupOpt ? { createNewTerminalForStartup: true } : {})
             }
@@ -226,7 +234,7 @@ export async function executeWorktreeCreation(
         try {
           ensureWebRuntimeWorktreeTerminalAfterWake(worktree.id, {
             startup: startupOpt,
-            agent: preparedRequest.agent,
+            agent: windowStartup.agent,
             unknownHostCountIsEmpty: true
           })
         } catch (recoveryError) {
@@ -255,6 +263,7 @@ export async function executeWorktreeCreation(
           defaultTabs,
           {
             activateCreatedTabs: false,
+            ...onCreationHost,
             ...(startupOpt ? { createNewTerminalForStartup: true } : {}),
             ...(callerProvidesSurface ? { callerProvidesSurface: true } : {}),
             ...(backendSpawned ? { backendStartupTerminalSpawned: true } : {})
@@ -273,7 +282,7 @@ export async function executeWorktreeCreation(
       try {
         ensureWebRuntimeWorktreeTerminalAfterWake(worktree.id, {
           startup: startupOpt,
-          agent: preparedRequest.agent,
+          agent: windowStartup.agent,
           activate: false,
           // Why: this client just created the workspace, so it starts empty.
           unknownHostCountIsEmpty: true
@@ -315,10 +324,7 @@ export async function executeWorktreeCreation(
 
   if (!shouldActivateOnCompletion && useAppStore.getState().pendingWorktreeCreations[creationId]) {
     try {
-      showWorktreeCreationReadyToast(
-        worktree,
-        preparedRequest.workspaceRunContext?.hostId ?? preparedRequest.executionHostId
-      )
+      showWorktreeCreationReadyToast(worktree, creationHostId)
     } catch (error) {
       console.error('worktree create: ready toast failed', worktree.id, error)
     }
@@ -333,6 +339,7 @@ export async function executeWorktreeCreation(
     primaryTabId,
     startupTerminalTabId: result.startupTerminal?.tabId,
     backendSpawned,
+    hostPlannedStartup: result.hostPlannedStartup === true,
     focusOnCompletion: shouldActivateOnCompletion
   })
 }

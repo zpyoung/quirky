@@ -1,8 +1,9 @@
-import AgentCombobox from '@/components/agent/AgentCombobox'
-import { AgentLaunchOverridesFields } from '@/components/fork-automation-launch-settings/AgentLaunchOverridesFields'
-import { isEmptyAgentLaunchOverrides } from '../../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import { useId } from 'react'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
+import { normalizeAutomationLaunchOverrides } from '../../../../../shared/fork-automation-launch-settings/automation-launch-overrides-migration'
 import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { TuiAgent } from '../../../../../shared/tui-agent'
+import { isTuiAgent } from '../../../../../shared/tui-agent-config'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
@@ -15,66 +16,74 @@ type AutomationAgentLaunchFieldsProps = {
   visibleAgents: AgentCatalogEntry[]
   pickerTriggerClassName: string
   launchOverridesGate: AutomationLaunchOverridesGate
+  target?: AgentDetectionTarget
+  allowChat?: boolean
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
 }
 
-/** Render the Quirky automation agent picker and its model/effort launch settings. */
 export function AutomationAgentLaunchFields({
   draft,
   settings,
   visibleAgents,
   pickerTriggerClassName,
   launchOverridesGate,
+  target,
+  allowChat,
   onDraftChange
 }: AutomationAgentLaunchFieldsProps): React.JSX.Element {
-  const launchOverridesDisabledReason =
-    launchOverridesGate !== 'unsupported'
-      ? undefined
-      : isEmptyAgentLaunchOverrides(draft.launchOverrides)
-        ? translate(
-            'auto.components.automations.AutomationAgentLaunchFields.launchSettingsUnsupported',
-            "This automation's host doesn't support launch settings. Update the remote Quirky server."
-          )
-        : translate(
-            'auto.components.automations.AutomationAgentLaunchFields.launchSettingsNotSaved',
-            "Launch settings can't be saved to this host and won't apply to runs."
-          )
-
-  // Why: model/effort ids are agent-specific, so an agent switch clears them.
-  const changeAgent = (agentId: TuiAgent): void => {
-    onDraftChange((current) => ({ ...current, agentId, launchOverrides: {} }))
-  }
-
+  const id = useId()
+  const chat = draft.launchSurface === 'chat'
+  const label = translate('auto.components.automations.AutomationEditorDialog.57b722cbba', 'Agent')
   return (
-    <>
-      <Field
-        labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
-        label={translate('auto.components.automations.AutomationEditorDialog.57b722cbba', 'Agent')}
-      >
-        <AgentCombobox
-          agents={visibleAgents}
-          value={draft.agentId}
-          onValueChange={(agentId) => agentId && changeAgent(agentId)}
-          defaultAgent={settings?.defaultTuiAgent ?? null}
-          triggerClassName={`h-9 w-full min-w-0 ${pickerTriggerClassName}`}
-          allowNarrowTrigger
-        />
-      </Field>
-      <AgentLaunchOverridesFields
-        agent={draft.agentId}
-        value={draft.launchOverrides}
-        onChange={(updater) =>
+    <Field labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={label}>
+      <AgentLaunchPicker
+        id={id}
+        ariaLabel={label}
+        agents={visibleAgents}
+        target={target}
+        allowChat={allowChat || chat}
+        value={
+          chat
+            ? { agent: 'chat', engine: draft.agentId, overrides: draft.launchOverrides }
+            : { agent: draft.agentId, overrides: draft.launchOverrides }
+        }
+        onValueChange={(pick) => {
+          const agentId = pick.agent === 'chat' ? pick.engine : pick.agent
+          if (!isTuiAgent(agentId) || (pick.agent === 'chat' && !allowChat)) {
+            return
+          }
           onDraftChange((current) => ({
             ...current,
-            launchOverrides: updater(current.launchOverrides)
+            agentId,
+            launchSurface: pick.agent === 'chat' ? 'chat' : undefined,
+            launchOverrides:
+              launchOverridesGate === 'supported' || pick.agent === 'chat'
+                ? (normalizeAutomationLaunchOverrides(pick.overrides) ?? {})
+                : current.agentId === agentId
+                  ? current.launchOverrides
+                  : {},
+            reuseSession: pick.agent !== 'chat' && current.reuseSession
           }))
-        }
-        showAgentArgs={false}
-        reuseSessionNote={draft.workspaceMode === 'existing' && draft.reuseSession}
-        disabled={launchOverridesGate !== 'supported'}
-        disabledReason={launchOverridesDisabledReason}
-        idPrefix="automation-launch"
+        }}
+        defaultAgent={settings?.defaultTuiAgent ?? null}
+        triggerClassName={`h-9 w-full min-w-0 ${pickerTriggerClassName}`}
       />
-    </>
+      {launchOverridesGate === 'unsupported' && (
+        <p className="text-xs text-muted-foreground">
+          {translate(
+            'auto.components.automations.AutomationAgentLaunchFields.launchSettingsUnsupported',
+            'Update Quirky on the host to pick models and effort here.'
+          )}
+        </p>
+      )}
+      {!chat && draft.workspaceMode === 'existing' && draft.reuseSession && (
+        <p className="text-xs text-muted-foreground">
+          {translate(
+            'components.automations.launchPicksFreshSession',
+            'These options apply when a fresh session starts.'
+          )}
+        </p>
+      )}
+    </Field>
   )
 }

@@ -12,6 +12,7 @@ import type {
 } from './claude-stream-json-connection'
 import type { ClaudeStructuredLaunch } from './claude-structured-launch-resolution'
 import type { StructuredLaunchRequest } from '../runtime/structured-agent-launch-composition'
+import type { OpenStructuredProviderRelay } from '../runtime/structured-provider-relay'
 import type { ClaudeJournalTranslator } from './claude-journal-translator-contract'
 import type { ClaudePendingPrompt, ClaudePromptRegistry } from './claude-structured-prompt-replies'
 import { cancelProcessAcquisition } from '@quirky/process-host/cancel-process-acquisition'
@@ -104,6 +105,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
   openConnection?: typeof openClaudeStreamJsonConnection
+  openRelay?: OpenStructuredProviderRelay
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string
   mintAcquisitionGeneration?: () => string
@@ -185,7 +187,7 @@ export type ClaudeSession = {
   appliedInputOptions: Map<string, string>
   /** The model the child was launched with, as `--model`; null when it runs the CLI's own. */
   launchedModel: string | null
-  /** The approval mode the child's first init reported; what an approved plan returns it to. */
+  /** The approval mode the child started with; what Build and approved plans return to. */
   launchPermissionMode?: PermissionMode
   /** A launched model the CLI answered `model_not_found` for; reported until a new pick. */
   retiredModel?: string
@@ -216,8 +218,8 @@ export type ClaudeSession = {
   translator: ClaudeJournalTranslator | null
   events: StructuredAgentSessionEventSink | undefined
   unbindReadingControl?: () => void
-  /** Provider identity and initialize proof retained for the host-awaited open. */
-  link: AgentSessionProviderHandleLink
+  /** Only a new process needs to prove a provider handle. */
+  link?: AgentSessionProviderHandleLink
   initialization: {
     proof: ClaudeInitProof
     account: ClaudeStructuredLaunch['account']

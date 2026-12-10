@@ -1,10 +1,11 @@
 import { join } from 'node:path'
 
 export type AndroidSdkPaths = {
-  sdkRoot: string
+  /** Null when only a standalone adb (e.g. Homebrew android-platform-tools) was found. */
+  sdkRoot: string | null
   adb: string
-  emulator: string
-  avdmanager: string
+  /** Null without the SDK emulator package: physical devices work, AVDs are unavailable. */
+  emulator: string | null
 }
 
 export type DiscoverAndroidSdkOptions = {
@@ -12,6 +13,7 @@ export type DiscoverAndroidSdkOptions = {
   platform: NodeJS.Platform
   homedir: string
   exists: (path: string) => boolean
+  findAdbOnPath: () => string | null
 }
 
 // Pure/dependency-injected: every external input (env, platform, homedir, fs probe)
@@ -20,16 +22,19 @@ export function discoverAndroidSdk(options: DiscoverAndroidSdkOptions): AndroidS
   const { env, platform, homedir, exists } = options
   const win32 = platform === 'win32'
 
-  for (const sdkRoot of candidateSdkRoots(env, platform, homedir)) {
-    const paths = resolveToolPaths(sdkRoot, win32)
-    // Require both tools the backend depends on: adb (devices/input/stream) and
-    // the emulator binary (boot + list AVDs). A partial SDK isn't usable.
-    if (exists(paths.adb) && exists(paths.emulator)) {
-      return paths
-    }
+  const rootsWithAdb = candidateSdkRoots(env, platform, homedir)
+    .map((sdkRoot) => resolveToolPaths(sdkRoot, win32))
+    .filter((paths) => exists(paths.adb))
+  // Prefer a full SDK so AVDs stay available when an adb-only root comes first.
+  const full = rootsWithAdb.find((paths) => paths.emulator && exists(paths.emulator))
+  if (full) {
+    return full
   }
-
-  return null
+  if (rootsWithAdb[0]) {
+    return { ...rootsWithAdb[0], emulator: null }
+  }
+  const adb = options.findAdbOnPath()
+  return adb ? { sdkRoot: null, adb, emulator: null } : null
 }
 
 function candidateSdkRoots(
@@ -67,13 +72,6 @@ function resolveToolPaths(sdkRoot: string, win32: boolean): AndroidSdkPaths {
   return {
     sdkRoot,
     adb: join(sdkRoot, 'platform-tools', win32 ? 'adb.exe' : 'adb'),
-    emulator: join(sdkRoot, 'emulator', win32 ? 'emulator.exe' : 'emulator'),
-    avdmanager: join(
-      sdkRoot,
-      'cmdline-tools',
-      'latest',
-      'bin',
-      win32 ? 'avdmanager.bat' : 'avdmanager'
-    )
+    emulator: join(sdkRoot, 'emulator', win32 ? 'emulator.exe' : 'emulator')
   }
 }

@@ -1,3 +1,4 @@
+import type { AgentSessionInteractionMode } from '../../../shared/agent-session-interaction-mode'
 import type { AgentSessionContextUsage } from '../../../shared/agent-session-context-usage'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session-question-answer'
@@ -8,7 +9,12 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../acp-errors'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session-wire'
-import type { ModelInfo, ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type {
+  AvailableCommand,
+  ClientCapabilities,
+  ModelInfo,
+  ToolCallUpdate
+} from '../generated/acp-protocol.generated'
 
 export type AcpRequestPresentation = {
   body: ProviderTimelineRequestBody
@@ -64,6 +70,9 @@ export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = {
+  clientCapabilities?: Pick<ClientCapabilities, 'elicitation'>
+  permissionConfig?: { category: string; defaultId: string }
+  skillDescription?(command: AvailableCommand): string | null
   subagentStop?: {
     /** Missing required target: proves the route exists without addressing any child. */
     probe: { method: string; params: unknown }
@@ -109,6 +118,7 @@ export type AcpDialect = {
   /** The agent's own `/` commands a chat does not offer: hidden from its list, and a message
    *  that is only one of them is refused before it reaches the agent. */
   withheldCommands?: readonly string[]
+  interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
 }
 
 /** Which of the dialect's stop routes this agent process proved it answers. */

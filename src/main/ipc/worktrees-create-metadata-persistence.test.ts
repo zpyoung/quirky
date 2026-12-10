@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { REVIEW_HEAD_FETCH_TIMEOUT_MS } from '../../shared/review-head-tracking-ref'
+import type { DiffComment } from '../../shared/diff-comment-types'
 import {
   handleMock,
   removeHandlerMock,
@@ -41,6 +42,7 @@ const WORKTREE_HANDLER_CHANNELS = [
   'worktrees:updateMeta',
   'worktrees:listLineage',
   'worktrees:updateLineage',
+  'worktrees:runApprovedSetup',
   'worktrees:persistSortOrder',
   'worktrees:getBranchRenameFailureOutput',
   'hooks:check',
@@ -223,6 +225,40 @@ describe('registerWorktreeHandlers', () => {
       { comment: 'remote note' }
     )
     expect(result).toMatchObject({ comment: 'remote note' })
+  })
+
+  it('updates the selected host’s note ids without replacing another device’s notes', () => {
+    const worktreeId = 'repo-1::/workspace/feature-wt'
+    const note = (id: string, body: string): DiffComment => ({
+      id,
+      body,
+      worktreeId,
+      filePath: 'readme.md',
+      lineNumber: 1,
+      createdAt: 1,
+      side: 'modified'
+    })
+    const phoneNote = note('phone', 'from another device')
+    const edited = note('edited', 'updated')
+    store.getWorktreeMetaForHost.mockImplementation((_id, hostId) =>
+      hostId === 'ssh:build-box'
+        ? { diffComments: [phoneNote, note('edited', 'old'), note('gone', 'removed')] }
+        : { diffComments: [note('twin', 'different copy')] }
+    )
+    store.setWorktreeMeta.mockImplementation((_target: HostWorktreeTarget, meta) => meta)
+
+    const result = handlers['worktrees:updateMeta'](null, {
+      worktreeId,
+      executionHostId: 'ssh:build-box',
+      updates: {},
+      diffCommentChanges: { upsert: [edited], remove: ['gone'] }
+    })
+
+    expect(store.setWorktreeMeta).toHaveBeenCalledExactlyOnceWith(
+      hostWorktreeTarget({ id: worktreeId, hostId: 'ssh:build-box' }),
+      { diffComments: [phoneNote, edited] }
+    )
+    expect(result).toMatchObject({ diffComments: [phoneNote, edited] })
   })
 
   it('rejects malformed execution-host identities at the IPC boundary', () => {

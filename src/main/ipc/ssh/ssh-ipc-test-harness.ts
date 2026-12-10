@@ -10,6 +10,8 @@ export type SshLeaseStoreMock = {
   getSshRemotePtyLeases: Mock
   markSshRemotePtyLease: Mock
   removeSshRemotePtyLeases: Mock
+  getSettings: () => { hostSettingOverrides?: unknown }
+  updateSettings: Mock
 }
 
 export type MockBrowserWindow = { isDestroyed: () => boolean; webContents: { send: Mock } }
@@ -45,7 +47,9 @@ export function createSshIpcHarness(mocks: SshIpcMocks): SshIpcHarness {
     getRepos: () => [],
     getSshRemotePtyLeases: vi.fn().mockReturnValue([]),
     markSshRemotePtyLease: vi.fn(),
-    removeSshRemotePtyLeases: vi.fn()
+    removeSshRemotePtyLeases: vi.fn(),
+    getSettings: () => ({}),
+    updateSettings: vi.fn()
   }
   const mockWindow = {
     isDestroyed: () => false,

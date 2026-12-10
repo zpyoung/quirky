@@ -4,6 +4,10 @@ const handlers = vi.hoisted(() => new Map<string, () => unknown>())
 const retrySharedControl = vi.hoisted(() => vi.fn())
 const retrySsh = vi.hoisted(() => vi.fn())
 
+vi.mock('../../browser/local-browser-webrtc-policy', () => ({
+  reverifyLocalBrowserWebRtcPolicies: vi.fn()
+}))
+
 vi.mock('electron', () => ({
   ipcMain: {
     removeHandler: (channel: string) => handlers.delete(channel),

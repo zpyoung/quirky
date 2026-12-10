@@ -38,8 +38,13 @@ import {
   type AiVaultSessionListRequest
 } from '../right-sidebar/ai-vault-session-list-request'
 import { resolveAiVaultPanelSessionListRequest } from '../right-sidebar/ai-vault-panel-session-list-request'
-import { resolveAiVaultHostScopeDefaults } from '../right-sidebar/ai-vault-host-scope'
-import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/ai-vault-resume-target'
+import { resolveHostCapabilities } from '@/lib/agent-launch-route-input'
+import { resolveStructuredAgentSessionOwner } from '@/runtime/structured-agent-session-owner'
+import {
+  STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY
+} from '../../../../shared/structured-agent-session-surface-capabilities'
+import type { AgentPaneConversation } from '@/lib/ai-vault-tab-title-requests'
 import { claimAiVaultForcedRescan } from '../right-sidebar/ai-vault-session-refresh'
 import { structuredAgentSessionLaunchFeasible } from '@/lib/agent-session-launch-plan'
 import { workspaceKindForWorktreeId } from '../../../../shared/workspace-launch-kind'
@@ -65,45 +70,40 @@ export type TabSessionSwitch = {
 }
 
 /** Skips lookups on hosts where the row's gate can never pass, so no remote scan runs for nothing. */
-function canHostOfferTabSessionMove(
-  kind: TabSessionHistorySubject['kind'],
-  hostScope: ExecutionHostScope
-): boolean {
-  if (hostScope === LOCAL_EXECUTION_HOST_ID) {
-    return true
-  }
-  // Resume-in-chat refuses any row not recorded on this machine. A chat's row is owned only where an
-  // Quirky host projects chat ownership: this machine or a runtime server, never an SSH relay.
-  return kind === 'chat' && parseExecutionHostId(hostScope)?.kind === 'runtime'
+function canHostOfferTabSessionMove(hostScope: ExecutionHostScope): boolean {
+  const host = parseExecutionHostId(hostScope)
+  return host?.kind === 'local' || host?.kind === 'runtime'
 }
 
-/** The pane's known identity and launch route, without a History request. */
-export function canPaneOfferResumeInNewChat(
+export function resolvePaneResumeInNewChatOffer(
   state: AppState,
-  pane: { worktreeId: string; paneKey: string }
-): boolean {
-  const conversation = resolvePaneAgentConversation(state, pane, adoptsCliConversations)
-  if (!conversation) {
-    return false
-  }
-  const hostScope = resolveAiVaultHostScopeDefaults(
-    getAiVaultResumeWorkspaceExecutionHostId(state, conversation.worktreeId),
-    conversation.worktreeId
-  ).defaultExecutionHostScope
-  // The row gate's launch-route half, so a project the chat route refuses (WSL, repair) hides it.
-  return (
-    canHostOfferTabSessionMove('cli', hostScope) &&
-    CLI_CONVERSATION_ADOPTING_AGENTS[conversation.agent].some((agent) =>
+  conversation: AgentPaneConversation<CliConversationRowAgent>
+): 'available' | 'host-update-required' | null {
+  const { executionHostId, worktreeId } = conversation
+  if (
+    !canHostOfferTabSessionMove(executionHostId) ||
+    resolveStructuredAgentSessionOwner(state, worktreeId) !== executionHostId ||
+    !CLI_CONVERSATION_ADOPTING_AGENTS[conversation.agent].some((agent) =>
       structuredAgentSessionLaunchFeasible(state, {
         agent,
-        workspace: {
-          kind: workspaceKindForWorktreeId(conversation.worktreeId),
-          worktreeId: conversation.worktreeId
-        },
+        workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId },
         settings: state.settings
       })
     )
-  )
+  ) {
+    return null
+  }
+  if (executionHostId === LOCAL_EXECUTION_HOST_ID) {
+    return 'available'
+  }
+  const capabilities = resolveHostCapabilities(state, executionHostId)
+  if (!capabilities) {
+    return null
+  }
+  return capabilities.includes(STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY) &&
+    capabilities.includes(STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY)
+    ? 'available'
+    : 'host-update-required'
 }
 
 /** A native chat tab's session and the provider recorded when it was created. */
@@ -122,20 +122,18 @@ export function resolveTabSessionHistorySubject(
     paneKey?: string
   }
 ): TabSessionHistorySubject | null {
-  const workspace = (workspaceId: string, kind: TabSessionHistorySubject['kind']) => {
+  const workspace = (workspaceId: string) => {
     if (!resolveAiVaultTargetWorkspacePath(state, workspaceId)) {
       return null
     }
     const request = resolveAiVaultPanelSessionListRequest(state, workspaceId)
-    return canHostOfferTabSessionMove(kind, request.executionHostScope)
-      ? { workspaceId, request }
-      : null
+    return canHostOfferTabSessionMove(request.executionHostScope) ? { workspaceId, request } : null
   }
   if (args.nativeChat) {
     // A chat tab's only move is opening a copy in its CLI.
     const target =
       args.nativeChat.agent && agentForksConversations(args.nativeChat.agent)
-        ? workspace(args.tab.worktreeId, 'chat')
+        ? workspace(args.tab.worktreeId)
         : null
     return target ? { ...target, kind: 'chat', sessionId: args.nativeChat.sessionId } : null
   }
@@ -151,8 +149,10 @@ export function resolveTabSessionHistorySubject(
     : (collectAgentPaneConversations(state, adoptsCliConversations, {
         runningAgentsOnly: true
       }).find((candidate) => candidate.tabId === args.tab.id) ?? null)
-  const target = conversation ? workspace(conversation.worktreeId, 'cli') : null
-  return conversation && target
+  const target = conversation ? workspace(conversation.worktreeId) : null
+  return conversation &&
+    target &&
+    target.request.executionHostScope === conversation.executionHostId
     ? {
         ...target,
         kind: 'cli',

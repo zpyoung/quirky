@@ -20,6 +20,16 @@ function createClient(
   } as unknown as RpcClient & { sendRequest: ReturnType<typeof vi.fn> }
 }
 
+async function loadOptions(
+  args: Parameters<typeof loadMobileNewTabAgentOptions>[0]
+): Promise<unknown[]> {
+  return (await loadMobileNewTabAgentOptions(args)).options
+}
+
+async function loadEntries(args: Parameters<typeof loadMobileNewTabOptions>[0]) {
+  return (await loadMobileNewTabOptions(args)).options
+}
+
 describe('mobile new-tab agent loading', () => {
   it('detects agents locally for the floating workspace without listing repos', async () => {
     const client = createClient(async (method) => {
@@ -36,7 +46,7 @@ describe('mobile new-tab agent loading', () => {
     })
 
     await expect(
-      loadMobileNewTabAgentOptions({
+      loadOptions({
         client,
         worktreeId: FLOATING_WORKSPACE_WORKTREE_ID
       })
@@ -66,7 +76,7 @@ describe('mobile new-tab agent loading', () => {
     })
 
     await expect(
-      loadMobileNewTabAgentOptions({
+      loadOptions({
         client,
         worktreeId: 'repo-1::/remote/worktree'
       })
@@ -95,7 +105,7 @@ describe('mobile new-tab agent loading', () => {
     })
 
     await expect(
-      loadMobileNewTabAgentOptions({ client, worktreeId: 'repo-1::/srv/worktree' })
+      loadOptions({ client, worktreeId: 'repo-1::/srv/worktree' })
     ).rejects.toBeInstanceOf(MobileWorkspaceOnOtherRuntimeError)
     // Neither the paired host nor its SSH targets are probed for a workspace it does not own.
     expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual([
@@ -135,7 +145,7 @@ describe('mobile new-tab agent loading', () => {
       error: { code: 'runtime_error', message: WORKSPACE_ON_OTHER_RUNTIME }
     }))
     await expect(
-      loadMobileNewTabAgentOptions({
+      loadOptions({
         client: refused,
         worktreeId: 'repo-1::/srv/worktree',
         hostRefusesOtherRuntime: true
@@ -144,7 +154,7 @@ describe('mobile new-tab agent loading', () => {
 
     const answered = sharedRepoIdClient(() => ({ ok: true, result: ['claude'] }))
     await expect(
-      loadMobileNewTabAgentOptions({
+      loadOptions({
         client: answered,
         worktreeId: 'repo-1::/srv/worktree',
         hostRefusesOtherRuntime: true
@@ -160,11 +170,45 @@ describe('mobile new-tab agent loading', () => {
   it('#13752: an older host cannot decide a shared repo id, so nothing is probed', async () => {
     const client = sharedRepoIdClient(() => ({ ok: true, result: ['codex'] }))
     await expect(
-      loadMobileNewTabAgentOptions({ client, worktreeId: 'repo-1::/srv/worktree' })
+      loadOptions({ client, worktreeId: 'repo-1::/srv/worktree' })
     ).rejects.toBeInstanceOf(MobileWorkspaceOnOtherRuntimeError)
     expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual([
       'repo.list',
       'settings.get'
+    ])
+  })
+
+  it('refreshes like desktop, and detects only where the host predates refresh for phones', async () => {
+    const client = createClient(async (method) => {
+      if (method === 'settings.get') {
+        return { ok: true, result: { settings: {} } }
+      }
+      if (method === 'preflight.refreshAgents') {
+        return {
+          ok: false,
+          error: {
+            code: 'forbidden',
+            message: "Method 'preflight.refreshAgents' is not available to mobile clients"
+          }
+        }
+      }
+      if (method === 'preflight.detectAgents') {
+        return { ok: true, result: ['claude'] }
+      }
+      throw new Error(`unexpected request: ${method}`)
+    })
+
+    await expect(
+      loadOptions({
+        client,
+        worktreeId: FLOATING_WORKSPACE_WORKTREE_ID,
+        refresh: true
+      })
+    ).resolves.toEqual([{ agent: 'claude', label: 'Claude' }])
+    expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual([
+      'preflight.refreshAgents',
+      'settings.get',
+      'preflight.detectAgents'
     ])
   })
 })
@@ -187,7 +231,7 @@ describe('mobile new-tab entries', () => {
     })
 
     await expect(
-      loadMobileNewTabOptions({ client, worktreeId: FLOATING_WORKSPACE_WORKTREE_ID })
+      loadEntries({ client, worktreeId: FLOATING_WORKSPACE_WORKTREE_ID })
     ).resolves.toEqual([
       {
         kind: 'chat',
@@ -215,13 +259,13 @@ describe('mobile new-tab entries', () => {
       throw new Error(`unexpected request: ${method}`)
     })
 
-    const options = await loadMobileNewTabOptions({
+    const options = await loadEntries({
       client,
       worktreeId: 'repo-1::/remote/worktree'
     })
 
     expect(options[0]).toMatchObject({ kind: 'chat', engine: null, unavailable: 'ssh' })
-    expect(options.slice(1)).toEqual([{ kind: 'agent', agent: 'claude', label: 'Claude' }])
+    expect(options.slice(1)).toMatchObject([{ kind: 'agent', agent: 'claude', label: 'Claude' }])
   })
 })
 
@@ -259,7 +303,7 @@ describe('mobile new-tab Chat engines from the host registry', () => {
   it('offers a registered engine beyond Claude and Codex, such as pi', async () => {
     const client = registryClient(registered)
 
-    const options = await loadMobileNewTabOptions({
+    const options = await loadEntries({
       client,
       worktreeId: 'repo-1::/work/tree',
       hostCapabilities: HOST_WITH_REGISTRY
@@ -272,7 +316,7 @@ describe('mobile new-tab Chat engines from the host registry', () => {
   it('does not ask a host that does not advertise its registry', async () => {
     const client = registryClient(registered)
 
-    const options = await loadMobileNewTabOptions({
+    const options = await loadEntries({
       client,
       worktreeId: 'repo-1::/work/tree',
       hostCapabilities: []
@@ -296,7 +340,7 @@ describe('mobile new-tab Chat engines from the host registry', () => {
   ])('keeps the built-in engines when the host %s', async (_name, agents) => {
     const client = registryClient(agents)
 
-    const options = await loadMobileNewTabOptions({
+    const options = await loadEntries({
       client,
       worktreeId: 'repo-1::/work/tree',
       hostCapabilities: HOST_WITH_REGISTRY
@@ -308,7 +352,7 @@ describe('mobile new-tab Chat engines from the host registry', () => {
   it('does not read the registry for a workspace on an SSH host', async () => {
     const client = registryClient(registered, true)
 
-    const options = await loadMobileNewTabOptions({
+    const options = await loadEntries({
       client,
       worktreeId: 'repo-1::/remote/worktree',
       hostCapabilities: HOST_WITH_REGISTRY

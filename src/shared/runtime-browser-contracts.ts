@@ -1,3 +1,4 @@
+import type { BrowserPageAnnotation } from './browser-grab-types'
 import type {
   BrowserCertificateFailure,
   BrowserCookieImportResult,
@@ -5,16 +6,65 @@ import type {
   BrowserSessionProfile,
   BrowserSessionProfileSource
 } from './browser-workspace-types'
-import type { BROWSER_UNAVAILABLE_ERROR_CODE } from './runtime-session-contracts'
+import type {
+  RuntimeBrowserDriverState,
+  BROWSER_UNAVAILABLE_ERROR_CODE
+} from './runtime-session-contracts'
+import type {
+  BrowserContextMenuTarget,
+  BrowserDownloadFinishedEvent,
+  BrowserDownloadRequestedEvent
+} from './browser-guest-events'
+import type { BrowserPagePromptRequest, BrowserStreamedPagePromptKind } from './browser-page-prompt'
+import type { BrowserAgentPointerPoint } from './browser-agent-activity-contract'
+import type { BrowserViewerFileChooserRequest } from './browser-viewer-file-transfer'
 
 export type BrowserSnapshotRef = { ref: string; role: string; name: string }
 
+// agent-browser's `snapshot --delta` answer; `full` carries the tree, the others change the last one.
+export type BrowserSnapshotDelta =
+  | { kind: 'full'; revision: number; tree: string }
+  | { kind: 'unchanged'; revision: number; baseRevision: number }
+  | {
+      kind: 'delta'
+      revision: number
+      baseRevision: number
+      treeChange?: { startLine: number; deleteCount: number; lines: string[] }
+    }
+
+/** A passkey (WebAuthn) request the page is waiting on; Quirky's browser has no UI to complete it. */
+export type BrowserPasskeyRequest = { origin: string }
+
 export type BrowserSnapshotResult = {
   browserPageId: string
-  snapshot: string
+  snapshot: string | BrowserSnapshotDelta
+  domFallback?: string
   refs: BrowserSnapshotRef[]
   url: string
   title: string
+  passkeyRequest?: BrowserPasskeyRequest
+}
+
+/** What an agent's page action caused; absent for people's input and from runtimes that predate it. */
+export type BrowserActionEffects = {
+  /** Set only when the action changed them. */
+  url?: string
+  title?: string
+  /** A navigation was still loading at the settle cap, so no page changes are listed. */
+  loading?: boolean
+  loadError?: string
+  /** No browserPageId: the tab was requested but had not opened by the settle cap. */
+  newTabs?: { browserPageId?: string; url: string }[]
+  popups?: { action: 'blocked' | 'opened-external' | 'window'; origin: string }[]
+  downloads?: { filename: string; origin: string }[]
+  consoleErrors?: string[]
+  /** Still pending when the page settled. */
+  passkeyRequest?: BrowserPasskeyRequest
+  blockedPrint?: { origin: string }
+  /** Snapshot lines changed since the last reading; `full` is the whole new tree. Absent when unread. */
+  page?: 'unchanged' | { lines: string[]; removedLines: number; full: boolean; truncated: boolean }
+  /** False when the page was still changing at the settle cap. */
+  settled: boolean
 }
 
 export type BrowserClickResult = { clicked: string }
@@ -25,7 +75,22 @@ export type BrowserSelectResult = { selected: string }
 export type BrowserScrollResult = { scrolled: 'up' | 'down' }
 export type BrowserBackResult = { url: string; title: string }
 export type BrowserReloadResult = { url: string; title: string }
-export type BrowserScreenshotResult = { data: string; format: 'png' | 'jpeg' }
+export type BrowserFindInPageResult = { activeMatchOrdinal: number; matches: number }
+export type BrowserScreenshotAnnotation = {
+  ref: string
+  number: number
+  role: string
+  name?: string
+  box: { x: number; y: number; width: number; height: number }
+}
+
+export type BrowserScreenshotResult = {
+  data: string
+  format: 'png' | 'jpeg'
+  // Set only for --if-changed; false means nothing was captured and data is empty.
+  changed?: boolean
+  annotations?: BrowserScreenshotAnnotation[]
+}
 
 export type BrowserScreencastReadyResult = {
   type: 'ready'
@@ -33,18 +98,70 @@ export type BrowserScreencastReadyResult = {
   browserPageId: string
   format: 'jpeg' | 'png'
   tab: BrowserTabInfo
+  driver?: RuntimeBrowserDriverState
+  contextMenus?: true
+  frameAck?: true
+  binaryControl?: true
+  positionedPointer?: true
 }
 
 export type BrowserScreencastEndResult = { type: 'end'; subscriptionId: string }
 export type BrowserScreencastDialogResult = { type: 'dialog'; dialogType: string; message: string }
 export type BrowserScreencastDialogClosedResult = { type: 'dialogClosed' }
+export type BrowserScreencastDownloadResult =
+  | { type: 'downloadRequested'; download: BrowserDownloadRequestedEvent }
+  | { type: 'downloadFinished'; download: BrowserDownloadFinishedEvent; copyId?: string }
+export type BrowserScreencastPrintResult = { type: 'print'; printId: string; title: string }
+export type BrowserScreencastPagePrompt =
+  | { type: 'pagePrompt'; request: BrowserPagePromptRequest<BrowserStreamedPagePromptKind> }
+  | { type: 'pagePromptClosed'; requestId: string }
+
+export type BrowserScreencastContextMenuResult = {
+  type: 'contextMenu'
+  requestId: string
+  menu: BrowserContextMenuTarget
+}
+
+export type BrowserScreencastPointer = { cursor: string; targetUrl: string }
+
+export type BrowserScreencastDriverResult = {
+  type: 'driver'
+  subscriptionId: string
+  driver: RuntimeBrowserDriverState
+}
 export type BrowserScreencastErrorResult = { type: 'error'; message: string }
+
+export type BrowserScreencastViewportUpdatedResult = {
+  type: 'viewportUpdated'
+  viewportWidth?: number
+  viewportHeight?: number
+  deviceScaleFactor?: number
+  mobile?: boolean
+  requestId?: number
+}
+
+export type BrowserScreencastViewportUpdateFailedResult = {
+  type: 'viewportUpdateFailed'
+  message: string
+  requestId?: number
+}
 
 export type BrowserScreencastResult =
   | BrowserScreencastReadyResult
+  | BrowserScreencastViewportUpdatedResult
+  | BrowserScreencastViewportUpdateFailedResult
   | BrowserScreencastEndResult
   | BrowserScreencastDialogResult
   | BrowserScreencastDialogClosedResult
+  | BrowserScreencastDownloadResult
+  | BrowserScreencastPrintResult
+  | BrowserScreencastDriverResult
+  | { type: 'pointer'; pointer: BrowserScreencastPointer }
+  | { type: 'agentCursor'; point: BrowserAgentPointerPoint | null }
+  | BrowserScreencastContextMenuResult
+  | { type: 'fileChooser'; request: BrowserViewerFileChooserRequest }
+  | { type: 'fileChooserClosed'; requestId: string }
+  | BrowserScreencastPagePrompt
   | BrowserScreencastErrorResult
 
 export type BrowserEvalResult = { result: string; origin: string }
@@ -54,12 +171,17 @@ export type BrowserTabInfo = {
   index: number
   url: string
   title: string
+  faviconUrl?: string | null
   active: boolean
   loadError?: BrowserLoadError | null
   certificateFailure?: BrowserCertificateFailure | null
   worktreeId?: string | null
   profileId?: string | null
   profileLabel?: string | null
+  /** Set on a popup window (OAuth, payment): the tab whose page opened it. */
+  openerBrowserPageId?: string
+  /** False for a restored tab whose page has not loaded; a command aimed at it loads it. */
+  loaded?: boolean
 }
 
 export type BrowserTabListResult = { tabs: BrowserTabInfo[] }
@@ -72,6 +194,11 @@ export type BrowserTabSetProfileResult = {
 }
 
 export type BrowserTabShowResult = { tab: BrowserTabInfo }
+/** The notes the user left on a tab's page and has not sent yet. */
+export type BrowserTabAnnotationsResult = {
+  tab: BrowserTabInfo
+  annotations: BrowserPageAnnotation[]
+}
 export type BrowserTabCurrentResult = { tab: BrowserTabInfo }
 
 export type BrowserTabProfileShowResult = {
@@ -88,7 +215,10 @@ export type BrowserTabProfileCloneResult = {
   profileLabel: string | null
 }
 
-export type BrowserProfileListResult = { profiles: BrowserSessionProfile[] }
+export type BrowserProfileListResult = {
+  profiles: BrowserSessionProfile[]
+  executorRuntimeId?: string
+}
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }
 export type BrowserProfileDeleteResult = { deleted: boolean; profileId: string }
 export type BrowserDetectedProfileInfo = { name: string; directory: string }
@@ -101,11 +231,14 @@ export type BrowserDetectedInfo = {
 }
 
 export type BrowserDetectProfilesResult = { browsers: BrowserDetectedInfo[] }
-export type BrowserProfileImportFromBrowserResult = BrowserCookieImportResult
+export type BrowserProfileImportFromBrowserResult = BrowserCookieImportResult & {
+  executorRuntimeId?: string
+}
 export type BrowserProfileClearDefaultCookiesResult = { cleared: boolean }
 export type BrowserHoverResult = { hovered: string }
 export type BrowserDragResult = { dragged: { from: string; to: string } }
-export type BrowserUploadResult = { uploaded: number }
+// Older hosts and server-hosted pages report only the count.
+export type BrowserUploadResult = { uploaded: number; frameUrl?: string }
 export type BrowserWaitResult = { waited: boolean }
 export type BrowserCheckResult = { checked: boolean }
 export type BrowserFocusResult = { focused: string }
@@ -156,7 +289,7 @@ export type BrowserInterceptDisableResult = { disabled: boolean }
 export type BrowserConsoleEntry = {
   level: string
   text: string
-  timestamp: number
+  timestamp?: number
   url?: string
   line?: number
 }
@@ -166,10 +299,11 @@ export type BrowserConsoleResult = { entries: BrowserConsoleEntry[]; truncated: 
 export type BrowserNetworkEntry = {
   url: string
   method: string
-  status: number
-  mimeType: string
-  size: number
-  timestamp: number
+  // Absent while a request is pending or after it failed.
+  status?: number
+  mimeType?: string
+  size?: number
+  timestamp?: number
 }
 
 export type BrowserNetworkLogResult = { entries: BrowserNetworkEntry[]; truncated: boolean }

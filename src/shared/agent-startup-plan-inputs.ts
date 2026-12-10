@@ -5,7 +5,6 @@ import { resolveTuiAgentLaunchArgs, resolveTuiAgentLaunchEnv } from './tui-agent
 import { resolveStartupShell, type AgentStartupShell } from './tui-agent-startup-shell'
 import { hasExtraAgentArgs, mergeExtraAgentArgs } from './automation-extra-agent-args'
 import { resolveLocalWindowsAgentStartupShell } from './windows-terminal-shell'
-import { applyAgentLaunchPermissionArgs } from './agent-launch-picker-permissions'
 
 /** The settings slice a launch reads; hosts pass their whole `GlobalSettings` row. */
 export type AgentStartupSettings = Partial<
@@ -90,13 +89,6 @@ export function resolveAgentStartupPlanInputs(args: {
     }
     agentArgs = merged.agentArgs
   }
-  if (sessionOptions?.permissionMode !== undefined) {
-    agentArgs = applyAgentLaunchPermissionArgs(
-      agent,
-      sessionOptions.permissionMode,
-      agentArgs ?? ''
-    )
-  }
   return {
     agent,
     cmdOverrides: settings.agentCmdOverrides ?? {},
@@ -109,6 +101,7 @@ export function resolveAgentStartupPlanInputs(args: {
     ...(useConfigured ? { includeSessionOptionCatalogDefaults: false as const } : {}),
     // Why: session options are an explicit per-launch pick, so they outrank configured args —
     // without this the two spellings of the same flag both reach argv and the last one wins.
-    sessionOptionsOverrideAgentArgs: typeof explicit?.model === 'string'
+    sessionOptionsOverrideAgentArgs:
+      typeof explicit?.model === 'string' || typeof explicit?.effort === 'string'
   }
 }

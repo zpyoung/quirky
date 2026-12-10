@@ -1,5 +1,9 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
+import {
+  browserNavigationLeavesFaviconOrigin,
+  remoteTabFaviconUrl
+} from '../../../../../shared/browser-favicon-url'
 import { redactKagiSessionToken } from '../../../../../shared/browser-url'
 import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session-browser-history'
 import { resolveBrowserAddressBarSubmission } from '../navigate/browser-address-bar-navigation'
@@ -22,6 +26,14 @@ import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
+
+type RemoteNavigationMethod =
+  | 'browser.goto'
+  | 'browser.back'
+  | 'browser.forward'
+  | 'browser.reload'
+  | 'browser.hardReload'
+  | 'browser.stop'
 
 export function useRemoteBrowserPageNavigation({
   browserTab,
@@ -55,41 +67,82 @@ export function useRemoteBrowserPageNavigation({
   setPaneNotice: (notice: RemoteBrowserPaneNotice | null) => void
   setPaneBusy: (busy: boolean) => void
 }): {
-  applyRemoteTabInfo: (tab: Pick<BrowserTabInfo, 'url' | 'title'>) => void
+  applyRemoteTabInfo: (tab: Pick<BrowserTabInfo, 'url' | 'title' | 'faviconUrl'>) => void
   scheduleRemoteTabInfoRefresh: (token: RemoteBrowserOperationToken, delayMs?: number) => void
-  runRemoteNavigation: (
-    method: 'browser.goto' | 'browser.back' | 'browser.forward' | 'browser.reload',
-    url?: string
-  ) => Promise<void>
+  runRemoteNavigation: (method: RemoteNavigationMethod, url?: string) => Promise<void>
   navigateToUrl: (url: string) => void
   submitAddressBar: () => void
 } {
   const addBrowserHistoryEntry = useAppStore((state) => state.addBrowserHistoryEntry)
-  const lastFiledHistoryRef = useRef<string | null>(null)
+  const lastFiledHistoryRef = useRef<{
+    url: string
+    title: string
+    faviconUrl: string | null
+  } | null>(null)
+  const navigationSequenceRef = useRef(0)
 
   const applyRemoteTabInfo = useCallback(
-    (tab: Pick<BrowserTabInfo, 'url' | 'title'>): void => {
+    (tab: Pick<BrowserTabInfo, 'url' | 'title' | 'faviconUrl'>): void => {
       const safeUrl = redactKagiSessionToken(tab.url || 'about:blank')
       const title = getBrowserDisplayTitle(tab.title, safeUrl)
+      const page = useAppStore
+        .getState()
+        .browserPagesByWorkspace[browserTab.workspaceId]?.find(
+          (entry) => entry.id === browserTab.id
+        )
+      const faviconUrl = remoteTabFaviconUrl(tab.faviconUrl)
+      const keepIcon =
+        page?.url === safeUrl || !browserNavigationLeavesFaviconOrigin(page?.url, safeUrl)
       onSetUrl(browserTab.id, safeUrl)
       onUpdatePageState(browserTab.id, {
         title,
         loading: false,
-        loadError: null
+        loadError: null,
+        ...(faviconUrl || (!keepIcon && page?.faviconUrl) ? { faviconUrl } : {})
       })
-      // Why: the address bar's suggestions read the client's shared URL history, so pages this
-      // client drove on the runtime have to file their navigations there like a local guest does.
-      // Only on a change, though: settled scrolls, clicks and keystrokes all re-read tab info,
-      // and filing each one rewrites the store — re-rendering every address bar in the app.
-      const filing = `${normalizeBrowserHistoryUrl(safeUrl)}\n${title}`
-      if (filing !== lastFiledHistoryRef.current) {
-        lastFiledHistoryRef.current = filing
-        addBrowserHistoryEntry(safeUrl, title)
+      // Input refreshes reread the same tab often; only history changes should reach the store.
+      const filed = lastFiledHistoryRef.current
+      const url = normalizeBrowserHistoryUrl(safeUrl)
+      const urlChanged = filed?.url !== url
+      const historyIcon =
+        faviconUrl ?? (page?.url === safeUrl ? remoteTabFaviconUrl(page.faviconUrl) : null)
+      if (
+        urlChanged ||
+        filed?.title !== title ||
+        (historyIcon && filed?.faviconUrl !== historyIcon)
+      ) {
+        lastFiledHistoryRef.current = {
+          url,
+          title,
+          faviconUrl: historyIcon ?? (urlChanged ? null : (filed?.faviconUrl ?? null))
+        }
+        addBrowserHistoryEntry(safeUrl, title, historyIcon ?? undefined, { bump: urlChanged })
       }
       setAddressBarValueFromPage(toDisplayUrl(safeUrl))
     },
-    [addBrowserHistoryEntry, browserTab.id, onSetUrl, onUpdatePageState, setAddressBarValueFromPage]
+    [
+      addBrowserHistoryEntry,
+      browserTab.id,
+      browserTab.workspaceId,
+      onSetUrl,
+      onUpdatePageState,
+      setAddressBarValueFromPage
+    ]
   )
+
+  useEffect(() => {
+    const filed = lastFiledHistoryRef.current
+    const icon = remoteTabFaviconUrl(browserTab.faviconUrl)
+    if (
+      icon &&
+      filed &&
+      icon !== filed.faviconUrl &&
+      filed.url === normalizeBrowserHistoryUrl(browserTab.url)
+    ) {
+      filed.faviconUrl = icon
+      addBrowserHistoryEntry(browserTab.url, filed.title, icon, { bump: false })
+    }
+  }, [addBrowserHistoryEntry, browserTab.faviconUrl, browserTab.url])
 
   const scheduleRemoteTabInfoRefresh = useCallback(
     (token: RemoteBrowserOperationToken, delayMs = 250): void => {
@@ -99,10 +152,7 @@ export function useRemoteBrowserPageNavigation({
   )
 
   const runRemoteNavigation = useCallback(
-    async (
-      method: 'browser.goto' | 'browser.back' | 'browser.forward' | 'browser.reload',
-      url?: string
-    ) => {
+    async (method: RemoteNavigationMethod, url?: string) => {
       const target = runtimeTarget()
       if (!target) {
         return
@@ -122,30 +172,50 @@ export function useRemoteBrowserPageNavigation({
       if (!operationToken) {
         return
       }
+      const sequence = ++navigationSequenceRef.current
       const pageId = await lifecycle.session.ensureRemotePage(operationToken)
       if (!pageId) {
         return
       }
       const pageToken = { ...operationToken, remotePageId: pageId }
-      if (!isCurrentRemoteOperationToken(pageToken)) {
+      const isCurrent = () =>
+        sequence === navigationSequenceRef.current && isCurrentRemoteOperationToken(pageToken)
+      if (!isCurrent()) {
         return
       }
-      setPaneBusy(true)
+      const stopping = method === 'browser.stop'
+      if (!stopping) {
+        setPaneBusy(true)
+        onUpdatePageState(browserTab.id, { loading: true })
+      }
       setPaneNotice(null)
-      onUpdatePageState(browserTab.id, { loading: true, loadError: null })
       try {
-        const params =
-          method === 'browser.goto'
-            ? { worktree: runtimeWorktree, page: pageId, url: url ?? 'about:blank' }
-            : { worktree: runtimeWorktree, page: pageId }
+        const params = { worktree: runtimeWorktree, page: pageId }
+        const options = { timeoutMs: 30_000, suppressFeatureInteraction: true }
+        if (stopping) {
+          await callRuntimeRpc(target, 'browser.stop', params, options)
+          if (isCurrent()) {
+            onUpdatePageState(browserTab.id, { loading: false })
+          }
+          return
+        }
         const result = await callRuntimeRpc<
           BrowserGotoResult | BrowserBackResult | BrowserReloadResult
-        >(target, method, params, { timeoutMs: 30_000, suppressFeatureInteraction: true })
-        if (isCurrentRemoteOperationToken(pageToken)) {
+        >(
+          target,
+          method === 'browser.hardReload' ? 'browser.reload' : method,
+          method === 'browser.goto'
+            ? { ...params, url: url ?? 'about:blank' }
+            : method === 'browser.hardReload'
+              ? { ...params, ignoreCache: true }
+              : params,
+          options
+        )
+        if (isCurrent()) {
           applyRemoteTabInfo(result)
         }
       } catch (error) {
-        if (!isCurrentRemoteOperationToken(pageToken)) {
+        if (!isCurrent()) {
           return
         }
         if (isRemoteBrowserPageMissingError(error)) {
@@ -154,17 +224,22 @@ export function useRemoteBrowserPageNavigation({
         }
         const message = error instanceof Error ? error.message : 'Remote browser command failed.'
         setPaneNotice({ kind: 'consequence', text: message })
+        if (stopping) {
+          return
+        }
+        // Why: goto results carry no load error, but the rejection keeps Electron's "ERR_NAME (-code)" text.
+        const netError = /\b(ERR_[A-Z_]+) \((-\d+)\)/.exec(message)
         onUpdatePageState(browserTab.id, {
           loading: false,
           // Why: validatedUrl is persisted, so redact the Kagi session token like the main-process failure path does.
           loadError: {
-            code: 0,
-            description: message,
+            code: netError ? Number(netError[2]) : 0,
+            description: netError ? netError[1] : message,
             validatedUrl: redactKagiSessionToken(url ?? browserTab.url)
           }
         })
       } finally {
-        if (isCurrentRemoteOperationToken(pageToken)) {
+        if (isCurrent()) {
           setPaneBusy(false)
         }
       }

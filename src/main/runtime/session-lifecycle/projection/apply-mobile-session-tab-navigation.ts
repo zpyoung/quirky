@@ -12,7 +12,7 @@ import {
   activateClientSessionTabSelection,
   deriveClientSessionTabSelection,
   projectClientSessionTabSelection
-} from '../../client-session-tab-selection'
+} from '../../client-session-tab-selection-projection'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import {
   agentProviderSessionsEqual,
@@ -29,7 +29,6 @@ import {
   buildHeadlessMobileSessionTabGroups,
   cloneTerminalLayoutSnapshot
 } from '../../mobile-session-layout-projection'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 
 export abstract class QuirkyRuntimeWithApplyMobileSessionTabNavigation extends QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh {
   protected abstract emitMobileSessionTabsSnapshotToClient(
@@ -49,7 +48,9 @@ export abstract class QuirkyRuntimeWithApplyMobileSessionTabNavigation extends Q
     snapshot: RuntimeMobileSessionTabsResult,
     activeTabId: string,
     navigation: RuntimeNavigationTarget,
-    clientNavigationId?: string
+    clientNavigationId?: string,
+    callerFollows = false,
+    showingTabId?: string
   ): RuntimeMobileSessionTabsResult {
     let callerSnapshot: RuntimeMobileSessionTabsResult | null = null
     if (navigationTargetsClients(navigation)) {
@@ -63,6 +64,13 @@ export abstract class QuirkyRuntimeWithApplyMobileSessionTabNavigation extends Q
         ids.add(clientNavigationId)
       }
       for (const id of ids) {
+        if (showingTabId) {
+          const current = this.projectMobileSessionTabsForClient(snapshot, id)
+          const showing = current.tabs.find((tab) => tab.id === current.activeTabId)
+          if (showing?.type !== 'terminal' || showing.parentTabId !== showingTabId) {
+            continue
+          }
+        }
         const projected = this.clientSessionTabSelections.activate(
           this.withSessionTabsHolds(snapshot, id),
           id,
@@ -80,7 +88,7 @@ export abstract class QuirkyRuntimeWithApplyMobileSessionTabNavigation extends Q
         clientNavigationId,
         activeTabId
       )
-      this.emitMobileSessionTabsSnapshotToClient(callerSnapshot, clientNavigationId)
+      this.emitMobileSessionTabsSnapshotToClient(callerSnapshot, clientNavigationId, callerFollows)
     }
     if (clientNavigationId) {
       return callerSnapshot ?? this.projectMobileSessionTabsForClient(snapshot, clientNavigationId)
@@ -119,23 +127,6 @@ export abstract class QuirkyRuntimeWithApplyMobileSessionTabNavigation extends Q
     }
     this.applyMobileSessionTabNavigation(snapshot, tab.id, 'caller', clientNavigationId)
     return true
-  }
-
-  /**
-   * Whether persistence proves this pane's PTY was deliberately taken down and parked
-   * (workspace sleep or completed-agent hibernation) rather than lost and awaiting reconnect.
-   * Why: `pending-handle` alone cannot tell those apart — a parked pane publishes it
-   * indefinitely — and respawning a parked pane re-launches its agent behind the user.
-   * Only an automatic activation consults this; a user opening the tab is the wake gesture.
-   */
-  protected isDeliberatelyParkedPane(
-    worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab
-  ): boolean {
-    // Why: 'live'/'quit' captures describe a pane that was still running, so a reconnect
-    // must still mint its replacement PTY (#11542). Only a worktree-owned capture records
-    // a deliberate takedown the user did not ask to undo.
-    return this.getPaneSleepingAgentRecord(worktreeId, tab)?.origin === 'worktree-sleep'
   }
 
   /**
@@ -270,17 +261,6 @@ export abstract class QuirkyRuntimeWithApplyMobileSessionTabNavigation extends Q
         (!fromHookRows || isPaneLocalHookRow(row, record.worktreeId)) &&
         !agentProviderSessionsEqual(record.agent, row.providerSession, record.providerSession)
     )
-  }
-
-  private getPaneSleepingAgentRecord(
-    worktreeId: string,
-    tab: RuntimeMobileSessionTerminalTab
-  ): SleepingAgentSessionRecord | null {
-    const record =
-      this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[
-        makePaneKey(tab.parentTabId, tab.leafId)
-      ]
-    return record && worktreeIdsEqual(record.worktreeId, worktreeId) ? record : null
   }
 
   protected shouldMaterializeHeadlessMobileSessionTab(

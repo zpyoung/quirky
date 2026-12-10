@@ -353,7 +353,7 @@ describe('WorktreeCard quick actions', () => {
 
     expect(markup).toContain('quirky')
     expect(markup).toContain('data-worktree-card-meta-row=""')
-    expect(markup).toContain('Detached HEAD @ abc123')
+    expect(markup).not.toContain('Detached HEAD @ abc123')
     expect(markup).toContain('Detached HEAD at abc123. You are viewing a commit, not a branch.')
     expect(markup).toContain('tabindex="0"')
   })

@@ -91,6 +91,18 @@ export class ServeBrowserTabs {
     return (session && findSavedBrowserPage(session, worktreeId, pageId)?.tabId) ?? pageId
   }
 
+  /** Whether the page's tab is saved, so a freed page can start again from it. */
+  isSaved(page: { browserPageId: string; worktreeId: string }): boolean {
+    return this.startableIn(page.worktreeId).some((saved) => saved.pageId === page.browserPageId)
+  }
+
+  /** The workspace whose saved tab shows the page, for a close that names only the page. */
+  savedWorktreeOf(pageId: string): string | undefined {
+    return [...this.deps.savedWorktreeIds()].find((id) =>
+      this.isSaved({ browserPageId: pageId, worktreeId: id })
+    )
+  }
+
   /** Saved tabs whose page has not started, listed as running tabs are. */
   listUnstarted(worktreeId: string): BrowserTabInfo[] {
     return this.listRestorable(worktreeId).map((page, index) => ({
@@ -127,6 +139,12 @@ export class ServeBrowserTabs {
         ? this.activeIn(worktreeId)
         : undefined
     return found ? this.restore(found) : false
+  }
+
+  /** Whether a saved tab could register once a window mounts it; every worktree's when none is named. */
+  hasStartable(worktreeId: string | undefined): boolean {
+    const worktreeIds = worktreeId ? [worktreeId] : this.deps.savedWorktreeIds()
+    return [...worktreeIds].some((id) => this.startableIn(id).length > 0)
   }
 
   /** The tab a window shows for a worktree with no page running: the recorded one, else the first. */

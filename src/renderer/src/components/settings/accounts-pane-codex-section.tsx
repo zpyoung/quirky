@@ -6,11 +6,14 @@ import { Button } from '../ui/button'
 import { Label } from '../ui/label'
 import { OpenAIIcon } from '../status-bar/icons'
 import { CodexLoginLinkNotice } from './CodexLoginLinkNotice'
+import { PairedAccountAddButton } from './PairedAccountAddButton'
 import { SearchableSetting } from './SearchableSetting'
 import { getAccountsCodexSearchEntries } from './accounts-search'
 import { getCodexSystemDefaultSubtitle } from './accounts-pane-runtime'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
+import { CodexHistoryDiskUsage } from './CodexHistoryDiskUsage'
+import { SavedAccountRoster } from './SavedAccountRoster'
 
 export function renderCodexAccountsSection(model: AccountsPaneSectionModel): React.JSX.Element {
   const {
@@ -82,6 +85,14 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
         the status-bar account switcher. Keeping a stable DOM anchor here
         avoids dumping the user at the top of Accounts and making them hunt
         for the actual Codex account controls. */}
+        {!accountRuntimeUnavailable && accountRuntime.runtime === 'host' ? (
+          <CodexHistoryDiskUsage
+            key={
+              accountOwner.kind === 'local' ? 'local' : `environment:${accountOwner.environmentId}`
+            }
+            target={accountOwner}
+          />
+        ) : null}
         {activeCodexAuthWarning ? (
           <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -154,35 +165,45 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() =>
-                void runCodexAccountAction('adding', () =>
-                  window.api.codexAccounts.add({
-                    runtime: accountRuntime.runtime,
-                    wslDistro: accountRuntime.wslDistro
-                  })
-                )
-              }
-              disabled={
-                // Why: interactive `codex login` needs a desktop browser and
-                // would authenticate against this device, not the server.
-                isRemoteAccountScope ||
-                codexAction !== 'idle' ||
-                wslCapabilitiesLoading ||
-                accountRuntimeUnavailable
-              }
-              className="gap-1.5"
-            >
-              {codexAction === 'adding' ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <Plus className="size-3" />
-              )}
-              {translate('auto.components.settings.AccountsPane.b0e948a4f9', 'Add Account')}
-            </Button>
-            {codexAction === 'adding' ? (
+            {accountOwner.kind === 'environment' ? (
+              <PairedAccountAddButton
+                key={accountOwner.environmentId}
+                target={accountOwner}
+                provider="codex"
+                host={accountRuntimeSentenceLabel}
+                disabled={codexAction !== 'idle'}
+                onSignedIn={(result) => {
+                  if ('codex' in result) {
+                    void runCodexAccountAction('adding', () => Promise.resolve(result.codex))
+                  }
+                }}
+              />
+            ) : (
+              <Button
+                variant="outline"
+                size="xs"
+                onClick={() =>
+                  void runCodexAccountAction('adding', () =>
+                    window.api.codexAccounts.add({
+                      runtime: accountRuntime.runtime,
+                      wslDistro: accountRuntime.wslDistro
+                    })
+                  )
+                }
+                disabled={
+                  codexAction !== 'idle' || wslCapabilitiesLoading || accountRuntimeUnavailable
+                }
+                className="gap-1.5"
+              >
+                {codexAction === 'adding' ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <Plus className="size-3" />
+                )}
+                {translate('auto.components.settings.AccountsPane.b0e948a4f9', 'Add Account')}
+              </Button>
+            )}
+            {!isRemoteAccountScope && codexAction === 'adding' ? (
               <Button
                 variant="ghost"
                 size="xs"
@@ -279,7 +300,13 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
                   )}
             </div>
           ) : (
-            visibleCodexAccounts.map((account) => renderCodexAccountRow(account, model))
+            <SavedAccountRoster
+              key={accountOwner.kind === 'environment' ? accountOwner.environmentId : 'local'}
+              accounts={visibleCodexAccounts}
+              renderRow={(account, index, filtering) =>
+                renderCodexAccountRow(account, model, index, filtering)
+              }
+            />
           )}
         </div>
       </SearchableSetting>

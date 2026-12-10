@@ -7,6 +7,7 @@ import { EmulatorBridge } from '../emulator/emulator-bridge'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { browserManager } from '../browser/browser-manager'
 import { configureBrowserClientPageAutomationRuntime } from '../browser/browser-client-page-automation-runtime'
+import { BrowserExpectedUrlMismatch } from '../../shared/browser-expected-url'
 import { BrowserClientPageCommandError } from '../browser/browser-client-page-command-failure'
 import { startPreGoneCrashSampling } from '../crash-reporting/process-gone-diagnostics'
 import { recordProcessGoneCrash } from './main-window-lifecycle-flags'
@@ -19,7 +20,8 @@ import { reconcileStartupManagedAgentHooks } from '../agent-hooks/managed-agent-
 import { shouldInstallManagedHooks } from './configure-process'
 import { mainProcessState as state } from './main-process-state'
 import { initializeMainProcessObservers } from './main-process-observers'
-import { installFirstWorkRenameHookSubscription } from './branch-rename-hook'
+import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work-rename-hook-subscription'
+import { firstWorkRenameDeps } from '../agent-hooks/first-work-rename-runtime'
 import { initializeMainProcessAccountServices } from './main-process-account-services'
 import {
   initializeMainProcessRuntime,
@@ -34,6 +36,7 @@ import { runAfterFirstWindowShown } from './first-window-deferral'
 import { logStartupMilestone } from './startup-diagnostics'
 import { refreshInstalledOpenCodeStatusPlugins } from '../opencode/opencode-status-plugin-startup-refresh'
 import { pruneDesktopQuirkydArtifactCache } from '../quirkyd/quirkyd-artifact-cache-retention'
+import { reapLeftoverMacOSPermissionStatusHelpers } from '../computer/macos-permission-status-leftover-reap'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/moved-pane-owner-rekey'
 import { repaintAllWindowBackgrounds } from '../window/window-background'
@@ -48,7 +51,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   }
   // Why before any listing: a delete a quit or crash interrupted must show as Deleting from first paint.
   await loadWorktreeRemovalRecordsForStore(store)
-  initializeMainProcessObservers()
+  await initializeMainProcessObservers()
   initializeMainProcessAccountServices()
   const runtime = initializeMainProcessRuntime()
   initializeMainProcessAutomations()
@@ -56,7 +59,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     state.workspaceCleanupRunner = startWorkspaceCleanupRunner(runtime, state.store)
   }
   configureRuntimeServices(runtime)
-  installFirstWorkRenameHookSubscription()
+  installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
   await initializeMainProcessPlugins(runtime)
   state.agentBrowserBridge = new AgentBrowserBridge(browserManager, {
     onTabsChanged: (worktreeId) => runtime.notifyMobileSessionTabsChanged(worktreeId)
@@ -71,10 +74,14 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     executeRpc: async (method, params, signal) => {
       const response = await browserClientAutomationDispatcher.dispatch(
         { id: randomUUID(), authToken: 'local-browser-client-automation', method, params },
-        { signal }
+        // Why: forwarded automation comes from a remote agent's CLI; the cursor and tab badge key off it.
+        { signal, caller: { kind: 'local-cli' } }
       )
       if (!response.ok) {
-        throw new BrowserClientPageCommandError(response.error.code)
+        const mismatch = BrowserExpectedUrlMismatch.safeParse(response.error.data)
+        throw new BrowserClientPageCommandError(response.error.code, {
+          expectedUrlMismatch: mismatch.success ? mismatch.data : undefined
+        })
       }
       return response.result
     }
@@ -98,6 +105,10 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   // Why deferred: nothing on the startup path needs it, and it only rewrites plugin files that changed.
   runAfterFirstWindowShown(() => {
     refreshInstalledOpenCodeStatusPlugins(store.getSettings())
+  }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
+  // Suspended permission probes left by older builds hold LaunchServices slots until every app launch hangs.
+  runAfterFirstWindowShown(() => {
+    void reapLeftoverMacOSPermissionStatusHelpers()
   }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
   runAfterFirstWindowShown(() => {
     void pruneDesktopQuirkydArtifactCache(app.getPath('userData')).catch((error) => {
@@ -134,9 +145,9 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
   nativeTheme.themeSource = store.getSettings().theme ?? 'system'
   nativeTheme.on('updated', () => {
-    const theme = store.getSettings().theme ?? 'system'
-    if (theme === 'system') {
-      repaintAllWindowBackgrounds(theme)
+    const settings = store.getSettings()
+    if (settings.theme === 'system') {
+      repaintAllWindowBackgrounds(settings)
     }
   })
   // Why here, after PATH hydration: the first Codex launch usually finds Codex's hook hash ready,

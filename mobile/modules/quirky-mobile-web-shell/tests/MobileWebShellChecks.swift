@@ -222,9 +222,8 @@ import Foundation
     // arrive as a fetched same-origin script, which is the directive that matters.
     precondition(directives.filter { $0.contains("unsafe-inline") } == ["style-src 'self' 'unsafe-inline'"])
     precondition(!header.contains("unsafe-eval"))
-    // Narrowed rather than absent: `data:` is a fetch source for images and for nothing else, so a
-    // directive that grew one would fail here instead of passing a blanket absence check.
-    precondition(directives.filter { $0.contains("data:") } == ["img-src 'self' data: blob: https:"])
+    // Only images and bundled fonts can use embedded data URLs.
+    precondition(directives.filter { $0.contains("data:") } == ["img-src 'self' data: blob: https:", "font-src 'self' data:"])
     precondition(directives.filter { $0.contains("blob:") } == ["img-src 'self' data: blob: https:", "media-src blob:"])
     // Same shape for `https:`: images and nothing else. `http:` is not a substring of `https:`, so
     // this still refuses a cleartext source anywhere in the header.
@@ -587,7 +586,8 @@ import Foundation
     // `<a href="/" download>`: a download that still names the shell's own document, which is the
     // one thing never handed to the opener. Refused, gesture or not.
     precondition(verdict(document, isDocumentUrl: true, isDownload: true) == .cancel)
-    // A subframe is the sealed preview loading itself, which is not the user leaving the app.
+    precondition(verdict("about:srcdoc", isMainFrame: false, hasGesture: false) == .allow)
+    precondition(verdict("about:srcdoc", isMainFrame: true, hasGesture: false) == .cancel)
     precondition(verdict(isMainFrame: false) == .cancel)
     precondition(verdict(isMainFrame: false, hasGesture: false) == .cancel)
     precondition(verdict(nil) == .cancel)

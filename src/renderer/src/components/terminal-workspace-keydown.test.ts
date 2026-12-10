@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handleSwitchTabAcrossAllTypes } from '../hooks/ipc-tab-switch'
 import { switchFloatingWorkspaceTab } from '@/lib/floating-workspace-terminal-actions'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace-tab-commands'
+import { registerAppCommandDispatcher } from '@/lib/app-command-dispatch'
 import type { Tab } from '../../../shared/tab-types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
 import {
@@ -40,9 +41,6 @@ vi.mock('../hooks/ipc-tab-switch', () => ({
   handleSwitchTerminalTab: vi.fn()
 }))
 vi.mock('@/lib/floating-workspace-terminal-actions', () => ({
-  createFloatingWorkspaceBrowserTab: vi.fn(),
-  createFloatingWorkspaceMarkdownTab: vi.fn(),
-  createFloatingWorkspaceTerminalTab: vi.fn(),
   handleEmptyFloatingWorkspacePanelCloseShortcut: () => false,
   isEventTargetInsideFloatingWorkspacePanel: () => mocks.targetInsideFloatingPanel,
   isFloatingWorkspaceKeyTarget: () => mocks.targetInsideFloatingPanel || mocks.floatingFocused,
@@ -105,6 +103,47 @@ function pressCmdS(): (EditorRequestCmdSaveDetail | undefined)[] {
   }
   return details
 }
+
+describe('handleTerminalWorkspaceKeyDown browser right split', () => {
+  it.each([
+    { label: 'an unclaimed workspace chord', claims: true },
+    { label: 'a held repeat', repeat: true },
+    { label: 'an IME composition', isComposing: true },
+    { label: 'an already claimed chord', prevented: true },
+    { label: 'a floating panel target while focus is changing', insidePanel: true },
+    { label: 'focus in the floating panel', floatingFocused: true }
+  ])('routes $label to the app command only when eligible', (scenario) => {
+    const dispatch = vi.fn(() => true)
+    const unregister = registerAppCommandDispatcher(dispatch)
+    mocks.targetInsideFloatingPanel = scenario.insidePanel ?? false
+    mocks.floatingFocused = scenario.floatingFocused ?? false
+    const event = new KeyboardEvent('keydown', {
+      key: 'b',
+      code: 'KeyB',
+      metaKey: true,
+      altKey: true,
+      repeat: scenario.repeat,
+      isComposing: scenario.isComposing,
+      cancelable: true
+    })
+    if (scenario.prevented) {
+      event.preventDefault()
+    }
+    try {
+      handleTerminalWorkspaceKeyDown(event, controller, 'darwin')
+      if (scenario.claims) {
+        expect(dispatch).toHaveBeenCalledExactlyOnceWith('tab.newBrowserSplitRight', 'keyboard')
+      } else {
+        expect(dispatch).not.toHaveBeenCalled()
+      }
+      expect(event.defaultPrevented).toBe(Boolean(scenario.claims || scenario.prevented))
+    } finally {
+      unregister()
+      mocks.targetInsideFloatingPanel = false
+      mocks.floatingFocused = false
+    }
+  })
+})
 
 describe('handleTerminalWorkspaceKeyDown editor.save', () => {
   beforeEach(() => {

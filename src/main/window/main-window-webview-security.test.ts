@@ -6,9 +6,13 @@ const mocks = vi.hoisted(() => ({
   installNavigationPolicy: vi.fn(),
   isAllowedPartition: vi.fn(),
   attachRouteGuest: vi.fn(),
+  installJavaScriptDialogs: vi.fn(),
   registerPluginGuard: vi.fn()
 }))
 
+vi.mock('../browser/browser-guest-native-theme', () => ({
+  trackBrowserGuestNativeTheme: vi.fn()
+}))
 vi.mock('../browser/browser-manager', () => ({
   browserManager: { attachGuestPolicies: mocks.attachGuestPolicies }
 }))
@@ -28,6 +32,9 @@ vi.mock('../browser/browser-route-session-runtime', () => ({
 vi.mock('../browser/local-ssh-browser-partitions', () => ({
   isLocalSshBrowserPartition: () => false,
   enforceLocalSshWebRtcPolicyForGuest: vi.fn()
+}))
+vi.mock('../browser/browser-javascript-dialogs', () => ({
+  installBrowserJavaScriptDialogs: mocks.installJavaScriptDialogs
 }))
 vi.mock('../browser/doc-preview-protocol', () => ({
   isDocPreviewSession: (candidate: unknown) => candidate === 'doc-preview-session'
@@ -113,7 +120,7 @@ describe('main window webview security', () => {
       partition: 'persist:quirky-browser',
       contextIsolation: true,
       nodeIntegration: false,
-      nodeIntegrationInSubFrames: false,
+      nodeIntegrationInSubFrames: true,
       sandbox: true,
       webSecurity: true
     })
@@ -255,6 +262,7 @@ describe('quirky-preview scheme admission', () => {
       }
     )
     expect(mocks.attachRouteGuest).not.toHaveBeenCalled()
+    expect(mocks.installJavaScriptDialogs).not.toHaveBeenCalled()
   })
 
   it('keeps browser guests on the browsing profile and its route registration', () => {
@@ -265,6 +273,7 @@ describe('quirky-preview scheme admission', () => {
     expect(mocks.attachGuestPolicies).toHaveBeenCalledOnce()
     expect(mocks.attachGuestPolicies.mock.calls[0]?.[2]).toBeUndefined()
     expect(mocks.attachRouteGuest).toHaveBeenCalledOnce()
+    expect(mocks.installJavaScriptDialogs).toHaveBeenCalledOnce()
   })
 
   // Why: every live preview belongs to this window, so its teardown is the one moment no grant can

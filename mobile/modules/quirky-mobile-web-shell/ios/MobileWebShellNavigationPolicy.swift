@@ -19,18 +19,17 @@ enum MobileWebShellNavigationVerdict: Equatable {
 enum MobileWebShellNavigationPolicy {
   /// Longest URL the shell hands back to JS for a cancelled navigation.
   ///
-  /// The page's own bound is `BRIDGE_MAX_EXTERNAL_LINK_CHARS` (2048) and the filter that applies it
-  /// is `readBridgeExternalLinkUrl`, in TypeScript. This is not a second copy of that rule: it is a
-  /// cap on what crosses the native boundary at all, so an artifact cannot spend the bridge on a URL
+  /// TypeScript applies its own legacy URL limit and scheme filter. This caps what crosses
+  /// the native boundary at all, so an artifact cannot spend the bridge on a URL
   /// the opener will refuse anyway.
   static let maxCancelledNavigationUrlCharacters = 4096
+  static let inlineDocumentUrl = "about:srcdoc"
 
   /// The whole decision.
   ///
   /// Three rules, in this order, and the order is the design.
   ///
-  /// A navigation outside the main frame is the sealed preview frame loading itself. It is refused
-  /// and never offered: forwarding it would let an artifact ask for a browser with no tap behind it.
+  /// A subframe may load only its sealed inline preview. Other subframe navigations are never offered.
   ///
   /// **The document URL loads only when the shell asked for it.** `isShellLoad` is a flag the view
   /// raises around its own `webView.load` and drops at commit; nothing else can raise it. Every
@@ -62,7 +61,7 @@ enum MobileWebShellNavigationPolicy {
     isDownload: Bool
   ) -> MobileWebShellNavigationVerdict {
     guard isMainFrame else {
-      return .cancel
+      return url == inlineDocumentUrl && !isDownload ? .allow : .cancel
     }
     if isDocumentUrl {
       return isShellLoad && !isDownload ? .allow : .cancel

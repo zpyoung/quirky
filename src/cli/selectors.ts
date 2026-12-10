@@ -7,19 +7,19 @@ import {
 import { parseWslUncPath } from '../shared/wsl-paths'
 import type { RuntimeClient } from './runtime-client'
 import { RuntimeClientError } from './runtime/types'
-import { getOptionalStringFlag, getRequiredStringFlag } from './flags'
-import { readCopiedTabField, resolveCopiedTerminalReference } from './copied-tab-reference'
+import { isLaunchedByAnotherRuntime } from './runtime/runtime-source-fence'
+import { assertLocalCwdWorktreeSelector } from './local-environment-selector'
+import { getOptionalStringFlag, getPresentStringFlag, getRequiredStringFlag } from './flags'
+import { resolveCopiedTerminalReference } from './copied-tab-reference'
 import {
   getCallerExecutionHostId,
   resolveCallerPaneWorktreeSelector,
+  selectCallerTerminalWorkspace,
   selectEnclosingWorktreeSelectionOnHost,
   type HostScopedWorktreeSelection
 } from './caller-host-worktree-selection'
 
-export type BrowserCliTarget = {
-  worktree?: string
-  page?: string
-}
+export { assertLocalCwdWorktreeSelector }
 
 export type ComputerCliTarget = {
   session?: string
@@ -91,18 +91,6 @@ export async function normalizeWorktreeSelectorForCaller(
   )
 }
 
-function assertLocalCwdWorktreeSelector(selector: string, client: RuntimeClient): void {
-  if (!client.isRemote) {
-    return
-  }
-  // Why: a paired CLI's cwd belongs to the client machine, not the runtime
-  // server, so cwd-derived worktree selectors are only valid locally.
-  throw new RuntimeClientError(
-    'invalid_argument',
-    `${selector} is a local cwd shortcut and cannot be resolved against a remote runtime. Pass an explicit server-side worktree selector such as identity:<identity>, id:<repo-id>::<path>, name:<displayName>, branch:<branch>, issue:<number>, or path:<absolute-server-path>.`
-  )
-}
-
 export async function resolveCurrentWorktreeSelector(
   cwd: string,
   client: RuntimeClient
@@ -128,7 +116,7 @@ export async function resolveCurrentWorktreeSelection(
     worktrees.result.worktrees,
     cwd,
     getCallerExecutionHostId(),
-    createContext
+    createContext ?? { inferRepo: false, callerWorktreeId: process.env.QUIRKY_WORKTREE_ID }
   )
   if (!selection) {
     throw new RuntimeClientError(
@@ -191,13 +179,22 @@ export async function getBrowserWorktreeSelector(
   if (client.isRemote) {
     return undefined
   }
-  // Default: auto-resolve from cwd
-  try {
-    return await resolveCurrentWorktreeSelector(cwd, client)
-  } catch {
-    // Not inside a managed worktree — no filter
+  const catalog = await client
+    .call<RuntimeWorktreeListResult>('worktree.list', { limit: 10_000 })
+    .then((response) => response.result.worktrees)
+    .catch(() => undefined)
+  if (!catalog) {
     return undefined
   }
+  const hostId = getCallerExecutionHostId()
+  const enclosing = selectEnclosingWorktreeSelectionOnHost(catalog, cwd, hostId, {
+    inferRepo: false,
+    callerWorktreeId: process.env.QUIRKY_WORKTREE_ID
+  })
+  if (enclosing || isLaunchedByAnotherRuntime(process.env, client.userDataPath)) {
+    return enclosing?.selector
+  }
+  return selectCallerTerminalWorkspace(catalog, hostId)
 }
 
 // Why: mirrors browser's implicit active-tab targeting. When --terminal is
@@ -209,7 +206,7 @@ export async function getTerminalHandle(
   client: RuntimeClient,
   options: { requireUnambiguous?: boolean } = {}
 ): Promise<string> {
-  const explicit = getOptionalStringFlag(flags, 'terminal')
+  const explicit = getPresentStringFlag(flags, 'terminal')
   if (explicit) {
     return resolveCopiedTerminalReference(client, explicit)
   }
@@ -219,36 +216,6 @@ export async function getTerminalHandle(
     ...(options.requireUnambiguous ? { requireUnambiguous: true } : {})
   })
   return response.result.handle
-}
-
-export async function getBrowserCommandTarget(
-  flags: Map<string, string | boolean>,
-  cwd: string,
-  client: RuntimeClient
-): Promise<BrowserCliTarget> {
-  const pageFlag = getOptionalStringFlag(flags, 'page')
-  const page = pageFlag ? (readCopiedTabField(pageFlag, 'browserPageId') ?? pageFlag) : undefined
-  if (!page) {
-    return {
-      worktree: await getBrowserWorktreeSelector(flags, cwd, client)
-    }
-  }
-
-  const explicitWorktree = getOptionalStringFlag(flags, 'worktree')
-  if (!explicitWorktree || explicitWorktree === 'all') {
-    return { page }
-  }
-  if (explicitWorktree === 'active' || explicitWorktree === 'current') {
-    assertLocalCwdWorktreeSelector(explicitWorktree, client)
-    return {
-      page,
-      worktree: await resolveCurrentWorktreeSelector(cwd, client)
-    }
-  }
-  return {
-    page,
-    worktree: await normalizeWorktreeSelectorForCaller(explicitWorktree, cwd, client)
-  }
 }
 
 export async function getComputerCommandTarget(

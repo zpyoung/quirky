@@ -4,7 +4,7 @@
   "family": "browser.keyboard",
   "namedDeltas": [],
   "values": {
-    "0b58fd6acaf6": {
+    "1437b6bfb7d1": {
       "name": "browser.keypress#1",
       "ordinal": 4,
       "args": [
@@ -23,183 +23,7 @@
         {
           "name": "options",
           "value": {
-            "timeoutMs": 15000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-2",
-          "ok": true,
-          "result": {
-            "error": "refused"
-          }
-        }
-      }
-    },
-    "207dc220bd0d": {
-      "name": "browser.keypress#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.keypress"
-        },
-        {
-          "name": "params",
-          "value": {
-            "key": "Enter",
-            "page": "page-1",
-            "worktree": "id:worktree-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 15000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "rejected",
-        "startedAt": 0,
-        "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "",
-          "isRpcDeliveryUnknown": true
-        }
-      }
-    },
-    "3390d065ae0e": {
-      "name": "browser.keypress#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.keypress"
-        },
-        {
-          "name": "params",
-          "value": {
-            "key": "Enter",
-            "page": "page-1",
-            "worktree": "id:worktree-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 15000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-2",
-          "ok": true
-        }
-      }
-    },
-    "4ae4f135dab0": {
-      "name": "browser.keypress#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.keypress"
-        },
-        {
-          "name": "params",
-          "value": {
-            "key": "Enter",
-            "page": "page-1",
-            "worktree": "id:worktree-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 15000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "refused",
-            "message": ""
-          },
-          "id": "frame-2",
-          "ok": false
-        }
-      }
-    },
-    "59ca40d32494": {
-      "name": "browser.keypress#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.keypress"
-        },
-        {
-          "name": "params",
-          "value": {
-            "key": "Enter",
-            "page": "page-1",
-            "worktree": "id:worktree-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 15000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "method_not_found",
-            "message": "Unknown method"
-          },
-          "id": "frame-2",
-          "ok": false
-        }
-      }
-    },
-    "5ac910dd3469": {
-      "name": "browser.keypress#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.keypress"
-        },
-        {
-          "name": "params",
-          "value": {
-            "key": "Enter",
-            "page": "page-1",
-            "worktree": "id:worktree-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
+            "failWhenDisconnected": true,
             "timeoutMs": 15000
           }
         }
@@ -217,28 +41,44 @@
         }
       }
     },
-    "6104536ec606": {
-      "name": "browser.keypress#1",
-      "ordinal": 5,
-      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"browser.keypress\",\"params\":{\"worktree\":\"id:worktree-1\",\"page\":\"page-1\",\"key\":\"Enter\"}}"
-    },
-    "8160e8872519": {
-      "busy": false,
-      "dialog": {
-        "$rpc": "null"
-      },
-      "error": {
-        "$rpc": "null"
-      },
-      "keyboardValue": "",
-      "pointerModifiers": []
-    },
-    "86b725378b3b": {
+    "56eb2d2cfe81": {
       "name": "browser.keyboardInsertText#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"browser.keyboardInsertText\",\"params\":{\"worktree\":\"id:worktree-1\",\"page\":\"page-1\",\"text\":\"hello\"}}"
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.keyboardInsertText"
+        },
+        {
+          "name": "params",
+          "value": {
+            "page": "page-1",
+            "text": "hello",
+            "worktree": "id:worktree-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 15000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "inserted": true
+          }
+        }
+      }
     },
-    "8a31336e0a2b": {
+    "5fbb179296e6": {
       "name": "browser.keypress#1",
       "ordinal": 4,
       "args": [
@@ -257,6 +97,7 @@
         {
           "name": "options",
           "value": {
+            "failWhenDisconnected": true,
             "timeoutMs": 15000
           }
         }
@@ -275,7 +116,12 @@
         }
       }
     },
-    "8df13b257c40": {
+    "6104536ec606": {
+      "name": "browser.keypress#1",
+      "ordinal": 5,
+      "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"browser.keypress\",\"params\":{\"worktree\":\"id:worktree-1\",\"page\":\"page-1\",\"key\":\"Enter\"}}"
+    },
+    "777a8820354a": {
       "name": "browser.keypress#1",
       "ordinal": 4,
       "args": [
@@ -294,6 +140,249 @@
         {
           "name": "options",
           "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 15000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "rejected",
+        "startedAt": 0,
+        "settledAt": 0,
+        "error": {
+          "category": "Error",
+          "message": "",
+          "isRpcDeliveryUnknown": true
+        }
+      }
+    },
+    "8160e8872519": {
+      "busy": false,
+      "dialog": {
+        "$rpc": "null"
+      },
+      "error": {
+        "$rpc": "null"
+      },
+      "keyboardValue": "",
+      "pointerModifiers": []
+    },
+    "83453c8e41d5": {
+      "name": "browser.keypress#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.keypress"
+        },
+        {
+          "name": "params",
+          "value": {
+            "key": "Enter",
+            "page": "page-1",
+            "worktree": "id:worktree-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 15000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": ""
+          },
+          "id": "frame-2",
+          "ok": false
+        }
+      }
+    },
+    "86b725378b3b": {
+      "name": "browser.keyboardInsertText#1",
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"browser.keyboardInsertText\",\"params\":{\"worktree\":\"id:worktree-1\",\"page\":\"page-1\",\"text\":\"hello\"}}"
+    },
+    "86f15111b7e0": {
+      "name": "browser.keypress#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.keypress"
+        },
+        {
+          "name": "params",
+          "value": {
+            "key": "Enter",
+            "page": "page-1",
+            "worktree": "id:worktree-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 15000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
+          "ok": true
+        }
+      }
+    },
+    "a39466236977": {
+      "name": "browser.keypress#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.keypress"
+        },
+        {
+          "name": "params",
+          "value": {
+            "key": "Enter",
+            "page": "page-1",
+            "worktree": "id:worktree-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 15000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
+          "ok": true,
+          "result": {
+            "error": "refused"
+          }
+        }
+      }
+    },
+    "a5e12fd12d8a": {
+      "name": "toast",
+      "ordinal": 3,
+      "value": {
+        "message": "Sent"
+      }
+    },
+    "cc275983cded": {
+      "name": "browser.keypress#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.keypress"
+        },
+        {
+          "name": "params",
+          "value": {
+            "key": "Enter",
+            "page": "page-1",
+            "worktree": "id:worktree-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 15000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "method_not_found",
+            "message": "Unknown method"
+          },
+          "id": "frame-2",
+          "ok": false
+        }
+      }
+    },
+    "cfb401b4673d": {
+      "name": "browser.keypress#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.keypress"
+        },
+        {
+          "name": "params",
+          "value": {
+            "key": "Enter",
+            "page": "page-1",
+            "worktree": "id:worktree-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 15000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-2",
+          "ok": true,
+          "result": {
+            "pressed": true
+          }
+        }
+      }
+    },
+    "dc16ab6e6087": {
+      "name": "browser.keypress#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.keypress"
+        },
+        {
+          "name": "params",
+          "value": {
+            "key": "Enter",
+            "page": "page-1",
+            "worktree": "id:worktree-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
             "timeoutMs": 15000
           }
         }
@@ -312,7 +401,7 @@
         }
       }
     },
-    "949356dd7c49": {
+    "e040c2de67e6": {
       "name": "browser.keypress#1",
       "ordinal": 4,
       "args": [
@@ -331,6 +420,50 @@
         {
           "name": "options",
           "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 15000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "rejected",
+        "startedAt": 0,
+        "settledAt": 0,
+        "error": {
+          "category": "Error",
+          "message": "transport failure",
+          "isRpcDeliveryUnknown": true
+        }
+      }
+    },
+    "eb79a9b3682a": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "$rpc": "undefined"
+      }
+    },
+    "f9ac5f2aea07": {
+      "name": "browser.keypress#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.keypress"
+        },
+        {
+          "name": "params",
+          "value": {
+            "key": "Enter",
+            "page": "page-1",
+            "worktree": "id:worktree-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
             "timeoutMs": 15000
           }
         }
@@ -350,127 +483,6 @@
           }
         }
       }
-    },
-    "a5e12fd12d8a": {
-      "name": "toast",
-      "ordinal": 3,
-      "value": {
-        "message": "Sent"
-      }
-    },
-    "cab5253a9b98": {
-      "name": "browser.keypress#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.keypress"
-        },
-        {
-          "name": "params",
-          "value": {
-            "key": "Enter",
-            "page": "page-1",
-            "worktree": "id:worktree-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 15000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "rejected",
-        "startedAt": 0,
-        "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "transport failure",
-          "isRpcDeliveryUnknown": true
-        }
-      }
-    },
-    "d1075b8afeb6": {
-      "name": "browser.keyboardInsertText#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.keyboardInsertText"
-        },
-        {
-          "name": "params",
-          "value": {
-            "page": "page-1",
-            "text": "hello",
-            "worktree": "id:worktree-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 15000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "inserted": true
-          }
-        }
-      }
-    },
-    "e6c97e728698": {
-      "name": "browser.keypress#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.keypress"
-        },
-        {
-          "name": "params",
-          "value": {
-            "key": "Enter",
-            "page": "page-1",
-            "worktree": "id:worktree-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 15000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-2",
-          "ok": true,
-          "result": {
-            "pressed": true
-          }
-        }
-      }
-    },
-    "eb79a9b3682a": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "$rpc": "undefined"
-      }
     }
   },
   "recording": {
@@ -479,7 +491,7 @@
       {
         "id": "browser-keyboard-input.normal:typed",
         "observation": {
-          "sender": ["d1075b8afeb6", "e6c97e728698"],
+          "sender": ["56eb2d2cfe81", "cfb401b4673d"],
           "payloads": ["86b725378b3b", "6104536ec606"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -493,7 +505,7 @@
       {
         "id": "browser-keyboard-input.result-absent:typed",
         "observation": {
-          "sender": ["d1075b8afeb6", "3390d065ae0e"],
+          "sender": ["56eb2d2cfe81", "86f15111b7e0"],
           "payloads": ["86b725378b3b", "6104536ec606"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -507,7 +519,7 @@
       {
         "id": "browser-keyboard-input.result-null:typed",
         "observation": {
-          "sender": ["d1075b8afeb6", "5ac910dd3469"],
+          "sender": ["56eb2d2cfe81", "1437b6bfb7d1"],
           "payloads": ["86b725378b3b", "6104536ec606"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -521,7 +533,7 @@
       {
         "id": "browser-keyboard-input.inner-ok-missing:typed",
         "observation": {
-          "sender": ["d1075b8afeb6", "0b58fd6acaf6"],
+          "sender": ["56eb2d2cfe81", "a39466236977"],
           "payloads": ["86b725378b3b", "6104536ec606"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -535,7 +547,7 @@
       {
         "id": "browser-keyboard-input.inner-false-string-error:typed",
         "observation": {
-          "sender": ["d1075b8afeb6", "8df13b257c40"],
+          "sender": ["56eb2d2cfe81", "dc16ab6e6087"],
           "payloads": ["86b725378b3b", "6104536ec606"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -549,7 +561,7 @@
       {
         "id": "browser-keyboard-input.inner-false-object-error:typed",
         "observation": {
-          "sender": ["d1075b8afeb6", "949356dd7c49"],
+          "sender": ["56eb2d2cfe81", "f9ac5f2aea07"],
           "payloads": ["86b725378b3b", "6104536ec606"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -563,7 +575,7 @@
       {
         "id": "browser-keyboard-input.outer-refused:typed",
         "observation": {
-          "sender": ["d1075b8afeb6", "8a31336e0a2b"],
+          "sender": ["56eb2d2cfe81", "5fbb179296e6"],
           "payloads": ["86b725378b3b", "6104536ec606"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -577,7 +589,7 @@
       {
         "id": "browser-keyboard-input.outer-refused-no-message:typed",
         "observation": {
-          "sender": ["d1075b8afeb6", "4ae4f135dab0"],
+          "sender": ["56eb2d2cfe81", "83453c8e41d5"],
           "payloads": ["86b725378b3b", "6104536ec606"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -591,7 +603,7 @@
       {
         "id": "browser-keyboard-input.method-not-found:typed",
         "observation": {
-          "sender": ["d1075b8afeb6", "59ca40d32494"],
+          "sender": ["56eb2d2cfe81", "cc275983cded"],
           "payloads": ["86b725378b3b", "6104536ec606"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -605,7 +617,7 @@
       {
         "id": "browser-keyboard-input.transport-rejection:typed",
         "observation": {
-          "sender": ["d1075b8afeb6", "cab5253a9b98"],
+          "sender": ["56eb2d2cfe81", "e040c2de67e6"],
           "payloads": ["86b725378b3b", "6104536ec606"],
           "settlements": {
             "mount": "eb79a9b3682a",
@@ -619,7 +631,7 @@
       {
         "id": "browser-keyboard-input.transport-rejection-no-message:typed",
         "observation": {
-          "sender": ["d1075b8afeb6", "207dc220bd0d"],
+          "sender": ["56eb2d2cfe81", "777a8820354a"],
           "payloads": ["86b725378b3b", "6104536ec606"],
           "settlements": {
             "mount": "eb79a9b3682a",

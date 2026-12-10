@@ -94,9 +94,14 @@ function ProviderDetail(props: {
       : null
   )
   const summary = (line: React.ReactNode): React.JSX.Element => (
-    <div className="min-w-0 flex-1">
-      <div className="text-sm font-medium leading-none">{props.label}</div>
-      <div className="mt-1 text-xs text-muted-foreground">{line}</div>
+    <div className="flex min-w-0 grow basis-40 items-center gap-3">
+      <div className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/50 bg-background/50">
+        <AgentIcon agent={props.agent} size={16} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium leading-none">{props.label}</div>
+        <div className="mt-1 text-xs text-muted-foreground">{line}</div>
+      </div>
     </div>
   )
   if (!props.enabledInAgents || runtime.kind !== 'active') {
@@ -175,10 +180,7 @@ export function NativeChatProvidersSetting({
               const on = isNativeChatProviderDisplayedOn(settings, agent, detectedIds)
               return (
                 <div key={agent} className="space-y-3 py-3">
-                  <div className="flex items-center gap-3">
-                    <div className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/50 bg-background/50">
-                      <AgentIcon agent={agent} size={16} />
-                    </div>
+                  <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
                     <ProviderDetail
                       agent={agent}
                       label={label}

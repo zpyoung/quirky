@@ -313,13 +313,13 @@ function pinchTo(doc: ReturnType<typeof startMeasuredDocument>, spread: number, 
  * to report it. A write mid-gesture emits the transient pitch; the release must replace it.
  */
 describe('keyboard-avoidance metrics across a pinch', () => {
-  it('reports the at-rest pitch after a pinch that releases onto the same preset', async () => {
+  it('reports the at-rest pitch after a pinch that rounds to the same font size', async () => {
     const doc = startMeasuredDocument()
     await settle()
     const atRest = metricsOf(doc.posted).at(-1)?.rowPitch
     expect(atRest).toBeGreaterThan(0)
 
-    pinchTo(doc, 21)
+    pinchTo(doc, 20.5)
     await settle()
 
     const metrics = metricsOf(doc.posted)

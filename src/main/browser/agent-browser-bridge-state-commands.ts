@@ -14,8 +14,19 @@ import type {
 } from '../../shared/runtime-types'
 import { BrowserError } from './cdp-bridge'
 import { parseShellArgs, stripAgentBrowserTargetArgs } from './agent-browser-bridge-process'
+import { resolveCallerPassthroughPaths } from './agent-browser-passthrough-paths'
 import { AgentBrowserBridgeInteractionCommands } from './agent-browser-bridge-interaction-commands'
 import { sendGuestCdpCommand } from './guest-cdp-command'
+import { deleteBrowserCookiesByName } from './browser-cookie-delete-by-name'
+import { acquireElectronDebugger } from './electron-debugger-lease'
+import {
+  toBrowserConsoleResult,
+  toBrowserNetworkLogResult,
+  type AgentBrowserConsoleOutput,
+  type AgentBrowserNetworkOutput
+} from './agent-browser-log-entries'
+import { touchEmulationParams } from './guest-touch-emulation'
+import { resolvePassthroughFrameScopeEffect } from './agent-browser-passthrough-frame-scope'
 
 export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridgeInteractionCommands {
   // ── Cookie commands ──
@@ -63,22 +74,33 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
   }
 
   async cookieDelete(
-    name?: string,
+    name: string,
     domain?: string,
-    _url?: string,
+    url?: string,
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserCookieDeleteResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const args = ['cookies', 'clear']
-      if (name) {
-        args.push('--name', name)
-      }
-      if (domain) {
-        args.push('--domain', domain)
-      }
-      return (await this.execAgentBrowser(sessionName, args)) as BrowserCookieDeleteResult
-    })
+    return this.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      async (sessionName, target) => {
+        const wc = this.getWebContents(target.webContentsId)
+        if (!wc) {
+          throw this.createPageUnavailableError(sessionName)
+        }
+        const lease = acquireElectronDebugger(wc)
+        try {
+          return await deleteBrowserCookiesByName(
+            (method, params) => sendGuestCdpCommand(wc, method, params),
+            name,
+            { domain, url, pageUrl: wc.getURL() }
+          )
+        } finally {
+          lease.release()
+        }
+      },
+      { ensureSession: false }
+    )
   }
 
   // ── Viewport / emulation commands ──
@@ -108,8 +130,19 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
         deviceScaleFactor: scale,
         mobile
       })
+      await sendGuestCdpCommand(
+        wc,
+        'Emulation.setTouchEmulationEnabled',
+        touchEmulationParams(mobile)
+      )
       // Why: BrowserView's compositor can keep the old host size after a metrics-only resize, cropping remote screencast clients.
       await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
+      this.browserManager.showAgentViewportInPane(target.webContentsId, {
+        width,
+        height,
+        deviceScaleFactor: scale,
+        mobile
+      })
 
       return {
         width,
@@ -231,35 +264,118 @@ export abstract class AgentBrowserBridgeStateCommands extends AgentBrowserBridge
   }
 
   async consoleLog(
-    _limit?: number,
+    limit?: number,
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserConsoleResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['console'])) as BrowserConsoleResult
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `console --json` data has this shape.
+      const output = (await this.execAgentBrowser(sessionName, [
+        'console'
+      ])) as AgentBrowserConsoleOutput
+      return toBrowserConsoleResult(output, limit)
     })
   }
 
   async networkLog(
-    _limit?: number,
+    limit?: number,
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserNetworkLogResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `network requests --json` data has this shape.
+      const output = (await this.execAgentBrowser(sessionName, [
         'network',
         'requests'
-      ])) as BrowserNetworkLogResult
+      ])) as AgentBrowserNetworkOutput
+      return toBrowserNetworkLogResult(output, limit)
     })
   }
 
   // ── Generic passthrough ──
 
-  async exec(command: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      // Why: strip target/session flags from passthrough so a caller can't override Quirky's selected page or CDP proxy.
-      const args = stripAgentBrowserTargetArgs(parseShellArgs(command.trim()))
-      return await this.execAgentBrowser(sessionName, args)
-    })
+  async exec(
+    command: string,
+    worktreeId?: string,
+    browserPageId?: string,
+    cwd?: string
+  ): Promise<unknown> {
+    // Why: strip target/session flags from passthrough so a caller can't override Quirky's selected page or CDP proxy.
+    const args = stripAgentBrowserTargetArgs(parseShellArgs(command.trim()))
+    if (args[0] === '') {
+      throw new BrowserError('invalid_argument', 'Put the browser command first.')
+    }
+    resolveCallerPassthroughPaths(args, cwd)
+    return this.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      async (sessionName) => {
+        try {
+          const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
+          this.notePassthroughFrameScope(sessionName, args, result)
+          return result
+        } catch (error) {
+          this.notePassthroughFrameScope(sessionName, args, undefined, true)
+          throw error
+        }
+      },
+      { elements: passthroughElementArgs(args), rawPassthrough: true, blockFileChooser: true }
+    )
   }
+
+  private notePassthroughFrameScope(
+    sessionName: string,
+    args: string[],
+    result?: unknown,
+    failed = false
+  ): void {
+    const session = this.sessions.get(sessionName)
+    if (!session) {
+      return
+    }
+    const effect = resolvePassthroughFrameScopeEffect(args, result, failed)
+    if (effect === 'main') {
+      session.clearChildFrameNavListener?.()
+    } else if (effect === 'child' && !session.clearChildFrameNavListener) {
+      const wc = this.getWebContents(session.webContentsId)
+      if (!wc) {
+        return
+      }
+      const clear = (): void => {
+        if (!wc.isDestroyed()) {
+          wc.removeListener('did-navigate', clear)
+        }
+        session.clearChildFrameNavListener = undefined
+      }
+      session.clearChildFrameNavListener = clear
+      wc.once('did-navigate', clear)
+    }
+  }
+}
+
+// Commands whose first operand is an element, where agent-browser reads a bare `e2` as a ref.
+const ELEMENT_FIRST_COMMANDS = new Set([
+  'click',
+  'dblclick',
+  'hover',
+  'focus',
+  'check',
+  'uncheck',
+  'fill',
+  'type',
+  'select',
+  'scrollintoview',
+  'upload',
+  'highlight',
+  'download',
+  'drag'
+])
+
+// Free text such as `keyboard type e2` is not a ref; explicit `@e2`/`ref=e2` are refs anywhere.
+function passthroughElementArgs([command, ...operands]: string[]): string[] {
+  const explicit = operands.filter((arg) => arg.startsWith('@') || arg.startsWith('ref='))
+  const firstPositional = operands.find((arg) => !arg.startsWith('-'))
+  return command && ELEMENT_FIRST_COMMANDS.has(command) && firstPositional
+    ? [firstPositional, ...explicit]
+    : explicit
 }

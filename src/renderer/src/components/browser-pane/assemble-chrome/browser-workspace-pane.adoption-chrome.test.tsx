@@ -39,21 +39,6 @@ vi.mock('@/lib/workspace-browser-tab-open', () => ({
   openWorkspaceBrowserTab: vi.fn(async () => {})
 }))
 
-vi.mock('../annotate/markup-clipboard-delivery', () => ({
-  deliverMarkupToClipboard: vi.fn(async () => {})
-}))
-
-vi.mock('../annotate/useMarkupMode', () => ({
-  useMarkupMode: () => ({
-    isActive: false,
-    baseImage: null,
-    state: 'idle',
-    start: vi.fn(),
-    cancel: vi.fn(),
-    complete: vi.fn()
-  })
-}))
-
 vi.mock('../stream-remote/use-remote-browser-page-lifecycle', () => ({
   useRemoteBrowserPageLifecycle: () => ({
     lifecycle: {
@@ -91,22 +76,27 @@ vi.mock('../stream-remote/use-remote-browser-page-stream', () => ({
   useRemoteBrowserPageStream: () => ({ reconnectRemoteStream: vi.fn() })
 }))
 
-vi.mock('../stream-remote/use-remote-browser-page-input', () => ({
-  useRemoteBrowserPageInputQueue: () => ({
-    enqueueRemoteInput: vi.fn(),
-    clearPendingRemoteWheel: vi.fn(),
-    resetRemoteInputQueue: vi.fn(),
-    pendingRemoteWheelRef: { current: null },
-    remoteWheelFrameRef: { current: null },
-    remoteWheelInFlightRef: { current: false }
-  }),
-  useRemoteBrowserPageInput: () => ({
-    getRemoteImagePoint: () => null,
-    handleRemotePointerDown: vi.fn(),
-    handleRemotePointerUp: vi.fn(),
-    handleRemoteScreenshotKeyDown: vi.fn()
-  })
-}))
+vi.mock('../stream-remote/use-remote-browser-page-input', async () => {
+  const { RemoteBrowserInputQueue } = await import('../stream-remote/remote-browser-input-queue')
+  const inputQueue = new RemoteBrowserInputQueue()
+  return {
+    useRemoteBrowserPageInputQueue: () => ({
+      inputQueue,
+      enqueueRemoteInput: vi.fn(),
+      clearPendingRemoteInput: vi.fn(),
+      resetRemoteInputQueue: vi.fn()
+    }),
+    useRemoteBrowserPageInput: () => ({
+      getRemoteImagePoint: () => null,
+      handleRemotePointerDown: vi.fn(),
+      handleRemotePointerUp: vi.fn(),
+      handleRemotePointerMove: undefined,
+      handleRemoteScreenshotKeyDown: vi.fn(),
+      handleRemoteScreenshotPaste: vi.fn(),
+      runRemoteEditCommand: vi.fn()
+    })
+  }
+})
 
 vi.mock('../stream-remote/use-remote-browser-page-wheel', () => ({
   useRemoteBrowserPageWheel: vi.fn()
@@ -116,7 +106,8 @@ vi.mock('../stream-remote/remote-browser-page-context-menu', () => ({
   RemoteBrowserPageContextMenu: () => null,
   useRemoteBrowserPageContextMenu: () => ({
     contextMenu: null,
-    setContextMenu: vi.fn(),
+    dismissContextMenu: vi.fn(),
+    hostActions: {},
     handleRemoteContextMenu: vi.fn()
   })
 }))
@@ -361,7 +352,9 @@ describe.each([
     })
     mocks.ensureRemotePage.mockClear()
     mocks.callRuntimeRpc.mockClear()
-    installClientHostedPaneApi({ ui: { onFocusBrowserAddressBar: () => () => {} } })
+    installClientHostedPaneApi({
+      ui: { onFocusBrowserAddressBar: () => () => {}, onShowBrowserHistory: () => () => {} }
+    })
     useAppStore.setState({
       browserPagesByWorkspace: { [WORKSPACE_ID]: [browserPage()] },
       browserUrlHistory: [
@@ -408,7 +401,7 @@ describe.each([
     expect(document.activeElement).toBe(adopted)
     expect([adopted.selectionStart, adopted.selectionEnd]).toEqual([3, 7])
     expect(adopted.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('Example docs')).not.toBeNull()
+    expect(screen.getByRole('option', { name: /Example docs/ })).not.toBeNull()
   })
 
   // Why the draft alone is not enough here: while a suggestion is previewed the input holds that
@@ -498,7 +491,7 @@ describe.each([
     expect(adopted.value).toBe('example.int')
     expect(document.activeElement).toBe(adopted)
     expect(adopted.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('Example docs')).toBeNull()
+    expect(screen.queryByRole('option', { name: /Example docs/ })).toBeNull()
   })
 
   // Why: the swap tears the bar down and puts it back inside one React commit. A pane that goes
@@ -513,7 +506,7 @@ describe.each([
     renderWorkspacePane()
 
     const remounted = addressBar()
-    expect(remounted.value).toBe('about:blank')
+    expect(remounted.value).toBe('')
     expect(document.activeElement).not.toBe(remounted)
   })
 
@@ -526,12 +519,12 @@ describe.each([
     act(() => flushFrames())
 
     const adopted = addressBar()
-    expect(adopted.value).toBe('about:blank')
+    expect(adopted.value).toBe('')
     // Why: a user reading the page must not have focus yanked into chrome, nor a dropdown opened
     // over the page, by a handover they never asked for.
     expect(document.activeElement).not.toBe(adopted)
     expect(adopted.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('Example docs')).toBeNull()
+    expect(screen.queryByRole('option', { name: /Example docs/ })).toBeNull()
   })
 
   // The pane is no longer keyed on the generation, so a bump re-runs the attach rather than
@@ -605,7 +598,7 @@ describe.each([
     // The host has not minted this page yet: attaching would throw for an id the retained registry
     // has never seen and strand the pane on the unavailable notice.
     expect(mocks.attach).not.toHaveBeenCalled()
-    expect(screen.queryByText('Client-hosted browser unavailable')).toBeNull()
+    expect(screen.queryByText('This tab runs on your server')).toBeNull()
 
     const staged = startEditing('example.int')
     act(() => staged.setSelectionRange(3, 7))
@@ -649,7 +642,7 @@ describe.each([
       mocks.attach.mock.invocationCallOrder.at(-1) as number
     )
     // The claim the attach double models: out of order it throws, and this is where that lands.
-    expect(screen.queryByText('Client-hosted browser unavailable')).toBeNull()
+    expect(screen.queryByText('This tab runs on your server')).toBeNull()
     // ...without rebuilding the chrome around it, which is what the key change bought.
     expect(addressBar()).toBe(bar)
   })
@@ -723,7 +716,7 @@ describe.each([
     // The recovered page keeps its id but not its generation, so attaching now would strand the
     // pane on the unavailable notice.
     expect(mocks.attach).not.toHaveBeenCalled()
-    expect(screen.queryByText('Client-hosted browser unavailable')).toBeNull()
+    expect(screen.queryByText('This tab runs on your server')).toBeNull()
 
     act(() => adoptOntoClient())
     act(() => flushFrames())

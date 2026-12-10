@@ -2,7 +2,20 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from './settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
+export const getTerminalLimitSearchEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.terminal.limit.label', 'Maximum running terminals'),
+  description: translate(
+    'settings.terminal.limit.description',
+    'Limits new terminals across projects on this host. Lowering the limit leaves running terminals open.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('settings.terminal.limit.keywordCapacity', 'capacity'),
+    'PTY'
+  ]
+}))
+
 export const getTerminalAdvancedSearchEntries = createLocalizedCatalog(() => [
+  getTerminalLimitSearchEntry(),
   {
     title: translate('auto.components.settings.terminal.search.7674e758e1', 'Scrollback Rows'),
     description: translate(

@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { AlertCircle, AlertTriangle, Info } from 'lucide-react-native'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../src/shared/agent-session-host-status-rows'
+import { describeCompactionTokens } from '../../../src/shared/agent-session-compaction'
 import {
   NATIVE_CHAT_NOTICE_COPY,
   nativeChatNoticeBlock,
@@ -8,16 +9,18 @@ import {
   type NativeChatNoticeTone
 } from '../../../src/shared/native-chat-notice'
 import { isTextBlock, type NativeChatBlock } from '../../../src/shared/native-chat-types'
+import { readChatReviewNotice } from '../../../src/shared/native-chat-review'
+import { MobileNativeChatReviewRow } from './MobileNativeChatReviewRow'
 import { usageLimitLineText } from '../../../src/shared/agent-session-usage-limit-words'
 import { MobileMarkdown } from '../components/MobileMarkdown'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MONO_SIZE, TEXT_SIZE, scaledType } from './mobile-native-chat-message-styles'
 
-const TONE_COLOR: Record<NativeChatNoticeTone, string> = {
-  warning: colors.statusAmber,
-  error: colors.statusRed,
-  notice: colors.textMuted
+function toneColor(tone: NativeChatNoticeTone): string {
+  return { warning: colors.statusAmber, error: colors.statusRed, notice: colors.textMuted }[tone]
 }
 
 /** A row the agent did not write in its own words, drawn as desktop's `NativeChatNoticeRow` and
@@ -34,6 +37,7 @@ export function MobileNativeChatNoticeRow({
   /** Android only: a long press on a plan's link opens the row's actions sheet. */
   onLongPress?: () => void
 }): React.JSX.Element | null {
+  useMobileColorScheme()
   const notice = nativeChatNoticeBlock(blocks)
   // A system row with no notice of its own is an aside, a size under the agent's prose.
   const aside = [styles.faint, scaledType(typography.bodySize, fontScale)]
@@ -48,10 +52,26 @@ export function MobileNativeChatNoticeRow({
       </Text>
     ) : null
   }
+  const review = readChatReviewNotice(notice)
+  if (review) {
+    return <MobileNativeChatReviewRow notice={review} fontScale={fontScale} />
+  }
   const look = nativeChatNoticeLook(notice)
   switch (look.kind) {
     case 'divider': {
-      const label = NATIVE_CHAT_NOTICE_COPY[look.label]
+      const size =
+        look.label === 'compaction' ? describeCompactionTokens(notice.compaction) : undefined
+      const detail =
+        size?.kind === 'change'
+          ? `${size.before} → ${size.after} tokens`
+          : size?.kind === 'before'
+            ? `Before: ${size.count} tokens`
+            : size?.kind === 'after'
+              ? `After: ${size.count} tokens`
+              : null
+      const label = detail
+        ? `${NATIVE_CHAT_NOTICE_COPY[look.label]} · ${detail}`
+        : NATIVE_CHAT_NOTICE_COPY[look.label]
       return (
         <View style={styles.divider} accessibilityRole="text" accessibilityLabel={label}>
           <View style={styles.rule} />
@@ -102,7 +122,7 @@ export function MobileNativeChatNoticeRow({
       const textStyle = [
         styles.line,
         scaledType(TEXT_SIZE, fontScale),
-        look.tone && { color: TONE_COLOR[look.tone] }
+        look.tone && { color: toneColor(look.tone) }
       ]
       if (!look.tone) {
         return (
@@ -117,7 +137,7 @@ export function MobileNativeChatNoticeRow({
         <View style={[styles.card, styles.toneCard]}>
           <Icon
             size={16 * fontScale}
-            color={TONE_COLOR[look.tone]}
+            color={toneColor(look.tone)}
             strokeWidth={2}
             style={styles.toneIcon}
           />
@@ -130,7 +150,7 @@ export function MobileNativeChatNoticeRow({
   }
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   divider: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -179,4 +199,4 @@ const styles = StyleSheet.create({
   toneText: {
     flex: 1
   }
-})
+}))

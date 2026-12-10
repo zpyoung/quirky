@@ -10,6 +10,7 @@ import {
   returnAcrossBrowserPageConversion
 } from '@/lib/browser-page-conversion-history'
 import { BrowserGuestAnnotateOverlays } from '@/components/browser-pane/annotate/browser-guest-annotate-overlays'
+import { BrowserGuestGrabBanner } from '@/components/browser-pane/annotate/browser-guest-grab-banner'
 import { attachDocPreviewWebview } from './doc-preview-webview-attach'
 import {
   buildDocPreviewGrantRequest,
@@ -31,6 +32,8 @@ import { DocPreviewToolbar } from './doc-preview-toolbar'
 import { useDocPreviewWebviewHistory } from './doc-preview-webview-history'
 import { useDocPreviewGuestFocus } from './use-doc-preview-guest-focus'
 import { useDocPreviewGuestTools } from './use-doc-preview-guest-tools'
+import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
+import { subscribeDocPreviewExternalLinkConfirmation } from './doc-preview-external-link-confirmation'
 
 type PreviewState = 'loading' | 'ready' | 'unavailable'
 
@@ -38,6 +41,7 @@ const MAX_ASSET_FAILURES = 50
 
 export function HtmlDocPreview({
   previewId,
+  browserWorkspaceId,
   filePath,
   relativePath,
   worktreeId,
@@ -48,6 +52,7 @@ export function HtmlDocPreview({
   convertedFrom = null,
   convertedTo = null
 }: HtmlDocPreviewProps): React.JSX.Element {
+  const confirm = useConfirmationDialog()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
   const reloadRef = useRef<(() => void) | null>(null)
@@ -115,16 +120,17 @@ export function HtmlDocPreview({
     annotationSend,
     grabAnnotations,
     browserOverlayViewport,
-    handleAnnotationViewportMessage,
-    resetBrowserOverlayViewport,
-    elementTools
+    handleGuestDocumentEvent,
+    elementTools,
+    notes
   } = useDocPreviewGuestTools({
     previewId,
     worktreeId,
     grantId,
     webviewRef,
     containerRef,
-    toolsReady: state === 'ready' && !isUnavailable
+    toolsReady: state === 'ready' && !isUnavailable,
+    isActive
   })
   // Not `document`: shadowing the global inside a component is how a stray DOM call silently
   // starts reading a plain object.
@@ -136,9 +142,9 @@ export function HtmlDocPreview({
   useEffect(() => {
     let disposed = false
     let detach: (() => void) | undefined
+    let unsubscribeExternalLinks: (() => void) | undefined
     let loadFailed = false
     const onLoadStarted = (): void => {
-      resetBrowserOverlayViewport()
       loadFailed = false
       setFailureReason(null)
       setAssetFailures([])
@@ -208,6 +214,12 @@ export function HtmlDocPreview({
         if (disposed || !containerRef.current) {
           return
         }
+        unsubscribeExternalLinks = subscribeDocPreviewExternalLinkConfirmation(confirm, {
+          grantId: handle.grantId,
+          owner: handle.location.owner,
+          worktreeId,
+          browserWorkspaceId
+        })
         const attached = attachDocPreviewWebview({
           previewId,
           container: containerRef.current,
@@ -220,7 +232,7 @@ export function HtmlDocPreview({
           onLoadStopped,
           onLoadFailed,
           onNavigated: syncHistory,
-          onViewportMessage: handleAnnotationViewportMessage,
+          onGuestDocumentEvent: handleGuestDocumentEvent,
           onTitleUpdated: (event) => {
             useAppStore.getState().updateBrowserPageState(previewId, { title: event.title })
             // A rename only — the mount already recorded this document's visit.
@@ -251,16 +263,18 @@ export function HtmlDocPreview({
       reloadRef.current = null
       webviewRef.current = null
       unsubscribeFailure?.()
+      unsubscribeExternalLinks?.()
       detach?.()
     }
   }, [
+    browserWorkspaceId,
+    confirm,
     filePath,
     offerDirectoryAccess,
     previewId,
     remintCount,
     resetDirectoryAccess,
-    handleAnnotationViewportMessage,
-    resetBrowserOverlayViewport,
+    handleGuestDocumentEvent,
     resetHistory,
     syncHistory,
     worktreeId
@@ -314,7 +328,6 @@ export function HtmlDocPreview({
         previewId={previewId}
         worktreeId={worktreeId}
         history={historyWithConversionCrossings}
-        loading={state === 'loading' && failureReason === null}
         onReload={handleReload}
         onHardReload={handleHardReload}
         onCopyPath={() => void window.api.ui.writeClipboardText(identity.absolutePath)}
@@ -322,11 +335,18 @@ export function HtmlDocPreview({
         onOpenSource={() => openDocPreviewSource(previewDocument)}
         onOpenExternally={() => openDocPreviewExternally(previewDocument)}
         elementTools={elementTools}
+        notes={notes}
         markupActive={markup.isActive}
         onToggleMarkup={() => (markup.isActive ? markup.cancel() : void markup.start())}
         // Nothing has painted yet on a loading or failed preview, so there is nothing to draw on.
-        markupDisabled={isUnavailable || state !== 'ready' || grab.state !== 'idle'}
+        markupDisabled={!isActive || isUnavailable || state !== 'ready' || grab.state !== 'idle'}
       />
+      {isActive ? (
+        <BrowserGuestGrabBanner
+          tools={{ grab, grabAnnotations, annotationSend }}
+          worktreeId={worktreeId}
+        />
+      ) : null}
       {notices.map((notice) => (
         <div
           key={notice}
@@ -354,7 +374,7 @@ export function HtmlDocPreview({
           annotationSend={annotationSend}
           grabAnnotations={grabAnnotations}
           containerRef={containerRef}
-          webviewRef={webviewRef}
+          guestSurfaceRef={webviewRef}
           browserOverlayViewport={browserOverlayViewport}
           worktreeId={worktreeId}
         />

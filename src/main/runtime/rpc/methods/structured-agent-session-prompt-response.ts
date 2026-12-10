@@ -1,4 +1,9 @@
 // Answers to an agent's approvals and questions, and its options.
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  agentChatPermissionModes
+} from '../../../../shared/agent-chat-permission-mode'
+import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
 import { defineMethod } from '../core'
 import {
   requireStructuredSessionHost as requireSessionHost,
@@ -35,7 +40,16 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     name: 'agentSession.setOption',
     permission: 'workspace',
     params: SetOptionParams,
-    handler: async (params, ctx) =>
-      requireSessionHost(ctx, params.envelope.sessionId).setOption(callerFor(ctx), params)
+    handler: async (params, ctx) => {
+      const { sessionId } = params.envelope
+      const host = requireSessionHost(ctx, sessionId)
+      if (params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID && params.value === 'full-access') {
+        const agent = host.deps.store.getRecord(sessionId)?.provider
+        if (agent && agentChatPermissionModes(agent)?.localExplicitFullAccess) {
+          assertRpcLaunchPermissionMode(ctx, params.value)
+        }
+      }
+      return host.setOption(callerFor(ctx), params)
+    }
   })
 ]

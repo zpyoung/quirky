@@ -17,6 +17,8 @@ export const GIT_BLAME_CAPABILITY = 'git.blame.v1' as const
 
 // The host honors `expectedHeadSha` on GitHub PR and GitLab MR merges; older hosts drop it and merge unfenced.
 export const MERGE_EXPECTED_HEAD_RUNTIME_CAPABILITY = 'github.mergePR.expectedHead.v1' as const
+export const MOBILE_PAUSED_GIT_RUNTIME_CAPABILITY = 'mobile.git.pausedOperation.v1' as const
+export const GITHUB_PR_DRAFT_RUNTIME_CAPABILITY = 'mobile.github.prDraft.v1' as const
 
 export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_BLAME_CAPABILITY,
@@ -24,5 +26,7 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY,
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
-  MERGE_EXPECTED_HEAD_RUNTIME_CAPABILITY
+  MERGE_EXPECTED_HEAD_RUNTIME_CAPABILITY,
+  MOBILE_PAUSED_GIT_RUNTIME_CAPABILITY,
+  GITHUB_PR_DRAFT_RUNTIME_CAPABILITY
 ] as const

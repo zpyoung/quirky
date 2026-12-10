@@ -17,7 +17,7 @@ const browserMocks = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   app: {
-    prependOnceListener: vi.fn(),
+    prependListener: vi.fn(),
     off: vi.fn(),
     getPath: browserMocks.appGetPathMock
   },
@@ -76,13 +76,15 @@ describe('browserManager', () => {
   it('validates popup URLs before opening externally', () => {
     const guest = {
       isDestroyed: vi.fn(() => false),
+      isCurrentlyAudible: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
       prependListener: vi.fn(),
       off: guestOffMock,
-      openDevTools: guestOpenDevToolsMock
+      openDevTools: guestOpenDevToolsMock,
+      getURL: vi.fn(() => 'https://example.com')
     }
     webContentsFromIdMock.mockReturnValue(guest)
 
@@ -91,6 +93,8 @@ describe('browserManager', () => {
     const handler: (details: { url: string; postBody?: Electron.PostBody }) => { action: 'deny' } =
       guestSetWindowOpenHandlerMock.mock.calls[0][0]
 
+    const input = guestOnMock.mock.calls.find(([event]) => event === 'input-event')?.[1]
+    input?.({}, { type: 'mouseDown' })
     expect(handler({ url: 'localhost:3000' })).toEqual({ action: 'deny' })
     expect(handler({ url: 'file:///etc/passwd' })).toEqual({ action: 'deny' })
     expect(
@@ -109,6 +113,7 @@ describe('browserManager', () => {
     const guest = {
       id: 103,
       isDestroyed: vi.fn(() => false),
+      isCurrentlyAudible: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
@@ -133,6 +138,8 @@ describe('browserManager', () => {
       webContentsId: guest.id,
       rendererWebContentsId
     })
+    // Registration also reports audio state; this test is about popup routing.
+    rendererSendMock.mockClear()
 
     const handler = guestSetWindowOpenHandlerMock.mock.calls[0][0] as (details: {
       url: string
@@ -158,7 +165,7 @@ describe('browserManager', () => {
       modal: false,
       movable: true,
       opacity: 1,
-      show: true,
+      show: false,
       simpleFullscreen: false,
       skipTaskbar: false,
       titleBarStyle: 'default',
@@ -167,7 +174,7 @@ describe('browserManager', () => {
         allowRunningInsecureContent: false,
         contextIsolation: true,
         nodeIntegration: false,
-        nodeIntegrationInSubFrames: false,
+        nodeIntegrationInSubFrames: true,
         sandbox: true,
         webviewTag: false
       }
@@ -180,7 +187,8 @@ describe('browserManager', () => {
     expect(rendererSendMock).not.toHaveBeenCalled()
   })
 
-  it('keeps opener-dependent window.open popups in-app for every disposition', () => {
+  it('keeps opener-dependent popups in-app and recreates openerless guest popups without showing them', () => {
+    vi.useFakeTimers({ toFake: ['setImmediate'] })
     // Regression guard for the reverted #8332: gating the allow on
     // disposition === 'new-window' silently broke featureless window.open()
     // OAuth flows, whose returned handle must stay live. A named target that
@@ -188,12 +196,16 @@ describe('browserManager', () => {
     // real child window no matter which disposition Chromium reports.
     const guest = {
       id: 140,
+      session: { marker: 'synthetic-opener-session' },
       isDestroyed: vi.fn(() => false),
+      isCurrentlyAudible: vi.fn(() => false),
+      send: vi.fn(),
       getType: vi.fn(() => 'webview'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
       prependListener: vi.fn(),
+      once: vi.fn(),
       off: guestOffMock,
       openDevTools: guestOpenDevToolsMock
     }
@@ -236,16 +248,38 @@ describe('browserManager', () => {
       }
     }
     // Chromium reports size/position features as a popup, with or without an opener.
-    for (const features of ['width=500,height=600', 'noopener,width=500,height=600']) {
-      expect(
-        handler({
-          url: 'https://sso.example.com/auth',
-          frameName: '',
-          features,
-          disposition: 'new-window'
-        })
-      ).toMatchObject({ action: 'allow' })
-    }
+    expect(
+      handler({
+        url: 'https://sso.example.com/auth',
+        frameName: '',
+        features: 'width=500,height=600',
+        disposition: 'new-window'
+      })
+    ).toMatchObject({ action: 'allow' })
+    openPopupWithOriginBarMock.mockReturnValueOnce({
+      contentWebContents: guest,
+      close: vi.fn(),
+      onClosed: vi.fn()
+    })
+    // Webview noopener popups bypass Chromium CreateNewWindow and open directly in Quirky.
+    expect(
+      handler({
+        url: 'https://sso.example.com/auth',
+        frameName: '',
+        features: 'noopener,width=500,height=600',
+        disposition: 'new-window'
+      })
+    ).toEqual({ action: 'deny' })
+    vi.runAllTimers()
+    expect(openPopupWithOriginBarMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        show: false,
+        loadInitialUrl: true,
+        webPreferences: expect.objectContaining({ session: guest.session })
+      }),
+      'https://sso.example.com/auth',
+      expect.any(Function)
+    )
     expect(shellOpenExternalMock).not.toHaveBeenCalled()
   })
 
@@ -255,6 +289,7 @@ describe('browserManager', () => {
     const guest = {
       id: 142,
       isDestroyed: vi.fn(() => false),
+      isCurrentlyAudible: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
@@ -331,6 +366,7 @@ describe('browserManager', () => {
     const guest = {
       id: 143,
       isDestroyed: vi.fn(() => false),
+      isCurrentlyAudible: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
@@ -392,6 +428,7 @@ describe('browserManager', () => {
     const guest = {
       id: 144,
       isDestroyed: vi.fn(() => false),
+      isCurrentlyAudible: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
@@ -479,6 +516,7 @@ describe('browserManager', () => {
     const guest = {
       id: 150,
       isDestroyed: vi.fn(() => false),
+      isCurrentlyAudible: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
@@ -519,6 +557,7 @@ describe('browserManager', () => {
       const child = {
         id: 1500 + index,
         isDestroyed: vi.fn(() => false),
+        isCurrentlyAudible: vi.fn(() => false),
         getType: vi.fn(() => 'webview'),
         setBackgroundThrottling: vi.fn(),
         setWindowOpenHandler: childSetWindowOpenHandlerMock,
@@ -578,6 +617,7 @@ describe('browserManager', () => {
       session: { marker: 'synthetic-opener-session' },
       id: 150,
       isDestroyed: vi.fn(() => false),
+      isCurrentlyAudible: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
@@ -640,6 +680,7 @@ describe('browserManager', () => {
     expect(openPopupWithOriginBarMock).toHaveBeenCalledWith(
       {
         ...options,
+        show: false,
         webPreferences: { ...options.webPreferences, session: guest.session }
       },
       'https://sso.example.com/auth?code=SECRET',
@@ -650,7 +691,7 @@ describe('browserManager', () => {
     // the popup must get guest policies (nav guards, recursive popup handling)
     // attached directly here.
     expect(popupContents.setWindowOpenHandler).toHaveBeenCalledTimes(1)
-    expect(popupContents.setBackgroundThrottling).toHaveBeenCalledWith(false)
+    expect(popupContents.setBackgroundThrottling).not.toHaveBeenCalled()
     expect(popupContents.on.mock.calls.some(([event]) => event === 'dom-ready')).toBe(false)
     // The renderer notice carries only the sanitized origin, never the URL.
     expect(rendererSendMock).toHaveBeenCalledWith('browser:popup', {
@@ -685,13 +726,15 @@ describe('browserManager', () => {
     const guest = {
       id: 106,
       isDestroyed: vi.fn(() => false),
+      isCurrentlyAudible: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
       on: guestOnMock,
       prependListener: vi.fn(),
       off: guestOffMock,
-      openDevTools: guestOpenDevToolsMock
+      openDevTools: guestOpenDevToolsMock,
+      getURL: vi.fn(() => 'https://example.com')
     }
     webContentsFromIdMock.mockImplementation((id: number) => {
       if (id === guest.id) {
@@ -730,10 +773,11 @@ describe('browserManager', () => {
     })
   })
 
-  it('falls back to opening popup URLs externally before a guest is registered', () => {
+  it('requires a desktop click before using the system browser for an unregistered guest', () => {
     const guest = {
       id: 105,
       isDestroyed: vi.fn(() => false),
+      isCurrentlyAudible: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,
@@ -750,6 +794,10 @@ describe('browserManager', () => {
       url: string
     }) => { action: 'deny' }
     expect(handler({ url: 'https://example.com/login' })).toEqual({ action: 'deny' })
+    expect(shellOpenExternalMock).not.toHaveBeenCalled()
+    const input = guestOnMock.mock.calls.find(([event]) => event === 'input-event')?.[1]
+    input?.({}, { type: 'mouseDown' })
+    expect(handler({ url: 'https://example.com/login' })).toEqual({ action: 'deny' })
 
     expect(shellOpenExternalMock).toHaveBeenCalledWith('https://example.com/login')
   })
@@ -759,6 +807,7 @@ describe('browserManager', () => {
     const guest = {
       id: 104,
       isDestroyed: vi.fn(() => false),
+      isCurrentlyAudible: vi.fn(() => false),
       getType: vi.fn(() => 'webview'),
       setBackgroundThrottling: guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: guestSetWindowOpenHandlerMock,

@@ -1,8 +1,7 @@
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
-import {
-  agentLaunchOverridesToSessionOptionValues,
-  type AgentLaunchOptionSelection
-} from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import type { AgentLaunchOptionSelection } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import { resolveSourceControlWorkspaceTerminalArgs } from '@/lib/source-control-terminal-launch'
+import { useAppStore } from '@/store'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
@@ -22,7 +21,7 @@ import { resolveSourceControlAgentSaveTarget } from './source-control-agent-acti
 type RunSourceControlAgentActionStartArgs = {
   selectedAgent: TuiAgent
   trimmedCommandInput: string
-  agentArgs: string
+  agentArgs?: string
   /** False when the launch would be structured native chat, which reads no CLI arguments. */
   agentArgsApply: boolean
   launchOptions?: AgentLaunchOptionSelection
@@ -86,7 +85,6 @@ export async function runSourceControlAgentActionStart({
   onLaunched,
   onClose
 }: RunSourceControlAgentActionStartArgs): Promise<boolean> {
-  const useLaunchOptions = Boolean(launchOptions.model)
   let launched = false
   let launchFailureNotified = false
   let launchAcceptedNotified = false
@@ -111,17 +109,20 @@ export async function runSourceControlAgentActionStart({
       notifyLaunchAccepted()
     }
   } else if (worktreeId) {
+    const terminalArgs = await resolveSourceControlWorkspaceTerminalArgs({
+      state: useAppStore.getState(),
+      worktreeId,
+      agent: selectedAgent,
+      agentArgs: launchAgentArgs,
+      launchOptions
+    })
     const result = launchAgentInNewTab({
       requestId: newAgentLaunchRequestId(),
       agent: selectedAgent,
       worktreeId,
       groupId: groupId ?? worktreeId,
       prompt: trimmedCommandInput,
-      agentArgs: launchAgentArgs,
-      ...(useLaunchOptions
-        ? { sessionOptions: agentLaunchOverridesToSessionOptionValues(launchOptions) }
-        : {}),
-      includeSessionOptionCatalogDefaults: useLaunchOptions ? false : undefined,
+      agentArgs: terminalArgs,
       promptDelivery,
       launchPlatform,
       launchSource
@@ -165,7 +166,7 @@ export async function runSourceControlAgentActionStart({
   const launchRecipe = {
     agentId: selectedAgent,
     commandInputTemplate: commandTemplate,
-    agentArgs,
+    ...(agentArgs !== undefined ? { agentArgs } : {}),
     ...(Object.keys(launchOptions).length > 0 ? { launchOptions } : {})
   }
   const launchRecipeAlreadySaved = Boolean(

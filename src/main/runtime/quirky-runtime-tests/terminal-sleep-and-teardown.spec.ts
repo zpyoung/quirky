@@ -19,6 +19,16 @@ import {
   syncSinglePty
 } from '../quirky-runtime-test-fixtures.spec'
 
+// A live PTY as a host lists it: the daemon reports its workspace, never just a cwd.
+function listedPty(
+  id: string,
+  title: string,
+  cwd = TEST_WORKTREE_PATH,
+  worktreeId = TEST_WORKTREE_ID
+) {
+  return { id, cwd, worktreeId, title }
+}
+
 describe('QuirkyRuntimeService', () => {
   it('durably closes every terminal in one workspace without touching a sibling', async () => {
     const otherWorktreeId = `${TEST_REPO_ID}::/tmp/worktree-b`
@@ -610,13 +620,7 @@ describe('QuirkyRuntimeService', () => {
   it('sleeps every freshly discovered worktree PTY without a hydrated renderer graph', async () => {
     const runtime = new QuirkyRuntimeService(store)
     const stopped: string[] = []
-    const processLists = [
-      [
-        { id: 'pty-1', cwd: TEST_WORKTREE_PATH, title: 'Claude' },
-        { id: 'pty-2', cwd: TEST_WORKTREE_PATH, title: 'Shell' }
-      ],
-      []
-    ]
+    const processLists = [[listedPty('pty-1', 'Claude'), listedPty('pty-2', 'Shell')], []]
     runtime.setPtyController({
       write: () => true,
       kill: () => false,
@@ -812,7 +816,7 @@ describe('QuirkyRuntimeService', () => {
       kill: () => false,
       stopAndWait: vi.fn(async () => false),
       getForegroundProcess: async () => null,
-      listProcesses: async () => [{ id: 'pty-1', cwd: TEST_WORKTREE_PATH, title: 'Claude' }]
+      listProcesses: async () => [listedPty('pty-1', 'Claude')]
     })
 
     await expect(runtime.sleepTerminalsForWorktree(`id:${TEST_WORKTREE_ID}`)).rejects.toThrow(
@@ -834,11 +838,9 @@ describe('QuirkyRuntimeService', () => {
     ])
     const runtime = new QuirkyRuntimeService(store)
     const stopped: string[] = []
-    const otherPty = { id: 'pty-other', cwd: otherWorktreePath, title: 'Other' }
-    const processLists = [
-      [{ id: 'pty-target', cwd: TEST_WORKTREE_PATH, title: 'Target' }, otherPty],
-      [otherPty]
-    ]
+    const otherId = `${TEST_REPO_ID}::${otherWorktreePath}`
+    const otherPty = listedPty('pty-other', 'Other', otherWorktreePath, otherId)
+    const processLists = [[listedPty('pty-target', 'Target'), otherPty], [otherPty]]
     runtime.setPtyController({
       write: () => true,
       kill: () => false,

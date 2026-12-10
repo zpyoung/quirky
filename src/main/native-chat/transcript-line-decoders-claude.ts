@@ -18,6 +18,9 @@ import { claudeContentBlocks } from './transcript-record-blocks'
 import { unwrapClaudePastedContentBlock } from '../../shared/claude-pasted-content'
 import { unwrapClaudeBashInputBlock } from '../../shared/claude-bash-input'
 import { claudeInterruptedMessageId } from './transcript-turn-markers'
+import { readClaudeCompactionTokens } from '../claude/claude-compaction-notices'
+import { agentSessionCompactionStatus } from '../../shared/agent-session-compaction'
+import { structuredAgentSessionStatusBlock } from '../../shared/structured-agent-session-status-block'
 
 const MAX_EDIT_PATCH_HUNKS = 40
 const MAX_EDIT_PATCH_HUNK_LINES = 400
@@ -82,6 +85,24 @@ export function decodeClaudeTranscriptLine(
   }
   const record = claudeQueuedPromptAsUserRecord(parsed) ?? parsed
   const role = record.type
+  if (
+    role === 'system' &&
+    record.subtype === 'compact_boundary' &&
+    asRecord(record.compactMetadata)?.trigger === 'auto' &&
+    record.isSidechain !== true
+  ) {
+    return {
+      id: extractString(record.uuid) ?? fallbackId,
+      role: 'system',
+      blocks: [
+        structuredAgentSessionStatusBlock(
+          agentSessionCompactionStatus(readClaudeCompactionTokens(record))
+        )
+      ],
+      timestamp: parseTimestamp(record.timestamp),
+      source: 'transcript'
+    }
+  }
   if (role !== 'user' && role !== 'assistant') {
     return null
   }

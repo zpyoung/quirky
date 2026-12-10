@@ -13,6 +13,12 @@ import { RightDrawer } from './RightDrawer'
 import { mobilePrSidebarStyles, PR_SIDEBAR_DOCK_WIDTH } from './pr-sidebar/mobile-pr-sidebar-styles'
 import { canDockPrSidebar, resolvePresentationMode } from './mobile-pr-sidebar-presentation'
 import { mobileDiffReviewStyles as styles } from './mobile-diff-review-screen-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { CommentGroupView } from './pr-sidebar/PRCommentsSection'
+import { getPRCommentGroupId } from '../../../src/shared/pr-comment-groups'
+import type { PRCommentCardActions } from './pr-sidebar/PRCommentCard'
+import { MobilePrPolling } from './pr-sidebar/MobilePrPolling'
+import { useNow } from '../hooks/use-now'
 
 type Props = {
   controller: ReturnType<typeof useMobileDiffReviewController>
@@ -20,6 +26,7 @@ type Props = {
 }
 
 export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
+  useMobileColorScheme()
   const { isWideLayout } = useResponsiveLayout()
   const insets = useSafeAreaInsets()
   const [contentRowWidth, setContentRowWidth] = useState(0)
@@ -33,6 +40,13 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
   // lives in the RightDrawer overlay toggled by showPRSidebar.
   const showInlineDock = presentationMode === 'inline' && controller.prSidebarIsGithubRepo
   const gitStatus = controller.screenState.kind === 'ready' ? controller.screenState.status : null
+  const github = controller.githubReview
+  const commentActions: PRCommentCardActions = {
+    ...github.comments,
+    prRepo: github.prRepo,
+    draftScope: github.draftScope
+  }
+  const now = useNow(60_000, github.threads.size > 0)
 
   // The docked sidebar has no trigger to tap, so load its PR data once it becomes
   // visible (the overlay loads on trigger press instead).
@@ -51,6 +65,14 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
+      {controller.prSidebarState.kind === 'ready' &&
+      controller.connState === 'connected' &&
+      (showInlineDock || controller.showPRSidebar || controller.currentItem?.scope === 'branch') ? (
+        <MobilePrPolling
+          pr={controller.prSidebarState.data.pr}
+          load={controller.refetchPRSidebar}
+        />
+      ) : null}
       <MobileDiffReviewHeader
         filter={controller.filter}
         isWideLayout={isWideLayout}
@@ -79,8 +101,15 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
               staleCommentIds={controller.staleCommentIds}
               onEditNote={controller.openEditComposer}
               onJumpHunk={controller.jumpHunk}
+              onJumpFile={() => controller.openSheet({ kind: 'files' })}
             />
           ) : null}
+          {github.outOfDate ? (
+            <Text style={styles.fileMeta}>
+              GitHub review comments will appear when the local diff matches the pull request.
+            </Text>
+          ) : null}
+          {github.error ? <Text style={styles.actionErrorText}>{github.error}</Text> : null}
           {controller.actionError ? (
             <View style={styles.actionError}>
               <Text style={styles.actionErrorText}>{controller.actionError}</Text>
@@ -94,6 +123,16 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
             filteredCount={controller.filteredQueue.length}
             listRef={controller.listRef}
             screenState={controller.screenState}
+            initialLine={controller.initialLine}
+            threads={github.threads}
+            renderThread={(group) => (
+              <CommentGroupView
+                key={getPRCommentGroupId(group)}
+                group={group}
+                actions={commentActions}
+                now={now}
+              />
+            )}
             staleCommentIds={controller.staleCommentIds}
             onAddNote={controller.openComposer}
             onEditNote={controller.openEditComposer}
@@ -106,7 +145,21 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
               onAddFileNote={() => controller.openComposer(0)}
               onDiscard={(target) => controller.openSheet({ kind: 'discard', target })}
               onGitMutation={(method, item) => void controller.runGitMutation(method, item)}
-              onMarkReviewed={() => void controller.markReviewed()}
+              onMarkReviewed={() => {
+                if (github.viewed === undefined) {
+                  void controller.markReviewed()
+                } else if (controller.connState === 'connected' && !github.busy) {
+                  void github.setViewed(true).then((ok) => {
+                    if (ok) {
+                      controller.moveFile('next')
+                    }
+                  })
+                }
+              }}
+              viewed={github.viewed}
+              onMarkUnviewed={github.viewed ? () => void github.setViewed(false) : undefined}
+              viewingBusy={github.busy || controller.connState !== 'connected'}
+              stageNext={controller.filter === 'unstaged'}
               onMoveFile={controller.moveFile}
             />
           ) : null}
@@ -120,6 +173,7 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
               client={controller.client}
               connState={controller.connState}
               worktreeId={controller.worktreeId}
+              hostId={controller.hostId}
               gitBranch={controller.prSidebarBranch}
               gitStatus={gitStatus}
               headSha={controller.prSidebarHeadSha}
@@ -142,6 +196,7 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
             client={controller.client}
             connState={controller.connState}
             worktreeId={controller.worktreeId}
+            hostId={controller.hostId}
             gitBranch={controller.prSidebarBranch}
             gitStatus={gitStatus}
             headSha={controller.prSidebarHeadSha}

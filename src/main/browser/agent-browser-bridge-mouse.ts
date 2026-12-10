@@ -1,14 +1,12 @@
 import type { WebContents } from 'electron'
 import type { BrowserMouseModifier } from './agent-browser-bridge-types'
+import { BROWSER_MOUSE_BUTTONS, type BrowserMouseButton } from '../../shared/browser-mouse-buttons'
 
 type CdpMouseButton = 'left' | 'middle' | 'right'
 
-// Why: bit positions and iteration order are CDP's `buttons` mask, not arbitrary.
-const CDP_POINTER_BUTTON_ORDER = ['left', 'right', 'middle', 'back', 'forward'] as const
-
 // Why: coordinate down/up carries X1/X2 through as real back/forward presses; the
 // element-click path below deliberately coerces them to left instead.
-export type CdpPointerButton = (typeof CDP_POINTER_BUTTON_ORDER)[number]
+export type CdpPointerButton = BrowserMouseButton
 
 const CDP_POINTER_BUTTON_MASKS = {
   left: 1,
@@ -38,7 +36,7 @@ export function cdpPointerButtonMask(button: CdpPointerButton): number {
 }
 
 export function cdpPointerButtonFromMask(buttons: number): CdpPointerButton | 'none' {
-  for (const button of CDP_POINTER_BUTTON_ORDER) {
+  for (const button of BROWSER_MOUSE_BUTTONS) {
     if ((buttons & CDP_POINTER_BUTTON_MASKS[button]) !== 0) {
       return button
     }
@@ -205,6 +203,7 @@ export async function resolveMobileTouchClickPoint(
   try {
     const result = await dbg.sendCommand('Runtime.evaluate', {
       expression: mobileTouchClickExpression(x, y, radius, allowDomActivation),
+      userGesture: true,
       returnByValue: true,
       silent: true
     })

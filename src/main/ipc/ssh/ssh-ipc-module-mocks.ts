@@ -12,6 +12,7 @@ export function createSshIpcMocks(): SshIpcMocks {
     powerMonitorOnMock: vi.fn(),
     mockSshStore: {
       listTargets: vi.fn().mockReturnValue([]),
+      getQuirkydRuntimeClaims: () => ({ listTargets: state.mockSshStore.listTargets }),
       listSuppressedSshConfigAliases: vi.fn().mockReturnValue([]),
       getTarget: vi.fn(),
       addTarget: vi.fn(),
@@ -118,6 +119,12 @@ export function createSshIpcMocks(): SshIpcMocks {
         reconnectAttempt: 0
       })),
       publishUnservedHostServer: vi.fn(() => new Error('This SSH host isn’t supported')),
+      restoreKeptHostServer: vi.fn((targetId: string) => ({
+        targetId,
+        status: 'connected',
+        error: null,
+        reconnectAttempt: 0
+      })),
       publishBridgedUnservedHostServer: vi.fn((target: { id: string }) => ({
         targetId: target.id,
         status: 'connected',

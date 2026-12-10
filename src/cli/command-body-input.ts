@@ -3,6 +3,7 @@ import { isAbsolute, join } from 'node:path'
 import { getRequiredStringFlag, getRequiredStringFlagAllowingEmpty } from './flags'
 import { RuntimeClientError } from './runtime-client'
 import { decodeTextWithByteOrderMark } from '../shared/byte-order-mark'
+import { readStdinBytes } from './flag-or-stdin-payload'
 
 type BodyOptions = {
   required: boolean
@@ -26,21 +27,8 @@ export async function readCommandBody(
   cwd: string,
   options: BodyOptions
 ): Promise<string | undefined> {
-  const hasBody = flags.has('body')
-  const hasBodyFile = flags.has('body-file')
-  if (hasBody && hasBodyFile) {
-    throw new RuntimeClientError('invalid_argument', 'Use either --body or --body-file, not both')
-  }
-  if (!hasBody && !hasBodyFile) {
-    if (options.required) {
-      throw new RuntimeClientError('invalid_argument', 'Missing --body or --body-file')
-    }
-    return undefined
-  }
-  const body = hasBody
-    ? getRequiredStringFlagAllowingEmpty(flags, 'body')
-    : await readBodyFile(getRequiredStringFlag(flags, 'body-file'), cwd)
-  if (body.length > options.maximumCharacters) {
+  const body = await readTextOrFileFlag(flags, cwd, 'body', options.required)
+  if (body !== undefined && body.length > options.maximumCharacters) {
     throw new RuntimeClientError(
       options.tooLargeCode,
       `${options.label} must be at most ${options.maximumCharacters} characters`
@@ -49,19 +37,50 @@ export async function readCommandBody(
   return body
 }
 
+export function readTextOrFileFlag(
+  flags: Map<string, string | boolean>,
+  cwd: string,
+  flag: string,
+  required: true
+): Promise<string>
+export function readTextOrFileFlag(
+  flags: Map<string, string | boolean>,
+  cwd: string,
+  flag: string,
+  required: boolean
+): Promise<string | undefined>
+export async function readTextOrFileFlag(
+  flags: Map<string, string | boolean>,
+  cwd: string,
+  flag: string,
+  required: boolean
+): Promise<string | undefined> {
+  const fileFlag = `${flag}-file`
+  const hasText = flags.has(flag)
+  const hasFile = flags.has(fileFlag)
+  if (hasText && hasFile) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Use either --${flag} or --${fileFlag}, not both`
+    )
+  }
+  if (!hasText && !hasFile) {
+    if (required) {
+      throw new RuntimeClientError('invalid_argument', `Missing --${flag} or --${fileFlag}`)
+    }
+    return undefined
+  }
+  return hasText
+    ? getRequiredStringFlagAllowingEmpty(flags, flag)
+    : await readBodyFile(getRequiredStringFlag(flags, fileFlag), cwd)
+}
+
 async function readBodyFile(path: string, cwd: string): Promise<string> {
   if (path !== '-') {
     const resolved = isAbsolute(path) ? path : join(cwd, path)
     return decodeInputText(await readFile(resolved), resolved)
   }
-  if (process.stdin.isTTY) {
-    throw new RuntimeClientError('invalid_argument', 'stdin body requested but stdin is a TTY')
-  }
-  const chunks: Buffer[] = []
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
-  }
-  return decodeInputText(Buffer.concat(chunks), 'stdin')
+  return decodeInputText(await readStdinBytes('body'), 'stdin')
 }
 
 function decodeInputText(bytes: Uint8Array, source: string): string {

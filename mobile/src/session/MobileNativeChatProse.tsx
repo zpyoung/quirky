@@ -17,6 +17,10 @@ import {
 } from '../../../src/shared/agent-session-host-status-rows'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../src/shared/native-chat-visual-directive'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
+import {
+  chatFileReferences,
+  chatStoredFileName
+} from '../../../src/shared/native-chat-file-attachments'
 import { isRenderableImageUri } from './mobile-native-chat-image-preview'
 import {
   CHAT_PROSE_SCALE,
@@ -24,12 +28,13 @@ import {
   styles,
   TEXT_SIZE
 } from './mobile-native-chat-message-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
 
 export function Prose({
   block,
   text,
-  invert,
+  userMessage,
   tone,
   fontScale,
   onOpenFile,
@@ -41,7 +46,7 @@ export function Prose({
 }: {
   block: NativeChatBlock
   text: string
-  invert?: boolean
+  userMessage?: boolean
   /** Interim prose on a turn's rail reads quieter than the answer. */
   tone?: 'rail'
   fontScale: number
@@ -56,6 +61,8 @@ export function Prose({
   /** Android only: routes a long press on a link span to the row's actions sheet. */
   onLongPress?: () => void
 }): React.JSX.Element | null {
+  useMobileColorScheme()
+  const { openAttachment } = useContext(MobileNativeChatRowOverlaysContext)
   if (isTextBlock(block)) {
     // A host line standing in for a message too large to send, on the person's own row.
     if (isAgentSessionHostStatusPresentation(block.presentation)) {
@@ -68,16 +75,42 @@ export function Prose({
         </Text>
       )
     }
-    if (invert) {
+    if (userMessage) {
+      const files = openAttachment ? chatFileReferences(text) : []
+      let offset = 0
+      let words = ''
+      for (const file of files) {
+        words += text.slice(offset, file.from)
+        offset = file.to
+      }
+      words += text.slice(offset)
       return (
-        <MobileMarkdown
-          content={text}
-          tone="onBright"
-          rangeSelectable
-          textScale={CHAT_PROSE_SCALE * fontScale}
-          onOpenFile={onOpenFile}
-          onLongPress={onLongPress}
-        />
+        <>
+          {words.trim() ? (
+            <MobileMarkdown
+              content={words}
+              tone="userMessage"
+              rangeSelectable
+              textScale={CHAT_PROSE_SCALE * fontScale}
+              onOpenFile={onOpenFile}
+              onLongPress={onLongPress}
+            />
+          ) : null}
+          {files.map((file) => (
+            <Pressable
+              key={file.from}
+              onPress={() => openAttachment?.(file)}
+              onLongPress={onLongPress}
+              accessibilityRole="button"
+              accessibilityLabel={`Preview ${file.name}`}
+              hitSlop={6}
+            >
+              <Text style={[styles.userScreenContext, scaledType(TEXT_SIZE, fontScale)]}>
+                ↗ {file.name}
+              </Text>
+            </Pressable>
+          ))}
+        </>
       )
     }
     const pending = growing || revealing
@@ -114,10 +147,25 @@ function ImageAttachment({
   fontScale: number
   onLongPress?: () => void
 }): React.JSX.Element {
-  const { openImage } = useContext(MobileNativeChatRowOverlaysContext)
+  useMobileColorScheme()
+  const { openImage, openAttachment } = useContext(MobileNativeChatRowOverlaysContext)
   const uri = block.url ?? block.path
   const label = block.alt ?? 'Attached image'
   if (!isRenderableImageUri(uri)) {
+    const name = block.path ? chatStoredFileName(block.path) : undefined
+    if (name && openAttachment && block.path) {
+      const file = { path: block.path, name }
+      return (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Preview ${name}`}
+          onPress={() => openAttachment(file)}
+          onLongPress={onLongPress}
+        >
+          <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>🖼 {name}</Text>
+        </Pressable>
+      )
+    }
     return (
       <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
         🖼 {block.alt ?? block.path ?? block.url ?? 'image'}

@@ -170,16 +170,25 @@ export abstract class QuirkyRuntimeWithRefreshPtyWorktreeRecordsWithControllerIn
         inferredWorktreeId &&
         worktreeIdsEqual(session.worktreeId, inferredWorktreeId)
       )
+      const recordedPty = this.ptysById.get(session.id)
       // Why: an unresolved explicit provider owner remains authoritative unless the session id proves it was frozen before a persisted rename migration.
-      const worktreeId = providerWorktree
+      const boundWorktreeId = providerWorktree
         ? providerWorktree.id
         : hasMigrationEvidence
           ? (persistedWorktree?.id ?? null)
           : (session.worktreeId ??
             persistedWorktree?.id ??
+            // Why: a binding outside a targeted list belongs to that sibling; cwd must not re-file it.
+            persistedWorktreeId ??
             (recordedFloating ? FLOATING_TERMINAL_WORKTREE_ID : undefined) ??
             inferredWorktreeId ??
-            findResolvedWorktreeIdForPath(resolvedWorktrees, session.cwd, targetWorktreeId))
+            (recordedPty && !recordedPty.worktreeInferredFromCwd
+              ? recordedPty.worktreeId
+              : undefined))
+      const worktreeInferredFromCwd = boundWorktreeId === undefined
+      const worktreeId = worktreeInferredFromCwd
+        ? findResolvedWorktreeIdForPath(resolvedWorktrees, session.cwd, targetWorktreeId)
+        : boundWorktreeId
       const persistedSurface = persistedIndexes.surfaceByPtyId.get(session.id)
       const restoresExactSurface =
         persistedSurface &&
@@ -209,6 +218,7 @@ export abstract class QuirkyRuntimeWithRefreshPtyWorktreeRecordsWithControllerIn
           connected: true,
           ...(session.incarnationId ? { incarnationId: session.incarnationId } : {}),
           agentSessionOwners: session.incarnationId ? (session.agentSessionOwners ?? []) : [],
+          ...(worktreeInferredFromCwd ? { worktreeInferredFromCwd: true as const } : {}),
           spawnPaneKey: session.paneKey ?? null,
           ...(session.wslDistro !== undefined
             ? { isWsl: Boolean(session.wslDistro), wslDistro: session.wslDistro }
@@ -227,7 +237,7 @@ export abstract class QuirkyRuntimeWithRefreshPtyWorktreeRecordsWithControllerIn
           this.restoredOrchestrationAuthorityByPtyId.delete(session.id)
         }
         pty.controllerTitle = session.title?.trim() || null
-        this.reconcileSubscriberDrivenProviderAttach(session.id)
+        this.mainDaemonAttachments.reconcile(session.id)
       }
       // Why: fire-and-forget so this listing hot path doesn't serialize a relay round-trip per session and a throw can't abort the sweep below.
       if (inventoryOptions?.refreshForegroundAgents !== false) {

@@ -24,6 +24,7 @@ vi.mock('./MobileSourceControlModals', () => ({ MobileSourceControlModals: () =>
 vi.mock('./MobileSourceControlSegments', () => ({ MobileSourceControlSegments: () => null }))
 vi.mock('./MobileSourceControlBranchCard', () => ({ MobileSourceControlBranchCard: () => null }))
 vi.mock('./MobileGitHistoryList', () => ({ MobileGitHistoryList: () => null }))
+vi.mock('./MobileFolderSourceControl', () => ({ MobileFolderSourceControl: () => null }))
 vi.mock('../components/pr-sidebar/MobilePrViewPanel', () => ({ MobilePrViewPanelBody: () => null }))
 vi.mock('../components/mobile-pr-url', () => ({ openMobilePrUrl: () => {} }))
 vi.mock('./use-mobile-source-control-action-sheet', () => ({

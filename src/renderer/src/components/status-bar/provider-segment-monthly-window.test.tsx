@@ -51,7 +51,8 @@ describe('ProviderSegment monthly window', () => {
       <ProviderSegment p={grokMonthlyLimits('ok')} compact={false} display="used" mode="compact" />
     )
 
-    expect(markup).toContain('>25% 30d<')
+    expect(markup).toContain('>25<span')
+    expect(markup).not.toContain('30d')
   })
 
   it('shows monthly data while fetching instead of the loading placeholder', async () => {
@@ -66,7 +67,7 @@ describe('ProviderSegment monthly window', () => {
       />
     )
 
-    expect(markup).toContain('>25% 30d<')
+    expect(markup).toContain('>25<span')
     expect(markup).not.toContain('···')
   })
 
@@ -86,9 +87,9 @@ describe('ProviderSegment monthly window', () => {
       <ProviderSegment p={limits} compact={false} display="used" mode="compact" />
     )
 
-    expect(markup).toContain('>30% 30d<')
-    expect(markup).not.toContain('>10%')
-    expect(markup).not.toContain('>20%')
+    expect(markup).toContain('>30<span')
+    expect(markup).not.toContain('>10<span')
+    expect(markup).not.toContain('>20<span')
   })
 
   it('selects a named bucket as the tightest provider window', async () => {
@@ -110,13 +111,11 @@ describe('ProviderSegment monthly window', () => {
       <ProviderSegment p={limits} compact={false} display="used" mode="compact" />
     )
 
-    expect(markup).toContain('>80% Pro<')
-    expect(markup).not.toContain('>25%')
+    expect(markup).toContain('>80<span')
+    expect(markup).not.toContain('>25<span')
   })
 
-  // Why: #8378 — status-bar chip showed fixed window size ("5h") while the
-  // usage popup showed remaining time for the same resetsAt.
-  it('shows remaining session time on the chip when resetsAt is known (repro-8378)', async () => {
+  it('leaves the remaining session time out of the compact chip', async () => {
     const { ProviderSegment } = await import('./StatusBar')
     const now = 1_700_000_000_000
     const dateNow = vi.spyOn(Date, 'now').mockReturnValue(now)
@@ -135,10 +134,11 @@ describe('ProviderSegment monthly window', () => {
         <ProviderSegment p={limits} compact={false} display="used" mode="compact" />
       )
 
-      expect(markup).toContain('>42% 2h 33m<')
+      expect(markup).toContain('>42<span')
+      expect(markup).not.toContain('2h 33m')
       expect(markup).not.toContain('5h')
       // The consolidated footer intentionally renders only the tightest window.
-      expect(markup).not.toContain('>10%')
+      expect(markup).not.toContain('>10<span')
       expect(markup).not.toContain('wk')
     } finally {
       dateNow.mockRestore()

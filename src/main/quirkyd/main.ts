@@ -3,12 +3,16 @@ import process from 'node:process'
 import { main } from './quirkyd-entry'
 import { resolveQuirkydExitCode } from './quirkyd-exit-code'
 import { reserveServeStdoutForReadiness } from '../server/serve-stdout-boundary'
-import { runQuirkydNativePreflight } from './quirkyd-native-preflight'
+import { runQuirkydNativePreflightVerdict } from './quirkyd-native-preflight'
 import {
   QUIRKYD_PROFILE_PREFLIGHT_FLAG,
   QUIRKYD_STARTUP_PREFLIGHT_FLAG
 } from '../../shared/quirkyd-profile-preflight'
+import { onNodePtyLoadFailure } from '../providers/node-pty-load-failure'
 import {
+  confirmBundledQuirkydStartupQualified,
+  discardBundledQuirkydStartupQualification,
+  forgetBundledQuirkydStartupQualification,
   preflightBundledQuirkydStartup,
   runQuirkydProfilePreflight
 } from './quirkyd-profile-preflight'
@@ -27,9 +31,13 @@ import {
 } from '../../shared/windows-breakaway-launch'
 import { runWindowsBreakawayLaunchIfRequested } from '../../shared/windows-breakaway-launcher'
 import { parseArgs } from './quirkyd-command-arguments'
+import { QUIRKYD_RECLAIM_STALE_LOCK_FLAG } from '../../shared/quirkyd-stale-lock-reclaim'
 import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import { preflightQuirkydPtyRuntime } from './quirkyd-runtime-native-preflight'
 import { checkNodePtyPrecondition } from './node-pty-precondition'
+import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
+
+installFatalSignalListenerGuard()
 
 // Why exit before the preflight: reaching this line means the whole module graph resolved
 // under plain Node, which is all the build guard needs to prove. Probing natives or
@@ -61,6 +69,10 @@ if (process.argv[2] === '--quirkyd-structured-provider-load-check') {
 ) {
   void import('./quirkyd-managed-stop-command').then(({ runQuirkydManagedStopCommandAndExit }) =>
     runQuirkydManagedStopCommandAndExit(process.argv.slice(2))
+  )
+} else if (process.argv[2] === QUIRKYD_RECLAIM_STALE_LOCK_FLAG) {
+  void import('./quirkyd-stale-lock-reclaim').then(({ runQuirkydStaleLockReclaimCommandAndExit }) =>
+    runQuirkydStaleLockReclaimCommandAndExit(process.argv.slice(2))
   )
 } else {
   startQuirkydProcess()
@@ -108,15 +120,21 @@ function startQuirkydProcess(): void {
       // Why: stdout is the serve readiness API; incidental diagnostics go to stderr.
       reserveServeStdoutForReadiness()
       void preflightBundledQuirkydStartup()
-        .then(async () => {
+        .then(async (qualified) => {
           if (isBunCompiledExecutable()) {
             await preflightQuirkydPtyRuntime()
-          } else {
-            // The Node addon must be checked before the serving runtime loads it.
-            runQuirkydNativePreflight()
+            return main()
+          }
+          onNodePtyLoadFailure(() => void discardBundledQuirkydStartupQualification())
+          // Why: must run before anything requires node-pty; the bundle defers require("node-pty")
+          // so no import does. See ./node-pty-precondition.ts. A slot qualified on this unchanged
+          // host passed the probe on its last launch.
+          if (runQuirkydNativePreflightVerdict({ qualified }) !== 'ok') {
+            forgetBundledQuirkydStartupQualification()
           }
           return main()
         })
+        .then(confirmBundledQuirkydStartupQualified)
         .catch(failStartup)
     }
   } catch (error) {

@@ -21,11 +21,16 @@ export type RuntimeDesktopSurface = {
   /** Show a native notification. Returns false when the host cannot, so callers can say so. */
   isAwayForMobileNotifications?(): boolean | undefined
   showNotification(input: { title: string; body: string }): boolean
+  /** Sends to every open renderer window. Absent where there is no desktop. */
+  sendToRenderers?(channel: string, payload: unknown): void
   /** The renderer window with this id, or null when there is no desktop. */
   findWindowById(id: number): BrowserWindow | null
   isResourceViewVisible?(sender: WebContents): boolean
   onIpc(channel: string, listener: (event: IpcMainEvent, ...args: never[]) => void): void
   removeIpcListener(channel: string, listener: (...args: never[]) => void): void
+  holdBrowserStreamDisplayAwake?(): () => void
+  readBrowserStreamScreenState?(): 'active' | 'idle' | 'locked'
+  onBrowserStreamScreenLocked?(listener: () => void): () => void
   /** Re-encodes as a PNG fitting `maxEdge`; null if undecodable. Absent on Node hosts. */
   encodeRepoIconPng?(bytes: Uint8Array, maxEdge: number): Uint8Array | null
   /** A GET answering redirects with the 3xx, without proxy login; absent where fetch already does. */

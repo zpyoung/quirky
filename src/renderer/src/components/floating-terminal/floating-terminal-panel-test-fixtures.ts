@@ -4,6 +4,7 @@ import type { BrowserTab } from '../../../../shared/browser-workspace-types'
 import type { Tab, TabGroup, TabGroupLayoutNode } from '../../../../shared/tab-types'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import type { OpenFile } from '@/store/slices/editor'
+import type { AppState } from '@/store/types'
 
 export type FloatingPanelStoreState = {
   tabsByWorktree: Record<string, TerminalTab[]>
@@ -24,9 +25,11 @@ export type FloatingPanelStoreState = {
   setActiveBrowserTab: (tabId: string, worktreeId?: string) => void
   setActiveWorktree: (worktreeId: string | null) => void
   createEmptySplitGroup: (worktreeId: string, groupId: string, direction: string) => string | null
-  openNewBrowserTabInActiveWorkspace: (groupId?: string) => Promise<void>
-  openNewMarkdownInActiveWorkspace: (groupId?: string) => Promise<void>
-  openNewTerminalTabInActiveWorkspace: (groupId?: string) => Promise<void>
+  openNewBrowserTabInActiveWorkspace: AppState['openNewBrowserTabInActiveWorkspace']
+  openNewMarkdownInActiveWorkspace: AppState['openNewMarkdownInActiveWorkspace']
+  openNewTerminalTabInActiveWorkspace: AppState['openNewTerminalTabInActiveWorkspace']
+  terminalLayoutsByTabId: AppState['terminalLayoutsByTabId']
+  recordFeatureInteraction: AppState['recordFeatureInteraction']
   createTab: (
     worktreeId: string,
     groupId?: string,

@@ -1,3 +1,6 @@
+import { statSync } from 'node:fs'
+import { isENOENT } from '../ipc/filesystem-path-containment'
+import { SessionSearchStore } from './session-search-store'
 import type SyncDatabase from '../sqlite/sync-database'
 import type {
   AiVaultSearchRequest,
@@ -35,6 +38,8 @@ type LiveIndex = {
   service: SessionSearchService
 }
 
+const READER_IDLE_MS = 30_000
+
 /**
  * The one object that holds a host's live indexer and engine, and the three
  * recipes that change them.
@@ -53,6 +58,7 @@ export class SessionSearchInstance {
   private live: LiveIndex | null = null
   private settings: AiVaultSearchSettings = { enabled: false, historyDays: null }
   private readonly onError: (error: unknown) => void
+  private releaseReaderMemory: NodeJS.Timeout | undefined
 
   constructor(private readonly options: SessionSearchInstanceOptions) {
     this.onError = options.onError ?? ((error) => console.warn('[ai-vault-search]', error))
@@ -91,6 +97,7 @@ export class SessionSearchInstance {
     if (!live) {
       return { kind: 'unavailable', reason: this.settings.enabled ? 'not-ready' : 'disabled' }
     }
+    this.scheduleReaderMemoryRelease(live.db)
     return live.service.search(request, hostScope)
   }
 
@@ -108,6 +115,28 @@ export class SessionSearchInstance {
 
   async reconcile(): Promise<void> {
     await this.live?.service.reconcile()
+  }
+
+  purgeClaudeTranscripts(sessionIds: string[], paths: string[]): void {
+    if (this.live) {
+      this.live.indexer.purgeClaudeTranscripts(sessionIds, paths)
+      return
+    }
+    try {
+      statSync(this.options.databasePath)
+    } catch (error) {
+      if (isENOENT(error)) {
+        return
+      }
+      throw error
+    }
+    // Disabling search closes the indexer but leaves its database on disk.
+    const store = new SessionSearchStore(this.options.databasePath, this.onError)
+    try {
+      store.purgeClaudeTranscripts(sessionIds, paths)
+    } finally {
+      store.close()
+    }
   }
 
   /** Tests only: resolves once the work loop has no pass in flight. */
@@ -145,6 +174,7 @@ export class SessionSearchInstance {
         db,
         service: createSessionSearchService({ engine, indexer })
       }
+      this.scheduleReaderMemoryRelease(db)
       void indexer.start().catch(this.onError)
     } catch (error) {
       // A failed open must leave nothing half-built: the indexer stakes the
@@ -156,7 +186,21 @@ export class SessionSearchInstance {
     }
   }
 
+  private scheduleReaderMemoryRelease(db: SyncDatabase): void {
+    clearTimeout(this.releaseReaderMemory)
+    this.releaseReaderMemory = setTimeout(() => {
+      this.releaseReaderMemory = undefined
+      try {
+        db.pragma('shrink_memory')
+      } catch (error) {
+        this.onError(error)
+      }
+    }, READER_IDLE_MS).unref()
+  }
+
   private closeLive(): void {
+    clearTimeout(this.releaseReaderMemory)
+    this.releaseReaderMemory = undefined
     const live = this.live
     this.live = null
     if (!live) {

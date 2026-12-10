@@ -1,18 +1,19 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import type { NewerDaemonHeldScreen, NewerDaemonReopenResult } from '../../shared/newer-daemon-hold'
 import { coldRestorePayloadFromInfo } from './cold-restore-payload-cache'
 import { endpointIsProvenDead, probeSocketConnect } from './daemon-endpoint-probe'
+import { daemonEndpointProtocol, listDaemonEndpoints } from './daemon-endpoint-generation'
 import type { ProcessLivenessVerdict } from './daemon-incarnation-evidence-types'
 import { getDaemonHistoryDir, getDaemonRuntimeDir } from './daemon-launch-paths'
+import { stopNewerDaemonWithoutRelayReaders } from './daemon-newer-relay-custody'
 import { parseDaemonPidFile } from './daemon-pid-file-parse'
 import { inspectDaemonProcessIdentity } from './daemon-pid-identity'
+import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { hasErrorCode } from './daemon-process-inspection'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { killStaleDaemon } from './daemon-stale-kill'
 import { HistoryReader } from './history-reader'
 import { PROTOCOL_VERSION } from './types'
-
-const PID_FILE_PATTERN = /^daemon-v(\d+)\.pid$/
 
 let heldProtocols: readonly number[] = []
 let reopenInFlight: Promise<NewerDaemonReopenResult> | null = null
@@ -63,15 +64,9 @@ async function classifyNewerProtocolDaemon(
 
 /** Holds restores for every live or unverifiable newer daemon in this profile's runtime dir. */
 export async function discoverNewerProtocolHolds(runtimeDir: string): Promise<void> {
-  let names: string[] = []
-  try {
-    names = readdirSync(runtimeDir)
-  } catch {
-    // No runtime dir means no newer daemon.
-  }
-  const versions = names
-    .map((name) => Number(PID_FILE_PATTERN.exec(name)?.[1]))
-    .filter((version) => Number.isSafeInteger(version) && version > PROTOCOL_VERSION)
+  const versions = (await listDaemonEndpoints(runtimeDir)).filter(
+    (generation) => daemonEndpointProtocol(generation) > PROTOCOL_VERSION
+  )
   const verdicts = await Promise.all(
     versions.map((version) => classifyNewerProtocolDaemon(runtimeDir, version))
   )
@@ -103,6 +98,20 @@ async function stopNewerProtocolDaemon(
   if (verdict !== 'live') {
     return verdict === 'exited'
   }
+  const wireVersion = daemonEndpointProtocol(protocolVersion)
+  if (wireVersion !== protocolVersion) {
+    // Newer release-scoped owners must acknowledge relay-safe shutdown. Never signal them.
+    try {
+      return (
+        await cleanupDaemonForProtocol(runtimeDir, wireVersion, undefined, {
+          endpointGeneration: protocolVersion,
+          relayPolicy: 'keep-known'
+        })
+      ).cleaned
+    } catch {
+      return false
+    }
+  }
   const outcome = await killStaleDaemon(
     runtimeDir,
     getDaemonSocketPath(runtimeDir, protocolVersion),
@@ -115,26 +124,25 @@ async function stopNewerProtocolDaemon(
   )
 }
 
-/**
- * Stops every held newer daemon by signal only: this build cannot speak its protocol. Held
- * terminals are released only when every one is confirmed exited.
- */
+/** Held terminals are released only after their daemon exits; one carrying chats is left alone. */
 export function reopenNewerDaemonTerminals(
   runtimeDir = getDaemonRuntimeDir()
 ): Promise<NewerDaemonReopenResult> {
   reopenInFlight ??= (async () => {
-    try {
-      const remaining: number[] = []
-      for (const protocolVersion of heldProtocols) {
-        if (!(await stopNewerProtocolDaemon(runtimeDir, protocolVersion))) {
-          remaining.push(protocolVersion)
-        }
+    const remaining: number[] = []
+    for (const protocolVersion of heldProtocols) {
+      if (
+        !(await stopNewerDaemonWithoutRelayReaders(runtimeDir, protocolVersion, () =>
+          stopNewerProtocolDaemon(runtimeDir, protocolVersion)
+        ))
+      ) {
+        remaining.push(protocolVersion)
       }
-      heldProtocols = remaining
-      return { reopened: remaining.length === 0 }
-    } finally {
-      reopenInFlight = null
     }
-  })()
+    heldProtocols = remaining
+    return { reopened: remaining.length === 0 }
+  })().finally(() => {
+    reopenInFlight = null
+  })
   return reopenInFlight
 }

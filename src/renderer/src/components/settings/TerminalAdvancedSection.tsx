@@ -13,6 +13,7 @@ import { SettingsRow, SettingsSubsectionHeader } from './SettingsFormControls'
 import { SCROLLBACK_PRESETS_ROWS } from './SettingsConstants'
 import { SearchableSetting } from './SearchableSetting'
 import { TerminalMacKeyboardSection } from './TerminalMacKeyboardSection'
+import { TerminalLimitSetting } from './TerminalLimitSetting'
 import { translate } from '@/i18n/i18n'
 
 type TerminalAdvancedSectionProps = {
@@ -92,6 +93,7 @@ export function TerminalAdvancedSection({
       />
 
       <div className="divide-y divide-border/40">
+        <TerminalLimitSetting />
         <SearchableSetting
           title={translate('auto.components.settings.TerminalPane.9df53f7c14', 'Scrollback Rows')}
           description={translate(
@@ -158,6 +160,10 @@ export function TerminalAdvancedSection({
                 {scrollbackMode === 'custom' ? (
                   <div className="flex items-center gap-2">
                     <Input
+                      aria-label={translate(
+                        'auto.components.settings.TerminalPane.9df53f7c14',
+                        'Scrollback Rows'
+                      )}
                       type="number"
                       min={DESKTOP_TERMINAL_SCROLLBACK_ROWS_MIN}
                       max={DESKTOP_TERMINAL_SCROLLBACK_ROWS_MAX}
@@ -200,6 +206,10 @@ export function TerminalAdvancedSection({
               <div className="flex w-56 flex-col items-end gap-1">
                 <div className="flex w-full items-center gap-1">
                   <Input
+                    aria-label={translate(
+                      'auto.components.settings.TerminalPane.4bebcc2b2c',
+                      'Word Separators'
+                    )}
                     value={wordSeparatorDraft}
                     onChange={(e) => commitWordSeparatorDraft(e.target.value)}
                     spellCheck={false}

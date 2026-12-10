@@ -14,7 +14,7 @@ import {
   unavailableAgentErrorMessage,
   workspaceActivationErrorMessage
 } from '@/lib/launch-work-item-direct-messages'
-import { ensureHooksConfirmed } from '@/lib/ensure-hooks-confirmed'
+import { ensureHooksApproved } from '@/lib/ensure-hooks-confirmed'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import type { SetupDecision } from '../../../shared/worktree/create-types'
 import type { GitPushTarget } from '../../../shared/worktree/types'
@@ -119,7 +119,7 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
     return false
   }
 
-  const trustDecision = await ensureHooksConfirmed(
+  const { decision: trustDecision, approvedContentHash } = await ensureHooksApproved(
     useAppStore.getState(),
     repoId,
     'setup',
@@ -196,7 +196,12 @@ export async function launchWorkItemDirect(args: LaunchWorkItemDirectArgs): Prom
       item.linearWorkspaceId,
       item.linearOrganizationUrlKey,
       resolvedCompareBaseRef,
-      { executionHostId: repoOwnerHostId }
+      {
+        executionHostId: repoOwnerHostId,
+        ...(trustDecision === 'run' && approvedContentHash !== undefined
+          ? { approvedSetupHash: approvedContentHash }
+          : {})
+      }
     )
     worktreeId = result.worktree.id
     worktreePath = result.worktree.path

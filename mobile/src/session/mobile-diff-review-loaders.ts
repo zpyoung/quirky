@@ -1,4 +1,6 @@
 import { buildMobileDiffLines } from './mobile-diff-lines'
+import { mobileDiffImageDataUri } from '../files/mobile-diff-image-preview'
+import { isSyntheticWorkspaceRoute } from './synthetic-workspace-route'
 import { buildMobileDiffReviewQueue } from './mobile-diff-review-queue'
 import {
   mergeMobileDiffReviewState,
@@ -10,6 +12,7 @@ import { highlightMobileDiffLines, resolveMobileSyntaxLanguage } from './mobile-
 import {
   reviewBranchCompareRead,
   reviewBranchFileDiffRead,
+  reviewCommitFileDiffRead,
   reviewFileDiffRead,
   reviewWorktreeMetadataRead
 } from './mobile-diff-review-operations'
@@ -19,7 +22,10 @@ import {
   type MobileGitBranchCompareResult
 } from '../source-control/mobile-branch-compare'
 import { resolveMobileBranchCompareBaseRef } from '../source-control/mobile-branch-base-ref'
-import { gitStatusProjectionRead } from '../source-control/mobile-git-read-operations'
+import {
+  gitCommitCompareRead,
+  gitStatusProjectionRead
+} from '../source-control/mobile-git-read-operations'
 import { isMobileGitUnavailable } from '../source-control/mobile-git-status'
 import { refusedRpcMessageOrFallback } from '../transport/rpc-refusal-message'
 import type { RpcClient } from '../transport/rpc-client'
@@ -38,6 +44,7 @@ type DiffLoadInput = {
   worktreeId: string
   item: MobileDiffReviewQueueItem
   branchCompare: MobileGitBranchCompareResult | null
+  signal?: AbortSignal
 }
 
 /** One settled file diff and the operation that reads it; the two methods share a reader. */
@@ -82,8 +89,42 @@ export async function loadMobileDiffReviewBranchCompare(
 
 export async function loadMobileDiffReviewSnapshot(
   client: RpcClient,
-  worktreeId: string
+  worktreeId: string,
+  commitOid?: string
 ): Promise<ReviewScreenState> {
+  if (isSyntheticWorkspaceRoute(worktreeId)) {
+    return { kind: 'unavailable', message: 'Open review from a Git worktree.' }
+  }
+  if (commitOid) {
+    const selector = { worktree: `id:${worktreeId}` }
+    const [compareReply, metaReply] = await Promise.all([
+      gitCommitCompareRead.request(client, { ...selector, commitId: commitOid }),
+      reviewWorktreeMetadataRead.request(client, selector)
+    ])
+    const compare = gitCommitCompareRead.interpret(compareReply)
+    if (compare.summary && compare.summary.status !== 'ready') {
+      throw new Error(compare.summary.errorMessage ?? 'This commit is unavailable.')
+    }
+    const meta = reviewWorktreeMetadataRead.interpret(metaReply)
+    return {
+      kind: 'ready',
+      status: {
+        entries: [],
+        conflictOperation: undefined,
+        branch: undefined,
+        head: undefined,
+        upstreamStatus: undefined
+      },
+      branchCompare: null,
+      commit: {
+        oid: commitOid,
+        parentOid: compare.summary?.parentOid,
+        entries: compare.entries.map((entry) => ({ ...entry, status: entry.status ?? 'modified' }))
+      },
+      comments: normalizeMobileDiffComments(meta.diffComments, worktreeId),
+      reviewState: normalizeMobileDiffReviewState(meta.mobileDiffReview)
+    }
+  }
   const statusReply = await gitStatusProjectionRead.request(client, {
     worktree: `id:${worktreeId}`
   })
@@ -148,10 +189,14 @@ export async function loadMobileDiffReviewSnapshot(
 
 export async function loadMobileDiffReviewDiff(input: DiffLoadInput): Promise<ReviewDiffState> {
   const { client, worktreeId, item, branchCompare } = input
-  const pending =
-    item.scope === 'branch'
+  const pending = item.commit
+    ? await requestCommitFileDiff(client, worktreeId, item, item.commit)
+    : item.scope === 'branch'
       ? await requestBranchFileDiff(client, worktreeId, item, branchCompare)
       : await requestWorktreeFileDiff(client, worktreeId, item)
+  if (input.signal?.aborted) {
+    return { kind: 'idle' }
+  }
   if (!pending.reply.ok) {
     // Why the raw refusal: `diff_too_large` is a render mode rather than a failure, and no
     // acceptance policy carries the code through.
@@ -169,6 +214,14 @@ export async function loadMobileDiffReviewDiff(input: DiffLoadInput): Promise<Re
     throw new Error(refusedRpcMessageOrFallback(error, 'Unable to load diff'))
   }
   if (result.kind === 'binary') {
+    const dataUri = mobileDiffImageDataUri({
+      ...result,
+      modifiedDeleted:
+        result.modifiedDeleted === true || (item.scope === 'branch' && item.status === 'deleted')
+    })
+    if (dataUri) {
+      return { kind: 'image', itemKey: item.key, dataUri }
+    }
     return { kind: 'binary', itemKey: item.key }
   }
   if (result.kind === 'too-large') {
@@ -193,6 +246,7 @@ async function requestWorktreeFileDiff(
   const reply = await reviewFileDiffRead.request(client, {
     worktree: `id:${worktreeId}`,
     filePath: item.filePath,
+    ...(item.oldPath ? { oldPath: item.oldPath } : {}),
     staged: item.scope === 'staged'
   })
   return { reply, interpret: (settled) => reviewFileDiffRead.interpret(settled) }
@@ -220,4 +274,20 @@ async function requestBranchFileDiff(
     }
   })
   return { reply, interpret: (settled) => reviewBranchFileDiffRead.interpret(settled) }
+}
+
+async function requestCommitFileDiff(
+  client: RpcClient,
+  worktreeId: string,
+  item: MobileDiffReviewQueueItem,
+  commit: NonNullable<MobileDiffReviewQueueItem['commit']>
+): Promise<PendingFileDiff> {
+  const reply = await reviewCommitFileDiffRead.request(client, {
+    worktree: `id:${worktreeId}`,
+    filePath: item.filePath,
+    commitOid: commit.oid,
+    ...(commit.parentOid === undefined ? {} : { parentOid: commit.parentOid }),
+    ...(item.oldPath ? { oldPath: item.oldPath } : {})
+  })
+  return { reply, interpret: reviewCommitFileDiffRead.interpret }
 }

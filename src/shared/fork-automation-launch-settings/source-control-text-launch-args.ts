@@ -1,6 +1,6 @@
 import type { AgentLaunchOptionSelection } from './agent-launch-overrides'
 import { resolveAgentLaunchOverrides } from './agent-launch-overrides'
-import { isCustomAgentId } from '../commit-message-agent-spec'
+import { getCommitMessageModel, isCustomAgentId } from '../commit-message-agent-spec'
 import { quoteStartupArg, tokenizeStartupCommand } from '../tui-agent-startup-shell'
 import type { ResolvedSourceControlAiGenerationParams } from '../source-control-ai'
 import type { TuiAgent } from '../tui-agent'
@@ -36,16 +36,24 @@ export function materializeSourceControlTextGenerationParams(
   }
   const launchOptions = params.launchOptions
   const recipeModel = launchOptions?.model
-  const effort = recipeModel ? launchOptions?.optionValues?.effort : undefined
+  const recipeEffort = launchOptions?.optionValues?.effort
+  const model = recipeModel ?? params.model
+  const thinkingLevel =
+    typeof recipeEffort === 'string'
+      ? recipeEffort
+      : model !== params.model
+        ? getCommitMessageModel(params.agentId, model)?.defaultThinkingLevel
+        : params.thinkingLevel
   const agentArgs = resolveSourceControlTextLaunchAgentArgs({
     agentId: params.agentId,
-    launchOptions,
+    launchOptions: launchOptions ? { ...launchOptions, model } : undefined,
     agentArgs: params.agentArgs
   })
+  const { thinkingLevel: _previousEffort, ...base } = params
   return {
-    ...params,
-    model: recipeModel ?? params.model,
-    ...(typeof effort === 'string' ? { thinkingLevel: effort } : {}),
+    ...base,
+    model,
+    ...(thinkingLevel ? { thinkingLevel } : {}),
     ...(agentArgs !== undefined ? { agentArgs } : {}),
     recipeAgentArgs: params.agentArgs ?? ''
   }

@@ -24,6 +24,9 @@ import { findLegacySessionOwner } from './daemon-router-legacy-owner'
 import { retireExitedLegacyAdapter, type ExitedLegacyVerdict } from './daemon-router-exited-legacy'
 import type { WriteSettlement } from '../../shared/pty-write-settlement'
 import type { TerminalOscColorQueryReplyColors } from '../../shared/terminal-osc-color-reply'
+import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from './daemon-protocol-version'
+
+const LEGACY_RETIREMENT_INTERVAL_MS = 60_000
 
 export class DaemonPtyRouter implements IPtyProvider {
   private current: DaemonPtyAdapter
@@ -34,6 +37,8 @@ export class DaemonPtyRouter implements IPtyProvider {
   private readonly ownerResolver: DaemonSessionOwnerResolver<DaemonPtyAdapter>
   private readonly subscriptions: DaemonPtyAdapterSubscriptionFanout
   private readonly legacyExitProof = new LegacyDaemonExitProof()
+  private legacyRetirementTimer: ReturnType<typeof setTimeout> | undefined
+  private legacyRetirementStopped = false
   readonly retirement = new DaemonRouterRetirement(() => this.allAdapters())
 
   constructor(opts: { current: DaemonPtyAdapter; legacy: DaemonPtyAdapter[] }) {
@@ -58,6 +63,57 @@ export class DaemonPtyRouter implements IPtyProvider {
   async discoverLegacySessions(): Promise<void> {
     await this.ownerResolver.discoverRoutes()
     this.legacyExitProof.record(this.legacy)
+    this.scheduleLegacyRetirement()
+  }
+
+  private scheduleLegacyRetirement(): void {
+    if (
+      this.legacyRetirementStopped ||
+      this.legacyRetirementTimer ||
+      !this.legacy.some((adapter) => adapter.protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION)
+    ) {
+      return
+    }
+    this.legacyRetirementTimer = setTimeout(() => {
+      void this.retireDrainedLegacyDaemons().finally(() => {
+        this.legacyRetirementTimer = undefined
+        this.scheduleLegacyRetirement()
+      })
+    }, LEGACY_RETIREMENT_INTERVAL_MS)
+    this.legacyRetirementTimer.unref()
+  }
+
+  private async retireDrainedLegacyDaemons(): Promise<void> {
+    if (this.retirement.admissionClosed) {
+      return
+    }
+    await Promise.allSettled(
+      this.legacy.map(async (adapter) => {
+        if (
+          adapter.protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION ||
+          (await adapter.countLiveSessions()) !== 0 ||
+          this.legacyRetirementStopped ||
+          this.retirement.admissionClosed
+        ) {
+          return
+        }
+        const result = await adapter.requestIdleRetirement()
+        if (result.state === 'retiring' && !this.legacyRetirementStopped) {
+          const index = this.legacy.indexOf(adapter)
+          if (index !== -1) {
+            this.legacy.splice(index, 1)
+            this.ownerResolver.forgetProvider(adapter)
+            this.subscriptions.dropAdapter(adapter)
+            await adapter.disconnectOnly()
+          }
+        }
+      })
+    )
+  }
+
+  private stopLegacyRetirement(): void {
+    this.legacyRetirementStopped = true
+    clearTimeout(this.legacyRetirementTimer)
   }
 
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
@@ -321,6 +377,7 @@ export class DaemonPtyRouter implements IPtyProvider {
   }
 
   dispose(): void {
+    this.stopLegacyRetirement()
     this.subscriptions.dispose()
     for (const adapter of this.allAdapters()) {
       adapter.dispose()
@@ -329,10 +386,12 @@ export class DaemonPtyRouter implements IPtyProvider {
 
   // Why: restart reuses the legacy adapters in a new router, so detach only our subscriptions (dispose() would tear them down; skipping this leaked a router per restart).
   disposeRouterOnly(): void {
+    this.stopLegacyRetirement()
     this.subscriptions.dispose()
   }
 
   async disconnectOnly(): Promise<void> {
+    this.stopLegacyRetirement()
     this.subscriptions.dispose()
     await Promise.all([...this.allAdapters()].map((adapter) => adapter.disconnectOnly()))
   }

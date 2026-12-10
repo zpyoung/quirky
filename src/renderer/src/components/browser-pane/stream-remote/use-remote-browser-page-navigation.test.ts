@@ -87,7 +87,7 @@ describe('useRemoteBrowserPageNavigation history recording', () => {
     ])
   })
 
-  it('files again once the page really moves', () => {
+  it('records a revisit and puts the most recently visited page first', () => {
     const { result } = renderNavigation()
 
     act(() => result.current.applyRemoteTabInfo({ url: 'https://remote.internal/a', title: 'A' }))
@@ -97,8 +97,8 @@ describe('useRemoteBrowserPageNavigation history recording', () => {
     expect(
       useAppStore.getState().browserUrlHistory.map((entry) => [entry.url, entry.visitCount])
     ).toEqual([
-      ['https://remote.internal/b', 1],
-      ['https://remote.internal/a', 2]
+      ['https://remote.internal/a', 2],
+      ['https://remote.internal/b', 1]
     ])
   })
 
@@ -115,6 +115,36 @@ describe('useRemoteBrowserPageNavigation history recording', () => {
 
     expect(useAppStore.getState().browserUrlHistory).toEqual([
       expect.objectContaining({ title: 'Remote docs' })
+    ])
+  })
+
+  it('renames the row without counting a visit when only the title changes', () => {
+    const { result } = renderNavigation()
+
+    for (const title of ['Inbox', 'Inbox (1)', 'Inbox (2)']) {
+      act(() => result.current.applyRemoteTabInfo({ url: 'https://remote.internal/inbox', title }))
+    }
+
+    expect(useAppStore.getState().browserUrlHistory).toEqual([
+      expect.objectContaining({ title: 'Inbox (2)', visitCount: 1 })
+    ])
+  })
+
+  it('adds the late icon to its own history row without adding a visit or borrowing it for the next site', () => {
+    const { result } = renderNavigation()
+    const url = 'https://remote.internal/docs'
+    const faviconUrl = 'https://remote.internal/icon.png'
+    act(() => result.current.applyRemoteTabInfo({ url, title: 'Docs' }))
+    act(() => result.current.applyRemoteTabInfo({ url, title: 'Docs', faviconUrl }))
+    act(() => result.current.applyRemoteTabInfo({ url: 'https://other.internal/', title: 'Other' }))
+
+    expect(
+      useAppStore
+        .getState()
+        .browserUrlHistory.map((entry) => [entry.url, entry.faviconUrl, entry.visitCount])
+    ).toEqual([
+      ['https://other.internal/', undefined, 1],
+      [url, faviconUrl, 1]
     ])
   })
 

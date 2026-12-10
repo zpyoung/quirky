@@ -194,10 +194,12 @@ describe('getTerminalPaneSearchEntries', () => {
     ).toBe(true)
   })
 
-  it('includes workspace card layout guidance in the sidebar and Appearance catalogs', () => {
+  it('only indexes Workspace Card Layout when legacy cards are drawn', () => {
     const entry = getWorkspaceCardLayoutEntry()
 
-    expect(getSidebarEntries()).toContainEqual(entry)
+    expect(getAppearancePaneSearchEntries({ showWorkspaceCardLayout: false })).not.toContainEqual(
+      entry
+    )
     expect(getAppearancePaneSearchEntries()).toContainEqual(entry)
     expect(entry.description).toBe('Workspace cards can use compact or detailed layouts.')
     expect(entry.description).not.toContain('options menu')

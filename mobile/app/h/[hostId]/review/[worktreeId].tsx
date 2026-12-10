@@ -29,17 +29,19 @@ export default withWorkspaceRoute(function MobileDiffReviewScreen() {
     scope?: string | string[]
     file?: string | string[]
     area?: string | string[]
+    commit?: string | string[]
+    line?: string | string[]
   }>()
   const hostId = firstReviewParam(params.hostId)
   const worktreeId = firstReviewParam(params.worktreeId)
   const executionHost = useWorkspaceExecutionHost()
 
-  // The four query params are read by the screen itself, so they are carried across whole rather
+  // Query params are read by the screen itself, so they are carried across whole rather
   // than re-derived here; each is omitted when empty, because the screen's own normalizers treat an
   // absent scope, file or area differently from one named nothing.
   const routeParams: Record<string, string> = {
     ...Object.fromEntries(
-      (['name', 'scope', 'file', 'area'] as const)
+      (['name', 'scope', 'file', 'area', 'commit', 'line'] as const)
         .map((key) => [key, firstReviewParam(params[key])] as const)
         .filter(([, value]) => value !== '')
     ),

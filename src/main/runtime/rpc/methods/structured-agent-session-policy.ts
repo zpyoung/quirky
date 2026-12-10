@@ -8,6 +8,7 @@ import {
 } from '../../../../shared/protocol-version'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../../shared/agent-session-optional-model-capability'
 import { isAgentSessionHandleProvider } from '../../../../shared/agent-session-provider-handle'
+import { structuredChatEngineCapability } from '../../../../shared/structured-agent-session-surface-capabilities'
 import type { RpcContext } from '../core'
 
 export function clientReadsOptionsWithoutModel(
@@ -49,6 +50,10 @@ export function clientRendersStructuredAgent(
   if (agent === 'pi' && !clientCapabilities.includes(PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY)) {
     return false
   }
+  const engineCapability = structuredChatEngineCapability(agent)
+  if (engineCapability && !clientCapabilities.includes(engineCapability)) {
+    return false
+  }
   return clientCapabilities.includes(
     agent === 'claude'
       ? CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
@@ -71,13 +76,13 @@ export function clientOpensStructuredChatFromHistory(
   )
 }
 
-/** Preserve the existing session audience for every agent except Pi. */
+/** Legacy generic agents keep their audience; newer specialized surfaces opt in. */
 export function clientReadsStructuredSessionAgent(
   context: Pick<RpcContext, 'clientCapabilities' | 'clientKind'>,
   agent: string
 ): boolean {
   return (
-    agent !== 'pi' ||
+    (agent !== 'pi' && !structuredChatEngineCapability(agent)) ||
     context.clientKind === undefined ||
     clientRendersStructuredAgent(context.clientCapabilities, agent)
   )

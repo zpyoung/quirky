@@ -51,6 +51,10 @@
   --text-2xs--line-height: calc(1 / 0.6875);
   --text-3xs: 0.625rem;
   --text-3xs--line-height: calc(0.875 / 0.625);
+  --text-settings-detail: 0.78125rem;
+  --text-settings-detail--line-height: 1.35;
+  --text-settings-heading: 0.9375rem;
+  --text-settings-heading--line-height: 1.4;
   --text-chat-code: 0.75rem;
   --text-chat-code--line-height: calc(1 / 0.75);
 }
@@ -207,7 +211,7 @@
   --quirky-security-secondary: #e7e9ef;
   --quirky-security-secondary-foreground: #1b1d22;
   --quirky-security-muted: #e7e9ef;
-  --quirky-security-muted-foreground: #646b76;
+  --quirky-security-muted-foreground: #5f6671;
   --quirky-security-accent: #e7e9ef;
   --quirky-security-accent-foreground: #1b1d22;
   --quirky-security-border: #e3e5ea;
@@ -250,7 +254,7 @@
   --secondary: #e7e9ef;
   --secondary-foreground: #1b1d22;
   --muted: #e7e9ef;
-  --muted-foreground: #646b76;
+  --muted-foreground: #5f6671;
   --accent: #e7e9ef;
   --accent-foreground: #1b1d22;
   --border: #e3e5ea;
@@ -342,7 +346,7 @@
   --quirky-security-secondary: #22242b;
   --quirky-security-secondary-foreground: #eceef2;
   --quirky-security-muted: #22242b;
-  --quirky-security-muted-foreground: #7c828d;
+  --quirky-security-muted-foreground: #8a909b;
   --quirky-security-accent: #22242b;
   --quirky-security-accent-foreground: #eceef2;
   --quirky-security-border: #24262c;
@@ -383,7 +387,7 @@
   --secondary: #22242b;
   --secondary-foreground: #eceef2;
   --muted: #22242b;
-  --muted-foreground: #7c828d;
+  --muted-foreground: #8a909b;
   --accent: #22242b;
   --accent-foreground: #eceef2;
   --border: #24262c;
@@ -457,7 +461,8 @@
 /* Status and diff colors follow the chat scheme without copying the app palette. */
 :root,
 .native-chat-appearance[data-native-chat-scheme='light'] {
-  --destructive: #d6455d;
+  color-scheme: light;
+  --destructive: #be2e46;
   --destructive-foreground: #ffffff;
   --status-success: #1f9d63;
   --status-success-background: color-mix(in srgb, var(--status-success) 10%, transparent);
@@ -489,6 +494,7 @@
 
 .dark,
 .native-chat-appearance[data-native-chat-scheme='dark'] {
+  color-scheme: dark;
   --destructive: #ef6b73;
   --destructive-foreground: #0c0d0f;
   --status-success: #4cc38a;
@@ -538,6 +544,58 @@
   --border: var(--quirky-security-border);
   --input: var(--quirky-security-input);
   --ring: var(--quirky-security-ring);
+  --link: var(--quirky-security-primary);
+}
+
+:root[data-app-palette] {
+  --chat-canvas-mix: 0%;
+  --chat-foreground-mix: 100%;
+  --chat-strong-mix: 100%;
+  --chat-faint-mix: 100%;
+  --chat-composer-base: var(--card);
+  --chat-composer-mix: 0%;
+  --floating-outline: color-mix(in srgb, var(--popover-foreground) 24%, var(--popover));
+  --menu-separator: color-mix(in srgb, var(--popover-foreground) 18%, var(--popover));
+}
+
+:root[data-app-palette]
+  :is(
+    [data-slot='popover-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='command-dialog-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='context-menu-content'],
+    [data-slot='context-menu-sub-content'],
+    [data-slot='select-content'],
+    [data-slot='hover-card-content']
+  ):not(.plugin-security-chrome, .plugin-security-chrome *) {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  border-color: var(--floating-outline);
+}
+
+:root[data-app-palette]
+  :is(
+    [data-slot='command-separator'],
+    [data-slot='dropdown-menu-separator'],
+    [data-slot='context-menu-separator'],
+    [data-slot='select-separator']
+  ):not(.plugin-security-chrome, .plugin-security-chrome *) {
+  background-color: var(--menu-separator);
+}
+
+:root[data-app-palette] [data-slot='dialog-content'][data-surface='default'] {
+  background-color: var(--background);
+  border-color: var(--floating-outline);
+}
+
+:root[data-app-palette]
+  :is([data-chat-view], .native-chat-appearance:not([data-native-chat-scheme])) {
+  --chat-focus-ring: var(--ring);
+  --chat-code-foreground: var(--foreground);
+  --chat-user-surface: var(--accent);
+  --code-accent: var(--link);
+  --code-accent-surface: var(--muted);
 }
 
 .linear-priority-bars {
@@ -816,13 +874,12 @@ body[data-modal-overlay-open]
   }
 }
 
-/* Why: no reserved `scrollbar-gutter` — paired with `overflow-y: auto`, a list
-   that fits shows no scrollbar (and no Windows scrollbar arrow buttons), so its
-   rows stay flush with the fixed header controls, matching macOS. The gutter is
-   only taken while actually scrolling. Thumb still fades in on hover. */
+/* Keep card width constant when overflow starts and when the thumb is hovered. */
 .worktree-sidebar-scrollbar {
   padding-right: 4px;
-  scrollbar-color: transparent transparent;
+  scrollbar-gutter: stable;
+  scrollbar-width: auto;
+  scrollbar-color: auto;
 }
 
 .worktree-sidebar-scrollbar::-webkit-scrollbar {
@@ -830,30 +887,35 @@ body[data-modal-overlay-open]
 }
 
 .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb {
-  background-color: transparent;
-  /* Why: no right inset — a 3px transparent right border left a visible strip
-     beside the sidebar resize seam that read like a gap in the drag handle. */
-  border-width: 3px 0 3px 0;
+  min-height: 28px;
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+  background-color: color-mix(in srgb, var(--muted-foreground) 34%, transparent);
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar,
-.worktree-sidebar-scrollbar:hover {
-  scrollbar-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent) transparent;
+.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--muted-foreground) 48%, transparent);
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb {
-  background-color: color-mix(in srgb, var(--muted-foreground, #737373) 28%, transparent);
+.worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--foreground) 36%, transparent);
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:hover,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent);
+[data-tab-group-focused='true'] .workspace-tab-pill[data-active='true'] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 62%, transparent);
 }
 
-.scrollbar-sleek-parent:hover .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:active,
-.worktree-sidebar-scrollbar:hover::-webkit-scrollbar-thumb:active {
-  background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
+[data-tab-group-focused='true'] .workspace-tab-pill[data-active='true']:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+@media (hover: hover) {
+  .workspace-tab-pill[data-active='false']:not(:hover, :focus-within) [data-tab-close-button],
+  .workspace-tab-pill:not(:hover, :focus-within) [data-tab-close-button][data-tab-dirty] {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 
 [data-slot='popover-content'] {
@@ -863,7 +925,6 @@ body[data-modal-overlay-open]
 /* Radix owns the available-height variable on PopoverContent. Make that same
    node scrollable so Chromium scrollbar hit-testing stays inside the layer. */
 .popover-scroll-content {
-  color-scheme: dark;
   max-height: min(15rem, var(--radix-popover-content-available-height, 15rem));
   overflow-x: hidden;
   overflow-y: auto;
@@ -2086,6 +2147,71 @@ html.native-shell .app-layout {
 
 .settings-view-shell {
   animation: settings-shell-enter 180ms ease-out;
+}
+
+.settings-target-highlight {
+  --settings-target-tint: color-mix(in srgb, var(--foreground) 8%, transparent);
+  box-shadow:
+    inset 0 0 0 100vmax var(--settings-target-tint),
+    calc(-1 * var(--settings-target-bleed-left, 0px)) 0 0 var(--settings-target-tint),
+    var(--settings-target-bleed-right, 0px) 0 0 var(--settings-target-tint);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-target-highlight {
+    animation: settings-target-highlight-fade 3s ease-out forwards;
+  }
+}
+
+@keyframes settings-target-highlight-fade {
+  60% {
+    box-shadow:
+      inset 0 0 0 100vmax var(--settings-target-tint),
+      calc(-1 * var(--settings-target-bleed-left, 0px)) 0 0 var(--settings-target-tint),
+      var(--settings-target-bleed-right, 0px) 0 0 var(--settings-target-tint);
+  }
+  100% {
+    box-shadow:
+      inset 0 0 0 100vmax transparent,
+      calc(-1 * var(--settings-target-bleed-left, 0px)) 0 0 transparent,
+      var(--settings-target-bleed-right, 0px) 0 0 transparent;
+  }
+}
+
+.settings-view-shell > :not(aside) [data-slot='label'],
+.settings-view-shell > :not(aside) [data-source-title] {
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.settings-view-shell > :not(aside) p.text-xs,
+.settings-view-shell > :not(aside) p.text-2xs,
+.settings-view-shell > :not(aside) p[class~='text-[10px]'],
+.settings-view-shell > :not(aside) p[class~='text-[11px]'],
+.settings-view-shell > :not(aside) p[class~='text-[12px]'],
+.settings-view-shell > :not(aside) p[class~='text-[13px]'],
+.settings-view-shell > :not(aside) [data-source-path] {
+  font-size: var(--text-settings-detail);
+  line-height: 1.35;
+}
+
+.settings-view-shell > :not(aside) [data-slot='select-trigger'],
+.settings-view-shell > :not(aside) button[role='combobox'] {
+  min-height: 28px;
+  height: 28px;
+}
+
+.settings-view-shell > :not(aside) [data-settings-row]:not(:has([data-settings-row])) {
+  padding-block: 9px;
+  min-height: 44px;
+}
+
+.settings-view-shell > :not(aside) [data-settings-group-heading] {
+  font-size: var(--text-settings-heading);
+}
+
+.settings-view-shell > :not(aside) [data-settings-group-description] {
+  font-size: var(--text-settings-detail);
 }
 
 .repo-icon-emoji-picker .EmojiPickerReact {
@@ -3552,4 +3678,80 @@ html.native-shell .app-layout {
 
 .workspace-reference-stack-count[data-multiple-digits='true'] {
   letter-spacing: -0.02em;
+}
+
+/* Agent cursor over a browser page: it never takes input and only moves by transform/opacity. */
+.browser-agent-cursor-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.browser-agent-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+}
+
+.browser-agent-cursor-glyph {
+  --browser-agent-cursor-fill: var(--foreground);
+  --browser-agent-cursor-outline: var(--background);
+  transition: opacity 0.6s ease;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ai-action-accent) 85%, transparent))
+    drop-shadow(0 0 12px color-mix(in srgb, var(--ai-action-accent) 45%, transparent));
+}
+
+.browser-agent-cursor-ring {
+  position: absolute;
+  left: -12px;
+  top: -12px;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  border: 2px solid var(--ai-action-accent);
+  background: color-mix(in srgb, var(--ai-action-accent) 18%, transparent);
+  opacity: 0;
+}
+
+/* While an agent drives the page, a soft inner glow breathes at its edge. */
+.browser-agent-cursor-layer::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ai-action-accent) 35%, transparent),
+    inset 0 0 32px color-mix(in srgb, var(--ai-action-accent) 30%, transparent);
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+
+.browser-agent-cursor-layer[data-agent-active]::before {
+  opacity: 1;
+  animation: browser-agent-glow-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes browser-agent-glow-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .browser-agent-cursor-glyph,
+  .browser-agent-cursor-layer::before {
+    transition: none;
+  }
+
+  .browser-agent-cursor-layer[data-agent-active]::before {
+    animation: none;
+  }
 }

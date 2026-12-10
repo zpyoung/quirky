@@ -52,6 +52,13 @@ describe('AgentSessionAttachmentStore', () => {
     expect(await readdir(join(stored.path, '..'))).toEqual(['screen shot.png'])
   })
 
+  it('keeps generated chat text private on disk', async () => {
+    const path = await store.storeFile('pasted text.txt', Buffer.from('private draft'))
+    expect(await readFile(path, 'utf8')).toBe('private draft')
+    expect((await stat(path)).mode & 0o077).toBe(0)
+    expect((await stat(join(path, '..'))).mode & 0o077).toBe(0)
+  })
+
   it('keeps only the last path segment of a name, never a path out of the store', async () => {
     const stored = await upload('../../../etc/passwd', Buffer.from('x'))
     expect(stored.name).toBe('passwd')

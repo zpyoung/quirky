@@ -14,22 +14,20 @@ import { importChromiumCookies } from './browser-cookie-chromium-import'
 import { importCookiesFromFirefox } from './browser-cookie-firefox-import'
 import { importCookiesFromSafari } from './browser-cookie-safari-import'
 import {
-  buildChromiumCookieInsertParams as buildInsertParams,
-  type ChromiumCookieColumnInfo
-} from './browser-cookie-sqlite'
-import { summarizeCookieImportError as summarizeError } from './browser-cookie-import-diagnostics'
+  BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE,
+  canProtectBrowserData
+} from './browser-data-encryption'
 
-export type { BrowserProfile, DetectedBrowser, CookieImportOptions, ChromiumCookieColumnInfo }
-export { summarizeError as summarizeCookieImportError }
+export type { BrowserProfile, DetectedBrowser, CookieImportOptions }
 
-export function detectInstalledBrowsers(): DetectedBrowser[] {
+export function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
   return detectBrowsers()
 }
 
 export function selectBrowserProfile(
   browser: DetectedBrowser,
   profileDirectory: string
-): DetectedBrowser | null {
+): Promise<DetectedBrowser | null> {
   return selectProfile(browser, profileDirectory)
 }
 
@@ -41,15 +39,10 @@ export async function importCookiesFromFile(
   filePath: string,
   targetPartition: string
 ): Promise<BrowserCookieImportResult> {
+  if (!canProtectBrowserData()) {
+    return { ok: false, reason: BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE }
+  }
   return importFile(filePath, targetPartition)
-}
-
-export function buildChromiumCookieInsertParams(
-  targetColumns: ChromiumCookieColumnInfo[],
-  sourceRow: Record<string, unknown>,
-  decryptedValue: Buffer
-): (string | number | bigint | Buffer | null)[] {
-  return buildInsertParams(targetColumns, sourceRow, decryptedValue)
 }
 
 export async function importCookiesFromBrowser(
@@ -57,6 +50,9 @@ export async function importCookiesFromBrowser(
   targetPartition: string,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
+  if (!canProtectBrowserData()) {
+    return { ok: false, reason: BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE }
+  }
   if (browser.family === 'firefox') {
     return importCookiesFromFirefox(browser, targetPartition, options)
   }

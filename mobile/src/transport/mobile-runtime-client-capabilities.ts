@@ -10,7 +10,8 @@ import {
   SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_HOLD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
+  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+  BROWSER_CLIENT_HOST_ROWS_CLIENT_CAPABILITY
 } from '../../../src/shared/protocol-version'
 import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
@@ -35,6 +36,8 @@ import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../../src/shared/avatar/avat
 import { remoteRuntimeClientCapabilities } from '../../../src/shared/remote-runtime-client-capabilities'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
 import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../src/shared/agent-session-mention-item'
+import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../../src/shared/native-chat-review'
+import { KIMI_COPILOT_CHAT_CAPABILITY } from '../../../src/shared/structured-agent-session-surface-capabilities'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -46,12 +49,14 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   // Pi's confirm/select/input/editor dialogs arrive as the approval and question cards drawn here.
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
+  KIMI_COPILOT_CHAT_CAPABILITY,
   // The model picker reads an options report with no model (OMP, or a chat at rest) as unknown.
   AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY,
   SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,
   // Opts into the typed turn record; without it the host sends the legacy status carrier.
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
+  AGENT_SESSION_REVIEW_CARDS_CAPABILITY,
   AGENT_SESSION_BRAINSTORM_CAPABILITY,
   BRAINSTORM_MOBILE_INTERACTIVE_MOCK_CAPABILITY,
   AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
@@ -84,10 +89,14 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
 export const MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD =
   'runtime.clientCapabilities.update' as const
 
-export function mobileRuntimeClientCapabilityUpdateParams(): {
+export function mobileRuntimeClientCapabilityUpdateParams(clientHostedRows = false): {
   clientCapabilities: string[]
 } {
-  return { clientCapabilities: [...MOBILE_RUNTIME_CLIENT_CAPABILITIES] }
+  return {
+    clientCapabilities: clientHostedRows
+      ? [...MOBILE_RUNTIME_CLIENT_CAPABILITIES, BROWSER_CLIENT_HOST_ROWS_CLIENT_CAPABILITY]
+      : [...MOBILE_RUNTIME_CLIENT_CAPABILITIES]
+  }
 }
 
 export function mobileRuntimeClientCapabilityUpdateRequest(args: {

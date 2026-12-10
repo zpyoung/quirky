@@ -338,6 +338,16 @@ describe('optional notice metadata', () => {
       })
     ).toBe(true)
   })
+  it('keeps the readable compaction marker when a provider count is unusable', () => {
+    const fallback = { kind: 'status', text: 'Context compacted', presentation: 'compaction' }
+    expect(
+      AgentJournalItemBodySchema.parse({
+        ...fallback,
+        compaction: { tokensBefore: 150_000, tokensAfter: 'not reported' }
+      })
+    ).toEqual({ ...fallback, compaction: { tokensBefore: 150_000 } })
+  })
+
   it.each([{ tone: false }, { presentation: {} }])('rejects malformed metadata: %j', (metadata) => {
     expect(isAdmissibleAgentJournalItemBody({ kind: 'status', text: 'Text', ...metadata })).toBe(
       false

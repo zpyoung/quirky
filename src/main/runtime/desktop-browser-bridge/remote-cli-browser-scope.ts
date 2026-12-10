@@ -5,19 +5,23 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { BrowserError } from '../../browser/browser-error'
+import type { BrowserClientDownloadRoute } from '../../browser/browser-client-download-relay'
 import {
   DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE
 } from '../../../shared/desktop-browser-bridge-protocol'
+import type { DesktopBrowserBridgeController } from '../../../shared/desktop-browser-bridge-host-control-contract'
 
 type RemoteCliBrowserScope = {
   workspaceId: string
+  controller?: DesktopBrowserBridgeController
   revoked?: AbortSignal
   /** The host's attachment ending; unlike `revoked`, one command's cancel or deadline never fires it. */
   hostRevoked?: AbortSignal
   /** True only for a guest that browses through this host's SSH route right now. */
   admitGuest?: (webContentsId: number) => boolean
+  downloadRoute?: BrowserClientDownloadRoute
 }
 
 const scope = new AsyncLocalStorage<RemoteCliBrowserScope>()
@@ -27,14 +31,16 @@ export function runInRemoteCliBrowserScope<T>(
   run: () => Promise<T>,
   revoked?: AbortSignal,
   admitGuest?: (webContentsId: number) => boolean,
-  hostRevoked?: AbortSignal
+  hostRevoked?: AbortSignal,
+  controller?: DesktopBrowserBridgeController
 ): Promise<T> {
   return scope.run(
     {
       workspaceId,
       ...(revoked ? { revoked } : {}),
       ...(admitGuest ? { admitGuest } : {}),
-      ...(hostRevoked ? { hostRevoked } : {})
+      ...(hostRevoked ? { hostRevoked } : {}),
+      ...(controller ? { controller } : {})
     },
     run
   )
@@ -82,6 +88,30 @@ export function captureRemoteCliBrowserScope(): {
     hostRevoked: active?.hostRevoked,
     run: (work) => (active ? scope.run(active, work) : scope.exit(work))
   }
+}
+
+export function withRemoteCliBrowserDownloadRoute<T>(
+  downloadRoute: BrowserClientDownloadRoute,
+  run: () => T
+): T {
+  const active = scope.getStore()
+  if (!active) {
+    throw new Error('remote_cli_browser_scope_required')
+  }
+  return scope.run({ ...active, downloadRoute }, run)
+}
+
+export function remoteCliBrowserDownloadRoute(): BrowserClientDownloadRoute | undefined {
+  return scope.getStore()?.downloadRoute
+}
+
+/** The workspace an SSH host's command is scoped to, if this call came through the bridge. */
+export function remoteCliBrowserScopeWorkspaceId(): string | undefined {
+  return scope.getStore()?.workspaceId
+}
+
+export function remoteCliBrowserScopeController(): DesktopBrowserBridgeController | undefined {
+  return scope.getStore()?.controller
 }
 
 /** Runs `work` in no host's scope, so long-lived resources it creates never inherit one. */

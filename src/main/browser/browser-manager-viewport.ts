@@ -5,33 +5,175 @@ import {
   type BrowserAnnotationViewportBridgeOptions
 } from '../../shared/browser-annotation-viewport-bridge'
 import type { BrowserViewportOverride } from '../../shared/browser-workspace-types'
+import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../shared/browser-agent-activity-contract'
 import { BrowserManagerDownloadLifecycle } from './browser-manager-download-lifecycle'
 import { sendGuestCdpCommand } from './guest-cdp-command'
-
-// Why no maxTouchPoints: Chromium rejects values outside 1..16 even when disabling, which left
-// touch emulation (and no-hover media features) on after leaving a mobile preset (#22749).
-const TOUCH_EMULATION_DISABLED = { enabled: false } as const
+import { readBrowserGuestSemanticVisibility } from './browser-guest-visibility-state'
+import { touchEmulationParams } from './guest-touch-emulation'
+import type { BrowserDevToolsDockBounds } from '../../shared/browser-devtools-dock'
 
 export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifecycle {
   // Why: guests are isolated from Quirky's preload bridge, so main owns the devtools escape hatch after a tab→guest lookup.
-  async openDevTools(browserTabId: string): Promise<boolean> {
+  async openDevTools(
+    browserTabId: string,
+    inspectAt?: { x: number; y: number },
+    options?: { detach?: boolean }
+  ): Promise<boolean> {
+    const guest = this.resolveDevToolsGuest(browserTabId)
+    if (!guest) {
+      return false
+    }
+    const renderer = this.resolveRendererForBrowserTab(browserTabId)
+    const operation = this.devToolsDock.beginOpen(
+      guest,
+      () =>
+        this.webContentsIdByTabId.get(browserTabId) === guest.id &&
+        !this.offscreenGuestIds.has(guest.id) &&
+        (!renderer ||
+          (this.resolveRendererForBrowserTab(browserTabId) === renderer && !renderer.isDestroyed()))
+    )
+    const notify = (docked: boolean): void => {
+      const currentGuestId = this.webContentsIdByTabId.get(browserTabId)
+      if (
+        renderer &&
+        !renderer.isDestroyed() &&
+        (currentGuestId === undefined ||
+          currentGuestId === guest.id ||
+          (!docked && !this.devToolsDock.isDocked(currentGuestId)))
+      ) {
+        renderer.send('browser:devToolsDockChanged', { browserPageId: browserTabId, docked })
+      }
+    }
+    try {
+      let docked = false
+      if (!options?.detach && renderer) {
+        docked = await this.devToolsDock.open(guest, () => notify(false), operation)
+        if (!operation.isCurrent()) {
+          return false
+        }
+      }
+      if (!docked && !(await this.devToolsDock.openDetached(guest, operation))) {
+        return false
+      }
+      if (!operation.isCurrent()) {
+        return false
+      }
+      if (docked) {
+        notify(true)
+      }
+      if (!operation.isCurrent()) {
+        return false
+      }
+      if (inspectAt) {
+        // Open first: inspectElement alone opens Electron's own DevTools and bypasses the dock.
+        guest.inspectElement(inspectAt.x, inspectAt.y)
+      }
+      return true
+    } finally {
+      operation.finish()
+    }
+  }
+
+  closeDevTools(browserTabId: string): void {
+    const guest = this.resolveDevToolsGuest(browserTabId)
+    if (guest) {
+      this.closeGuestDevTools(guest)
+    }
+  }
+
+  /** Handles a managed page or its DevTools; a page of another window yields to the invoking one. */
+  toggleDevToolsOfFocusedPage(
+    focused: Electron.WebContents,
+    window: Electron.BrowserWindow | null
+  ): boolean {
+    for (const [browserTabId, guestId] of this.webContentsIdByTabId) {
+      const guest = webContents.fromId(guestId)
+      if (!guest || guest.isDestroyed()) {
+        continue
+      }
+      if (guest.devToolsWebContents === focused) {
+        this.closeGuestDevTools(guest)
+        return true
+      }
+      if (guest !== focused) {
+        continue
+      }
+      if (
+        window &&
+        (this.resolveRendererForBrowserTab(browserTabId) !== window.webContents ||
+          readBrowserGuestSemanticVisibility(guest) === false)
+      ) {
+        // A hidden guest can inherit root-view focus; never pass it back to native routing.
+        window.webContents.toggleDevTools()
+        return true
+      }
+      if (this.isGuestDevToolsActive(guest)) {
+        this.closeGuestDevTools(guest)
+      } else {
+        void this.openDevTools(browserTabId)
+      }
+      return true
+    }
+    return false
+  }
+
+  isGuestDevToolsActive(guest: Electron.WebContents): boolean {
+    return (
+      this.devToolsDock.isOpening(guest.id) ||
+      this.devToolsDock.isDocked(guest.id) ||
+      guest.isDevToolsOpened()
+    )
+  }
+
+  setDevToolsDockBounds(
+    browserTabId: string,
+    bounds: BrowserDevToolsDockBounds | null,
+    snapshot: boolean
+  ): Promise<string | null> {
+    const guestId = this.webContentsIdByTabId.get(browserTabId)
+    return guestId === undefined
+      ? Promise.resolve(null)
+      : this.devToolsDock.setBounds(guestId, bounds, snapshot)
+  }
+
+  private resolveDevToolsGuest(browserTabId: string): Electron.WebContents | null {
     const webContentsId = this.webContentsIdByTabId.get(browserTabId)
     if (!webContentsId) {
-      return false
+      return null
     }
     const guest = webContents.fromId(webContentsId)
     if (!guest || guest.isDestroyed()) {
       // Why: a stale guest must clear every per-tab registry entry, not just the WebContents maps.
       this.unregisterGuest(browserTabId)
-      return false
+      return null
     }
-    // Offscreen guests have no visible window on this desktop; detaching DevTools would open it
-    // on the host display with no route back to the remote client.
-    if (this.offscreenGuestIds.has(webContentsId)) {
-      return false
+    // Offscreen DevTools would open on the server desktop without a route back to the client.
+    return this.offscreenGuestIds.has(webContentsId) ? null : guest
+  }
+
+  /** Sizes the pane's page box to an agent's viewport as a preset does: wider pages scroll, not crop. */
+  showAgentViewportInPane(guestWebContentsId: number, override: BrowserViewportOverride): void {
+    const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
+    const renderer = browserPageId ? this.resolveRendererForBrowserTab(browserPageId) : null
+    if (!browserPageId || !renderer || renderer.isDestroyed()) {
+      return
     }
-    guest.openDevTools({ mode: 'detach' })
-    return true
+    // Requested, so the wheel pans the box as for a preset; the pane's next reset clears it.
+    const previous = this.viewportPresetByTabId.get(browserPageId)
+    this.viewportPresetByTabId.set(browserPageId, {
+      guestWebContentsId,
+      requested: override,
+      applied: previous?.guestWebContentsId === guestWebContentsId ? previous.applied : null
+    })
+    try {
+      renderer.send(BROWSER_AGENT_VIEWPORT_CHANNEL, {
+        browserPageId,
+        width: override.width,
+        height: override.height
+      })
+    } catch {
+      // A sizing hint must not fail the command; disposed frames throw.
+    }
   }
 
   // Why: emulate viewport via CDP; never detach the debugger here or the agent bridge's per-guest state is cleared.
@@ -74,21 +216,40 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
     options: BrowserAnnotationViewportBridgeOptions,
     resolveGuest: () => Electron.WebContents | null
   ): Promise<boolean> {
-    const prev = this.annotationViewportBridgeOpsByTabId.get(browserTabId) ?? Promise.resolve()
-    const next = prev
+    let pending = this.annotationViewportBridgeOpsByTabId.get(browserTabId)
+    if (!pending) {
+      pending = { tail: Promise.resolve(), latestByToken: new Map() }
+      this.annotationViewportBridgeOpsByTabId.set(browserTabId, pending)
+    }
+    const queue = pending
+    const next = queue.tail
       .catch(() => {})
       .then(() => {
-        // A newer document invalidation retires geometry still waiting in the queue.
-        if (this.annotationViewportBridgeOpsByTabId.get(browserTabId) !== next) {
+        // A disable supersedes updates from its own viewer, not a new owner's enable.
+        if (
+          this.annotationViewportBridgeOpsByTabId.get(browserTabId) !== queue ||
+          queue.latestByToken.get(options.token) !== next ||
+          (options.enabled && queue.latestEnable !== next)
+        ) {
           return false
         }
         return this.doSetAnnotationViewportBridgeImpl(options, resolveGuest)
       })
-    this.annotationViewportBridgeOpsByTabId.set(browserTabId, next)
+    queue.tail = next
+    queue.latestByToken.set(options.token, next)
+    if (options.enabled) {
+      queue.latestEnable = next
+    }
     try {
       return await next
     } finally {
-      if (this.annotationViewportBridgeOpsByTabId.get(browserTabId) === next) {
+      if (queue.latestByToken.get(options.token) === next) {
+        queue.latestByToken.delete(options.token)
+      }
+      if (
+        queue.tail === next &&
+        this.annotationViewportBridgeOpsByTabId.get(browserTabId) === queue
+      ) {
         this.annotationViewportBridgeOpsByTabId.delete(browserTabId)
       }
     }
@@ -168,7 +329,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
               deviceScaleFactor: override.deviceScaleFactor,
               mobile: override.mobile
             })
-          : dbg.sendCommand('Emulation.clearDeviceMetricsOverride', {})
+          : sendGuestCdpCommand(guest, 'Emulation.clearDeviceMetricsOverride', {})
     )
     // Why record before any further await: a debugger detach clears the metrics, and its handler
     // must land after this write, not be overwritten by it.
@@ -178,7 +339,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerDownloadLifec
     const touchApplied = await this.runViewportEmulationStep(browserTabId, 'touch emulation', () =>
       dbg.sendCommand(
         'Emulation.setTouchEmulationEnabled',
-        override?.mobile ? { enabled: true, maxTouchPoints: 5 } : TOUCH_EMULATION_DISABLED
+        touchEmulationParams(override?.mobile === true)
       )
     )
     if (this.webContentsIdByTabId.get(browserTabId) !== webContentsId) {

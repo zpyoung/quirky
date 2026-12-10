@@ -1,8 +1,10 @@
+import type { ReactNode } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { AlertTriangle, X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
 import { dismissMobileSessionCreateWarningState } from './mobile-session-create-warning-state'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
@@ -10,8 +12,20 @@ import { MobileNativeChatDictationPreviewContext } from '../dictation/mobile-dic
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import { MobileSessionCommandDock } from './MobileSessionCommandDock'
 import { MobileSessionQuirkyAsk } from './MobileSessionQuirkyAsk'
+import type { TerminalToolbarModifiers } from './use-terminal-toolbar-modifiers'
 
-export function MobileSessionContentRow({ controller }: { controller: MobileSessionController }) {
+export function MobileSessionContentRow({
+  controller,
+  keysInRail,
+  modifiers,
+  rightSidebar
+}: {
+  controller: MobileSessionController
+  keysInRail: boolean
+  modifiers: TerminalToolbarModifiers
+  rightSidebar?: ReactNode
+}) {
+  useMobileColorScheme()
   const {
     hostId,
     worktreeId,
@@ -50,10 +64,15 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
             <MobileSessionActiveContent controller={controller} />
             <MobileSessionQuirkyAsk controller={controller} />
             {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
-            <MobileSessionCommandDock controller={controller} />
+            <MobileSessionCommandDock
+              controller={controller}
+              keysInRail={keysInRail}
+              modifiers={modifiers}
+            />
           </MobileNativeChatDictationPreviewContext.Provider>
         </MobileDictationLiveContext.Provider>
       </View>
+      {rightSidebar}
       {canDockPanel && activePanel !== null && (
         <SessionDockColumn
           activePanel={activePanel}

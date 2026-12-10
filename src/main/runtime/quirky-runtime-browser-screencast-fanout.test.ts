@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES } from '../../shared/remote-runtime-memory-limits'
 import { BROWSER_SCREENCAST_GHOST_SUBSCRIBER_REFUSAL_LIMIT } from './browser-screencast-ghost-subscriber-eviction'
 import type { RuntimeBrowserCommands } from './browser/browser-commands'
+import type { BrowserScreencastSession } from '../browser/browser-screencast-stream-types'
 import {
   createSinglePageBrowserCommandsHost,
   createStreamedGuest
@@ -82,7 +83,7 @@ describe('RuntimeBrowserCommands screencast fanout', () => {
     expect(stop).toHaveBeenCalledOnce()
   })
 
-  it('keeps viewport authority with sized subscribers when a sizeless viewer joins', async () => {
+  it('clears viewport emulation only after the last sized viewer leaves', async () => {
     const { RuntimeBrowserCommands } = await import('./browser/browser-commands')
     const done = deferred()
     const stop = vi.fn(() => done.resolve())
@@ -110,7 +111,12 @@ describe('RuntimeBrowserCommands screencast fanout', () => {
 
     sized.session.stop()
     await sized.session.done
-    expect(updateViewport).not.toHaveBeenCalled()
+    expect(updateViewport).toHaveBeenCalledExactlyOnceWith({
+      viewportWidth: undefined,
+      viewportHeight: undefined,
+      deviceScaleFactor: undefined,
+      mobile: false
+    })
     expect(stop).not.toHaveBeenCalled()
     sizeless.session.stop()
     await sizeless.session.done
@@ -176,17 +182,22 @@ describe('RuntimeBrowserCommands screencast fanout', () => {
     await joiner.session.done
   })
 
-  it('drives the shared stream at the most constrained subscriber and releases it on leave', async () => {
+  it('keeps desktop and phone encoding lanes independent and stops only the departed lane', async () => {
     const { RuntimeBrowserCommands } = await import('./browser/browser-commands')
     const done = deferred()
-    const updateFrameBudget = vi.fn(async () => {})
+    const desktopLane = { updateFrameBudget: vi.fn(async () => {}), stop: vi.fn() }
+    const phoneLane = { updateFrameBudget: vi.fn(async () => {}), stop: vi.fn() }
+    const openLane = vi.fn<BrowserScreencastSession['openLane']>(async () => phoneLane)
     startBrowserScreencast.mockResolvedValue({
       stop: vi.fn(() => done.resolve()),
       done: done.promise,
       updateViewport: vi.fn(async () => {}),
-      updateFrameBudget
+      firstLane: desktopLane,
+      openLane
     })
     const commands = new RuntimeBrowserCommands(createSinglePageBrowserCommandsHost())
+    const desktopSend = vi.fn(() => true)
+    const phoneSend = vi.fn(() => true)
     const desktop = await commands.browserScreencast(
       {
         worktree: 'id:wt-1',
@@ -197,7 +208,7 @@ describe('RuntimeBrowserCommands screencast fanout', () => {
         maxHeight: 2160,
         everyNthFrame: 2
       },
-      { sendBinary: vi.fn(() => true) }
+      { sendBinary: desktopSend }
     )
     expect(startBrowserScreencast).toHaveBeenCalledWith(
       expect.anything(),
@@ -215,25 +226,30 @@ describe('RuntimeBrowserCommands screencast fanout', () => {
         everyNthFrame: 1,
         minFrameIntervalMs: 100
       },
-      { sendBinary: vi.fn(() => true) }
+      { sendBinary: phoneSend }
     )
-    expect(updateFrameBudget).toHaveBeenLastCalledWith({
-      quality: 70,
-      maxWidth: 975,
-      maxHeight: 844,
-      everyNthFrame: 1,
-      minFrameIntervalMs: 100
-    })
+    expect(openLane).toHaveBeenCalledExactlyOnceWith(
+      {
+        quality: 72,
+        maxWidth: 975,
+        maxHeight: 844,
+        everyNthFrame: 1,
+        minFrameIntervalMs: 100
+      },
+      expect.objectContaining({ onFrame: expect.any(Function) })
+    )
+    const desktopFrame = new Uint8Array([1, 2, 3])
+    const phoneFrame = new Uint8Array([4, 5, 6])
+    startBrowserScreencast.mock.calls[0][1].onFrame(desktopFrame)
+    openLane.mock.calls[0]?.[1].onFrame(phoneFrame)
+    expect(desktopSend).toHaveBeenCalledExactlyOnceWith(desktopFrame, { dropWhenBacklogged: true })
+    expect(phoneSend).toHaveBeenCalledExactlyOnceWith(phoneFrame, { dropWhenBacklogged: true })
 
     phone.session.stop()
     await phone.session.done
-    expect(updateFrameBudget).toHaveBeenLastCalledWith({
-      quality: 70,
-      maxWidth: 3840,
-      maxHeight: 2160,
-      everyNthFrame: 2,
-      minFrameIntervalMs: 0
-    })
+    expect(phoneLane.stop).toHaveBeenCalledOnce()
+    expect(desktopLane.stop).not.toHaveBeenCalled()
+    expect(desktopLane.updateFrameBudget).not.toHaveBeenCalled()
     desktop.session.stop()
     await desktop.session.done
   })

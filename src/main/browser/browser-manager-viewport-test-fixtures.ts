@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
 import type { BrowserManagerMocks } from './browser-manager-test-harness'
 
@@ -32,6 +33,8 @@ async function rejectInvalidTouchPoints(
 
 export type ViewportGuestHandle = {
   guest: Record<string, unknown>
+  emit: EventEmitter['emit']
+  startNavigation: (url: string, isSameDocument?: boolean) => void
   debuggerSendCommand: ReturnType<typeof vi.fn>
   debuggerIsAttached: ReturnType<typeof vi.fn>
   debuggerAttach: ReturnType<typeof vi.fn>
@@ -53,6 +56,7 @@ export function createViewportGuestFactory(
   mocks: BrowserManagerMocks & { processUserAgent?: string }
 ): (id: number, url?: string) => ViewportGuestHandle {
   return function makeGuest(id: number, url = 'https://example.com/'): ViewportGuestHandle {
+    const events = new EventEmitter()
     const debuggerSendCommand = vi.fn(rejectInvalidTouchPoints)
     const debuggerIsAttached = vi.fn(() => true)
     const debuggerAttach = vi.fn()
@@ -85,6 +89,9 @@ export function createViewportGuestFactory(
       id,
       isDestroyed: vi.fn(() => false),
       isCrashed: vi.fn(() => rendererCrashed),
+      isCurrentlyAudible: vi.fn(() => false),
+      isLoadingMainFrame: vi.fn(() => false),
+      send: vi.fn(),
       getType: vi.fn(() => 'webview'),
       getURL: vi.fn(() => committedUrl),
       getUserAgent: vi.fn(() => currentUa),
@@ -94,8 +101,14 @@ export function createViewportGuestFactory(
       session: { getUserAgent: vi.fn(() => GUEST_ELECTRON_UA) },
       setBackgroundThrottling: mocks.guestSetBackgroundThrottlingMock,
       setWindowOpenHandler: mocks.guestSetWindowOpenHandlerMock,
-      on: mocks.guestOnMock,
-      off: mocks.guestOffMock,
+      on: (...args: Parameters<EventEmitter['on']>) => {
+        mocks.guestOnMock(...args)
+        events.on(...args)
+      },
+      off: (...args: Parameters<EventEmitter['off']>) => {
+        mocks.guestOffMock(...args)
+        events.off(...args)
+      },
       openDevTools: mocks.guestOpenDevToolsMock,
       executeJavaScriptInIsolatedWorld: vi.fn().mockResolvedValue(true),
       debugger: {
@@ -108,6 +121,16 @@ export function createViewportGuestFactory(
     }
     return {
       guest,
+      emit: events.emit.bind(events),
+      startNavigation: (url, isSameDocument = false) => {
+        events.emit(
+          'did-start-navigation',
+          { url, isMainFrame: true, isSameDocument, initiator: null },
+          url,
+          isSameDocument,
+          true
+        )
+      },
       debuggerSendCommand,
       debuggerIsAttached,
       debuggerAttach,

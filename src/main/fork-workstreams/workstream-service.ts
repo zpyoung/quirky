@@ -14,6 +14,7 @@ import type {
   WorkstreamCreateParams,
   WorkstreamDirectiveParams,
   WorkstreamDocKind,
+  WorkstreamGetResult,
   WorkstreamReportParams,
   WorkstreamSummary,
   WorkstreamSummaryMarkSeenParams,
@@ -126,9 +127,14 @@ export class WorkstreamService {
     return summaries
   }
 
-  get(id: string): { workstream: Workstream; liveWorkerCount: number } {
+  get(id: string): WorkstreamGetResult {
     const record = this.book.requireOwned(id)
-    return { workstream: structuredClone(record), liveWorkerCount: this.liveWorkerCount(record) }
+    const stalledWorkers = this.options.ports.quietWorkers?.(record.runId)
+    return {
+      workstream: structuredClone(record),
+      liveWorkerCount: this.liveWorkerCount(record),
+      ...(stalledWorkers?.length ? { stalledWorkers } : {})
+    }
   }
 
   async readDoc(id: string, doc: WorkstreamDocKind): Promise<string> {

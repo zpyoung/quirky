@@ -7,6 +7,7 @@ import type {
 } from './mobile-web-shell-session-contract'
 import { matchesRoutePattern, routeViewOf } from './page-route-policy'
 import { step } from './mobile-web-shell-session-step'
+import { MOBILE_WEB_CLIENT_HOST_ROWS_PAGE_VERSION } from '../../../src/shared/mobile-web-bundle/manifest-contract'
 
 /**
  * Putting a generation that is already on disk on screen, and deciding whether this route is one
@@ -28,7 +29,10 @@ export function openCached(
       kind: 'open-generation',
       directory: generation.directory,
       buildId: generation.buildId,
-      totalBytes: generation.totalBytes
+      totalBytes: generation.totalBytes,
+      ...((generation.compat.pageVersion ?? 0) >= MOBILE_WEB_CLIENT_HOST_ROWS_PAGE_VERSION
+        ? { clientHostedBrowserRows: true as const }
+        : {})
     }
   ])
 }

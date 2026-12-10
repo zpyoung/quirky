@@ -24,6 +24,11 @@ import {
 import { stageOneSourceForRuntimeUpload } from './filesystem-runtime-upload-staging'
 import { streamExternalFileSlices } from './runtime-upload-file-stream'
 import { formatByteCeiling } from './runtime-import-limits'
+import { CHAT_PHOTO_CONVERSION_EXTENSION } from '../../shared/native-chat-file-attachments'
+import {
+  CHAT_PHOTO_CONVERSION_SOURCE_LIMIT,
+  convertChatPhotoToJpeg
+} from '../native-chat/agent-session-attachments/chat-photo-jpeg'
 
 const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
 
@@ -152,7 +157,8 @@ export async function uploadPastedImageToAgentSessionAttachments(
  */
 export async function uploadExternalPathsToAgentSessionAttachments(
   context: UploadContext,
-  paths: readonly string[]
+  paths: readonly string[],
+  progress?: (sourcePath: string, sent: number, total: number) => void
 ): Promise<AgentSessionAttachmentPathUploadResult> {
   const result: AgentSessionAttachmentPathUploadResult = { uploaded: [], skipped: [], failed: [] }
   for (const sourcePath of paths) {
@@ -188,6 +194,32 @@ export async function uploadExternalPathsToAgentSessionAttachments(
       continue
     }
     try {
+      const photo = CHAT_PHOTO_CONVERSION_EXTENSION.test(staged.name)
+      if (photo && entry.byteLength <= CHAT_PHOTO_CONVERSION_SOURCE_LIMIT) {
+        const original = Buffer.allocUnsafe(entry.byteLength)
+        await streamExternalFileSlices({
+          sourceRootPath: sourcePath,
+          entryRelativePath: '',
+          expected: entry,
+          signal: context.signal,
+          maxFileBytes: CHAT_PHOTO_CONVERSION_SOURCE_LIMIT,
+          limitLabel: 'image conversion limit',
+          writeSlice: async (content, offset) => {
+            original.write(content, offset, 'base64')
+          }
+        })
+        const converted = await convertChatPhotoToJpeg(original, staged.name)
+        context.signal?.throwIfAborted()
+        const stored = await uploadBufferToAgentSessionAttachments(
+          context,
+          converted?.name ?? staged.name,
+          converted?.bytes ?? original
+        )
+        result.uploaded.push({ sourcePath, path: stored.path })
+        continue
+      }
+      let lastPercent = -5
+      progress?.(sourcePath, 0, entry.byteLength)
       const stored = await uploadAttachment(
         context,
         { name: staged.name, byteLength: entry.byteLength },
@@ -199,7 +231,17 @@ export async function uploadExternalPathsToAgentSessionAttachments(
             signal: context.signal,
             maxFileBytes: AGENT_SESSION_ATTACHMENT_MAX_BYTES,
             limitLabel: 'chat attachment limit',
-            writeSlice: appendSlice
+            writeSlice: async (content, offset) => {
+              await appendSlice(content, offset)
+              if (progress && entry.byteLength > 0) {
+                const sent = offset + Buffer.byteLength(content, 'base64')
+                const percent = Math.floor((100 * sent) / entry.byteLength)
+                if (sent === entry.byteLength || percent >= lastPercent + 5) {
+                  progress(sourcePath, sent, entry.byteLength)
+                  lastPercent = percent
+                }
+              }
+            }
           })
         }
       )

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native'
-import { ChevronLeft, Hand, X } from 'lucide-react-native'
+import { ChevronLeft, ClipboardList, Hand, X } from 'lucide-react-native'
 import { ActionSheetModal } from '../components/ActionSheetModal'
 import { BottomDrawer } from '../components/BottomDrawer'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
@@ -44,6 +46,7 @@ import {
 } from './mobile-native-chat-harness-switch'
 import { sortNativeChatSessionOptions } from '../../../src/shared/native-chat-session-option-snapshot'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../src/shared/agent-chat-permission-mode'
+import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from '../../../src/shared/agent-session-interaction-mode'
 import type { MobileNativeChatSessionOptionsController } from './use-mobile-native-chat-session-options'
 
 export type MobileNativeChatPickerPresentation = { page: string | null; refocus: boolean }
@@ -89,6 +92,7 @@ export function MobileNativeChatSessionOptionPickers({
   onDrawerOpen,
   onDrawerAfterClose
 }: MobileNativeChatSessionOptionPickersProps & PresentationProps): React.JSX.Element | null {
+  useMobileColorScheme()
   const { snapshot, pendingId } = controller
   const [moreOpen, setMoreOpen] = useState(false)
   const [carry, setCarry] = useState<EffortCarryState | null>(null)
@@ -107,6 +111,10 @@ export function MobileNativeChatSessionOptionPickers({
   const permission = snapshot.find(
     (descriptor) => descriptor.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
   )
+  const interaction = snapshot.find(
+    (descriptor) => descriptor.id === AGENT_SESSION_INTERACTION_MODE_OPTION_ID
+  )
+  const planning = interaction?.kind.type === 'select' && interaction.kind.currentValue === 'plan'
   const effort = snapshot.find((descriptor) => descriptor.id === 'effort')
   const modelCurrent = currentSelectValue(snapshot, 'model')
 
@@ -135,7 +143,7 @@ export function MobileNativeChatSessionOptionPickers({
     permission.kind.choices.some((choice) => choice.value === PICKER_PLAN_MODE_VALUE)
   const modeRows = pickerModeRows(snapshot, planModeAvailable)
   const modelOptionsLabel = modelChipLabel(snapshot)
-  if (modelOptionsLabel === null && modeRows.length === 0 && !harnessSwitch) {
+  if (modelOptionsLabel === null && modeRows.length === 0 && !interaction && !harnessSwitch) {
     return null
   }
   const modelLabel =
@@ -148,7 +156,8 @@ export function MobileNativeChatSessionOptionPickers({
         : modelOptionsLabel
   const modeChip = modeChipLabel(snapshot)
   const optionsPageId =
-    model?.id ?? snapshot.find((descriptor) => descriptor.id !== permission?.id)?.id
+    model?.id ??
+    snapshot.find((descriptor) => descriptor !== permission && descriptor !== interaction)?.id
   const modelPageId = optionsPageId ?? (harness ? MOBILE_HARNESS_PAGE : undefined)
   const requested = snapshot.find((descriptor) => descriptor.id === presentation?.page)
   const drawer = harnessView
@@ -272,6 +281,18 @@ export function MobileNativeChatSessionOptionPickers({
           }}
         />
       ) : null}
+      {interaction ? (
+        <ComposerPill
+          label={interaction.description ? 'Plan (update host)' : planning ? 'Plan' : 'Build'}
+          accessibleName={
+            interaction.description ??
+            (planning ? 'Plan mode, switch to Build' : 'Build mode, switch to Plan')
+          }
+          icon={ClipboardList}
+          disabled={busy || !interaction.settable}
+          onPress={() => void controller.setOption(interaction.id, planning ? 'default' : 'plan')}
+        />
+      ) : null}
       <BottomDrawer
         visible={drawer !== null}
         onClose={closePicker}
@@ -323,8 +344,17 @@ export function MobileNativeChatSessionOptionPickers({
                 hostName={harness.hostName}
                 currentAgent={harness.currentAgent}
                 roster={harness.roster}
-                disabled={locked}
+                disabled={busy || switching}
+                switchDisabled={isWorking}
                 onPick={(agent) => switchTo(agent, 'plain')}
+                onPickForMessage={
+                  harness.pickMessageAgent
+                    ? (agent) => {
+                        harness.pickMessageAgent?.(agent)
+                        closePicker()
+                      }
+                    : undefined
+                }
               />
             ) : (
               <>
@@ -380,7 +410,7 @@ function captionsOf(descriptor: SessionOptionDescriptor, extra: readonly (string
 }
 
 /** Models, then effort and the agent's other settings, then the agent's own command rows. */
-function ModelDrawerBody({
+export function ModelDrawerBody({
   snapshot,
   model,
   effort,
@@ -399,8 +429,9 @@ function ModelDrawerBody({
   moreOpen: boolean
   onToggleMore: () => void
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
-  onInvokeAction: (descriptor: SessionOptionDescriptor) => void
+  onInvokeAction?: (descriptor: SessionOptionDescriptor) => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const { top, more, current } = pickerModelList(snapshot)
   const extras = sortNativeChatSessionOptions(snapshot).filter(
     (descriptor) => descriptor.id !== 'effort' && !descriptor.action
@@ -470,7 +501,6 @@ function ModelDrawerBody({
                 disabled={locked}
                 grouped
                 onSetOption={(value) => onSetOption(descriptor, value)}
-                onInvokeAction={() => onInvokeAction(descriptor)}
               />
             </View>
             {lines.map((line) => (
@@ -479,7 +509,7 @@ function ModelDrawerBody({
           </View>
         )
       })}
-      {commands.length > 0 ? (
+      {onInvokeAction && commands.length > 0 ? (
         <View style={[styles.group, styles.setting]}>
           {commands.map((descriptor) => (
             <DescriptorRows
@@ -497,7 +527,7 @@ function ModelDrawerBody({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   // The action row's only shrinkable item: a long label truncates before it pushes Send off.
   pillSlot: {
     flexShrink: 1,
@@ -554,4 +584,4 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.7
   }
-})
+}))

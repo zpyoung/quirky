@@ -25,11 +25,10 @@ describe('QuirkyRuntimeRpcServer', () => {
 
     await dispatch({
       id: 'req_forbidden',
-      // files.delete is a real registered RPC intentionally kept off the
-      // mobile allowlist — mobile clients must never delete host files.
-      method: 'files.delete',
+      // Mobile uploads use the staged writer, not the unrestricted whole-file RPC.
+      method: 'files.writeBase64',
       deviceToken: mobile.token,
-      params: { worktree: 'id:wt-1' }
+      params: { worktree: 'id:wt-1', relativePath: 'example.bin', contentBase64: 'YQ==' }
     })
     await dispatch({
       id: 'req_allowed',
@@ -604,8 +603,8 @@ describe('QuirkyRuntimeRpcServer', () => {
     expect(replies).toContainEqual(
       expect.objectContaining({
         id: 'req_browser_certificate_proceed',
-        ok: false,
-        error: expect.objectContaining({ code: 'forbidden' })
+        ok: true,
+        result: { ok: false, reason: 'missing' }
       })
     )
     expect(replies).toContainEqual(
@@ -659,6 +658,11 @@ describe('QuirkyRuntimeRpcServer', () => {
       page: 'page-1',
       width: 390,
       height: 844
+    })
+    expect(mocks.browserProceedCertificate).toHaveBeenCalledWith({
+      worktree: 'id:wt-1',
+      page: 'page-1',
+      challengeId: 'challenge-1'
     })
     expect(mocks.browserDialogAccept).toHaveBeenCalledWith({
       worktree: 'id:wt-1',

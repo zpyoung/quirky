@@ -12,8 +12,14 @@ export type ManagedDataAccountsState = {
   activeAccountId: string | null
 }
 
+export type ProviderAccountPresentationEdit =
+  | { accountId: string; type: 'rename'; displayName: string }
+  | { accountId: string; type: 'move'; direction: 'up' | 'down' }
+
 export type CodexManagedAccount = {
   id: string
+  displayName?: string
+  displayOrder?: number
   email: string
   managedHomePath: string
   managedHomeRuntime?: 'host' | 'wsl'
@@ -29,6 +35,7 @@ export type CodexManagedAccount = {
 
 export type CodexManagedAccountSummary = {
   id: string
+  displayName?: string
   email: string
   managedHomeRuntime?: 'host' | 'wsl'
   wslDistro?: string | null
@@ -71,6 +78,8 @@ export type CodexManagedAccountRuntimeSelection = {
 
 export type ClaudeManagedAccount = {
   id: string
+  displayName?: string
+  displayOrder?: number
   email: string
   managedAuthPath: string
   managedAuthRuntime?: 'host' | 'wsl'
@@ -86,6 +95,7 @@ export type ClaudeManagedAccount = {
 
 export type ClaudeManagedAccountSummary = {
   id: string
+  displayName?: string
   email: string
   managedAuthRuntime?: 'host' | 'wsl'
   wslDistro?: string | null

@@ -13,7 +13,10 @@ const PTY_MODES: TerminalModes = {
   altScreen: false,
   mouseTrackingMode: 'none',
   sgrMouseMode: false,
-  sgrMousePixelsMode: false
+  sgrMousePixelsMode: false,
+  applicationCursorKeysMode: false,
+  kittyKeyboardFlags: 0,
+  modifyOtherKeys: 0
 }
 
 /**
@@ -195,6 +198,7 @@ function mountTerminalInputSend(
         connStateRef: { current: 'connected' },
         liveInputRef: { current: null },
         commandInputRef: { current: null },
+        ptyModesRef: { current: new Map([[HANDLE, PTY_MODES]]) },
         liveInputFocusTimerRef: { current: null },
         sendLiveTerminalInputRef: { current: null },
         sessionTabActionSheetKeyboardHideSubRef: { current: null },

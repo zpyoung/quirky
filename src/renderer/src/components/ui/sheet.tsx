@@ -78,6 +78,7 @@ function SheetContent({
   showCloseButton = true,
   overlayClassName,
   overlayStyle,
+  portalContainer,
   style,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> &
@@ -85,10 +86,11 @@ function SheetContent({
     showCloseButton?: boolean
     overlayClassName?: string
     overlayStyle?: React.CSSProperties
+    portalContainer?: HTMLElement
   }) {
   const insidePopover = useInsidePopover()
   return (
-    <SheetPortal>
+    <SheetPortal container={portalContainer}>
       <SheetOverlay className={overlayClassName} style={overlayStyle} />
       <SheetPrimitive.Content
         data-slot="sheet-content"
@@ -103,7 +105,7 @@ function SheetContent({
         {showCloseButton && (
           <SheetPrimitive.Close
             data-slot="sheet-close"
-            className="absolute top-4 right-4 rounded-xs opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="absolute top-4 right-4 rounded-xs opacity-70 outline-none transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">

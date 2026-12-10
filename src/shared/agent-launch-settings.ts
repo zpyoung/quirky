@@ -38,6 +38,7 @@ export type AgentLaunchSettingsSource = Partial<
     | 'agentDefaultArgs'
     | 'agentLaunchDefaults'
     | 'agentDefaultEnv'
+    | 'codexShareHistoryAcrossAccounts'
     | 'nativeChatPermissionMode'
     | 'agentNativeChatPermissionModes'
   >
@@ -51,6 +52,8 @@ export type AgentLaunchSettings = {
   agentDefaultArgs: NonNullable<GlobalSettings['agentDefaultArgs']>
   agentLaunchDefaults?: GlobalSettings['agentLaunchDefaults']
   environmentNames: Partial<Record<TuiAgent, string[]>>
+  /** Absent only on older runtime hosts. */
+  codexShareHistoryAcrossAccounts?: boolean
   permissionMode: Exclude<AgentPermissionMode, 'auto'>
   autoPermissionMode?: true
   /** With Auto on: the combined mode of agents Auto doesn't cover. Absent from older hosts. */
@@ -61,6 +64,7 @@ export type AgentLaunchSettingsMutation =
   | { type: 'default'; agent: GlobalSettings['defaultTuiAgent']; setupOnly?: boolean }
   | { type: 'model-default'; agent: TuiAgent; value: AgentLaunchOptionSelection | null }
   | { type: 'availability'; agent: TuiAgent; enabled: boolean }
+  | { type: 'codex-history-sharing'; enabled: boolean }
   | {
       type: 'permissions'
       mode: Exclude<AgentPermissionMode, 'mixed'>
@@ -84,6 +88,7 @@ export function projectAgentLaunchSettings(
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
     agentCmdOverrides: { ...settings.agentCmdOverrides },
     agentDefaultArgs: normalizeTuiAgentArgsRecord(settings.agentDefaultArgs),
+    codexShareHistoryAcrossAccounts: settings.codexShareHistoryAcrossAccounts !== false,
     ...(settings.agentLaunchDefaults ? { agentLaunchDefaults: settings.agentLaunchDefaults } : {}),
     environmentNames: Object.fromEntries(
       Object.entries(settings.agentDefaultEnv ?? {}).map(([agent, env]) => [
@@ -141,6 +146,8 @@ export function agentLaunchSettingsMutationUpdates(
         mutation.agent,
         mutation.enabled
       )
+    case 'codex-history-sharing':
+      return { codexShareHistoryAcrossAccounts: mutation.enabled }
     case 'permissions': {
       const nativeMode =
         mutation.mode === 'yolo' ? 'full-access' : mutation.mode === 'auto' ? 'auto' : 'ask'

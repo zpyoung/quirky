@@ -22,9 +22,9 @@ const mocks = vi.hoisted(() => ({
   checkSourceControlAgentActionLaunch: vi.fn(),
   toastError: vi.fn()
 }))
-vi.mock('@/components/agent/AgentCombobox', () => ({
-  default: ({ value }: { value: string | null }) =>
-    React.createElement('div', { 'data-agent-value': value ?? '' })
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({
+  default: ({ value }: { value: { agent: string | null } }) =>
+    React.createElement('div', { 'data-agent-value': value.agent ?? '' })
 }))
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ open, children }: { open: boolean; children?: ReactNode }) =>

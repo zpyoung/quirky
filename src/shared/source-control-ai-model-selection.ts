@@ -163,6 +163,7 @@ export function resolveThinkingLevel(args: {
   legacy: CommitMessageAiSettings | null | undefined
   repoOverrides: RepoSourceControlAiOverrides | null | undefined
   operation: AiTextOperation
+  fallbackThinkingLevel?: string
 }): string | undefined {
   if (!args.model.thinkingLevels?.length) {
     return undefined
@@ -180,5 +181,7 @@ export function resolveThinkingLevel(args: {
     args.legacy?.selectedThinkingByModel?.[args.model.id]
   return args.model.thinkingLevels.some((level) => level.id === persisted)
     ? persisted
-    : args.model.defaultThinkingLevel
+    : args.model.thinkingLevels.some((level) => level.id === args.fallbackThinkingLevel)
+      ? args.fallbackThinkingLevel
+      : args.model.defaultThinkingLevel
 }

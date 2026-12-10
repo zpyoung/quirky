@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => {
       images,
       removeImage: () => {},
       pickAttachments: () => {},
+      resolveAttachmentOwner: () => ({ kind: 'local' as const }),
       takePaste: () => false,
       flushPendingAttachments: () => {}
     }
@@ -74,7 +75,7 @@ const queue: ComposerQueue = {
   editCapable: true,
   editor: undefined,
   edit: vi.fn(),
-  steerNewest: () => false
+  steerFirst: () => false
 }
 const select = (
   id: string,
@@ -168,6 +169,24 @@ function setup(overrides: Partial<ComposerProps> = {}, draft = 'hello') {
   return { onSubmit, content, ...view }
 }
 
+function editorView(content: HTMLElement): EditorView {
+  const editor = EditorView.findFromDOM(content)
+  if (!editor) {
+    throw new Error('the editor view was not found')
+  }
+  return editor
+}
+
+function replaceAsTyped(editor: EditorView, text: string) {
+  act(() => {
+    editor.dispatch({
+      changes: { from: 0, to: editor.state.doc.length, insert: text },
+      selection: { anchor: text.length },
+      userEvent: 'input.type'
+    })
+  })
+}
+
 function press(target: HTMLElement, init: KeyboardEventInit & { keyCode?: number }) {
   const { keyCode, ...rest } = init
   const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...rest })
@@ -188,6 +207,118 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   clearNativeChatComposerDraftsForTests()
+  mocks.attachments.images = []
+})
+
+it('sends once after every attachment settles, in attachment order rather than completion order', async () => {
+  const onSubmit = vi.fn()
+  const view = () => (
+    <TooltipProvider>
+      <Composer mode="chat" draftScopeKey={SCOPE} onSubmit={onSubmit} />
+    </TooltipProvider>
+  )
+  const first = { id: 'first', path: '', pending: true }
+  const second = { id: 'second', path: '', pending: true }
+  const firstStored = { id: first.id, path: '/tmp/first.png' }
+  const secondStored = { id: second.id, path: '/tmp/second.png' }
+  mocks.attachments.images = [first, second]
+  const { rerender } = setup({ onSubmit }, 'caption')
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(screen.getByRole('status')).toHaveTextContent('Waiting for attachments')
+  mocks.attachments.images = [first, secondStored]
+  rerender(view())
+  expect(onSubmit).not.toHaveBeenCalled()
+  mocks.attachments.images = [firstStored, secondStored]
+  await act(async () => rerender(view()))
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith('caption', [
+    { path: '/tmp/first.png', previewUri: '/tmp/first.png' },
+    { path: '/tmp/second.png', previewUri: '/tmp/second.png' }
+  ])
+})
+
+it('does not submit a held draft after a failed upload and retry', async () => {
+  const onSubmit = vi.fn()
+  const retry = vi.fn()
+  const view = () => (
+    <TooltipProvider>
+      <Composer mode="chat" draftScopeKey={SCOPE} onSubmit={onSubmit} />
+    </TooltipProvider>
+  )
+  const pending = { id: 'file', path: '', pending: true, pendingName: 'shot.png' }
+  mocks.attachments.images = [pending]
+  const { rerender } = setup({ onSubmit }, 'caption')
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  mocks.attachments.images = [
+    { ...pending, uploadFailure: { message: 'The host is offline.', retry } }
+  ]
+  rerender(view())
+  fireEvent.click(screen.getByRole('button', { name: 'Retry shot.png' }))
+  expect(retry).toHaveBeenCalledOnce()
+  mocks.attachments.images = [{ id: pending.id, path: '/tmp/shot.png' }]
+  await act(async () => rerender(view()))
+  expect(onSubmit).not.toHaveBeenCalled()
+  expect(readNativeChatComposerDraft(SCOPE).text).toBe('caption')
+})
+
+describe('Fork commands', () => {
+  const offered = {
+    supported: true,
+    unavailable: null,
+    latest: 'reply-1',
+    responses: new Map([['reply-1', 0]]),
+    pending: false
+  }
+
+  it('sends a side question through its pill and keeps edits made before it was accepted', async () => {
+    const answer = Promise.withResolvers<boolean>()
+    const { onSubmit, content } = setup(
+      {
+        working: true,
+        fork: {
+          ...offered,
+          run: (fields) =>
+            fields.sideQuestion === 'A separate question' ? answer.promise : Promise.resolve(false)
+        }
+      },
+      '/side A separate question'
+    )
+    expect(screen.getByText('Side chat')).toBeInTheDocument()
+    press(content, { key: 'Enter' })
+    expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('aria-busy', 'true')
+    act(() => updateNativeChatComposerDraft(SCOPE, { text: 'My next source message' }, 'immediate'))
+    await act(async () => answer.resolve(true))
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('My next source message')
+  })
+
+  it('does not hand a typed /fork with arguments to the source agent or remove its text', async () => {
+    const run = vi.fn(async () => true)
+    const { onSubmit, content } = setup({ fork: { ...offered, run } }, '/fork keep this')
+    press(content, { key: 'Enter' })
+    expect(screen.getByRole('alert')).toHaveTextContent('Send /fork on its own')
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(run).not.toHaveBeenCalled()
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('/fork keep this')
+  })
+
+  it('forks from the keyboard picker while a source send is still settling', async () => {
+    const forked = Promise.withResolvers<boolean>()
+    const sent = Promise.withResolvers<boolean>()
+    const run = vi.fn(() => forked.promise)
+    const { onSubmit, content } = setup({ fork: { ...offered, run }, working: true, queue })
+    onSubmit.mockReturnValueOnce(sent.promise)
+    press(content, { key: 'Enter', keyCode: 13 })
+    replaceAsTyped(editorView(content), '/fo')
+    expect(screen.getByRole('option', { name: /\/fork/ })).toBeInTheDocument()
+    press(content, { key: 'Tab' })
+    expect(run).toHaveBeenCalledWith({}, expect.any(Function), '/fork')
+    expect(onSubmit.mock.calls).toEqual([['hello', []]])
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('/fork')
+    act(() => content.blur())
+    await act(async () => forked.resolve(true))
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
+    await act(async () => sent.resolve(true))
+  })
 })
 
 describe('Composer modes', () => {
@@ -260,6 +391,62 @@ describe('Composer picker commands', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('takes /plan locally without changing permissions and uses the chip to exit', async () => {
+    const session = pickerSession([
+      ...pickerSnapshot('ask'),
+      select('interactionMode', 'Interaction mode', 'default', [
+        ['default', 'Build'],
+        ['plan', 'Plan']
+      ])
+    ])
+    const { onSubmit, content } = setup({ settings: session.settings }, '/plan')
+    await act(async () => press(content, { key: 'Enter', keyCode: 13 }))
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
+    const chip = screen.getByRole('button', { name: 'Plan mode', pressed: true })
+    await act(async () => fireEvent.click(chip))
+    expect(screen.getByRole('button', { name: 'Plan mode', pressed: false })).toBeTruthy()
+    expect(session.setOption.mock.calls).toEqual([
+      ['interactionMode', 'plan'],
+      ['interactionMode', 'default']
+    ])
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('applies a keyboard-picked /plan without sending the draft', async () => {
+    const session = pickerSession([
+      select('interactionMode', 'Interaction mode', 'default', [
+        ['default', 'Build'],
+        ['plan', 'Plan']
+      ])
+    ])
+    const accepted = Promise.withResolvers<boolean>()
+    session.setOption.mockReturnValueOnce(accepted.promise)
+    const { onSubmit, content } = setup({ settings: session.settings }, '')
+    replaceAsTyped(editorView(content), '/pla')
+    expect(screen.getByRole('option', { name: /\/plan/ })).toBeInTheDocument()
+    press(content, { key: 'Tab' })
+    expect(session.setOption.mock.calls).toEqual([['interactionMode', 'plan']])
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('/pla')
+    act(() => content.blur())
+    await act(async () => accepted.resolve(true))
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('holds /plan and explains why when a paired host lacks the option', async () => {
+    const mode = select('interactionMode', 'Interaction mode', 'default', [
+      ['default', 'Build'],
+      ['plan', 'Plan']
+    ])
+    const session = pickerSession([{ ...mode, settable: false, description: 'Update the host' }])
+    const { onSubmit, content } = setup({ settings: session.settings }, '/plan')
+    await act(async () => press(content, { key: 'Enter', keyCode: 13 }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Update the host')
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('/plan')
+    expect(session.setOption).not.toHaveBeenCalled()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
   it('opens the mode chip on a bare /mode', async () => {
     const { onSubmit } = await submitCommand('/mode')
     expect(onSubmit).not.toHaveBeenCalled()
@@ -297,7 +484,7 @@ describe('Composer picker commands', () => {
   })
 
   it('applies an argument command with an image attached and keeps the image', async () => {
-    mocks.attachments.images.push({ id: 'img', path: '/tmp/a.png' })
+    mocks.attachments.images = [{ id: 'img', path: '/tmp/a.png' }]
     const draftImages = [{ id: 'img', path: '/tmp/a.png' }]
     updateNativeChatComposerDraft(SCOPE, { images: draftImages }, 'immediate')
     try {
@@ -307,7 +494,7 @@ describe('Composer picker commands', () => {
       expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
       expect(readNativeChatComposerDraft(SCOPE).images).toEqual(draftImages)
     } finally {
-      mocks.attachments.images.length = 0
+      mocks.attachments.images = []
     }
   })
 
@@ -373,6 +560,15 @@ describe('Composer sending', () => {
     press(content, { key: 'Enter', keyCode: 13, metaKey: true })
     await settle()
     expect(onSubmit).toHaveBeenCalledWith('hello', [], { intent: 'steer' })
+  })
+
+  it('steers the queue on the steer chord with an empty draft', async () => {
+    const steerFirst = vi.fn(() => true)
+    const { onSubmit, content } = setup({ queue: { ...queue, steerFirst }, working: true }, '')
+    press(content, { key: 'Enter', keyCode: 13, metaKey: true })
+    await settle()
+    expect(steerFirst).toHaveBeenCalledOnce()
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it('treats the steer chord as a plain send in terminal mode', async () => {
@@ -463,18 +659,8 @@ describe('Composer skill menu', () => {
       { commands: composerCommandsFor({ sessionCommands, sharedSkills: true }), ...extra },
       ''
     )
-    const editor = EditorView.findFromDOM(view.content)
-    if (!editor) {
-      throw new Error('the editor view was not found')
-    }
-    const typeSlash = (text = '/') =>
-      act(() => {
-        editor.dispatch({
-          changes: { from: 0, to: editor.state.doc.length, insert: text },
-          selection: { anchor: text.length },
-          userEvent: 'input.type'
-        })
-      })
+    const editor = editorView(view.content)
+    const typeSlash = (text = '/') => replaceAsTyped(editor, text)
     return { ...view, editor, typeSlash }
   }
   const optionTexts = () =>

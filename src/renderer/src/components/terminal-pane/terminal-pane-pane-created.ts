@@ -1,10 +1,12 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import type { PaneSpawnHints } from '@/lib/pane-manager/pane-manager-types'
 import { useAppStore } from '@/store'
+import { isWebClientLocation } from '@/lib/web-client-location'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
-import { createOsc52OscHandler } from './osc52-clipboard'
+import { createOsc52OscHandler } from '../../../../shared/osc52-clipboard'
 import {
   showOsc52ClipboardBlockedToast,
+  showOsc52ClipboardCopyRetryToast,
   showOsc52ClipboardFailedToast
 } from './osc52-clipboard-toast'
 import { parseOsc7 } from './parse-osc7'
@@ -25,7 +27,8 @@ import { completePaneSpawnPlacement } from './terminal-pane-spawn-placement'
 import {
   createQueuedStartupConsumer,
   resolvePaneSeedCwd,
-  clearQueuedInitialCwdAfterFirstPane
+  clearQueuedInitialCwdAfterFirstPane,
+  syncPaneOutputCadences
 } from './terminal-pane-lifecycle-primitives'
 import type { TerminalPaneManagerOptionsContext } from './terminal-pane-mount-context'
 import { installTerminalPaneInputHandling } from './terminal-pane-pane-input'
@@ -97,7 +100,13 @@ export function createTerminalPaneCreatedHandler(
           getReplaying: () => isPaneReplaying(replayingPanesRef, pane.id),
           writeClipboardText: (text) => window.api.ui.writeTerminalClipboardText(text),
           showBlockedWriteToast: showOsc52ClipboardBlockedToast,
-          showWriteFailedToast: showOsc52ClipboardFailedToast
+          // Web clipboards need a recent gesture that a host round trip can outlive.
+          showWriteFailedToast: isWebClientLocation()
+            ? (text) =>
+                showOsc52ClipboardCopyRetryToast(text, (retry) =>
+                  window.api.ui.writeTerminalClipboardText(retry)
+                )
+            : showOsc52ClipboardFailedToast
         })
       )
     )
@@ -243,6 +252,8 @@ export function createTerminalPaneCreatedHandler(
     refs.queuedInitialCwdRef.current = nextInitialCwdState.queuedInitialCwd
     ptyDeps.cwd = nextInitialCwdState.ptyCwd
     deps.panePtyBindingsRef.current.set(pane.id, panePtyBinding)
+    // a split activates the new pane without onActivePaneChange, so siblings must drop to background here
+    syncPaneOutputCadences(deps.panePtyBindingsRef.current)
     context.syncPaneCount()
     scheduleRuntimeGraphSync()
     context.queueResizeAll(true)

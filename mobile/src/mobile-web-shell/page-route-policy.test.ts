@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { MobileWebBundleRouteSchema } from '../../../src/shared/mobile-web-bundle/manifest-contract'
+import {
+  MOBILE_WEB_BUNDLE_MAX_ROUTE_GRANTS,
+  MobileWebBundleRouteSchema
+} from '../../../src/shared/mobile-web-bundle/manifest-contract'
 import {
   matchesRoutePattern,
   MOBILE_WEB_SHELL_GRANTS,
   grantsForRoute,
   pageRouteRefusalVerdict,
   routePatternRefusal,
-  routeViewOf
+  routeViewOf,
+  sameRouteView
 } from './page-route-policy'
 import { BridgePageRouteGrantsSchema } from './bridge/bridge-page-route-grants'
 import { BRIDGE_EXTERNAL_NAVIGATION_GRANT } from './cancelled-navigation-target'
@@ -201,6 +205,7 @@ describe('the grants this app implements', () => {
       'externalNavigation',
       'native.clipboard.write',
       'native.clipboard.read',
+      'native.link.open',
       'native.media.pick',
       'native.media.read',
       'native.media.release',
@@ -209,7 +214,10 @@ describe('the grants this app implements', () => {
       'native.audio.read',
       'native.audio.stop',
       'native.speech.act',
-      'native.storage.read'
+      'native.storage.read',
+      'native.store.row',
+      'native.pdf.view',
+      'native.file.handoff'
     ])
   })
 
@@ -600,6 +608,39 @@ describe('a shell whose policy has never heard of the optional lane', () => {
     // are also what a policy that ignored the lane entirely would report.
     expect(grantsForRoute(written, opened)).toEqual(['navigate', 'storage', 'screencastBinary'])
   })
+})
+
+it('keeps a wide host session bounded and gives overflow routes their own grants', () => {
+  const sessionGrants = MOBILE_WEB_SHELL_GRANTS.filter(
+    (grant) => grant !== 'native.file.handoff' && grant !== 'native.storage.read'
+  ).slice(0, MOBILE_WEB_BUNDLE_MAX_ROUTE_GRANTS)
+  const filesPattern = '/h/[hostId]/files/[worktreeId]'
+  const routes = [
+    { pathname: '/h/[hostId]', grants: ['navigate'], canOwnHostArea: true },
+    { pathname: filesPattern, grants: ['navigate'], optionalGrants: ['native.file.handoff'] },
+    { pathname: '/h/[hostId]/session/[worktreeId]', grants: sessionGrants }
+  ]
+  const host = routeViewOf(routes, '/h/a', true)
+  expect(host.routeGrants).toEqual([...sessionGrants, 'native.storage.read'])
+  expect(host.pageRouteGrants).toContainEqual({
+    pathname: filesPattern,
+    grants: ['navigate', 'native.file.handoff']
+  })
+  expect(routeViewOf(routes, '/h/a/files/wt', true).routeGrants).toEqual([
+    'navigate',
+    'native.file.handoff'
+  ])
+  const updated = routeViewOf(
+    routes.map((route) =>
+      route.pathname === filesPattern
+        ? { ...route, optionalGrants: ['native.file.handoff', 'native.storage.read'] }
+        : route
+    ),
+    '/h/a',
+    true
+  )
+  expect(updated.routeGrants).toEqual(host.routeGrants)
+  expect(sameRouteView(host, updated)).toBe(false)
 })
 
 describe('why the page does not serve a route', () => {

@@ -78,7 +78,11 @@ export const BRIDGE_NATIVE_REFUSAL_CODES = [
   /** A read or a wake-tag call for a capture this session does not have: never started, stopped,
    *  or ended with the page that asked for it. One code for all three, because the page's answer
    *  to each is the same — its capture is over and its dictation with it. */
-  'native_audio_not_capturing'
+  'native_audio_not_capturing',
+  /** Android only: no installed app handles application/pdf, so retrying cannot help. */
+  'native_pdf_no_viewer',
+  /** The workspace's host predates mobile file downloads (files.stat/readChunk). */
+  'native_pdf_host_outdated'
 ] as const
 
 export type BridgeNativeRefusalCode = (typeof BRIDGE_NATIVE_REFUSAL_CODES)[number]

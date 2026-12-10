@@ -3,16 +3,16 @@ import type { TerminalTab } from './terminal-tab-types'
 import { isMeaningfulOpenCodeTerminalTitle } from './opencode-terminal-title'
 
 export function resolveTerminalTabTitle(
-  tab: Pick<
-    TerminalTab,
-    'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle' | 'title'
-  >,
+  tab: Pick<TerminalTab, 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle' | 'title'> & {
+    customTitle?: string | null
+  },
   generatedTitlesEnabled: boolean,
   fallback = ''
 ): string {
   const liveTitle = tab.title?.trim() ?? ''
   return (
     tab.customTitle?.trim() ||
+    (tab.aiVaultTitle?.kind === 'named' ? tab.aiVaultTitle.title.trim() : '') ||
     tab.quickCommandLabel?.trim() ||
     (isMeaningfulOpenCodeTerminalTitle(liveTitle) ? liveTitle : '') ||
     tab.aiVaultTitle?.title.trim() ||
@@ -32,6 +32,7 @@ export function resolveUnifiedTabLabel(
   const liveLabel = tab?.label?.trim() ?? ''
   return (
     tab?.customLabel?.trim() ||
+    (tab?.aiVaultTitle?.kind === 'named' ? tab.aiVaultTitle.title.trim() : '') ||
     tab?.quickCommandLabel?.trim() ||
     (isMeaningfulOpenCodeTerminalTitle(liveLabel) ? liveLabel : '') ||
     tab?.aiVaultTitle?.title.trim() ||

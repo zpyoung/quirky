@@ -9,6 +9,7 @@ import {
   releaseDaemonAdoptionLease,
   takeDaemonAdoptionLeaseRelease
 } from './daemon-endpoint-adoption'
+import { selectDaemonEndpoint } from './daemon-endpoint-generation'
 import { createLegacyDaemonAdapters } from './daemon-legacy-adapters'
 import {
   discoverNewerProtocolHolds,
@@ -57,13 +58,15 @@ export async function initDaemonPtyProvider(
     await new Promise((resolve) => setTimeout(resolve, e2eInitDelayMs))
   }
   const runtimeDir = getRuntimeDir()
+  const staleDaemonRecycleVersion = resolveStaleDaemonRecycleVersion(
+    options.recycleStaleDaemonOnEveryPlatform === true
+  )
+  selectDaemonEndpoint(runtimeDir, process.platform === 'darwin' ? staleDaemonRecycleVersion : null)
 
   const newSpawner = new DaemonSpawner({
     runtimeDir,
     launcher: createOutOfProcessLauncher(runtimeDir, options),
-    staleDaemonRecycleVersion: resolveStaleDaemonRecycleVersion(
-      options.recycleStaleDaemonOnEveryPlatform === true
-    )
+    staleDaemonRecycleVersion
   })
 
   // Why: assign the module-level spawner/adapter only after both succeed, so a failed ensureRunning() leaves no stale spawner.
@@ -111,6 +114,8 @@ export async function initDaemonPtyProvider(
     // Why: the launcher's temporary pair closes only after this permanent pair is established, leaving no adoption gap.
     await newAdapter.establishLifecycleLease()
     releaseDaemonAdoptionLease(newSpawner.getHandle())
+    // A daemon kept at launch (busy, or not handed over) is replaced once it drains.
+    newAdapter.watchStaleBundleDaemon()
 
     // Why beside legacy discovery: older daemons are adopted, newer ones only hold their tabs.
     const [discoveredLegacyAdapters] = await Promise.all([

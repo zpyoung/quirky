@@ -80,9 +80,9 @@ export function WorktreeCardMetaRow({
         ) : showDetachedHeadInMetaRow && detachedHeadDisplay ? (
           <DetachedHeadBadge
             display={detachedHeadDisplay}
-            label="sidebar"
+            variant="icon"
             side="right"
-            className="h-[16px]"
+            tabIndex={0}
           />
         ) : null}
 

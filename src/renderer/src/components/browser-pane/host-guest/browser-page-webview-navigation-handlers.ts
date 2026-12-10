@@ -1,4 +1,5 @@
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
+import type { BrowserSlice } from '@/store/slices/browser/browser-slice-contract'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
@@ -6,8 +7,6 @@ import {
 import type { BrowserLoadError } from '../../../../../shared/browser-workspace-types'
 import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from './browser-page-guest-recovery'
 import { rememberLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
-import type { BrowserOverlayViewport } from '../describe-page/browser-annotation-geometry'
-import { consumeBrowserAnnotationViewportMessage } from '../annotate/browser-annotation-viewport-message'
 import {
   getBrowserDisplayTitle,
   isChromiumErrorPage,
@@ -16,7 +15,7 @@ import {
 import {
   browserNavigationLeavesFaviconOrigin,
   pickDisplayableFaviconUrl
-} from '../describe-page/browser-favicon-url'
+} from '../../../../../shared/browser-favicon-url'
 import type {
   BrowserPageNavigateEvent,
   BrowserPageRecoveryNavigationValidation,
@@ -28,20 +27,16 @@ export type BrowserPageWebviewNavigationHandlersArgs = {
   webview: Electron.WebviewTag
   browserTabId: string
   browserTabUrl: string
-  invalidateBrowserAnnotationDocumentRef: MutableRefObject<() => void>
+  invalidateBrowserAnnotationDocument: () => void
   recoveryNavigationValidationRef: MutableRefObject<BrowserPageRecoveryNavigationValidation | null>
   activeLoadFailureRef: MutableRefObject<BrowserLoadError | null>
   lastKnownWebviewUrlRef: MutableRefObject<string | null>
   addressBarInputRef: RefObject<HTMLInputElement | null>
   onSetUrlRef: MutableRefObject<BrowserPageUrlSetter>
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
-  addBrowserHistoryEntryRef: MutableRefObject<
-    (url: string, title: string, faviconUrl?: string | null) => void
-  >
+  addBrowserHistoryEntryRef: MutableRefObject<BrowserSlice['addBrowserHistoryEntry']>
   faviconUrlRef: MutableRefObject<string | null>
   setAddressBarValue: Dispatch<SetStateAction<string>>
-  annotationViewportBridgeTokenRef: MutableRefObject<string>
-  setBrowserOverlayViewport: Dispatch<SetStateAction<BrowserOverlayViewport>>
 }
 
 export type BrowserPageWebviewNavigationHandlers = {
@@ -51,14 +46,21 @@ export type BrowserPageWebviewNavigationHandlers = {
   handleDidNavigateInPage: (event: BrowserPageNavigateEvent) => void
   handleTitleUpdate: (event: { title?: string }) => void
   handleFaviconUpdate: (event: { favicons?: string[] }) => void
-  handleAnnotationViewportMessage: (event: { message?: string }) => void
+}
+
+/** Observe main-document starts, including page-initiated navigation; did-start-loading also includes iframe loads. */
+export function isPageDocumentNavigationStart(event: {
+  isMainFrame: boolean
+  isInPlace: boolean
+}): boolean {
+  return event.isMainFrame && !event.isInPlace
 }
 
 export function createBrowserPageWebviewNavigationHandlers({
   webview,
   browserTabId,
   browserTabUrl,
-  invalidateBrowserAnnotationDocumentRef,
+  invalidateBrowserAnnotationDocument,
   recoveryNavigationValidationRef,
   activeLoadFailureRef,
   lastKnownWebviewUrlRef,
@@ -67,10 +69,9 @@ export function createBrowserPageWebviewNavigationHandlers({
   onUpdatePageStateRef,
   addBrowserHistoryEntryRef,
   faviconUrlRef,
-  setAddressBarValue,
-  annotationViewportBridgeTokenRef,
-  setBrowserOverlayViewport
+  setAddressBarValue
 }: BrowserPageWebviewNavigationHandlersArgs): BrowserPageWebviewNavigationHandlers {
+  let visitPending = true
   const clearFaviconIfOriginChanges = (
     event: Electron.DidStartNavigationEvent | Electron.DidRedirectNavigationEvent
   ): void => {
@@ -94,12 +95,12 @@ export function createBrowserPageWebviewNavigationHandlers({
   }
 
   const handleDidStartNavigation = (event: Electron.DidStartNavigationEvent): void => {
-    if (event.isMainFrame && event.url) {
-      invalidateBrowserAnnotationDocumentRef.current()
-    }
-    if (!event.isMainFrame || event.isInPlace || !event.url) {
+    if (!isPageDocumentNavigationStart(event) || !event.url) {
       return
     }
+    // Same-URL reloads replace the document too; in-place updates are judged once they commit.
+    invalidateBrowserAnnotationDocument()
+    onUpdatePageStateRef.current(browserTabId, { loading: true })
     const pendingRecoveryNavigation = recoveryNavigationValidationRef.current
     const browserStartedUrl = redactKagiSessionToken(event.url)
     const startedUrl = normalizeBrowserNavigationUrl(browserStartedUrl) ?? browserStartedUrl
@@ -120,19 +121,21 @@ export function createBrowserPageWebviewNavigationHandlers({
     event: { url?: string; isMainFrame?: boolean },
     persistUrl = true,
     preserveLoadError = false
-  ): void => {
+  ): boolean => {
     if (event.isMainFrame === false) {
-      return
+      return false
     }
     const currentUrl = event.url ?? webview.getURL() ?? webview.src ?? 'about:blank'
     if (isChromiumErrorPage(currentUrl)) {
-      return
+      return false
     }
     const browserModelUrl = redactKagiSessionToken(currentUrl)
     const normalizedBrowserModelUrl =
       normalizeBrowserNavigationUrl(browserModelUrl) ?? browserModelUrl
-    if (lastKnownWebviewUrlRef.current !== normalizedBrowserModelUrl) {
-      invalidateBrowserAnnotationDocumentRef.current()
+    const urlChanged = lastKnownWebviewUrlRef.current !== normalizedBrowserModelUrl
+    // In-place route changes swap content, but fragment-only updates (scroll spies, anchors) keep the layout.
+    if (lastKnownWebviewUrlRef.current?.split('#')[0] !== normalizedBrowserModelUrl.split('#')[0]) {
+      invalidateBrowserAnnotationDocument()
     }
     lastKnownWebviewUrlRef.current = normalizedBrowserModelUrl
     rememberLiveBrowserUrl(browserTabId, browserModelUrl)
@@ -148,6 +151,7 @@ export function createBrowserPageWebviewNavigationHandlers({
       canGoBack: webview.canGoBack(),
       canGoForward: webview.canGoForward()
     })
+    return urlChanged
   }
 
   const handleFullDidNavigate = (event: { url?: string; isMainFrame?: boolean }): void => {
@@ -157,13 +161,16 @@ export function createBrowserPageWebviewNavigationHandlers({
     }
     const preserveRecoveryError =
       activeLoadFailureRef.current?.code === BROWSER_GUEST_RECOVERY_ERROR_CODE
+    visitPending = true
     handleDidNavigate(event, true, preserveRecoveryError)
   }
 
   const handleDidNavigateInPage = (event: { url?: string; isMainFrame?: boolean }): void => {
     const preserveRecoveryError =
       activeLoadFailureRef.current?.code === BROWSER_GUEST_RECOVERY_ERROR_CODE
-    handleDidNavigate(event, !preserveRecoveryError)
+    if (handleDidNavigate(event, !preserveRecoveryError)) {
+      visitPending = true
+    }
   }
 
   const handleTitleUpdate = (event: { title?: string }): void => {
@@ -172,7 +179,10 @@ export function createBrowserPageWebviewNavigationHandlers({
       const browserModelUrl = redactKagiSessionToken(currentUrl)
       const title = getBrowserDisplayTitle(event.title, browserModelUrl)
       onUpdatePageStateRef.current(browserTabId, { title })
-      addBrowserHistoryEntryRef.current(browserModelUrl, title, faviconUrlRef.current)
+      addBrowserHistoryEntryRef.current(browserModelUrl, title, faviconUrlRef.current, {
+        bump: visitPending
+      })
+      visitPending = false
     } catch {
       // Why: title-updated can fire before dom-ready, making getURL() throw.
     }
@@ -183,21 +193,12 @@ export function createBrowserPageWebviewNavigationHandlers({
     onUpdatePageStateRef.current(browserTabId, { faviconUrl: faviconUrlRef.current })
   }
 
-  const handleAnnotationViewportMessage = (event: { message?: string }): void => {
-    consumeBrowserAnnotationViewportMessage(
-      event,
-      annotationViewportBridgeTokenRef.current,
-      setBrowserOverlayViewport
-    )
-  }
-
   return {
     handleDidStartNavigation,
     handleDidRedirectNavigation,
     handleFullDidNavigate,
     handleDidNavigateInPage,
     handleTitleUpdate,
-    handleFaviconUpdate,
-    handleAnnotationViewportMessage
+    handleFaviconUpdate
   }
 }

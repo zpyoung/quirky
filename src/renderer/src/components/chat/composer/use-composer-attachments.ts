@@ -1,4 +1,13 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import type { NativeChatComposerImageAttachment } from '../../native-chat/native-chat-composer-image-attachment'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '../../native-chat/native-chat-composer-draft-store'
+import { nativeChatAttachmentOwnerUnchanged } from '../../native-chat/native-chat-resolved-path-ownership'
+import type { NativeChatAttachmentOwner } from '../../native-chat/native-chat-attachment-upload'
+import { takeLongChatPaste } from './chat-long-paste'
+import { CHAT_PASTED_TEXT_NAME } from '../../../../../shared/native-chat-file-attachments'
 import { formatNativeChatFileReference } from '@/components/native-chat/native-chat-composer-target'
 import type { NativeChatComposerInput } from '@/components/native-chat/native-chat-composer-input'
 import { useNativeChatComposerAttachments } from '@/components/native-chat/use-native-chat-composer-attachments'
@@ -12,20 +21,9 @@ import type { ComposerEditorHandle, ImeGesture } from './editor/types'
 import type { ComposerMode, ComposerWorkspace } from './composer-types'
 
 /** An image chip as the draft store and the pending-upload cache describe it. */
-export type ComposerImage = {
-  id: string
-  /** Empty while `pending`. */
-  path: string
-  connectionId?: string
-  previewUrl?: string
-  pending?: boolean
-  pendingName?: string
-  /** Set on an image the draft names but can't send: the file to attach again. */
-  unavailableName?: string
-}
+export type ComposerImage = NativeChatComposerImageAttachment
 
 const NO_TAB = ''
-const hasWhitespace = (path: string) => /\s/.test(path)
 
 /**
  * Wires the chat's paste, picker and drop hooks to the CodeMirror editor. The hooks speak to a
@@ -50,6 +48,9 @@ export function useComposerAttachments(args: {
   /** Takes images and copied files off a paste; false leaves the paste to the editor. */
   takePaste: (event: ClipboardEvent) => boolean
   flushPendingAttachments: () => void
+  resolveAttachmentOwner: () => NativeChatAttachmentOwner
+  reserveAttachment: (name: string, serverOwned?: boolean) => string | null
+  dropAttachment: (id: string) => boolean
 } {
   const {
     scopeKey,
@@ -88,17 +89,35 @@ export function useComposerAttachments(args: {
       contains: (node) => editor.current?.containsNode(node) ?? false,
       insertText: (text) => editor.current?.insertText(text),
       insertFileReferences: (paths) => {
-        for (const path of paths) {
-          // a pill is one whitespace-free token, so a spaced path keeps its quoted text form
-          if (hasWhitespace(path)) {
-            editor.current?.insertText(`${formatNativeChatFileReference(path)} `)
-          } else {
-            editor.current?.insertPill({ kind: 'file', path })
-          }
+        const current = editor.current
+        if (!current) {
+          return
         }
+        if (mode !== 'chat') {
+          for (const path of paths) {
+            if (/\s/.test(path)) {
+              current.insertText(`${formatNativeChatFileReference(path)} `)
+            } else {
+              current.insertPill({ kind: 'file', path })
+            }
+          }
+          return
+        }
+        const { from, to } = current.selection()
+        const draft = current.getValue()
+        const before = draft.slice(0, from)
+        const prefix = before && !/\s$/.test(before) ? ' ' : ''
+        updateNativeChatComposerDraft(
+          scopeKey,
+          {
+            text: `${before}${prefix}${paths.map(formatNativeChatFileReference).join(' ')} ${draft.slice(to)}`,
+            document: undefined
+          },
+          'immediate'
+        )
       }
     }),
-    [editor]
+    [editor, mode, scopeKey]
   )
   const inputRef = useRef<NativeChatComposerInput | null>(input)
 
@@ -106,6 +125,7 @@ export function useComposerAttachments(args: {
   const attachments = useNativeChatComposerAttachments({
     attachmentScopeKey: scopeKey,
     allowWithoutTarget: mode === 'chat',
+    uploadFeedback: mode === 'chat',
     acceptsImages,
     caret: 0,
     disabled: !attachable,
@@ -133,6 +153,41 @@ export function useComposerAttachments(args: {
       pendingChips: attachments.pendingChips,
       setNotice
     })
+  const { beginPendingImageAttachment, dropPendingImageAttachment } = attachments
+  const takeLongPaste = useCallback(
+    (text: string) => {
+      if (mode !== 'chat' || !editor.current || disabledRef.current || ime.isComposing()) {
+        return false
+      }
+      const owner = resolveAttachmentOwner()
+      return takeLongChatPaste({
+        text,
+        editor: editor.current,
+        scopeKey,
+        imagePaths: readNativeChatComposerDraft(scopeKey).images.map((image) => image.path),
+        owner,
+        ownerCurrent: () => nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner()),
+        reserve: () =>
+          beginPendingImageAttachment(
+            undefined,
+            CHAT_PASTED_TEXT_NAME,
+            owner.kind === 'runtime-session'
+          ),
+        drop: dropPendingImageAttachment,
+        notice: setNotice
+      })
+    },
+    [
+      beginPendingImageAttachment,
+      dropPendingImageAttachment,
+      editor,
+      ime,
+      mode,
+      scopeKey,
+      resolveAttachmentOwner,
+      setNotice
+    ]
+  )
   const { handlePaste } = useNativeChatComposerPaste({
     targetKey: JSON.stringify([scopeKey, workspace?.paneKey, workspace?.targetPtyId]),
     attachmentScopeKey: scopeKey,
@@ -151,6 +206,9 @@ export function useComposerAttachments(args: {
       if (disabledRef.current || !editor.current) {
         return false
       }
+      if (takeLongPaste(text)) {
+        return true
+      }
       editor.current.focus()
       editor.current.insertText(text)
       return true
@@ -165,18 +223,29 @@ export function useComposerAttachments(args: {
         return false
       }
       if (clipboardEventCopiedFilePaths(event).length === 0 && !clipboardEventImageFile(event)) {
+        if (
+          !event.defaultPrevented &&
+          takeLongPaste(event.clipboardData?.getData('text/plain') ?? '')
+        ) {
+          event.preventDefault()
+          return true
+        }
         return false
       }
       handlePaste(event)
       return true
     },
-    [handlePaste, noWorkspace]
+    [handlePaste, noWorkspace, takeLongPaste]
   )
 
   return {
     images: attachments.imageAttachments,
     removeImage: attachments.removeImageAttachment,
     pickAttachments,
+    resolveAttachmentOwner,
+    reserveAttachment: (name, serverOwned) =>
+      attachments.beginPendingImageAttachment(undefined, name, serverOwned),
+    dropAttachment: attachments.dropPendingImageAttachment,
     takePaste,
     flushPendingAttachments: attachments.flushPendingAttachments
   }

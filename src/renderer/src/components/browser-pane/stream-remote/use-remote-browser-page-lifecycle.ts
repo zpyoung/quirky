@@ -10,6 +10,10 @@ import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '@/runtime/runtime-worktree-selector'
 import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser-screencast-protocol'
+import type {
+  BrowserScreencastDriverResult,
+  BrowserScreencastPointer
+} from '../../../../../shared/runtime-browser-contracts'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
 import { browserPageExists } from '../describe-page/browser-page-load-error'
 import {
@@ -23,6 +27,10 @@ import {
   type RemoteBrowserStreamBridge
 } from './remote-browser-page-input-model'
 import { subscribeRuntimeEnvironment } from '@/runtime/runtime-environment-pairing-refresh'
+import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
+import { javaScriptDialogPrompt } from '../browser-javascript-dialog-prompt'
+import { askBrowserPagePrompt, reportBrowserPagePromptFailed } from '../browser-page-prompts'
+import { createStreamedBrowserAgentCursor } from '../agent-cursor/browser-agent-activity-state'
 
 export function useRemoteBrowserPageLifecycle({
   browserTab,
@@ -31,7 +39,7 @@ export function useRemoteBrowserPageLifecycle({
   isActive,
   setPaneNotice,
   setPaneBusy,
-  clearPendingRemoteWheel,
+  clearPendingRemoteInput,
   resetRemoteInputQueue
 }: {
   browserTab: BrowserPageState
@@ -40,11 +48,13 @@ export function useRemoteBrowserPageLifecycle({
   isActive: boolean
   setPaneNotice: (notice: RemoteBrowserPaneNotice | null) => void
   setPaneBusy: (busy: boolean) => void
-  clearPendingRemoteWheel: () => void
+  clearPendingRemoteInput: () => void
   resetRemoteInputQueue: () => void
 }) {
   const [frameUrl, setFrameUrl] = useState<string | null>(null)
   const [frameMetadata, setFrameMetadata] = useState<BrowserScreencastFrameMetadata | null>(null)
+  const [pageDriver, setPageDriver] = useState<BrowserScreencastDriverResult | null>(null)
+  const [pagePointer, setPagePointer] = useState<BrowserScreencastPointer | null>(null)
   const setFrameUrlRef = useRef(setFrameUrl)
   const setFrameMetadataRef = useRef(setFrameMetadata)
   // The single source for what the stream is doing. busy, the notice, and whether the reconnect
@@ -71,6 +81,7 @@ export function useRemoteBrowserPageLifecycle({
   const lifecycleRef = useRef<RemoteBrowserStreamLifecycle | null>(null)
   const closeBrowserPage = useAppStore((s) => s.closeBrowserPage)
   const closeBrowserTab = useAppStore((s) => s.closeBrowserTab)
+  const confirm = useConfirmationDialog()
 
   useLayoutEffect(() => {
     currentBrowserTabIdRef.current = browserTab.id
@@ -81,6 +92,7 @@ export function useRemoteBrowserPageLifecycle({
   }, [activeRuntimeEnvironmentId, browserTab.id, browserTab.url, isActive, runtimeWorktree])
 
   if (!lifecycleRef.current) {
+    const onAgentCursor = createStreamedBrowserAgentCursor(() => currentBrowserTabIdRef.current)
     lifecycleRef.current = new RemoteBrowserStreamLifecycle({
       identity: {
         isMounted: () => mountedRef.current,
@@ -104,8 +116,16 @@ export function useRemoteBrowserPageLifecycle({
           .removeRemoteBrowserPageHandle(currentBrowserTabIdRef.current, remotePageId)
       },
       getDeviceScaleFactor: getRemoteBrowserDeviceScaleFactor,
+      setPageDriver,
+      setPagePointer,
+      onAgentCursor,
       setStatus: (status) => {
         setStreamStatus(status)
+        if (status.kind !== 'live') {
+          setPageDriver(null)
+          setPagePointer(null)
+          onAgentCursor(null)
+        }
         // Why every status change clears the pane's notice, not just the recovering ones: a pane
         // notice describes the situation the PREVIOUS status described, so any transition makes it
         // stale. Clearing only on live/opening left a 'direct' notice — which outranks the stream's
@@ -121,7 +141,14 @@ export function useRemoteBrowserPageLifecycle({
         streamBridgeRef.current.closeMissingRemotePage(remotePageId),
       waitForViewportSize: () => streamBridgeRef.current.waitForViewportSize(),
       readViewportSize: () => remoteViewportSizeRef.current,
-      syncViewport: (pageId) => streamBridgeRef.current.syncViewport(pageId)
+      syncViewport: (pageId) => streamBridgeRef.current.syncViewport(pageId),
+      askJavaScriptDialog: (dialog, signal) => javaScriptDialogPrompt.ask(confirm, dialog, signal),
+      pagePromptAsks: {
+        ask: (request, signal) => askBrowserPagePrompt(confirm, request, signal),
+        reportFailed: reportBrowserPagePromptFailed,
+        openExternal: (url) =>
+          window.api.browser?.openStreamedExternalAppLink?.(url) ?? Promise.resolve(false)
+      }
     })
   }
   const lifecycle = lifecycleRef.current
@@ -206,23 +233,23 @@ export function useRemoteBrowserPageLifecycle({
         window.clearTimeout(remoteViewportTimerRef.current)
         remoteViewportTimerRef.current = null
       }
-      clearPendingRemoteWheel()
+      clearPendingRemoteInput()
       if (streamFrameUrlRef.current) {
         URL.revokeObjectURL(streamFrameUrlRef.current)
         streamFrameUrlRef.current = null
       }
     }
-  }, [clearPendingRemoteWheel, lifecycle])
+  }, [clearPendingRemoteInput, lifecycle])
 
   useEffect(() => {
     // Why: only reset frame/wheel on identity change; bumping the stream/operation generations here races the streaming effect and wedges the pane.
     lifecycle.forgetStreamViewportSize()
-    clearPendingRemoteWheel()
+    clearPendingRemoteInput()
     clearStreamFrame()
   }, [
     activeRuntimeEnvironmentId,
     browserTab.id,
-    clearPendingRemoteWheel,
+    clearPendingRemoteInput,
     clearStreamFrame,
     lifecycle
   ])
@@ -237,12 +264,15 @@ export function useRemoteBrowserPageLifecycle({
         return
       }
       const state = useAppStore.getState()
-      const currentEnvironmentId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(
-        state,
-        worktreeId
+      const page = state.browserPagesByWorkspace[browserTab.workspaceId]?.find(
+        (candidate) => candidate.id === browserTab.id
       )
-      const pageStillExists = browserPageExists(browserTab.id)
-      if (currentEnvironmentId === activeRuntimeEnvironmentId && pageStillExists) {
+      if (
+        page &&
+        (page.browserRuntimeEnvironmentId ??
+          runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)) ===
+          activeRuntimeEnvironmentId
+      ) {
         return
       }
       const removedHandle = state.removeRemoteBrowserPageHandle(browserTab.id, remotePageId)
@@ -258,11 +288,20 @@ export function useRemoteBrowserPageLifecycle({
         { timeoutMs: 15_000, suppressFeatureInteraction: true }
       ).catch(() => {})
     }
-  }, [activeRuntimeEnvironmentId, browserTab.id, lifecycle, runtimeWorktree, worktreeId])
+  }, [
+    activeRuntimeEnvironmentId,
+    browserTab.id,
+    browserTab.workspaceId,
+    lifecycle,
+    runtimeWorktree,
+    worktreeId
+  ])
 
   return {
     lifecycle,
     streamStatus,
+    pageDriver,
+    pagePointer,
     frameUrl,
     frameMetadata,
     runtimeWorktree,

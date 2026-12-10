@@ -15,7 +15,6 @@ import {
   resolveTerminalArtifactPath,
   useTerminalArtifactTempFiles
 } from './quirky-runtime-files-terminal-artifact-fixtures'
-import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import { RUNTIME_PREVIEWABLE_BINARY_MAX_BYTES } from './files/file-preview-budget'
 import type { RuntimeFileCommands } from './quirky-runtime-files'
 
@@ -434,16 +433,13 @@ describe('RuntimeFileCommands', () => {
       await expect(readFile(artifactPath, 'utf8')).resolves.toBe('%PDF text-looking bytes')
     })
 
-    it('refuses a native-chat artifact on an SSH target as not served', async () => {
-      const { commands, store } = createRuntimeFileCommands({
-        path: '/repo',
-        hasRecentNativeChatOutputPath: vi.fn(() => true)
-      })
+    it('never reads this machine for a native-chat path outside an SSH workspace', async () => {
+      const { commands, store } = createRuntimeFileCommands({ path: '/repo' })
       store.getRepo.mockReturnValue({ connectionId: 'ssh-1' })
 
       await expect(
         resolveRemoteNativeChatArtifact(commands, '/home/me/report.json')
-      ).rejects.toThrow(SshHostNotServedError)
+      ).rejects.toThrow('outside an SSH workspace')
     })
   })
 })

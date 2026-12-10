@@ -33,6 +33,10 @@ import { buildMobileMarkdownTab, buildMobileFileTab } from './mobile-session-edi
 import { buildMobileBrowserTab } from './mobile-session-browser-tabs'
 import type { MobileSessionPublicationInputs } from './types'
 import { canReuseMobileSessionSnapshot } from './mobile-session-capture'
+import { mountedTerminalTabEntries } from '../mounted-terminal-tab-registry'
+import { mobileSessionSourcesUnchanged, type MobileSessionSources } from './mobile-session-sources'
+
+let previousSources: MobileSessionSources | undefined
 
 export function buildMobileSessionTabSnapshots(
   state: AppState,
@@ -66,6 +70,13 @@ export function buildMobileSessionTabSnapshots(
     ...state.openFiles.map((file) => file.worktreeId)
   ])
   const snapshots: RuntimeMobileSessionTabsSnapshot[] = []
+  const previous = previousSources
+  previousSources = undefined
+  const sources = { state, publication: publicationInputs, ambiguousTerminalTabIds }
+  const mounted = new Set<string>()
+  for (const [, tab] of mountedTerminalTabEntries()) {
+    mounted.add(tab.worktreeId)
+  }
 
   for (const worktreeId of worktreeIds) {
     const workspaceScope = parseWorkspaceKey(worktreeId)
@@ -76,13 +87,23 @@ export function buildMobileSessionTabSnapshots(
       graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
       continue
     }
+    const cached = graphState.mobileSessionSnapshotCacheByWorktree.get(worktreeId)
+    if (
+      previous &&
+      cached &&
+      !mounted.has(worktreeId) &&
+      cached.inputs.mountedSurfaceCaptureByTabId.size === 0 &&
+      mobileSessionSourcesUnchanged(worktreeId, previous, sources, cached.inputs)
+    ) {
+      snapshots.push(cached.snapshot)
+      continue
+    }
     const inputs = buildMobileSessionWorktreeInputs(
       state,
       worktreeId,
       publicationInputs,
       ambiguousTerminalTabIds
     )
-    const cached = graphState.mobileSessionSnapshotCacheByWorktree.get(worktreeId)
     if (cached && canReuseMobileSessionSnapshot(cached.inputs, inputs)) {
       snapshots.push(cached.snapshot)
       continue
@@ -250,5 +271,6 @@ export function buildMobileSessionTabSnapshots(
       graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
     }
   }
+  previousSources = sources
   return snapshots
 }

@@ -37,7 +37,7 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
       return { assets: undefined, onOpenLink: () => {} }
     }
     const host: FileLinkHost = {
-      cwd: context.worktreePath,
+      cwd: context.pathBase ?? context.worktreePath,
       worktreeId: context.worktreeId,
       worktreePath: context.worktreePath,
       runtimeEnvironmentId: context.runtimeEnvironmentId
@@ -98,7 +98,11 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
         return
       }
       if (route.kind === 'web' && /^https?:/i.test(route.url)) {
-        const routing = resolveNativeChatHttpLinkRouting(useAppStore.getState(), context.worktreeId)
+        const routing = resolveNativeChatHttpLinkRouting(
+          useAppStore.getState(),
+          context.worktreeId,
+          route.url
+        )
         openNativeChatWebLink(
           route.url,
           { worktreeId: context.worktreeId, sourceOwner: routing.sourceOwner },

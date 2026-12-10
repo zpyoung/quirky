@@ -1,24 +1,34 @@
 import { useTerminalPaneStoreActions } from './use-terminal-pane-store-actions'
 import { useTerminalPaneLifecycle } from './use-terminal-pane-lifecycle'
 import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
+import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 
-export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseController): void {
+export type TerminalPaneMountedController = TerminalPaneCloseController & {
+  terminalManager: PaneManager | null
+}
+
+export function useTerminalPaneLifecycleStage(
+  controller: TerminalPaneCloseController
+): PaneManager | null {
   const {
     clearExitedPanePtyLayoutBinding,
     clearExitedPanePtyLayoutBindingForLeaf,
     clearRuntimePaneTitle,
     clearTabPtyId,
+    consumeTabIssueCommandSplit,
     containerRef,
     cwd,
     dispatchNotification,
+    detachPaneToNewTab,
     effectiveMacOptionAsAlt,
+    failedScrollbackRefs,
     handleExternalPaneDrop,
+    forgetPaneScrollback,
     initialLayoutRef,
     isActive,
     isActiveRef,
     isRendererVisible,
     isVisibleRef,
-    issueCommandSplit,
     macOptionAsAltRef,
     managerRef,
     markTerminalBell,
@@ -35,6 +45,7 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     paneTitlesRef,
     paneTransportsRef,
     persistLayoutSnapshot,
+    refreshMobileOverlays,
     replayingPanesRef,
     requestOpenLinksInAppPreference,
     requestTerminalLinkAction,
@@ -68,12 +79,12 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
   } = controller
   const { consumeSuppressedPtyExit, isPtyShutdownPending } = useTerminalPaneStoreActions()
 
-  useTerminalPaneLifecycle({
+  return useTerminalPaneLifecycle({
     tabId,
     worktreeId,
     cwd,
     startup,
-    issueCommandSplit,
+    consumeTabIssueCommandSplit,
     isActive,
     isVisible: isRendererVisible,
     systemPrefersDark,
@@ -83,6 +94,8 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     requestTerminalLinkAction,
     effectiveMacOptionAsAlt,
     effectiveMacOptionAsAltRef: macOptionAsAltRef,
+    failedScrollbackRefs,
+    forgetPaneScrollback,
     initialLayoutRef,
     managerRef,
     getTabWideAgentHintLeafId: () => getTabWideAgentHintLeafIdRef.current(),
@@ -119,6 +132,7 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     clearExitedPanePtyLayoutBinding,
     clearExitedPanePtyLayoutBindingForLeaf,
     onStartupBound: settleTabStartupCommand,
+    refreshMobileOverlays,
     setTabPaneExpanded,
     setTabCanExpandPane,
     setExpandedPane,
@@ -131,6 +145,7 @@ export function useTerminalPaneLifecycleStage(controller: TerminalPaneCloseContr
     setPaneCount,
     setPaneLayoutRevision,
     resolveExternalPaneDropTarget,
-    onExternalPaneDrop: handleExternalPaneDrop
+    onExternalPaneDrop: handleExternalPaneDrop,
+    detachPaneToNewTab
   })
 }

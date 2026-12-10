@@ -1,4 +1,4 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 import { buildForkSessionHandoffApi } from './fork-session-handoff/session-handoff-preload-api'
 import { buildForkSessionInfoApi } from './fork-session-info/session-info-preload-api'
 import { buildForkAskApi } from './fork-ask-question-tool/ask-preload-api'
@@ -7,10 +7,12 @@ import { buildForkLoopsApi } from './fork-loops/loops-preload-api'
 import { buildHostedReviewAgentApi } from './fork-hosted-review-sitter/hosted-review-agent-preload-api'
 import type { PreloadApi } from './api-types'
 import { installBrowserFindListener } from './preload-runtime-support'
+import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import { appApi } from './api/app-bridge'
 import { ledgerApi } from './api/ledger-bridge'
 import { workstreamsApi } from './api/workstreams-bridge'
 import { issuesApi } from './api/issues-bridge'
+import { mcpServersApi } from './api/mcp-servers-bridge'
 import { quirkyProfilesApi } from './api/quirky-profiles-bridge'
 import { platformApi } from './api/platform-bridge'
 import { pwshApi } from './api/pwsh-bridge'
@@ -34,10 +36,12 @@ import { glApiBridge } from './api/gl-bridge'
 import { linearApi } from './api/linear-bridge'
 import { jiraApi } from './api/jira-bridge'
 import { settingsApi } from './api/settings-bridge'
+import { appThemeBackgroundApi } from './api/app-theme-background-bridge'
 import { agentAwakeApi } from './api/agent-awake-bridge'
 import { localhostWorktreeLabelsApi } from './api/localhost-worktree-labels-bridge'
 import { keybindingsApi } from './api/keybindings-bridge'
 import { importFromOrcaApi } from './api/import-from-orca-bridge'
+import { quirkyUninstallApi } from './api/quirky-uninstall/quirky-uninstall-bridge'
 import { codexAccountsApi } from './api/codex-accounts-bridge'
 import { claudeAccountsApi } from './api/claude-accounts-bridge'
 import { cliApi } from './api/cli-bridge'
@@ -61,6 +65,7 @@ import { cacheApi } from './api/cache-bridge'
 import { sessionApi } from './api/session-bridge'
 import { updaterApi } from './api/updater-bridge'
 import { docPreviewApi } from './api/doc-preview-bridge'
+import { localArtifactsApi } from './api/local-artifacts-bridge'
 import { notebookApi } from './api/notebook-bridge'
 import { fsApi } from './api/fs-bridge'
 import { gitApi } from './api/git-bridge'
@@ -82,6 +87,7 @@ import { zcodePlanCredentialsApi } from './api/zcode-plan-credentials-bridge'
 import { grokAccountsApi } from './api/grok-accounts-bridge'
 import { cursorAccountsApi } from './api/cursor-accounts-bridge'
 import { sshApi } from './api/ssh-bridge'
+import { plainSshTerminalApi } from './api/plain-ssh-terminal-bridge'
 import { legacyRelayBridgeApi } from './api/legacy-relay-bridge-api'
 import { automationsApi } from './api/automations-bridge'
 import { e2eApi } from './api/e2e-bridge'
@@ -98,6 +104,7 @@ const api = {
   forkSessionInfo: buildForkSessionInfoApi(),
   ledger: ledgerApi,
   issues: issuesApi,
+  mcpServers: mcpServersApi,
   app: appApi,
   quirkyProfiles: quirkyProfilesApi,
   platform: platformApi,
@@ -122,10 +129,12 @@ const api = {
   linear: linearApi,
   jira: jiraApi,
   settings: settingsApi,
+  appThemeBackground: appThemeBackgroundApi,
   agentAwake: agentAwakeApi,
   localhostWorktreeLabels: localhostWorktreeLabelsApi,
   keybindings: keybindingsApi,
   importFromOrca: importFromOrcaApi,
+  quirkyUninstall: quirkyUninstallApi,
   codexAccounts: codexAccountsApi,
   claudeAccounts: claudeAccountsApi,
   cli: cliApi,
@@ -149,6 +158,7 @@ const api = {
   session: sessionApi,
   updater: updaterApi,
   docPreview: docPreviewApi,
+  localArtifacts: localArtifactsApi,
   notebook: notebookApi,
   fs: fsApi,
   git: gitApi,
@@ -170,6 +180,7 @@ const api = {
   grokAccounts: grokAccountsApi,
   cursorAccounts: cursorAccountsApi,
   ssh: sshApi,
+  plainSsh: plainSshTerminalApi,
   legacyRelayBridge: legacyRelayBridgeApi,
   automations: automationsApi,
   e2e: e2eApi,
@@ -191,4 +202,11 @@ if (process.contextIsolated) {
   }
 } else {
   window.api = api
+}
+
+if (process.platform === 'darwin') {
+  installHistorySwipeWheel({
+    send: (channel, wheel) => ipcRenderer.send(channel, wheel),
+    on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
+  })
 }

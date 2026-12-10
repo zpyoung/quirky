@@ -4,6 +4,7 @@
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalSubmission } from '../../../shared/agent-session-journal-types'
 import { listQueuedMessages } from './queued-message-table'
+import { queueColumn, QUEUE_ROWS_FOR_SESSION } from './journal-queue-storage'
 
 /** What the loaded journal says about a dispatched draft's consumed submission. */
 export type QueuedMessageSubmissionVerdict =
@@ -34,8 +35,8 @@ export function pruneQueuedMessages(
   const cutoff = input.now - input.replayWindowMs
   const tombstones = db
     .prepare(
-      `DELETE FROM queued_messages
-     WHERE session_id = ? AND state = 'withdrawn' AND settled_at IS NOT NULL AND settled_at < ?`
+      `DELETE FROM journal_rows WHERE ${QUEUE_ROWS_FOR_SESSION}
+       AND ${queueColumn('state')} = 'withdrawn' AND ${queueColumn('settled_at')} < ?`
     )
     .run(input.sessionId, cutoff)
   let pruned = Number(tombstones.changes ?? 0)
@@ -46,10 +47,8 @@ export function pruneQueuedMessages(
     // A dispatched row always names its hand-off; one that does not has nothing to wait for.
     const verdict = row.consumedAs === null ? 'absent' : input.submissionVerdict(row.consumedAs)
     if (verdict === 'terminal-not-refused' || verdict === 'absent') {
-      db.prepare('DELETE FROM queued_messages WHERE session_id = ? AND message_id = ?').run(
-        input.sessionId,
-        row.messageId
-      )
+      db.prepare(`DELETE FROM journal_rows WHERE ${QUEUE_ROWS_FOR_SESSION}
+        AND ${queueColumn('message_id')} = ?`).run(input.sessionId, row.messageId)
       pruned += 1
     }
   }

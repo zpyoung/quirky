@@ -1,9 +1,15 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
-import { Annotation, Compartment, EditorState } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
 import { EditorView, placeholder as placeholderExtension } from '@codemirror/view'
 import { composerKeymap, wrapSelection } from './keymap'
 import { markdownStyling } from './markdown'
-import { pillTransaction, pillsExtension, reparsePills } from './pills'
+import {
+  leadingSkillPicked,
+  pillTransaction,
+  pillsExtension,
+  reparsePills,
+  sideChatPill
+} from './pills'
 import { composerTheme } from './theme'
 import { transferHandlers } from './transfer'
 import { detectTrigger } from './triggers'
@@ -28,6 +34,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     latest.current = props
     const editable = useRef(new Compartment())
     const placeholder = useRef(new Compartment())
+    const sideChat = useRef(new Compartment())
 
     useEffect(() => {
       const read = () => latest.current
@@ -35,6 +42,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         doc: latest.current.initialValue,
         extensions: [
           pillsExtension,
+          sideChat.current.of(sideChatPill.of(latest.current.sideChatPill === true)),
           markdownStyling,
           composerTheme,
           composerKeymap(read),
@@ -76,6 +84,12 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         ]
       })
     }, [props.disabled, props.placeholder])
+
+    useEffect(() => {
+      view.current?.dispatch({
+        effects: sideChat.current.reconfigure(sideChatPill.of(props.sideChatPill === true))
+      })
+    }, [props.sideChatPill])
 
     useImperativeHandle(ref, () => ({
       focus: () => view.current?.focus(),
@@ -119,17 +133,31 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
       setValue(value) {
         const current = view.current
         // a live composition owns the document; the caller re-syncs once it settles
-        if (!current || current.composing || current.state.doc.toString() === value) {
+        if (!current || current.composing) {
           return
         }
+        const before = current.state.doc.toString()
+        if (before === value) {
+          return
+        }
+        let from = 0
+        while (from < before.length && from < value.length && before[from] === value[from]) {
+          from += 1
+        }
+        let to = before.length
+        let end = value.length
+        while (to > from && end > from && before[to - 1] === value[end - 1]) {
+          to -= 1
+          end -= 1
+        }
         current.dispatch({
-          changes: { from: 0, to: current.state.doc.length, insert: value },
-          selection: { anchor: value.length },
+          changes: { from, to, insert: value.slice(from, end) },
           effects: reparsePills(),
-          annotations: EXTERNAL.of(true)
+          annotations: [EXTERNAL.of(true), Transaction.addToHistory.of(false)]
         })
       },
       getValue: () => view.current?.state.doc.toString() ?? '',
+      leadingSkillPicked: () => (view.current ? leadingSkillPicked(view.current.state) : false),
       selection: () => {
         const main = view.current?.state.selection.main
         return { from: main?.from ?? 0, to: main?.to ?? 0 }

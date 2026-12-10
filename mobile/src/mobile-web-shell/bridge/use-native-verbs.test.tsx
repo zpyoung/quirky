@@ -265,13 +265,19 @@ describe('what the surface offers a screen', () => {
     // `ungranted` check every member already makes before a frame is sent. A flag no screen reads
     // is a capability negotiation that exists only in this file.
     expect(Object.keys(verbs).sort()).toEqual([
+      'canHandOffFile',
       'canNameMedia',
+      'canOpenPdf',
       'canPickMedia',
       'canReadClipboardText',
       'canRecognizeSpeech',
       'canWriteClipboardText',
+      'cancelFileHandoff',
+      'cancelPdf',
       'granted',
+      'handOffFile',
       'nameMedia',
+      'openPdf',
       'pickMedia',
       'readAudio',
       'readClipboardText',

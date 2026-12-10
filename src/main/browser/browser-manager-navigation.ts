@@ -1,9 +1,16 @@
+import { webContents } from 'electron'
+import type { BrowserViewportOverride } from '../../shared/browser-workspace-types'
 import { openPopupWithOriginBar, type PopupChildWindowOptions } from './popup-origin-bar-window'
-import { getBrowserProcessUserAgentIdentity } from './browser-process-user-agent'
-import type { BrowserSessionRequestUserAgentResolver } from './browser-session-ua'
-import { isGoogleAuthUrl } from './browser-google-auth-ua'
 import {
-  googleAuthTabIdentity,
+  getBrowserProcessUserAgentIdentity,
+  isBrowserProcessUserAgentInitialized
+} from './browser-process-user-agent'
+import type { BrowserSessionRequestUserAgentResolver } from './browser-session-ua'
+import { setBrowserGuestUserAgentDemand } from './browser-session-ua-demand'
+import { watchBrowserPopupSiteFrameRemoval } from './browser-guest-frame-user-agent-demand'
+import { teamsRequestUserAgent } from './browser-site-user-agent'
+import {
+  distinctSiteTabIdentities,
   resolveBrowserTabIdentity,
   type BrowserTabIdentity
 } from './browser-tab-identity'
@@ -14,41 +21,43 @@ import {
   type CdpUserAgentOverrideState
 } from './browser-manager-types'
 import { BrowserManagerVisibility } from './browser-manager-visibility'
+import { isBlankBrowserPopupUrl } from './browser-popup-new-tab-intent'
+import { urlWithoutHash } from '../../shared/browser-url-hash'
+import { installBrowserJavaScriptDialogs } from './browser-javascript-dialogs'
+import { takeBrowserViewerInputCredit } from './browser-page-input-credit'
+import { browserPopupPageId } from './browser-popup-page-id'
 
 export abstract class BrowserManagerNavigation extends BrowserManagerVisibility {
   resolveBrowserGuestRequestUserAgent(
     request: Parameters<BrowserSessionRequestUserAgentResolver>[0]
   ): BrowserTabIdentity {
     const processIdentity = getBrowserProcessUserAgentIdentity()
-    const googleAuth = googleAuthTabIdentity()
     const pendingNavigation =
       request.webContentsId === undefined
         ? undefined
         : this.pendingNavigationByGuestId.get(request.webContentsId)
-    // Firefox is delivered per-target and cannot reach workers; keep it clean-only to preserve one
-    // coherent identity per mode instead of pairing a Firefox document with native workers.
-    const googleAuthEnabled = processIdentity.mode === 'clean'
-    if (
-      googleAuthEnabled &&
-      request.currentUserAgent === googleAuth.userAgent &&
-      (!pendingNavigation || isGoogleAuthUrl(pendingNavigation.currentUrl))
-    ) {
-      return googleAuth
-    }
     const standingOverride =
       request.webContentsId === undefined
         ? undefined
         : this.standingCdpUserAgentOverride(request.webContentsId)
-    if (
-      googleAuthEnabled &&
-      !standingOverride &&
-      request.effectiveUserAgent === googleAuth.userAgent &&
-      (!pendingNavigation || isGoogleAuthUrl(pendingNavigation.currentUrl))
-    ) {
-      return googleAuth
-    }
-    if (googleAuthEnabled && standingOverride?.userAgent === googleAuth.userAgent) {
-      return googleAuth
+    // A request carrying a site's pinned UA comes from that site's tab, e.g. a sign-in subresource.
+    for (const site of distinctSiteTabIdentities(processIdentity.userAgent)) {
+      const siteUserAgent = site.identity.userAgent
+      const navigationStaysOnSite =
+        !pendingNavigation || site.matchesUrl(pendingNavigation.currentUrl)
+      if (request.currentUserAgent === siteUserAgent && navigationStaysOnSite) {
+        return site.identity
+      }
+      if (
+        !standingOverride &&
+        request.effectiveUserAgent === siteUserAgent &&
+        navigationStaysOnSite
+      ) {
+        return site.identity
+      }
+      if (standingOverride?.userAgent === siteUserAgent) {
+        return site.identity
+      }
     }
     // Shared and service worker requests carry no webContentsId, and resolving a session-wide mobile
     // intent for one put the mobile UA on the wire for a context whose own navigator.userAgent is
@@ -83,11 +92,10 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     sameDocument: boolean
   ): Promise<boolean> {
     const identity = this.resolveGuestTabIdentity(guest, url)
+    this.noteUserAgentDemand(guest, url, identity)
     // The WebContents UA carries no mobile identity: that needs metadata only CDP can send.
     const webContentsUserAgent =
-      identity.kind === 'google-auth'
-        ? identity.userAgent
-        : getBrowserProcessUserAgentIdentity().userAgent
+      identity.kind === 'site' ? identity.userAgent : getBrowserProcessUserAgentIdentity().userAgent
     let presentedByWebContents = guest.getUserAgent()
     if (!sameDocument && presentedByWebContents !== webContentsUserAgent) {
       guest.setUserAgent(webContentsUserAgent)
@@ -98,11 +106,83 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
 
   /** Every other identity change (redirects, failed loads, preset changes) goes over CDP only. */
   protected retargetTabIdentity(guest: Electron.WebContents, url: string): Promise<boolean> {
-    return this.writeTabIdentityOverride(
+    const identity = this.resolveGuestTabIdentity(guest, url)
+    this.noteUserAgentDemand(guest, url, identity)
+    return this.writeTabIdentityOverride(guest, identity, guest.getUserAgent())
+  }
+
+  private noteUserAgentDemand(
+    guest: Electron.WebContents,
+    url: string,
+    identity: BrowserTabIdentity
+  ): void {
+    const { mode, userAgent } = getBrowserProcessUserAgentIdentity()
+    if (mode !== 'native') {
+      return
+    }
+    const confirmed = this.cdpUserAgentOverrideStateByGuestId.get(guest.id)?.confirmed?.override
+      .userAgent
+    // A redirect may need the hook to correct the previous page's UA until Chromium clears it.
+    if (
+      guest.getUserAgent() !== userAgent ||
+      (confirmed && confirmed !== userAgent) ||
+      this.standingCdpUserAgentOverride(guest.id)?.userAgentMetadata?.mobile
+    ) {
+      setBrowserGuestUserAgentDemand(guest, 'page', true)
+      return
+    }
+    const committedUrl = guest.getURL()
+    setBrowserGuestUserAgentDemand(
       guest,
-      this.resolveGuestTabIdentity(guest, url),
-      guest.getUserAgent()
+      'page',
+      this.requiresUserAgentRewrite(url, identity, userAgent) ||
+        (committedUrl !== url &&
+          this.requiresUserAgentRewrite(
+            committedUrl,
+            this.resolveGuestTabIdentity(guest, committedUrl),
+            userAgent
+          ))
     )
+  }
+
+  private requiresUserAgentRewrite(
+    url: string,
+    identity: BrowserTabIdentity,
+    processUserAgent: string
+  ): boolean {
+    return (
+      identity.kind === 'mobile' ||
+      identity.userAgent !== processUserAgent ||
+      teamsRequestUserAgent(url, processUserAgent) !== processUserAgent
+    )
+  }
+
+  private refreshUserAgentDemand(guest: Electron.WebContents): void {
+    if (
+      !guest.isDestroyed() &&
+      this.policyAttachedGuestIds.has(guest.id) &&
+      isBrowserProcessUserAgentInitialized() &&
+      getBrowserProcessUserAgentIdentity().mode === 'native'
+    ) {
+      const url = this.getInFlightNavigationUrl(guest) ?? guest.getURL()
+      this.noteUserAgentDemand(guest, url, this.resolveGuestTabIdentity(guest, url))
+    }
+  }
+
+  protected override recordAppliedViewportOverride(
+    browserTabId: string,
+    guestWebContentsId: number,
+    applied: BrowserViewportOverride | null
+  ): void {
+    super.recordAppliedViewportOverride(browserTabId, guestWebContentsId, applied)
+    const guest = webContents.fromId(guestWebContentsId)
+    if (guest) {
+      this.refreshUserAgentDemand(guest)
+    }
+  }
+
+  protected settleUserAgentDemand(guest: Electron.WebContents): void {
+    this.refreshUserAgentDemand(guest)
   }
 
   private resolveGuestTabIdentity(guest: Electron.WebContents, url: string): BrowserTabIdentity {
@@ -175,7 +255,13 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     state.pending.push(operation)
     this.cdpUserAgentOverrideStateByGuestId.set(guest.id, state)
     return guest.debugger.sendCommand('Emulation.setUserAgentOverride', override).then(
-      () => this.settleCdpUserAgentOverride(guest.id, state, operation, true),
+      () => {
+        const applied = this.settleCdpUserAgentOverride(guest.id, state, operation, true)
+        if (applied && override.userAgent === '') {
+          this.refreshUserAgentDemand(guest)
+        }
+        return applied
+      },
       (error: unknown) => {
         this.settleCdpUserAgentOverride(guest.id, state, operation, false)
         console.warn('[browser-manager] failed to write the tab user agent override', {
@@ -212,24 +298,45 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     return succeeded
   }
 
-  protected startPendingNavigation(guestId: number, url: string): void {
+  protected startPendingNavigation(guestId: number, url: string, startedByOwnPage: boolean): void {
     const pending = this.pendingNavigationByGuestId.get(guestId)
     this.pendingNavigationByGuestId.set(guestId, {
       currentUrl: url,
-      supersededUrls: pending ? [...pending.supersededUrls, pending.currentUrl] : []
+      supersededUrls: pending ? [...pending.supersededUrls, pending.currentUrl] : [],
+      startedByOwnPage
     })
   }
 
-  protected updatePendingNavigationForRedirect(guestId: number, url: string): void {
+  protected updatePendingNavigationForRedirect(
+    guestId: number,
+    url: string,
+    startedByOwnPage: boolean
+  ): void {
     const pending = this.pendingNavigationByGuestId.get(guestId)
     if (!pending) {
       this.pendingNavigationByGuestId.set(guestId, {
         currentUrl: url,
-        supersededUrls: []
+        supersededUrls: [],
+        startedByOwnPage
       })
       return
     }
     pending.currentUrl = url
+  }
+
+  /** Whether a popup that has only held blank pages has a pending, not self-started load of url. */
+  isPopupInitialNavigationTo(guest: Electron.WebContents, url: string): boolean {
+    const pending = this.pendingNavigationByGuestId.get(guest.id)
+    return Boolean(
+      pending &&
+      !pending.startedByOwnPage &&
+      pending.supersededUrls.every(isBlankBrowserPopupUrl) &&
+      // A tab is its own owner root; an unowned guest is no popup.
+      (this.resolvePopupOwnerContext(guest.id)?.rootGuestWebContentsId ?? guest.id) !== guest.id &&
+      // A View link's #toolbar=0 may not survive into the download's URL chain.
+      urlWithoutHash(pending.currentUrl) === urlWithoutHash(url) &&
+      guest.navigationHistory.getAllEntries().every((entry) => isBlankBrowserPopupUrl(entry.url))
+    )
   }
 
   protected failPendingNavigation(guestId: number, failedUrl: string): boolean {
@@ -249,6 +356,13 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     return true
   }
 
+  /** A same-document or abandoned start stays recorded, so only a loading main frame counts. */
+  getInFlightNavigationUrl(guest: Electron.WebContents): string | null {
+    return guest.isLoadingMainFrame()
+      ? (this.pendingNavigationByGuestId.get(guest.id)?.currentUrl ?? null)
+      : null
+  }
+
   // Why: webContents.getURL() reports the last COMMITTED url, so mid-navigation it names the host
   // the tab is leaving, not the one it is entering. Every UA writer must resolve the host through
   // here or two writers racing the same navigation will pick opposite identities.
@@ -264,6 +378,45 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     })
   }
 
+  protected attachPopupGuestPolicies(
+    opener: Electron.WebContents,
+    child: Electron.WebContents,
+    requireOwner = false
+  ): boolean {
+    const owner = this.resolvePopupOwnerContext(opener.id)
+    if (requireOwner && !owner) {
+      return false
+    }
+    const fresh = !this.policyAttachedGuestIds.has(child.id)
+    this.attachGuestPolicies(child, owner)
+    this.inheritAgentLead(opener.id, child.id)
+    if (fresh) {
+      if (owner && this.offscreenGuestIds.has(owner.rootGuestWebContentsId)) {
+        this.registerOffscreenPopup(opener, child, owner.browserTabId)
+      }
+      watchBrowserPopupSiteFrameRemoval(child)
+    }
+    return owner !== null
+  }
+
+  private registerOffscreenPopup(
+    opener: Electron.WebContents,
+    child: Electron.WebContents,
+    openerPageId: string
+  ): void {
+    const worktreeId = this.worktreeIdByTabId.get(openerPageId)
+    if (!worktreeId) {
+      return
+    }
+    installBrowserJavaScriptDialogs(child, () => null)
+    child.once('destroyed', () => this.notifyWorktreeBrowserGuestStateChanged(worktreeId))
+    this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
+    const deviceId = takeBrowserViewerInputCredit(opener)
+    if (deviceId) {
+      this.offscreenTabActions?.showPopup(worktreeId, browserPopupPageId(child.id), deviceId)
+    }
+  }
+
   protected createPopupChildWindowWithOriginBar(
     openerGuest: Electron.WebContents,
     targetUrl: string,
@@ -273,17 +426,21 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
       if (openerGuest.isDestroyed() || contents.session !== openerGuest.session) {
         return false
       }
-      const owner = this.resolvePopupOwnerContext(openerGuest.id)
-      if (!owner) {
-        return false
-      }
-      this.attachGuestPolicies(contents, owner)
-      return true
+      return this.attachPopupGuestPolicies(openerGuest, contents, true)
     })
+    const opened = Boolean(options.webContents || options.nativeWindow || options.loadInitialUrl)
     this.forwardOrQueuePopupEvent(openerGuest.id, {
       origin: safeOrigin(targetUrl),
-      action: options.webContents || options.nativeWindow ? 'opened-in-quirky' : 'blocked'
+      action: opened ? 'opened-in-quirky' : 'blocked'
     })
+    const ownerTabId = this.resolveBrowserTabIdForGuestWebContentsId(openerGuest.id)
+    if (opened && ownerTabId) {
+      this.pageEvents.emit(ownerTabId, {
+        kind: 'popup',
+        action: 'window',
+        origin: safeOrigin(targetUrl)
+      })
+    }
     // Why: match Electron's child-window lifecycle so closing the owning tab doesn't orphan session-bearing popups.
     const closePopupWithOpener = (): void => popup.close()
     openerGuest.once('destroyed', closePopupWithOpener)

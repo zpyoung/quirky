@@ -36,8 +36,8 @@ export function formatCommandHelp(spec: CommandSpec): string {
   const displayedFlags =
     spec.argumentMode === 'passthrough'
       ? []
-      : supportsBrowserPageFlag(spec.path)
-        ? [...spec.allowedFlags, 'page']
+      : supportsBrowserPageFlag(spec)
+        ? [...new Set([...spec.allowedFlags, 'page'])]
         : spec.allowedFlags
 
   if (displayedFlags.length > 0) {
@@ -73,14 +73,13 @@ export function formatGroupHelp(specs: CommandSpec[], groupPath: string[]): stri
     '',
     'Commands:'
   ]
-  for (const spec of specs) {
-    if (
-      spec.hidden === true ||
-      spec.path.length <= groupPath.length ||
-      !matches(spec.path.slice(0, groupPath.length), groupPath)
-    ) {
-      continue
-    }
+  const members = specs.filter(
+    (spec) =>
+      spec.path.length > groupPath.length &&
+      matches(spec.path.slice(0, groupPath.length), groupPath)
+  )
+  const visible = members.filter((spec) => spec.hidden !== true)
+  for (const spec of visible.length > 0 ? visible : members) {
     lines.push(`  ${spec.path.slice(groupPath.length).join(' ').padEnd(18)} ${spec.summary}`)
   }
   lines.push('', `Run \`quirky ${group} <command> --help\` for command-specific usage.`)
@@ -135,6 +134,23 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   }
   if (command === 'orchestration worker-list' && flag === 'terminal-state') {
     return '--terminal-state <state> Terminal accounting filter: active, reclaimable, retained, release_pending, release_unknown, or released'
+  }
+  if (command.startsWith('orchestration ')) {
+    if (flag === 'full') {
+      return '--full                 Include the complete record'
+    }
+    if (flag === 'spec') {
+      return '--spec <text>          Inline task instructions'
+    }
+    if (flag === 'spec-file') {
+      return '--spec-file <path|->   Read task instructions from a file or stdin'
+    }
+    if (flag === 'keep-open') {
+      return '--keep-open            Keep the worker open after it finishes'
+    }
+    if (flag === 'interrupt') {
+      return '--interrupt            Request a stop of the worker’s current turn before delivery'
+    }
   }
   if (command === 'skills get' && flag === 'full') {
     return '--full                 Print the full guide with bundled references'
@@ -217,7 +233,7 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--agent <id>           Agent ID to list models for, e.g. codex or opencode'
   }
   if (command.startsWith('account ') && flag === 'agent') {
-    return '--agent <id>           Account provider: opencode or devin'
+    return '--agent <id>           Account provider: claude, codex, opencode, or devin'
   }
   if (flag === 'key' && command === 'computer hotkey') {
     return '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A'

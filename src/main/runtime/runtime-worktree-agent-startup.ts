@@ -44,6 +44,7 @@ type StartupEnvironment = {
   extraAgentArgs?: string
   /** Caller-supplied telemetry attribution, validated leniently at the host boundary. */
   launchSource?: string
+  launchOverrides?: AgentLaunchOverrides
 }
 
 /** The agent a linked draft starts: the requested one, else the default, else one detected on the
@@ -104,10 +105,14 @@ export async function buildWorktreeStartupForDraft(
     platform,
     shell,
     isRemote: repoIsRemote(repo),
-    ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {})
+    ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
+    sessionOptions: agentLaunchOverridesToSessionOptionValues(environment.launchOverrides)
   })
+  const draftLaunchArgs = environment.launchOverrides
+    ? { ...launchArgs, includeSessionOptionCatalogDefaults: false }
+    : launchArgs
   const telemetry = hostAgentLaunchMetadata(agent, environment.launchSource)
-  const draftPlan = buildAgentDraftLaunchPlan({ ...launchArgs, draft: content })
+  const draftPlan = buildAgentDraftLaunchPlan({ ...draftLaunchArgs, draft: content })
   if (draftPlan) {
     return {
       agent,
@@ -124,7 +129,7 @@ export async function buildWorktreeStartupForDraft(
     }
   }
   const startupPlan = buildAgentStartupPlan({
-    ...launchArgs,
+    ...draftLaunchArgs,
     prompt: '',
     allowEmptyPromptLaunch: true
   })

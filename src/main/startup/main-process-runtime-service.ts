@@ -12,6 +12,7 @@ import { clearProviderPtyState } from '../ipc/pty/provider/state-cleanup'
 import { agentHookServer } from '../agent-hooks/server'
 import { toAgentStatusIpcPayload } from '../agent-hooks/server/server-status-identity'
 import { browserManager } from '../browser/browser-manager'
+import { browserSessionRegistry } from '../browser/browser-session-registry'
 import { loadAgentSessionClaimSigner } from '../runtime/agent-session-claim-identity'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import { codexAiVaultSessionResumePreparation } from '../codex/codex-ai-vault-session-resume'
@@ -20,12 +21,8 @@ import { resolveHostCodexSessionSourceHome } from '../codex/codex-session-source
 import { agentHookRuntimeDeps } from '../agent-hooks/agent-hook-runtime-deps'
 import { getDaemonProvider } from '../daemon/daemon-provider-state'
 import type { TerminalSideEffectBatch } from '../../shared/terminal-side-effect-facts'
-import type { OrchestrationEnvironmentTransport } from '../runtime/orchestration/environment-transport'
-import { resolveEnvironment } from '../../shared/runtime-environment-store'
 import { resolveTuiAgentLaunchEnv } from '../../shared/tui-agent-launch-defaults'
-import { getPreferredPairedRuntimeConnection } from '../../shared/runtime-environments'
-import { fingerprintOrchestrationPeer } from '../runtime/orchestration/environment-transport'
-import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
+import { createOrchestrationEnvironmentTransport } from '../ipc/runtime-environments/orchestration-environment-transport'
 import { mainProcessState as state } from './main-process-state'
 import { forwardRuntimeAskEventsToRenderer } from '../fork-ask-question-tool/ask-ipc-forward'
 import { startHeimdall } from '../fork-heimdall/registration'
@@ -74,28 +71,6 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   if (!store || !stats) {
     throw new Error('Store and stats must be initialized before runtime')
   }
-  const orchestrationEnvironmentTransport: OrchestrationEnvironmentTransport = {
-    resolve: (selector) => {
-      const environment = resolveEnvironment(app.getPath('userData'), selector)
-      const connection = getPreferredPairedRuntimeConnection(environment)
-      return {
-        environmentId: environment.id,
-        name: environment.name,
-        peerFingerprint: fingerprintOrchestrationPeer(connection.hostPublicKeyB64),
-        pairingRevision: environment.pairingRevision ?? environment.createdAt
-      }
-    },
-    call: (selector, method, params, timeoutMs, envelope, expectedPairingRevision) =>
-      callRuntimeEnvironment(
-        app.getPath('userData'),
-        selector,
-        method,
-        params,
-        timeoutMs,
-        expectedPairingRevision,
-        envelope
-      )
-  }
   // Why here and not in the window listener: `subscribeEnrichedStatus` also fires under headless
   // `quirky serve`, which never opens one, and the fleet path runs there too.
   const observedPaneIdentities = new AgentStatusObservedPaneIdentities()
@@ -141,7 +116,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
         homePath,
         resolveTuiAgentLaunchEnv('codex', store.getSettings().agentDefaultEnv)
       ),
-    orchestrationEnvironmentTransport,
+    orchestrationEnvironmentTransport: createOrchestrationEnvironmentTransport(),
     // Why the same function the settings IPC handler calls: a paired client's write and a
     // local one must reconcile the scanner child through one path, or they can disagree.
     applySessionSearchSettings: applySessionSearchSettingsChange
@@ -215,6 +190,27 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
     runtime.notifyMobileSessionTabsChanged(worktreeId)
   })
+  browserManager.setOffscreenTabActions({
+    open: ({ worktreeId, profileId, url, pairedDeviceId }) => {
+      void runtime
+        .browserTabCreate(
+          {
+            worktree: `id:${worktreeId}`,
+            url,
+            ...(profileId ? { profileId } : {}),
+            activate: pairedDeviceId !== undefined,
+            navigation: 'caller'
+          },
+          { opensPageLink: true, pairedDeviceId }
+        )
+        .catch((error: unknown) =>
+          console.warn('[browser] failed to open a server page link', error)
+        )
+    },
+    showPopup: (worktreeId, browserPageId, pairedDeviceId) =>
+      runtime.showServerPagePopupToClient(worktreeId, browserPageId, pairedDeviceId)
+  })
+  browserSessionRegistry.onProfilesChanged = () => runtime.notifyBrowserProfilesChanged()
   return runtime
 }
 

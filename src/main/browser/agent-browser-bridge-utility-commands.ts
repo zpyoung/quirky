@@ -1,8 +1,37 @@
+import { mkdir } from 'node:fs/promises'
+import path from 'node:path'
 import { BrowserError } from './cdp-bridge'
+import { browserGuestHasNothingToReload } from '../../shared/browser-guest-reloadability'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../shared/clipboard-text'
+import { withTimeout } from '../../shared/promise-timeout-fallback'
 import { AGENT_BROWSER_CLIPBOARD_WRITE_MAX_BYTES } from './agent-browser-bridge-types'
+import {
+  AGENT_DOWNLOAD_REPLY_DEADLINE_MS,
+  AGENT_DOWNLOAD_START_TIMEOUT_MS
+} from '../../shared/browser-agent-download-timing'
 import type { BrowserBackResult, BrowserReloadResult } from '../../shared/runtime-types'
 import { AgentBrowserBridgeMouseCommands } from './agent-browser-bridge-mouse-commands'
+import {
+  answerBrowserJavaScriptDialog,
+  getBrowserJavaScriptDialog
+} from './browser-javascript-dialogs'
+import { cancelBrowserPasskeyRequests, getBrowserPasskeyRequest } from './browser-passkey-requests'
+import { formatBrowserPasskeyRequest } from '../../shared/browser-passkey-request'
+import { cancelBrowserWebAuthnAccountRequests } from './browser-webauthn-account-picker'
+import {
+  captureRemoteCliBrowserRevocation,
+  remoteCliBrowserDownloadRoute
+} from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import {
+  assertExpectedPageUrlForStep,
+  ExpectedPageUrlGuard,
+  getRequestedPageUrl
+} from './browser-expected-page-url'
+import { navigateWebContentsHistory } from './agent-browser-history-navigation'
+import { readRemoteCliAdmittedPage } from './remote-cli-page-admission'
+
+/** Keep JSON results stable across CLI payload versions. */
+export type BrowserDialogAnswer = { accepted: boolean; browserPageId?: string; checkedUrl?: string }
 
 export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBridgeMouseCommands {
   // ── Clipboard commands ──
@@ -26,22 +55,52 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
     })
   }
 
-  // ── Dialog commands ──
-
-  async dialogAccept(text?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const args = ['dialog', 'accept']
-      if (text) {
-        args.push(text)
-      }
-      return await this.execAgentBrowser(sessionName, args)
-    })
+  async dialogAccept(
+    text?: string,
+    worktreeId?: string,
+    browserPageId?: string
+  ): Promise<BrowserDialogAnswer> {
+    return this.answerDialog(true, text, worktreeId, browserPageId)
   }
 
-  async dialogDismiss(worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.execAgentBrowser(sessionName, ['dialog', 'dismiss'])
-    })
+  async dialogDismiss(worktreeId?: string, browserPageId?: string): Promise<BrowserDialogAnswer> {
+    return this.answerDialog(false, undefined, worktreeId, browserPageId)
+  }
+
+  // Not queued: the page's queued commands wait on this answer.
+  private answerDialog(
+    accept: boolean,
+    text: string | undefined,
+    worktreeId: string | undefined,
+    browserPageId: string | undefined
+  ): BrowserDialogAnswer {
+    this.assertCommandAdmission()
+    const assertNotRevoked = captureRemoteCliBrowserRevocation()
+    const target = this.resolveCommandTarget(worktreeId, browserPageId)
+    const { webContentsId } = target
+    assertNotRevoked(webContentsId)
+    const expectedUrl = getRequestedPageUrl()
+    const guard =
+      expectedUrl === undefined ? null : new ExpectedPageUrlGuard(expectedUrl, target.browserPageId)
+    guard?.verify(this.livePageUrls(target))
+    // Chrome answers an untouched prompt with its default text.
+    const promptText = text ?? getBrowserJavaScriptDialog(webContentsId)?.defaultPromptText ?? ''
+    if (answerBrowserJavaScriptDialog(webContentsId, { accept, promptText })) {
+      return { accepted: accept, ...guard?.withReceipt({}) }
+    }
+    // The page's passkey request is the dialog Chrome would show; only cancelling it is possible here.
+    if (!accept && cancelBrowserPasskeyRequests(webContentsId)) {
+      // A security key's account chooser belongs to the request being cancelled.
+      cancelBrowserWebAuthnAccountRequests(target.browserPageId)
+      return { accepted: false, ...guard?.withReceipt({}) }
+    }
+    const passkeyRequest = getBrowserPasskeyRequest(webContentsId)
+    throw new BrowserError(
+      'browser_no_dialog',
+      passkeyRequest
+        ? `No JavaScript dialog is open on this page. ${formatBrowserPasskeyRequest(passkeyRequest.origin, `quirky dialog dismiss --page ${target.browserPageId}`)}`
+        : 'No JavaScript dialog is open on this page'
+    )
   }
 
   // ── Storage commands ──
@@ -100,75 +159,152 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
     })
   }
 
-  // ── Download command ──
-
+  // Why: Quirky's will-download handler picks every save path, so agent-browser's own download
+  // (CDP download behavior + rename) never sees the file; claim the download here instead.
   async download(
     selector: string,
-    path: string,
+    savePath: string,
     worktreeId?: string,
     browserPageId?: string
-  ): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.execAgentBrowser(sessionName, ['download', selector, path])
-    })
+  ): Promise<{ path: string }> {
+    if (!path.isAbsolute(savePath)) {
+      throw new BrowserError('invalid_argument', `--path must be an absolute path: ${savePath}`)
+    }
+    const replyDeadline = Date.now() + AGENT_DOWNLOAD_REPLY_DEADLINE_MS
+    return this.enqueuePageAction(
+      worktreeId,
+      browserPageId,
+      async (sessionName, target) => {
+        await mkdir(path.dirname(savePath), { recursive: true })
+        const relay = remoteCliBrowserDownloadRoute()
+        const claim = this.browserManager.claimNextDownload(
+          target.webContentsId,
+          relay ? { sshRelay: relay } : savePath
+        )
+        try {
+          await this.execAgentBrowser(sessionName, ['click', selector])
+          if (!(await withTimeout(claim.started, AGENT_DOWNLOAD_START_TIMEOUT_MS, false))) {
+            throw new BrowserError(
+              'browser_download_not_started',
+              `Clicking ${selector} did not start a download within ${AGENT_DOWNLOAD_START_TIMEOUT_MS / 1000}s.`
+            )
+          }
+          const finished = await withTimeout(
+            claim.finished,
+            Math.max(0, replyDeadline - Date.now()),
+            null
+          )
+          if (!finished) {
+            throw new BrowserError(
+              'browser_download_in_progress',
+              `The download is still in progress and will be saved to ${savePath}.`
+            )
+          }
+          if (finished.status !== 'completed') {
+            throw new BrowserError(
+              'browser_download_failed',
+              finished.error ?? `The download was ${finished.status}.`
+            )
+          }
+          return { path: savePath }
+        } finally {
+          claim.release()
+        }
+      },
+      { elements: [selector] }
+    )
   }
 
   // ── Highlight command ──
 
   async highlight(selector: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return await this.execAgentBrowser(sessionName, ['highlight', selector])
-    })
+    return this.enqueueTargetedCommand(
+      worktreeId,
+      browserPageId,
+      async (sessionName) => {
+        return await this.execAgentBrowser(sessionName, ['highlight', selector])
+      },
+      { elements: [selector] }
+    )
   }
 
   async back(worktreeId?: string, browserPageId?: string): Promise<BrowserBackResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['back'])) as BrowserBackResult
-    })
+    return this.navigateHistory('back', worktreeId, browserPageId)
   }
 
   async forward(worktreeId?: string, browserPageId?: string): Promise<BrowserBackResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.execAgentBrowser(sessionName, ['forward'])) as BrowserBackResult
-    })
+    return this.navigateHistory('forward', worktreeId, browserPageId)
   }
 
-  async reload(worktreeId?: string, browserPageId?: string): Promise<BrowserReloadResult> {
+  private navigateHistory(
+    direction: 'back' | 'forward',
+    worktreeId?: string,
+    browserPageId?: string
+  ): Promise<BrowserBackResult> {
+    return this.enqueueInertAction(
+      worktreeId,
+      browserPageId,
+      async (_sessionName, target) => {
+        assertExpectedPageUrlForStep()
+        return readRemoteCliAdmittedPage(target.webContentsId, () =>
+          navigateWebContentsHistory(this.getWebContents(target.webContentsId), direction)
+        )
+      },
+      { ensureSession: false }
+    )
+  }
+
+  async reload(
+    worktreeId?: string,
+    browserPageId?: string,
+    ignoreCache = false
+  ): Promise<BrowserReloadResult> {
     // Why: reload can trigger an Electron process swap that destroys the session mid-command — reload via webContents directly instead.
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
+    return this.enqueueInertAction(worktreeId, browserPageId, async (_sessionName, target) => {
       const wc = this.getWebContents(target.webContentsId)
       if (!wc) {
         throw new BrowserError('browser_no_tab', 'Tab is no longer available')
       }
-      wc.reload()
-      await new Promise<void>((resolve) => {
-        let settled = false
-        let fallbackTimer: ReturnType<typeof setTimeout> | null = null
-
-        const finish = (): void => {
-          if (settled) {
-            return
-          }
-          settled = true
-          wc.removeListener('did-finish-load', onFinish)
-          wc.removeListener('did-fail-load', onFail)
-          if (fallbackTimer) {
-            clearTimeout(fallbackTimer)
-            fallbackTimer = null
-          }
-          resolve()
+      if (browserGuestHasNothingToReload({ url: wc.getURL(), loading: wc.isLoading() })) {
+        throw new BrowserError(
+          'browser_error',
+          'Nothing to reload: this page never finished loading. Navigate to its URL instead.'
+        )
+      }
+      const { promise: loaded, resolve } = Promise.withResolvers<void>()
+      const finish = (): void => {
+        clearTimeout(timer)
+        wc.removeListener('did-finish-load', finish)
+        wc.removeListener('did-fail-load', finish)
+        wc.removeListener('did-stop-loading', finish)
+        resolve()
+      }
+      const timer = setTimeout(finish, 10_000)
+      if (typeof timer.unref === 'function') {
+        timer.unref()
+      }
+      wc.on('did-finish-load', finish)
+      wc.on('did-fail-load', finish)
+      wc.on('did-stop-loading', finish)
+      try {
+        if (ignoreCache) {
+          wc.reloadIgnoringCache()
+        } else {
+          wc.reload()
         }
-        const onFinish = (): void => finish()
-        const onFail = (): void => finish()
-
-        wc.on('did-finish-load', onFinish)
-        wc.on('did-fail-load', onFail)
-        // Why: clear the fallback timer on load; otherwise each reload leaks the webContents + listeners until the 10s timeout.
-        fallbackTimer = setTimeout(finish, 10_000)
-        if (typeof fallbackTimer.unref === 'function') {
-          fallbackTimer.unref()
-        }
-      })
+      } catch (error) {
+        finish()
+        throw error
+      }
+      await loaded
+      // did-fail-load also ends the wait; the page then shows an error document, not a reload.
+      const loadError = this.browserManager.getBrowserPageLoadError(target.browserPageId)
+      if (loadError) {
+        throw new BrowserError(
+          'browser_error',
+          `Reload failed: ${loadError.description} (${loadError.code})`
+        )
+      }
       return { url: wc.getURL(), title: wc.getTitle() }
     })
   }

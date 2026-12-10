@@ -15,7 +15,6 @@ import { isCustomAgentId } from '../../../../shared/commit-message-agent-spec'
 
 export const ACTION_MODE_INHERIT = 'inherit'
 export const ACTION_MODE_OVERRIDE = 'override'
-export const DEFAULT_AGENT_VALUE = '__default_agent__'
 export const CUSTOM_COMMAND_MODE_INHERIT = 'inherit'
 export const CUSTOM_COMMAND_MODE_REPO = 'repo'
 
@@ -41,12 +40,6 @@ export function readInheritedLaunchOptions(
   return launchOptions ? structuredClone(launchOptions) : {}
 }
 
-export function actionAgentSelectValue(
-  agentId: TuiAgent | CustomAgentId | null | undefined
-): string {
-  return agentId ?? DEFAULT_AGENT_VALUE
-}
-
 export function resolveAgentArgsPlaceholderAgent(
   agentId: TuiAgent | CustomAgentId | null | undefined,
   source: SourceControlAiSettings,
@@ -70,12 +63,12 @@ export function completeRepoActionRecipe(
     typeof recipe.commandInputTemplate === 'string'
       ? recipe.commandInputTemplate
       : DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES[actionId]
-  const agentArgs = typeof recipe.agentArgs === 'string' ? recipe.agentArgs : ''
+  const agentArgs = recipe.agentArgs
   return {
     agentId: recipe.agentId ?? null,
     commandInputTemplate,
-    ...(agentArgs ? { agentArgs } : {}),
-    ...(recipe.launchOptions ? { launchOptions: structuredClone(recipe.launchOptions) } : {})
+    ...(agentArgs !== undefined ? { agentArgs } : {}),
+    launchOptions: recipe.launchOptions ? structuredClone(recipe.launchOptions) : null
   }
 }
 

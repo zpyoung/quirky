@@ -10,7 +10,9 @@ const {
   webContentsFromIdMock,
   startBrowserScreencastMock,
   waitForTabRegistrationMock,
+  waitForTabFirstLoadMock,
   waitForWorktreeTabRegistrationMock,
+  whenBrowserMainWindowReadyMock,
   browserSessionRegistryMock
 } = vi.hoisted(() => ({
   ipcMainOnMock: vi.fn(),
@@ -18,7 +20,9 @@ const {
   webContentsFromIdMock: vi.fn(),
   startBrowserScreencastMock: vi.fn(),
   waitForTabRegistrationMock: vi.fn(),
+  waitForTabFirstLoadMock: vi.fn(async () => {}),
   waitForWorktreeTabRegistrationMock: vi.fn(),
+  whenBrowserMainWindowReadyMock: vi.fn(),
   browserSessionRegistryMock: {
     profiles: new Map([
       [
@@ -60,7 +64,12 @@ vi.mock('../browser/browser-screencast-stream', () => ({
 
 vi.mock('../ipc/browser-tab-registration-wait', () => ({
   waitForTabRegistration: waitForTabRegistrationMock,
+  waitForTabFirstLoad: waitForTabFirstLoadMock,
   waitForWorktreeTabRegistration: waitForWorktreeTabRegistrationMock
+}))
+
+vi.mock('../browser/browser-main-window-readiness', () => ({
+  whenBrowserMainWindowReady: whenBrowserMainWindowReadyMock
 }))
 
 vi.mock('../browser/browser-session-registry', () => ({
@@ -116,8 +125,11 @@ describe('RuntimeBrowserCommands browser screencast', () => {
     startBrowserScreencastMock.mockReset()
     waitForTabRegistrationMock.mockReset()
     waitForTabRegistrationMock.mockResolvedValue(undefined)
+    waitForTabFirstLoadMock.mockClear()
     waitForWorktreeTabRegistrationMock.mockReset()
     waitForWorktreeTabRegistrationMock.mockResolvedValue(undefined)
+    whenBrowserMainWindowReadyMock.mockReset()
+    whenBrowserMainWindowReadyMock.mockResolvedValue(null)
     browserSessionRegistryMock.getDefaultProfile.mockReset()
     browserSessionRegistryMock.getDefaultProfile.mockImplementation(() =>
       browserSessionRegistryMock.profiles.get('default')
@@ -218,6 +230,28 @@ describe('RuntimeBrowserCommands browser screencast', () => {
     expect(send).toHaveBeenCalledWith('browser:activateView', {})
     expect(waitForWorktreeTabRegistrationMock).toHaveBeenCalledWith(undefined)
     expect(bridge.tabList).toHaveBeenCalledWith(undefined)
+  })
+
+  it('lists no tabs without waking the window when no saved tab could mount', async () => {
+    const { RuntimeBrowserCommands } = await import('./browser/browser-commands')
+    const bridge = {
+      getRegisteredTabs: vi.fn(() => new Map()),
+      tabList: vi.fn(() => ({ tabs: [] }))
+    } as unknown as AgentBrowserBridge
+    const host = createHost({
+      getAgentBrowserBridge: () => bridge,
+      serveBrowserTabs: {
+        opened: vi.fn(),
+        start: vi.fn(async () => false),
+        hasStartable: () => false
+      }
+    })
+    const commands = new RuntimeBrowserCommands(host)
+
+    await expect(commands.browserTabList({ worktree: 'id:wt-1' })).resolves.toEqual({ tabs: [] })
+
+    expect(host.getAuthoritativeWindow).not.toHaveBeenCalled()
+    expect(waitForWorktreeTabRegistrationMock).not.toHaveBeenCalled()
   })
 
   it('creates the first explicit-worktree browser tab without waiting for an existing registration', async () => {
@@ -326,9 +360,8 @@ describe('RuntimeBrowserCommands browser screencast', () => {
     )
   })
 
-  it('returns the renderer page identity before navigation settles', async () => {
+  it('returns a registered page without resending its pending first navigation', async () => {
     const { RuntimeBrowserCommands } = await import('./browser/browser-commands')
-    const navigation = deferred<{ title: string; url: string }>()
     const webContents = { send: vi.fn() }
     webContents.send = vi.fn((_channel: string, data: { requestId: string }) => {
       const handler = ipcMainOnMock.mock.calls.find(
@@ -343,7 +376,7 @@ describe('RuntimeBrowserCommands browser screencast', () => {
     })
     const bridge = {
       getRegisteredTabs: vi.fn(() => new Map([['page-slow-navigation', 101]])),
-      goto: vi.fn(() => navigation.promise),
+      goto: vi.fn(),
       setActiveTab: vi.fn()
     } as unknown as AgentBrowserBridge
     const commands = new RuntimeBrowserCommands(
@@ -354,26 +387,15 @@ describe('RuntimeBrowserCommands browser screencast', () => {
       })
     )
 
-    let created: { browserPageId: string } | null = null
-    const creation = commands
-      .browserTabCreate({
+    await expect(
+      commands.browserTabCreate({
         worktree: 'id:wt-1',
         url: 'https://example.com/slow',
         waitForRegistration: true
       })
-      .then((result) => {
-        created = result
-        return result
-      })
-    await vi.waitFor(() => expect(bridge.goto).toHaveBeenCalledOnce())
-    await new Promise<void>((resolve) => setImmediate(resolve))
-
-    try {
-      expect(created).toEqual({ browserPageId: 'page-slow-navigation' })
-    } finally {
-      navigation.resolve({ title: 'Slow page', url: 'https://example.com/slow' })
-      await creation
-    }
+    ).resolves.toEqual({ browserPageId: 'page-slow-navigation' })
+    expect(waitForTabFirstLoadMock).not.toHaveBeenCalled()
+    expect(bridge.goto).not.toHaveBeenCalled()
   })
 
   it('rejects unknown explicit profile ids before requesting a renderer tab', async () => {
@@ -476,7 +498,40 @@ describe('RuntimeBrowserCommands browser screencast', () => {
     })
     expect(waitForTabRegistrationMock).toHaveBeenCalledWith('page-target')
     expect(waitForWorktreeTabRegistrationMock).not.toHaveBeenCalled()
-    expect(snapshot).toHaveBeenCalledWith('wt-1', 'page-target')
+    expect(snapshot).toHaveBeenCalledWith('wt-1', 'page-target', {
+      worktree: 'id:wt-1',
+      page: 'page-target'
+    })
+  })
+
+  it('wakes a hidden page only once a reloaded renderer can mount it', async () => {
+    const { RuntimeBrowserCommands } = await import('./browser/browser-commands')
+    const rendererReady = deferred<null>()
+    whenBrowserMainWindowReadyMock.mockReturnValue(rendererReady.promise)
+    const send = vi.fn()
+    const snapshot = vi.fn(async () => ({ browserPageId: 'page-target' }))
+    const bridge = {
+      getRegisteredTabs: vi.fn(() => new Map()),
+      snapshot
+    } as unknown as AgentBrowserBridge
+    const commands = new RuntimeBrowserCommands(
+      createHost({
+        getAgentBrowserBridge: () => bridge,
+        getAuthoritativeWindow: vi.fn(() => ({ webContents: { send } }) as never)
+      })
+    )
+
+    const result = commands.browserSnapshot({ worktree: 'id:wt-1', page: 'page-target' })
+    await vi.waitFor(() => expect(whenBrowserMainWindowReadyMock).toHaveBeenCalled())
+    expect(send).not.toHaveBeenCalled()
+
+    rendererReady.resolve(null)
+    await result
+
+    expect(send).toHaveBeenCalledWith('browser:activateView', {
+      worktreeId: 'wt-1',
+      browserPageId: 'page-target'
+    })
   })
 
   it('wakes the requested page before showing page-scoped tab metadata', async () => {
@@ -566,8 +621,9 @@ describe('RuntimeBrowserCommands browser screencast', () => {
       const handler = ipcMainOnMock.mock.calls.find(
         ([eventName]) => eventName === 'browser:tabCloseReply'
       )?.[1] as ((event: unknown, reply: { requestId: string; error?: string }) => void) | undefined
-      handler?.({} as never, { requestId: data.requestId ?? '' })
+      handler?.({ sender: renderer }, { requestId: data.requestId ?? '' })
     })
+    const renderer = { send }
     const bridge = {
       getRegisteredTabs: vi.fn(() => new Map([['page-target', 101]])),
       getActivePageId: vi.fn(() => 'page-other'),
@@ -576,7 +632,7 @@ describe('RuntimeBrowserCommands browser screencast', () => {
     const commands = new RuntimeBrowserCommands(
       createHost({
         getAgentBrowserBridge: () => bridge,
-        getAuthoritativeWindow: vi.fn(() => ({ webContents: { send } }) as never)
+        getAuthoritativeWindow: vi.fn(() => ({ webContents: renderer }) as never)
       })
     )
 
@@ -602,14 +658,15 @@ describe('RuntimeBrowserCommands browser screencast', () => {
       const handler = ipcMainOnMock.mock.calls.find(
         ([eventName]) => eventName === 'browser:tabCloseReply'
       )?.[1] as ((event: unknown, reply: { requestId: string }) => void) | undefined
-      handler?.({} as never, { requestId: data.requestId ?? '' })
+      handler?.({ sender: renderer }, { requestId: data.requestId ?? '' })
     })
+    const renderer = { send }
     const bridge = {
       getRegisteredTabs: vi.fn(() => new Map()),
       getActivePageId: vi.fn(() => null),
       getActiveWebContentsId: vi.fn(() => null)
     } as unknown as AgentBrowserBridge
-    const authoritativeWindow = { webContents: { send } } as never
+    const authoritativeWindow = { webContents: renderer } as never
     const commands = new RuntimeBrowserCommands(
       createHost({
         getAgentBrowserBridge: () => bridge,

@@ -24,6 +24,7 @@ import {
 } from '../../shared/native-chat-shared-skills'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../shared/agent-session-brainstorm/brainstorm-capability'
 import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../shared/agent-session-mention-item'
+import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../shared/native-chat-review'
 import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../shared/consult/consult-capability'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../shared/agent-session-create-capabilities'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../shared/agent-session-optional-model-capability'
@@ -34,6 +35,7 @@ import {
 } from '../../shared/agent-launch-runtime-capability'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../../shared/agent-session-background-task-child-views-capability'
 import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from '../../shared/terminal-quick-command-capabilities'
+import { KIMI_COPILOT_CHAT_CAPABILITY } from '../../shared/structured-agent-session-surface-capabilities'
 
 /**
  * What the desktop renderer advertises when it calls its own main process over `runtime:call`.
@@ -58,6 +60,7 @@ export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapab
   AGENT_SESSION_SNAPSHOT_CATCH_UP_CLIENT_CAPABILITY,
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
+  AGENT_SESSION_REVIEW_CARDS_CAPABILITY,
   AGENT_SESSION_BRAINSTORM_CAPABILITY,
   AGENT_SESSION_CONSULT_ITEMS_CAPABILITY,
   AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
@@ -74,6 +77,7 @@ export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapab
   // The renderer reads `agentSession.agents` and renders a chat tab of any agent its host lists.
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
+  KIMI_COPILOT_CHAT_CAPABILITY,
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
   CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY,
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,

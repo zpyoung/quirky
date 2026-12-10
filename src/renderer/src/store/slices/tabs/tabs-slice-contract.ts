@@ -48,6 +48,7 @@ export type TabsSlice = TabTerminalDockSlice & {
         | 'isPreview'
         | 'isPinned'
       > & {
+        validatePlacement: (state: AppState) => void
         targetGroupId: string
         /** Creates the tab in a new split group instead; wins over targetGroupId. */
         split: TabSplitTarget
@@ -57,6 +58,8 @@ export type TabsSlice = TabTerminalDockSlice & {
         /** false selects an activated tab without stamping its focus time (the group history still updates). */
         recordFocus: boolean
         recordInteraction: boolean
+        /** With activate false: still the tab its pane shows, without becoming the active pane. */
+        showInGroup: boolean
       }
     >
   ) => Tab

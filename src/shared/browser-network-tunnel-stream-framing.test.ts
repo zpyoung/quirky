@@ -174,6 +174,44 @@ describe('browser network tunnel stream framing', () => {
     expect(onError).not.toHaveBeenCalled()
   })
 
+  it('batches stalled writes in order, without freeing their frame slots before settlement', () => {
+    const callbacks: ((error?: Error | null) => void)[] = []
+    const writes: Uint8Array[] = []
+    const writer = new BrowserNetworkTunnelStreamFrameWriter(
+      (bytes, callback) => {
+        writes.push(bytes)
+        callbacks.push(callback)
+      },
+      () => {},
+      { maxQueuedFrames: 5 }
+    )
+    for (let byte = 0; byte < 5; byte += 1) {
+      const payload = new Uint8Array(65_536).fill(byte)
+      expect(writer.send(payload)).toBe(true)
+      payload.fill(99)
+    }
+    callbacks.shift()?.()
+    expect(writes.map((bytes) => bytes.byteLength)).toEqual([65_540, 3 * 65_540])
+    expect(writer.send(new Uint8Array([5]))).toBe(true)
+    expect(writer.send(new Uint8Array([6]))).toBe(false)
+    callbacks.shift()?.()
+    callbacks.shift()?.()
+
+    const frames: Uint8Array[] = []
+    const decoder = new BrowserNetworkTunnelStreamFrameDecoder(
+      (frame) => frames.push(frame),
+      () => {}
+    )
+    for (const write of writes) {
+      decoder.feed(write)
+    }
+    expect(frames).toEqual([
+      ...Array.from({ length: 5 }, (_, byte) => new Uint8Array(65_536).fill(byte)),
+      new Uint8Array([5])
+    ])
+    expect(writer.queuedBytes).toBe(0)
+  })
+
   it('rejects saturated writer frames before encoding and copying their payloads', () => {
     const writer = new BrowserNetworkTunnelStreamFrameWriter(
       () => {},

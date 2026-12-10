@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { startPreProfilePairing } from './pre-profile-pairing-coordinator'
+import {
+  PairingCodeRejectedError,
+  pairingFailureMessage,
+  startPreProfilePairing
+} from './pre-profile-pairing-coordinator'
+import { AUTH_REJECTED } from './rpc-client-authentication-retry'
 import type { HostProfile, PairingOffer, RpcResponse } from './types'
 import type { connect, RpcClient } from './rpc-client'
+
+vi.mock('expo-crypto', () => ({ getRandomBytes: (length: number) => new Uint8Array(length) }))
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'WHEN_UNLOCKED' }))
@@ -49,11 +56,24 @@ function dependencies(client: RpcClient, events: string[]) {
     recordDescriptorFromStatus: vi.fn(() => {
       events.push('record-descriptor')
     }),
+    exchangeTicket: vi.fn(async (args: { ticket: string }) => args.ticket),
     now: () => now
   }
 }
 
 describe('pre-profile pairing coordinator', () => {
+  it('rejects runtime access links before dialing or saving a host', async () => {
+    const events: string[] = []
+    const attempt = startPreProfilePairing({
+      offer: { ...directOffer, scope: 'runtime' },
+      timeoutMs: 5_000,
+      dependencies: dependencies(fakeClient([success(null)]), events)
+    })
+
+    await expect(attempt.result).rejects.toThrow('Settings → Mobile')
+    expect(events).toEqual([])
+  })
+
   it('pairs over the direct endpoint and saves the host', async () => {
     const events: string[] = []
     const client = fakeClient([success({ version: '1.0.0' })])
@@ -75,6 +95,40 @@ describe('pre-profile pairing coordinator', () => {
       lastConnected: now
     })
     expect(events).toEqual(['connect', 'save-host', 'record-descriptor'])
+  })
+
+  it('saves the token the desktop accepted in exchange for the scanned code', async () => {
+    const events: string[] = []
+    const deps = dependencies(fakeClient([success({ version: '1.0.0' })]), events)
+    deps.exchangeTicket.mockResolvedValue('f'.repeat(48))
+
+    await startPreProfilePairing({ offer: directOffer, timeoutMs: 5_000, dependencies: deps })
+      .result
+
+    expect(deps.savePairedHost).toHaveBeenCalledWith(
+      expect.objectContaining({ deviceToken: 'f'.repeat(48), endpoint: directOffer.endpoint })
+    )
+  })
+
+  it('reports an expired or replaced code when the desktop refuses it, and saves nothing', async () => {
+    const refusedReply = dependencies(fakeClient([failure('unauthorized')]), [])
+    const refusedRequest = fakeClient([])
+    vi.mocked(refusedRequest.sendRequest).mockRejectedValue(new Error(AUTH_REJECTED))
+    const refusedThrow = dependencies(refusedRequest, [])
+
+    for (const deps of [refusedReply, refusedThrow]) {
+      const attempt = startPreProfilePairing({
+        offer: directOffer,
+        timeoutMs: 5_000,
+        dependencies: deps
+      })
+      const error = await attempt.result.catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(PairingCodeRejectedError)
+      expect(pairingFailureMessage(error, false, 5_000)).toMatch(
+        /expired, was already used, or was replaced/
+      )
+      expect(deps.savePairedHost).not.toHaveBeenCalled()
+    }
   })
 
   it('reuses the existing host id and name when re-pairing the same desktop key (no duplicate)', async () => {

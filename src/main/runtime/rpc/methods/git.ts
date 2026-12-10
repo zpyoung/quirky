@@ -82,7 +82,8 @@ export const GIT_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.getRuntimeGitHistory(params.worktree, {
         limit: params.limit,
-        baseRef: params.baseRef
+        baseRef: params.baseRef,
+        ...(params.branchOnly ? { branchOnly: true, skip: params.skip } : {})
       })
   }),
   defineMethod({

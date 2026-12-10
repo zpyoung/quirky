@@ -22,7 +22,10 @@ import { readRemoteFileContent } from './runtime-remote-file-content'
 import { isAgentSessionAttachmentStorePath } from '../../../shared/agent-session-attachments'
 import { decodeSvgBase64, isSvgFilePath } from '../../../shared/svg-document'
 import type { LocalFileAccess } from '../../../shared/local-file-access'
-import { readRuntimeTerminalArtifactContent } from './runtime-terminal-artifact-read'
+import {
+  isHostFileOutsideWorkspaces,
+  readHostFileOutsideWorkspaces
+} from './runtime-terminal-artifact-read'
 import { readRemoteFilePreview } from './runtime-paged-file-read'
 
 const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
@@ -68,6 +71,7 @@ async function readRuntimeFileContentAsStored({
   includeLocalLogMetadata,
   access,
   terminalArtifactGrantId,
+  expectedEnvironmentPairingRevision,
   pageOversizedBinary
 }: RuntimeFileReadArgs): Promise<RuntimeReadableFileContent> {
   assertExternalSshReadOwnership(target, connectionId, expectedExternalSshTargetId)
@@ -81,12 +85,15 @@ async function readRuntimeFileContentAsStored({
       ...(pageOversizedBinary && !connectionId ? { rangePreview: true } : {})
     })
   }
-  if (terminalArtifactGrantId) {
-    return readRuntimeTerminalArtifactContent({
+  // Why: decided synchronously so ordinary reads pin their pairing without an extra await.
+  if (isHostFileOutsideWorkspaces({ filePath, relativePath, grantId: terminalArtifactGrantId })) {
+    return readHostFileOutsideWorkspaces({
       target,
       worktreeId,
-      absolutePath: filePath,
+      filePath,
+      relativePath,
       grantId: terminalArtifactGrantId,
+      expectedEnvironmentPairingRevision,
       pageOversizedBinary: pageOversizedBinary === true
     })
   }
@@ -182,7 +189,15 @@ export async function downloadRuntimeFile(
   if (!(await remoteChunkedDownloadAvailable(remoteArgs))) {
     return downloadRemoteFileViaPreview(remoteArgs, suggestedName)
   }
+  return streamDownloadedFile(suggestedName, (offset) =>
+    readRemoteDownloadChunk(remoteArgs, offset)
+  )
+}
 
+export async function streamDownloadedFile(
+  suggestedName: string,
+  readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>
+): Promise<RuntimeFileDownloadResult> {
   const download = await window.api.fs.startDownloadedFile({ suggestedName })
   if (download.canceled) {
     return download
@@ -192,7 +207,7 @@ export async function downloadRuntimeFile(
   try {
     let offset = 0
     for (;;) {
-      const chunk = await readRemoteDownloadChunk(remoteArgs, offset)
+      const chunk = await readChunk(offset)
       if (chunk.bytesRead > 0) {
         await window.api.fs.appendDownloadedFileChunk({
           transferId: download.transferId,
