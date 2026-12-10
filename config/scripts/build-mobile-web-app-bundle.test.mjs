@@ -22,17 +22,19 @@ import {
   collectMobileWebAppRouteKeys
 } from './mobile-web-app-route-manifest.mjs'
 import {
-  MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES,
-  MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES,
   MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD,
   MOBILE_WEB_APP_BUNDLE_SCRIPT_MARGIN,
   MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP,
+  mobileWebAppBundleMaxChunks
+} from './mobile-web-app-chunk-budget.mjs'
+import {
+  MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES,
+  MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES,
   MOBILE_WEB_APP_SOURCE_DIRS,
   assertAssetCeilingFitsShell,
   mobileWebAppBundleMaxAssets,
   mobileWebAppBundleBudgetAssetCount,
   mobileWebAppBundleBudgetBytes,
-  mobileWebAppBundleMaxChunks,
   readMobileWebBundleMaxAssets,
   verifyMobileWebAppBundle
 } from './verify-mobile-web-app-bundle.mjs'
@@ -429,7 +431,7 @@ describe('the Phase C budget', () => {
   itBundling(
     'is not already exceeded by the current bundle',
     async () => {
-      const { manifest, chunkCount, entryStaticBytes, imageCount, routeKeys } =
+      const { manifest, chunkCount, ungroupedChunkCount, entryStaticBytes, imageCount, routeKeys } =
         await readWrittenBundle()
       expect(mobileWebAppBundleBudgetBytes(manifest)).toBeLessThanOrEqual(
         MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES
@@ -438,11 +440,10 @@ describe('the Phase C budget', () => {
         mobileWebAppBundleMaxAssets(routeKeys.length, imageCount)
       )
       expect(chunkCount).toBeLessThanOrEqual(mobileWebAppBundleMaxChunks(routeKeys.length))
-      // The other side of the same fence: an envelope further than the margin above the build is
-      // one nobody re-derived, so it fails here rather than surviving as headroom for a bump.
+      // Grouping is a fallback, not a new measurement to anchor the sweep.
       expect(
-        mobileWebAppBundleMaxChunks(routeKeys.length) - chunkCount,
-        'the chunk envelope is looser than this build; re-measure MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP'
+        mobileWebAppBundleMaxChunks(routeKeys.length) - ungroupedChunkCount,
+        'the chunk envelope is looser than the original graph; re-measure MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP'
       ).toBeLessThanOrEqual(MOBILE_WEB_APP_BUNDLE_SCRIPT_MARGIN)
       expect(entryStaticBytes).toBeLessThanOrEqual(MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES)
     },

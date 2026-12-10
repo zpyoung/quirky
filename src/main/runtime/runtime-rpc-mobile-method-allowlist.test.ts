@@ -25,11 +25,10 @@ describe('QuirkyRuntimeRpcServer', () => {
 
     await dispatch({
       id: 'req_forbidden',
-      // files.delete is a real registered RPC intentionally kept off the
-      // mobile allowlist — mobile clients must never delete host files.
-      method: 'files.delete',
+      // Mobile uploads use the staged writer, not the unrestricted whole-file RPC.
+      method: 'files.writeBase64',
       deviceToken: mobile.token,
-      params: { worktree: 'id:wt-1' }
+      params: { worktree: 'id:wt-1', relativePath: 'example.bin', contentBase64: 'YQ==' }
     })
     await dispatch({
       id: 'req_allowed',

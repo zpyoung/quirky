@@ -90,6 +90,12 @@ export function presentPdf(uri: string): Promise<void> {
   ).presentPdf(uri)
 }
 
+export function handOffFile(uri: string, mime: string, share: boolean): Promise<void> {
+  return requireNativeModule<{
+    handOffFile: (uri: string, mime: string, share: boolean) => Promise<void>
+  }>('QuirkyMobileWebShell').handOffFile(uri, mime, share)
+}
+
 export {
   MOBILE_WEB_SHELL_FAILURE_REASONS,
   parseMobileWebShellLoadState,

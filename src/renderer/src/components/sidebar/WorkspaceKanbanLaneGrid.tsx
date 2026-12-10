@@ -15,7 +15,7 @@ import type {
   Worktree
 } from '../../../../shared/worktree/types'
 import type { WorkspaceKanbanLaneView } from './workspace-kanban-search'
-import { extractWorkspaceKanbanLaneRange } from './workspace-kanban-lane-range'
+import { extractPinnedVirtualRange } from '@/lib/pinned-virtual-range'
 import WorkspaceKanbanStatusLane from './WorkspaceKanbanStatusLane'
 
 // Why: a fresh [] per render would defeat the memoized lane on empty lanes.
@@ -97,7 +97,7 @@ export default function WorkspaceKanbanLaneGrid({
   const estimateLaneSize = useCallback(() => columnWidth, [columnWidth])
   const getLaneKey = useCallback((index: number) => statuses[index]?.id ?? index, [statuses])
   const rangeExtractor = useCallback(
-    (range: Range) => extractWorkspaceKanbanLaneRange(range, focusedIndex),
+    (range: Range) => extractPinnedVirtualRange(range, [focusedIndex]),
     [focusedIndex]
   )
   const laneVirtualizer = useVirtualizer({

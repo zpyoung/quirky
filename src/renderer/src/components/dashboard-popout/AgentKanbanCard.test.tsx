@@ -2,12 +2,13 @@
 
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useCallback, useState, type ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DashboardCard } from '../../../../shared/dashboard-snapshot'
 import type { RepoIcon } from '../../../../shared/repo-icon'
 import { i18n } from '@/i18n/i18n'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { AgentKanbanCard } from './AgentKanbanCard'
+import { AgentKanbanCard as ControlledAgentKanbanCard } from './AgentKanbanCard'
 
 const agentIconRender = vi.fn()
 const agentStateDotRender = vi.fn()
@@ -47,6 +48,23 @@ function card(overrides: Partial<DashboardCard> = {}): DashboardCard {
     unseen: false,
     ...overrides
   }
+}
+
+function AgentKanbanCard(
+  props: Omit<
+    ComponentProps<typeof ControlledAgentKanbanCard>,
+    'subagentsOpen' | 'onToggleSubagents'
+  >
+) {
+  const [subagentsOpen, setSubagentsOpen] = useState(false)
+  const onToggleSubagents = useCallback(() => setSubagentsOpen((open) => !open), [])
+  return (
+    <ControlledAgentKanbanCard
+      {...props}
+      subagentsOpen={subagentsOpen}
+      onToggleSubagents={onToggleSubagents}
+    />
+  )
 }
 
 function renderCard(props: {

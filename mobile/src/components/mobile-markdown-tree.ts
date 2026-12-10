@@ -11,11 +11,18 @@ import type {
   Table
 } from 'mdast'
 import remend from 'remend'
-import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
+import {
+  normalizeMobileMarkdownPreviewHtml,
+  readMobileMarkdownHtmlImage
+} from './mobile-markdown-preview-html'
+import { mobileMarkdownMathRules } from './mobile-markdown-math-rules'
+import { appendHtmlBlock, noteInlineHtml, popContainer } from './mobile-markdown-details'
 
 // CommonMark with GitHub's tables, strikethrough, autolinks and footnotes: the rules desktop's
 // renderer follows, read by a parser fast enough for the phone's JavaScript engine.
-const markdown = new MarkdownIt({ html: true, linkify: true }).use(footnote)
+const markdown = new MarkdownIt({ html: true, linkify: true })
+  .use(footnote)
+  .use(mobileMarkdownMathRules)
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
 
@@ -26,7 +33,7 @@ const TASK_MARKER = /^\[([ xX])\](?:\s+|$)/
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i
 const HEADING_DEPTHS = [1, 2, 3, 4, 5, 6] as const
 /** Parents that hold blocks; any other parent holds inline content. */
-const BLOCK_PARENTS = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition'])
+const BLOCK_PARENTS = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition', 'details'])
 const CLOSING_TOKENS = new Set([
   'paragraph_close',
   'heading_close',
@@ -80,8 +87,39 @@ function phrasing(
       nodes.push({ type: 'break' })
     } else if (token.type === 'code_inline') {
       nodes.push({ type: 'inlineCode', value: token.content })
+    } else if (token.type === 'mobile_math_inline') {
+      nodes.push({ type: 'inlineMath', value: token.content })
     } else if (token.type === 'html_inline') {
-      nodes.push({ type: 'html', value: token.content })
+      const tag = token.content.toLowerCase()
+      const next = tokens[index]
+      const end = tokens[index + 1]
+      const styled =
+        tag === '<kbd>'
+          ? 'kbd'
+          : tag === '<sup>'
+            ? 'sup'
+            : tag === '<sub>'
+              ? 'sub'
+              : tag === '<mark>'
+                ? 'mark'
+                : null
+      if (
+        styled &&
+        next &&
+        end?.type === 'html_inline' &&
+        end.content.toLowerCase() === `</${styled}>` &&
+        (next.type === 'text' || next.type === 'code_inline')
+      ) {
+        nodes.push({
+          type: 'inlineTag',
+          tag: styled,
+          children: [{ type: 'text', value: next.content }]
+        })
+        index += 2
+      } else {
+        const image = readMobileMarkdownHtmlImage(token.content)
+        nodes.push(image ?? { type: 'html', value: token.content })
+      }
     } else if (token.type === 'image') {
       nodes.push({ type: 'image', url: token.attrGet('src') ?? '', alt: token.content || null })
     } else if (token.type === 'footnote_ref') {
@@ -212,22 +250,40 @@ function toTree(tokens: readonly Token[], source: string): Root {
         open({ type: 'footnoteDefinition', identifier: label, label, children: [] })
         break
       }
-      case 'inline':
-        parent.children.push(...phrasing(token.children ?? [], 0).nodes)
+      case 'inline': {
+        const children = token.children ?? []
+        parent.children.push(...phrasing(children, 0).nodes)
+        noteInlineHtml(
+          children.filter((child) => child.type === 'html_inline').map((child) => child.content),
+          stack
+        )
+        break
+      }
+      case 'mobile_math_block':
+        parent.children.push({ type: 'math', value: token.content })
         break
       case 'fence':
-      case 'code_block':
-        parent.children.push(codeNode(token, lines))
+      case 'code_block': {
+        const code = codeNode(token, lines)
+        parent.children.push(
+          code.lang === 'math' && codeFenceClosed(code) ? { type: 'math', value: code.value } : code
+        )
         break
+      }
       case 'hr':
         parent.children.push({ type: 'thematicBreak' })
         break
       case 'html_block':
-        parent.children.push({ type: 'html', value: token.content })
+        appendHtmlBlock(
+          token.content,
+          stack,
+          open,
+          (summary) => phrasing(markdown.parseInline(summary, {})[0]?.children ?? [], 0).nodes
+        )
         break
       default:
         if (CLOSING_TOKENS.has(token.type)) {
-          const closed = stack.pop()
+          const closed = popContainer(stack)
           if (closed?.type === 'listItem') {
             readTaskMarker(closed)
           }
@@ -254,6 +310,10 @@ function withoutHtml(parent: Parent, nested: boolean): void {
     }
     if (inline && LINE_BREAK_TAG.test(child.value.trim())) {
       return [{ type: 'break' }]
+    }
+    const image = readMobileMarkdownHtmlImage(child.value.trim())
+    if (image) {
+      return inline ? [image] : [{ type: 'paragraph', children: [image] }]
     }
     const text = normalizeMobileMarkdownPreviewHtml(child.value)
     if (!text) {

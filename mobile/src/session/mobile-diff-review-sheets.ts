@@ -5,6 +5,7 @@ import type { ComposerState, SendSheetState } from './mobile-diff-review-screen-
 
 export type ReviewSheet =
   | { kind: 'actions' }
+  | { kind: 'files' }
   | { kind: 'send'; load: SendSheetState }
   | { kind: 'discard'; target: MobileDiffReviewQueueItem }
   | { kind: 'composer'; composer: ComposerState }

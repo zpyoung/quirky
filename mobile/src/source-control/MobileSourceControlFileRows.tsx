@@ -11,6 +11,7 @@ import {
 } from './mobile-source-control-screen-state'
 import type { MobileSourceControlState } from './use-mobile-source-control-state'
 import { styles } from './mobile-source-control-styles'
+import { MobileConflictFileActions } from './MobilePausedConflictActions'
 
 type RowState = Pick<
   MobileSourceControlState,
@@ -20,7 +21,10 @@ type RowState = Pick<
   | 'openFile'
   | 'runGitAction'
   | 'setDiscardTarget'
->
+> &
+  Partial<
+    Pick<MobileSourceControlState, 'runPausedOperation' | 'pausedOperationsSupported' | 'connState'>
+  >
 
 export function makeRenderFileRow(state: RowState) {
   const { busyAction, openingPath, openingBranchPath, openFile, runGitAction, setDiscardTarget } =
@@ -34,6 +38,31 @@ export function makeRenderFileRow(state: RowState) {
     const rowDisabled =
       !item.canOpen || busyAction !== null || openingPath !== null || openingBranchPath !== null
     const ioBusy = busyAction !== null || openingPath !== null || openingBranchPath !== null
+    const slash = item.path.lastIndexOf('/')
+    if (item.conflictStatus === 'unresolved') {
+      return (
+        <View style={styles.fileRow}>
+          <View style={styles.fileTextBlock}>
+            <Text style={styles.filePath} numberOfLines={1}>
+              {item.path.slice(slash + 1)}
+            </Text>
+            <Text style={styles.fileMeta} numberOfLines={1}>
+              {slash !== -1 ? `${item.path.slice(0, slash)} · ` : ''}Unresolved conflict
+            </Text>
+          </View>
+          {state.pausedOperationsSupported &&
+          state.runPausedOperation &&
+          !item.submodule &&
+          !item.submoduleRoot ? (
+            <MobileConflictFileActions
+              entry={item}
+              disabled={ioBusy || state.connState !== 'connected'}
+              run={state.runPausedOperation}
+            />
+          ) : null}
+        </View>
+      )
+    }
     return (
       <Pressable
         style={({ pressed }) => [
@@ -61,15 +90,15 @@ export function makeRenderFileRow(state: RowState) {
             style={[styles.filePath, !item.canOpen && styles.filePathDisabled]}
             numberOfLines={1}
           >
-            {item.path}
+            {item.path.slice(slash + 1)}
           </Text>
           {item.oldPath ? (
             <Text style={styles.fileMeta} numberOfLines={1}>
               from {item.oldPath}
             </Text>
-          ) : item.conflictStatus === 'unresolved' ? (
+          ) : slash !== -1 ? (
             <Text style={styles.fileMeta} numberOfLines={1}>
-              Unresolved conflict
+              {item.path.slice(0, slash)}
             </Text>
           ) : null}
         </View>
@@ -207,6 +236,7 @@ export function BranchFileRow({
   const rowDisabled =
     !entry.canOpen || busyAction !== null || openingPath !== null || openingBranchPath !== null
   const meta = formatMobileBranchEntryMeta(entry)
+  const slash = entry.path.lastIndexOf('/')
   return (
     <Pressable
       style={({ pressed }) => [
@@ -234,11 +264,11 @@ export function BranchFileRow({
           style={[styles.filePath, !entry.canOpen && styles.filePathDisabled]}
           numberOfLines={1}
         >
-          {entry.path}
+          {entry.path.slice(slash + 1)}
         </Text>
-        {meta ? (
+        {slash !== -1 || meta ? (
           <Text style={styles.fileMeta} numberOfLines={1}>
-            {meta}
+            {[slash !== -1 ? entry.path.slice(0, slash) : '', meta].filter(Boolean).join(' · ')}
           </Text>
         ) : null}
       </View>

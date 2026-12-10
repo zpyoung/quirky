@@ -14,6 +14,7 @@ import { canEditPRTitle } from '../../session/pr-title-edit'
 import { openMobilePrUrl } from '../mobile-pr-url'
 import { mobilePrSidebarStyles as styles } from './mobile-pr-sidebar-styles'
 import { prCommentComposerStyles as composerStyles } from './pr-comment-composer-styles'
+import { MobilePrStateIcon } from './MobilePrStateIcon'
 
 type Props = {
   pr: PRInfo
@@ -63,6 +64,7 @@ export function PRSidebarHeader({
               pressed && { opacity: 0.6 }
             ]}
           >
+            <MobilePrStateIcon state={pr.state} color={badgeColor} size={13} />
             <Text style={[styles.badgeText, { color: badgeColor }]}>{badge.label}</Text>
           </Pressable>
           <Text

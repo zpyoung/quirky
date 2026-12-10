@@ -3,6 +3,7 @@ import {
   relativePathInsideRoot,
   resolveRuntimePath
 } from '../../../src/shared/cross-platform-path'
+import { isSvgFilePath, svgMarkupDataUri } from '../../../src/shared/svg-document'
 import { routeMarkdownHref } from '../components/markdown-href-routing'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
 import { loadMobileFilePreview } from './mobile-file-preview-request'
@@ -31,7 +32,10 @@ export async function loadMarkdownPreviewImage(
     '/workspace',
     resolveRuntimePath(`/workspace/${directory}`, path)
   )
-  if (!relativePath || classifyMobileArtifact(relativePath) !== 'image') {
+  if (
+    !relativePath ||
+    (classifyMobileArtifact(relativePath) !== 'image' && !isSvgFilePath(relativePath))
+  ) {
     throw new Error('Unsupported image location')
   }
   if (!client) {
@@ -40,6 +44,14 @@ export async function loadMarkdownPreviewImage(
   const result = await loadMobileFilePreview(client, worktreeId, relativePath)
   if (result.status === 'ready' && result.kind === 'image') {
     return result.dataUri
+  }
+  if (
+    isSvgFilePath(relativePath) &&
+    result.status === 'ready' &&
+    'content' in result &&
+    !result.truncated
+  ) {
+    return svgMarkupDataUri(result.content)
   }
   throw new Error('message' in result ? result.message : 'Unable to load image')
 }

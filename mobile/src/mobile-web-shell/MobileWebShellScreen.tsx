@@ -172,6 +172,11 @@ export function MobileWebShellScreen({
   // media verbs hold staged files, and a registry born after the host would outlive the page.
   const serveDeviceVerb = useNativeDeviceVerbs(state.kind === 'ready' ? state.sessionId : null)
   const servePdfView = useNativePdfViewer(hostId, state.kind === 'ready' ? state.sessionId : null)
+  const serveFileHandoff = useNativePdfViewer(
+    hostId,
+    state.kind === 'ready' ? state.sessionId : null,
+    'handoff'
+  )
   // The storage read is the shell's own store rather than the device's, scoped to this host.
   const serveNativeVerb = (verb: BridgeNativeVerb, params: unknown): Promise<unknown> => {
     if (verb === BRIDGE_DEVICE_ROW_VERB) {
@@ -192,6 +197,9 @@ export function MobileWebShellScreen({
     }
     if (verb === 'native.pdf.view') {
       return servePdfView(params)
+    }
+    if (verb === 'native.file.handoff') {
+      return serveFileHandoff(params)
     }
     return serveDeviceVerb(verb, params)
   }

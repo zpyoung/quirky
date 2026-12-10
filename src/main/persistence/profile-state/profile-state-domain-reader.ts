@@ -1,14 +1,8 @@
 import { withProfileStateReadSnapshot } from './profile-state-read-snapshot'
-import {
-  assertProfileStateDocumentRevision,
-  readProfileStateRevision
-} from './profile-state-revision'
+import { readProfileStateRevision } from './profile-state-revision'
 import { readProfileStateAutomationRunsDocument } from './profile-state-automation-runs'
 import { openProfileStateDatabaseReadOnly } from './profile-state-database'
-import {
-  validateProfileStateDocumentRow,
-  type ProfileStateParsedDocument
-} from './profile-state-document-validation'
+import { readStoredProfileStateDocuments } from './profile-state-stored-documents'
 
 export type ProfileStateDomainReadResult =
   | { kind: 'value'; value: unknown }
@@ -76,8 +70,7 @@ export function readProfileStateDomainsWithRevisionFromDatabase(
       const legacyDomains = [...wanted].filter(
         (domain) => domain !== 'automationRuns' || normalized === undefined
       )
-      for (const document of readSelectedDocuments(db, legacyDomains)) {
-        assertProfileStateDocumentRevision(document.revision, revision, document.domain)
+      for (const document of readStoredProfileStateDocuments(db, revision, true, legacyDomains)) {
         values.set(document.domain, document.value)
       }
       if (normalized !== undefined && normalized !== null) {
@@ -88,28 +81,4 @@ export function readProfileStateDomainsWithRevisionFromDatabase(
   } catch (error) {
     return { kind: 'unreadable', error }
   }
-}
-
-function readSelectedDocuments(
-  db: Parameters<typeof readProfileStateRevision>[0],
-  domains: readonly string[]
-): readonly ProfileStateParsedDocument[] {
-  if (domains.length === 0) {
-    return []
-  }
-  const placeholders = domains.map(() => '?').join(',')
-  const rows = db
-    .prepare(
-      `SELECT domain, payload, domain_version, revision, updated_at, content_hash
-       FROM profile_state_documents
-       WHERE domain IN (${placeholders})
-       ORDER BY rowid`
-    )
-    .iterate(...domains)
-  return Array.from(rows, (row) => {
-    const { payload: _payload, ...document } = validateProfileStateDocumentRow(row, {
-      retainParsedValue: true
-    })
-    return { ...document, value: document.value }
-  })
 }

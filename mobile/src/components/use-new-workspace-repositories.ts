@@ -19,6 +19,7 @@ export function useNewWorkspaceRepositories(args: {
   repos: MobileWorkspaceRepo[]
   selectedRepo: MobileWorkspaceRepo | null
   setSelectedRepo: (repo: MobileWorkspaceRepo | null) => void
+  acceptAddedRepo: (repo: MobileWorkspaceRepo) => void
   loading: boolean
 } {
   const { client, hostId, visible } = args
@@ -28,6 +29,7 @@ export function useNewWorkspaceRepositories(args: {
   const [repos, setRepos] = useState<MobileWorkspaceRepo[]>(initialRepos ?? [])
   const [pickedRepo, setSelectedRepo] = useState<MobileWorkspaceRepo | null>(null)
   const [loading, setLoading] = useState(initialRepos == null)
+  const [revision, setRevision] = useState(0)
   const lastVisitedRepo = useLastVisitedWorktreeRepoId(hostId, visible)
   // Why derived: the pick follows its repo's latest listing, and goes once its host stops listing it.
   const selectedRepo = useMemo(
@@ -75,7 +77,19 @@ export function useNewWorkspaceRepositories(args: {
     return () => {
       stale = true
     }
-  }, [visible, client, hostId])
+  }, [visible, client, hostId, revision])
 
-  return { repos, selectedRepo, setSelectedRepo, loading: loading && repos.length === 0 }
+  return {
+    repos,
+    selectedRepo,
+    setSelectedRepo,
+    acceptAddedRepo(repo) {
+      setRepos((previous) =>
+        previous.some((entry) => entry.id === repo.id) ? previous : [...previous, repo]
+      )
+      setSelectedRepo(repo)
+      setRevision((current) => current + 1)
+    },
+    loading: loading && repos.length === 0
+  }
 }

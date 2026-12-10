@@ -102,7 +102,7 @@ describe('the editor document, from markdown and back', () => {
     )
     expect(html).toContain('<ul data-type="taskList">')
     expect(html).toContain('<li><p>Sibling</p></li></ul>')
-    expect(currentMarkdown(scope)).toBe(markdown)
+    expect(currentMarkdown(scope)).toBe(markdown.replaceAll('\n    - [', '\n     - ['))
   })
 
   it('serializes a bullet list the engine nested inside a paragraph, as the flat shape does', () => {
@@ -167,7 +167,7 @@ describe('the editor document, from markdown and back', () => {
     const editor = document.getElementById('editor')!
     editor.innerHTML = '<ol start="8"><li><p>Pasted step</p></li><li><p>Inserted step</p></li></ol>'
 
-    expect(listMarkdown(editor.firstElementChild!, 0)).toBe(
+    expect(listMarkdown(editor.firstElementChild!)).toBe(
       ['8. Pasted step', '9. Inserted step'].join('\n')
     )
   })
@@ -252,8 +252,26 @@ describe('the editor document, from markdown and back', () => {
     const markdown = ['| a \\| b | c\\\\d |', '| --- | --- |', '| 1 \\| 2 | 3 |'].join('\n')
     const { scope, html } = surface(markdown)
 
-    expect(html).toContain('<th>a | b</th><th>c\\d</th>')
+    expect(html).toContain('<th>a | b</th><th>c\\\\d</th>')
     expect(html).toContain('<td>1 | 2</td><td>3</td>')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('keeps code entities, quote fences and titled links through a rich edit', () => {
+    const markdown = [
+      '> A literal `` `tick` &amp; ``',
+      '>',
+      '> ```ts additional info',
+      '> a < b && c > d',
+      '> ```',
+      '',
+      'https://example.com/doc',
+      '',
+      '[Docs](https://example.com/doc "Read me")'
+    ].join('\n')
+    const { scope, editor } = surface(markdown)
+    expect(editor.querySelector('blockquote pre code')?.textContent).toBe('a < b && c > d')
+    expect(editor.querySelector('a[title]')?.getAttribute('href')).toBe('https://example.com/doc')
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 })

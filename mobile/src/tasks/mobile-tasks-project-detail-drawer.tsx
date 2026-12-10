@@ -1,4 +1,7 @@
 import type { ConnectionPresentationModel } from './use-mobile-tasks-connection-presentation'
+import { MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-runtime-capabilities'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
+import { MobileProjectAdmission } from '../host-screen/MobileProjectAdmission'
 import {
   BottomDrawer,
   View,
@@ -32,6 +35,34 @@ import {
 } from './mobile-tasks-project-metadata-editors'
 import { renderMobileTasksProjectLoadedDetail } from './mobile-tasks-project-detail-content'
 
+function TaskMissingProjectAdmission({ model }: { model: ConnectionPresentationModel }) {
+  const gates = useOptionalHostProtocolGates()
+  const { client, connState, projectRepoNotInQuirky, repoListReload, setProjectRepoNotInQuirky } =
+    model
+  if (
+    !client ||
+    connState !== 'connected' ||
+    !projectRepoNotInQuirky ||
+    !gates?.hostCapabilities.includes(MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY)
+  ) {
+    return (
+      <Text style={styles.sheetSubtitle}>
+        Add this repository from the desktop app, then refresh mobile Tasks.
+      </Text>
+    )
+  }
+  return (
+    <MobileProjectAdmission
+      client={client}
+      initialCloneUrl={projectRepoNotInQuirky.url ?? undefined}
+      onAdded={() => {
+        setProjectRepoNotInQuirky(null)
+        void repoListReload()
+      }}
+    />
+  )
+}
+
 export function renderMobileTasksProjectMissingRepoDrawer(model: ConnectionPresentationModel) {
   const {
     copiedLinkKey,
@@ -55,9 +86,9 @@ export function renderMobileTasksProjectMissingRepoDrawer(model: ConnectionPrese
             <Text style={styles.sheetTitle}>Repository not in Quirky</Text>
             <Text style={styles.sheetSubtitle}>
               {projectRepoNotInQuirky.owner}/{projectRepoNotInQuirky.repo} is not added to Quirky.
-              Add this repository from the desktop app, then refresh mobile Tasks.
             </Text>
           </View>
+          <TaskMissingProjectAdmission model={model} />
 
           <View style={styles.actionGroup}>
             {projectRepoNotInQuirky.url ? (

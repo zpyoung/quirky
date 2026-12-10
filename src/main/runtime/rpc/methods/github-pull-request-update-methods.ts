@@ -71,7 +71,12 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
     permission: 'workspace',
     params: MarkPrReadyForReview,
     handler: async (params, { runtime }) =>
-      runtime.markRepoPRReadyForReview(params.repo, params.prNumber, params.prRepo ?? null)
+      runtime.markRepoPRReadyForReview(
+        params.repo,
+        params.prNumber,
+        params.prRepo ?? null,
+        ...(params.draft === true ? ([true] as const) : [])
+      )
   }),
   defineMethod({
     name: 'github.requestPRReviewers',

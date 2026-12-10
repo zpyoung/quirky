@@ -10,15 +10,12 @@ import { reportPreviousHangDetection } from '../hang-watchdog/previous-hang-dete
 import { getCanonicalUserDataPath } from '../persistence'
 import { StatsCollector } from '../stats/collector'
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
-import { ClaudeUsageStore } from '../claude-usage/store'
-import { CodexUsageStore } from '../codex-usage/store'
-import { OpenCodeUsageStore } from '../opencode-usage/store'
-import { MuseUsageStore } from '../muse-usage/store'
+import { superviseUsageProcess } from '../usage/usage-process-supervisor'
 import { installRepoMaintenanceIdleGate } from '../repo-maintenance-idle-gate'
 import { mainProcessState as state } from './main-process-state'
 import { recordForkPaneTranscriptObservation } from '../fork-session-handoff/pane-transcript-history'
 
-export function initializeMainProcessObservers(): void {
+export async function initializeMainProcessObservers(): Promise<void> {
   const store = state.store
   if (!store) {
     throw new Error('Store must be initialized before observers')
@@ -67,8 +64,15 @@ export function initializeMainProcessObservers(): void {
   state.stats = new StatsCollector()
   feedAgentSessionStats(state.stats, agentHookServer)
   agentHookServer.subscribeEnrichedStatus(recordForkPaneTranscriptObservation)
-  state.claudeUsage = new ClaudeUsageStore(store)
-  state.codexUsage = new CodexUsageStore(store)
-  state.openCodeUsage = new OpenCodeUsageStore(store)
-  state.museUsage = new MuseUsageStore(store)
+  const bootstrap = state.usageBootstrap
+  if (!bootstrap) {
+    throw new Error('Usage paths must be captured before observers')
+  }
+  if (state.isServeMode) {
+    // Legacy Electron serve is the only host that needs the in-process service.
+    const { createUsageService } = await import('../usage/usage-service')
+    state.usage = createUsageService(store, bootstrap.userDataPath)
+  } else {
+    state.usage = superviseUsageProcess(bootstrap, store)
+  }
 }

@@ -50,6 +50,10 @@ export class LazyWorkerThreadHost<TResponse> {
     return this.retiring !== null
   }
 
+  async retired(): Promise<void> {
+    await this.retiring
+  }
+
   /** The live worker, spawning one if needed; null when no worker can be had. */
   ensure(): WorkerRequestTransport | null {
     if (this.worker) {

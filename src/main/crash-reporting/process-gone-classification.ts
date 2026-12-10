@@ -1,4 +1,5 @@
 import { STT_UTILITY_PROCESS_NAME } from '../speech/stt-worker-process'
+import { USAGE_UTILITY_PROCESS_NAME } from '../usage/usage-service-protocol'
 
 export type ProcessGoneSource = 'renderer' | 'child'
 export type ExpectedTeardownScope = 'none' | 'renderer-reload' | 'app-shutdown'
@@ -15,7 +16,10 @@ const RECOVERABLE_UTILITY_SERVICE_NAMES = new Set([
   'video_capture.mojom.VideoCaptureService'
 ])
 // Quirky's own utility processes whose exits the app already handles and reports in place.
-const RECOVERABLE_QUIRKY_UTILITY_NAMES = new Set([STT_UTILITY_PROCESS_NAME])
+const RECOVERABLE_QUIRKY_UTILITY_NAMES = new Set([
+  STT_UTILITY_PROCESS_NAME,
+  USAGE_UTILITY_PROCESS_NAME
+])
 const RECOVERABLE_CHILD_PROCESS_REASONS = new Set(['abnormal-exit', 'crashed', 'killed'])
 const NON_RECOVERABLE_RENDERER_REASONS = new Set(['integrity-failure'])
 

@@ -1,14 +1,16 @@
-import { join } from 'node:path'
+import { stat } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
 } from '../../../shared/file-write-disk-precondition'
 import { getProfileUserDataPath } from '../../quirky-profiles/profile-storage-paths'
+import { assertNotExists } from '../../ipc/filesystem-create-path'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import { assertRuntimeFileMutationExpectation } from './file-mutation-expectation'
 import { requireLocalRuntimeFileRoute, resolveFileExplorerPath } from './file-target'
-import { StagedFileSaves } from './staged-file-saves'
+import { StagedFileSaves, type StagedFileKind } from './staged-file-saves'
 
 // Private to this host's profile: a staged save never puts a file in the user's folders.
 function profileStagingDir(): string | null {
@@ -38,7 +40,11 @@ export class RuntimeStagedFileSaves {
     private readonly saves = new StagedFileSaves({ stagingDir: profileStagingDir })
   ) {}
 
-  async begin(owner: string, params: StagedSaveTarget): Promise<{ saveId: string }> {
+  async begin(
+    owner: string,
+    params: StagedSaveTarget,
+    kind: StagedFileKind = 'save'
+  ): Promise<{ saveId: string }> {
     const target = await resolveFileExplorerPath(this.host, params.worktree, params.relativePath)
     assertRuntimeFileMutationExpectation(
       target.executionHostId,
@@ -47,8 +53,19 @@ export class RuntimeStagedFileSaves {
       params.expectedSshConnectionGeneration
     )
     requireLocalRuntimeFileRoute(target)
-    const realPath = await this.authorize(target.path)
-    return this.saves.begin(owner, { requestedPath: target.path, realPath }, params.totalBytes)
+    const realPath = await this.authorize(target.path, kind)
+    if (kind === 'upload') {
+      await assertNotExists(realPath)
+      if (!(await stat(dirname(realPath))).isDirectory()) {
+        throw new Error('The upload destination is not a folder.')
+      }
+    }
+    return this.saves.begin(
+      owner,
+      { requestedPath: target.path, realPath },
+      params.totalBytes,
+      kind
+    )
   }
 
   append(owner: string, saveId: string, offset: number, bytes: Buffer): Promise<void> {
@@ -60,7 +77,11 @@ export class RuntimeStagedFileSaves {
     saveId: string,
     precondition: FileWriteDiskPrecondition | undefined
   ): Promise<FileWriteResult> {
-    return this.saves.commit(owner, saveId, precondition, (path) => this.authorize(path))
+    return this.saves.commit(owner, saveId, precondition, (path) => this.authorize(path, 'save'))
+  }
+
+  commitUpload(owner: string, saveId: string): Promise<void> {
+    return this.saves.commitUpload(owner, saveId, (path) => this.authorize(path, 'upload'))
   }
 
   abort(owner: string, saveId: string): Promise<void> {
@@ -76,7 +97,9 @@ export class RuntimeStagedFileSaves {
     void this.saves.sweepOrphans()
   }
 
-  private authorize(path: string): Promise<string> {
-    return resolveRuntimeAuthorizedPath(path, this.host.requireStore())
+  private authorize(path: string, kind: StagedFileKind): Promise<string> {
+    return resolveRuntimeAuthorizedPath(path, this.host.requireStore(), {
+      preserveSymlink: kind === 'upload'
+    })
   }
 }

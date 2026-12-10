@@ -35,7 +35,10 @@ export type FileListState = Pick<
   | 'openBranchDiff'
   | 'runGitAction'
   | 'setDiscardTarget'
->
+> &
+  Partial<
+    Pick<MobileSourceControlState, 'runPausedOperation' | 'pausedOperationsSupported' | 'connState'>
+  >
 
 export function MobileSourceControlFileList({ state }: { state: FileListState }) {
   const colorScheme = useMobileColorScheme()

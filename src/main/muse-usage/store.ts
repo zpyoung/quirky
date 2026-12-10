@@ -1,4 +1,3 @@
-import { app } from 'electron'
 import { join } from 'node:path'
 import type {
   MuseUsageBreakdownKind,
@@ -10,8 +9,10 @@ import type {
   MuseUsageSnapshot,
   MuseUsageSummary
 } from '../../shared/muse-usage-types'
-import type { Store } from '../persistence'
-import { UsageProviderStoreLifecycle } from '../usage/usage-provider-store-lifecycle'
+import {
+  UsageProviderStoreLifecycle,
+  type UsageWorktreeSource
+} from '../usage/usage-provider-store-lifecycle'
 import { splitUsageCacheFileViaWorker } from '../usage/usage-scan-worker-spawn'
 import { filterUsageDaily, filterUsageSessions } from '../usage/usage-scope-filters'
 import { museUsageProvider } from './muse-usage-provider'
@@ -24,26 +25,16 @@ import {
 } from './snapshot-rollups'
 import type { MuseUsageDailyAggregate, MuseUsagePersistedState, MuseUsageSession } from './types'
 
-let museUsageFile: string | null = null
-
-export function initMuseUsagePath(): void {
-  museUsageFile = join(app.getPath('userData'), 'quirky-muse-usage.json')
-}
-
-function getMuseUsageFile(): string {
-  museUsageFile ??= join(app.getPath('userData'), 'quirky-muse-usage.json')
-  return museUsageFile
-}
-
 export class MuseUsageStore extends UsageProviderStoreLifecycle<
   'processedFiles',
   MuseUsagePersistedState,
   'hasAnyMuseData'
 > {
-  constructor(store: Pick<Store, 'getRepos' | 'getAllWorktreeMeta'>) {
-    super(store, {
+  constructor(source: UsageWorktreeSource, userDataPath: string) {
+    const cacheFile = join(userDataPath, 'quirky-muse-usage.json')
+    super(source, {
       logTag: '[muse-usage]',
-      resolveCacheFile: getMuseUsageFile,
+      resolveCacheFile: () => cacheFile,
       createDefaultState: getDefaultMuseUsageState,
       normalizeState: normalizeMuseUsageState,
       sourceKey: 'processedFiles',

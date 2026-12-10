@@ -40,9 +40,16 @@ function defaultWorkerFactory(): Worker {
 }
 
 let sharedClient: UsageScanWorkerClient | null = null
+let stopped = false
 
 function getSharedClient(): UsageScanWorkerClient {
-  sharedClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
+  if (stopped) {
+    throw new Error('Usage scan worker is stopping.')
+  }
+  sharedClient ??= new UsageScanWorkerClient({
+    workerFactory: defaultWorkerFactory,
+    parallelProviders: Boolean(process.parentPort)
+  })
   return sharedClient
 }
 
@@ -50,22 +57,20 @@ function getSharedClient(): UsageScanWorkerClient {
  * Scan Claude usage transcripts through the shared worker client.
  * @param worktrees - Worktree refs used to attribute usage.
  * @param sourceCache - Where the worker keeps that provider's per-source cache.
+ * @param profileDirs - Host-owned account history roots, when scanning in the utility process.
  * @returns The session and daily projections, computed off the main thread.
  */
 export function scanClaudeUsageFilesViaWorker(
   worktrees: UsageScanWorktreeRef[],
-  sourceCache: UsageSourceCacheRef
+  sourceCache: UsageSourceCacheRef,
+  profileDirs = claudeProfileTranscriptDirs()
 ): Promise<{
   sessions: ClaudeUsageSession[]
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
   return scanClaudeUsageOnWorker(
     (body) =>
-      getSharedClient().scan(
-        body.providerId === 'claude'
-          ? { ...body, profileDirs: claudeProfileTranscriptDirs() }
-          : body
-      ),
+      getSharedClient().scan(body.providerId === 'claude' ? { ...body, profileDirs } : body),
     worktrees,
     sourceCache
   )
@@ -128,4 +133,9 @@ export function splitUsageCacheFileViaWorker(
   request: UsageCacheSplitRequest
 ): Promise<UsageCacheSplitResult> {
   return getSharedClient().splitCacheFile(request)
+}
+
+export async function stopUsageScanWorker(): Promise<void> {
+  stopped = true
+  await sharedClient?.dispose()
 }

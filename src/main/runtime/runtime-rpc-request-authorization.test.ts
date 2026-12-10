@@ -352,7 +352,11 @@ describe('QuirkyRuntimeRpcServer', () => {
     // Other methods stay unmodified — only status.get carries the scope.
     const replies: Record<string, unknown>[] = []
     await server['handleWebSocketMessage'](
-      JSON.stringify({ id: 'req_forbidden', method: 'files.delete', deviceToken: mobile.token }),
+      JSON.stringify({
+        id: 'req_forbidden',
+        method: 'files.writeBase64',
+        deviceToken: mobile.token
+      }),
       (response) => replies.push(JSON.parse(response) as Record<string, unknown>),
       () => {}
     )

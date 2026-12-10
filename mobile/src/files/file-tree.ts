@@ -19,6 +19,7 @@ export type TreeNode = {
   kind: 'directory' | MobileFileKind
   isSymlink?: boolean
   entryCount?: number
+  searchResult?: true
 }
 
 export type DirectoryState = {
@@ -42,6 +43,15 @@ export type InlineStatusNode = {
 export type FileExplorerRow =
   | TreeNode
   | InlineStatusNode
+  | { kind: 'search-status'; id: string; label: string; loading?: boolean }
+  | {
+      kind: 'content-match'
+      id: string
+      relativePath: string
+      line: number
+      column: number
+      lineContent: string
+    }
   | {
       id: string
       relativePath: string

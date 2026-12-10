@@ -58,6 +58,14 @@ describe('the editor document content', () => {
     ])
   })
 
+  it.each(['\n', '\r\n'])('retains the final newline (%j) when editing a note', (newline) => {
+    const editor = editorDocument()
+    editor.handle.setMarkdown(`before${newline}`, 7)
+    editor.editor.textContent = 'after'
+    editor.type()
+    expect(editor.posted).toEqual([{ type: 'change', markdown: `after${newline}`, generation: 7 }])
+  })
+
   it('reads a generation that is not a number as zero', () => {
     const editor = editorDocument()
     editor.handle.setMarkdown('body', Number.NaN)

@@ -179,6 +179,7 @@ export type RuntimeStore = {
     terminalQuickCommands?: GlobalSettings['terminalQuickCommands']
     gitlabProjects?: GlobalSettings['gitlabProjects']
     mobileAutoRestoreFitMs?: number | null
+    allowPairedPhoneUpdates?: boolean
     mobileEmulatorEnabled?: boolean
     mobileEmulatorDefaultDeviceUdid?: string | null
     mobileEmulatorOpeningMode?: GlobalSettings['mobileEmulatorOpeningMode']

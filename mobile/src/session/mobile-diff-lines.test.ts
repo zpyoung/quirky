@@ -49,4 +49,17 @@ describe('buildMobileDiffLines', () => {
       text: '... diff truncated for mobile preview ...'
     })
   })
+
+  it('preserves matching lines between separated edits above the LCS budget', () => {
+    const unchanged = Array.from({ length: 500 }, (_, index) => `line ${index}`).join('\n')
+    const result = buildMobileDiffLines(`before\n${unchanged}\nold`, `after\n${unchanged}\nnew`)
+    expect(result.lines.filter((line) => line.kind === 'context')).toHaveLength(500)
+    expect(result.lines[2]).toEqual({
+      kind: 'context',
+      text: 'line 0',
+      oldLineNumber: 2,
+      newLineNumber: 2
+    })
+    expect(result.lines.at(-1)).toEqual({ kind: 'add', text: 'new', newLineNumber: 502 })
+  })
 })

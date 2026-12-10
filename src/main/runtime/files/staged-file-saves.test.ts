@@ -71,6 +71,28 @@ const ownDir = () => join(staging, String(PID))
 const temps = () => (existsSync(ownDir()) ? readdirSync(ownDir()) : [])
 const userFolderTemps = () => readdirSync(root).filter((name) => name !== 'profile')
 
+it('uploads binary bytes without replacing a name taken after staging starts', async () => {
+  const staged = saves()
+  const target = join(root, 'photo.png')
+  const upload = await staged.begin('phone', at(target), 3, 'upload')
+  await staged.append('phone', upload.saveId, 0, Buffer.from([0, 255, 128]))
+  await expect(staged.commit('phone', upload.saveId, undefined, same)).rejects.toThrow(
+    'staged_save_unknown'
+  )
+  writeFileSync(target, 'existing')
+  await expect(staged.commitUpload('phone', upload.saveId, same)).rejects.toMatchObject({
+    code: 'EEXIST'
+  })
+  expect(readFileSync(target, 'utf8')).toBe('existing')
+  expect(temps()).toEqual([])
+
+  const other = join(root, 'photo copy.png')
+  const copy = await staged.begin('phone', at(other), 3, 'upload')
+  await staged.append('phone', copy.saveId, 0, Buffer.from([0, 255, 128]))
+  await staged.commitUpload('phone', copy.saveId, same)
+  expect([...readFileSync(other)]).toEqual([0, 255, 128])
+})
+
 // E7: a 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).
 describe('a staged save', () => {
   const lockfile = '"node_modules/pkg": { "version": "1.0.0" },\n'.repeat(120_000)

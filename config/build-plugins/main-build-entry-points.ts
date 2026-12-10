@@ -15,6 +15,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'foreign-sqlite-reader-entry': resolve(
     'src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts'
   ),
+  'keyed-json-row-cache-worker-entry': resolve(
+    'src/main/sqlite/keyed-json-row-cache-worker-entry.ts'
+  ),
   'session-scanner-service-entry': resolve('src/main/ai-vault/session-scanner-service-entry.ts'),
   'wsl-transcript-fs-process-entry': resolve(
     'src/main/native-chat/wsl-transcript-fs-process-entry.ts'
@@ -31,6 +34,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   // corpora and read SQLite synchronously; a worker thread keeps that
   // off the main-process event loop.
   'usage-scan-worker-entry': resolve('src/main/usage/usage-scan-worker-entry.ts'),
+  'usage-service-entry': resolve('src/main/usage/usage-service-entry.ts'),
   'workspace-space-scan-worker-entry': resolve('src/main/workspace-space-scan-worker-entry.ts'),
   // Why: a first account setup can merge a large history tree with sync fs calls.
   'claude-profile-setup-worker-entry': resolve(

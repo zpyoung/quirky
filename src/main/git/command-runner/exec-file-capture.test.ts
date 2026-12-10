@@ -67,16 +67,17 @@ describe('capture overflow metadata', () => {
         timeout: 10,
         signal: controller.signal
       })
-      const rejection = expect(result).rejects.toMatchObject({
-        outputTruncated: true,
-        ...(mode === 'abort' ? { name: 'AbortError' } : { killed: true })
-      })
+      const outcome = result.catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(0)
       value.stdout?.emit('data', Buffer.from('x'.repeat(100)))
       if (mode === 'abort') {
         controller.abort()
       }
       await vi.advanceTimersByTimeAsync(12_010)
-      await rejection
+      expect(await outcome).toMatchObject({
+        outputTruncated: true,
+        ...(mode === 'abort' ? { name: 'AbortError' } : { killed: true })
+      })
       value.emit('close', null, 'SIGKILL')
     }
   )
