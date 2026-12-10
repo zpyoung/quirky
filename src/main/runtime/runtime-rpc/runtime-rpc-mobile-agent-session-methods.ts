@@ -6,6 +6,7 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.reveal',
   'agentSession.send',
   'agentSession.cancel',
+  'agentSession.undoRewind',
   'agentSession.queuedMessageSend',
   'agentSession.queuedMessageDelete',
   'agentSession.queuedMessageUpdate',

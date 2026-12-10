@@ -28,7 +28,7 @@ export const AGENT_SESSION_REWIND_REASONS = [
 ] as const
 export type AgentSessionRewindReason = (typeof AGENT_SESSION_REWIND_REASONS)[number]
 export type AgentSessionRewindSupport =
-  | { supported: true }
+  | { supported: true; portable?: true }
   | { supported: false; reason: AgentSessionRewindReason }
 export type AgentSessionRewindCheckpointUnavailableReason =
   | 'no-checkpoint'
@@ -79,6 +79,17 @@ export type AgentSessionRewindResult = {
    *  put back what the restore replaced. */
   filesRestored?: boolean
 }
+
+export type AgentSessionRewindUndoParams = { sessionId: string } & (
+  | { action: 'status' }
+  | { action: 'restore'; operationId: string }
+)
+
+export const AgentSessionRewindUndoResultSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), operationId: z.string().min(1) }),
+  z.object({ ok: z.literal(false), reason: z.enum(AGENT_SESSION_REWIND_REASONS) })
+])
+export type AgentSessionRewindUndoResult = z.infer<typeof AgentSessionRewindUndoResultSchema>
 
 const Key = z.string().min(1).max(4096)
 export const AgentSessionRewindRecordSchema = z.object({
