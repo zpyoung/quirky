@@ -71,7 +71,7 @@ test('Session History continues a subfolder CLI chat and opens its relative file
 
   const chat = chatView(page)
   await expect(chat.getByText(title, { exact: true })).toBeVisible({ timeout: 30_000 })
-  await expect(chatComposer(chat)).toBeEmpty()
+  await expect(chatComposer(chat)).toHaveText('')
   await expect
     .poll(() =>
       page.evaluate((workspaceId) => {
