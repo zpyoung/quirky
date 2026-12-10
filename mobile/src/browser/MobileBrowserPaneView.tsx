@@ -11,7 +11,22 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
-import { ArrowUp, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react-native'
+import {
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Ellipsis,
+  ExternalLink,
+  Keyboard,
+  Monitor,
+  RefreshCw
+} from 'lucide-react-native'
+import { ActionSheetModal } from '../components/ActionSheetModal'
+import { useClipboardWriter } from '../platform/clipboard'
+import { openExternalLink } from '../platform/external-link'
+import type { BrowserPageInputQueue, BrowserTypingStep } from './browser-page-input-queue'
+import { useMobileBrowserLiveTyping } from './use-mobile-browser-live-typing'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileBrowserAddressField } from './MobileBrowserAddressField'
@@ -22,7 +37,6 @@ import {
   type BrowserPointerModifier
 } from './MobileBrowserPointerModifiers'
 import { MobileBrowserToolbarIconButton } from './MobileBrowserToolbarIconButton'
-import { MobileBrowserViewModeSwitch } from './MobileBrowserViewModeSwitch'
 import { buttonColor } from './mobile-browser-frame-state'
 import { mobileBrowserPaneStyles as styles } from './mobile-browser-pane-styles'
 import type { BrowserFrameLayerBinding } from './browser-frame-pacer'
@@ -54,10 +68,12 @@ type MobileBrowserPaneViewProps = {
   frameLayers: readonly [BrowserFrameLayerBinding, BrowserFrameLayerBinding]
   goBack: () => void
   goForward: () => void
+  inputQueue: BrowserPageInputQueue
   keyboardLift: number
   keyboardValue: string
   layoutRef: RefObject<BrowserTouchLayout | null>
   navigateToAddress: () => Promise<void>
+  onToast: (message: string) => void
   panResponder: PanResponderInstance
   pointerModifiers: BrowserPointerModifier[]
   proceedCertificate?: () => Promise<void>
@@ -70,6 +86,7 @@ type MobileBrowserPaneViewProps = {
   ) => Promise<void>
   sendKeyboardText: () => Promise<void>
   sendKeypress: (key: string) => Promise<void>
+  sendLiveInput: (steps: readonly BrowserTypingStep[]) => Promise<boolean>
   setAddressFocused: Dispatch<SetStateAction<boolean>>
   setAddressValue: Dispatch<SetStateAction<string>>
   setKeyboardValue: Dispatch<SetStateAction<string>>
@@ -105,10 +122,12 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     frameLayers,
     goBack,
     goForward,
+    inputQueue,
     keyboardLift,
     keyboardValue,
     layoutRef,
     navigateToAddress,
+    onToast,
     panResponder,
     pointerModifiers,
     proceedCertificate,
@@ -118,6 +137,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     sendDialogCommand,
     sendKeyboardText,
     sendKeypress,
+    sendLiveInput,
     setAddressFocused,
     setAddressValue,
     setKeyboardValue,
@@ -130,49 +150,32 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   const [promptAnswer, setPromptAnswer] = useState<{ occurrence: number; text: string } | null>(
     null
   )
+  const [showMenu, setShowMenu] = useState(false)
+  const [showTextBox, setShowTextBox] = useState(false)
+  const clipboard = useClipboardWriter()
+  const typing = useMobileBrowserLiveTyping(inputQueue, sendLiveInput)
+  const webUrl = /^https?:\/\//i.test(tab.url) ? tab.url : null
+  function changePage(send: () => void | Promise<void>) {
+    typing.blur()
+    void inputQueue.enqueue(async () => {
+      await send()
+      return true
+    }, true)
+  }
   const promptText =
     promptAnswer?.occurrence === dialog?.occurrence ? promptAnswer?.text : undefined
   return (
     <View ref={setRootViewRef} style={styles.root}>
-      <View style={styles.toolbar}>
-        <MobileBrowserToolbarIconButton
-          disabled={controlsDisabled || !tab.canGoBack}
-          label="Back"
-          onPress={goBack}
-        >
-          <ChevronLeft size={15} color={buttonColor(!controlsDisabled && tab.canGoBack)} />
-        </MobileBrowserToolbarIconButton>
-        <MobileBrowserToolbarIconButton
-          disabled={controlsDisabled || !tab.canGoForward}
-          label="Forward"
-          onPress={goForward}
-        >
-          <ChevronRight size={15} color={buttonColor(!controlsDisabled && tab.canGoForward)} />
-        </MobileBrowserToolbarIconButton>
-        <MobileBrowserToolbarIconButton
-          disabled={controlsDisabled}
-          label="Reload"
-          onPress={reloadPage}
-        >
-          <RefreshCw size={15} color={buttonColor(!controlsDisabled)} />
-        </MobileBrowserToolbarIconButton>
-        <MobileBrowserAddressField
-          value={addressValue}
-          onChangeText={setAddressValue}
-          onFocus={() => setAddressFocused(true)}
-          onBlur={() => setAddressFocused(false)}
-          onSubmit={() => void navigateToAddress()}
-          focused={addressFocused}
-          disabled={controlsDisabled}
-          loading={tab.loading}
-          loadFailed={tab.loadError != null}
-        />
-        <MobileBrowserViewModeSwitch
-          disabled={controlsDisabled}
-          value={browserViewMode}
-          onChange={selectBrowserViewMode}
-        />
-      </View>
+      <TextInput
+        {...typing.inputProps}
+        style={styles.liveTypingInput}
+        accessibilityLabel="Type on page"
+        autoCapitalize="none"
+        autoCorrect={false}
+        contextMenuHidden
+        submitBehavior="submit"
+        editable={!controlsDisabled}
+      />
 
       <View
         style={styles.viewport}
@@ -354,37 +357,132 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           { paddingBottom: bottomInset, transform: [{ translateY: -keyboardLift }] }
         ]}
       >
+        {typing.focused || showTextBox ? (
+          <MobileBrowserKeyRow
+            disabled={controlsDisabled}
+            onKeypress={typing.focused ? typing.pressKey : (key) => void sendKeypress(key)}
+          />
+        ) : null}
+        {showTextBox ? (
+          <View style={styles.inputRow}>
+            <TextInput
+              style={styles.keyboardInput}
+              value={keyboardValue}
+              onChangeText={setKeyboardValue}
+              placeholder="Text to send"
+              placeholderTextColor={colors.textMuted}
+              editable={!controlsDisabled}
+              onSubmitEditing={() => void sendKeyboardText()}
+            />
+            <Pressable
+              style={[styles.sendButton, (controlsDisabled || !keyboardValue) && styles.disabled]}
+              disabled={controlsDisabled || !keyboardValue}
+              onPress={() => void sendKeyboardText()}
+              accessibilityLabel="Send text to browser"
+            >
+              <ArrowUp size={18} color={buttonColor(!controlsDisabled && !!keyboardValue)} />
+            </Pressable>
+          </View>
+        ) : null}
+        <View style={styles.toolbar}>
+          <MobileBrowserToolbarIconButton
+            disabled={controlsDisabled || !tab.canGoBack}
+            label="Back"
+            onPress={() => changePage(goBack)}
+          >
+            <ChevronLeft size={17} color={buttonColor(!controlsDisabled && tab.canGoBack)} />
+          </MobileBrowserToolbarIconButton>
+          <MobileBrowserToolbarIconButton
+            disabled={controlsDisabled}
+            label={typing.focused ? 'Hide keyboard' : 'Type on page'}
+            onPress={typing.focused ? typing.blur : typing.focus}
+          >
+            <Keyboard size={17} color={buttonColor(!controlsDisabled)} />
+          </MobileBrowserToolbarIconButton>
+          <MobileBrowserAddressField
+            value={addressValue}
+            onChangeText={setAddressValue}
+            onFocus={() => setAddressFocused(true)}
+            onBlur={() => setAddressFocused(false)}
+            onSubmit={() => changePage(navigateToAddress)}
+            focused={addressFocused}
+            disabled={controlsDisabled}
+            loading={tab.loading}
+            loadFailed={tab.loadError != null}
+          />
+          <MobileBrowserToolbarIconButton
+            disabled={controlsDisabled}
+            label="Reload"
+            onPress={() => changePage(reloadPage)}
+          >
+            <RefreshCw size={16} color={buttonColor(!controlsDisabled)} />
+          </MobileBrowserToolbarIconButton>
+          <MobileBrowserToolbarIconButton
+            label="Browser options"
+            disabled={false}
+            onPress={() => setShowMenu(true)}
+          >
+            <Ellipsis size={16} color={colors.textPrimary} />
+          </MobileBrowserToolbarIconButton>
+        </View>
+      </View>
+      <ActionSheetModal
+        visible={showMenu}
+        title="Browser"
+        actions={[
+          {
+            label: 'Forward',
+            icon: ChevronRight,
+            disabled: controlsDisabled || !tab.canGoForward,
+            onPress: () => changePage(goForward)
+          },
+          {
+            label: browserViewMode === 'mobile' ? 'Desktop site' : 'Mobile site',
+            icon: Monitor,
+            disabled: controlsDisabled,
+            onPress: () =>
+              changePage(() =>
+                selectBrowserViewMode(browserViewMode === 'mobile' ? 'web' : 'mobile')
+              )
+          },
+          {
+            label: 'Copy address',
+            icon: Copy,
+            disabled: !tab.url,
+            onPress: () => {
+              void clipboard.writeText(tab.url).then(
+                () => onToast('Address copied'),
+                () => onToast('Could not copy the address')
+              )
+            }
+          },
+          ...(webUrl
+            ? [
+                {
+                  label: 'Open in system browser',
+                  icon: ExternalLink,
+                  onPress: () => openExternalLink(webUrl)
+                }
+              ]
+            : []),
+          {
+            label: showTextBox ? 'Hide text box' : 'Send a block of text',
+            icon: Keyboard,
+            disabled: controlsDisabled,
+            onPress: () => {
+              typing.blur()
+              setShowTextBox(!showTextBox)
+            }
+          }
+        ]}
+        onClose={() => setShowMenu(false)}
+      >
         <MobileBrowserPointerModifiers
           disabled={controlsDisabled}
           selectedModifiers={pointerModifiers}
           onToggle={togglePointerModifier}
         />
-        <MobileBrowserKeyRow
-          disabled={controlsDisabled}
-          onKeypress={(key) => void sendKeypress(key)}
-        />
-        <View style={styles.inputRow}>
-          <TextInput
-            style={styles.keyboardInput}
-            value={keyboardValue}
-            onChangeText={setKeyboardValue}
-            placeholder="Type on page…"
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            editable={!controlsDisabled}
-            onSubmitEditing={() => void sendKeyboardText()}
-          />
-          <Pressable
-            style={[styles.sendButton, (controlsDisabled || !keyboardValue) && styles.disabled]}
-            disabled={controlsDisabled || !keyboardValue}
-            onPress={() => void sendKeyboardText()}
-            accessibilityLabel="Send text to browser"
-          >
-            <ArrowUp size={18} color={buttonColor(!controlsDisabled && !!keyboardValue)} />
-          </Pressable>
-        </View>
-      </View>
+      </ActionSheetModal>
     </View>
   )
 }

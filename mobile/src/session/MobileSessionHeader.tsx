@@ -1,46 +1,56 @@
 import { View, Text, Pressable } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { ChevronLeft, Folder, GitBranch, MoreHorizontal, PanelLeftOpen } from 'lucide-react-native'
+import { ChevronLeft, MoreHorizontal, PanelLeftOpen, PanelRight } from 'lucide-react-native'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { MobileSessionHeaderIconButton } from './MobileSessionHeaderIconButton'
-import { MobileSessionTabBar } from './MobileSessionTabBar'
 import { StatusDot } from '../components/StatusDot'
 import { styles } from './mobile-session-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
-import { useResponsiveLayout } from '../layout/responsive-layout'
+import { useNow } from '../hooks/use-now'
+import { buildMobileSessionTabSummary } from './mobile-session-tab-rows'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
 export function MobileSessionHeader({
   controller,
-  backInRail
+  backInRail,
+  tabsOpen,
+  setTabsOpen
 }: {
   controller: MobileSessionController
   backInRail: boolean
+  tabsOpen: boolean
+  setTabsOpen: (open: boolean) => void
 }) {
   useMobileColorScheme()
   const {
     hostId,
-    isFolderWorkspaceRoute,
-    isFloatingWorkspaceRoute,
     connState,
     forceReconnectHost,
     worktreeName,
+    activeSessionTabId,
+    openSessionTabActionSheetAfterKeyboardDismiss,
     activePanel,
     setShowHeaderMoreActions,
     requestLeaveSession,
     visibleTabs,
     showConnectionRetry,
     terminalSummary,
-    handlePanelTap,
     showHeaderMoreButton
   } = controller
   const revealSidebar = useHostSidebarReveal()
-  // Why: a sideways phone is ~390pt tall, so the tabs share the top bar instead of taking a second row.
-  const hasTabs = visibleTabs.length > 0
-  const tabsInTopBar = useResponsiveLayout().isLandscapePhone && hasTabs
-  const tabStrip = hasTabs ? (
-    <MobileSessionTabBar controller={controller} inTopBar={tabsInTopBar} />
-  ) : null
+  const active = visibleTabs.find((tab) => tab.id === activeSessionTabId)
+  const now = useNow(60_000)
+  const title = active ? buildMobileSessionTabSummary(active, now).title : 'Workspace'
+  const openTabs = Gesture.Pan()
+    .runOnJS(true)
+    .activeOffsetX(-18)
+    .failOffsetY([-12, 12])
+    .onEnd(({ translationX, velocityX }, success) => {
+      if (success && (translationX < -48 || velocityX < -500)) {
+        setTabsOpen(true)
+      }
+    })
   return (
     <SafeAreaView style={styles.sessionChrome} edges={['top']}>
       <View style={styles.sessionTopBar}>
@@ -59,12 +69,21 @@ export function MobileSessionHeader({
           />
         )}
 
-        <View
-          style={[styles.sessionTitleBlock, tabsInTopBar && styles.sessionTitleBlockBesideTabs]}
-        >
-          <Text style={styles.sessionTitle} numberOfLines={1}>
-            {worktreeName || 'Terminal'}
-          </Text>
+        <View style={styles.sessionTitleBlock}>
+          <GestureDetector gesture={openTabs} touchAction="pan-y">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={title}
+              accessibilityHint={active ? 'Shows actions for this tab' : 'Shows workspace tabs'}
+              onPress={() =>
+                active ? openSessionTabActionSheetAfterKeyboardDismiss(active) : setTabsOpen(true)
+              }
+            >
+              <Text style={styles.sessionTitle} numberOfLines={1}>
+                {title}
+              </Text>
+            </Pressable>
+          </GestureDetector>
           <Pressable
             style={styles.sessionMetaRow}
             disabled={!showConnectionRetry}
@@ -78,27 +97,10 @@ export function MobileSessionHeader({
           >
             <StatusDot state={connState} />
             <Text style={styles.sessionMetaText} numberOfLines={1}>
-              {terminalSummary}
+              {worktreeName || terminalSummary}
             </Text>
           </Pressable>
         </View>
-        {tabsInTopBar ? tabStrip : null}
-        {!isFloatingWorkspaceRoute && (
-          <MobileSessionHeaderIconButton
-            active={activePanel === 'files'}
-            accessibilityLabel="Open file explorer"
-            icon={Folder}
-            onPress={() => handlePanelTap('files')}
-          />
-        )}
-        {!isFolderWorkspaceRoute && !isFloatingWorkspaceRoute && (
-          <MobileSessionHeaderIconButton
-            active={activePanel === 'sourceControl'}
-            accessibilityLabel="Open source control"
-            icon={GitBranch}
-            onPress={() => handlePanelTap('sourceControl')}
-          />
-        )}
         {showHeaderMoreButton ? (
           <MobileSessionHeaderIconButton
             active={activePanel === 'pr'}
@@ -107,9 +109,13 @@ export function MobileSessionHeader({
             onPress={() => setShowHeaderMoreActions(true)}
           />
         ) : null}
+        <MobileSessionHeaderIconButton
+          active={tabsOpen}
+          accessibilityLabel={`${tabsOpen ? 'Hide' : 'Show'} workspace tabs (${visibleTabs.length})`}
+          icon={PanelRight}
+          onPress={() => setTabsOpen(!tabsOpen)}
+        />
       </View>
-
-      {tabsInTopBar ? null : tabStrip}
     </SafeAreaView>
   )
 }

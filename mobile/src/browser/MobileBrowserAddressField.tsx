@@ -30,7 +30,14 @@ export function MobileBrowserAddressField({
   value
 }: Props): React.JSX.Element {
   useMobileColorScheme()
-  const fileLabel = focused ? null : compactMobileBrowserFileAddress(value)
+  let siteLabel = focused ? null : compactMobileBrowserFileAddress(value)
+  if (!focused && !siteLabel && /^https?:\/\//i.test(value)) {
+    try {
+      siteLabel = new URL(value).host
+    } catch {
+      // Keep the input's address text if the URL has not settled.
+    }
+  }
   const selection = focused ? undefined : { start: 0, end: 0 }
 
   return (
@@ -57,14 +64,14 @@ export function MobileBrowserAddressField({
         placeholderTextColor={colors.textMuted}
         editable={!disabled}
       />
-      {fileLabel ? (
+      {siteLabel ? (
         <View pointerEvents="none" style={styles.fileLabelHost}>
           <Text
             style={browserAddressFieldStyles.fileLabel}
             numberOfLines={1}
             ellipsizeMode="middle"
           >
-            {fileLabel}
+            {siteLabel}
           </Text>
         </View>
       ) : null}

@@ -1,7 +1,8 @@
 import { Fragment, useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { X } from 'lucide-react-native'
-import { BottomDrawer } from '../components/BottomDrawer'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Folder, GitBranch, ListChecks, Plus, X } from 'lucide-react-native'
+import { QuickCommandsTabButton } from './QuickCommandsTabButton'
+import { MobileSessionHeaderIconButton } from './MobileSessionHeaderIconButton'
 import { AgentStateDot } from '../components/AgentStateDot'
 import { useNow } from '../hooks/use-now'
 import { formatTimeAgo } from '../worktree/agent-row-display'
@@ -9,10 +10,10 @@ import { colors, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
+  buildMobileSessionTabSummary,
   buildMobileSessionTabRow,
   type MobileSessionTabGroup,
-  type MobileSessionTabRow,
-  type MobileSessionTabSummary
+  type MobileSessionTabRow
 } from './mobile-session-tab-rows'
 import { MobileSessionTabMark } from './MobileSessionTabMark'
 import type { MobileSessionController } from './use-mobile-session-controller'
@@ -26,39 +27,40 @@ const SECTION_TITLES: Record<MobileSessionTabGroup, string> = {
   other: 'Everything else'
 }
 
-/** Every tab in the workspace, what needs you first; tap one to go there, close one with its X. */
-export function MobileSessionTabsSheet({
+export function MobileSessionTabsSidebar({
   controller,
-  tabs,
-  visible,
-  onClose
+  onClose,
+  docked
 }: {
   controller: MobileSessionController
-  tabs: readonly MobileSessionTabSummary[]
-  visible: boolean
   onClose: () => void
-}) {
-  useMobileColorScheme()
-  // Why: the drawer draws its content only while shown, so a closed sheet runs no clock and builds no rows.
-  return (
-    <BottomDrawer visible={visible} onClose={onClose} dragContentToDismiss>
-      <MobileSessionTabsSheetContent controller={controller} tabs={tabs} onClose={onClose} />
-    </BottomDrawer>
-  )
-}
-
-function MobileSessionTabsSheetContent({
-  controller,
-  tabs,
-  onClose
-}: {
-  controller: MobileSessionController
-  tabs: readonly MobileSessionTabSummary[]
-  onClose: () => void
+  docked: boolean
 }) {
   useMobileColorScheme()
   const now = useNow(60_000)
-  const { activeSessionTabId, worktreeName, switchSessionTab, handleCloseSessionTab } = controller
+  const {
+    activeSessionTabId,
+    worktreeName,
+    switchSessionTab,
+    handleCloseSessionTab,
+    visibleTabs,
+    activePanel,
+    handlePanelTap,
+    isFolderWorkspaceRoute,
+    isFloatingWorkspaceRoute,
+    showChecksAction,
+    createTabBusy,
+    connState,
+    setCreateError,
+    setShowCreateTabDrawer,
+    setShowQuickCommands,
+    quickCommandsSupported,
+    showToast
+  } = controller
+  const tabs = useMemo(
+    () => visibleTabs.map((tab) => buildMobileSessionTabSummary(tab, now)),
+    [visibleTabs, now]
+  )
   // Sections hold still while the sheet is shown (closing included), so a row never moves under a finger.
   const [frozenGroups] = useState<ReadonlyMap<string, MobileSessionTabGroup>>(
     () => new Map(tabs.map((tab) => [tab.tab.id, tab.group]))
@@ -87,7 +89,9 @@ function MobileSessionTabsSheetContent({
               if (!current) {
                 switchSessionTab(row.tab)
               }
-              onClose()
+              if (!docked) {
+                onClose()
+              }
             }}
           >
             <View style={styles.tile}>
@@ -122,8 +126,16 @@ function MobileSessionTabsSheetContent({
     )
   }
 
-  return (
-    <>
+  const canCreate = !createTabBusy && connState === 'connected'
+  const places = [
+    ...(!isFloatingWorkspaceRoute ? [{ id: 'files', label: 'Files', Icon: Folder } as const] : []),
+    ...(!isFolderWorkspaceRoute && !isFloatingWorkspaceRoute
+      ? [{ id: 'sourceControl', label: 'Source control', Icon: GitBranch } as const]
+      : []),
+    ...(showChecksAction ? [{ id: 'pr', label: 'Checks', Icon: ListChecks } as const] : [])
+  ]
+  const content = (
+    <View style={styles.inner}>
       <View style={styles.header}>
         <Text style={styles.sheetTitle} numberOfLines={1}>
           {title}
@@ -133,7 +145,31 @@ function MobileSessionTabsSheetContent({
             {worktreeName}
           </Text>
         ) : null}
+        <MobileSessionHeaderIconButton
+          accessibilityLabel="Hide workspace tabs"
+          icon={X}
+          onPress={onClose}
+        />
       </View>
+      {places.length > 0 ? (
+        <View style={styles.places}>
+          {places.map(({ id, label, Icon }) => (
+            <Pressable
+              key={id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: activePanel === id }}
+              style={({ pressed }) => [styles.place, pressed && styles.rowPressed]}
+              onPress={() => {
+                onClose()
+                handlePanelTap(id)
+              }}
+            >
+              <Icon size={16} color={colors.textSecondary} />
+              <Text style={styles.title}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       <View style={styles.body}>
         {sections.map((section) => (
           <Fragment key={section.group}>
@@ -144,12 +180,70 @@ function MobileSessionTabsSheetContent({
           </Fragment>
         ))}
       </View>
-    </>
+      <View style={styles.newActions}>
+        <MobileSessionHeaderIconButton
+          accessibilityLabel="New tab"
+          icon={Plus}
+          disabled={!canCreate}
+          onPress={() => {
+            onClose()
+            setCreateError('')
+            setShowCreateTabDrawer(true)
+          }}
+        />
+        <QuickCommandsTabButton
+          disabled={!canCreate}
+          onPress={() => {
+            if (quickCommandsSupported === true) {
+              onClose()
+              setShowQuickCommands(true)
+            } else {
+              showToast(
+                quickCommandsSupported === false
+                  ? 'Desktop update required for quick commands'
+                  : 'Checking desktop capabilities',
+                1600
+              )
+            }
+          }}
+        />
+      </View>
+    </View>
+  )
+  return docked ? (
+    <ScrollView style={styles.docked} keyboardShouldPersistTaps="handled">
+      {content}
+    </ScrollView>
+  ) : (
+    content
   )
 }
 
 const styles = themedStyleSheet(() => ({
-  header: { paddingHorizontal: spacing.xs, paddingBottom: spacing.sm },
+  inner: { padding: spacing.md },
+  docked: {
+    width: 280,
+    flexGrow: 0,
+    backgroundColor: colors.bgBase,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
+  },
+  header: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingBottom: spacing.sm
+  },
+  places: { gap: spacing.xs, marginBottom: spacing.sm },
+  place: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radii.button
+  },
+  newActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end' },
   sheetTitle: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
   sheetSubtitle: { fontSize: 12, color: colors.textMuted, marginTop: 2 },
   body: { paddingBottom: spacing.lg, gap: spacing.sm },

@@ -90,6 +90,8 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
   const lastWheelRef = useRef({ dx: 0, dy: 0, at: 0 })
   const wheelGestureIdRef = useRef(0)
   const {
+    pageInput: inputQueue,
+    sendLiveInput,
     mapTouchPoint,
     sendDialogCommand,
     sendKeyboardText,
@@ -288,5 +290,13 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
     [clearLongPressTimer, handleResponderGrant, handleResponderMove, handleResponderRelease]
   )
 
-  return { panResponder, sendDialogCommand, sendKeyboardText, sendKeypress, togglePointerModifier }
+  return {
+    inputQueue,
+    panResponder,
+    sendDialogCommand,
+    sendKeyboardText,
+    sendKeypress,
+    sendLiveInput,
+    togglePointerModifier
+  }
 }
