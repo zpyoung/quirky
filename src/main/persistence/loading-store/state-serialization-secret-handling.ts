@@ -50,7 +50,7 @@ export class StateSerializationSecretHandlingOperations {
     const stateToSave: Record<string, unknown> = {}
     const protectedSecretUpdates: ProtectedSecretRetentionUpdate[] = []
     const encrypt = (slot: string, plaintext: string): string => {
-      const encrypted = this.runtime.protectedSecrets.encrypt(slot, plaintext)
+      const encrypted = this.runtime.protectedSecrets.encrypt(slot, plaintext, true)
       if (encrypted.retentionUpdate) {
         protectedSecretUpdates.push(encrypted.retentionUpdate)
       }
