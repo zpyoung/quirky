@@ -12,6 +12,16 @@ export const PAIRED_DESKTOP_METHODS = [
   'avatar.reopen',
   'avatar.ruleConfirm',
   'avatar.ruleRemove',
+  // Host maintenance runs where the computer's app and managed server registry live.
+  'agentCliUpdate.check',
+  'agentCliUpdate.run',
+  'managedServer.list',
+  'managedServer.status',
+  'managedServer.update',
+  'updater.check',
+  'updater.download',
+  'updater.getStatus',
+  'updater.install',
   // Device and pairing concerns of the phone's own pairing.
   'mobileWeb.bundle.chunk',
   'mobileWeb.bundle.manifest',

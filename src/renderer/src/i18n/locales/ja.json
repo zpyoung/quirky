@@ -184,6 +184,10 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "mobile": {
+      "allowPairedPhoneUpdates": "ペアリング済みのスマートフォンからの更新を許可",
+      "allowPairedPhoneUpdatesDescription": "このコンピュータと直接ペアリングしたスマートフォンから、Quirky、対応する Agent CLI、管理対象サーバーを更新できます。Quirky の更新時にアプリが再起動する場合があります。"
+    },
     "chat": {
       "permissionsTitle": "新しいチャットの権限",
       "permissionsDescription": "新しいチャットにのみ適用されます。ターミナルで開くAgentには、設定 → Agent → Agentの権限が適用されます。",

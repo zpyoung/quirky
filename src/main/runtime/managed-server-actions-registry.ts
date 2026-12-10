@@ -15,6 +15,7 @@ import type {
 } from '../../shared/quirkyd-managed-runtime'
 
 export type ManagedServerActions = {
+  list: () => { id: string; name: string }[]
   status: (selector: string) => Promise<QuirkydManagedRuntimeStatus>
   update: (
     selector: string,
