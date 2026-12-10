@@ -17,8 +17,8 @@ const gitHistoryItemSchema = z.looseObject({
   id: z.string(),
   parentIds: z.array(z.string()),
   subject: z.string().optional(),
-  message: salvagedOptional('message', z.string()),
-  pushed: salvagedOptional('pushed', z.boolean()),
+  message: salvagedOptional('message', z.string()).optional(),
+  pushed: salvagedOptional('pushed', z.boolean()).optional(),
   displayId: z.string().optional(),
   author: z.string().optional(),
   // Nullish, not optional: the host sends `timestamp: null` for a commit with no date, and
@@ -33,7 +33,7 @@ const gitHistoryItemSchema = z.looseObject({
  */
 export const gitHistoryResultSchema = z.looseObject({
   items: salvagingArray(gitHistoryItemSchema),
-  hasMore: salvagedOptional('hasMore', z.boolean()),
+  hasMore: salvagedOptional('hasMore', z.boolean()).optional(),
   branch: salvagedOptional(
     'branch',
     z.object({
@@ -45,7 +45,7 @@ export const gitHistoryResultSchema = z.looseObject({
       headOid: z.string(),
       skip: z.number().int().min(0)
     })
-  )
+  ).optional()
 })
 
 export type MobileGitHistoryResult = z.output<typeof gitHistoryResultSchema>

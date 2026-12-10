@@ -342,7 +342,7 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
                       item,
                       method,
                       expectedHeadSha:
-                        model.actionItem?.id === item.id &&
+                        model.actionItem?.key === item.key &&
                         model.detailPayload?.provider === 'github'
                           ? model.detailPayload.headSha
                           : undefined

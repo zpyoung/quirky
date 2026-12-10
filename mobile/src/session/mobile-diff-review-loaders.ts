@@ -108,7 +108,13 @@ export async function loadMobileDiffReviewSnapshot(
     const meta = reviewWorktreeMetadataRead.interpret(metaReply)
     return {
       kind: 'ready',
-      status: { entries: [] },
+      status: {
+        entries: [],
+        conflictOperation: undefined,
+        branch: undefined,
+        head: undefined,
+        upstreamStatus: undefined
+      },
       branchCompare: null,
       commit: {
         oid: commitOid,

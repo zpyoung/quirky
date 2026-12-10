@@ -246,7 +246,11 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
               </Text>
               <Text style={styles.commitMeta} numberOfLines={1}>
                 {item.shortId} · {item.author} · {item.relativeTime}
-                {item.pushed === undefined ? '' : item.pushed ? ' · On upstream' : ' · Not pushed'}
+                {item.pushed === undefined
+                  ? null
+                  : item.pushed
+                    ? ' · On upstream'
+                    : ' · Not pushed'}
               </Text>
             </View>
           </Pressable>
@@ -257,44 +261,6 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
                   {item.message}
                 </Text>
               ) : null}
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setClipboardError(null)
-                  void clipboard
-                    .writeText(item.id)
-                    .catch(() => setClipboardError('Could not copy commit SHA.'))
-                }}
-              >
-                <Text style={styles.retryText}>Copy SHA</Text>
-              </Pressable>
-              {connected && client && normalizePRHeadSha(item.id) ? (
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() => {
-                    setClipboardError(null)
-                    void client
-                      .sendRequest('git.remoteCommitUrl', {
-                        worktree: `id:${worktreeId}`,
-                        sha: item.id
-                      })
-                      .then((reply) => {
-                        if (
-                          !reply.ok ||
-                          typeof reply.result !== 'string' ||
-                          !/^https?:\/\//i.test(reply.result)
-                        ) {
-                          throw new Error('No web link is available for this commit.')
-                        }
-                        openMobilePrUrl(reply.result)
-                      })
-                      .catch(() => setClipboardError('No web link is available for this commit.'))
-                  }}
-                >
-                  <Text style={styles.retryText}>Open commit on web</Text>
-                </Pressable>
-              ) : null}
-              {clipboardError ? <Text style={styles.empty}>{clipboardError}</Text> : null}
               {filesState?.error ? (
                 <View>
                   <Text style={styles.empty}>{filesState.error}</Text>
@@ -350,20 +316,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
         </View>
       )
     },
-    [
-      client,
-      clipboard,
-      clipboardError,
-      colorScheme,
-      connected,
-      connState,
-      expanded,
-      filesById,
-      onOpenFile,
-      retryAction,
-      toggleCommit,
-      worktreeId
-    ]
+    [colorScheme, connected, connState, expanded, filesById, onOpenFile, retryAction, toggleCommit]
   )
 
   const view = resolveMobileHistoryScreenView({ connected, rows, error })
@@ -407,13 +360,56 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       contentContainerStyle={{ paddingBottom: spacing.lg + bottomInset }}
       ListHeaderComponent={
         expanded ? (
-          <Pressable
-            style={styles.retryButton}
-            onPress={() => setExpanded(null)}
-            accessibilityRole="button"
-          >
-            <Text style={styles.retryText}>Back to commits</Text>
-          </Pressable>
+          <View style={styles.files}>
+            <Pressable
+              style={styles.retryButton}
+              onPress={() => {
+                setClipboardError(null)
+                setExpanded(null)
+              }}
+              accessibilityRole="button"
+            >
+              <Text style={styles.retryText}>Back to commits</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setClipboardError(null)
+                void clipboard
+                  .writeText(expanded)
+                  .catch(() => setClipboardError('Could not copy commit SHA.'))
+              }}
+            >
+              <Text style={styles.retryText}>Copy SHA</Text>
+            </Pressable>
+            {connected && client && normalizePRHeadSha(expanded) ? (
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => {
+                  setClipboardError(null)
+                  void client
+                    .sendRequest('git.remoteCommitUrl', {
+                      worktree: `id:${worktreeId}`,
+                      sha: expanded
+                    })
+                    .then((reply) => {
+                      if (
+                        !reply.ok ||
+                        typeof reply.result !== 'string' ||
+                        !/^https?:\/\//i.test(reply.result)
+                      ) {
+                        throw new Error('No web link is available for this commit.')
+                      }
+                      openMobilePrUrl(reply.result)
+                    })
+                    .catch(() => setClipboardError('No web link is available for this commit.'))
+                }}
+              >
+                <Text style={styles.retryText}>Open commit on web</Text>
+              </Pressable>
+            ) : null}
+            {clipboardError ? <Text style={styles.empty}>{clipboardError}</Text> : null}
+          </View>
         ) : page?.branch && onPush ? (
           <Pressable
             style={styles.retryButton}

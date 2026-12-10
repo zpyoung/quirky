@@ -126,12 +126,14 @@ function isGeneratedOrLockFile(filePath: string): boolean {
   )
 }
 
+type ReviewCommentTarget = Pick<
+  MobileDiffReviewQueueItem,
+  'filePath' | 'oldPath' | 'scope' | 'diffIdentity' | 'commit'
+>
+
 export function mobileDiffReviewCommentMatchesItem(
   comment: DiffComment,
-  item: Pick<
-    MobileDiffReviewQueueItem,
-    'filePath' | 'oldPath' | 'scope' | 'diffIdentity' | 'commit'
-  >
+  item: ReviewCommentTarget
 ): boolean {
   if (comment.source === 'markdown' || comment.filePath !== item.filePath) {
     return false
@@ -149,7 +151,7 @@ export function mobileDiffReviewCommentMatchesItem(
 }
 
 function queueNoteCounts(
-  item: Pick<MobileDiffReviewQueueItem, 'filePath' | 'oldPath' | 'scope' | 'diffIdentity'>,
+  item: ReviewCommentTarget,
   comments: readonly DiffComment[]
 ): { noteCount: number; unsentNoteCount: number; staleNoteCount: number } {
   let noteCount = 0

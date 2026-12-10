@@ -40,7 +40,8 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectReviewCheckA
     setProjectMutating,
     setProjectRowDetail,
     setProjectRowDetailError,
-    setProjectRowItem
+    setProjectRowItem,
+    tasksSupportState
   } = model
   const toggleProjectGitHubFileExpansion = useCallback(
     async (row: GitHubProjectRow, file: GitHubDetailFile): Promise<void> => {
@@ -208,7 +209,7 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectReviewCheckA
             prNumber: row.content.number,
             prRepo: projectRowGitHubRepository(row, activeGitHubProjectHost),
             method,
-            expectedHeadSha: await requireMobileGithubMergeHead(client, observedHead)
+            expectedHeadSha: requireMobileGithubMergeHead(client, tasksSupportState, observedHead)
           },
           { timeoutMs: 60_000 }
         )
@@ -241,7 +242,7 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectReviewCheckA
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, findProjectRowRepo, projectMutating]
+    [activeGitHubProjectHost, client, findProjectRowRepo, projectMutating, tasksSupportState]
   )
 
   const toggleGitHubStatus = useCallback(

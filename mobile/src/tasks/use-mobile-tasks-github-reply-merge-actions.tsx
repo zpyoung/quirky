@@ -32,7 +32,8 @@ export function useMobileTasksGithubReplyMergeActions(model: GithubCheckFileActi
     setItemReplyDrafts,
     setItems,
     setMutatingStatus,
-    taskUiReady
+    taskUiReady,
+    tasksSupportState
   } = model
   const replyToGitHubComment = useCallback(
     async (
@@ -150,7 +151,11 @@ export function useMobileTasksGithubReplyMergeActions(model: GithubCheckFileActi
                   {
                     repo: `id:${item.source.repoId}`,
                     prNumber: item.source.number,
-                    expectedHeadSha: await requireMobileGithubMergeHead(client, observedHead),
+                    expectedHeadSha: requireMobileGithubMergeHead(
+                      client,
+                      tasksSupportState,
+                      observedHead
+                    ),
                     method
                   },
                   { timeoutMs: 60_000 }
@@ -179,7 +184,7 @@ export function useMobileTasksGithubReplyMergeActions(model: GithubCheckFileActi
         setMutatingStatus(false)
       }
     },
-    [client, loadTasks, mutatingStatus]
+    [client, loadTasks, mutatingStatus, tasksSupportState]
   )
 
   const setLinearStatus = useCallback(
