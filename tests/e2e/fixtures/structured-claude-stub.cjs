@@ -3,6 +3,8 @@
 // through a generated wrapper whose first argument is the launch log the spec reads back.
 const { randomUUID } = require('node:crypto')
 const fs = require('node:fs')
+const { homedir } = require('node:os')
+const path = require('node:path')
 
 const [launchLog, ...args] = process.argv.slice(2)
 fs.appendFileSync(launchLog, `${JSON.stringify({ pid: process.pid, args })}\n`)
@@ -35,6 +37,11 @@ const initializeResponse = {
 const TURN_MS = 500
 const SLOW_TURN_MS = 60_000
 let turnTimer = null
+const transcriptDir = path.join(
+  process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude'),
+  'projects',
+  'quirky-e2e-stub'
+)
 let questionRequestId = null
 
 function finishTurn(reply) {
@@ -63,7 +70,18 @@ function finishTurn(reply) {
 
 function startTurn(frame) {
   // The CLI's --replay-user-messages echo, which opens the turn.
-  write({ ...frame, isReplay: true })
+  const replay = {
+    ...frame,
+    uuid: frame.uuid ?? randomUUID(),
+    session_id: sessionId,
+    isReplay: true
+  }
+  fs.mkdirSync(transcriptDir, { recursive: true })
+  fs.appendFileSync(
+    path.join(transcriptDir, `${sessionId}.jsonl`),
+    `${JSON.stringify({ ...replay, sessionId, parentUuid: null })}\n`
+  )
+  write(replay)
   const prompt = JSON.stringify(frame.message ?? '')
   const slow = prompt.includes('slow')
   turnTimer = setTimeout(

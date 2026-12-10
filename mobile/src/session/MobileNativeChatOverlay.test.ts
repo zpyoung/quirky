@@ -1,7 +1,9 @@
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { createElement, type ReactNode } from 'react'
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
+import type { RpcClient } from '../transport/rpc-client'
+import type { RpcSuccess } from '../transport/types'
 import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
 import type { MobileNativeChatController } from './use-mobile-native-chat-controller'
 import type { MobileChatFork } from './use-mobile-chat-fork'
@@ -13,9 +15,13 @@ vi.mock('react-native', () => ({
   Text: 'Text'
 }))
 
-vi.mock('./MobileNativeChatView', () => ({ MobileNativeChatView: 'ChatView' }))
+vi.mock('./MobileNativeChatView', () => ({
+  MobileNativeChatView: (props: { composerTray?: { content?: ReactNode } }) =>
+    createElement('ChatView', props, props.composerTray?.content)
+}))
 vi.mock('../platform/use-reduced-motion', () => ({ useReducedMotionEnabled: () => null }))
 vi.mock('./MobileNativeChatQueuedMessages', () => ({ MobileNativeChatQueuedMessages: 'Queued' }))
+vi.mock('lucide-react-native', () => ({ Undo2: 'UndoIcon' }))
 vi.mock('./MobileNativeChatBackgroundTasks', () => ({
   MobileNativeChatBackgroundTasks: 'BackgroundTasks'
 }))
@@ -46,6 +52,7 @@ type Tick = {
   stopping?: boolean
   acceptsImages?: boolean
   fork?: MobileChatFork
+  undo?: { client: Pick<RpcClient, 'sendRequest'>; sessionId: string; epoch: string }
   send?: (text: string) => Promise<boolean>
 }
 
@@ -65,6 +72,7 @@ function overlayElement(tick: Tick): ReturnType<typeof createElement> {
     nativeChatStreamingText: tick.streamingText,
     nativeChatStreamLive: tick.streamLive ?? false,
     nativeChatStreamScopeKey: tick.identity ?? 'tab-a',
+    nativeChatRewindUndoSource: tick.undo,
     chatPending: [],
     chatImagePreviewsByMessageId: {},
     chatComposerText: '',
@@ -293,6 +301,54 @@ it('routes /btw away from the live source and leaves the draft when the side sen
     expect(run).toHaveBeenCalledWith({ sideQuestion: 'A side question' })
     expect(send).not.toHaveBeenCalled()
     expect(view?.props.onComposerTextChange).not.toHaveBeenCalled()
+  } finally {
+    act(() => rendered?.unmount())
+  }
+})
+
+it.each([true, false])('can undo a rewind when fork support is %s', async (supportsFork) => {
+  const request = vi.fn(async (): Promise<RpcSuccess> => ({
+    id: 'undo',
+    ok: true,
+    result: { ok: true, operationId: 'rewind-1' },
+    _meta: { runtimeId: 'host' }
+  }))
+  const fork = supportsFork
+    ? {
+        supported: true,
+        unavailable: null,
+        pending: false,
+        latest: 'previous-reply',
+        responses: new Map<string, number>(),
+        reportError: vi.fn(),
+        run: vi.fn(async () => true)
+      }
+    : undefined
+  let rendered: ReactTestRenderer | undefined
+  const undoLabel = (node: ReactTestInstance) =>
+    node.type === 'Text' && node.props.children === 'Undo chat rewind'
+  try {
+    await act(async () => {
+      rendered = create(
+        overlayElement({
+          ...(fork ? { fork } : {}),
+          undo: { client: { sendRequest: request }, sessionId: 'chat-a', epoch: 'rewound' }
+        })
+      )
+    })
+    const root = rendered!.root
+    const sideLabels = root.findAll(
+      (node) => node.type === 'Text' && node.props.children === 'Side chat'
+    )
+    expect(sideLabels).toHaveLength(supportsFork ? 1 : 0)
+    const undo = root.find(undoLabel).parent
+    await act(async () => undo?.props.onPress())
+    expect(request).toHaveBeenLastCalledWith(
+      'agentSession.undoRewind',
+      { sessionId: 'chat-a', action: 'restore', operationId: 'rewind-1' },
+      expect.any(Object)
+    )
+    expect(root.findAll(undoLabel)).toHaveLength(0)
   } finally {
     act(() => rendered?.unmount())
   }

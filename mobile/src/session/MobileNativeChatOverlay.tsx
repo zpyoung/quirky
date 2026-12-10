@@ -18,6 +18,7 @@ import { useMobileNativeChatComposerTray } from './use-mobile-native-chat-compos
 import { useMobileNativeChatVisualRenderer } from './MobileNativeChatVisual'
 import { MobileNativeChatVisualContext } from './mobile-native-chat-visual-context'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
+import { MobileNativeChatUndoRewind } from './MobileNativeChatUndoRewind'
 import { MobileNativeChatSkillFileSheet } from './MobileNativeChatSkillFileSheet'
 import {
   MobileNativeChatSkillFileSheetContext,
@@ -187,9 +188,13 @@ export function MobileNativeChatOverlay({
     }
     return accepted
   }
+  const undoSource = controller.nativeChatRewindUndoSource
+  const undoBusy =
+    controller.nativeChatAgentWorking ||
+    Boolean(controller.nativeChatPermission || controller.nativeChatQuestion)
   const trayWithAccessory = useMemo(
     () =>
-      composerAccessory || hasForkActions
+      composerAccessory || hasForkActions || undoSource
         ? {
             ...composerTray,
             content: (
@@ -205,12 +210,27 @@ export function MobileNativeChatOverlay({
                   />
                 ) : null}
                 {composerAccessory}
+                {undoSource ? (
+                  <MobileNativeChatUndoRewind
+                    key={`${undoSource.sessionId}:${undoSource.epoch}`}
+                    source={undoSource}
+                    busy={undoBusy}
+                  />
+                ) : null}
                 {composerTray.content}
               </>
             )
           }
         : composerTray,
-    [composerAccessory, composerTray, controller.setChatComposerText, fork, hasForkActions]
+    [
+      composerAccessory,
+      composerTray,
+      controller.setChatComposerText,
+      fork,
+      hasForkActions,
+      undoBusy,
+      undoSource
+    ]
   )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)

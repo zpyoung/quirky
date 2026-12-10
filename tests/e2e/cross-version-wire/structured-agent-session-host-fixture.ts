@@ -77,6 +77,7 @@ export function structuredHostStub(
       replayed: false,
       value: { itemId: 'item-1', epoch: 'rewound-epoch' }
     })),
+    undoRewind: vi.fn(async () => ({ ok: false, reason: 'undo-unavailable' })),
     // a host member, reassembled by `installableHost` like the restart-resume spies above
     checkRewindCheckpoint: vi.fn(async () => ({
       canRestoreFiles: false,
