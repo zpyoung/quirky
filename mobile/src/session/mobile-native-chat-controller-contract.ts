@@ -49,6 +49,7 @@ export type MobileNativeChatController = {
   nativeChatVisualSource: MobileNativeChatVisualSource | null
   /** The same chat, where its host serves whole items; null before that host. */
   nativeChatItemSource: MobileNativeChatVisualSource | null
+  nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
   /** Structured lane: the owner's consult calls (null where the host serves none), and whether the
    *  chat serves another as its peer (undefined until the host says). */
   nativeChatConsult: {

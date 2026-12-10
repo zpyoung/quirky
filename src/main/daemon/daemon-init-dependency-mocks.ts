@@ -126,6 +126,7 @@ export function createDaemonInitModuleFactories(state: DaemonInitMockState) {
     readonly listProcesses: Mock
     readonly listSessions: Mock
     readonly establishLifecycleLease: Mock
+    readonly watchStaleBundleDaemon: Mock
     readonly shutdown: Mock
     readonly dispose: Mock
     readonly disconnectOnly: Mock
@@ -151,6 +152,7 @@ export function createDaemonInitModuleFactories(state: DaemonInitMockState) {
           throw lifecycleLeaseError
         }
       })
+      this.watchStaleBundleDaemon = vi.fn()
       this.shutdown = vi.fn(async () => {})
       this.dispose = vi.fn()
       const disconnectOnlyError = disconnectOnlyErrors.shift()

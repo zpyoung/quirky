@@ -28,7 +28,8 @@ const mocks = vi.hoisted(() => {
     state: {
       checkLinearConnection: vi.fn(),
       linearStatus,
-      linearStatusContextKey: 'local#0',
+      // The repo's own host: its status refresh reaches the composer's host-scoped read.
+      linearStatusContextKey: 'runtime:env-1#0',
       linearStatusChecked: true,
       settings: null,
       preflightStatus: null,

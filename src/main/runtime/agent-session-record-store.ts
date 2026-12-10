@@ -107,7 +107,10 @@ export class AgentSessionRecordStore {
     readonly hostId: string
   ) {
     this.founding = createAgentSessionFoundingStore(transactions, this.firstRecordListeners)
-    this.conversationReceipts = createAgentSessionConversationReceipts(transactions)
+    this.conversationReceipts = createAgentSessionConversationReceipts(
+      transactions,
+      switchAgentSessionLiveSegment
+    )
   }
 
   /** Reads every structurally valid row, independently of which agents this host can start. */
@@ -143,8 +146,40 @@ export class AgentSessionRecordStore {
   /** Every chat this host holds a row for, readable or not. */
   listHeldSessionIds = (): string[] => heldAgentSessionIds(this.state)
 
-  /** Whether this host has recorded a chat, readable or not. Nothing removes a record row. */
+  /** Whether this host has recorded a chat, readable or not. */
   holdsRecords = (): boolean => this.state.records.size > 0 || this.state.unreadableRecords.size > 0
+
+  /** Removes the stopped chat's durable record, tab and journal in one transaction. */
+  purgeConversation(sessionId: string): Promise<void> {
+    const state = this.transactions.receipt((draft) => {
+      const record = draft.records.get(sessionId)
+      if (
+        draft.unreadableRecords.has(sessionId) ||
+        (record && !agentSessionLeaseIsReleased(record.lease))
+      ) {
+        throw new Error('The chat record cannot be purged until its owner is released.')
+      }
+      draft.records.delete(sessionId)
+      draft.sessionTabs?.hide(sessionId)
+    })
+    return this.transactions.commitReceipt({
+      write: (db) => {
+        state.write(db)
+        for (const table of [
+          'journal_rows',
+          'journal_sessions',
+          'journal_repairs',
+          'journal_imports',
+          'journal_set_aside',
+          'journal_rewind_undo',
+          'queued_messages'
+        ]) {
+          db.prepare(`DELETE FROM ${table} WHERE session_id = ?`).run(sessionId)
+        }
+      },
+      committed: state.committed
+    })
+  }
 
   listVisibleSessionIds = (): string[] => listVisibleAgentSessionIds(this.state)
 

@@ -1,4 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE } from '../../providers/ssh-host-not-served-error'
 import {
   MOCK_GIT_WORKTREES,
   QuirkyRuntimeService,
@@ -86,7 +87,7 @@ describe('QuirkyRuntimeService', () => {
     try {
       await expect(
         runtime.removeManagedWorktree(`id:${worktreeId}`, { force: true })
-      ).rejects.toThrow('Remote connection dropped')
+      ).rejects.toThrow(SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE)
 
       await expect(lstat(localPath)).resolves.toBeTruthy()
       expect(removeWorktree).not.toHaveBeenCalled()

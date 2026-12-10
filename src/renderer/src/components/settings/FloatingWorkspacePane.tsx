@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
+import { floatingWorkspaceUnavailableReason } from '@/lib/floating-workspace-availability'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { FloatingTerminalTriggerLocation } from '../../../../shared/ui-chrome-types'
 import { Button } from '../ui/button'
@@ -38,6 +39,7 @@ export function FloatingWorkspacePane({
 }: FloatingWorkspacePaneProps): React.JSX.Element | null {
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
   const includeBrowser = !isWebClientLocation()
+  const unavailableReason = floatingWorkspaceUnavailableReason()
   const [resolvedFloatingWorkspacePath, setResolvedFloatingWorkspacePath] = useState('')
 
   useEffect(() => {
@@ -108,10 +110,14 @@ export function FloatingWorkspacePane({
             'auto.components.settings.FloatingWorkspacePane.5136813663',
             'Enable Floating Workspace'
           )}
-          description={translate(
-            'auto.components.settings.FloatingWorkspacePane.41eb95f7f0',
-            'Shows the floating workspace button and panel.'
-          )}
+          description={
+            unavailableReason ??
+            translate(
+              'auto.components.settings.FloatingWorkspacePane.41eb95f7f0',
+              'Shows the floating workspace button and panel.'
+            )
+          }
+          disabled={unavailableReason !== null}
           checked={settings.floatingTerminalEnabled}
           onChange={() => {
             if (!settings.floatingTerminalEnabled) {

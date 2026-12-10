@@ -244,6 +244,7 @@ export type ActionRuleSpec = {
   effect: ActionRuleEffect
   pattern?: ActionRulePattern
   condition?: AvatarRuleCondition
+  recipient?: string
 }
 
 export type AvatarRule = {
@@ -292,6 +293,8 @@ export type InboxItemSource = {
   workstreamId?: string
   repoId?: string
   worktreeId?: string
+  botItemId?: string
+  originalHoldKey?: string
 }
 
 /** Where an item came from, for the row's origin path. Every field is null when the source doesn't know it. */

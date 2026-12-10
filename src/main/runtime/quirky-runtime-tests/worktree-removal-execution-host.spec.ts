@@ -4,6 +4,7 @@ import {
   listWorktreesStrict,
   removeWorktree
 } from '../quirky-runtime-test-mocks.spec'
+import { SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE } from '../../providers/ssh-host-not-served-error'
 import type { WorktreeMeta } from '../quirky-runtime-test-mocks.spec'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -85,7 +86,7 @@ describe('QuirkyRuntimeService worktree removal execution host', () => {
         allowUnverifiedPtyStop: false,
         hostId: 'ssh:target-a'
       })
-    ).rejects.toThrow('Remote connection dropped')
+    ).rejects.toThrow(SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE)
 
     expect(listWorktreesStrict).not.toHaveBeenCalled()
     expect(removeWorktree).not.toHaveBeenCalled()

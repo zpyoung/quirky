@@ -122,7 +122,8 @@ export function createFilePathLinkProvider(
             worktreeId,
             worktreePath,
             runtimeEnvironmentId,
-            wslDistro: deps.wslDistro
+            wslDistro: deps.wslDistro,
+            homeOnHost: true
           }
           const target = resolveFileLinkTarget(parsed, linkHost)
           if (!target || !mayCheckFileLinkTargetUnprompted(target, linkHost)) {

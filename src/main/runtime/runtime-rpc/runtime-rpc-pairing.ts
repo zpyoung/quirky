@@ -1,6 +1,7 @@
 import type { RuntimeDeviceGrant } from '../rpc/rpc-caller-scope'
 import type { DeviceRegistry, DeviceScope, TokenDeviceEntry } from '../device-registry'
 import type { E2EEKeypair } from '../e2ee-keypair'
+import type { DesktopPairingNotification } from '../../../shared/desktop-pairing-notification'
 import type { MobileSocketWiring } from '../rpc/mobile-socket-wiring'
 import { encodePairingOffer, PAIRING_OFFER_VERSION } from '../../../shared/pairing'
 import type { RuntimePairingReach } from '../../../shared/runtime-pairing-reach'
@@ -36,6 +37,13 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     this.onUnpairedDeviceAuthFailure = callback
   }
 
+  // Why: only the desktop shell surfaces pairing notices; headless serve leaves this unset.
+  setOnDesktopPairingNotification(
+    callback: ((notification: DesktopPairingNotification) => void) | null
+  ): void {
+    this.onDesktopPairingNotification = callback
+  }
+
   getWebSocketEndpoint(): string | null {
     const ws = this.transports.find((t) => t.kind === 'websocket')
     return ws?.endpoint ?? null
@@ -51,6 +59,9 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     reach?: RuntimePairingReach
     // Why: administrative permissions exist only when granted here, never added to a paired device later.
     grants?: readonly RuntimeDeviceGrant[]
+    // Why: absent keeps headless serve's startup offers valid until scanned.
+    offerTtlMs?: number
+    retireUnexchangedTicket?: boolean
   }):
     | PairingOfferUnavailable
     | {
@@ -59,6 +70,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         endpoint: string
         deviceId: string
         webClientUrl: string | null
+        offerExpiresAt: number | null
       } {
     if (this.pairingInitializationFailure) {
       return this.pairingInitializationFailure
@@ -89,9 +101,18 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     try {
       const reach = args.reach ?? 'network'
       const grants = args.grants ?? []
+      const ttl = args.offerTtlMs
+      const retire = args.retireUnexchangedTicket === true
       device = args.rotate
-        ? this.deviceRegistry.rotatePendingDevice(deviceName, scope, reach, grants)
-        : this.deviceRegistry.getOrCreatePendingDevice(deviceName, scope, reach, grants)
+        ? this.deviceRegistry.rotatePendingDevice(deviceName, scope, reach, grants, ttl, retire)
+        : this.deviceRegistry.getOrCreatePendingDevice(
+            deviceName,
+            scope,
+            reach,
+            grants,
+            ttl,
+            retire
+          )
     } catch (error) {
       console.error('[runtime] Failed to persist pairing credential:', error)
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)
@@ -113,7 +134,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       endpoint,
       deviceId: device.deviceId,
       webClientUrl:
-        this.webClientRoot && scope === 'runtime' ? createWebClientUrl(endpoint, pairingUrl) : null
+        this.webClientRoot && scope === 'runtime' ? createWebClientUrl(endpoint, pairingUrl) : null,
+      offerExpiresAt: device.offerExpiresAt ?? null
     }
   }
 }

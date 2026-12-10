@@ -1,4 +1,5 @@
 import { InvalidArgumentError } from '../../core'
+import { isTerminalQueryReply } from '../../../../../shared/terminal-query-reply'
 import type { RuntimeTerminalSend } from '../../../../../shared/runtime-terminal-send-contract'
 import type { DriverState, QuirkyRuntimeService } from '../../../quirky-runtime'
 import {
@@ -44,6 +45,51 @@ export function resolveMobileFloorClientId(
     return driver.clientId
   }
   return null
+}
+
+/** Replaces a mobile client's own id (legacy phones send their bearer token) with the non-secret paired device id. */
+export function canonicalMobileViewportClient<T extends TerminalViewportClient>(
+  client: T | undefined,
+  pairedDeviceId: string | undefined
+): T | undefined {
+  if (client?.type === 'mobile' && pairedDeviceId) {
+    return { ...client, id: pairedDeviceId }
+  }
+  return client
+}
+
+/** Validates a mobile query-reply send and returns the client id to check authority for, or null for other sends. */
+export function validateMobileQueryReplyClientId(
+  params: {
+    inputKind?: string
+    text?: string
+    enter?: unknown
+    interrupt?: unknown
+    agentPrompt?: unknown
+    requireAgentStatus?: unknown
+    client?: TerminalViewportClient
+  },
+  connectionClientId: string | undefined,
+  canonicalClient: TerminalViewportClient | undefined
+): string | null {
+  if (params.inputKind !== 'query-reply') {
+    return null
+  }
+  const rawId = connectionClientId ?? params.client?.id
+  if (
+    !params.text ||
+    !isTerminalQueryReply(params.text) ||
+    params.enter === true ||
+    params.interrupt === true ||
+    params.agentPrompt === true ||
+    params.requireAgentStatus !== undefined ||
+    params.client?.type !== 'mobile' ||
+    !rawId ||
+    (connectionClientId !== undefined && params.client.id !== connectionClientId)
+  ) {
+    throw new InvalidArgumentError('Invalid terminal query reply')
+  }
+  return canonicalClient?.id ?? rawId
 }
 
 export type TerminalStreamInputOutcome = 'delivered' | 'rejected' | 'failed'

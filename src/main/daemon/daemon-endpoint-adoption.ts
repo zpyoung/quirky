@@ -18,10 +18,10 @@ type DaemonEndpointIdentityReader = {
   getDaemonIdentity?: () => DaemonEndpointIdentity | null
 }
 
-function readDaemonEndpointIdentity(
-  client: DaemonEndpointIdentityReader
+export function readDaemonEndpointIdentity(
+  client: DaemonEndpointIdentityReader | null
 ): DaemonEndpointIdentity | null {
-  return client.getDaemonIdentity?.() ?? null
+  return client?.getDaemonIdentity?.() ?? null
 }
 
 export async function holdDaemonAdoptionLease(

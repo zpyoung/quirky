@@ -63,7 +63,12 @@ async function recordingHost(): Promise<{
     ws.on('message', (data) => {
       const frame = data.toString()
       if (!sharedKey) {
-        const hello: { publicKeyB64: string } = JSON.parse(frame)
+        const hello: { publicKeyB64?: string } = JSON.parse(frame)
+        if (!hello.publicKeyB64) {
+          // Legacy-only host: refuses a v2 hello the way hosts before v2 do.
+          ws.close(4001, 'Invalid e2ee_hello')
+          return
+        }
         sharedKey = deriveSharedKey(keys.secretKey, publicKeyFromBase64(hello.publicKeyB64))
         ws.send(JSON.stringify({ type: 'e2ee_ready' }))
         return
