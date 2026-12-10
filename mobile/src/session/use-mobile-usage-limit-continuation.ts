@@ -130,7 +130,7 @@ export function useMobileUsageLimitContinuation({
           : outcome === 'unknown'
             ? 'unknown'
             : null
-      const settled = phase ? { clientMessageId, phase } : null
+      const settled: Attempt | null = phase ? { clientMessageId, phase } : null
       if (settled) {
         attempts.set(key, settled)
         if (attempts.size > 32) {
