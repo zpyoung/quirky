@@ -159,7 +159,9 @@ export function registerFilesystemDownloadHandlers(context: FilesystemHandlerCon
         if (!admitted) {
           disposeRendererLifetime()
           await handle?.close().catch(() => {})
-          await cleanupLocalTransferPath(tempPath)
+          if (handle) {
+            await cleanupLocalTransferPath(tempPath)
+          }
         }
       }
     }

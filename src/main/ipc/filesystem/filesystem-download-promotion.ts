@@ -42,6 +42,7 @@ export async function promoteDownloadedFile(
   destinationExisted: boolean
 ): Promise<void> {
   if (destinationExisted) {
+    // The save dialog approved replacement. A single same-volume rename needs no rollback.
     await rename(tempPath, destinationPath)
     return
   }

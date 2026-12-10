@@ -8,7 +8,10 @@ export async function writeProfileStateInWorker(
   { runtime, serialization }: PrimaryStateWriteOperationsContext,
   authority: AsyncProfileStateAuthority
 ): Promise<boolean> {
-  authority.assertWritable()
+  const admission = authority.assertWritable()
+  if (admission) {
+    await admission
+  }
   const generation = runtime.writeGeneration
   const dirtyDomains = runtime.dirtyProfileStateDomains
   const automationRuns = runtime.pendingAutomationRunsAfter
