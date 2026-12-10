@@ -1,3 +1,4 @@
+import { installElectronNavigationWarningRedaction } from '../browser/electron-navigation-warning-redaction'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/durable-crash-breadcrumb'
 import { removeBootstrapFatalExitGuard } from './bootstrap-fatal-exit-guard'
 
@@ -127,6 +128,7 @@ export function installUncaughtPipeErrorGuard(): void {
  * stay alive — dying cannot be less disruptive than continuing with one failed background task.
  */
 export function installUnhandledRejectionLogging(): void {
+  installElectronNavigationWarningRedaction()
   process.on('unhandledRejection', (reason) => {
     recordFatalMainProcessError('main_unhandled_rejection', reason)
   })

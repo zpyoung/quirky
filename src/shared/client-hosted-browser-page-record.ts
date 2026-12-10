@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { redactBrowserMetadata } from './browser-metadata-redaction'
 
 /**
  * Durable form of a client-hosted logical page.
@@ -74,8 +75,8 @@ export const CLIENT_HOSTED_BROWSER_PAGE_REFRESH_MS = 24 * 60 * 60 * 1000
 
 const identity = z.string().min(1).max(256)
 
-export const persistedClientHostedBrowserPageSchema: z.ZodType<PersistedClientHostedBrowserPage> =
-  z.object({
+export const persistedClientHostedBrowserPageSchema: z.ZodType<PersistedClientHostedBrowserPage> = z
+  .object({
     // Why a literal rather than a range: an unknown version is a row written by a build that knew
     // something this one does not, and partially trusting it is worse than dropping it. The
     // enclosing salvagingArray drops exactly the failing rows and keeps their siblings.
@@ -88,3 +89,4 @@ export const persistedClientHostedBrowserPageSchema: z.ZodType<PersistedClientHo
     pairedDeviceId: identity,
     savedAt: z.number().int().nonnegative()
   })
+  .transform(redactBrowserMetadata)

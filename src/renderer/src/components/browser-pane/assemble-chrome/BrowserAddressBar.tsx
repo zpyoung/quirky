@@ -1,21 +1,41 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Globe } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { findPage } from '@/store/slices/browser-page-records'
 import { DEFAULT_SEARCH_ENGINE, type SearchEngine } from '../../../../../shared/browser-url'
 import type { BrowserPageDocLocation } from '../../../../../shared/browser-workspace-types'
 import { buildBrowserAddressBarSuggestions } from './browser-address-bar-suggestions'
-import { shouldOverlayBrowserAddressBar } from './browser-address-bar-expansion'
-import { saveBrowserAddressBarEditSession } from './browser-address-bar-edit-session'
-import { useBrowserAddressBarClickSelect } from './use-browser-address-bar-click-select'
+import { useBrowserAddressBarInlineCompletion } from './use-browser-address-bar-inline-completion'
+import { useBrowserAddressBarSwitchToTab } from './use-browser-address-bar-switch-to-tab'
+import { useBrowserAddressBarEditHandoff } from './use-browser-address-bar-edit-handoff'
+import { useBrowserAddressBarOverlay } from './browser-address-bar-expansion'
+import {
+  blurFocusedWebview,
+  useBrowserAddressBarClickSelect
+} from './use-browser-address-bar-click-select'
 import { useBrowserAddressBarDismissal } from './use-browser-address-bar-dismissal'
+import { useBrowserAddressBarEscape } from './use-browser-address-bar-escape'
+import { useBrowserAddressBarSuggestionPreview } from './use-browser-address-bar-suggestion-preview'
+import { useRemoveSuggestionRow } from './use-browser-address-bar-row-removal'
+import { useBrowserAddressBarKeyDown } from './use-browser-address-bar-keydown'
 import type { BrowserAddressBarEditSessionBinding } from './use-browser-address-bar-edit-session'
 import BrowserAddressBarSuggestionList from './BrowserAddressBarSuggestionList'
+import { BrowserLoadProgress } from './browser-load-progress'
+import { toDisplayUrl } from '../describe-page/browser-page-url-display'
+import BrowserHistoryDialog from '../history/BrowserHistoryDialog'
 
 type BrowserAddressBarProps = {
+  /** The page this bar edits; its worktree's other open pages are offered as "Switch to tab". */
+  pageId: string
   value: string
+  /** What Escape reverts an edit to; the page's own address when omitted. */
+  committedValue?: string
+  /** Where the last Escape goes once nothing is left to undo; the page itself by default. */
+  onLeave?: () => void
   onChange: (value: string) => void
   onSubmit: () => void
   onNavigate: (url: string) => void
@@ -30,10 +50,15 @@ type BrowserAddressBarProps = {
   editSession?: BrowserAddressBarEditSessionBinding | null
   /** Replaces the leading globe (e.g. the SSH egress indicator). */
   leadingIcon?: React.ReactNode
+  loading?: boolean
+  loadFailed?: boolean
 }
 
 export default function BrowserAddressBar({
+  pageId,
   value,
+  committedValue,
+  onLeave,
   onChange,
   onSubmit,
   onNavigate,
@@ -41,7 +66,9 @@ export default function BrowserAddressBar({
   inputRef,
   dismissSuggestionsRef,
   editSession,
-  leadingIcon
+  leadingIcon,
+  loading = false,
+  loadFailed = false
 }: BrowserAddressBarProps): React.ReactElement {
   const [open, setOpen] = useState(false)
   const [selectedValueOverride, setSelectedValueOverride] = useState<string | null>(null)
@@ -53,82 +80,16 @@ export default function BrowserAddressBar({
   const workspaceDocHistory = useAppStore((s) => s.workspaceDocHistory)
   const browserDefaultSearchEngine = useAppStore((s) => s.browserDefaultSearchEngine)
   const browserKagiSessionLink = useAppStore((s) => s.browserKagiSessionLink)
+  const pageAddress = useAppStore((s) =>
+    toDisplayUrl(findPage(s.browserPagesByWorkspace, pageId)?.url ?? '')
+  )
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()
   const openedAtRef = useRef(0)
   const blurCloseTimerRef = useRef<number | null>(null)
   const closingResetTimerRef = useRef<number | null>(null)
   const slotRef = useRef<HTMLDivElement | null>(null)
-  const [inlineWidth, setInlineWidth] = useState<number | null>(null)
-
-  // Why: the slot keeps its flex width even while the bar overlays the toolbar,
-  // so measuring it here (not the form) cannot oscillate with the overlay.
-  useEffect(() => {
-    const slot = slotRef.current
-    if (!slot || typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const syncWidth = (): void => setInlineWidth(slot.getBoundingClientRect().width)
-    syncWidth()
-    const observer = new ResizeObserver(syncWidth)
-    observer.observe(slot)
-    return () => observer.disconnect()
-  }, [])
-
-  const overlay = shouldOverlayBrowserAddressBar({ inlineWidth, focused: open })
-
-  const editSessionPageId = editSession?.pageId ?? null
-  const resumedChrome = editSession?.resumed ?? null
-  const liveEditRef = useRef({ value, open })
-  useLayoutEffect(() => {
-    liveEditRef.current = { value, open }
-  })
-
-  useLayoutEffect(() => {
-    if (!resumedChrome) {
-      return
-    }
-    // Why after the fact rather than as the initial state: the pane resumes in its own layout
-    // effect, which runs after this bar has already mounted (and after the focus it takes has
-    // opened the dropdown the way a fresh click would). This is what puts it back as the user
-    // left it. Re-arming the blur grace window keeps the resumed focus from closing it again.
-    if (resumedChrome.preview) {
-      prePreviewValueRef.current = resumedChrome.preview.typedQuery
-      setSelectedValueOverride(resumedChrome.preview.previewedUrl)
-    }
-    openedAtRef.current = Date.now()
-    setOpen(resumedChrome.suggestionsOpen)
-  }, [resumedChrome])
-
-  // Why layout and not a passive cleanup: React destroys passive effects for a deleted tree after
-  // its DOM is gone, and by then document.activeElement is the body — every edit would read idle.
-  useLayoutEffect(() => {
-    const input = inputRef.current
-    if (!editSessionPageId || !input) {
-      return
-    }
-    return () => {
-      // Why only a focused bar: an idle one has no edit to hand on, and resuming it would seize
-      // focus and reopen a dropdown for a user who was reading the page.
-      if (document.activeElement !== input) {
-        return
-      }
-      const typedQuery = prePreviewValueRef.current
-      saveBrowserAddressBarEditSession(editSessionPageId, {
-        draft: liveEditRef.current.value,
-        selection: {
-          start: input.selectionStart ?? input.value.length,
-          end: input.selectionEnd ?? input.value.length,
-          direction: input.selectionDirection ?? 'none'
-        },
-        suggestionsOpen: liveEditRef.current.open,
-        // Why the draft alone is not enough: mid-preview it holds the highlighted suggestion, and
-        // dropping this would strand the user with no way back to what they actually typed.
-        preview:
-          typedQuery === null ? null : { typedQuery, previewedUrl: liveEditRef.current.value }
-      })
-    }
-  }, [editSessionPageId, inputRef])
+  const overlay = useBrowserAddressBarOverlay(slotRef, open)
 
   const clearAddressBarTimers = useCallback((): void => {
     if (blurCloseTimerRef.current !== null) {
@@ -153,68 +114,44 @@ export default function BrowserAddressBar({
   const searchEngine: SearchEngine =
     (browserDefaultSearchEngine as SearchEngine | null) ?? DEFAULT_SEARCH_ENGINE
 
-  const suggestions = useMemo(
-    () =>
+  const buildSuggestions = useCallback(
+    (query: string, inline: true | string | null) =>
       buildBrowserAddressBarSuggestions({
         browserUrlHistory,
         workspaceDocHistory,
         kagiSessionLink: browserKagiSessionLink,
         searchEngine,
-        value: autocompleteQuery
+        value: query,
+        inline
       }),
-    [
-      browserUrlHistory,
-      workspaceDocHistory,
+    [browserUrlHistory, workspaceDocHistory, searchEngine, browserKagiSessionLink]
+  )
+  const { inlineText, completeTyping, clearInline, showInline, acceptOnCaretMove } =
+    useBrowserAddressBarInlineCompletion({ inputRef, value, buildSuggestions, prePreviewValueRef })
+  useBrowserAddressBarEditHandoff({
+    editSession,
+    inputRef,
+    prePreviewValueRef,
+    openedAtRef,
+    setSelectedValueOverride,
+    setOpen,
+    live: { value, open, inlineShown: inlineText !== null && value === inlineText }
+  })
+  const suggestions = useMemo(
+    () => buildSuggestions(autocompleteQuery, inlineText),
+    [buildSuggestions, autocompleteQuery, inlineText]
+  )
+
+  const { clearSuggestionPreview, selectSuggestionAtIndex, restoreTypedQuery } =
+    useBrowserAddressBarSuggestionPreview({
+      prePreviewValueRef,
       autocompleteQuery,
-      searchEngine,
-      browserKagiSessionLink
-    ]
-  )
-
-  const clearSuggestionPreview = useCallback((): void => {
-    prePreviewValueRef.current = null
-    setSelectedValueOverride(null)
-  }, [])
-
-  const previewSuggestion = useCallback(
-    (url: string): void => {
-      if (prePreviewValueRef.current === null) {
-        prePreviewValueRef.current = autocompleteQuery
-      }
-      setSelectedValueOverride(url)
-      onChange(url)
-    },
-    [autocompleteQuery, onChange]
-  )
-
-  const selectSuggestionAtIndex = useCallback(
-    (index: number): void => {
-      const suggestion = suggestions[index]
-      if (!suggestion) {
-        return
-      }
-      if (index === 0 && suggestion.isSearch) {
-        // Why: the search row mirrors what Enter already does with the typed
-        // query — keep the input on the typed text instead of the search URL.
-        prePreviewValueRef.current = null
-        setSelectedValueOverride(null)
-        onChange(autocompleteQuery)
-        return
-      }
-      previewSuggestion(suggestion.url)
-    },
-    [autocompleteQuery, onChange, previewSuggestion, suggestions]
-  )
-
-  const restoreTypedQuery = useCallback((): void => {
-    const typed = prePreviewValueRef.current
-    if (typed === null) {
-      return
-    }
-    prePreviewValueRef.current = null
-    setSelectedValueOverride(null)
-    onChange(typed)
-  }, [onChange])
+      suggestions,
+      setSelectedValueOverride,
+      onChange,
+      clearInline,
+      showInline
+    })
 
   const dismissSuggestions = useCallback((): void => {
     if (blurCloseTimerRef.current !== null) {
@@ -225,15 +162,43 @@ export default function BrowserAddressBar({
     setOpen(false)
   }, [restoreTypedQuery])
 
-  const cancelSuggestionPreview = useCallback((): void => {
-    dismissSuggestions()
-  }, [dismissSuggestions])
+  const removeSuggestion = useRemoveSuggestionRow(restoreTypedQuery)
 
+  const switchToTab = useBrowserAddressBarSwitchToTab({
+    pageId,
+    open,
+    dismissSuggestions,
+    onChange,
+    onNavigate
+  })
+
+  const { handleEscapeKeyDown, noteTyped } = useBrowserAddressBarEscape({
+    pageId,
+    inputRef,
+    value,
+    committedValue: committedValue ?? pageAddress,
+    open,
+    previewing:
+      prePreviewValueRef.current !== null && !(inlineText !== null && value === inlineText),
+    restoreTypedQuery: () => {
+      // Why: like Chrome's revert of an arrowed row, the row's Switch to tab button lets go too.
+      switchToTab.clearFocus()
+      restoreTypedQuery()
+    },
+    closeSuggestions: dismissSuggestions,
+    onChange,
+    onLeave
+  })
+  // Why nothing for an empty bar: row 0 always shows what Enter does, and there Enter does nothing.
   const selectedValue =
     selectedValueOverride &&
     suggestions.some((suggestion) => suggestion.url === selectedValueOverride)
       ? selectedValueOverride
-      : (suggestions[0]?.url ?? '')
+      : autocompleteQuery.trim() === ''
+        ? ''
+        : (suggestions[0]?.url ?? '')
+  const selectedRow = suggestions.find((suggestion) => suggestion.url === selectedValue)
+  const switchFocused = switchToTab.focusedUrl === selectedValue
 
   const handleFocus = useCallback(() => {
     if (closingRef.current) {
@@ -245,8 +210,11 @@ export default function BrowserAddressBar({
     }
     inputRef.current?.select()
     openedAtRef.current = Date.now()
-    setOpen(true)
-  }, [inputRef])
+    // Why: an empty bar is a blank tab, whose New Tab page already lists what the dropdown would.
+    if (value !== '') {
+      setOpen(true)
+    }
+  }, [inputRef, value])
 
   const handleBlur = useCallback(() => {
     // Why: delay close so that clicking a suggestion item registers before
@@ -278,6 +246,7 @@ export default function BrowserAddressBar({
       closingRef.current = true
       setOpen(false)
       clearSuggestionPreview()
+      noteTyped(null)
       // Why looked up by row: a workspace-doc suggestion opens on a fresh grant instead of
       // navigating; its url is the document's path, so even the fallback routes via detection.
       const docLocation = suggestions.find(
@@ -296,71 +265,35 @@ export default function BrowserAddressBar({
         closingRef.current = false
       }, 100)
     },
-    [clearSuggestionPreview, onNavigate, onOpenWorkspaceDoc, suggestions]
+    [clearSuggestionPreview, noteTyped, onNavigate, onOpenWorkspaceDoc, suggestions]
   )
 
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (event.key === 'Escape') {
-        cancelSuggestionPreview()
-        return
-      }
+  const submitTypedValue = useCallback((): void => {
+    // Why: like Chrome, Enter on an empty bar does nothing rather than blanking the page.
+    if (value.trim() === '') {
+      return
+    }
+    setOpen(false)
+    clearSuggestionPreview()
+    noteTyped(null)
+    onSubmit()
+  }, [clearSuggestionPreview, noteTyped, onSubmit, value])
 
-      if (event.key === 'Enter' && open) {
-        // Why: match Chrome — Enter always navigates to the current input text,
-        // not the highlighted dropdown row (click still picks a row directly).
-        event.preventDefault()
-        setOpen(false)
-        clearSuggestionPreview()
-        onSubmit()
-        return
-      }
-
-      if (!open || suggestions.length === 0) {
-        return
-      }
-
-      const isPreviewing = prePreviewValueRef.current !== null
-
-      if (event.key === 'ArrowDown') {
-        event.preventDefault()
-        const idx = suggestions.findIndex((s) => s.url === selectedValue)
-        const startIdx = Math.max(idx, 0)
-        // Why: row 0 stays highlighted while the input still shows the typed
-        // query, so the first ArrowDown should advance to the next row instead
-        // of redundantly previewing the search row Enter already covers.
-        const next = startIdx < suggestions.length - 1 ? startIdx + 1 : 0
-        selectSuggestionAtIndex(next)
-        return
-      }
-
-      if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        const idx = suggestions.findIndex((s) => s.url === selectedValue)
-        const startIdx = Math.max(idx, 0)
-        if (!isPreviewing) {
-          const next = startIdx > 0 ? startIdx - 1 : suggestions.length - 1
-          selectSuggestionAtIndex(next)
-          return
-        }
-        if (startIdx <= 0) {
-          restoreTypedQuery()
-          return
-        }
-        selectSuggestionAtIndex(startIdx - 1)
-      }
-    },
-    [
-      open,
-      suggestions,
-      selectedValue,
-      selectSuggestionAtIndex,
-      restoreTypedQuery,
-      cancelSuggestionPreview,
-      clearSuggestionPreview,
-      onSubmit
-    ]
-  )
+  const handleKeyDown = useBrowserAddressBarKeyDown({
+    open,
+    suggestions,
+    selectedValue,
+    selectedRow,
+    switchFocused,
+    prePreviewValueRef,
+    handleEscapeKeyDown,
+    removeSuggestion,
+    handleTabKey: switchToTab.handleTabKey,
+    switchToTab: switchToTab.switchToTab,
+    submitTypedValue,
+    selectSuggestionAtIndex,
+    restoreTypedQuery
+  })
 
   useBrowserAddressBarDismissal(open, dismissSuggestions)
 
@@ -373,6 +306,11 @@ export default function BrowserAddressBar({
       dismissSuggestionsRef.current = null
     }
   }, [dismissSuggestions, dismissSuggestionsRef])
+
+  const addressBarLabel = translate(
+    'auto.components.browser.pane.browser.address.bar.placeholder',
+    'Search or enter URL'
+  )
 
   return (
     // Why: min-w-11 keeps the leading globe a real hit target once the toolbar
@@ -398,7 +336,8 @@ export default function BrowserAddressBar({
           setOpen(next)
         }}
       >
-        <PopoverTrigger asChild>
+        {/* Why anchor, not trigger: the form must not carry button semantics or toggle closed on click. */}
+        <PopoverAnchor asChild>
           <form
             ref={setAddressBarFormRef}
             data-quirky-browser-address-bar-overlay={overlay ? 'true' : undefined}
@@ -409,27 +348,36 @@ export default function BrowserAddressBar({
               // pixels the squeezed slot has left.
               overlay
                 ? 'absolute inset-x-3 top-1/2 z-30 -translate-y-1/2 shadow-[0_10px_24px_rgba(0,0,0,0.18)]'
-                : 'min-w-0 flex-1'
+                : 'relative min-w-0 flex-1'
             )}
+            // Why: a press on padding or the leading icon must move focus off a focused guest at once.
+            onMouseDown={(event) => {
+              if (event.target !== inputRef.current) {
+                event.preventDefault()
+                blurFocusedWebview()
+                inputRef.current?.focus()
+              }
+            }}
             // Why: when squeezed the input is zero-width, so clicks land on the
             // form padding — forward them to the input so it expands and edits.
             onClick={() => inputRef.current?.focus()}
             onSubmit={(event) => {
               event.preventDefault()
-              setOpen(false)
-              clearSuggestionPreview()
-              onSubmit()
+              submitTypedValue()
             }}
           >
             {leadingIcon ?? <Globe className="size-4 shrink-0 text-muted-foreground" />}
             <Input
               ref={inputRef}
               value={value}
+              placeholder={addressBarLabel}
+              aria-label={addressBarLabel}
               onFocus={handleFocus}
               onMouseDown={addressBarClickSelect.onMouseDown}
               onClick={addressBarClickSelect.onClick}
               onBlur={handleBlur}
               onKeyDown={handleKeyDown}
+              onSelect={acceptOnCaretMove}
               data-quirky-browser-address-bar="true"
               className="h-auto border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
               spellCheck={false}
@@ -443,15 +391,24 @@ export default function BrowserAddressBar({
                 // from repopulating the input after Cmd+A → Delete.
                 prePreviewValueRef.current = null
                 setSelectedValueOverride(null)
-                onChange(nextValue)
+                switchToTab.clearFocus()
+                // Why: like Chrome, typing after Escape brings the suggestions back.
+                setOpen(true)
+                const completed = completeTyping(event, nextValue)
+                if (completed !== null) {
+                  prePreviewValueRef.current = nextValue
+                }
+                noteTyped(nextValue)
+                onChange(completed ?? nextValue)
               }}
               role="combobox"
               aria-expanded={open}
               aria-controls="browser-history-listbox"
               aria-autocomplete="list"
             />
+            <BrowserLoadProgress loading={loading} failed={loadFailed} />
           </form>
-        </PopoverTrigger>
+        </PopoverAnchor>
         {suggestions.length > 0 && (
           <PopoverContent
             align="start"
@@ -469,10 +426,19 @@ export default function BrowserAddressBar({
               selectedValue={selectedValue}
               onSelectedValueChange={setSelectedValueOverride}
               onSelect={handleSelect}
+              hasSwitchTarget={switchToTab.hasSwitchTarget}
+              switchFocusedUrl={switchFocused ? selectedValue : null}
+              onSwitchToTab={switchToTab.switchToTab}
+              onRemove={removeSuggestion}
             />
           </PopoverContent>
         )}
       </Popover>
+      <BrowserHistoryDialog
+        pageId={pageId}
+        onNavigate={onNavigate}
+        onOpenWorkspaceDoc={onOpenWorkspaceDoc}
+      />
     </div>
   )
 }

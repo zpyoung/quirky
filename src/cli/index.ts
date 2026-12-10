@@ -38,6 +38,8 @@ function shouldIgnoreRemoteSelection(commandPath: string[]): boolean {
     // answer (paired servers) is read from this machine's own pairing store and cannot be routed,
     // so routing the other half produced one listing describing two machines at once.
     commandPath.join(' ') === 'host list' ||
+    // Removes ids that `host list` printed from this runtime; an ambient selection must not retarget it.
+    commandPath.join(' ') === 'host rm' ||
     commandPath[0] === 'serve' ||
     (commandPath[0] === 'agent' && commandPath[1] !== 'launch') ||
     commandPath[0] === 'vm' ||

@@ -521,6 +521,32 @@ describe('liveness and stop commands, run for real', () => {
     expect(parseQuirkydLiveness(sh(quirkydLivenessProbeCommand(host, versionDir)))).toBe('DEAD')
   })
 
+  describe('a recorded PID that no longer exists', () => {
+    const exitedPid = (): string => sh('echo $$').trim()
+    const killSays = (message: string): string => `kill() { echo "${message}" >&2; return 1; };`
+
+    it.each([
+      ['bash', 'bash: kill: (4242) - No such process'],
+      ['zsh', 'zsh:kill:1: kill 4242 failed: no such process'],
+      ['ksh', 'ksh: kill: 4242: no such process']
+    ])('is DEAD when kill answers like %s', (_shell, message) => {
+      writeFileSync(join(versionDir, QUIRKYD_PID_FILENAME), exitedPid())
+      expect(
+        parseQuirkydLiveness(
+          sh(`${killSays(message)} ${quirkydLivenessProbeCommand(host, versionDir)}`)
+        )
+      ).toBe('DEAD')
+    })
+
+    it('stays UNKNOWN when kill is denied rather than told the PID is gone', () => {
+      writeFileSync(join(versionDir, QUIRKYD_PID_FILENAME), exitedPid())
+      const denied = killSays('zsh:kill:1: kill 4242 failed: operation not permitted')
+      expect(
+        parseQuirkydLiveness(sh(`${denied} ${quirkydLivenessProbeCommand(host, versionDir)}`))
+      ).toBe('UNKNOWN')
+    })
+  })
+
   it('reports a permission-denied liveness probe as UNKNOWN in any locale', () => {
     writeFileSync(join(versionDir, QUIRKYD_PID_FILENAME), '4242')
     // Keep the permission branch independent of unrelated host PID reuse.

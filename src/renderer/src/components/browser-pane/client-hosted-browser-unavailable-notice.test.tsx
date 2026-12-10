@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeEnvironmentStatus } from '../../../../shared/runtime-host-status'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/runtime-compatibility-test-fixture'
@@ -55,64 +55,44 @@ const live: RuntimeEnvironmentStatus = {
 }
 
 describe('ClientHostedBrowserUnavailableNotice', () => {
-  it('says the host is offline while contact is lost', () => {
+  it('re-claims hosting on mount only when reachable and not placed on another desktop', () => {
     renderNotice({ status: null, checkedAt: 1 })
-
-    expect(
-      screen.getByText('Studio PC is offline. This page will reload here once it reconnects.')
-    ).toBeInTheDocument()
     expect(mocks.ensure).not.toHaveBeenCalled()
-  })
+    cleanup()
 
-  it('does not promise a reconnect for a retired pairing', () => {
-    renderNotice({
-      status: null,
-      checkedAt: 1,
-      snapshot: {
-        environmentId: 'env-a',
-        pairingRevision: 1,
-        sequence: 1,
-        checkedAt: 1,
-        transport: 'disconnected',
-        verification: 'unavailable',
-        status: null,
-        retired: true
-      }
-    })
-
-    expect(
-      screen.getByText("This page isn't available on this desktop right now.")
-    ).toBeInTheDocument()
-  })
-
-  it('names another desktop only when the placement belongs to one', () => {
     renderNotice(live, 'desktop-other')
-
-    expect(screen.getByText('This page is open on another desktop.')).toBeInTheDocument()
     expect(mocks.ensure).not.toHaveBeenCalled()
-  })
+    cleanup()
 
-  // Why: a lease reconnect that fails after contact already returned has no later edge to re-host.
-  it('shows the generic copy and re-claims hosting once while the host is reachable', () => {
     renderNotice(live)
-
-    expect(
-      screen.getByText("This page isn't available on this desktop right now.")
-    ).toBeInTheDocument()
     expect(mocks.ensure).toHaveBeenCalledTimes(1)
     expect(mocks.ensure).toHaveBeenCalledWith(expect.anything(), 'env-a')
   })
 
-  it('offers reopening on the server only when the server has a browser of its own', () => {
+  it('shows plain-language server copy and reveals the caveat behind Details', () => {
     renderNotice(live)
-    expect(screen.getByRole('button', { name: 'Reopen on server' })).toBeInTheDocument()
-    cleanup()
 
+    expect(screen.getByText('This tab runs on your server')).toBeInTheDocument()
+    expect(screen.getByText('Open it there to keep going.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open on server' })).toBeInTheDocument()
+
+    const detailsToggle = screen.getByRole('button', { name: 'Details' })
+    expect(detailsToggle).toHaveAttribute('aria-expanded', 'false')
+    const caveat = screen.getByText(
+      'Opens on the server at this page’s last address. Sign-in state may differ.'
+    )
+    expect(caveat).not.toBeVisible()
+
+    fireEvent.click(detailsToggle)
+    expect(detailsToggle).toHaveAttribute('aria-expanded', 'true')
+    expect(caveat).toBeVisible()
+  })
+
+  it('says so and omits Open on server when the server has no browser of its own', () => {
     const status = live.status
     if (!status) {
       throw new Error('fixture status missing')
     }
-    // quirkyd with no engine: it hosts pages on desktops but cannot render one itself.
     renderNotice({
       ...live,
       status: {
@@ -122,6 +102,8 @@ describe('ClientHostedBrowserUnavailableNotice', () => {
         )
       }
     })
-    expect(screen.queryByRole('button', { name: 'Reopen on server' })).not.toBeInTheDocument()
+    expect(screen.getByText('Can’t open this tab here')).toBeInTheDocument()
+    expect(screen.getByText('This server has no browser.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Open on server' })).not.toBeInTheDocument()
   })
 })

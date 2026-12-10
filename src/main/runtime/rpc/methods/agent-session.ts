@@ -5,6 +5,7 @@ import {
   parseAgentSessionOperationTimestamp
 } from '../../../../shared/agent-session-host-authority'
 import { defineMethod, type RpcContext } from '../core'
+import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
 import {
   CreateAgentSessionParams,
   EnsureAgentSessionParams
@@ -45,17 +46,25 @@ export const AGENT_SESSION_METHODS = [
     name: 'terminal.ensureAgentSession',
     permission: 'workspace',
     params: EnsureAgentSessionParams,
-    handler: (params, context) =>
-      context.runtime.ensureAgentSession(
+    handler: (params, context) => {
+      if (params.kind === 'explicit') {
+        assertRpcLaunchPermissionMode(
+          context,
+          params.launchPreferences?.optionValues?.permissionMode
+        )
+      }
+      return context.runtime.ensureAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),
         callerContext(context)
       )
+    }
   }),
   defineMethod({
     name: 'terminal.createAgentSession',
     permission: 'workspace',
     params: CreateAgentSessionParams,
     handler: (params, context) => {
+      assertRpcLaunchPermissionMode(context, params.launchPreferences?.optionValues?.permissionMode)
       assertOperationTimestampWithinFutureSkew(params.clientOperationId)
       return context.runtime.createAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),

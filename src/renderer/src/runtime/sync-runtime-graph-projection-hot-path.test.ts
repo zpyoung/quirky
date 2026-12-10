@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { remoteTabFaviconUrl } from '../../../shared/browser-favicon-url'
 import type { AppState } from '../store/types'
 import { makeAgentStatusEntry, makeState } from './sync-runtime-graph-test-harness'
 import type * as EditorDraftHashModule from './sync-runtime-graph/editor-draft-hash'
@@ -33,7 +34,7 @@ const {
   buildRuntimeMobileOpenFilesProjection
 } = await import('./sync-runtime-graph/sync-projections')
 
-// ── Reference implementations: the pre-change bodies, kept verbatim ────────────────────
+// ── Uncached reference projections ────────────────────────────────────────────────────
 
 type MainAgentStatus = AppState['agentStatusByPaneKey'][string]['mainAgent']
 function mainAgentKey(mainAgent: MainAgentStatus) {
@@ -59,6 +60,7 @@ function referenceOpenFilesProjection(openFiles: AppState['openFiles']): string 
       mode: file.mode,
       diffSource: file.diffSource,
       isDirty: file.isDirty,
+      mirroredFromRuntimeSession: file.mirroredFromRuntimeSession,
       isUntitled: file.isUntitled,
       deleteUntouchedOnClose: file.deleteUntouchedOnClose,
       markdownPreviewSourceFileId: file.markdownPreviewSourceFileId
@@ -91,7 +93,8 @@ function referenceBrowserProjection(state: AppState): string {
           url: page.url,
           loading: page.loading,
           canGoBack: page.canGoBack,
-          canGoForward: page.canGoForward
+          canGoForward: page.canGoForward,
+          hasRemoteFavicon: remoteTabFaviconUrl(page.faviconUrl) !== null
         }))
       ])
     )
@@ -423,6 +426,7 @@ describe('open-files and browser projections', () => {
     const openFileCases: AppState['openFiles'][] = [
       [] as unknown as AppState['openFiles'],
       [makeOpenFile(0)] as unknown as AppState['openFiles'],
+      [makeOpenFile(0, { mirroredFromRuntimeSession: true })],
       [makeOpenFile(0, { isDirty: true })] as unknown as AppState['openFiles'],
       [
         makeOpenFile(0, { isDirty: true, diffSource: 'working' }),
@@ -446,7 +450,10 @@ describe('open-files and browser projections', () => {
           '3': [makeBrowserWorkspace(1)]
         } as never,
         browserPagesByWorkspace: {
-          'ws-0': [makeBrowserPage(0), makeBrowserPage(1, { canGoBack: true })],
+          'ws-0': [
+            makeBrowserPage(0),
+            makeBrowserPage(1, { canGoBack: true, faviconUrl: 'https://example.test/favicon.ico' })
+          ],
           'ws-1': []
         } as never
       }),

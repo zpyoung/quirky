@@ -1,4 +1,7 @@
 import { QUIRKY_BROWSER_BLANK_URL } from './constants'
+import { isHttpDefaultLocalHostname, isPrivateIpv4 } from './http-default-local-host'
+import { kagiQueryWithoutToken } from './kagi-token-query'
+import { isSearchableUnknownSchemeInput } from './unknown-scheme-search'
 
 const LOCAL_ADDRESS_PATTERN =
   /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[[0-9a-f:]+\])(?::\d+)?(?:[/?#].*)?$/i
@@ -8,6 +11,8 @@ const LOCAL_ADDRESS_PATTERN =
 // A single-word input containing a dot with a valid TLD-like suffix is treated as
 // a URL attempt, not a search query.
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
+// Bare 2-3 part numbers (2.5, 1.2.3) are queries as in Chrome, not IPv4 shorthand (2.0.0.5); 127.x loopback shorthand still navigates.
+const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
 const WINDOWS_ABSOLUTE_PATH_PATTERN = /^[A-Za-z]:[\\/].*$/
 const WINDOWS_UNC_PATH_PATTERN = /^\\\\[^\s\\/]+[\\/][^\\/]+(?:[\\/].*)?$/
 const UNIX_ABSOLUTE_PATH_PATTERN = /^\/.*$/
@@ -64,7 +69,7 @@ function isValidDnsName(name: string): boolean {
     )
 }
 
-/** Avoids parsing a dotted host and port as a scheme; .localhost defaults to HTTP. */
+/** Avoids parsing a dotted host and port as a scheme; .localhost and private IPv4 default to HTTP. */
 function classifySchemeLessDomainPortAddress(input: string): URL | null {
   const match = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/.exec(input)
   if (!match || !match[1].includes('.')) {
@@ -76,7 +81,10 @@ function classifySchemeLessDomainPortAddress(input: string): URL | null {
     if (!isValidDnsName(hostname)) {
       return null
     }
-    return hostname.endsWith('.localhost') ? new URL(`http://${input}`) : url
+    // The parser drops a default port, so an empty one here means the input named 443.
+    return url.port !== '' && isHttpDefaultLocalHostname(hostname)
+      ? new URL(`http://${input}`)
+      : url
   } catch {
     return null
   }
@@ -105,22 +113,9 @@ export function isEligibleLocalCertificateHost(hostname: string): boolean {
   return normalized === 'localhost' || normalized.endsWith('.localhost')
 }
 
-function isWildcardBindHost(hostname: string): boolean {
+export function isWildcardBindHost(hostname: string): boolean {
   const normalized = normalizeCertificateHostname(hostname)
   return normalized === '0.0.0.0' || normalized === '::'
-}
-
-export function toHttpsRecoveryUrl(rawUrl: string): string | null {
-  try {
-    const parsed = new URL(rawUrl)
-    if (parsed.protocol !== 'http:' || !isEligibleLocalCertificateHost(parsed.hostname)) {
-      return null
-    }
-    parsed.protocol = 'https:'
-    return parsed.toString()
-  } catch {
-    return null
-  }
 }
 
 export function toSecureCertificateEndpoint(rawUrl: string): string | null {
@@ -194,18 +189,26 @@ export function normalizeKagiSessionLink(rawLink: string): string | null {
 }
 
 export function redactKagiSessionToken(rawUrl: string): string {
+  if (!rawUrl.includes('?')) {
+    return rawUrl
+  }
   try {
-    const parsed = new URL(rawUrl)
+    const parsed = new URL(normalizeBrowserNavigationUrl(rawUrl) ?? rawUrl)
     const hostname = parsed.hostname.toLowerCase()
     if (
       parsed.protocol === 'https:' &&
       (hostname === 'kagi.com' || hostname === 'www.kagi.com') &&
-      (parsed.pathname === '/search' || parsed.pathname === '/search/') &&
       parsed.searchParams.has('token')
     ) {
-      // Why: Kagi private-session links carry an account bearer token. Strip it
-      // before URLs reach display, history, or persisted browser-tab state.
-      parsed.searchParams.delete('token')
+      // Why: Kagi private-session links carry an account bearer token. Strip it before URLs reach
+      // display, history, or persisted browser-tab state, keeping the rest of the query as written;
+      // an undecodable query falls back to re-serializing it.
+      const kept = kagiQueryWithoutToken(parsed.search)
+      if (kept === null) {
+        parsed.searchParams.delete('token')
+      } else {
+        parsed.search = kept
+      }
       return parsed.toString()
     }
   } catch {
@@ -245,7 +248,7 @@ export function buildSearchUrl(
 }
 
 export function looksLikeSearchQuery(input: string): boolean {
-  if (input.includes(' ')) {
+  if (input.includes(' ') || SHORT_DOTTED_NUMBER_PATTERN.test(input)) {
     return true
   }
   if (LOOKS_LIKE_URL_PATTERN.test(input)) {
@@ -285,34 +288,44 @@ function windowsUncPathToFileUrl(filePath: string): string {
   return `file://${host}/${pathSegments.map(encodeURIComponent).join('/')}`
 }
 
-export function normalizeBrowserNavigationUrl(
+export type BrowserNavigationTarget = {
+  url: string
+  isSearch: boolean
+}
+
+export function resolveBrowserNavigationTarget(
   rawUrl: string,
   searchEngine?: SearchEngine | null,
   options: SearchUrlOptions = {}
-): string | null {
+): BrowserNavigationTarget | null {
   const trimmed = rawUrl.trim()
   if (trimmed.length === 0 || trimmed === 'about:blank' || trimmed === QUIRKY_BROWSER_BLANK_URL) {
-    return QUIRKY_BROWSER_BLANK_URL
+    return { url: QUIRKY_BROWSER_BLANK_URL, isSearch: false }
   }
 
   const localDevAddress = classifySchemeLessLocalDevAddress(trimmed)
   if (localDevAddress) {
-    return localDevAddress.toString()
+    return { url: localDevAddress.toString(), isSearch: false }
   }
 
   if (WINDOWS_UNC_PATH_PATTERN.test(trimmed)) {
-    return windowsUncPathToFileUrl(trimmed)
+    return { url: windowsUncPathToFileUrl(trimmed), isSearch: false }
   }
 
   if (UNIX_ABSOLUTE_PATH_PATTERN.test(trimmed) || WINDOWS_ABSOLUTE_PATH_PATTERN.test(trimmed)) {
-    return absolutePathToFileUrl(trimmed)
+    return { url: absolutePathToFileUrl(trimmed), isSearch: false }
   }
 
   const domainPortAddress = classifySchemeLessDomainPortAddress(trimmed)
   if (domainPortAddress) {
-    return domainPortAddress.toString()
+    return { url: domainPortAddress.toString(), isSearch: false }
   }
 
+  // Why: search fallback is opt-in. The main process calls this function for
+  // URL validation (will-attach-webview, will-navigate) where non-URL text
+  // must be rejected, not converted to a search query. Only the address bar
+  // passes a search engine to enable the fallback.
+  const searchEnabled = searchEngine !== undefined
   try {
     const parsed = new URL(trimmed)
     // Why: file:// is allowed so the browser pane can render local files the
@@ -322,31 +335,46 @@ export function normalizeBrowserNavigationUrl(
     // createMainWindow.ts will-attach-webview), so the loaded page cannot
     // escalate privileges. Other non-web schemes (javascript:, arbitrary
     // data: URIs) remain rejected.
-    return parsed.protocol === 'http:' ||
+    if (
+      parsed.protocol === 'http:' ||
       parsed.protocol === 'https:' ||
       parsed.protocol === 'file:'
-      ? parsed.toString()
+    ) {
+      return { url: parsed.toString(), isSearch: false }
+    }
+    return searchEnabled && isSearchableUnknownSchemeInput(trimmed, parsed)
+      ? {
+          url: buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options),
+          isSearch: true
+        }
       : null
   } catch {
-    // Why: search fallback is opt-in. The main process calls this function for
-    // URL validation (will-attach-webview, will-navigate) where non-URL text
-    // must be rejected, not converted to a search query. Only the address bar
-    // passes a search engine to enable the fallback.
-    const searchEnabled = searchEngine !== undefined
     try {
       const withScheme = new URL(`https://${trimmed}`)
       if (!searchEnabled || !looksLikeSearchQuery(trimmed)) {
-        return withScheme.toString()
+        const url = isPrivateIpv4(withScheme.hostname)
+          ? new URL(`http://${trimmed}`).toString()
+          : withScheme.toString()
+        return { url, isSearch: false }
       }
     } catch {
       // Not a valid URL even with https:// prefix
     }
-
-    if (!searchEnabled) {
-      return null
-    }
-    return buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options)
+    return searchEnabled
+      ? {
+          url: buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options),
+          isSearch: true
+        }
+      : null
   }
+}
+
+export function normalizeBrowserNavigationUrl(
+  rawUrl: string,
+  searchEngine?: SearchEngine | null,
+  options: SearchUrlOptions = {}
+): string | null {
+  return resolveBrowserNavigationTarget(rawUrl, searchEngine, options)?.url ?? null
 }
 
 export function normalizeExternalBrowserUrl(rawUrl: string): string | null {

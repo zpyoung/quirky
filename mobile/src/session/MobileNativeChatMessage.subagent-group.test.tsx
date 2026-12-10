@@ -10,6 +10,8 @@ import type {
   NativeChatSubagentEntry
 } from '../../../src/shared/native-chat-types'
 import { Harness, Result, userMessage } from './use-mobile-native-chat-turn-disclosure.test-fixture'
+import { indexNativeChatSubagentDetails } from '../../../src/shared/native-chat-subagent-details'
+import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
 
 vi.mock('react-native', async () => {
   const React = await import('react')
@@ -185,8 +187,36 @@ describe('mobile transcript roster row', () => {
       onToggleSubagentGroup
     })
     expect(open.root.findAll((node) => byTestId(node, 'subagent-group-entry')).map(textOf)).toEqual(
-      ['reviewcompleted · 9k', 'testsfailed · 3k']
+      ['reviewcompleted · 9k · 1m 0s', 'testsfailed · 3k · 1m 2s']
     )
+  })
+
+  it('names one subagent without a toggle and shows its reported model and reply', () => {
+    const details = indexNativeChatSubagentDetails([
+      {
+        id: 'answer',
+        agentId: 'a',
+        model: 'gpt-5.5',
+        role: 'assistant',
+        source: 'transcript',
+        timestamp: 60_000,
+        blocks: [{ type: 'text', text: '**No regressions**' }]
+      }
+    ])
+    act(() => {
+      renderer = create(
+        createElement(
+          MobileNativeChatSubagentDetailsContext.Provider,
+          { value: details },
+          createElement(MobileNativeChatMessage, {
+            message: roster(FINISHED.slice(0, 1), 'Ran 1 subagent')
+          })
+        )
+      )
+    })
+    const single = group(renderer!)[0]!
+    expect(single.findAll((node) => String(node.type) === 'Pressable')).toEqual([])
+    expect(textOf(single)).toBe('reviewcompleted · 9k · 1m 0sGPT-5.5No regressions')
   })
 })
 

@@ -40,6 +40,7 @@ export type CreateWebRuntimeSessionTerminalArgs = {
   agentArgs?: string | null
   launchPreferences?: AgentLaunchPreferences
   hostAuthorityCapability?: RuntimeCapability
+  requireHostAuthority?: true
   providerSession?: AgentProviderSessionMetadata
   viewMode?: 'terminal' | 'chat'
   activate?: boolean

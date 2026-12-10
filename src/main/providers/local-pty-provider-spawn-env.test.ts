@@ -537,9 +537,11 @@ describe('LocalPtyProvider', () => {
         QUIRKY_PANE_KEY: process.env.QUIRKY_PANE_KEY,
         QUIRKY_TAB_ID: process.env.QUIRKY_TAB_ID,
         QUIRKY_WORKTREE_ID: process.env.QUIRKY_WORKTREE_ID,
-        QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT: process.env.QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT
+        QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT: process.env.QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT,
+        QUIRKY_REMOTE_VIEWER_CLIPBOARD: process.env.QUIRKY_REMOTE_VIEWER_CLIPBOARD
       }
       process.env.QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT = '/home/u/.quirky-remote/.activation'
+      process.env.QUIRKY_REMOTE_VIEWER_CLIPBOARD = '1'
       process.env.QUIRKY_PANE_KEY = 'parent-tab:parent-leaf'
       process.env.QUIRKY_TAB_ID = 'parent-tab'
       process.env.QUIRKY_WORKTREE_ID = 'parent-worktree'
@@ -561,6 +563,7 @@ describe('LocalPtyProvider', () => {
       expect(spawnCall[2].env.QUIRKY_TAB_ID).toBeUndefined()
       expect(spawnCall[2].env.QUIRKY_WORKTREE_ID).toBeUndefined()
       expect(spawnCall[2].env.QUIRKY_QUIRKYD_MANAGED_ACTIVATION_ROOT).toBeUndefined()
+      expect(spawnCall[2].env.QUIRKY_REMOTE_VIEWER_CLIPBOARD).toBeUndefined()
     })
 
     it('preserves explicit child Quirky pane identity over parent env', async () => {

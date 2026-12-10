@@ -76,6 +76,7 @@ import { loopsCatalogs } from '@/fork-loops/localization-catalog'
 import { workstreamsCatalogs } from '../components/fork-workstreams/localization-catalog'
 import { avatarCatalogs } from '../components/avatar/localization-catalog'
 import { needsYouCatalogs } from '../components/needs-you/localization-catalog'
+import { appRailCatalogs } from '../app-shell/app-rail/localization-catalog'
 import launchFieldsEN from '../components/fork-automation-launch-settings/locales/en.json'
 import launchFieldsES from '../components/fork-automation-launch-settings/locales/es.json'
 import launchFieldsJA from '../components/fork-automation-launch-settings/locales/ja.json'
@@ -130,6 +131,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     ...workstreamsCatalogs.en,
     avatarCatalogs.en,
     needsYouCatalogs.en,
+    appRailCatalogs.en,
     askQuestionToolEN,
     launchFieldsEN,
     automationLaunchEN,
@@ -156,6 +158,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     ...workstreamsCatalogs.es,
     avatarCatalogs.es,
     needsYouCatalogs.es,
+    appRailCatalogs.es,
     askQuestionToolES,
     launchFieldsES,
     automationLaunchES,
@@ -167,7 +170,8 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     loopsCatalogs.fr,
     ...workstreamsCatalogs.fr,
     avatarCatalogs.fr,
-    needsYouCatalogs.fr
+    needsYouCatalogs.fr,
+    appRailCatalogs.fr
   ],
   ja: [
     worktreeGroupsJA,
@@ -190,6 +194,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     ...workstreamsCatalogs.ja,
     avatarCatalogs.ja,
     needsYouCatalogs.ja,
+    appRailCatalogs.ja,
     askQuestionToolJA,
     launchFieldsJA,
     automationLaunchJA,
@@ -216,6 +221,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     ...workstreamsCatalogs.ko,
     avatarCatalogs.ko,
     needsYouCatalogs.ko,
+    appRailCatalogs.ko,
     askQuestionToolKO,
     launchFieldsKO,
     automationLaunchKO,
@@ -242,6 +248,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     ...workstreamsCatalogs.zh,
     avatarCatalogs.zh,
     needsYouCatalogs.zh,
+    appRailCatalogs.zh,
     askQuestionToolZH,
     launchFieldsZH,
     automationLaunchZH,

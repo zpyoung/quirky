@@ -11,6 +11,9 @@ describe('useIpcEvents updater integration', () => {
     const setSshConnectionState = vi.fn()
     const setSshTargetsMetadata = vi.fn()
     const clearRemovedSshTargetState = vi.fn()
+    const targetRemovedListenerRef: { current: ((data: { targetId: string }) => void) | null } = {
+      current: null
+    }
     const pendingListTargets: {
       resolve: (targets: { id: string; label: string }[]) => void
       reject: (err: unknown) => void
@@ -165,8 +168,6 @@ describe('useIpcEvents updater integration', () => {
           onCloseTerminal: () => () => {},
           onSleepWorktree: () => () => {},
           onResumeSleepingAgents: () => () => {},
-          onNewBrowserTab: () => () => {},
-          onNewMarkdownTab: () => () => {},
           onRequestTabCreate: () => () => {},
           onRequestRemoteCliBrowserScope: () => () => {},
           replyTabCreate: () => {},
@@ -174,14 +175,11 @@ describe('useIpcEvents updater integration', () => {
           replyTabClose: () => {},
           onRequestTabSetProfile: () => () => {},
           replyTabSetProfile: () => {},
-          onNewTerminalTab: () => () => {},
           onCloseActiveTab: () => () => {},
           onCloseFloatingItem: () => () => {},
           onSelectFloatingIndex: () => () => {},
-          onSwitchTab: () => () => {},
-          onSwitchTabAcrossAllTypes: () => () => {},
+          onBrowserPageTabShortcut: () => () => {},
           onSwitchRecentTab: () => () => {},
-          onSwitchTerminalTab: () => () => {},
           onToggleStatusBar: () => () => {},
           onFullscreenChanged: () => () => {},
           onTerminalZoom: () => () => {},
@@ -198,6 +196,7 @@ describe('useIpcEvents updater integration', () => {
         browser: {
           onGuestLoadFailed: () => () => {},
           onOpenLinkInQuirkyTab: () => () => {},
+          onSessionProfilesChanged: () => () => {},
           onNavigationUpdate: () => () => {},
           onActivateView: () => () => {},
           onPaneFocus: () => () => {}
@@ -228,7 +227,11 @@ describe('useIpcEvents updater integration', () => {
           onCredentialRequest: () => () => {},
           onCredentialResolved: () => () => {},
           onPortForwardsChanged: () => () => {},
-          onDetectedPortsChanged: () => () => {}
+          onDetectedPortsChanged: () => () => {},
+          onTargetRemoved: (listener: (data: { targetId: string }) => void) => {
+            targetRemovedListenerRef.current = listener
+            return () => {}
+          }
         },
         agentStatus: { onSet: () => () => {} }
       }
@@ -266,6 +269,11 @@ describe('useIpcEvents updater integration', () => {
 
     expect(setSshConnectionState).not.toHaveBeenCalled()
     expect(clearRemovedSshTargetState).toHaveBeenCalledWith('conn-removed')
+
+    // removal by any client (Settings, CLI, paired client) clears the target's live state
+    clearRemovedSshTargetState.mockClear()
+    targetRemovedListenerRef.current?.({ targetId: 'conn-1' })
+    expect(clearRemovedSshTargetState).toHaveBeenCalledWith('conn-1')
 
     clearRemovedSshTargetState.mockClear()
     setSshConnectionState.mockClear()

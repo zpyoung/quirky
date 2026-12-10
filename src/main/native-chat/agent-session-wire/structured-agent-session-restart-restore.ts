@@ -5,14 +5,18 @@
 // stage the evidence now permits. And it owes a READABLE session: the journal open, history
 // answerable, the tab restorable.
 //
-// It does not owe a provider child. This used to resume every record whose lease was `released`,
+// It can reconnect to a provider the terminal daemon already owns; it starts no new child.
+// This used to resume every record whose lease was `released`,
 // which is the normal end state of a chat the user closed cleanly — so a
 // healthy profile started an app-server per session it had ever used, in parallel, at every launch,
 // with no client attached and nothing on screen. A child now exists because work asked for it — a
 // send, through the delivery loop — not because a record survived on disk.
 
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import {
+  restorableAgentSessionRelay,
+  type AgentSessionRecord
+} from '../../../shared/agent-session-record'
 import { mapWithConcurrency } from '../../../shared/map-with-concurrency'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
 import type {
@@ -36,6 +40,7 @@ export type StructuredAgentSessionReadRestoreDeps = {
   resolveRecovery: (sessionId: string) => Promise<boolean>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   hasSession: (sessionId: string) => boolean
+  reattachRelay?: (sessionId: string) => Promise<unknown>
   /** A chat whose open failed: it still has its record, so it keeps its tab. */
   onUnopened?: (sessionId: string) => void
   onReadable: (
@@ -54,6 +59,10 @@ async function restoreOneStructuredAgentSessionRead(
   await input.serialize(sessionId, () =>
     restoreOneStructuredAgentSessionReadUnderSerialize(input, sessionId)
   )
+  const record = input.openDeps.store.getRecord(sessionId)
+  if (record && restorableAgentSessionRelay(record)) {
+    await input.reattachRelay?.(sessionId)
+  }
 }
 
 /** The serialized half of the restore. */

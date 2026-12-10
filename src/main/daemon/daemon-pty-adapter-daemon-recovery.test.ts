@@ -656,7 +656,13 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       respawnAdapter.dispose()
     })
 
-    it('preserves a stale packaged daemon when its live session inventory is unavailable', async () => {
+    it.each([
+      {
+        state: 'only uncollected relay output',
+        inventory: { sessions: [], liveRelays: 1, runningRelays: 0 }
+      },
+      { state: 'an unavailable inventory', inventory: new Error('inventory unavailable') }
+    ])('preserves a stale packaged daemon with $state', async ({ inventory }) => {
       const respawnFn = vi.fn()
       const respawnAdapter = new DaemonPtyAdapter({
         socketPath,
@@ -671,7 +677,7 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       const originalRequest = internals.client.request.bind(internals.client)
       vi.spyOn(internals.client, 'request').mockImplementation((type, payload) => {
         if (type === 'listSessions') {
-          return Promise.reject(new Error('inventory unavailable'))
+          return inventory instanceof Error ? Promise.reject(inventory) : Promise.resolve(inventory)
         }
         return originalRequest(type, payload)
       })

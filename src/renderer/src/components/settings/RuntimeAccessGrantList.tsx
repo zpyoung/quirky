@@ -1,7 +1,10 @@
+import { LegacyEncryptionNotice } from './legacy-encryption-notice'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { RuntimeAccessGrant } from '../../../../shared/runtime-access-grants'
 import { Button } from '../ui/button'
 import { translate } from '@/i18n/i18n'
+import { cn } from '@/lib/utils'
 
 function formatAccessTimestamp(timestamp: number): string {
   return new Intl.DateTimeFormat(undefined, {
@@ -21,6 +24,72 @@ function grantDisplayName(grant: RuntimeAccessGrant): string {
         )
       })
     : grant.name
+}
+
+type ScrollEdges = { above: boolean; below: boolean }
+
+function readScrollEdges(el: HTMLElement, current: ScrollEdges): ScrollEdges {
+  const next = {
+    above: el.scrollTop > 1,
+    below: el.scrollTop + el.clientHeight < el.scrollHeight - 1
+  }
+  return next.above === current.above && next.below === current.below ? current : next
+}
+
+/**
+ * Caps the rows at ~3.5 (56px row + 8px gap) and fades only the edges that hide rows.
+ * Why a separate component: edge state lives here, so a fade change re-renders only this
+ * wrapper; the row elements arrive as the same `children` and React skips them.
+ */
+function ActiveLinksScroller({
+  capped,
+  children
+}: {
+  capped: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  const listRef = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState<ScrollEdges>({ above: false, below: false })
+
+  // Why: measure before paint so a capped list never flashes a hard cut. Rows change on revoke
+  // and refresh (new children); the box changes when the window narrows.
+  useLayoutEffect(() => {
+    const el = listRef.current
+    if (!el) {
+      return
+    }
+    const update = (): void => setEdges((current) => readScrollEdges(el, current))
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [children])
+
+  return (
+    // Why: scroll-py-4 keeps a focused Revoke clear of the 1rem fades when Tab scrolls to it.
+    <div
+      ref={listRef}
+      onScroll={(event) => {
+        const el = event.currentTarget
+        setEdges((current) => readScrollEdges(el, current))
+      }}
+      className={cn(
+        'space-y-2',
+        capped && 'scrollbar-sleek max-h-[13.75rem] scroll-py-4 overflow-y-auto',
+        edges.above &&
+          edges.below &&
+          '[mask-image:linear-gradient(to_bottom,transparent,black_1rem,black_calc(100%-1rem),transparent)]',
+        edges.above &&
+          !edges.below &&
+          '[mask-image:linear-gradient(to_bottom,transparent,black_1rem)]',
+        !edges.above &&
+          edges.below &&
+          '[mask-image:linear-gradient(to_bottom,black_calc(100%-1rem),transparent)]'
+      )}
+    >
+      {children}
+    </div>
+  )
 }
 
 type RuntimeAccessGrantListProps = {
@@ -56,7 +125,9 @@ export function RuntimeAccessGrantList({
           )}
         </p>
       ) : (
-        <div className="space-y-2">
+        // Why: links pile up over time; past 3 the list scrolls under a fixed heading. Up to 3
+        // always show in full, even when notices make their rows taller than the cap.
+        <ActiveLinksScroller capped={grants.length > 3}>
           {grants.map((grant) => {
             const isCurrent = currentGrantId === grant.deviceId
             const isRevoking = revokingGrantId === grant.deviceId
@@ -95,6 +166,21 @@ export function RuntimeAccessGrantList({
                           'Not used yet'
                         )}
                   </div>
+                  {grant.usesLegacyEncryption ? (
+                    <LegacyEncryptionNotice
+                      message={translate(
+                        'auto.components.settings.RuntimeAccessGrantList.legacyEncryption',
+                        'Last used with older encryption. Update Quirky where this link is used.'
+                      )}
+                    />
+                  ) : grant.olderPairingMethod ? (
+                    <div className="text-muted-foreground text-xs">
+                      {translate(
+                        'auto.components.settings.RuntimeAccessGrantList.olderPairingMethod',
+                        'Uses an older pairing method. Update Quirky on the device that uses this link.'
+                      )}
+                    </div>
+                  ) : null}
                 </div>
                 <Button
                   type="button"
@@ -114,7 +200,7 @@ export function RuntimeAccessGrantList({
               </div>
             )
           })}
-        </div>
+        </ActiveLinksScroller>
       )}
       {grants.length > 0 ? (
         <p className="text-muted-foreground mt-3 text-xs">

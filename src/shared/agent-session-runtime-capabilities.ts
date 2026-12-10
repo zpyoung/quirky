@@ -1,4 +1,5 @@
 import { AGENT_SESSION_ATTENTION_RUNTIME_CAPABILITIES } from './agent-session-attention-capabilities'
+import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from './native-chat-review'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from './agent-session-background-task-child-views-capability'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from './agent-session-brainstorm/brainstorm-capability'
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from './consult/consult-capability'
@@ -164,6 +165,7 @@ export const AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY =
 export const CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY = 'agent-identity.chat-provider.v1' as const
 
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
+  AGENT_SESSION_REVIEW_CARDS_CAPABILITY,
   ...AGENT_SESSION_STOP_RUNTIME_CAPABILITIES,
   ...AGENT_SESSION_CREATE_RUNTIME_CAPABILITIES,
   AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY,

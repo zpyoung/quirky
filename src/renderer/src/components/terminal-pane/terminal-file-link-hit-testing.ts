@@ -62,7 +62,8 @@ export function openFilePathLinkAtBufferPosition(
   const host: FileLinkHost = {
     ...deps,
     cwd: deps.startupCwd,
-    homePath: deps.terminalHomePath
+    homePath: deps.terminalHomePath,
+    homeOnHost: true
   }
   const readings = findTerminalFileLinksAtBufferPosition(buffer, position, terminalColumns)
   // Why: a URL's own fragments parse as paths, but a ',' or ';' path glued on (CSV) stays a file, as before.

@@ -1,5 +1,19 @@
 import WebSocket from 'ws'
-import type { SharedControlConnectionState } from './remote-runtime-shared-control-types'
+import type { RuntimeRpcResponse } from './runtime-rpc-envelope'
+import { remoteRuntimeUnavailableError } from './remote-runtime-request-frames'
+import { SharedControlAppHeartbeat } from './remote-runtime-shared-control-app-heartbeat'
+import type { RemoteRuntimeClientError } from './remote-runtime-client-error'
+import type {
+  RemoteRuntimeSharedControlConnectionOptions,
+  SharedControlConnectionState
+} from './remote-runtime-shared-control-types'
+
+/**
+ * Bounds OPEN to ready: pongs prove transport only, so a socket that never readies must still be
+ * retired. Well above the host's 10s pre-auth reaper and one 15s caller wait, so a slow older host
+ * is not cut off.
+ */
+const SHARED_CONTROL_READY_DEADLINE_MS = 30_000
 
 export function scheduleSharedControlStableReset(args: {
   delayMs: number
@@ -22,24 +36,96 @@ export function scheduleSharedControlStableReset(args: {
   return timer
 }
 
-// Why: owns the ready-stable timer's lifecycle so the connection only wires
-// state accessors; scheduling always replaces any earlier pending timer.
-export class SharedControlReadyStableResetTimer {
+/** The current socket's readiness: its OPEN-to-ready deadline, its stable-ready backoff reset, and its
+ * opt-in app-level heartbeat once ready. */
+export class SharedControlReadinessTimer {
   private timer: ReturnType<typeof setTimeout> | null = null
+  private readonly heartbeat: SharedControlAppHeartbeat | null
 
-  constructor(private readonly delayMs: number) {}
+  constructor(
+    private readonly options: Pick<
+      RemoteRuntimeSharedControlConnectionOptions,
+      | 'reconnectStableResetMs'
+      | 'readyDeadlineMs'
+      | 'appHeartbeat'
+      | 'isManuallyDisconnected'
+      | 'isCapabilityPaused'
+    >,
+    private readonly args: {
+      getState: () => SharedControlConnectionState
+      getSocket: () => WebSocket | null
+      resetAttempt: () => void
+      retire: (error: RemoteRuntimeClientError, generation: number) => void
+      probe?: (timeoutMs: number) => Promise<RuntimeRpcResponse<unknown>>
+      onHealthChanged?: () => void
+    }
+  ) {
+    const { probe } = args
+    this.heartbeat =
+      options.appHeartbeat && probe
+        ? new SharedControlAppHeartbeat(options.appHeartbeat, {
+            probe,
+            // clear() stops the heartbeat whenever the socket changes, so only readiness needs checking.
+            isCurrent: () => args.getState() === 'ready',
+            // The same holds that stop reconnects: a disconnected or paused host is never probed.
+            shouldProbe: () =>
+              !(options.isManuallyDisconnected?.() ?? false) &&
+              !(options.isCapabilityPaused?.() ?? false),
+            onUnresponsive: (generation) =>
+              args.retire(
+                remoteRuntimeUnavailableError(
+                  'Remote Quirky runtime stopped answering requests; resetting the control connection.'
+                ),
+                generation
+              ),
+            onRecovered: () => {
+              args.resetAttempt()
+              args.onHealthChanged?.()
+            }
+          })
+        : null
+  }
 
-  schedule(args: {
-    getState: () => SharedControlConnectionState
-    getSocket: () => WebSocket | null
-    reset: () => void
-  }): void {
+  /** When the runtime first missed a heartbeat; survives reconnects until it answers again. */
+  get unresponsiveSince(): number | null {
+    return this.heartbeat?.unresponsiveAt ?? null
+  }
+
+  /** Any sealed frame on the current socket came from the runtime itself. */
+  noteAnswer(): void {
+    this.heartbeat?.noteAnswer()
+  }
+
+  armReadyDeadline(generation: number): void {
     this.clear()
+    const timer = setTimeout(() => {
+      this.timer = null
+      this.args.retire(
+        remoteRuntimeUnavailableError(
+          'Remote Quirky runtime did not finish connecting; resetting the control connection.'
+        ),
+        generation
+      )
+    }, this.options.readyDeadlineMs ?? SHARED_CONTROL_READY_DEADLINE_MS)
+    timer.unref?.()
+    this.timer = timer
+  }
+
+  scheduleStableReset(generation?: number): void {
+    this.clear()
+    if (generation !== undefined) {
+      this.heartbeat?.start(generation)
+    }
     this.timer = scheduleSharedControlStableReset({
-      delayMs: this.delayMs,
-      getState: args.getState,
-      getSocket: args.getSocket,
-      reset: args.reset,
+      delayMs: this.options.reconnectStableResetMs ?? 30_000,
+      getState: this.args.getState,
+      getSocket: this.args.getSocket,
+      // Why: a runtime that readies but never answers must keep its accumulated reconnect backoff.
+      reset: () => {
+        if (this.unresponsiveSince === null) {
+          this.args.resetAttempt()
+        }
+      },
       clearCurrent: () => {
         this.timer = null
       }
@@ -47,6 +133,7 @@ export class SharedControlReadyStableResetTimer {
   }
 
   clear(): void {
+    this.heartbeat?.stop()
     if (this.timer) {
       clearTimeout(this.timer)
       this.timer = null

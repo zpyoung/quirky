@@ -1,4 +1,5 @@
 import type { JiraQuickFilterState } from './jira-quick-filters'
+import type { BrowserDevToolsDockLayout } from './browser-devtools-dock'
 import type { JiraSavedFilterState } from './jira-saved-filters'
 import type { ReleaseChannel } from './release-channel'
 import type { WorkspaceCleanupUIState } from './workspace-cleanup'
@@ -27,6 +28,7 @@ import type {
 } from './ui-chrome-types'
 import type { WorkspaceStatusDefinition } from './worktree/types'
 import type { PersistedAutomationHostFilter } from './automation-host-filter'
+import type { PendingRuntimeRepoRemoval } from './pending-runtime-repo-removal'
 import type { PersistedWorkspaceActivityWindowState } from './fork-workspace-activity-window/workspace-activity-window'
 import type { PersistedWorkspaceReviewFilterState } from './fork-workspace-review-filters/workspace-review-filters'
 import type {
@@ -36,6 +38,8 @@ import type {
 } from './workspace-view/workspace-view-ui'
 
 export type PersistedUIState = {
+  /** Paired-server project removals still owed to their server; optional so older builds ignore it. */
+  pendingRuntimeRepoRemovals?: PendingRuntimeRepoRemoval[]
   jiraSavedFilterState?: JiraSavedFilterState
   jiraQuickFilterState?: JiraQuickFilterState
   lastActiveRepoId: string | null
@@ -210,6 +214,8 @@ export type PersistedUIState = {
   browserDefaultZoomLevel?: number
   /** Optional Kagi private-session link used only when Kagi is the search engine. */
   browserKagiSessionLink?: string | null
+  /** Side and size of DevTools docked in a browser pane; one choice for every page, like Chrome. */
+  browserDevToolsDock?: BrowserDevToolsDockLayout
   /** Saved window bounds so the app restores last position/size instead of maximizing each launch. */
   windowBounds?: { x: number; y: number; width: number; height: number } | null
   /** Whether the window was maximized when it was last closed. */

@@ -68,10 +68,6 @@ vi.mock('./delete-worktree-failure-toast', () => ({
 import { showDeleteWorktreeFailureToast } from './delete-worktree-failure-toast'
 import { runWorktreeDelete, runWorktreeDeletesInParallel } from './delete-worktree-flow'
 
-function failureToastCount(): number {
-  return vi.mocked(showDeleteWorktreeFailureToast).mock.calls.length
-}
-
 function rowOnHost(hostId: ExecutionHostId): Worktree {
   return makeWorktree({
     id: WORKTREE_ID,
@@ -127,7 +123,7 @@ beforeEach(() => {
 afterEach(cleanupHostCheckouts)
 
 describe('STA-4343 sidebar delete: the confirmed row decides the host', () => {
-  it('deletes the SSH row and leaves the ACTIVE local checkout on disk', async () => {
+  it('offers to forget the confirmed SSH row and leaves the ACTIVE local checkout on disk', () => {
     const local = createHostCheckout(LOCAL_HOST)
     const ssh = createHostCheckout(SSH_HOST)
     const routedHostIds: string[] = []
@@ -141,21 +137,14 @@ describe('STA-4343 sidebar delete: the confirmed row decides the host', () => {
 
     // Right-click the SSH sidebar row → Delete Workspace (confirmation skipped).
     runWorktreeDelete(WORKTREE_ID, { expectedHostId: SSH_HOST })
-    // Settle on either outcome so the disk assertion below is what reports a
-    // regression, rather than a spy that was never reached.
-    await vi.waitFor(() => expect(routedHostIds.length + failureToastCount()).toBeGreaterThan(0))
-
-    expect(
-      fs.existsSync(local.markerPath),
-      `the ACTIVE local checkout must survive deleting the SSH row; removal was routed to hostId=${routedHostIds.join(',') || '<none>'}`
-    ).toBe(true)
-    // The confirmed row is its own workspace, so it is deleted for real.
-    expect(fs.existsSync(ssh.markerPath), 'the confirmed SSH checkout must be gone').toBe(false)
-    expect(routedHostIds).toEqual([SSH_HOST])
-    expect(showDeleteWorktreeFailureToast).not.toHaveBeenCalled()
-    // Only the confirmed host's row leaves the sidebar; the local one stays.
-    expect(store.getState().worktreesByRepo.repo1).toHaveLength(1)
-    expect(store.getState().worktreesByRepo.repo1?.[0]?.hostId).toBe(LOCAL_HOST)
+    // this app serves no ssh: host; only the SSH row's own records may be forgotten
+    expect(store.getState().openModal).toHaveBeenCalledWith(
+      'forget-ssh-workspace',
+      expect.objectContaining({ resolution: { kind: 'saved', targetId: 'ssh-1' } })
+    )
+    expect(routedHostIds).toEqual([])
+    expect(fs.existsSync(local.markerPath)).toBe(true)
+    expect(store.getState().worktreesByRepo.repo1).toHaveLength(2)
   })
 
   it('routes the batch delete path to the confirmed host too', async () => {
@@ -236,7 +225,8 @@ describe('STA-4343 sidebar delete: the confirmed row decides the host', () => {
     expect(showDeleteWorktreeFailureToast).not.toHaveBeenCalled()
   })
 
-  it('still deletes an ordinary single-host SSH workspace for real', async () => {
+  // #34677: nothing would serve the delete, so offer only Remove from Quirky.
+  it('never sends a destructive delete for an SSH workspace no server serves', async () => {
     const ssh = createHostCheckout(SSH_HOST)
     const routedHostIds: string[] = []
     installRemovalTransports(
@@ -244,31 +234,32 @@ describe('STA-4343 sidebar delete: the confirmed row decides the host', () => {
       { [SSH_HOST]: ssh.root },
       routedHostIds
     )
-    const store = storeRef.current as ReturnType<typeof createTestStore>
+    const store = createTestStore()
+    storeRef.current = store
     store.setState({
       repos: [
         {
           id: 'repo1',
           path: '/repo1',
           displayName: 'Repo 1',
+          badgeColor: '#000000',
+          addedAt: 0,
           executionHostId: SSH_HOST,
           connectionId: 'ssh-1'
         }
       ],
       worktreesByRepo: { repo1: [rowOnHost(SSH_HOST)] },
-      activeWorktreeId: null,
-      activeView: 'terminal',
-      activePendingCreationId: null,
-      settings: { skipDeleteWorktreeConfirm: true },
-      sshConnectionStates: new Map([['ssh-1', { targetId: 'ssh-1', status: 'connected' }]]),
       sshTargetLabels: new Map([['ssh-1', 'SSH One']]),
       worktreeLineageById: {}
-    } as unknown as Partial<AppState>)
+    })
 
     runWorktreeDelete(WORKTREE_ID)
-    await vi.waitFor(() => expect(routedHostIds).toEqual([SSH_HOST]))
 
-    expect(fs.existsSync(ssh.markerPath)).toBe(false)
-    expect(showDeleteWorktreeFailureToast).not.toHaveBeenCalled()
+    expect(store.getState().openModal).toHaveBeenCalledWith(
+      'forget-ssh-workspace',
+      expect.objectContaining({ resolution: { kind: 'saved', targetId: 'ssh-1' } })
+    )
+    expect(routedHostIds).toEqual([])
+    expect(fs.existsSync(ssh.markerPath)).toBe(true)
   })
 })

@@ -6,7 +6,7 @@ import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
 import { isDaemonGoneError } from './daemon-endpoint-errors'
 import { DaemonPtyCheckpointPersistence } from './daemon-pty-checkpoint-persistence'
 import type { DaemonRespawnReason } from './daemon-pty-runtime-state'
-import type { ListSessionsResult } from './types'
+import { countLiveDaemonSessions, type ListSessionsResult } from './types'
 import type { PtyBackgroundStreamEvent } from '../providers/pty-provider-contract'
 
 export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersistence {
@@ -164,6 +164,20 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     await this.respawnPromise
   }
 
+  /** Re-checks a stale daemon kept for its sessions until it drains. */
+  watchStaleBundleDaemon(): void {
+    if (!this.respawnFn || !this.runtimeDir || !this.packagedAppVersion) {
+      return
+    }
+    this.staleBundleRecheck.schedule(() => {
+      if (!this.respawnAdoptionClosed) {
+        this.replaceStaleBundleDaemonBeforeNewPty().catch((error: unknown) =>
+          console.warn('[daemon] Stale daemon recheck failed:', error)
+        )
+      }
+    })
+  }
+
   /** Replace a stale packaged daemon only after its live sessions drain. */
   protected async replaceStaleBundleDaemonBeforeNewPty(): Promise<void> {
     if (!this.respawnFn || !this.runtimeDir || !this.packagedAppVersion) {
@@ -203,6 +217,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
           ? '[daemon] Packaged daemon is stale - preserving it because live session state could not be verified'
           : `[daemon] Packaged daemon is stale - preserving it because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
       )
+      this.watchStaleBundleDaemon()
       return
     }
 
@@ -262,7 +277,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     try {
       await this.client.ensureConnected()
       const result = await this.client.request<ListSessionsResult>('listSessions', undefined)
-      return result.sessions.filter((session) => session.isAlive).length
+      return countLiveDaemonSessions(result)
     } catch {
       return null
     }

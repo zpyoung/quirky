@@ -105,6 +105,11 @@ export class BotScheduler {
       budget = await this.runSchedules(budget)
       await this.flushQueues(budget)
       this.tidyUps()
+      void this.deps.runtime
+        .retryChannelSessionPurges()
+        .catch((error: unknown) =>
+          this.warn('channel history cleanup failed', { error: String(error) })
+        )
     } catch (error) {
       this.warn('a scheduler pass failed', {
         error: error instanceof Error ? error.message : String(error)
@@ -155,6 +160,7 @@ export class BotScheduler {
         title: item === null ? wait.note : item.title,
         rewake: item !== null,
         ...(item === null ? {} : { itemId: item.id }),
+        ...(wait.chatId === null ? {} : { chatId: wait.chatId }),
         text: timerTrigger({
           kind: wait.kind === 'reminder' ? 'reminder' : 'wait',
           note: wait.note,
@@ -221,6 +227,7 @@ export class BotScheduler {
         askedBy: 'timer',
         title: item.title,
         itemId: item.id,
+        ...(item.chatId === null ? {} : { chatId: item.chatId }),
         rewake: true,
         text: timerTrigger({
           kind: 'check-back',

@@ -24,10 +24,12 @@ export type ConfirmationDialogOptions = {
   /** The short close-prompt look: small title, text and buttons. */
   compact?: boolean
   /** Opened by a click or Enter: an outside press, a repeated Enter or a double-click's second
-   *  click can't settle it; Cancel and Esc still do. */
+   *  click can't settle it on either button; Esc and a fresh press still do. */
   ignoresOpeningGesture?: boolean
   /** Renders a "Don't ask again" checkbox. `onConfirmed` runs only when the user confirms with it checked. */
   dontAskAgain?: { label?: string; onConfirmed: () => void }
+  /** Runs when the cancel button settles the prompt, unlike Esc, an outside press or an abort. */
+  onCancelClicked?: () => void
   /** Renders an option checkbox with a note under it. `onConfirmed` gets whether it was checked, only
    *  on confirm; a disabled one always reads unchecked. */
   option?: {

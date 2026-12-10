@@ -3,6 +3,7 @@ import {
   HostedReviewChecks,
   HostedReviewFailures,
   HostedReviewMerge,
+  HostedReviewMergePinned,
   HostedReviewShow
 } from '../../../../shared/rpc-contract/hosted-review-verb-params'
 import {
@@ -44,6 +45,18 @@ export const HOSTED_REVIEW_VERB_METHODS = [
         worktree: params.worktree,
         ...(params.method ? { method: params.method } : {}),
         ...(params.confirm === true ? { confirm: true } : {})
+      })
+  }),
+  defineMethod({
+    name: 'hostedReview.mergePinned',
+    permission: 'workspace',
+    params: HostedReviewMergePinned,
+    handler: async ({ worktree, method, expected }, { runtime }) =>
+      mergeReview(runtime, requireHostedReviewVerbStore(runtime), {
+        worktree,
+        ...(method === undefined ? {} : { method }),
+        expected,
+        confirm: true
       })
   })
 ]

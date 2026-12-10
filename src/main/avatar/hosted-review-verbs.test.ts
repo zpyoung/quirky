@@ -228,6 +228,26 @@ describe('hosted review merge', () => {
     expect(mocks.runGitHubApi).not.toHaveBeenCalled()
   })
 
+  it('does not dispatch a pinned merge if the provider returns a newer head', async () => {
+    const { runtime, store } = fixtures()
+    openReview('github')
+    const ready = snapshot('github')
+    mocks.readGitHubSitterSnapshot.mockResolvedValue(ready)
+    await expect(
+      mergeReview(runtime, store, {
+        worktree: 'id:repo-1::/repo/wt',
+        confirm: true,
+        expected: {
+          url: ready.url,
+          headSha: 'f'.repeat(40),
+          action: 'merge',
+          mergeMethod: 'squash'
+        }
+      })
+    ).rejects.toThrow('changed after approval')
+    expect(mocks.runGitHubApi).not.toHaveBeenCalled()
+  })
+
   it.each(['github', 'gitlab'] as const)(
     'surfaces the %s provider refusal when its merge gates fail at merge time',
     async (provider) => {

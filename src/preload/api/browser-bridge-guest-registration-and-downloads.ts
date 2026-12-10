@@ -1,5 +1,11 @@
+import type { BrowserDevToolsDockBounds } from '../../shared/browser-devtools-dock'
 import { ipcRenderer } from 'electron'
 import type { BrowserViewportOverride } from '../../shared/browser-workspace-types'
+import type {
+  BrowserPageSiteDisplay,
+  BrowserSiteColorScheme
+} from '../../shared/browser-site-display'
+import type { BrowserPageZoomDirection } from '../../shared/browser-page-zoom'
 import type {
   BrowserWebAuthnAccountRequest,
   BrowserWebAuthnAccountResponse
@@ -9,6 +15,10 @@ import type {
   BrowserPagePromptResponse,
   BrowserPagePromptResult
 } from '../../shared/browser-page-prompt'
+import type {
+  BrowserGuestIdleDiscardRequest,
+  BrowserGuestVisibilityReport
+} from '../../shared/browser-guest-discard-protection'
 import { readBrowserClientHostIdArgument } from '../../shared/browser-client-host-id-argument'
 import { browserClientPageRendererRequests } from '../preload-runtime-support'
 import type { PreloadApi } from '../api-types'
@@ -34,6 +44,20 @@ export const browserGuestRegistrationAndDownloadsApi = {
   }): Promise<boolean> => ipcRenderer.invoke('browser:repairGuestRegistration', args),
   unregisterGuest: (args: { browserPageId: string }): Promise<void> =>
     ipcRenderer.invoke('browser:unregisterGuest', args),
+  reportGuestVisibility: (report: BrowserGuestVisibilityReport): void =>
+    ipcRenderer.send('browser:reportGuestVisibility', report),
+  onGuestIdleDiscardDue: (
+    callback: (request: BrowserGuestIdleDiscardRequest) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      request: BrowserGuestIdleDiscardRequest
+    ): void => callback(request)
+    ipcRenderer.on('browser:guestIdleDiscardDue', listener)
+    return () => ipcRenderer.removeListener('browser:guestIdleDiscardDue', listener)
+  },
+  refuseGuestIdleDiscard: (request: BrowserGuestIdleDiscardRequest): void =>
+    ipcRenderer.send('browser:refuseGuestIdleDiscard', request),
   onWebAuthnAccountRequest: (
     callback: (request: BrowserWebAuthnAccountRequest) => void
   ): (() => void) => {
@@ -68,14 +92,53 @@ export const browserGuestRegistrationAndDownloadsApi = {
   },
   respondPagePrompt: (response: BrowserPagePromptResponse): Promise<BrowserPagePromptResult> =>
     ipcRenderer.invoke('browser:respondPagePrompt', response),
-  openDevTools: (args: { browserPageId: string }): Promise<boolean> =>
-    ipcRenderer.invoke('browser:openDevTools', args),
+  openDevTools: (args: {
+    browserPageId: string
+    inspectAt?: { x: number; y: number }
+    detach?: boolean
+  }): Promise<boolean> => ipcRenderer.invoke('browser:openDevTools', args),
+  closeDevTools: (args: { browserPageId: string }): Promise<void> =>
+    ipcRenderer.invoke('browser:closeDevTools', args),
+  setDevToolsDockBounds: (args: {
+    browserPageId: string
+    bounds: BrowserDevToolsDockBounds | null
+    snapshot?: boolean
+  }): Promise<string | null> => ipcRenderer.invoke('browser:setDevToolsDockBounds', args),
+  onDevToolsDockChanged: (
+    callback: (event: { browserPageId: string; docked: boolean }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { browserPageId: string; docked: boolean }
+    ): void => callback(data)
+    ipcRenderer.on('browser:devToolsDockChanged', listener)
+    return () => ipcRenderer.removeListener('browser:devToolsDockChanged', listener)
+  },
+  addWordToDictionary: (args: { browserPageId: string; word: string }): Promise<boolean> =>
+    ipcRenderer.invoke('browser:addWordToDictionary', args),
+  copyImageAt: (args: {
+    browserPageId: string
+    point: { x: number; y: number }
+  }): Promise<boolean> => ipcRenderer.invoke('browser:copyImageAt', args),
   insertDictationText: (args: { browserPageId: string; text: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:insertDictationText', args),
   setViewportOverride: (args: {
     browserPageId: string
     override: BrowserViewportOverride | null
   }): Promise<boolean> => ipcRenderer.invoke('browser:setViewportOverride', args),
+  setPageAudioMuted: (args: { browserPageId: string; muted: boolean }): Promise<boolean> =>
+    ipcRenderer.invoke('browser:setPageAudioMuted', args),
+  getPageSiteDisplay: (args: { browserPageId: string }): Promise<BrowserPageSiteDisplay | null> =>
+    ipcRenderer.invoke('browser:getPageSiteDisplay', args),
+  zoomPage: (args: {
+    browserPageId: string
+    direction: BrowserPageZoomDirection
+  }): Promise<BrowserPageSiteDisplay | null> => ipcRenderer.invoke('browser:zoomPage', args),
+  setPageSiteColorScheme: (args: {
+    browserPageId: string
+    colorScheme: BrowserSiteColorScheme | null
+  }): Promise<BrowserPageSiteDisplay | null> =>
+    ipcRenderer.invoke('browser:setPageSiteColorScheme', args),
   reportViewportScrollState: (args: {
     browserPageId: string
     state: {
@@ -105,6 +168,14 @@ export const browserGuestRegistrationAndDownloadsApi = {
     ipcRenderer.on('browser:guest-load-failed', listener)
     return () => ipcRenderer.removeListener('browser:guest-load-failed', listener)
   },
+  onLoadStall: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: Parameters<typeof callback>[0]
+    ): void => callback(data)
+    ipcRenderer.on('browser:load-stall', listener)
+    return () => ipcRenderer.removeListener('browser:load-stall', listener)
+  },
   onCertificateFailureChanged: (callback): (() => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
@@ -112,6 +183,14 @@ export const browserGuestRegistrationAndDownloadsApi = {
     ): void => callback(data)
     ipcRenderer.on('browser:certificate-failure-changed', listener)
     return () => ipcRenderer.removeListener('browser:certificate-failure-changed', listener)
+  },
+  onAudioStateChanged: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: Parameters<typeof callback>[0]
+    ): void => callback(data)
+    ipcRenderer.on('browser:audio-state-changed', listener)
+    return () => ipcRenderer.removeListener('browser:audio-state-changed', listener)
   },
   proceedCertificate: (args) => ipcRenderer.invoke('browser:proceedCertificate', args),
   onPermissionDenied: (

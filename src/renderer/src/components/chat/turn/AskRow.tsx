@@ -1,14 +1,19 @@
-import { useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { ListChecks, ShieldQuestion } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { translate } from '@/i18n/i18n'
+import { NATIVE_CHAT_ROOT_SELECTOR } from '@/lib/native-chat-paste-request'
+import { approvalBlockedPathToShow } from '../../../../../shared/agent-session-approval-blocked-path'
 import { agentSessionPromptQuestions } from '../../../../../shared/agent-session-question-answer'
-import type { AgentSessionPromptResponse } from '../../../../../shared/agent-session-question-answer'
 import {
   isNewerApprovalSubject,
   isPlanApprovalSubject
 } from '../../../../../shared/agent-session-approval-subject'
 import { NativeChatStructuredQuestionCard } from '../../native-chat/NativeChatStructuredQuestionCard'
+import { useNativeChatPromptButtonKeys } from '../../native-chat/use-native-chat-prompt-card-focus'
+import type { StructuredPromptItem } from '../../native-chat/use-structured-agent-session'
 import type { RenderItemOf } from '../chat-turns'
 import { ChatMarkdown } from '../markdown'
 import { useChatTurnEnv } from './chat-turn-env'
@@ -17,6 +22,9 @@ type AskItem = RenderItemOf<'approval'> | RenderItemOf<'question'>
 
 function resolvedWords(item: AskItem): string {
   const { resolution } = item.body
+  if (resolution.state === 'pending') {
+    return translate('components.chat.turn.askWaiting', 'Waiting')
+  }
   if (resolution.state === 'cancelled') {
     return translate('components.chat.turn.askDismissed', 'Dismissed')
   }
@@ -24,116 +32,197 @@ function resolvedWords(item: AskItem): string {
   return chosen ? chosen.label : translate('components.chat.turn.askAnswered', 'Answered')
 }
 
-function ApprovalControls({ item }: { item: RenderItemOf<'approval'> }): React.JSX.Element {
+function ApprovalCard({ item }: { item: RenderItemOf<'approval'> }): React.JSX.Element {
   const { respond, cancelAsk, markdown } = useChatTurnEnv()
   const [submitting, setSubmitting] = useState(false)
+  const cardRef = useRef<HTMLDivElement>(null)
+  const defaultButton = useRef<HTMLButtonElement>(null)
+  const titleId = useId()
+  const contextId = useId()
+  useNativeChatPromptButtonKeys(cardRef)
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    // Enter can take the default from the pane itself, not from a draft or another control.
+    if (card && card.closest(NATIVE_CHAT_ROOT_SELECTOR) === card.ownerDocument.activeElement) {
+      defaultButton.current?.focus()
+    }
+  }, [])
   const { body } = item
+  const plan = isPlanApprovalSubject(body.subject) ? body.subject : null
   const newer = isNewerApprovalSubject(body.subject)
-  const choose = (response: AgentSessionPromptResponse): void => {
-    setSubmitting(true)
-    void respond(item, response).finally(() => setSubmitting(false))
-  }
-  const context = [body.description, body.decisionReason, body.blockedPath].filter(
-    (part): part is string => typeof part === 'string' && part !== ''
-  )
+  const blockedPath = approvalBlockedPathToShow({ ...body, detail: body.detail ?? undefined })
+  const hasContext =
+    body.description || body.decisionReason || blockedPath || plan || body.detail || newer
+  const Icon = plan ? ListChecks : ShieldQuestion
+
   return (
-    <div className="flex flex-col gap-2" data-chat-ask="approval">
-      <p className="text-sm font-medium">{body.displayName ?? body.title}</p>
-      {context.map((line) => (
-        <p key={line} className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          {line}
-        </p>
-      ))}
-      {isPlanApprovalSubject(body.subject) ? (
-        <div className="max-h-64 overflow-auto text-sm scrollbar-sleek">
-          <ChatMarkdown text={body.subject.text} onOpenLink={markdown.onOpenLink} />
-        </div>
-      ) : (
-        body.detail && (
-          <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-muted px-2 py-1 font-mono text-chat-code scrollbar-sleek">
-            {body.detail}
-          </pre>
-        )
-      )}
-      <div className="flex flex-wrap gap-2">
-        {newer ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={submitting}
-            onClick={() => cancelAsk(item)}
+    <SecuritySurface>
+      <Card
+        ref={cardRef}
+        role="group"
+        aria-labelledby={titleId}
+        aria-busy={submitting}
+        data-chat-ask="approval"
+        className="min-w-0 gap-0 border-primary py-0 shadow-xs"
+      >
+        <header className="flex items-start gap-2 px-4 py-3">
+          <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+          <h3 id={titleId} className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
+            {body.displayName ?? body.title}
+          </h3>
+        </header>
+        {hasContext ? (
+          <div
+            id={contextId}
+            tabIndex={0}
+            className="scrollbar-sleek flex max-h-64 flex-col gap-2 overflow-auto px-4 pb-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            {translate('components.chat.turn.askCancel', 'Cancel')}
-          </Button>
-        ) : (
-          body.options.map((option, index) => (
+            {body.description && <p className="[overflow-wrap:anywhere]">{body.description}</p>}
+            {body.decisionReason && (
+              <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                {body.decisionReason}
+              </p>
+            )}
+            {blockedPath && (
+              <p className="text-xs [overflow-wrap:anywhere]">
+                {translate('components.native-chat.approval.needsAccess', 'Needs access to')}:{' '}
+                <span className="font-mono">{blockedPath}</span>
+              </p>
+            )}
+            {plan ? (
+              <>
+                <ChatMarkdown text={plan.text} onOpenLink={markdown.onOpenLink} />
+                {plan.filePath && (
+                  <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                    {translate('components.chat.panels.planFile', 'Plan file:')}{' '}
+                    <span className="font-mono">{plan.filePath}</span>
+                  </p>
+                )}
+              </>
+            ) : body.detail ? (
+              <pre className="rounded-md bg-muted px-2 py-1 font-mono text-chat-code whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {body.detail}
+              </pre>
+            ) : null}
+            {newer && (
+              <p className="text-xs text-muted-foreground">
+                {translate(
+                  'components.native-chat.approval.needsNewerQuirky',
+                  'This request needs a newer version of Quirky.'
+                )}
+              </p>
+            )}
+          </div>
+        ) : null}
+        <footer className="flex flex-wrap gap-2 border-t border-border px-4 py-2">
+          {newer ? (
             <Button
-              key={option.id}
               type="button"
+              variant="ghost"
               size="sm"
-              variant={index === 0 ? 'default' : 'outline'}
               disabled={submitting}
-              title={option.description}
-              onClick={() => choose({ kind: 'option', optionId: option.id })}
+              onClick={() => cancelAsk(item)}
             >
-              {option.label}
+              {translate('components.chat.turn.askCancel', 'Cancel')}
             </Button>
-          ))
+          ) : (
+            body.options.map((option, index) => (
+              <Button
+                key={option.id}
+                ref={index === 0 ? defaultButton : undefined}
+                type="button"
+                size="sm"
+                variant={index === 0 ? 'default' : 'outline'}
+                aria-describedby={index === 0 && hasContext ? contextId : undefined}
+                disabled={submitting}
+                title={option.description}
+                className="h-auto min-h-8 whitespace-normal focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => {
+                  setSubmitting(true)
+                  void respond(item, { kind: 'option', optionId: option.id }).finally(() =>
+                    setSubmitting(false)
+                  )
+                }}
+              >
+                {option.label}
+              </Button>
+            ))
+          )}
+        </footer>
+      </Card>
+    </SecuritySurface>
+  )
+}
+
+function ChatQuestionCard({ item }: { item: RenderItemOf<'question'> }): React.JSX.Element {
+  const { respond, cancelAsk, markdown } = useChatTurnEnv()
+  const [submitting, setSubmitting] = useState(false)
+  return (
+    <div data-chat-ask="question">
+      <NativeChatStructuredQuestionCard
+        questions={agentSessionPromptQuestions(item.body)}
+        isSubmitting={submitting}
+        renderQuestion={(text) => (
+          <ChatMarkdown
+            text={text}
+            onOpenLink={markdown.onOpenLink}
+            className="[&_p]:my-0 [&_p+p]:mt-2"
+          />
         )}
-      </div>
+        onAnswer={(response) => {
+          setSubmitting(true)
+          void respond(item, response).finally(() => setSubmitting(false))
+        }}
+        onCancel={() => cancelAsk(item)}
+      />
     </div>
   )
 }
 
-/** An approval or question in the turn: its answer controls while the person can answer it, a one-line record after. */
-export function AskRow({ item }: { item: AskItem }): React.JSX.Element {
-  const { answerableAskIds, respond, cancelAsk } = useChatTurnEnv()
-  const [submitting, setSubmitting] = useState(false)
-  const answerable = item.body.resolution.state === 'pending' && answerableAskIds.has(item.itemId)
-  if (!answerable) {
-    const title =
-      item.body.kind === 'approval'
-        ? (item.body.displayName ?? item.body.title)
-        : item.body.question
-    return (
-      <div
-        data-chat-ask="resolved"
-        className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint"
-      >
-        <span className="min-w-0 truncate">{title}</span>
-        <span className="shrink-0">
-          {item.body.resolution.state === 'pending'
-            ? translate('components.chat.turn.askWaiting', 'Waiting')
-            : resolvedWords(item)}
-        </span>
-      </div>
-    )
+/** Live questions stay by the composer even when their turn is out of view. */
+export function ChatQuestionBand({
+  prompts
+}: {
+  prompts: readonly StructuredPromptItem[]
+}): React.JSX.Element | null {
+  const questions = prompts.filter(
+    (item): item is RenderItemOf<'question'> => item.body.kind === 'question'
+  )
+  if (questions.length === 0) {
+    return null
   }
-  if (item.body.kind === 'approval') {
-    return (
-      <SecuritySurface>
-        <div className="rounded-lg border border-border bg-card px-3 py-2 text-card-foreground">
-          <ApprovalControls item={{ ...item, body: item.body }} />
-        </div>
-      </SecuritySurface>
-    )
-  }
-  const body = item.body
   return (
     <div
-      className="rounded-lg border border-border bg-card text-card-foreground"
-      data-chat-ask="question"
+      data-chat-prompt-band=""
+      className="scrollbar-sleek mx-auto flex max-h-[55vh] w-full max-w-(--chat-content-max-width) flex-col gap-2 overflow-y-auto px-3 pt-2 sm:px-4"
     >
-      <NativeChatStructuredQuestionCard
-        questions={agentSessionPromptQuestions(body)}
-        isSubmitting={submitting}
-        onAnswer={(response) => {
-          setSubmitting(true)
-          void respond({ ...item, body }, response).finally(() => setSubmitting(false))
-        }}
-        onCancel={() => cancelAsk({ ...item, body })}
-      />
+      {questions.map((item) => (
+        <ChatQuestionCard key={item.itemId} item={item} />
+      ))}
+    </div>
+  )
+}
+
+/** Pending approvals stay in the turn; questions in the transcript are a read-only record. */
+export function AskRow({ item }: { item: AskItem }): React.JSX.Element {
+  const { answerableAskIds } = useChatTurnEnv()
+  const { body } = item
+  if (
+    body.kind === 'approval' &&
+    body.resolution.state === 'pending' &&
+    answerableAskIds.has(item.itemId)
+  ) {
+    return <ApprovalCard item={{ ...item, body }} />
+  }
+  return (
+    <div
+      data-chat-ask={body.resolution.state === 'pending' ? 'waiting' : 'resolved'}
+      className="flex min-w-0 items-center gap-2 text-xs text-chat-foreground-faint"
+    >
+      <span className="min-w-0 truncate">
+        {body.kind === 'approval' ? (body.displayName ?? body.title) : body.question}
+      </span>
+      <span className="shrink-0">{resolvedWords(item)}</span>
     </div>
   )
 }
