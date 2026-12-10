@@ -1,5 +1,6 @@
 import type { AgentSessionHistoryResult } from '../../../shared/agent-session-wire'
 import type {
+  AgentSessionCompletedFork,
   AgentSessionForkResult,
   AgentSessionTurnDiffResult
 } from '../../../shared/rpc-contract/structured-agent-session-params'
@@ -42,9 +43,21 @@ function readForkResult(reply: unknown): AgentSessionForkResult {
     return FORK_FAILED
   }
   if (payload.ok === true && typeof payload.sessionId === 'string') {
-    return { ok: true, sessionId: payload.sessionId }
+    return {
+      ok: true,
+      sessionId: payload.sessionId,
+      ...(typeof payload.agent === 'string' ? { agent: payload.agent } : {}),
+      ...(typeof payload.questionAccepted === 'boolean'
+        ? { questionAccepted: payload.questionAccepted }
+        : {})
+    }
   }
-  if (payload.reason === 'unsupported' || payload.reason === 'busy') {
+  if (
+    payload.reason === 'unsupported' ||
+    payload.reason === 'busy' ||
+    payload.reason === 'no-response' ||
+    payload.reason === 'original-unavailable'
+  ) {
     return { ok: false, reason: payload.reason }
   }
   return FORK_FAILED
@@ -56,13 +69,16 @@ function readForkResult(reply: unknown): AgentSessionForkResult {
 export async function forkStructuredAgentSession(
   target: RuntimeClientTarget,
   sessionId: string,
-  fields: { fromItemId?: string; title?: string } = {}
+  fields: { fromItemId?: string; title?: string; completed?: AgentSessionCompletedFork } = {},
+  observedFence?: number
 ): Promise<AgentSessionForkResult> {
+  let submitted = false
   try {
-    const fence = await readRuntimeFence(target, sessionId)
+    const fence = observedFence ?? (await readRuntimeFence(target, sessionId))
     if (fence === null) {
       return FORK_FAILED
     }
+    submitted = true
     const reply = await callStructuredAgentSession<unknown>(target, 'agentSession.fork', {
       envelope: {
         sessionId,
@@ -78,7 +94,7 @@ export async function forkStructuredAgentSession(
     })
     return readForkResult(reply)
   } catch {
-    return FORK_FAILED
+    return fields.completed && submitted ? { ok: false, reason: 'unconfirmed' } : FORK_FAILED
   }
 }
 

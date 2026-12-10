@@ -21050,6 +21050,24 @@
         "debateNoImages": "Remove the images to start a debate",
         "debateButtonHint": "Debate a peer on a topic"
       },
+      "fork": {
+        "commandDescription": "Fork through the latest finished reply",
+        "fromResponse": "Fork from this response",
+        "noArguments": "Send /fork on its own, or use /btw to ask a side question.",
+        "noResponse": "Fork is available after the first finished reply.",
+        "notReady": "Fork is not ready yet.",
+        "opening": "Forking this chat…",
+        "originalUnavailable": "The original response is no longer available to fork.",
+        "questionHint": "<question>",
+        "questionRefused": "The side chat did not send the question. Check its queue before trying again.",
+        "questionUnconfirmed": "Check the side chat before sending the question again.",
+        "replyRunning": "Available when the first reply finishes.",
+        "sideChat": "Side chat",
+        "sideDescription": "Ask a side question in a fork beside this chat",
+        "textOnly": "Fork commands take text only. Remove attachments and references before sending.",
+        "unconfirmed": "Could not confirm the fork. Check your chat tabs before trying again.",
+        "updateHost": "Update the host to fork from a finished response."
+      },
       "header": {
         "forkUnsupported": "This agent can't fork a chat.",
         "forkBusy": "Wait for the turn to finish, then fork.",

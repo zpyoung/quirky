@@ -62,7 +62,15 @@ function controller(
     terminals: [],
     notifyTerminalFrame,
     dictation: { isRecording: false },
-    nativeChatSendError: { message: null, clear: () => {} }
+    nativeChatController: {
+      nativeChatAgentWorking: false,
+      nativeChatTurnJournal: null
+    } satisfies Pick<
+      Controller['nativeChatController'],
+      'nativeChatAgentWorking' | 'nativeChatTurnJournal'
+    >,
+    nativeChatSendError: { message: null, clear: () => {}, show: () => {} },
+    getSendCompletionGeneration: () => 0
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the loading and terminal-frame branches read only these members; every other branch is off.
   return scope as unknown as Controller

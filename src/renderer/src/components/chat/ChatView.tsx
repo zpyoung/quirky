@@ -44,6 +44,7 @@ import { useAgentsCardsOnScreen } from './turn/use-agents-cards-on-screen'
 import { useChatMarkdownWiring } from './turn/use-chat-markdown-wiring'
 import { interleaveAvatarFeed, type AvatarFeed } from '../avatar/blocks/avatar-block-feed'
 import { AvatarChatContext } from '../avatar/blocks/avatar-chat-context'
+import type { ChatForkActions } from './session/use-chat-fork'
 import type { ChatReplyTarget } from './turn/ChatReply'
 import './chat-view.css'
 
@@ -79,6 +80,7 @@ export type ChatViewProps = {
   onOpenVisual?(viewId: string): void
   /** A fork made a new chat; `agent` is the harness it runs on when that is not the chat's own. */
   onForked?(sessionId: string, agent?: string): void
+  fork?: ChatForkActions
   onReply?: (reply: ChatReplyTarget) => void
   /** The workspace folder and image reader inline visuals use for their workspace images. */
   workspaceRoot?: string | null
@@ -137,6 +139,7 @@ export function ChatView({
   onOpenPlan,
   onOpenVisual,
   onForked,
+  fork,
   onReply,
   workspaceRoot,
   worktreeId,
@@ -246,6 +249,7 @@ export function ChatView({
       readWorkspaceImage,
       hostServesV1ChatMethods,
       watchAgentsCard: agentsCards.watch,
+      fork,
       liveAgent: agent,
       harnessCapabilities,
       onForked,
@@ -259,6 +263,7 @@ export function ChatView({
       answerableAskIds,
       cancel,
       harnessCapabilities,
+      fork,
       hostServesV1ChatMethods,
       markdown,
       onForked,
