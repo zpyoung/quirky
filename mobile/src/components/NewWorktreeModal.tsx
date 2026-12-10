@@ -3,9 +3,10 @@ import { Keyboard } from 'react-native'
 import { getComposerRepoWorktreeBranches } from '../../../src/shared/composer-branch-selection'
 import { getProjectIdentityKey } from '../../../src/shared/project-host-setup-projection'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../src/shared/new-workspace/workspace-source'
-import { MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-runtime-capabilities'
-import { MobileProjectAdmission } from '../host-screen/MobileProjectAdmission'
-import { useOptionalHostProtocolGates } from './host-protocol-gates-context'
+import {
+  MobileProjectAdmission,
+  useMobileProjectAdmissionSupport
+} from '../host-screen/MobileProjectAdmission'
 import { BottomDrawer } from './BottomDrawer'
 import type { SmartModeAvailabilityInput } from '../tasks/mobile-smart-source-modes'
 import { deriveRepoSlug, type PasteRepoCandidate } from '../tasks/smart-source-paste-intent'
@@ -78,10 +79,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
       hostId,
       visible
     })
-  const canAddProject =
-    useOptionalHostProtocolGates()?.hostCapabilities.includes(
-      MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY
-    ) === true
+  const canAddProject = useMobileProjectAdmissionSupport()
   const [projectBusy, setProjectBusy] = useState(false)
   const navigation = useNewWorktreeDrawerNavigation(visible)
   const [note, setNote] = useState('')
@@ -211,9 +209,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   }
 
   function requestClose(): void {
-    if (projectBusy) {
-      return
-    }
     if (navigation.drawerView === 'form') {
       onClose()
     } else if (navigation.drawerView === 'trust') {
@@ -224,7 +219,36 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   }
 
   return (
-    <BottomDrawerModalHost visible={visible} onRequestClose={requestClose}>
+    <BottomDrawerModalHost
+      visible={visible}
+      onRequestClose={() => {
+        if (!projectBusy) {
+          requestClose()
+        }
+      }}
+    >
+      {visible && canAddProject && client && navigation.drawerView === 'addProject' ? (
+        <BottomDrawer
+          visible
+          onClose={() => {
+            if (!projectBusy) {
+              navigation.transitionDrawer('form')
+            }
+          }}
+        >
+          <MobileProjectAdmission
+            client={client}
+            onBusyChange={setProjectBusy}
+            onAdded={(repo) => {
+              acceptAddedRepo(repo)
+              if (!shouldPreserveWorkspaceSourceOnRepoChange(composer.linkedWorkItem)) {
+                composer.handleClearSmartNameSelection()
+              }
+              navigation.transitionDrawer('form')
+            }}
+          />
+        </BottomDrawer>
+      ) : null}
       <NewWorktreeFormSheet
         visible={navigation.formSheetVisible}
         interactive={navigation.formSheetInteractive}
@@ -302,28 +326,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         onSkipSetupTrust={createSubmit.skipSetupTrust}
         onCloseSetupTrust={createSubmit.closeSetupTrust}
       />
-      {visible && canAddProject && client && navigation.drawerView === 'addProject' ? (
-        <BottomDrawer
-          visible
-          onClose={() => {
-            if (!projectBusy) {
-              navigation.transitionDrawer('form')
-            }
-          }}
-        >
-          <MobileProjectAdmission
-            client={client}
-            onBusyChange={setProjectBusy}
-            onAdded={(repo) => {
-              acceptAddedRepo(repo)
-              if (!shouldPreserveWorkspaceSourceOnRepoChange(composer.linkedWorkItem)) {
-                composer.handleClearSmartNameSelection()
-              }
-              navigation.transitionDrawer('form')
-            }}
-          />
-        </BottomDrawer>
-      ) : null}
     </BottomDrawerModalHost>
   )
 }

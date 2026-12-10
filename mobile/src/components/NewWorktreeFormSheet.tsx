@@ -64,15 +64,6 @@ export function NewWorktreeFormSheet(props: {
       <View style={styles.header}>
         <Text style={styles.title}>Create worktree</Text>
       </View>
-      {props.onAddProject ? (
-        <Pressable
-          accessibilityRole="button"
-          style={styles.fieldButton}
-          onPress={props.onAddProject}
-        >
-          <Text style={styles.fieldButtonText}>Add project</Text>
-        </Pressable>
-      ) : null}
 
       {props.loading ? (
         <View style={styles.loadingContainer}>
@@ -193,6 +184,15 @@ export function NewWorktreeFormSheet(props: {
           </View>
         </>
       )}
+      {props.onAddProject ? (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.fieldButton}
+          onPress={props.onAddProject}
+        >
+          <Text style={styles.fieldButtonText}>Add project</Text>
+        </Pressable>
+      ) : null}
     </BottomDrawer>
   )
 }

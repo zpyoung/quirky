@@ -2,6 +2,8 @@ import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, Text, TextInput, View } from 'react-native'
 import { Check, ChevronRight, Folder, FolderOpen } from 'lucide-react-native'
+import { MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-runtime-capabilities'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
@@ -30,6 +32,14 @@ const KINDS = [
 
 type Mode = (typeof MODES)[number]['value']
 type FolderListing = { path: string; directories: readonly string[] }
+
+export function useMobileProjectAdmissionSupport(): boolean {
+  return (
+    useOptionalHostProtocolGates()?.hostCapabilities.includes(
+      MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY
+    ) === true
+  )
+}
 
 export function MobileProjectAdmission({
   client,
