@@ -5,83 +5,24 @@
 import { createHash } from 'node:crypto'
 import { chmod, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environment'
-import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import { quoteStartupArg, tokenizeStartupCommand } from '../../shared/tui-agent-startup-shell'
 import type { TuiAgent } from '../../shared/tui-agent'
-import { prependQuirkyCliDirToChildPath } from '../cli/quirky-cli-child-path'
-import { agentOwnMcpServerNames } from './agent-mcp-config-read'
-import { mcpServersForLaunch, type McpLaunchServer } from './mcp-host-list'
 import { mcpHostListFolder } from './mcp-host-list-file'
 import { durableWriteTempPath, renameDurable } from '../durable-file-write'
-
-type DeliveredServer =
-  | { name: string; url: string }
-  | { name: string; command: string; args: string[]; env?: Record<string, string> }
+import {
+  claudeMcpServers,
+  codexMcpConfigArgs,
+  readDeliveredMcpServers,
+  type DeliveredMcpServer
+} from './mcp-launch-servers'
 
 type Adapter = {
-  agent: 'claude' | 'codex'
   executable: RegExp
-  args: (servers: readonly DeliveredServer[]) => Promise<string[] | null>
+  args: (servers: readonly DeliveredMcpServer[]) => Promise<string[]> | string[]
 }
 
-/** This app's CLI launcher and the user data it names this Quirky by; null when there is none. */
-function quirkyCli(): { launcher: string; userDataPath: string } | null {
-  if (!hasAppEnvironment()) {
-    return null
-  }
-  const app = getAppEnvironment()
-  const userDataPath = app.getPath('userData')
-  const launcher = prependQuirkyCliDirToChildPath(
-    {},
-    { isPackaged: app.isPackaged(), userDataPath, resourcesPath: process.resourcesPath ?? null }
-  )
-  return launcher ? { launcher, userDataPath } : null
-}
-
-function shaped(
-  server: McpLaunchServer,
-  launch: { agent: string; worktreeId: string | null },
-  cli: { launcher: string; userDataPath: string } | null
-): DeliveredServer | null {
-  if (!server.hasSecrets) {
-    return 'url' in server
-      ? { name: server.name, url: server.url }
-      : { name: server.name, command: server.command, args: server.args }
-  }
-  if (!cli) {
-    return null
-  }
-  return {
-    name: server.name,
-    command: cli.launcher,
-    args: [
-      'mcp',
-      'connect',
-      server.id,
-      '--agent',
-      launch.agent,
-      ...(launch.worktreeId ? ['--workspace', launch.worktreeId] : ['--outside-workspace'])
-    ],
-    // Agents start MCP servers with a trimmed environment, so name this Quirky outright.
-    env: { QUIRKY_USER_DATA_PATH: cli.userDataPath }
-  }
-}
-
-async function claudeLaunchFile(servers: readonly DeliveredServer[]): Promise<string> {
-  const mcpServers = Object.fromEntries(
-    servers.map((server) => [
-      server.name,
-      'url' in server
-        ? { type: 'http', url: server.url }
-        : {
-            type: 'stdio',
-            command: server.command,
-            args: server.args,
-            ...(server.env ? { env: server.env } : {})
-          }
-    ])
-  )
+async function claudeLaunchFile(servers: readonly DeliveredMcpServer[]): Promise<string> {
+  const mcpServers = claudeMcpServers(servers)
   const text = JSON.stringify({ mcpServers }, null, 2)
   const folder = launchFolder()
   await mkdir(folder, { recursive: true, mode: 0o700 })
@@ -121,68 +62,15 @@ function pruneOldLaunchFilesOnce(folder: string): void {
   })().catch(() => {})
 }
 
-const isTomlControl = (code: number): boolean => (code < 0x20 && code !== 0x09) || code === 0x7f
-
-/** `value` as a TOML literal string, or null when it holds a quote or control character. */
-function tomlLiteral(value: string): string | null {
-  return value.includes("'") || [...value].some((char) => isTomlControl(char.charCodeAt(0)))
-    ? null
-    : `'${value}'`
-}
-
-const TOML_BARE_KEY = /^[A-Za-z0-9_-]+$/
-
-function codexOverrides(server: DeliveredServer): string[] | null {
-  const key = `mcp_servers.${server.name}`
-  if ('url' in server) {
-    const url = tomlLiteral(server.url)
-    return url ? [`${key}.url=${url}`] : null
-  }
-  const command = tomlLiteral(server.command)
-  const args = server.args.map(tomlLiteral)
-  const env = Object.entries(server.env ?? {}).map(([name, value]) => [name, tomlLiteral(value)])
-  if (
-    !command ||
-    args.some((arg) => arg === null) ||
-    env.some(([name, value]) => value === null || !TOML_BARE_KEY.test(name!))
-  ) {
-    return null
-  }
-  return [
-    `${key}.command=${command}`,
-    `${key}.args=[${args.join(',')}]`,
-    ...(env.length > 0
-      ? [`${key}.env={${env.map(([name, value]) => `${name}=${value}`).join(',')}}`]
-      : [])
-  ]
-}
-
 const ADAPTERS: Record<'claude' | 'codex', Adapter> = {
   claude: {
-    agent: 'claude',
     executable: /^claude$/,
     // One token: --mcp-config takes every value after it.
     args: async (servers) => [`--mcp-config=${await claudeLaunchFile(servers)}`]
   },
   codex: {
-    agent: 'codex',
     executable: /^codex$/,
-    args: async (servers) => {
-      const args: string[] = []
-      for (const server of servers) {
-        const overrides = codexOverrides(server)
-        if (!overrides) {
-          console.warn(
-            `[mcp-servers] ${server.name} can’t be passed to Codex; its session starts without it`
-          )
-          continue
-        }
-        for (const override of overrides) {
-          args.push('-c', override)
-        }
-      }
-      return args.length > 0 ? args : null
-    }
+    args: codexMcpConfigArgs
   }
 }
 
@@ -226,26 +114,12 @@ async function withAgentMcpServers(
     ) {
       return command
     }
-    const workspaceKey = worktreeId ? mcpServerWorkspaceKeyOf(worktreeId) : null
-    const listed = await mcpServersForLaunch(agent, workspaceKey)
-    if (listed.length === 0) {
-      return command
-    }
-    // A server the agent's own config already names keeps the agent's definition.
-    const own = await agentOwnMcpServerNames(agent)
-    const cli = listed.some((server) => server.hasSecrets) ? quirkyCli() : null
-    const servers = listed.flatMap((server) => {
-      if (own.has(server.name)) {
-        return []
-      }
-      const one = shaped(server, { agent, worktreeId }, cli)
-      return one ? [one] : []
-    })
+    const servers = await readDeliveredMcpServers({ agent, worktreeId })
     if (servers.length === 0) {
       return command
     }
     const args = await adapter.args(servers)
-    if (!args) {
+    if (args.length === 0) {
       return command
     }
     const inserted = args.map((arg) => quoteStartupArg(arg, 'posix')).join(' ')

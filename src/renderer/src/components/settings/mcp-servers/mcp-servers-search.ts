@@ -7,7 +7,7 @@ export const getMcpServersPaneSearchEntries = createLocalizedCatalog(() => [
     title: translate('components.settings.mcpServers.searchTitle', 'MCP Servers'),
     description: translate(
       'components.settings.mcpServers.searchDescription',
-      'MCP servers this host gives the Claude Code and Codex terminals it starts.'
+      'Choose which agents and workspaces get the MCP servers on this host.'
     ),
     keywords: [
       ...translateSearchKeyword('components.settings.mcpServers.keywordMcp', 'mcp'),

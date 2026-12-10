@@ -178,6 +178,8 @@ export type McpHostList = {
   canSaveSecrets: boolean
   /** Agents the host gives none of its servers to, whatever each server says. */
   agentsOff: string[]
+  /** Engines that receive this host list in Chat. Absent on terminal-only hosts. */
+  chatAgents?: readonly string[]
 }
 
 /**
@@ -244,6 +246,24 @@ export function isMcpServerOnInWorkspace(
     return false
   }
   return workspaces.later
+}
+
+export function isMcpServerEnabledFor(
+  server: Pick<McpServer, 'agentsOff' | 'workspaces'>,
+  agent: string,
+  workspaceKey: string | null
+): boolean {
+  return (
+    !server.agentsOff.includes(agent) && isMcpServerOnInWorkspace(server.workspaces, workspaceKey)
+  )
+}
+
+export function chatMcpServers(list: McpHostList, agent: string, workspaceId: string): McpServer[] {
+  if (list.agentsOff.includes(agent)) {
+    return []
+  }
+  const key = mcpServerWorkspaceKeyOf(workspaceId)
+  return list.servers.filter((server) => isMcpServerEnabledFor(server, agent, key))
 }
 
 /**

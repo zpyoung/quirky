@@ -8,6 +8,8 @@ import { realpath } from 'node:fs/promises'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
 import { compareAppVersions, isValidAppVersion } from '../../shared/app-version'
 import type { StructuredAgentSessionAcquireInput } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { readDeliveredMcpServers } from '../mcp-servers/mcp-launch-servers'
+import type { McpServer } from './generated/acp-protocol.generated'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
 import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
 import { readAcpKeptPrompt } from './acp-kept-prompt'
@@ -85,6 +87,26 @@ export async function initializeAcpStructuredSession(
   if (kept && !resume) {
     throw new AgentSessionRelayAdoptionError('The kept ACP agent has no resume handle')
   }
+  const mcpServers: McpServer[] = []
+  if (!kept && launch.mcpWorkspaceId) {
+    const servers = await readDeliveredMcpServers({
+      agent: spec.agent,
+      worktreeId: launch.mcpWorkspaceId,
+      env: launch.env,
+      stdioOnly: initialized.agentCapabilities?.mcpCapabilities?.http !== true
+    })
+    assertStarting()
+    for (const server of servers) {
+      mcpServers.push(
+        'url' in server
+          ? { ...server, type: 'http', headers: [] }
+          : {
+              ...server,
+              env: Object.entries(server.env ?? {}).map(([name, value]) => ({ name, value }))
+            }
+      )
+    }
+  }
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
   let takeover: ReturnType<typeof acpReopenTakeover> | null = null
@@ -107,7 +129,7 @@ export async function initializeAcpStructuredSession(
     try {
       started = await connection.start({
         cwd,
-        mcpServers: [],
+        mcpServers,
         sessionId: resume.sessionId,
         ...setup
       })
@@ -136,7 +158,7 @@ export async function initializeAcpStructuredSession(
   if (!started || !liveLane) {
     liveLane?.dispose()
     input.lanes.clear()
-    started = await connection.start({ cwd: launch.cwd, mcpServers: [], ...setup })
+    started = await connection.start({ cwd: launch.cwd, mcpServers, ...setup })
     assertStarting()
     liveLane = input.lanes.create(started.sessionId)
   }
