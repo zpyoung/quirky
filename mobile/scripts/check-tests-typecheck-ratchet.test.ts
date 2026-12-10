@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-// Only the pure functions are under test; the tsc spawn is proven end to end by CI.
+// These cases exercise the parsers; the cache test runs the compiler.
 import {
   diffBaseline,
   diffCensus,
@@ -22,9 +22,8 @@ describe('the failing-file parser', () => {
     expect(parseFailingFiles(output)).toEqual(['src/a.test.ts', 'src/b.test.tsx'])
   })
 
-  // tsc indents the "Overload 1 of 2, ..." detail under its error; counting those as files would
-  // put unparseable entries in the baseline and make the gate unprunable.
-  it('ignores the indented detail lines tsc prints under an error', () => {
+  // Indented "Overload 1 of 2, ..." details are not file names.
+  it('ignores the indented detail lines tsrs prints under an error', () => {
     const output = [
       'src/a.test.ts(12,5): error TS2769: No overload matches this call.',
       "  Overload 1 of 2, '(callback: () => Promise<void>): Promise<undefined>', gave the following error.",
@@ -33,9 +32,7 @@ describe('the failing-file parser', () => {
     expect(parseFailingFiles(output)).toEqual(['src/a.test.ts'])
   })
 
-  // tsc prints the host separator. Left as-is, a Windows run would read every baseline entry as
-  // both stale and added, and the gate would be unpassable rather than wrong in one direction.
-  it("normalises the Windows separators tsc prints to the baseline's POSIX ones", () => {
+  it("normalises Windows separators to the baseline's POSIX ones", () => {
     const output = [
       'src\\session\\a.test.ts(12,5): error TS2345: Argument of type x.',
       'scripts\\b.test.tsx(3,3): error TS18047: z is possibly null.'
@@ -123,7 +120,7 @@ describe('the program census', () => {
   })
 })
 
-// One `tsc --noEmit --listFiles` pass answers both questions, so both parsers read the same stream.
+// One `tsrs --noEmit --listFiles` pass answers both questions, so both parsers read the same stream.
 describe('the single-pass output split', () => {
   const output = [
     '/repo/mobile/node_modules/typescript/lib/lib.es2020.d.ts',
@@ -152,8 +149,7 @@ describe('the single-pass output split', () => {
   })
 })
 
-// tsc exits 0 on a @ts-nocheck file, so without this a baselined test could be "fixed" with one
-// line, pruned off the baseline, and never checked again.
+// Without this a baselined test could be marked @ts-nocheck, pruned, and never checked again.
 describe('the @ts-nocheck guard', () => {
   it('sees the directive in a leading line comment', () => {
     expect(hasTsNocheckDirective('// @ts-nocheck\nimport { it } from "vitest"\n')).toBe(true)

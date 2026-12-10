@@ -196,7 +196,7 @@ const supportsRustCompiler =
   (process.platform === 'linux' && ['arm64', 'x64'].includes(process.arch))
 
 it.skipIf(!supportsRustCompiler)(
-  'the optional compiler preserves emitted bytes and blocks output on type errors',
+  'the Rust checker preserves emitted bytes and blocks output on type errors',
   async () => {
     const root = fixture()
     await buildCli({ root, outDir: 'baseline', compiler: 'bun', resolveBunExecutable })
@@ -213,7 +213,7 @@ it.skipIf(!supportsRustCompiler)(
     }
     writeFileSync(join(root, 'src', 'entry.ts'), 'export const value: number = "wrong"\n')
     await expect(buildCli({ root, outDir: 'failed', compiler: 'tsrs' })).rejects.toThrow(
-      'CLI compilation failed'
+      /exited with code [12]/
     )
     expect(existsSync(join(root, 'failed'))).toBe(false)
   }
