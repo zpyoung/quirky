@@ -19,6 +19,7 @@ import {
 import { isPlanApprovalSubject } from '../../../shared/agent-session-approval-subject'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
   isAgentChatPermissionMode,
   type AgentChatPermissionMode
 } from '../../../shared/agent-chat-permission-mode'
@@ -39,6 +40,7 @@ import {
   type PlanSettlement
 } from '../agent-session-timeline/plan-mode-items'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
+import type { structuredAgentSessionMutationDelegates } from './structured-agent-session-host-mutations'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
 
@@ -440,9 +442,39 @@ export function createHostPlanObserver(
 }
 
 /** The record's saved permission mode, when it names one this build knows. */
-export function recordPermissionMode(
+function recordPermissionMode(
   record: { permissionMode?: string; options?: Record<string, string> } | undefined | null
 ): AgentChatPermissionMode | undefined {
   const saved = record?.permissionMode ?? record?.options?.permissionMode
   return isAgentChatPermissionMode(saved) ? saved : undefined
+}
+
+type SetOption = ReturnType<typeof structuredAgentSessionMutationDelegates>['setOption']
+
+export function observePlanPermissionOption({
+  setOption,
+  readRecord,
+  readJournal,
+  observer
+}: {
+  setOption: SetOption
+  readRecord: StructuredAgentSessionHostDeps['store']['getRecord']
+  readJournal: (sessionId: string) => PlanObserverJournal | undefined
+  observer: Pick<StructuredAgentSessionPlanObserver, 'recordPermissionMode'>
+}): SetOption {
+  return async (caller, params) => {
+    const { sessionId } = params.envelope
+    const before = recordPermissionMode(readRecord(sessionId))
+    const result = await setOption(caller, params)
+    const journal = readJournal(sessionId)
+    if (
+      result.ok &&
+      journal &&
+      params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
+      isAgentChatPermissionMode(params.value)
+    ) {
+      observer.recordPermissionMode(sessionId, journal, params.value, before)
+    }
+    return result
+  }
 }
