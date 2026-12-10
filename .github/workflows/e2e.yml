@@ -5,6 +5,7 @@ run-name: E2E ${{ inputs.ref || github.ref }}
 # Why: checkout + artifact upload only; callers can only further restrict.
 permissions:
   contents: read
+  actions: read
 
 on:
   workflow_call:
@@ -341,6 +342,14 @@ jobs:
         with:
           name: e2e-build-out${{ inputs.artifact_suffix }}
           path: out/
+
+      - name: Download the verified daemon v52 app build
+        uses: actions/download-artifact@v8
+        with:
+          name: e2e-build-out
+          github-token: ${{ github.token }}
+          run-id: 48433280714
+          path: out-v52/
 
       - name: Run changed E2E specs
         env:

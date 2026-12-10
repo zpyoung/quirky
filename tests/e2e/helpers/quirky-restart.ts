@@ -162,7 +162,10 @@ export function createRestartSession(
   const launch = async (options?: LaunchOptions): Promise<LaunchedQuirky> => {
     runtimeWsPort ??= await reserveRestartRuntimeWsPort()
     const app = await electron.launch({
-      args: [...getQuirkyElectronLaunchArgs(mainPath, headful), ...(options?.extraArgs ?? [])],
+      args: [
+        ...getQuirkyElectronLaunchArgs(options?.appEntry ?? mainPath, headful),
+        ...(options?.extraArgs ?? [])
+      ],
       env: {
         ...homeIsolation.env,
         ...options?.extraEnv,

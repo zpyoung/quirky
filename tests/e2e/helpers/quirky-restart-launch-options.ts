@@ -2,6 +2,7 @@ import type { ElectronApplication } from '@stablyai/playwright-test'
 
 /** Per-launch options for `createRestartSession().launch`. */
 export type LaunchOptions = {
+  appEntry?: string
   extraArgs?: string[]
   /**
    * Called for each chunk the relaunched main process writes to stderr. The

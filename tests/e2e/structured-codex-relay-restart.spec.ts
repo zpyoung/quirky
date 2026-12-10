@@ -2,6 +2,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
+import { readDaemonPidRecord } from '../../src/main/daemon/daemon-endpoint-incarnation'
+import { PROTOCOL_VERSION } from '../../src/main/daemon/daemon-protocol-version'
+import { getDaemonPidPath } from '../../src/main/daemon/daemon-spawner'
+import { createTerminalTabFromMenu } from './helpers/terminal-tab-menu'
 import { expect, test } from './helpers/quirky-app'
 import { TEST_REPO_PATH_FILE } from './global-setup'
 import { buildShellCommandFromArgv } from '../../src/shared/tui-agent-startup-shell'
@@ -45,7 +49,7 @@ function providerEvents(dir: string): { event: string; pid: number }[] {
     })
 }
 
-test('the same Codex turn keeps writing while the application is closed', async (// oxlint-disable-next-line no-empty-pattern -- This restart test owns both app launches.
+test('the same Codex turn keeps writing while the application upgrades from daemon v52', async (// oxlint-disable-next-line no-empty-pattern -- This restart test owns both app launches.
 {}, testInfo) => {
   test.setTimeout(150_000)
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
@@ -55,9 +59,14 @@ test('the same Codex turn keeps writing while the application is closed', async 
   const wrapper = buildShellCommandFromArgv([process.execPath, fixture, dir], 'posix')
   writeFileSync(command, `#!/bin/sh\nexec ${wrapper} "$@"\n`, { mode: 0o700 })
   const restart = createRestartSession(testInfo)
+  const runtimeDir = join(restart.userDataDir, 'daemon')
+  const oldDaemon = () => readDaemonPidRecord(getDaemonPidPath(runtimeDir, 52))
+  const newDaemon = () => readDaemonPidRecord(getDaemonPidPath(runtimeDir, PROTOCOL_VERSION))
   let app: ElectronApplication | undefined
   try {
-    const first = await restart.launch()
+    const first = await restart.launch({
+      appEntry: join(process.cwd(), 'out-v52', 'main', 'index.js')
+    })
     app = first.app
     const worktreeId = await attachRepoAndOpenTerminal(first.page, repoPath)
     await waitForSessionReady(first.page)
@@ -75,6 +84,10 @@ test('the same Codex turn keeps writing while the application is closed', async 
     if (!active) {
       throw new Error('No Codex process accepted the turn')
     }
+    const owner = oldDaemon()
+    expect(owner?.pid).toBeGreaterThan(0)
+    expect(owner?.launchNonce).toBeTruthy()
+    expect(newDaemon()).toBeNull()
 
     await restart.close(first.app)
     app = undefined
@@ -87,6 +100,13 @@ test('the same Codex turn keeps writing while the application is closed', async 
     const second = await restart.launch()
     app = second.app
     await waitForSessionReady(second.page)
+    await createTerminalTabFromMenu(second.page)
+    await expect.poll(() => newDaemon()?.pid, { timeout: 30_000 }).toBeGreaterThan(0)
+    expect(newDaemon()?.pid).not.toBe(owner?.pid)
+    expect(oldDaemon()).toMatchObject({ pid: owner?.pid, launchNonce: owner?.launchNonce })
+    console.log(
+      `Retained v52 daemon ${owner?.pid}; new v${PROTOCOL_VERSION} daemon ${newDaemon()?.pid}; Codex PID ${active.pid}`
+    )
     await activateChat(second.page, worktreeId, sessionId)
     const reopened = chatView(second.page)
     const answer = reopened.getByText('Before restart. Produced while closed.', { exact: true })
