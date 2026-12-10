@@ -8,6 +8,7 @@ import type { MobileChatPermission } from './mobile-native-chat-permission'
 vi.mock('react-native', async () => {
   const React = await import('react')
   return {
+    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
     ActivityIndicator: 'ActivityIndicator',
     Image: 'Image',
     Platform: { OS: 'ios' },

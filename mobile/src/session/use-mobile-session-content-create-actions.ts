@@ -1,4 +1,9 @@
+import { createNonSecureContextUuid } from '../../../src/shared/non-secure-context-uuid'
 import { normalizeBrowserUrl } from '../browser/browser-url'
+import {
+  markPhoneOpenedBrowserPage,
+  unmarkPhoneOpenedBrowserPage
+} from '../browser/mobile-browser-view-mode-state'
 import { captureMobileFileMutationOwnership } from '../files/mobile-file-mutation-ownership'
 import {
   browserGoBack,
@@ -106,11 +111,14 @@ export function useMobileSessionContentCreateActions(
 
     setCreatingBrowser(true)
     setCreateError('')
+    const provisionalPageId = createNonSecureContextUuid()
+    markPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
     try {
       const response = await sessionBrowserTabCreate.request(
         client,
         {
           worktree: `id:${worktreeId}`,
+          page: provisionalPageId,
           url,
           // The user opened this tab (tapped HTML / address bar) → focus it.
           activate: true
@@ -121,6 +129,12 @@ export function useMobileSessionContentCreateActions(
         () => sessionBrowserTabCreate.interpret(response),
         ''
       )
+      if (created.browserPageId !== provisionalPageId) {
+        unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
+        if (created.browserPageId) {
+          markPhoneOpenedBrowserPage(worktreeId, created.browserPageId)
+        }
+      }
       // Focus the new browser tab once it syncs; refresh a few times since the desktop registers the tab asynchronously.
       if (created.browserPageId) {
         pendingBrowserFocusPageIdRef.current = created.browserPageId
@@ -130,6 +144,7 @@ export function useMobileSessionContentCreateActions(
       scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 1200)
       return true
     } catch (err) {
+      unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)
       const message = err instanceof Error ? err.message : 'Failed to create browser'
       setCreateError(message)
       showToast(message, 1800)

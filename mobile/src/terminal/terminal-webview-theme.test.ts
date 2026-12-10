@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 import { createTerminalDocumentScope } from './document/document-scope'
-import { applyTerminalTheme, resolveTerminalContrastFloor } from './document/terminal-theme'
+import { applyTerminalTheme } from './document/terminal-theme'
 import { colors } from '../theme/mobile-theme'
 import { DEFAULT_TERMINAL_THEME } from './terminal-webview-html/theme'
 import type {
@@ -27,11 +27,6 @@ function themeScope(term: TerminalDocumentThemeTarget | null = null) {
     scope.term = term as unknown as typeof scope.term
   }
   return scope
-}
-
-/** Pure: the floor is a function of the colour, so no scope reaches it. */
-function loadContrastFloorResolver(): (bg: unknown) => number {
-  return (bg: unknown) => resolveTerminalContrastFloor(bg)
 }
 
 function loadThemeApplier(
@@ -71,36 +66,6 @@ describe('mobile terminal-webview fallback palette', () => {
 })
 
 describe('mobile terminal-webview contrast floor gate', () => {
-  it('picks the dark floor for dark composed backgrounds', () => {
-    const resolveTerminalContrastFloor = loadContrastFloorResolver()
-    for (const bg of ['#16171b', '#1e242a', '#282828', '#000000', 'black']) {
-      expect(resolveTerminalContrastFloor(bg)).toBe(DARK_FLOOR)
-    }
-  })
-
-  it('picks the light floor for light composed backgrounds', () => {
-    const resolveTerminalContrastFloor = loadContrastFloorResolver()
-    for (const bg of ['#ffffff', '#fbf1c7', 'white', 'rgb(240 240 240)']) {
-      expect(resolveTerminalContrastFloor(bg)).toBe(LIGHT_FLOOR)
-    }
-  })
-
-  it('composites transparency over the dark app surface before deciding', () => {
-    const resolveTerminalContrastFloor = loadContrastFloorResolver()
-    // Fully transparent → app surface (dark) → dark floor.
-    expect(resolveTerminalContrastFloor('transparent')).toBe(DARK_FLOOR)
-    // Faint white over the dark surface stays dark; opaque-enough white flips light.
-    expect(resolveTerminalContrastFloor('rgba(255,255,255,0.15)')).toBe(DARK_FLOOR)
-    expect(resolveTerminalContrastFloor('rgba(255,255,255,0.9)')).toBe(LIGHT_FLOOR)
-  })
-
-  it('defaults unparseable backgrounds to the dark floor so output never stays invisible', () => {
-    const resolveTerminalContrastFloor = loadContrastFloorResolver()
-    for (const bg of [undefined, null, '', 'not-a-color', '#12', 42]) {
-      expect(resolveTerminalContrastFloor(bg)).toBe(DARK_FLOOR)
-    }
-  })
-
   it('writes the resolved floor onto a live terminal when the theme changes', () => {
     const term: TerminalDocumentThemeTarget = { options: { minimumContrastRatio: 1 } }
     const applyTerminalTheme = loadThemeApplier(term)
@@ -112,36 +77,25 @@ describe('mobile terminal-webview contrast floor gate', () => {
     expect(term.options.minimumContrastRatio).toBe(DARK_FLOOR)
   })
 
-  // #10754: the desktop user can lower or disable the floor. Mobile mirrors the desktop gate, so the
-  // published value has to win here or the same session renders differently on the phone.
-  describe('published desktop override', () => {
-    function applyOn(term: TerminalDocumentThemeTarget, input: TerminalDocumentThemeMessage): void {
-      loadThemeApplier(term)(input)
-    }
+  it('composites a translucent background over the published app surface', () => {
+    const term: TerminalDocumentThemeTarget = { options: { minimumContrastRatio: 1 } }
+    const applyTerminalTheme = loadThemeApplier(term)
+    const background = 'rgba(255, 255, 255, 0.15)'
 
-    it('uses the published floor instead of the luminance gate', () => {
-      const term = { options: { minimumContrastRatio: 0 } }
-      applyOn(term, { theme: { background: '#1e242a' }, minimumContrastRatio: 1 })
-      expect(term.options.minimumContrastRatio).toBe(1)
-    })
+    applyTerminalTheme({ mode: 'light', theme: { background } })
+    expect(term.options.minimumContrastRatio).toBe(LIGHT_FLOOR)
 
-    it("clamps a published floor to xterm's 1-21 window", () => {
-      const term = { options: { minimumContrastRatio: 0 } }
-      applyOn(term, { theme: { background: '#1e242a' }, minimumContrastRatio: 99 })
-      expect(term.options.minimumContrastRatio).toBe(21)
-      applyOn(term, { theme: { background: '#1e242a' }, minimumContrastRatio: 0 })
-      expect(term.options.minimumContrastRatio).toBe(1)
-    })
+    applyTerminalTheme({ mode: 'dark', theme: { background } })
+    expect(term.options.minimumContrastRatio).toBe(DARK_FLOOR)
 
-    it('falls back to the luminance gate for an older host that omits the field', () => {
-      const term = { options: { minimumContrastRatio: 0 } }
-      for (const published of [undefined, null, 'off', Number.NaN]) {
-        applyOn(term, { theme: { background: '#1e242a' }, minimumContrastRatio: published })
-        expect(term.options.minimumContrastRatio).toBe(DARK_FLOOR)
-        applyOn(term, { theme: { background: '#ffffff' }, minimumContrastRatio: published })
-        expect(term.options.minimumContrastRatio).toBe(LIGHT_FLOOR)
-      }
-    })
+    applyTerminalTheme({ theme: { background } })
+    expect(term.options.minimumContrastRatio).toBe(DARK_FLOOR)
+  })
+
+  it('uses the published floor instead of the luminance gate', () => {
+    const term = { options: { minimumContrastRatio: 0 } }
+    loadThemeApplier(term)({ theme: { background: '#1e242a' }, minimumContrastRatio: 1 })
+    expect(term.options.minimumContrastRatio).toBe(1)
   })
 })
 

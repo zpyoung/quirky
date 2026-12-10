@@ -14,6 +14,7 @@ const expo = vi.hoisted(() => ({
   sources: new Map<string, Uint8Array>()
 }))
 
+vi.mock('react-native', () => ({ Platform: { OS: 'android' } }))
 vi.mock('expo-clipboard', () => ({ getImageAsync: expo.getImageAsync }))
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: expo.getDocumentAsync }))
 vi.mock('expo-image-picker', () => ({
@@ -82,11 +83,6 @@ describe('the library permission this shell does not ask for', () => {
     // first adds a dialog the system does not need and a denial that would refuse a pick the OS
     // would have completed — on Android below API 33 for storage permissions the picker never
     // reads, and on iOS for a `PHPickerViewController` that opens without authorization. The
-    // shell asks on neither, which is why this needs no platform to stand on.
-    // Driven through the whole verb, not through `launchLibrary` alone: the request this ruling
-    // removed was made by `pick`, so a case that only called the picker would pass either way.
-    // One run, not one per platform: since the predicate went, nothing here reads `Platform.OS`,
-    // so a two-platform loop would have run the same code twice and said so twice.
     const serve = createNativeMediaVerbServer(
       nativeMediaDeviceDeps(new MediaHandleRegistry({ now: () => 0, discard: () => {} }))
     )
@@ -109,6 +105,7 @@ describe('how the pickers are launched', () => {
       expect.objectContaining({
         mediaTypes: ['images'],
         base64: false,
+        quality: 0.99,
         allowsMultipleSelection: false
       })
     )

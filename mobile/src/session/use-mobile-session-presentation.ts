@@ -65,9 +65,8 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
     connState === 'connected'
       ? showLoadingState
         ? 'Loading tabs'
-        : visibleTabs.length === 1
-          ? '1 tab'
-          : `${visibleTabs.length} tabs`
+        : // The tab count lives in the tab bar, so the header names the branch instead.
+          (scope.worktreeBranch ?? MOBILE_SESSION_STATUS_LABELS.connected)
       : showConnectionRetry
         ? `${verdictDisplayLabel(connectionVerdict)} — tap to retry`
         : connectionEscalated

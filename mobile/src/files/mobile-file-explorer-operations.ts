@@ -1,6 +1,13 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
-import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
-import { fileDirectoryEntriesSchema, legacyFileListSchema } from './file-explorer-reply-schema'
+import { rpcResultVariant, rpcResultVariants } from '../transport/rpc-operation-result-reader'
+import {
+  fileDirectoryEntriesSchema,
+  fileDirectoryPageSchema,
+  legacyFileListSchema
+} from './file-explorer-reply-schema'
+import type { MobileDirEntry } from './file-tree'
+
+type DirectoryPage = { entries: MobileDirEntry[]; total: number; hasMore: boolean; whole?: boolean }
 
 /**
  * The Files tab's directory read and the capped list it falls back to.
@@ -21,7 +28,18 @@ export const fileDirectoryRead = bindDeferredRpcOperation(
     method: 'files.readDir',
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('directory-entries', fileDirectoryEntriesSchema)
+    read: rpcResultVariants<'directory-page' | 'directory-entries', DirectoryPage>([
+      rpcResultVariant('directory-page', fileDirectoryPageSchema),
+      rpcResultVariant(
+        'directory-entries',
+        fileDirectoryEntriesSchema.transform((entries) => ({
+          entries,
+          total: entries.length,
+          hasMore: false,
+          whole: true
+        }))
+      )
+    ])
   })
 )
 

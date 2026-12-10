@@ -30,6 +30,7 @@ const pageScroller = vi.hoisted(() => {
 export async function reactNativeStub() {
   const React = await import('react')
   return {
+    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
     ActivityIndicator: 'ActivityIndicator',
     FlatList: React.forwardRef((props, ref) => {
       const handle = { scrollToEnd, scrollToOffset, getScrollableNode: () => pageScroller }

@@ -1,5 +1,7 @@
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native'
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 export type MobileSegment<Value extends string> = {
   value: Value
@@ -27,6 +29,7 @@ type Props<Value extends string> = {
 
 /** A pick-one pill control; each segment reads as a radio button. */
 export function MobileSegmentedControl<Value extends string>(props: Props<Value>) {
+  useMobileColorScheme()
   return (
     <View
       style={[styles.segmented, props.style, props.disabled && styles.disabled]}
@@ -70,7 +73,7 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   segmented: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -103,4 +106,4 @@ const styles = StyleSheet.create({
   segmentText: { fontSize: typography.metaSize, color: colors.textSecondary, fontWeight: '600' },
   segmentTextMuted: { color: colors.textMuted },
   segmentTextActive: { color: colors.textPrimary }
-})
+}))
