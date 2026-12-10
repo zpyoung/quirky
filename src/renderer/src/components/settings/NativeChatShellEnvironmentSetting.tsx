@@ -8,6 +8,9 @@ import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { SettingsSwitchRow } from './SettingsFormControls'
 import { getChatBehaviorEntriesByKey } from './chat-behavior-search'
+import { HostOwnedSettingsNotice } from './HostOwnedSettingsNotice'
+import { useSettingsHostScope } from './settings-host-scope-context'
+import { useHostOwnedSettings } from './use-host-owned-settings'
 
 type NativeChatShellEnvironmentSettingProps = {
   settings: GlobalSettings
@@ -128,9 +131,25 @@ export function NativeChatShellEnvironmentSetting({
   settings,
   updateSettings
 }: NativeChatShellEnvironmentSettingProps): React.JSX.Element {
-  const inheritAll = settings.nativeChatInheritShellEnvironment !== false
-  const savedNames = settings.nativeChatShellEnvironmentVariables ?? []
+  const { scope, hostName } = useSettingsHostScope()
+  // The host that starts a chat builds its environment from its own settings.
+  const host = useHostOwnedSettings({
+    target: scope.target,
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    hostName
+  })
   const entry = getChatBehaviorEntriesByKey().shellEnvironment
+  if (host.settings.state !== 'ready') {
+    return (
+      <div className="space-y-1 pb-3">
+        <p className="text-sm font-medium">{entry.title}</p>
+        <HostOwnedSettingsNotice state={host.settings.state} hostName={hostName} />
+      </div>
+    )
+  }
+  const inheritAll = host.settings.values.nativeChatInheritShellEnvironment
+  const savedNames = host.settings.values.nativeChatShellEnvironmentVariables
 
   return (
     <div className="space-y-3 pb-3">
@@ -143,12 +162,12 @@ export function NativeChatShellEnvironmentSetting({
           'auto.components.settings.ExperimentalPane.nativeChat.shellEnvToggleLabel',
           'Toggle using your shell environment'
         )}
-        onChange={() => updateSettings({ nativeChatInheritShellEnvironment: !inheritAll })}
+        onChange={() => void host.update({ nativeChatInheritShellEnvironment: !inheritAll })}
       />
       {inheritAll ? null : (
         <ShellEnvironmentNamesField
           savedNames={savedNames}
-          onChange={(names) => updateSettings({ nativeChatShellEnvironmentVariables: names })}
+          onChange={(names) => void host.update({ nativeChatShellEnvironmentVariables: names })}
         />
       )}
     </div>

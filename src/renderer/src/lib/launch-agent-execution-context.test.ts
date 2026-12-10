@@ -88,7 +88,7 @@ describe('resolveAgentLaunchExecutionContext from a Windows client', () => {
     )
     expect(context).toMatchObject({
       resolvedLaunchPlatform: 'linux',
-      isRemote: false,
+      isRemote: true,
       queuedShell: undefined
     })
   })

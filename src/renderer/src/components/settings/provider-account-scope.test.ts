@@ -9,34 +9,44 @@ import {
 const LOCAL_HOST_LABEL = getExecutionHostLabel('local')
 
 describe('getProviderAccountScope', () => {
-  it('describes provider accounts as client-owned without an active runtime', () => {
-    for (const activeRuntimeEnvironmentId of [null, '   ']) {
-      expect(getProviderAccountScope({ activeRuntimeEnvironmentId })).toEqual({
-        label: LOCAL_HOST_LABEL,
-        description:
-          'Credentials and account checks for this provider are owned by this desktop client. To use a server, change Settings > Remote Quirky Servers > New projects open on.'
-      })
-    }
+  it('describes provider accounts as client-owned for this computer', () => {
+    expect(getProviderAccountScope({ kind: 'local' }, null)).toEqual({
+      label: LOCAL_HOST_LABEL,
+      description:
+        'Credentials and account checks for this provider are owned by this desktop client. To use a server, change Settings > Remote Quirky Servers > New projects open on.'
+    })
   })
 
-  it('describes provider accounts as remote-server-owned with an active runtime', () => {
-    expect(getProviderAccountScope({ activeRuntimeEnvironmentId: ' env-1 ' })).toEqual({
-      label: 'Remote server: env-1',
+  it('names the owning server instead of its environment id', () => {
+    expect(
+      getProviderAccountScope({ kind: 'environment', environmentId: 'env-1' }, ' build-box ')
+    ).toEqual({
+      label: 'Remote server: build-box',
       description:
         'Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Quirky Servers > New projects open on.'
     })
   })
 
+  it('keeps the label bare when the server is not in the saved list', () => {
+    const target = { kind: 'environment' as const, environmentId: 'env-1' }
+    expect(getProviderAccountScope(target, null).label).toBe('Remote server')
+    expect(getProviderRateLimitScope(target, '  ', 'GitHub').label).toBe('Remote server')
+  })
+
   it('describes provider API budgets as host-scoped', () => {
-    expect(getProviderRateLimitScope({ kind: 'local' }, 'GitHub')).toEqual({
+    expect(getProviderRateLimitScope({ kind: 'local' }, null, 'GitHub')).toEqual({
       label: LOCAL_HOST_LABEL,
       description:
         'GitHub API budget is fetched from the CLI on this desktop client. Choose a server in the Host menu at the top of Settings to see its budget.'
     })
     expect(
-      getProviderRateLimitScope({ kind: 'environment', environmentId: 'env-1' }, 'GitLab')
+      getProviderRateLimitScope(
+        { kind: 'environment', environmentId: 'env-1' },
+        'build-box',
+        'GitLab'
+      )
     ).toEqual({
-      label: 'Remote server: env-1',
+      label: 'Remote server: build-box',
       description:
         'GitLab API budget is fetched from the CLI on this remote server. Choose another host in the Host menu at the top of Settings to see its budget.'
     })

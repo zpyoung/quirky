@@ -1,5 +1,4 @@
 /* eslint-disable max-lines -- Why: SSH connection lifecycle, credential retries, reconnect policy, and transport fallback are intentionally co-located so state transitions stay auditable in one file. */
-import { Client as SshClient } from 'ssh2'
 import {
   createSshFileUploadSession,
   downloadSshFile,
@@ -12,6 +11,7 @@ import {
 import { trackSshConnectionChannelLifetime } from './ssh-connection-channel-lifetime'
 import type { ChildProcess } from 'node:child_process'
 import type {
+  Client as SshClient,
   ClientChannel,
   ConnectConfig,
   KeyboardInteractiveCallback,
@@ -26,7 +26,10 @@ import {
   isOpenSshConfigBackedTarget,
   type SystemSshBuildArgsOptions
 } from '../system-transport/system-ssh-args'
-import { spawnSystemSshCommand } from '../system-transport/system-ssh-command'
+import {
+  spawnSystemSshCommand,
+  type SystemSshCommandOptions
+} from '../system-transport/system-ssh-command'
 import { removeControlSocketPath } from '../ssh-control-socket'
 import {
   INITIAL_RETRY_ATTEMPTS,
@@ -40,6 +43,7 @@ import {
   isTransientError,
   isAuthError,
   isAgentFallbackError,
+  isSsh2AlgorithmNegotiationError,
   isSystemSshFallbackError,
   isGssapiSystemSshFallbackCandidate,
   isPassphraseError,
@@ -47,6 +51,7 @@ import {
   isTransientReconnectError
 } from '../ssh-reconnect-error-classification'
 import { buildConnectConfig } from './ssh-connect-config'
+import { withSkippedIdentityFileDetail, type SkippedIdentityFiles } from '../ssh-auth-resolution'
 import { wrapRemoteCommandForPosixShell } from '../ssh-posix-command-wrapper'
 import { createSshOperationAbortError, type SshExecOptions } from './ssh-exec-options'
 import type { SshConnectionCallbacks, SshCredentialKind } from './ssh-connection-callbacks'
@@ -54,7 +59,7 @@ import { collectKeyboardInteractiveResponses } from '../ssh-keyboard-interactive
 import { resolveEffectiveProxy, spawnProxyCommand } from '../ssh-proxy-command'
 import {
   createHostKeyVerifier,
-  DEFAULT_SERVER_HOST_KEY_ALGORITHMS,
+  getDefaultServerHostKeyAlgorithms,
   orderServerHostKeyAlgorithms
 } from '../ssh-host-key-verifier'
 import {
@@ -98,7 +103,9 @@ import {
 import type { FileUploadSession } from '../../providers/filesystem-provider-contract'
 import { openSshSessionChannelWithRetry, waitForSshChannelOpen } from '../ssh-channel-open'
 import { tagSftpHandshakeCorruption } from '../sftp-handshake-corruption'
+import { loadSsh2 } from '../ssh2-module-load'
 import { withTimeout } from '../../../shared/promise-timeout-fallback'
+import { SSH2_STARTUP_TIMEOUT_MESSAGE } from '../../../shared/ssh-network-failure-vocabulary'
 import { isSshUserDisconnected } from '../ssh-user-disconnect'
 
 /** The sign-in a connection holds in memory, handed to the connection that replaces it. */
@@ -191,6 +198,8 @@ export class SshConnection {
     generation: number
     sources: Promise<HostKeyTrustSources>
   } | null = null
+  /** Generation whose ssh2 attempt found a Quirky-stored key for this endpoint. */
+  private quirkyStorePinnedGeneration: number | null = null
   private systemSshControlMasterDisabledForSession = false
   private systemSshGssapiOnlyForSession = false
   private useSystemSshTransport = false
@@ -311,7 +320,11 @@ export class SshConnection {
     return { password: this.cachedPassword, passphrase: this.cachedPassphrase }
   }
 
-  async exec(cmd: string, options?: SshExecOptions): Promise<ClientChannel> {
+  /** closeStdin applies to system SSH only; ssh2 channels exit without stdin EOF. */
+  async exec(
+    cmd: string,
+    options?: SshExecOptions & Pick<SystemSshCommandOptions, 'closeStdin'>
+  ): Promise<ClientChannel> {
     this.assertNotDisposed()
     if (options?.signal?.aborted) {
       throw createSshOperationAbortError()
@@ -341,6 +354,10 @@ export class SshConnection {
         this.reportUnhandledChannelError('exec')
       )
     }, options?.signal)
+  }
+
+  execWithClosedStdin(cmd: string, options?: SshExecOptions): Promise<ClientChannel> {
+    return this.exec(cmd, { ...options, closeStdin: true })
   }
 
   /** Interactive login shell over a session channel with pty-req; ssh2 transport only. */
@@ -590,6 +607,18 @@ export class SshConnection {
   }
 
   private async attemptConnect(connectGeneration = ++this.connectGeneration): Promise<void> {
+    const skippedIdentityFiles: SkippedIdentityFiles = new Map()
+    try {
+      await this.attemptConnectWithIdentityTracking(connectGeneration, skippedIdentityFiles)
+    } catch (error) {
+      throw withSkippedIdentityFileDetail(error, skippedIdentityFiles)
+    }
+  }
+
+  private async attemptConnectWithIdentityTracking(
+    connectGeneration: number,
+    skippedIdentityFiles: SkippedIdentityFiles
+  ): Promise<void> {
     this.credentialAbortController.abort()
     this.credentialAbortController = new AbortController()
     this.setState('connecting')
@@ -630,7 +659,7 @@ export class SshConnection {
     // Why: a synchronous spawn throw bypasses the probe's catch, so clear system-transport state here or exec/sftp keep routing through the failed transport.
     this.resetSystemTransport()
 
-    const config = buildConnectConfig(this.target, resolved)
+    const config = buildConnectConfig(this.target, resolved, { skippedIdentityFiles })
 
     // Why: ssh2 doesn't support ProxyCommand/ProxyJump natively; spawn the resolved proxy and pipe its stdin/stdout as config.sock.
     const effectiveProxy = resolveEffectiveProxy(this.target, resolved)
@@ -695,6 +724,23 @@ export class SshConnection {
         }
       }
 
+      // a pinned host that suddenly shares no algorithm could be an impostor steering Quirky off its
+      // pin, and system OpenSSH never reads Quirky's own host key store
+      if (
+        isSsh2AlgorithmNegotiationError(err) &&
+        this.quirkyStorePinnedGeneration !== connectGeneration
+      ) {
+        this.killProxyIfCurrent(connectGeneration)
+        try {
+          await this.doSystemSshProbeWithControlMasterRetry(connectGeneration, resolved)
+          return
+        } catch (probeErr) {
+          this.resetSystemTransportIfCurrent(connectGeneration)
+          // ssh2 can never reach this host, so the system SSH failure is the one the user can act on
+          throw probeErr
+        }
+      }
+
       let authError = err
       let passphrasePromptHandled = false
       let credentialRetryConfig = config
@@ -703,7 +749,8 @@ export class SshConnection {
       if (isAgentFallbackError(authError) && config.agent && !config.privateKey) {
         const keyConfig = buildConnectConfig(this.target, resolved, {
           includeAgent: false,
-          includePrivateKey: true
+          includePrivateKey: true,
+          skippedIdentityFiles
         })
         // Why: if the agent path failed, password/passphrase retries must not reuse the same agent-only config.
         credentialRetryConfig = keyConfig
@@ -917,7 +964,8 @@ export class SshConnection {
 
     // Why: this probe runs before remote platform detection; a raw echo works under POSIX shells, cmd.exe, and PowerShell, but `/bin/sh` wrapping does not.
     const channel = this.spawnTrackedSystemSshCommand('echo QUIRKY-SYSTEM-SSH-OK', {
-      wrapCommand: false
+      wrapCommand: false,
+      closeStdin: true
     })
     try {
       await new Promise<void>((resolve, reject) => {
@@ -1043,7 +1091,10 @@ export class SshConnection {
     return !this.disposed && connectGeneration === this.connectGeneration
   }
 
-  private spawnTrackedSystemSshCommand(command: string, options?: SshExecOptions): ClientChannel {
+  private spawnTrackedSystemSshCommand(
+    command: string,
+    options?: SshExecOptions & Pick<SystemSshCommandOptions, 'closeStdin'>
+  ): ClientChannel {
     if (options?.signal?.aborted) {
       throw createSshOperationAbortError()
     }
@@ -1189,18 +1240,27 @@ export class SshConnection {
     const knownHostsEntries = knownHostsEvidence.entries
     // Null means ssh2's own list was unreadable, so there is nothing safe to reorder against and
     // ssh2 keeps proposing whatever it supports.
-    const serverHostKeyOrder = DEFAULT_SERVER_HOST_KEY_ALGORITHMS
+    const storedKeyTypes = storedKeyTypesForEndpoint(
+      trustedHostKeys,
+      hostKeyLookupHost,
+      config.port ?? 22
+    )
+    if (storedKeyTypes.length > 0 && this.isCurrentConnectAttempt(connectGeneration)) {
+      this.quirkyStorePinnedGeneration = connectGeneration
+    }
+    const defaultServerHostKeyAlgorithms = getDefaultServerHostKeyAlgorithms()
+    const serverHostKeyOrder = defaultServerHostKeyAlgorithms
       ? orderServerHostKeyAlgorithms(
           knownHostsEntries,
           hostKeyLookupHost,
           config.port ?? 22,
-          DEFAULT_SERVER_HOST_KEY_ALGORITHMS,
-          storedKeyTypesForEndpoint(trustedHostKeys, hostKeyLookupHost, config.port ?? 22),
+          defaultServerHostKeyAlgorithms,
+          storedKeyTypes,
           isHostKeyAlias
         )
       : undefined
     return new Promise<void>((resolve, reject) => {
-      const client = new SshClient()
+      const client = new (loadSsh2().Client)()
       this.pendingSsh2Clients.add(client)
       let settled = false
       let startupTimer: ReturnType<typeof setTimeout> | null = null
@@ -1215,7 +1275,7 @@ export class SshConnection {
       const rearmStartupTimer = (timeoutMs: number): void => {
         clearStartupTimer()
         startupTimer = setTimeout(() => {
-          const error = new Error('Timed out while waiting for SSH authentication')
+          const error = new Error(SSH2_STARTUP_TIMEOUT_MESSAGE)
           Object.assign(error, { level: 'client-timeout' })
           onStartupError(error)
         }, timeoutMs)
@@ -1383,8 +1443,6 @@ export class SshConnection {
         this.proxyProcess = null
         this.setupDisconnectHandler(client)
         cleanupStartupListeners()
-        // Why: ssh2 leaves Nagle on; enable TCP_NODELAY so keystrokes don't stack with delayed-ACK (~40ms each). No-op for proxy sockets.
-        client.setNoDelay(true)
         this.setState('connected')
         resolve()
       }
@@ -1433,6 +1491,8 @@ export class SshConnection {
       client.on('close', onStartupClose)
       rearmStartupTimer(config.readyTimeout ?? CONNECT_TIMEOUT_MS)
       client.connect({ ...config, readyTimeout: 0 })
+      // Why: connect creates the socket synchronously; ssh2 leaves Nagle on, which stacks delayed ACKs (~40ms) on key exchange, authentication and keystrokes alike. No-op for proxy sockets.
+      client.setNoDelay(true)
     })
   }
 

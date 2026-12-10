@@ -7,6 +7,7 @@ import type { RpcTransport } from '../rpc/transport'
 import type { WebSocket } from 'ws'
 import type { DeviceRegistry } from '../device-registry'
 import type { E2EEKeypair } from '../e2ee-keypair'
+import type { DesktopPairingNotification } from '../../../shared/desktop-pairing-notification'
 import type { RuntimeHostDescriptor } from '../../../shared/runtime-host-descriptor'
 import type { UnpairedDeviceAuthThrottle } from '../rpc/unpaired-device-auth-throttle'
 import type { MobileSocketWiring } from '../rpc/mobile-socket-wiring'
@@ -25,11 +26,15 @@ import type {
   PairingOfferUnavailable
 } from './runtime-rpc-pairing-types'
 import { DEFAULT_WS_PORT } from './runtime-rpc-pairing-types'
+import { AuthenticatedSourceRecorder } from '../rpc/network-source-policy-store'
+import type { ServeNetworkSourceOptions } from '../rpc/serve-network-source-policy'
+import type { WebSocketSourceGuard } from '../rpc/ws-network-source-guard'
 
 export class RuntimeRpcState {
   protected readonly runtime: QuirkyRuntimeService
   protected readonly dispatcher: RpcDispatcher
   protected readonly userDataPath: string
+  protected readonly authenticatedSourceRecorder: AuthenticatedSourceRecorder
   protected readonly pid: number
   protected readonly platform: NodeJS.Platform
   protected readonly enableWebSocket: boolean
@@ -38,6 +43,9 @@ export class RuntimeRpcState {
   protected readonly requirePinnedWsPort: boolean
   protected readonly exposeNetworkByDefault: boolean
   protected readonly pinnedBindHost: string | null
+  protected readonly serveNetworkSources: ServeNetworkSourceOptions | null
+  protected readonly requireE2EEV2: boolean
+  protected webSocketSourceGuard: WebSocketSourceGuard | null = null
   protected readonly webClientRoot: string | undefined
   // Why: STA-2370 — the host the WS listener is currently bound to, so pairing can widen loopback→all-interfaces once.
   protected wsBoundHost: string | null = null
@@ -66,6 +74,17 @@ export class RuntimeRpcState {
   // transports under the SAME wiring (see ensureMobileSocketWiring).
   protected detachWebSocketWiring: (() => void) | null = null
   protected onUnpairedDeviceAuthFailure: (() => void) | null = null
+  protected onDesktopPairingNotification:
+    | ((notification: DesktopPairingNotification) => void)
+    | null = null
+
+  protected emitDesktopPairingNotification(notification: DesktopPairingNotification): void {
+    try {
+      this.onDesktopPairingNotification?.(notification)
+    } catch (error) {
+      console.error('[runtime] Failed to report desktop pairing notification:', error)
+    }
+  }
   protected unpairedDeviceAuthThrottle: UnpairedDeviceAuthThrottle | null = null
   protected readonly binaryMessageRouter = new RuntimeBinaryMessageRouter()
   protected readonly wsDispatchAbortStates = new Map<
@@ -92,6 +111,8 @@ export class RuntimeRpcState {
     requirePinnedWsPort = false,
     exposeNetworkByDefault = false,
     pinnedBindHost,
+    serveNetworkSources,
+    requireE2EEV2 = false,
     webClientRoot,
     keepaliveIntervalMs = KEEPALIVE_INTERVAL_MS,
     longPollCap = LONG_POLL_CAP,
@@ -101,6 +122,7 @@ export class RuntimeRpcState {
     this.runtime = runtime
     this.dispatcher = new RpcDispatcher({ runtime, methods: methods ?? ALL_RPC_METHODS })
     this.userDataPath = userDataPath
+    this.authenticatedSourceRecorder = new AuthenticatedSourceRecorder(userDataPath)
     this.pid = pid
     this.platform = platform
     this.enableWebSocket = enableWebSocket
@@ -109,6 +131,8 @@ export class RuntimeRpcState {
     this.requirePinnedWsPort = requirePinnedWsPort
     this.exposeNetworkByDefault = exposeNetworkByDefault
     this.pinnedBindHost = pinnedBindHost ?? null
+    this.serveNetworkSources = serveNetworkSources ?? null
+    this.requireE2EEV2 = requireE2EEV2
     this.webClientRoot = webClientRoot
     this.keepaliveIntervalMs = keepaliveIntervalMs
     this.longPollCap = longPollCap

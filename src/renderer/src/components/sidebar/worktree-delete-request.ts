@@ -26,6 +26,8 @@ export type WorktreeDeleteWithToastOptions = {
   onPreservedBranch?: (branch: PreservedBranchCleanup) => void
   suppressPreservedBranchToast?: boolean
   snapshotPruneBatchId?: string
+  /** Throws when the confirmed workspace is gone; runs before every destructive send. */
+  assertBeforeDispatch?: () => void
 }
 
 export function toWorktreeDeleteIdentities(

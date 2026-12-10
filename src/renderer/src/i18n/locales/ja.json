@@ -563,7 +563,9 @@
         "cb4d287238": "サーバー名",
         "3affe7de3a": "このブラウザが到達できる Quirky サーバーからペアリング URL を貼り付けます。",
         "e3bcd082ac": "Quirky に接続",
-        "mobileScopeRejected": "この QR コードでは、モバイル向けの制限付きアクセスのみ利用できます。完全版の Web アプリを使用するには、[設定] → [リモート Quirky サーバー] → [この Quirky サーバーを共有する] → [新規リンク] から、ブラウザ用アクセスリンクを開いてください。"
+        "mobileScopeRejected": "この QR コードでは、モバイル向けの制限付きアクセスのみ利用できます。完全版の Web アプリを使用するには、[設定] → [リモート Quirky サーバー] → [この Quirky サーバーを共有する] → [新規リンク] から、ブラウザ用アクセスリンクを開いてください。",
+        "replaceSavedServer": "このリンクは「{{name}}」({{endpoint}}) とは別のサーバーに接続します。下のエンドポイントを信頼できる場合にのみ接続してください。",
+        "keepSavedServer": "保存済みサーバーを維持"
       },
       "webPreloadApi": {
         "aiVaultUnavailableForHost": "この実行ホストでは Agent セッション履歴を使用できません。",
@@ -609,7 +611,8 @@
       "runtimeAuth": {
         "insecureOrigin": "Quirky はこのページからのペアリングを拒否しました。このページが別のマシン上の平文 http であるため、ネットワーク経路上の誰でも置き換えてペアリングコードを奪う可能性があります。https で、このコンピュータの localhost で、または SSH トンネル経由で Web クライアントを開いてください。それでも許可するには、サーバーの管理者が QUIRKY_ALLOW_INSECURE_WEB_PAIRING=1 を指定して Quirky を再起動できます。",
         "deviceDowngraded": "この Quirky サーバーはこのブラウザのサインインキーをサポートしなくなりました (ダウングレードされた可能性があります)。サーバーを更新するか、このブラウザを再度ペアリングしてください。",
-        "unauthorized": "未認証です。この Web クライアントを再度ペアリングしてください。"
+        "unauthorized": "未認証です。この Web クライアントを再度ペアリングしてください。",
+        "unauthorizedLinkUsedOrExpired": "未認証です。このペアリングリンクは期限切れか、すでに使用済みの可能性があります。Quirkyで新しいペアリングリンクを作成して開いてください。"
       }
     },
     "store": {
@@ -752,7 +755,11 @@
           "wslFilesystemBoundaryTitle": "このプロジェクトは Windows ドライブに保存されています",
           "wslFilesystemBoundaryDescription": "このプロジェクトの Git は {{distro}} で実行され、WSL ファイルシステムブリッジを介して Windows ドライブに到達します。 git は、{{distro}} 内に保存されたコピーよりも約 20 倍遅くなることが予想されます。",
           "moveToGroupOtherHost": "プロジェクトをグループに移動できませんでした",
-          "moveToGroupOtherHostDesc": "このプロジェクトを実行しているコンピューターにはこのグループがありません。プロジェクトは同じコンピューターに保存されたグループにのみ参加できます。"
+          "moveToGroupOtherHostDesc": "このプロジェクトを実行しているコンピューターにはこのグループがありません。プロジェクトは同じコンピューターに保存されたグループにのみ参加できます。",
+          "pendingRemovalRefused": "オフライン中に削除したプロジェクトがサーバーに残りました",
+          "removeProjectHostUnreachable": "サーバーに接続できません。今すぐこのデスクトップから削除すると、再接続時に Quirky がサーバーからも削除します。",
+          "removeProjectLocallyNow": "今すぐこのデスクトップから削除",
+          "removeProjectHostDisconnected": "サーバーが切断されています。今すぐこのデスクトップから削除すると、再接続時に Quirky がサーバーからも削除します。"
         },
         "settings": {
           "e12dab333b": "サーバーの切り替えに失敗しました",
@@ -900,6 +907,9 @@
             "creation": {
               "f3785eddc2": "新規ブラウザタブ"
             }
+          },
+          "availability": {
+            "web": "フローティングワークスペースはお使いのコンピューター上で動作するため、Quirky デスクトップアプリでのみ利用できます。"
           }
         }
       },
@@ -1063,6 +1073,23 @@
               "searchFailed": "{{value0}} で検索できませんでした。"
             }
           }
+        },
+        "ports": {
+          "serverPortForward": {
+            "updateServer": "{{host}} のポート {{port}} を転送できませんでした。{{host}} の Quirky を更新してからもう一度お試しください。",
+            "failed": "{{host}} のポート {{port}} を転送できませんでした。接続を確認してもう一度お試しください。",
+            "forwarded": "{{host}} のポート {{port}} を転送しました",
+            "opened": "{{address}} を既定のブラウザで開きました。",
+            "otherMachine": "ポート {{port}} を転送できませんでした。このワークスペースは {{host}} 自体では動作していません。",
+            "useSshPorts": "{{host}} のポート {{port}} を転送できませんでした。「ポート」で転送してからもう一度お試しください。",
+            "restoredMoved": "{{host}} のポート {{port}} を localhost:{{localPort}} に転送しました",
+            "restoredMovedReason": "localhost:{{previousPort}} はこのコンピューターで使用中です。"
+          },
+          "forwardedUrl": {
+            "openedIpv4": "localhost の代わりに 127.0.0.1:{{port}} を開きました",
+            "openedIpv4Reason": "このコンピューター上の別のアプリが localhost:{{port}} を使用しています。",
+            "openFailed": "{{address}} を既定のブラウザーで開けませんでした。"
+          }
         }
       },
       "worktree": {
@@ -1219,6 +1246,15 @@
       },
       "clipboardWriteFailure": {
         "tooLarge": "テキストが大きすぎてコピーできません。"
+      },
+      "dropFailureReason": {
+        "tooLarge": "大きすぎるため、このホストにアップロードできません。",
+        "noSpace": "ホストのディスク容量が不足しています。",
+        "changed": "アップロード中にファイルが変更されました。もう一度お試しください。",
+        "hostUnreachable": "ホストへの接続が変更または切断されました。もう一度お試しください。",
+        "disconnected": "ホストは切断されています。",
+        "unknownOne": "このファイルをアップロードできませんでした。",
+        "unknownMany": "これらのファイルをアップロードできませんでした。"
       },
       "dropSkipReason": {
         "missing": "元のパスにもう存在しません。",
@@ -3597,10 +3633,16 @@
             "retryingTitle": "リモートランタイムに再接続中",
             "pairingRefusedTitle": "このホストはこのコンピューターを受け付けなくなりました",
             "pairingRefusedBody": "Quirky は SSH 経由で再ペアリングできませんでした。ホスト上では何も停止していません。再接続してもう一度お試しください。",
+            "serverReplacedTitle": "このホストは別の Quirky サーバーを実行しています",
+            "serverReplacedBody": "Quirky が別の SSH ユーザーとしてホストに接続しているか、サーバーが再インストールされたため、再接続ではこのターミナルを復元できません。設定でこのサーバーを削除してから SSH ホストに接続し、現在のサーバーとペアリングしてください。",
+            "serverReplacedButton": "サーバー設定を開く",
             "disconnectedTitle": "リモートランタイムが切断されました",
             "retryingBody": "Quirky は自動的に再試行します。接続が復元されると、このターミナルが再開されます。",
             "disconnectedBody": "自動再試行が停止しました。このターミナルセッションを再開するには再接続してください。",
-            "reconnectButton": "再接続"
+            "reconnectButton": "再接続",
+            "signInTitle": "SSH のサインインを待っています",
+            "signInBody": "ホストにサインインすると、このターミナルは自動的に続行します。",
+            "signInButton": "サインイン"
           },
           "TerminalLinkActionPopover": {
             "openLink": "リンクを開く",
@@ -3619,6 +3661,9 @@
             "copiedLink": "コピーされたリンク",
             "copyLinkFailed": "リンクのコピーに失敗しました",
             "downloadOpenWithDefaultApp": "ダウンロードしてデフォルトのアプリで開く",
+            "download": "ダウンロード…",
+            "downloadAlreadyLocal": "'{{value0}}' はすでにこのコンピューターにあります。",
+            "downloadFolderUnsupported": "フォルダー '{{value0}}' はこのホストからダウンロードできません。",
             "downloadOpenFailed": "「{{value0}}」のダウンロードに失敗しました。",
             "openInThisGroupRefused": "{{value0}} をこのグループで開けませんでした",
             "openInNewTab": "新しいタブで開く",
@@ -4405,6 +4450,10 @@
             "update_required": "Update required",
             "update_required_summary": "Quirky versions are not compatible",
             "update_required_explanation": "Update Quirky on this computer or on the server, then connect again.",
+            "open_settings": "設定を開く…",
+            "server_replaced": "別のサーバー",
+            "server_replaced_summary": "このホストは、このコンピューターがペアリングした Quirky サーバーとは別のサーバーを実行しています",
+            "server_replaced_explanation": "Quirky が別の SSH ユーザーとしてホストに接続しているか、サーバーが再インストールされました。設定 › リモート Quirky サーバーでこのサーバーの ⋯ メニューを開き「削除…」を選び、SSH ホストに接続して現在のサーバーとペアリングしてください。",
             "repair": "Re-pair…"
           },
           "NativeChatResumeStatusSegment": {
@@ -5849,7 +5898,8 @@
           "groupCreateFailedDesc": "Quirky はプロジェクトのホストに新しいグループを確認できませんでした。再接続後にグループを確認してからもう一度お試しください。",
           "groupRenameFailed": "グループ名の変更に失敗しました",
           "groupRenameFailedDesc": "Quirky はグループのホストに新規名前を確認できませんでした。再接続後、グループを再確認してください。",
-          "hostRepairRequired": "Re-pair required"
+          "hostRepairRequired": "Re-pair required",
+          "hostServerReplaced": "別のサーバー: 削除してから接続"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "キャンセル",
@@ -6267,10 +6317,8 @@
           "oneWorkspace": "1つのワークスペース",
           "manyWorkspaces": "{{count}} 個のワークスペース",
           "hostHasWorkspacesDefault": "このコンピュータから {{value0}} とその認証情報を削除します。{{value1}} は Quirky に残ります — リモートファイルは変更されません。",
-          "alsoDeleteRemote": "また、{{value1}} のこれらの {{value0}} も削除",
           "alsoForgetLocal": "また、Quirky からこれらの {{value0}} も削除",
           "advanced": "詳細設定",
-          "alsoDeleteRemoteHint": "リモートの Git ワークツリーとそのブランチを完全に削除します。この操作は取り消せません。",
           "alsoForgetLocalHint": "Quirky からのみ削除します。リモートのファイル、ワークツリー、ブランチはそのまま残ります。",
           "wslHostEndsTerminals": "Quirky から {{value0}} を削除し、開いているターミナルを終了して、そのディストリビューション内の Quirky サーバーを停止します。ディストリビューション内のファイルは変更されません。"
         },
@@ -6430,14 +6478,11 @@
           "pairingHelpShareComputer": "もう一方のコンピューターで「設定 → リモート Quirky サーバー → このコンピューターを共有」から作成します。"
         },
         "ForgetSshWorkspaceDialog": {
-          "reconnectFailed": "再接続に失敗しました",
-          "forgetBody": "このワークスペースを Quirky からのみ削除します。ファイル、Git ワークツリー、{{host}}のブランチはそのまま残ります。",
-          "title": "「{{name}}」を削除しますか？",
-          "disconnectedBody": "このワークスペースの SSH ホストが接続されていません。再接続してリモートでも削除するか、Quirky からのみ削除してください。",
+          "removeTitle": "「{{name}}」を Quirky から削除しますか？",
+          "savedHostBody": "このワークスペースのプロジェクトは {{host}} 上の Quirky サーバーで提供されていないため、Quirky はそこで削除できません。Quirky から削除できます。{{host}} 上のファイル、Git ワークツリー、ブランチはそのまま残ります。",
           "ghostBody": "{{host}} は保存済みの SSH ホストではなくなったため、このワークスペースは稼働中のホストに接続されていません。Quirky から削除することのみ可能です。リモート上のファイルとブランチはそのまま残ります。",
           "cancel": "キャンセル",
-          "forget": "Quirky から削除",
-          "reconnectAndDelete": "再接続して削除"
+          "forget": "Quirky から削除"
         },
         "MarkdownImageLightbox": {
           "image": "画像",
@@ -7814,6 +7859,7 @@
           "d7ce676270": "ペアリングされたデバイス",
           "e778ecb209": "または、次のコードをモバイルアプリに貼り付けます。",
           "310924ad2c": "Quirky モバイルアプリでこのコードをスキャンします。各コードは一意のデバイストークンを作成します。",
+          "codeRefreshesAutomatically": "コードは自動的に更新されます。コピーしたコードは最大 10 分間有効です。",
           "870e1b5ca5": "デバイスの取り消しに失敗しました",
           "2e3dd0bc29": "デバイスが取り消されました",
           "711231348f": "ペアリングコードのコピーに失敗しました",
@@ -7830,7 +7876,9 @@
           "pairingQrError": "このペアリングコードを QR コードとして表示できませんでした。代わりに Quirky Mobile にコピーしてください。",
           "pairingCodeReady": "ペアリングコードの準備完了",
           "copyPairingCode": "ペアリングコードをコピーする",
-          "5e2c7a1f84": "スマートフォンでターミナルを使用している間、Quirky はスマートフォンの画面に合わせてターミナルを縮小します。アプリを閉じるか別のアプリに切り替えるときに、アプリをスマートフォンサイズのままにするか (インタラクティブ CLI ツールがリフローしないように)、サイズを変更してデスクトップに戻るかを制御します。バナーの [復元] または [すべて復元] を使用すると、いつでも手動でサイズを変更できます。"
+          "5e2c7a1f84": "スマートフォンでターミナルを使用している間、Quirky はスマートフォンの画面に合わせてターミナルを縮小します。アプリを閉じるか別のアプリに切り替えるときに、アプリをスマートフォンサイズのままにするか (インタラクティブ CLI ツールがリフローしないように)、サイズを変更してデスクトップに戻るかを制御します。バナーの [復元] または [すべて復元] を使用すると、いつでも手動でサイズを変更できます。",
+          "olderPairingMethod": "古いペアリング方式を使用しています。この電話のQuirkyアプリを更新してください。",
+          "legacyEncryption": "古い暗号化を使用しています。このデバイスのQuirkyアプリを更新してください。"
         },
         "MobileSettingsPane": {
           "9a3c280e49": "GitHub リリース",
@@ -8253,7 +8301,9 @@
           "activeLinks": "有効なリンク",
           "noActiveLinks": "有効なリンクはありません。",
           "createdAt": "作成 {{value0}}",
-          "revoke": "取り消す"
+          "revoke": "取り消す",
+          "olderPairingMethod": "古いペアリング方式を使用しています。このリンクを使用しているデバイスのQuirkyを更新してください。",
+          "legacyEncryption": "最後の使用は古い暗号化でした。このリンクを使用している場所のQuirkyを更新してください。"
         },
         "RuntimeEnvironmentsPane": {
           "aeb26635d2": "{{value0}} を削除",
@@ -8354,6 +8404,7 @@
           "serverRuntimeUnavailableDescription": "SSH トランスポートは接続されていますが、Quirky ランタイムが応答しませんでした。ホストがまだ実行中の可能性があります。",
           "serverReconnecting": "再接続中",
           "accessRevoked": "{{value0}} no longer accepts this computer. Re-pair it with a new access link.",
+          "serverReplaced": "{{value0}} は、このコンピューターがペアリングした Quirky サーバーではありません。Quirky が別の SSH ユーザーとしてホストに接続しているか、サーバーが再インストールされました。ここで ⋯ メニューを開いて「削除…」を選び、SSH ホストに接続して現在のサーバーとペアリングしてください。",
           "managedAccessRevoked": "{{value0}} はこのコンピューターを受け付けなくなり、Quirky は SSH 経由で再ペアリングできませんでした。接続してもう一度お試しください。",
           "connectAccessRevoked": "{{value0}} はこのコンピューターを受け付けなくなりました。接続してもう一度お試しください。",
           "repair": "Re-pair…",
@@ -8414,12 +8465,15 @@
           "localLink": "ローカル専用リンク",
           "localLinkHelp": "このリンクは、このコンピュータで実行中のブラウザまたは Quirky クライアントでのみ使えます。",
           "noExternalAddress": "別のデバイス用のアドレスが見つかりません。このコンピュータを LAN または Tailscale に接続して更新するか、カスタムアドレスを選んでください。",
+          "interfaceDisconnected": "{{address}} は切断されています。再接続して更新するか、別のアドレスを選んでリンクを作成してください。",
           "staleAddress": "接続アドレスが変更されました。{{address}} 用の新規リンクを生成してください。",
           "customInvalid": "有効なホスト、ホスト:ポート、IPv6 アドレス、または ws(s):// URL を入力してください。",
           "thisComputer": "このコンピューター",
           "whoOpens": "リンクを開く人",
           "addressLabel": "アドレス",
           "createLink": "リンクを作成",
+          "linkExpired": "リンクの有効期限が切れました",
+          "unusedLinkExpires": "未使用のリンクは {{time}} に失効します",
           "browserLinkLabel": "ブラウザー用リンク",
           "accessLinkLabel": "アクセスリンク",
           "accessLinkHelp": "もう一方の Quirky の「サーバーを追加」に貼り付けます。",
@@ -8736,6 +8790,8 @@
           "editDescription": "このマシンの接続詳細を更新します。変更は次回の接続時に適用されます。",
           "addDescription": "SSH でログインできる永続的なマシンを追加します。",
           "editingPrefix": "編集中",
+          "reconnectOnLaunch": "起動時に再接続",
+          "reconnectOnLaunchHelp": "オフにすると、Quirky は起動時にこのホストと、それを経由する Quirky サーバーを、接続するまで切断したままにします。",
           "allowRemoteCliControl": "このホストの quirky CLI による Quirky の操作を許可する",
           "allowRemoteCliControlHelp": "新しいホストではデフォルトでオンです。このホストで実行される quirky コマンドが、このホストのワークスペース内に限り、接続中のみ、このデスクトップの Quirky ブラウザのタブを開いて操作できるようにし、このホストで古い Quirky が起動したターミナルが自身の監督下の作業についてオーケストレーションコマンド（check、inbox、send、ask、reply）を実行できるようにします。ファイル、クリップボード、Cookie は読み取れません。オフの場合、このホスト自身の Quirky サーバーにのみアクセスします。",
           "addHost": "ホストを追加"
@@ -11550,7 +11606,8 @@
           "failed": "更新に失敗しました",
           "serviceManagerHelp": "このサーバーを開始するサービスマネージャーを通じて Quirky を更新してください。",
           "unpackedHelp": "開発ビルドはソースチェックアウトから更新する必要があります。",
-          "legacyHelp": "このサーバーではリモート更新を利用できません。サーバー上で Quirky を更新してください。"
+          "legacyHelp": "このサーバーではリモート更新を利用できません。サーバー上で Quirky を更新してください。",
+          "managedOverSshHelp": "このデスクトップは SSH 経由でこのサーバーを更新します。リモート Quirky サーバーの該当行で「更新」を使用してください。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "ターミナル、Markdown、エディターの http(s) リンクを Quirky の組み込みブラウザで開きます。{{shortcut}} は常にシステムブラウザを使用します。",
@@ -12142,6 +12199,9 @@
             "refresh": "ステータスを更新",
             "migration": "移行: {{phase}}",
             "update": "更新",
+            "updateAnyway": "それでも更新",
+            "notNow": "今はしない",
+            "forceUpdate": "このホストではターミナルが実行中です。更新中も実行を続け、Quirky のサーバーが再起動するとペインが再接続されます。",
             "rollback": "ロールバック",
             "recover": "回復",
             "cancelStop": "停止をキャンセル",
@@ -12240,13 +12300,19 @@
             "unverifiable": "未完了: Quirky はこのサーバーで何が実行中かを確認できませんでした。ホストに到達できるときに、もう一度お試しください。",
             "migration": "未完了: このサーバーへの移動が終わっていません。先に再開してください。",
             "deferred": "まだ未完了です: サーバーはこの操作の準備ができていません。しばらくしてから、もう一度お試しください。",
+            "stopIncomplete": "未完了です: 現在のサーバーが終了したことを Quirky が確認できなかったため、更新を開始しませんでした。再試行する前に、ホストの ~/.quirky-remote 配下にあるサーバーのインストールフォルダーの quirkyd.log を確認してください。",
+            "rollbackStopIncomplete": "未完了です: 現在のサーバーが終了したことを Quirky が確認できなかったため、ロールバックを開始しませんでした。再試行する前に、ホストの ~/.quirky-remote 配下にあるサーバーのインストールフォルダーの quirkyd.log を確認してください。",
             "failed": "Quirky はサーバー上でこれを完了できませんでした。もう一度お試しください。",
-            "defaultServer": "実行されませんでした: このサーバーは新しいプロジェクトの既定のホストです。停止する前に「新しいプロジェクトを開く場所」で別のものを選んでください。"
+            "defaultServer": "実行されませんでした: このサーバーは新しいプロジェクトの既定のホストです。停止する前に「新しいプロジェクトを開く場所」で別のものを選んでください。",
+            "recoveryRequired": "未完了: 中断された更新または停止によって、このホストはロックされています。Quirky に「回復」または「停止をキャンセル」が表示されている場合はそれを使ってから、もう一度お試しください。",
+            "snapshotSpace": "未完了: このホストには、Quirky が更新前に作成するコピーを保存する空き容量がありません。ホストの空き容量を増やしてから、もう一度お試しください。",
+            "policyRefused": "未完了: Quirky はこのホストでこのビルドを有効化しません。ホストを確認してからもう一度更新するか、より新しい Quirky が最後に実行していた場合は先に Quirky を更新してください。",
+            "preflightFailed": "未完了: 新しい Quirky サーバーがこのホストで起動チェックに失敗したため、Quirky はホストを元の状態のままにしました。"
           },
           "reassurance": "各ホスト上で動作し、あなた自身の SSH 接続を通じて利用します。コードやファイルは今の場所から動きません。ホストに移るのは、Quirky のプロジェクト、タブ、ターミナルの一覧だけです。"
         },
         "sshHostServer": {
-          "sourceChanged": "古いバージョンの Quirky がこのホストのプロジェクトを変更しました。再接続するには、その変更をこのホストの Quirky サーバーに移動するか、サーバーのバージョンを維持してください。",
+          "sourceChanged": "このコンピューターには、このホストの Quirky サーバーにまだないプロジェクトまたはフォルダーがあります。多くは古いバージョンの Quirky で追加されたものです。再接続するには、それらをこのホストの Quirky サーバーに移動するか、サーバーのバージョンを維持してください。",
           "deploying": "{{host}} に Quirky をセットアップ中…",
           "converting": "{{host}} 上の Quirky に移行中…",
           "connecting": "{{host}} 上の Quirky に接続中…",
@@ -12266,10 +12332,16 @@
           "updateDeferredLater": "Quirky サーバーを実行しています。次回の接続時に更新されます。",
           "updateFailedPrevious": "Quirky サーバーを以前のバージョンで実行しています。更新に失敗しました。",
           "refusedBlocked": "このホストにはまだ Quirky がセットアップされていません: ホスト上の何かが移動を妨げています。",
+          "refusedBlockedReason": "このホストにはまだ Quirky がセットアップされていません。{{reason}}",
+          "refusedLeaveBehind": "このホストの保存済み項目の一部は Quirky サーバーに移せません: {{items}}。「それでも移行」を選ぶとホストに接続し、これらはこのコンピューターに残ります。",
+          "refusedLeaveBehindUnnamed": "このホストの保存済み項目の一部は Quirky サーバーに移せません。「それでも移行」を選ぶとホストに接続し、これらはこのコンピューターに残ります。",
           "unsupported": "このバージョンの Quirky はこのホストをサポートしていません（{{reason}}）。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",
           "unsupportedUnknown": "このバージョンの Quirky はこのホストをサポートしていません。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",
           "tunnelUnsupported": "このバージョンの Quirky はこのホストをサポートしていません。ホストの SSH サーバーがポート転送を許可しておらず、SSH セッション経由でも Quirky のサーバーに接続できませんでした。引き続き使用するには、以前のバージョンの Quirky をインストールしてください。",
           "setupRetry": "Quirky はこのホストでサーバーを起動できませんでした。もう一度接続してください。",
+          "setupFreeHostSpace": "このホストには、Quirky がサーバーの起動中にサーバーデータのバックアップを保持するための十分な空きディスク容量がありません。ホストの空き容量を増やしてから、もう一度接続してください。",
+          "setupStopUnmanagedRuntime": "このアプリが起動していない Quirky サーバーが、このホストの Quirky データをまだ使用しているようです。ホスト上で停止してから、もう一度接続してください。設定 > SSH ホストのこのホストの詳細に、そのプロセスが表示されます。",
+          "setupSeeDetails": "Quirky はこのホストでサーバーを起動できませんでした。原因は、設定 > SSH ホストのこのホストの詳細に表示されます。",
           "moveHeld": "サーバー側のコピーを確認できなかったため、Quirky はこのホストのプロジェクトをホスト上の Quirky サーバーへ移動する処理を一時停止しました。データは失われていません。移動が完了するまで、ホストはプロジェクトを保持したままロックされます。再接続すると再開します。サーバーが復帰できない場合は、設定 > SSH ホスト上の Quirky で停止するか登録を解除してください。",
           "olderTerminalsBridged": "このホストにはまだ Quirky がセットアップされていません。以前のバージョンの Quirky で開始されたターミナルがこのホストのプロジェクトでまだ実行中です。ターミナルはここで引き続き使えます。閉じるかホスト上で終了してから再接続してください。",
           "olderTerminalsUncounted": "以前のバージョンの Quirky で開始されたターミナルがこのホストでまだ実行中で、自動では終了しません。そのバージョンの Quirky で閉じるか、ホスト上で終了してから再接続してください。",
@@ -12408,6 +12480,28 @@
           "terminalsRunning": "このホストでは {{count}} 個のターミナルがまだ実行中です。閉じてから Quirky サーバーを再起動してください。",
           "cancel": "キャンセル",
           "confirm": "再起動"
+        },
+        "recoverServer": {
+          "title": "Quirky のサーバーを復旧",
+          "description": "前回の実行で残ったロックが解除されていないため、このホストの Quirky サーバーを起動できません。",
+          "checking": "ロックを確認中…",
+          "confirmCheck": "このホームを共有している他のマシンで Quirky が動いていない",
+          "cancel": "キャンセル",
+          "confirm": "ロックを解除して再起動",
+          "eligible": "このマシンでは以前のアドレスに応答がありませんが、このホームフォルダーを共有する同名の別マシンがある可能性を Quirky では否定できません。",
+          "host": "ホスト",
+          "lockBoot": "書き込み時のブート",
+          "currentBoot": "現在のブート",
+          "warning": "このホームを共有する他のマシンがこのプロファイルで Quirky を実行していない場合のみ続行してください。",
+          "none": "解除するロックはもうありません。再接続して、このホストの Quirky サーバーを起動してください。",
+          "manualCommand": "ホストで次を実行するか、詳細に表示されているロックファイルを削除してください:",
+          "manualDelete": "他のマシンが使っていないと確信できたら、詳細に表示されているロックファイルを削除してください。",
+          "action": "サーバーを復旧…",
+          "written": "書き込み日時",
+          "manualDeleteCommand": "ホスト上のロックを手動で削除してください:",
+          "manualDeleteWarning": "このホームを共有する他のマシンがこのプロファイルで Quirky を実行していない場合のみ行ってください。",
+          "close": "閉じる",
+          "reclaimedNotStarted": "ロックは解除されましたが、Quirky のサーバーは起動しませんでした。"
         },
         "SshPaneToolbar": {
           "filter": "ホストを絞り込む",
@@ -12764,6 +12858,9 @@
             "6bc058dbe1": "ポート",
             "d4c3cd679c": "再接続中…",
             "a2f1a47f42": "SSH 接続が失われました",
+            "04adb5f5e7": "開始できませんでした: {{value0}}",
+            "4c119f5e2a": "未開始",
+            "b817a96fcf": "停止しました: {{value0}}",
             "409afcc145": "ブラウザ用のワークスペースが選択されていません。",
             "153145e675": "証拠",
             "c7b4702b7b": "ワークスペース",
@@ -17664,6 +17761,21 @@
           "import": "Orca Devからインポート"
         }
       },
+      "plainSshTerminal": {
+        "open": "プレーン SSH ターミナルを開く",
+        "openHint": "Quirky がホストにセットアップできない間も、ホストで作業を続けられます。",
+        "unmanaged": "プレーン SSH（管理対象外）。Quirky のワークスペースではないため、ここの Agent やタブは追跡されず、このターミナルも復元されません。閉じると SSH セッションが終了します。",
+        "ended": "ssh がコード {{code}} で終了しました。読み終えたらこのウィンドウを閉じてください。",
+        "title": "プレーン SSH · {{host}}",
+        "minimize": "最小化",
+        "close": "閉じてセッションを終了",
+        "unknownTarget": "この SSH ホストは Quirky に保存されていません。",
+        "notBlocked": "Quirky がこのホストに再び接続できるため、そのターミナルを使ってください。プレーン SSH は、Quirky がホストにセットアップできない間だけ使えます。",
+        "alreadyOpen": "別の Quirky ウィンドウがこのホストへのプレーン SSH ターミナルをすでに開いています。",
+        "endedBySignal": "ssh が停止されました（シグナル {{signal}}）。読み終えたらこのウィンドウを閉じてください。",
+        "cancelled": "このプレーン SSH ターミナルは開始前に閉じられました。",
+        "terminalUnavailable": "Quirky はここでターミナルを開けませんでした。"
+      },
       "railPage": {
         "closeSearch": "検索を閉じる"
       },
@@ -17699,7 +17811,8 @@
         "reconnectTimeout": "サーバーは、更新後のバージョンで再接続しませんでした。"
       },
       "webRuntimeSession": {
-        "remoteHostDisconnected": "このワークスペースは、リモートの Quirky ホストに接続されていません。"
+        "remoteHostDisconnected": "このワークスペースは、リモートの Quirky ホストに接続されていません。",
+        "splitSourceUnpublished": "ペインを分割できませんでした。ホスト上でこのターミナルがまだ起動していません。"
       },
       "gitlabJobTraceClient": {
         "loadFailed": "GitLab ジョブのログを読み込めませんでした。",
@@ -18971,6 +19084,9 @@
         "copySessionIdSuccess": "セッション ID をコピーしました",
         "copySessionIdError": "セッション ID のコピーに失敗しました",
         "copySessionIdUnavailable": "コピーできるセッション ID がありません"
+      },
+      "hostFile": {
+        "updateHostForOutsideFiles": "ワークスペース外のファイルを開くには、{{value0}} の Quirky を更新してください"
       }
     },
     "jiraUserPicker": {
@@ -19335,6 +19451,17 @@
         "navTitle": "ピア",
         "navDescription": "チャットが相談やディベートに使える名前付きモデルです。",
         "namePlaceholder": "レビュアー"
+      },
+      "hostScope": {
+        "fallbackServerName": "このサーバー",
+        "loadFailed": "このホストの設定を読み込めませんでした。"
+      },
+      "hostOwned": {
+        "updateFailed": "{{host}} で設定を更新できませんでした。",
+        "unsupported": "この設定をここで変更するには、{{host}} の Quirky を更新してください。",
+        "loadFailed": "{{host}} からこの設定を読み込めませんでした。",
+        "loading": "{{host}} から読み込み中…",
+        "gitUsernamePrefix": "{{host}} に設定されている Git ユーザー名を使用します。"
       },
       "TerminalRendering": {
         "boldBrightTitle": "太字をブライトカラーで表示",
@@ -20070,7 +20197,8 @@
       "openAnyway": "とにかく開ける"
     },
     "fileLoad": {
-      "hostUnresolved": "ホストはこのファイルのワークスペースを見つけることができませんでした。削除されたか、ホストがまだそれを認識していない可能性があります。再試行するか、タブストリップからこのタブを閉じてください。"
+      "hostUnresolved": "ホストはこのファイルのワークスペースを見つけることができませんでした。削除されたか、ホストがまだそれを認識していない可能性があります。再試行するか、タブストリップからこのタブを閉じてください。",
+      "remoteTooLarge": "このファイルは大きすぎるため、ホストから開けません。"
     },
     "markdownPreview": {
       "tooLarge": "ファイルがプレビュー上限の {{limit}} を超えています。ソースを表示するにはファイルを開いてください。",
@@ -20385,6 +20513,7 @@
     "edit": "スパースプリセットを編集",
     "description": "新しいワークスペースでチェックアウトするフォルダを選択してください。",
     "saveFailed": "プリセットを保存できませんでした。もう一度お試しください。",
+    "updateServerToRemove": "このプロジェクトのサーバーで Quirky を更新すると、プリセットを削除できます。",
     "loading": "プリセットを読み込み中...",
     "details": "チェックアウトされるファイルは？",
     "finishEditing": "ワークスペースの作成を続けるには、プリセットを保存するかキャンセルしてください。",

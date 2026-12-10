@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { normalizeSshConfigAlias } from '../../../shared/ssh-config-alias'
 import { expandSshConfigIncludes } from './ssh-config-include-expander'
 import { parseSshConfigAliasClaims, type SshConfigAliasClaims } from './ssh-config-parser'
+import { sshHostGlobRegExp } from './ssh-host-glob'
 
 /**
  * Whether anything in the user's ssh_config could claim this alias — i.e. whether a `Host` or
@@ -36,7 +37,8 @@ export function sshConfigMayClaimAlias(
       ? true
       : patterns.some(
           (pattern) =>
-            !isCatchAllHostPattern(pattern) && matchesHostPattern(pattern, normalizedAlias)
+            !isCatchAllHostPattern(pattern) &&
+            sshHostGlobRegExp(normalizeSshConfigAlias(pattern)).test(normalizedAlias)
         )
   )
 }
@@ -44,20 +46,6 @@ export function sshConfigMayClaimAlias(
 /** `Host *` — the block every alias matches, which is exactly the one that proves nothing. */
 function isCatchAllHostPattern(pattern: string): boolean {
   return pattern.length > 0 && /^\*+$/.test(pattern)
-}
-
-function matchesHostPattern(pattern: string, normalizedAlias: string): boolean {
-  let expression = ''
-  for (const character of normalizeSshConfigAlias(pattern)) {
-    if (character === '*') {
-      expression += '.*'
-    } else if (character === '?') {
-      expression += '.'
-    } else {
-      expression += character.replace(/[.+^${}()|[\]\\]/, '\\$&')
-    }
-  }
-  return new RegExp(`^${expression}$`).test(normalizedAlias)
 }
 
 // Bounds how long an edit to an Included file can go unnoticed; buildSshArgs runs per remote

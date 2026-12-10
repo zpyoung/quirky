@@ -8,6 +8,7 @@ import { WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS } from '../../quirky-runtime-postlud
 import { teardownRpcDeadline } from '../../worktree-teardown-deadline'
 import { sleptNothing } from './worktree-terminal-sleep-result'
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
+import { withoutCwdGuesses } from './worktree-pty-collection'
 
 export abstract class QuirkyRuntimeWithSleepResolvedWorktreeTerminals extends QuirkyRuntimeWithWorktreeSleepResumeRecording {
   protected async sleepResolvedWorktreeTerminals(
@@ -21,10 +22,10 @@ export abstract class QuirkyRuntimeWithSleepResolvedWorktreeTerminals extends Qu
       'exclusive',
       sleepDeadline
     )
-    const { key } = scope
-    // Why fenced: a same-id twin's PTYs are another host's to sleep, never filed under `key`.
+    const { key, fence } = scope
+    // Why fenced: a same-id twin's PTYs are another host's; a cwd guess may be a same-path sibling's.
     const liveHere = (fresh: ReadonlySet<string>) =>
-      this.getLivePtyIdsForWorktree(worktree.id, fresh, scope.fence)
+      withoutCwdGuesses(this.ptysById, this.getLivePtyIdsForWorktree(worktree.id, fresh, fence))
     const existingSleepState = this.terminalSleepStateByHostWorktree.get(key)
     if (existingSleepState?.phase === 'sleeping') {
       try {
