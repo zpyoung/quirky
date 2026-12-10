@@ -134,9 +134,7 @@ export async function requireInstalledStructuredHost(
 
 /** A paired device's `clientId` is its bearer credential, and this key is stored and shown to other
  *  clients (who answered a prompt), so a paired device is named by its proven device id instead. */
-export function structuredCallerFor(
-  ctx: Pick<RpcContext, 'caller' | 'clientId' | 'pairedDeviceId' | 'clientKind'>
-): StructuredAgentSessionCaller {
+export function structuredCallerFor(ctx: RpcContext): StructuredAgentSessionCaller {
   return {
     ...(isPairedLaunchCaller(ctx) ? { paired: true } : {}),
     callerKey:
