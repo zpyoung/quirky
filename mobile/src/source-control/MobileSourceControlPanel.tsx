@@ -23,6 +23,7 @@ import { MobilePrViewPanelBody } from '../components/pr-sidebar/MobilePrViewPane
 import { openMobilePrUrl } from '../components/mobile-pr-url'
 import { buildMobileReviewFileRoute } from './mobile-review-route'
 import { MobileFolderSourceControl } from './MobileFolderSourceControl'
+import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 
 export type MobileSourceControlPanelProps = {
   hostId: string
@@ -39,10 +40,12 @@ export type MobileSourceControlPanelProps = {
 }
 
 export function MobileSourceControlPanel(props: MobileSourceControlPanelProps) {
+  const executionHost = useWorkspaceExecutionHost()
+  const source = `${props.hostId}\0${executionHost ?? ''}\0${props.worktreeId}`
   return props.worktreeId.startsWith('folder:') ? (
-    <MobileFolderSourceControl key={`${props.hostId}\0${props.worktreeId}`} {...props} />
+    <MobileFolderSourceControl key={source} {...props} />
   ) : (
-    <MobileWorktreeSourceControlPanel {...props} />
+    <MobileWorktreeSourceControlPanel key={source} {...props} />
   )
 }
 
