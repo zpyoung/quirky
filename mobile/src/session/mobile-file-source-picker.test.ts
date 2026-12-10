@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('expo-image-picker', () => ({}))
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: vi.fn() }))
 vi.mock('expo-file-system', () => ({ File: vi.fn() }))

@@ -1,5 +1,5 @@
-import { Buffer } from 'buffer/index.js'
 import { z } from 'zod'
+import { decodeBase64Bytes } from '../transport/base64-byte-codec'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
@@ -52,6 +52,14 @@ export type MobileMediaSink = {
   dispose(): void
 }
 
+// Typed so the shell can tell the page an update is needed; retrying cannot help.
+export class MobileMediaHostOutdatedError extends Error {
+  constructor() {
+    super('Update Quirky on your desktop to preview media files on mobile')
+    this.name = 'MobileMediaHostOutdatedError'
+  }
+}
+
 export async function downloadMobileFileMedia(
   client: MobileFilePreviewRpcSender,
   media: MobileFileMedia,
@@ -68,7 +76,7 @@ export async function downloadMobileFileMedia(
       !statReply.ok &&
       isMobileMethodUnavailableError(statReply.error.code, statReply.error.message)
     ) {
-      throw new Error('Update Quirky on your desktop to preview media files on mobile')
+      throw new MobileMediaHostOutdatedError()
     }
     const stat = statRead.interpret(statReply)
     checkDownloadActive(signal)
@@ -86,7 +94,7 @@ export async function downloadMobileFileMedia(
         await chunkRead.request(client, { ...params, offset, length }, options)
       )
       checkDownloadActive(signal)
-      const bytes = Buffer.from(chunk.contentBase64, 'base64')
+      const bytes = decodeBase64Bytes(chunk.contentBase64)
       if (
         bytes.byteLength !== chunk.bytesRead ||
         chunk.bytesRead === 0 ||

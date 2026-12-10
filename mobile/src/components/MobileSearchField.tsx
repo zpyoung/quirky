@@ -3,13 +3,14 @@ import {
   InteractionManager,
   Platform,
   Pressable,
-  StyleSheet,
   TextInput,
   View,
   type TextInputProps
 } from 'react-native'
 import { Search, X } from 'lucide-react-native'
 import { colors, radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
 
 // Why: toolbar/list chrome paints and settles after the open tap; native
@@ -53,6 +54,7 @@ export function MobileSearchField({
   editable = true,
   accessibilityLabel
 }: MobileSearchFieldProps) {
+  useMobileColorScheme()
   const inputRef = useRef<TextInput>(null)
   const [focused, setFocused] = useState(false)
   const clearVisible = showClear ?? value.length > 0
@@ -144,7 +146,7 @@ export function MobileSearchField({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   shell: {
     minHeight: 42,
     flexDirection: 'row',
@@ -198,4 +200,4 @@ const styles = StyleSheet.create({
     // invisible and made the clear control feel like decorative chrome.
     backgroundColor: colors.textMuted
   }
-})
+}))

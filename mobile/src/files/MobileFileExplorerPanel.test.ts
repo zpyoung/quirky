@@ -51,6 +51,7 @@ vi.mock('react-native', async () => {
       hairlineWidth: 1
     },
     Text: 'Text',
+    TextInput: 'TextInput',
     View: 'View'
   }
 })
@@ -178,14 +179,16 @@ describe('MobileFileExplorerPanel', () => {
     expect(client.sendRequest).toHaveBeenCalledTimes(1)
     expect(client.sendRequest).toHaveBeenLastCalledWith('files.readDir', {
       worktree: 'id:worktree-a',
-      relativePath: ''
+      relativePath: '',
+      limit: 500
     })
 
     await pressByLabel(renderer, 'Open folder src')
     await vi.waitFor(() => expect(client.sendRequest).toHaveBeenCalledTimes(2))
     expect(client.sendRequest).toHaveBeenLastCalledWith('files.readDir', {
       worktree: 'id:worktree-a',
-      relativePath: 'src'
+      relativePath: 'src',
+      limit: 500
     })
     expect(renderedText(renderer)).toContain('app.ts')
 
@@ -453,7 +456,8 @@ describe('MobileFileExplorerPanel', () => {
       await vi.waitFor(() =>
         expect(client.sendRequest).toHaveBeenLastCalledWith('files.readDir', {
           worktree: 'id:worktree-a',
-          relativePath: 'src'
+          relativePath: 'src',
+          limit: 500
         })
       )
     })

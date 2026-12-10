@@ -1,10 +1,16 @@
-import { useCallback } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { useCallback, useEffect, useState } from 'react'
+import { AppState, StyleSheet, View } from 'react-native'
+import { useFocusEffect } from 'expo-router'
 import { TerminalWebView } from '../terminal/TerminalWebView'
+import type {
+  MobileTerminalHostSettings,
+  TerminalFontStyle
+} from '../terminal/terminal-display-options'
 import type {
   MobileTerminalTheme,
   TerminalKeyboardAvoidanceMetrics,
   TerminalModes,
+  TerminalPointerInput,
   TerminalWebViewHandle
 } from '../terminal/terminal-webview-contract'
 
@@ -13,16 +19,19 @@ type TerminalPaneViewProps = {
   active: boolean
   keyboardLift: number
   terminalTheme?: MobileTerminalTheme
+  terminalHostSettings?: MobileTerminalHostSettings
+  terminalFontStyle?: TerminalFontStyle
   textScale: number
   onRef: (handle: string, ref: TerminalWebViewHandle | null) => void
   onWebReady: (handle: string) => void
   onSelectionMode: (handle: string, active: boolean) => void
   onSelectionCopy: (handle: string, text: string) => void
   onSelectionEvicted: (handle: string) => void
+  onClipboardWrite: (handle: string, text: string) => void
   onModesChanged: (handle: string, modes: TerminalModes) => void
   onKeyboardAvoidanceMetrics: (handle: string, metrics: TerminalKeyboardAvoidanceMetrics) => void
   onHaptic: (kind: 'selection' | 'success' | 'error' | 'edge-bump') => void
-  onTerminalInput: (handle: string, bytes: string) => void
+  onTerminalInput: (handle: string, bytes: string, input?: TerminalPointerInput) => void
   onTerminalQueryReply: (handle: string, bytes: string) => void
   onTerminalTap: (handle: string) => void
   onFileTap: (handle: string, pathText: string, line: number | null, column: number | null) => void
@@ -36,12 +45,15 @@ export function TerminalPaneView({
   active,
   keyboardLift,
   terminalTheme,
+  terminalHostSettings,
+  terminalFontStyle,
   textScale,
   onRef,
   onWebReady,
   onSelectionMode,
   onSelectionCopy,
   onSelectionEvicted,
+  onClipboardWrite,
   onModesChanged,
   onKeyboardAvoidanceMetrics,
   onHaptic,
@@ -53,12 +65,31 @@ export function TerminalPaneView({
   onTextScaleChange,
   onCellBoxChange
 }: TerminalPaneViewProps) {
+  const [routeFocused, setRouteFocused] = useState(false)
+  useFocusEffect(
+    useCallback(() => {
+      setRouteFocused(true)
+      return () => setRouteFocused(false)
+    }, [])
+  )
+  const [appActive, setAppActive] = useState(() => AppState.currentState === 'active')
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) =>
+      setAppActive(state === 'active')
+    )
+    return () => subscription.remove()
+  }, [])
   const setRef = useCallback(
     (ref: TerminalWebViewHandle | null) => {
       onRef(handle, ref)
     },
     [handle, onRef]
   )
+  useEffect(() => {
+    if (active) {
+      onCellBoxChange(handle)
+    }
+  }, [active, handle, onCellBoxChange])
 
   return (
     <View
@@ -77,20 +108,28 @@ export function TerminalPaneView({
         terminalTheme={terminalTheme}
         textScale={textScale}
         shownAtMount={active}
+        interactionActive={active && appActive && routeFocused}
+        terminalHostSettings={terminalHostSettings}
+        terminalFontStyle={terminalFontStyle}
         onWebReady={() => onWebReady(handle)}
         onSelectionMode={(a) => onSelectionMode(handle, a)}
         onSelectionCopy={(t) => onSelectionCopy(handle, t)}
         onSelectionEvicted={() => onSelectionEvicted(handle)}
+        onClipboardWrite={(t) => onClipboardWrite(handle, t)}
         onModesChanged={(m) => onModesChanged(handle, m)}
         onKeyboardAvoidanceMetrics={(m) => onKeyboardAvoidanceMetrics(handle, m)}
         onHaptic={onHaptic}
-        onTerminalInput={(bytes) => onTerminalInput(handle, bytes)}
+        onTerminalInput={(bytes, input) => onTerminalInput(handle, bytes, input)}
         onTerminalQueryReply={(bytes) => onTerminalQueryReply(handle, bytes)}
         onTerminalTap={() => onTerminalTap(handle)}
         onFileTap={(pathText, line, column) => onFileTap(handle, pathText, line, column)}
         onOpenUrl={(url) => onOpenUrl(handle, url)}
         onTextScaleChange={onTextScaleChange}
-        onCellBoxChange={() => onCellBoxChange(handle)}
+        onCellBoxChange={() => {
+          if (active) {
+            onCellBoxChange(handle)
+          }
+        }}
       />
     </View>
   )

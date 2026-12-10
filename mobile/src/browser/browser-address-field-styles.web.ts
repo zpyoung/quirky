@@ -1,5 +1,5 @@
-import { StyleSheet } from 'react-native'
 import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
+import { themedStyleSheet } from '../theme/themed-styles'
 import { browserAddressFieldBase } from './browser-address-field-base-styles'
 
 /**
@@ -16,7 +16,7 @@ import { browserAddressFieldBase } from './browser-address-field-base-styles'
  */
 const ADDRESS_LINE_HEIGHT = TEXT_INPUT_FONT_SIZE + 4
 
-export const browserAddressFieldStyles = StyleSheet.create({
+export const browserAddressFieldStyles = themedStyleSheet(() => ({
   input: {
     ...browserAddressFieldBase.input,
     fontSize: TEXT_INPUT_FONT_SIZE,
@@ -27,4 +27,4 @@ export const browserAddressFieldStyles = StyleSheet.create({
     fontSize: TEXT_INPUT_FONT_SIZE,
     lineHeight: ADDRESS_LINE_HEIGHT
   }
-})
+}))

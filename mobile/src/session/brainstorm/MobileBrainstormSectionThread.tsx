@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import type { Thread } from '../../../../src/shared/agent-session-brainstorm/brainstorm-journal-items'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import {
   BrainstormActionRow,
   BrainstormButton,
@@ -25,6 +27,7 @@ export function MobileBrainstormSectionThread({
   threads,
   actions
 }: Props): React.JSX.Element {
+  useMobileColorScheme()
   const [composing, setComposing] = useState(false)
   const [text, setText] = useState('')
   const { busy, error, run } = useMobileBrainstormSubmission()
@@ -103,7 +106,7 @@ export function MobileBrainstormSectionThread({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   threads: { gap: spacing.xs },
   thread: {
     gap: spacing.xs,
@@ -115,4 +118,4 @@ const styles = StyleSheet.create({
   },
   message: { color: colors.textPrimary, fontSize: typography.bodySize },
   compose: { alignItems: 'flex-start' }
-})
+}))

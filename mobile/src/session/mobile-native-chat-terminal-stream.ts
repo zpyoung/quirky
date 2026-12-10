@@ -30,9 +30,13 @@ export function resolveMobileNativeChatTerminalStreamAction(args: {
   // incoming handle before the route learns chat is gone, so it lands a lease-only stream
   // on an uncovered handle. Without this input that is indistinguishable from a healthy
   // stream and the terminal renders blank until restart.
-  return (args.streamCovered || args.streamIsLeaseOnly || !args.streamActive) && args.webViewReady
-    ? 'resume'
-    : 'none'
+  if (!args.webViewReady) {
+    return 'none'
+  }
+  if (args.streamCovered || args.streamIsLeaseOnly) {
+    return 'resume'
+  }
+  return args.streamActive ? 'none' : 'rearm'
 }
 
 export function isTerminalCoveredByNativeChat(

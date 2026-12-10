@@ -3,7 +3,6 @@ import { useSoftKeyboard } from '../platform/keyboard-occlusion'
 import { useTerminalViewportRefit } from '../terminal/terminal-viewport-refit'
 import { removeCustomKey, type CustomKey } from '../terminal/terminal-custom-keys'
 import { writeLastVisitedWorktree } from '../worktree/last-visited-worktree-repo'
-import { resolveTabStripScrollOffset } from './tab-strip-scroll'
 import type { MobileSessionLifecycleModel } from './use-mobile-session-lifecycle'
 
 /**
@@ -24,11 +23,6 @@ export type MobileSessionKeyboardScope = Pick<
   | 'setShowCustomKeyModal'
   | 'showNativeChatRef'
   | 'subscribeToTerminal'
-  | 'tabLayoutsRef'
-  | 'tabStripContentWidthRef'
-  | 'tabStripOffsetRef'
-  | 'tabStripRef'
-  | 'tabStripViewportWidthRef'
   | 'terminalFrameRef'
   | 'terminalRefs'
   | 'terminals'
@@ -47,12 +41,6 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     connState,
     terminals,
     terminalTextScale,
-    activeSessionTabId,
-    tabStripRef,
-    tabStripOffsetRef,
-    tabStripViewportWidthRef,
-    tabStripContentWidthRef,
-    tabLayoutsRef,
     setCustomKeys,
     setShowCustomKeyModal,
     setKeyboardHeight,
@@ -100,33 +88,6 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     setKeyboardHeight(softKeyboard.height)
   }, [setKeyboardHeight, softKeyboard.height])
 
-  const scrollActiveTabIntoView = useCallback((tabId: string | null, animated: boolean) => {
-    if (!tabId) {
-      return
-    }
-    const layout = tabLayoutsRef.current.get(tabId)
-    if (!layout) {
-      return
-    }
-    const nextOffset = resolveTabStripScrollOffset({
-      tabX: layout.x,
-      tabWidth: layout.width,
-      viewportWidth: tabStripViewportWidthRef.current,
-      contentWidth: tabStripContentWidthRef.current,
-      currentOffset: tabStripOffsetRef.current
-    })
-    if (nextOffset !== tabStripOffsetRef.current) {
-      tabStripOffsetRef.current = nextOffset
-      tabStripRef.current?.scrollTo({ x: nextOffset, animated })
-    }
-  }, [])
-
-  // Reveal the active tab on change; defer one frame so freshly mounted tab layouts are recorded.
-  useEffect(() => {
-    const id = requestAnimationFrame(() => scrollActiveTabIntoView(activeSessionTabId, true))
-    return () => cancelAnimationFrame(id)
-  }, [activeSessionTabId, scrollActiveTabIntoView])
-
   useEffect(() => {
     if (hostId && worktreeId) {
       writeLastVisitedWorktree({ hostId, worktreeId })
@@ -150,7 +111,6 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     notifyTerminalFrameWidth,
     notifyKeyboardVisibility,
     notifyTerminalCellBoxChange,
-    scrollActiveTabIntoView,
     handleDeleteCustomKey,
     handleManageShortcuts
   }

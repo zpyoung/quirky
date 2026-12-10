@@ -3,6 +3,8 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { useHostClient } from '../transport/host-client-hooks'
 import { useHostStatusGates } from '../transport/host-status-gates'
 import { colors } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { HostStatusGatesContext } from './host-protocol-gates-context'
 import { ProtocolBlockScreen } from './ProtocolBlockScreen'
 
@@ -14,6 +16,7 @@ type Props = {
 // Why: single choke point above every /h/[hostId] route so a blocked verdict replaces the
 // whole host UI (sidebar + detail stack) while the host list and other hosts stay usable.
 export function HostProtocolGate({ hostId, children }: Props) {
+  useMobileColorScheme()
   const { client, state } = useHostClient(hostId)
   const gates = useHostStatusGates({ hostId, client, connState: state })
   const { compatVerdict, statusPending } = gates
@@ -90,7 +93,7 @@ export function HostProtocolGate({ hostId, children }: Props) {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   pending: {
     flex: 1,
     alignItems: 'center',
@@ -109,4 +112,4 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     elevation: 1000
   }
-})
+}))

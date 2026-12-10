@@ -1,9 +1,10 @@
 import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 
 // Styles for the hub's segmented control and the branch-card PR chip. Split from
 // mobile-source-control-styles.ts so neither file crosses the line limit.
-export const hubStyles = StyleSheet.create({
+export const hubStyles = themedStyleSheet(() => ({
   // Full-width tab bar under the hub header. Edge-to-edge, no inset track and no
   // inner padding — segments share height evenly so the control doesn't float in a
   // pill frame with gaps above/below the active cell.
@@ -123,4 +124,4 @@ export const hubStyles = StyleSheet.create({
   tabBodyHidden: {
     display: 'none'
   }
-})
+}))

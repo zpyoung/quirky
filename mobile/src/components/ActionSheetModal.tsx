@@ -2,6 +2,8 @@ import { useRef, type ReactNode } from 'react'
 import { ActivityIndicator, View, Text, Pressable, StyleSheet } from 'react-native'
 import { Edit3, Trash2, type LucideIcon } from 'lucide-react-native'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { BottomDrawer } from './BottomDrawer'
 
 export type ActionSheetAction = {
@@ -21,6 +23,7 @@ type Props = {
   visible: boolean
   title?: string
   message?: string
+  children?: ReactNode
   actions: ActionSheetAction[]
   onClose: () => void
 }
@@ -45,6 +48,7 @@ type ContentProps = {
 }
 
 export function ActionSheetContent({ title, message, children, actions, onClose }: ContentProps) {
+  useMobileColorScheme()
   return (
     <>
       {(title || message) && (
@@ -111,7 +115,7 @@ export function ActionSheetContent({ title, message, children, actions, onClose 
   )
 }
 
-export function ActionSheetModal({ visible, title, message, actions, onClose }: Props) {
+export function ActionSheetModal({ visible, title, message, actions, onClose, children }: Props) {
   const pendingActionRef = useRef<(() => void) | null>(null)
   const sequencedActions = actions.map((action) =>
     action.closeBeforePress
@@ -142,12 +146,14 @@ export function ActionSheetModal({ visible, title, message, actions, onClose }: 
         message={message}
         actions={sequencedActions}
         onClose={onClose}
-      />
+      >
+        {children}
+      </ActionSheetContent>
     </BottomDrawer>
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   header: {
     paddingHorizontal: spacing.xs,
     paddingBottom: spacing.sm
@@ -205,4 +211,4 @@ const styles = StyleSheet.create({
     fontSize: typography.metaSize,
     color: colors.textMuted
   }
-})
+}))
