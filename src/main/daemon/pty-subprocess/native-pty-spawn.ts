@@ -4,12 +4,8 @@ import {
   wrapShellSpawnForMacosTccAttribution
 } from '../../providers/macos-tcc-login-shell'
 import { wrapPtySpawnInTerminalScope } from '../terminal-scopes-runtime'
-import { spawnRustDaemonPty } from './rust-pty-host-client'
-import { resolveStandaloneTerminalHost } from './standalone-terminal-host-path'
-
-async function loadNodePty(): Promise<typeof pty> {
-  return import('node-pty')
-}
+import { spawnDaemonPtyOwner } from './pty-owner-backend'
+import { preflightNodePtySpawnEnvironment } from './spawn-preflight'
 export type SpawnedDaemonPty = {
   process: pty.IPty
   shellPath: string
@@ -45,16 +41,15 @@ export async function spawnNativeDaemonPty(args: {
       cwd,
       env: wrapped.env
     }
-    const host = resolveStandaloneTerminalHost()
-    const proc = host
-      ? await spawnRustDaemonPty(host, wrapped.file, wrapped.args, {
-          ...options,
-          ...(args.signal ? { signal: args.signal } : {})
-        })
-      : (await loadNodePty()).spawn(wrapped.file, wrapped.args, options)
+    const proc = await spawnDaemonPtyOwner(
+      wrapped.file,
+      wrapped.args,
+      { ...options, ...(args.signal ? { signal: args.signal } : {}) },
+      preflightNodePtySpawnEnvironment
+    )
     reportsChildExitStatus = hostReportsChildExitStatus(tcc.file)
     args.onMacosTccSpawnStrategy?.(tcc.file === shellPath ? 'direct' : 'wrapped')
-    return proc
+    return proc.pty
   }
 
   const process_ = await spawnAt(args.shellPath, args.shellArgs, args.spawnCwd)

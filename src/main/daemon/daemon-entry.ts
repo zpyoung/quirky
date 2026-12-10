@@ -28,7 +28,7 @@ import { initializeTerminalScopes } from './terminal-scopes-runtime'
 import { isNativePtyException } from './daemon-native-pty-exception'
 import { startDaemonScopeDeathWatch } from './daemon-scope-death-watch'
 import { createDaemonShutdownDeadline } from './daemon-shutdown-deadline'
-import { consumeStandaloneTerminalHostEnvironment } from './pty-subprocess/standalone-terminal-host-path'
+import { consumeDaemonTerminalHostEnvironment } from './pty-subprocess/standalone-terminal-host-path'
 
 export type ParsedDaemonArgs = {
   socketPath: string
@@ -111,8 +111,6 @@ export function parseArgs(argv: string[]): ParsedDaemonArgs {
 }
 
 async function main(): Promise<void> {
-  consumeStandaloneTerminalHostEnvironment()
-
   // Why: the parent captures daemon startup stderr then destroys its end of the
   // pipe once the daemon is ready. A later write here (e.g. the uncaughtException
   // console.error below) would then hit a broken pipe and emit 'error' on
@@ -136,6 +134,7 @@ async function main(): Promise<void> {
   const readyIdentity = await readCurrentDaemonReadyIdentity(startedAtMs)
   // Fail-open: a broken log path must never block daemon startup.
   const daemonLog = logFilePath ? createDaemonFileLog(logFilePath) : createNoopDaemonFileLog()
+  consumeDaemonTerminalHostEnvironment(daemonLog.log, process.argv[1])
   daemonLog.log('startup', { protocolVersion: PROTOCOL_VERSION, socketPath })
   // Log writes are async; every exit, including process.exit below, flushes the queued tail.
   process.once('exit', () => daemonLog.close())

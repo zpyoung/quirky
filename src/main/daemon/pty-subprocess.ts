@@ -88,6 +88,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
     env,
     cols: size.cols,
     rows: size.rows,
+    signal: opts.cancelSignal,
     onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy
   })
 

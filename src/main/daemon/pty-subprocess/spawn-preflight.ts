@@ -1,4 +1,3 @@
-import type * as pty from 'node-pty'
 import { statSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { release } from 'node:os'
@@ -14,17 +13,14 @@ import { TerminalAttachCanceledError } from '../daemon-errors'
 import { DaemonProtocolError } from '../types'
 import { checkDaemonAsyncIo } from '../daemon-async-io-probe'
 import { stripDaemonLaunchEnvironment } from '../daemon-child-environment'
-import { spawnRustDaemonPty } from './rust-pty-host-client'
+import { spawnDaemonPtyOwner, type SpawnedPtyOwner } from './pty-owner-backend'
 import {
   requireExecutableTerminalHost,
+  resolveOptionalTerminalHost,
   resolveStandaloneTerminalHost
 } from './standalone-terminal-host-path'
 
 export const PTY_SPAWN_HEALTH_TIMEOUT_MS = 4_000
-
-async function loadNodePty(): Promise<typeof pty> {
-  return import('node-pty')
-}
 
 function daemonEnvironmentDiagSuffix(): string {
   const quirky = process.env.QUIRKY_APP_VERSION?.trim() || '0.0.0-dev'
@@ -113,18 +109,21 @@ function preflightMacNodePtySpawnEnvironment(): void {
   throw formatMissingDaemonPathError('helper', candidates[0] ?? '<unresolved>')
 }
 
-function preflightNativePtySpawnEnvironment(): void {
-  const host = resolveStandaloneTerminalHost()
-  if (host) {
-    preflightDaemonCwd()
-    requireExecutableTerminalHost(host)
-    return
-  }
+export function preflightNodePtySpawnEnvironment(): void {
   ensureNodePtySpawnHelperExecutable()
+  preflightMacNodePtySpawnEnvironment()
+}
+
+function preflightNativePtySpawnEnvironment(): void {
   if (process.platform !== 'win32') {
-    // Why: detached daemons can outlive their launch cwd; repair before every spawn.
+    // A detached daemon can outlive its launch directory.
     preflightDaemonCwd()
-    preflightMacNodePtySpawnEnvironment()
+  }
+  const requiredHost = resolveStandaloneTerminalHost()
+  if (requiredHost) {
+    requireExecutableTerminalHost(requiredHost)
+  } else if (!resolveOptionalTerminalHost()) {
+    preflightNodePtySpawnEnvironment()
   }
 }
 
@@ -187,7 +186,7 @@ export async function runPtySpawnHealthProbe(
       'Terminal daemon asynchronous I/O is stalled; restart the terminal daemon.'
     )
   }
-  const host = resolveStandaloneTerminalHost()
+  const host = resolveStandaloneTerminalHost() ?? resolveOptionalTerminalHost()
   const cwd = isExistingDirectory(process.env.QUIRKY_USER_DATA_PATH)
     ? process.env.QUIRKY_USER_DATA_PATH
     : host
@@ -197,8 +196,7 @@ export async function runPtySpawnHealthProbe(
     process.platform === 'win32'
       ? { file: getCmdExePath(), args: ['/d', '/c', 'exit', '0'] }
       : { file: '/bin/sh', args: ['-c', 'exit 0'] }
-  let proc: pty.IPty
-  let destroyProbe: (() => void) | undefined
+  let owner: SpawnedPtyOwner
   const spawnSignal = host ? AbortSignal.timeout(timeoutMs) : undefined
   const deadline = host ? performance.now() + timeoutMs : undefined
   try {
@@ -216,28 +214,19 @@ export async function runPtySpawnHealthProbe(
       cwd,
       env
     }
-    if (host) {
-      requireExecutableTerminalHost(host)
-      spawnSignal?.throwIfAborted()
-      const probe = await spawnRustDaemonPty(host, command.file, command.args, {
-        ...options,
-        ...(spawnSignal ? { signal: spawnSignal } : {})
-      })
-      proc = probe
-      destroyProbe = () => probe.destroy()
-    } else {
-      proc = (await loadNodePty()).spawn(command.file, command.args, {
-        ...options,
-        // Qualify the bundled ConPTY the daemon spawns with (native-pty-spawn.ts), not the OS one.
-        ...(process.platform === 'win32' ? { useConptyDll: true } : {})
-      })
-    }
+    owner = await spawnDaemonPtyOwner(command.file, command.args, {
+      ...options,
+      ...(spawnSignal ? { signal: spawnSignal } : {}),
+      // Qualify the bundled ConPTY, not the OS one.
+      ...(process.platform === 'win32' ? { useConptyDll: true } : {})
+    })
   } catch (err) {
     if (spawnSignal?.aborted) {
       throw new PtySpawnHealthTimeoutError(timeoutMs)
     }
     throw formatPtySpawnError(err, command.file, cwd)
   }
+  const { pty: proc } = owner
 
   return new Promise<void>((resolve, reject) => {
     let settled = false
@@ -253,8 +242,8 @@ export async function runPtySpawnHealthProbe(
       // shell exits; left alive, they hold the probing process open.
       if (opts?.kill || process.platform === 'win32') {
         try {
-          if (destroyProbe) {
-            destroyProbe()
+          if (owner.backend === 'rust') {
+            owner.pty.destroy()
           } else {
             proc.kill()
           }
@@ -275,7 +264,7 @@ export async function runPtySpawnHealthProbe(
       deadline === undefined ? timeoutMs : Math.max(0, deadline - performance.now())
     )
     exitDisposable = proc.onExit(({ exitCode, signal }) => {
-      if (host && signal) {
+      if (owner.backend === 'rust' && signal) {
         finish(new Error(`PTY spawn health check terminated by signal ${signal}`))
       } else if (exitCode === 0) {
         finish()

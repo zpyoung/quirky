@@ -90,10 +90,9 @@ describe('PTY spawn health probe teardown', () => {
     exitingPty(0)
     // Isolate one-time daemon startup state from the other probes.
     vi.resetModules()
-    const { consumeStandaloneTerminalHostEnvironment } =
-      await import('./standalone-terminal-host-path')
+    const { consumeDaemonTerminalHostEnvironment } = await import('./standalone-terminal-host-path')
     const { runPtySpawnHealthProbe: runDetachedProbe } = await import('./spawn-preflight')
-    consumeStandaloneTerminalHostEnvironment()
+    consumeDaemonTerminalHostEnvironment()
     expect(process.env.BUN_BE_BUN).toBeUndefined()
     expect(process.env.QUIRKY_TERMINAL_HOST_BIN).toBeUndefined()
 
