@@ -225,6 +225,7 @@ import {
   SetAudioMuted,
   SiteColorScheme
 } from './browser-core-params'
+import { ExtensionList, ExtensionReload } from './browser-extension-params'
 import { MouseClick } from './browser-extras-params'
 import {
   GrabAwait,
@@ -1167,6 +1168,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.dropFiles.prepare': ViewerFileDropPrepare,
   'browser.eval': Eval,
   'browser.exec': Exec,
+  'browser.extensionList': ExtensionList,
+  'browser.extensionReload': ExtensionReload,
   'browser.fill': Fill,
   'browser.find': Find,
   'browser.findInPage': FindInPage,

@@ -71,6 +71,7 @@ import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent,
+  BrowserExtensionGuestMenuClick,
   BrowserLoadStallEvent,
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent,
@@ -97,9 +98,23 @@ import type {
   BrowserExtensionReply,
   BrowserExtensionRequest
 } from '../../shared/browser-extensions'
+import type {
+  BrowserExtensionSurfaceReply,
+  BrowserExtensionSurfaceRequest,
+  BrowserExtensionSurfaceRequestEvent
+} from '../../shared/browser-extension-surfaces'
 
 export type BrowserApi = {
   extensions?: (request: BrowserExtensionRequest) => Promise<BrowserExtensionReply>
+  extensionSurfaces?: (
+    request: BrowserExtensionSurfaceRequest
+  ) => Promise<BrowserExtensionSurfaceReply>
+  onExtensionSurfaceClosed?: (callback: (token: string) => void) => () => void
+  onExtensionSurfaceRequested?: (
+    callback: (request: BrowserExtensionSurfaceRequestEvent) => void
+  ) => () => void
+  onExtensionActionsChanged?: (callback: (browserPageId: string) => void) => () => void
+  selectExtensionContextMenuItem?: (click: BrowserExtensionGuestMenuClick) => Promise<boolean>
   /** Absent wherever this client hosts no guests of its own, which is how the web client reads. */
   readClientHostId?: () => string | null
   onClientPageRendererRequest?: (

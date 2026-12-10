@@ -137,6 +137,8 @@ const BROWSER_COMMAND_NAMES = [
   'browserTabProfileShow',
   'browserTabProfileClone',
   'browserProfileList',
+  'browserExtensionList',
+  'browserExtensionReload',
   'browserProfileCreate',
   'browserProfileDelete',
   'browserProfileDetectBrowsers',

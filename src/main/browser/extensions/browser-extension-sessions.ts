@@ -1,13 +1,33 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { session, type Session, type WebContents } from 'electron'
+import { session, webFrameMain, type Session, type WebContents } from 'electron'
 import type { BrowserSessionProfile } from '../../../shared/browser-workspace-types'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { browserSessionRegistry } from '../browser-session-registry'
+import { browserExtensionRouteBinding } from './browser-extension-route-admission'
 import { BrowserExtensionProfile } from './browser-extension-profile'
+import { snapshotExtensionTabs } from './api-runtime/browser-tabs'
+import { browserTabLifecycle, registeredExtensionPage } from './api-runtime/browser-tab-lifecycle'
+import { observeExtensionNavigation } from './api-runtime/web-navigation'
+import { createWorkerCookieStore } from './api-runtime/worker-cookie-store'
+import {
+  openExtensionNetworkSession,
+  trackExtensionNetworkGuest
+} from './declarative-net-request/network-hooks'
+
+const FIRST_LOAD_WAIT_MS = 3_000
 
 const profiles = new Map<string, BrowserExtensionProfile>()
-const sessionOwners = new WeakMap<Session, BrowserExtensionProfile>()
+type BrowserExtensionSessionOwner = {
+  profile: BrowserExtensionProfile
+  partition: string
+  profileLabel: string
+  isCurrent: () => boolean
+  ready: Promise<void>
+  firstLoad: Promise<void>
+  preparing: boolean
+}
+const sessionOwners = new WeakMap<Session, BrowserExtensionSessionOwner>()
 
 function extensionRoot(partition: string): string {
   const key = createHash('sha256').update(partition).digest('hex')
@@ -25,7 +45,8 @@ function partitionOwner(profile: BrowserSessionProfile): BrowserExtensionProfile
     owner = new BrowserExtensionProfile(
       extensionRoot(partition),
       () => isCurrentProfile(profile),
-      () => session.fromPartition(partition)
+      () => session.fromPartition(partition),
+      (routePartition) => session.fromPartition(routePartition)
     )
     profiles.set(partition, owner)
   }
@@ -37,28 +58,105 @@ export function browserExtensionProfileForId(profileId: string): BrowserExtensio
   return profile ? partitionOwner(profile) : null
 }
 
+export function browserExtensionOwnerForSession(
+  browserSession: Session
+): BrowserExtensionSessionOwner | null {
+  const owner = sessionOwners.get(browserSession)
+  return owner?.isCurrent() ? owner : null
+}
+
 export async function prepareBrowserExtensionPartition(partition: string): Promise<void> {
-  const profile = browserSessionRegistry
-    .listProfiles()
-    .find((entry) => entry.partition === partition)
-  if (!profile || !partition.startsWith('persist:')) {
+  const route = browserExtensionRouteBinding(partition)
+  const profile = route
+    ? browserSessionRegistry.getProfile(route.profileId)
+    : browserSessionRegistry.listProfiles().find((entry) => entry.partition === partition)
+  const isCurrent = (): boolean =>
+    Boolean(
+      profile &&
+      isCurrentProfile(profile) &&
+      (!route || (browserExtensionRouteBinding(partition) === route && route.admitted()))
+    )
+  if (!profile || !partition.startsWith('persist:') || !isCurrent()) {
     return
   }
   const browserSession = session.fromPartition(partition)
   if (browserSession === session.defaultSession) {
     return
   }
-  const owner = partitionOwner(profile)
-  await owner.prepare(browserSession)
-  if (isCurrentProfile(profile)) {
-    sessionOwners.set(browserSession, owner)
+  const running = browserExtensionOwnerForSession(browserSession)
+  if (running?.preparing) {
+    return running.firstLoad
   }
+  const owner = partitionOwner(profile)
+  const ready = owner.prepare(
+    browserSession,
+    () => snapshotExtensionTabs(browserSession),
+    route ? { partition, admitted: isCurrent } : undefined,
+    createWorkerCookieStore,
+    browserTabLifecycle(browserSession, profile.id, partition),
+    (admitted) => openExtensionNetworkSession(browserSession, admitted)
+  )
+  const deadline = Promise.withResolvers<void>()
+  const timer = setTimeout(deadline.resolve, FIRST_LOAD_WAIT_MS)
+  timer.unref()
+  const firstLoad = Promise.race([ready, deadline.promise])
+  const binding = {
+    profile: owner,
+    partition,
+    profileLabel: profile.label,
+    isCurrent,
+    firstLoad,
+    ready,
+    preparing: true
+  }
+  sessionOwners.set(browserSession, binding)
+  if (route) {
+    route.release = () => {
+      if (sessionOwners.get(browserSession) === binding) {
+        sessionOwners.delete(browserSession)
+        void owner.detach(browserSession).catch(() => {
+          console.warn('[browser-extensions] Could not release routed extension runtime')
+        })
+      }
+    }
+  }
+  const finish = (): void => {
+    clearTimeout(timer)
+    binding.preparing = false
+  }
+  void ready.then(finish, finish)
+  await firstLoad
 }
 
 export function retainBrowserExtensionGuest(guest: WebContents): void {
-  const release = sessionOwners.get(guest.session)?.retain(guest.session)
-  if (release) {
-    guest.once('destroyed', release)
+  const binding = browserExtensionOwnerForSession(guest.session)
+  if (!binding) {
+    return
+  }
+  trackExtensionNetworkGuest(guest)
+  const browserSession = guest.session
+  observeExtensionNavigation(
+    guest,
+    (processId, routingId) => webFrameMain.fromId(processId, routingId),
+    (event) => {
+      const current = browserExtensionOwnerForSession(browserSession)
+      if (current && registeredExtensionPage(guest, browserSession)) {
+        current.profile.deliverNavigation(guest, event)
+      }
+    }
+  )
+  const retain = (): void => {
+    if (!guest.isDestroyed() && binding.isCurrent()) {
+      const release = binding.profile.retain(guest.session)
+      if (release) {
+        guest.once('destroyed', release)
+      }
+    }
+  }
+  if (binding.preparing) {
+    void binding.ready.then(retain, () => {})
+  } else {
+    retain()
   }
 }
 

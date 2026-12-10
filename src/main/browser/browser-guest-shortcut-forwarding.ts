@@ -29,6 +29,10 @@ export function setupGuestShortcutForwarding(args: {
   shouldForwardDictationShortcut?: ShouldForwardDictationShortcut
   isMobileEmulatorEnabled?: IsMobileEmulatorEnabled
   getKeybindings?: () => KeybindingOverrides | undefined
+  extensionShortcut?: (
+    input: Electron.Input,
+    keybindings: KeybindingOverrides | undefined
+  ) => boolean
   // Why: a floating-panel guest owns a distinct workspace; its close/index chords must route to the panel, not the main tab strip.
   resolveWorktreeId?: (browserTabId: string) => string | null
   resolveWorkspaceId?: (browserTabId: string) => string | null
@@ -130,7 +134,13 @@ export function setupGuestShortcutForwarding(args: {
     }
     // Why: Cmd/Ctrl+Alt+Arrow is the only allowlisted chord carrying Alt, so resolve it before the Alt-rejecting chord gate below.
     const action = resolveWindowShortcutAction(input, process.platform, keybindings)
-    forwardGuestShortcutInput(forwardContext, event, input, action)
+    if (
+      !forwardGuestShortcutInput(forwardContext, event, input, action) &&
+      !event.defaultPrevented &&
+      args.extensionShortcut?.(input, keybindings)
+    ) {
+      event.preventDefault()
+    }
   }
 
   const zoomCommandHandler = (

@@ -1,4 +1,10 @@
-import { destroyPersistentWebview } from '@/components/browser-pane/host-guest/webview-registry'
+import {
+  destroyPersistentWebview,
+  registeredWebContentsIds,
+  webviewRegistry
+} from '@/components/browser-pane/host-guest/webview-registry'
+import { hasUnsentBrowserNotes } from '@/store/slices/browser/browser-page-annotation'
+import { isUnifiedTabPinned } from '../../store/pinned-tab-close-guard'
 import { translate } from '@/i18n/i18n'
 import { closeBrowserTabWithReply } from './browser-tab-close-with-reply'
 import { useAppStore } from '../../store'
@@ -201,8 +207,47 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
             )
           })
         }
-        const closeWithReply = (worktreeId: string, workspaceId: string, pageId?: string): void =>
+        // An extension's grant names one native guest, not its replacement or its workspace tab.
+        const expectedGuestId = data.expectedGuestId
+        if (expectedGuestId !== undefined) {
+          const view = explicitTargetId ? webviewRegistry.get(explicitTargetId) : undefined
+          if (
+            !explicitTargetId ||
+            !view ||
+            registeredWebContentsIds.get(explicitTargetId) !== expectedGuestId ||
+            view.getWebContentsId() !== expectedGuestId
+          ) {
+            replyBrowserTabNotFound(explicitTargetId ?? '')
+            return
+          }
+        }
+        const closeWithReply = (worktreeId: string, workspaceId: string, pageId?: string): void => {
+          if (expectedGuestId !== undefined) {
+            if (!pageId && isUnifiedTabPinned(store, worktreeId, workspaceId)) {
+              window.api.ui.replyTabClose({
+                requestId: data.requestId,
+                error: translate(
+                  'auto.hooks.useIpcEvents.2f6637fe6c',
+                  'Browser tab {{value0}} is pinned',
+                  { value0: workspaceId }
+                )
+              })
+              return
+            }
+            const unsentNotes = pageId
+              ? (store.browserAnnotationsByPageId?.[pageId]?.length ?? 0) > 0
+              : hasUnsentBrowserNotes(store, workspaceId)
+            // A guest grant must not outlive a confirmation prompt.
+            if (unsentNotes) {
+              window.api.ui.replyTabClose({
+                requestId: data.requestId,
+                error: 'Browser tab has unsent notes'
+              })
+              return
+            }
+          }
           closeBrowserTabWithReply({ requestId: data.requestId, worktreeId, workspaceId, pageId })
+        }
         const tabToClose =
           explicitTargetId ??
           (data.worktreeId
@@ -232,7 +277,7 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         const isWorkspaceId = Object.values(store.browserTabsByWorktree)
           .flat()
           .some((ws) => ws.id === tabToClose)
-        if (!isWorkspaceId) {
+        if (!isWorkspaceId || expectedGuestId !== undefined) {
           const owningWorkspace = Object.entries(store.browserPagesByWorkspace).find(([, pages]) =>
             pages.some((p) => p.id === tabToClose)
           )
@@ -242,7 +287,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
               Object.entries(store.browserTabsByWorktree).find(([, tabs]) =>
                 tabs.some((tab) => tab.id === workspaceId)
               )?.[0] ?? null
-            if (data.worktreeId && owningWorktreeId !== data.worktreeId) {
+            if (
+              (data.worktreeId && owningWorktreeId !== data.worktreeId) ||
+              (expectedGuestId !== undefined && !owningWorktreeId)
+            ) {
               replyBrowserTabNotFound(tabToClose)
               return
             }
@@ -260,6 +308,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
               store.closeBrowserPage(tabToClose)
             }
             window.api.ui.replyTabClose({ requestId: data.requestId })
+            return
+          }
+          if (expectedGuestId !== undefined) {
+            replyBrowserTabNotFound(tabToClose)
             return
           }
         }
