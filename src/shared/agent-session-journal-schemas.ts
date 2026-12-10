@@ -29,6 +29,7 @@ import { z } from 'zod'
 import { AgentSessionContextUsageSchema } from './agent-session-context-usage-schema'
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from './agent-session-failure-fact-schema'
+import { readAgentSessionCompactionTokens } from './agent-session-compaction'
 import { V1_CHAT_ITEM_ARMS } from './agent-session-journal-v1-items'
 import { BRAINSTORM_ITEM_ARMS } from './agent-session-brainstorm/brainstorm-journal-items'
 import { CONSULT_ITEM_ARMS } from './consult/consult-journal-items'
@@ -57,12 +58,17 @@ const ProviderFrame = z.object({
 })
 
 const CompactionTokens = z
-  .object({
-    tokensBefore: z.number().int().positive().optional(),
-    tokensAfter: z.number().int().positive().optional()
+  .unknown()
+  .transform((value) => {
+    if (!value || typeof value !== 'object') {
+      return undefined
+    }
+    return readAgentSessionCompactionTokens(
+      'tokensBefore' in value ? value.tokensBefore : undefined,
+      'tokensAfter' in value ? value.tokensAfter : undefined
+    )
   })
   .optional()
-  .catch(undefined)
 
 const ToolMetadata = {
   mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),

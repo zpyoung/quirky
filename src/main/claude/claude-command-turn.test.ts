@@ -152,15 +152,17 @@ it('records an automatic root boundary once and ignores child boundaries', () =>
 it.each([true, false])(
   'reports an automatic compaction failure only for a failed root result (%s)',
   (failed) => {
-    const { frame, drawn } = harness()
+    const { frame, drawn, translator } = harness()
     frame(
       {
         type: 'user',
+        parent_tool_use_id: null,
         uuid: 'owner-message',
         message: { role: 'user', content: [{ type: 'text', text: 'continue' }] }
       },
       { startsTurn: true }
     )
+    expect(translator.currentTurnId).toBe('owner-message')
     frame({
       type: 'system',
       subtype: 'status',
