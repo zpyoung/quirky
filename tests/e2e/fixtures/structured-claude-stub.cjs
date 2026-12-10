@@ -59,6 +59,11 @@ const initializeResponse = {
 const TURN_MS = 500
 const SLOW_TURN_MS = 60_000
 let turnTimer = null
+const transcriptDir = path.join(
+  process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude'),
+  'projects',
+  'quirky-e2e-stub'
+)
 let questionRequestId = null
 
 function finishTurn(reply) {

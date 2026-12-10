@@ -6,10 +6,24 @@ import type {
   AgentSessionRewindRecord,
   AgentSessionRewindResult
 } from '../../../shared/agent-session-rewind'
+import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import { persistRewindRecord } from './structured-rewind-recovery'
 
 type RewindFilesOutcome = Pick<AgentSessionRewindResult, 'filesRestored'>
+
+export async function stageStructuredRewindUndo(
+  context: StructuredAgentSessionMutationContext,
+  journal: AgentSessionJournal,
+  original: AgentSessionRecord,
+  params: AgentSessionRewindParams
+): Promise<void> {
+  const checkpointIds = await context.rewindCheckpoints
+    ?.rewoundCheckpointIds(original.sessionId, params.itemId)
+    .catch(() => [])
+  await journal.stageRewindUndo(original, params.envelope.clientOperationId, checkpointIds ?? [])
+}
 
 /** Records a rewind the provider refused, so the chat reads as not rewound. */
 async function persistRefusedStructuredRewind(
@@ -54,7 +68,8 @@ export async function restoreStructuredRewindFilesFirst(
     return {
       ok: true,
       files: { filesRestored: true },
-      undo: () => undoStructuredRewindFiles(context, sessionId, { filesRestored: true })
+      undo: () =>
+        undoStructuredRewindFiles(context, sessionId, { operationId, filesRestored: true })
     }
   }
   return {
@@ -67,13 +82,13 @@ export async function restoreStructuredRewindFilesFirst(
 async function undoStructuredRewindFiles(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,
-  rewind: Pick<AgentSessionRewindRecord, 'filesRestored'>
+  rewind: Pick<AgentSessionRewindRecord, 'filesRestored' | 'operationId'>
 ): Promise<void> {
   if (rewind.filesRestored !== true || !context.rewindCheckpoints) {
     return
   }
   const undone = await context.rewindCheckpoints
-    .undoRewindFiles(sessionId)
+    .undoRewindFiles(sessionId, { operationId: rewind.operationId })
     .catch(() => ({ ok: false as const, reason: 'file-restore-failed' as const }))
   if (!undone.ok) {
     context.deps.logger.warn('putting back the files of a refused rewind failed', {
@@ -85,8 +100,8 @@ async function undoStructuredRewindFiles(
 }
 
 /** Settles a prepared rewind once its provider answered: a refusal puts the files back and is
- *  recorded (one in doubt is left to recovery); a success is recorded and drops the checkpoints
- *  of the turns it removed. The refusal's reason, or null. */
+ *  recorded (one in doubt is left to recovery); a success leaves checkpoint cleanup to the undo
+ *  window. The refusal's reason, or null. */
 export async function settleStructuredRewindProvider(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,
@@ -105,15 +120,5 @@ export async function settleStructuredRewindProvider(
     ...prepared,
     phase: 'provider-succeeded'
   })
-  await pruneStructuredRewoundCheckpoints(context, sessionId, prepared.itemId)
   return null
-}
-
-/** Drops the checkpoints of the turns a committed rewind removed. */
-export async function pruneStructuredRewoundCheckpoints(
-  context: StructuredAgentSessionMutationContext,
-  sessionId: string,
-  itemId: string
-): Promise<void> {
-  await context.rewindCheckpoints?.pruneRewound(sessionId, itemId).catch(() => undefined)
 }
