@@ -76,7 +76,7 @@ it('lists from a private workspace and removes only the proven listing, after ex
   await Promise.all(
     [listingDir, terminalDir, lockDir].map((folder) => mkdir(folder, { recursive: true }))
   )
-  const lock = join(lockDir, listingId + '.lock')
+  const lock = join(lockDir, `${listingId}.lock`)
   await writeFile(lock, '')
   await writeFile(join(terminalDir, 'events.jsonl'), '')
   let exit: (() => void) | undefined
@@ -90,7 +90,7 @@ it('lists from a private workspace and removes only the proven listing, after ex
         probeCwd = cwd
         await writeFile(
           join(listingDir, 'workspace.yaml'),
-          'id: ' + listingId + '\ncwd: ' + JSON.stringify(cwd) + '\n'
+          `id: ${listingId}\ncwd: ${JSON.stringify(cwd)}\n`
         )
         return {
           kind: 'new',
@@ -108,7 +108,7 @@ it('lists from a private workspace and removes only the proven listing, after ex
         }
       },
       deleteSession: async () => {
-        throw Error('CLI does not implement session/delete')
+        throw new Error('CLI does not implement session/delete')
       },
       close: async () => false,
       exited: false,

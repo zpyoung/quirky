@@ -13,7 +13,7 @@ const cases = [
 
 const test = base.extend<{ acpCommands: Record<(typeof cases)[number]['agent'], string> }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks destructure the inputs.
-  acpCommands: async ({}, use) => {
+  acpCommands: async ({}, provideFixture) => {
     const dir = await mkdtemp(join(tmpdir(), 'quirky-wave4-acp-'))
     const command = { kimi: join(dir, 'kimi'), copilot: join(dir, 'copilot') }
     const quote = (arg: string) => `'${arg.replaceAll("'", "'\\''")}'`
@@ -26,13 +26,13 @@ const test = base.extend<{ acpCommands: Record<(typeof cases)[number]['agent'], 
           { mode: 0o700 }
         )
       }
-      await use(command)
+      await provideFixture(command)
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
   },
-  launchEnv: async ({ acpCommands }, use) => {
-    await use({ PATH: [dirname(acpCommands.kimi), '/usr/bin', '/bin'].join(delimiter) })
+  launchEnv: async ({ acpCommands }, provideFixture) => {
+    await provideFixture({ PATH: [dirname(acpCommands.kimi), '/usr/bin', '/bin'].join(delimiter) })
   }
 })
 

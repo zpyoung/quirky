@@ -109,11 +109,12 @@ export function acpFormElicitationPresentation(
     if (property.type !== 'string' && property.type !== 'array') {
       continue
     }
-    if (listed?.some((choice) => choice.const === OTHER) && isCompanion(key + '_other')) {
-      otherKeys.set(key, key + '_other')
+    const explicitOtherKey = `${key}_other`
+    if (listed?.some((choice) => choice.const === OTHER) && isCompanion(explicitOtherKey)) {
+      otherKeys.set(key, explicitOtherKey)
       otherChoices.add(key)
     } else if (!required.has(key) && listed) {
-      const otherKey = OTHER_SUFFIXES.map((suffix) => key + suffix).find(isCompanion)
+      const otherKey = OTHER_SUFFIXES.map((suffix) => `${key}${suffix}`).find(isCompanion)
       if (otherKey) {
         otherKeys.set(key, otherKey)
       }
@@ -137,17 +138,15 @@ export function acpFormElicitationPresentation(
     const writeIn =
       writeIns && !otherKey && (property.type === 'string' || property.type === 'array')
     const optional = !required.has(key)
-    const id = 'q' + (index + 1)
+    const id = `q${index + 1}`
     const defaultValues = [property.default]
       .flat()
       .map((value) => (typeof value === 'boolean' ? String(value) : value))
     const ownText = [property.title, property.description].filter(Boolean)
     const options =
       offered?.map((choice, i) => ({
-        id: 'o' + (i + 1),
-        label:
-          (choice.title || choice.const) +
-          (defaultValues.includes(choice.const) ? ' (Recommended)' : ''),
+        id: `o${i + 1}`,
+        label: `${choice.title || choice.const}${defaultValues.includes(choice.const) ? ' (Recommended)' : ''}`,
         ...(choice.description ? { description: choice.description } : {})
       })) ?? []
     const question: AgentJournalQuestion = {

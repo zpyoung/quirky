@@ -29,23 +29,19 @@ it('imports only the active Kimi branch, and only into the recorded workspace', 
   await mkdir(otherWorkspace)
   await writeFile(
     join(root, 'session_index.jsonl'),
-    JSON.stringify({ sessionId: providerSessionId, workDir: workspaceCwd }) + '\n'
+    `${JSON.stringify({ sessionId: providerSessionId, workDir: workspaceCwd })}\n`
   )
   const message = (id: string, content: string) => ({
     type: 'context.append_message',
     message: { role: 'user', id, content, origin: { kind: 'user' } }
   })
-  await writeFile(
-    filePath,
-    [
-      message('original', 'Keep this turn'),
-      message('undone', 'Do not show the undone turn'),
-      { type: 'agent.switched', branch: 'rewrite', base: { branch: 'main', line: 1 } },
-      message('replacement', 'Show the new branch')
-    ]
-      .map((record) => JSON.stringify(record))
-      .join('\n') + '\n'
-  )
+  const lines = [
+    message('original', 'Keep this turn'),
+    message('undone', 'Do not show the undone turn'),
+    { type: 'agent.switched', branch: 'rewrite', base: { branch: 'main', line: 1 } },
+    message('replacement', 'Show the new branch')
+  ]
+  await writeFile(filePath, `${lines.map((record) => JSON.stringify(record)).join('\n')}\n`)
   const read = (cwd: string) =>
     prepareLegacyTranscriptImport({
       agent: 'kimi',
@@ -71,21 +67,17 @@ it('uses the Copilot start header to refuse a conversation with a different file
   const filePath = join(root, 'session-state', providerSessionId, 'events.jsonl')
   await mkdir(dirname(filePath), { recursive: true })
   const read = async (headerId: string) => {
-    await writeFile(
-      filePath,
-      [
-        { type: 'session.start', data: { sessionId: headerId, context: { cwd: workspaceCwd } } },
-        { type: 'assistant.message', id: 'reply', data: { content: 'A stored answer' } },
-        {
-          type: 'assistant.message',
-          id: 'child',
-          agentId: 'child-1',
-          data: { content: 'A child reply' }
-        }
-      ]
-        .map((record) => JSON.stringify(record))
-        .join('\n') + '\n'
-    )
+    const lines = [
+      { type: 'session.start', data: { sessionId: headerId, context: { cwd: workspaceCwd } } },
+      { type: 'assistant.message', id: 'reply', data: { content: 'A stored answer' } },
+      {
+        type: 'assistant.message',
+        id: 'child',
+        agentId: 'child-1',
+        data: { content: 'A child reply' }
+      }
+    ]
+    await writeFile(filePath, `${lines.map((record) => JSON.stringify(record)).join('\n')}\n`)
     return prepareLegacyTranscriptImport({
       agent: 'copilot',
       sessionId: providerSessionId,
