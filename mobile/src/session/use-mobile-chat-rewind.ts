@@ -39,9 +39,9 @@ function rewindTargets(items: readonly AgentJournalRenderItem[]): Set<string> {
   return targets
 }
 
-function rewindDraft(item: AgentJournalRenderItem): string {
+function rewindDraft(item: AgentJournalRenderItem): string | null {
   if (item.body.kind !== 'message') {
-    return ''
+    return null
   }
   const text: string[] = []
   const files: { path: string }[] = []
@@ -49,6 +49,9 @@ function rewindDraft(item: AgentJournalRenderItem): string {
     if (block.type === 'text') {
       text.push(block.text)
     } else if (block.type === 'image-ref') {
+      if (!block.path) {
+        return null
+      }
       files.push({ path: block.path })
     }
   }
@@ -168,6 +171,13 @@ export function useMobileChatRewind(input: {
               }
               return
             }
+            const text = rewindDraft(whole)
+            if (text === null) {
+              captured.reportError(
+                'This phone cannot restore the whole draft. Rewind from the computer running this chat.'
+              )
+              return
+            }
             const result = await captured.mutate<AgentSessionRewindResult>(
               'agentSession.rewind',
               'agentSession.rewind',
@@ -178,7 +188,6 @@ export function useMobileChatRewind(input: {
               return
             }
             // Keep the prompt in its original draft even if the phone changed tabs while waiting.
-            const text = rewindDraft(whole)
             editMobileNativeChatDraft(draftKey, (draft) => appendReturnedDraftText(draft, text))
             if (!stillHere()) {
               return

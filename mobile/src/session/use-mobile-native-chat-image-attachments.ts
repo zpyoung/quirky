@@ -219,13 +219,11 @@ export function useMobileNativeChatImageAttachments({
             onSendError('Message not sent (disconnected)')
             return false
           }
-          const outcome = await baseSend(
-            text,
-            pendingImages.map((attachment) => attachment.previewUri),
-            deadline,
-            [...pendingImages, ...storedFiles],
-            ...(intent ? ([sentAt, intent] as const) : [])
-          )
+          const previews = pendingImages.map((attachment) => attachment.previewUri)
+          const writingAttachments = [...pendingImages, ...storedFiles]
+          const outcome = await (intent
+            ? baseSend(text, previews, deadline, writingAttachments, sentAt, intent)
+            : baseSend(text, previews, deadline, writingAttachments))
           if (outcome !== 'rejected') {
             const sentIds = new Set(pendingImages.map((attachment) => attachment.id))
             imageDrafts.update(
