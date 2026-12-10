@@ -31,6 +31,7 @@ type DaemonClientConnectionOptions = {
     spawnerExecPath: string | null
     providerRelay?: true
     providerRelayKeep?: true
+    providerRelayAcp?: true
   }
   log: DaemonFileLog
   streamDataBatcher: DaemonStreamDataBatcher
@@ -170,6 +171,7 @@ export class DaemonClientConnections {
                 launchNonce: identity.launchNonce,
                 ...(identity.providerRelay ? { providerRelay: true } : {}),
                 ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
+                ...(identity.providerRelayAcp ? { providerRelayAcp: true } : {}),
                 ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
                 ...(identity.appVersion ? { appVersion: identity.appVersion } : {}),
                 ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {})

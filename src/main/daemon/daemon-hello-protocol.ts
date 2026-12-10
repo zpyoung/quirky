@@ -18,6 +18,8 @@ export type DaemonEndpointIdentity = {
   spawnerExecPath?: string
   providerRelay?: true
   providerRelayKeep?: true
+  /** Retains the latest ACP prompt's response metadata when requested at spawn. */
+  providerRelayAcp?: true
 }
 
 export type HelloResponse = {

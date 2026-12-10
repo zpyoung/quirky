@@ -49,6 +49,27 @@ describe('ACP session options', () => {
     expect(current).toEqual({ model: 'model-b', effort: 'high', confirmed: ['model', 'effort'] })
   })
 
+  it('restores a kept session’s native default and confirmed current model separately', () => {
+    const options = new AcpStructuredOptions()
+    options.adoptKeptSession({
+      initial: { configOptions },
+      config: {
+        seq: 17,
+        options: configOptions.map((option) =>
+          option.id === 'model' ? { ...option, currentValue: 'model-a' } : option
+        )
+      }
+    })
+    expect(options.messageDefault().model).toBe('model-b')
+    expect(options.reported().model).toBe('model-a')
+    expect(options.currentProof.has('model')).toBe(true)
+    expect(options.write('model', 'model-b')).toEqual({
+      method: 'config',
+      configId: 'model',
+      value: 'model-b'
+    })
+  })
+
   it('reads each model’s own menu where the agent advertises one', () => {
     const options = new AcpStructuredOptions(GROK_ACP_DIALECT)
     options.adoptSession({
