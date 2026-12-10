@@ -22,7 +22,12 @@ import type {
 } from '../../shared/fork-workstreams/workstream-types'
 import type { RuntimeRpcSuccess } from '../runtime/types'
 import type { RuntimeStatus, RuntimeWorktreeRecord } from '../../shared/runtime-types'
-import { isWorkspaceKey, worktreeWorkspaceKey } from '../../shared/workspace-scope'
+import type { FolderWorkspace, WorkspaceKey } from '../../shared/folder-workspace-types'
+import {
+  isWorkspaceKey,
+  parseWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../shared/workspace-scope'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../flags'
 import { printResult } from '../format'
@@ -169,19 +174,44 @@ function toWorkspaceKey(worktreeId: string): string {
   return isWorkspaceKey(worktreeId) ? worktreeId : worktreeWorkspaceKey(worktreeId)
 }
 
+async function resolveWorkspaceKeyHost(
+  key: WorkspaceKey,
+  context: HandlerContext
+): Promise<ResolvedWorkspace> {
+  const scope = parseWorkspaceKey(key)
+  if (scope?.type === 'folder') {
+    const listed = await context.client.call<{ folderWorkspaces: FolderWorkspace[] }>(
+      'folderWorkspace.list',
+      {}
+    )
+    const folder = listed.result.folderWorkspaces.find((row) => row.id === scope.folderWorkspaceId)
+    return {
+      workspaceKey: key,
+      ...(folder?.executionHostId ? { hostId: folder.executionHostId } : {})
+    }
+  }
+  const shown = await context.client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    worktree: `id:${scope?.worktreeId ?? key}`
+  })
+  const { hostId } = shown.result.worktree
+  return { workspaceKey: key, ...(hostId ? { hostId } : {}) }
+}
+
 /** Resolves `--worktree` (default: the current directory) to the workspace key and host a run targets. */
 async function resolveWorkspace(context: HandlerContext): Promise<ResolvedWorkspace> {
   const raw = getOptionalStringFlag(context.flags, 'worktree')
   const wantsCurrent = raw === undefined || raw === '.' || raw === 'active' || raw === 'current'
   if (wantsCurrent) {
-    const selection = await resolveCurrentWorktreeSelection(context.cwd, context.client)
+    const selection = await resolveCurrentWorktreeSelection(context.cwd, context.client, {
+      inferRepo: false
+    })
     return {
       workspaceKey: toWorkspaceKey(selection.worktreeId),
       ...(selection.hostId ? { hostId: selection.hostId } : {})
     }
   }
   if (isWorkspaceKey(raw)) {
-    return { workspaceKey: raw }
+    return resolveWorkspaceKeyHost(raw, context)
   }
   const isPath = raw.startsWith('/') || raw.startsWith('./') || raw.startsWith('../')
   const selector = isPath
@@ -265,7 +295,11 @@ function describeSettlement({ exitCode, run }: RunWaitSettlement): string {
   return `Run ${run.id} ${run.oneOff?.outcome ?? 'ended'}.`
 }
 
-async function waitAndReport(context: HandlerContext, runId: string): Promise<void> {
+async function waitAndReport(
+  context: HandlerContext,
+  runId: string,
+  startSummary: Record<string, unknown> = {}
+): Promise<void> {
   const settlement = await waitForRunToSettle(async () => {
     const response = await context.client.call<WorkstreamGetResult>('workstream.get', {
       id: runId
@@ -274,6 +308,7 @@ async function waitAndReport(context: HandlerContext, runId: string): Promise<vo
   })
   const { run, exitCode } = settlement
   const result = {
+    ...startSummary,
     runId: run.id,
     outcome: exitCode === EXIT_NEEDS_DECISION ? 'needs-decision' : (run.oneOff?.outcome ?? null),
     waitingDecisions: oneOffWaitingDecisionCount(run),
@@ -320,11 +355,11 @@ export const PIPELINE_HANDLERS: Record<string, CommandHandler> = {
       console.error(describeWarning(warning))
     }
     const wait = context.flags.get('wait') === true
+    const summary = { runId: workstream.id, ...summarizeRunStage(workstream), warnings }
     if (wait && context.json) {
-      await waitAndReport(context, workstream.id)
+      await waitAndReport(context, workstream.id, summary)
       return
     }
-    const summary = { runId: workstream.id, ...summarizeRunStage(workstream), warnings }
     const started: RuntimeRpcSuccess<typeof summary> = { ...response, result: summary }
     printResult(started, context.json, (value) =>
       value.stage === null
