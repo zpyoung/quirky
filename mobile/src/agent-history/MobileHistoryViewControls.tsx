@@ -64,16 +64,18 @@ export function MobileHistoryViewControls(props: {
                     )
                 }))
               ]
-            : (
-                [
-                  ['updated', 'Last active'],
-                  ['created', 'Newest first']
-                ] as const
-              ).map(([sort, name]) => ({
-                label: name,
-                icon: sort === props.sort ? Check : ArrowDownWideNarrow,
-                onPress: () => props.onSort(sort)
-              }))
+            : menu === 'sort'
+              ? (
+                  [
+                    ['updated', 'Last active'],
+                    ['created', 'Newest first']
+                  ] as const
+                ).map(([sort, name]) => ({
+                  label: name,
+                  icon: sort === props.sort ? Check : ArrowDownWideNarrow,
+                  onPress: () => props.onSort(sort)
+                }))
+              : []
         }
       />
     </>
