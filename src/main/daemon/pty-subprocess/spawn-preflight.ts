@@ -13,7 +13,7 @@ import { TerminalAttachCanceledError } from '../daemon-errors'
 import { DaemonProtocolError } from '../types'
 import { checkDaemonAsyncIo } from '../daemon-async-io-probe'
 import { stripDaemonLaunchEnvironment } from '../daemon-child-environment'
-import { spawnDaemonPtyOwner, type SpawnedPtyOwner } from './pty-owner-backend'
+import { withDaemonPtyOwner, type SpawnedPtyOwner } from './pty-owner-backend'
 import {
   requireExecutableTerminalHost,
   resolveOptionalTerminalHost,
@@ -196,7 +196,6 @@ export async function runPtySpawnHealthProbe(
     process.platform === 'win32'
       ? { file: getCmdExePath(), args: ['/d', '/c', 'exit', '0'] }
       : { file: '/bin/sh', args: ['-c', 'exit 0'] }
-  let owner: SpawnedPtyOwner
   const spawnSignal = host ? AbortSignal.timeout(timeoutMs) : undefined
   const deadline = host ? performance.now() + timeoutMs : undefined
   try {
@@ -214,18 +213,32 @@ export async function runPtySpawnHealthProbe(
       cwd,
       env
     }
-    owner = await spawnDaemonPtyOwner(command.file, command.args, {
-      ...options,
-      ...(spawnSignal ? { signal: spawnSignal } : {}),
-      // Qualify the bundled ConPTY, not the OS one.
-      ...(process.platform === 'win32' ? { useConptyDll: true } : {})
-    })
+    const probe = await withDaemonPtyOwner(
+      command.file,
+      command.args,
+      {
+        ...options,
+        ...(spawnSignal ? { signal: spawnSignal } : {}),
+        // Qualify the bundled ConPTY, not the OS one.
+        ...(process.platform === 'win32' ? { useConptyDll: true } : {})
+      },
+      (owner) => ({ completion: waitForProbeExit(owner, timeoutMs, deadline) })
+    )
+    return probe.completion
   } catch (err) {
     if (spawnSignal?.aborted) {
       throw new PtySpawnHealthTimeoutError(timeoutMs)
     }
     throw formatPtySpawnError(err, command.file, cwd)
   }
+}
+
+// Bind before returning a freshly spawned PTY: a short probe can exit immediately.
+function waitForProbeExit(
+  owner: SpawnedPtyOwner,
+  timeoutMs: number,
+  deadline: number | undefined
+): Promise<void> {
   const { pty: proc } = owner
 
   return new Promise<void>((resolve, reject) => {

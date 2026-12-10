@@ -3,7 +3,7 @@ import { normalizePtySize } from './daemon-pty-size'
 import { TerminalAttachCanceledError } from './daemon-errors'
 import { createDaemonPtyEnvironment } from './pty-subprocess/spawn-environment'
 import { createPtyShellLaunchPlan } from './pty-subprocess/shell-launch-plan'
-import { spawnNativeDaemonPty, type SpawnedDaemonPty } from './pty-subprocess/native-pty-spawn'
+import { withNativeDaemonPty } from './pty-subprocess/native-pty-spawn'
 import {
   preflightPtySpawn,
   preflightPtySpawnHealth,
@@ -81,26 +81,28 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
     throw new TerminalAttachCanceledError(opts.sessionId)
   }
 
-  const spawned: SpawnedDaemonPty = await spawnNativeDaemonPty({
-    shellPath: launch.shellPath,
-    shellArgs: launch.shellArgs,
-    spawnCwd: launch.spawnCwd,
-    env,
-    cols: size.cols,
-    rows: size.rows,
-    signal: opts.cancelSignal,
-    onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy
-  })
-
-  return createDaemonPtySubprocessHandle({
-    process: spawned.process,
-    shellPath: spawned.shellPath,
-    spawnCwd: spawned.spawnCwd,
-    env,
-    startupCommandDeliveredInShellArgs: launch.startupCommandDeliveredInShellArgs,
-    reportsChildExitStatus: spawned.reportsChildExitStatus,
-    requestedCwd: opts.cwd,
-    sessionId: opts.sessionId,
-    startupAgentRecognition: launch.startupAgentRecognition
-  })
+  return withNativeDaemonPty(
+    {
+      shellPath: launch.shellPath,
+      shellArgs: launch.shellArgs,
+      spawnCwd: launch.spawnCwd,
+      env,
+      cols: size.cols,
+      rows: size.rows,
+      signal: opts.cancelSignal,
+      onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy
+    },
+    (process, reportsChildExitStatus) =>
+      createDaemonPtySubprocessHandle({
+        process,
+        shellPath: launch.shellPath,
+        spawnCwd: launch.spawnCwd,
+        env,
+        startupCommandDeliveredInShellArgs: launch.startupCommandDeliveredInShellArgs,
+        reportsChildExitStatus,
+        requestedCwd: opts.cwd,
+        sessionId: opts.sessionId,
+        startupAgentRecognition: launch.startupAgentRecognition
+      })
+  )
 }

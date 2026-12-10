@@ -5,7 +5,7 @@ import type * as ProcessHost from '@quirky/process-host'
 import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../shared/terminal-exit-cause'
 import { TerminalHost } from '../terminal-host'
 import { createDaemonPtySubprocessHandle } from './subprocess-handle'
-import { spawnDaemonPtyOwner } from './pty-owner-backend'
+import { withDaemonPtyOwner } from './pty-owner-backend'
 import { consumeDaemonTerminalHostEnvironment } from './standalone-terminal-host-path'
 import { spawnRustDaemonPty } from './rust-pty-host-client'
 
@@ -255,7 +255,9 @@ it('uses Node only if Rust fails before receiving the shell spawn', async () => 
   nodeSpawn.mockReturnValue({ pid: 827 })
   try {
     const unavailable = bridge({ pong: true, protocol: 'incompatible-bridge' })
-    await expect(spawnDaemonPtyOwner('/bin/sh', ['-i'], options)).resolves.toMatchObject({
+    await expect(
+      withDaemonPtyOwner('/bin/sh', ['-i'], options, (owner) => owner)
+    ).resolves.toMatchObject({
       backend: 'node',
       pty: { pid: 827 }
     })
@@ -266,7 +268,7 @@ it('uses Node only if Rust fails before receiving the shell spawn', async () => 
 
     nodeSpawn.mockClear()
     const compatible = bridge()
-    const spawn = spawnDaemonPtyOwner('/bin/sh', ['-i'], options)
+    const spawn = withDaemonPtyOwner('/bin/sh', ['-i'], options, (owner) => owner)
     await Promise.resolve()
     const rejected = expect(spawn).rejects.toThrow('shell did not start')
     compatible.stdout.write(hostJson({ id: 1, ok: false, error: 'shell did not start' }))

@@ -22,22 +22,27 @@ export type SpawnedPtyOwner =
   | { backend: 'rust'; pty: RustPtyHandle }
   | { backend: 'node'; pty: IPty }
 
-export async function spawnDaemonPtyOwner(
+export async function withDaemonPtyOwner<T>(
   file: string,
   args: string[],
   options: PtyOwnerOptions,
+  bind: (owner: SpawnedPtyOwner) => T,
   preflightFallback?: () => void
-): Promise<SpawnedPtyOwner> {
+): Promise<T> {
   const requiredHost = resolveStandaloneTerminalHost()
   if (requiredHost) {
     requireExecutableTerminalHost(requiredHost)
-    return { backend: 'rust', pty: await spawnRustDaemonPty(requiredHost, file, args, options) }
+    return bind({
+      backend: 'rust',
+      pty: await spawnRustDaemonPty(requiredHost, file, args, options)
+    })
   }
   const optionalHost = resolveOptionalTerminalHost()
   const { signal, ...spawnOptions } = options
   if (optionalHost) {
+    let pty: RustPtyHandle | undefined
     try {
-      return { backend: 'rust', pty: await spawnRustDaemonPty(optionalHost, file, args, options) }
+      pty = await spawnRustDaemonPty(optionalHost, file, args, options)
     } catch (error) {
       signal?.throwIfAborted()
       if (!(error instanceof RustPtyHostUnavailableError)) {
@@ -46,9 +51,12 @@ export async function spawnDaemonPtyOwner(
       logNodePtyFallback(error)
       preflightFallback?.()
     }
+    if (pty) {
+      return bind({ backend: 'rust', pty })
+    }
   }
   // Standalone Bun installs do not ship the node-pty addon.
   const { spawn } = await import('node-pty')
   signal?.throwIfAborted()
-  return { backend: 'node', pty: spawn(file, args, spawnOptions) }
+  return bind({ backend: 'node', pty: spawn(file, args, spawnOptions) })
 }
