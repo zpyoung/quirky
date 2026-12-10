@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/orchestration-caller-identity'
 import { isTuiAgent } from '../../../../../../shared/tui-agent-config'
 import type { RuntimeStatus } from '../../../../../../shared/runtime-types'
@@ -41,7 +42,12 @@ import {
 } from '../worker/worker-worktree-creation'
 import { getWorkstreamWorkerHooks } from '../../../../orchestration/workstream-worker-hooks'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host'
-import { assertOneOffWorkerStartAllowed } from '../../../workstream-boundary-gate'
+import {
+  assertOneOffWorkerStartAllowedResolving,
+  type OneOffWorkerStartTarget
+} from '../../../workstream-boundary-gate'
+
+const remoteWorktreeShow = z.object({ worktree: z.object({ id: z.string() }) })
 
 export async function startFederatedWorker(args: {
   params: WorkerStartInput
@@ -132,16 +138,38 @@ export async function startFederatedWorker(args: {
   const runWorkstream = getWorkstreamWorkerHooks().workstreamForRun(runId)
   const workstreamHostId = toRuntimeExecutionHostId(server.environmentId)
   if (runWorkstream) {
-    assertOneOffWorkerStartAllowed(
+    await assertOneOffWorkerStartAllowedResolving(
       runtime,
       runWorkstream.workstreamId,
-      createsWorktree
-        ? { kind: 'creates-worktree' }
-        : {
-            kind: 'existing',
-            hostId: workstreamHostId,
-            worktreeId: worktree.startsWith('id:') ? worktree.slice('id:'.length) : worktree
-          }
+      async (): Promise<OneOffWorkerStartTarget> => {
+        if (createsWorktree) {
+          return { kind: 'creates-worktree' }
+        }
+        // the selector may be id:, identity: or path:, so ask the host which worktree it names
+        const shown = await runtime
+          .callOrchestrationWorkerServer(
+            server.environmentId,
+            'worktree.show',
+            { worktree },
+            budgets.preflightTimeoutMs,
+            undefined,
+            pairingFence
+          )
+          .catch(() => {
+            throw new OrchestrationError(
+              'worktree_not_found_on_server',
+              `Worktree ${worktree} was not found on the selected worker server.`
+            )
+          })
+        const parsed = remoteWorktreeShow.safeParse(shown)
+        if (!parsed.success) {
+          throw new OrchestrationError(
+            'worktree_not_found_on_server',
+            `Worktree ${worktree} was not found on the selected worker server.`
+          )
+        }
+        return { kind: 'existing', hostId: workstreamHostId, worktreeId: parsed.data.worktree.id }
+      }
     )
   }
   const workstream = createsWorktree ? runWorkstream : null

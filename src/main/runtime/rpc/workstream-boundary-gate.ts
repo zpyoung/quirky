@@ -312,3 +312,19 @@ export function assertOneOffWorkerStartAllowed(
     throw new OrchestrationError('worker_start_refused', refusal)
   }
 }
+
+/**
+ * Like the sync guard, for a target that needs a lookup (a remote selector). The lookup runs only
+ * for a one-off run, so ordinary workstreams pay nothing and start exactly as before.
+ */
+export async function assertOneOffWorkerStartAllowedResolving(
+  runtime: QuirkyRuntimeService,
+  workstreamId: string,
+  resolveTarget: () => Promise<OneOffWorkerStartTarget>
+): Promise<void> {
+  const { workstream } = requireWorkstreamService(runtime).get(workstreamId)
+  if (!isOneOffWorkstream(workstream) || !workstream.oneOff) {
+    return
+  }
+  assertOneOffWorkerStartAllowed(runtime, workstreamId, await resolveTarget())
+}
