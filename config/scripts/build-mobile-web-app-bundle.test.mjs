@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import {
   withScratch,
@@ -323,12 +324,21 @@ describeBundling('the app bundle', () => {
     expect(first.manifest.buildId).toBe(second.manifest.buildId)
   }, 120_000)
 
-  it('loads the entry as a module, so its route imports resolve', async () => {
-    const { manifest, html } = await readWrittenBundle()
-    // import() in a classic script is a syntax error, so the tag and the format are one fact.
-    expect(html).toContain('<script type="module" src="/assets/')
-    const entry = html.match(/src="\/(assets\/[^"]+)"/)?.[1]
-    expect(manifest.assets.map((asset) => asset.path)).toContain(entry)
+  it('initializes browser globals before loading the app module', async () => {
+    const { manifest, html, files } = await readWrittenBundle()
+    const scripts = [
+      ...html.matchAll(/<script( type="module")? src="\/(assets\/[^"]+)"><\/script>/g)
+    ]
+    expect(scripts.map(([, type]) => Boolean(type))).toEqual([false, true])
+    const bootstrap = files.find(({ file }) => file === scripts[0]?.[2])
+    expect(bootstrap).toBeDefined()
+    const browser = {}
+    runInNewContext(bootstrap.bytes.toString('utf8'), browser)
+    expect(browser).toMatchObject({
+      process: { platform: 'web', env: { NODE_ENV: 'production' } },
+      __zod_globalConfig: { jitless: true }
+    })
+    expect(manifest.assets.map((asset) => asset.path)).toContain(scripts[1]?.[2])
   }, 120_000)
 
   it('declares an icon, so no browser asks the shell for one', async () => {
