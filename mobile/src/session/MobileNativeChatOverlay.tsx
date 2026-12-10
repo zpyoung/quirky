@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import {
+  nativeChatReplyFor,
   readNativeChatReply,
   withNativeChatReply,
   type NativeChatReply
@@ -47,7 +48,6 @@ import { MobileChatForkActions } from './MobileChatForkActions'
 import type { MobileChatFork } from './use-mobile-chat-fork'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import { MobileNativeChatContextTools } from './MobileNativeChatContextTools'
-import { nativeChatReplyFor } from '../../../src/shared/native-chat-reply'
 
 const renderSkillFileSheet: MobileNativeChatSkillFileSheetRender = (props) => (
   <MobileNativeChatSkillFileSheet {...props} />

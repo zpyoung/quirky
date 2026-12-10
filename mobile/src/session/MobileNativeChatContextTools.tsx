@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
-import { type AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
 import { isAgentSessionContextClear } from '../../../src/shared/agent-session-context-clear'
 import { nativeChatNoticeBlock } from '../../../src/shared/native-chat-notice'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'

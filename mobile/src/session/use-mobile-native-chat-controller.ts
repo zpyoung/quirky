@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
@@ -24,6 +24,8 @@ import { useMobileStructuredSessionLiveAgent } from './use-mobile-structured-ses
 import { useMobileChatOutbox } from './use-mobile-chat-outbox'
 import { useMobileChatTranscriptSnapshot } from './use-mobile-chat-transcript-snapshot'
 import { useHostDescriptor } from '../transport/host-descriptor-store'
+import { WorkspaceServerContext } from '../transport/use-workspace-client'
+import { AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 
 export type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 
@@ -33,7 +35,6 @@ const NATIVE_CHAT_STREAM_THROTTLE_MS = 50
  *  route. The route remains responsible only for choosing and rendering the view. */
 export function useMobileNativeChatController(args: {
   client: RpcClient | null
-  queueSettingsClient?: RpcClient | null
   hostId: string
   worktreeId: string
   activeSessionTab: MobileNativeChatTab | null
@@ -54,7 +55,6 @@ export function useMobileNativeChatController(args: {
 }): MobileNativeChatController {
   const {
     client,
-    queueSettingsClient,
     hostId,
     worktreeId,
     activeSessionTab,
@@ -63,10 +63,17 @@ export function useMobileNativeChatController(args: {
     deviceTokenRef,
     nativeChatInputLeaseReady,
     connState,
-    agentSessionHostSupport = null,
+    agentSessionHostSupport: executionHostSupport = null,
     onSendError,
     onSendResolved
   } = args
+  const relay = useContext(WorkspaceServerContext)
+  const agentSessionHostSupport =
+    relay &&
+    executionHostSupport?.phoneConversationControl &&
+    !relay.desktopCapabilities?.includes(AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY)
+      ? { ...executionHostSupport, phoneConversationControl: false }
+      : executionHostSupport
   const {
     activeChatAgent,
     activeChatAgentRef,
@@ -113,7 +120,7 @@ export function useMobileNativeChatController(args: {
       sessionId: activeChatSessionId,
       sourceIdentity,
       draftKey: promptScopeKey,
-      queueSettingsClient: queueSettingsClient ?? null,
+      queueSettingsClient: relay?.desktopClient ?? client,
       enabled: showNativeChat,
       connState,
       hostSupport: agentSessionHostSupport,
