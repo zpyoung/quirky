@@ -46,6 +46,7 @@ export class StructuredAgentSessionClientDelivery {
      *  idle clock; a generation's end is not one). */
     private readonly queue: {
       onJournalActivity: (sessionId: string, activity?: boolean) => void
+      onChildWorkChanged?: (sessionId: string) => void
     },
     onAgentStarted: (sessionId: string) => void,
     /** A session's child records changed; the chat strip republishes from them. */
@@ -189,7 +190,10 @@ export class StructuredAgentSessionClientDelivery {
     sessionId: string,
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer
-  ): void => this.statusFeed.publishChildWork(sessionId, evidence, producer)
+  ): void => {
+    this.statusFeed.publishChildWork(sessionId, evidence, producer)
+    this.queue.onChildWorkChanged?.(sessionId)
+  }
 
   /** What the feed publishes as `stopping`: only a working session is still being stopped. */
   readStopping = (sessionId: string): boolean => {

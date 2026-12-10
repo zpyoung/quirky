@@ -42,6 +42,7 @@ export const AgentLaunchSettingsMutation = z.discriminatedUnion('type', [
     })
     .strict(),
   z.object({ type: z.literal('availability'), agent: Agent, enabled: z.boolean() }).strict(),
+  z.object({ type: z.literal('codex-history-sharing'), enabled: z.boolean() }).strict(),
   z
     .object({
       type: z.literal('permissions'),

@@ -1,7 +1,8 @@
 import type { Dirent } from 'node:fs'
-import { readdir, realpath, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { isSkillStagingEntryName } from './skill-delete/staging-names'
+import { createDirectoryReadAhead, type WalkOrder } from './skill-directory-read-ahead'
 
 export const SKILL_FILE_NAME = 'SKILL.md'
 
@@ -17,12 +18,29 @@ function isWithinDepth(rootPath: string, childPath: string, maxDepth: number): b
   return rel.split(sep).length <= maxDepth
 }
 
-async function readEntries(dirPath: string): Promise<Dirent[] | null> {
-  try {
-    return await readdir(dirPath, { withFileTypes: true })
-  } catch {
-    return null
+/** Entry indexes of the plain child directories a walk enters. */
+function enteredChildIndexes(
+  rootPath: string,
+  maxDepth: number,
+  dirPath: string,
+  entries: readonly Dirent[]
+): number[] {
+  const indexes: number[] = []
+  for (const [index, entry] of entries.entries()) {
+    if (
+      !entry.isDirectory() ||
+      entry.name === SKILL_FILE_NAME ||
+      isSkillStagingEntryName(entry.name)
+    ) {
+      continue
+    }
+    // Directory entry names add one segment, so siblings share the depth verdict.
+    if (!isWithinDepth(rootPath, join(dirPath, entry.name), maxDepth)) {
+      return []
+    }
+    indexes.push(index)
   }
+  return indexes
 }
 
 /**
@@ -38,29 +56,27 @@ export async function findSkillFiles(
 ): Promise<string[]> {
   const out: string[] = []
   const visitedDirectoryPaths = new Set<string>()
-  async function visit(dirPath: string): Promise<void> {
+  const readAhead = createDirectoryReadAhead({
+    signal,
+    enteredChildIndexes: (dirPath, entries) =>
+      enteredChildIndexes(rootPath, maxDepth, dirPath, entries)
+  })
+  async function visit(dirPath: string, order: WalkOrder): Promise<void> {
     // Why throw rather than return what we have: a truncated listing is
     // indistinguishable from a genuinely small root, and a caller that cached it
     // would publish "these skills no longer exist".
     signal?.throwIfAborted()
-    let resolvedDirPath: string
-    try {
-      resolvedDirPath = await realpath(dirPath)
-    } catch {
-      return
-    }
-    if (visitedDirectoryPaths.has(resolvedDirPath)) {
+    const { resolvedPath: resolvedDirPath, entries } = await readAhead.claim(dirPath, order)
+    if (resolvedDirPath === null || visitedDirectoryPaths.has(resolvedDirPath)) {
+      readAhead.drop(dirPath)
       return
     }
     visitedDirectoryPaths.add(resolvedDirPath)
-
-    const entries = await readEntries(dirPath)
     if (!entries) {
       return
     }
-    // Directory entry names add one segment, so siblings share the depth verdict.
-    let childrenWithinDepth: boolean | undefined
-    for (const entry of entries) {
+    const childIndexes = new Set(enteredChildIndexes(rootPath, maxDepth, dirPath, entries))
+    for (const [index, entry] of entries.entries()) {
       signal?.throwIfAborted()
       // Why: a staged sibling sits directly in a scanned root, so without this a
       // skill mid-transaction surfaces as a second, separately actionable row.
@@ -85,15 +101,12 @@ export async function findSkillFiles(
         continue
       }
       if (entry.isDirectory()) {
-        if ((childrenWithinDepth ??= isWithinDepth(rootPath, entryPath, maxDepth))) {
-          await visit(entryPath)
+        if (childIndexes.has(index)) {
+          await visit(entryPath, [...order, index])
         }
         continue
       }
-      if (
-        entry.isSymbolicLink() &&
-        (childrenWithinDepth ??= isWithinDepth(rootPath, entryPath, maxDepth))
-      ) {
+      if (entry.isSymbolicLink() && isWithinDepth(rootPath, entryPath, maxDepth)) {
         // Why: users commonly symlink agent skill dirs across providers; follow
         // directory links but guard by realpath so recursive links cannot loop.
         let linksToDirectory = false
@@ -105,11 +118,11 @@ export async function findSkillFiles(
         // Why outside the catch: it must not swallow the abort a nested visit
         // throws, which would let the walk return a truncated list as success.
         if (linksToDirectory) {
-          await visit(entryPath)
+          await visit(entryPath, [...order, index])
         }
       }
     }
   }
-  await visit(rootPath)
+  await visit(rootPath, [])
   return out
 }
