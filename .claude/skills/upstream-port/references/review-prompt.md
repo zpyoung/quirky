@@ -12,7 +12,7 @@ Skip tests, locales and styling. Do NOT run tests, typechecks, lint, builds or l
 Merge policy: only security or data-loss findings block. Focus:
 <area checklist from below>
 
-Write findings to <run>/review-<n>.md: first line "Verdict: merge|block" (one line per PR if several), then "Blocking" (file:line plus a concrete failure scenario) and "Non-blocking" (one line each, file:line). Final reply: verdict plus blocking items, under 150 words.
+Write findings to <run>/review-<n>.md: first line "Verdict: merge|block" (one line per PR if several), then "Head: <sha you reviewed>" (one per PR), then "Blocking" (file:line plus a concrete failure scenario) and "Non-blocking" (one line each, file:line). Final reply: verdict plus blocking items, under 150 words.
 ```
 
 ## Area checklists

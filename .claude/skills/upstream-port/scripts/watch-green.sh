@@ -7,6 +7,7 @@ source ${0:A:h}/_env.sh
 need_run
 S=$RUN/green-seen.txt; touch "$S"
 while true; do
+  [ "$(cat "$RUN/status" 2>/dev/null)" = live ] || { echo "FINISHED $RUN"; exit 0; }
   touch "$RUN/heartbeat"
   out=$(gh pr list -R "$GH_REPO" --state open --limit 100 --json number,title,isDraft,headRefOid,mergeable,baseRefName,statusCheckRollup 2>/dev/null | python3 -c "
 import json,sys

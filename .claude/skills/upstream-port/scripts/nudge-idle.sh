@@ -7,6 +7,7 @@ need_run
 typeset -A last
 MSG="Coordinator (auto): you're idle but one of your PRs is red or conflicting. Without waiting for me: merge origin/main, fix real failures using the check host, push once, and continue until CI is green. If every PR is green or merged and the lane is done, make sure your report says 'Status: ready for review' and stay idle."
 while [ "$(cat "$RUN/status" 2>/dev/null)" = live ]; do
+  touch "$RUN/heartbeat"
   now=$(date +%s)
   red=(${(f)"$(gh pr list -R "$GH_REPO" --state open --limit 100 --json number,title,mergeable,statusCheckRollup -q '.[] | select(.title|startswith("port(")) | select(.mergeable=="CONFLICTING" or ([.statusCheckRollup[]? | select(.conclusion=="FAILURE")] | length) > 0) | .number' 2>/dev/null)"})
   quirky terminal list --json 2>/dev/null | python3 -c "
