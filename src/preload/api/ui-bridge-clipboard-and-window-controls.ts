@@ -1,5 +1,6 @@
 import type { AgentSessionAttachmentClipboardTarget } from '../../shared/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
+import { historySwipeUiApi } from './ui-history-swipe-api'
 import {
   richMarkdownContextMenuCommandChannel,
   richMarkdownContextMenuTargetChannel,
@@ -51,6 +52,15 @@ export const uiClipboardAndWindowControlsApi = {
   },
   respondTerminalTabClose: (response) => {
     ipcRenderer.send('ui:terminalTabCloseResponse', response)
+  },
+  onTerminalPaneMoveToNewTabRequest: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: Parameters<typeof callback>[0]) =>
+      callback(request)
+    ipcRenderer.on('ui:terminalPaneMoveToNewTabRequest', listener)
+    return () => ipcRenderer.removeListener('ui:terminalPaneMoveToNewTabRequest', listener)
+  },
+  replyTerminalPaneMoveToNewTab: (reply) => {
+    ipcRenderer.send('ui:terminalPaneMoveToNewTabReply', reply)
   },
   onSleepWorktree: (callback: (data: { worktreeId: string }) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { worktreeId: string }) =>
@@ -206,5 +216,6 @@ export const uiClipboardAndWindowControlsApi = {
   },
   notifyWindowRevealed: (): void => {
     ipcRenderer.send('ui:window-revealed')
-  }
+  },
+  ...historySwipeUiApi
 } satisfies Partial<PreloadApi['ui']>

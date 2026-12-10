@@ -1,0 +1,51 @@
+import { DaemonClient } from '../daemon/client'
+import { getDaemonRuntimeDir } from '../daemon/daemon-launch-paths'
+import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../daemon/daemon-provider-relay-protocol'
+import { getDaemonSocketPath, getDaemonTokenPath } from '../daemon/daemon-spawner'
+import {
+  DaemonProtocolError,
+  PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
+  PROTOCOL_VERSION
+} from '../daemon/types'
+import { ProviderRelayChannel } from './provider-relay-channel'
+
+const CONNECT_TIMEOUT_MS = 5_000
+
+/** Opens an owned socket pair for the current daemon, or exactly the generation named by a lease. */
+export async function connectProviderRelayChannel(
+  protocolVersion: number = PROTOCOL_VERSION,
+  clientId?: string
+): Promise<ProviderRelayChannel | null> {
+  if (
+    protocolVersion < PROVIDER_RELAY_PROTOCOL_VERSION ||
+    (protocolVersion !== PROTOCOL_VERSION &&
+      !PREVIOUS_DAEMON_PROTOCOL_VERSIONS.some((version) => version === protocolVersion))
+  ) {
+    return null
+  }
+
+  const runtimeDir = getDaemonRuntimeDir()
+  const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
+  const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
+  const client = new DaemonClient({ socketPath, tokenPath, protocolVersion, clientId })
+  try {
+    await client.ensureConnectedWithin(CONNECT_TIMEOUT_MS)
+    const identity = client.getDaemonIdentity()
+    if (!identity) {
+      throw new DaemonProtocolError('Provider relay requires an authenticated daemon identity')
+    }
+    if (identity.providerRelay) {
+      return new ProviderRelayChannel(
+        client,
+        protocolVersion,
+        identity.launchNonce,
+        identity.providerRelayKeep === true
+      )
+    }
+  } catch (error) {
+    client.disconnect()
+    throw error
+  }
+  client.disconnect()
+  return null
+}

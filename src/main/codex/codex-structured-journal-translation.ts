@@ -18,6 +18,9 @@ import { publishCodexTurnLifecycle } from './codex-structured-journal-translatio
 import { codexProviderRetryRowBody, isCodexProviderRetryFrame } from './codex-provider-retry-row'
 import { createCodexThreadItemRouter } from './codex-structured-journal-thread-item-routing'
 import { readCodexTurnId } from './codex-structured-thread-facts'
+import { CODEX_RELAY_CONTINUATION_RETIRED } from './codex-relay-streams'
+import { isCodexMessageItemType, readCodexThreadItem } from './codex-thread-item-identity'
+import { isProviderRecord } from '../provider-process/provider-json-record'
 import {
   observeCodexExecutionFrame,
   readCodexBackgroundTaskFrame
@@ -101,6 +104,22 @@ export function createCodexJournalTranslator(
   }
 
   return {
+    beginReplayWithoutSnapshot: () => items.beginReplayWithoutSnapshot(),
+    seedKeptThread: (threadId, turns) => {
+      const active = new Set<string>()
+      const finished = new Set<string>()
+      for (const turn of turns) {
+        const ids = turn.running ? active : finished
+        ids.add(turn.id)
+        for (const value of turn.items) {
+          const item = readCodexThreadItem(value)
+          if (item && isCodexMessageItemType(item.type)) {
+            items.ordinals.ordinalFor(threadId, turn.id, item.id)
+          }
+        }
+      }
+      turnBoundaries.seedKeptTurns(threadId, active, finished)
+    },
     restoreThread: (threadId, thread) => {
       if (threadId === (deps.primaryThreadId?.() ?? null)) {
         readActivity = createCodexProviderActivityReader()
@@ -207,7 +226,20 @@ export function createCodexJournalTranslator(
       if (event.type !== 'notification') {
         return CODEX_JOURNAL_ADMITTED
       }
+      if (
+        event.method === CODEX_RELAY_CONTINUATION_RETIRED &&
+        isProviderRecord(event.params) &&
+        typeof event.params.itemId === 'string'
+      ) {
+        return items.retireContinuation(event.threadId, event.params.itemId)
+      }
       if (event.method === 'turn/started' || event.method === 'turn/completed') {
+        if (event.method === 'turn/started') {
+          const turnId = readCodexTurnId(event.params)
+          if (turnId) {
+            items.noteReplayedTurnStart(event.threadId, turnId)
+          }
+        }
         return event.method === 'turn/started'
           ? turnBoundaries.start(event)
           : turnBoundaries.complete(event)
@@ -267,6 +299,7 @@ export function createCodexJournalTranslator(
     commandProviderTurnId: (turnId) => commands.providerTurnId(turnId),
     cancelPrompt: (journalItemId) => prompts.cancel(journalItemId),
     resolvePrompt: (journalItemId) => prompts.resolve(journalItemId),
+    flushRelayOutput: () => items.streams.flush() && genericFrames.flush().accepted,
     flush: () => {
       items.streams.flush()
       genericFrames.flush()

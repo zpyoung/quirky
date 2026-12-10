@@ -12,6 +12,7 @@ import NewWorkspaceComposerCard from '@/components/NewWorkspaceComposerCard'
 import AgentSettingsDialog from '@/components/agent/AgentSettingsDialog'
 import type { AgentLaunchPick } from '@/components/agent/AgentLaunchPicker'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
+import { parseExecutionHostId } from '../../../shared/execution-host'
 import type { AddRepoDialogHostedController } from '@/components/sidebar/use-add-repo-hosted-controller'
 import { useComposerState } from '@/hooks/useComposerState'
 import {
@@ -185,8 +186,24 @@ function QuickTabBody({
     setQuickAgentOverride(resolvedQuickAgentSelection.quickAgentOverride)
   }
   const quickAgent = resolvedQuickAgentSelection.quickAgent
-  const launchScope = `${cardProps.selectedRepoExecutionHostId}:${cardProps.selectedRepoConnectionId}:${cardProps.selectedEphemeralVmRecipeId}`
+  const launchHost = parseExecutionHostId(cardProps.selectedRepoExecutionHostId)
+  const launchPairingRevision = useAppStore((state) => {
+    if (launchHost?.kind !== 'runtime') {
+      return undefined
+    }
+    const environment = state.runtimeEnvironments.find(({ id }) => id === launchHost.environmentId)
+    return environment?.pairingRevision ?? environment?.createdAt
+  })
+  const launchScope = JSON.stringify([
+    cardProps.selectedRepoExecutionHostId,
+    cardProps.selectedRepoConnectionId,
+    cardProps.selectedEphemeralVmRecipeId,
+    launchPairingRevision
+  ])
   const [selection, setSelection] = useState<{ scope: string; pick: AgentLaunchPick }>()
+  if (selection && selection.scope !== launchScope) {
+    setSelection(undefined)
+  }
   const launchPick = useMemo<AgentLaunchPick>(
     () =>
       selection?.scope === launchScope &&

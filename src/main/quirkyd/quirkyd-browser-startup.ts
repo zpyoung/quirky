@@ -47,6 +47,8 @@ export function startQuirkydBrowserProvider(options: QuirkydBrowserProviderOptio
       })
     },
     {
+      supportsEngineCapability: (capability) =>
+        provider?.supportsEngineCapability?.(capability) === true,
       headless: true,
       clientHostingWithoutEngine: true,
       isAvailable: engineAvailable

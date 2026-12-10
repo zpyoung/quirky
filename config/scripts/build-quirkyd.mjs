@@ -10,6 +10,7 @@ import {
   QUIRKYD_EXTERNAL_MODULES,
   QUIRKYD_CHILD_ENTRY_POINTS,
   QUIRKYD_COMMONJS_MODULE_OPTIONS,
+  QUIRKYD_SERVER_BUILD_TARGET,
   quirkydChildOutputFilename
 } from './quirkyd-entry-build.mjs'
 import { createRequire } from 'node:module'
@@ -125,7 +126,7 @@ async function stageParcelWatcher(target) {
     },
     bundle: true,
     platform: 'node',
-    target: 'node18',
+    target: QUIRKYD_SERVER_BUILD_TARGET,
     format: 'cjs',
     outfile: join(OUT_DIR, QUIRKYD_PARCEL_WATCHER_ENTRY),
     external: ['./watcher.node'],
@@ -224,7 +225,7 @@ function buildForkedChild(entryPoint, outfile) {
     entryPoints: [entryPoint],
     bundle: true,
     platform: 'node',
-    target: 'node18',
+    target: QUIRKYD_SERVER_BUILD_TARGET,
     format: 'cjs',
     outfile,
     external: QUIRKYD_EXTERNAL_MODULES,

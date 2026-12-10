@@ -77,6 +77,7 @@ export type RuntimeStore = {
   admitTerminalPane?: Store['admitTerminalPane']
   withdrawTerminalPane?: Store['withdrawTerminalPane']
   applyLayoutCommand?: Store['applyLayoutCommand']
+  moveTerminalLeafToNewTab?: Store['moveTerminalLeafToNewTab']
   applyTabRenames?: Store['applyTabRenames']
   moveTabToWorkspaceAcrossPartitions?: Store['moveTabToWorkspaceAcrossPartitions']
   getSshRemotePtyLeases?: Store['getSshRemotePtyLeases']
@@ -104,6 +105,7 @@ export type RuntimeStore = {
   isWorktreePortRangeExhausted?: Store['isWorktreePortRangeExhausted']
   getSparsePresets?: Store['getSparsePresets']
   saveSparsePreset?: Store['saveSparsePreset']
+  removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
   getSettings(): {
@@ -173,6 +175,8 @@ export type RuntimeStore = {
     mobileAutoRestoreFitMs?: number | null
     mobileEmulatorEnabled?: boolean
     mobileEmulatorDefaultDeviceUdid?: string | null
+    mobileEmulatorOpeningMode?: GlobalSettings['mobileEmulatorOpeningMode']
+    mobileEmulatorRecentDevices?: GlobalSettings['mobileEmulatorRecentDevices']
     machineName?: GlobalSettings['machineName']
     voice?: VoiceSettings
     claudeAgentTeamsMode?: GlobalSettings['claudeAgentTeamsMode']

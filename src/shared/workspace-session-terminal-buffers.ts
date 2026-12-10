@@ -114,7 +114,7 @@ export function pruneLocalTerminalScrollbackBuffers(
   const terminalLayoutsByTabIdForRead = session.terminalLayoutsByTabId ?? {}
   let terminalLayoutsByTabId: WorkspaceSessionState['terminalLayoutsByTabId'] | null = null
   for (const [tabId, layout] of Object.entries(terminalLayoutsByTabIdForRead)) {
-    if (!layout.buffersByLeafId && !layout.scrollbackRefsByLeafId) {
+    if (!layout.buffersByLeafId) {
       continue
     }
     if (preservesScrollback(tabId)) {
@@ -129,7 +129,6 @@ export function pruneLocalTerminalScrollbackBuffers(
     terminalLayoutsByTabId ??= { ...terminalLayoutsByTabIdForRead }
     const layoutWithoutBuffers = { ...layout }
     delete layoutWithoutBuffers.buffersByLeafId
-    delete layoutWithoutBuffers.scrollbackRefsByLeafId
     terminalLayoutsByTabId[tabId] = layoutWithoutBuffers
   }
 
@@ -158,10 +157,8 @@ export function pruneLocalTerminalScrollbackBuffers(
 
   return {
     ...session,
-    // Why: local daemon history/checkpoints are authoritative for restart
-    // scrollback. Keeping renderer-captured buffers for local tabs makes every
-    // persisted state write scale with old terminal output; remote/runtime tabs
-    // keep them because teardown may leave no local history to cold-restore.
+    // The local daemon owns live history. Drop redundant inline captures, but keep
+    // already-persisted refs until the leaf is cleared or removed.
     ...(terminalLayoutsByTabId ? { terminalLayoutsByTabId } : {}),
     ...(localOnlyScrollbackByTabId ? { localOnlyScrollbackByTabId } : {})
   }

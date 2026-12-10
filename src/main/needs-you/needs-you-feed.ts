@@ -16,15 +16,18 @@ export class NeedsYouFeed {
   private readonly runId = randomUUID().slice(0, 8)
   private seq = 0
   private readonly recent: Change[] = []
-  private readonly subscribers = new Set<(change: Change) => void>()
+  private readonly subscribers = new Set<{ item(change: Change): void; gap(): void }>()
   private readonly stopListening: () => void
+  private readonly stopPurge: () => void
 
   constructor(private readonly ledger: NeedsYouLedger) {
     this.stopListening = ledger.onChange((item) => this.record(item))
+    this.stopPurge = ledger.onPurge((matches, removed) => this.purge(matches, removed))
   }
 
   dispose(): void {
     this.stopListening()
+    this.stopPurge()
     this.subscribers.clear()
   }
 
@@ -36,8 +39,10 @@ export class NeedsYouFeed {
     after: string | undefined,
     emit: (frame: NeedsYouStreamFrame) => void
   ): (() => void) | null {
-    const live = (change: Change): void => {
-      emit({ type: 'item', item: change.item, cursor: this.cursor(change.seq) })
+    const live = {
+      item: (change: Change) =>
+        emit({ type: 'item', item: change.item, cursor: this.cursor(change.seq) }),
+      gap: () => emit({ type: 'gap' })
     }
     if (after === undefined) {
       this.subscribers.add(live)
@@ -53,7 +58,7 @@ export class NeedsYouFeed {
       }
       this.subscribers.add(live)
       for (const change of resumed) {
-        live(change)
+        live.item(change)
       }
     }
     emit({ type: 'ready', cursor: this.cursor(this.seq) })
@@ -70,7 +75,21 @@ export class NeedsYouFeed {
       this.recent.shift()
     }
     for (const subscriber of this.subscribers) {
-      subscriber(change)
+      subscriber.item(change)
+    }
+  }
+
+  private purge(matches: (item: NeedsYouItem) => boolean, removed: boolean): void {
+    if (!removed && !this.recent.some((change) => matches(change.item))) {
+      return
+    }
+    // Existing clients already know how to rebuild their open items after a gap.
+    this.recent.length = 0
+    this.seq += 1
+    const subscribers = [...this.subscribers]
+    this.subscribers.clear()
+    for (const subscriber of subscribers) {
+      subscriber.gap()
     }
   }
 

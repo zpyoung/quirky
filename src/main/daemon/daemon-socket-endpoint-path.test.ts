@@ -1,15 +1,7 @@
-import {
-  chmodSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  rmdirSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setAppEnvironment } from '../../shared/app-environment'
 import { DaemonClient } from './client'
@@ -74,11 +66,6 @@ describe.skipIf(process.platform === 'win32')('relocated endpoint binds (#17840)
   afterEach(() => {
     rmSync(shortDaemonSocketDir(runtimeDir, uid), { recursive: true, force: true })
     rmSync(base, { recursive: true, force: true })
-    try {
-      rmdirSync(dirname(shortDaemonSocketDir(runtimeDir, uid)))
-    } catch {
-      // Not empty: another Quirky on this machine uses it.
-    }
   })
 
   it('creates a private dir the over-long data root can bind its socket in', async () => {
@@ -114,7 +101,7 @@ describe.skipIf(process.platform === 'win32')('relocated endpoint binds (#17840)
     const tokenPath = getDaemonTokenPath(runtimeDir, 99)
     writeFileSync(tokenPath, 'secret-token')
     // Stands in for another user's pre-created, traversable dir; mode is what the guard sees.
-    mkdirSync(shortDaemonSocketDir(runtimeDir, uid), { recursive: true, mode: 0o700 })
+    ensureDaemonSocketDir(socketPath)
     chmodSync(shortDaemonSocketDir(runtimeDir, uid), 0o777)
     const received: string[] = []
     const accepted: Socket[] = []

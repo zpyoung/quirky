@@ -67,7 +67,7 @@ describe('handleManagedSharedControlRefusal', () => {
     await expect(
       handleManagedSharedControlRefusal('/profile', 'env-1', recover, () => true)
     ).resolves.toBe('stop')
-    expect(mocks.authenticationRejected).toHaveBeenCalledWith(failure.message)
+    expect(mocks.authenticationRejected).toHaveBeenCalledWith(failure.message, 'unauthorized')
   })
 
   it('leaves a newer pairing stored meanwhile to its own owner', async () => {

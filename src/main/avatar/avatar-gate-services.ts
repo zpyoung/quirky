@@ -59,6 +59,7 @@ export type AvatarHoldCard = {
   summary: string
   commands: AvatarFloorCommand[]
   prompts?: string[]
+  actionDetails?: string[]
   worktreeId: string | null
   verified?: { display: string[] }
 }

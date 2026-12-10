@@ -83,6 +83,8 @@ describe('registerRuntimeEnvironmentHandlers', () => {
   let store: {
     getSettings: () => { activeRuntimeEnvironmentId: string | null }
     updateSettings: ReturnType<typeof vi.fn>
+    getPairedPortForwards: () => Record<string, unknown>
+    setPairedPortForwards: ReturnType<typeof vi.fn>
   }
 
   beforeEach(() => {
@@ -90,6 +92,8 @@ describe('registerRuntimeEnvironmentHandlers', () => {
     activeRuntimeEnvironmentId = null
     store = {
       getSettings: () => ({ activeRuntimeEnvironmentId }),
+      getPairedPortForwards: () => ({}),
+      setPairedPortForwards: vi.fn(),
       updateSettings: vi.fn((updates: { activeRuntimeEnvironmentId: string | null }) => {
         activeRuntimeEnvironmentId = updates.activeRuntimeEnvironmentId
       })

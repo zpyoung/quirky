@@ -67,7 +67,7 @@ describe('detectInstalledBrowsers — Helium', () => {
     })
 
     const { detectInstalledBrowsers } = await import('./browser-cookie-import')
-    const detected = detectInstalledBrowsers()
+    const detected = await detectInstalledBrowsers()
     const helium = detected.find((b) => b.family === 'helium')
     expect(helium).toBeDefined()
     expect(helium?.label).toBe('Helium')
@@ -87,7 +87,7 @@ describe('detectInstalledBrowsers — Helium', () => {
     })
 
     const { detectInstalledBrowsers } = await import('./browser-cookie-import')
-    const detected = detectInstalledBrowsers()
+    const detected = await detectInstalledBrowsers()
     expect(detected.find((b) => b.family === 'helium')).toBeUndefined()
   })
 
@@ -123,7 +123,7 @@ describe('detectInstalledBrowsers — Helium', () => {
     })
 
     const { detectInstalledBrowsers } = await import('./browser-cookie-import')
-    const detected = detectInstalledBrowsers()
+    const detected = await detectInstalledBrowsers()
     const helium = detected.find((b) => b.family === 'helium')
     expect(helium).toBeDefined()
     const directories = helium!.profiles.map((p) => p.directory).sort()
@@ -140,7 +140,7 @@ describe('detectInstalledBrowsers — Helium', () => {
     })
 
     const { selectBrowserProfile } = await import('./browser-cookie-import')
-    const selected = selectBrowserProfile(
+    const selected = await selectBrowserProfile(
       {
         family: 'helium',
         label: 'Helium',

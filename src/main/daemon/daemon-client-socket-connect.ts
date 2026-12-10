@@ -33,17 +33,27 @@ export function connectDaemonSocket(socketPath: string, timeoutMs: number): Prom
   })
 }
 
-export function watchControlSocketBootstrap(control: Socket) {
+// Watch the authenticated control socket for failure until its permanent close handlers are armed.
+export function watchControlSocketBootstrap(
+  socket: Socket,
+  connectSocket: typeof connectDaemonSocket
+): {
+  race: <T>(step: Promise<T>) => Promise<T>
+  connect: (socketPath: string, timeoutMs: number) => Promise<Socket>
+  stop: () => void
+} {
   const failure = Promise.withResolvers<never>()
   const onClose = (): void =>
     failure.reject(new DaemonProtocolError('Control socket closed during connection'))
-  control.on('error', failure.reject)
-  control.on('close', onClose)
-  const race = <T>(step: Promise<T>): Promise<T> => Promise.race([failure.promise, step])
+  socket.on('error', failure.reject)
+  socket.on('close', onClose)
+  const race = <T>(step: Promise<T>): Promise<T> => Promise.race([step, failure.promise])
   return {
     race,
-    connect(connecting: Promise<Socket>): Promise<Socket> {
+    connect: (socketPath, timeoutMs) => {
+      const connecting = connectSocket(socketPath, timeoutMs)
       return race(connecting).catch((error: unknown) => {
+        // a socket that connects after the attempt failed has no owner left to close it
         void connecting.then(
           (late) => late.destroy(),
           () => {}
@@ -51,9 +61,9 @@ export function watchControlSocketBootstrap(control: Socket) {
         throw error
       })
     },
-    stop(): void {
-      control.off('error', failure.reject)
-      control.off('close', onClose)
+    stop: () => {
+      socket.off('error', failure.reject)
+      socket.off('close', onClose)
     }
   }
 }

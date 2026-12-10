@@ -4,7 +4,10 @@ import {
   SURFACE_CLAIM_WITHOUT_STANDING
 } from '../../pty-recorded-surface-topology'
 import { resolveStructuredWorkerAuthority } from '../../structured-worker-authority'
-import type { RuntimeLeafRecord } from '../../runtime-terminal-state-records'
+import type {
+  RuntimeLeafRecord,
+  RuntimePtyWorktreeRecord
+} from '../../runtime-terminal-state-records'
 import { QuirkyRuntimeWithSubscribeToTerminalResize } from '../layout/terminal-resize-listeners'
 import type {
   RuntimeMobileSessionTabsResult,
@@ -30,7 +33,8 @@ export abstract class QuirkyRuntimeWithAdoptTerminalOrphansFromInventory extends
   protected async adoptTerminalOrphansFromInventoryUnderMutation(
     request: RuntimeTerminalOrphanAdoptionRequest,
     workspace: TerminalWorkspaceLaunchScope,
-    inventory: PtyControllerInventory
+    inventory: PtyControllerInventory,
+    claimant: 'client' | 'host' = 'host'
   ): Promise<RuntimeTerminalOrphanAdoptionResult> {
     const store = this.store
     if (!store?.setWorkspaceSession || (!store.flushPendingOrThrowAsync && !store.flushOrThrow)) {
@@ -77,27 +81,50 @@ export abstract class QuirkyRuntimeWithAdoptTerminalOrphansFromInventory extends
         getLeaves: (ptyId) => this.getLeavesForPty(ptyId),
         getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
         getDisplayTitle: (pty) => getLatestPtyTitle(this.getPtyDisplayRecord(pty)),
-        replayPersistedSurface: (pty, tabId, paneKey) =>
-          recordPtySurface(pty, tabId, paneKey, SURFACE_CLAIM_WITHOUT_STANDING),
+        replayPersistedSurface: (pty, tabId, paneKey) => {
+          recordPtySurface(pty, tabId, paneKey, SURFACE_CLAIM_WITHOUT_STANDING)
+          if (claimant === 'client') {
+            this.restoreClientSessionOwnership(pty)
+          }
+        },
         recordAdoptedSurface: (pty, tabId, paneKey) => {
           recordPtySurface(pty, tabId, paneKey, spawnSurfaceClaimSequence(this.graphSequence))
           this.followExportedPaneKeys()
+          if (claimant === 'client') {
+            this.restoreClientSessionOwnership(pty)
+          }
         },
         getMobileSnapshots: () => this.mobileSessionTabsByWorktree.values(),
         getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
         setSession: (worktreeId, next) => this.setWorkspaceSessionForWorktree(worktreeId, next),
         ...(runDurableMutation ? { runDurableMutation } : {}),
         flushSession: () => this.flushWorkspaceSessionOrThrowAsync(),
-        hydrateSession: (worktreeId) =>
+        hydrateSession: (worktreeId) => {
           this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
             force: true,
             allowAttachedWindow: true,
             onlyRuntimeOwnedTerminals: true
-          }),
+          })
+          // the rescue publishes untitled rows, so the saved session's rows must land first
+          this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
+          this.restoreLivePairedRendererSessionOwnedMobileTerminals(worktreeId, { notify: false })
+        },
         notifySessionChanged: (worktreeId) => this.notifyMobileSessionTabsChanged(worktreeId),
         getSnapshot: (worktreeId) => this.getTerminalOrphanAdoptionSnapshot(worktreeId)
       }
     })
+  }
+
+  // A host restart forgets which windowless terminals a client's session owns, leaving a saved pane no publisher lists.
+  private restoreClientSessionOwnership(pty: RuntimePtyWorktreeRecord): void {
+    // a window still loading shows no leaves yet, so their absence proves nothing about its own panes
+    const windowMayShowPane =
+      Boolean(this.getAvailableAuthoritativeWindow()) && this.graphStatus !== 'ready'
+    if (windowMayShowPane || this.getLeavesForPty(pty.ptyId).length > 0) {
+      return
+    }
+    pty.runtimeSessionOwned = true
+    this.setPairedRendererSessionOwnership(pty.ptyId, true)
   }
 
   protected getTerminalOrphanAdoptionSnapshot(worktreeId: string): RuntimeMobileSessionTabsResult {
@@ -106,6 +133,7 @@ export abstract class QuirkyRuntimeWithAdoptTerminalOrphansFromInventory extends
       onlyRuntimeOwnedTerminals: true
     })
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
+    this.restoreLivePairedRendererSessionOwnedMobileTerminals(worktreeId)
     return this.getMobileSessionTabsForWorktree(worktreeId)
   }
 

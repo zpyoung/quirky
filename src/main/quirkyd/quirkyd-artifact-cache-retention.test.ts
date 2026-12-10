@@ -23,6 +23,11 @@ function cacheRoot(): string {
   return root
 }
 
+/** A real slot version name; `n` distinguishes builds. */
+function version(n: number): string {
+  return `0.1.0+${n.toString(16).padStart(12, '0')}`
+}
+
 /** A slot dir last used `ageMinutes` ago. */
 function slot(root: string, target: string, name: string, ageMinutes: number): string {
   const path = join(root, target, name)
@@ -36,9 +41,9 @@ function slot(root: string, target: string, name: string, ageMinutes: number): s
 describe('quirkyd artifact cache retention', () => {
   it('keeps the three most recently used slots per target and evicts older ones', async () => {
     const root = cacheRoot()
-    const kept = [1, 2, 3].map((age) => slot(root, 'linux-x64-glibc', `v${age}`, age))
-    const evicted = [4, 5].map((age) => slot(root, 'linux-x64-glibc', `v${age}`, age))
-    const otherTarget = slot(root, 'darwin-arm64', 'v9', 9)
+    const kept = [1, 2, 3].map((age) => slot(root, 'linux-x64-glibc', version(age), age))
+    const evicted = [4, 5].map((age) => slot(root, 'linux-x64-glibc', version(age), age))
+    const otherTarget = slot(root, 'darwin-arm64', version(9), 9)
 
     expect((await pruneQuirkydArtifactCache(root)).sort()).toEqual(evicted.sort())
     for (const path of [...kept, otherTarget]) {
@@ -49,16 +54,37 @@ describe('quirkyd artifact cache retention', () => {
     }
   })
 
+  it('evicts only version slots, never the shared node runtime or other siblings', async () => {
+    const root = cacheRoot()
+    const target = 'linux-x64-glibc'
+    const nodeBinary = join(root, target, 'runtimes', 'node-abc123', 'bin', 'node')
+    mkdirSync(join(root, target, 'runtimes', 'node-abc123', 'bin'), { recursive: true })
+    writeFileSync(nodeBinary, '')
+    // The shared runtime is older than every slot, which is exactly when it was evicted.
+    slot(root, target, 'runtimes', 24 * 60)
+    const sibling = slot(root, target, 'future-shared-cache', 24 * 60)
+    const kept = [1, 2, 3].map((age) => slot(root, target, version(age), age))
+    const evicted = [4, 5].map((age) => slot(root, target, version(age), age))
+
+    const removed = await pruneQuirkydArtifactCache(root)
+
+    expect(removed.sort()).toEqual(evicted.sort())
+    expect(existsSync(nodeBinary)).toBe(true)
+    for (const path of [...kept, sibling]) {
+      expect(existsSync(path)).toBe(true)
+    }
+  })
+
   it('keeps an in-use version (even a repair copy) plus the two most recent others', async () => {
     const root = cacheRoot()
-    const recent = [1, 2].map((age) => slot(root, 'linux-x64-glibc', `v${age}`, age))
-    const third = slot(root, 'linux-x64-glibc', 'v3', 3)
-    const inUse = slot(root, 'linux-x64-glibc', 'v-old.repair-1', 50)
+    const recent = [1, 2].map((age) => slot(root, 'linux-x64-glibc', version(age), age))
+    const third = slot(root, 'linux-x64-glibc', version(3), 3)
+    const inUse = slot(root, 'linux-x64-glibc', `${version(50)}.repair-1`, 50)
     const staging = slot(root, 'linux-x64-glibc', '.staging-1-abc', 60)
 
-    expect(await pruneQuirkydArtifactCache(root, { inUseVersions: new Set(['v-old']) })).toEqual([
-      third
-    ])
+    expect(
+      await pruneQuirkydArtifactCache(root, { inUseVersions: new Set([version(50)]) })
+    ).toEqual([third])
     for (const path of [...recent, inUse, staging]) {
       expect(existsSync(path)).toBe(true)
     }
@@ -100,9 +126,9 @@ describe('quirkyd artifact cache retention', () => {
   it('keeps both the selected slot and the one a running quirkyd serve still uses', async () => {
     const userData = cacheRoot()
     const root = join(userData, 'quirkyd-artifacts')
-    const running = slot(root, 'linux-x64-glibc', '0.1.0+old', 90)
-    const selected = slot(root, 'linux-x64-glibc', '0.4.0+new', 1)
-    const others = [2, 3, 4].map((age) => slot(root, 'linux-x64-glibc', `v${age}`, age))
+    const running = slot(root, 'linux-x64-glibc', version(90), 90)
+    const selected = slot(root, 'linux-x64-glibc', version(0), 1)
+    const others = [2, 3, 4].map((age) => slot(root, 'linux-x64-glibc', version(age), age))
     writeFileSync(
       join(userData, QUIRKYD_LOCK_FILE_NAME),
       JSON.stringify({
@@ -110,12 +136,12 @@ describe('quirkyd artifact cache retention', () => {
         startedAtMs: null,
         nonce: 'nonce',
         identity: 'uid',
-        version: '0.1.0+old',
+        version: version(90),
         acquiredAt: new Date().toISOString(),
         role: 'quirkyd'
       })
     )
-    expect(await pruneDesktopQuirkydArtifactCache(userData, ['0.4.0+new'])).toEqual([others[2]])
+    expect(await pruneDesktopQuirkydArtifactCache(userData, [version(0)])).toEqual([others[2]])
     expect(existsSync(running)).toBe(true)
     expect(existsSync(selected)).toBe(true)
   })
@@ -123,8 +149,8 @@ describe('quirkyd artifact cache retention', () => {
   it('keeps the slot a surviving terminal daemon runs from after quirkyd exits', async () => {
     const userData = cacheRoot()
     const root = join(userData, 'quirkyd-artifacts')
-    const daemonSlot = slot(root, 'linux-x64-glibc', '0.1.0+old', 90)
-    const others = [1, 2, 3, 4].map((age) => slot(root, 'linux-x64-glibc', `v${age}`, age))
+    const daemonSlot = slot(root, 'linux-x64-glibc', version(90), 90)
+    const others = [1, 2, 3, 4].map((age) => slot(root, 'linux-x64-glibc', version(age), age))
     mkdirSync(join(userData, 'daemon'))
     writeFileSync(
       join(userData, 'daemon', 'daemon-v30.pid'),
@@ -140,7 +166,7 @@ describe('quirkyd artifact cache retention', () => {
     const userData = cacheRoot()
     const root = join(userData, 'quirkyd-artifacts')
     for (const age of [1, 2, 3, 4, 5]) {
-      slot(root, 'linux-x64-glibc', `v${age}`, age)
+      slot(root, 'linux-x64-glibc', version(age), age)
     }
     mkdirSync(join(userData, 'daemon'))
     writeFileSync(join(userData, 'daemon', 'daemon-v30.pid'), '')
@@ -202,7 +228,7 @@ describe('quirkyd artifact cache retention', () => {
     it("keeps a daemon's slot when its record names another boot or a network home", () => {
       const userData = cacheRoot()
       const root = join(userData, 'quirkyd-artifacts')
-      const daemonSlot = slot(root, 'linux-x64-glibc', '0.1.0+old', 90)
+      const daemonSlot = slot(root, 'linux-x64-glibc', version(90), 90)
       mkdirSync(join(userData, 'daemon'))
       const record = (bootId?: string) =>
         writeFileSync(
@@ -214,14 +240,14 @@ describe('quirkyd artifact cache retention', () => {
           })
         )
       record('boot-b')
-      expect(liveDaemonQuirkydSlots(userData, root, dead, here)).toEqual(['0.1.0+old'])
+      expect(liveDaemonQuirkydSlots(userData, root, dead, here)).toEqual([version(90)])
       record()
       expect(
         liveDaemonQuirkydSlots(userData, root, dead, {
           ...here,
           dataRootIsOnLocalDisk: () => false
         })
-      ).toEqual(['0.1.0+old'])
+      ).toEqual([version(90)])
       record('boot-a')
       expect(liveDaemonQuirkydSlots(userData, root, dead, here)).toEqual([])
     })

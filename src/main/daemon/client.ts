@@ -35,13 +35,14 @@ export type DaemonClientOptions = {
   socketPath: string
   tokenPath: string
   protocolVersion?: number
+  clientId?: string
 }
 
 export class DaemonClient {
   private socketPath: string
   private tokenPath: string
   private protocolVersion: number
-  private clientId = randomUUID()
+  private readonly clientId: string
 
   private controlSocket: Socket | null = null
   private streamSocket: Socket | null = null
@@ -71,6 +72,7 @@ export class DaemonClient {
     this.socketPath = opts.socketPath
     this.tokenPath = opts.tokenPath
     this.protocolVersion = opts.protocolVersion ?? PROTOCOL_VERSION
+    this.clientId = opts.clientId ?? randomUUID()
   }
 
   isConnected(): boolean {
@@ -154,7 +156,6 @@ export class DaemonClient {
       this.assertConnectionAttemptCurrent(attemptGeneration, pendingControlSocket)
       this.controlSocket = pendingControlSocket
       const controlHello = await this.sendHello(this.controlSocket, token, 'control', remainingMs())
-      const controlIdentity = controlHello.identity
       this.assertConnectionAttemptCurrent(attemptGeneration, this.controlSocket)
       pendingListenerCleanups.push(
         attachControlResponseReader(
@@ -164,18 +165,15 @@ export class DaemonClient {
         )
       )
 
-      const bootstrap = watchControlSocketBootstrap(this.controlSocket)
-      pendingListenerCleanups.push(bootstrap.stop)
-      const pendingStreamSocket = await bootstrap.connect(
-        connectDaemonSocket(this.socketPath, remainingMs())
-      )
+      const controlBootstrap = watchControlSocketBootstrap(this.controlSocket, connectDaemonSocket)
+      pendingListenerCleanups.push(controlBootstrap.stop)
+      const pendingStreamSocket = await controlBootstrap.connect(this.socketPath, remainingMs())
       this.assertConnectionAttemptCurrent(attemptGeneration, pendingStreamSocket)
       this.streamSocket = pendingStreamSocket
-      const streamHello = await bootstrap.race(
-        this.sendHello(this.streamSocket, token, 'stream', remainingMs())
-      )
+      const streamHelloStep = this.sendHello(this.streamSocket, token, 'stream', remainingMs())
+      const streamHello = await controlBootstrap.race(streamHelloStep)
       this.assertConnectionAttemptCurrent(attemptGeneration, this.streamSocket)
-      if (!sameDaemonIdentity(controlIdentity, streamHello.identity)) {
+      if (!sameDaemonIdentity(controlHello.identity, streamHello.identity)) {
         throw new DaemonProtocolError('Daemon identity changed during connection')
       }
       const streamReader = attachStreamEventReader(this.streamSocket, streamHello, (event) => {
@@ -186,7 +184,7 @@ export class DaemonClient {
       this.assertConnectionAttemptCurrent(attemptGeneration)
       this.connected = true
       this.observedAuthenticatedDisconnect = false
-      this.daemonIdentity = controlIdentity
+      this.daemonIdentity = controlHello.identity
       this.visibleProjectionSnapshots = controlHello.visibleProjectionSnapshots
       this.disconnectArmed = true
       this.connectionGeneration++
@@ -200,7 +198,7 @@ export class DaemonClient {
           streamReader.drainBuffered
         )
       )
-      bootstrap.stop()
+      controlBootstrap.stop()
       this.cleanupSocketListeners = cleanupPendingListeners
     } catch (error) {
       cleanupPendingListeners()
