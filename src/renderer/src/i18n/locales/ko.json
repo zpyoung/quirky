@@ -186,7 +186,7 @@
   "settings": {
     "mobile": {
       "allowPairedPhoneUpdates": "페어링된 휴대폰에서 업데이트 허용",
-      "allowPairedPhoneUpdatesDescription": "이 컴퓨터에 직접 페어링된 휴대폰에서 Quirky, 지원되는 에이전트 CLI 및 관리형 서버를 업데이트할 수 있습니다. Quirky를 업데이트하면 앱이 다시 시작될 수 있습니다."
+      "allowPairedPhoneUpdatesDescription": "이 컴퓨터에 직접 페어링된 휴대폰에서 Quirky, 지원되는 Agent CLI 및 관리형 서버를 업데이트할 수 있습니다. Quirky를 업데이트하면 앱이 다시 시작될 수 있습니다."
     },
     "chat": {
       "permissionsTitle": "새 채팅의 권한",

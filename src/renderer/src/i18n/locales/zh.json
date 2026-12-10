@@ -186,7 +186,7 @@
   "settings": {
     "mobile": {
       "allowPairedPhoneUpdates": "允许已配对的手机发起更新",
-      "allowPairedPhoneUpdatesDescription": "与此电脑直接配对的手机可以更新 Quirky、受支持的智能体 CLI 和托管服务器。更新 Quirky 时可能会重启应用。"
+      "allowPairedPhoneUpdatesDescription": "与此电脑直接配对的手机可以更新 Quirky、受支持的 Agent CLI 和托管服务器。更新 Quirky 时可能会重启应用。"
     },
     "chat": {
       "permissionsTitle": "新聊天的权限",
