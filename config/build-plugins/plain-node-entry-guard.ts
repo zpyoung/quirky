@@ -26,6 +26,7 @@ export const CLI_MAIN_ENTRY_NAMES = [
   'daemon/daemon-socket-endpoint-path',
   'macos-tree-clone',
   'quirkyd/quirkyd-stale-lock-reclaim',
+  'quirkyd/quirkyd-host-identity-reset',
   ...[
     'access',
     'active-location',
