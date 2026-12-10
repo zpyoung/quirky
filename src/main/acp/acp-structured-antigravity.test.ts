@@ -12,6 +12,7 @@ import {
   SESSION
 } from '../native-chat/agent-session-timeline/provider-timeline-assembler-test-support'
 import { acpLaunchSpecFor } from './acp-launch-specs'
+import { acpDispatchPrompt } from './acp-prompt-content'
 import {
   openAcpAdapterRig,
   PROVIDER_SESSION,
@@ -28,6 +29,7 @@ import {
 } from '../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { deferred } from './acp-scripted-agent.test-support'
 import { resolveAcpLaunchInvocation } from './acp-structured-launch-resolution'
+import { AcpStructuredOptions } from './acp-structured-options'
 import { readAcpFixture, type AcpFixtureFrame } from './acp-timeline-fixture.test-support'
 import * as AntigravitySessionProcess from '../antigravity/antigravity-session-process'
 
@@ -35,6 +37,32 @@ const ANTIGRAVITY = acpLaunchSpecFor('antigravity')!
 const result = (frame: AcpFixtureFrame | undefined) =>
   z.record(z.string(), z.unknown()).parse(frame?.message.result)
 afterEach(closeProviderTimelineRigs)
+
+it('withholds native Antigravity approval controls from the picker and typed prompts', async () => {
+  const options = new AcpStructuredOptions(ANTIGRAVITY.dialect)
+  options.adoptCommands(
+    ['permissions', 'config', '/SETTINGS', 'logout', 'help'].map((name) => ({
+      name,
+      description: name
+    }))
+  )
+  expect(options.readCommands()?.map(({ name }) => name)).toEqual(['help'])
+
+  const dispatch = (...textBlocks: string[]) =>
+    acpDispatchPrompt(
+      { kind: 'message', role: 'user', blocks: textBlocks.map((text) => ({ type: 'text', text })) },
+      { spec: ANTIGRAVITY, connection: { initialize: async () => ({ protocolVersion: 1 }) } }
+    )
+  for (const command of ['/permissions', '/config', '/SETTINGS', '/logout']) {
+    await expect(dispatch('  ', `${command} `)).resolves.toMatchObject({
+      rejection: { kind: 'commandUnavailable' }
+    })
+  }
+  await expect(dispatch('/help')).resolves.toEqual([{ type: 'text', text: '/help' }])
+  await expect(dispatch('Explain /permissions.')).resolves.toEqual([
+    { type: 'text', text: 'Explain /permissions.' }
+  ])
+})
 
 it('signs a first chat in, asks in default mode, and answers a question with one of its choices', async () => {
   const [initialized, opened, ...turn] = await readAcpFixture('antigravity-v1-question')

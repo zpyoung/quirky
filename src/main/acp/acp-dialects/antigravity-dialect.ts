@@ -115,6 +115,6 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
   // Its command's title is the command line itself; the kind is what names a command row.
   toolName: (update) => (update.kind === 'execute' ? 'execute' : undefined),
-  // The server's own sign-out clears the sign-in every Antigravity chat on the host shares.
-  withheldCommands: ['logout']
+  // Sign-out and permission settings are host controls, not chat commands.
+  withheldCommands: ['logout', 'permissions', 'config', 'settings']
 }
