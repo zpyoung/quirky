@@ -43,8 +43,7 @@ export function importedCookieIdentity(
     path: isHostPrefixed ? '/' : cookie.path,
     secure: cookie.secure,
     httpOnly: cookie.httpOnly,
-    sameSite:
-      cookie.sameSite === 'no_restriction' && !cookie.secure ? 'unspecified' : cookie.sameSite,
+    sameSite: cookie.sameSite,
     ...(cookie.expirationDate === undefined ? {} : { expirationDate: cookie.expirationDate }),
     ...(partitionKey ? { partitionKey } : {})
   }

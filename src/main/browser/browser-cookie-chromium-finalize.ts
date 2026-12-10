@@ -56,12 +56,9 @@ export async function finalizeChromiumCookieImport(
     context.memoryFailed += phase.writeRejected
     context.skipped += phase.expired + phase.limited
   } finally {
-    try {
-      cookieClearStore.dispose()
-    } finally {
-      browserSessionRegistry.clearPendingCookieImport(targetPartition)
-    }
+    cookieClearStore.dispose()
   }
+  browserSessionRegistry.clearPendingCookieImport(targetPartition)
 
   diag(
     `  memory load: ${context.memoryLoaded} OK, ${context.memoryFailed} failed, ${context.partitionSkipped} partition-unreadable`
