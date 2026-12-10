@@ -217,12 +217,14 @@ it('preserves an uncommitted scrollback draft while its section remains visible'
   const props = { ...paneProps(), scrollbackMode: 'custom' as const }
   const view = render(<TerminalPane {...props} />)
   await act(async () => {})
-  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '12345' } })
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Scrollback Rows' }), {
+    target: { value: '12345' }
+  })
   expect(props.updateSettings).not.toHaveBeenCalled()
 
   fake.query = 'scrollback'
   await act(async () => view.rerender(<TerminalPane {...props} />))
-  const input = screen.getByRole('spinbutton')
+  const input = screen.getByRole('spinbutton', { name: 'Scrollback Rows' })
   expect(input.getAttribute('value')).toBe('12345')
   fireEvent.blur(input)
   expect(props.updateSettings).toHaveBeenCalledWith({ terminalScrollbackRows: 12345 })
