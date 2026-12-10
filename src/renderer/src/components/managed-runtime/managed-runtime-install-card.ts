@@ -47,19 +47,20 @@ function runningCard(
     return null
   }
   const { downloadedBytes: done, totalBytes: total } = operation
-  const percent = current === 0 && total ? Math.min(100, (done / total) * 100) : null
+  const size = current === 0 && total !== null && total > 0 ? total : null
+  const percent = size === null ? null : Math.min(100, (done / size) * 100)
   const detail =
     current === 1
       ? translate('components.managed-runtime.unpackingDetail', 'Unpacking the runtime')
       : current === 2
-        ? translate('components.managed-runtime.checkingDetail', 'Checking the downloaded runtime')
-        : total === null
+        ? translate('components.managed-runtime.checkingDetail', 'Verifying {{agent}}…', { agent })
+        : size === null
           ? translate('components.managed-runtime.downloading', 'Downloading {{done}} MB.', {
               done: megabytes(done)
             })
           : translate('components.managed-runtime.progressOf', '{{done}} of {{total}} MB', {
               done: megabytes(done),
-              total: megabytes(total)
+              total: megabytes(size)
             })
   const cancellingText = translate('components.managed-runtime.cancelling', 'Cancelling…')
   const title = cancelling

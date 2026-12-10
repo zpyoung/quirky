@@ -21,6 +21,7 @@ import {
 } from '../applying-settings/feature-interaction-recording'
 
 import type { StoreRuntimeState } from './store-runtime-state'
+import { scheduleGithubCacheSave } from './github-cache-persistence'
 import type { WriteSchedulingOperations } from './write-scheduling'
 import { scheduleSave } from './write-scheduling'
 import { bumpLocalWorktreeScanGeneration } from '../../local-worktree-scan-generation'
@@ -30,6 +31,14 @@ type ProfilePreferencesRuntime = Pick<
   | 'activeViewPreference'
   | 'githubCacheDirty'
   | 'githubCacheGeneration'
+  | 'dataFile'
+  | 'githubCacheRows'
+  | 'githubCacheTimer'
+  | 'pendingGithubCacheWrite'
+  | 'profileMaintenancePending'
+  | 'quitFlushStarted'
+  | 'staleGithubCacheTempCleanup'
+  | 'writesFrozen'
   | 'protectedSecrets'
   | 'runDurableMutation'
   | 'settingsChangeListeners'
@@ -205,10 +214,11 @@ export class ProfilePreferences {
   }
 
   setGitHubCache(cache: PersistedState['githubCache']): void {
-    // Why no scheduleSave: cache is memory-only and snapshotted to a sidecar at flush; persisting here rewrote the whole state file every poll cycle.
-    this[profilePreferencesContext].runtime.state.githubCache = cache
-    this[profilePreferencesContext].runtime.githubCacheDirty = true
-    this[profilePreferencesContext].runtime.githubCacheGeneration += 1
+    const { runtime } = this[profilePreferencesContext]
+    runtime.state.githubCache = cache
+    runtime.githubCacheDirty = true
+    runtime.githubCacheGeneration += 1
+    scheduleGithubCacheSave(runtime)
   }
 }
 

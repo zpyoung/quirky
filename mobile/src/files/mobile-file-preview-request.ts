@@ -1,5 +1,6 @@
 import { terminalArtifactPreviewMatchesBase } from './mobile-file-preview-editability'
 import { mobileFileMedia } from './mobile-file-media'
+import { terminalStatRead } from './mobile-file-media-download'
 import { classifyMobileArtifact } from '../session/mobile-artifact-kind'
 import type { RpcAcceptedResult } from '../transport/rpc-accepted-result'
 import type { RpcFailure, RpcResponse } from '../transport/types'
@@ -156,6 +157,43 @@ export async function loadMobileFilePreview(
     return { status: 'ready', kind: 'media', media }
   }
   let source = worktreeIdOrSource
+  if (typeof source !== 'string' && source.source === 'terminalArtifact') {
+    const terminalMedia = mobileFileMedia(source.worktreeId, source.absolutePath)
+    if (terminalMedia && /^(audio|video)\//.test(terminalMedia.mimeType)) {
+      const worktree = `id:${source.worktreeId}`
+      let reply = await terminalStatRead.request(client, {
+        worktree,
+        absolutePath: source.absolutePath,
+        grantId: source.grantId
+      })
+      if (!reply.ok) {
+        const refreshed = await refreshTerminalArtifactSourceAfterGrantFailure(
+          client,
+          source,
+          reply.error,
+          options
+        )
+        if (refreshed && options.isCurrent?.() !== false) {
+          source = refreshed
+          options.onTerminalArtifactSourceRefreshed?.(refreshed)
+          reply = await terminalStatRead.request(client, {
+            worktree,
+            absolutePath: source.absolutePath,
+            grantId: source.grantId
+          })
+        }
+      }
+      if (!reply.ok) {
+        return previewErrorFromRefusal(reply.error)
+      }
+      terminalStatRead.interpret(reply)
+      return {
+        status: 'ready',
+        kind: 'media',
+        media: { ...terminalMedia, grantId: source.grantId }
+      }
+    }
+  }
   let read = await sendMobileFilePreviewRead(
     client,
     createMobileFilePreviewRequest(source, relativePath)

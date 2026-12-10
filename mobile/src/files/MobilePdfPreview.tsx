@@ -5,7 +5,8 @@ import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { usePdfOpener } from '../platform/pdf-opener'
 import { PdfOpenRefusedError } from '../platform/pdf-opener-contract'
-import type { MobileFileMedia } from './mobile-file-media'
+import { PDF_MIME_TYPE, type MobileFileMedia } from './mobile-file-media'
+import { useMobileFileHandoff } from './use-mobile-file-handoff'
 import { filePreviewStyles as styles } from './mobile-file-preview-styles'
 import { MobileLoadErrorState, MobileStateButton } from '../components/MobileLoadErrorState'
 
@@ -14,10 +15,13 @@ type State =
   | { status: 'idle' }
   | { status: 'failed'; message: string; retryable: boolean }
 
-// The shell downloads the PDF and shows it in Quick Look (iOS) or the system viewer (Android).
+// PDFs use the legacy shell verb; Office documents require a shell that supports file handoff.
 export function MobilePdfPreview({ media }: { media: MobileFileMedia }) {
   useMobileColorScheme()
-  const opener = usePdfOpener()
+  const pdf = usePdfOpener()
+  const document = useMobileFileHandoff()
+  const type = media.mimeType === PDF_MIME_TYPE ? 'PDF' : 'document'
+  const opener = type === 'PDF' ? pdf : document
   const [state, setState] = useState<State>({ status: 'idle' })
   const stopPending = useRef<(() => void) | null>(null)
   // Open only on a tap: this also mounts on hidden screens and after reconnects, where a viewer must not appear.
@@ -45,7 +49,7 @@ export function MobilePdfPreview({ media }: { media: MobileFileMedia }) {
       (error: unknown) =>
         settle({
           status: 'failed',
-          message: error instanceof Error ? error.message : 'Unable to open this PDF',
+          message: error instanceof Error ? error.message : `Unable to open this ${type}`,
           retryable: !(error instanceof PdfOpenRefusedError)
         })
     )
@@ -55,7 +59,7 @@ export function MobilePdfPreview({ media }: { media: MobileFileMedia }) {
   if (!opener) {
     return (
       <View style={styles.state}>
-        <Text style={styles.stateText}>Update Quirky Mobile to open PDFs</Text>
+        <Text style={styles.stateText}>Update Quirky Mobile to open this {type}</Text>
       </View>
     )
   }
@@ -66,13 +70,13 @@ export function MobilePdfPreview({ media }: { media: MobileFileMedia }) {
     return (
       <View style={styles.state}>
         <ActivityIndicator color={colors.textSecondary} />
-        <Text style={styles.stateText}>Opening PDF...</Text>
+        <Text style={styles.stateText}>Opening {type}…</Text>
       </View>
     )
   }
   return (
     <View style={styles.state}>
-      <MobileStateButton label="Open PDF" onPress={open} />
+      <MobileStateButton label={`Open ${type}`} onPress={open} />
     </View>
   )
 }

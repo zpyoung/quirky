@@ -149,6 +149,43 @@ async function applyPausedOperation(
     gitOptions
   )
   const records = stdout.split('\0').filter(Boolean)
+  if (request.action === 'mark-resolved') {
+    let hasWorkingStage = false
+    for (const record of records) {
+      const separator = record.indexOf('\t')
+      if (record.slice(separator + 1) !== reportedPath) {
+        throw new Error(errors.multiplePaths)
+      }
+      const [mode, , indexStage] = record.slice(0, separator).split(' ')
+      if (mode === '160000') {
+        throw new Error(errors.submodule)
+      }
+      hasWorkingStage ||= indexStage === '2' || indexStage === '3'
+    }
+    if (records.length === 0) {
+      throw new Error(errors.notUnmerged)
+    }
+    const absolutePath = join(worktreePath, reportedPath)
+    const file = await readWorkingPath(absolutePath)
+    if (file && !file.isFile() && !file.isSymbolicLink()) {
+      throw new Error(errors.replaced)
+    }
+    if (!file && hasWorkingStage) {
+      throw new Error(errors.missing)
+    }
+    await assertSameRun()
+    await gitExecFileAsync(['add', '--', pathspec], {
+      ...writeOptions,
+      canStart: () => {
+        const current = lstatSync(absolutePath, { throwIfNoEntry: false })
+        if (file ? !current || file.dev !== current.dev || file.ino !== current.ino : !!current) {
+          throw new Error(errors.replaced)
+        }
+        return true
+      }
+    })
+    return
+  }
   let stage: { index: '2' | '3'; mode: string; oid: string } | undefined
   let hasBase = false
   for (const record of records) {

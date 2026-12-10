@@ -586,7 +586,8 @@ import Foundation
     // `<a href="/" download>`: a download that still names the shell's own document, which is the
     // one thing never handed to the opener. Refused, gesture or not.
     precondition(verdict(document, isDocumentUrl: true, isDownload: true) == .cancel)
-    // A subframe is the sealed preview loading itself, which is not the user leaving the app.
+    precondition(verdict("about:srcdoc", isMainFrame: false, hasGesture: false) == .allow)
+    precondition(verdict("about:srcdoc", isMainFrame: true, hasGesture: false) == .cancel)
     precondition(verdict(isMainFrame: false) == .cancel)
     precondition(verdict(isMainFrame: false, hasGesture: false) == .cancel)
     precondition(verdict(nil) == .cancel)

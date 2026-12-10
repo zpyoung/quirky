@@ -106,19 +106,18 @@ describe('runProcessSync', () => {
     )
   })
 
-  it('reports a timeout as timedOut', () => {
+  it('force-kills synchronous children that ignore SIGTERM at the deadline', () => {
+    // Only Node's real spawnSync deadline can exercise delivery of the kill signal.
     const result = runProcessSync({
       program: process.execPath,
-      args: ['-e', 'setTimeout(() => {}, 5000)'],
+      args: ['-e', 'process.on("SIGTERM", () => {}); setTimeout(() => {}, 2000)'],
       timeoutMs: 300
     })
-    expect(result.timedOut).toBe(true)
+    expect(result).toMatchObject({ timedOut: true, signal: 'SIGKILL' })
   })
 
   it('does not report a deliberately terminated child as timedOut', () => {
-    // Both cases exit on SIGTERM, so reading the signal alone conflates them —
-    // and a caller that retries on timeout would then retry a process someone
-    // stopped on purpose.
+    // A real signal exit is not evidence of a deadline.
     const result = runProcessSync({
       program: process.execPath,
       args: ['-e', 'process.kill(process.pid, "SIGTERM")'],

@@ -624,40 +624,27 @@ describe('killStaleDaemon ownership decisions', () => {
     }
   })
 
-  it('keeps a release-scoped owner and its PID record when its socket is missing', async () => {
-    selectDaemonEndpoint(dir, '2026.1210.0')
-    const record = serializeDaemonPidFile({
-      pid: process.pid,
-      startedAtMs: null,
-      launchNonce: 'release-owner'
-    })
-    writeFileSync(getDaemonPidPath(dir), record, { mode: 0o600 })
-    const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
-      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
-    })
-    try {
-      await expect(
-        killStaleDaemon(dir, socketPath, tokenPath, undefined, {
-          probeEndpoint: async () => 'missing'
-        })
-      ).resolves.toEqual({ killed: false, liveOwnerSurvived: true })
-      expect(readFileSync(getDaemonPidPath(dir), 'utf8')).toBe(record)
-      expect(killSpy.mock.calls.every(([, signal]) => signal === 0)).toBe(true)
-    } finally {
-      killSpy.mockRestore()
-      selectDaemonEndpoint(dir, null)
+  it.each(['', ' \n', '{truncated'])(
+    'reclaims %j only once the endpoint is dead',
+    async (record) => {
+      const pidPath = getDaemonPidPath(dir)
+      writeFileSync(pidPath, record, { mode: 0o600 })
+      for (const outcome of ['connected', 'unknown'] as const) {
+        await expect(
+          killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+            probeEndpoint: async () => outcome
+          })
+        ).resolves.toEqual({ killed: false, liveOwnerSurvived: true })
+        expect(readFileSync(pidPath, 'utf8')).toBe(record)
+      }
+
+      await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+        probeEndpoint: async () => 'missing'
+      })
+
+      expect(existsSync(getDaemonPidPath(dir))).toBe(false)
     }
-  })
-
-  it('removes a malformed pid record', async () => {
-    writeFileSync(getDaemonPidPath(dir), '{truncated', { mode: 0o600 })
-
-    await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
-      probeEndpoint: async () => 'missing'
-    })
-
-    expect(existsSync(getDaemonPidPath(dir))).toBe(false)
-  })
+  )
 
   it('removes a legacy bare-integer pid record', async () => {
     writeFileSync(getDaemonPidPath(dir), String(999_999), { mode: 0o600 })

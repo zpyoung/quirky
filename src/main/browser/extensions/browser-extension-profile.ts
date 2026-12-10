@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type {
-  BrowserExtensionEntry,
-  BrowserExtensionPackage
+import {
+  compareBrowserExtensionVersions,
+  type BrowserExtensionEntry,
+  type BrowserExtensionPackage
 } from '../../../shared/browser-extensions'
 import { BrowserExtensionCatalog, type StoredBrowserExtension } from './browser-extension-catalog'
 
@@ -80,26 +81,54 @@ export class BrowserExtensionProfile {
     }
   }
 
-  install(id: string, source: string, metadata: BrowserExtensionPackage): Promise<void> {
+  install(
+    id: string,
+    source: string,
+    metadata: BrowserExtensionPackage,
+    approvedPreviousVersion?: string
+  ): Promise<void> {
     return this.enqueue(async () => {
       const existing = (await this.catalog.read()).find((entry) => entry.id === id)
-      if (existing && (!existing.removed || !(await this.clearRemovedEntry(existing)))) {
+      const previous = existing?.removed ? undefined : existing
+      if (approvedPreviousVersion !== undefined) {
+        if (
+          previous?.version !== approvedPreviousVersion ||
+          !(compareBrowserExtensionVersions(metadata.version, approvedPreviousVersion) > 0)
+        ) {
+          throw new Error('The installed browser extension changed or the update is not newer')
+        }
+      } else if (existing && (!existing.removed || !(await this.clearRemovedEntry(existing)))) {
         throw new Error('Browser extension is installed or removal requires a restart')
       }
       const entries = await this.catalog.read()
-      const entry = { ...metadata, id, directory: randomUUID(), enabled: true }
+      const entry = {
+        ...metadata,
+        id,
+        directory: randomUUID(),
+        enabled: previous?.enabled ?? true
+      }
       const destination = join(this.root, entry.directory)
       await mkdir(this.root, { recursive: true, mode: 0o700 })
       await rename(source, destination)
       try {
         this.assertCurrent()
-        await this.catalog.write([...entries, entry])
+        await this.catalog.write(
+          previous ? entries.map((item) => (item === previous ? entry : item)) : [...entries, entry]
+        )
       } catch (error) {
         await rm(destination, { recursive: true, force: true })
         throw error
       }
-      for (const runtime of this.runtimes.keys()) {
-        await this.load(runtime, entry)
+      if (previous) {
+        this.unload(id)
+      }
+      if (entry.enabled) {
+        for (const runtime of this.runtimes.keys()) {
+          await this.load(runtime, entry)
+        }
+      }
+      if (previous) {
+        await rm(join(this.root, previous.directory), { recursive: true, force: true })
       }
     })
   }

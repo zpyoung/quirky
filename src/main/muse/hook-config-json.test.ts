@@ -31,6 +31,22 @@ describe('muse hook-config-json', () => {
     expect(parsed?.schema_version).toBe(1)
   })
 
+  it('drops Quirky env var names on remove and keeps ones the user added', () => {
+    const original = JSON.stringify({
+      schema_version: 1,
+      managed_hooks_path: '/x/muse-hooks.json',
+      managed_hooks_env_vars: [...MUSE_MANAGED_HOOK_ENV_VARS, 'MY_VAR']
+    })
+    const parsed = parseMuseSettingsText(serializeMuseSettings(original, undefined), 'test')
+    expect(parsed?.managed_hooks_env_vars).toEqual(['MY_VAR'])
+    const onlyQuirky = JSON.stringify({
+      schema_version: 1,
+      managed_hooks_env_vars: MUSE_MANAGED_HOOK_ENV_VARS
+    })
+    const cleared = parseMuseSettingsText(serializeMuseSettings(onlyQuirky, undefined), 'test')
+    expect(cleared?.managed_hooks_env_vars).toBeUndefined()
+  })
+
   it('leaves already-converged text untouched', () => {
     const original = JSON.stringify({
       schema_version: 1,

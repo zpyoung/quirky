@@ -5,7 +5,13 @@ import { buildShortcutRowVisibility } from './shortcut-row-visibility'
 
 function creationGroup(): ShortcutGroup {
   const items = (
-    ['tab.newTerminal', 'tab.newBrowser', 'tab.newMarkdown', 'tab.newSimulator'] as const
+    [
+      'tab.newTerminal',
+      'tab.newBrowser',
+      'tab.newBrowserSplitRight',
+      'tab.newMarkdown',
+      'tab.newSimulator'
+    ] as const
   ).map((actionId) => {
     const definition = getKeybindingDefinition(actionId)
     if (!definition) {

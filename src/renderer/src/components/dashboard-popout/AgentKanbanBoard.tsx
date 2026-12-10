@@ -11,7 +11,7 @@ import type { RepoIcon } from '../../../../shared/repo-icon'
 import { cn } from '@/lib/utils'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installWindowVisibilityInterval } from '@/lib/window-visibility-interval'
-import { AgentKanbanCard } from './AgentKanbanCard'
+import { AgentKanbanLaneCards } from './AgentKanbanLaneCards'
 import { AgentDashboardToolbar } from './AgentDashboardToolbar'
 import { AgentTerminalDialog, type AgentRevealArgs } from './AgentTerminalDialog'
 import {
@@ -78,15 +78,18 @@ function KanbanColumn({
   cards,
   repoIconsByRepoId,
   now,
-  onOpenTerminal
+  onOpenTerminal,
+  dialogPaneKey
 }: {
   bucket: DashboardBucket
   cards: DashboardCard[]
   repoIconsByRepoId: Record<string, RepoIcon | null> | undefined
   now: number
   onOpenTerminal: (card: DashboardCard) => void
+  dialogPaneKey: string | undefined
 }): React.JSX.Element {
   const label = bucketLabel(bucket)
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
 
   return (
     // Why: attention no longer tints the whole column — the cards inside carry
@@ -103,21 +106,23 @@ function KanbanColumn({
           {cards.length}
         </span>
       </header>
-      <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+      <div
+        ref={setScrollElement}
+        className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2"
+      >
         {cards.length === 0 ? (
           <p className="px-1 py-2 text-[11px] text-muted-foreground">
             {translate('dashboardPopout.bucket.empty', 'None')}
           </p>
         ) : (
-          cards.map((card) => (
-            <AgentKanbanCard
-              key={card.paneKey}
-              card={card}
-              repoIcon={repoIconsByRepoId?.[card.repoId] ?? null}
-              now={now}
-              onOpenTerminal={onOpenTerminal}
-            />
-          ))
+          <AgentKanbanLaneCards
+            cards={cards}
+            scrollElement={scrollElement}
+            repoIcons={repoIconsByRepoId}
+            now={now}
+            dialogPaneKey={dialogPaneKey}
+            onOpenTerminal={onOpenTerminal}
+          />
         )}
       </div>
     </section>
@@ -318,6 +323,7 @@ export function AgentKanbanBoard({
                 repoIconsByRepoId={snapshot.repoIconsByRepoId}
                 now={now}
                 onOpenTerminal={handleOpenTerminal}
+                dialogPaneKey={dialogCard?.paneKey}
               />
             ))}
           </div>

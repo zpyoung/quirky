@@ -331,10 +331,12 @@ async function main(): Promise<void> {
   })
   deathWatch?.start()
 
-  // Signal readiness to parent via IPC (if available)
-  if (process.send) {
-    process.send({ type: 'ready', ...readyIdentity })
-  }
+  // Without a callback, Node emits an unhandled 'error' when the launcher is already gone.
+  process.send?.({ type: 'ready', ...readyIdentity }, (error) => {
+    if (error) {
+      daemonLog.log('ready-undelivered', { message: error.message })
+    }
+  })
   daemonLog.log('ready')
 }
 
@@ -349,7 +351,7 @@ if (isDirectExecution) {
       // process, not that the parent dispatched 'message' before it observed the exit — and the
       // parent settles the launch on exit. A code rides the same event that ends the wait, so it
       // cannot lose that race. The message is still sent best-effort for log detail.
-      process.send?.({ type: 'endpoint-unavailable', reason: err.reason })
+      process.send?.({ type: 'endpoint-unavailable', reason: err.reason }, () => {})
       process.exit(DAEMON_EXIT_ENDPOINT_OCCUPIED)
     }
     process.exit(1)

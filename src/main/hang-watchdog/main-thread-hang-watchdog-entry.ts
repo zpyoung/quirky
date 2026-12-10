@@ -1,6 +1,7 @@
 import { isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { createHangWatchdogDetectionLoop } from './hang-watchdog-detection-loop'
 import { writeHangDetectionMarker } from './hang-detection-marker'
+import { captureNativeHangSample } from './native-hang-sample'
 import type {
   HangWatchdogWorkerData,
   MainToHangWatchdogWorkerMessage
@@ -40,17 +41,31 @@ export function runWatchdog(
   if (!port) {
     return
   }
+  const shutdown = new AbortController()
+  let sampling = false
+  const onHangDetected = (unresponsiveMs: number): void => {
+    if (config.nativeSample && !sampling) {
+      sampling = true
+      void captureNativeHangSample(config.parentPid, config.markerPath, shutdown.signal)
+        .catch(() => {
+          // Sampling may be denied by macOS; still keep the watchdog marker.
+        })
+        .finally(() => {
+          sampling = false
+        })
+    }
+    recordHangObservation({
+      parentPid: config.parentPid,
+      markerPath: config.markerPath,
+      unresponsiveMs,
+      selfRecovered: false
+    })
+  }
   const loop = createHangWatchdogDetectionLoop({
     timeoutMs: config.timeoutMs,
     checkIntervalMs: config.checkIntervalMs,
     now: () => Date.now(),
-    onHangDetected: (unresponsiveMs) =>
-      recordHangObservation({
-        parentPid: config.parentPid,
-        markerPath: config.markerPath,
-        unresponsiveMs,
-        selfRecovered: false
-      }),
+    onHangDetected,
     // Why: rewriting the marker keeps one observation per stall rather than two rows to reconcile.
     onHangResolved: (unresponsiveMs) =>
       recordHangObservation({
@@ -73,6 +88,7 @@ export function runWatchdog(
         clearInterval(checkTimer)
         checkTimer = null
       }
+      shutdown.abort()
       port.close()
     }
   })
@@ -88,7 +104,8 @@ export function isHangWatchdogWorkerData(value: unknown): value is HangWatchdogW
     Number.isFinite(data.timeoutMs) &&
     (data.timeoutMs ?? 0) > 0 &&
     Number.isFinite(data.checkIntervalMs) &&
-    (data.checkIntervalMs ?? 0) > 0
+    (data.checkIntervalMs ?? 0) > 0 &&
+    (data.nativeSample === undefined || typeof data.nativeSample === 'boolean')
   )
 }
 

@@ -19,6 +19,8 @@ import {
   createShutdownCheckpointBeforeUnloadHandler,
   createShutdownCheckpointGuard
 } from '../lib/shutdown-checkpoint-guard'
+import { isPairedWebClientWindow } from '../lib/desktop-window-chrome'
+import { showShutdownCheckpointFailureToast } from '../lib/shutdown-checkpoint-failure-toast'
 import { createShutdownCheckpointPersist } from './shutdown-checkpoint-persist'
 import { shutdownBufferCaptures } from '../components/terminal-pane/shutdown-buffer-captures'
 import {
@@ -108,7 +110,10 @@ export function useAppSessionPersistence(): void {
       shutdownCheckpointPersist.run,
       shutdownCheckpointPersist.abandonAttempt
     )
-    const persistBeforeUnload = createShutdownCheckpointBeforeUnloadHandler(shutdownCheckpoint)
+    const persistBeforeUnload = createShutdownCheckpointBeforeUnloadHandler(
+      shutdownCheckpoint,
+      isPairedWebClientWindow() ? undefined : () => showShutdownCheckpointFailureToast('reload')
+    )
     window.addEventListener('beforeunload', persistBeforeUnload)
     window.addEventListener(
       QUIRKY_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT,

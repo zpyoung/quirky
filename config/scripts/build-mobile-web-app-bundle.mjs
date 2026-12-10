@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { readRouteSnapshot } from './mobile-web-app-route-snapshot.mjs'
 import { realpathSync } from 'node:fs'
-import { basename, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
@@ -23,6 +23,7 @@ import {
   routePathnameFromKey
 } from './mobile-web-app-route-manifest.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
+import { mobileWebAppBundleMaxChunks } from './mobile-web-app-chunk-budget.mjs'
 
 const projectDir = fileURLToPath(new URL('../..', import.meta.url))
 const mobileDir = join(projectDir, 'mobile')
@@ -267,6 +268,64 @@ const hairlineDevicePixelPlugin = {
   }
 }
 
+// Temml's standalone output is smaller than its ESM build. Keep it module-scoped and lazy.
+const compactMathMlPlugin = {
+  name: 'compact-mathml',
+  setup(build) {
+    build.onLoad({ filter: /[/\\]temml[/\\]dist[/\\]temml\.mjs$/ }, async ({ path }) => {
+      const compact = resolve(path, '../temml.min.js')
+      const source = await readFile(compact, 'utf8')
+      if (!source.startsWith('var temml=')) {
+        throw new Error('Temml changed the export in its compact browser build')
+      }
+      return { contents: `${source}\nexport default temml\n`, loader: 'js', watchFiles: [compact] }
+    })
+  }
+}
+
+const ROUTE_FOUNDATION_MODULES = [
+  'src/navigation/route-param-reader.ts',
+  'src/mobile-web-shell/bridge/page-host-profile.ts',
+  'src/device-store/app-foreground.ts',
+  'src/transport/rpc-delivery-ambiguity.ts',
+  'src/transport/rpc-refusal-message.ts',
+  '../src/shared/mobile-runtime-capabilities.ts',
+  'src/transport/mobile-runtime-host-platform.ts',
+  'src/platform/external-link.web.ts',
+  '../src/shared/app-version.ts',
+  'src/transport/rpc-client-reconnect-wait.ts',
+  'src/navigation/workspace-execution-host.ts',
+  '../src/shared/program-status/protocol.ts',
+  'src/transport/rpc-reader-payload.ts',
+  'src/transport/timer-scheduler.ts',
+  'src/terminal/terminal-text-scales.ts',
+  'src/layout/host-sidebar-reveal.ts'
+]
+
+// Share the same small foundation from every lazy root, without another route or an entry import.
+function routeFoundationPlugin(routes) {
+  const routePaths = new Set(routes.map(({ module }) => realpathSync(module)))
+  const imports = ROUTE_FOUNDATION_MODULES.map(
+    (module) => `import ${JSON.stringify(resolve(mobileDir, module))};`
+  ).join('\n')
+  return {
+    name: 'route-foundation',
+    setup(build) {
+      build.onLoad({ filter: /\.[tj]sx?$/, namespace: 'file' }, async ({ path }) => {
+        if (!routePaths.has(path)) {
+          return
+        }
+        const extension = extname(path)
+        return {
+          contents: `${imports}\n${await readFile(path, 'utf8')}`,
+          loader: ROUTE_SOURCE_LOADERS[extension] ?? extension.slice(1),
+          resolveDir: dirname(path)
+        }
+      })
+    }
+  }
+}
+
 /** Split out so a test can read the options MOBILE_WEB_APP_SHIMS claims, without a build. */
 export function mobileWebAppBuildOptions(routes) {
   return {
@@ -311,7 +370,8 @@ export function mobileWebAppBuildOptions(routes) {
     plugins: [
       routeManifestPlugin(renderMobileWebAppRouteManifest(routes)),
       lucideBarrelPlugin,
-      hairlineDevicePixelPlugin
+      hairlineDevicePixelPlugin,
+      compactMathMlPlugin
     ],
     resolveExtensions: [
       '.web.tsx',
@@ -533,7 +593,19 @@ export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } 
 export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const routes = await collectMobileWebAppRoutes(appDir)
   await assertRoutesCarryNoSynchronousExports(routes)
-  const result = await esbuild.build(mobileWebAppBuildOptions(routes))
+  const options = mobileWebAppBuildOptions(routes)
+  let result = await esbuild.build(options)
+  const ungroupedChunkCount = Object.keys(result.metafile.outputs).reduce(
+    (count, path) => count + Number(isScriptOutput(path)),
+    0
+  )
+  const needsGrouping = ungroupedChunkCount > mobileWebAppBundleMaxChunks(routes.length)
+  if (needsGrouping) {
+    result = await esbuild.build({
+      ...options,
+      plugins: [routeFoundationPlugin(routes), ...options.plugins]
+    })
+  }
   const entryOutputPath = Object.keys(result.metafile.outputs).find(
     (path) => basename(path) === `${ENTRY_CHUNK_NAME}.js`
   )
@@ -551,6 +623,15 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const chunks = others.filter(({ emittedName }) => isScriptOutput(emittedName)).sort(byName)
   const images = others.filter(({ emittedName }) => !isScriptOutput(emittedName)).sort(byName)
   const closure = entryStaticClosure(result.metafile, entryOutputPath)
+  const routeChunks = routeChunkNames(result.metafile, routes, renamed)
+  if (needsGrouping) {
+    const firstLoad = new Set([...closure].map((path) => renamed.get(basename(path))?.name))
+    for (const [route, chunk] of Object.entries(routeChunks)) {
+      if (firstLoad.has(chunk)) {
+        throw new Error(`[build-mobile-web-app-bundle] grouping made lazy route ${route} eager`)
+      }
+    }
+  }
   return {
     script: entry.bytes,
     chunks,
@@ -563,7 +644,8 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
       0
     ),
     routeKeys: routes.map((route) => route.key),
-    routeChunks: routeChunkNames(result.metafile, routes, renamed)
+    routeChunks,
+    ungroupedChunkCount
   }
 }
 
@@ -610,7 +692,7 @@ export async function buildMobileWebAppBundle({
   const [
     desktopVersion,
     protocolWindow,
-    { script, chunks, images, entryStaticBytes, routeChunks, routeKeys },
+    { script, chunks, images, entryStaticBytes, routeChunks, routeKeys, ungroupedChunkCount },
     scrollbarStyle
   ] = await Promise.all([
     readDesktopVersion(),
@@ -670,6 +752,7 @@ export async function buildMobileWebAppBundle({
     entryStaticBytes,
     // The entry counts: it is a chunk the browser fetches, and the budget is about how many.
     chunkCount: chunks.length + 1,
+    ungroupedChunkCount,
     // Everything the routes import that is not a script, which is the rest of the asset budget.
     imageCount: images.length
   }
@@ -677,11 +760,12 @@ export async function buildMobileWebAppBundle({
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {
   try {
-    const { manifest, outDir, routeKeys, entryStaticBytes, chunkCount } =
+    const { manifest, outDir, routeKeys, entryStaticBytes, chunkCount, ungroupedChunkCount } =
       await buildMobileWebAppBundle()
     console.log(
       `[build-mobile-web-app-bundle] OK — ${String(routeKeys.length)} route(s), ` +
-        `${String(chunkCount)} chunk(s), ${String(entryStaticBytes)} bytes before the first route, ` +
+        `${String(chunkCount)} chunk(s), ${String(ungroupedChunkCount)} ungrouped, ` +
+        `${String(entryStaticBytes)} bytes before the first route, ` +
         `${String(manifest.assets.length)} asset(s), ${String(manifest.totalBytes)} bytes, ` +
         `buildId ${manifest.buildId} -> ${outDir}`
     )

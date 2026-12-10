@@ -1,7 +1,7 @@
 import type { GhAccountBinding } from '../../../../shared/github/account-binding'
 import { useCallback, useRef, useState } from 'react'
 import type { QuirkyHooks, RepoHookSettings } from '../../../../shared/quirky-yaml-hook-types'
-import type { Project, ProjectUpdateArgs } from '../../../../shared/project-types'
+import type { Project, ProjectHostSetup, ProjectUpdateArgs } from '../../../../shared/project-types'
 import type { Repo } from '../../../../shared/repo-types'
 import { isRepoHidden } from '../../../../shared/hidden-projects'
 import { setProjectHidden } from '../sidebar/HiddenProjectsSection'
@@ -17,7 +17,7 @@ import { WorktreeSymlinksSection } from './WorktreeSymlinksSection'
 import { SparsePresetSettingsSection } from './SparsePresetSettingsSection'
 import { RepositorySourceControlAiSection } from './RepositorySourceControlAiSection'
 import { SearchableSetting } from './SearchableSetting'
-import { RepositoryRemoveProjectButton } from './RepositoryRemoveProjectButton'
+import { RepositoryRemoveProjectSection } from './RepositoryRemoveProjectSection'
 import type { SettingsProjectRemovalScope } from './settings-project-list'
 import { matchesSettingsSearch } from './settings-search'
 import { useAppStore } from '../../store'
@@ -55,6 +55,8 @@ type RepositoryPaneRepoUpdate = Omit<
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
 }
 
+const EMPTY_REMOVAL_SETUPS: ProjectHostSetup[] = []
+
 type RepositoryPaneProps = {
   repo: Repo
   yamlHooks: QuirkyHooks | null
@@ -66,12 +68,13 @@ type RepositoryPaneProps = {
     updates: RepositoryPaneRepoUpdate,
     options?: { hostId?: ExecutionHostId }
   ) => void | Promise<boolean>
-  removeProject: (repoId: string) => void
+  removeProject: (repoId?: string) => void
   project?: Project | null
   selectedProjectSetupId?: string
   settingsSelectionKey?: string
   settingsEntryRepoIds?: ReadonlySet<string>
   removalScope?: SettingsProjectRemovalScope
+  removalSetups?: readonly ProjectHostSetup[]
   isLocalWindowsProject?: boolean
   wslAvailable?: boolean
   wslDistros?: string[]
@@ -94,6 +97,7 @@ export function RepositoryPane({
   settingsSelectionKey,
   settingsEntryRepoIds,
   removalScope = 'project',
+  removalSetups = EMPTY_REMOVAL_SETUPS,
   isLocalWindowsProject = false
 }: RepositoryPaneProps): React.JSX.Element {
   const isFolder = isFolderRepo(repo)
@@ -187,9 +191,20 @@ export function RepositoryPane({
     translate('auto.components.settings.repository.search.094adbe930', 'Default Worktree Base'),
     translate('auto.components.settings.repository.search.443d127b5a', 'Worktree Location'),
     translate('auto.components.settings.repository.search.externalWorktrees', 'External worktrees'),
-    translate('auto.components.settings.repository.search.projectRuntime', 'Project Runtime'),
-    translate('auto.components.settings.repository.search.c5266c2c9d', 'Remove Project')
+    translate('auto.components.settings.repository.search.projectRuntime', 'Project Runtime')
   ])
+  const removeProjectTitle = translate(
+    'auto.components.settings.repository.search.c5266c2c9d',
+    'Remove Project'
+  )
+  const removeProjectEntry = allEntries.find((entry) => entry.title === removeProjectTitle) ?? {
+    title: removeProjectTitle,
+    description: translate(
+      'auto.components.settings.repository.search.c86478c3d8',
+      'Remove this project from Quirky.'
+    ),
+    keywords: [repo.displayName, 'delete', 'project', 'repository']
+  }
   const identityEntries = allEntries.filter((entry) => identityEntryTitles.has(entry.title))
   const sparsePresetEntries = allEntries.filter((entry) =>
     ['Sparse Checkout Presets'].includes(entry.title)
@@ -266,12 +281,6 @@ export function RepositoryPane({
                 : translate('auto.components.sidebar.WorktreeList.hideProject', 'Hide project')}
             </Button>
           </div>
-          <RepositoryRemoveProjectButton
-            repo={repo}
-            removalScope={removalScope}
-            forceVisible={forceFullPaneForRepoMatch}
-            removeProject={removeProject}
-          />
         </div>
 
         <SearchableSetting
@@ -414,6 +423,17 @@ export function RepositoryPane({
     ) : null,
     forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, mcpEntries) ? (
       <RepositoryMcpServersSection key={`mcp-servers:${selectedHostId}:${repo.id}`} repo={repo} />
+    ) : null,
+    forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, [removeProjectEntry]) ? (
+      <RepositoryRemoveProjectSection
+        key="remove-project"
+        repo={repo}
+        setups={removalSetups}
+        removalScope={removalScope}
+        searchEntry={removeProjectEntry}
+        forceVisible={forceFullPaneForRepoMatch}
+        removeProject={() => removeProject(repo.id)}
+      />
     ) : null
   ].filter(Boolean)
 

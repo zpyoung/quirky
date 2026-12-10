@@ -21,15 +21,14 @@ import type {
   RegisterDeviceKeyParams,
   RegisterDeviceKeyResult
 } from '../../../shared/device-key-registration-contract'
-
-import type {
-  ExchangePairingTicketParams,
-  ExchangePairingTicketResult
-} from '../../../shared/pairing-ticket-exchange-contract'
 import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
 } from '../../../shared/pairing-create-offer-contract'
+import type {
+  ExchangePairingTicketParams,
+  ExchangePairingTicketResult
+} from '../../../shared/pairing-ticket-exchange-contract'
 
 // Why: mints new pairing credentials, so only the host owner's local transport provides it.
 export type PairingOffersRpcContext = {

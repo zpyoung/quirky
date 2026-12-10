@@ -33,6 +33,16 @@ describe('formatTerminalList host identity', () => {
     expect(output).toContain('host=ssh:box-1')
   })
 
+  it('keeps both the orphan status and the stable session address', () => {
+    const id = '3540ecf3-47c3-4876-b825-81bf5d6b3595'
+    const output = formatTerminalList(
+      listResult({ terminals: [terminal({ orphaned: true, quirkySessionId: id })] })
+    )
+
+    expect(output).toContain('connected  orphaned')
+    expect(output).toContain(`session: quirky_session_id:${id}`)
+  })
+
   it('prints unverifiable, not local, for a row whose host the runtime could not name', () => {
     const output = formatTerminalList(listResult({ terminals: [terminal()] }))
 

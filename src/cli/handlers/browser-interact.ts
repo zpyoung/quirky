@@ -16,10 +16,12 @@ import type { CommandHandler } from '../dispatch'
 import { resolveRepoPathArgument } from '../repo-path-arguments'
 import { printResult } from '../format'
 import {
+  getOptionalMouseButtonFlag,
   getOptionalNumberFlag,
   getOptionalStringFlag,
   getRequiredFiniteNumber,
-  getRequiredStringFlag
+  getRequiredStringFlag,
+  getRequiredStringFlagAllowingEmpty
 } from '../flags'
 import { getBrowserCommandTarget } from './browser-command-target'
 import { getFlagOrStdinPayload } from '../flag-or-stdin-payload'
@@ -68,7 +70,7 @@ const mouseButtonHandler =
   (method: 'browser.mouseDown' | 'browser.mouseUp', verb: 'pressed' | 'released'): CommandHandler =>
   async ({ flags, client, cwd, json }) => {
     const position = mousePosition(flags)
-    const button = getOptionalStringFlag(flags, 'button')
+    const button = getOptionalMouseButtonFlag(flags, 'button')
     const target = await getBrowserCommandTarget(
       flags,
       cwd,
@@ -129,7 +131,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
   },
   select: async ({ flags, client, cwd, json }) => {
     const element = elementTarget(flags, true)
-    const value = getRequiredStringFlag(flags, 'value')
+    const value = getRequiredStringFlagAllowingEmpty(flags, 'value')
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<BrowserSelectResult>('browser.select', {
       element,

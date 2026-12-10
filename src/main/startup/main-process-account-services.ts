@@ -33,14 +33,8 @@ const MODEL_CATALOG_ACCOUNT_SETTINGS = [
 
 export function initializeMainProcessAccountServices(): void {
   const store = state.store
-  if (
-    !store ||
-    !state.claudeUsage ||
-    !state.codexUsage ||
-    !state.openCodeUsage ||
-    !state.museUsage
-  ) {
-    throw new Error('Usage stores must be initialized before account services')
+  if (!store) {
+    throw new Error('Store must be initialized before account services')
   }
   state.codexSessionMigration = createCodexSessionMigrationScheduler({
     isEligible: () =>

@@ -6,6 +6,7 @@ import {
   buildImportedHookSettings,
   formatCandidateProvenance,
   formatCandidateSource,
+  getDetectedSetupPreviewContent,
   isSetupScriptPromptDismissed,
   ignoresSharedSetupScripts,
   inspectSetupScriptPromptState
@@ -27,10 +28,8 @@ import { translate } from '@/i18n/i18n'
 import { getRepoHostIdentity } from '@/store/slices/repo-host-identity'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import { useWorktreeById } from '@/store/selectors'
-import { SetupScriptImportReview } from './SetupScriptImportReview'
 
 function SetupScriptPromptCard(): React.JSX.Element | null {
-  const [review, setReview] = useState<SetupScriptImportCandidate | null>(null)
   const sidebarOpen = useAppStore((s) => s.sidebarOpen)
   const repos = useAppStore((s) => s.repos)
   const activeRepoId = useAppStore((s) => s.activeRepoId)
@@ -213,32 +212,6 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     [activeRepo, mountedRef, openLocalCommandSettings, updateRepo]
   )
 
-  const handleImport = useCallback(async () => {
-    if (!activeRepo || promptState?.status !== 'ok' || !promptState.candidate) {
-      return
-    }
-    const isPackageManagerCandidate = promptState.candidate.provider === 'package-manager'
-    if (!isPackageManagerCandidate) {
-      setReview(promptState.candidate)
-      return
-    }
-    const candidate = { ...promptState.candidate, setup: detectedSetupDraft.trim() }
-    if (!candidate.setup) {
-      toast.error(
-        translate(
-          'auto.components.sidebar.SetupScriptPromptCard.70715947fb',
-          'Setup script cannot be empty'
-        )
-      )
-      return
-    }
-    await saveSetupCandidate({
-      candidate,
-      hasSharedHooks: promptState.hasSharedHooks,
-      actionPrefix: 'save_detected_setup'
-    })
-  }, [activeRepo, detectedSetupDraft, promptState, saveSetupCandidate])
-
   const promptTargetHidden =
     !sidebarOpen ||
     !activeRepo ||
@@ -277,44 +250,52 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     ignoresSharedSetupScripts(activeRepo)
   const candidateSource = candidate ? formatCandidateSource(candidate) : null
   const candidateProvenance = candidate ? formatCandidateProvenance(candidate) : null
+  const detectedSetupPreview = candidate
+    ? getDetectedSetupPreviewContent(candidate, detectedSetupDraft)
+    : null
+
+  const handleImport = (): void => {
+    if (renderedPromptState.status !== 'ok' || !candidate) {
+      return
+    }
+    const editable = candidate.provider === 'package-manager'
+    const setup = editable ? detectedSetupDraft.trim() : candidate.setup
+    if (!setup) {
+      toast.error(
+        translate(
+          'auto.components.sidebar.SetupScriptPromptCard.70715947fb',
+          'Setup script cannot be empty'
+        )
+      )
+      return
+    }
+    void saveSetupCandidate({
+      candidate: editable ? { ...candidate, setup } : candidate,
+      hasSharedHooks: renderedPromptState.hasSharedHooks,
+      actionPrefix: editable ? 'save_detected_setup' : 'import'
+    })
+  }
 
   return (
-    <>
-      <SetupScriptPromptCardShell
-        repoBadgeColor={activeRepo.badgeColor}
-        repoDisplayName={activeRepo.displayName}
-        isInspectionError={isInspectionError}
-        sharedSetupIgnored={sharedSetupIgnored}
-        isPackageManagerSuggestion={Boolean(isPackageManagerSuggestion && candidate)}
-        hasCandidate={Boolean(candidate)}
-        candidateSource={candidateSource}
-        candidateProvenance={candidateProvenance}
-        detectedSetupDraft={detectedSetupDraft}
-        isImporting={importingRepoHostIdentity === activeRepoHostIdentity}
-        renderedStateOk={renderedPromptState.status === 'ok'}
-        onDismiss={handleDismiss}
-        onRetryInspection={handleRetryInspection}
-        onConfigure={handleConfigure}
-        onImport={() => void handleImport()}
-        onSetupDraftChange={setDetectedSetupDraft}
-      />
-      {candidate && review === candidate ? (
-        <SetupScriptImportReview
-          candidate={candidate}
-          onClose={() => setReview(null)}
-          onSave={() => {
-            setReview(null)
-            if (renderedPromptState.status === 'ok') {
-              void saveSetupCandidate({
-                candidate,
-                hasSharedHooks: renderedPromptState.hasSharedHooks,
-                actionPrefix: 'import'
-              })
-            }
-          }}
-        />
-      ) : null}
-    </>
+    <SetupScriptPromptCardShell
+      key={activeRepoHostIdentity}
+      repoBadgeColor={activeRepo.badgeColor}
+      repoDisplayName={activeRepo.displayName}
+      isInspectionError={isInspectionError}
+      sharedSetupIgnored={sharedSetupIgnored}
+      isPackageManagerSuggestion={Boolean(isPackageManagerSuggestion && candidate)}
+      candidateSource={candidateSource}
+      candidateProvenance={candidateProvenance}
+      detectedSetupPreview={detectedSetupPreview}
+      unsupportedFields={candidate?.unsupportedFields}
+      isImporting={importingRepoHostIdentity === activeRepoHostIdentity}
+      renderedStateOk={renderedPromptState.status === 'ok'}
+      onDismiss={handleDismiss}
+      onRetryInspection={handleRetryInspection}
+      onConfigure={handleConfigure}
+      onImport={handleImport}
+      onSetupDraftChange={setDetectedSetupDraft}
+    />
   )
 }
 

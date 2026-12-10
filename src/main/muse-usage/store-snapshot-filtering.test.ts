@@ -7,8 +7,7 @@ import { museUsageAggregation } from './scanner'
 import * as filters from '../usage/usage-scope-filters'
 import type { MuseUsageAttributedEvent } from './types'
 
-const fake = vi.hoisted(() => ({ directory: '' }))
-vi.mock('electron', () => ({ app: { getPath: () => fake.directory } }))
+let directory = ''
 vi.mock('../usage-cache-snapshot-writer', () => ({
   UsageCacheSnapshotWriter: class {
     flush = async () => {}
@@ -18,7 +17,7 @@ vi.mock('../usage-cache-snapshot-writer', () => ({
 
 class FixtureStore extends MuseUsageStore {
   constructor(count: number) {
-    super({ getRepos: () => [], getAllWorktreeMeta: () => ({}) })
+    super({ getRepos: () => [], getAllWorktreeMeta: () => ({}) }, directory)
     const events: MuseUsageAttributedEvent[] = Array.from({ length: count }, (_, index) => {
       const day = ['2026-09-25', '2026-08-01', '2026-05-01'][index % 3]
       const inside = index % 2 === 0
@@ -46,14 +45,14 @@ class FixtureStore extends MuseUsageStore {
 }
 
 beforeEach(() => {
-  fake.directory = mkdtempSync(join(tmpdir(), 'quirky-muse-snapshot-'))
+  directory = mkdtempSync(join(tmpdir(), 'quirky-muse-snapshot-'))
   vi.useFakeTimers()
   vi.setSystemTime(new Date(2026, 8, 26, 12))
 })
 afterEach(() => {
   vi.restoreAllMocks()
   vi.useRealTimers()
-  rmSync(fake.directory, { recursive: true, force: true })
+  rmSync(directory, { recursive: true, force: true })
 })
 
 it('filters each accumulated projection once per snapshot', () => {

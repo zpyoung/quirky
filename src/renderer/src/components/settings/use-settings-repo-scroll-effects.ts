@@ -8,6 +8,8 @@ import type { SettingsInteractionController } from './use-settings-interaction-c
 import type { SettingsNavigationModel } from './use-settings-navigation-model'
 import type { SettingsTerminalModel } from './use-settings-terminal-model'
 import { watchForSettingsDeepLinkTarget } from './settings-deep-link-target-watcher'
+import { resolveGeneralSubPage } from './general-sub-pages'
+import { requestSettingsTargetReveal } from './settings-target-highlight'
 import {
   cancelPendingSettingsDeepLinkTargetWatch,
   cancelPendingSettingsSubsectionScrollFrame,
@@ -24,9 +26,12 @@ export function useSettingsRepoScrollEffects(
 ): void {
   const {
     activeSectionId,
+    generalSubPage,
     pendingNavRequestTick,
     repos,
     setActiveSectionId,
+    setGeneralSubPage,
+    setHighlightedSettingsTarget,
     setPendingNavRequestTick,
     setRepoHooksMap,
     setSettingsSearchQuery,
@@ -126,6 +131,15 @@ export function useSettingsRepoScrollEffects(
         setActiveSectionId(pendingNavSectionId)
         return
       }
+      if (pendingNavSectionId === 'general') {
+        const targetSubPage = resolveGeneralSubPage(
+          scrollTargetId === pendingNavSectionId ? undefined : scrollTargetId
+        )
+        if (generalSubPage !== targetSubPage) {
+          setGeneralSubPage(targetSubPage)
+          return
+        }
+      }
       const container = contentScrollRef.current
       if (container) {
         container.scrollTo({ top: 0 })
@@ -139,10 +153,19 @@ export function useSettingsRepoScrollEffects(
             root: container,
             isTargetPresent: () =>
               getSettingsScrollTarget(scrollTargetId, contentScrollRef.current) !== null,
-            onTargetPresent: () => setPendingNavRequestTick((tick) => tick + 1)
+            onTargetPresent: () => setPendingNavRequestTick((tick) => tick + 1),
+            onTimeout: () => {
+              pendingNavSectionRef.current = null
+              pendingScrollTargetRef.current = null
+            }
           })
           return
         }
+        const revealTarget = getSettingsScrollTarget(scrollTargetId, container)
+        if (revealTarget) {
+          requestSettingsTargetReveal(revealTarget)
+        }
+        setHighlightedSettingsTarget({ id: scrollTargetId })
         const scrollToSubsection = (): void => {
           scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current)
         }
@@ -173,12 +196,15 @@ export function useSettingsRepoScrollEffects(
   }, [
     activeSectionId,
     contentScrollRef,
+    generalSubPage,
     pendingNavRequestTick,
     pendingNavSectionRef,
     pendingScrollTargetRef,
     pendingScrollTargetWatchRef,
     pendingSubsectionScrollFrameRef,
     setActiveSectionId,
+    setGeneralSubPage,
+    setHighlightedSettingsTarget,
     setPendingNavRequestTick,
     setSettingsSearchQuery,
     settingsSearchQuery,

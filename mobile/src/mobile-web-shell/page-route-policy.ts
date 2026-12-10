@@ -1,3 +1,4 @@
+import { MOBILE_WEB_BUNDLE_MAX_ROUTE_GRANTS } from '../../../src/shared/mobile-web-bundle/manifest-contract'
 import type { MobileWebBundleManifestRead } from '../transport/mobile-web-bundle-reply-schemas'
 import { BRIDGE_EXTERNAL_NAVIGATION_GRANT } from './cancelled-navigation-target'
 import { BRIDGE_HAPTICS_GRANT } from './bridge/bridge-haptics-notify'
@@ -210,20 +211,25 @@ export function routeViewOf(
     wide && !ownsHostArea && root !== null
       ? entries.filter((route) => !matchesRoutePattern(root, route.pathname))
       : entries
+  const pageRouteGrants = paired.map((route) => ({
+    pathname: route.pathname,
+    grants: effectiveRouteGrants(route)
+  }))
+  const openedGrants = grantsForRoute(routes, pathname)
   return {
     pageRoutes: entries.map((route) => route.pathname),
-    pageRouteGrants: paired.map((route) => ({
-      pathname: route.pathname,
-      grants: effectiveRouteGrants(route)
-    })),
-    routeGrants: ownsHostArea ? hostAreaGrants(entries) : grantsForRoute(routes, pathname),
+    pageRouteGrants,
+    routeGrants: ownsHostArea ? hostAreaGrants(pageRouteGrants, openedGrants) : openedGrants,
     ownsHostArea
   }
 }
 
 type RouteViewFacts = {
   readonly pageRoutes: readonly string[]
-  readonly pageRouteGrants: readonly { readonly pathname: string }[]
+  readonly pageRouteGrants: readonly {
+    readonly pathname: string
+    readonly grants: readonly string[]
+  }[]
   readonly routeGrants: readonly string[]
   readonly ownsHostArea: boolean
 }
@@ -233,11 +239,16 @@ type RouteViewFacts = {
 export function sameRouteView(a: RouteViewFacts, b: RouteViewFacts): boolean {
   const same = (x: readonly string[], y: readonly string[]) =>
     x.length === y.length && x.every((item, index) => item === y[index])
-  const paired = (view: RouteViewFacts) => view.pageRouteGrants.map((pair) => pair.pathname)
   return (
     a.ownsHostArea === b.ownsHostArea &&
     same(a.pageRoutes, b.pageRoutes) &&
-    same(paired(a), paired(b)) &&
+    a.pageRouteGrants.length === b.pageRouteGrants.length &&
+    a.pageRouteGrants.every((pair, index) => {
+      const other = b.pageRouteGrants[index]
+      return (
+        other !== undefined && pair.pathname === other.pathname && same(pair.grants, other.grants)
+      )
+    }) &&
     same(a.routeGrants, b.routeGrants)
   )
 }
@@ -300,8 +311,23 @@ export function pageRouteRefusalVerdict(
   }
 }
 
-/** Every served route's grants, so `route-handoff.web.ts` keeps each hop in the page, plus the read
- *  of a workspace key that page opens in-page. */
-function hostAreaGrants(entries: readonly MobileWebPageRoute[]): string[] {
-  return [...new Set([...entries.flatMap(effectiveRouteGrants), 'native.storage.read'])]
+function hostAreaGrants(
+  entries: readonly { readonly grants: readonly string[] }[],
+  openedGrants: readonly string[]
+): string[] {
+  const all = new Set(entries.flatMap((route) => route.grants))
+  if (all.size <= MOBILE_WEB_BUNDLE_MAX_ROUTE_GRANTS) {
+    return [...all.add('native.storage.read')]
+  }
+  const granted = new Set(openedGrants)
+  // A route missing any grant opens through the shell with its own complete list.
+  for (const { grants } of [...entries].sort((a, b) => b.grants.length - a.grants.length)) {
+    const missing = grants.filter((grant) => !granted.has(grant))
+    if (granted.size + missing.length <= MOBILE_WEB_BUNDLE_MAX_ROUTE_GRANTS) {
+      for (const grant of missing) {
+        granted.add(grant)
+      }
+    }
+  }
+  return [...granted.add('native.storage.read')]
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import { hasHomeUsage } from '../home/home-usage-providers'
 import {
+  decodeAccountsSnapshot,
   getInactiveProviderUsage,
   getUsageBarState,
   getWindowResetLabel,
@@ -55,6 +57,33 @@ function makeSnapshot(
     }
   }
 }
+
+it('shows non-Claude usage without mistaking an old or malformed provider slot for data', () => {
+  const oldHost = makeSnapshot()
+  expect(hasHomeUsage(decodeAccountsSnapshot(oldHost))).toBe(false)
+
+  const cursor = makeLimits({
+    provider: 'cursor',
+    status: 'ok',
+    monthly: { usedPercent: 61, windowMinutes: 43_200, resetsAt: null, resetDescription: null }
+  })
+  expect(
+    hasHomeUsage(
+      decodeAccountsSnapshot({
+        ...oldHost,
+        rateLimits: { ...oldHost.rateLimits, cursor }
+      })
+    )
+  ).toBe(true)
+  expect(
+    hasHomeUsage(
+      decodeAccountsSnapshot({
+        ...oldHost,
+        rateLimits: { ...oldHost.rateLimits, cursor: { ...cursor, provider: 'grok' } }
+      })
+    )
+  ).toBe(false)
+})
 
 describe('hasActiveProviderUsage', () => {
   it('is false when there are no rate limits at all', () => {

@@ -1,12 +1,10 @@
 import type Database from '../../sqlite/sync-database'
 import { readProfileStateAutomationRunsDocument } from './profile-state-automation-runs'
-import {
-  assertProfileStateDocumentRevision,
-  readProfileStateRevision
-} from './profile-state-revision'
+import { readProfileStateRevision } from './profile-state-revision'
+import { withProfileStateReadSnapshot } from './profile-state-read-snapshot'
+import { readStoredProfileStateDocuments } from './profile-state-stored-documents'
 import {
   ProfileStateDocumentCorruptionError,
-  validateProfileStateDocumentRow,
   type ProfileStateDocument,
   type ProfileStateParsedDocument,
   type ProfileStateValidatedDocument
@@ -36,6 +34,15 @@ export function readProfileStateDocuments(
 ):
   | readonly (ProfileStateDocument | ProfileStateParsedDocument | ProfileStateValidatedDocument)[]
   | void {
+  return withProfileStateReadSnapshot(db, () => readDocumentSet(db, options))
+}
+
+function readDocumentSet(
+  db: Database.Database,
+  options: ReadProfileStateDocumentsOptions & { representation?: 'parsed' | 'validated' }
+):
+  | readonly (ProfileStateDocument | ProfileStateParsedDocument | ProfileStateValidatedDocument)[]
+  | void {
   const profileRevision = options.profileRevision ?? readProfileStateRevision(db)
   const normalized =
     options.representation === 'validated'
@@ -43,22 +50,16 @@ export function readProfileStateDocuments(
       : options.representation === 'parsed'
         ? readProfileStateAutomationRunsDocument(db, profileRevision, 'parsed')
         : readProfileStateAutomationRunsDocument(db, profileRevision)
-  const rows = db
-    .prepare(
-      `SELECT domain, payload, domain_version, revision, updated_at, content_hash
-       FROM profile_state_documents ORDER BY rowid`
-    )
-    .iterate()
   const documents: (
     | ProfileStateDocument
     | ProfileStateParsedDocument
     | ProfileStateValidatedDocument
   )[] = []
-  for (const row of rows) {
-    const document = validateProfileStateDocumentRow(row, {
-      retainParsedValue: options.representation === 'parsed'
-    })
-    assertProfileStateDocumentRevision(document.revision, profileRevision, document.domain)
+  for (const document of readStoredProfileStateDocuments(
+    db,
+    profileRevision,
+    options.representation === 'parsed'
+  )) {
     if (
       normalized !== undefined &&
       document.domain === 'automationRuns' &&

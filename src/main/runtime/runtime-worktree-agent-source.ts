@@ -14,6 +14,7 @@ export type RuntimeWorktreeAgentSource = Pick<
   children?: AgentChildWorkView[]
   paneKey: string
   ptyId?: string
+  terminalHandle?: string
   tabId?: string
   /** A connected PTY on this host backs the row. */
   hasLivePty?: true

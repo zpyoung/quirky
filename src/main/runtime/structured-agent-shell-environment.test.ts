@@ -7,7 +7,8 @@ import type * as runProcessModule from '@quirky/process-host'
 import { resolveAgainAfterRefreshOnMissingProgram } from '../native-chat/structured-agent-command-resolution'
 import {
   createStructuredAgentEnvironmentResolvers,
-  structuredAgentBaseEnvironment
+  structuredAgentBaseEnvironment,
+  structuredAgentProxyOverlay
 } from './structured-agent-shell-environment'
 
 const { runProcessMock, spawnProcessMock } = vi.hoisted(() => ({
@@ -29,6 +30,29 @@ vi.mock('@quirky/process-host', async (importOriginal) => {
 const INHERIT_ALL = { inheritAll: true, names: [] }
 
 afterEach(loginShell.resetLoginShellEnvironmentCacheForTests)
+
+it('keeps configured proxy aliases from masking an explicit agent proxy', async () => {
+  const resolvers = createStructuredAgentEnvironmentResolvers({
+    resolveEnvironment: async () => ({ PATH: '/bin' }),
+    resolveAgentLaunchEnv: (agent) =>
+      structuredAgentProxyOverlay(
+        {
+          httpProxyUrl: 'http://proxy.example:3128',
+          httpProxyBypassRules: 'localhost;example.test'
+        },
+        agent === 'codex' ? { HTTPS_PROXY: 'http://override.example:8080' } : {}
+      )
+  })
+  expect(await resolvers.resolveAgentEnvironment('codex')).toMatchObject({
+    HTTP_PROXY: 'http://proxy.example:3128',
+    HTTPS_PROXY: 'http://override.example:8080',
+    https_proxy: 'http://override.example:8080',
+    NO_PROXY: 'localhost,example.test'
+  })
+  expect(await resolvers.resolveAgentEnvironment('claude')).toMatchObject({
+    HTTPS_PROXY: 'http://proxy.example:3128'
+  })
+})
 
 const shellEnv = {
   PATH: '/shell/bin',

@@ -5,13 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ClaudeUsagePersistedState } from '../claude-usage/types'
 import type { UsageCacheSplitResult } from '../usage/usage-source-cache-file'
 
-const { handlers, getPathMock } = vi.hoisted(() => ({
-  handlers: new Map<string, (event: unknown, args?: unknown) => unknown>(),
-  getPathMock: vi.fn<() => string>()
-}))
+const handlers = vi.hoisted(() => new Map<string, (event: unknown, args?: unknown) => unknown>())
 
 vi.mock('electron', () => ({
-  app: { getPath: getPathMock },
   ipcMain: {
     handle: (channel: string, handler: (event: unknown, args?: unknown) => unknown) => {
       handlers.set(channel, handler)
@@ -24,13 +20,13 @@ vi.mock('../usage/usage-scan-worker-spawn', () => ({
   scanCodexUsageFilesViaWorker: vi.fn(),
   scanOpenCodeUsageDatabasesViaWorker: vi.fn(),
   scanMuseUsageFilesViaWorker: vi.fn(),
-  splitUsageCacheFileViaWorker: vi.fn()
+  splitUsageCacheFileViaWorker: vi.fn(),
+  stopUsageScanWorker: vi.fn()
 }))
 
-import { ClaudeUsageStore, initClaudeUsagePath } from '../claude-usage/store'
-import { CodexUsageStore, initCodexUsagePath } from '../codex-usage/store'
-import { OpenCodeUsageStore, initOpenCodeUsagePath } from '../opencode-usage/store'
-import { MuseUsageStore, initMuseUsagePath } from '../muse-usage/store'
+import { CodexUsageStore } from '../codex-usage/store'
+import { createUsageService } from '../usage/usage-service'
+import type { UsageServiceEndpoint } from '../usage/usage-service-protocol'
 import {
   scanClaudeUsageFilesViaWorker,
   splitUsageCacheFileViaWorker
@@ -38,7 +34,7 @@ import {
 import { registerUsageProviderHandlers } from './usage-provider-handlers'
 
 let directory: string
-let stores: { flush: () => Promise<void> }[]
+let service: UsageServiceEndpoint | undefined
 let releasePending: (() => void)[]
 
 function historicalState(): ClaudeUsagePersistedState {
@@ -73,18 +69,7 @@ function historicalState(): ClaudeUsagePersistedState {
   }
 }
 
-function createProviders(): Parameters<typeof registerUsageProviderHandlers>[0] {
-  const backingStore = { getRepos: () => [], getAllWorktreeMeta: () => ({}) }
-  const providers = {
-    claudeUsage: new ClaudeUsageStore(backingStore),
-    codexUsage: new CodexUsageStore(backingStore),
-    openCodeUsage: new OpenCodeUsageStore(backingStore),
-    museUsage: new MuseUsageStore(backingStore)
-  }
-  stores.push(...Object.values(providers))
-  registerUsageProviderHandlers(providers)
-  return providers
-}
+const backingStore = { getRepos: () => [], getAllWorktreeMeta: () => ({}) }
 
 function reportText(state: ClaudeUsagePersistedState): string {
   const { processedFiles: _files, ...report } = state
@@ -105,21 +90,16 @@ function nextTurn(): Promise<void> {
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'quirky-usage-ipc-readiness-'))
-  stores = []
+  service = undefined
   releasePending = []
   handlers.clear()
-  getPathMock.mockReturnValue(directory)
   vi.mocked(scanClaudeUsageFilesViaWorker).mockReset()
   vi.mocked(splitUsageCacheFileViaWorker).mockReset()
-  initClaudeUsagePath()
-  initCodexUsagePath()
-  initOpenCodeUsagePath()
-  initMuseUsagePath()
 })
 
 afterEach(async () => {
   releasePending.forEach((release) => release())
-  await Promise.all(stores.map((store) => store.flush()))
+  await service?.stop()
   rmSync(directory, { recursive: true, force: true })
   vi.restoreAllMocks()
 })
@@ -133,9 +113,8 @@ it('awaits loading before the first disabled cached snapshot and all historical 
   const pending = Promise.withResolvers<UsageCacheSplitResult>()
   releasePending.push(() => pending.resolve({ reportText: reportText(cached), migrated: false }))
   vi.mocked(splitUsageCacheFileViaWorker).mockReturnValueOnce(pending.promise)
-  const { claudeUsage } = createProviders()
-  const snapshotGetter = vi.spyOn(claudeUsage, 'getSnapshot')
-  const scanStateGetter = vi.spyOn(claudeUsage, 'getScanState')
+  service = createUsageService(backingStore, directory)
+  registerUsageProviderHandlers(service)
   const settled = vi.fn()
   const args = { scope: 'all', range: 'all', limit: 7, kind: 'model' }
   const requests = [
@@ -153,8 +132,6 @@ it('awaits loading before the first disabled cached snapshot and all historical 
   )
   await nextTurn()
   expect(settled).not.toHaveBeenCalled()
-  expect(snapshotGetter).not.toHaveBeenCalled()
-  expect(scanStateGetter).not.toHaveBeenCalled()
   expect(scanClaudeUsageFilesViaWorker).not.toHaveBeenCalled()
   pending.resolve({ reportText: reportText(cached), migrated: false })
   const [snapshot, scanState, summary, daily] = await Promise.all(requests)
@@ -167,36 +144,30 @@ it('awaits loading before the first disabled cached snapshot and all historical 
   expect(daily).toEqual([
     { day: '2026-10-09', inputTokens: 7, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 }
   ])
-  expect(snapshotGetter).toHaveBeenCalledWith('all', 'all', 7)
   expect(scanClaudeUsageFilesViaWorker).not.toHaveBeenCalled()
 })
 
-it.each(['claudeUsage', 'codexUsage', 'openCodeUsage', 'museUsage'] as const)(
-  'gates snapshot and scan state for %s until whenLoaded resolves',
-  async (prefix) => {
-    const providers = createProviders()
-    const store = providers[prefix]
-    const pending = Promise.withResolvers<void>()
-    releasePending.push(() => pending.resolve(undefined))
-    vi.spyOn(store, 'whenLoaded').mockReturnValue(pending.promise)
-    const snapshotGetter = vi.spyOn(store, 'getSnapshot')
-    const scanStateGetter = vi.spyOn(store, 'getScanState')
-    const snapshot = Promise.resolve(
-      invoke(`${prefix}:getSnapshot`, { scope: 'all', range: 'all' })
-    )
-    const scanState = Promise.resolve(invoke(`${prefix}:getScanState`))
-    await nextTurn()
-    expect(snapshotGetter).not.toHaveBeenCalled()
-    expect(scanStateGetter).not.toHaveBeenCalled()
-    pending.resolve(undefined)
-    await Promise.all([snapshot, scanState])
-    expect(snapshotGetter).toHaveBeenCalledWith('all', 'all', undefined)
-    expect(scanStateGetter).toHaveBeenCalled()
-  }
-)
+it('does not start a scan if tracking is disabled while the host catalog is in flight', async () => {
+  const context = Promise.withResolvers<typeof backingStore>()
+  const requested = Promise.withResolvers<void>()
+  releasePending.push(() => context.resolve(backingStore))
+  service = createUsageService(() => {
+    requested.resolve()
+    return context.promise
+  }, directory)
+  registerUsageProviderHandlers(service)
+  await invoke('claudeUsage:setEnabled', { enabled: true })
+
+  const refresh = invoke('claudeUsage:refresh', { force: true })
+  await requested.promise
+  await invoke('claudeUsage:setEnabled', { enabled: false })
+  context.resolve(backingStore)
+  await expect(refresh).resolves.toMatchObject({ enabled: false, lastScanStartedAt: null })
+  expect(scanClaudeUsageFilesViaWorker).not.toHaveBeenCalled()
+})
 
 it('keeps a loaded provider snapshot synchronous for direct callers', () => {
-  const { codexUsage } = createProviders()
+  const codexUsage = new CodexUsageStore(backingStore, directory)
   const loaded = vi.spyOn(codexUsage, 'whenLoaded')
   const snapshot = codexUsage.getSnapshot('all', 'all', 3)
   const scanState = codexUsage.getScanState()

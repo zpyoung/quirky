@@ -1,8 +1,9 @@
-import { createElement } from 'react'
+import { createElement, Fragment } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TaskProvider } from '../../../src/shared/task-providers'
 import type { HostProfile } from '../transport/types'
+import { MobileHomeQuickActions } from '../components/MobileHomeQuickActions'
 import { MobileHomeListFooter } from './MobileHomeListFooter'
 
 vi.mock('react-native', () => ({
@@ -21,9 +22,6 @@ vi.mock('lucide-react-native', () => ({
 
 vi.mock('../components/TaskProviderLogo', () => ({ TaskProviderLogo: 'TaskProviderLogo' }))
 vi.mock('./MobileHomeResumeCard', () => ({ MobileHomeResumeCard: 'MobileHomeResumeCard' }))
-vi.mock('./MobileHomeAccountUsageCards', () => ({
-  MobileHomeAccountUsageCards: 'MobileHomeAccountUsageCards'
-}))
 
 vi.mock('../components/PickerModal', () => ({ PickerModal: 'PickerModal' }))
 
@@ -65,17 +63,22 @@ describe('MobileHomeListFooter tasks', () => {
     })
     await act(async () => {
       renderer = create(
-        createElement(MobileHomeListFooter, {
-          accountsHosts: [],
-          connectedHosts,
-          resumeCard: null,
-          taskProvidersByHost,
-          onCreateWorkspace,
-          onOpenAccounts: vi.fn(),
-          onOpenResume: vi.fn(),
-          onOpenTasks,
-          onPairDesktop: vi.fn()
-        })
+        createElement(
+          Fragment,
+          null,
+          createElement(MobileHomeListFooter, {
+            connectedHosts,
+            resumeCard: null,
+            taskProvidersByHost,
+            onOpenResume: vi.fn(),
+            onOpenTasks
+          }),
+          createElement(MobileHomeQuickActions, {
+            connectedHosts,
+            onPairDesktop: vi.fn(),
+            onCreateWorkspace
+          })
+        )
       )
     })
     consoleError.mockRestore()

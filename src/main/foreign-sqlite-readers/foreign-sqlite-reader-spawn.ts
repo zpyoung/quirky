@@ -6,6 +6,7 @@ import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { resolveForeignSqliteReaderEntryPath } from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
+import type { BrowserHistoryFormat, BrowserHistoryReadResult } from './browser-history-result'
 
 // Why: owns the process-wide client and the real worker factory, so the client
 // class stays testable with a fake factory and callers see only plain functions.
@@ -59,4 +60,11 @@ export async function readOpenCodeBinderSessions(
     // The worker still owns reporting other failures and checking for changes after this probe.
   }
   return getSharedClient().readOpenCodeBinderSessions(dbPath, cursor)
+}
+
+export function readForeignBrowserHistory(
+  dbPath: string,
+  format: BrowserHistoryFormat
+): Promise<BrowserHistoryReadResult> {
+  return getSharedClient().readBrowserHistory(dbPath, format)
 }

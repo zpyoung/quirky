@@ -23,7 +23,7 @@ vi.mock('@/lib/worktree-activation', () => ({
   activateAndRevealWorktree: mocks.activateAndRevealWorktree
 }))
 vi.mock('@/lib/ensure-hooks-confirmed', () => ({
-  ensureHooksConfirmed: vi.fn().mockResolvedValue('run')
+  ensureHooksApproved: vi.fn().mockResolvedValue({ decision: 'run' })
 }))
 vi.mock('@/lib/launch-work-item-direct-preflight', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),

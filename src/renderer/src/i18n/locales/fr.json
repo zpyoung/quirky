@@ -305,6 +305,10 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "mobile": {
+      "allowPairedPhoneUpdates": "Autoriser les mises à jour depuis les téléphones appairés",
+      "allowPairedPhoneUpdatesDescription": "Les téléphones appairés directement à cet ordinateur peuvent mettre à jour Quirky, les CLI d’agents compatibles et les serveurs gérés. Une mise à jour de Quirky peut redémarrer l’application."
+    },
     "chat": {
       "permissionsTitle": "Autorisations pour les nouveaux chats",
       "permissionsDescription": "S’applique uniquement aux nouveaux chats. Les agents ouverts dans un terminal utilisent Paramètres → Agents → Autorisations des agents.",
@@ -524,6 +528,49 @@
     "followSymlinkedDirectoriesDescription": "Recherchez les dossiers liés dans Quick Open et développez les dossiers liés locaux dans l'Explorateur de fichiers.",
     "accounts": {
       "claudeRemoveFolder": "Quirky supprime le dossier Claude de ce compte et sa connexion de cet ordinateur. L'historique de chat partagé avec Système par défaut est conservé. S'il est sélectionné, le prochain Claude que vous démarrez utilise Système par défaut."
+    },
+    "breadcrumb": {
+      "label": "Settings breadcrumb",
+      "settings": "Settings",
+      "close": "Close settings"
+    },
+    "search": {
+      "clear": "Clear search",
+      "results": "Settings search results",
+      "moreResults": "{{value0}} more · keep typing to narrow",
+      "noResults": "No settings match “{{value0}}”"
+    },
+    "general": {
+      "pages": {
+        "folder": "Workspace folder",
+        "worktrees": "Worktrees from other tools",
+        "openIn": "Open in",
+        "editor": "Editor and diffs"
+      },
+      "confirmations": {
+        "title": "Confirmations"
+      },
+      "workspaces": {
+        "title": "Workspaces"
+      },
+      "folder": {
+        "perProject": "Folder per project",
+        "oneFolder": "One folder"
+      },
+      "worktrees": {
+        "description": "Claude Code, GSD and other locations"
+      },
+      "openIn": {
+        "description": "Apps in a workspace’s Open in menu",
+        "none": "No apps added"
+      },
+      "editor": {
+        "description": "Saving, editor, diff and Markdown options",
+        "sideBySide": "Side-by-side diffs",
+        "inline": "Inline diffs",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {
@@ -1565,9 +1612,9 @@
         "unreadableSkillSource": "Un dossier de skill n'a pas répondu ; cet état peut donc être incomplet."
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS vient d’interrompre un agent",
-        "titleMany": "macOS a interrompu vos agents {{count}} fois",
-        "subtitle": "L’accès complet au disque évite ces demandes d’accès aux fichiers.",
+        "titleOne": "macOS a affiché une demande d’accès aux fichiers",
+        "titleMany": "macOS a affiché {{count}} demandes d’accès aux fichiers",
+        "subtitle": "L’accès complet au disque réduit ces demandes lorsque Quirky ou ses outils ouvrent des fichiers protégés.",
         "enable": "Activer l’accès complet au disque",
         "close": "Fermer",
         "dismiss": "Ne plus afficher"
@@ -2714,7 +2761,8 @@
         "e57db40c11": "Impossible de construire la commande de lancement pour {{value0}}.",
         "5b2c1a9e44": "Aucun CLI d'agent détecté — installez-en un ou choisissez un agent par défaut dans les paramètres.",
         "b7c1f0a934": "Un hôte distant n'a pas pu être atteint, Quirky ne peut donc pas savoir si le travail est toujours en cours là-bas. Fermer la fenêtre quand même ?",
-        "quitSnapshotSaveFailed": "Quitter annulé : l'instantané de session n'a pas pu être enregistré ({{value0}})."
+        "quitSnapshotSaveFailed": "Quitter annulé : l'instantané de session n'a pas pu être enregistré ({{value0}}).",
+        "reloadSnapshotSaveFailed": "Rechargement annulé : l'instantané de session n'a pas pu être enregistré ({{value0}})."
       },
       "TerminalSearch": {
         "db234b7519": "Fermer",
@@ -12761,6 +12809,21 @@
           "lan": "Réseau local · {{address}}",
           "loopback": "Cet ordinateur · {{address}}"
         },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove"
+        },
         "SettingsSearchableSelect": {
           "noMatches": "Aucun résultat.",
           "searchLanguages": "Rechercher des langues…"
@@ -20000,7 +20063,7 @@
       "checkingTitle": "Vérification du téléchargement",
       "progressOf": "{{done}} sur {{total}} Mo",
       "unpackingDetail": "Décompression de l'environnement d'exécution",
-      "checkingDetail": "Vérification de l'environnement d'exécution téléchargé",
+      "checkingDetail": "Vérification de {{agent}}…",
       "stepDownload": "Télécharger",
       "stepUnpack": "Décompresser",
       "stepCheck": "Vérifier"

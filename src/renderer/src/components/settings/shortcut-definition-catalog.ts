@@ -25,13 +25,18 @@ export type ShortcutDefinitionCatalog = {
 export function buildShortcutDefinitionCatalog(options: {
   disabledTuiAgents: readonly TuiAgent[]
   pluginCommands: readonly ActivePluginCommand[]
+  localizedDefinitions?: readonly KeybindingDefinition[]
   keybindings: KeybindingOverrides
   platform: NodeJS.Platform
   macCapturedDigitChords?: readonly MacCapturedDigitChord[]
   missionControlConflictMessage: string
 }): ShortcutDefinitionCatalog {
   const pluginDefinitions = buildPluginCommandKeybindingDefinitions(options.pluginCommands)
-  const groups = groupDefinitions(options.disabledTuiAgents, pluginDefinitions)
+  const groups = groupDefinitions(
+    options.disabledTuiAgents,
+    pluginDefinitions,
+    options.localizedDefinitions
+  )
   const definitions = groups.flatMap((group) => group.items)
   const definitionsByAction = new Map(definitions.map((definition) => [definition.id, definition]))
   const ignoredConflictActionIds = disabledAgentTabActionIds(options.disabledTuiAgents)
@@ -44,7 +49,9 @@ export function buildShortcutDefinitionCatalog(options: {
       ignoredActionIds: ignoredConflictActionIds,
       // Plugin defaults are external additions to Quirky's conflict-free static
       // registry, so surface their collisions even before the user customizes one.
-      relevantActionIds: pluginDefinitions.map((definition) => definition.id)
+      relevantActionIds: pluginDefinitions.map((definition) => definition.id),
+      // Why: warn when main claims a custom chord before it reaches the renderer action.
+      includeMainProcessInterception: true
     }
   )
   for (const conflict of conflicts) {

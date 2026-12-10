@@ -3,21 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodexUsagePersistedState } from './types'
 import { CodexUsageStore } from './store'
 
-const { getPathMock } = vi.hoisted(() => ({
-  getPathMock: vi.fn(() => '/tmp/quirky-test-userdata')
-}))
-
-vi.mock('electron', () => ({
-  app: {
-    getPath: getPathMock
-  }
-}))
-
 function createStoreWithState(state: CodexUsagePersistedState): CodexUsageStore {
-  const store = new CodexUsageStore({
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({})
-  })
+  const store = new CodexUsageStore(
+    { getRepos: () => [], getAllWorktreeMeta: () => ({}) },
+    '/tmp/quirky-test-userdata'
+  )
 
   ;(store as unknown as { state: CodexUsagePersistedState }).state = state
   return store

@@ -23,6 +23,10 @@ type Props = {
   onGitMutation: (method: GitMutationMethod, item: MobileDiffReviewQueueItem) => void
   onMarkReviewed: () => void
   onMoveFile: (direction: 'next' | 'previous') => void
+  viewed?: boolean
+  onMarkUnviewed?: () => void
+  viewingBusy?: boolean
+  stageNext?: boolean
 }
 
 export function MobileDiffReviewFooter({
@@ -32,7 +36,11 @@ export function MobileDiffReviewFooter({
   onDiscard,
   onGitMutation,
   onMarkReviewed,
-  onMoveFile
+  onMoveFile,
+  viewed,
+  onMarkUnviewed,
+  viewingBusy,
+  stageNext
 }: Props) {
   useMobileColorScheme()
   const insets = useSafeAreaInsets()
@@ -48,7 +56,9 @@ export function MobileDiffReviewFooter({
             accessibilityLabel="Stage file"
           >
             <Plus size={14} color={colors.textSecondary} strokeWidth={2.2} />
-            <Text style={styles.secondaryButtonText}>Stage</Text>
+            <Text style={styles.secondaryButtonText}>
+              {stageNext ? 'Stage · next file' : 'Stage'}
+            </Text>
           </Pressable>
         ) : null}
         {item.canUnstage ? (
@@ -75,6 +85,16 @@ export function MobileDiffReviewFooter({
             <Text style={styles.destructiveText}>Discard</Text>
           </Pressable>
         ) : null}
+        {onMarkUnviewed ? (
+          <Pressable
+            style={styles.secondaryButton}
+            disabled={viewingBusy}
+            accessibilityRole="button"
+            onPress={onMarkUnviewed}
+          >
+            <Text style={styles.secondaryButtonText}>Mark unviewed</Text>
+          </Pressable>
+        ) : null}
       </View>
       <View style={styles.footerRow}>
         <Pressable
@@ -97,16 +117,21 @@ export function MobileDiffReviewFooter({
         <Pressable
           style={({ pressed }) => [
             styles.primaryButton,
-            item.isReviewed && styles.primaryButtonDone,
+            (viewed ?? item.isReviewed) && styles.primaryButtonDone,
             pressed && styles.buttonPressed
           ]}
           onPress={onMarkReviewed}
+          disabled={viewed !== undefined && viewingBusy}
           accessibilityRole="button"
           accessibilityLabel="Mark file reviewed"
         >
           <Check size={14} color={colors.bgBase} strokeWidth={2.2} />
           <Text style={styles.primaryButtonText}>
-            {item.isReviewed ? 'Reviewed' : 'Mark Reviewed'}
+            {viewed !== undefined
+              ? 'Viewed · next file'
+              : item.isReviewed
+                ? 'Reviewed'
+                : 'Mark Reviewed'}
           </Text>
         </Pressable>
         <Pressable

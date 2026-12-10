@@ -12,7 +12,7 @@ import {
   type KeybindingDefinition,
   type KeybindingInput
 } from '../../../../shared/keybindings'
-import { EMPTY_DISABLED_TUI_AGENTS } from './shortcut-groups'
+import { EMPTY_DISABLED_TUI_AGENTS, getLocalizedShortcutDefinitions } from './shortcut-groups'
 import { useAppStore } from '../../store'
 import { KeybindingsFileActions } from './KeybindingsFileActions'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
@@ -99,12 +99,14 @@ export function ShortcutsPane(): React.JSX.Element {
     return () => window.api.ui.setShortcutRecorderFocused(false)
   }, [recordingActionId])
 
+  const localizedDefinitions = getLocalizedShortcutDefinitions()
   const { groups, definitions, definitionsByAction, ignoredConflictActionIds, conflictByAction } =
     useMemo(
       () =>
         buildShortcutDefinitionCatalog({
           disabledTuiAgents,
           pluginCommands,
+          localizedDefinitions,
           keybindings,
           platform,
           macCapturedDigitChords,
@@ -114,6 +116,7 @@ export function ShortcutsPane(): React.JSX.Element {
         disabledTuiAgents,
         keybindings,
         macCapturedDigitChords,
+        localizedDefinitions,
         missionControlConflictMessage,
         pluginCommands
       ]

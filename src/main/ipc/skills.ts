@@ -22,8 +22,15 @@ import {
   resolveSkillDiscoveryTarget
 } from '../skills/skill-discovery-target'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
+import type { IpcHandleListener, IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
-export function registerSkillsHandlers(store: Store, runtime?: QuirkyRuntimeService): void {
+export function registerSkillsHandlers(
+  store: Store,
+  runtime?: QuirkyRuntimeService,
+  ipc?: IpcHandleRegistrar
+): void {
+  const handle = (channel: string, listener: IpcHandleListener): void =>
+    handleMainWindowSkillIpc(channel, listener, ipc)
   const discover = async (target?: SkillDiscoveryTarget): Promise<SkillDiscoveryResult> => {
     const parsedTarget = target ? SkillDiscoveryTargetSchema.parse(target) : undefined
     const resolvedTarget = resolveSkillDiscoveryTarget(parsedTarget)
@@ -56,19 +63,16 @@ export function registerSkillsHandlers(store: Store, runtime?: QuirkyRuntimeServ
     }
   })
 
-  handleMainWindowSkillIpc(
+  handle(
     'skills:discover',
     async (_event, target?: SkillDiscoveryTarget): Promise<SkillDiscoveryResult> => discover(target)
   )
 
-  handleMainWindowSkillIpc(
-    'skills:freshnessInventory',
-    async (): Promise<SkillFreshnessInventory> => {
-      return scanInventory()
-    }
-  )
+  handle('skills:freshnessInventory', async (): Promise<SkillFreshnessInventory> => {
+    return scanInventory()
+  })
 
-  handleMainWindowSkillIpc(
+  handle(
     'skills:startUpdateRun',
     async (
       _event,
@@ -93,15 +97,15 @@ export function registerSkillsHandlers(store: Store, runtime?: QuirkyRuntimeServ
     }
   )
 
-  handleMainWindowSkillIpc('skills:cancelUpdateRun', async (): Promise<void> => {
+  handle('skills:cancelUpdateRun', async (): Promise<void> => {
     runner.cancel()
   })
 
-  handleMainWindowSkillIpc('skills:acknowledgeUpdateRun', async (): Promise<void> => {
+  handle('skills:acknowledgeUpdateRun', async (): Promise<void> => {
     runner.acknowledge()
   })
 
-  handleMainWindowSkillIpc('skills:getUpdateRun', async (): Promise<SkillUpdateRun> => {
+  handle('skills:getUpdateRun', async (): Promise<SkillUpdateRun> => {
     return runner.getState()
   })
 }

@@ -1,0 +1,5 @@
+{
+  "name": "Quirky Agents",
+  "idSuffix": ".agents",
+  "executable": "quirky-terminal-host"
+}

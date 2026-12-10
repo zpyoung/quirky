@@ -11,6 +11,7 @@ import { MobileSourceControlFileList } from './MobileSourceControlFileList'
 import type { MobileSourceControlState } from './use-mobile-source-control-state'
 import { styles } from './mobile-source-control-styles'
 import { hubStyles } from './mobile-source-control-hub-styles'
+import { MobilePausedConflictActions } from './MobilePausedConflictActions'
 
 type Props = {
   state: MobileSourceControlState
@@ -56,12 +57,18 @@ export function MobileSourceControlContent({ state }: Props) {
   const ioBusy = busyAction !== null || openingPath !== null || openingBranchPath !== null
   // Why: a capped listing can hide unstaged rows behind an all-staged prefix.
   const canStageAll = stageablePaths.length > 0 || status?.didHitLimit === true
-  const shouldShowGenerateButton = stagedCount > 0 || generatingMessage
+  const shouldShowGenerateButton =
+    (status?.sourceControlAiEnabled !== false && stagedCount > 0) || generatingMessage
   // Why: as on desktop, a typed message blocks regenerating; while generating the button cancels.
   const generateBlockedByMessage = !generatingMessage && commitMessage.trim().length > 0
   const generateDisabled = busyAction !== null || generateBlockedByMessage
   const createPrHeroActive =
     createPrAction.visible && !createPrAction.disabled && !createPrAction.pushFirst
+  const conflictConnection =
+    state.pausedOperationsSupported &&
+    status?.entries.some((entry) => entry.conflictStatus === 'unresolved')
+      ? connState
+      : undefined
   const fileList = useMemo(
     () => (
       <MobileSourceControlFileList
@@ -69,6 +76,9 @@ export function MobileSourceControlContent({ state }: Props) {
           sections,
           openFile,
           runGitAction,
+          connState: conflictConnection,
+          runPausedOperation: state.runPausedOperation,
+          pausedOperationsSupported: state.pausedOperationsSupported,
           setDiscardTarget,
           shouldShowBranchCompareSection: state.shouldShowBranchCompareSection,
           branchCompareSummaryText: state.branchCompareSummaryText,
@@ -86,6 +96,9 @@ export function MobileSourceControlContent({ state }: Props) {
       sections,
       openFile,
       runGitAction,
+      conflictConnection,
+      state.runPausedOperation,
+      state.pausedOperationsSupported,
       setDiscardTarget,
       state.shouldShowBranchCompareSection,
       state.branchCompareSummaryText,
@@ -123,6 +136,7 @@ export function MobileSourceControlContent({ state }: Props) {
             </Text>
           </View>
         ) : null}
+        <MobilePausedConflictActions state={state} />
         <MobileSourceControlCreatePrEntry action={createPrAction} />
         <View style={styles.bulkRow}>
           <Pressable

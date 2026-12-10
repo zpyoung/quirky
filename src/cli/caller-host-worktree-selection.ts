@@ -1,5 +1,6 @@
 import { resolve as resolvePath } from 'node:path'
 import { isPathInsideOrEqual } from '../shared/cross-platform-path'
+import { isFloatingWorkspaceId } from '../shared/floating-workspace-worktree'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -128,6 +129,28 @@ export function selectWorktreeIdOnHost(
 ): string | undefined {
   const match = catalog.find((row) => row.id === worktreeId && isOnCallerHost(row, hostId))
   return match ? toHostScopedSelector(match, catalog) : undefined
+}
+
+export function selectCallerTerminalWorkspace(
+  catalog: readonly CatalogRow[],
+  hostId: ExecutionHostId
+): string | undefined {
+  const worktreeId = process.env.QUIRKY_WORKTREE_ID
+  const trimmed = worktreeId?.trim()
+  if (isFloatingWorkspaceId(worktreeId)) {
+    return undefined
+  }
+  if (worktreeId && trimmed && !trimmed.startsWith('folder:')) {
+    const scoped = selectWorktreeIdOnHost(catalog, worktreeId, hostId)
+    if (!scoped) {
+      throw new RuntimeClientError(
+        'selector_not_found',
+        `This terminal's workspace ${worktreeId} is not listed by Quirky on this host. Run the command from a workspace directory or pass --worktree <selector> (or all) where the command accepts it.`
+      )
+    }
+    return scoped
+  }
+  return [trimmed, process.env.QUIRKY_WORKSPACE_ID?.trim()].find((id) => id?.startsWith('folder:'))
 }
 
 /** Scopes a pane's forwarded bare `QUIRKY_WORKTREE_ID` to the caller's host before it is used. */

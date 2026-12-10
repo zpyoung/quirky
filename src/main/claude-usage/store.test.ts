@@ -4,22 +4,14 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ClaudeUsagePersistedState } from './types'
 
-const { getPathMock } = vi.hoisted(() => ({
-  getPathMock: vi.fn(() => '/tmp/quirky-test-userdata')
-}))
-
-vi.mock('electron', () => ({
-  app: {
-    getPath: getPathMock
-  }
-}))
+let tempUserData: string
 
 vi.mock('../usage/usage-scan-worker-spawn', () => ({
   scanClaudeUsageFilesViaWorker: vi.fn(),
   splitUsageCacheFileViaWorker: vi.fn()
 }))
 
-import { ClaudeUsageStore, initClaudeUsagePath } from './store'
+import { ClaudeUsageStore } from './store'
 import { scanClaudeUsageFilesViaWorker } from '../usage/usage-scan-worker-spawn'
 
 function createBackingStore(): ConstructorParameters<typeof ClaudeUsageStore>[0] {
@@ -30,7 +22,7 @@ function createBackingStore(): ConstructorParameters<typeof ClaudeUsageStore>[0]
 }
 
 function createStoreWithState(state: Partial<ClaudeUsagePersistedState>): ClaudeUsageStore {
-  const store = new ClaudeUsageStore(createBackingStore())
+  const store = new ClaudeUsageStore(createBackingStore(), tempUserData)
 
   ;(store as unknown as { state: ClaudeUsagePersistedState }).state = {
     schemaVersion: 1,
@@ -87,12 +79,8 @@ function createWorktreeUsageSession(worktreeId: string) {
 }
 
 describe('ClaudeUsageStore', () => {
-  let tempUserData: string
-
   beforeEach(() => {
     tempUserData = mkdtempSync(join(tmpdir(), 'quirky-claude-usage-store-'))
-    getPathMock.mockReturnValue(tempUserData)
-    initClaudeUsagePath()
     vi.mocked(scanClaudeUsageFilesViaWorker).mockReset()
     vi.mocked(scanClaudeUsageFilesViaWorker).mockResolvedValue({
       sessions: [],
@@ -113,7 +101,7 @@ describe('ClaudeUsageStore', () => {
       JSON.stringify({ schemaVersion: 4, scanState: { enabled: null } })
     )
 
-    const store = new ClaudeUsageStore(createBackingStore())
+    const store = new ClaudeUsageStore(createBackingStore(), tempUserData)
 
     expect(store.getScanState().enabled).toBe(false)
   })

@@ -6,6 +6,7 @@ import { bootstrapProfileStateAuthority } from './profile-state-authority-bootst
 import type { ProfileStateStorageClassification } from './profile-state-storage-classification'
 
 export type ProfileStateStoreFactoryOptions = {
+  userDataPath?: string
   dataFile: string
   databaseFile: string
   profileId: string
@@ -56,11 +57,13 @@ type PreparedProfileStateStore = Omit<ProfileStateStoreFactoryResult, 'store'> &
 
 /** Admission is shared by live worker startup and synchronous offline operations. */
 export function prepareProfileStateStore(
-  options: ProfileStateStoreFactoryOptions
+  options: ProfileStateStoreFactoryOptions,
+  { deferIntegrityToWriter = false }: { deferIntegrityToWriter?: boolean } = {}
 ): PreparedProfileStateStore {
   const bootstrap = bootstrapProfileStateAuthority({
     ...options,
-    allowEmptyProfileState: true
+    allowEmptyProfileState: true,
+    deferIntegrityToWriter
   })
   const authority = bootstrap.authority
   if (authority === undefined) {

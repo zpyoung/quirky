@@ -2,6 +2,7 @@ import { platform } from 'node:os'
 import type { EmulatorBridge } from './emulator-bridge'
 import type { SimulatorDevice } from './simctl-simulator-devices'
 import type { BackendAvailability, EmulatorDevice } from './backends/emulator-backend'
+import { EMULATOR_DISABLED_MESSAGE } from './emulator-attach-messages'
 
 export type EmulatorAvailability = {
   platform: NodeJS.Platform
@@ -13,6 +14,17 @@ export type EmulatorAvailability = {
   message: string
 }
 
+export function disabledEmulatorAvailability(): EmulatorAvailability {
+  return {
+    platform: platform(),
+    available: false,
+    devices: [],
+    simctl: { ok: false },
+    serveSim: { ok: false },
+    android: { sdkFound: false, message: '' },
+    message: EMULATOR_DISABLED_MESSAGE
+  }
+}
 type IosAvailability = {
   available: boolean
   devices: SimulatorDevice[]

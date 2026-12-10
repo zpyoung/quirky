@@ -3,11 +3,8 @@ import { join } from 'node:path'
 import { getQuirkyUserDataPath, getSystemCodexHomePath } from './codex-home-paths'
 import { assertOwnedHostCodexManagedHomePath } from '../codex-accounts/host-codex-managed-home-ownership'
 
-/** Session roots of per-account self-contained host Codex homes present on disk.
- *  Why disk-enumerated, not settings-driven: rollouts retained after an account
- *  change must still be counted, and CLI callers have no settings store. WSL
- *  account homes live inside their distro and are scanned by their own lane. */
-export function getCodexAccountHomeSessionDirectories(): string[] {
+/** Checks on-disk account homes, including homes retained after account changes. */
+export function getCodexAccountHomes(): string[] {
   const accountsRoot = join(getQuirkyUserDataPath(), 'codex-accounts')
   try {
     return readdirSync(accountsRoot, { withFileTypes: true })
@@ -21,9 +18,7 @@ export function getCodexAccountHomeSessionDirectories(): string[] {
             systemCodexHomePath: getSystemCodexHomePath(),
             expectedAccountId: entry.name
           })
-          const sessionsPath = join(accountHome, 'sessions')
-          // Why: a redirected sessions root could make usage scan unrelated, unbounded trees.
-          return lstatSync(sessionsPath).isDirectory() ? [sessionsPath] : []
+          return [accountHome]
         } catch {
           return []
         }
@@ -31,4 +26,16 @@ export function getCodexAccountHomeSessionDirectories(): string[] {
   } catch {
     return []
   }
+}
+
+export function getCodexAccountHomeSessionDirectories(): string[] {
+  return getCodexAccountHomes().flatMap((home) => {
+    const sessions = join(home, 'sessions')
+    try {
+      // A redirected sessions root could make usage scan unrelated trees.
+      return lstatSync(sessions).isDirectory() ? [sessions] : []
+    } catch {
+      return []
+    }
+  })
 }

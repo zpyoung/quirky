@@ -39,7 +39,7 @@ function onlyLocalAndCentralOffsets(archive: Buffer) {
 }
 
 describe('verified extension materialization', () => {
-  it('writes nested signed files, sets the manifest key, and returns the required access lists', async () => {
+  it('materializes signed files and discloses required, optional and external access', async () => {
     const messages = Buffer.from(
       JSON.stringify({
         appName: { message: 'Example $kind$', placeholders: { kind: { content: 'extension' } } }
@@ -62,8 +62,12 @@ describe('verified extension materialization', () => {
             js: ['assets/worker.js']
           }
         ],
-        optional_permissions: ['history'],
+        optional_permissions: ['history', 'https://legacy-optional.example/*'],
         optional_host_permissions: ['<all_urls>'],
+        externally_connectable: {
+          matches: ['https://allowed.example/*'],
+          ids: ['*']
+        },
         default_locale: 'en'
       }
     )
@@ -75,7 +79,13 @@ describe('verified extension materialization', () => {
         'https://host.example/*',
         'https://legacy.example/*',
         'https://scripts.example/*'
-      ]
+      ],
+      optionalPermissions: ['history'],
+      optionalHostPermissions: ['<all_urls>', 'https://legacy-optional.example/*'],
+      externallyConnectable: {
+        sites: ['https://allowed.example/*'],
+        extensionIds: ['*']
+      }
     })
     expect(await readFile(join(destination, '..assets/icon.svg'), 'utf8')).toBe('<svg/>')
     expect(await readFile(join(destination, 'assets/worker.js'), 'utf8')).toBe(
@@ -85,7 +95,7 @@ describe('verified extension materialization', () => {
     expect(JSON.parse(await readFile(join(destination, 'manifest.json'), 'utf8'))).toMatchObject({
       key: publicKey.toString('base64'),
       name: '__MSG_AppName__',
-      optional_permissions: ['history']
+      optional_permissions: ['history', 'https://legacy-optional.example/*']
     })
   })
 

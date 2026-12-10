@@ -60,8 +60,12 @@ export function isSettingsSearchQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
+export function foldSettingsSearchText(value: string): string {
+  return value.toLowerCase().replaceAll('\u0307', '')
+}
+
 export function normalizeSettingsSearchQuery(query: string): string {
-  return query.trim().toLowerCase()
+  return foldSettingsSearchText(query.trim())
 }
 
 function scoreSettingsSearchText(
@@ -72,7 +76,7 @@ function scoreSettingsSearchText(
   if (!value) {
     return SETTINGS_SEARCH_NO_MATCH_SCORE
   }
-  const normalizedValue = value.toLowerCase()
+  const normalizedValue = foldSettingsSearchText(value)
   if (normalizedValue === normalizedQuery) {
     return tier.exact
   }
@@ -96,9 +100,14 @@ function scoreSettingsSearchValues(
   )
 }
 
+export type SettingsSearchScoreOptions = {
+  firstEntryIsPane?: boolean
+}
+
 export function scoreSettingsSearch(
   query: string,
-  entries: SettingsSearchEntry | SettingsSearchEntry[]
+  entries: SettingsSearchEntry | SettingsSearchEntry[],
+  { firstEntryIsPane = true }: SettingsSearchScoreOptions = {}
 ): number {
   if (isSettingsSearchQueryTooLarge(query)) {
     return SETTINGS_SEARCH_NO_MATCH_SCORE
@@ -110,9 +119,7 @@ export function scoreSettingsSearch(
 
   const values = Array.isArray(entries) ? entries : [entries]
   return values.reduce((score, entry, index) => {
-    // Why: Settings passes the pane entry first so pane-title hits outrank
-    // lower-level setting titles without adding a second search-entry shape.
-    const titleScore = index === 0 ? PANE_TITLE_SCORE : ENTRY_TITLE_SCORE
+    const titleScore = index === 0 && firstEntryIsPane ? PANE_TITLE_SCORE : ENTRY_TITLE_SCORE
     return Math.max(
       score,
       scoreSettingsSearchText(normalizedQuery, entry.title, titleScore),
@@ -135,7 +142,8 @@ export function getSettingsSectionSearchEntries(section: {
 export function rankSettingsSearchItems<T>(
   query: string,
   items: readonly T[],
-  getEntries: (item: T) => SettingsSearchEntry | SettingsSearchEntry[]
+  getEntries: (item: T) => SettingsSearchEntry | SettingsSearchEntry[],
+  getScoreOptions?: (item: T) => SettingsSearchScoreOptions
 ): RankedSettingsSearchItem<T>[] {
   if (isSettingsSearchQueryTooLarge(query)) {
     return []
@@ -148,7 +156,7 @@ export function rankSettingsSearchItems<T>(
     .map((item, index): SettingsSearchRankCandidate<T> => ({
       item,
       index,
-      score: scoreSettingsSearch(query, getEntries(item))
+      score: scoreSettingsSearch(query, getEntries(item), getScoreOptions?.(item))
     }))
     .filter((candidate) => candidate.score > SETTINGS_SEARCH_NO_MATCH_SCORE)
     .sort((a, b) => b.score - a.score || a.index - b.index)

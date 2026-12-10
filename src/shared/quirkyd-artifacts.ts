@@ -135,6 +135,7 @@ export function quirkydStandaloneMachOs(target: string): string[] {
 
 // Equals FOREIGN_SQLITE_READER_ENTRY_FILENAME; that module is not loadable under type stripping.
 export const QUIRKYD_FOREIGN_SQLITE_READER_ENTRY = 'foreign-sqlite-reader-entry.js'
+export const QUIRKYD_KEYED_JSON_CACHE_WORKER_ENTRY = 'keyed-json-row-cache-worker-entry.js'
 /** Worker thread that runs workspace port detection's probe commands off the event loop. */
 export const QUIRKYD_PORT_SCAN_COMMAND_WORKER_ENTRY = 'port-scan-command-worker-entry.js'
 // Equals AI_VAULT_SERVICE_ENTRY_FILENAME: the forked child that lists agent sessions.
@@ -261,6 +262,7 @@ export const QUIRKYD_ARTIFACTS: readonly QuirkydArtifact[] = [
   { filename: 'profile-state-backup-worker-entry.js' },
   // Worker thread that reads other apps' SQLite (the OpenCode binder and history) off the event loop.
   { filename: QUIRKYD_FOREIGN_SQLITE_READER_ENTRY },
+  { filename: QUIRKYD_KEYED_JSON_CACHE_WORKER_ENTRY },
   { filename: QUIRKYD_PORT_SCAN_COMMAND_WORKER_ENTRY },
   // Forked so transcript parsing stays off the server's event loop; session search stays in-process.
   { filename: QUIRKYD_SESSION_SCANNER_SERVICE_ENTRY },

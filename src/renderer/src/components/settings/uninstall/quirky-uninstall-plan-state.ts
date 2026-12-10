@@ -1,0 +1,170 @@
+import {
+  QUIRKY_UNINSTALL_STEPS,
+  type QuirkyUninstallAgentEntry,
+  type QuirkyUninstallEntryState,
+  type QuirkyUninstallHostEntry,
+  type QuirkyUninstallPlan,
+  type QuirkyUninstallRunStepArgs,
+  type QuirkyUninstallStep
+} from '../../../../../shared/uninstall/quirky-uninstall-types'
+
+export function isQuirkyUninstallProblem(state: QuirkyUninstallEntryState): boolean {
+  return state === 'error' || state === 'needs-user'
+}
+
+export function getQuirkyUninstallStepStates(
+  plan: QuirkyUninstallPlan,
+  step: QuirkyUninstallStep
+): QuirkyUninstallEntryState[] {
+  switch (step) {
+    case 'agent-hooks':
+      return plan.agents.map((entry) => entry.state)
+    case 'cli-command':
+      return plan.cliCommand ? [plan.cliCommand.state] : []
+    case 'background-service':
+      return plan.backgroundService ? [plan.backgroundService.state] : []
+    case 'hook-scripts':
+      return plan.hookScripts ? [plan.hookScripts.state] : []
+    case 'ssh-hosts':
+      return plan.hosts.map((entry) => entry.state)
+  }
+}
+
+export function countQuirkyUninstallProblems(plan: QuirkyUninstallPlan): number {
+  return QUIRKY_UNINSTALL_STEPS.flatMap((step) => getQuirkyUninstallStepStates(plan, step)).filter(
+    isQuirkyUninstallProblem
+  ).length
+}
+
+/** Kept for a reason that can still clear (an agent that failed), not because another Quirky build uses it. */
+export function countQuirkyUninstallPendingKept(plan: QuirkyUninstallPlan): number {
+  if (plan.otherQuirkyBuildName) {
+    return 0
+  }
+  return QUIRKY_UNINSTALL_STEPS.flatMap((step) => getQuirkyUninstallStepStates(plan, step)).filter(
+    (state) => state === 'kept-shared'
+  ).length
+}
+
+/** The scripts stay while any agent still runs them; once a retry clears the last agent they can go. */
+export function shouldRemoveHookScriptsAfterAgentRetry(plan: QuirkyUninstallPlan): boolean {
+  return (
+    plan.otherQuirkyBuildName === null &&
+    plan.hookScripts !== null &&
+    plan.hookScripts.state !== 'removed' &&
+    plan.agents.every((entry) => entry.state === 'removed' || entry.state === 'kept-shared')
+  )
+}
+
+// an entry the step ran on but the returned plan no longer lists is gone from disk
+function mergeById<T extends { state: QuirkyUninstallEntryState }>(
+  previous: T[],
+  next: T[],
+  idOf: (entry: T) => string,
+  only: readonly string[] | undefined
+): T[] {
+  const nextById = new Map(next.map((entry) => [idOf(entry), entry]))
+  return previous.map((entry) => {
+    const id = idOf(entry)
+    if (only && !only.includes(id)) {
+      return entry
+    }
+    return nextById.get(id) ?? { ...entry, state: 'removed' }
+  })
+}
+
+function mergeSimple<T extends { state: QuirkyUninstallEntryState }>(
+  previous: T | null,
+  next: T | null
+): T | null {
+  if (!previous) {
+    return null
+  }
+  return next ?? { ...previous, state: 'removed' }
+}
+
+const agentId = (entry: QuirkyUninstallAgentEntry): string => entry.agent
+const hostId = (entry: QuirkyUninstallHostEntry): string => entry.hostId
+
+/** Takes only the entries the step ran on, so a backend rescan can't drop rows the user is reading. */
+export function mergeQuirkyUninstallStepResult(
+  previous: QuirkyUninstallPlan,
+  next: QuirkyUninstallPlan,
+  { step, only }: QuirkyUninstallRunStepArgs
+): QuirkyUninstallPlan {
+  switch (step) {
+    case 'agent-hooks':
+      return { ...previous, agents: mergeById(previous.agents, next.agents, agentId, only) }
+    case 'cli-command':
+      return { ...previous, cliCommand: mergeSimple(previous.cliCommand, next.cliCommand) }
+    case 'background-service':
+      return {
+        ...previous,
+        backgroundService: mergeSimple(previous.backgroundService, next.backgroundService)
+      }
+    case 'hook-scripts':
+      return { ...previous, hookScripts: mergeSimple(previous.hookScripts, next.hookScripts) }
+    case 'ssh-hosts':
+      return { ...previous, hosts: mergeById(previous.hosts, next.hosts, hostId, only) }
+  }
+}
+
+export function markQuirkyUninstallStepFailed(
+  plan: QuirkyUninstallPlan,
+  { step, only }: QuirkyUninstallRunStepArgs,
+  detail: string
+): QuirkyUninstallPlan {
+  const fail = <T extends { state: QuirkyUninstallEntryState; detail: string | null }>(
+    entry: T
+  ): T => ({ ...entry, state: 'error', detail })
+  const failListed = <T extends { state: QuirkyUninstallEntryState; detail: string | null }>(
+    entries: T[],
+    idOf: (entry: T) => string
+  ): T[] => entries.map((entry) => (only && !only.includes(idOf(entry)) ? entry : fail(entry)))
+  switch (step) {
+    case 'agent-hooks':
+      return { ...plan, agents: failListed(plan.agents, agentId) }
+    case 'cli-command':
+      return { ...plan, cliCommand: plan.cliCommand && fail(plan.cliCommand) }
+    case 'background-service':
+      return { ...plan, backgroundService: plan.backgroundService && fail(plan.backgroundService) }
+    case 'hook-scripts':
+      return { ...plan, hookScripts: plan.hookScripts && fail(plan.hookScripts) }
+    case 'ssh-hosts':
+      return { ...plan, hosts: failListed(plan.hosts, hostId) }
+  }
+}
+
+/** Runs one step and folds its result into the plan; a thrown step marks its own rows as errors. */
+async function runQuirkyUninstallStep(
+  plan: QuirkyUninstallPlan,
+  args: QuirkyUninstallRunStepArgs,
+  runStep: (args: QuirkyUninstallRunStepArgs) => Promise<QuirkyUninstallPlan>,
+  failureDetail: string
+): Promise<QuirkyUninstallPlan> {
+  try {
+    return mergeQuirkyUninstallStepResult(plan, await runStep(args), args)
+  } catch (error) {
+    console.error(`[uninstall] step ${args.step} failed:`, error)
+    return markQuirkyUninstallStepFailed(plan, args, failureDetail)
+  }
+}
+
+/** Runs every step the plan has entries for, in order; one failed step doesn't stop the rest. */
+export async function runQuirkyUninstallSteps(
+  initial: QuirkyUninstallPlan,
+  runStep: (args: QuirkyUninstallRunStepArgs) => Promise<QuirkyUninstallPlan>,
+  failureDetail: string,
+  onProgress: (plan: QuirkyUninstallPlan, runningStep: QuirkyUninstallStep | null) => void
+): Promise<QuirkyUninstallPlan> {
+  let plan = initial
+  for (const step of QUIRKY_UNINSTALL_STEPS) {
+    if (getQuirkyUninstallStepStates(plan, step).length === 0) {
+      continue
+    }
+    onProgress(plan, step)
+    plan = await runQuirkyUninstallStep(plan, { step }, runStep, failureDetail)
+  }
+  onProgress(plan, null)
+  return plan
+}

@@ -12,7 +12,9 @@ import type { PairedRuntimeConnection } from '../../shared/paired-runtime-connec
 import { launchQuirkyApp } from './launch'
 import { getDefaultUserDataPath, readMetadata } from './metadata'
 import { getCliStatus, projectRemoteAppStatus } from './status'
-import { sendRequest } from './transport'
+import { attemptLocalRuntimeSend } from './local-runtime-send'
+import { RuntimeRestartWait } from './runtime-restart-wait'
+import { runtimeRestartingError } from './runtime-restarting-error'
 import { sendStreamingRequest } from './streaming-transport'
 import type { CallerHint } from '../../shared/public-rpc/caller-hint'
 import { classifyMethod } from '../../shared/public-rpc/method-classification'
@@ -27,7 +29,7 @@ import {
   attachUnverifiedTerminalPromptRecovery,
   didAnotherRuntimeHandleTerminalPrompt
 } from './terminal-prompt-mutation-recovery'
-import { markEnvironmentUsed } from './environments'
+import { recordRuntimeEnvironmentUsage } from '../../shared/runtime-environment-usage-record'
 import { createRuntimeSourceFence, type RuntimeSourceFence } from './runtime-source-fence'
 import { resolveRemoteConnection } from './runtime-remote-pairing'
 import {
@@ -36,7 +38,11 @@ import {
 } from '../../shared/protocol-version'
 import { RemoteRuntimeCompatGate } from './remote-runtime-compat-gate'
 import { createOrchestrationCompatibilityEnvelope } from './orchestration-compatibility-envelope'
-import { getTimeoutMsParam, isWaitingCheck } from './runtime-request-timeout'
+import {
+  getTimeoutMsParam,
+  isWaitingCheck,
+  workspaceMutationTimeoutMs
+} from './runtime-request-timeout'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
   resolveWorkerStartClientTimeoutMs,
@@ -264,37 +270,45 @@ export class RuntimeClient {
         throw recover(new RuntimeRpcFailureError(response), null)
       }
       if (this.environmentSelector) {
-        markEnvironmentUsed(this.userDataPath, this.environmentSelector, {
+        recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
           runtimeId: response._meta.runtimeId
         })
       }
       return response
     }
-    const metadata = readMetadata(this.userDataPath)
-    // Why outside recover(): a refusal here happens before anything is sent, so there is nothing to retry.
-    const expectedRuntimeSource = await this.runtimeSourceFence.check(metadata, method)
-    let response
-    try {
-      response = await sendRequest<TResult>(
-        metadata,
-        method,
-        params,
-        effectiveTimeoutMs,
-        envelope,
-        expectedRuntimeSource,
+    const restartWait = new RuntimeRestartWait(this.userDataPath)
+    for (;;) {
+      const attempt = await attemptLocalRuntimeSend<TResult>(
+        this.userDataPath,
+        this.runtimeSourceFence,
         {
-          publicContract: options?.publicContract ? 1 : undefined,
+          method,
+          params,
+          timeoutMs: effectiveTimeoutMs,
+          envelope,
+          publicContract: options?.publicContract,
           confirm: options?.confirm,
-          caller: options?.caller
+          caller: options?.caller,
+          recover
         }
       )
-    } catch (error) {
-      throw recover(error, metadata.runtimeId ?? null)
+      if (attempt.kind === 'unsent') {
+        // nothing reached the runtime, so waiting out a restart and trying again is safe
+        if (await restartWait.shouldRetry()) {
+          continue
+        }
+        if (restartWait.restart) {
+          throw runtimeRestartingError(restartWait.restart)
+        }
+        throw attempt.surfaced()
+      }
+      const { metadata, response } = attempt
+      restartWait.settle()
+      if (response.ok === false) {
+        throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
+      }
+      return response
     }
-    if (response.ok === false) {
-      throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
-    }
-    return response
   }
 
   /**
@@ -380,7 +394,7 @@ export class RuntimeClient {
         return Math.max(inner + LONG_POLL_CLIENT_GRACE_MS, this.requestTimeoutMs)
       }
     }
-    return this.requestTimeoutMs
+    return Math.max(workspaceMutationTimeoutMs(method, params), this.requestTimeoutMs)
   }
 
   async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {

@@ -30,6 +30,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
   booleanFlags: ['no-parent'],
   notes: [
     'Workspace status ids match the board columns (defaults: todo, in-progress, in-review, completed); custom statuses use their configured id.',
+    'Pass --comment "" (or --comment=) to clear the comment.',
     'Tags are created on first use. Tag names match case-insensitively; manage colors with quirky tag.',
     '--archive hides the workspace on every client and puts it to sleep; --unarchive shows it again.',
     'Pass --display-name "" (or --display-name=) to return a worktree\'s name to automatic, following its branch.',
@@ -40,6 +41,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
   examples: [
     'quirky worktree set --worktree active --linear-issue STA-335 --json',
     'quirky worktree set --worktree active --linear-issue null --json',
+    'quirky worktree set --worktree active --comment "" --json',
     'quirky worktree set --worktree active --workspace-status in-review --unread --json',
     'quirky worktree set --worktree active --tag urgent --untag later --json',
     'quirky worktree set --worktree active --archive --json'

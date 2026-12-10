@@ -97,6 +97,7 @@ export type GitStatusResult = {
   // Explicitly invalidates a previously published total for this merge-base OID.
   // Kept separate so older hosts/clients remain compatible with omitted totals.
   branchLineTotalUnavailable?: string
+  sourceControlAiEnabled?: boolean
   // Git's message when the status read failed; entries are then empty and prove nothing about the tree.
   readError?: string
 }

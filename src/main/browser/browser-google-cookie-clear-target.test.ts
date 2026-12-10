@@ -1,4 +1,5 @@
 import type * as ClientHostRuntime from './paired-runtime-browser-client-host-runtime'
+import type * as CookieClearStore from './browser-cookie-clear-store'
 import {
   redactRuntimeEnvironment,
   type KnownRuntimeEnvironment,
@@ -58,6 +59,20 @@ vi.mock('./browser-cookie-import', () => ({
   pickCookieFile: mocks.pick,
   detectInstalledBrowsers: mocks.detect,
   selectBrowserProfile: vi.fn()
+}))
+vi.mock('./browser-cookie-clear-store', async (load) => ({
+  ...(await load<typeof CookieClearStore>()),
+  readSessionCookieIdentities: async (target: Electron.Session) =>
+    (await target.cookies.get({})).map((cookie) => ({
+      name: cookie.name,
+      value: cookie.value,
+      domain: cookie.domain ?? '',
+      hostOnly: !cookie.domain?.startsWith('.'),
+      path: cookie.path ?? '/',
+      secure: cookie.secure === true,
+      httpOnly: cookie.httpOnly === true,
+      sameSite: cookie.sameSite
+    }))
 }))
 vi.mock('./browser-manager', () => ({ browserManager: {} }))
 vi.mock('./client-route-cookie-import-source-store', () => ({

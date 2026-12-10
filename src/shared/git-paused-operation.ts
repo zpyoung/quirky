@@ -13,11 +13,17 @@ export const GIT_PAUSED_OPERATION_ERRORS = {
     'The working file differs from the modified version in Git. Keep the file or resolve it in the terminal.',
   replaced: 'The conflicted path has been replaced. Resolve it directly in Git.',
   multiplePaths: 'Only a single conflicted file can be resolved.',
-  submodule: 'Resolve submodule conflicts directly in Git.'
+  submodule: 'Resolve submodule conflicts directly in Git.',
+  notUnmerged: 'This file no longer has an unresolved conflict.',
+  missing: 'The working file is missing. Restore it before marking it resolved.'
 } as const
 
 export type GitPausedOperation = { kind: GitPausedOperationKind; runId: string }
 
 export type GitPausedOperationAction =
   | { action: 'continue' | 'abort'; operation: GitPausedOperation }
-  | { action: 'keep-file' | 'accept-deletion'; operation: GitPausedOperation | null; path: string }
+  | {
+      action: 'keep-file' | 'accept-deletion' | 'mark-resolved'
+      operation: GitPausedOperation | null
+      path: string
+    }

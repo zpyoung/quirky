@@ -65,7 +65,8 @@ describe('init and state', () => {
           'native.speech.act',
           'native.storage.read',
           'native.store.row',
-          'native.pdf.view'
+          'native.pdf.view',
+          'native.file.handoff'
         ]
       },
       route: ROUTE,

@@ -48,6 +48,7 @@ const PLAIN_NODE_ENTRY_NAMES = [
   // Utility process on desktop, forked child in quirkyd.
   'stt-worker',
   'session-scanner-service-entry',
+  'usage-service-entry',
   'computer-sidecar',
   'wsl-transcript-fs-process-entry',
   'quirkyd/quirkyd-local-serve-selection-entry',
@@ -64,6 +65,7 @@ const PLAIN_NODE_ENTRY_NAMES = [
 const WORKER_THREAD_ENTRY_NAMES = [
   'warp-theme-parser-worker',
   'foreign-sqlite-reader-entry',
+  'keyed-json-row-cache-worker-entry',
   'main-thread-hang-watchdog-entry',
   'port-scan-command-worker-entry',
   'worker-thread-child-process-entry',

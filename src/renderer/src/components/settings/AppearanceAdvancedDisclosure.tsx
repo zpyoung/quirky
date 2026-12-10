@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '../../store'
 import { normalizeSettingsSearchQuery } from './settings-search'
+import { useSettingsTargetReveal } from './settings-target-highlight'
 import { translate } from '@/i18n/i18n'
 
 type AppearanceAdvancedDisclosureProps = {
@@ -29,9 +30,13 @@ export function AppearanceAdvancedDisclosure({
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const [open, setOpen] = useState(false)
   const expanded = open || isSearching
+  const revealRef = useSettingsTargetReveal<HTMLDivElement>(() => setOpen(true))
 
   return (
-    <div className={cn('mt-3 pt-2', showTopBorder && 'border-t border-border/50', className)}>
+    <div
+      ref={revealRef}
+      className={cn('mt-3 pt-2', showTopBorder && 'border-t border-border/50', className)}
+    >
       <button
         type="button"
         aria-expanded={expanded}
@@ -50,7 +55,9 @@ export function AppearanceAdvancedDisclosure({
         {label ??
           translate('auto.components.settings.AppearanceAdvancedDisclosure.advanced', 'Advanced')}
       </button>
-      {expanded ? <div className={cn('pt-1', contentClassName)}>{children}</div> : null}
+      <div hidden={!expanded} className={cn('pt-1', contentClassName)}>
+        {children}
+      </div>
     </div>
   )
 }

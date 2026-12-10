@@ -27,6 +27,7 @@ const METHODS_ACCEPTING_PR_REPO = new Set<string>([
   'github.requestPRReviewers',
   'github.removePRReviewers',
   'github.mergePR',
+  'github.markPRReadyForReview',
   'github.setPRAutoMerge',
   'github.updatePRTitle',
   'github.prComments',

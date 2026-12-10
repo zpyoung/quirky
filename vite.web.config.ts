@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
 import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
+import { rendererReactOptions } from './config/build-plugins/renderer-react-compiler'
 import { resolveBuildSourceCommit } from './config/scripts/build-source-commit.mjs'
 
 export default defineConfig({
@@ -14,7 +15,7 @@ export default defineConfig({
   // /quirky/web-index.html, so built assets must resolve relative to the page.
   base: './',
   plugins: [
-    react(),
+    react(rendererReactOptions()),
     tailwindcss(),
     createPdfjsViewerAssetsPlugin(),
     createViteCacheRetentionPlugin()

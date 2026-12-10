@@ -142,8 +142,10 @@ describe('Use a Node.js mirror', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open mirror setting' }))
     const state = useAppStore.getState()
     expect(state.activeView).toBe('settings')
-    expect(state.settingsNavigationTarget).toMatchObject({ pane: 'advanced' })
-    expect(state.settingsSearchInputQuery).toBe('mirror')
+    expect(state.settingsNavigationTarget).toMatchObject({
+      pane: 'advanced',
+      sectionId: 'advanced-node-dist-mirror'
+    })
     expect(state.activeModal).toBe('none')
   })
 

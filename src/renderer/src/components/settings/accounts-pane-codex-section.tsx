@@ -12,6 +12,7 @@ import { getAccountsCodexSearchEntries } from './accounts-search'
 import { getCodexSystemDefaultSubtitle } from './accounts-pane-runtime'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import { renderCodexAccountRow } from './accounts-pane-codex-account-row'
+import { CodexHistoryDiskUsage } from './CodexHistoryDiskUsage'
 import { SavedAccountRoster } from './SavedAccountRoster'
 
 export function renderCodexAccountsSection(model: AccountsPaneSectionModel): React.JSX.Element {
@@ -84,6 +85,14 @@ export function renderCodexAccountsSection(model: AccountsPaneSectionModel): Rea
         the status-bar account switcher. Keeping a stable DOM anchor here
         avoids dumping the user at the top of Accounts and making them hunt
         for the actual Codex account controls. */}
+        {!accountRuntimeUnavailable && accountRuntime.runtime === 'host' ? (
+          <CodexHistoryDiskUsage
+            key={
+              accountOwner.kind === 'local' ? 'local' : `environment:${accountOwner.environmentId}`
+            }
+            target={accountOwner}
+          />
+        ) : null}
         {activeCodexAuthWarning ? (
           <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />

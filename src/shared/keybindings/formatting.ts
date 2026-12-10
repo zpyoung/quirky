@@ -192,7 +192,16 @@ export function findKeybindingConflictsForDefinitions(
 
   const seenConflictKeys = new Set<string>()
   return Array.from(owners.values())
-    .filter(({ actionIds }) => actionIds.size > 1 && setIntersects(actionIds, customizedActions))
+    .filter(
+      ({ actionIds }) =>
+        actionIds.size > 1 &&
+        // Why: the two digit ranges may share a modifier on purpose (see tab.selectByIndex's definition).
+        !(
+          options.includeMainProcessInterception &&
+          Array.from(actionIds).every(isDigitIndexActionId)
+        ) &&
+        setIntersects(actionIds, customizedActions)
+    )
     .map(({ binding, actionIds }) => ({
       binding,
       actionIds: Array.from(actionIds)

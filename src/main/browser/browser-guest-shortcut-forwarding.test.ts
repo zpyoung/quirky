@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { KeybindingOverrides } from '../../shared/keybindings'
 
 const { screenGetCursorScreenPointMock } = vi.hoisted(() => ({
   screenGetCursorScreenPointMock: vi.fn(() => ({ x: 0, y: 0 }))
@@ -572,6 +573,26 @@ describe('setupGuestShortcutForwarding', () => {
     expect(rendererSendMock).toHaveBeenCalledWith('ui:browserPageTabShortcut', {
       doubleTapModifier: 'Shift'
     })
+  })
+
+  it('forwards the browser split chord with the source page and respects an unbound override', () => {
+    let bindings: KeybindingOverrides =
+      process.platform === 'darwin' ? {} : { 'tab.newBrowserSplitRight': ['Mod+Alt+B'] }
+    setupGuestShortcutForwarding({
+      browserTabId,
+      guest: makeGuest(),
+      resolveRenderer: () => makeRenderer(),
+      getKeybindings: () => bindings
+    })
+
+    const input = { key: 'b', code: 'KeyB', alt: true }
+    expect(triggerBeforeInput(input)).toHaveBeenCalledOnce()
+    expect(rendererSendMock).toHaveBeenCalledWith('ui:newBrowserTabSplitRight', browserTabId)
+
+    expect(triggerBeforeInput({ ...input, isAutoRepeat: true })).toHaveBeenCalledOnce()
+    bindings = { 'tab.newBrowserSplitRight': [] }
+    expect(triggerBeforeInput(input)).not.toHaveBeenCalled()
+    expect(rendererSendMock).toHaveBeenCalledTimes(1)
   })
 
   it('resets guest double-tap detection on blur', () => {

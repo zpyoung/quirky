@@ -3,6 +3,7 @@ import type {
   BrowserClientHostCookieImportArgs,
   BrowserProfileCookieImportArgs
 } from '../../shared/browser-workspace-types'
+import type { BrowserDataImportRequest } from '../../shared/browser-data-import'
 import { ipcRenderer } from 'electron'
 import type {
   BrowserServerDownloadCopyArgs,
@@ -223,6 +224,10 @@ export const browserPageInteractionAndSessionsApi = {
   sessionResolvePartition: (args: { profileId: string | null }): Promise<string | null> =>
     ipcRenderer.invoke('browser:session:resolvePartition', args),
   sessionDetectBrowsers: () => ipcRenderer.invoke('browser:session:detectBrowsers'),
+  sessionDetectBrowserDataSources: (environmentId?: string, includeExtensions?: boolean) =>
+    ipcRenderer.invoke('browser:session:detectDataSources', environmentId, includeExtensions),
+  sessionImportBrowserData: (request: BrowserDataImportRequest) =>
+    ipcRenderer.invoke('browser:session:importDataFromBrowser', request),
   sessionDetectBrowsersForClientHost: (args: { environmentId: string }) =>
     ipcRenderer.invoke('browser:session:detectBrowsersForClientHost', args),
   sessionImportFromBrowser: (

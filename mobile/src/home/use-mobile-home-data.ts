@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AccountsSnapshot } from '../components/AccountUsage'
-import { hasRenderableUsage } from '../components/AccountUsage'
+import { hasHomeUsage } from './home-usage-providers'
 import { loadHomeSnapshot } from '../cache/home-snapshot-cache'
 import {
   HOME_STATS_KEY,
@@ -173,11 +173,7 @@ export function useMobileHomeData() {
     const items: { host: HostProfile; snapshot: AccountsSnapshot }[] = []
     for (const host of sortedHosts) {
       const snapshot = accountsByHost[host.id]
-      if (
-        connections.hostStates[host.id] === 'connected' &&
-        snapshot &&
-        (hasRenderableUsage(snapshot, 'claude') || hasRenderableUsage(snapshot, 'codex'))
-      ) {
+      if (connections.hostStates[host.id] === 'connected' && snapshot && hasHomeUsage(snapshot)) {
         items.push({ host, snapshot })
       }
     }

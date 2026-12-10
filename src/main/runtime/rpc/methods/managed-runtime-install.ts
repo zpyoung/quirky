@@ -18,7 +18,10 @@ import {
   resolveAcpLaunchCommand
 } from '../../../acp/acp-structured-launch-resolution'
 import { isAbsolute } from 'node:path'
-import { ManagedRuntimeInstallation } from '../../../node-runtime/managed-runtime-installation'
+import {
+  ManagedRuntimeInstallation,
+  type ManagedRuntimeInstallationDeps
+} from '../../../node-runtime/managed-runtime-installation'
 import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { getProfileUserDataPath } from '../../../quirky-profiles/profile-storage-paths'
 import { stopStructuredAgentChats } from '../../structured-agent-chat-stop'
@@ -59,7 +62,7 @@ function acpInstallation(agent: string, runtime: QuirkyRuntimeService): ManagedR
   const dataDirectory = getProfileUserDataPath()
   const releases = spec.managedRuntime.root(dataDirectory)
   // What a start would run, outside Quirky's releases: the launch's own lookup decides.
-  const findExternal = async (): Promise<boolean> => {
+  const findExternal: ManagedRuntimeInstallationDeps['findExternal'] = async () => {
     const settings = runtime.requireStore().getSettings()
     const env = {
       ...(await resolveHostStructuredAgentLaunchEnvironment(agent, settings)),
@@ -71,15 +74,25 @@ function acpInstallation(agent: string, runtime: QuirkyRuntimeService): ManagedR
         dataDirectory
       })
       if (command === spec.command || isPathInsideOrEqual(releases, command)) {
-        return false
+        return null
       }
       const program = acpLaunchSpecForProgram(spec, command)
-      return (await probeAcpLaunchVersion(program, { command, cwd: dataDirectory, env }, false))
-        .supported
+      const { supported } = await probeAcpLaunchVersion(
+        program,
+        { command, cwd: dataDirectory, env },
+        false
+      )
+      if (!supported) {
+        return null
+      }
+      // Only an applicable Command setting beats an installed ACP release.
+      return !spec.ignoreAgentCommandSetting && hasExplicitTuiLaunchCommand(settings, spec.agent)
+        ? 'preferred'
+        : 'fallback'
     } catch (error) {
       // An unrunnable Command setting refuses the start itself; it is no copy.
       if (isAgentSessionPreSpawnError(error)) {
-        return false
+        return null
       }
       throw error
     }
@@ -105,10 +118,10 @@ function agentCliInstallation(
   runtime: QuirkyRuntimeService
 ): ManagedRuntimeInstallation {
   const managedRuntime = managedAgentCli(agent).runtime
-  const findExternal = async (): Promise<boolean> => {
+  const findExternal: ManagedRuntimeInstallationDeps['findExternal'] = async () => {
     const settings = runtime.requireStore().getSettings()
     if (hasExplicitTuiLaunchCommand(settings, agent)) {
-      return true
+      return 'preferred'
     }
     const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
     const homePath = env.HOME ?? env.USERPROFILE
@@ -116,7 +129,7 @@ function agentCliInstallation(
       pathEnv: env.PATH ?? env.Path ?? null,
       ...(homePath ? { homePath } : {})
     })
-    return isAbsolute(resolved)
+    return isAbsolute(resolved) ? 'preferred' : null
   }
   return new ManagedRuntimeInstallation(agent, managedRuntime, {
     dataDirectory: getProfileUserDataPath(),

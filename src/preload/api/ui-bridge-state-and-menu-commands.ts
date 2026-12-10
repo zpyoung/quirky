@@ -137,6 +137,12 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:worktreeHistoryNavigate', listener)
     return () => ipcRenderer.removeListener('ui:worktreeHistoryNavigate', listener)
   },
+  onNewBrowserTabSplitRight: (callback: (browserPageId: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, browserPageId: string) =>
+      callback(browserPageId)
+    ipcRenderer.on('ui:newBrowserTabSplitRight', listener)
+    return () => ipcRenderer.removeListener('ui:newBrowserTabSplitRight', listener)
+  },
   onRequestTabCreate: (callback: (data: BrowserTabCreateRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: BrowserTabCreateRequest) =>
       callback(data)

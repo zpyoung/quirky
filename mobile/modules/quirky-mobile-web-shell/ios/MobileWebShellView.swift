@@ -476,9 +476,10 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
     // `.linkActivated` is WebKit's own answer to "did a human start this". It decides only what may
     // be offered to the opener; nothing is allowed on the strength of it, because a subframe can
     // navigate the top frame with no gesture reported at all.
+    let isMainFrame = navigationAction.targetFrame?.isMainFrame == true
     let verdict = MobileWebShellNavigationPolicy.verdict(
       url: navigationAction.request.url?.absoluteString,
-      isMainFrame: navigationAction.targetFrame?.isMainFrame == true,
+      isMainFrame: isMainFrame,
       isDocumentUrl: isDocumentUrl(navigationAction.request.url),
       isShellLoad: loadState.isShellLoad,
       hasGesture: navigationAction.navigationType == .linkActivated,
@@ -487,7 +488,7 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
     if case let .cancelAndOffer(url) = verdict {
       onExternalNavigation(["url": url])
     }
-    if verdict == .allow {
+    if verdict == .allow && isMainFrame {
       // Spent here, before the decision is handed back: the next main-frame action gets no allow on
       // the strength of a load that has already been given one.
       loadState.shellLoadConsumed()
@@ -500,10 +501,12 @@ final class QuirkyMobileWebShellView: ExpoView, WKNavigationDelegate, WKUIDelega
     decidePolicyFor navigationResponse: WKNavigationResponse,
     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
   ) {
-    let allowed = navigationResponse.isForMainFrame &&
-      navigationResponse.canShowMIMEType &&
-      isDocumentUrl(navigationResponse.response.url)
-    if !allowed {
+    let isMainFrame = navigationResponse.isForMainFrame
+    let url = navigationResponse.response.url
+    let allowed = navigationResponse.canShowMIMEType && (isMainFrame
+      ? isDocumentUrl(url)
+      : url?.absoluteString == MobileWebShellNavigationPolicy.inlineDocumentUrl)
+    if !allowed && isMainFrame {
       reportDocumentFailure()
     }
     decisionHandler(allowed ? .allow : .cancel)
