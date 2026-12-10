@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSyncExternalStore } from 'react'
 import { AppState, Appearance } from 'react-native'
 import { GRAPHITE_APP_THEME } from '../../../src/shared/app-theme-settings'
+import { builtInAppThemePalette } from '../../../src/shared/app-theme-palette'
 import { applyMobileColorScheme, type MobileColorScheme } from './mobile-theme'
 
 // Same choices as desktop's theme setting; System follows the phone.
@@ -32,7 +33,10 @@ function applyAppearance(): void {
     return
   }
   const scheme = Appearance.getColorScheme() === 'light' ? 'light' : 'dark'
-  applyMobileColorScheme(scheme, appThemes[scheme])
+  const id = appThemes[scheme]
+  // The terminal WebView only imports mobile-theme's colors, not the palette catalog.
+  const palette = builtInAppThemePalette(id, scheme)
+  applyMobileColorScheme(scheme, palette ? { id, palette } : undefined)
 }
 
 function adoptPreference(next: MobileAppearancePreference): void {

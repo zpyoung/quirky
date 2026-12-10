@@ -2,8 +2,7 @@
 // All screen files should import from here instead of using inline hex values.
 
 import type { PeerColorToken } from '../../../src/shared/consult/consult-saved-peer'
-import { builtInAppThemePalette } from '../../../src/shared/app-theme-palette'
-import { GRAPHITE_APP_THEME } from '../../../src/shared/app-theme-settings'
+import type { AppThemePalette } from '../../../src/shared/app-theme-palette'
 
 export type MobileColorScheme = 'light' | 'dark'
 
@@ -200,7 +199,7 @@ export const peerColors: Record<PeerColorToken, string> = { ...darkPeerColors }
 export const onBrightColors: MobileOnBrightPalette = { ...darkOnBrightColors }
 
 let currentScheme: MobileColorScheme = 'dark'
-let currentPaletteKey = `dark:${GRAPHITE_APP_THEME}`
+let currentPaletteKey: string = currentScheme
 const schemeListeners = new Set<() => void>()
 
 export function getMobileColorScheme(): MobileColorScheme {
@@ -213,10 +212,10 @@ export function getMobilePaletteKey(): string {
 
 export function applyMobileColorScheme(
   scheme: MobileColorScheme,
-  id: string = GRAPHITE_APP_THEME
+  resolved?: { id: string; palette: AppThemePalette }
 ): void {
-  const palette = builtInAppThemePalette(id, scheme)
-  const key = `${scheme}:${palette ? id : GRAPHITE_APP_THEME}`
+  const palette = resolved?.palette
+  const key = resolved ? `${scheme}:${resolved.id}` : scheme
   if (key === currentPaletteKey) {
     return
   }

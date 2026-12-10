@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { builtInAppThemePalette } from '../../../src/shared/app-theme-palette'
 import { applyMobileColorScheme, colors, paletteForScheme } from './mobile-theme'
 import { themedStyles } from './themed-styles'
 
@@ -21,10 +22,15 @@ it('serves each scheme its own stylesheet, including ones built before the switc
   expect(merged.row.backgroundColor).toBe(paletteForScheme('dark').bgBase)
 })
 
-it('refreshes styles for another palette in the same scheme and falls back for older clients', () => {
+it('refreshes styles for another palette in the same scheme and when it returns to Graphite', () => {
   const styles = themedStyles(() => ({ row: { backgroundColor: colors.bgBase } }))
-  applyMobileColorScheme('dark', 'github-dark-dimmed')
+  const id = 'github-dark-dimmed'
+  const palette = builtInAppThemePalette(id, 'dark')
+  if (!palette) {
+    throw new Error('Missing bundled GitHub Dark Dimmed palette')
+  }
+  applyMobileColorScheme('dark', { id, palette })
   expect(styles.row.backgroundColor).toBe('#22272e')
-  applyMobileColorScheme('dark', 'unknown-future-theme')
+  applyMobileColorScheme('dark')
   expect(styles.row.backgroundColor).toBe(paletteForScheme('dark').bgBase)
 })
