@@ -1,6 +1,6 @@
 # Pipelines that run SDD: the Task graph stage and the upgraded Review stage
 
-**Status:** Approved (2026-12-10) · Builds on [workstream pipelines](../2026-12-07-workstream-pipelines/logic.md)
+**Status:** Approved (2026-12-10) · Tech spec: authored ([tech.md](tech.md); crosses main, shared, renderer, CLI and mobile) · Builds on [workstream pipelines](../2026-12-07-workstream-pipelines/logic.md)
 
 ## Status & amendments
 
